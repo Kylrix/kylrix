@@ -45,11 +45,13 @@ import { cancelPending, enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
 import { SyncStatusDot } from '../common/SyncStatusDot'
 import { useLiveObjectRow } from '../../lib/local-first/hooks'
+import { useShareSidebar } from '../share/ShareSidebarProvider'
 
 type EventView = EventItem & { localOnly?: boolean; pendingAction?: 'create' | 'update'; shareChanged?: boolean }
 
 export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: string }) {
   const sidebar = useNativeSidebar()
+  const { openShare } = useShareSidebar()
   const initialCached = readCacheSync<EventItem>('events')?.items.find((row) => row.id === id) ?? null
   const [event, setEvent] = useState<EventView | null>(initialCached)
   const [title, setTitle] = useState(initialCached?.title ?? '')
@@ -200,15 +202,29 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
     }
   }
 
-  const toggleShare = async () => {
-    if (!event || busy) return
-    setBusy(true)
-    const next = !event.isPublic
-    try {
-      await patchLocal({ isPublic: next }, true)
-    } finally {
-      setBusy(false)
-    }
+  const shareUrl = (id: string) => `${window.location.origin}/events/${id}`
+
+  const setShared = async (next: boolean): Promise<string | null> => {
+    if (!event) return null
+    await patchLocal({ isPublic: next }, true)
+    return next ? shareUrl(event.id) : null
+  }
+
+  const openSharePanel = () => {
+    if (!event) return
+    openShare({
+      resourceType: 'event',
+      resourceId: event.id,
+      title: event.title || 'Untitled',
+      isPublic: event.isPublic,
+      accentColor: '#22C55E',
+      description: 'Share this event with a public link. Stop sharing anytime from this panel.',
+      getShareUrl: async () => (event.isPublic ? shareUrl(event.id) : setShared(true)),
+      enableShare: () => setShared(true),
+      disableShare: async () => {
+        await setShared(false)
+      },
+    })
   }
 
   const toggleReminder = async () => {
@@ -304,9 +320,9 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
             </button>
             <button
               type="button"
-              onClick={() => void toggleShare()}
+              onClick={openSharePanel}
               disabled={busy}
-              title={event.isPublic ? 'Stop sharing publicly' : 'Share publicly'}
+              title={event.isPublic ? 'Manage sharing' : 'Share publicly'}
               className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all disabled:opacity-40 ${
                 event.isPublic
                   ? 'border-[#22C55E]/40 bg-[#22C55E]/15 text-[#22C55E]'

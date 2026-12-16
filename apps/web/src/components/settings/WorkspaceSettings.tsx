@@ -31,20 +31,37 @@ import {
 const INPUT_CLASS =
   'h-10 w-full rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 text-sm text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)] focus:border-[var(--ob-primary)]'
 
+const WORKSPACE_SURFACES = {
+  surface: 'rounded-[26px] border-2 border-[var(--ob-border)] bg-[var(--ob-surface)] shadow-[0_18px_48px_-28px_rgba(0,0,0,0.85)]',
+  panel: 'rounded-[22px] border border-[var(--ob-border-mid)] bg-[var(--ob-panel)]',
+  raised: 'rounded-[20px] border border-[var(--ob-border)] bg-[var(--ob-surface-raised)]',
+  inset: 'rounded-[18px] border border-[var(--ob-border)] bg-[var(--ob-surface-alt)]',
+  featured: 'rounded-[26px] border-2 border-[var(--ob-border-strong)] bg-[var(--ob-panel)] shadow-[0_18px_48px_-28px_rgba(0,0,0,0.85)]',
+} as const
+
+type WorkspaceCardVariant = keyof typeof WORKSPACE_SURFACES
+
 function WorkspaceCard({
   children,
   className = '',
+  variant = 'surface',
 }: {
   children: React.ReactNode
   className?: string
+  variant?: WorkspaceCardVariant
 }) {
   return (
-    <section
-      className={`rounded-[24px] border-2 border-[var(--ob-border)] bg-[var(--ob-surface)] p-5 shadow-[0_18px_48px_-28px_rgba(0,0,0,0.85)] md:p-6 ${className}`}
-    >
-      {children}
-    </section>
+    <section className={`${WORKSPACE_SURFACES[variant]} p-5 md:p-6 ${className}`}>{children}</section>
   )
+}
+
+const WORKSPACE_TONES: Record<string, string> = {
+  indigo: 'var(--ob-tone-indigo)',
+  emerald: 'var(--ob-tone-emerald)',
+  teal: 'var(--ob-tone-teal)',
+  amber: 'var(--ob-tone-amber)',
+  rose: 'var(--ob-tone-rose)',
+  danger: 'var(--ob-danger)',
 }
 
 function WorkspaceHeading({
@@ -52,23 +69,26 @@ function WorkspaceHeading({
   title,
   description,
   action,
-  tone = 'default',
+  tone = 'indigo',
 }: {
   icon: LucideIcon
   title: string
   description?: string
   action?: React.ReactNode
-  tone?: 'default' | 'danger'
+  tone?: keyof typeof WORKSPACE_TONES
 }) {
+  const accent = WORKSPACE_TONES[tone] ?? WORKSPACE_TONES.indigo
+  const toneVar = tone === 'danger' ? 'var(--ob-danger)' : `var(--ob-tone-${tone === 'indigo' ? 'indigo-soft' : tone})`
   return (
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div className="flex min-w-0 items-start gap-3">
         <span
-          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${
-            tone === 'danger'
-              ? 'border-[var(--ob-danger)]/25 bg-[var(--ob-danger)]/10 text-[var(--ob-danger)]'
-              : 'border-[var(--ob-primary)]/25 bg-[var(--ob-primary)]/10 text-[var(--ob-tone-indigo-soft)]'
-          }`}
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border"
+          style={{
+            color: toneVar,
+            backgroundColor: `color-mix(in srgb, ${accent} 14%, var(--ob-surface))`,
+            borderColor: `color-mix(in srgb, ${accent} 32%, transparent)`,
+          }}
         >
           <Icon size={18} />
         </span>
@@ -134,9 +154,10 @@ function WorkspaceDetailsCard({ workspace }: { workspace: Workspace }) {
   }
 
   return (
-    <WorkspaceCard>
+    <WorkspaceCard variant="featured">
       <WorkspaceHeading
         icon={Settings2}
+        tone="indigo"
         title="Workspace details"
         description="The name and description shown to everyone in this workspace."
         action={
@@ -363,9 +384,10 @@ function WorkspaceCollaboratorsCard({
   const memberCount = members?.length ?? null
 
   return (
-    <WorkspaceCard>
+    <WorkspaceCard variant="raised">
       <WorkspaceHeading
         icon={Users}
+        tone="teal"
         title="Collaborators"
         description="People who can work inside this workspace."
         action={
@@ -591,7 +613,7 @@ function WorkspaceDangerCard({ workspace }: { workspace: Workspace }) {
   }
 
   return (
-    <WorkspaceCard className="border-[var(--ob-danger)]/20">
+    <WorkspaceCard variant="panel" className="border-[var(--ob-danger)]/20">
       <WorkspaceHeading
         icon={ShieldAlert}
         title={isOwner ? 'Delete workspace' : 'Leave workspace'}
@@ -660,7 +682,7 @@ export function WorkspaceSettings() {
 
   if (!active) {
     return (
-      <WorkspaceCard className="flex flex-col items-center gap-3 py-10 text-center">
+      <WorkspaceCard variant="inset" className="flex flex-col items-center gap-3 py-10 text-center">
         <span className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] text-[var(--ob-text-muted)]">
           <Users size={22} />
         </span>

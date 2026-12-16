@@ -19,7 +19,7 @@ import { useShellSession } from '../components/shell/ShellSessionProvider'
 import { getShellState } from '../lib/local-first/shell-store'
 import { LOCAL_FIRST_TTL_MS } from '../lib/local-first/freshness'
 import { SignInButton } from '../components/auth/SignInButton'
-import { CopyPublicLinkButton } from '../components/share/CopyPublicLinkButton'
+import { useShareSidebar } from '../components/share/ShareSidebarProvider'
 import { formatTimeLabel, isCiphertext } from '../lib/format'
 import {
   buildLocalAgentCheckpoint,
@@ -383,6 +383,7 @@ function AgentSessionPage() {
   const shell = useShellSession()
   const signedIn = Boolean(shell.user)
   const navigate = useNavigate()
+  const { openShare } = useShareSidebar()
   const cachedSessionSync =
     readCacheSync<AgentSession>(`agent:session:${sessionId}`)?.items.find(
       (row) => row.id === sessionId,
@@ -722,42 +723,71 @@ function AgentSessionPage() {
     }
   }
 
-  const togglePublic = async () => {
-    if (!current || busy) return
-    setBusy(true)
-    try {
-      const nextPublic = !current.isPublic
-      setSession((previous) =>
-        previous ? { ...previous, isPublic: nextPublic } : previous,
-      )
-      await queueSessionUpdate({ isPublic: nextPublic })
-    } finally {
-      setBusy(false)
-    }
+  const sessionShareUrl = `${window.location.origin}/agents/session/${sessionId}`
+
+  const setSessionShared = async (next: boolean): Promise<string | null> => {
+    if (!current) return null
+    setSession((previous) => (previous ? { ...previous, isPublic: next } : previous))
+    await queueSessionUpdate({ isPublic: next })
+    return next ? sessionShareUrl : null
   }
 
-  const toggleMessagePublic = async (message: AgentMessage) => {
-    if (localMode || messageShareId) return
+  const openSessionSharePanel = () => {
+    if (!current) return
+    openShare({
+      resourceType: 'agent session',
+      resourceId: sessionId,
+      title: current.title || 'Untitled session',
+      isPublic: current.isPublic,
+      accentColor: '#8B5CF6',
+      description: 'Share this session with a public link. Stop sharing anytime from this panel.',
+      getShareUrl: async () => (current.isPublic ? sessionShareUrl : setSessionShared(true)),
+      enableShare: () => setSessionShared(true),
+      disableShare: async () => {
+        await setSessionShared(false)
+      },
+    })
+  }
+
+  const messageShareUrl = (messageId: string) =>
+    `${window.location.origin}/agents/chat/${sessionId}__${messageId}`
+
+  const setMessageShared = async (
+    message: AgentMessage,
+    next: boolean,
+  ): Promise<string | null> => {
+    if (messageShareId) return null
     setMessageShareId(message.id)
     try {
-      const next = !message.isPublic
       await setAgentMessagePublic({
         data: { sessionId, messageId: message.id, isPublic: next },
       })
       setMessages((rows) =>
         rows.map((row) => (row.id === message.id ? { ...row, isPublic: next } : row)),
       )
-      if (next) {
-        await navigator.clipboard
-          .writeText(`${window.location.origin}/agents/chat/${sessionId}__${message.id}`)
-          .catch(() => {})
-      }
       setRevalidateTick((nextTick) => nextTick + 1)
-    } catch {
-      // Leave the message shared state unchanged.
+      return next ? messageShareUrl(message.id) : null
     } finally {
       setMessageShareId(null)
     }
+  }
+
+  const openMessageSharePanel = (message: AgentMessage) => {
+    if (localMode || messageShareId) return
+    openShare({
+      resourceType: 'agent message',
+      resourceId: message.id,
+      title: current?.title ? `${current.title} · message` : 'Session message',
+      isPublic: Boolean(message.isPublic),
+      accentColor: '#8B5CF6',
+      description: 'Share this message with a public link. Stop sharing anytime from this panel.',
+      getShareUrl: async () =>
+        message.isPublic ? messageShareUrl(message.id) : setMessageShared(message, true),
+      enableShare: () => setMessageShared(message, true),
+      disableShare: async () => {
+        await setMessageShared(message, false)
+      },
+    })
   }
 
   const remove = async () => {
@@ -869,8 +899,8 @@ function AgentSessionPage() {
           <button
             type="button"
             disabled={busy}
-            onClick={() => void togglePublic()}
-            aria-label={current.isPublic ? 'Stop sharing session' : 'Share session publicly'}
+            onClick={openSessionSharePanel}
+            aria-label={current.isPublic ? 'Manage sharing' : 'Share session publicly'}
             className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-[var(--ob-hover)] disabled:opacity-50 ${
               current.isPublic
                 ? 'text-[var(--ob-success)]'
@@ -888,18 +918,6 @@ function AgentSessionPage() {
             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--ob-text-subtle)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)] disabled:opacity-50"
           />
         </div>
-        {current.isPublic && (
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <Link
-              to="/agents/session/$id"
-              params={{ id: sessionId }}
-              className="rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
-            >
-              Public page
-            </Link>
-            <CopyPublicLinkButton path={`/agents/session/${sessionId}`} />
-          </div>
-        )}
       </div>
 
       <div className="flex-1 overflow-y-auto">
@@ -954,14 +972,14 @@ function AgentSessionPage() {
                         <button
                           type="button"
                           disabled={messageShareId === message.id}
-                          onClick={() => void toggleMessagePublic(message)}
+                          onClick={() => openMessageSharePanel(message)}
                           aria-label={
-                            message.isPublic ? 'Stop sharing message' : 'Share message publicly'
+                            message.isPublic ? 'Manage message sharing' : 'Share message publicly'
                           }
                           title={
                             message.isPublic
-                              ? 'Public link copied — click to stop sharing'
-                              : 'Copy public message link'
+                              ? 'Manage message sharing'
+                              : 'Share message with a public link'
                           }
                           className={`flex h-4 w-4 items-center justify-center rounded transition-colors hover:text-[var(--ob-text)] disabled:opacity-50 ${
                             message.isPublic

@@ -15,6 +15,7 @@ import { useContextMenu } from '../components/context-menu/ContextMenuProvider'
 import { buildObjectMenuItems } from '../components/context-menu/ObjectMenu'
 import { useLongPress } from '../components/context-menu/useLongPress'
 import { ShareStatusButton } from '../components/share/ShareStatusButton'
+import { useShareSidebar } from '../components/share/ShareSidebarProvider'
 import { SyncStatusDot } from '../components/common/SyncStatusDot'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import type { UnsealedVaultItem } from '../lib/vault-crypto'
@@ -98,8 +99,7 @@ function TotpCard({
   now,
   onOpen,
   onCollaboratorKeys,
-  onToggleShare,
-  onCopyLink,
+  onOpenShare,
   onTempLink,
   onDelete,
 }: {
@@ -108,8 +108,7 @@ function TotpCard({
   now: number
   onOpen: () => void
   onCollaboratorKeys: () => void
-  onToggleShare: () => Promise<boolean>
-  onCopyLink: () => Promise<boolean>
+  onOpenShare: () => void
   onTempLink: () => Promise<boolean>
   onDelete: () => void | Promise<void>
 }) {
@@ -169,36 +168,6 @@ function TotpCard({
     }
   }
 
-  const share = async () => {
-    if (shareBusy) return
-    setShareBusy(true)
-    setShareError(null)
-    try {
-      const didCopy = await onToggleShare()
-      if (didCopy) {
-        setShareCopied(true)
-        window.setTimeout(() => setShareCopied(false), 1600)
-      }
-    } catch (caught) {
-      setShareError(caught instanceof Error ? caught.message : 'Could not update sharing')
-    } finally {
-      setShareBusy(false)
-    }
-  }
-
-  const copyLink = async () => {
-    setShareError(null)
-    try {
-      const didCopy = await onCopyLink()
-      if (didCopy) {
-        setShareCopied(true)
-        window.setTimeout(() => setShareCopied(false), 1600)
-      }
-    } catch (caught) {
-      setShareError(caught instanceof Error ? caught.message : 'Could not copy link')
-    }
-  }
-
   const tempLink = async () => {
     if (shareBusy) return
     setShareBusy(true)
@@ -226,8 +195,7 @@ function TotpCard({
         onOpen,
         onCollaboratorKeys,
         onCopyText: code ? () => navigator.clipboard.writeText(code) : undefined,
-        onToggleShare: share,
-        onCopyLink: copyLink,
+        onToggleShare: onOpenShare,
         onDelete,
       }),
     })
@@ -361,10 +329,10 @@ function TotpCard({
           <ShareStatusButton
             isPublic={item.isPublic}
             accentColor="#10B981"
-            busy={shareBusy}
+            busy={false}
             copied={shareCopied}
-            onClick={() => share()}
-            label={item.isPublic ? 'Stop sharing authenticator' : 'Share authenticator'}
+            onClick={() => onOpenShare()}
+            label={item.isPublic ? 'Manage sharing' : 'Share authenticator'}
           />
         </div>
       </div>
@@ -380,6 +348,7 @@ function TotpPage() {
   const shell = useShellSession()
   const { active, defaultWorkspaceName } = useWorkspace()
   const sidebar = useNativeSidebar()
+  const { openShare } = useShareSidebar()
   const { openCollaboratorKeys, confirmDelete } = useObjectSidebar()
   const openDetail = (id: string) => {
     sidebar.open({
@@ -565,11 +534,10 @@ function TotpPage() {
   const updateShareState = async (
     item: TotpView,
     nextPublic: boolean,
-    copyLink: boolean,
-  ): Promise<boolean> => {
+  ): Promise<string | null> => {
     if (!mek) {
-      requestSudo({ reason: 'Unlock your vault to share this authenticator' })
-      return false
+      requestSudo({ reason: 'Unlock your vault to manage sharing' })
+      throw new Error('Unlock your vault to manage sharing')
     }
     const baseMeta = item.pendingMetadata ?? item.metadata
     let wrappedDek = readWrappedDek(item) ?? item.dek
@@ -620,19 +588,39 @@ function TotpPage() {
     await saveLocalTotpItem(pending)
     await enqueuePending('totp', item.id, 'upsert')
     nudgeSync()
-    if (nextPublic && copyLink && linkUrl) {
-      await navigator.clipboard.writeText(linkUrl)
-      window.dispatchEvent(new CustomEvent('kylrix:totp-changed'))
-      return true
-    }
     window.dispatchEvent(new CustomEvent('kylrix:totp-changed'))
-    return false
+    return nextPublic ? linkUrl : null
   }
 
-  const toggleShare = (item: TotpView) =>
-    updateShareState(item, !item.isPublic, !item.isPublic)
-
-  const copyTotpLink = (item: TotpView) => updateShareState(item, true, true)
+  const shareItem = (item: TotpView, fields: UnsealedVaultItem | undefined) => {
+    const title = totpTitle(item, fields)
+    openShare({
+      resourceType: 'smart code',
+      resourceId: item.id,
+      title,
+      isPublic: item.isPublic,
+      accentColor: '#10B981',
+      description:
+        'A live link to this authenticator. The unlock key stays in the link itself and never touches the server.',
+      getShareUrl: async () => {
+        if (!mek) {
+          requestSudo({ reason: 'Unlock your vault to open this share link' })
+          throw new Error('Unlock your vault to open the share link')
+        }
+        return updateShareState(item, true)
+      },
+      enableShare: async () => {
+        if (!mek) {
+          requestSudo({ reason: 'Unlock your vault to share this authenticator' })
+          throw new Error('Unlock your vault to share this authenticator')
+        }
+        return updateShareState(item, true)
+      },
+      disableShare: async () => {
+        await updateShareState(item, false)
+      },
+    })
+  }
 
   const copyTempLink = async (
     item: TotpView,
@@ -765,8 +753,7 @@ function TotpPage() {
                   onCollaboratorKeys={() =>
                     openCollaboratorKeys('totp', item.id, totpTitle(item, fields))
                   }
-                  onToggleShare={() => toggleShare(item)}
-                  onCopyLink={() => copyTotpLink(item)}
+                  onOpenShare={() => shareItem(item, fields)}
                   onTempLink={() => copyTempLink(item, fields)}
                   onDelete={() => void confirmDelete({ kind: 'totp', id: item.id, title: totpTitle(item, fields), onConfirm: () => removeItem(item.id) })}
                 />

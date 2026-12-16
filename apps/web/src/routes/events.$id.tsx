@@ -17,6 +17,7 @@ import {
 import { ObjectComments } from '../components/comments/ObjectComments'
 import { SharedPageShell, SharedUnavailable } from '../components/share/SharedPageShell'
 import { SharedWorkspaceBar } from '../components/share/SharedWorkspaceBar'
+import { useShareSidebar } from '../components/share/ShareSidebarProvider'
 import { SignInButton } from '../components/auth/SignInButton'
 import { ObjectFlowMenu } from '../components/flows/ObjectFlowMenu'
 import { formatDateLabel, formatTimeLabel } from '../lib/format'
@@ -152,6 +153,7 @@ type EventRouteData = {
 }
 
 function EventDetailPage() {
+  const { openShare } = useShareSidebar()
   const { id } = Route.useParams()
   return <EventDetailContent key={id} />
 }
@@ -687,19 +689,41 @@ function EventDetailContent() {
     }
   }
 
-  const toggleShare = async () => {
-    setBusy(true)
+  const shareUrl = `${window.location.origin}/events/${id}`
+
+  const setShared = async (next: boolean): Promise<string | null> => {
     setError(null)
     try {
-      const local = buildPendingEventUpdate(current, { isPublic: !isPublic }, true)
+      const local = buildPendingEventUpdate(current, { isPublic: next }, true)
       await saveLocalEvent(local)
       await enqueuePending('event', id, 'upsert')
       nudgeSync()
       setPendingEvent(local)
-      setIsPublic(!isPublic)
+      setIsPublic(next)
+      return next ? shareUrl : null
     } finally {
       setBusy(false)
     }
+  }
+
+  const openSharePanel = () => {
+    openShare({
+      resourceType: 'event',
+      resourceId: id,
+      title: title || 'Untitled',
+      isPublic,
+      accentColor: '#22C55E',
+      description: 'Share this event with a public link. Stop sharing anytime from this panel.',
+      getShareUrl: async () => (isPublic ? shareUrl : setShared(true)),
+      enableShare: () => {
+        setBusy(true)
+        return setShared(true)
+      },
+      disableShare: async () => {
+        setBusy(true)
+        await setShared(false)
+      },
+    })
   }
 
   const remove = async () => {
@@ -753,10 +777,10 @@ function EventDetailContent() {
             </button>
             <button
               type="button"
-              onClick={() => void toggleShare()}
+              onClick={openSharePanel}
               disabled={busy}
               aria-pressed={isPublic}
-              aria-label={isPublic ? 'Stop sharing publicly' : 'Share publicly'}
+              aria-label={isPublic ? 'Manage sharing' : 'Share publicly'}
               className={`flex h-9 w-9 items-center justify-center rounded-xl border transition-colors disabled:opacity-50 ${
                 isPublic
                   ? 'border-[#6366F1]/50 bg-[#6366F1]/10 text-[#6366F1]'

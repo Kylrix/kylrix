@@ -29,11 +29,13 @@ import { MarkdownEditor } from '../markdown/MarkdownEditor'
 import { SyncStatusDot } from '../common/SyncStatusDot'
 import { nudgeSync } from '../../lib/local-first/sync'
 import { useLiveObjectRow } from '../../lib/local-first/hooks'
+import { useShareSidebar } from '../share/ShareSidebarProvider'
 
 type IdeaView = Idea & { localOnly?: boolean; pendingAction?: 'create' | 'update' }
 
 export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: string }) {
   const sidebar = useNativeSidebar()
+  const { openShare } = useShareSidebar()
   const initialCached = readCacheSync<Idea>('ideas')?.items.find((row) => row.id === id) ?? null
   const [idea, setIdea] = useState<IdeaView | null>(initialCached)
   const [title, setTitle] = useState(initialCached?.title ?? '')
@@ -183,6 +185,36 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
 
   const locked = idea?.isEncrypted || idea?.isLocked
 
+  const shareUrl = (id: string) => `${window.location.origin}/idea/${id}`
+
+  const setShared = async (next: boolean): Promise<string | null> => {
+    if (!idea) return null
+    const local = buildPendingIdeaUpdate(idea, { isPublic: next })
+    await saveLocalIdea(local)
+    await enqueuePending('idea', idea.id, 'upsert')
+    nudgeSync()
+    setIdea(local)
+    setSaved(true)
+    return next ? shareUrl(idea.id) : null
+  }
+
+  const openSharePanel = () => {
+    if (!idea || locked) return
+    openShare({
+      resourceType: 'idea',
+      resourceId: idea.id,
+      title: idea.title || 'Untitled',
+      isPublic: idea.isPublic,
+      accentColor: '#EC4899',
+      description: 'Share this idea with a public link. Stop sharing anytime from this panel.',
+      getShareUrl: async () => (idea.isPublic ? shareUrl(idea.id) : setShared(true)),
+      enableShare: () => setShared(true),
+      disableShare: async () => {
+        await setShared(false)
+      },
+    })
+  }
+
   return (
     <SidebarFrame
       icon={<FileText size={15} />}
@@ -196,9 +228,9 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
           <>
             <button
               type="button"
-              onClick={() => void mutate({ isPublic: !idea.isPublic })}
+              onClick={openSharePanel}
               disabled={busy || locked}
-              title={idea.isPublic ? 'Stop sharing publicly' : 'Share publicly'}
+              title={idea.isPublic ? 'Manage sharing' : 'Share publicly'}
               className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all disabled:opacity-40 ${
                 idea.isPublic
                   ? 'border-[#EC4899]/40 bg-[#EC4899]/15 text-[#EC4899]'

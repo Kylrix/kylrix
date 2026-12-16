@@ -15,6 +15,7 @@ import { useContextMenu } from '../components/context-menu/ContextMenuProvider'
 import { buildObjectMenuItems } from '../components/context-menu/ObjectMenu'
 import { ContextMenuTarget } from '../components/context-menu/ContextMenuTarget'
 import { ShareStatusButton } from '../components/share/ShareStatusButton'
+import { useShareSidebar } from '../components/share/ShareSidebarProvider'
 import { SyncStatusDot } from '../components/common/SyncStatusDot'
 import type { UnsealedVaultItem } from '../lib/vault-crypto'
 import { looksEncrypted, unsealVaultRow } from '../lib/vault-crypto'
@@ -84,6 +85,7 @@ function VaultPage() {
   const { active, defaultWorkspaceName } = useWorkspace()
   const { openDetail, openCollaboratorKeys, openEnvPrune, confirmDelete } = useObjectSidebar()
   const { open: openLogin } = useLoginDrawer()
+  const { openShare } = useShareSidebar()
   const { openMenu } = useContextMenu()
   const { mek, setMek, ensureVaultReadyForUse, requestSudo } = useVaultSession()
   const [signedIn, setSignedIn] = useState(loaderData.signedIn)
@@ -99,8 +101,6 @@ function VaultPage() {
   const fallbackKey = userId ? vaultSecretsFallbackKey(userId) : undefined
   const cachedSecrets = useCachedRows<VaultSecretRow>(cacheKey, fallbackKey)
   const [shareBusyId, setShareBusyId] = useState<string | null>(null)
-  const [copiedId, setCopiedId] = useState<string | null>(null)
-  const [shareError, setShareError] = useState<string | null>(null)
   const { rows: localItems } = useLocalRows<LocalVaultItem>('vault')
   useEffect(() => {
     const shellUserId = shell.user?.id ?? null
@@ -253,14 +253,16 @@ function VaultPage() {
     setUnsealed({})
   }
 
-  const updateShareState = async (item: VaultView, nextPublic: boolean, copyLink: boolean) => {
+  const updateShareState = async (
+    item: VaultView,
+    nextPublic: boolean,
+  ): Promise<string | null> => {
     if (!mek) {
-      requestSudo({ reason: 'Unlock your vault to share this item' })
-      return
+      requestSudo({ reason: 'Unlock your vault to manage sharing' })
+      throw new Error('Unlock your vault to manage sharing')
     }
-    if (shareBusyId) return
+    if (shareBusyId) return null
     setShareBusyId(item.id)
-    setShareError(null)
     try {
       const baseMeta = item.pendingMetadata ?? item.metadata
       let wrappedDek = readWrappedDek(item) ?? item.dek
@@ -312,25 +314,43 @@ function VaultPage() {
       await saveLocalVaultItem(pending)
       await enqueuePending('vault', item.id, 'upsert')
       nudgeSync()
-      if (nextPublic && copyLink && linkUrl) {
-        await navigator.clipboard.writeText(linkUrl)
-        setCopiedId(item.id)
-        window.setTimeout(() => {
-          setCopiedId((current) => (current === item.id ? null : current))
-        }, 1600)
-      }
       window.dispatchEvent(new CustomEvent('kylrix:vault-changed'))
+      return nextPublic ? linkUrl : null
     } catch (caught) {
-      setShareError(caught instanceof Error ? caught.message : 'Could not update sharing')
+      throw caught instanceof Error ? caught : new Error('Could not update sharing')
     } finally {
       setShareBusyId(null)
     }
   }
 
-  const toggleShare = (item: VaultView) =>
-    updateShareState(item, !item.isPublic, !item.isPublic)
-
-  const copyVaultLink = (item: VaultView) => updateShareState(item, true, true)
+  const shareItem = (item: VaultView, title: string) => {
+    openShare({
+      resourceType: 'vault item',
+      resourceId: item.id,
+      title,
+      isPublic: item.isPublic,
+      accentColor: '#6366F1',
+      description:
+        'A link to this encrypted item. The unlock key stays in the link itself and is never stored on the server.',
+      getShareUrl: async () => {
+        if (!mek) {
+          requestSudo({ reason: 'Unlock your vault to open this share link' })
+          throw new Error('Unlock your vault to open the share link')
+        }
+        return updateShareState(item, true)
+      },
+      enableShare: async () => {
+        if (!mek) {
+          requestSudo({ reason: 'Unlock your vault to share this item' })
+          throw new Error('Unlock your vault to share this item')
+        }
+        return updateShareState(item, true)
+      },
+      disableShare: async () => {
+        await updateShareState(item, false)
+      },
+    })
+  }
 
   const remove = async (item: VaultView) => {
     if (item.localOnly && item.pendingKind === 'create') {
@@ -363,9 +383,8 @@ function VaultPage() {
             openLogin()
             return
           }
-          return toggleShare(item)
+          shareItem(item, title)
         },
-        onCopyLink: () => copyVaultLink(item),
         onDelete: () => confirmDelete({ kind: 'vault', id: item.id, title, onConfirm: () => remove(item) }),
       }),
     })
@@ -482,12 +501,6 @@ function VaultPage() {
                 })}
               </div>
 
-              {shareError && (
-                <p className="mb-4 rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-[11px] text-red-300">
-                  {shareError}
-                </p>
-              )}
-
               <div className="grid items-stretch gap-4 [grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr))] sm:[grid-template-columns:repeat(auto-fill,minmax(280px,1fr))] xl:[grid-template-columns:repeat(auto-fill,minmax(300px,1fr))]">
                 {visible.map((item) => {
                   const fields = unsealed[item.id]
@@ -529,7 +542,6 @@ function VaultPage() {
                     : title.charAt(0) || 'E'
                   ).toUpperCase()
                   const isShareBusy = shareBusyId === item.id
-                  const isCopied = copiedId === item.id
 
                   return (
                     <ContextMenuTarget
@@ -583,9 +595,8 @@ function VaultPage() {
                           isPublic={item.isPublic}
                           accentColor="#6366F1"
                           busy={isShareBusy}
-                          copied={isCopied}
-                          onClick={() => toggleShare(item)}
-                          label={item.isPublic ? 'Stop sharing vault item' : 'Share vault item'}
+                          onClick={() => shareItem(item, title)}
+                          label={item.isPublic ? 'Manage sharing' : 'Share vault item'}
                         />
                       </div>
                     </ContextMenuTarget>

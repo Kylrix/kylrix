@@ -11,6 +11,7 @@ import {
 import { NoteComments } from '../components/comments/NoteComments'
 import { SharedPageShell, SharedUnavailable } from '../components/share/SharedPageShell'
 import { SharedWorkspaceBar } from '../components/share/SharedWorkspaceBar'
+import { useShareSidebar } from '../components/share/ShareSidebarProvider'
 import { SignInButton } from '../components/auth/SignInButton'
 import { formatDateLabel, formatRelativeTime } from '../lib/format'
 import { listNoteComments } from '../server/comments'
@@ -107,6 +108,7 @@ function IdeaPage() {
 }
 
 function IdeaPageContent() {
+  const { openShare } = useShareSidebar()
   const loaderData = Route.useLoaderData<IdeaRouteData>()
   const { id } = Route.useParams()
   const router = useRouter()
@@ -536,18 +538,40 @@ function IdeaPageContent() {
     void setTags([...current.tags, tag])
   }
 
-  const toggleShare = async () => {
-    if (busy || locked) return
-    setBusy(true)
+  const shareUrl = `${window.location.origin}/idea/${id}`
+
+  const setShared = async (next: boolean): Promise<string | null> => {
     try {
-      const local = buildPendingIdeaUpdate(current, { isPublic: !current.isPublic })
+      const local = buildPendingIdeaUpdate(current, { isPublic: next })
       await saveLocalIdea(local)
       await enqueuePending('idea', id, 'upsert')
       nudgeSync()
       setPendingIdea(local)
+      return next ? shareUrl : null
     } finally {
       setBusy(false)
     }
+  }
+
+  const openSharePanel = () => {
+    if (locked) return
+    openShare({
+      resourceType: 'idea',
+      resourceId: id,
+      title: title || 'Untitled',
+      isPublic: current.isPublic,
+      accentColor: '#EC4899',
+      description: 'Share this idea with a public link. Stop sharing anytime from this panel.',
+      getShareUrl: async () => (current.isPublic ? shareUrl : setShared(true)),
+      enableShare: () => {
+        setBusy(true)
+        return setShared(true)
+      },
+      disableShare: async () => {
+        setBusy(true)
+        await setShared(false)
+      },
+    })
   }
 
   const remove = async () => {
@@ -680,7 +704,7 @@ function IdeaPageContent() {
               <div className="mt-3 flex flex-col gap-2">
                 <button
                   type="button"
-                  onClick={() => void toggleShare()}
+                  onClick={openSharePanel}
                   disabled={busy || locked}
                   className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold transition-colors disabled:opacity-50 ${
                     current.isPublic
@@ -690,7 +714,7 @@ function IdeaPageContent() {
                 >
                   <span className="flex items-center gap-2">
                     {current.isPublic ? <GlobeLock size={14} /> : <Globe size={14} />}
-                    {current.isPublic ? 'Shared publicly' : 'Share publicly'}
+                    {current.isPublic ? 'Manage sharing' : 'Share publicly'}
                   </span>
                   <span className="font-mono text-[9px] uppercase tracking-wider">
                     {current.isPublic ? 'On' : 'Off'}

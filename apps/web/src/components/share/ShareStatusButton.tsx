@@ -28,7 +28,7 @@ export function ShareStatusButton({
   onClick: () => void | Promise<void>
   label: string
 }) {
-  const tip = busy ? 'Confirming share…' : copied ? 'Link copied' : isPublic ? 'Stop sharing' : 'Share publicly'
+  const tip = busy ? 'Confirming share…' : copied ? 'Link copied' : isPublic ? 'Manage sharing' : 'Share'
   const accent = ACCENT_TOKENS[accentColor] ?? accentColor
   return (
     <button

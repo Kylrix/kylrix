@@ -48,7 +48,7 @@ import { Route as ApiSyncBeaconRouteImport } from './routes/api/sync-beacon'
 import { Route as BillingCheckoutRouteImport } from './routes/billing.checkout'
 import { Route as BillingNotifyRouteImport } from './routes/billing.notify'
 import { Route as BillingSuccessRouteImport } from './routes/billing.success'
-import { Route as CodesIdRouteImport } from './routes/codes.$id'
+import { Route as CodeIdRouteImport } from './routes/code.$id'
 import { Route as ConnectDiscordRouteImport } from './routes/connect.discord'
 import { Route as ConnectTelegramRouteImport } from './routes/connect.telegram'
 import { Route as DocsSplatRouteImport } from './routes/docs.$'
@@ -104,7 +104,7 @@ import { Route as ApiWebhooksKelviqRouteImport } from './routes/api/webhooks/kel
 import { Route as BillingBachsNotifyRouteImport } from './routes/billing.bachs.notify'
 import { Route as BillingCouponIdRouteImport } from './routes/billing.coupon.$id'
 import { Route as BillingKelviqNotifyRouteImport } from './routes/billing.kelviq.notify'
-import { Route as CodesIdSplatRouteImport } from './routes/codes.$id.$'
+import { Route as CodeIdSplatRouteImport } from './routes/code.$id.$'
 import { Route as TotpIdSplatRouteImport } from './routes/totp.$id.$'
 import { Route as VaultIdSplatRouteImport } from './routes/vault.$id.$'
 import { Route as VaultTotpIdRouteImport } from './routes/vault.totp.$id'
@@ -320,9 +320,9 @@ const BillingSuccessRoute = BillingSuccessRouteImport.update({
   path: '/billing/success',
   getParentRoute: () => rootRouteImport,
 } as any)
-const CodesIdRoute = CodesIdRouteImport.update({
-  id: '/codes/$id',
-  path: '/codes/$id',
+const CodeIdRoute = CodeIdRouteImport.update({
+  id: '/code/$id',
+  path: '/code/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ConnectDiscordRoute = ConnectDiscordRouteImport.update({
@@ -604,10 +604,10 @@ const BillingKelviqNotifyRoute = BillingKelviqNotifyRouteImport.update({
   path: '/billing/kelviq/notify',
   getParentRoute: () => rootRouteImport,
 } as any)
-const CodesIdSplatRoute = CodesIdSplatRouteImport.update({
+const CodeIdSplatRoute = CodeIdSplatRouteImport.update({
   id: '/$',
   path: '/$',
-  getParentRoute: () => CodesIdRoute,
+  getParentRoute: () => CodeIdRoute,
 } as any)
 const TotpIdSplatRoute = TotpIdSplatRouteImport.update({
   id: '/$',
@@ -730,7 +730,7 @@ export interface FileRoutesByFullPath {
   '/billing/checkout': typeof BillingCheckoutRoute
   '/billing/notify': typeof BillingNotifyRoute
   '/billing/success': typeof BillingSuccessRoute
-  '/codes/$id': typeof CodesIdRouteWithChildren
+  '/code/$id': typeof CodeIdRouteWithChildren
   '/connect/discord': typeof ConnectDiscordRoute
   '/connect/telegram': typeof ConnectTelegramRoute
   '/docs/$': typeof DocsSplatRoute
@@ -778,7 +778,7 @@ export interface FileRoutesByFullPath {
   '/billing/bachs/notify': typeof BillingBachsNotifyRoute
   '/billing/coupon/$id': typeof BillingCouponIdRoute
   '/billing/kelviq/notify': typeof BillingKelviqNotifyRoute
-  '/codes/$id/$': typeof CodesIdSplatRoute
+  '/code/$id/$': typeof CodeIdSplatRoute
   '/totp/$id/$': typeof TotpIdSplatRoute
   '/vault/$id/$': typeof VaultIdSplatRoute
   '/vault/totp/$id': typeof VaultTotpIdRouteWithChildren
@@ -838,7 +838,7 @@ export interface FileRoutesByTo {
   '/billing/checkout': typeof BillingCheckoutRoute
   '/billing/notify': typeof BillingNotifyRoute
   '/billing/success': typeof BillingSuccessRoute
-  '/codes/$id': typeof CodesIdRouteWithChildren
+  '/code/$id': typeof CodeIdRouteWithChildren
   '/connect/discord': typeof ConnectDiscordRoute
   '/connect/telegram': typeof ConnectTelegramRoute
   '/docs/$': typeof DocsSplatRoute
@@ -886,7 +886,7 @@ export interface FileRoutesByTo {
   '/billing/bachs/notify': typeof BillingBachsNotifyRoute
   '/billing/coupon/$id': typeof BillingCouponIdRoute
   '/billing/kelviq/notify': typeof BillingKelviqNotifyRoute
-  '/codes/$id/$': typeof CodesIdSplatRoute
+  '/code/$id/$': typeof CodeIdSplatRoute
   '/totp/$id/$': typeof TotpIdSplatRoute
   '/vault/$id/$': typeof VaultIdSplatRoute
   '/vault/totp/$id': typeof VaultTotpIdRouteWithChildren
@@ -952,7 +952,7 @@ export interface FileRoutesById {
   '/billing/checkout': typeof BillingCheckoutRoute
   '/billing/notify': typeof BillingNotifyRoute
   '/billing/success': typeof BillingSuccessRoute
-  '/codes/$id': typeof CodesIdRouteWithChildren
+  '/code/$id': typeof CodeIdRouteWithChildren
   '/connect/discord': typeof ConnectDiscordRoute
   '/connect/telegram': typeof ConnectTelegramRoute
   '/docs/$': typeof DocsSplatRoute
@@ -1000,7 +1000,7 @@ export interface FileRoutesById {
   '/billing/bachs/notify': typeof BillingBachsNotifyRoute
   '/billing/coupon/$id': typeof BillingCouponIdRoute
   '/billing/kelviq/notify': typeof BillingKelviqNotifyRoute
-  '/codes/$id/$': typeof CodesIdSplatRoute
+  '/code/$id/$': typeof CodeIdSplatRoute
   '/totp/$id/$': typeof TotpIdSplatRoute
   '/vault/$id/$': typeof VaultIdSplatRoute
   '/vault/totp/$id': typeof VaultTotpIdRouteWithChildren
@@ -1066,7 +1066,7 @@ export interface FileRouteTypes {
     | '/billing/checkout'
     | '/billing/notify'
     | '/billing/success'
-    | '/codes/$id'
+    | '/code/$id'
     | '/connect/discord'
     | '/connect/telegram'
     | '/docs/$'
@@ -1114,7 +1114,7 @@ export interface FileRouteTypes {
     | '/billing/bachs/notify'
     | '/billing/coupon/$id'
     | '/billing/kelviq/notify'
-    | '/codes/$id/$'
+    | '/code/$id/$'
     | '/totp/$id/$'
     | '/vault/$id/$'
     | '/vault/totp/$id'
@@ -1174,7 +1174,7 @@ export interface FileRouteTypes {
     | '/billing/checkout'
     | '/billing/notify'
     | '/billing/success'
-    | '/codes/$id'
+    | '/code/$id'
     | '/connect/discord'
     | '/connect/telegram'
     | '/docs/$'
@@ -1222,7 +1222,7 @@ export interface FileRouteTypes {
     | '/billing/bachs/notify'
     | '/billing/coupon/$id'
     | '/billing/kelviq/notify'
-    | '/codes/$id/$'
+    | '/code/$id/$'
     | '/totp/$id/$'
     | '/vault/$id/$'
     | '/vault/totp/$id'
@@ -1287,7 +1287,7 @@ export interface FileRouteTypes {
     | '/billing/checkout'
     | '/billing/notify'
     | '/billing/success'
-    | '/codes/$id'
+    | '/code/$id'
     | '/connect/discord'
     | '/connect/telegram'
     | '/docs/$'
@@ -1335,7 +1335,7 @@ export interface FileRouteTypes {
     | '/billing/bachs/notify'
     | '/billing/coupon/$id'
     | '/billing/kelviq/notify'
-    | '/codes/$id/$'
+    | '/code/$id/$'
     | '/totp/$id/$'
     | '/vault/$id/$'
     | '/vault/totp/$id'
@@ -1390,7 +1390,7 @@ export interface RootRouteChildren {
   BillingCheckoutRoute: typeof BillingCheckoutRoute
   BillingNotifyRoute: typeof BillingNotifyRoute
   BillingSuccessRoute: typeof BillingSuccessRoute
-  CodesIdRoute: typeof CodesIdRouteWithChildren
+  CodeIdRoute: typeof CodeIdRouteWithChildren
   ConnectDiscordRoute: typeof ConnectDiscordRoute
   ConnectTelegramRoute: typeof ConnectTelegramRoute
   EIdRoute: typeof EIdRoute
@@ -1703,11 +1703,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof BillingSuccessRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/codes/$id': {
-      id: '/codes/$id'
-      path: '/codes/$id'
-      fullPath: '/codes/$id'
-      preLoaderRoute: typeof CodesIdRouteImport
+    '/code/$id': {
+      id: '/code/$id'
+      path: '/code/$id'
+      fullPath: '/code/$id'
+      preLoaderRoute: typeof CodeIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/connect/discord': {
@@ -2095,12 +2095,12 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof BillingKelviqNotifyRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/codes/$id/$': {
-      id: '/codes/$id/$'
+    '/code/$id/$': {
+      id: '/code/$id/$'
       path: '/$'
-      fullPath: '/codes/$id/$'
-      preLoaderRoute: typeof CodesIdSplatRouteImport
-      parentRoute: typeof CodesIdRoute
+      fullPath: '/code/$id/$'
+      preLoaderRoute: typeof CodeIdSplatRouteImport
+      parentRoute: typeof CodeIdRoute
     }
     '/totp/$id/$': {
       id: '/totp/$id/$'
@@ -2437,16 +2437,16 @@ const ApiDiscordRouteWithChildren = ApiDiscordRoute._addFileChildren(
   ApiDiscordRouteChildren,
 )
 
-interface CodesIdRouteChildren {
-  CodesIdSplatRoute: typeof CodesIdSplatRoute
+interface CodeIdRouteChildren {
+  CodeIdSplatRoute: typeof CodeIdSplatRoute
 }
 
-const CodesIdRouteChildren: CodesIdRouteChildren = {
-  CodesIdSplatRoute: CodesIdSplatRoute,
+const CodeIdRouteChildren: CodeIdRouteChildren = {
+  CodeIdSplatRoute: CodeIdSplatRoute,
 }
 
-const CodesIdRouteWithChildren =
-  CodesIdRoute._addFileChildren(CodesIdRouteChildren)
+const CodeIdRouteWithChildren =
+  CodeIdRoute._addFileChildren(CodeIdRouteChildren)
 
 interface TotpIdRouteChildren {
   TotpIdSplatRoute: typeof TotpIdSplatRoute
@@ -2550,7 +2550,7 @@ const rootRouteChildren: RootRouteChildren = {
   BillingCheckoutRoute: BillingCheckoutRoute,
   BillingNotifyRoute: BillingNotifyRoute,
   BillingSuccessRoute: BillingSuccessRoute,
-  CodesIdRoute: CodesIdRouteWithChildren,
+  CodeIdRoute: CodeIdRouteWithChildren,
   ConnectDiscordRoute: ConnectDiscordRoute,
   ConnectTelegramRoute: ConnectTelegramRoute,
   EIdRoute: EIdRoute,

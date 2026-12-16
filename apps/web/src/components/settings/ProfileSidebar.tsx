@@ -1,0 +1,294 @@
+import { useEffect, useRef, useState } from 'react'
+import { AtSign, Check, Globe, Loader2, Mail, Save, User } from 'lucide-react'
+import { useRouter } from '@tanstack/react-router'
+import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
+import { useSidebarPanel } from '../sidebar/NativeSidebar'
+import {
+  SidebarFrame,
+  SidebarGhostButton,
+  SidebarLabel,
+} from '../sidebar/SidebarChrome'
+import { IdentityAvatar } from '../common/IdentityAvatar'
+import { authClient } from '../../lib/auth-client'
+import type { ProfileDetails } from '../../server/profiles'
+import { updateProfileDetails } from '../../server/profiles'
+import type { SessionUser } from '../../server/session'
+
+const ACCENT = '#6366F1'
+
+const FIELD_INPUT =
+  'h-11 w-full rounded-xl border border-white/[0.12] bg-[#0A0908] px-3.5 text-sm font-medium text-white outline-none transition-all placeholder:text-white/25 hover:border-white/20 focus:border-[#6366F1] focus:ring-2 focus:ring-[#6366F1]/20'
+
+export function ProfileSidebar({
+  open,
+  onClose,
+  user,
+  profile,
+}: {
+  open: boolean
+  onClose: () => void
+  user: SessionUser
+  profile: ProfileDetails | null
+}) {
+  useSidebarPanel(open, {
+    key: 'profile-edit',
+    width: 460,
+    presentation: 'bottom',
+    mobileHeight: 76,
+    onClose,
+    render: (api) => <ProfileEditContent api={api} user={user} profile={profile} />,
+  })
+  return null
+}
+
+function ProfileEditContent({
+  api,
+  user,
+  profile,
+}: {
+  api: SidebarLayerApi
+  user: SessionUser
+  profile: ProfileDetails | null
+}) {
+  const router = useRouter()
+  const [name, setName] = useState(user.name ?? '')
+  const [username, setUsername] = useState(user.username ?? '')
+  const [bio, setBio] = useState(profile?.bio ?? '')
+  const [website, setWebsite] = useState(profile?.website ?? '')
+  const [busy, setBusy] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const closeTimer = useRef<number | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (closeTimer.current !== null) window.clearTimeout(closeTimer.current)
+    }
+  }, [])
+
+  const accountChanged = name.trim() !== (user.name ?? '') || username.trim() !== (user.username ?? '')
+  const detailsChanged =
+    bio.trim() !== (profile?.bio ?? '') ||
+    website.trim() !== (profile?.website ?? '') ||
+    name.trim() !== (profile?.displayName ?? user.name ?? '')
+  const dirty = accountChanged || detailsChanged
+
+  const markDirty = () => {
+    setSaved(false)
+    setError(null)
+  }
+
+  const save = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (busy || !dirty || !name.trim()) return
+    setBusy(true)
+    setError(null)
+    setSaved(false)
+    try {
+      if (accountChanged) {
+        const payload: { name?: string; username?: string } = {}
+        if (name.trim() && name.trim() !== (user.name ?? '')) payload.name = name.trim()
+        const nextUsername = username.trim()
+        if (nextUsername && nextUsername !== (user.username ?? '')) {
+          payload.username = nextUsername
+        }
+        if (Object.keys(payload).length > 0) {
+          const result = await authClient.updateUser(payload)
+          if (result.error) {
+            setError(result.error.message || 'Could not update your profile')
+            setBusy(false)
+            return
+          }
+        }
+      }
+      if (detailsChanged) {
+        await updateProfileDetails({
+          data: {
+            displayName: name.trim(),
+            bio: bio.trim(),
+            website: website.trim(),
+          },
+        })
+      }
+      await router.invalidate()
+      setSaved(true)
+      closeTimer.current = window.setTimeout(() => api.close(), 550)
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not update your profile')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <SidebarFrame
+      icon={<User size={15} />}
+      accent={ACCENT}
+      title="Edit profile"
+      subtitle="Update how others see you"
+      onClose={() => api.close()}
+      footer={
+        <div className="flex items-center gap-2">
+          <SidebarGhostButton onClick={() => api.close()} disabled={busy} className="flex-1">
+            Cancel
+          </SidebarGhostButton>
+          <button
+            type="submit"
+            form="profile-edit-form"
+            disabled={busy || !dirty || !name.trim()}
+            className="inline-flex h-10 flex-[1.4] cursor-pointer items-center justify-center gap-2 rounded-xl px-4 text-xs font-extrabold text-white transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
+            style={{ backgroundColor: ACCENT }}
+          >
+            {busy ? (
+              <Loader2 size={14} className="animate-spin" />
+            ) : saved ? (
+              <Check size={14} />
+            ) : (
+              <Save size={14} />
+            )}
+            {busy ? 'Saving…' : saved ? 'Saved' : 'Save profile'}
+          </button>
+        </div>
+      }
+    >
+      <form id="profile-edit-form" onSubmit={(event) => void save(event)} className="flex flex-col gap-4">
+        <div className="flex items-center gap-3.5 rounded-2xl border border-white/[0.12] bg-[#0A0908] p-3.5">
+          <IdentityAvatar
+            src={user.image}
+            userId={user.id}
+            displayName={profile?.displayName ?? user.name}
+            username={user.username}
+            email={user.email}
+            size={58}
+            borderRadius={18}
+          />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-black text-white">
+              {profile?.displayName || name || user.name || user.username || 'Your profile'}
+            </p>
+            <p className="mt-0.5 truncate text-xs font-medium text-white/45">
+              {user.username ? `@${user.username}` : 'No username yet'}
+            </p>
+            <p className="mt-1 inline-flex items-center gap-1 text-[10px] font-bold text-emerald-400">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+              Visible on your public profile
+            </p>
+          </div>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="flex flex-col gap-1.5">
+            <SidebarLabel>Display name</SidebarLabel>
+            <input
+              value={name}
+              onChange={(event) => {
+                setName(event.target.value)
+                markDirty()
+              }}
+              placeholder="Your name"
+              maxLength={120}
+              autoComplete="name"
+              className={FIELD_INPUT}
+            />
+          </label>
+          <label className="flex flex-col gap-1.5">
+            <SidebarLabel>Username</SidebarLabel>
+            <div className="relative">
+              <AtSign
+                size={14}
+                className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-white/30"
+              />
+              <input
+                value={username}
+                onChange={(event) => {
+                  setUsername(event.target.value)
+                  markDirty()
+                }}
+                placeholder="yourhandle"
+                maxLength={32}
+                autoComplete="username"
+                autoCapitalize="none"
+                spellCheck={false}
+                className={`${FIELD_INPUT} pl-8`}
+              />
+            </div>
+          </label>
+        </div>
+
+        <label className="flex flex-col gap-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <SidebarLabel>Bio</SidebarLabel>
+            <span className="font-mono text-[10px] text-white/30">{bio.length}/500</span>
+          </div>
+          <textarea
+            value={bio}
+            onChange={(event) => {
+              setBio(event.target.value)
+              markDirty()
+            }}
+            placeholder="A short line about you, shown on your public profile"
+            maxLength={500}
+            rows={4}
+            className="w-full resize-y rounded-xl border border-white/[0.12] bg-[#0A0908] px-3.5 py-3 text-sm leading-6 font-medium text-white outline-none transition-all placeholder:text-white/25 hover:border-white/20 focus:border-[#6366F1] focus:ring-2 focus:ring-[#6366F1]/20"
+          />
+        </label>
+
+        <label className="flex flex-col gap-1.5">
+          <SidebarLabel>Website</SidebarLabel>
+          <div className="relative">
+            <Globe
+              size={14}
+              className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-white/30"
+            />
+            <input
+              value={website}
+              onChange={(event) => {
+                setWebsite(event.target.value)
+                markDirty()
+              }}
+              placeholder="https://example.com"
+              maxLength={300}
+              inputMode="url"
+              autoCapitalize="none"
+              spellCheck={false}
+              className={`${FIELD_INPUT} pl-8`}
+            />
+          </div>
+          <span className="text-[11px] leading-4 font-medium text-white/35">
+            Shown as a clickable link on your public profile.
+          </span>
+        </label>
+
+        <div className="flex items-center gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.02] px-3.5 py-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-[#0A0908] text-white/45">
+            <Mail size={15} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-[10px] font-mono font-bold tracking-widest text-white/35 uppercase">
+              Email
+            </p>
+            <p className="mt-0.5 truncate text-xs font-semibold text-white/75">{user.email}</p>
+          </div>
+          <span className="shrink-0 rounded-full border border-white/10 bg-white/[0.03] px-2 py-0.5 text-[9px] font-bold tracking-wide text-white/40 uppercase">
+            Private
+          </span>
+        </div>
+
+        {error && (
+          <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs leading-5 font-medium text-red-300">
+            {error}
+          </p>
+        )}
+
+        {user.username && (
+          <a
+            href={`/u/${encodeURIComponent(user.username)}`}
+            className="inline-flex items-center gap-1.5 self-start text-[11px] font-bold text-white/45 underline-offset-2 transition-colors hover:text-white hover:underline"
+          >
+            View public profile
+          </a>
+        )}
+      </form>
+    </SidebarFrame>
+  )
+}

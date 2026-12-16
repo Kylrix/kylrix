@@ -9,6 +9,7 @@ import { useContextMenu } from '../components/context-menu/ContextMenuProvider'
 import { buildObjectMenuItems } from '../components/context-menu/ObjectMenu'
 import { ContextMenuTarget } from '../components/context-menu/ContextMenuTarget'
 import { ShareStatusButton } from '../components/share/ShareStatusButton'
+import { useShareSidebar } from '../components/share/ShareSidebarProvider'
 import { SyncStatusDot } from '../components/common/SyncStatusDot'
 import { formatRelativeTime } from '../lib/format'
 import {
@@ -114,12 +115,11 @@ function FlowsPage() {
   const navigate = useNavigate()
   const { openDetail, openCollaboratorKeys, confirmDelete } = useObjectSidebar()
   const { open: openLogin } = useLoginDrawer()
+  const { openShare } = useShareSidebar()
   const { openMenu } = useContextMenu()
   const cachedFlows = useCachedRows<Flow>('flows')
   const [creating, setCreating] = useState(search.new === true)
   const [installBusyId, setInstallBusyId] = useState<string | null>(null)
-  const [shareBusyId, setShareBusyId] = useState<string | null>(null)
-  const [shareCopiedId, setShareCopiedId] = useState<string | null>(null)
   const { rows: localFlows } = useLocalRows<LocalFlow>('flow')
 
   useEffect(() => {
@@ -155,35 +155,33 @@ function FlowsPage() {
     }
   }
 
-  const copyFlowLink = async (flow: FlowView) => {
-    try {
-      await navigator.clipboard.writeText(flowShareUrl(flow.id))
-      setShareCopiedId(flow.id)
-      window.setTimeout(() => {
-        setShareCopiedId((current) => (current === flow.id ? null : current))
-      }, 1600)
-    } catch {
-      /* clipboard unavailable */
-    }
+  const setFlowPublic = async (flow: FlowView, next: boolean): Promise<string | null> => {
+    const updated = buildFlowShareUpdate(flow, next)
+    await saveLocalFlow(updated)
+    await enqueuePending('flow', flow.id, 'upsert')
+    nudgeSync()
+    return next ? flowShareUrl(flow.id) : null
   }
 
-  const toggleShare = async (flow: FlowView) => {
+  const shareFlow = (flow: FlowView) => {
     if (!signedIn) {
       openLogin()
       return
     }
-    if (shareBusyId) return
-    setShareBusyId(flow.id)
-    try {
-      const next = !flow.isPublic
-      const updated = buildFlowShareUpdate(flow, next)
-      await saveLocalFlow(updated)
-      await enqueuePending('flow', flow.id, 'upsert')
-      nudgeSync()
-      if (next) await copyFlowLink(flow)
-    } finally {
-      setShareBusyId(null)
-    }
+    const title = flow.name || 'Untitled'
+    openShare({
+      resourceType: 'flow',
+      resourceId: flow.id,
+      title,
+      isPublic: flow.isPublic,
+      accentColor: '#A855F7',
+      description: 'Share this flow with a public link. Stop sharing anytime from this panel.',
+      getShareUrl: async () => (flow.isPublic ? flowShareUrl(flow.id) : setFlowPublic(flow, true)),
+      enableShare: () => setFlowPublic(flow, true),
+      disableShare: async () => {
+        await setFlowPublic(flow, false)
+      },
+    })
   }
 
   const remove = async (flow: FlowView) => {
@@ -220,8 +218,7 @@ function FlowsPage() {
           navigator.clipboard.writeText(
             flow.description ? `${flow.name}\n\n${flow.description}` : flow.name,
           ),
-        onToggleShare: () => toggleShare(flow),
-        onCopyLink: () => copyFlowLink(flow),
+        onToggleShare: () => shareFlow(flow),
         onDelete: () => confirmDelete({ kind: 'flow', id: flow.id, title: flow.name || 'Untitled', onConfirm: () => remove(flow) }),
       }),
     })
@@ -316,10 +313,8 @@ function FlowsPage() {
                     <ShareStatusButton
                       isPublic={flow.isPublic}
                       accentColor="#A855F7"
-                      busy={shareBusyId === flow.id}
-                      copied={shareCopiedId === flow.id}
-                      onClick={() => toggleShare(flow)}
-                      label={flow.isPublic ? 'Stop sharing flow' : 'Share flow'}
+                      onClick={() => shareFlow(flow)}
+                      label={flow.isPublic ? 'Manage sharing' : 'Share flow'}
                     />
                     <span
                       className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${

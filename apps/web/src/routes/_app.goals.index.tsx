@@ -9,6 +9,7 @@ import { ObjectCardMeta, priorityColor } from '../components/objects/ObjectCardM
 import { useContextMenu } from '../components/context-menu/ContextMenuProvider'
 import { buildObjectMenuItems } from '../components/context-menu/ObjectMenu'
 import { ShareStatusButton } from '../components/share/ShareStatusButton'
+import { useShareSidebar } from '../components/share/ShareSidebarProvider'
 import { useObjectSidebar } from '../components/sidebar/ObjectSidebarProvider'
 import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
@@ -88,6 +89,7 @@ function GoalsPage() {
   })
   const offline = refreshOffline
   const { open: openLogin } = useLoginDrawer()
+  const { openShare } = useShareSidebar()
   const router = useRouter()
   const { openDetail, openCollaboratorKeys, confirmDelete } = useObjectSidebar()
   const { openMenu } = useContextMenu()
@@ -96,8 +98,6 @@ function GoalsPage() {
   const [composerOpen, setComposerOpen] = useState(search.new === true)
   const [filter, setFilter] = useState<GoalStatus | 'all'>('all')
   const [busyId, setBusyId] = useState<string | null>(null)
-  const [shareBusyId, setShareBusyId] = useState<string | null>(null)
-  const [shareCopiedId, setShareCopiedId] = useState<string | null>(null)
 
   useEffect(() => {
     if (search.new === true) setComposerOpen(true)
@@ -128,35 +128,33 @@ function GoalsPage() {
 
   const goalShareUrl = (id: string) => `${window.location.origin}/goal/${id}`
 
-  const copyGoalLink = async (goal: GoalView) => {
-    try {
-      await navigator.clipboard.writeText(goalShareUrl(goal.id))
-      setShareCopiedId(goal.id)
-      window.setTimeout(() => {
-        setShareCopiedId((current) => (current === goal.id ? null : current))
-      }, 1600)
-    } catch {
-      /* clipboard unavailable */
-    }
+  const setGoalPublic = async (goal: GoalView, next: boolean): Promise<string | null> => {
+    const updated = buildPendingGoalUpdate(goal, { isPublic: next }, true)
+    await saveLocalGoal(updated)
+    await enqueuePending('goal', goal.id, 'upsert')
+    nudgeSync()
+    return next ? goalShareUrl(goal.id) : null
   }
 
-  const toggleShare = async (goal: GoalView) => {
+  const shareGoal = (goal: GoalView) => {
     if (!signedIn) {
       openLogin()
       return
     }
-    if (shareBusyId) return
-    setShareBusyId(goal.id)
-    try {
-      const next = !goal.isPublic
-      const updated = buildPendingGoalUpdate(goal, { isPublic: next }, true)
-      await saveLocalGoal(updated)
-      await enqueuePending('goal', goal.id, 'upsert')
-      nudgeSync()
-      if (next) await copyGoalLink(goal)
-    } finally {
-      setShareBusyId(null)
-    }
+    const title = goal.title || 'Untitled'
+    openShare({
+      resourceType: 'goal',
+      resourceId: goal.id,
+      title,
+      isPublic: goal.isPublic,
+      accentColor: '#A855F7',
+      description: 'Share this goal with a public link. Stop sharing anytime from this panel.',
+      getShareUrl: async () => (goal.isPublic ? goalShareUrl(goal.id) : setGoalPublic(goal, true)),
+      enableShare: () => setGoalPublic(goal, true),
+      disableShare: async () => {
+        await setGoalPublic(goal, false)
+      },
+    })
   }
 
   const showGoalMenu = (goal: GoalView) => {
@@ -173,8 +171,7 @@ function GoalsPage() {
           navigator.clipboard.writeText(
             goal.description ? `${goal.title}\n\n${goal.description}` : goal.title,
           ),
-        onToggleShare: () => toggleShare(goal),
-        onCopyLink: () => copyGoalLink(goal),
+        onToggleShare: () => shareGoal(goal),
         onDelete: () => confirmDelete({ kind: 'goal', id: goal.id, title: goal.title || 'Untitled', onConfirm: () => remove(goal) }),
       }),
     })
@@ -303,10 +300,8 @@ function GoalsPage() {
                     <ShareStatusButton
                       isPublic={goal.isPublic}
                       accentColor="#A855F7"
-                      busy={shareBusyId === goal.id}
-                      copied={shareCopiedId === goal.id}
-                      onClick={() => toggleShare(goal)}
-                      label={goal.isPublic ? 'Stop sharing goal' : 'Share goal'}
+                      onClick={() => shareGoal(goal)}
+                      label={goal.isPublic ? 'Manage sharing' : 'Share goal'}
                     />
                   }
                   footer={

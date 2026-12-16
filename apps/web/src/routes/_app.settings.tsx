@@ -63,6 +63,7 @@ import { createToken, listTokens, revokeToken } from '../server/pats'
 import type { McpClient } from '../server/mcp-clients'
 import { listMcpClients, revokeMcpClient } from '../server/mcp-clients'
 import { SecuritySettings } from '../components/settings/SecuritySettings'
+import { ProfileSidebar } from '../components/settings/ProfileSidebar'
 import { WorkspaceSettings } from '../components/settings/WorkspaceSettings'
 import { SecurityManagerPanel } from '../components/settings/SecurityManagerPanel'
 import { AuditLogPanel } from '../components/settings/AuditLogPanel'
@@ -74,7 +75,7 @@ import {
 import type { ChoiceOption } from '../components/settings/SidebarChoiceField'
 import { signOutAndReset } from '../lib/multi-account'
 import type { ProfileDetails } from '../server/profiles'
-import { getMyProfileDetails, updateProfileDetails } from '../server/profiles'
+import { getMyProfileDetails } from '../server/profiles'
 import type { AuthorizedApp, FirstPartyCliSession, LinkedIdentity } from '../server/identities'
 import {
   listFirstPartyClients,
@@ -338,20 +339,40 @@ const THEME_OPTIONS: { value: ThemeChoice; label: string; icon: typeof Sun }[] =
   { value: 'dark', label: 'Dark', icon: Moon },
 ]
 
+const CARD_SURFACES = {
+  surface: 'rounded-[26px] border-2 border-[var(--ob-border)] bg-[var(--ob-surface)] shadow-[0_18px_48px_-28px_rgba(0,0,0,0.85)]',
+  panel: 'rounded-[22px] border border-[var(--ob-border-mid)] bg-[var(--ob-panel)]',
+  raised: 'rounded-[20px] border border-[var(--ob-border)] bg-[var(--ob-surface-raised)]',
+  inset: 'rounded-[18px] border border-[var(--ob-border)] bg-[var(--ob-surface-alt)]',
+  featured: 'rounded-[26px] border-2 border-[var(--ob-border-strong)] bg-[var(--ob-panel)] shadow-[0_18px_48px_-28px_rgba(0,0,0,0.85)]',
+} as const
+
+type SettingsCardVariant = keyof typeof CARD_SURFACES
+
 function SettingsCard({
   children,
   className = '',
+  variant = 'surface',
 }: {
   children: React.ReactNode
   className?: string
+  variant?: SettingsCardVariant
 }) {
   return (
-    <section
-      className={`rounded-[24px] border-2 border-[var(--ob-border)] bg-[var(--ob-surface)] p-5 shadow-[0_18px_48px_-28px_rgba(0,0,0,0.85)] md:p-6 ${className}`}
-    >
-      {children}
-    </section>
+    <section className={`${CARD_SURFACES[variant]} p-5 md:p-6 ${className}`}>{children}</section>
   )
+}
+
+const HEADING_TONES: Record<string, string> = {
+  indigo: 'var(--ob-tone-indigo)',
+  emerald: 'var(--ob-tone-emerald)',
+  amber: 'var(--ob-tone-amber)',
+  rose: 'var(--ob-tone-rose)',
+  sky: 'var(--ob-tone-sky)',
+  violet: 'var(--ob-tone-violet)',
+  teal: 'var(--ob-tone-teal)',
+  orange: 'var(--ob-tone-orange)',
+  red: 'var(--ob-tone-red)',
 }
 
 function SettingsHeading({
@@ -359,16 +380,26 @@ function SettingsHeading({
   title,
   description,
   action,
+  tone = 'indigo',
 }: {
   icon: LucideIcon
   title: string
   description?: string
   action?: React.ReactNode
+  tone?: keyof typeof HEADING_TONES
 }) {
+  const accent = HEADING_TONES[tone] ?? HEADING_TONES.indigo
   return (
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div className="flex min-w-0 items-start gap-3">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--ob-primary)]/25 bg-[var(--ob-primary)]/10 text-[var(--ob-tone-indigo-soft)]">
+        <span
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border"
+          style={{
+            color: `var(--ob-tone-${tone === 'indigo' ? 'indigo-soft' : tone})`,
+            backgroundColor: `color-mix(in srgb, ${accent} 14%, var(--ob-surface))`,
+            borderColor: `color-mix(in srgb, ${accent} 32%, transparent)`,
+          }}
+        >
           <Icon size={18} />
         </span>
         <div className="min-w-0">
@@ -393,6 +424,7 @@ function SettingsPage() {
   const router = useRouter()
   const openChoice = useSidebarChoice()
   const [theme, setTheme] = useThemeChoice()
+  const [editingProfile, setEditingProfile] = useState(false)
   const activeTab: SettingsTab = tab ?? 'general'
   const [origin, setOrigin] = useState('')
   const [copiedReferral, setCopiedReferral] = useState(false)
@@ -683,49 +715,105 @@ function SettingsPage() {
         <div className="relative min-h-[400px] w-full min-w-0 overflow-x-hidden">
           {activeTab === 'general' && (
             <div className="flex flex-col gap-5 pb-12">
-              <SettingsCard>
+              <SettingsCard variant="featured">
                 {user ? (
-                  <div className="flex flex-col items-start justify-between gap-5 sm:flex-row sm:items-center">
-                    <div className="flex min-w-0 flex-1 items-center gap-4">
-                      <IdentityAvatar
-                        src={user.image}
-                        userId={user.id}
-                        displayName={profile?.displayName ?? user.name}
-                        username={user.username}
-                        email={user.email}
-                        size={64}
-                        borderRadius={20}
-                      />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h2 className="m-0 truncate text-lg font-black text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
-                            {profile?.displayName || user.name || user.username || 'User Profile'}
-                          </h2>
-                          {user.username && (
-                            <span className="rounded-md border border-[var(--ob-primary)]/30 bg-[var(--ob-primary)]/15 px-2 py-0.5 font-mono text-xs text-[var(--ob-tone-indigo-soft)]">
-                              @{user.username}
-                            </span>
-                          )}
-                          {billing?.isPro && billing.tier !== 'FREE' && (
-                            <span className="rounded-full border border-[var(--ob-success)]/30 bg-[var(--ob-success)]/10 px-2 py-0.5 font-mono text-[9px] font-black tracking-wider text-[var(--ob-success)] uppercase">
-                              {billing.tier}
-                            </span>
-                          )}
+                  <div className="flex flex-col gap-5">
+                    <div className="flex flex-col items-start justify-between gap-5 sm:flex-row sm:items-start">
+                      <div className="flex min-w-0 flex-1 items-center gap-4">
+                        <IdentityAvatar
+                          src={user.image}
+                          userId={user.id}
+                          displayName={profile?.displayName ?? user.name}
+                          username={user.username}
+                          email={user.email}
+                          size={68}
+                          borderRadius={22}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h2 className="m-0 truncate text-xl font-black text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
+                              {profile?.displayName || user.name || user.username || 'User Profile'}
+                            </h2>
+                            {billing?.isPro && billing.tier !== 'FREE' && (
+                              <span className="rounded-full border border-[var(--ob-success)]/30 bg-[var(--ob-success)]/10 px-2 py-0.5 font-mono text-[9px] font-black tracking-wider text-[var(--ob-success)] uppercase">
+                                {billing.tier}
+                              </span>
+                            )}
+                          </div>
+                          <p className="mt-1 mb-0 line-clamp-2 text-xs leading-5 font-medium text-[var(--ob-text-muted)]">
+                            {profile?.bio || 'Add a short bio so people know who you are.'}
+                          </p>
                         </div>
-                        <p className="mt-1 mb-0 line-clamp-2 truncate text-xs font-medium text-[var(--ob-text-muted)]">
-                          {profile?.bio || user.email || 'Manage your public persona, avatar, and bio'}
-                        </p>
+                      </div>
+                      <div className="flex w-full shrink-0 flex-col gap-2 sm:w-auto">
+                        <button
+                          type="button"
+                          onClick={() => setEditingProfile(true)}
+                          className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border-2 border-[var(--ob-primary)] bg-[var(--ob-primary)] px-4 text-xs font-extrabold text-white transition-opacity hover:opacity-90 sm:w-auto"
+                        >
+                          <Settings2 size={14} />
+                          Edit profile
+                        </button>
+                        {user.username && (
+                          <Link
+                            to="/u/$username"
+                            params={{ username: user.username }}
+                            className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 text-[11px] font-bold text-[var(--ob-text)] transition-colors hover:bg-[var(--ob-hover)] sm:w-auto"
+                          >
+                            View public profile
+                          </Link>
+                        )}
                       </div>
                     </div>
-                    {user.username && (
-                      <Link
-                        to="/u/$username"
-                        params={{ username: user.username }}
-                        className="flex h-10 w-full shrink-0 items-center justify-center gap-2 rounded-xl border-2 border-[var(--ob-primary)] bg-[var(--ob-primary)] px-4 text-xs font-extrabold text-white transition-opacity hover:opacity-90 sm:w-auto"
-                      >
-                        View public profile
-                      </Link>
-                    )}
+
+                    <dl className="grid gap-px overflow-hidden rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-border)] sm:grid-cols-2 lg:grid-cols-4">
+                      <div className="flex flex-col gap-1 bg-[var(--ob-surface)] px-4 py-3">
+                        <dt className="font-mono text-[9px] font-bold tracking-widest text-[var(--ob-text-subtle)] uppercase">
+                          Username
+                        </dt>
+                        <dd className="truncate text-xs font-bold text-[var(--ob-text-strong)]">
+                          {user.username ? `@${user.username}` : 'Not set'}
+                        </dd>
+                      </div>
+                      <div className="flex flex-col gap-1 bg-[var(--ob-surface)] px-4 py-3">
+                        <dt className="font-mono text-[9px] font-bold tracking-widest text-[var(--ob-text-subtle)] uppercase">
+                          Email
+                        </dt>
+                        <dd className="flex items-center gap-2 truncate text-xs font-bold text-[var(--ob-text-strong)]">
+                          <span className="truncate">{user.email}</span>
+                          <span className="shrink-0 rounded-full border border-[var(--ob-border)] bg-[var(--ob-surface-alt)] px-1.5 py-0.5 text-[8px] font-bold tracking-wide text-[var(--ob-text-subtle)] uppercase">
+                            Private
+                          </span>
+                        </dd>
+                      </div>
+                      <div className="flex flex-col gap-1 bg-[var(--ob-surface)] px-4 py-3">
+                        <dt className="font-mono text-[9px] font-bold tracking-widest text-[var(--ob-text-subtle)] uppercase">
+                          Website
+                        </dt>
+                        <dd className="truncate text-xs font-bold text-[var(--ob-text-strong)]">
+                          {profile?.website ? (
+                            <a
+                              href={profile.website}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="text-[var(--ob-link)] hover:underline"
+                            >
+                              {profile.website.replace(/^https?:\/\//, '')}
+                            </a>
+                          ) : (
+                            'Not added yet'
+                          )}
+                        </dd>
+                      </div>
+                      <div className="flex flex-col gap-1 bg-[var(--ob-surface)] px-4 py-3">
+                        <dt className="font-mono text-[9px] font-bold tracking-widest text-[var(--ob-text-subtle)] uppercase">
+                          Bio
+                        </dt>
+                        <dd className="line-clamp-1 text-xs font-bold text-[var(--ob-text-strong)]">
+                          {profile?.bio || 'Not added yet'}
+                        </dd>
+                      </div>
+                    </dl>
                   </div>
                 ) : (
                   <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
@@ -743,25 +831,11 @@ function SettingsPage() {
                 )}
               </SettingsCard>
 
-              <SettingsCard>
-                <SettingsHeading
-                  icon={Settings2}
-                  title="Profile details"
-                  description="Update the name, handle, bio, and website shown on your public profile."
-                />
-                {user ? (
-                  <ProfileForm user={user} profile={profile} />
-                ) : (
-                  <p className="mt-3 text-sm text-[var(--ob-text-muted)]">
-                    Sign in to edit your profile details.
-                  </p>
-                )}
-              </SettingsCard>
-
               {user && (
-                <SettingsCard>
+                <SettingsCard variant="raised">
                   <SettingsHeading
                     icon={UserPlus}
+                    tone="violet"
                     title="Accounts on this device"
                     description="Switch between saved accounts without signing out, or add another account to this device."
                   />
@@ -771,9 +845,10 @@ function SettingsPage() {
                 </SettingsCard>
               )}
 
-              <SettingsCard>
+              <SettingsCard variant="inset">
                 <SettingsHeading
                   icon={Monitor}
+                  tone="sky"
                   title="Appearance"
                   description="Follow your device, or pin a theme. Changes sync automatically to your other signed-in devices."
                 />
@@ -802,9 +877,10 @@ function SettingsPage() {
               </SettingsCard>
 
               {user && (
-                <SettingsCard>
+                <SettingsCard variant="panel">
                   <SettingsHeading
                     icon={BellRing}
+                    tone="amber"
                     title="Scheduled reminders"
                     description="Goal deadlines and event start times schedule a reminder automatically. Cancel one here to stop it."
                   />
@@ -812,9 +888,10 @@ function SettingsPage() {
                 </SettingsCard>
               )}
 
-              <SettingsCard>
+              <SettingsCard variant="surface">
                 <SettingsHeading
                   icon={Download}
+                  tone="teal"
                   title="Export or import your data"
                   description="Export everything as JSON, or bring a previous export back in. Vault and TOTP entries stay encrypted; unlock them with your master password after importing."
                 />
@@ -838,9 +915,10 @@ function SettingsPage() {
               </SettingsCard>
 
               {user && (
-                <SettingsCard>
+                <SettingsCard variant="raised">
                   <SettingsHeading
                     icon={Users}
+                    tone="emerald"
                     title="Referral & growth"
                     description="Share Kylrix with others and grow your trusted network."
                   />
@@ -865,7 +943,7 @@ function SettingsPage() {
               )}
 
               {user && (
-                <SettingsCard className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+                <SettingsCard variant="panel" className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
                   <div>
                     <h2 className="text-base font-black text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
                       Sign out
@@ -922,9 +1000,10 @@ function SettingsPage() {
               {!user ? (
                 guestCard('to connect sign-in providers and review authorized apps.')
               ) : (
-                <SettingsCard>
+                <SettingsCard variant="featured">
                   <SettingsHeading
                     icon={Fingerprint}
+                    tone="rose"
                     title="Connected Apps"
                     description="Sign-in methods, first-party Kylrix clients, and third-party apps you allowed to use Sign in with Kylrix."
                   />
@@ -1046,6 +1125,14 @@ function SettingsPage() {
           )}
         </div>
       </div>
+      {user && (
+        <ProfileSidebar
+          open={editingProfile}
+          onClose={() => setEditingProfile(false)}
+          user={user}
+          profile={profile}
+        />
+      )}
     </>
   )
 }
@@ -1189,9 +1276,10 @@ function AgentsSettingsTab({
 
   return (
     <>
-      <SettingsCard>
+      <SettingsCard variant="panel">
         <SettingsHeading
           icon={Plug}
+          tone="teal"
           title="MCP clients"
           description="Agents and apps currently connected to your account over MCP. Disconnect anything you no longer use."
           action={
@@ -1269,9 +1357,10 @@ function AgentsSettingsTab({
         )}
       </SettingsCard>
 
-      <SettingsCard>
+      <SettingsCard variant="raised">
         <SettingsHeading
           icon={Bot}
+          tone="violet"
           title="Agent sessions"
           description="Shared sessions for continuing work across Claude Code, Codex, and your phone."
           action={
@@ -1319,9 +1408,10 @@ function AgentsSettingsTab({
         )}
       </SettingsCard>
 
-      <SettingsCard>
+      <SettingsCard variant="inset">
         <SettingsHeading
           icon={KeyRound}
+          tone="amber"
           title="Agent keys"
           description="Scoped tokens for scripts, MCP clients, and autonomous agents. Each key is shown once, so copy it before you leave."
         />
@@ -1553,162 +1643,6 @@ function DeveloperTokens({
     </div>
   )
 }
-
-function ProfileForm({ user, profile }: { user: SessionUser; profile: ProfileDetails | null }) {
-  const router = useRouter()
-  const [name, setName] = useState(user.name)
-  const [username, setUsername] = useState(user.username ?? '')
-  const [bio, setBio] = useState(profile?.bio ?? '')
-  const [website, setWebsite] = useState(profile?.website ?? '')
-  const [dirtyTouched, setDirtyTouched] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [saved, setSaved] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (dirtyTouched) return
-    setName(user.name)
-    setUsername(user.username ?? '')
-    setBio(profile?.bio ?? '')
-    setWebsite(profile?.website ?? '')
-  }, [user.name, user.username, profile?.bio, profile?.website, dirtyTouched])
-
-  const accountChanged = name.trim() !== user.name || username.trim() !== (user.username ?? '')
-  const detailsChanged =
-    bio.trim() !== (profile?.bio ?? '') || website.trim() !== (profile?.website ?? '')
-  const dirty = accountChanged || detailsChanged
-
-  const save = async (event: React.FormEvent) => {
-    event.preventDefault()
-    if (busy || !dirty) return
-    setBusy(true)
-    setError(null)
-    setSaved(false)
-    try {
-      if (accountChanged) {
-        const payload: { name?: string; username?: string } = {}
-        if (name.trim() && name.trim() !== user.name) payload.name = name.trim()
-        const nextUsername = username.trim()
-        if (nextUsername && nextUsername !== (user.username ?? '')) payload.username = nextUsername
-        const result = await authClient.updateUser(payload)
-        if (result.error) {
-          setError(result.error.message || 'Could not update your profile')
-          return
-        }
-      }
-      if (detailsChanged) {
-        await updateProfileDetails({ data: { bio: bio.trim(), website: website.trim() } })
-      }
-      await router.invalidate()
-      setSaved(true)
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not update your profile')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const inputClass =
-    'h-9 w-full rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 text-sm text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)] focus:border-[var(--ob-primary)]'
-
-  return (
-    <form onSubmit={(event) => void save(event)} className="mt-3 flex flex-col gap-3">
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="flex flex-col gap-1 text-xs text-[var(--ob-text-muted)]">
-          Display name
-          <input
-            value={name}
-            onChange={(event) => {
-              setName(event.target.value)
-              setDirtyTouched(true)
-              setSaved(false)
-            }}
-            placeholder="Your name"
-            maxLength={120}
-            className={inputClass}
-          />
-        </label>
-        <label className="flex flex-col gap-1 text-xs text-[var(--ob-text-muted)]">
-          Username
-          <input
-            value={username}
-            onChange={(event) => {
-              setUsername(event.target.value)
-              setDirtyTouched(true)
-              setSaved(false)
-            }}
-            placeholder="lowercase, 3-32 characters"
-            maxLength={32}
-            autoComplete="username"
-            className={inputClass}
-          />
-        </label>
-      </div>
-
-      <label className="flex flex-col gap-1 text-xs text-[var(--ob-text-muted)]">
-        Bio
-        <textarea
-          value={bio}
-          onChange={(event) => {
-            setBio(event.target.value)
-            setDirtyTouched(true)
-            setSaved(false)
-          }}
-          placeholder="A short line shown on your public profile"
-          maxLength={500}
-          rows={3}
-          className="w-full resize-y rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-sm text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)] focus:border-[var(--ob-primary)]"
-        />
-      </label>
-      <label className="flex flex-col gap-1 text-xs text-[var(--ob-text-muted)]">
-        Website
-        <input
-          value={website}
-          onChange={(event) => {
-            setWebsite(event.target.value)
-            setDirtyTouched(true)
-            setSaved(false)
-          }}
-          placeholder="https://example.com"
-          maxLength={300}
-          inputMode="url"
-          className={inputClass}
-        />
-      </label>
-
-      <div className="flex items-center gap-2 text-xs text-[var(--ob-text-muted)]">
-        Email
-        <span className="truncate font-medium text-[var(--ob-text-strong)]">{user.email}</span>
-      </div>
-
-      {error && (
-        <p className="rounded-xl border border-[var(--ob-danger)]/40 bg-[var(--ob-danger-soft)] px-3 py-2 text-sm text-[var(--ob-danger)]">
-          {error}
-        </p>
-      )}
-
-      <div className="flex items-center gap-2">
-        <button
-          type="submit"
-          disabled={busy || !dirty || !name.trim()}
-          className="rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 disabled:opacity-50"
-        >
-          {busy ? 'Saving…' : 'Save profile'}
-        </button>
-        {saved && <span className="text-xs text-[var(--ob-success)]">Saved</span>}
-        {user.username && (
-          <a
-            href={`/u/${encodeURIComponent(user.username)}`}
-            className="ml-auto text-xs font-medium text-[var(--ob-primary)] hover:underline"
-          >
-            View public profile
-          </a>
-        )}
-      </div>
-    </form>
-  )
-}
-
 
 function DataTransfer({ signedIn }: { signedIn: boolean }) {
   const [busy, setBusy] = useState<'export' | 'import' | null>(null)

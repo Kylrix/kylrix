@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import {
   Check,
   Copy,
@@ -38,6 +38,8 @@ type Decrypted = {
   cardPIN: string | null
 }
 
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect
+
 async function decryptSecret(secret: PublicVaultSecret, key: string | null): Promise<Decrypted> {
   const fallbackName = looksEncrypted(secret.name) ? 'Shared item' : secret.name || 'Shared item'
   if (!key) {
@@ -61,22 +63,46 @@ async function decryptSecret(secret: PublicVaultSecret, key: string | null): Pro
     if (!looksEncrypted(value)) return value
     return decryptWithDek(value, dek)
   }
+  const [
+    nameDecrypted,
+    username,
+    password,
+    url,
+    notes,
+    customRaw,
+    cardNumber,
+    cardholderName,
+    cardExpiry,
+    cardCVV,
+    cardPIN,
+  ] = await Promise.all([
+    open(secret.name),
+    open(secret.username),
+    open(secret.password),
+    open(secret.url),
+    open(secret.notes),
+    open(secret.customFields),
+    open(secret.cardNumber),
+    open(secret.cardholderName),
+    open(secret.cardExpiry),
+    open(secret.cardCVV),
+    open(secret.cardPIN),
+  ])
   const name = looksEncrypted(secret.name)
-    ? ((await open(secret.name)) ?? fallbackName)
+    ? (nameDecrypted ?? fallbackName)
     : secret.name || 'Shared item'
-  const customRaw = await open(secret.customFields)
   return {
     name,
-    username: await open(secret.username),
-    password: await open(secret.password),
-    url: await open(secret.url),
-    notes: await open(secret.notes),
+    username,
+    password,
+    url,
+    notes,
     customFields: customFieldPairs(customRaw),
-    cardNumber: await open(secret.cardNumber),
-    cardholderName: await open(secret.cardholderName),
-    cardExpiry: await open(secret.cardExpiry),
-    cardCVV: await open(secret.cardCVV),
-    cardPIN: await open(secret.cardPIN),
+    cardNumber,
+    cardholderName,
+    cardExpiry,
+    cardCVV,
+    cardPIN,
   }
 }
 
@@ -185,21 +211,30 @@ export function PublicVaultView({
   const [key, setKey] = useState<string | null>(legacyKey ?? null)
   const [decrypted, setDecrypted] = useState<Decrypted | null>(null)
 
-  useEffect(() => {
-    const hash = window.location.hash.replace(/^#/, '')
-    if (hash) setKey(hash)
-  }, [])
-
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     if (!secret) return
     let cancelled = false
-    void decryptSecret(secret, key).then((next) => {
+    const run = async (activeKey: string | null) => {
+      if (activeKey !== key) setKey(activeKey)
+      const next = await decryptSecret(secret, activeKey)
       if (!cancelled) setDecrypted(next)
-    })
+    }
+    const initialKey =
+      legacyKey ??
+      (typeof window !== 'undefined'
+        ? window.location.hash.replace(/^#/, '') || null
+        : null)
+    void run(initialKey)
+    const onHashChange = () => {
+      void run(window.location.hash.replace(/^#/, '') || null)
+    }
+    window.addEventListener('hashchange', onHashChange)
     return () => {
       cancelled = true
+      window.removeEventListener('hashchange', onHashChange)
     }
-  }, [secret, key])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [secret, legacyKey])
 
   const fields = useMemo(() => {
     if (!decrypted) return []

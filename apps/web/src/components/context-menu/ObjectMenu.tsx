@@ -3,8 +3,6 @@ import {
   ExternalLink,
   Filter,
   KeyRound,
-  Link2,
-  Lock,
   Pin,
   PinOff,
   Share2,
@@ -26,7 +24,6 @@ export type ObjectMenuOptions = {
   onCollaboratorKeys?: () => void | Promise<void>
   onPruneEnv?: () => void | Promise<void>
   onToggleShare?: () => void | Promise<void>
-  onCopyLink?: () => void | Promise<void>
   onTogglePin?: () => void | Promise<void>
   onToggleStatus?: () => void | Promise<void>
   statusLabel?: string
@@ -103,17 +100,9 @@ export function buildObjectMenuItems(options: ObjectMenuOptions): ContextMenuIte
 
   if (options.onToggleShare) {
     items.push({
-      label: options.isPublic ? 'Stop sharing' : 'Share publicly',
-      icon: options.isPublic ? <Lock size={16} /> : <Share2 size={16} />,
+      label: options.isPublic ? 'Manage sharing' : 'Share',
+      icon: <Share2 size={16} />,
       onClick: options.onToggleShare,
-    })
-  }
-
-  if (options.isPublic && options.onCopyLink) {
-    items.push({
-      label: 'Copy public link',
-      icon: <Link2 size={16} />,
-      onClick: options.onCopyLink,
     })
   }
 

@@ -5,7 +5,7 @@ import { ArrowLeft, Bell, BellOff, Globe, GlobeLock, Target } from 'lucide-react
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { useShellSession } from '../components/shell/ShellSessionProvider'
 import { getShellState } from '../lib/local-first/shell-store'
-import { CopyPublicLinkButton } from '../components/share/CopyPublicLinkButton'
+import { useShareSidebar } from '../components/share/ShareSidebarProvider'
 import { ObjectFlowMenu } from '../components/flows/ObjectFlowMenu'
 import { SignInButton } from '../components/auth/SignInButton'
 import { formatDateLabel } from '../lib/format'
@@ -76,6 +76,7 @@ function GoalDetailPage() {
   const { goal: loaderGoal, offline: loaderOffline } = Route.useLoaderData()
   const { id } = Route.useParams()
   const shell = useShellSession()
+  const { openShare } = useShareSidebar()
   const signedIn = Boolean(shell.user)
   const navigate = useNavigate()
   const sidebar = useNativeSidebar()
@@ -462,19 +463,41 @@ function GoalDetailPage() {
     }
   }
 
-  const toggleShare = async () => {
-    setBusy(true)
+  const shareUrl = `${window.location.origin}/goal/${id}`
+
+  const setShared = async (next: boolean): Promise<string | null> => {
     setError(null)
     try {
-      const local = buildPendingGoalUpdate(activeGoal, { isPublic: !isPublic }, true)
+      const local = buildPendingGoalUpdate(activeGoal, { isPublic: next }, true)
       await saveLocalGoal(local)
       await enqueuePending('goal', id, 'upsert')
       nudgeSync()
       setPendingGoal(local)
-      setIsPublic(!isPublic)
+      setIsPublic(next)
+      return next ? shareUrl : null
     } finally {
       setBusy(false)
     }
+  }
+
+  const openSharePanel = () => {
+    openShare({
+      resourceType: 'goal',
+      resourceId: id,
+      title: title || 'Untitled',
+      isPublic,
+      accentColor: '#A855F7',
+      description: 'Share this goal with a public link. Stop sharing anytime from this panel.',
+      getShareUrl: async () => (isPublic ? shareUrl : setShared(true)),
+      enableShare: () => {
+        setBusy(true)
+        return setShared(true)
+      },
+      disableShare: async () => {
+        setBusy(true)
+        await setShared(false)
+      },
+    })
   }
 
   const toggleReminder = async () => {
@@ -529,19 +552,6 @@ function GoalDetailPage() {
           Goals
         </Link>
         <div className="flex items-center gap-1.5">
-          {isPublic && (
-            <>
-              <Link
-                to="/goal/$id"
-                params={{ id }}
-                className="inline-flex items-center gap-1 rounded-lg border border-[var(--ob-border)] px-2.5 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
-              >
-                <Globe size={12} />
-                Public page
-              </Link>
-              <CopyPublicLinkButton path={`/goal/${id}`} />
-            </>
-          )}
           <ObjectFlowMenu kind="goal" id={id} workspaceId={activeGoal.workspaceId} />
           <button
             type="button"
@@ -559,10 +569,10 @@ function GoalDetailPage() {
           </button>
           <button
             type="button"
-            onClick={() => void toggleShare()}
+            onClick={openSharePanel}
             disabled={busy}
             aria-pressed={isPublic}
-            aria-label={isPublic ? 'Stop sharing publicly' : 'Share publicly'}
+            aria-label={isPublic ? 'Manage sharing' : 'Share publicly'}
             className={`flex h-8 w-8 items-center justify-center rounded-lg border transition-colors disabled:opacity-50 ${
               isPublic
                 ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)] text-[var(--ob-text-strong)]'

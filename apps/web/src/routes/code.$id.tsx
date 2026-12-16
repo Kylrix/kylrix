@@ -4,7 +4,7 @@ import { listObjectComments } from '../server/comments'
 import { getCurrentSession } from '../server/session'
 import { getPublicTotpSecret } from '../server/vault'
 
-export const Route = createFileRoute('/codes/$id')({
+export const Route = createFileRoute('/code/$id')({
   head: () => ({ meta: [{ title: 'Shared auth code · Kylrix' }] }),
   loader: async ({ params }) => {
     const [user, secret] = await Promise.all([

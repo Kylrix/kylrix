@@ -9,6 +9,7 @@ import { useContextMenu } from '../components/context-menu/ContextMenuProvider'
 import { buildObjectMenuItems } from '../components/context-menu/ObjectMenu'
 import { ContextMenuTarget } from '../components/context-menu/ContextMenuTarget'
 import { ShareStatusButton } from '../components/share/ShareStatusButton'
+import { useShareSidebar } from '../components/share/ShareSidebarProvider'
 import { SyncStatusDot } from '../components/common/SyncStatusDot'
 import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
@@ -79,13 +80,12 @@ function FormsPage() {
   })
   const offline = refreshOffline
   const { open: openLogin } = useLoginDrawer()
+  const { openShare } = useShareSidebar()
   const router = useRouter()
   const { openDetail, openCollaboratorKeys, confirmDelete } = useObjectSidebar()
   const { openMenu } = useContextMenu()
   const cachedForms = useCachedRows<Form>('forms')
   const [composerOpen, setComposerOpen] = useState(search.new === true)
-  const [shareBusyId, setShareBusyId] = useState<string | null>(null)
-  const [shareCopiedId, setShareCopiedId] = useState<string | null>(null)
   const { rows: localForms } = useLocalRows<LocalForm>('form')
 
   useEffect(() => {
@@ -127,35 +127,33 @@ function FormsPage() {
     }
   }
 
-  const copyFormLink = async (form: FormView) => {
-    try {
-      await navigator.clipboard.writeText(formShareUrl(form.id))
-      setShareCopiedId(form.id)
-      window.setTimeout(() => {
-        setShareCopiedId((current) => (current === form.id ? null : current))
-      }, 1600)
-    } catch {
-      /* clipboard unavailable */
-    }
+  const setFormPublic = async (form: FormView, next: boolean): Promise<string | null> => {
+    const updated = buildFormShareUpdate(form, next)
+    await saveLocalForm(updated)
+    await enqueuePending('form', form.id, 'upsert')
+    nudgeSync()
+    return next ? formShareUrl(form.id) : null
   }
 
-  const toggleShare = async (form: FormView) => {
+  const shareForm = (form: FormView) => {
     if (!signedIn) {
       openLogin()
       return
     }
-    if (shareBusyId) return
-    setShareBusyId(form.id)
-    try {
-      const next = !form.isPublished
-      const updated = buildFormShareUpdate(form, next)
-      await saveLocalForm(updated)
-      await enqueuePending('form', form.id, 'upsert')
-      nudgeSync()
-      if (next) await copyFormLink(form)
-    } finally {
-      setShareBusyId(null)
-    }
+    const title = form.title || 'Untitled'
+    openShare({
+      resourceType: 'form',
+      resourceId: form.id,
+      title,
+      isPublic: form.isPublished,
+      accentColor: '#6366F1',
+      description: 'Publish this form at a public link. Unpublish anytime from this panel.',
+      getShareUrl: async () => (form.isPublished ? formShareUrl(form.id) : setFormPublic(form, true)),
+      enableShare: () => setFormPublic(form, true),
+      disableShare: async () => {
+        await setFormPublic(form, false)
+      },
+    })
   }
 
   const showFormMenu = (form: FormView) => {
@@ -172,8 +170,7 @@ function FormsPage() {
           navigator.clipboard.writeText(
             form.description ? `${form.title}\n\n${form.description}` : form.title,
           ),
-        onToggleShare: () => toggleShare(form),
-        onCopyLink: () => copyFormLink(form),
+        onToggleShare: () => shareForm(form),
         onDelete: () => confirmDelete({ kind: 'form', id: form.id, title: form.title || 'Untitled', onConfirm: () => remove(form) }),
       }),
     })
@@ -267,10 +264,8 @@ function FormsPage() {
                       <ShareStatusButton
                         isPublic={form.isPublished}
                         accentColor="#6366F1"
-                        busy={shareBusyId === form.id}
-                        copied={shareCopiedId === form.id}
-                        onClick={() => toggleShare(form)}
-                        label={form.isPublished ? 'Unpublish form' : 'Publish form'}
+                        onClick={() => shareForm(form)}
+                        label={form.isPublished ? 'Manage sharing' : 'Share form'}
                       />
                       <span
                         className={`rounded-full border px-2 py-0.5 font-mono text-[9px] font-extrabold uppercase tracking-wider ${

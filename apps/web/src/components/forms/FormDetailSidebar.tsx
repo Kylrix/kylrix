@@ -43,6 +43,7 @@ import { cancelPending, enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
 import { SyncStatusDot } from '../common/SyncStatusDot'
 import { useLiveObjectRow } from '../../lib/local-first/hooks'
+import { useShareSidebar } from '../share/ShareSidebarProvider'
 
 const CHOICE_TYPES = new Set(['select', 'radio', 'checkbox'])
 const FIELD_TYPE_OPTIONS = [
@@ -80,6 +81,7 @@ function fieldsFromLocal(form: LocalForm): FormField[] {
 }
 
 export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: string }) {
+  const { openShare } = useShareSidebar()
   const initialDetail =
     readCacheSync<FormDetail>(`form:${id}`)?.items.find((row) => row.id === id) ?? null
   const initialListHit = readCacheSync<Form>('forms')?.items.find((row) => row.id === id) ?? null
@@ -289,15 +291,29 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     }
   }
 
-  const togglePublished = async () => {
-    if (!form || busy) return
-    const next = !form.isPublished
-    setBusy(true)
-    try {
-      await patchLocal({ isPublished: next })
-    } finally {
-      setBusy(false)
-    }
+  const shareUrl = (id: string) => `${window.location.origin}/form/${id}`
+
+  const setPublished = async (next: boolean): Promise<string | null> => {
+    if (!form) return null
+    await patchLocal({ isPublished: next })
+    return next ? shareUrl(form.id) : null
+  }
+
+  const openSharePanel = () => {
+    if (!form) return
+    openShare({
+      resourceType: 'form',
+      resourceId: form.id,
+      title: form.title || 'Untitled',
+      isPublic: form.isPublished,
+      accentColor: '#6366F1',
+      description: 'Publish this form at a public link. Unpublish anytime from this panel.',
+      getShareUrl: async () => (form.isPublished ? shareUrl(form.id) : setPublished(true)),
+      enableShare: () => setPublished(true),
+      disableShare: async () => {
+        await setPublished(false)
+      },
+    })
   }
 
   const toggleClosed = async () => {
@@ -344,9 +360,9 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
           <>
             <button
               type="button"
-              onClick={() => void togglePublished()}
+              onClick={openSharePanel}
               disabled={busy}
-              title={form.isPublished ? 'Unpublish form' : 'Publish form'}
+              title={form.isPublished ? 'Manage sharing' : 'Share form'}
               className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all disabled:opacity-40 ${
                 form.isPublished
                   ? 'border-[#6366F1]/40 bg-[#6366F1]/15 text-[#818CF8]'

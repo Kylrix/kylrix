@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { Check, Clock, Copy, Globe, Shield, ShieldCheck } from 'lucide-react'
 import { ObjectComments } from '../comments/ObjectComments'
 import { SharedPageShell, SharedUnavailable } from '../share/SharedPageShell'
@@ -40,6 +40,8 @@ type Unlocked = {
   accountName: string | null
 }
 
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect
+
 async function unlockSeed(secret: PublicTotpSecret, key: string | null): Promise<Unlocked> {
   const dek = key ? decodeDekFragment(key) : null
   const open = async (value: string | null): Promise<string | null> => {
@@ -48,11 +50,12 @@ async function unlockSeed(secret: PublicTotpSecret, key: string | null): Promise
     if (!dek) return null
     return decryptWithDek(value, dek)
   }
-  return {
-    secret: await open(secret.encryptedSecret),
-    issuer: await open(secret.issuer),
-    accountName: await open(secret.accountName),
-  }
+  const [secretValue, issuer, accountName] = await Promise.all([
+    open(secret.encryptedSecret),
+    open(secret.issuer),
+    open(secret.accountName),
+  ])
+  return { secret: secretValue, issuer, accountName }
 }
 
 export function PublicTotpView({
@@ -79,21 +82,30 @@ export function PublicTotpView({
   const [now, setNow] = useState(() => Date.now())
   const [copied, setCopied] = useState(false)
 
-  useEffect(() => {
-    const hash = window.location.hash.replace(/^#/, '')
-    if (hash) setKey(hash)
-  }, [])
-
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     if (!secret || isTemp) return
     let cancelled = false
-    void unlockSeed(secret, key).then((next) => {
+    const run = async (activeKey: string | null) => {
+      if (activeKey !== key) setKey(activeKey)
+      const next = await unlockSeed(secret, activeKey)
       if (!cancelled) setUnlocked(next)
-    })
+    }
+    const initialKey =
+      legacyKey ??
+      (typeof window !== 'undefined'
+        ? window.location.hash.replace(/^#/, '') || null
+        : null)
+    void run(initialKey)
+    const onHashChange = () => {
+      void run(window.location.hash.replace(/^#/, '') || null)
+    }
+    window.addEventListener('hashchange', onHashChange)
     return () => {
       cancelled = true
+      window.removeEventListener('hashchange', onHashChange)
     }
-  }, [secret, key, isTemp])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [secret, legacyKey, isTemp])
 
   useEffect(() => {
     const interval = window.setInterval(() => setNow(Date.now()), 1000)

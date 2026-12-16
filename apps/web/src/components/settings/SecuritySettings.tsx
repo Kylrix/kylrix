@@ -62,20 +62,40 @@ const SMALL_BUTTON =
 const PRIMARY_BUTTON =
   'inline-flex items-center justify-center gap-1.5 rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-xs font-bold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 disabled:opacity-40'
 
+const SECURITY_SURFACES = {
+  surface: 'rounded-[26px] border-2 border-[var(--ob-border)] bg-[var(--ob-surface)] shadow-[0_18px_48px_-28px_rgba(0,0,0,0.85)]',
+  panel: 'rounded-[22px] border border-[var(--ob-border-mid)] bg-[var(--ob-panel)]',
+  raised: 'rounded-[20px] border border-[var(--ob-border)] bg-[var(--ob-surface-raised)]',
+  inset: 'rounded-[18px] border border-[var(--ob-border)] bg-[var(--ob-surface-alt)]',
+  featured: 'rounded-[26px] border-2 border-[var(--ob-border-strong)] bg-[var(--ob-panel)] shadow-[0_18px_48px_-28px_rgba(0,0,0,0.85)]',
+} as const
+
+type SecurityCardVariant = keyof typeof SECURITY_SURFACES
+
 function SecurityCard({
   children,
   className = '',
+  variant = 'surface',
 }: {
   children: React.ReactNode
   className?: string
+  variant?: SecurityCardVariant
 }) {
   return (
-    <section
-      className={`rounded-[24px] border-2 border-[var(--ob-border)] bg-[var(--ob-surface)] p-5 shadow-[0_18px_48px_-28px_rgba(0,0,0,0.85)] md:p-6 ${className}`}
-    >
-      {children}
-    </section>
+    <section className={`${SECURITY_SURFACES[variant]} p-5 md:p-6 ${className}`}>{children}</section>
   )
+}
+
+const SECURITY_TONES: Record<string, string> = {
+  indigo: 'var(--ob-tone-indigo)',
+  emerald: 'var(--ob-tone-emerald)',
+  amber: 'var(--ob-tone-amber)',
+  rose: 'var(--ob-tone-rose)',
+  sky: 'var(--ob-tone-sky)',
+  violet: 'var(--ob-tone-violet)',
+  teal: 'var(--ob-tone-teal)',
+  orange: 'var(--ob-tone-orange)',
+  red: 'var(--ob-tone-red)',
 }
 
 function SecurityHeading({
@@ -83,16 +103,26 @@ function SecurityHeading({
   title,
   description,
   action,
+  tone = 'indigo',
 }: {
   icon: LucideIcon
   title: string
   description?: string
   action?: React.ReactNode
+  tone?: keyof typeof SECURITY_TONES
 }) {
+  const accent = SECURITY_TONES[tone] ?? SECURITY_TONES.indigo
   return (
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div className="flex min-w-0 items-start gap-3">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--ob-primary)]/25 bg-[var(--ob-primary)]/10 text-[var(--ob-tone-indigo-soft)]">
+        <span
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border"
+          style={{
+            color: `var(--ob-tone-${tone === 'indigo' ? 'indigo-soft' : tone})`,
+            backgroundColor: `color-mix(in srgb, ${accent} 14%, var(--ob-surface))`,
+            borderColor: `color-mix(in srgb, ${accent} 32%, transparent)`,
+          }}
+        >
           <Icon size={18} />
         </span>
         <div className="min-w-0">
@@ -220,8 +250,9 @@ function VaultCard() {
   const passkeyMethods = keychain.filter((entry) => entry.type === 'passkey').length
 
   return (
-    <SecurityCard>
+    <SecurityCard variant="featured">
       <SecurityHeading
+        tone="indigo"
         icon={KeyRound}
         title="Vault & master password"
         description="Your vault key is created and unlocked on this device. Encrypted items can sync, but only you can open them."
@@ -421,8 +452,9 @@ function ManagedUnlockCard() {
   }
 
   return (
-    <SecurityCard>
+    <SecurityCard variant="panel">
       <SecurityHeading
+        tone="emerald"
         icon={ShieldCheck}
         title="Managed unlock"
         description="Stores a sealed copy of your vault key so CLI commands, background agents, and recovery can work without password prompts."
@@ -578,8 +610,9 @@ function AccountPasswordCard() {
           : 'Your sign-in password and vault master password are managed separately.'
 
   return (
-    <SecurityCard>
+    <SecurityCard variant="surface">
       <SecurityHeading
+        tone="amber"
         icon={Lock}
         title="Account password"
         description="The password you use to sign in to Kylrix on the web and in apps."
@@ -931,8 +964,9 @@ function PasskeysCard({ userId }: { userId: string }) {
   }
 
   return (
-    <SecurityCard>
+    <SecurityCard variant="raised">
       <SecurityHeading
+        tone="violet"
         icon={Fingerprint}
         title="Passkeys"
         description="Use your face, fingerprint, device PIN, or a security key to sign in and unlock your vault."
@@ -1206,8 +1240,9 @@ function UnlockPreferencesCard() {
   const { usePasskeysByDefault, setUsePasskeysByDefault } = useVaultSession()
 
   return (
-    <SecurityCard>
+    <SecurityCard variant="inset">
       <SecurityHeading
+        tone="sky"
         icon={Settings2}
         title="Unlock preferences"
         description="Choose how your vault asks to be unlocked on this device."
@@ -1277,8 +1312,9 @@ function TwoFactorCard() {
   ]
 
   return (
-    <SecurityCard>
+    <SecurityCard variant="panel">
       <SecurityHeading
+        tone="teal"
         icon={ShieldCheck}
         title="Two-factor authentication"
         description="Add a one-time code on top of your password for an extra layer of protection."
@@ -1417,8 +1453,9 @@ function SignedInDevicesCard({ userId }: { userId: string }) {
   const otherCount = sessions?.filter((session) => !session.isCurrent).length ?? 0
 
   return (
-    <SecurityCard>
+    <SecurityCard variant="raised">
       <SecurityHeading
+        tone="rose"
         icon={Monitor}
         title="Signed-in devices"
         description="Browsers and devices that are currently signed in to your account."
@@ -1520,8 +1557,9 @@ function SecurityInsightsCard({
   ]
 
   return (
-    <SecurityCard>
+    <SecurityCard variant="featured">
       <SecurityHeading
+        tone="orange"
         icon={ShieldAlert}
         title="Security insights"
         description="Monitor key health across your team, catch risky access, and act before a leak spreads."

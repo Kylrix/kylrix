@@ -9,6 +9,7 @@ import { LoginDrawerProvider, useLoginDrawer } from '../components/auth/LoginDra
 import { NativeSidebarHost, NativeSidebarProvider } from '../components/sidebar/NativeSidebar'
 import { ContextMenuProvider } from '../components/context-menu/ContextMenuProvider'
 import { ObjectSidebarProvider } from '../components/sidebar/ObjectSidebarProvider'
+import { ShareSidebarProvider } from '../components/share/ShareSidebarProvider'
 import { VaultSessionProvider } from '../components/vault/VaultSession'
 import { ensureAccountTransitionPurge } from '../lib/offline/store'
 import { siteMetaImagePath, siteOrigin } from '../lib/site-meta'
@@ -221,6 +222,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         <NativeSidebarProvider>
           <ContextMenuProvider>
             <ObjectSidebarProvider>
+            <ShareSidebarProvider>
             <VaultSessionProvider>
               <LoginDrawerProvider>
                 <RootFrame>{children}</RootFrame>
@@ -228,6 +230,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
                 <LoginDrawer />
               </LoginDrawerProvider>
             </VaultSessionProvider>
+            </ShareSidebarProvider>
             </ObjectSidebarProvider>
           </ContextMenuProvider>
         </NativeSidebarProvider>

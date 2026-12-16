@@ -15,7 +15,7 @@ import { useShellSession } from '../components/shell/ShellSessionProvider'
 import { getShellState } from '../lib/local-first/shell-store'
 import { LOCAL_FIRST_TTL_MS } from '../lib/local-first/freshness'
 import { SignInButton } from '../components/auth/SignInButton'
-import { CopyPublicLinkButton } from '../components/share/CopyPublicLinkButton'
+import { useShareSidebar } from '../components/share/ShareSidebarProvider'
 import { formatRelativeTime } from '../lib/format'
 import {
   buildPendingFlowDelete,
@@ -199,6 +199,7 @@ function FlowDetailPage() {
   } = Route.useLoaderData()
   const { id } = Route.useParams()
   const shell = useShellSession()
+  const { openShare } = useShareSidebar()
   const signedIn = Boolean(shell.user)
   const navigate = useNavigate()
   const initialDetailEntry = readCacheSync<FlowDetail>(`flow:${id}`)?.items.find(
@@ -431,18 +432,37 @@ function FlowDetailPage() {
     }
   }
 
-  const togglePublic = async () => {
-    if (busy) return
+  const shareUrl = `${window.location.origin}/flow/${current.id}`
+
+  const setShared = async (next: boolean): Promise<string | null> => {
+    if (busy) return null
     setBusy(true)
     try {
-      const queued = buildPendingFlowUpdate(current, { isPublic: !current.isPublic })
+      const queued = buildPendingFlowUpdate(current, { isPublic: next })
       await saveLocalFlow(queued)
       await enqueuePending('flow', current.id, 'upsert')
       nudgeSync()
       setPendingFlow(queued)
+      return next ? shareUrl : null
     } finally {
       setBusy(false)
     }
+  }
+
+  const openSharePanel = () => {
+    openShare({
+      resourceType: 'flow',
+      resourceId: current.id,
+      title: current.name || 'Untitled',
+      isPublic: current.isPublic,
+      accentColor: '#A855F7',
+      description: 'Share this flow with a public link. Stop sharing anytime from this panel.',
+      getShareUrl: async () => (current.isPublic ? shareUrl : setShared(true)),
+      enableShare: () => setShared(true),
+      disableShare: async () => {
+        await setShared(false)
+      },
+    })
   }
 
   const remove = async () => {
@@ -526,21 +546,6 @@ function FlowDetailPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {current.isPublic && (
-            <>
-              <Link
-                to="/flow/$id"
-                params={{ id: current.id }}
-                className="rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
-              >
-                Public page
-              </Link>
-              <CopyPublicLinkButton
-                path={`/flow/${current.id}`}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
-              />
-            </>
-          )}
           <button
             type="button"
             disabled={busy}
@@ -557,7 +562,7 @@ function FlowDetailPage() {
           <button
             type="button"
             disabled={busy}
-            onClick={() => void togglePublic()}
+            onClick={openSharePanel}
             className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50 ${
               current.isPublic
                 ? 'border-[var(--ob-success)]/50 text-[var(--ob-success)]'
@@ -565,7 +570,7 @@ function FlowDetailPage() {
             }`}
           >
             {current.isPublic ? <Globe size={13} /> : <GlobeLock size={13} />}
-            {current.isPublic ? 'Public' : 'Private'}
+            {current.isPublic ? 'Manage sharing' : 'Share'}
           </button>
           <ObjectOverflowButton
             kind="flow"

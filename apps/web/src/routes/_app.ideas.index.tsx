@@ -11,6 +11,7 @@ import { useObjectSidebar } from '../components/sidebar/ObjectSidebarProvider'
 import { useContextMenu } from '../components/context-menu/ContextMenuProvider'
 import { buildObjectMenuItems } from '../components/context-menu/ObjectMenu'
 import { ShareStatusButton } from '../components/share/ShareStatusButton'
+import { useShareSidebar } from '../components/share/ShareSidebarProvider'
 import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { formatRelativeTime, isCiphertext } from '../lib/format'
@@ -77,6 +78,7 @@ function IdeasPage() {
   })
   const offline = refreshOffline
   const { open: openLogin } = useLoginDrawer()
+  const { openShare } = useShareSidebar()
   const router = useRouter()
   const { openDetail, openCollaboratorKeys, confirmDelete } = useObjectSidebar()
   const { openMenu } = useContextMenu()
@@ -84,8 +86,6 @@ function IdeasPage() {
   const cachedIdeas = useCachedRows<Idea>('ideas')
   const [composerOpen, setComposerOpen] = useState(search.new === true)
   const [selectedTag, setSelectedTag] = useState<string | null>(null)
-  const [shareBusyId, setShareBusyId] = useState<string | null>(null)
-  const [shareCopiedId, setShareCopiedId] = useState<string | null>(null)
 
   useEffect(() => {
     if (search.new === true) setComposerOpen(true)
@@ -133,35 +133,33 @@ function IdeasPage() {
 
   const shareUrl = (id: string) => `${window.location.origin}/idea/${id}`
 
-  const copyIdeaLink = async (idea: IdeaView) => {
-    try {
-      await navigator.clipboard.writeText(shareUrl(idea.id))
-      setShareCopiedId(idea.id)
-      window.setTimeout(() => {
-        setShareCopiedId((current) => (current === idea.id ? null : current))
-      }, 1600)
-    } catch {
-      /* clipboard unavailable */
-    }
+  const setIdeaPublic = async (idea: IdeaView, next: boolean): Promise<string | null> => {
+    const updated = buildPendingIdeaUpdate(idea, { isPublic: next })
+    await saveLocalIdea(updated)
+    await enqueuePending('idea', idea.id, 'upsert')
+    nudgeSync()
+    return next ? shareUrl(idea.id) : null
   }
 
-  const toggleShare = async (idea: IdeaView) => {
+  const shareIdea = (idea: IdeaView) => {
     if (!signedIn) {
       openLogin()
       return
     }
-    if (shareBusyId) return
-    setShareBusyId(idea.id)
-    try {
-      const next = !idea.isPublic
-      const updated = buildPendingIdeaUpdate(idea, { isPublic: next })
-      await saveLocalIdea(updated)
-      await enqueuePending('idea', idea.id, 'upsert')
-      nudgeSync()
-      if (next) await copyIdeaLink(idea)
-    } finally {
-      setShareBusyId(null)
-    }
+    const title = idea.title || 'Untitled'
+    openShare({
+      resourceType: 'idea',
+      resourceId: idea.id,
+      title,
+      isPublic: idea.isPublic,
+      accentColor: '#EC4899',
+      description: 'Share this idea with a public link. Stop sharing anytime from this panel.',
+      getShareUrl: async () => (idea.isPublic ? shareUrl(idea.id) : setIdeaPublic(idea, true)),
+      enableShare: () => setIdeaPublic(idea, true),
+      disableShare: async () => {
+        await setIdeaPublic(idea, false)
+      },
+    })
   }
 
   const togglePin = async (idea: IdeaView) => {
@@ -191,8 +189,7 @@ function IdeasPage() {
           navigator.clipboard.writeText(
             idea.isEncrypted || idea.isLocked ? idea.title : `${idea.title}\n\n${idea.content}`,
           ),
-        onToggleShare: () => toggleShare(idea),
-        onCopyLink: () => copyIdeaLink(idea),
+        onToggleShare: () => shareIdea(idea),
         onTogglePin: () => togglePin(idea),
         onDelete: () => confirmDelete({ kind: 'idea', id: idea.id, title: idea.title || 'Untitled', onConfirm: () => remove(idea) }),
       }),
@@ -296,10 +293,8 @@ function IdeasPage() {
                   <IdeaCard
                     key={idea.id}
                     idea={idea}
-                    shareBusy={shareBusyId === idea.id}
-                    shareCopied={shareCopiedId === idea.id}
                     onOpen={() => openDetail('idea', idea.id)}
-                    onShare={() => void toggleShare(idea)}
+                    onShare={() => shareIdea(idea)}
                     onContextMenu={() => showIdeaMenu(idea)}
                   />
                 ))}
@@ -318,10 +313,8 @@ function IdeasPage() {
                 <IdeaCard
                   key={idea.id}
                   idea={idea}
-                  shareBusy={shareBusyId === idea.id}
-                  shareCopied={shareCopiedId === idea.id}
                   onOpen={() => openDetail('idea', idea.id)}
-                  onShare={() => void toggleShare(idea)}
+                  onShare={() => shareIdea(idea)}
                   onContextMenu={() => showIdeaMenu(idea)}
                 />
               ))}
@@ -342,16 +335,12 @@ function IdeasPage() {
 function IdeaCard({
   idea,
   deleting,
-  shareBusy,
-  shareCopied,
   onOpen,
   onShare,
   onContextMenu,
   onDelete,
 }: {
   idea: IdeaView
-  shareBusy: boolean
-  shareCopied: boolean
   onOpen: () => void
   onShare: () => void
   onContextMenu: () => void
@@ -424,10 +413,8 @@ function IdeaCard({
           <ShareStatusButton
             isPublic={idea.isPublic}
             accentColor="#EC4899"
-            busy={shareBusy}
-            copied={shareCopied}
             onClick={onShare}
-            label={idea.isPublic ? 'Stop sharing idea' : 'Share idea'}
+            label={idea.isPublic ? 'Manage sharing' : 'Share idea'}
           />
           {idea.isPinned && <Pin size={13} className="shrink-0 text-[#F59E0B]" />}
         </>

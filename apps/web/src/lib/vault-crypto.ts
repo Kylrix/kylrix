@@ -454,12 +454,27 @@ export function decodeDekFragment(fragment: string): string {
   return value + '='.repeat(pad)
 }
 
+const decryptKeyCache = new Map<string, Promise<CryptoKey>>()
+
+function importDecryptKeyCached(dekBase64: string): Promise<CryptoKey> {
+  const cached = decryptKeyCache.get(dekBase64)
+  if (cached) return cached
+  const pending = importAesKey(base64ToBytes(dekBase64), ['decrypt'])
+  decryptKeyCache.set(dekBase64, pending)
+  if (decryptKeyCache.size > 32) {
+    const oldest = decryptKeyCache.keys().next().value
+    if (oldest && oldest !== dekBase64) decryptKeyCache.delete(oldest)
+  }
+  pending.catch(() => decryptKeyCache.delete(dekBase64))
+  return pending
+}
+
 export async function decryptWithDek(
   ciphertextBase64: string,
   dekBase64: string,
 ): Promise<string | null> {
   try {
-    const key = await importAesKey(base64ToBytes(dekBase64), ['decrypt'])
+    const key = await importDecryptKeyCached(dekBase64)
     return await decryptFieldWithKey(ciphertextBase64, key)
   } catch {
     return null

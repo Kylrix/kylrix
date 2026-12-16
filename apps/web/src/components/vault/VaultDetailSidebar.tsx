@@ -57,6 +57,7 @@ import type { VaultSecretRow } from '../../server/vault'
 import { cancelPending, enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
 import { SyncStatusDot } from '../common/SyncStatusDot'
+import { useShareSidebar } from '../share/ShareSidebarProvider'
 
 type VaultView = VaultSecretRow & {
   localOnly?: boolean
@@ -158,6 +159,7 @@ function draftFrom(fields: UnsealedVaultItem | null): VaultDraft {
 
 export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: string }) {
   const { mek, ensureVaultReadyForUse } = useVaultSession()
+  const { openShare } = useShareSidebar()
   const initialCachedRow =
     listCacheSync<VaultView>('vault_credentials_')
       .flatMap((entry) => entry.items)
@@ -169,7 +171,6 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
   const [draft, setDraft] = useState<VaultDraft>(() => draftFrom(null))
   const [busy, setBusy] = useState(false)
   const [shareBusy, setShareBusy] = useState(false)
-  const [shareCopied, setShareCopied] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -370,8 +371,10 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
     }
   }
 
-  const updateShareState = async (nextPublic: boolean, copied: boolean) => {
-    if (!row || !mek || shareBusy) return
+  const updateShareState = async (nextPublic: boolean): Promise<string | null> => {
+    if (!row) return null
+    if (!mek) throw new Error('Unlock your vault to manage sharing')
+    if (shareBusy) return null
     setShareBusy(true)
     setError(null)
     try {
@@ -426,52 +429,12 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
       await enqueuePending('vault', row.id, 'upsert')
       nudgeSync()
       setRow(pending)
-      if (nextPublic && copied && linkUrl) {
-        await navigator.clipboard.writeText(linkUrl)
-        setShareCopied(true)
-        window.setTimeout(() => setShareCopied(false), 1600)
-      }
       window.dispatchEvent(new CustomEvent('kylrix:vault-changed'))
+      return nextPublic ? linkUrl : null
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not update sharing')
-    } finally {
-      setShareBusy(false)
-    }
-  }
-
-  const copyShareLink = async () => {
-    if (!row || !mek || shareBusy) return
-    setShareBusy(true)
-    setError(null)
-    try {
-      const baseMeta = row.pendingMetadata ?? row.metadata
-      const prepared = await buildCredentialShareLink(
-        { id: row.id, dek: readWrappedDek(row) ?? row.dek, metadata: baseMeta },
-        mek,
-      )
-      if (prepared.metadata || prepared.fields) {
-        const metadata = prepared.metadata
-          ? mergeMetadataJson(prepared.metadata, {
-              ...(prepared.wrappedDek ? { dek: prepared.wrappedDek } : {}),
-            })
-          : mergeMetadataJson(baseMeta, {
-              ...(prepared.wrappedDek ? { dek: prepared.wrappedDek } : {}),
-            })
-        const pending = buildPendingVaultUpdate(row, {
-          ...(prepared.fields ? sealedVaultFieldPatch(prepared.fields, row.name) : {}),
-          dek: prepared.wrappedDek ?? row.dek,
-          pendingMetadata: metadata,
-        })
-        await saveLocalVaultItem(pending)
-        await enqueuePending('vault', row.id, 'upsert')
-        nudgeSync()
-        setRow(pending)
-      }
-      await navigator.clipboard.writeText(prepared.url)
-      setShareCopied(true)
-      window.setTimeout(() => setShareCopied(false), 1600)
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not copy link')
+      const message = caught instanceof Error ? caught.message : 'Could not update sharing'
+      setError(message)
+      throw caught instanceof Error ? caught : new Error(message)
     } finally {
       setShareBusy(false)
     }
@@ -543,6 +506,33 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
   const cleanText = (value: string | null | undefined) =>
     value && !looksEncrypted(value) ? value : ''
   const title = cleanText(fields?.name) || cleanText(row.name) || vaultTypeLabel(row)
+
+  const shareTitle =
+    cleanText(fields?.name) || cleanText(row.name) || vaultTypeLabel(row)
+  const openSharePanel = () => {
+    openShare({
+      resourceType: 'vault item',
+      resourceId: row.id,
+      title: shareTitle,
+      isPublic: row.isPublic,
+      accentColor: '#6366F1',
+      description:
+        'A link to this encrypted item. The unlock key stays in the link itself and is never stored on the server.',
+      getShareUrl: async () => {
+        const next = await updateShareState(true)
+        if (!next) throw new Error('Unlock your vault to open the share link')
+        return next
+      },
+      enableShare: async () => {
+        const next = await updateShareState(true)
+        if (!next) throw new Error('Could not create a share link')
+        return next
+      },
+      disableShare: async () => {
+        await updateShareState(false)
+      },
+    })
+  }
   const preview = fields
     ? {
         username: cleanText(fields.username),
@@ -777,9 +767,9 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
             <Pencil size={14} />
           </SidebarIconAction>
           <SidebarIconAction
-            label={row.isPublic ? 'Stop sharing' : 'Share item'}
+            label={row.isPublic ? 'Manage sharing' : 'Share item'}
             active={Boolean(row.isPublic)}
-            onClick={() => void updateShareState(!row.isPublic, !row.isPublic)}
+            onClick={openSharePanel}
           >
             {row.isPublic ? <GlobeLock size={14} /> : <Globe size={14} />}
           </SidebarIconAction>
@@ -790,21 +780,8 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
           <div className="flex items-center justify-between gap-2">
             <span className="font-mono text-[10px] text-white/30">Encrypted</span>
             <div className="flex items-center gap-2">
-              {shareCopied && (
-                <span className="flex items-center gap-1 text-[11px] font-bold text-[#10B981]">
-                  <Check size={12} /> Link copied
-                </span>
-              )}
-              {row.isPublic && (
-                <SidebarGhostButton disabled={shareBusy} onClick={() => void copyShareLink()}>
-                  Copy link
-                </SidebarGhostButton>
-              )}
-              <SidebarGhostButton
-                disabled={shareBusy}
-                onClick={() => void updateShareState(!row.isPublic, !row.isPublic)}
-              >
-                {row.isPublic ? 'Stop sharing' : 'Share'}
+              <SidebarGhostButton disabled={shareBusy} onClick={openSharePanel}>
+                {row.isPublic ? 'Manage sharing' : 'Share'}
               </SidebarGhostButton>
               <SidebarDoneButton label="Edit" accent="#6366F1" icon={false} onClick={startEdit} />
             </div>

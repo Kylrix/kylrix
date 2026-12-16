@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ObjectOverflowButton } from '../context-menu/ObjectOverflowButton'
 import {
-  Check,
-  Copy,
   Globe,
   GlobeLock,
   Layers,
@@ -40,6 +38,7 @@ import { cancelPending, enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
 import { SyncStatusDot } from '../common/SyncStatusDot'
 import { useLiveObjectRow } from '../../lib/local-first/hooks'
+import { useShareSidebar } from '../share/ShareSidebarProvider'
 
 type FlowView = FlowDetail & { localOnly?: boolean; pendingAction?: 'create' | 'update' }
 type DraftStep = { id: string; title: string; detail: string }
@@ -86,6 +85,7 @@ function flowViewFromLocal(local: LocalFlow): FlowView {
 }
 
 export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: string }) {
+  const { openShare } = useShareSidebar()
   const initialDetail = readCacheSync<FlowDetail>(`flow:${id}`)?.items.find((row) => row.id === id) ?? null
   const initialListHit = readCacheSync<Flow>('flows')?.items.find((row) => row.id === id) ?? null
   const initialCached =
@@ -95,7 +95,6 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   const [loading, setLoading] = useState(!initialCached)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
-  const [copied, setCopied] = useState(false)
   const [runMessage, setRunMessage] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
   const [name, setName] = useState('')
@@ -261,27 +260,29 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     }
   }
 
-  const togglePublic = async () => {
-    if (!flow || busy) return
-    const next = !flow.isPublic
-    setBusy(true)
-    try {
-      await patchLocal({ isPublic: next })
-    } finally {
-      setBusy(false)
-    }
+  const shareUrl = (id: string) => `${window.location.origin}/flow/${id}`
+
+  const setShared = async (next: boolean): Promise<string | null> => {
+    if (!flow) return null
+    await patchLocal({ isPublic: next })
+    return next ? shareUrl(flow.id) : null
   }
 
-  const copyShareUrl = async () => {
+  const openSharePanel = () => {
     if (!flow) return
-    const url = `${window.location.origin}/flow/${flow.id}`
-    try {
-      await navigator.clipboard.writeText(url)
-    } catch {
-      window.prompt('Copy flow link', url)
-    }
-    setCopied(true)
-    window.setTimeout(() => setCopied(false), 1600)
+    openShare({
+      resourceType: 'flow',
+      resourceId: flow.id,
+      title: flow.name || 'Untitled',
+      isPublic: flow.isPublic,
+      accentColor: '#A855F7',
+      description: 'Share this flow with a public link. Stop sharing anytime from this panel.',
+      getShareUrl: async () => (flow.isPublic ? shareUrl(flow.id) : setShared(true)),
+      enableShare: () => setShared(true),
+      disableShare: async () => {
+        await setShared(false)
+      },
+    })
   }
 
   const runNow = async () => {
@@ -409,9 +410,9 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
           <>
             <button
               type="button"
-              onClick={() => void togglePublic()}
+              onClick={openSharePanel}
               disabled={busy}
-              title={flow.isPublic ? 'Unpublish flow' : 'Publish flow'}
+              title={flow.isPublic ? 'Manage sharing' : 'Share flow'}
               className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all disabled:opacity-40 ${
                 flow.isPublic
                   ? 'border-[#A855F7]/40 bg-[#A855F7]/15 text-[#C084FC]'
@@ -419,14 +420,6 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               }`}
             >
               {flow.isPublic ? <GlobeLock size={14} /> : <Globe size={14} />}
-            </button>
-            <button
-              type="button"
-              onClick={() => void copyShareUrl()}
-              title="Copy share link"
-              className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-[#0A0908] text-white/60 transition-all hover:border-white/20 hover:text-white"
-            >
-              {copied ? <Check size={14} className="text-[#34D399]" /> : <Copy size={14} />}
             </button>
             <button
               type="button"
@@ -579,7 +572,7 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               </div>
               <button
                 type="button"
-                onClick={() => void togglePublic()}
+                onClick={openSharePanel}
                 disabled={busy}
                 className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition-colors disabled:opacity-50 ${
                   flow.isPublic
@@ -588,23 +581,9 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                 }`}
               >
                 {flow.isPublic ? <GlobeLock size={12} /> : <Globe size={12} />}
-                {flow.isPublic ? 'Unpublish' : 'Publish'}
+                {flow.isPublic ? 'Manage sharing' : 'Share'}
               </button>
             </div>
-            {flow.isPublic && (
-              <button
-                type="button"
-                onClick={() => void copyShareUrl()}
-                className="flex items-center justify-between gap-2 rounded-xl border border-white/5 bg-[#0A0908] px-3 py-2 text-left text-xs text-white/55 hover:text-white"
-              >
-                <span className="truncate font-mono text-[11px]">/flow/{flow.id}</span>
-                {copied ? (
-                  <Check size={13} className="shrink-0 text-[#34D399]" />
-                ) : (
-                  <Copy size={13} className="shrink-0" />
-                )}
-              </button>
-            )}
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="rounded-full border border-white/10 px-2 py-0.5 font-mono text-[10px] uppercase text-white/45">
                 {flow.kind}

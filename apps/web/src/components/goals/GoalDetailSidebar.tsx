@@ -45,6 +45,7 @@ import { MarkdownEditor } from '../markdown/MarkdownEditor'
 import { SyncStatusDot } from '../common/SyncStatusDot'
 import { nudgeSync } from '../../lib/local-first/sync'
 import { useLiveObjectRow } from '../../lib/local-first/hooks'
+import { useShareSidebar } from '../share/ShareSidebarProvider'
 
 const STATUS_OPTIONS: { value: GoalStatus; label: string; color: string }[] = [
   { value: 'todo', label: 'To do', color: 'var(--ob-text-muted)' },
@@ -63,6 +64,7 @@ type GoalView = Goal & { localOnly?: boolean; pendingAction?: 'create' | 'update
 
 export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: string }) {
   const sidebar = useNativeSidebar()
+  const { openShare } = useShareSidebar()
   const initialCached = readCacheSync<Goal>('goals')?.items.find((row) => row.id === id) ?? null
   const [goal, setGoal] = useState<GoalView | null>(initialCached)
   const [title, setTitle] = useState(initialCached?.title ?? '')
@@ -200,15 +202,29 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     }
   }
 
-  const toggleShare = async () => {
-    if (!goal || busy) return
-    setBusy(true)
-    const next = !goal.isPublic
-    try {
-      await patchLocal({ isPublic: next }, true)
-    } finally {
-      setBusy(false)
-    }
+  const shareUrl = (id: string) => `${window.location.origin}/goal/${id}`
+
+  const setShared = async (next: boolean): Promise<string | null> => {
+    if (!goal) return null
+    await patchLocal({ isPublic: next }, true)
+    return next ? shareUrl(goal.id) : null
+  }
+
+  const openSharePanel = () => {
+    if (!goal) return
+    openShare({
+      resourceType: 'goal',
+      resourceId: goal.id,
+      title: goal.title || 'Untitled',
+      isPublic: goal.isPublic,
+      accentColor: '#A855F7',
+      description: 'Share this goal with a public link. Stop sharing anytime from this panel.',
+      getShareUrl: async () => (goal.isPublic ? shareUrl(goal.id) : setShared(true)),
+      enableShare: () => setShared(true),
+      disableShare: async () => {
+        await setShared(false)
+      },
+    })
   }
 
   const toggleReminder = async () => {
@@ -298,9 +314,9 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
             </button>
             <button
               type="button"
-              onClick={() => void toggleShare()}
+              onClick={openSharePanel}
               disabled={busy}
-              title={goal.isPublic ? 'Stop sharing publicly' : 'Share publicly'}
+              title={goal.isPublic ? 'Manage sharing' : 'Share publicly'}
               className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all disabled:opacity-40 ${
                 goal.isPublic
                   ? 'border-[#A855F7]/40 bg-[#A855F7]/15 text-[#C084FC]'

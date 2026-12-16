@@ -53,6 +53,7 @@ import type { TotpSecretRow } from '../../server/vault'
 import { cancelPending, enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
 import { SyncStatusDot } from '../common/SyncStatusDot'
+import { useShareSidebar } from '../share/ShareSidebarProvider'
 
 type TotpView = TotpSecretRow & {
   localOnly?: boolean
@@ -64,6 +65,7 @@ const ALGORITHMS = ['SHA1', 'SHA256', 'SHA512'] as const
 
 export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: string }) {
   const { mek, ensureVaultReadyForUse } = useVaultSession()
+  const { openShare } = useShareSidebar()
   const initialCachedRow =
     listCacheSync<TotpView>('vault_totp_')
       .flatMap((entry) => entry.items)
@@ -283,8 +285,10 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     }
   }
 
-  const updateShareState = async (nextPublic: boolean, copiedLink: boolean) => {
-    if (!row || !mek || shareBusy) return
+  const updateShareState = async (nextPublic: boolean): Promise<string | null> => {
+    if (!row) return null
+    if (!mek) throw new Error('Unlock your vault to manage sharing')
+    if (shareBusy) return null
     setShareBusy(true)
     setError(null)
     try {
@@ -338,52 +342,12 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       await enqueuePending('totp', row.id, 'upsert')
       nudgeSync()
       setRow(pending)
-      if (nextPublic && copiedLink && linkUrl) {
-        await navigator.clipboard.writeText(linkUrl)
-        setShareCopied(true)
-        window.setTimeout(() => setShareCopied(false), 1600)
-      }
       window.dispatchEvent(new CustomEvent('kylrix:totp-changed'))
+      return nextPublic ? linkUrl : null
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not update sharing')
-    } finally {
-      setShareBusy(false)
-    }
-  }
-
-  const copyShareLink = async () => {
-    if (!row || !mek || shareBusy) return
-    setShareBusy(true)
-    setError(null)
-    try {
-      const baseMeta = row.pendingMetadata ?? row.metadata
-      const prepared = await buildTotpShareLink(
-        { id: row.id, dek: readWrappedDek(row) ?? row.dek, metadata: baseMeta },
-        mek,
-      )
-      if (prepared.metadata || prepared.fields) {
-        const metadata = prepared.metadata
-          ? mergeMetadataJson(prepared.metadata, {
-              ...(prepared.wrappedDek ? { dek: prepared.wrappedDek } : {}),
-            })
-          : mergeMetadataJson(baseMeta, {
-              ...(prepared.wrappedDek ? { dek: prepared.wrappedDek } : {}),
-            })
-        const pending = buildPendingTotpUpdate(row, {
-          ...(prepared.fields ? sealedTotpFieldPatch(prepared.fields) : {}),
-          dek: prepared.wrappedDek ?? row.dek,
-          pendingMetadata: metadata,
-        })
-        await saveLocalTotpItem(pending)
-        await enqueuePending('totp', row.id, 'upsert')
-        nudgeSync()
-        setRow(pending)
-      }
-      await navigator.clipboard.writeText(prepared.url)
-      setShareCopied(true)
-      window.setTimeout(() => setShareCopied(false), 1600)
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not copy link')
+      const message = caught instanceof Error ? caught.message : 'Could not update sharing'
+      setError(message)
+      throw caught instanceof Error ? caught : new Error(message)
     } finally {
       setShareBusy(false)
     }
@@ -507,6 +471,31 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     cleanText(fields?.accountName) ||
     cleanText(row.accountName) ||
     `Added ${formatDateLabel(row.createdAt)}`
+
+  const openSharePanel = () => {
+    openShare({
+      resourceType: 'smart code',
+      resourceId: row.id,
+      title,
+      isPublic: row.isPublic,
+      accentColor: '#10B981',
+      description:
+        'A live link to this authenticator. The unlock key stays in the link itself and never touches the server.',
+      getShareUrl: async () => {
+        const next = await updateShareState(true)
+        if (!next) throw new Error('Unlock your vault to open the share link')
+        return next
+      },
+      enableShare: async () => {
+        const next = await updateShareState(true)
+        if (!next) throw new Error('Could not create a share link')
+        return next
+      },
+      disableShare: async () => {
+        await updateShareState(false)
+      },
+    })
+  }
 
   if (editing) {
     return (
@@ -655,9 +644,9 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
             <Pencil size={14} />
           </SidebarIconAction>
           <SidebarIconAction
-            label={row.isPublic ? 'Stop sharing' : 'Share authenticator'}
+            label={row.isPublic ? 'Manage sharing' : 'Share authenticator'}
             active={Boolean(row.isPublic)}
-            onClick={() => void updateShareState(!row.isPublic, !row.isPublic)}
+            onClick={openSharePanel}
           >
             {row.isPublic ? <GlobeLock size={14} /> : <Globe size={14} />}
           </SidebarIconAction>
@@ -673,22 +662,14 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                   <Check size={12} /> Link copied
                 </span>
               )}
-              {row.isPublic && (
-                <SidebarGhostButton disabled={shareBusy} onClick={() => void copyShareLink()}>
-                  Copy link
-                </SidebarGhostButton>
-              )}
               <SidebarGhostButton
                 disabled={shareBusy || !fields?.secretKey}
                 onClick={() => void copyTempLink()}
               >
                 Temp link
               </SidebarGhostButton>
-              <SidebarGhostButton
-                disabled={shareBusy}
-                onClick={() => void updateShareState(!row.isPublic, !row.isPublic)}
-              >
-                {row.isPublic ? 'Stop sharing' : 'Share'}
+              <SidebarGhostButton disabled={shareBusy} onClick={openSharePanel}>
+                {row.isPublic ? 'Manage sharing' : 'Share'}
               </SidebarGhostButton>
               <SidebarDoneButton label="Edit" accent="#6366F1" icon={false} onClick={startEdit} />
             </div>

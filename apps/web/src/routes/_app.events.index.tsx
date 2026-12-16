@@ -9,6 +9,7 @@ import { useContextMenu } from '../components/context-menu/ContextMenuProvider'
 import { buildObjectMenuItems } from '../components/context-menu/ObjectMenu'
 import { ContextMenuTarget } from '../components/context-menu/ContextMenuTarget'
 import { ShareStatusButton } from '../components/share/ShareStatusButton'
+import { useShareSidebar } from '../components/share/ShareSidebarProvider'
 import { SyncStatusDot } from '../components/common/SyncStatusDot'
 import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
@@ -91,13 +92,12 @@ function EventsPage() {
   })
   const offline = refreshOffline
   const { open: openLogin } = useLoginDrawer()
+  const { openShare } = useShareSidebar()
   const router = useRouter()
   const { openDetail, openCollaboratorKeys, confirmDelete } = useObjectSidebar()
   const { openMenu } = useContextMenu()
   const cachedEvents = useCachedRows<EventItem>('events')
   const [composerOpen, setComposerOpen] = useState(search.new === true)
-  const [shareBusyId, setShareBusyId] = useState<string | null>(null)
-  const [shareCopiedId, setShareCopiedId] = useState<string | null>(null)
   const { rows: localEvents } = useLocalRows<LocalEvent>('event')
 
   useEffect(() => {
@@ -125,35 +125,33 @@ function EventsPage() {
 
   const eventShareUrl = (id: string) => `${window.location.origin}/events/${id}`
 
-  const copyEventLink = async (event: EventView) => {
-    try {
-      await navigator.clipboard.writeText(eventShareUrl(event.id))
-      setShareCopiedId(event.id)
-      window.setTimeout(() => {
-        setShareCopiedId((current) => (current === event.id ? null : current))
-      }, 1600)
-    } catch {
-      /* clipboard unavailable */
-    }
+  const setEventPublic = async (event: EventView, next: boolean): Promise<string | null> => {
+    const updated = buildPendingEventUpdate(event, { isPublic: next }, true)
+    await saveLocalEvent(updated)
+    await enqueuePending('event', event.id, 'upsert')
+    nudgeSync()
+    return next ? eventShareUrl(event.id) : null
   }
 
-  const toggleShare = async (event: EventView) => {
+  const shareEvent = (event: EventView) => {
     if (!signedIn) {
       openLogin()
       return
     }
-    if (shareBusyId) return
-    setShareBusyId(event.id)
-    try {
-      const next = !event.isPublic
-      const updated = buildPendingEventUpdate(event, { isPublic: next }, true)
-      await saveLocalEvent(updated)
-      await enqueuePending('event', event.id, 'upsert')
-      nudgeSync()
-      if (next) await copyEventLink(event)
-    } finally {
-      setShareBusyId(null)
-    }
+    const title = event.title || 'Untitled'
+    openShare({
+      resourceType: 'event',
+      resourceId: event.id,
+      title,
+      isPublic: event.isPublic,
+      accentColor: '#22C55E',
+      description: 'Share this event with a public link. Stop sharing anytime from this panel.',
+      getShareUrl: async () => (event.isPublic ? eventShareUrl(event.id) : setEventPublic(event, true)),
+      enableShare: () => setEventPublic(event, true),
+      disableShare: async () => {
+        await setEventPublic(event, false)
+      },
+    })
   }
 
   const showEventMenu = (event: EventView) => {
@@ -172,8 +170,7 @@ function EventsPage() {
               .filter(Boolean)
               .join('\n'),
           ),
-        onToggleShare: () => toggleShare(event),
-        onCopyLink: () => copyEventLink(event),
+        onToggleShare: () => shareEvent(event),
         onDelete: () => confirmDelete({ kind: 'event', id: event.id, title: event.title || 'Untitled', onConfirm: () => remove(event) }),
       }),
     })
@@ -263,10 +260,8 @@ function EventsPage() {
                     <ShareStatusButton
                       isPublic={event.isPublic}
                       accentColor="#22C55E"
-                      busy={shareBusyId === event.id}
-                      copied={shareCopiedId === event.id}
-                      onClick={() => toggleShare(event)}
-                      label={event.isPublic ? 'Stop sharing event' : 'Share event'}
+                      onClick={() => shareEvent(event)}
+                      label={event.isPublic ? 'Manage sharing' : 'Share event'}
                     />
                   </div>
 

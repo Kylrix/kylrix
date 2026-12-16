@@ -18,7 +18,7 @@ import { useShellSession } from '../components/shell/ShellSessionProvider'
 import { getShellState } from '../lib/local-first/shell-store'
 import { LOCAL_FIRST_TTL_MS } from '../lib/local-first/freshness'
 import { SignInButton } from '../components/auth/SignInButton'
-import { CopyPublicLinkButton } from '../components/share/CopyPublicLinkButton'
+import { useShareSidebar } from '../components/share/ShareSidebarProvider'
 import { ObjectFlowMenu } from '../components/flows/ObjectFlowMenu'
 import { formatDateLabel, formatRelativeTime } from '../lib/format'
 import type { Form, FormDetail, FormResponse } from '../server/forms'
@@ -94,6 +94,7 @@ function FormDetailPage() {
     Route.useLoaderData()
   const { id } = Route.useParams()
   const shell = useShellSession()
+  const { openShare } = useShareSidebar()
   const signedIn = Boolean(shell.user)
   const router = useRouter()
   const initialDetailEntry = readCacheSync<FormDetail>(`form:${id}`)?.items.find(
@@ -328,8 +329,27 @@ function FormDetailPage() {
     setPendingForm(pending)
   }
 
-  const togglePublished = async () => {
-    await queueShareChange({ isPublished: !current.isPublished })
+  const shareUrl = `${window.location.origin}/form/${current.id}`
+
+  const setShared = async (next: boolean): Promise<string | null> => {
+    await queueShareChange({ isPublished: next })
+    return next ? shareUrl : null
+  }
+
+  const openSharePanel = () => {
+    openShare({
+      resourceType: 'form',
+      resourceId: current.id,
+      title: current.title || 'Untitled',
+      isPublic: current.isPublished,
+      accentColor: '#6366F1',
+      description: 'Publish this form at a public link. Unpublish anytime from this panel.',
+      getShareUrl: async () => (current.isPublished ? shareUrl : setShared(true)),
+      enableShare: () => setShared(true),
+      disableShare: async () => {
+        await setShared(false)
+      },
+    })
   }
 
   const toggleClosed = async () => {
@@ -607,7 +627,7 @@ function FormDetailPage() {
           </button>
           <button
             type="button"
-            onClick={() => void togglePublished()}
+            onClick={openSharePanel}
             className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors ${
               current.isPublished
                 ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)] text-[var(--ob-primary)]'
@@ -615,24 +635,8 @@ function FormDetailPage() {
             }`}
           >
             {current.isPublished ? <GlobeLock size={13} /> : <Globe size={13} />}
-            {current.isPublished ? 'Unpublish' : 'Publish'}
+            {current.isPublished ? 'Manage sharing' : 'Share'}
           </button>
-          {current.isPublished && (
-            <Link
-              to="/form/$id"
-              params={{ id }}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
-            >
-              <Globe size={13} />
-              Public page
-            </Link>
-          )}
-          {current.isPublished && (
-            <CopyPublicLinkButton
-              path={`/form/${id}`}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
-            />
-          )}
           <button
             type="button"
             onClick={() => void toggleClosed()}
