@@ -94,7 +94,7 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       const active = await ensureVaultReadyForUse().catch(() => null)
       if (cancelled || active) return
       requestSudo({
-        reason: `Unlock your vault to view this ${kind_word}`,
+        reason: 'Unlock your vault to view this authenticator',
         onCancel: () => api.close(),
       })
     }

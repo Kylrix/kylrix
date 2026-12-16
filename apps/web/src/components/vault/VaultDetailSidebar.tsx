@@ -179,7 +179,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
       const active = await ensureVaultReadyForUse().catch(() => null)
       if (cancelled || active) return
       requestSudo({
-        reason: `Unlock your vault to view this ${kind_word}`,
+        reason: 'Unlock your vault to view this item',
         onCancel: () => api.close(),
       })
     }

@@ -274,6 +274,77 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
     }
   }, [applyMek, refreshStatus])
 
+  const closeSudo = useCallback(() => {
+    const key = sudoKeyRef.current
+    sudoKeyRef.current = null
+    if (key) sidebar.close(key)
+  }, [sidebar])
+
+  const requestSudo = useCallback(
+    (options: SudoRequest = {}) => {
+      const previous = pendingSudoRef.current
+      if (previous && !previous.settled) {
+        previous.settled = true
+        try {
+          previous.request.onCancel?.()
+        } catch {
+          /* ignore */
+        }
+      }
+      if (sudoKeyRef.current) {
+        const oldKey = sudoKeyRef.current
+        sudoKeyRef.current = null
+        sidebar.close(oldKey)
+      }
+      const record = { settled: false, request: options }
+      pendingSudoRef.current = record
+      const key = sidebar.push({
+        key: 'vault-sudo',
+        width: 420,
+        presentation: 'bottom',
+        mobileHeight: 72,
+        title: options.intent === 'change-masterpass' ? 'Change master password' : 'Vault access',
+        render: (api) => (
+          <SudoVaultPanel
+            intent={options.intent}
+            reason={options.reason}
+            onCancel={() => {
+              if (!record.settled) {
+                record.settled = true
+                options.onCancel?.()
+              }
+              pendingSudoRef.current = null
+              sudoKeyRef.current = null
+              api.close()
+            }}
+            onSuccess={() => {
+              record.settled = true
+              pendingSudoRef.current = null
+              sudoKeyRef.current = null
+              api.close()
+              options.onSuccess?.()
+            }}
+          />
+        ),
+        onClose: () => {
+          sudoKeyRef.current = null
+          const active = pendingSudoRef.current
+          pendingSudoRef.current = null
+          if (active && !active.settled) {
+            active.settled = true
+            try {
+              active.request.onCancel?.()
+            } catch {
+              /* ignore */
+            }
+          }
+        },
+      })
+      sudoKeyRef.current = key
+    },
+    [sidebar],
+  )
+
   const requireVaultUnlocked = useCallback(
     (
       reason: string,
@@ -462,77 +533,6 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
       await ensureManagedConvenience(currentMek)
     },
     [ensureManagedConvenience, refreshKeychain],
-  )
-
-  const closeSudo = useCallback(() => {
-    const key = sudoKeyRef.current
-    sudoKeyRef.current = null
-    if (key) sidebar.close(key)
-  }, [sidebar])
-
-  const requestSudo = useCallback(
-    (options: SudoRequest = {}) => {
-      const previous = pendingSudoRef.current
-      if (previous && !previous.settled) {
-        previous.settled = true
-        try {
-          previous.request.onCancel?.()
-        } catch {
-          /* ignore */
-        }
-      }
-      if (sudoKeyRef.current) {
-        const oldKey = sudoKeyRef.current
-        sudoKeyRef.current = null
-        sidebar.close(oldKey)
-      }
-      const record = { settled: false, request: options }
-      pendingSudoRef.current = record
-      const key = sidebar.push({
-        key: 'vault-sudo',
-        width: 420,
-        presentation: 'bottom',
-        mobileHeight: 72,
-        title: options.intent === 'change-masterpass' ? 'Change master password' : 'Vault access',
-        render: (api) => (
-          <SudoVaultPanel
-            intent={options.intent}
-            reason={options.reason}
-            onCancel={() => {
-              if (!record.settled) {
-                record.settled = true
-                options.onCancel?.()
-              }
-              pendingSudoRef.current = null
-              sudoKeyRef.current = null
-              api.close()
-            }}
-            onSuccess={() => {
-              record.settled = true
-              pendingSudoRef.current = null
-              sudoKeyRef.current = null
-              api.close()
-              options.onSuccess?.()
-            }}
-          />
-        ),
-        onClose: () => {
-          sudoKeyRef.current = null
-          const active = pendingSudoRef.current
-          pendingSudoRef.current = null
-          if (active && !active.settled) {
-            active.settled = true
-            try {
-              active.request.onCancel?.()
-            } catch {
-              /* ignore */
-            }
-          }
-        },
-      })
-      sudoKeyRef.current = key
-    },
-    [sidebar],
   )
 
   const lock = useCallback(() => {
