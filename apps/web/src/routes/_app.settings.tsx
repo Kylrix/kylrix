@@ -830,9 +830,8 @@ function SettingsPage() {
                   <SettingsHeading
                     icon={MessageCircle}
                     title="Connections"
-                    description="Capture ideas, track goals, and search your workspace from Telegram or Discord."
+                    description="Capture ideas, track goals, and search your workspace from Discord."
                   />
-                  <TelegramConnectionCard />
                   <div className="mt-4 flex flex-wrap gap-2">
                     <Link
                       to="/connect/discord"
@@ -996,9 +995,10 @@ function SettingsPage() {
                   <SettingsHeading
                     icon={Fingerprint}
                     title="Connected Apps"
-                    description="Link Google or GitHub to sign in with one tap, and review apps you allowed to use Sign in with Kylrix."
+                    description="Link Google or GitHub to sign in with one tap, review apps you allowed to use Sign in with Kylrix, and connect Telegram."
                   />
                   <ConnectedAccounts identities={identities.identities} apps={identities.apps} />
+                  <TelegramConnectionCard />
                 </SettingsCard>
               )}
             </div>
