@@ -81,6 +81,32 @@ function serverOnlyClientStubs(): Plugin {
   }
 }
 
+// The Cloudflare adapter only runs for build/deploy. Dev runs on Node, where
+// the `cloudflare:workers` runtime module does not exist, so stub the base
+// class used by exported Durable Objects.
+function cloudflareWorkersDevShim(): Plugin {
+  const stubId = '\0kylrix-cloudflare-workers-dev'
+  return {
+    name: 'kylrix:cloudflare-workers-dev-shim',
+    apply: 'serve',
+    resolveId(source) {
+      if (source === 'cloudflare:workers') return stubId
+      return null
+    },
+    load(id) {
+      if (id !== stubId) return null
+      return `
+        export class DurableObject {
+          constructor(ctx, env) {
+            this.ctx = ctx
+            this.env = env
+          }
+        }
+      `
+    },
+  }
+}
+
 // Dev runs on Node so `kylrix exec`-injected process.env is visible to server
 // functions. The Cloudflare adapter is applied for build/deploy, where secrets
 // come from Worker bindings instead of the process environment.
@@ -100,6 +126,7 @@ export default defineConfig(({ command }) => ({
     tanstackStart(),
     viteReact(),
     startDefineFix(),
+    cloudflareWorkersDevShim(),
     serverOnlyClientStubs(),
   ],
 }))
