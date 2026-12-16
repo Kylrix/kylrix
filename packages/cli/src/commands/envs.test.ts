@@ -3,6 +3,9 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import {
+  formatEnvNamesLines,
+  namesOnlyVariables,
+  parseEnvContent,
   readSecretsIdFromFile,
   resolveProjectName,
   resolveSecretsId,
@@ -42,6 +45,30 @@ describe('rewriteEnvNamesOnly', () => {
 
   it('appends only SECRETS_ID for an empty file', () => {
     expect(rewriteEnvNamesOnly('', 'sec_x')).toBe('SECRETS_ID=sec_x\n');
+  });
+});
+
+
+describe('names-only formatting', () => {
+  it('renders keys as empty dotenv placeholders in order', () => {
+    expect(formatEnvNamesLines(['DATABASE_URL', 'API_KEY', 'EMPTY'])).toBe(
+      ['DATABASE_URL=', 'API_KEY=', 'EMPTY='].join('\n')
+    );
+  });
+
+  it('strips values while keeping the exact key set', () => {
+    const parsed = parseEnvContent(
+      ['# comment', 'FOO=bar', 'BAZ="quoted secret"', 'EMPTY='].join('\n')
+    );
+    const namesOnly = namesOnlyVariables(parsed);
+    expect(Object.keys(namesOnly)).toEqual(['FOO', 'BAZ', 'EMPTY']);
+    expect(Object.values(namesOnly)).toEqual(['', '', '']);
+  });
+
+  it('does not leak value fragments into rendered names lines', () => {
+    const text = formatEnvNamesLines(Object.keys(namesOnlyVariables({ TOKEN: 'super-secret' })));
+    expect(text).toBe('TOKEN=');
+    expect(text).not.toContain('super-secret');
   });
 });
 

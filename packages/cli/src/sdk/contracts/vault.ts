@@ -265,7 +265,7 @@ export const MCP_VAULT_GET_INPUT = {
     masterPassword: { type: 'string', description: 'Optional Master Password for server-side on-the-fly decryption' },
     mek: { type: 'string', description: 'Optional MEK hex/base64' },
     workspaceId: { type: 'string', description: 'Optional workspace ID' },
-    format: { type: 'string', enum: ['json', 'env', 'dotenv'], description: 'Format of output (json or env text)' },
+    format: { type: 'string', enum: ['json', 'env', 'dotenv', 'names'], description: 'Format of output (json, env text, or names for variable names only)' },
     pure: { type: 'boolean', description: 'Pure env output without metadata' },
   },
   required: ['id'],
@@ -276,7 +276,7 @@ export const MCP_VAULT_RESOLVE_PUBLIC_INPUT = {
   properties: {
     idOrShareUrl: { type: 'string', description: 'Secret ID or full public share URL (e.g. https://kylrix.space/vault/id/key or id#key)' },
     shareKey: { type: 'string', description: 'Optional share key / DEK if not included in URL' },
-    format: { type: 'string', enum: ['json', 'env', 'dotenv'], description: 'Output format' },
+    format: { type: 'string', enum: ['json', 'env', 'dotenv', 'names'], description: 'Output format (names returns variable names only)' },
     pure: { type: 'boolean', description: 'Pure env output without metadata' },
   },
   required: ['idOrShareUrl'],

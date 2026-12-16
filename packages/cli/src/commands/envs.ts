@@ -175,6 +175,14 @@ export function resolveSecretsId(cwd: string = process.cwd()): string | null {
   return null;
 }
 
+export function formatEnvNamesLines(names: string[]): string {
+  return names.map((key) => `${key}=`).join('\n');
+}
+
+export function namesOnlyVariables(vars: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(Object.keys(vars).map((key) => [key, '']));
+}
+
 export function formatEnvLines(vars: Record<string, string>, pure = true): string {
   const lines: string[] = [];
   if (!pure) {
@@ -200,8 +208,9 @@ export interface ResolvedEnvResult {
 
 export async function resolveEnvSource(
   idOrUrl: string,
-  opts: { url?: string; token?: string; shareKey?: string; decrypt?: boolean } = {}
+  opts: { url?: string; token?: string; shareKey?: string; decrypt?: boolean; namesOnly?: boolean } = {}
 ): Promise<ResolvedEnvResult> {
+  const namesOnly = opts.namesOnly === true;
   let target = idOrUrl.trim();
   let extractedKey = opts.shareKey || null;
 
@@ -228,7 +237,7 @@ export async function resolveEnvSource(
   if (extractedKey || target.startsWith('http')) {
     try {
       const publicEndpoint = `${env.apiUrl}/api/v1/vault/public/${encodeURIComponent(target)}`;
-      const query = new URLSearchParams({ format: 'env' });
+      const query = new URLSearchParams({ format: namesOnly ? 'names' : 'env' });
       if (extractedKey) query.set('shareKey', extractedKey);
 
       const resp = await fetch(`${publicEndpoint}?${query.toString()}`, {
@@ -238,13 +247,25 @@ export async function resolveEnvSource(
       if (resp.ok) {
         const data = await resp.json();
         const payload = data.data || data;
+        const parsedNames = Array.isArray(payload.names)
+          ? Object.fromEntries(
+              payload.names
+                .map((key: unknown) => String(key ?? '').trim())
+                .filter((key: string) => Boolean(key) && key !== 'SECRETS_ID')
+                .map((key: string) => [key, '']),
+            )
+          : null;
         const text = payload.envText || payload.customFields || payload.password || '';
+        const variables =
+          namesOnly
+            ? parsedNames ?? namesOnlyVariables(parseEnvContent(text))
+            : parseEnvContent(text);
         return {
           id: payload.id || target,
           name: payload.name || 'Public Vault Secret',
           isPublic: true,
-          variables: parseEnvContent(text),
-          rawText: text,
+          variables,
+          rawText: namesOnly ? formatEnvNamesLines(Object.keys(variables)) : text,
         };
       }
     } catch {}
@@ -257,16 +278,28 @@ export async function resolveEnvSource(
       const client = getClient(opts);
       const res = await client.vault.get(target, {
         mek: session?.mekHex,
-        format: 'env',
+        format: namesOnly ? 'names' : 'env',
       });
 
+      const parsedNames = Array.isArray((res as any).names)
+        ? Object.fromEntries(
+            ((res as any).names as unknown[])
+              .map((key) => String(key ?? '').trim())
+              .filter((key: string) => Boolean(key) && key !== 'SECRETS_ID')
+              .map((key: string) => [key, '']),
+          )
+        : null;
       const text = res.envText || (typeof res.customFields === 'string' ? res.customFields : JSON.stringify(res.customFields || {})) || res.password || '';
+      const variables =
+        namesOnly
+          ? parsedNames ?? namesOnlyVariables(parseEnvContent(text))
+          : parseEnvContent(text);
       return {
         id: res.id || target,
         name: res.name || target,
         isPublic: Boolean(res.isPublic),
-        variables: parseEnvContent(text),
-        rawText: text,
+        variables,
+        rawText: namesOnly ? formatEnvNamesLines(Object.keys(variables)) : text,
       };
     } catch (cloudErr: any) {
       // Fall through to local check
@@ -282,12 +315,14 @@ export async function resolveEnvSource(
           ? local.customFields
           : JSON.stringify(local.customFields)
         : local.password || '';
+      const parsed = parseEnvContent(text);
+      const variables = namesOnly ? namesOnlyVariables(parsed) : parsed;
       return {
         id: local.id,
         name: local.name,
         isPublic: false,
-        variables: parseEnvContent(text),
-        rawText: text,
+        variables,
+        rawText: namesOnly ? formatEnvNamesLines(Object.keys(variables)) : text,
       };
     }
   } catch {}
@@ -304,10 +339,12 @@ export async function getEnvCommand(
     pure?: boolean;
     json?: boolean;
     decrypt?: boolean;
+    namesOnly?: boolean;
   }
 ) {
   try {
     const resolved = await resolveEnvSource(idOrUrl, opts);
+    const names = Object.keys(resolved.variables);
 
     if (opts.json) {
       printJson(resolved.variables);
@@ -315,7 +352,9 @@ export async function getEnvCommand(
     }
 
     if (opts.pure) {
-      console.log(formatEnvLines(resolved.variables, true));
+      console.log(
+        opts.namesOnly ? formatEnvNamesLines(names) : formatEnvLines(resolved.variables, true),
+      );
       return;
     }
 
@@ -323,9 +362,11 @@ export async function getEnvCommand(
     console.log(pc.dim('─'.repeat(45)));
     console.log(`Secret ID: ${pc.cyan(resolved.id || idOrUrl)}`);
     console.log(`Access:    ${resolved.isPublic ? pc.green('Public / Shared') : pc.yellow('Vault Protected')}`);
-    console.log(`Variables: ${Object.keys(resolved.variables).length} found`);
+    console.log(`${opts.namesOnly ? 'Names' : 'Variables'}: ${names.length} found`);
     console.log(pc.dim('─'.repeat(45)));
-    console.log(formatEnvLines(resolved.variables, false));
+    console.log(
+      opts.namesOnly ? formatEnvNamesLines(names) : formatEnvLines(resolved.variables, false),
+    );
     console.log();
   } catch (err: any) {
     printError(`Failed to get env "${idOrUrl}"`, err);
@@ -344,6 +385,7 @@ export async function pullEnvCommand(
     overwrite?: boolean;
     shareKey?: string;
     json?: boolean;
+    namesOnly?: boolean;
   } = {}
 ) {
   try {
@@ -419,8 +461,10 @@ export async function pullEnvCommand(
       existingVars = parseEnvContent(existingRaw);
     }
 
-    const merged = { ...existingVars, ...varsToPull };
-    let content = formatEnvLines(merged, false) + '\n';
+    const merged = opts.namesOnly
+      ? namesOnlyVariables({ ...existingVars, ...varsToPull })
+      : { ...existingVars, ...varsToPull };
+    let content = (opts.namesOnly ? formatEnvNamesLines(Object.keys(merged)) : formatEnvLines(merged, false)) + '\n';
 
     // Carry repo identity into pulled files so a later push from a workstation
     // without git metadata still attaches to the same bundle.

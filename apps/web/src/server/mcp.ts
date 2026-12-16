@@ -118,6 +118,13 @@ import {
   purgeTrashItemForUser,
   restoreTrashItemForUser,
 } from './trash'
+import {
+  auditActorFromBearer,
+  auditRequestMetaFromRequest,
+  extractResourceId,
+  extractWorkspaceId,
+  recordAuditEvent,
+} from './audit'
 
 type JsonObject = Record<string, unknown>
 
@@ -896,6 +903,8 @@ const TOOLS: ToolDef[] = [
         workspaceId: stringProp('Optional workspace filter'),
         mek: stringProp('Unlocked vault key (hex or base64) to decrypt secrets'),
         limit: { type: 'number', description: 'Max rows (default 50)' },
+        format: stringProp('Optional output format; use "names" to return env variable names only'),
+        pure: { type: 'boolean', description: 'Return pure text output without metadata' },
       },
     },
     run: (auth, args) =>
@@ -903,6 +912,8 @@ const TOOLS: ToolDef[] = [
         limit: typeof args.limit === 'number' ? args.limit : 50,
         workspaceId: args.workspaceId ? String(args.workspaceId) : null,
         mek: resolveMek(args.mek),
+        format: typeof args.format === 'string' ? args.format : null,
+        pure: args.pure === true,
         actor: auth,
       }),
   },
@@ -916,12 +927,16 @@ const TOOLS: ToolDef[] = [
       properties: {
         id: stringProp('Vault item id'),
         mek: stringProp('Unlocked vault key (hex or base64) to decrypt secrets'),
+        format: stringProp('Optional output format; use "names" to return env variable names only'),
+        pure: { type: 'boolean', description: 'Return pure text output without metadata' },
       },
       required: ['id'],
     },
     run: (auth, args) =>
       apiGetVaultItem(auth.userId, String(args.id), {
         mek: resolveMek(args.mek),
+        format: typeof args.format === 'string' ? args.format : null,
+        pure: args.pure === true,
         actor: auth,
       }),
   },
@@ -1911,14 +1926,48 @@ export async function handleMcp(request: Request, auth: BearerAuth): Promise<Res
   }
 
   if (method === 'tools/call') {
+    const startedAt = Date.now()
     const params = payload.params ?? {}
     const name = String(params.name ?? '')
     const args = (params.arguments as JsonObject | undefined) ?? {}
     const tool = TOOLS.find((entry) => entry.name === name)
+    const actor = auditActorFromBearer(auth)
+    const requestMeta = auditRequestMetaFromRequest(request)
+    const auditToolCall = async (
+      status: string,
+      detail?: { error?: string; resourceType?: string; toolName?: string },
+    ) => {
+      try {
+        await recordAuditEvent({
+          ...actor,
+          workspaceId: extractWorkspaceId(args) ?? actor.workspaceId ?? null,
+          action: `mcp.${detail?.toolName ?? (name || 'unknown')}`,
+          resourceType: detail?.resourceType ?? tool?.resource ?? 'mcp',
+          resourceId: extractResourceId(args),
+          status,
+          source: 'mcp',
+          method: request.method,
+          path: requestMeta.path,
+          ip: requestMeta.ip,
+          userAgent: requestMeta.userAgent,
+          metadata: {
+            tool: detail?.toolName ?? (name || null),
+            durationMs: Date.now() - startedAt,
+            ...(detail?.error ? { error: detail.error.slice(0, 240) } : {}),
+            ...(auth.kind ? { authKind: auth.kind } : {}),
+            ...(auth.category ? { tokenCategory: auth.category } : {}),
+          },
+        })
+      } catch {
+        // Audit failures must never affect MCP responses.
+      }
+    }
     if (!tool) {
+      await auditToolCall('error', { error: 'Unknown tool', resourceType: 'mcp' })
       return new Response(JSON.stringify(rpcError(id, -32602, `Unknown tool: ${name}`)), { headers })
     }
     if (tool.scope ? !auth.scopes.includes(tool.scope as PatScope) : !scopeOk(auth.scopes, tool.resource, tool.field)) {
+      await auditToolCall('denied', { error: 'Insufficient token scope' })
       return new Response(
         JSON.stringify(
           rpcResult(id, {
@@ -1937,6 +1986,7 @@ export async function handleMcp(request: Request, auth: BearerAuth): Promise<Res
     try {
       await assertBoundMcpTool(auth, name, args)
       const output = await tool.run(auth, args)
+      await auditToolCall('success')
       return new Response(
         JSON.stringify(
           rpcResult(id, {
@@ -1947,6 +1997,7 @@ export async function handleMcp(request: Request, auth: BearerAuth): Promise<Res
       )
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Tool call failed'
+      await auditToolCall('error', { error: message })
       return new Response(
         JSON.stringify(rpcResult(id, { isError: true, content: [{ type: 'text', text: message }] })),
         { headers },

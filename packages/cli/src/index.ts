@@ -530,7 +530,8 @@ vault
   .command('get <id>')
   .description('Get a secret or environment variable set')
   .option('--decrypt', 'Decrypt payload')
-  .option('--format <format>', 'Output format (json, env)')
+  .option('--format <format>', 'Output format (json, env, names)')
+  .option('--names-only', 'Return environment variable names only (no values)')
   .option('--pure', 'Output pure dotenv plaintext without headers')
   .action((id, cmdOpts) => getVaultCommand(id, { ...program.opts(), ...cmdOpts }));
 
@@ -558,6 +559,7 @@ envCmd
   .description('Fetch and display environment variables from a secret ID or public share link')
   .option('--pure', 'Output pure KEY=VALUE lines without headers')
   .option('--json', 'Output parsed variables as JSON')
+  .option('--names-only', 'Return environment variable names only (KEY= placeholders, no values)')
   .option('--share-key <key>', 'Decryption share key for public link')
   .action((idOrUrl, cmdOpts) => getEnvCommand(idOrUrl, { ...program.opts(), ...cmdOpts }));
 
@@ -566,6 +568,7 @@ envCmd
   .description('Pull environment variables directly into a local .env file')
   .option('-f, --file <filepath>', 'Target output file path', '.env')
   .option('--append', 'Append new variables without overwriting existing entries')
+  .option('--names-only', 'Write KEY= placeholders without values')
   .option('--share-key <key>', 'Decryption share key for public link')
   .action((idOrUrl, cmdOpts) => pullEnvCommand(idOrUrl, { ...program.opts(), ...cmdOpts }));
 

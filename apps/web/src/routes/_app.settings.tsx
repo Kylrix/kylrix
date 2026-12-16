@@ -75,6 +75,7 @@ import {
 } from '../server/access'
 import type { CollaboratorObjectOption } from '../server/access'
 import { SecurityManagerPanel } from '../components/settings/SecurityManagerPanel'
+import { AuditLogPanel } from '../components/settings/AuditLogPanel'
 import { AccountSwitcher } from '../components/settings/AccountSwitcher'
 import { signOutAndReset } from '../lib/multi-account'
 import type { WorkspaceMemberView } from '../server/workspaces'
@@ -966,23 +967,7 @@ function SettingsPage() {
               {!user ? (
                 guestCard('to view audit logs for your account.')
               ) : hasAuditAccess ? (
-                <SettingsCard>
-                  <div className="flex items-start gap-3">
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--ob-primary)]/25 bg-[var(--ob-primary)]/10 text-[var(--ob-tone-indigo-soft)]">
-                      <Activity size={18} />
-                    </span>
-                    <div className="min-w-0">
-                      <h3 className="text-sm font-black text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
-                        No audit events yet
-                      </h3>
-                      <p className="mt-1 text-xs leading-5 text-[var(--ob-text-muted)]">
-                        Your plan includes team audit logs. Activity such as member invites, role
-                        changes, API key updates, and workspace changes will appear here as events
-                        are recorded.
-                      </p>
-                    </div>
-                  </div>
-                </SettingsCard>
+                <AuditLogPanel mode="account" />
               ) : (
                 <SettingsCard>
                   <span className="inline-flex items-center gap-2 rounded-full border border-[var(--ob-primary)]/30 bg-[var(--ob-primary)]/10 px-3 py-1 font-mono text-[10px] font-bold tracking-wider text-[var(--ob-tone-indigo-soft)] uppercase">

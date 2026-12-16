@@ -556,6 +556,10 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
       }
     : null
   const pairs = customFieldPairs(fields?.customFields)
+  const isEnvItem =
+    (row.itemType || row.type || '').toLowerCase() === 'env' ||
+    Boolean((row as { isEnv?: boolean | null }).isEnv)
+  const namesOnlyText = pairs.map((pair) => `${pair.label}=`).join('\n')
   const hasPreviewFields = Boolean(
     (preview &&
       (preview.username ||
@@ -849,6 +853,25 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
         {preview?.cardExpiry && <FieldRow label="Expiry" value={preview.cardExpiry} />}
         {preview?.cardCVV && <FieldRow label="CVV" value={preview.cardCVV} secret />}
         {preview?.cardPIN && <FieldRow label="PIN" value={preview.cardPIN} secret />}
+        {isEnvItem && pairs.length > 0 && (
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-[#6366F1]/25 bg-[#6366F1]/10 px-3 py-2">
+            <div className="min-w-0">
+              <p className="font-mono text-[10px] font-bold tracking-widest text-[#A5B4FC] uppercase">
+                Environment variable names
+              </p>
+              <p className="mt-0.5 truncate font-mono text-[11px] text-white/70">
+                {pairs.map((pair) => pair.label).join(', ')}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void navigator.clipboard.writeText(namesOnlyText).catch(() => undefined)}
+              className="shrink-0 rounded-lg border border-[#6366F1]/40 px-2.5 py-1.5 text-[10px] font-bold text-white transition-colors hover:bg-[#6366F1]/20"
+            >
+              Copy names only
+            </button>
+          </div>
+        )}
         {pairs.map((pair) => (
           <FieldRow key={`${pair.label}-${pair.value}`} label={pair.label} value={pair.value} />
         ))}

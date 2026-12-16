@@ -430,18 +430,17 @@ export function hydrateOfflineMemory(): Promise<void> {
         readStoreRows<LocalRecord>(db, storeName),
       ),
     ])
-    for (const entry of cacheEntries) {
+    for (const rawEntry of cacheEntries) {
+      const entry = rawEntry as CacheEntry<unknown> | null | undefined
       if (!entry || typeof entry.name !== 'string') continue
       if (!memoryCache.has(entry.name)) memoryCache.set(entry.name, entry)
     }
     HYDRATED_LOCAL_STORES.forEach((storeName, index) => {
       const rows = storeRows[index] ?? []
-      const records =
-        (storeMemories.get(storeName) as Map<string, LocalRecord> | undefined) ??
-        new Map<string, LocalRecord>()
+      const records = storeMemories.get(storeName) ?? new Map<string, LocalRecord>()
       storeMemories.set(storeName, records)
       for (const record of rows) {
-        if (record && typeof record.id === 'string' && !records.has(record.id)) {
+        if (typeof record.id === 'string' && !records.has(record.id)) {
           records.set(record.id, record)
         }
       }

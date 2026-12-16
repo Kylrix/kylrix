@@ -8,7 +8,7 @@ export function defaultWorkspaceLabel(
   user: Pick<SessionUser, 'name' | 'username'> | null | undefined,
 ): string {
   const username = user?.username?.replace(/^@+/, '').trim()
-  const name = user?.name?.trim()
+  const name = user?.name.trim()
   const handle = username || name
   return handle ? `${handle}'s workspace` : 'My workspace'
 }

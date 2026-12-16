@@ -5,7 +5,7 @@ import { getClient, hasAuth } from '../client';
 import { printError, printJson, printSuccess, printTable, printWarning } from '../formatter';
 import { getVaultSession, setVaultSession, clearVaultSession } from '../crypto/session';
 import { LocalStore } from '../local/store';
-import { parseEnvContent } from './envs';
+import { formatEnvNamesLines, namesOnlyVariables, parseEnvContent } from './envs';
 import { formatEnvCustomFields } from './env-sync';
 
 export async function unlockVaultCommand(opts: {
@@ -203,26 +203,54 @@ export async function getVaultCommand(
     format?: string;
     pure?: boolean;
     json?: boolean;
+    namesOnly?: boolean;
   }
 ) {
   try {
     const isAuthed = hasAuth(opts);
     const session = opts.decrypt ? getVaultSession() : null;
+    const format = opts.namesOnly ? 'names' : opts.format;
 
-    const item = isAuthed
+    let item: any = isAuthed
       ? await getClient(opts).vault.get(id, {
           mek: session?.mekHex,
-          format: opts.format,
+          format,
           pure: opts.pure,
         })
       : LocalStore.getVault(id);
+
+    if (!isAuthed && item && opts.namesOnly) {
+      const rawText = item.customFields
+        ? typeof item.customFields === 'string'
+          ? item.customFields
+          : JSON.stringify(item.customFields)
+        : item.password || item.notes || '';
+      const names = Object.keys(namesOnlyVariables(parseEnvContent(rawText)));
+      item = {
+        id: item.id,
+        name: item.name,
+        isEnv: true,
+        format: 'names',
+        names,
+        keys: names,
+        envText: formatEnvNamesLines(names),
+      };
+    }
 
     if (opts.json) {
       printJson(item);
       return;
     }
 
-    if (opts.format === 'env' && item.envText) {
+    if (opts.namesOnly) {
+      const names = Array.isArray(item.names)
+        ? item.names.map(String)
+        : Object.keys(namesOnlyVariables(parseEnvContent(item.envText || '')));
+      console.log(names.length ? formatEnvNamesLines(names) : '');
+      return;
+    }
+
+    if (format === 'env' && item.envText) {
       console.log(item.envText);
       return;
     }

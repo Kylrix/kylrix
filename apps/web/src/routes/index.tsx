@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { LandingShell } from '../components/landing/LandingShell'
 import { getCurrentSession } from '../server/session'
+import { siteMetaImagePath, siteOrigin } from '../lib/site-meta'
 
 export const Route = createFileRoute('/')({
   loader: async () => {
@@ -30,8 +31,41 @@ export const Route = createFileRoute('/')({
           'Zero-knowledge secrets and persistent memory for AI coding agents. Local-first SQLite workspace, native MCP bridge, and single-container self-hosting.',
       },
       {
+        property: 'og:url',
+        content: `${siteOrigin()}/`,
+      },
+      {
         property: 'og:image',
-        content: '/logo.svg',
+        content: siteMetaImagePath(),
+      },
+      {
+        property: 'og:image:width',
+        content: '1200',
+      },
+      {
+        property: 'og:image:height',
+        content: '630',
+      },
+      {
+        property: 'og:image:alt',
+        content: 'Kylrix — zero-knowledge secrets and persistent memory for agents',
+      },
+      {
+        name: 'twitter:card',
+        content: 'summary_large_image',
+      },
+      {
+        name: 'twitter:title',
+        content: 'Kylrix — Zero-Knowledge Secrets & Persistent Memory for Agents',
+      },
+      {
+        name: 'twitter:description',
+        content:
+          'Zero-knowledge secrets and persistent memory for AI coding agents. Local-first SQLite workspace, native MCP bridge, and single-container self-hosting.',
+      },
+      {
+        name: 'twitter:image',
+        content: siteMetaImagePath(),
       },
     ],
   }),

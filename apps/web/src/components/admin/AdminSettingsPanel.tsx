@@ -19,7 +19,6 @@ import type { LucideIcon } from 'lucide-react'
 import {
   createAdminCoupon,
   deleteAdminCoupon,
-  getAdminAuditLogs,
   getAdminStats,
   getSealKeyStatus,
   listAdminCoupons,
@@ -27,8 +26,8 @@ import {
   revokeAdminCoupon,
   sendAdminEmails,
 } from '../../server/admin'
+import { AuditLogPanel } from '../settings/AuditLogPanel'
 import type {
-  AdminAuditEntry,
   AdminCouponRow,
   AdminStats,
   AdminUserRow,
@@ -167,7 +166,7 @@ export function AdminSettingsPanel() {
       {subTab === 'users' && <AdminUsers />}
       {subTab === 'email' && <AdminEmailOrchestrator />}
       {subTab === 'coupons' && <AdminCoupons />}
-      {subTab === 'audit' && <AdminAuditLog />}
+      {subTab === 'audit' && <AuditLogPanel mode="admin" />}
       {subTab === 'seal' && <AdminSealKeys />}
     </div>
   )
@@ -926,101 +925,6 @@ function AdminCoupons() {
           </table>
         </div>
       </div>
-    </div>
-  )
-}
-
-function AdminAuditLog() {
-  const [entries, setEntries] = useState<AdminAuditEntry[]>([])
-  const [action, setAction] = useState('')
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  const load = async (nextAction = action) => {
-    setLoading(true)
-    setError(null)
-    try {
-      const result = await getAdminAuditLogs({
-        data: { action: nextAction.trim() || null, limit: 100 },
-      })
-      setEntries(result.entries)
-    } catch (caught) {
-      setError(errorMessage(caught, 'Could not load audit log.'))
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  useEffect(() => {
-    void load('')
-  }, [])
-
-  return (
-    <div className={CARD_CLASS}>
-      <div className="flex flex-wrap items-end gap-2">
-        <label className="flex min-w-52 flex-1 flex-col gap-1">
-          <span className="text-[11px] font-bold text-[var(--ob-text-muted)]">Filter by action</span>
-          <input
-            value={action}
-            onChange={(event) => setAction(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') void load()
-            }}
-            placeholder="e.g. workspace.member.added"
-            className={INPUT_CLASS}
-          />
-        </label>
-        <button type="button" onClick={() => void load()} disabled={loading} className={BTN_PRIMARY}>
-          {loading ? <Loader2 size={13} className="animate-spin" /> : <Search size={13} />}
-          Apply
-        </button>
-      </div>
-
-      {error && (
-        <p className="mt-3 rounded-xl border border-[var(--ob-danger)]/30 bg-[var(--ob-danger)]/10 px-3 py-2 text-xs font-semibold text-[var(--ob-danger)]">
-          {error}
-        </p>
-      )}
-
-      <ul className="mt-4 divide-y divide-[var(--ob-border)] rounded-xl border border-[var(--ob-border)]">
-        {entries.length === 0 && (
-          <li className="px-3 py-6 text-center text-xs text-[var(--ob-text-subtle)]">
-            {loading ? 'Loading audit events…' : 'No audit events found.'}
-          </li>
-        )}
-        {entries.map((entry) => (
-          <li key={entry.id} className="flex flex-col gap-1 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
-            <div className="min-w-0">
-              <p className="truncate text-xs font-bold text-[var(--ob-text-strong)]">
-                {entry.action}
-                {entry.resourceType ? (
-                  <span className="ml-1.5 font-mono text-[10px] font-medium text-[var(--ob-text-subtle)]">
-                    {entry.resourceType}
-                    {entry.resourceId ? `:${entry.resourceId.slice(0, 8)}` : ''}
-                  </span>
-                ) : null}
-              </p>
-              <p className="truncate text-[11px] text-[var(--ob-text-muted)]">
-                {entry.actorEmail || entry.userId}
-                {entry.workspaceId ? ` · workspace ${entry.workspaceId.slice(0, 8)}` : ''}
-                {entry.ip ? ` · ${entry.ip}` : ''}
-              </p>
-            </div>
-            <div className="flex shrink-0 items-center gap-2 text-[10px]">
-              <span
-                className={
-                  entry.status === 'success' || entry.status === 'ok'
-                    ? 'font-bold text-[var(--ob-success)]'
-                    : 'font-bold text-[var(--ob-text-subtle)]'
-                }
-              >
-                {entry.status}
-              </span>
-              <span className="text-[var(--ob-text-subtle)]">{formatDate(entry.createdAt)}</span>
-            </div>
-          </li>
-        ))}
-      </ul>
     </div>
   )
 }

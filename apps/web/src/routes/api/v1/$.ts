@@ -151,6 +151,13 @@ import { claimCouponForUser } from '../../../server/billing/coupons'
 import { exportAccountDataForUser } from '../../../server/data-transfer'
 import { readPublicIdea } from '../../../server/public'
 import {
+  auditActorFromBearer,
+  auditRequestMetaFromRequest,
+  extractResourceId,
+  extractWorkspaceId,
+  recordAuditEvent,
+} from '../../../server/audit'
+import {
   isTrashKind,
   listTrashForUser,
   purgeTrashItemForUser,
@@ -228,6 +235,45 @@ function publicShareRetryAfter(request: Request): number | null {
 
 const authenticate = authenticateBearerRequest
 
+function auditActionForApi(resource: string, id: string, method: string): string {
+  const base = resource || 'api'
+  if (method === 'GET') {
+    if (!id) return `${base}.list`
+    if (id === 'unlock' || id === 'mek') return `${base}.unlock`
+    if (id === 'status') return `${base}.status`
+    return `${base}.read`
+  }
+  if (method === 'POST') {
+    if (!id) return `${base}.create`
+    if (id === 'action' || id === 'run') return `${base}.${id}`
+    return `${base}.${id}`
+  }
+  if (method === 'PATCH' || method === 'PUT') return `${base}.update`
+  if (method === 'DELETE') return `${base}.delete`
+  return `${base}.${method.toLowerCase()}`
+}
+
+async function peekAuditBody(
+  request: Request,
+  method: string,
+): Promise<Record<string, unknown> | null> {
+  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS' || method === 'DELETE') {
+    return null
+  }
+  const contentType = request.headers.get('content-type') || ''
+  if (!contentType.includes('application/json')) return null
+  const length = Number(request.headers.get('content-length') || 0)
+  if (Number.isFinite(length) && length > 1_000_000) return null
+  try {
+    const parsed: unknown = await request.clone().json()
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : null
+  } catch {
+    return null
+  }
+}
+
 function requireScope(auth: BearerAuth, resource: string, field: 'read' | 'write') {
   if (!scopeOk(auth.scopes, resource, field)) {
     throw new ApiError(403, `This token lacks the ${resource}:${field} permission`)
@@ -283,6 +329,49 @@ async function handle(request: Request, method: string, splat: string): Promise<
     })
   }
 
+  const publicRequestMeta = auditRequestMetaFromRequest(request)
+  const auditPublicApiCall = async (
+    action: string,
+    response: Response,
+    options: {
+      accountUserId?: string | null
+      actorEmail?: string | null
+      resourceType?: string
+      resourceId?: string | null
+      source?: string
+      error?: string | null
+    } = {},
+  ): Promise<Response> => {
+    try {
+      const userId = options.accountUserId ?? null
+      await recordAuditEvent({
+        accountUserId: userId,
+        actorUserId: userId,
+        actorEmail: options.actorEmail ?? null,
+        actorType: userId ? 'user' : 'anonymous',
+        actorId: null,
+        onBehalfOfUserId: userId,
+        workspaceId: null,
+        action,
+        resourceType: options.resourceType ?? 'api',
+        resourceId: options.resourceId ?? null,
+        status: options.error || response.status >= 400 ? 'error' : 'success',
+        source: options.source ?? 'public',
+        method,
+        path: publicRequestMeta.path,
+        ip: publicRequestMeta.ip,
+        userAgent: publicRequestMeta.userAgent,
+        metadata: {
+          statusCode: response.status,
+          ...(options.error ? { error: options.error.slice(0, 240) } : {}),
+        },
+      })
+    } catch {
+      // Auditing must never affect public API responses.
+    }
+    return response
+  }
+
   const [authResource, authSub] = segments
   if (authResource === 'auth') {
     const sub = (authSub || '').toLowerCase()
@@ -296,16 +385,40 @@ async function handle(request: Request, method: string, splat: string): Promise<
     }
     if (method === 'POST' && (sub === 'signin' || sub === 'login')) {
       try {
-        return json(await apiSignIn(await bodyOf(request)))
+        const signedIn = await apiSignIn(await bodyOf(request))
+        return await auditPublicApiCall('auth.signin', json(signedIn), {
+          accountUserId: signedIn.user.id,
+          actorEmail: signedIn.user.email,
+          resourceType: 'auth',
+          resourceId: signedIn.user.id,
+          source: 'api',
+        })
       } catch (error) {
-        return errorResponse(error)
+        const response = errorResponse(error)
+        return await auditPublicApiCall('auth.signin', response, {
+          resourceType: 'auth',
+          source: 'api',
+          error: error instanceof Error ? error.message : 'Sign in failed',
+        })
       }
     }
     if (method === 'POST' && (sub === 'signup' || sub === 'register')) {
       try {
-        return json(await apiSignUp(await bodyOf(request)), 201)
+        const signedUp = await apiSignUp(await bodyOf(request))
+        return await auditPublicApiCall('auth.signup', json(signedUp, 201), {
+          accountUserId: signedUp.user.id,
+          actorEmail: signedUp.user.email,
+          resourceType: 'auth',
+          resourceId: signedUp.user.id,
+          source: 'api',
+        })
       } catch (error) {
-        return errorResponse(error)
+        const response = errorResponse(error)
+        return await auditPublicApiCall('auth.signup', response, {
+          resourceType: 'auth',
+          source: 'api',
+          error: error instanceof Error ? error.message : 'Sign up failed',
+        })
       }
     }
     return json({ error: 'Auth endpoint not found' }, 404)
@@ -320,12 +433,23 @@ async function handle(request: Request, method: string, splat: string): Promise<
       ? await authenticate(request).catch(() => null)
       : null
     try {
-      return json(
+      const response = json(
         await apiSubmitFeedback(await bodyOf(request), optionalActor?.userId ?? null, clientKey),
         201,
       )
+      return await auditPublicApiCall('feedback.submit', response, {
+        accountUserId: optionalActor?.userId ?? null,
+        resourceType: 'feedback',
+        source: optionalActor ? 'api' : 'public',
+      })
     } catch (error) {
-      return errorResponse(error)
+      const response = errorResponse(error)
+      return await auditPublicApiCall('feedback.submit', response, {
+        accountUserId: optionalActor?.userId ?? null,
+        resourceType: 'feedback',
+        source: optionalActor ? 'api' : 'public',
+        error: error instanceof Error ? error.message : 'Feedback failed',
+      })
     }
   }
 
@@ -343,8 +467,17 @@ async function handle(request: Request, method: string, splat: string): Promise<
         format,
         pure: url.searchParams.get('pure') === '1' || url.searchParams.get('pure') === 'true',
       })
-      if (format === 'env' && request.headers.get('accept')?.includes('text/plain')) {
-        return new Response(
+      const isTextFormat =
+        format === 'env' ||
+        format === 'dotenv' ||
+        format === 'names' ||
+        format === 'names-only' ||
+        format === 'names_only' ||
+        format === 'env-names' ||
+        format === 'env-names-only' ||
+        format === 'keys'
+      if (isTextFormat && request.headers.get('accept')?.includes('text/plain')) {
+        const response = new Response(
           typeof result.envText === 'string' ? result.envText : '',
           {
             headers: {
@@ -353,10 +486,26 @@ async function handle(request: Request, method: string, splat: string): Promise<
             },
           },
         )
+        return await auditPublicApiCall('vault.public_read', response, {
+          resourceType: 'vault',
+          resourceId: segments.slice(2).join('/'),
+          source: 'public',
+        })
       }
-      return json(result)
+      const response = json(result)
+      return await auditPublicApiCall('vault.public_read', response, {
+        resourceType: 'vault',
+        resourceId: segments.slice(2).join('/'),
+        source: 'public',
+      })
     } catch (error) {
-      return errorResponse(error)
+      const response = errorResponse(error)
+      return await auditPublicApiCall('vault.public_read', response, {
+        resourceType: 'vault',
+        resourceId: segments.slice(2).join('/'),
+        source: 'public',
+        error: error instanceof Error ? error.message : 'Public vault read failed',
+      })
     }
   }
 
@@ -495,9 +644,53 @@ async function handle(request: Request, method: string, splat: string): Promise<
   if (!auth) return json({ error: 'Missing or invalid token' }, 401)
 
   const [resource, id] = segments
+  const startedAt = Date.now()
+  const actor = auditActorFromBearer(auth)
+  const requestMeta = auditRequestMetaFromRequest(request)
+  const bodyPeek = await peekAuditBody(request, method)
+  const urlWorkspaceId = (() => {
+    try {
+      return new URL(request.url).searchParams.get('workspaceId')
+    } catch {
+      return null
+    }
+  })()
+  const auditWorkspaceId =
+    extractWorkspaceId(bodyPeek) ??
+    urlWorkspaceId ??
+    auth.workspaceId ??
+    (resource === 'workspaces' && id ? id : null)
+  const auditApiCall = async (response: Response, caught?: unknown) => {
+    try {
+      await recordAuditEvent({
+        ...actor,
+        workspaceId: auditWorkspaceId ?? null,
+        action: auditActionForApi(resource, id, method),
+        resourceType: resource || 'api',
+        resourceId: id || extractResourceId(bodyPeek),
+        status: caught ? 'error' : response.status >= 400 ? 'error' : 'success',
+        source: 'api',
+        method,
+        path: requestMeta.path,
+        ip: requestMeta.ip,
+        userAgent: requestMeta.userAgent,
+        metadata: {
+          statusCode: response.status,
+          durationMs: Date.now() - startedAt,
+          ...(caught instanceof Error ? { error: caught.message.slice(0, 240) } : {}),
+          ...(auth.kind ? { authKind: auth.kind } : {}),
+          ...(auth.category ? { tokenCategory: auth.category } : {}),
+          scopes: auth.scopes.slice(0, 20),
+        },
+      })
+    } catch {
+      // Audit failures must never affect API responses.
+    }
+  }
 
   try {
     await assertBoundTokenRequest(auth, method, segments)
+    const response = await (async (): Promise<Response> => {
 
     if (resource === 'me' && method === 'GET') {
       requireScope(auth, 'profile', 'read')
@@ -1260,6 +1453,8 @@ async function handle(request: Request, method: string, splat: string): Promise<
               workspaceId,
               mek,
               sealed,
+              format,
+              pure,
               actor: auth,
             }),
           )
@@ -1457,8 +1652,13 @@ async function handle(request: Request, method: string, splat: string): Promise<
     }
 
     return json({ error: 'Not found' }, 404)
+    })()
+    await auditApiCall(response)
+    return response
   } catch (error) {
-    return errorResponse(error)
+    const response = errorResponse(error)
+    await auditApiCall(response, error)
+    return response
   }
 }
 

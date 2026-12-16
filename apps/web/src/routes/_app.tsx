@@ -21,11 +21,11 @@ export const Route = createFileRoute('/_app')({
         if (cached) {
           const notifications =
             readCacheSync<Notification>('notifications')?.items ?? []
-          const savedAt = entry?.savedAt ? Date.parse(entry.savedAt) : 0
+          const savedAt = entry.savedAt ? Date.parse(entry.savedAt) : 0
           seedShell(
             {
               user: cached.user ?? null,
-              workspaces: cached.workspaces ?? [],
+              workspaces: cached.workspaces,
               notifications,
             },
             Number.isFinite(savedAt) ? savedAt : undefined,

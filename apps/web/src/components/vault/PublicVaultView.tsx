@@ -326,7 +326,18 @@ export function PublicVaultView({
                       <p className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-white">
                         {isEnv ? 'Environment variables' : 'Custom fields'}
                       </p>
-                      {envText && <CopyButton value={envText} label="Custom fields" />}
+                      {isEnv && decrypted.customFields.length > 0 && (
+                        <CopyButton
+                          value={decrypted.customFields.map((pair) => `${pair.label}=`).join('\n')}
+                          label="Variable names only"
+                        />
+                      )}
+                      {envText && (
+                        <CopyButton
+                          value={envText}
+                          label={isEnv ? 'Environment variables' : 'Custom fields'}
+                        />
+                      )}
                     </div>
                     <dl className="mt-2 flex flex-col gap-1.5">
                       {decrypted.customFields.map((pair) => (

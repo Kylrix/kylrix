@@ -11,6 +11,7 @@ import { ContextMenuProvider } from '../components/context-menu/ContextMenuProvi
 import { ObjectSidebarProvider } from '../components/sidebar/ObjectSidebarProvider'
 import { VaultSessionProvider } from '../components/vault/VaultSession'
 import { ensureAccountTransitionPurge } from '../lib/offline/store'
+import { siteMetaImagePath, siteOrigin } from '../lib/site-meta'
 
 const THEME_BOOTSTRAP = `
 (function(){
@@ -67,12 +68,45 @@ export const Route = createRootRoute({
           'Capture ideas, goals, events, forms, and secrets on your device first. Sync when you are ready.',
       },
       {
+        property: 'og:url',
+        content: `${siteOrigin()}/`,
+      },
+      {
         property: 'og:image',
-        content: '/logo.svg',
+        content: siteMetaImagePath(),
+      },
+      {
+        property: 'og:image:type',
+        content: 'image/png',
+      },
+      {
+        property: 'og:image:width',
+        content: '1200',
+      },
+      {
+        property: 'og:image:height',
+        content: '630',
+      },
+      {
+        property: 'og:image:alt',
+        content: 'Kylrix — your private workspace that works offline',
       },
       {
         name: 'twitter:card',
-        content: 'summary',
+        content: 'summary_large_image',
+      },
+      {
+        name: 'twitter:title',
+        content: 'Kylrix — Your private workspace that works offline',
+      },
+      {
+        name: 'twitter:description',
+        content:
+          'Capture ideas, goals, events, forms, and secrets on your device first. Sync when you are ready.',
+      },
+      {
+        name: 'twitter:image',
+        content: siteMetaImagePath(),
       },
       {
         name: 'apple-mobile-web-app-capable',

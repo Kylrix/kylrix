@@ -4,6 +4,8 @@ import { desc, eq, inArray } from 'drizzle-orm'
 import { auth } from './auth'
 import { db, schema } from './db/client'
 import { sendMailerooEmail } from './email'
+import { queryAuditLogs } from './audit'
+import type { AuditLogEntry, AuditQueryResult } from './audit'
 
 type AdminSession = {
   id: string
@@ -536,82 +538,72 @@ export const deleteAdminCoupon = createServerFn({ method: 'POST' })
     return { ok: true }
   })
 
-export type AdminAuditEntry = {
-  id: string
-  workspaceId: string | null
-  userId: string
-  actorEmail: string | null
-  action: string
-  resourceType: string | null
-  resourceId: string | null
-  status: string
-  ip: string | null
-  metadata: string | null
-  createdAt: string
-}
+export type AdminAuditEntry = AuditLogEntry
 
 type AdminAuditInput = {
   action?: string | null
+  actionPrefix?: string | null
+  workspaceId?: string | null
+  actorUserId?: string | null
+  onBehalfOfUserId?: string | null
+  resourceType?: string | null
+  resourceId?: string | null
+  status?: string | null
+  source?: string | null
   limit?: number
   before?: string | null
+  beforeId?: string | null
+}
+
+function optionalText(value: unknown, max = 200): string | null {
+  if (typeof value !== 'string') return null
+  const trimmed = value.trim()
+  return trimmed ? trimmed.slice(0, max) : null
 }
 
 function validateAdminAuditInput(input: unknown): AdminAuditInput {
   const record =
     typeof input === 'object' && input !== null ? (input as Record<string, unknown>) : {}
   return {
-    action: typeof record.action === 'string' ? record.action : null,
+    action: optionalText(record.action),
+    actionPrefix: optionalText(record.actionPrefix, 120),
+    workspaceId: optionalText(record.workspaceId, 100),
+    actorUserId: optionalText(record.actorUserId, 120),
+    onBehalfOfUserId: optionalText(record.onBehalfOfUserId, 120),
+    resourceType: optionalText(record.resourceType, 80),
+    resourceId: optionalText(record.resourceId, 200),
+    status: optionalText(record.status, 32),
+    source: optionalText(record.source, 32),
     limit: Number(record.limit) || 50,
-    before: typeof record.before === 'string' ? record.before : null,
+    before: optionalText(record.before, 64),
+    beforeId: optionalText(record.beforeId, 128),
   }
 }
 
 export const getAdminAuditLogs = createServerFn({ method: 'POST' })
   .validator(validateAdminAuditInput)
-  .handler(
-    async ({
-      data,
-    }): Promise<{ entries: AdminAuditEntry[]; nextCursor: string | null }> => {
-      await requireAdmin()
-      const limit = Math.min(Math.max(Number(data.limit || 50), 1), 200)
-      const conditions: string[] = []
-      const args: Array<string | number> = []
-      if (data.action) {
-        conditions.push('action = ?')
-        args.push(data.action)
-      }
-      if (data.before) {
-        conditions.push('created_at < ?')
-        args.push(data.before)
-      }
-      const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''
-      try {
-        args.push(limit)
-        const result = await db.$client.execute({
-          sql: `SELECT id, workspace_id, user_id, actor_email, action, resource_type, resource_id, status, ip, metadata, created_at FROM team_audit_logs ${where} ORDER BY created_at DESC LIMIT ?`,
-          args,
-        })
-        const entries = (result.rows as unknown as Array<Record<string, unknown>>).map((row) => ({
-          id: String(row.id || ''),
-          workspaceId: row.workspace_id ? String(row.workspace_id) : null,
-          userId: String(row.user_id || ''),
-          actorEmail: row.actor_email ? String(row.actor_email) : null,
-          action: String(row.action || ''),
-          resourceType: row.resource_type ? String(row.resource_type) : null,
-          resourceId: row.resource_id ? String(row.resource_id) : null,
-          status: String(row.status || 'success'),
-          ip: row.ip ? String(row.ip) : null,
-          metadata: row.metadata ? String(row.metadata) : null,
-          createdAt: String(row.created_at || ''),
-        }))
-        const nextCursor =
-          entries.length >= limit ? entries[entries.length - 1]?.createdAt ?? null : null
-        return { entries, nextCursor }
-      } catch {
-        return { entries: [], nextCursor: null }
-      }
-    },
-  )
+  .handler(async ({ data }): Promise<AuditQueryResult> => {
+    await requireAdmin()
+    try {
+      return await queryAuditLogs({
+        visibility: { admin: true },
+        action: data.action,
+        actionPrefix: data.actionPrefix,
+        workspaceId: data.workspaceId,
+        actorUserId: data.actorUserId,
+        onBehalfOfUserId: data.onBehalfOfUserId,
+        resourceType: data.resourceType,
+        resourceId: data.resourceId,
+        status: data.status,
+        source: data.source,
+        before: data.before,
+        beforeId: data.beforeId,
+        limit: data.limit,
+      })
+    } catch {
+      return { entries: [], nextCursor: null, nextCursorId: null, hasMore: false }
+    }
+  })
 
 const TEMPLATE_SUBJECTS: Record<string, string> = {
   welcome: 'Welcome to Kylrix',

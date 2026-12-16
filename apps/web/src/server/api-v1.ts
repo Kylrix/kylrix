@@ -3805,6 +3805,125 @@ function formatSecretEnv(
   return lines.length > 0 ? lines.join('\n') : null
 }
 
+function isEnvNamesFormat(format?: string | null): boolean {
+  const normalized = (format ?? '').trim().toLowerCase()
+  return (
+    normalized === 'names' ||
+    normalized === 'names-only' ||
+    normalized === 'names_only' ||
+    normalized === 'env-names' ||
+    normalized === 'env-names-only' ||
+    normalized === 'keys'
+  )
+}
+
+function extractEnvKeys(
+  unsealed: Record<string, string | null>,
+  opts: { fallbackTitle?: string | null } = {},
+): string[] {
+  const keys: string[] = []
+  const seen = new Set<string>()
+  const push = (raw: string) => {
+    const key = raw.trim()
+    if (!key || key === 'SECRETS_ID' || key.startsWith('#') || seen.has(key)) return
+    seen.add(key)
+    keys.push(key)
+  }
+
+  if (unsealed.customFields) {
+    let parsedOk = false
+    let parsed: unknown = unsealed.customFields
+    if (typeof unsealed.customFields === 'string') {
+      try {
+        parsed = JSON.parse(unsealed.customFields)
+        parsedOk = true
+      } catch {
+        parsedOk = false
+      }
+    } else {
+      parsedOk = true
+    }
+    if (parsedOk && Array.isArray(parsed)) {
+      for (const entry of parsed) {
+        if (!entry || typeof entry !== 'object') continue
+        const record = entry as Record<string, unknown>
+        push(String(record.label || record.key || record.name || ''))
+      }
+    } else if (parsedOk && parsed && typeof parsed === 'object') {
+      for (const key of Object.keys(parsed)) push(key)
+    } else if (!parsedOk && typeof unsealed.customFields === 'string' && unsealed.customFields.trim()) {
+      for (const line of unsealed.customFields.split(/\r?\n/)) {
+        const trimmed = line.trim()
+        if (!trimmed || trimmed.startsWith('#')) continue
+        const match = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/.exec(trimmed)
+        if (match) push(match[1])
+      }
+    }
+  }
+
+  if (unsealed.notes && typeof unsealed.notes === 'string') {
+    for (const line of unsealed.notes.split(/\r?\n/)) {
+      const trimmed = line.trim()
+      if (!trimmed || trimmed.startsWith('#')) continue
+      const match = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/.exec(trimmed)
+      if (match) push(match[1])
+    }
+  }
+
+  if (keys.length === 0 && unsealed.password) {
+    push(envKeyFromTitle(opts.fallbackTitle || unsealed.name || 'SECRET'))
+  }
+
+  return keys
+}
+
+function encodeEnvNamesText(names: string[]): string {
+  return names.map((key) => `${key}=`).join('\n')
+}
+
+function namesOnlyView(
+  base: ReturnType<typeof vaultViewBase>,
+  row: typeof vaultItems.$inferSelect,
+  ctx: VaultFieldContext,
+  opts?: { fallbackName?: string | null; extra?: Record<string, unknown> },
+) {
+  const name = opts?.fallbackName || row.title || 'Untitled'
+  const names = ctx.hasPlaintext ? extractEnvKeys(ctx.unsealed, { fallbackTitle: name }) : []
+  const meta = parseJsonMeta(row.metadata)
+  const itemType = metaString(meta, 'itemType') ?? (row.type || 'login')
+  return {
+    ...base,
+    name,
+    itemType,
+    isEnv: Boolean(base.isEnv || itemType === 'env' || itemType === 'environment' || names.length > 0),
+    hasSecret: !!(ctx.fields.password || ctx.fields.cardNumber),
+    format: 'names' as const,
+    names,
+    keys: names,
+    envNames: names,
+    envText: encodeEnvNamesText(names),
+    keyUsed: ctx.keyUsed || ctx.ownerEscrow,
+    locked: !ctx.hasPlaintext,
+    ...(opts?.extra ?? {}),
+  }
+}
+
+function isLockedForVaultRead(
+  row: typeof vaultItems.$inferSelect,
+  viewerId: string,
+  ctx: VaultFieldContext,
+): boolean {
+  return (
+    row.userId !== viewerId &&
+    !ctx.keyUsed &&
+    !ctx.ownerEscrow &&
+    !ctx.hasPlaintext &&
+    [ctx.fields.customFields, ctx.fields.password, ctx.fields.notes].some(
+      (value) => typeof value === 'string' && looksEncrypted(value),
+    )
+  )
+}
+
 function vaultRowFields(row: typeof vaultItems.$inferSelect): Record<string, string | null> {
   const meta = parseJsonMeta(row.metadata)
   const isV2 = Number(row.storageVersion) >= 2
@@ -4020,6 +4139,8 @@ export async function apiListVaultItems(
     workspaceId?: string | null
     mek?: Uint8Array<ArrayBuffer> | null
     sealed?: boolean
+    format?: string | null
+    pure?: boolean
     actor?: BearerAuth | null
   } = {},
 ) {
@@ -4047,6 +4168,16 @@ export async function apiListVaultItems(
   return Promise.all(
     rows.map(async (row) => {
       const ctx = await resolveVaultFieldContext(row, userId, viewOpts)
+      if (isEnvNamesFormat(options.format)) {
+        const base = vaultViewBase(row)
+        const fallbackName = ctx.hasPlaintext
+          ? ctx.unsealed.name || row.title || 'Untitled'
+          : row.title || 'Untitled'
+        return namesOnlyView(base, row, ctx, {
+          fallbackName,
+          extra: { itemType: base.itemType },
+        })
+      }
       return buildVaultView(row, ctx, viewOpts)
     }),
   )
@@ -4073,16 +4204,30 @@ export async function apiGetVaultItem(
     : null
   const keyUsed = ctx.keyUsed || ctx.ownerEscrow
 
+  if (isEnvNamesFormat(opts?.format)) {
+    if (isLockedForVaultRead(row, userId, ctx)) {
+      throw new ApiError(403, LOCKED_SECRET_MESSAGE, 'owner_key_required')
+    }
+    const base = vaultViewBase(row)
+    const fallbackName = ctx.hasPlaintext
+      ? ctx.unsealed.name || row.title || 'Untitled'
+      : shaped.name
+    return namesOnlyView(base, row, ctx, {
+      fallbackName,
+      extra: {
+        itemType: shaped.itemType,
+        isWorkspace: Boolean(row.isWorkspace),
+        projectId: row.workspaceId,
+        locked: false,
+        keyUsed,
+      },
+    })
+  }
+
   if (opts?.format === 'env' || opts?.format === 'dotenv') {
-    const locked =
-      row.userId !== userId &&
-      !ctx.keyUsed &&
-      !ctx.ownerEscrow &&
-      !ctx.hasPlaintext &&
-      [ctx.fields.customFields, ctx.fields.password, ctx.fields.notes].some(
-        (value) => typeof value === 'string' && looksEncrypted(value),
-      )
-    if (locked) throw new ApiError(403, LOCKED_SECRET_MESSAGE, 'owner_key_required')
+    if (isLockedForVaultRead(row, userId, ctx)) {
+      throw new ApiError(403, LOCKED_SECRET_MESSAGE, 'owner_key_required')
+    }
     return {
       ...shaped,
       format: 'env',
@@ -4135,6 +4280,9 @@ export async function apiGetPublicVaultItem(
   const fields = vaultRowFields(row)
 
   if (!shareKey) {
+    if (isEnvNamesFormat(opts.format)) {
+      throw new ApiError(403, 'Share key is required to list variable names', 'share_key_required')
+    }
     const sealed: Record<string, string | null> = {}
     for (const field of VAULT_ENCRYPTED_FIELDS) {
       if (field === 'name') continue
@@ -4157,6 +4305,24 @@ export async function apiGetPublicVaultItem(
   if (keyBytes.length !== 32) throw new ApiError(400, 'Invalid share key')
   const unsealed = await unsealFields(fields, VAULT_ENCRYPTED_FIELDS, keyBytes)
   const name = unsealed.name || row.title || 'Shared secret'
+  if (isEnvNamesFormat(opts.format)) {
+    const names = extractEnvKeys(unsealed, { fallbackTitle: name })
+    return {
+      id: row.id,
+      name,
+      itemType,
+      isPublic: true,
+      isEnv: itemType === 'env' || itemType === 'environment' || names.length > 0,
+      hasSecret: !!(unsealed.password || unsealed.cardNumber),
+      format: 'names' as const,
+      names,
+      keys: names,
+      envNames: names,
+      envText: encodeEnvNamesText(names),
+      keyUsed: true,
+      locked: false,
+    }
+  }
   return {
     id: row.id,
     name,
