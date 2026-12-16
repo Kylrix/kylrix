@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router'
 import { ArrowRight } from 'lucide-react'
 
 export function LandingFooter({ onGetStarted }: { onGetStarted: () => void }) {
@@ -57,6 +58,12 @@ export function LandingFooter({ onGetStarted }: { onGetStarted: () => void }) {
           <a href="#pricing" className="py-1.5 transition-colors hover:text-white">
             Pricing
           </a>
+          <Link to="/privacy-policy" className="py-1.5 transition-colors hover:text-white">
+            Privacy Policy
+          </Link>
+          <Link to="/terms-of-service" className="py-1.5 transition-colors hover:text-white">
+            Terms of Service
+          </Link>
         </nav>
       </div>
     </footer>
