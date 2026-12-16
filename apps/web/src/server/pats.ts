@@ -195,8 +195,31 @@ export type TokenGrantBinding = {
 
 let tokenSchemaReady: Promise<void> | null = null
 
+async function tokenSchemaAlreadyPresent(): Promise<boolean> {
+  const rows = await db.all<{ name: string }>(sql`
+    SELECT name FROM sqlite_master
+    WHERE type IN ('table', 'index')
+      AND name IN (
+        'api_keys', 'token_grants',
+        'api_keys_reference_idx', 'api_keys_key_idx', 'api_keys_config_idx',
+        'token_grants_owner_idx', 'token_grants_resource_idx'
+      )
+  `)
+  const names = new Set(rows.map((row) => row.name))
+  return [
+    'api_keys',
+    'token_grants',
+    'api_keys_reference_idx',
+    'api_keys_key_idx',
+    'api_keys_config_idx',
+    'token_grants_owner_idx',
+    'token_grants_resource_idx',
+  ].every((name) => names.has(name))
+}
+
 export function ensureTokenSchema(): Promise<void> {
   tokenSchemaReady ??= (async () => {
+    if (await tokenSchemaAlreadyPresent()) return
     await db.run(sql`CREATE TABLE IF NOT EXISTS api_keys (
       id TEXT PRIMARY KEY,
       config_id TEXT NOT NULL DEFAULT 'default',

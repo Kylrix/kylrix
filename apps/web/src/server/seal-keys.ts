@@ -57,9 +57,28 @@ async function runDdl(ddl: string, tolerate?: RegExp): Promise<void> {
   }
 }
 
+async function sealTablesAlreadyPresent(): Promise<boolean> {
+  const rows = await db.all<{ name: string; sql: string | null }>(sql`
+    SELECT name, sql FROM sqlite_master
+    WHERE type IN ('table', 'index')
+      AND name IN (
+        'convenience_settings', 'seal_roots', 'user_seal_keys', 'managed_key_seals',
+        'idx_seal_roots_version', 'idx_seal_roots_status', 'idx_seal_roots_active'
+      )
+  `)
+  const definitions = new Map(rows.map((row) => [row.name, (row.sql ?? '').toLowerCase()]))
+  const tables = ['convenience_settings', 'seal_roots', 'user_seal_keys', 'managed_key_seals']
+  const indexes = ['idx_seal_roots_version', 'idx_seal_roots_status', 'idx_seal_roots_active']
+  if (!tables.every((table) => definitions.has(table))) return false
+  if (!indexes.every((index) => definitions.has(index))) return false
+  if (!(definitions.get('seal_roots') ?? '').includes('origin')) return false
+  return (definitions.get('managed_key_seals') ?? '').includes('encrypted_mek')
+}
+
 export async function ensureSealTables(): Promise<void> {
   if (!tablesReady) {
     tablesReady = (async () => {
+      if (await sealTablesAlreadyPresent()) return
       for (const ddl of DDL) {
         await runDdl(ddl)
       }
