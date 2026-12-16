@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ObjectOverflowButton } from '../context-menu/ObjectOverflowButton'
 import { FileText, Globe, Pin, Tag as TagIcon, X } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
@@ -33,6 +33,8 @@ import { useShareSidebar } from '../share/ShareSidebarProvider'
 
 type IdeaView = Idea & { localOnly?: boolean; pendingAction?: 'create' | 'update' }
 
+type IdeaPatch = Partial<Pick<Idea, 'title' | 'content' | 'tags' | 'isPinned' | 'isPublic'>>
+
 export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: string }) {
   const sidebar = useNativeSidebar()
   const { openShare } = useShareSidebar()
@@ -44,6 +46,14 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const ideaRef = useRef<IdeaView | null>(idea)
+  ideaRef.current = idea
+  const timerRef = useRef<number | null>(null)
+  const pendingPatchRef = useRef<IdeaPatch | null>(null)
+  const dirtyRef = useRef(false)
+  const persistRef = useRef<(patch: IdeaPatch, typing?: boolean) => Promise<void>>(
+    async () => {},
+  )
 
   const applyIdea = (next: IdeaView | null) => {
     setIdea(next)
@@ -93,7 +103,7 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
         remote = null
       }
       if (isCancelled()) return
-      if (remote && !local) applyIdea(remote)
+      if (remote && !local && !dirtyRef.current) applyIdea(remote)
       setLoading(false)
     })()
     return () => {
@@ -104,14 +114,84 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   const liveIdea = useLiveObjectRow<IdeaView>('idea', id)
   useEffect(() => {
     if (!liveIdea) return
-    if (idea && String(liveIdea.updatedAt) <= String(idea.updatedAt)) return
-    if (idea && (title !== idea.title || content !== idea.content)) {
+    const current = ideaRef.current
+    if (current && String(liveIdea.updatedAt) <= String(current.updatedAt)) return
+    const dirty =
+      dirtyRef.current ||
+      Boolean(timerRef.current) ||
+      Boolean(pendingPatchRef.current)
+    if (dirty) {
+      ideaRef.current = liveIdea
       setIdea(liveIdea)
       return
     }
     applyIdea(liveIdea)
     setLoading(false)
-  }, [liveIdea, idea, title, content])
+  }, [liveIdea])
+
+  const persistIdea = async (patch: IdeaPatch, typing = false) => {
+    const base = ideaRef.current
+    if (!base) return
+    const local = buildPendingIdeaUpdate(base, patch)
+    ideaRef.current = local
+    setIdea(local)
+    await saveLocalIdea(local)
+    await enqueuePending('idea', local.id, 'upsert', typing ? { typing: true } : {})
+    nudgeSync(typing ? { typing: true } : {})
+    setSaved(true)
+  }
+  persistRef.current = persistIdea
+
+  useEffect(() => {
+    if (!idea || loading) return
+    if (idea.isEncrypted || idea.isLocked) return
+    if (!title.trim()) {
+      dirtyRef.current = true
+      return
+    }
+    if (title === idea.title && content === idea.content) {
+      dirtyRef.current = false
+      pendingPatchRef.current = null
+      if (timerRef.current) {
+        window.clearTimeout(timerRef.current)
+        timerRef.current = null
+      }
+      return
+    }
+    dirtyRef.current = true
+    pendingPatchRef.current = { title, content }
+    if (timerRef.current) window.clearTimeout(timerRef.current)
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null
+      const latest = pendingPatchRef.current
+      if (!latest) return
+      pendingPatchRef.current = null
+      void persistRef.current(latest, true).finally(() => {
+        if (!pendingPatchRef.current) dirtyRef.current = false
+      })
+    }, 200)
+    return () => {
+      if (timerRef.current) {
+        window.clearTimeout(timerRef.current)
+        timerRef.current = null
+      }
+    }
+  }, [title, content, idea, loading])
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) {
+        window.clearTimeout(timerRef.current)
+        timerRef.current = null
+      }
+      const pending = pendingPatchRef.current
+      pendingPatchRef.current = null
+      if (pending) {
+        dirtyRef.current = false
+        void persistRef.current(pending, true)
+      }
+    }
+  }, [])
 
   useEffect(
     () =>
@@ -122,19 +202,12 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     [api, idea],
   )
 
-  const mutate = async (
-    patch: Partial<Pick<Idea, 'title' | 'content' | 'tags' | 'isPinned' | 'isPublic'>>,
-  ) => {
-    if (!idea || busy) return
+  const mutate = async (patch: IdeaPatch) => {
+    if (!ideaRef.current || busy) return
     setBusy(true)
     setError(null)
     try {
-      const local = buildPendingIdeaUpdate(idea, patch)
-      await saveLocalIdea(local)
-      await enqueuePending('idea', idea.id, 'upsert')
-      nudgeSync()
-      setIdea(local)
-      setSaved(true)
+      await persistIdea(patch)
     } finally {
       setBusy(false)
     }
@@ -146,7 +219,13 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       setSaved(true)
       return
     }
-    await mutate({ title, content })
+    if (timerRef.current) {
+      window.clearTimeout(timerRef.current)
+      timerRef.current = null
+    }
+    pendingPatchRef.current = null
+    dirtyRef.current = false
+    await persistIdea({ title, content })
   }
 
   const openTagPicker = () => {
@@ -169,6 +248,12 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     if (!idea || busy) return
     setBusy(true)
     try {
+      if (timerRef.current) {
+        window.clearTimeout(timerRef.current)
+        timerRef.current = null
+      }
+      pendingPatchRef.current = null
+      dirtyRef.current = false
       if (idea.localOnly && idea.pendingAction === 'create') {
         await deleteLocalIdea(id).catch(() => {})
         await cancelPending('idea', id)
@@ -189,12 +274,7 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
 
   const setShared = async (next: boolean): Promise<string | null> => {
     if (!idea) return null
-    const local = buildPendingIdeaUpdate(idea, { isPublic: next })
-    await saveLocalIdea(local)
-    await enqueuePending('idea', idea.id, 'upsert')
-    nudgeSync()
-    setIdea(local)
-    setSaved(true)
+    await persistIdea({ isPublic: next })
     return next ? shareUrl(idea.id) : null
   }
 

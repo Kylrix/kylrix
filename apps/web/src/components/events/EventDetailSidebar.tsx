@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ObjectOverflowButton } from '../context-menu/ObjectOverflowButton'
 import {
   Bell,
@@ -49,6 +49,21 @@ import { useShareSidebar } from '../share/ShareSidebarProvider'
 
 type EventView = EventItem & { localOnly?: boolean; pendingAction?: 'create' | 'update'; shareChanged?: boolean }
 
+type EventPatch = Partial<
+  Pick<
+    EventItem,
+    | 'title'
+    | 'description'
+    | 'startTime'
+    | 'endTime'
+    | 'location'
+    | 'meetingUrl'
+    | 'isAllDay'
+    | 'isPublic'
+    | 'reminderEnabled'
+  >
+>
+
 export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: string }) {
   const sidebar = useNativeSidebar()
   const { openShare } = useShareSidebar()
@@ -66,6 +81,14 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const eventRef = useRef<EventView | null>(event)
+  eventRef.current = event
+  const timerRef = useRef<number | null>(null)
+  const pendingPatchRef = useRef<EventPatch | null>(null)
+  const dirtyRef = useRef(false)
+  const savePatchRef = useRef<
+    (patch: EventPatch, shareChanged?: boolean, typing?: boolean) => Promise<void>
+  >(async () => {})
 
   const applyEvent = (next: EventView | null) => {
     setEvent(next)
@@ -121,7 +144,7 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
         remote = null
       }
       if (isCancelled()) return
-      if (remote && !local) applyEvent(remote)
+      if (remote && !local && !dirtyRef.current) applyEvent(remote)
       setLoading(false)
     })()
     return () => {
@@ -132,20 +155,20 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
   const liveEvent = useLiveObjectRow<EventView>('event', id)
   useEffect(() => {
     if (!liveEvent) return
-    if (event && String(liveEvent.updatedAt) <= String(event.updatedAt)) return
-    if (
-      event &&
-      (title !== event.title ||
-        description !== event.description ||
-        startTime !== event.startTime ||
-        endTime !== event.endTime)
-    ) {
+    const current = eventRef.current
+    if (current && String(liveEvent.updatedAt) <= String(current.updatedAt)) return
+    const dirty =
+      dirtyRef.current ||
+      Boolean(timerRef.current) ||
+      Boolean(pendingPatchRef.current)
+    if (dirty) {
+      eventRef.current = liveEvent
       setEvent(liveEvent)
       return
     }
     applyEvent(liveEvent)
     setLoading(false)
-  }, [liveEvent, event, title, description, startTime, endTime])
+  }, [liveEvent])
 
   useEffect(
     () =>
@@ -165,25 +188,114 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
   )
 
   const patchLocal = async (
-    patch: Partial<
-      Pick<
-        EventItem,
-        'title' | 'description' | 'startTime' | 'endTime' | 'location' | 'meetingUrl' | 'isAllDay' | 'isPublic'
-      >
-    >,
+    patch: EventPatch,
     shareChanged = false,
+    typing = false,
   ) => {
-    if (!event) return
-    const local = buildPendingEventUpdate(event, patch, shareChanged)
-    await saveLocalEvent(local)
-    await enqueuePending('event', event.id, 'upsert')
-    nudgeSync()
+    const base = eventRef.current
+    if (!base) return
+    const local = buildPendingEventUpdate(base, patch, shareChanged)
+    eventRef.current = local
     setEvent(local)
+    await saveLocalEvent(local)
+    await enqueuePending('event', local.id, 'upsert', typing ? { typing: true } : {})
+    nudgeSync(typing ? { typing: true } : {})
     setSaved(true)
   }
+  savePatchRef.current = patchLocal
+
+  useEffect(() => {
+    if (!event || loading) return
+    if (!title.trim() || !startTime) {
+      dirtyRef.current = true
+      return
+    }
+    const nextLocation = location.trim() ? location.trim() : null
+    const nextMeetingUrl = meetingUrl.trim() ? meetingUrl.trim() : null
+    const patch: EventPatch = {
+      title,
+      description,
+      startTime,
+      endTime: endTime || startTime,
+      location: nextLocation,
+      meetingUrl: nextMeetingUrl,
+      isAllDay,
+      reminderEnabled,
+    }
+    const changed =
+      patch.title !== event.title ||
+      patch.description !== event.description ||
+      patch.startTime !== event.startTime ||
+      (patch.endTime ?? null) !== (event.endTime || event.startTime || null) ||
+      (patch.location ?? null) !== (event.location ?? null) ||
+      (patch.meetingUrl ?? null) !== (event.meetingUrl ?? null) ||
+      Boolean(patch.isAllDay) !== Boolean(event.isAllDay) ||
+      Boolean(patch.reminderEnabled) !== Boolean(event.reminderEnabled)
+    if (!changed) {
+      dirtyRef.current = false
+      pendingPatchRef.current = null
+      if (timerRef.current) {
+        window.clearTimeout(timerRef.current)
+        timerRef.current = null
+      }
+      return
+    }
+    dirtyRef.current = true
+    pendingPatchRef.current = patch
+    if (timerRef.current) window.clearTimeout(timerRef.current)
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null
+      const latest = pendingPatchRef.current
+      if (!latest) return
+      pendingPatchRef.current = null
+      void savePatchRef
+        .current(latest, Boolean(eventRef.current?.shareChanged), true)
+        .finally(() => {
+          if (!pendingPatchRef.current) dirtyRef.current = false
+        })
+    }, 200)
+    return () => {
+      if (timerRef.current) {
+        window.clearTimeout(timerRef.current)
+        timerRef.current = null
+      }
+    }
+  }, [
+    title,
+    description,
+    startTime,
+    endTime,
+    location,
+    meetingUrl,
+    isAllDay,
+    reminderEnabled,
+    event,
+    loading,
+  ])
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) {
+        window.clearTimeout(timerRef.current)
+        timerRef.current = null
+      }
+      const pending = pendingPatchRef.current
+      pendingPatchRef.current = null
+      if (pending) {
+        dirtyRef.current = false
+        void savePatchRef.current(pending, Boolean(eventRef.current?.shareChanged), true)
+      }
+    }
+  }, [])
 
   const save = async () => {
     if (!event || busy || !title.trim() || !startTime) return
+    if (timerRef.current) {
+      window.clearTimeout(timerRef.current)
+      timerRef.current = null
+    }
+    pendingPatchRef.current = null
+    dirtyRef.current = false
     setBusy(true)
     setError(null)
     const patch = {
@@ -194,6 +306,7 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
       location: location.trim() ? location.trim() : null,
       meetingUrl: meetingUrl.trim() ? meetingUrl.trim() : null,
       isAllDay,
+      reminderEnabled,
     }
     try {
       await patchLocal(patch, Boolean(event.shareChanged))
@@ -233,11 +346,7 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
     try {
       const next = !reminderEnabled
       setReminderEnabled(next)
-      const local = buildPendingEventUpdate(event, { reminderEnabled: next }, Boolean(event.shareChanged))
-      await saveLocalEvent(local)
-      await enqueuePending('event', event.id, 'upsert')
-      nudgeSync()
-      setEvent(local)
+      await patchLocal({ reminderEnabled: next }, Boolean(event.shareChanged))
     } finally {
       setBusy(false)
     }
@@ -247,6 +356,12 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
     if (!event || busy) return
     setBusy(true)
     try {
+      if (timerRef.current) {
+        window.clearTimeout(timerRef.current)
+        timerRef.current = null
+      }
+      pendingPatchRef.current = null
+      dirtyRef.current = false
       if (event.localOnly && event.pendingAction === 'create') {
         await deleteLocalEvent(id).catch(() => {})
         await cancelPending('event', id)

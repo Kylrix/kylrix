@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Calendar, Check, Plus, RotateCcw, Tag as TagIcon, Target, X } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { useNativeSidebar, useSidebarPanel } from '../sidebar/NativeSidebar'
@@ -17,8 +17,14 @@ import type {
   TagPickerMessage,
 } from '../sidebar/SidebarPickers'
 import type { Goal } from '../../server/goals'
-import { buildLocalGoal, saveLocalGoal } from '../../lib/offline/goal-store'
-import { enqueuePending } from '../../lib/local-first/queue'
+import {
+  buildLocalGoal,
+  deleteLocalGoal,
+  saveLocalGoal,
+} from '../../lib/offline/goal-store'
+import type { LocalGoal } from '../../lib/offline/goal-store'
+import { readCacheSync } from '../../lib/offline/store'
+import { cancelPending, enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
 
 const PRIORITY_COLORS: Record<string, string> = {
@@ -44,6 +50,11 @@ function GoalComposerContent({
   const [tags, setTags] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const draftRef = useRef<LocalGoal | null>(null)
+  const timerRef = useRef<number | null>(null)
+  const skipCleanupRef = useRef(false)
+  const valuesRef = useRef({ title, description, priority, dueDate, tags, workspaceId })
+  valuesRef.current = { title, description, priority, dueDate, tags, workspaceId }
 
   useEffect(
     () =>
@@ -59,7 +70,7 @@ function GoalComposerContent({
     [api],
   )
 
-  const clearAll = () => {
+  const resetFields = () => {
     setTitle('')
     setDescription('')
     setPriority('medium')
@@ -67,6 +78,101 @@ function GoalComposerContent({
     setTags([])
     setError(null)
   }
+
+  const discardDraft = () => {
+    const draft = draftRef.current
+    draftRef.current = null
+    if (timerRef.current) {
+      window.clearTimeout(timerRef.current)
+      timerRef.current = null
+    }
+    if (!draft) return
+    void (async () => {
+      const synced = Boolean(
+        readCacheSync<Goal>('goals')?.items.some((row) => row.id === draft.id),
+      )
+      await deleteLocalGoal(draft.id).catch(() => {})
+      await cancelPending('goal', draft.id)
+      if (synced) {
+        await enqueuePending('goal', draft.id, 'delete')
+        nudgeSync()
+      }
+    })()
+  }
+
+  const clearAll = () => {
+    discardDraft()
+    resetFields()
+  }
+
+  const persistDraft = async (): Promise<LocalGoal | null> => {
+    const v = valuesRef.current
+    const existing = draftRef.current
+    const hasContent = Boolean(v.title.trim() || v.description.trim() || v.tags.length > 0)
+    if (!hasContent && !existing) return null
+    const base =
+      existing ??
+      buildLocalGoal({
+        title: v.title,
+        description: v.description,
+        priority: v.priority,
+        dueDate: v.dueDate || null,
+        workspaceId: v.workspaceId,
+        tags: v.tags,
+      })
+    const titleValue = v.title.trim().slice(0, 206)
+    const draft: LocalGoal = {
+      ...base,
+      title: titleValue,
+      description: String(v.description ?? '').slice(0, 20_000),
+      priority: v.priority,
+      dueDate: v.dueDate || null,
+      tags: v.tags,
+      workspaceId: v.workspaceId,
+      updatedAt: new Date().toISOString(),
+      localOnly: true,
+      pendingAction: 'create',
+    }
+    draftRef.current = draft
+    await saveLocalGoal(draft)
+    if (titleValue) {
+      await enqueuePending('goal', draft.id, 'upsert', { typing: true })
+      nudgeSync({ typing: true })
+    } else {
+      await cancelPending('goal', draft.id)
+    }
+    return draft
+  }
+  const persistRef = useRef(persistDraft)
+  persistRef.current = persistDraft
+
+  useEffect(() => {
+    const v = valuesRef.current
+    const hasContent = Boolean(v.title.trim() || v.description.trim() || v.tags.length > 0)
+    if (!hasContent && !draftRef.current) return
+    if (timerRef.current) window.clearTimeout(timerRef.current)
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null
+      void persistRef.current()
+    }, 180)
+    return () => {
+      if (timerRef.current) {
+        window.clearTimeout(timerRef.current)
+        timerRef.current = null
+      }
+    }
+  }, [title, description, priority, dueDate, tags])
+
+  useEffect(() => {
+    return () => {
+      if (skipCleanupRef.current) return
+      if (timerRef.current) {
+        window.clearTimeout(timerRef.current)
+        timerRef.current = null
+      }
+      void persistRef.current()
+    }
+  }, [])
 
   const openDatePicker = () => {
     sidebar.push({
@@ -105,19 +211,18 @@ function GoalComposerContent({
     setError(null)
     setBusy(true)
     try {
-      const goal = buildLocalGoal({
-        title,
-        description,
-        priority,
-        dueDate: dueDate || null,
-        workspaceId,
-        tags,
-      })
-      await saveLocalGoal(goal)
-      await enqueuePending('goal', goal.id, 'upsert')
+      if (timerRef.current) {
+        window.clearTimeout(timerRef.current)
+        timerRef.current = null
+      }
+      const saved = await persistDraft()
+      if (!saved) return
+      await enqueuePending('goal', saved.id, 'upsert')
       nudgeSync()
-      onLocalSaved?.(goal)
-      clearAll()
+      onLocalSaved?.(saved)
+      skipCleanupRef.current = true
+      draftRef.current = null
+      resetFields()
       api.close()
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not save the goal')

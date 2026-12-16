@@ -12,7 +12,7 @@ import { ShareStatusButton } from '../components/share/ShareStatusButton'
 import { useShareSidebar } from '../components/share/ShareSidebarProvider'
 import { SyncStatusDot } from '../components/common/SyncStatusDot'
 import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
-import { useWorkspace } from '../components/workspace/WorkspaceProvider'
+import { useWorkspace, getStoredActiveWorkspaceId } from '../components/workspace/WorkspaceProvider'
 import { generateEventPattern } from '../lib/event-pattern'
 import { formatRelativeTime, formatTimeLabel } from '../lib/format'
 import {
@@ -81,16 +81,16 @@ function EventsPage() {
   const signedIn = Boolean(shell.user)
   const search = Route.useSearch()
   const { active } = useWorkspace()
-  const { rows: events, offline: refreshOffline } = useLocalFirstCollection<EventItem>({
+  const activeWorkspaceId = active?.id ?? getStoredActiveWorkspaceId()
+  const { rows: events } = useLocalFirstCollection<EventItem>({
     cacheName: 'events',
     initialRows: loaderData.events,
     initialFromServer: loaderData.fromServer,
     initialOffline: loaderData.offline,
     enabled: signedIn,
     fetchRemote: () => listEvents(),
-    revalidateKey: active?.id ?? 'personal',
+    revalidateKey: activeWorkspaceId ?? 'personal',
   })
-  const offline = refreshOffline
   const { open: openLogin } = useLoginDrawer()
   const { openShare } = useShareSidebar()
   const router = useRouter()
@@ -116,10 +116,12 @@ function EventsPage() {
 
   const scoped = useMemo(
     () =>
-      offline || !signedIn
-        ? allEvents
-        : allEvents.filter((event) => (active ? event.workspaceId === active.id : !event.workspaceId)),
-    [allEvents, active, offline, signedIn],
+      allEvents
+        .filter((event) =>
+          activeWorkspaceId ? event.workspaceId === activeWorkspaceId : !event.workspaceId,
+        )
+        .sort((a, b) => String(a.startTime ?? '').localeCompare(String(b.startTime ?? ''))),
+    [allEvents, activeWorkspaceId],
   )
 
 
@@ -321,7 +323,7 @@ function EventsPage() {
       <EventComposer
         open={composerOpen}
         onClose={closeComposer}
-        workspaceId={active?.id ?? null}
+        workspaceId={activeWorkspaceId}
       />
     </>
   )

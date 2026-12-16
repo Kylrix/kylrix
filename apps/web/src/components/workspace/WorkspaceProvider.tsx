@@ -4,6 +4,16 @@ import type { SessionUser } from '../../server/session'
 
 const STORAGE_KEY = 'kylrix_active_workspace'
 
+export function getStoredActiveWorkspaceId(): string | null {
+  if (typeof window === 'undefined') return null
+  try {
+    const stored = window.localStorage.getItem(STORAGE_KEY)
+    return stored && stored.trim() ? stored : null
+  } catch {
+    return null
+  }
+}
+
 export function defaultWorkspaceLabel(
   user: Pick<SessionUser, 'name' | 'username'> | null | undefined,
 ): string {

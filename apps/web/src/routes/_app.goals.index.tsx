@@ -12,7 +12,7 @@ import { ShareStatusButton } from '../components/share/ShareStatusButton'
 import { useShareSidebar } from '../components/share/ShareSidebarProvider'
 import { useObjectSidebar } from '../components/sidebar/ObjectSidebarProvider'
 import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
-import { useWorkspace } from '../components/workspace/WorkspaceProvider'
+import { useWorkspace, getStoredActiveWorkspaceId } from '../components/workspace/WorkspaceProvider'
 import { formatDateLabel, formatRelativeTime } from '../lib/format'
 import {
   buildPendingGoalDelete,
@@ -78,16 +78,16 @@ function GoalsPage() {
   const signedIn = Boolean(shell.user)
   const search = Route.useSearch()
   const { active } = useWorkspace()
-  const { rows: goals, offline: refreshOffline } = useLocalFirstCollection<Goal>({
+  const activeWorkspaceId = active?.id ?? getStoredActiveWorkspaceId()
+  const { rows: goals } = useLocalFirstCollection<Goal>({
     cacheName: 'goals',
     initialRows: loaderData.goals,
     initialFromServer: loaderData.fromServer,
     initialOffline: loaderData.offline,
     enabled: signedIn,
     fetchRemote: () => listGoals(),
-    revalidateKey: active?.id ?? 'personal',
+    revalidateKey: activeWorkspaceId ?? 'personal',
   })
-  const offline = refreshOffline
   const { open: openLogin } = useLoginDrawer()
   const { openShare } = useShareSidebar()
   const router = useRouter()
@@ -115,10 +115,12 @@ function GoalsPage() {
 
   const scoped = useMemo(
     () =>
-      offline || !signedIn
-        ? allGoals
-        : allGoals.filter((goal) => (active ? goal.workspaceId === active.id : !goal.workspaceId)),
-    [allGoals, active, offline, signedIn],
+      allGoals
+        .filter((goal) =>
+          activeWorkspaceId ? goal.workspaceId === activeWorkspaceId : !goal.workspaceId,
+        )
+        .sort((a, b) => String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? ''))),
+    [allGoals, activeWorkspaceId],
   )
 
   const visible = useMemo(
@@ -330,7 +332,7 @@ function GoalsPage() {
       <GoalComposer
         open={composerOpen}
         onClose={closeComposer}
-        workspaceId={active?.id ?? null}
+        workspaceId={activeWorkspaceId}
       />
     </>
   )

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Check, FileSpreadsheet, RotateCcw } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { useSidebarPanel } from '../sidebar/NativeSidebar'
@@ -8,9 +8,15 @@ import {
   SidebarLabel,
 } from '../sidebar/SidebarChrome'
 import { MarkdownEditor } from '../markdown/MarkdownEditor'
-import { buildLocalForm, saveLocalForm } from '../../lib/offline/form-store'
+import {
+  buildLocalForm,
+  deleteLocalForm,
+  saveLocalForm,
+} from '../../lib/offline/form-store'
 import type { LocalForm } from '../../lib/offline/form-store'
-import { enqueuePending } from '../../lib/local-first/queue'
+import type { Form } from '../../server/forms'
+import { readCacheSync } from '../../lib/offline/store'
+import { cancelPending, enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
 
 function FormComposerContent({
@@ -27,18 +33,122 @@ function FormComposerContent({
   const [questions, setQuestions] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const draftRef = useRef<LocalForm | null>(null)
+  const timerRef = useRef<number | null>(null)
+  const skipCleanupRef = useRef(false)
+  const valuesRef = useRef({ title, description, questions, workspaceId })
+  valuesRef.current = { title, description, questions, workspaceId }
 
   const fields = questions
     .split('\n')
     .map((line) => line.trim())
     .filter(Boolean)
 
-  const clearAll = () => {
+  const resetFields = () => {
     setTitle('')
     setDescription('')
     setQuestions('')
     setError(null)
   }
+
+  const discardDraft = () => {
+    const draft = draftRef.current
+    draftRef.current = null
+    if (timerRef.current) {
+      window.clearTimeout(timerRef.current)
+      timerRef.current = null
+    }
+    if (!draft) return
+    void (async () => {
+      const synced = Boolean(
+        readCacheSync<Form>('forms')?.items.some((row) => row.id === draft.id),
+      )
+      await deleteLocalForm(draft.id).catch(() => {})
+      await cancelPending('form', draft.id)
+      if (synced) {
+        await enqueuePending('form', draft.id, 'delete')
+        nudgeSync()
+      }
+    })()
+  }
+
+  const clearAll = () => {
+    discardDraft()
+    resetFields()
+  }
+
+  const persistDraft = async (): Promise<LocalForm | null> => {
+    const v = valuesRef.current
+    const existing = draftRef.current
+    const nextFields = v.questions
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean)
+    const hasContent = Boolean(v.title.trim() || v.description.trim() || nextFields.length > 0)
+    if (!hasContent && !existing) return null
+    const base =
+      existing ??
+      buildLocalForm({
+        title: v.title,
+        description: v.description,
+        fields: nextFields,
+        workspaceId: v.workspaceId,
+      })
+    const draft: LocalForm = {
+      ...base,
+      title: v.title.trim().slice(0, 200),
+      description: String(v.description ?? '').slice(0, 20_000),
+      fields: nextFields,
+      fieldCount: nextFields.length,
+      workspaceId: v.workspaceId,
+      updatedAt: new Date().toISOString(),
+      localOnly: true,
+      pendingAction: 'create',
+    }
+    draftRef.current = draft
+    await saveLocalForm(draft)
+    if (draft.title && nextFields.length > 0) {
+      await enqueuePending('form', draft.id, 'upsert', { typing: true })
+      nudgeSync({ typing: true })
+    } else {
+      await cancelPending('form', draft.id)
+    }
+    return draft
+  }
+  const persistRef = useRef(persistDraft)
+  persistRef.current = persistDraft
+
+  useEffect(() => {
+    const v = valuesRef.current
+    const nextFields = v.questions
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean)
+    const hasContent = Boolean(v.title.trim() || v.description.trim() || nextFields.length > 0)
+    if (!hasContent && !draftRef.current) return
+    if (timerRef.current) window.clearTimeout(timerRef.current)
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null
+      void persistRef.current()
+    }, 180)
+    return () => {
+      if (timerRef.current) {
+        window.clearTimeout(timerRef.current)
+        timerRef.current = null
+      }
+    }
+  }, [title, description, questions])
+
+  useEffect(() => {
+    return () => {
+      if (skipCleanupRef.current) return
+      if (timerRef.current) {
+        window.clearTimeout(timerRef.current)
+        timerRef.current = null
+      }
+      void persistRef.current()
+    }
+  }, [])
 
   const submit = async () => {
     if (busy) return
@@ -46,12 +156,18 @@ function FormComposerContent({
     setError(null)
     setBusy(true)
     try {
-      const saved = buildLocalForm({ title, description, fields, workspaceId })
-      await saveLocalForm(saved)
+      if (timerRef.current) {
+        window.clearTimeout(timerRef.current)
+        timerRef.current = null
+      }
+      const saved = await persistDraft()
+      if (!saved) return
       await enqueuePending('form', saved.id, 'upsert')
       nudgeSync()
       onLocalSaved?.(saved)
-      clearAll()
+      skipCleanupRef.current = true
+      draftRef.current = null
+      resetFields()
       api.close()
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not save the form')

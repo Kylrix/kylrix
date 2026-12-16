@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Check, FileText, Plus, RotateCcw, Tag as TagIcon, X } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { useNativeSidebar, useSidebarPanel } from '../sidebar/NativeSidebar'
@@ -10,8 +10,14 @@ import { MarkdownEditor } from '../markdown/MarkdownEditor'
 import { TagPickerLayer } from '../sidebar/SidebarPickers'
 import type { TagPickerMessage } from '../sidebar/SidebarPickers'
 import type { Idea } from '../../server/ideas'
-import { buildLocalIdea, saveLocalIdea } from '../../lib/offline/idea-store'
-import { enqueuePending } from '../../lib/local-first/queue'
+import {
+  buildLocalIdea,
+  deleteLocalIdea,
+  saveLocalIdea,
+} from '../../lib/offline/idea-store'
+import type { LocalIdea } from '../../lib/offline/idea-store'
+import { readCacheSync } from '../../lib/offline/store'
+import { cancelPending, enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
 
 function IdeaComposerContent({
@@ -30,6 +36,11 @@ function IdeaComposerContent({
   const [isPublic, setIsPublic] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const draftRef = useRef<LocalIdea | null>(null)
+  const timerRef = useRef<number | null>(null)
+  const skipCleanupRef = useRef(false)
+  const valuesRef = useRef({ title, content, tags, isPublic, workspaceId })
+  valuesRef.current = { title, content, tags, isPublic, workspaceId }
 
   useEffect(
     () =>
@@ -53,13 +64,102 @@ function IdeaComposerContent({
     }
   }, [])
 
-  const clearAll = () => {
+  const resetFields = () => {
     setTitle('')
     setContent('')
     setTags([])
     setIsPublic(false)
     setError(null)
   }
+
+  const discardDraft = () => {
+    const draft = draftRef.current
+    draftRef.current = null
+    if (timerRef.current) {
+      window.clearTimeout(timerRef.current)
+      timerRef.current = null
+    }
+    if (!draft) return
+    void (async () => {
+      const synced = Boolean(
+        readCacheSync<Idea>('ideas')?.items.some((row) => row.id === draft.id),
+      )
+      await deleteLocalIdea(draft.id).catch(() => {})
+      await cancelPending('idea', draft.id)
+      if (synced) {
+        await enqueuePending('idea', draft.id, 'delete')
+        nudgeSync()
+      }
+    })()
+  }
+
+  const clearAll = () => {
+    discardDraft()
+    resetFields()
+  }
+
+  const persistDraft = async (): Promise<LocalIdea | null> => {
+    const v = valuesRef.current
+    const existing = draftRef.current
+    const hasContent = Boolean(v.title.trim() || v.content.trim())
+    if (!hasContent && !existing) return null
+    const base =
+      existing ?? buildLocalIdea({ title: v.title, content: v.content, workspaceId: v.workspaceId })
+    const titleValue =
+      v.title.trim().slice(0, 206) ||
+      v.content.trim().split('\n')[0]?.trim().slice(0, 206) ||
+      'Untitled'
+    const draft: LocalIdea = {
+      ...base,
+      title: titleValue,
+      content: String(v.content ?? ''),
+      tags: v.tags,
+      isPublic: v.isPublic,
+      workspaceId: v.workspaceId,
+      updatedAt: new Date().toISOString(),
+      localOnly: true,
+      pendingAction: 'create',
+    }
+    draftRef.current = draft
+    await saveLocalIdea(draft)
+    if (hasContent) {
+      await enqueuePending('idea', draft.id, 'upsert', { typing: true })
+      nudgeSync({ typing: true })
+    } else {
+      await cancelPending('idea', draft.id)
+    }
+    return draft
+  }
+  const persistRef = useRef(persistDraft)
+  persistRef.current = persistDraft
+
+  useEffect(() => {
+    const v = valuesRef.current
+    const hasContent = Boolean(v.title.trim() || v.content.trim())
+    if (!hasContent && !draftRef.current) return
+    if (timerRef.current) window.clearTimeout(timerRef.current)
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null
+      void persistRef.current()
+    }, 180)
+    return () => {
+      if (timerRef.current) {
+        window.clearTimeout(timerRef.current)
+        timerRef.current = null
+      }
+    }
+  }, [title, content, tags, isPublic])
+
+  useEffect(() => {
+    return () => {
+      if (skipCleanupRef.current) return
+      if (timerRef.current) {
+        window.clearTimeout(timerRef.current)
+        timerRef.current = null
+      }
+      void persistRef.current()
+    }
+  }, [])
 
   const openTagPicker = () => {
     sidebar.push({
@@ -82,16 +182,18 @@ function IdeaComposerContent({
     setError(null)
     setBusy(true)
     try {
-      const idea = {
-        ...buildLocalIdea({ title, content, workspaceId }),
-        tags,
-        isPublic,
+      if (timerRef.current) {
+        window.clearTimeout(timerRef.current)
+        timerRef.current = null
       }
-      await saveLocalIdea(idea)
-      await enqueuePending('idea', idea.id, 'upsert')
+      const saved = await persistDraft()
+      if (!saved) return
+      await enqueuePending('idea', saved.id, 'upsert')
       nudgeSync()
-      onLocalSaved?.(idea)
-      clearAll()
+      onLocalSaved?.(saved)
+      skipCleanupRef.current = true
+      draftRef.current = null
+      resetFields()
       api.close()
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not save the idea')

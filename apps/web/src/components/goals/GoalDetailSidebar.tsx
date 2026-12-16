@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ObjectOverflowButton } from '../context-menu/ObjectOverflowButton'
 import {
   Bell,
@@ -62,6 +62,17 @@ const PRIORITY_COLORS: Record<string, string> = {
 
 type GoalView = Goal & { localOnly?: boolean; pendingAction?: 'create' | 'update'; shareChanged?: boolean }
 
+type GoalPatch = Partial<
+  Pick<
+    Goal,
+    'title' | 'description' | 'status' | 'priority' | 'dueDate' | 'tags' | 'isPublic' | 'reminderEnabled'
+  >
+>
+
+function sameTags(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((tag, index) => tag === b[index])
+}
+
 export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: string }) {
   const sidebar = useNativeSidebar()
   const { openShare } = useShareSidebar()
@@ -78,6 +89,14 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const goalRef = useRef<GoalView | null>(goal)
+  goalRef.current = goal
+  const timerRef = useRef<number | null>(null)
+  const pendingPatchRef = useRef<GoalPatch | null>(null)
+  const dirtyRef = useRef(false)
+  const savePatchRef = useRef<
+    (patch: GoalPatch, shareChanged?: boolean, typing?: boolean) => Promise<void>
+  >(async () => {})
 
   const applyGoal = (next: GoalView | null) => {
     setGoal(next)
@@ -132,7 +151,7 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
         remote = null
       }
       if (isCancelled()) return
-      if (remote && !local) applyGoal(remote)
+      if (remote && !local && !dirtyRef.current) applyGoal(remote)
       setLoading(false)
     })()
     return () => {
@@ -143,14 +162,100 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   const liveGoal = useLiveObjectRow<GoalView>('goal', id)
   useEffect(() => {
     if (!liveGoal) return
-    if (goal && String(liveGoal.updatedAt) <= String(goal.updatedAt)) return
-    if (goal && (title !== goal.title || description !== goal.description)) {
+    const current = goalRef.current
+    if (current && String(liveGoal.updatedAt) <= String(current.updatedAt)) return
+    const dirty =
+      dirtyRef.current ||
+      Boolean(timerRef.current) ||
+      Boolean(pendingPatchRef.current)
+    if (dirty) {
+      goalRef.current = liveGoal
       setGoal(liveGoal)
       return
     }
     applyGoal(liveGoal)
     setLoading(false)
-  }, [liveGoal, goal, title, description])
+  }, [liveGoal])
+
+  const patchLocal = async (patch: GoalPatch, shareChanged = false, typing = false) => {
+    const base = goalRef.current
+    if (!base) return
+    const local = buildPendingGoalUpdate(base, patch, shareChanged)
+    goalRef.current = local
+    setGoal(local)
+    await saveLocalGoal(local)
+    await enqueuePending('goal', local.id, 'upsert', typing ? { typing: true } : {})
+    nudgeSync(typing ? { typing: true } : {})
+    setSaved(true)
+  }
+  savePatchRef.current = patchLocal
+
+  useEffect(() => {
+    if (!goal || loading) return
+    if (!title.trim()) {
+      dirtyRef.current = true
+      return
+    }
+    const dueInput = dueDate ? toDateInputValue(dueDate) : ''
+    const goalDueInput = goal.dueDate ? toDateInputValue(goal.dueDate) : ''
+    const due = dueDate
+      ? dueInput.length === 10
+        ? new Date(`${dueInput}T12:00:00`).toISOString()
+        : dueDate
+      : null
+    const patch: GoalPatch = { title, description, status, priority, dueDate: due, tags }
+    const changed =
+      patch.title !== goal.title ||
+      patch.description !== goal.description ||
+      patch.status !== goal.status ||
+      patch.priority !== goal.priority ||
+      dueInput !== goalDueInput ||
+      !sameTags(tags, goal.tags ?? [])
+    if (!changed) {
+      dirtyRef.current = false
+      pendingPatchRef.current = null
+      if (timerRef.current) {
+        window.clearTimeout(timerRef.current)
+        timerRef.current = null
+      }
+      return
+    }
+    dirtyRef.current = true
+    pendingPatchRef.current = patch
+    if (timerRef.current) window.clearTimeout(timerRef.current)
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null
+      const latest = pendingPatchRef.current
+      if (!latest) return
+      pendingPatchRef.current = null
+      void savePatchRef
+        .current(latest, Boolean(goalRef.current?.shareChanged), true)
+        .finally(() => {
+          if (!pendingPatchRef.current) dirtyRef.current = false
+        })
+    }, 200)
+    return () => {
+      if (timerRef.current) {
+        window.clearTimeout(timerRef.current)
+        timerRef.current = null
+      }
+    }
+  }, [title, description, status, priority, dueDate, tags, goal, loading])
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) {
+        window.clearTimeout(timerRef.current)
+        timerRef.current = null
+      }
+      const pending = pendingPatchRef.current
+      pendingPatchRef.current = null
+      if (pending) {
+        dirtyRef.current = false
+        void savePatchRef.current(pending, Boolean(goalRef.current?.shareChanged), true)
+      }
+    }
+  }, [])
 
   useEffect(
     () =>
@@ -167,26 +272,14 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     [api],
   )
 
-  const patchLocal = async (
-    patch: Partial<
-      Pick<
-        Goal,
-        'title' | 'description' | 'status' | 'priority' | 'dueDate' | 'tags' | 'isPublic' | 'reminderEnabled'
-      >
-    >,
-    shareChanged = false,
-  ) => {
-    if (!goal) return
-    const local = buildPendingGoalUpdate(goal, patch, shareChanged)
-    await saveLocalGoal(local)
-    await enqueuePending('goal', goal.id, 'upsert')
-    nudgeSync()
-    setGoal(local)
-    setSaved(true)
-  }
-
   const save = async () => {
     if (!goal || busy || !title.trim()) return
+    if (timerRef.current) {
+      window.clearTimeout(timerRef.current)
+      timerRef.current = null
+    }
+    pendingPatchRef.current = null
+    dirtyRef.current = false
     setBusy(true)
     setError(null)
     const due = dueDate
@@ -243,6 +336,12 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     if (!goal || busy) return
     setBusy(true)
     try {
+      if (timerRef.current) {
+        window.clearTimeout(timerRef.current)
+        timerRef.current = null
+      }
+      pendingPatchRef.current = null
+      dirtyRef.current = false
       if (goal.localOnly && goal.pendingAction === 'create') {
         await deleteLocalGoal(id).catch(() => {})
         await cancelPending('goal', id)

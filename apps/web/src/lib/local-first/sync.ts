@@ -160,6 +160,14 @@ async function putCacheRow(kind: ObjectKind, row: LocalRow): Promise<void> {
   }
   const cacheName = CACHE_BY_KIND[kind]
   const existing = await readCache<Record<string, unknown>>(cacheName).catch(() => [])
+  const previous = existing.find((item) => item.id === row.id)
+  if (
+    previous &&
+    String(previous.updatedAt ?? previous.createdAt ?? '') >
+      String(stripped.updatedAt ?? stripped.createdAt ?? '')
+  ) {
+    return
+  }
   const next = sortCache(
     kind,
     existing.filter((item) => item.id !== row.id).concat(stripped as Record<string, unknown>),

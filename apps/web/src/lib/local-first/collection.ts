@@ -76,10 +76,11 @@ export function useLocalFirstCollection<T>(options: LocalFirstCollectionOptions<
   const requestSeqRef = useRef(0)
 
   const [rows, setRowsState] = useState<T[]>(() => {
-    if (initialFromServer && initialRows) return initialRows
     const memory =
       readCacheSync<T>(cacheName) ?? (fallbackName ? readCacheSync<T>(fallbackName) : null)
-    return memory?.items ?? initialRows ?? []
+    if (initialFromServer && initialRows && initialRows.length > 0) return initialRows
+    if (memory && memory.items.length > 0) return memory.items
+    return initialRows ?? []
   })
   const rowsRef = useRef(rows)
   const setRows = useCallback((next: T[]) => {
@@ -149,7 +150,6 @@ export function useLocalFirstCollection<T>(options: LocalFirstCollectionOptions<
       if (cancelled) return
       if (fromNotification) {
         if (chosen) applyEntry(chosen, true)
-        else if (rowsRef.current.length > 0) setRows([])
       } else if (!initialFromServer || rowsRef.current.length === 0) {
         applyEntry(chosen, rowsRef.current.length === 0)
       }
@@ -222,6 +222,12 @@ export function useLocalFirstCollection<T>(options: LocalFirstCollectionOptions<
         return
       }
       const startedAt = Date.now()
+      const startEntry = await readCacheEntry<T>(cacheName).catch(() => null)
+      const startIds = new Set<string>(
+        (startEntry?.items ?? [])
+          .map((row) => (row as { id?: unknown } | null)?.id)
+          .filter((id): id is string => typeof id === 'string'),
+      )
       try {
         const remote = await current.fetchRemote!()
         if (isCancelled() || seq !== requestSeqRef.current) return
@@ -259,10 +265,50 @@ export function useLocalFirstCollection<T>(options: LocalFirstCollectionOptions<
           return row
         })
         for (const row of existing) {
-          const record = row as T & { id?: string; updatedAt?: string | null }
+          const record = row as T & {
+            id?: string
+            updatedAt?: string | null
+            pendingAction?: unknown
+            pendingDelete?: unknown
+            pendingKind?: unknown
+          }
           if (!record.id || remoteIds.has(record.id)) continue
           const updatedAt = record.updatedAt ? Date.parse(record.updatedAt) : Number.NaN
-          if (Number.isFinite(updatedAt) && updatedAt >= startedAt - 1000) merged.push(row)
+          const pendingLocal = Boolean(
+            record.pendingAction || record.pendingDelete || record.pendingKind,
+          )
+          const appearedDuringFetch = !startIds.has(record.id)
+          if (
+            pendingLocal ||
+            appearedDuringFetch ||
+            (Number.isFinite(updatedAt) && updatedAt >= startedAt - 1000)
+          ) {
+            merged.push(row)
+          }
+        }
+        const latestEntry = await readCacheEntry<T>(cacheName).catch(() => null)
+        if (isCancelled() || seq !== requestSeqRef.current) return
+        if (latestEntry) {
+          const mergedIndex = new Map<string, number>()
+          merged.forEach((row, index) => {
+            const id = (row as { id?: unknown } | null)?.id
+            if (typeof id === 'string') mergedIndex.set(id, index)
+          })
+          for (const row of latestEntry.items) {
+            const record = row as T & { id?: string; updatedAt?: string | null }
+            if (!record.id) continue
+            const index = mergedIndex.get(record.id)
+            if (index === undefined) {
+              if (startIds.has(record.id)) continue
+              merged.push(row)
+              mergedIndex.set(record.id, merged.length - 1)
+              continue
+            }
+            const current = merged[index] as T & { updatedAt?: string | null }
+            if (String(record.updatedAt ?? '') > String(current.updatedAt ?? '')) {
+              merged[index] = row
+            }
+          }
         }
         setRows(merged)
         await persist(merged, cacheName)
@@ -275,7 +321,14 @@ export function useLocalFirstCollection<T>(options: LocalFirstCollectionOptions<
         if (isCancelled() || seq !== requestSeqRef.current) return
         lastRefreshFailures.set(cacheName, Date.now())
         const fallbackEntry = await readCacheEntry<T>(cacheName).catch(() => null)
-        if (fallbackEntry && rowsRef.current.length === 0) setRows(fallbackEntry.items)
+        const fallbackItems =
+          fallbackEntry?.items && fallbackEntry.items.length > 0
+            ? fallbackEntry.items
+            : (readCacheSync<T>(cacheName)?.items ??
+              (fallbackName ? readCacheSync<T>(fallbackName)?.items : null))
+        if (fallbackItems && fallbackItems.length > 0 && rowsRef.current.length === 0) {
+          setRows(fallbackItems)
+        }
         setOffline(true)
         setError(caught instanceof Error ? caught : new Error('Could not refresh'))
         setLoaded(true)

@@ -570,8 +570,13 @@ function PasskeysCard({ userId }: { userId: string }) {
         }
       } catch {
         if (!cancelled) {
-          setPasskeys((previous) => previous ?? [])
-          setPasskeyError('Could not load your passkeys.')
+          const cached = readCacheSync<PasskeySummary>(passkeysCacheKey)?.items ?? null
+          if (cached) {
+            setPasskeys(cached)
+          } else {
+            setPasskeys((previous) => previous ?? [])
+            setPasskeyError('Could not load your passkeys.')
+          }
         }
       } finally {
         if (!cancelled) setRefreshing(false)

@@ -12,7 +12,7 @@ import { ShareStatusButton } from '../components/share/ShareStatusButton'
 import { useShareSidebar } from '../components/share/ShareSidebarProvider'
 import { SyncStatusDot } from '../components/common/SyncStatusDot'
 import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
-import { useWorkspace } from '../components/workspace/WorkspaceProvider'
+import { useWorkspace, getStoredActiveWorkspaceId } from '../components/workspace/WorkspaceProvider'
 import { formatDateLabel, isCiphertext } from '../lib/format'
 import {
   buildPendingFormDelete,
@@ -69,16 +69,16 @@ function FormsPage() {
   const signedIn = Boolean(shell.user)
   const search = Route.useSearch()
   const { active } = useWorkspace()
-  const { rows: forms, offline: refreshOffline } = useLocalFirstCollection<Form>({
+  const activeWorkspaceId = active?.id ?? getStoredActiveWorkspaceId()
+  const { rows: forms } = useLocalFirstCollection<Form>({
     cacheName: 'forms',
     initialRows: loaderData.forms,
     initialFromServer: loaderData.fromServer,
     initialOffline: loaderData.offline,
     enabled: signedIn,
     fetchRemote: () => listForms(),
-    revalidateKey: active?.id ?? 'personal',
+    revalidateKey: activeWorkspaceId ?? 'personal',
   })
-  const offline = refreshOffline
   const { open: openLogin } = useLoginDrawer()
   const { openShare } = useShareSidebar()
   const router = useRouter()
@@ -104,10 +104,12 @@ function FormsPage() {
 
   const scoped = useMemo(
     () =>
-      offline || !signedIn
-        ? allForms
-        : allForms.filter((form) => (active ? form.workspaceId === active.id : !form.workspaceId)),
-    [allForms, active, offline, signedIn],
+      allForms
+        .filter((form) =>
+          activeWorkspaceId ? form.workspaceId === activeWorkspaceId : !form.workspaceId,
+        )
+        .sort((a, b) => String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? ''))),
+    [allForms, activeWorkspaceId],
   )
 
 
@@ -320,7 +322,7 @@ function FormsPage() {
       <FormComposer
         open={composerOpen}
         onClose={closeComposer}
-        workspaceId={active?.id ?? null}
+        workspaceId={activeWorkspaceId}
       />
     </>
   )

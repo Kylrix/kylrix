@@ -219,11 +219,17 @@ function GoalDetailPage() {
       try {
         const remote = await getGoal({ data: { id } })
         if (isCancelled() || !remote) return
-        setGoal(remote)
+        setGoal((previous) =>
+          !previous || String(remote.updatedAt) >= String(previous.updatedAt) ? remote : previous,
+        )
         setOffline(false)
         const rows = entry?.items ?? []
         const nextRows = rows.some((row) => row.id === remote.id)
-          ? rows.map((row) => (row.id === remote.id ? remote : row))
+          ? rows.map((row) =>
+              row.id === remote.id && String(row.updatedAt) <= String(remote.updatedAt)
+                ? remote
+                : row,
+            )
           : [remote, ...rows]
         void writeCache('goals', nextRows).catch(() => undefined)
       } catch {

@@ -13,7 +13,7 @@ import { buildObjectMenuItems } from '../components/context-menu/ObjectMenu'
 import { ShareStatusButton } from '../components/share/ShareStatusButton'
 import { useShareSidebar } from '../components/share/ShareSidebarProvider'
 import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
-import { useWorkspace } from '../components/workspace/WorkspaceProvider'
+import { useWorkspace, getStoredActiveWorkspaceId } from '../components/workspace/WorkspaceProvider'
 import { formatRelativeTime, isCiphertext } from '../lib/format'
 import {
   buildPendingIdeaDelete,
@@ -67,16 +67,16 @@ function IdeasPage() {
   const signedIn = Boolean(shell.user)
   const search = Route.useSearch()
   const { active } = useWorkspace()
-  const { rows: ideas, offline: refreshOffline } = useLocalFirstCollection<Idea>({
+  const activeWorkspaceId = active?.id ?? getStoredActiveWorkspaceId()
+  const { rows: ideas } = useLocalFirstCollection<Idea>({
     cacheName: 'ideas',
     initialRows: loaderData.ideas,
     initialFromServer: loaderData.fromServer,
     initialOffline: loaderData.offline,
     enabled: signedIn,
     fetchRemote: () => listIdeas(),
-    revalidateKey: active?.id ?? 'personal',
+    revalidateKey: activeWorkspaceId ?? 'personal',
   })
-  const offline = refreshOffline
   const { open: openLogin } = useLoginDrawer()
   const { openShare } = useShareSidebar()
   const router = useRouter()
@@ -103,12 +103,12 @@ function IdeasPage() {
 
   const scoped = useMemo(
     () =>
-      offline
-        ? allIdeas
-        : allIdeas.filter((idea) =>
-            active ? idea.workspaceId === active.id : !idea.workspaceId,
-          ),
-    [allIdeas, active, offline],
+      allIdeas
+        .filter((idea) =>
+          activeWorkspaceId ? idea.workspaceId === activeWorkspaceId : !idea.workspaceId,
+        )
+        .sort((a, b) => String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? ''))),
+    [allIdeas, activeWorkspaceId],
   )
 
   const tags = useMemo(() => {
@@ -326,7 +326,7 @@ function IdeasPage() {
       <IdeaComposer
         open={composerOpen}
         onClose={closeComposer}
-        workspaceId={active?.id ?? null}
+        workspaceId={activeWorkspaceId}
       />
     </>
   )

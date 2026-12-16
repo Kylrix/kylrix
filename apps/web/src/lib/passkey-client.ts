@@ -390,11 +390,15 @@ export async function performPasskeyRegistration(input: {
   const prfResult = normalizeByteResult(extensionResults?.prf?.results?.first)
   const prfEnabled = Boolean(input.useForLogin && extensionResults?.prf?.enabled && prfResult)
 
+  const fallbackSeed = await input.fetchFallbackSeed(regResp.id).catch(() => null)
+  if (fallbackSeed) {
+    await cachePasskeySeed(input.userId, regResp.id, fallbackSeed).catch(() => {})
+  }
+
   let kwrapSeed: Uint8Array<ArrayBuffer>
   if (input.useForLogin && extensionResults?.prf?.enabled && prfResult) {
     kwrapSeed = prfResult
   } else {
-    const fallbackSeed = await input.fetchFallbackSeed(regResp.id).catch(() => null)
     let decodedFallback: Uint8Array<ArrayBuffer> | null = null
     if (fallbackSeed) {
       try {

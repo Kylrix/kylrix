@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   Calendar,
   Check,
@@ -20,8 +20,14 @@ import type {
   LocationPickerMessage,
 } from '../sidebar/SidebarPickers'
 import type { EventItem } from '../../server/events'
-import { buildLocalEvent, saveLocalEvent } from '../../lib/offline/event-store'
-import { enqueuePending } from '../../lib/local-first/queue'
+import {
+  buildLocalEvent,
+  deleteLocalEvent,
+  saveLocalEvent,
+} from '../../lib/offline/event-store'
+import type { LocalEvent } from '../../lib/offline/event-store'
+import { readCacheSync } from '../../lib/offline/store'
+import { cancelPending, enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
 
 function defaultStart(): string {
@@ -57,6 +63,29 @@ function EventComposerContent({
   const [isPublic, setIsPublic] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const draftRef = useRef<LocalEvent | null>(null)
+  const timerRef = useRef<number | null>(null)
+  const skipCleanupRef = useRef(false)
+  const valuesRef = useRef({
+    title,
+    description,
+    location,
+    meetingUrl,
+    startTime,
+    endTime,
+    isPublic,
+    workspaceId,
+  })
+  valuesRef.current = {
+    title,
+    description,
+    location,
+    meetingUrl,
+    startTime,
+    endTime,
+    isPublic,
+    workspaceId,
+  }
 
   useEffect(
     () =>
@@ -73,7 +102,7 @@ function EventComposerContent({
     [api],
   )
 
-  const clearAll = () => {
+  const resetFields = () => {
     setTitle('')
     setDescription('')
     setLocation('')
@@ -83,6 +112,120 @@ function EventComposerContent({
     setIsPublic(false)
     setError(null)
   }
+
+  const discardDraft = () => {
+    const draft = draftRef.current
+    draftRef.current = null
+    if (timerRef.current) {
+      window.clearTimeout(timerRef.current)
+      timerRef.current = null
+    }
+    if (!draft) return
+    void (async () => {
+      const synced = Boolean(
+        readCacheSync<EventItem>('events')?.items.some((row) => row.id === draft.id),
+      )
+      await deleteLocalEvent(draft.id).catch(() => {})
+      await cancelPending('event', draft.id)
+      if (synced) {
+        await enqueuePending('event', draft.id, 'delete')
+        nudgeSync()
+      }
+    })()
+  }
+
+  const clearAll = () => {
+    discardDraft()
+    resetFields()
+  }
+
+  const toIso = (value: string, fallback?: string) => {
+    const parsed = new Date(value || fallback || '')
+    return Number.isNaN(parsed.getTime()) ? new Date().toISOString() : parsed.toISOString()
+  }
+
+  const persistDraft = async (): Promise<LocalEvent | null> => {
+    const v = valuesRef.current
+    const existing = draftRef.current
+    const hasContent = Boolean(
+      v.title.trim() ||
+        v.description.trim() ||
+        v.location.trim() ||
+        v.meetingUrl.trim(),
+    )
+    if (!hasContent && !existing) return null
+    const start = toIso(v.startTime)
+    const end = toIso(v.endTime, v.startTime)
+    const base =
+      existing ??
+      buildLocalEvent({
+        title: v.title,
+        description: v.description,
+        location: v.location,
+        meetingUrl: v.meetingUrl,
+        startTime: start,
+        endTime: end,
+        workspaceId: v.workspaceId,
+      })
+    const draft: LocalEvent = {
+      ...base,
+      title: v.title.trim().slice(0, 206),
+      description: String(v.description ?? '').slice(0, 20_000),
+      location: v.location.trim() || null,
+      meetingUrl: v.meetingUrl.trim() || null,
+      startTime: start,
+      endTime: end,
+      isPublic: v.isPublic,
+      workspaceId: v.workspaceId,
+      updatedAt: new Date().toISOString(),
+      localOnly: true,
+      pendingAction: 'create',
+    }
+    draftRef.current = draft
+    await saveLocalEvent(draft)
+    if (v.title.trim()) {
+      await enqueuePending('event', draft.id, 'upsert', { typing: true })
+      nudgeSync({ typing: true })
+    } else {
+      await cancelPending('event', draft.id)
+    }
+    return draft
+  }
+  const persistRef = useRef(persistDraft)
+  persistRef.current = persistDraft
+
+  useEffect(() => {
+    const v = valuesRef.current
+    const hasContent = Boolean(
+      v.title.trim() ||
+        v.description.trim() ||
+        v.location.trim() ||
+        v.meetingUrl.trim(),
+    )
+    if (!hasContent && !draftRef.current) return
+    if (timerRef.current) window.clearTimeout(timerRef.current)
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null
+      void persistRef.current()
+    }, 180)
+    return () => {
+      if (timerRef.current) {
+        window.clearTimeout(timerRef.current)
+        timerRef.current = null
+      }
+    }
+  }, [title, description, location, meetingUrl, startTime, endTime, isPublic])
+
+  useEffect(() => {
+    return () => {
+      if (skipCleanupRef.current) return
+      if (timerRef.current) {
+        window.clearTimeout(timerRef.current)
+        timerRef.current = null
+      }
+      void persistRef.current()
+    }
+  }, [])
 
   const openDateTimePicker = () => {
     sidebar.push({
@@ -123,25 +266,18 @@ function EventComposerContent({
     setError(null)
     setBusy(true)
     try {
-      const start = new Date(startTime).toISOString()
-      const end = new Date(endTime || startTime).toISOString()
-      const saved = {
-        ...buildLocalEvent({
-          title,
-          description,
-          location,
-          meetingUrl,
-          startTime: start,
-          endTime: end,
-          workspaceId,
-        }),
-        isPublic,
+      if (timerRef.current) {
+        window.clearTimeout(timerRef.current)
+        timerRef.current = null
       }
-      await saveLocalEvent(saved)
+      const saved = await persistDraft()
+      if (!saved) return
       await enqueuePending('event', saved.id, 'upsert')
       nudgeSync()
       onLocalSaved?.(saved)
-      clearAll()
+      skipCleanupRef.current = true
+      draftRef.current = null
+      resetFields()
       api.close()
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not save the event')
