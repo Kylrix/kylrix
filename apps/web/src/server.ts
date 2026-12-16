@@ -249,6 +249,29 @@ function defaultCache(): Cache | null {
   }
 }
 
+const SECURITY_HEADERS: Array<[string, string]> = [
+  ['x-content-type-options', 'nosniff'],
+  ['referrer-policy', 'strict-origin-when-cross-origin'],
+  ['x-frame-options', 'SAMEORIGIN'],
+  ['permissions-policy', 'camera=(), microphone=(), geolocation=()'],
+]
+
+function withSecurityHeaders(response: Response, url: URL): Response {
+  if (response.status === 101) return response
+  try {
+    const secured = new Response(response.body, response)
+    for (const [name, value] of SECURITY_HEADERS) {
+      if (!secured.headers.has(name)) secured.headers.set(name, value)
+    }
+    if (url.protocol === 'https:' && !secured.headers.has('strict-transport-security')) {
+      secured.headers.set('strict-transport-security', 'max-age=31536000; includeSubDomains')
+    }
+    return secured
+  } catch {
+    return response
+  }
+}
+
 async function handleFetch(
   request: Request,
   env: WorkerEnv | undefined,
@@ -267,10 +290,10 @@ async function handleFetch(
     const cacheable = Boolean(cache && isCacheableRequest(request, path))
     if (cacheable && cache) {
       const cached = await cache.match(request).catch(() => undefined)
-      if (cached) return cached
+      if (cached) return withSecurityHeaders(cached, url)
     }
 
-    const response = await serverEntry.fetch(request)
+    const response = withSecurityHeaders(await serverEntry.fetch(request), url)
 
     if (cacheable && cache && isCacheableResponse(response)) {
       const copy = response.clone()
@@ -302,7 +325,12 @@ async function handleFetch(
     })
     return new Response(JSON.stringify({ error: 'internal_error' }), {
       status: 500,
-      headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
+      headers: {
+        'content-type': 'application/json',
+        'cache-control': 'no-store',
+        'x-content-type-options': 'nosniff',
+        'referrer-policy': 'strict-origin-when-cross-origin',
+      },
     })
   }
 }

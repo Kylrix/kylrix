@@ -5,10 +5,10 @@
 @import './light.css';
 
 @theme {
-  --font-display: 'Clash Display', 'Satoshi', 'Manrope', ui-sans-serif, system-ui, sans-serif;
-  --font-sans: 'Satoshi', 'Manrope', ui-sans-serif, system-ui, sans-serif;
-  --font-satoshi: 'Satoshi', 'Manrope', ui-sans-serif, system-ui, sans-serif;
-  --font-clash: 'Clash Display', 'Satoshi', 'Manrope', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Clash Display', 'Satoshi', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Satoshi', ui-sans-serif, system-ui, sans-serif;
+  --font-satoshi: 'Satoshi', ui-sans-serif, system-ui, sans-serif;
+  --font-clash: 'Clash Display', 'Satoshi', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
@@ -78,6 +78,7 @@ body {
 /* ---------- Markdown rendering (OpenBricks tokens; dark + light) ---------- */
 .kylrix-markdown {
   color: var(--ob-text);
+  font-family: var(--font-satoshi);
   font-size: 0.9375rem;
   line-height: 1.75;
   overflow-wrap: anywhere;
@@ -155,7 +156,7 @@ body {
 }
 
 .kylrix-markdown code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
   font-size: 0.88em;
   color: var(--ob-inline-code);
   background: rgba(var(--ob-ink-rgb), 0.08);

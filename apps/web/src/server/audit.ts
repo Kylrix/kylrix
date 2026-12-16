@@ -193,6 +193,7 @@ async function writeAuditRow(input: AuditEventInput): Promise<void> {
   if (input.metadata) {
     try {
       metadata = JSON.stringify(input.metadata)
+      if (metadata && metadata.length > 4096) metadata = metadata.slice(0, 4096)
     } catch {
       metadata = null
     }
@@ -201,21 +202,21 @@ async function writeAuditRow(input: AuditEventInput): Promise<void> {
     sql: `INSERT INTO team_audit_logs (${AUDIT_COLUMNS.join(', ')}) VALUES (${AUDIT_COLUMNS.map(() => '?').join(', ')})`,
     args: [
       newAuditId(),
-      input.workspaceId ?? null,
-      accountUserId,
-      input.actorEmail ?? null,
-      input.actorUserId ?? null,
-      input.actorType || 'unknown',
-      input.actorId ?? null,
-      input.onBehalfOfUserId ?? null,
-      input.action || 'unknown',
-      input.resourceType ?? null,
+      input.workspaceId ? String(input.workspaceId).slice(0, 100) : null,
+      accountUserId.slice(0, 128),
+      input.actorEmail ? String(input.actorEmail).slice(0, 320) : null,
+      input.actorUserId ? String(input.actorUserId).slice(0, 128) : null,
+      (input.actorType || 'unknown').slice(0, 32),
+      input.actorId ? String(input.actorId).slice(0, 128) : null,
+      input.onBehalfOfUserId ? String(input.onBehalfOfUserId).slice(0, 128) : null,
+      (input.action || 'unknown').slice(0, 160),
+      input.resourceType ? String(input.resourceType).slice(0, 80) : null,
       input.resourceId ? String(input.resourceId).slice(0, 256) : null,
-      input.status || 'success',
-      input.source ?? null,
-      input.method ?? null,
+      (input.status || 'success').slice(0, 32),
+      input.source ? String(input.source).slice(0, 32) : null,
+      input.method ? String(input.method).slice(0, 16) : null,
       input.path ? String(input.path).slice(0, 512) : null,
-      input.ip ?? null,
+      input.ip ? String(input.ip).slice(0, 64) : null,
       input.userAgent ? String(input.userAgent).slice(0, 512) : null,
       metadata,
       createdAt,
@@ -239,8 +240,12 @@ export async function recordAuditEvent(input: AuditEventInput): Promise<void> {
       await ensureAuditSchema()
       await writeAuditRow(input)
     }
-  } catch {
+  } catch (error) {
     // Audit writes must never break product actions.
+    console.error('[audit] failed to record event', {
+      action: input.action || 'unknown',
+      message: error instanceof Error ? error.message : String(error),
+    })
   }
 }
 
@@ -301,12 +306,12 @@ export function auditRequestMetaFromHeaders(
     return { ip: null, userAgent: null, method: method ?? null, path: path ?? null }
   }
   const forwarded = headerValue(headers, ['x-forwarded-for'])
-  const ip =
+  const rawIp =
     headerValue(headers, ['cf-connecting-ip', 'x-real-ip', 'true-client-ip']) ||
     (forwarded ? forwarded.split(',')[0]?.trim() || null : null)
   return {
-    ip,
-    userAgent: headerValue(headers, ['user-agent']),
+    ip: rawIp ? rawIp.slice(0, 64) : null,
+    userAgent: headerValue(headers, ['user-agent'])?.slice(0, 512) ?? null,
     method: method ?? null,
     path: path ?? null,
   }

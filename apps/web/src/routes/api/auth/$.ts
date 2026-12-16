@@ -18,6 +18,21 @@ function authPreflight(request: Request): Response {
   })
 }
 
+function redirectErrorFromResponse(response: Response, requestUrl: string): string | null {
+  if (response.status < 300 || response.status >= 400) return null
+  const location = response.headers.get('location')
+  if (!location) return null
+  try {
+    const target = new URL(location, requestUrl)
+    const error = target.searchParams.get('error')
+    if (!error) return null
+    const description = target.searchParams.get('error_description')
+    return (description || error).trim().slice(0, 240)
+  } catch {
+    return null
+  }
+}
+
 async function auditedAuthHandler(request: Request): Promise<Response> {
   const startedAt = Date.now()
   let path = ''
@@ -88,6 +103,9 @@ async function auditedAuthHandler(request: Request): Promise<Response> {
       if (body?.user?.id) userId = body.user.id
       if (body?.user?.email) userEmail = body.user.email
     }
+    const redirectError = redirectErrorFromResponse(response, request.url)
+    const succeeded =
+      response.ok || (response.status >= 300 && response.status < 400 && !redirectError)
     const requestMeta = auditRequestMetaFromRequest(request)
     await recordAuditEvent({
       accountUserId: userId,
@@ -100,7 +118,7 @@ async function auditedAuthHandler(request: Request): Promise<Response> {
       action: `auth.${path.replace(/[^a-zA-Z0-9]+/g, '.')}`,
       resourceType: 'auth',
       resourceId: userId,
-      status: response.ok ? 'success' : 'error',
+      status: succeeded ? 'success' : 'error',
       source: 'auth',
       method: request.method,
       path: requestMeta.path,
@@ -110,6 +128,7 @@ async function auditedAuthHandler(request: Request): Promise<Response> {
         route: path,
         statusCode: response.status,
         durationMs: Date.now() - startedAt,
+        ...(redirectError ? { error: redirectError } : {}),
       },
     })
   } catch {
