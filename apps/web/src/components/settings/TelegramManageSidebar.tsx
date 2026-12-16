@@ -29,7 +29,13 @@ import {
   TELEGRAM_ACTION_LABELS,
   TELEGRAM_OBJECT_LABELS,
   defaultTelegramNotificationPreferences,
+  parseTelegramNotificationPreferences,
 } from '../../lib/telegram-preferences'
+import {
+  telegramPreferencesCacheKey,
+  telegramStatusCacheKey,
+} from '../../lib/local-first/connection-cache'
+import { readCacheSync, writeCache } from '../../lib/offline/store'
 import type {
   TelegramNotificationAction,
   TelegramNotificationObject,
@@ -75,33 +81,44 @@ function TelegramManageContent({
   api: SidebarLayerApi
   onStatusChange?: (status: TelegramStatus) => void
 }) {
-  const [status, setStatus] = useState<TelegramStatus | null>(null)
-  const statusRef = useRef<TelegramStatus | null>(null)
+  const initialStatus =
+    readCacheSync<TelegramStatus>(telegramStatusCacheKey())?.items[0] ?? null
+  const initialCachedPreferences =
+    readCacheSync<TelegramNotificationPreferences>(telegramPreferencesCacheKey())?.items[0] ?? null
+  const initialPreferences = initialCachedPreferences
+    ? parseTelegramNotificationPreferences(initialCachedPreferences)
+    : defaultTelegramNotificationPreferences()
+
+  const [status, setStatus] = useState<TelegramStatus | null>(initialStatus)
+  const statusRef = useRef<TelegramStatus | null>(initialStatus)
   const onStatusChangeRef = useRef(onStatusChange)
   onStatusChangeRef.current = onStatusChange
 
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(!initialStatus)
   const [actionBusy, setActionBusy] = useState<string | null>(null)
-  const [pairCode, setPairCode] = useState<string | null>(null)
-  const [deepLink, setDeepLink] = useState<string | null>(null)
-  const [createdAt, setCreatedAt] = useState<string | null>(null)
+  const [pairCode, setPairCode] = useState<string | null>(initialStatus?.pairCode ?? null)
+  const [deepLink, setDeepLink] = useState<string | null>(initialStatus?.deepLink ?? null)
+  const [createdAt, setCreatedAt] = useState<string | null>(initialStatus?.createdAt ?? null)
   const [timeLeft, setTimeLeft] = useState('03:00')
   const [copied, setCopied] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const [preferences, setPreferences] = useState<TelegramNotificationPreferences>(
-    defaultTelegramNotificationPreferences,
+    initialPreferences,
   )
   const preferencesRef = useRef(preferences)
   const [prefsLoading, setPrefsLoading] = useState(false)
   const [prefsSaving, setPrefsSaving] = useState(false)
   const [prefsSaved, setPrefsSaved] = useState(false)
-  const [watchedIdsInput, setWatchedIdsInput] = useState('')
+  const [watchedIdsInput, setWatchedIdsInput] = useState(
+    initialPreferences.watchedResourceIds.join(', '),
+  )
 
   const applyStatus = (next: TelegramStatus) => {
     statusRef.current = next
     setStatus(next)
     onStatusChangeRef.current?.(next)
+    void writeCache(telegramStatusCacheKey(), [next]).catch(() => undefined)
   }
 
   const patchStatus = (patch: Partial<TelegramStatus>) => {
@@ -111,13 +128,16 @@ function TelegramManageContent({
   }
 
   const loadPreferences = async () => {
-    setPrefsLoading(true)
+    setPrefsLoading(!initialCachedPreferences)
     try {
       const result = await getTelegramNotificationPreferences()
       if (result.ok) {
         preferencesRef.current = result.preferences
         setPreferences(result.preferences)
         setWatchedIdsInput(result.preferences.watchedResourceIds.join(', '))
+        void writeCache(telegramPreferencesCacheKey(), [result.preferences]).catch(
+          () => undefined,
+        )
       }
     } catch {
       // Preferences are optional; keep defaults on failure.
@@ -136,6 +156,9 @@ function TelegramManageContent({
       if (result.ok) {
         preferencesRef.current = result.preferences
         setPreferences(result.preferences)
+        void writeCache(telegramPreferencesCacheKey(), [result.preferences]).catch(
+          () => undefined,
+        )
         setPrefsSaved(true)
         window.setTimeout(() => setPrefsSaved(false), 1800)
       } else {
@@ -154,6 +177,7 @@ function TelegramManageContent({
     const next = updater(preferencesRef.current)
     preferencesRef.current = next
     setPreferences(next)
+    void writeCache(telegramPreferencesCacheKey(), [next]).catch(() => undefined)
     void persistPreferences(next)
   }
 
@@ -242,9 +266,10 @@ function TelegramManageContent({
 
   useEffect(() => {
     let cancelled = false
+    const hasCachedStatus = statusRef.current !== null
+    if (!hasCachedStatus) setLoading(true)
+    setError(null)
     const boot = async () => {
-      setLoading(true)
-      setError(null)
       try {
         const next = await getTelegramStatus()
         if (cancelled) return
@@ -267,7 +292,7 @@ function TelegramManageContent({
     return () => {
       cancelled = true
     }
-    // Boot once each time the panel mounts.
+    // Render local cache first, then refresh in the background once per mount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 

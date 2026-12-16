@@ -103,6 +103,11 @@ import { getTelegramStatus } from '../server/telegram'
 import type { TelegramStatus } from '../server/telegram'
 import { getDiscordStatus } from '../server/discord-status'
 import type { DiscordStatus } from '../server/discord-status'
+import { DiscordManageSidebar } from '../components/settings/DiscordManageSidebar'
+import {
+  discordStatusCacheKey,
+  telegramStatusCacheKey,
+} from '../lib/local-first/connection-cache'
 import { TelegramManageSidebar } from '../components/settings/TelegramManageSidebar'
 import { BillingPanel } from '../components/settings/BillingPanel'
 import { useVaultSession } from '../components/vault/VaultSession'
@@ -3249,13 +3254,23 @@ function AccountSecurity({ userId }: { userId: string }) {
 }
 
 function DiscordConnectionCard() {
-  const [status, setStatus] = useState<DiscordStatus | null>(null)
+  const [status, setStatus] = useState<DiscordStatus | null>(
+    () => readCacheSync<DiscordStatus>(discordStatusCacheKey())?.items[0] ?? null,
+  )
+  const [manageOpen, setManageOpen] = useState(false)
+
+  const applyStatus = (next: DiscordStatus) => {
+    setStatus(next)
+    void writeCache(discordStatusCacheKey(), [next]).catch(() => undefined)
+  }
 
   useEffect(() => {
     let cancelled = false
     void getDiscordStatus()
       .then((next) => {
-        if (!cancelled) setStatus(next)
+        if (cancelled) return
+        setStatus(next)
+        void writeCache(discordStatusCacheKey(), [next]).catch(() => undefined)
       })
       .catch(() => undefined)
     return () => {
@@ -3263,46 +3278,66 @@ function DiscordConnectionCard() {
     }
   }, [])
 
-  const connected = Boolean(status?.connected)
+  const connectionCount = status?.connectionCount ?? status?.connections?.length ?? 0
+  const connected = Boolean(status?.connected || connectionCount > 0)
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-3">
-      <div className="flex items-center gap-2.5">
-        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#5865F2]/10 text-[#5865F2]">
-          <MessageCircle size={15} />
-        </span>
-        <div>
-          <p className="text-sm font-medium text-[var(--ob-text-strong)]">Discord</p>
-          <p className="text-xs text-[var(--ob-text-muted)]">
-            {!status
-              ? 'Checking connection…'
-              : connected
-                ? `Connected${status.discordName ? ` as ${status.discordName}` : ''}.`
-                : !status.configured
-                  ? 'This deployment has not enabled the Discord app yet.'
-                  : 'Not connected. Add the bot, then run /pair in Discord.'}
-          </p>
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-3">
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#5865F2]/10 text-[#5865F2]">
+            <MessageCircle size={15} />
+          </span>
+          <div>
+            <p className="text-sm font-medium text-[var(--ob-text-strong)]">Discord</p>
+            <p className="text-xs text-[var(--ob-text-muted)]">
+              {!status
+                ? 'Checking connection…'
+                : connected
+                  ? `Connected${status.discordName ? ` as ${status.discordName}` : ''}${
+                      connectionCount > 1 ? ` · ${connectionCount} clients` : ''
+                    }.`
+                  : !status.configured
+                    ? 'This deployment has not enabled the Discord app yet.'
+                    : 'Not connected. Add the bot, then run /pair in Discord.'}
+            </p>
+          </div>
         </div>
+        <button
+          type="button"
+          onClick={() => setManageOpen(true)}
+          className="rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text-strong)]"
+        >
+          Manage
+        </button>
       </div>
-      <Link
-        to="/connect/discord"
-        className="rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text-strong)]"
-      >
-        {connected ? 'Manage' : 'Connect'}
-      </Link>
-    </div>
+      <DiscordManageSidebar
+        open={manageOpen}
+        onClose={() => setManageOpen(false)}
+        onStatusChange={applyStatus}
+      />
+    </>
   )
 }
 
 function TelegramConnectionCard() {
-  const [status, setStatus] = useState<TelegramStatus | null>(null)
+  const [status, setStatus] = useState<TelegramStatus | null>(
+    () => readCacheSync<TelegramStatus>(telegramStatusCacheKey())?.items[0] ?? null,
+  )
   const [manageOpen, setManageOpen] = useState(false)
+
+  const applyStatus = (next: TelegramStatus) => {
+    setStatus(next)
+    void writeCache(telegramStatusCacheKey(), [next]).catch(() => undefined)
+  }
 
   useEffect(() => {
     let cancelled = false
     void getTelegramStatus()
       .then((next) => {
-        if (!cancelled) setStatus(next)
+        if (cancelled) return
+        setStatus(next)
+        void writeCache(telegramStatusCacheKey(), [next]).catch(() => undefined)
       })
       .catch(() => undefined)
     return () => {
@@ -3333,8 +3368,7 @@ function TelegramConnectionCard() {
         <button
           type="button"
           onClick={() => setManageOpen(true)}
-          disabled={!status}
-          className="rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text-strong)] disabled:opacity-60"
+          className="rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text-strong)]"
         >
           Manage
         </button>
@@ -3342,7 +3376,7 @@ function TelegramConnectionCard() {
       <TelegramManageSidebar
         open={manageOpen}
         onClose={() => setManageOpen(false)}
-        onStatusChange={setStatus}
+        onStatusChange={applyStatus}
       />
     </>
   )
