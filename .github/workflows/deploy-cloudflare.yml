@@ -63,11 +63,13 @@ jobs:
           LIVE_READY=0
           for attempt in 1 2 3 4 5; do
             rm -f "$RUNNER_TEMP/live-vault-env.json"
-            if curl -fsS --retry 2 --retry-delay 2 \
+            HTTP_STATUS="$(curl -sS --retry 2 --retry-delay 2 -w '%{http_code}' \
               -H "Authorization: Bearer ${SECRET_KEY}" \
               -H "Accept: application/json" \
-              "${API_URL}/api/v1/vault/${SECRETS_ID}?format=env" \
-              -o "$RUNNER_TEMP/live-vault-env.json" && node -e '
+              -H "Cache-Control: no-cache" \
+              "${API_URL}/api/v1/vault/${SECRETS_ID}?format=env&_=${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${attempt}" \
+              -o "$RUNNER_TEMP/live-vault-env.json" || echo 000)"
+            if [ "$HTTP_STATUS" = "200" ] && node -e '
             const fs = require("node:fs");
             const [inputFile, outputFile, originRaw] = process.argv.slice(1);
             const doc = JSON.parse(fs.readFileSync(inputFile, "utf8"));
@@ -135,7 +137,9 @@ jobs:
               env[key] = origin;
             }
             if (Object.keys(env).length < 5) {
-              throw new Error("Live vault env response contained too few variables");
+              throw new Error(
+                `Live vault env response contained too few variables (fields=${Object.keys(payload).join(",")}, keyUsed=${String(payload.keyUsed)}, hasSecret=${String(payload.hasSecret)}, locked=${String(payload.locked)}, envTextLength=${text.length})`,
+              );
             }
             fs.writeFileSync(outputFile, JSON.stringify(env));
             console.log(`Prepared ${Object.keys(env).length} live worker env variables`);
@@ -143,7 +147,7 @@ jobs:
               LIVE_READY=1
               break
             fi
-            echo "Live vault env fetch attempt ${attempt} failed; retrying" >&2
+            echo "Live vault env fetch attempt ${attempt} failed (HTTP ${HTTP_STATUS}); retrying" >&2
             sleep 4
           done
           rm -f "$RUNNER_TEMP/live-vault-env.json" "$RUNNER_TEMP/worker-secrets.json"
