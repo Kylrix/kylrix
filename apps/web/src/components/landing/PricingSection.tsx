@@ -99,18 +99,18 @@ export function PricingSection({ onSelectPlan }: { onSelectPlan: (plan: LandingP
           </p>
         </div>
 
-        <div className="mb-8 grid grid-cols-1 items-stretch gap-6 lg:grid-cols-3">
+        <div className="mb-8 grid grid-cols-1 items-stretch gap-5 sm:gap-6 lg:grid-cols-3">
           {PLANS.map((plan) => (
             <div
               key={plan.id}
-              className={`flex min-w-0 flex-col justify-between gap-8 rounded-3xl bg-[#000000] p-6 sm:p-8 ${
+              className={`flex min-w-0 flex-col justify-between gap-6 rounded-3xl bg-[#000000] p-5 sm:gap-8 sm:p-8 ${
                 plan.highlight
                   ? 'landing-plan-highlight border border-[#6366F1]/60'
                   : 'landing-card border border-white/[0.14]'
               }`}
             >
               <div>
-                <div className="mb-4 flex items-baseline justify-between gap-4">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                   <h3 className="font-display text-xl font-bold text-white">{plan.name}</h3>
                   {plan.highlight && (
                     <span className="landing-chip-purple rounded-full px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-[#DDD6FE]">
@@ -119,8 +119,8 @@ export function PricingSection({ onSelectPlan }: { onSelectPlan: (plan: LandingP
                   )}
                 </div>
 
-                <div className="mb-4 flex items-baseline gap-2">
-                  <span className="font-display text-5xl font-bold tabular-nums text-white">
+                <div className="mb-4 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                  <span className="font-display text-4xl font-bold tabular-nums text-white sm:text-5xl">
                     {plan.price}
                   </span>
                   <span className="text-sm text-[#A8A29E]">{plan.cadence}</span>
@@ -132,10 +132,10 @@ export function PricingSection({ onSelectPlan }: { onSelectPlan: (plan: LandingP
                   {plan.specs.map((spec) => (
                     <div
                       key={spec.label}
-                      className="flex items-center justify-between gap-2 py-2.5 text-xs"
+                      className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 py-2.5 text-xs"
                     >
                       <dt className="text-[#A8A29E]">{spec.label}</dt>
-                      <dd className="font-mono font-semibold tabular-nums text-white">
+                      <dd className="text-right font-mono font-semibold tabular-nums text-white">
                         {spec.value}
                       </dd>
                     </div>
@@ -171,12 +171,12 @@ export function PricingSection({ onSelectPlan }: { onSelectPlan: (plan: LandingP
           ))}
         </div>
 
-        <div className="landing-card-warm flex flex-col justify-between gap-6 rounded-3xl border border-white/[0.14] bg-[#000000] p-6 shadow-[0_40px_120px_-70px_rgba(245,158,11,0.45)] sm:p-8 lg:flex-row lg:items-center">
+        <div className="landing-card-warm flex flex-col justify-between gap-5 rounded-3xl border border-white/[0.14] bg-[#000000] p-5 shadow-[0_40px_120px_-70px_rgba(245,158,11,0.45)] sm:gap-6 sm:p-8 lg:flex-row lg:items-center">
           <div className="max-w-2xl">
             <p className="landing-chip-warm mb-2 inline-flex rounded-full px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#FDE68A]">
               Self-Hosted Open Source (AGPL-3.0) · $0
             </p>
-            <h3 className="mb-2 font-display text-xl font-bold text-white sm:text-2xl">
+            <h3 className="mb-2 font-display text-lg font-bold text-white sm:text-2xl">
               Run Kylrix on your own server with the full feature suite unlocked.
             </h3>
             <p className="text-sm leading-relaxed text-[#D6D3D1]">

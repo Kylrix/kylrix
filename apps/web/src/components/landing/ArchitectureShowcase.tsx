@@ -72,21 +72,21 @@ export function ArchitectureShowcase() {
           </div>
 
           <dl className="divide-y divide-white/[0.12] border-y border-white/[0.12] lg:col-span-5">
-            <div className="flex flex-wrap items-baseline justify-between gap-2 py-3">
+            <div className="flex flex-col gap-1 py-3.5 sm:flex-row sm:flex-wrap sm:items-baseline sm:justify-between sm:gap-2 sm:py-3">
               <dt className="text-xs font-medium text-[#A8A29E]">Key Derivation</dt>
-              <dd className="text-right font-mono text-xs tabular-nums text-white">
+              <dd className="font-mono text-xs tabular-nums text-white sm:text-right">
                 Argon2id (64 MiB) / Passkey
               </dd>
             </div>
-            <div className="flex flex-wrap items-baseline justify-between gap-2 py-3">
+            <div className="flex flex-col gap-1 py-3.5 sm:flex-row sm:flex-wrap sm:items-baseline sm:justify-between sm:gap-2 sm:py-3">
               <dt className="text-xs font-medium text-[#A8A29E]">Agent Execution Tokens</dt>
-              <dd className="text-right font-mono text-xs text-white">
+              <dd className="font-mono text-xs text-white sm:text-right">
                 HKDF-SHA256 · Zeroized per request
               </dd>
             </div>
-            <div className="flex flex-wrap items-baseline justify-between gap-2 py-3">
+            <div className="flex flex-col gap-1 py-3.5 sm:flex-row sm:flex-wrap sm:items-baseline sm:justify-between sm:gap-2 sm:py-3">
               <dt className="text-xs font-medium text-[#A8A29E]">Sensitive Actions</dt>
-              <dd className="text-right font-mono text-xs text-white">Sudo mode re-verification</dd>
+              <dd className="font-mono text-xs text-white sm:text-right">Sudo mode re-verification</dd>
             </div>
           </dl>
         </div>

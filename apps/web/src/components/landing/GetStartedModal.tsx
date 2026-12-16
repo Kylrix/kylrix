@@ -92,12 +92,12 @@ export function GetStartedModal({
           </button>
         </div>
 
-        <div className="space-y-5 p-5 sm:space-y-6 sm:p-6">
+        <div className="space-y-5 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:space-y-6 sm:p-6">
           <div className="landing-card grid grid-cols-2 gap-1.5 rounded-xl border border-white/[0.12] bg-[#000000] p-1">
             <button
               type="button"
               onClick={() => setMode('cloud')}
-              className={`min-h-[44px] cursor-pointer rounded-lg px-3 py-2.5 text-xs font-semibold transition-colors sm:min-h-0 sm:py-2 ${
+              className={`min-h-[44px] cursor-pointer rounded-lg px-2 py-2 text-[11px] font-semibold leading-tight transition-colors sm:min-h-0 sm:px-3 sm:py-2 sm:text-xs ${
                 mode === 'cloud' ? 'landing-cta text-white' : 'text-[#D6D3D1] hover:text-white'
               }`}
             >
@@ -106,7 +106,7 @@ export function GetStartedModal({
             <button
               type="button"
               onClick={() => setMode('selfhost')}
-              className={`min-h-[44px] cursor-pointer rounded-lg px-3 py-2.5 text-xs font-semibold transition-colors sm:min-h-0 sm:py-2 ${
+              className={`min-h-[44px] cursor-pointer rounded-lg px-2 py-2 text-[11px] font-semibold leading-tight transition-colors sm:min-h-0 sm:px-3 sm:py-2 sm:text-xs ${
                 mode === 'selfhost' ? 'bg-[#F59E0B] text-black' : 'text-[#D6D3D1] hover:text-white'
               }`}
             >
@@ -130,7 +130,7 @@ export function GetStartedModal({
                     {copiedLabel('modal-cli')}
                   </button>
                 </div>
-                <pre className="overflow-x-auto font-mono text-xs leading-relaxed text-[#D6D3D1]">
+                <pre className="overflow-x-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed text-[#D6D3D1] sm:text-xs">
                   {CLI_SNIPPET}
                 </pre>
               </div>
@@ -146,7 +146,7 @@ export function GetStartedModal({
                         key={tier.id}
                         type="button"
                         onClick={() => setSelectedPlan(tier.id)}
-                        className={`min-h-[44px] cursor-pointer rounded-lg border px-3 py-2.5 text-xs font-semibold transition-colors sm:min-h-0 sm:py-2 ${
+                        className={`min-h-[44px] cursor-pointer rounded-lg border px-2 py-2.5 text-[11px] font-semibold leading-tight transition-colors sm:min-h-0 sm:px-3 sm:py-2 sm:text-xs ${
                           selectedPlan === tier.id
                             ? 'border-[#6366F1] bg-[#1C1917] text-white'
                             : 'border-white/[0.16] bg-[#000000] text-[#A8A29E] hover:text-white'
@@ -187,7 +187,7 @@ export function GetStartedModal({
                     {copiedLabel('modal-docker')}
                   </button>
                 </div>
-                <pre className="overflow-x-auto font-mono text-xs leading-relaxed text-[#D6D3D1]">
+                <pre className="overflow-x-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed text-[#D6D3D1] sm:text-xs">
                   {DOCKER_SNIPPET}
                 </pre>
               </div>

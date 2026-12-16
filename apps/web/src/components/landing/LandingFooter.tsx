@@ -5,7 +5,7 @@ export function LandingFooter({ onGetStarted }: { onGetStarted: () => void }) {
   return (
     <footer className="relative overflow-hidden bg-[#161412]">
       <div className="mx-auto max-w-[1280px] px-4 py-12 sm:px-6 sm:py-16 lg:py-24">
-        <div className="landing-footer-cta flex flex-col justify-between gap-8 rounded-3xl border border-white/[0.14] bg-[#000000] p-6 shadow-[0_40px_120px_-60px_rgba(99,102,241,0.5)] sm:p-12 lg:flex-row lg:items-center">
+        <div className="landing-footer-cta flex flex-col justify-between gap-6 rounded-3xl border border-white/[0.14] bg-[#000000] p-5 shadow-[0_40px_120px_-60px_rgba(99,102,241,0.5)] sm:gap-8 sm:p-12 lg:flex-row lg:items-center">
           <div className="max-w-2xl">
             <p className="mb-3 inline-flex items-center gap-2 font-mono text-[10px] font-semibold uppercase tracking-[0.2em] text-[#A8A29E]">
               <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#10B981] shadow-[0_0_14px_rgba(16,185,129,0.9)]" />
@@ -37,38 +37,42 @@ export function LandingFooter({ onGetStarted }: { onGetStarted: () => void }) {
 
       <div className="landing-section-line mx-auto max-w-[1280px] opacity-60" aria-hidden="true" />
 
-      <div className="mx-auto flex max-w-[1280px] flex-col items-start justify-between gap-6 px-4 py-8 text-xs text-[#A8A29E] sm:flex-row sm:items-center sm:px-6 sm:py-10">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <div className="mx-auto flex max-w-[1280px] flex-col items-start justify-between gap-5 px-4 py-8 text-xs text-[#A8A29E] sm:flex-row sm:items-center sm:gap-6 sm:px-6 sm:py-10">
+        <div className="flex flex-col gap-1.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-4 sm:gap-y-2">
           <span className="font-display text-sm font-bold text-white">Kylrix</span>
-          <span aria-hidden="true">·</span>
+          <span aria-hidden="true" className="hidden sm:inline">
+            ·
+          </span>
           <span>Zero-knowledge secrets and persistent memory for agents</span>
-          <span aria-hidden="true">·</span>
+          <span aria-hidden="true" className="hidden sm:inline">
+            ·
+          </span>
           <span>AGPL-3.0</span>
         </div>
 
         <nav
           aria-label="Footer navigation"
-          className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[#D6D3D1]"
+          className="flex flex-wrap items-center gap-x-4 gap-y-0 text-[#D6D3D1] sm:gap-x-6"
         >
-          <a href="#architecture" className="py-1.5 transition-colors hover:text-white">
+          <a href="#architecture" className="inline-flex min-h-[40px] items-center transition-colors hover:text-white">
             Architecture
           </a>
-          <a href="#vault" className="py-1.5 transition-colors hover:text-white">
+          <a href="#vault" className="inline-flex min-h-[40px] items-center transition-colors hover:text-white">
             Vault
           </a>
-          <a href="#agents" className="py-1.5 transition-colors hover:text-white">
+          <a href="#agents" className="inline-flex min-h-[40px] items-center transition-colors hover:text-white">
             Agents &amp; MCP
           </a>
-          <a href="#self-host" className="py-1.5 transition-colors hover:text-white">
+          <a href="#self-host" className="inline-flex min-h-[40px] items-center transition-colors hover:text-white">
             Self-Host
           </a>
-          <a href="#pricing" className="py-1.5 transition-colors hover:text-white">
+          <a href="#pricing" className="inline-flex min-h-[40px] items-center transition-colors hover:text-white">
             Pricing
           </a>
-          <Link to="/privacy-policy" className="py-1.5 transition-colors hover:text-white">
+          <Link to="/privacy-policy" className="inline-flex min-h-[40px] items-center transition-colors hover:text-white">
             Privacy Policy
           </Link>
-          <Link to="/terms-of-service" className="py-1.5 transition-colors hover:text-white">
+          <Link to="/terms-of-service" className="inline-flex min-h-[40px] items-center transition-colors hover:text-white">
             Terms of Service
           </Link>
         </nav>

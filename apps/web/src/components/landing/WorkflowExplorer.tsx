@@ -175,7 +175,7 @@ export function WorkflowExplorer() {
 
         <div className="landing-card-purple mb-8 rounded-3xl border border-white/[0.14] bg-[#000000] p-5 shadow-[0_40px_120px_-70px_rgba(168,85,247,0.55)] sm:mb-12 sm:p-10">
           <div className="mb-6 max-w-3xl sm:mb-8">
-            <h3 className="mb-3 font-display text-xl font-bold tracking-tight text-balance text-white sm:text-3xl">
+            <h3 className="mb-3 font-display text-lg font-bold tracking-tight text-balance text-white sm:text-3xl">
               {currentPersona.headline}
             </h3>
             <p className="text-sm leading-relaxed text-[#D6D3D1] sm:text-base">
@@ -239,7 +239,7 @@ export function WorkflowExplorer() {
                     key={mode.id}
                     type="button"
                     onClick={() => setDeployMode(mode.id)}
-                    className={`min-h-[40px] shrink-0 cursor-pointer whitespace-nowrap rounded-lg px-3 py-2 text-xs font-semibold transition-all sm:min-h-0 sm:py-1.5 ${
+                    className={`min-h-[44px] cursor-pointer rounded-lg px-2 py-2 text-[11px] font-semibold leading-tight transition-all sm:min-h-0 sm:whitespace-nowrap sm:px-3 sm:py-1.5 sm:text-xs ${
                       deployMode === mode.id
                         ? 'landing-cta-purple text-white'
                         : 'text-[#D6D3D1] hover:bg-white/[0.04] hover:text-white'
@@ -278,7 +278,7 @@ export function WorkflowExplorer() {
                   <Terminal className="h-3.5 w-3.5 text-[#C084FC]" />
                   <span className="font-mono">bash</span>
                 </div>
-                <pre className="overflow-x-auto whitespace-pre-wrap font-mono text-xs leading-relaxed text-white sm:text-sm">
+                <pre className="overflow-x-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed text-white sm:text-sm">
                   {activeCommand}
                 </pre>
               </div>
