@@ -18,3 +18,5 @@ todos.json
 .ignore/
 
 .cloudflare
+
+.qoder/
