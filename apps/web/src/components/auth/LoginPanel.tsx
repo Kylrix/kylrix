@@ -21,7 +21,7 @@ export function LoginPanel({
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col">
-      <div className="flex shrink-0 items-center justify-between border-b border-white/[0.06] bg-[#161412] px-5 py-4">
+      <div className="flex shrink-0 items-center justify-between border-b border-white/[0.06] bg-[var(--ob-panel)] px-5 py-4">
         <div className="flex min-w-0 items-center gap-3">
           {step !== 'initial' && (
             <button
@@ -49,7 +49,7 @@ export function LoginPanel({
         )}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto bg-[#161412] px-5 py-5">
+      <div className="min-h-0 flex-1 overflow-y-auto bg-[var(--ob-panel)] px-5 py-5">
         <AuthForm
           step={step}
           onStepChange={setStep}
@@ -59,7 +59,7 @@ export function LoginPanel({
         />
       </div>
 
-      <div className="shrink-0 border-t border-white/[0.06] bg-[#161412] px-5 py-3">
+      <div className="shrink-0 border-t border-white/[0.06] bg-[var(--ob-panel)] px-5 py-3">
         <p className="text-center text-[10px] leading-normal font-medium text-[#9B9691]">
           <span className="mb-1 block">
             <Link

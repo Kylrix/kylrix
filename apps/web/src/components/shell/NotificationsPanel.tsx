@@ -211,7 +211,7 @@ function NotificationsPanelContent({
   }
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-black text-white select-none">
+    <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-[var(--ob-surface)] text-white select-none">
       <div className="shrink-0 border-b border-white/[0.08] px-6 pb-[18px] pt-[22px]">
         <div className="mb-[14px] flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-[10px]">

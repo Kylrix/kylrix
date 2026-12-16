@@ -572,7 +572,7 @@ function WorkspaceCopilotPanelContent({
 
   if (!signedIn) {
     return (
-      <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-[#0A0908] text-white">
+      <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-[var(--ob-panel)] text-white">
         <div className="flex shrink-0 items-center justify-between border-b border-white/[0.08] px-5 py-4">
           <div className="flex min-w-0 items-center gap-3">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#6366F1]/30 bg-[#6366F1]/15">

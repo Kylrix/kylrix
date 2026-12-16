@@ -142,7 +142,7 @@ function SponsorPanelContent({ api, signedIn }: { api: SidebarLayerApi; signedIn
     : null
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-col bg-[#161412] text-white">
+    <div className="flex h-full min-h-0 w-full flex-col bg-[var(--ob-panel)] text-white">
       <div className="flex shrink-0 items-start justify-between gap-3 border-b border-white/[0.06] px-5 py-4">
         <div className="min-w-0">
           <h2 className="m-0 flex items-center gap-2 text-base font-black leading-tight text-white [font-family:var(--font-display)]">

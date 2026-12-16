@@ -18,7 +18,7 @@ html[data-theme='light'] img[src='/brand/agentid-white.svg'] {
   /* ---------- Surfaces ---------- */
   html[data-theme='light'] .bg-\[\#000000\],
   html[data-theme='light'] .bg-black {
-    background-color: var(--ob-surface);
+    background-color: var(--ob-canvas);
   }
 
   html[data-theme='light'] .bg-\[\#050505\],
@@ -33,11 +33,11 @@ html[data-theme='light'] img[src='/brand/agentid-white.svg'] {
 
   html[data-theme='light'] .bg-\[\#161412\],
   html[data-theme='light'] .bg-\[\#141210\] {
-    background-color: var(--ob-canvas);
+    background-color: var(--ob-surface);
   }
 
   html[data-theme='light'] .bg-\[\#1C1917\] {
-    background-color: var(--ob-chip);
+    background-color: var(--ob-panel);
   }
 
   html[data-theme='light'] .bg-\[\#1C1A18\] {

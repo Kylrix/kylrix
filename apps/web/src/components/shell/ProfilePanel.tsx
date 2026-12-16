@@ -64,7 +64,7 @@ function ProfilePanelContent({
 
   if (!user) {
     return (
-      <div className="flex h-full min-h-0 w-full flex-col bg-[#161412] p-4 text-white">
+      <div className="flex h-full min-h-0 w-full flex-col bg-[var(--ob-panel)] p-4 text-white">
         <p className="px-4 py-10 text-center text-xs text-white/35">
           Sign in from the Sync button to load your account.
         </p>
@@ -114,7 +114,7 @@ function ProfilePanelContent({
     'flex min-h-[46px] w-full min-w-0 items-center gap-2 overflow-hidden rounded-2xl border px-4 py-2.5 text-[0.86rem] font-extrabold transition-colors'
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-col overflow-y-auto overflow-x-hidden bg-[#161412] p-4 text-white">
+    <div className="flex h-full min-h-0 w-full flex-col overflow-y-auto overflow-x-hidden bg-[var(--ob-panel)] p-4 text-white">
       <div className="flex w-full min-w-0 flex-col gap-4">
         <div className="flex w-full min-w-0 items-center justify-between gap-4 rounded-[20px] border border-white/[0.08] bg-white/[0.03] px-[18px] py-[14px]">
           <span className="grid shrink-0 place-items-center">
