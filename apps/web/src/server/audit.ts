@@ -144,6 +144,7 @@ const AUDIT_INDEXES = [
 ]
 
 let auditSchemaPromise: Promise<void> | null = null
+let auditSchemaReady = false
 
 async function migrateAuditSchema(): Promise<void> {
   await db.$client.execute(AUDIT_TABLE_SQL)
@@ -164,9 +165,13 @@ async function migrateAuditSchema(): Promise<void> {
 export function ensureAuditSchema(): Promise<void> {
   if (typeof window !== 'undefined') return Promise.resolve()
   if (!auditSchemaPromise) {
-    auditSchemaPromise = migrateAuditSchema().catch(() => {
-      auditSchemaPromise = null
-    })
+    auditSchemaPromise = migrateAuditSchema()
+      .then(() => {
+        auditSchemaReady = true
+      })
+      .catch(() => {
+        auditSchemaPromise = null
+      })
   }
   return auditSchemaPromise
 }
@@ -179,46 +184,61 @@ function newAuditId(): string {
   }
 }
 
+async function writeAuditRow(input: AuditEventInput): Promise<void> {
+  const accountUserId =
+    (input.accountUserId || input.actorUserId || input.onBehalfOfUserId || '').trim() ||
+    'anonymous'
+  const createdAt = new Date().toISOString()
+  let metadata: string | null = null
+  if (input.metadata) {
+    try {
+      metadata = JSON.stringify(input.metadata)
+    } catch {
+      metadata = null
+    }
+  }
+  await db.$client.execute({
+    sql: `INSERT INTO team_audit_logs (${AUDIT_COLUMNS.join(', ')}) VALUES (${AUDIT_COLUMNS.map(() => '?').join(', ')})`,
+    args: [
+      newAuditId(),
+      input.workspaceId ?? null,
+      accountUserId,
+      input.actorEmail ?? null,
+      input.actorUserId ?? null,
+      input.actorType || 'unknown',
+      input.actorId ?? null,
+      input.onBehalfOfUserId ?? null,
+      input.action || 'unknown',
+      input.resourceType ?? null,
+      input.resourceId ? String(input.resourceId).slice(0, 256) : null,
+      input.status || 'success',
+      input.source ?? null,
+      input.method ?? null,
+      input.path ? String(input.path).slice(0, 512) : null,
+      input.ip ?? null,
+      input.userAgent ? String(input.userAgent).slice(0, 512) : null,
+      metadata,
+      createdAt,
+    ],
+  })
+}
+
 export async function recordAuditEvent(input: AuditEventInput): Promise<void> {
   if (typeof window !== 'undefined') return
   try {
-    await ensureAuditSchema()
-    const accountUserId =
-      (input.accountUserId || input.actorUserId || input.onBehalfOfUserId || '').trim() ||
-      'anonymous'
-    const createdAt = new Date().toISOString()
-    let metadata: string | null = null
-    if (input.metadata) {
-      try {
-        metadata = JSON.stringify(input.metadata)
-      } catch {
-        metadata = null
-      }
+    if (auditSchemaReady) {
+      await writeAuditRow(input)
+      return
     }
-    await db.$client.execute({
-      sql: `INSERT INTO team_audit_logs (${AUDIT_COLUMNS.join(', ')}) VALUES (${AUDIT_COLUMNS.map(() => '?').join(', ')})`,
-      args: [
-        newAuditId(),
-        input.workspaceId ?? null,
-        accountUserId,
-        input.actorEmail ?? null,
-        input.actorUserId ?? null,
-        input.actorType || 'unknown',
-        input.actorId ?? null,
-        input.onBehalfOfUserId ?? null,
-        input.action || 'unknown',
-        input.resourceType ?? null,
-        input.resourceId ? String(input.resourceId).slice(0, 256) : null,
-        input.status || 'success',
-        input.source ?? null,
-        input.method ?? null,
-        input.path ? String(input.path).slice(0, 512) : null,
-        input.ip ?? null,
-        input.userAgent ? String(input.userAgent).slice(0, 512) : null,
-        metadata,
-        createdAt,
-      ],
-    })
+    try {
+      // Avoid the schema-migration round trips on cold isolates once the table exists.
+      await writeAuditRow(input)
+      auditSchemaReady = true
+      return
+    } catch {
+      await ensureAuditSchema()
+      await writeAuditRow(input)
+    }
   } catch {
     // Audit writes must never break product actions.
   }

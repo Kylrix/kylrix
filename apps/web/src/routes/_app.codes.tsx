@@ -450,6 +450,7 @@ function TotpPage() {
       try {
         const rows = await getTotpSecrets()
         if (cancelled) return
+        if (!Array.isArray(rows)) return
         setItems(rows)
         await writeVaultTotpCache(userId, activeScope, rows)
       } catch {

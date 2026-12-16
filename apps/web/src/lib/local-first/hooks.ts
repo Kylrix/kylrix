@@ -12,29 +12,34 @@ import {
 import type { LocalRow } from './registry'
 import { readCacheEntry, readCacheSync, subscribeLocalChanges } from '../offline/store'
 
+function cacheItems<T>(entry: { items?: unknown } | null | undefined): T[] {
+  return Array.isArray(entry?.items) ? (entry.items as T[]) : []
+}
+
 export function useCachedRows<T>(name: string, fallbackName?: string) {
   const [rows, setRows] = useState<T[]>(() => {
     const primary = readCacheSync<T>(name)
-    if (primary) return primary.items
+    if (primary) return cacheItems<T>(primary)
     const fallback = fallbackName ? readCacheSync<T>(fallbackName) : null
-    return fallback?.items ?? []
+    return cacheItems<T>(fallback)
   })
 
   const applyMemory = useCallback(() => {
     const primary = readCacheSync<T>(name)
-    if (primary && (primary.items.length > 0 || !fallbackName)) {
-      setRows(primary.items)
+    const primaryItems = cacheItems<T>(primary)
+    if (primary && (primaryItems.length > 0 || !fallbackName)) {
+      setRows(primaryItems)
       return true
     }
     if (fallbackName) {
       const fallback = readCacheSync<T>(fallbackName)
       if (fallback) {
-        setRows(fallback.items)
+        setRows(cacheItems<T>(fallback))
         return true
       }
     }
     if (primary) {
-      setRows(primary.items)
+      setRows(primaryItems)
       return true
     }
     return false
@@ -44,11 +49,13 @@ export function useCachedRows<T>(name: string, fallbackName?: string) {
     void readCacheEntry<T>(name)
       .catch(() => null)
       .then(async (entry) => {
-        if (entry && (entry.items.length > 0 || !fallbackName)) return entry.items
-        if (!fallbackName) return entry?.items ?? []
+        const entryItems = cacheItems<T>(entry)
+        if (entry && (entryItems.length > 0 || !fallbackName)) return entryItems
+        if (!fallbackName) return entryItems
         const fallback = await readCacheEntry<T>(fallbackName).catch(() => null)
-        if (fallback && fallback.items.length > 0) return fallback.items
-        return entry?.items ?? fallback?.items ?? []
+        const fallbackItems = cacheItems<T>(fallback)
+        if (fallbackItems.length > 0) return fallbackItems
+        return entryItems.length > 0 ? entryItems : fallbackItems
       })
       .then((next) => setRows(next))
       .catch(() => {})
@@ -73,15 +80,16 @@ export function useCachedRows<T>(name: string, fallbackName?: string) {
 }
 
 export function useLocalRows<T extends LocalRow>(kind: ObjectKind) {
-  const [rows, setRows] = useState<T[]>(
-    () => listLocalRowsSync(kind) as unknown as T[],
-  )
+  const [rows, setRows] = useState<T[]>(() => {
+    const local = listLocalRowsSync(kind)
+    return (Array.isArray(local) ? local : []) as unknown as T[]
+  })
   const [ready, setReady] = useState(false)
 
   const reload = useCallback(() => {
     void listLocalRows(kind)
       .then((next) => {
-        setRows(next as T[])
+        setRows((Array.isArray(next) ? next : []) as T[])
         setReady(true)
       })
       .catch(() => {
@@ -131,7 +139,8 @@ export function useLocalRows<T extends LocalRow>(kind: ObjectKind) {
 
 function findInCache<T extends { id?: string }>(name: string, id: string): T | null {
   const entry = readCacheSync<T>(name)
-  return entry?.items.find((row) => row.id === id) ?? null
+  const items = cacheItems<T>(entry)
+  return items.find((row) => row?.id === id) ?? null
 }
 
 export function useLiveObjectRow<T extends LocalRow>(

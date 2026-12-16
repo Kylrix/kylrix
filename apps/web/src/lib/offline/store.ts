@@ -278,13 +278,26 @@ export function createLocalStore<T extends LocalRecord>(storeName: string) {
 
 export type CacheEntry<T> = { name: string; items: T[]; savedAt: string }
 
+export function normalizeCacheEntry<T>(value: unknown): CacheEntry<T> | null {
+  if (!value || typeof value !== 'object') return null
+  const candidate = value as { name?: unknown; items?: unknown; savedAt?: unknown }
+  if (typeof candidate.name !== 'string' || !candidate.name) return null
+  const items = Array.isArray(candidate.items) ? (candidate.items as T[]) : []
+  const savedAt =
+    typeof candidate.savedAt === 'string' && candidate.savedAt
+      ? candidate.savedAt
+      : new Date(0).toISOString()
+  return { name: candidate.name, items, savedAt }
+}
+
 const memoryCache = new Map<string, CacheEntry<unknown>>()
 
 if (typeof changeChannel !== 'undefined' && changeChannel) {
   changeChannel.addEventListener('message', (event: MessageEvent<LocalChangeDetail>) => {
     const detail = event.data
     if (detail.store === 'cache' && detail.cacheEntry) {
-      memoryCache.set(detail.id, detail.cacheEntry)
+      const entry = normalizeCacheEntry(detail.cacheEntry)
+      if (entry) memoryCache.set(entry.name, entry)
     }
   })
 }
@@ -297,15 +310,17 @@ export function listCacheSync<T = unknown>(namePrefix?: string): CacheEntry<T>[]
 
 export function readCacheSync<T>(name: string): CacheEntry<T> | null {
   const entry = memoryCache.get(name)
-  return (entry as CacheEntry<T> | undefined) ?? null
+  return normalizeCacheEntry<T>(entry)
 }
 
 function rememberCacheEntry<T>(entry: CacheEntry<T>): void {
   if (typeof window === 'undefined') return
-  memoryCache.set(entry.name, entry)
+  const normalized = normalizeCacheEntry<T>(entry)
+  if (normalized) memoryCache.set(normalized.name, normalized)
 }
 
 function fingerprint(items: unknown[]): string {
+  if (!Array.isArray(items)) return '[]'
   if (
     items.every(
       (item) =>
@@ -331,12 +346,13 @@ function fingerprint(items: unknown[]): string {
 }
 
 export async function writeCache<T>(name: string, items: T[]): Promise<void> {
+  const safeItems = Array.isArray(items) ? items : []
   if (typeof window !== 'undefined') {
     const previous = memoryCache.get(name) as CacheEntry<T> | undefined
-    const changed = !previous || fingerprint(previous.items) !== fingerprint(items)
+    const changed = !previous || fingerprint(previous.items) !== fingerprint(safeItems)
     const entry: CacheEntry<T> = {
       name,
-      items: changed ? items : previous.items,
+      items: changed ? safeItems : previous.items,
       savedAt: new Date().toISOString(),
     }
     rememberCacheEntry(entry)
@@ -346,7 +362,7 @@ export async function writeCache<T>(name: string, items: T[]): Promise<void> {
   if (!db) return
   await new Promise<void>((resolve) => {
     const tx = db.transaction('cache', 'readwrite')
-    tx.objectStore('cache').put({ name, items, savedAt: new Date().toISOString() })
+    tx.objectStore('cache').put({ name, items: safeItems, savedAt: new Date().toISOString() })
     tx.oncomplete = () => resolve()
     tx.onerror = () => resolve()
     tx.onabort = () => resolve()
@@ -367,9 +383,9 @@ export async function readCacheEntry<T>(name: string): Promise<CacheEntry<T> | n
     const tx = db.transaction('cache', 'readonly')
     const request = tx.objectStore('cache').get(name)
     request.onsuccess = () => {
-      const entry = request.result as CacheEntry<T> | undefined
+      const entry = normalizeCacheEntry<T>(request.result)
       if (entry) rememberCacheEntry(entry)
-      resolve(entry ?? null)
+      resolve(entry)
     }
     request.onerror = () => resolve(null)
   })
@@ -431,16 +447,22 @@ export function hydrateOfflineMemory(): Promise<void> {
       ),
     ])
     for (const rawEntry of cacheEntries) {
-      const entry = rawEntry as CacheEntry<unknown> | null | undefined
-      if (!entry || typeof entry.name !== 'string') continue
+      const entry = normalizeCacheEntry<unknown>(rawEntry)
+      if (!entry) continue
       if (!memoryCache.has(entry.name)) memoryCache.set(entry.name, entry)
     }
     HYDRATED_LOCAL_STORES.forEach((storeName, index) => {
-      const rows = storeRows[index] ?? []
+      const rows = Array.isArray(storeRows[index]) ? storeRows[index] : []
       const records = storeMemories.get(storeName) ?? new Map<string, LocalRecord>()
       storeMemories.set(storeName, records)
       for (const record of rows) {
-        if (typeof record.id === 'string' && !records.has(record.id)) {
+        if (
+          record &&
+          typeof record === 'object' &&
+          typeof record.id === 'string' &&
+          record.id &&
+          !records.has(record.id)
+        ) {
           records.set(record.id, record)
         }
       }

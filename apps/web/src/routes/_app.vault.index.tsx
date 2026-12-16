@@ -163,6 +163,7 @@ function VaultPage() {
       try {
         const rows = await getVaultSecrets()
         if (cancelled) return
+        if (!Array.isArray(rows)) return
         setSecrets(rows)
         await writeVaultSecretsCache(userId, activeScope, rows)
       } catch {

@@ -35,9 +35,11 @@ export function vaultTotpFallbackKey(userId: string): string {
 }
 
 export function vaultItemMatchesScope(row: ScopeableRow, scope?: string | null): boolean {
+  if (!row || typeof row !== 'object') return false
   const workspaceIds = new Set<string>()
   if (typeof row.workspaceId === 'string' && row.workspaceId) workspaceIds.add(row.workspaceId)
-  for (const id of row.workspaceIds ?? []) {
+  const ids = Array.isArray(row.workspaceIds) ? row.workspaceIds : []
+  for (const id of ids) {
     if (typeof id === 'string' && id) workspaceIds.add(id)
   }
   if (!scope || scope === 'personal') {
@@ -46,9 +48,20 @@ export function vaultItemMatchesScope(row: ScopeableRow, scope?: string | null):
   return workspaceIds.has(scope)
 }
 
+function scopeableRows<T extends LocalRow & ScopeableRow>(rows: unknown): T[] {
+  if (!Array.isArray(rows)) return []
+  return rows.filter(
+    (row): row is T =>
+      typeof row === 'object' &&
+      row !== null &&
+      typeof (row as { id?: unknown }).id === 'string' &&
+      Boolean((row as { id?: string }).id),
+  )
+}
+
 function dedupeById<T extends LocalRow>(rows: T[]): T[] {
   const byId = new Map<string, T>()
-  for (const row of rows) {
+  for (const row of scopeableRows<T & ScopeableRow>(rows) as T[]) {
     if (typeof row.id !== 'string' || !row.id) continue
     const previous = byId.get(row.id)
     if (!previous || String(row.updatedAt ?? '') >= String(previous.updatedAt ?? '')) {
@@ -81,21 +94,23 @@ async function readScopedCache<T extends LocalRow & ScopeableRow>(
   fallbackKey: string,
   scope?: string | null,
 ): Promise<ScopedCacheRead<T>> {
-  const scoped = await readCacheEntry<T>(key)
-  if (scoped && scoped.items.length > 0) {
-    return { items: scoped.items, savedAt: scoped.savedAt, fromFallback: false }
+  const scopedEntry = await readCacheEntry<T>(key)
+  const scoped = scopeableRows<T>(scopedEntry?.items)
+  if (scoped.length > 0) {
+    return { items: scoped, savedAt: scopedEntry?.savedAt ?? null, fromFallback: false }
   }
-  const fallback = await readCacheEntry<T>(fallbackKey)
-  if (fallback && fallback.items.length > 0) {
+  const fallbackEntry = await readCacheEntry<T>(fallbackKey)
+  const fallback = scopeableRows<T>(fallbackEntry?.items)
+  if (fallback.length > 0) {
     return {
-      items: fallback.items.filter((row) => vaultItemMatchesScope(row, scope)),
-      savedAt: fallback.savedAt,
+      items: fallback.filter((row) => vaultItemMatchesScope(row, scope)),
+      savedAt: fallbackEntry?.savedAt ?? null,
       fromFallback: true,
     }
   }
   return {
-    items: scoped?.items ?? [],
-    savedAt: scoped?.savedAt ?? fallback?.savedAt ?? null,
+    items: scoped,
+    savedAt: scopedEntry?.savedAt ?? fallbackEntry?.savedAt ?? null,
     fromFallback: false,
   }
 }
@@ -118,7 +133,7 @@ export async function writeVaultSecretsCache(
   rows: VaultSecretRow[],
 ): Promise<VaultSecretRow[]> {
   if (!userId) return []
-  const all = sortVaultRows(dedupeById(rows))
+  const all = sortVaultRows(dedupeById(scopeableRows<VaultSecretRow & ScopeableRow>(rows) as VaultSecretRow[]))
   const scopedKey = vaultSecretsCacheKey(userId, scope)
   const fallbackKey = vaultSecretsFallbackKey(userId)
   const scoped = all.filter((row) => vaultItemMatchesScope(row, scope))
@@ -145,7 +160,7 @@ export async function writeVaultTotpCache(
   rows: TotpSecretRow[],
 ): Promise<TotpSecretRow[]> {
   if (!userId) return []
-  const all = sortTotpRows(dedupeById(rows))
+  const all = sortTotpRows(dedupeById(scopeableRows<TotpSecretRow & ScopeableRow>(rows) as TotpSecretRow[]))
   const scopedKey = vaultTotpCacheKey(userId, scope)
   const fallbackKey = vaultTotpFallbackKey(userId)
   const scoped = all.filter((row) => vaultItemMatchesScope(row, scope))
@@ -289,7 +304,7 @@ export async function findCachedVaultSecret(
   const keys = await listCacheKeys(VAULT_CACHE_PREFIX)
   for (const key of [...keys, 'vault:secrets']) {
     const entry = await readCacheEntry<VaultSecretRow>(key).catch(() => null)
-    const row = entry?.items.find((item) => item.id === id)
+    const row = scopeableRows<VaultSecretRow & ScopeableRow>(entry?.items).find((item) => item.id === id)
     if (row) return { row, savedAt: key === 'vault:secrets' ? null : (entry?.savedAt ?? null) }
   }
   return null
@@ -301,7 +316,7 @@ export async function findCachedTotpSecret(
   const keys = await listCacheKeys(TOTP_CACHE_PREFIX)
   for (const key of [...keys, 'vault:totp']) {
     const entry = await readCacheEntry<TotpSecretRow>(key).catch(() => null)
-    const row = entry?.items.find((item) => item.id === id)
+    const row = scopeableRows<TotpSecretRow & ScopeableRow>(entry?.items).find((item) => item.id === id)
     if (row) return { row, savedAt: key === 'vault:totp' ? null : (entry?.savedAt ?? null) }
   }
   return null

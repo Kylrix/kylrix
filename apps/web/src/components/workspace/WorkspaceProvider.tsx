@@ -7,8 +7,8 @@ const STORAGE_KEY = 'kylrix_active_workspace'
 export function defaultWorkspaceLabel(
   user: Pick<SessionUser, 'name' | 'username'> | null | undefined,
 ): string {
-  const username = user?.username?.replace(/^@+/, '').trim()
-  const name = user?.name.trim()
+  const username = typeof user?.username === 'string' ? user.username.replace(/^@+/, '').trim() : ''
+  const name = typeof user?.name === 'string' ? user.name.trim() : ''
   const handle = username || name
   return handle ? `${handle}'s workspace` : 'My workspace'
 }
@@ -55,7 +55,7 @@ function setActiveEverywhere(id: string | null) {
 }
 
 export function WorkspaceProvider({
-  workspaces,
+  workspaces: inputWorkspaces,
   user,
   children,
 }: {
@@ -63,6 +63,7 @@ export function WorkspaceProvider({
   user?: SessionUser | null
   children: React.ReactNode
 }) {
+  const workspaces = Array.isArray(inputWorkspaces) ? inputWorkspaces : []
   const [activeId, setActiveId] = useState<string | null>(() => {
     if (typeof window === 'undefined') return null
     try {
