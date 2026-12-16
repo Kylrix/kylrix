@@ -94,6 +94,8 @@ import { listIdentities, revokeAuthorizedApp, unlinkIdentity } from '../server/i
 import { getBillingStatus } from '../server/billing'
 import { getTelegramStatus } from '../server/telegram'
 import type { TelegramStatus } from '../server/telegram'
+import { getDiscordStatus } from '../server/discord-status'
+import type { DiscordStatus } from '../server/discord-status'
 import { TelegramManageSidebar } from '../components/settings/TelegramManageSidebar'
 import { BillingPanel } from '../components/settings/BillingPanel'
 import { useVaultSession } from '../components/vault/VaultSession'
@@ -134,7 +136,7 @@ const SETTINGS_TABS = [
     label: 'General',
     icon: Settings2,
     section: 'Account',
-    description: 'Profile, appearance, connections, and data tools.',
+    description: 'Profile, appearance, and data tools.',
   },
   {
     key: 'security',
@@ -148,7 +150,7 @@ const SETTINGS_TABS = [
     label: 'Connected Apps',
     icon: Fingerprint,
     section: 'Account',
-    description: 'Linked sign-in providers and authorized apps.',
+    description: 'Linked sign-in providers, Telegram, Discord, and authorized apps.',
   },
   {
     key: 'workspace',
@@ -809,25 +811,6 @@ function SettingsPage() {
               {user && (
                 <SettingsCard>
                   <SettingsHeading
-                    icon={MessageCircle}
-                    title="Connections"
-                    description="Capture ideas, track goals, and search your workspace from Discord."
-                  />
-                  <div className="mt-4 flex flex-wrap gap-2">
-                    <Link
-                      to="/connect/discord"
-                      className="inline-flex items-center gap-2 rounded-xl border border-[var(--ob-border)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ob-text-strong)] hover:bg-[var(--ob-hover)]"
-                    >
-                      <MessageCircle size={14} />
-                      Discord
-                    </Link>
-                  </div>
-                </SettingsCard>
-              )}
-
-              {user && (
-                <SettingsCard>
-                  <SettingsHeading
                     icon={BellRing}
                     title="Scheduled reminders"
                     description="Goal deadlines and event start times schedule a reminder automatically. Cancel one here to stop it."
@@ -976,10 +959,11 @@ function SettingsPage() {
                   <SettingsHeading
                     icon={Fingerprint}
                     title="Connected Apps"
-                    description="Link Google or GitHub to sign in with one tap, review apps you allowed to use Sign in with Kylrix, and connect Telegram."
+                    description="Link Google or GitHub to sign in with one tap, review apps you allowed to use Sign in with Kylrix, and connect Telegram or Discord."
                   />
                   <ConnectedAccounts identities={identities.identities} apps={identities.apps} />
                   <TelegramConnectionCard />
+                  <DiscordConnectionCard />
                 </SettingsCard>
               )}
             </div>
@@ -3118,6 +3102,52 @@ function AccountSecurity({ userId }: { userId: string }) {
         )}
         {error && <p className="text-xs text-[var(--ob-danger)]">{error}</p>}
       </div>
+    </div>
+  )
+}
+
+function DiscordConnectionCard() {
+  const [status, setStatus] = useState<DiscordStatus | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    void getDiscordStatus()
+      .then((next) => {
+        if (!cancelled) setStatus(next)
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const connected = Boolean(status?.connected)
+
+  return (
+    <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-3">
+      <div className="flex items-center gap-2.5">
+        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#5865F2]/10 text-[#5865F2]">
+          <MessageCircle size={15} />
+        </span>
+        <div>
+          <p className="text-sm font-medium text-[var(--ob-text-strong)]">Discord</p>
+          <p className="text-xs text-[var(--ob-text-muted)]">
+            {!status
+              ? 'Checking connection…'
+              : connected
+                ? `Connected${status.discordName ? ` as ${status.discordName}` : ''}.`
+                : !status.configured
+                  ? 'This deployment has not enabled the Discord app yet.'
+                  : 'Not connected. Add the bot, then run /pair in Discord.'}
+          </p>
+        </div>
+      </div>
+      <Link
+        to="/connect/discord"
+        className="rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text-strong)]"
+      >
+        {connected ? 'Manage' : 'Connect'}
+      </Link>
     </div>
   )
 }
