@@ -1183,6 +1183,7 @@ export const managedKeySeals = sqliteTable('managed_key_seals', {
   userId: text('user_id').primaryKey(),
   keychainId: text('keychain_id').notNull(),
   encryptedPassword: text('encrypted_password').notNull(),
+  encryptedMek: text('encrypted_mek'),
   rootVersion: integer('root_version').notNull(),
   createdAt: text('created_at').notNull(),
   rotatedAt: text('rotated_at'),

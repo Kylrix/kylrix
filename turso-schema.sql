@@ -1566,6 +1566,7 @@ CREATE TABLE IF NOT EXISTS managed_key_seals (
   user_id TEXT PRIMARY KEY,
   keychain_id TEXT NOT NULL,
   encrypted_password TEXT NOT NULL,
+  encrypted_mek TEXT,
   root_version INTEGER NOT NULL,
   created_at TEXT NOT NULL,
   rotated_at TEXT,

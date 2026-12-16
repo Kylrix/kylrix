@@ -34,6 +34,7 @@ const DDL = [
     user_id TEXT PRIMARY KEY,
     keychain_id TEXT NOT NULL,
     encrypted_password TEXT NOT NULL,
+    encrypted_mek TEXT,
     root_version INTEGER NOT NULL,
     created_at TEXT NOT NULL,
     rotated_at TEXT,
@@ -64,6 +65,10 @@ export async function ensureSealTables(): Promise<void> {
       }
       await runDdl(
         `ALTER TABLE seal_roots ADD COLUMN origin TEXT NOT NULL DEFAULT 'generated'`,
+        /duplicate column|already exists/i,
+      )
+      await runDdl(
+        `ALTER TABLE managed_key_seals ADD COLUMN encrypted_mek TEXT`,
         /duplicate column|already exists/i,
       )
       await runDdl(
@@ -424,6 +429,7 @@ export async function mintManagedKey(
 
   const keychainId = `keychain_${userId}_managed`
   const seal = await sealForUser(userId, managedPassword)
+  const mekSeal = await sealForUser(userId, mek.toString('base64'))
   const now = new Date().toISOString()
   await db.transaction(async (tx) => {
     await tx
@@ -455,6 +461,7 @@ export async function mintManagedKey(
         userId,
         keychainId,
         encryptedPassword: seal.envelope,
+        encryptedMek: mekSeal.envelope,
         rootVersion: seal.rootVersion,
         createdAt: now,
       })
@@ -463,6 +470,7 @@ export async function mintManagedKey(
         set: {
           keychainId,
           encryptedPassword: seal.envelope,
+          encryptedMek: mekSeal.envelope,
           rootVersion: seal.rootVersion,
           rotatedAt: now,
         },
@@ -531,15 +539,43 @@ export async function resolveManagedMek(
     if (!row || !row.encryptedPayload || !row.nonce) return null
     const cachedMek = readCachedManagedMek(userId, seal.keychainId)
     if (cachedMek) return { mek: cachedMek, source: 'managed' }
+    if (seal.encryptedMek) {
+      try {
+        const mekB64 = await openForUser(userId, seal.encryptedMek)
+        const fastMek = Buffer.from(mekB64, 'base64')
+        if (fastMek.length === 32) {
+          cacheManagedMek(userId, seal.keychainId, fastMek)
+          await db
+            .update(schema.managedKeySeals)
+            .set({ lastUsedAt: new Date().toISOString() })
+            .where(eq(schema.managedKeySeals.userId, userId))
+            .catch(() => {})
+          return { mek: fastMek, source: 'managed' }
+        }
+        fastMek.fill(0)
+      } catch {
+        /* fall back to Argon2 derivation */
+      }
+    }
     try {
       const password = await openForUser(userId, seal.encryptedPassword)
       const kek = await deriveArgonKey(password, Buffer.from(row.nonce, 'base64'))
       const mek = unwrapMekForServer(row.encryptedPayload, kek)
       if (mek.length !== 32) return null
       cacheManagedMek(userId, seal.keychainId, mek)
+      const updates: { lastUsedAt: string; encryptedMek?: string } = {
+        lastUsedAt: new Date().toISOString(),
+      }
+      if (!seal.encryptedMek) {
+        try {
+          updates.encryptedMek = (await sealForUser(userId, mek.toString('base64'))).envelope
+        } catch {
+          /* backfill is best effort */
+        }
+      }
       await db
         .update(schema.managedKeySeals)
-        .set({ lastUsedAt: new Date().toISOString() })
+        .set(updates)
         .where(eq(schema.managedKeySeals.userId, userId))
         .catch(() => {})
       return { mek, source: 'managed' }
