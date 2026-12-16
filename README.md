@@ -146,7 +146,7 @@ Installable product-usage skills live in [`.agents/skills/`](.agents/skills/SKIL
 ```bash
 git clone https://github.com/Kylrix/kylrix.git
 cd kylrix
-cp env.sample .env
+cp env.example .env
 pnpm install
 pnpm dev        # http://localhost:3005
 ```
