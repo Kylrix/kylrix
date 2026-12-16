@@ -10,7 +10,7 @@ export type VectorMatch = {
 }
 
 function apiToken(): string {
-  const token = process.env.CLOUDFLARE_API_TOKEN
+  const token = process.env.CLOUDFLARE_API_TOKEN || process.env.CLOUDFLARE_API
   if (!token) throw new Error('CLOUDFLARE_API_TOKEN is not configured')
   return token
 }

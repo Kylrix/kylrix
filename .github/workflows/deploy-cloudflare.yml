@@ -50,7 +50,6 @@ jobs:
         env:
           SECRET_KEY: ${{ secrets.KYLRIX_SECRET_KEY || secrets.SECRET_KEY }}
           SECRETS_ID: ${{ secrets.KYLRIX_SECRETS_ID || secrets.SECRETS_ID }}
-          WORKER_SECRETS_JSON: ${{ secrets.CLOUDFLARE_WORKER_SECRETS }}
           APP_ORIGIN: ${{ vars.KYLRIX_APP_URL || 'https://kylrix.tech' }}
           SECRETS_API_URL: ${{ vars.KYLRIX_SECRETS_API_URL || vars.KYLRIX_APP_URL || 'https://kylrix.tech' }}
         run: |
@@ -148,34 +147,13 @@ jobs:
               LIVE_READY=1
               break
             fi
-            if [ "$HTTP_STATUS" != "200" ]; then
-              echo "Response preview: $(head -c 240 "$RUNNER_TEMP/live-vault-env.json" 2>/dev/null | tr '\n' ' ')" >&2
-            fi
             echo "Live vault env fetch attempt ${attempt} failed (HTTP ${HTTP_STATUS}); retrying" >&2
             sleep 4
           done
           rm -f "$RUNNER_TEMP/live-vault-env.json"
           if [ "$LIVE_READY" != "1" ]; then
-            if [ -z "${WORKER_SECRETS_JSON:-}" ]; then
-              echo "Could not load live worker env vars from Kylrix vault" >&2
-              exit 1
-            fi
-            echo "Live vault env fetch failed; using temporary legacy fallback for this deploy" >&2
-            printf '%s' "$WORKER_SECRETS_JSON" > "$RUNNER_TEMP/worker-secrets.json"
-            node -e '
-              const fs = require("node:fs");
-              const [file, originRaw] = process.argv.slice(1);
-              const secrets = JSON.parse(fs.readFileSync(file, "utf8"));
-              if (!secrets || typeof secrets !== "object" || Array.isArray(secrets)) {
-                throw new Error("CLOUDFLARE_WORKER_SECRETS must be a JSON object");
-              }
-              const origin = (originRaw || "https://kylrix.tech").replace(/\/+$/, "");
-              for (const key of ["BETTER_AUTH_URL", "NEXT_PUBLIC_APP_URL", "NEXT_PUBLIC_APP_URI", "NEXT_PUBLIC_ORIGIN"]) {
-                secrets[key] = origin;
-              }
-              fs.writeFileSync(file, JSON.stringify(secrets));
-              console.log(`Prepared ${Object.keys(secrets).length} legacy worker env variables`);
-            ' "$RUNNER_TEMP/worker-secrets.json" "$APP_ORIGIN"
+            echo "Could not load live worker env vars from Kylrix vault" >&2
+            exit 1
           fi
 
       - name: Sync kylrix.space redirect rule
