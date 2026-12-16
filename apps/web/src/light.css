@@ -56,8 +56,14 @@ html[data-theme='light'] img[src='/brand/agentid-white.svg'] {
     background-color: var(--ob-inverse-bg);
   }
 
+  html[data-theme='light'] .bg-white\/\[0\.015\] {
+    background-color: rgba(var(--ob-ink-rgb), 0.04);
+  }
   html[data-theme='light'] .bg-white\/\[0\.02\] {
     background-color: rgba(var(--ob-ink-rgb), 0.05);
+  }
+  html[data-theme='light'] .bg-white\/\[0\.025\] {
+    background-color: rgba(var(--ob-ink-rgb), 0.075);
   }
   html[data-theme='light'] .bg-white\/\[0\.03\] {
     background-color: rgba(var(--ob-ink-rgb), 0.065);
@@ -160,7 +166,8 @@ html[data-theme='light'] img[src='/brand/agentid-white.svg'] {
     color: rgba(var(--ob-ink-rgb), 0.92);
   }
 
-  html[data-theme='light'] .text-\[\#F5F2ED\] {
+  html[data-theme='light'] .text-\[\#F5F2ED\],
+  html[data-theme='light'] .text-\[\#E7E5E4\] {
     color: var(--ob-text-strong);
   }
   html[data-theme='light'] .text-\[\#D6D3D1\] {
@@ -179,8 +186,18 @@ html[data-theme='light'] img[src='/brand/agentid-white.svg'] {
   html[data-theme='light'] .text-\[\#818CF8\]\/60 {
     color: rgba(79, 70, 229, 0.72);
   }
-  html[data-theme='light'] .text-\[\#C7D2FE\] {
+  html[data-theme='light'] .text-\[\#C7D2FE\],
+  html[data-theme='light'] .text-\[\#A5B4FC\] {
     color: #4338ca;
+  }
+  html[data-theme='light'] .text-\[\#A7F3D0\] {
+    color: #047857;
+  }
+  html[data-theme='light'] .text-\[\#DDD6FE\] {
+    color: #5b21b6;
+  }
+  html[data-theme='light'] .text-\[\#FDE68A\] {
+    color: #92400e;
   }
   html[data-theme='light'] .text-\[\#A855F7\],
   html[data-theme='light'] .text-\[\#C084FC\] {
@@ -434,6 +451,9 @@ html[data-theme='light'] img[src='/brand/agentid-white.svg'] {
     border-color: rgba(var(--ob-ink-rgb), 0.1);
   }
 
+  html[data-theme='light'] .divide-white\/\[0\.1\] > :not(:last-child) {
+    border-color: rgba(var(--ob-ink-rgb), 0.22);
+  }
   html[data-theme='light'] .divide-white\/\[0\.12\] > :not(:last-child) {
     border-color: rgba(var(--ob-ink-rgb), 0.25);
   }
@@ -538,6 +558,9 @@ html[data-theme='light'] img[src='/brand/agentid-white.svg'] {
   }
   html[data-theme='light'] .hover\:bg-white\/\[0\.02\]:hover {
     background-color: rgba(var(--ob-ink-rgb), 0.07);
+  }
+  html[data-theme='light'] .hover\:bg-white\/\[0\.025\]:hover {
+    background-color: rgba(var(--ob-ink-rgb), 0.085);
   }
   html[data-theme='light'] .hover\:bg-white\/\[0\.03\]:hover {
     background-color: rgba(var(--ob-ink-rgb), 0.085);

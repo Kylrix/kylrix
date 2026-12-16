@@ -260,19 +260,25 @@
 
 html[data-theme='light'] .landing-shell {
   background:
-    radial-gradient(ellipse 75% 42% at 50% -8%, rgba(99, 102, 241, 0.1), transparent 62%),
-    radial-gradient(ellipse 42% 34% at 100% 18%, rgba(16, 185, 129, 0.08), transparent 66%),
+    radial-gradient(ellipse 75% 42% at 50% -8%, rgba(99, 102, 241, 0.085), transparent 62%),
+    radial-gradient(ellipse 42% 34% at 100% 18%, rgba(16, 185, 129, 0.06), transparent 66%),
     var(--ob-canvas);
+  color: var(--ob-text-strong);
+  color-scheme: light;
+}
+
+html[data-theme='light'] .landing-shell > section {
+  border-color: var(--ob-line-soft);
 }
 
 html[data-theme='light'] .landing-grid-overlay {
   background-image:
-    linear-gradient(rgba(20, 17, 14, 0.055) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(20, 17, 14, 0.055) 1px, transparent 1px);
+    linear-gradient(rgba(20, 17, 14, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(20, 17, 14, 0.04) 1px, transparent 1px);
 }
 
 html[data-theme='light'] .landing-hero-glow {
-  opacity: 0.55;
+  opacity: 0.45;
 }
 
 html[data-theme='light'] .landing-gradient-text {
@@ -285,51 +291,174 @@ html[data-theme='light'] .landing-card,
 html[data-theme='light'] .landing-card-purple,
 html[data-theme='light'] .landing-card-warm,
 html[data-theme='light'] .landing-card-emerald {
+  background-color: var(--ob-surface);
+  border-color: var(--ob-line-soft);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 18px 50px -34px rgba(20, 17, 14, 0.28);
+}
+
+html[data-theme='light'] .landing-card {
   background-image: linear-gradient(
     145deg,
-    rgba(79, 70, 229, 0.055),
-    rgba(255, 255, 255, 0.18) 42%,
-    rgba(5, 150, 105, 0.04)
+    rgba(79, 70, 229, 0.065),
+    rgba(255, 255, 255, 0.35) 42%,
+    rgba(5, 150, 105, 0.045)
   );
+}
+
+html[data-theme='light'] .landing-card-purple {
+  background-image: linear-gradient(
+    145deg,
+    rgba(126, 34, 206, 0.075),
+    rgba(255, 255, 255, 0.35) 45%,
+    rgba(79, 70, 229, 0.05)
+  );
+  border-color: rgba(126, 34, 206, 0.24);
+}
+
+html[data-theme='light'] .landing-card-warm {
+  background-image: linear-gradient(
+    145deg,
+    rgba(245, 158, 11, 0.085),
+    rgba(255, 255, 255, 0.35) 45%,
+    rgba(126, 34, 206, 0.04)
+  );
+  border-color: rgba(180, 83, 9, 0.24);
+}
+
+html[data-theme='light'] .landing-card-emerald {
+  background-image: linear-gradient(
+    145deg,
+    rgba(5, 150, 105, 0.075),
+    rgba(255, 255, 255, 0.35) 45%,
+    rgba(79, 70, 229, 0.04)
+  );
+  border-color: rgba(4, 120, 87, 0.24);
+}
+
+html[data-theme='light'] .landing-shell
+  :is(.landing-card, .landing-card-purple, .landing-card-warm, .landing-card-emerald)
+  .bg-\[\#000000\] {
+  background-color: var(--ob-surface-raised);
+  border-color: var(--ob-line-soft);
+}
+
+html[data-theme='light'] .landing-shell .landing-card-warm .landing-card-warm {
+  background-color: var(--ob-surface-raised);
+  background-image: linear-gradient(
+    145deg,
+    rgba(245, 158, 11, 0.075),
+    rgba(255, 255, 255, 0.55) 46%,
+    rgba(126, 34, 206, 0.035)
+  );
+  border-color: rgba(180, 83, 9, 0.24);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 10px 30px -24px rgba(20, 17, 14, 0.25);
 }
 
 html[data-theme='light'] .landing-code-block {
   background-color: var(--ob-surface-raised);
-  background-image: linear-gradient(180deg, rgba(20, 17, 14, 0.04), transparent 55%);
+  background-image: linear-gradient(180deg, rgba(20, 17, 14, 0.035), transparent 58%);
+  border-color: var(--ob-line-soft);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 1px 2px rgba(20, 17, 14, 0.04);
 }
 
-html[data-theme='light'] .landing-pill,
+html[data-theme='light'] .landing-code-block.hover\:border-\[\#10B981\]\/50:hover {
+  border-color: rgba(4, 120, 87, 0.55);
+}
+
+html[data-theme='light'] .landing-code-block.hover\:border-\[\#6366F1\]\/50:hover {
+  border-color: rgba(79, 70, 229, 0.55);
+}
+
+html[data-theme='light'] .landing-pill {
+  border-color: rgba(79, 70, 229, 0.24);
+  background: linear-gradient(
+    135deg,
+    rgba(99, 102, 241, 0.13),
+    rgba(255, 255, 255, 0.72) 50%,
+    rgba(16, 185, 129, 0.11)
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 8px 22px -18px rgba(79, 70, 229, 0.45);
+}
+
 html[data-theme='light'] .landing-chip {
-  border-color: rgba(20, 17, 14, 0.14);
-  background: linear-gradient(135deg, rgba(79, 70, 229, 0.12), rgba(255, 255, 255, 0.4) 52%, rgba(5, 150, 105, 0.1));
+  border-color: rgba(79, 70, 229, 0.24);
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.13), rgba(16, 185, 129, 0.09));
 }
 
 html[data-theme='light'] .landing-chip-warm {
-  border-color: rgba(180, 83, 9, 0.2);
-  background: linear-gradient(135deg, rgba(245, 158, 11, 0.16), rgba(245, 158, 11, 0.04));
+  border-color: rgba(180, 83, 9, 0.28);
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.15), rgba(245, 158, 11, 0.05));
 }
 
 html[data-theme='light'] .landing-chip-purple {
-  border-color: rgba(126, 34, 206, 0.22);
-  background: linear-gradient(135deg, rgba(168, 85, 247, 0.16), rgba(79, 70, 229, 0.05));
+  border-color: rgba(126, 34, 206, 0.26);
+  background: linear-gradient(135deg, rgba(168, 85, 247, 0.13), rgba(79, 70, 229, 0.06));
+}
+
+html[data-theme='light'] .landing-icon-well {
+  border-color: rgba(79, 70, 229, 0.22);
+  background: linear-gradient(145deg, rgba(99, 102, 241, 0.14), rgba(16, 185, 129, 0.08));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+html[data-theme='light'] .landing-section-line {
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(79, 70, 229, 0.35),
+    rgba(5, 150, 105, 0.28),
+    transparent
+  );
+}
+
+html[data-theme='light'] .landing-cta,
+html[data-theme='light'] .landing-cta-emerald,
+html[data-theme='light'] .landing-cta-purple {
+  color: #ffffff;
 }
 
 html[data-theme='light'] .landing-secondary-btn {
-  border-color: rgba(20, 17, 14, 0.18);
-  background-image: linear-gradient(180deg, rgba(20, 17, 14, 0.055), rgba(20, 17, 14, 0.015));
+  border-color: rgba(20, 17, 14, 0.22);
+  background-image: linear-gradient(180deg, #ffffff, rgba(246, 243, 239, 0.9));
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 8px 22px -18px rgba(20, 17, 14, 0.35);
+}
+
+html[data-theme='light'] .landing-secondary-btn:hover {
+  border-color: rgba(79, 70, 229, 0.35);
+  background-image: linear-gradient(180deg, #ffffff, var(--ob-surface));
 }
 
 html[data-theme='light'] .landing-plan-highlight {
+  background-color: var(--ob-surface-raised);
   background-image:
-    linear-gradient(145deg, rgba(79, 70, 229, 0.1), rgba(255, 255, 255, 0.15) 42%, rgba(126, 34, 206, 0.06)),
-    linear-gradient(180deg, var(--ob-surface-raised), var(--ob-surface-raised));
+    linear-gradient(145deg, rgba(79, 70, 229, 0.1), rgba(255, 255, 255, 0.6) 45%, rgba(126, 34, 206, 0.06)),
+    linear-gradient(180deg, var(--ob-surface-raised), var(--ob-surface));
+  box-shadow:
+    0 0 0 1px rgba(99, 102, 241, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 24px 60px -30px rgba(79, 70, 229, 0.4);
 }
 
 html[data-theme='light'] .landing-footer-cta {
+  background-color: var(--ob-surface-raised);
   background-image:
-    radial-gradient(ellipse 60% 100% at 0% 0%, rgba(79, 70, 229, 0.11), transparent 64%),
+    radial-gradient(ellipse 60% 100% at 0% 0%, rgba(79, 70, 229, 0.12), transparent 64%),
     radial-gradient(ellipse 55% 100% at 100% 100%, rgba(5, 150, 105, 0.09), transparent 64%),
-    linear-gradient(145deg, rgba(255, 255, 255, 0.35), transparent 48%);
+    linear-gradient(145deg, rgba(255, 255, 255, 0.55), transparent 48%);
+  border-color: rgba(79, 70, 229, 0.22);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 24px 60px -40px rgba(79, 70, 229, 0.35);
 }
 
 * {
