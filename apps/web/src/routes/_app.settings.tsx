@@ -1119,12 +1119,11 @@ function SettingsPage() {
                 <SettingsHeading
                   icon={KeyRound}
                   title="Granular Collaborator Keys"
-                  description="Pick the exact object a key can access — no broad workspace access. Each key is shown once, and Teams includes automatic leak protection for every key."
+                  description="Pick the exact object a key can access — no broad workspace access. Each key is shown once and is available on every plan."
                 />
                 {user ? (
                   <CollaboratorTokens
                     initialTokens={tokens.filter((token) => token.category === 'collaborator_token')}
-                    canCreate={hasTeamsAccess}
                   />
                 ) : (
                   <p className="mt-4 text-sm text-[var(--ob-text-muted)]">
@@ -1544,13 +1543,7 @@ function itemTypeLabel(value: string): string {
   return ITEM_KEY_TYPES.find((entry) => entry.value === value)?.label ?? value.replace(/_/g, ' ')
 }
 
-function CollaboratorTokens({
-  initialTokens,
-  canCreate,
-}: {
-  initialTokens: TokenView[]
-  canCreate: boolean
-}) {
+function CollaboratorTokens({ initialTokens }: { initialTokens: TokenView[] }) {
   const router = useRouter()
   const [tokens, setTokens] = useState(initialTokens)
   useEffect(() => {
@@ -1569,10 +1562,6 @@ function CollaboratorTokens({
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    if (!canCreate) {
-      setObjects([])
-      return
-    }
     let cancelled = false
     setLoadingObjects(true)
     void listCollaboratorObjects()
@@ -1588,7 +1577,7 @@ function CollaboratorTokens({
     return () => {
       cancelled = true
     }
-  }, [canCreate])
+  }, [])
 
   const filteredObjects = objects.filter((entry) => entry.resourceType === resourceType)
   useEffect(() => {
@@ -1719,25 +1708,6 @@ function CollaboratorTokens({
         </div>
       )}
 
-      {!canCreate ? (
-        <div className="rounded-xl border border-[var(--ob-primary)]/30 bg-[var(--ob-chip)] p-4">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--ob-primary)]/30 bg-[var(--ob-surface)] px-2.5 py-1 font-mono text-[10px] font-bold tracking-wider text-[var(--ob-tone-indigo-soft)] uppercase">
-            <ShieldAlert size={11} />
-            Teams plan exclusive
-          </span>
-          <p className="mt-2 text-xs leading-relaxed font-medium text-[var(--ob-text-muted)]">
-            Granular collaborator keys let you pick the exact individual object a key can reach.
-            Standard agent keys cover a broad set of permissions; granular keys are locked to one
-            chosen item. Upgrade to Teams to mint them, with automatic leak protection included.
-          </p>
-          <Link
-            to="/pricing"
-            className="mt-3 inline-flex h-9 items-center justify-center gap-2 rounded-xl border-2 border-[var(--ob-primary)] bg-[var(--ob-primary)] px-4 text-xs font-extrabold text-white transition-opacity hover:opacity-90"
-          >
-            Upgrade to Teams plan
-          </Link>
-        </div>
-      ) : (
       <form onSubmit={(event) => void create(event)} className="flex flex-col gap-3">
         <div className="flex flex-wrap items-end gap-2">
           <label className="flex min-w-40 flex-1 flex-col gap-1">
@@ -1840,7 +1810,6 @@ function CollaboratorTokens({
           </button>
         </div>
       </form>
-      )}
     </div>
   )
 }

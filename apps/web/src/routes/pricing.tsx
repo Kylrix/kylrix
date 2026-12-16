@@ -41,12 +41,11 @@ const PLANS: Plan[] = [
   },
   {
     name: 'Teams',
-    description: 'One flat price for the whole team, with granular key control and automatic leak protection.',
+    description: 'One flat price for the whole team, with automatic leak protection.',
     priceUsd: 50,
     ledgerKey: 'TEAMS',
     features: [
       '3,000 requests/min (500k calls/day)',
-      'Granular collaborator keys — pick the exact object a key can access',
       'Security Manager: leak detection, auto-restrict, instant remote revoke',
       'Unlimited team roles and collaborators',
       'Shared private vaults',

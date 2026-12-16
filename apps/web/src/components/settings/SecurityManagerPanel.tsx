@@ -138,7 +138,6 @@ export function SecurityManagerPanel({ hasTeams }: { hasTeams: boolean }) {
         <p className="mt-2 max-w-xl text-xs leading-relaxed font-medium text-[var(--ob-text-muted)]">
           Automatically detect leaked keys and abusive activity, reduce a leaked key&apos;s scopes
           the moment it is flagged, and revoke access remotely and instantly from one place.
-          Granular collaborator keys are included on Teams too.
         </p>
         <ul className="mt-4 grid gap-2 text-xs font-medium text-[var(--ob-text-muted)] sm:grid-cols-2">
           <li className="flex items-center gap-2">

@@ -142,7 +142,7 @@ function DocsPage() {
             <Code>{MCP_EXAMPLE}</Code>
           </Section>
 
-          <Section icon={<KeyRound size={15} />} title="Granular collaborator keys (Teams)">
+          <Section icon={<KeyRound size={15} />} title="Granular collaborator keys">
             <p>
               Standard agent keys carry a broad permission set. Granular collaborator keys are
               different: you pick the exact individual object — an idea, goal, event, form, flow,
@@ -152,8 +152,7 @@ function DocsPage() {
             <p>
               Create them in Settings → Agent Keys or over REST/MCP with{' '}
               <code>POST /collaborators/tokens</code> (scope <code>collaborators:write</code>) or{' '}
-              <code>create_collaborator_token</code>. They are available on Teams and Organization
-              plans.
+              <code>create_collaborator_token</code>. They are available on every plan.
             </p>
           </Section>
 

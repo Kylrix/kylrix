@@ -6,7 +6,6 @@ import { db } from './db/client'
 import { apiKeys, tokenGrants, workspaceObjects } from './db/schema'
 import { PAT_SCOPES } from './scopes'
 import type { PatScope } from './scopes'
-import { userHasTeamsAccess } from './billing/entitlements'
 import {
   AET_MAX_ENVELOPE_CHARS,
   toBearerCredential,
@@ -518,13 +517,6 @@ export async function mintScopedTokenForUser(
   if (category === 'collaborator_token' && !grantBinding) {
     throw tokenError('A collaborator token needs an object grant', 400)
   }
-  if (category === 'collaborator_token' && !(await userHasTeamsAccess(userId))) {
-    throw tokenError(
-      'Granular collaborator keys are available on the Teams and Organization plans',
-      402,
-      'teams_plan_required',
-    )
-  }
   if (category !== 'collaborator_token' && grantBinding) {
     throw tokenError('Only collaborator tokens can carry an object grant', 400)
   }
@@ -784,7 +776,6 @@ export async function verifyBearer(rawToken: string): Promise<BearerAuth | null>
   const category = asPatCategory(meta.category)
   let grant: TokenGrantView | null = null
   if (category === 'collaborator_token') {
-    if (!(await userHasTeamsAccess(row.referenceId ?? ''))) return null
     grant = await getTokenGrantByTokenId(row.id)
     if (!isGrantActive(grant)) return null
   }

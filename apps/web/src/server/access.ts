@@ -24,7 +24,6 @@ import {
   revokeTokenForUser,
 } from './pats'
 import type { BearerAuth, CreatedToken, PatScope, TokenView } from './pats'
-import { userHasTeamsAccess } from './billing/entitlements'
 
 export class AccessError extends Error {
   status: number
@@ -381,13 +380,6 @@ export async function apiCreateCollaboratorToken(
   userId: string,
   body: Record<string, unknown>,
 ): Promise<CreatedToken> {
-  if (!(await userHasTeamsAccess(userId))) {
-    throw new AccessError(
-      402,
-      'Granular collaborator keys are available on the Teams and Organization plans',
-      'teams_plan_required',
-    )
-  }
   const resourceType = canonicalCollaboratorType(String(body.resourceType ?? ''))
   const resourceId = String(body.resourceId ?? '').trim().slice(0, 200)
   if (!resourceType || !resourceId) {

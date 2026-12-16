@@ -1210,7 +1210,7 @@ const TOOLS: ToolDef[] = [
   {
     name: 'list_collaborator_tokens',
     description:
-      'List granular collaborator keys: object-scoped keys that grant an agent access to one selected object. Teams and Organization only.',
+      'List granular collaborator keys: object-scoped keys that grant an agent access to one selected object.',
     resource: 'collaborators',
     field: 'read',
     inputSchema: {
@@ -1229,7 +1229,7 @@ const TOOLS: ToolDef[] = [
   {
     name: 'create_collaborator_token',
     description:
-      'Create a granular collaborator key limited to one selected object (note, goal, event, form, vault, totp, flow, workspace, or agent_session). Unlike standard agent keys, the exact object is chosen at mint time. Teams and Organization only.',
+      'Create a granular collaborator key limited to one selected object (note, goal, event, form, vault, totp, flow, workspace, or agent_session). Unlike standard agent keys, the exact object is chosen at mint time.',
     resource: 'collaborators',
     field: 'write',
     inputSchema: {
@@ -1248,7 +1248,7 @@ const TOOLS: ToolDef[] = [
   {
     name: 'revoke_collaborator_token',
     description:
-      'Revoke a granular collaborator key. Teams and Organization only.',
+      'Revoke a granular collaborator key.',
     resource: 'collaborators',
     field: 'write',
     inputSchema: {
@@ -1912,7 +1912,7 @@ export async function handleMcp(request: Request, auth: BearerAuth): Promise<Res
       capabilities: { tools: {} },
       serverInfo: { name: 'kylrix', version: '1.0.0' },
       instructions:
-        'Kylrix is a local-first workspace. Use tools/list to discover available tools for ideas, goals, events, forms, flows, chats, workspaces, tags, vault, and trash. Use workspaceId arguments when working inside a workspace; omit it for personal items. Teams plans unlock granular collaborator keys (create_collaborator_token / list_collaborator_tokens / revoke_collaborator_token) which scope a key to one chosen object, plus Security Manager tools (get_security_manager, scan_key_activity, report_leaked_key, restrict_key_scopes, revoke_key_remotely) for leak detection, automatic scope restriction, and instant remote revocation.',
+        'Kylrix is a local-first workspace. Use tools/list to discover available tools for ideas, goals, events, forms, flows, chats, workspaces, tags, vault, and trash. Use workspaceId arguments when working inside a workspace; omit it for personal items. Granular collaborator keys (create_collaborator_token / list_collaborator_tokens / revoke_collaborator_token) scope a key to one chosen object on every plan. Teams plans unlock Security Manager tools (get_security_manager, scan_key_activity, report_leaked_key, restrict_key_scopes, revoke_key_remotely) for leak detection, automatic scope restriction, and instant remote revocation.',
     }
     return new Response(JSON.stringify(rpcResult(id, result)), { headers })
   }

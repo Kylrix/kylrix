@@ -52,7 +52,7 @@ const PLANS = [
     price: '$50',
     cadence: 'per month',
     description:
-      'Granular collaborator keys, Security Manager, shared vaults, audit logs, infinite tool calls, and unlimited Kylie Sidekick for your whole org.',
+      'Security Manager, shared vaults, audit logs, infinite tool calls, and unlimited Kylie Sidekick for your whole org.',
     highlight: true,
     cta: 'Choose Teams',
     specs: [
@@ -61,12 +61,10 @@ const PLANS = [
       { label: 'Tool Calls', value: 'Infinite' },
       { label: 'Kylie Sidekick', value: 'Unlimited' },
       { label: 'Audit Logs', value: 'Included' },
-      { label: 'Granular Keys', value: 'Included' },
       { label: 'Security Manager', value: 'Included' },
     ],
     features: [
       'Encrypted cloud sync across shared team workspaces',
-      'Granular collaborator keys scoped to one selected object',
       'Security Manager: leak detection, auto-restrict & instant remote revoke',
       'Unlimited Kylie Sidekick & infinite tool calls',
       'Audit logs for all vault, workspace & agent actions',
@@ -92,8 +90,7 @@ export function PricingSection({ onSelectPlan }: { onSelectPlan: (plan: LandingP
 
           <p className="max-w-sm text-sm text-[#A8A29E]">
             Cloud sync is included on every tier. Upgrade for unlimited Kylie Sidekick AI, infinite
-            tool calls, and team audit logs — Teams adds granular collaborator keys and Security
-            Manager leak protection.
+            tool calls, and team audit logs — Teams adds Security Manager leak protection.
           </p>
         </div>
 
