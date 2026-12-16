@@ -5,10 +5,11 @@ import { siteMetaImagePath, siteOrigin } from '../lib/site-meta'
 
 export const Route = createFileRoute('/')({
   loader: async () => {
+    const mcpUri = `${siteOrigin()}/mcp`
     try {
-      return await getCurrentSession()
+      return { user: await getCurrentSession(), mcpUri }
     } catch {
-      return null
+      return { user: null, mcpUri }
     }
   },
   head: () => ({
@@ -73,6 +74,6 @@ export const Route = createFileRoute('/')({
 })
 
 function LandingPage() {
-  const user = Route.useLoaderData()
-  return <LandingShell user={user} />
+  const { user, mcpUri } = Route.useLoaderData()
+  return <LandingShell user={user} mcpUri={mcpUri} />
 }

@@ -12,7 +12,7 @@ import { useLoginDrawer } from '../auth/LoginDrawerProvider'
 import type { LandingPlan } from './PricingSection'
 import type { SessionUser } from '../../server/session'
 
-export function LandingShell({ user }: { user: SessionUser | null }) {
+export function LandingShell({ user, mcpUri }: { user: SessionUser | null; mcpUri: string }) {
   const [modalPlan, setModalPlan] = useState<LandingPlan | null>(null)
   const { open: openLogin } = useLoginDrawer()
   const navigate = useNavigate()
@@ -35,7 +35,7 @@ export function LandingShell({ user }: { user: SessionUser | null }) {
   }
 
   return (
-    <div className="landing-shell min-h-dvh bg-[#161412] pt-[88px] text-white">
+    <div className="landing-shell relative min-h-dvh bg-[#161412] pt-[88px] text-white">
       <Topbar
         signedIn={Boolean(user)}
         avatar={
@@ -52,7 +52,7 @@ export function LandingShell({ user }: { user: SessionUser | null }) {
           ) : undefined
         }
       />
-      <HeroSection onGetStarted={() => enter('free')} />
+      <HeroSection onGetStarted={() => enter('free')} mcpUri={mcpUri} />
       <ArchitectureShowcase />
       <WorkflowExplorer />
       <PricingSection onSelectPlan={enter} />

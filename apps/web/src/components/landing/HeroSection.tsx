@@ -1,5 +1,14 @@
 import { useState } from 'react'
-import { ArrowRight, Check, Copy, Terminal } from 'lucide-react'
+import {
+  ArrowRight,
+  Bot,
+  Check,
+  Copy,
+  Globe,
+  ShieldCheck,
+  Sparkles,
+  Terminal,
+} from 'lucide-react'
 
 const PREVIEW_ROWS = [
   {
@@ -28,85 +37,82 @@ const PREVIEW_ROWS = [
   },
 ]
 
-export function HeroSection({ onGetStarted }: { onGetStarted: () => void }) {
-  const [copiedCli, setCopiedCli] = useState(false)
+type CopyTarget = 'mcp' | 'cli'
 
-  const copyCli = async () => {
+const CLI_SETUP_SNIPPET = 'npm install -g @kylrix/cli\nkylrix setup --agent'
+
+export function HeroSection({ onGetStarted, mcpUri }: { onGetStarted: () => void; mcpUri: string }) {
+  const [copied, setCopied] = useState<CopyTarget | null>(null)
+
+  const copy = async (target: CopyTarget, text: string) => {
     try {
-      await navigator.clipboard.writeText('npm install -g @kylrix/cli')
+      await navigator.clipboard.writeText(text)
     } catch {
       // clipboard can be blocked; the command is still visible to copy manually
     }
-    setCopiedCli(true)
-    window.setTimeout(() => setCopiedCli(false), 1800)
+    setCopied(target)
+    window.setTimeout(() => {
+      setCopied((current) => (current === target ? null : current))
+    }, 1800)
   }
 
   return (
-    <section className="border-b border-white/[0.18]">
-      <div className="mx-auto max-w-[1280px] px-4 pb-14 pt-12 sm:px-6 sm:pb-20 sm:pt-20 lg:pb-24 lg:pt-28">
+    <section className="relative isolate overflow-hidden border-b border-white/[0.12]">
+      <div aria-hidden="true" className="landing-hero-glow" />
+      <div aria-hidden="true" className="landing-grid-overlay" />
+
+      <div className="mx-auto max-w-[1280px] px-4 pb-16 pt-12 sm:px-6 sm:pb-20 sm:pt-20 lg:pb-24 lg:pt-24">
         <div className="landing-rise mx-auto max-w-4xl text-center">
-          <p className="mb-5 inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs font-medium text-[#A8A29E] sm:mb-6 sm:text-sm">
-            <span>Local-First Workspace</span>
-            <span aria-hidden="true" className="text-white/30">
-              ·
+          <p className="landing-pill mb-6 inline-flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 rounded-full px-4 py-1.5 text-[11px] font-medium tracking-[0.01em] text-[#E7E5E4] sm:mb-7 sm:text-xs">
+            <span className="landing-pulse-dot" aria-hidden="true" />
+            <span>Local-first workspace</span>
+            <span aria-hidden="true" className="text-white/25">
+              /
             </span>
-            <span>Zero-Knowledge Vault</span>
-            <span aria-hidden="true" className="text-white/30">
-              ·
+            <span>Zero-knowledge vault</span>
+            <span aria-hidden="true" className="text-white/25">
+              /
             </span>
-            <span>Native MCP Bridge</span>
+            <span>Native MCP</span>
           </p>
 
           <h1
             className="mb-5 font-display font-bold tracking-tight text-balance text-white sm:mb-6"
-            style={{ fontSize: 'clamp(2.15rem, 5.2vw, 4.75rem)', lineHeight: 1.03 }}
+            style={{ fontSize: 'clamp(2.25rem, 5.4vw, 4.9rem)', lineHeight: 1.02 }}
           >
-            Zero-knowledge secrets and persistent memory for agents.
+            Zero-knowledge secrets and{' '}
+            <span className="landing-gradient-text">persistent memory</span> for agents.
           </h1>
 
-          <p className="mx-auto mb-8 max-w-2xl text-sm leading-relaxed text-[#D6D3D1] sm:mb-10 sm:text-lg">
-            One local-first workspace for your notes, workflows, and encrypted
-            credentials—ready for Claude Code, Cursor, and VS Code without ever exposing plaintext
-            keys.
+          <p className="mx-auto mb-8 max-w-2xl text-sm leading-relaxed text-[#D6D3D1] sm:mb-9 sm:text-lg">
+            One local-first workspace for your notes, workflows, and encrypted credentials—ready
+            for Claude Code, Cursor, and VS Code without ever exposing plaintext keys.
           </p>
 
           <div className="mb-6 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
             <button
               type="button"
               onClick={onGetStarted}
-              className="inline-flex min-h-[48px] w-full shrink-0 cursor-pointer items-center justify-center gap-2.5 whitespace-nowrap rounded-xl bg-[#6366F1] px-7 py-3.5 text-sm font-semibold text-white transition-all duration-150 hover:bg-[#4F46E5] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:w-auto"
+              className="landing-cta inline-flex min-h-[50px] w-full shrink-0 cursor-pointer items-center justify-center gap-2.5 whitespace-nowrap rounded-xl px-7 py-3.5 text-sm font-semibold text-white transition-all duration-150 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:w-auto"
             >
               <span>Start Free Workspace</span>
               <ArrowRight className="h-4 w-4" />
             </button>
 
-            <button
-              type="button"
-              onClick={copyCli}
-              aria-label="Copy CLI install command"
-              className="inline-flex min-h-[48px] w-full min-w-0 cursor-pointer items-center justify-between gap-3 rounded-xl border border-white/[0.20] bg-[#000000] px-4 py-3.5 text-sm text-white transition-colors duration-150 hover:bg-[#1C1917] sm:w-auto sm:justify-center sm:px-5"
+            <a
+              href="#architecture"
+              className="landing-secondary-btn inline-flex min-h-[50px] w-full shrink-0 items-center justify-center gap-2.5 rounded-xl px-6 py-3.5 text-sm font-semibold text-white transition-all duration-150 hover:-translate-y-0.5 sm:w-auto"
             >
-              <span className="inline-flex min-w-0 items-center gap-2.5">
-                <Terminal className="h-4 w-4 shrink-0 text-[#10B981]" />
-                <code className="truncate font-mono text-xs text-white sm:text-sm">
-                  npm install -g @kylrix/cli
-                </code>
-              </span>
-              <span className="inline-flex shrink-0 items-center gap-1 border-l border-white/[0.16] pl-2.5 text-xs font-medium text-[#D6D3D1]">
-                {copiedCli ? (
-                  <>
-                    <Check className="h-3.5 w-3.5 text-[#10B981]" />
-                    <span className="text-[#10B981]">Copied</span>
-                  </>
-                ) : (
-                  <Copy className="h-3.5 w-3.5" />
-                )}
-              </span>
-            </button>
+              <Sparkles className="h-4 w-4 text-[#A5B4FC]" />
+              <span>See how it works</span>
+            </a>
           </div>
 
           <p className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-xs text-[#A8A29E]">
-            <span>Works with Claude Code</span>
+            <span className="inline-flex items-center gap-1.5">
+              <ShieldCheck className="h-3.5 w-3.5 text-[#10B981]" />
+              Works with Claude Code
+            </span>
             <span aria-hidden="true">·</span>
             <span>Cursor</span>
             <span aria-hidden="true">·</span>
@@ -118,37 +124,166 @@ export function HeroSection({ onGetStarted }: { onGetStarted: () => void }) {
           </p>
         </div>
 
-        <div className="landing-rise landing-rise-late mx-auto mt-10 max-w-5xl overflow-hidden rounded-2xl border border-white/[0.18] bg-[#000000] sm:mt-14 lg:mt-16">
-          <div className="flex items-center justify-between gap-4 border-b border-white/[0.16] bg-[#1C1917] px-5 py-3 text-xs">
-            <span className="font-mono font-semibold text-white">kylrix · workspace</span>
+        <div className="landing-rise landing-rise-late mx-auto mt-11 max-w-4xl sm:mt-14">
+          <div className="mb-4 flex items-center justify-center gap-3">
+            <span aria-hidden="true" className="landing-section-line hidden w-16 sm:block" />
+            <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.22em] text-[#A8A29E]">
+              Pick your connection
+            </span>
+            <span aria-hidden="true" className="landing-section-line hidden w-16 sm:block" />
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
+            <div className="landing-card-emerald group relative flex min-w-0 flex-col justify-between gap-4 rounded-2xl border border-white/[0.14] bg-[#000000] p-4 text-left shadow-[inset_0_1px_0_rgba(255,255,255,0.07),0_24px_60px_-40px_rgba(16,185,129,0.7)] sm:p-5">
+              <div>
+                <div className="mb-3 flex items-center justify-between gap-3">
+                  <span className="inline-flex items-center gap-2 text-sm font-semibold text-white">
+                    <span className="landing-icon-well inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg">
+                      <Globe className="h-4 w-4 text-[#34D399]" />
+                    </span>
+                    Instant MCP URI
+                  </span>
+                  <span className="landing-chip rounded-full px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-[#A7F3D0]">
+                    No install
+                  </span>
+                </div>
+                <p className="mb-3 text-xs leading-relaxed text-[#A8A29E]">
+                  Paste the endpoint into any MCP client and authenticate when prompted.
+                </p>
+              </div>
+
+              <div>
+                <button
+                  type="button"
+                  onClick={() => void copy('mcp', mcpUri)}
+                  aria-label="Copy instant MCP URI"
+                  className="landing-code-block flex min-h-[56px] w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-white/[0.14] px-3.5 py-3 text-left transition-colors hover:border-[#10B981]/50"
+                >
+                  <span className="min-w-0">
+                    <span className="mb-0.5 block font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A8A29E]">
+                      MCP URI
+                    </span>
+                    <code className="block truncate font-mono text-xs text-white sm:text-[13px]">
+                      {mcpUri}
+                    </code>
+                  </span>
+                  <span className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/[0.12] bg-white/[0.04] px-2.5 py-1.5 text-[11px] font-medium text-[#D6D3D1]">
+                    {copied === 'mcp' ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-[#10B981]" />
+                        <span className="text-[#10B981]">Copied</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5" />
+                        <span className="hidden sm:inline">Copy</span>
+                      </>
+                    )}
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            <div className="landing-card group relative flex min-w-0 flex-col justify-between gap-4 rounded-2xl border border-white/[0.14] bg-[#000000] p-4 text-left shadow-[inset_0_1px_0_rgba(255,255,255,0.07),0_24px_60px_-40px_rgba(99,102,241,0.65)] sm:p-5">
+              <div>
+                <div className="mb-3 flex items-center justify-between gap-3">
+                  <span className="inline-flex items-center gap-2 text-sm font-semibold text-white">
+                    <span className="landing-icon-well inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg">
+                      <Bot className="h-4 w-4 text-[#A5B4FC]" />
+                    </span>
+                    CLI + agent setup
+                  </span>
+                  <span className="landing-chip-purple rounded-full px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-[#DDD6FE]">
+                    One command
+                  </span>
+                </div>
+                <p className="mb-3 text-xs leading-relaxed text-[#A8A29E]">
+                  Ask your agent to run{' '}
+                  <code className="rounded bg-white/[0.06] px-1 py-0.5 font-mono text-[11px] text-white">
+                    kylrix setup --agent
+                  </code>{' '}
+                  after install—or run it yourself.
+                </p>
+              </div>
+
+              <div>
+                <button
+                  type="button"
+                  onClick={() => void copy('cli', CLI_SETUP_SNIPPET)}
+                  aria-label="Copy CLI setup commands"
+                  className="landing-code-block block min-h-[56px] w-full cursor-pointer rounded-xl border border-white/[0.14] px-3.5 py-3 text-left transition-colors hover:border-[#6366F1]/50"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <pre className="min-w-0 overflow-x-auto whitespace-pre-wrap font-mono text-[11px] leading-6 text-white sm:text-xs">
+                      <span className="text-[#A8A29E]">$ </span>
+                      <span>npm install -g @kylrix/cli</span>
+                      {'\n'}
+                      <span className="text-[#A8A29E]">$ </span>
+                      <span>kylrix setup --agent</span>
+                    </pre>
+                    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/[0.12] bg-white/[0.04] px-2.5 py-1.5 text-[11px] font-medium text-[#D6D3D1]">
+                      {copied === 'cli' ? (
+                        <>
+                          <Check className="h-3.5 w-3.5 text-[#10B981]" />
+                          <span className="text-[#10B981]">Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3.5 w-3.5" />
+                          <span className="hidden sm:inline">Copy</span>
+                        </>
+                      )}
+                    </span>
+                  </div>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="landing-rise landing-rise-late landing-card mx-auto mt-10 max-w-5xl overflow-hidden rounded-3xl border border-white/[0.14] bg-[#000000] shadow-[0_40px_120px_-60px_rgba(99,102,241,0.55)] sm:mt-14 lg:mt-16">
+          <div className="flex items-center justify-between gap-4 border-b border-white/[0.12] bg-white/[0.02] px-5 py-3 text-xs">
+            <span className="inline-flex items-center gap-2.5 font-mono font-semibold text-white">
+              <span className="flex items-center gap-1.5" aria-hidden="true">
+                <span className="h-2 w-2 rounded-full bg-[#EF4444]/80" />
+                <span className="h-2 w-2 rounded-full bg-[#F59E0B]/80" />
+                <span className="h-2 w-2 rounded-full bg-[#10B981]/80" />
+              </span>
+              kylrix · workspace
+            </span>
             <span className="truncate font-mono text-[#A8A29E]">
               One schema across CLI, MCP, Web &amp; VS Code
             </span>
           </div>
 
-          <div className="grid grid-cols-1 divide-y divide-white/[0.16] lg:grid-cols-12 lg:divide-x lg:divide-y-0">
+          <div className="grid grid-cols-1 divide-y divide-white/[0.12] lg:grid-cols-12 lg:divide-x lg:divide-y-0">
             <div className="flex min-w-0 flex-col justify-between gap-5 p-5 sm:p-7 lg:col-span-5">
               <div>
-                <p className="mb-3 text-xs font-medium text-[#A8A29E]">
+                <p className="mb-3 flex items-center gap-2 text-xs font-medium text-[#A8A29E]">
+                  <Terminal className="h-3.5 w-3.5 text-[#10B981]" />
                   Credential-free agent setup
                 </p>
-                <pre className="overflow-x-auto font-mono text-xs leading-7 text-[#D6D3D1] sm:text-[13px]">
-                  <span className="text-[#A8A29E]">$ </span>
-                  <span className="text-white">npm install -g @kylrix/cli</span>
-                  {'\n'}
-                  <span className="text-[#A8A29E]">$ </span>
-                  <span className="text-white">kylrix login</span>
-                  {'\n'}
-                  <span className="text-[#A8A29E]">$ </span>
-                  <span className="text-white">kylrix setup agent</span>
-                  {'\n'}
-                  <span className="text-[#10B981]">Linked Claude Code, Cursor &amp; VS Code</span>
-                </pre>
+                <div className="landing-code-block rounded-xl border border-white/[0.12] p-4">
+                  <pre className="overflow-x-auto font-mono text-xs leading-7 text-[#D6D3D1] sm:text-[13px]">
+                    <span className="text-[#A8A29E]">$ </span>
+                    <span className="text-white">npm install -g @kylrix/cli</span>
+                    {'\n'}
+                    <span className="text-[#A8A29E]">$ </span>
+                    <span className="text-white">kylrix login</span>
+                    {'\n'}
+                    <span className="text-[#A8A29E]">$ </span>
+                    <span className="text-white">kylrix setup --agent</span>
+                    {'\n'}
+                    <span className="text-[#10B981]">Linked Claude Code, Cursor &amp; VS Code</span>
+                  </pre>
+                </div>
               </div>
 
-              <div className="flex items-center justify-between gap-2 border-t border-white/[0.12] pt-4 text-xs">
+              <div className="flex items-center justify-between gap-2 border-t border-white/[0.1] pt-4 text-xs">
                 <span className="text-[#A8A29E]">Config written to disk</span>
-                <span className="font-mono text-white">0 raw tokens</span>
+                <span className="landing-chip rounded-full px-2.5 py-1 font-mono font-semibold text-white">
+                  0 raw tokens
+                </span>
               </div>
             </div>
 
@@ -158,11 +293,11 @@ export function HeroSection({ onGetStarted }: { onGetStarted: () => void }) {
                 <span className="font-mono text-[#D6D3D1]">Local SQLite + Sync</span>
               </div>
 
-              <div className="divide-y divide-white/[0.12] border-y border-white/[0.14]">
+              <div className="divide-y divide-white/[0.1] border-y border-white/[0.12]">
                 {PREVIEW_ROWS.map((row) => (
                   <div
                     key={row.title}
-                    className="grid grid-cols-12 items-center gap-2 py-3 text-xs"
+                    className="grid grid-cols-12 items-center gap-2 py-3 text-xs transition-colors hover:bg-white/[0.025]"
                   >
                     <span className="col-span-4 truncate font-mono text-[#A8A29E] sm:col-span-3">
                       {row.table}
@@ -171,9 +306,13 @@ export function HeroSection({ onGetStarted }: { onGetStarted: () => void }) {
                       {row.title}
                     </span>
                     <span
-                      className="col-span-3 truncate text-right font-mono font-semibold"
+                      className="col-span-3 flex items-center justify-end gap-1.5 truncate text-right font-mono font-semibold"
                       style={{ color: row.color }}
                     >
+                      <span
+                        aria-hidden="true"
+                        className="h-1.5 w-1.5 shrink-0 rounded-full bg-current"
+                      />
                       {row.state}
                     </span>
                   </div>
@@ -182,7 +321,9 @@ export function HeroSection({ onGetStarted }: { onGetStarted: () => void }) {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 divide-y divide-white/[0.14] border-t border-white/[0.16] bg-[#000000] text-xs sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+          <div className="landing-section-line" aria-hidden="true" />
+
+          <div className="grid grid-cols-1 divide-y divide-white/[0.1] bg-white/[0.015] text-xs sm:grid-cols-3 sm:divide-x sm:divide-y-0">
             <div className="flex items-center justify-between px-5 py-3.5 sm:justify-start sm:gap-2.5 sm:px-6 sm:py-4">
               <span className="font-mono font-semibold text-[#10B981]">
                 Argon2id + AES-256-GCM
@@ -190,7 +331,7 @@ export function HeroSection({ onGetStarted }: { onGetStarted: () => void }) {
               <span className="text-[#A8A29E]">Client-side vault</span>
             </div>
             <div className="flex items-center justify-between px-5 py-3.5 sm:justify-center sm:gap-2.5 sm:px-6 sm:py-4">
-              <span className="font-mono font-semibold text-[#6366F1]">0 Raw Keys on Disk</span>
+              <span className="font-mono font-semibold text-[#818CF8]">0 Raw Keys on Disk</span>
               <span className="text-[#A8A29E]">Tokenless MCP bridge</span>
             </div>
             <div className="flex items-center justify-between px-5 py-3.5 sm:justify-end sm:gap-2.5 sm:px-6 sm:py-4">

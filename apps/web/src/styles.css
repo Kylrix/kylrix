@@ -13,9 +13,220 @@
 }
 
 .landing-shell {
-  background: #161412;
+  position: relative;
+  overflow-x: clip;
+  background:
+    radial-gradient(ellipse 75% 42% at 50% -8%, rgba(99, 102, 241, 0.16), transparent 62%),
+    radial-gradient(ellipse 42% 34% at 100% 18%, rgba(16, 185, 129, 0.08), transparent 66%),
+    #161412;
   color: #ffffff;
   color-scheme: dark;
+}
+
+.landing-hero-glow {
+  position: absolute;
+  inset: -22% -12% auto;
+  z-index: -1;
+  height: 760px;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 42% 52% at 32% 42%, rgba(99, 102, 241, 0.22), transparent 70%),
+    radial-gradient(ellipse 36% 44% at 72% 26%, rgba(16, 185, 129, 0.14), transparent 72%),
+    radial-gradient(ellipse 32% 42% at 56% 68%, rgba(168, 85, 247, 0.13), transparent 74%);
+  filter: blur(18px);
+}
+
+.landing-grid-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  background-size: 64px 64px;
+  mask-image: radial-gradient(ellipse 72% 62% at 50% 26%, black, transparent 76%);
+}
+
+.landing-section-aura {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 32% 38% at 8% 22%, rgba(99, 102, 241, 0.09), transparent 72%),
+    radial-gradient(ellipse 30% 36% at 92% 74%, rgba(16, 185, 129, 0.07), transparent 72%);
+}
+
+.landing-pill {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: linear-gradient(
+    135deg,
+    rgba(99, 102, 241, 0.18),
+    rgba(255, 255, 255, 0.04) 48%,
+    rgba(16, 185, 129, 0.12)
+  );
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 10px 30px -18px rgba(99, 102, 241, 0.8);
+}
+
+.landing-pulse-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #10b981;
+  box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.14);
+  animation: landing-pulse 2.4s ease-in-out infinite;
+}
+
+@keyframes landing-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.12);
+  }
+  50% {
+    box-shadow: 0 0 0 7px rgba(16, 185, 129, 0.04);
+  }
+}
+
+.landing-gradient-text {
+  background: linear-gradient(112deg, #ffffff 18%, #c7d2fe 54%, #a7f3d0 92%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.landing-cta {
+  background-image: linear-gradient(135deg, #6366f1, #7c3aed);
+  box-shadow:
+    0 16px 38px -16px rgba(99, 102, 241, 0.9),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.landing-cta:hover {
+  background-image: linear-gradient(135deg, #4f46e5, #6d28d9);
+}
+
+.landing-secondary-btn {
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.015));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+.landing-secondary-btn:hover {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.04));
+}
+
+.landing-cta-emerald {
+  background-image: linear-gradient(135deg, #10b981, #14b8a6);
+  box-shadow:
+    0 14px 34px -16px rgba(16, 185, 129, 0.9),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+.landing-cta-emerald:hover {
+  background-image: linear-gradient(135deg, #059669, #0d9488);
+}
+
+.landing-cta-purple {
+  background-image: linear-gradient(135deg, #a855f7, #7c3aed);
+  box-shadow:
+    0 14px 34px -16px rgba(168, 85, 247, 0.85),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+.landing-cta-purple:hover {
+  background-image: linear-gradient(135deg, #9333ea, #6d28d9);
+}
+
+.landing-card {
+  background-image: linear-gradient(
+    145deg,
+    rgba(99, 102, 241, 0.075),
+    rgba(255, 255, 255, 0.015) 38%,
+    rgba(16, 185, 129, 0.045)
+  );
+}
+
+.landing-card-purple {
+  background-image: linear-gradient(
+    145deg,
+    rgba(168, 85, 247, 0.095),
+    rgba(255, 255, 255, 0.015) 42%,
+    rgba(99, 102, 241, 0.055)
+  );
+}
+
+.landing-card-warm {
+  background-image: linear-gradient(
+    145deg,
+    rgba(245, 158, 11, 0.085),
+    rgba(255, 255, 255, 0.015) 42%,
+    rgba(168, 85, 247, 0.05)
+  );
+}
+
+.landing-card-emerald {
+  background-image: linear-gradient(
+    145deg,
+    rgba(16, 185, 129, 0.085),
+    rgba(255, 255, 255, 0.015) 42%,
+    rgba(99, 102, 241, 0.045)
+  );
+}
+
+.landing-code-block {
+  background-color: #000000;
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.04), transparent 55%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.landing-chip {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.16), rgba(16, 185, 129, 0.09));
+}
+
+.landing-chip-warm {
+  border: 1px solid rgba(245, 158, 11, 0.22);
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.16), rgba(245, 158, 11, 0.04));
+}
+
+.landing-chip-purple {
+  border: 1px solid rgba(168, 85, 247, 0.24);
+  background: linear-gradient(135deg, rgba(168, 85, 247, 0.18), rgba(99, 102, 241, 0.06));
+}
+
+.landing-section-line {
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(99, 102, 241, 0.6),
+    rgba(16, 185, 129, 0.45),
+    transparent
+  );
+}
+
+.landing-icon-well {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: linear-gradient(145deg, rgba(99, 102, 241, 0.22), rgba(16, 185, 129, 0.08));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.landing-plan-highlight {
+  background-image:
+    linear-gradient(145deg, rgba(99, 102, 241, 0.18), rgba(255, 255, 255, 0.02) 42%, rgba(168, 85, 247, 0.1)),
+    linear-gradient(180deg, #000000, #000000);
+  box-shadow:
+    0 0 0 1px rgba(99, 102, 241, 0.55),
+    0 24px 70px -28px rgba(99, 102, 241, 0.75);
+}
+
+.landing-footer-cta {
+  background-image:
+    radial-gradient(ellipse 60% 100% at 0% 0%, rgba(99, 102, 241, 0.2), transparent 64%),
+    radial-gradient(ellipse 55% 100% at 100% 100%, rgba(16, 185, 129, 0.12), transparent 64%),
+    linear-gradient(145deg, rgba(255, 255, 255, 0.03), transparent 48%);
 }
 
 @keyframes landing-rise {
@@ -41,6 +252,84 @@
   .landing-rise {
     animation: none;
   }
+
+  .landing-pulse-dot {
+    animation: none;
+  }
+}
+
+html[data-theme='light'] .landing-shell {
+  background:
+    radial-gradient(ellipse 75% 42% at 50% -8%, rgba(99, 102, 241, 0.1), transparent 62%),
+    radial-gradient(ellipse 42% 34% at 100% 18%, rgba(16, 185, 129, 0.08), transparent 66%),
+    var(--ob-canvas);
+}
+
+html[data-theme='light'] .landing-grid-overlay {
+  background-image:
+    linear-gradient(rgba(20, 17, 14, 0.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(20, 17, 14, 0.055) 1px, transparent 1px);
+}
+
+html[data-theme='light'] .landing-hero-glow {
+  opacity: 0.55;
+}
+
+html[data-theme='light'] .landing-gradient-text {
+  background: linear-gradient(112deg, #141210 18%, #4338ca 58%, #047857 94%);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+html[data-theme='light'] .landing-card,
+html[data-theme='light'] .landing-card-purple,
+html[data-theme='light'] .landing-card-warm,
+html[data-theme='light'] .landing-card-emerald {
+  background-image: linear-gradient(
+    145deg,
+    rgba(79, 70, 229, 0.055),
+    rgba(255, 255, 255, 0.18) 42%,
+    rgba(5, 150, 105, 0.04)
+  );
+}
+
+html[data-theme='light'] .landing-code-block {
+  background-color: var(--ob-surface-raised);
+  background-image: linear-gradient(180deg, rgba(20, 17, 14, 0.04), transparent 55%);
+}
+
+html[data-theme='light'] .landing-pill,
+html[data-theme='light'] .landing-chip {
+  border-color: rgba(20, 17, 14, 0.14);
+  background: linear-gradient(135deg, rgba(79, 70, 229, 0.12), rgba(255, 255, 255, 0.4) 52%, rgba(5, 150, 105, 0.1));
+}
+
+html[data-theme='light'] .landing-chip-warm {
+  border-color: rgba(180, 83, 9, 0.2);
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.16), rgba(245, 158, 11, 0.04));
+}
+
+html[data-theme='light'] .landing-chip-purple {
+  border-color: rgba(126, 34, 206, 0.22);
+  background: linear-gradient(135deg, rgba(168, 85, 247, 0.16), rgba(79, 70, 229, 0.05));
+}
+
+html[data-theme='light'] .landing-secondary-btn {
+  border-color: rgba(20, 17, 14, 0.18);
+  background-image: linear-gradient(180deg, rgba(20, 17, 14, 0.055), rgba(20, 17, 14, 0.015));
+}
+
+html[data-theme='light'] .landing-plan-highlight {
+  background-image:
+    linear-gradient(145deg, rgba(79, 70, 229, 0.1), rgba(255, 255, 255, 0.15) 42%, rgba(126, 34, 206, 0.06)),
+    linear-gradient(180deg, var(--ob-surface-raised), var(--ob-surface-raised));
+}
+
+html[data-theme='light'] .landing-footer-cta {
+  background-image:
+    radial-gradient(ellipse 60% 100% at 0% 0%, rgba(79, 70, 229, 0.11), transparent 64%),
+    radial-gradient(ellipse 55% 100% at 100% 100%, rgba(5, 150, 105, 0.09), transparent 64%),
+    linear-gradient(145deg, rgba(255, 255, 255, 0.35), transparent 48%);
 }
 
 * {

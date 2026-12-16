@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Check, Copy, Terminal, X } from 'lucide-react'
 import type { LandingPlan } from './PricingSection'
 
-const CLI_SNIPPET = `npm install -g @kylrix/cli\nkylrix login\nkylrix setup agent`
+const CLI_SNIPPET = `npm install -g @kylrix/cli\nkylrix login\nkylrix setup --agent`
 const DOCKER_SNIPPET = `docker run -d --name kylrix -p 5003:3000 \\\n  -v kylrix-data:/app/data \\\n  -e BETTER_AUTH_SECRET=$(openssl rand -hex 32) \\\n  ghcr.io/kylrix/kylrix:latest`
 
 const CLOUD_PLANS: { id: 'free' | 'pro' | 'teams'; label: string }[] = [
@@ -74,8 +74,8 @@ export function GetStartedModal({
         if (event.target === event.currentTarget) onClose()
       }}
     >
-      <div className="max-h-[90dvh] w-full max-w-xl overflow-y-auto rounded-t-2xl border-t border-white/[0.24] bg-[#161412] sm:rounded-2xl sm:border">
-        <div className="sticky top-0 z-10 flex items-center justify-between gap-4 border-b border-white/[0.18] bg-[#000000] px-5 py-4 sm:px-6">
+      <div className="landing-card max-h-[90dvh] w-full max-w-xl overflow-y-auto rounded-t-3xl border-t border-white/[0.18] bg-[#161412] shadow-[0_40px_120px_-30px_rgba(99,102,241,0.6)] sm:rounded-3xl sm:border">
+        <div className="sticky top-0 z-10 flex items-center justify-between gap-4 border-b border-white/[0.12] bg-[#000000] px-5 py-4 sm:px-6">
           <h2
             id="kylrix-modal-title"
             className="font-display text-base font-bold text-white sm:text-lg"
@@ -93,12 +93,12 @@ export function GetStartedModal({
         </div>
 
         <div className="space-y-5 p-5 sm:space-y-6 sm:p-6">
-          <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-white/[0.18] bg-[#000000] p-1">
+          <div className="landing-card grid grid-cols-2 gap-1.5 rounded-xl border border-white/[0.12] bg-[#000000] p-1">
             <button
               type="button"
               onClick={() => setMode('cloud')}
               className={`min-h-[44px] cursor-pointer rounded-lg px-3 py-2.5 text-xs font-semibold transition-colors sm:min-h-0 sm:py-2 ${
-                mode === 'cloud' ? 'bg-[#6366F1] text-white' : 'text-[#D6D3D1] hover:text-white'
+                mode === 'cloud' ? 'landing-cta text-white' : 'text-[#D6D3D1] hover:text-white'
               }`}
             >
               Cloud + CLI Quickstart
@@ -116,7 +116,7 @@ export function GetStartedModal({
 
           {mode === 'cloud' ? (
             <>
-              <div className="min-w-0 rounded-xl border border-white/[0.18] bg-[#000000] p-4">
+              <div className="landing-code-block min-w-0 rounded-xl border border-white/[0.12] p-4">
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <span className="flex min-w-0 items-center gap-2 text-xs font-semibold text-white">
                     <Terminal className="h-3.5 w-3.5 shrink-0 text-[#10B981]" />
@@ -125,7 +125,7 @@ export function GetStartedModal({
                   <button
                     type="button"
                     onClick={() => void copy('modal-cli', CLI_SNIPPET)}
-                    className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded bg-[#1C1917] px-3 py-1.5 text-xs font-medium text-white"
+                    className="landing-secondary-btn inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-white"
                   >
                     {copiedLabel('modal-cli')}
                   </button>
@@ -161,7 +161,7 @@ export function GetStartedModal({
                 <button
                   type="button"
                   onClick={() => onContinue(selectedPlan)}
-                  className="min-h-[48px] w-full cursor-pointer rounded-xl bg-[#6366F1] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#4F46E5]"
+                  className="landing-cta min-h-[48px] w-full cursor-pointer rounded-xl px-5 py-3 text-sm font-semibold text-white transition-all hover:-translate-y-0.5"
                 >
                   Continue with {selectedPlan.charAt(0).toUpperCase() + selectedPlan.slice(1)}{' '}
                   Workspace
@@ -174,15 +174,15 @@ export function GetStartedModal({
             </>
           ) : (
             <div className="space-y-4">
-              <div className="min-w-0 rounded-xl border border-white/[0.18] bg-[#000000] p-4">
+              <div className="landing-code-block min-w-0 rounded-xl border border-white/[0.12] p-4">
                 <div className="mb-2 flex items-center justify-between gap-2">
-                  <span className="truncate text-xs font-semibold text-[#F59E0B]">
+                  <span className="truncate text-xs font-semibold text-[#FBBF24]">
                     Single-Container Docker Boot
                   </span>
                   <button
                     type="button"
                     onClick={() => void copy('modal-docker', DOCKER_SNIPPET)}
-                    className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded bg-[#1C1917] px-3 py-1.5 text-xs font-medium text-white"
+                    className="landing-secondary-btn inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-white"
                   >
                     {copiedLabel('modal-docker')}
                   </button>
@@ -192,7 +192,7 @@ export function GetStartedModal({
                 </pre>
               </div>
 
-              <div className="space-y-2 rounded-xl border border-white/[0.16] bg-[#000000] p-4 text-xs leading-relaxed text-[#D6D3D1]">
+              <div className="landing-card space-y-2 rounded-xl border border-white/[0.12] bg-[#000000] p-4 text-xs leading-relaxed text-[#D6D3D1]">
                 <p>
                   1. Open{' '}
                   <code className="break-all font-mono text-white">http://localhost:5003</code> to

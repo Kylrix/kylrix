@@ -22,7 +22,7 @@ const PERSONAS: Record<
       {
         metric: '1 Command Setup',
         detail:
-          'kylrix setup agent writes secret-free MCP launchers into Claude, Cursor, and VS Code.',
+          'kylrix setup --agent writes secret-free MCP launchers into Claude, Cursor, and VS Code.',
       },
       {
         metric: 'Offline First',
@@ -106,7 +106,7 @@ export function WorkflowExplorer() {
   const getCommand = (): string => {
     switch (deployMode) {
       case 'cli':
-        return `npm install -g @kylrix/cli\nkylrix login\nkylrix setup agent`
+        return `npm install -g @kylrix/cli\nkylrix login\nkylrix setup --agent`
       case 'docker':
         return `docker run -d --name kylrix \\\n  -p 5003:3000 \\\n  -v kylrix-data:/app/data \\\n  -e BETTER_AUTH_SECRET=$(openssl rand -hex 32) \\\n  ghcr.io/kylrix/kylrix:latest`
       case 'sqld':
@@ -131,25 +131,28 @@ export function WorkflowExplorer() {
   const currentPersona = PERSONAS[persona]
 
   return (
-    <section id="agents" className="border-b border-white/[0.18]">
-      <div className="mx-auto max-w-[1280px] px-4 py-14 sm:px-6 sm:py-20 lg:py-28">
+    <section id="agents" className="relative isolate overflow-hidden border-b border-white/[0.12]">
+      <div aria-hidden="true" className="landing-section-aura" />
+      <div className="mx-auto max-w-[1280px] px-4 py-14 sm:px-6 sm:py-20 lg:py-24">
         <div className="mb-10 flex flex-col justify-between gap-6 sm:mb-12 sm:gap-8 lg:flex-row lg:items-end">
           <div className="max-w-2xl">
-            <p className="mb-3 text-sm font-medium text-[#D6D3D1]">
+            <p className="mb-3 inline-flex items-center gap-2.5 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#A8A29E]">
+              <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#A855F7] shadow-[0_0_14px_rgba(168,85,247,0.9)]" />
               02. Agents, Teams &amp; Self-Hosting
             </p>
             <h2
               className="font-display font-bold tracking-tight text-balance text-white"
-              style={{ fontSize: 'clamp(1.75rem, 3.2vw, 3rem)', lineHeight: 1.08 }}
+              style={{ fontSize: 'clamp(1.8rem, 3.4vw, 3.15rem)', lineHeight: 1.06 }}
             >
-              Designed for people who ship with agents every day.
+              Designed for people who{' '}
+              <span className="landing-gradient-text">ship with agents every day.</span>
             </h2>
           </div>
 
           <div
             role="tablist"
             aria-label="Target team workflows"
-            className="grid w-full grid-cols-1 items-center gap-1.5 rounded-xl border border-white/[0.18] bg-[#000000] p-1.5 sm:inline-flex sm:w-auto sm:flex-wrap"
+            className="landing-card grid w-full grid-cols-1 items-center gap-1.5 rounded-xl border border-white/[0.14] bg-[#000000] p-1.5 sm:inline-flex sm:w-auto sm:flex-wrap"
           >
             {(Object.keys(PERSONAS) as PersonaKey[]).map((key) => (
               <button
@@ -158,8 +161,10 @@ export function WorkflowExplorer() {
                 role="tab"
                 aria-selected={persona === key}
                 onClick={() => setPersona(key)}
-                className={`min-h-[44px] shrink-0 cursor-pointer whitespace-nowrap rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors sm:min-h-0 ${
-                  persona === key ? 'bg-[#6366F1] text-white' : 'text-[#D6D3D1] hover:text-white'
+                className={`min-h-[44px] shrink-0 cursor-pointer whitespace-nowrap rounded-lg px-3.5 py-2 text-xs font-semibold transition-all sm:min-h-0 ${
+                  persona === key
+                    ? 'landing-cta text-white'
+                    : 'text-[#D6D3D1] hover:bg-white/[0.04] hover:text-white'
                 }`}
               >
                 {PERSONAS[key].label}
@@ -168,7 +173,7 @@ export function WorkflowExplorer() {
           </div>
         </div>
 
-        <div className="mb-8 rounded-2xl border border-white/[0.18] bg-[#000000] p-5 sm:mb-12 sm:p-10">
+        <div className="landing-card-purple mb-8 rounded-3xl border border-white/[0.14] bg-[#000000] p-5 shadow-[0_40px_120px_-70px_rgba(168,85,247,0.55)] sm:mb-12 sm:p-10">
           <div className="mb-6 max-w-3xl sm:mb-8">
             <h3 className="mb-3 font-display text-xl font-bold tracking-tight text-balance text-white sm:text-3xl">
               {currentPersona.headline}
@@ -178,9 +183,12 @@ export function WorkflowExplorer() {
             </p>
           </div>
 
-          <div className="grid grid-cols-1 gap-6 border-t border-white/[0.14] pt-6 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 border-t border-white/[0.1] pt-6 md:grid-cols-3">
             {currentPersona.outcomes.map((item) => (
-              <div key={item.metric}>
+              <div
+                key={item.metric}
+                className="landing-card-emerald rounded-2xl border border-white/[0.1] bg-white/[0.015] p-4 transition-transform hover:-translate-y-0.5"
+              >
                 <p className="mb-1.5 font-mono text-sm font-semibold tabular-nums text-white">
                   {item.metric}
                 </p>
@@ -194,11 +202,11 @@ export function WorkflowExplorer() {
           id="self-host"
           className="grid grid-cols-1 items-stretch gap-6 sm:gap-8 lg:grid-cols-12"
         >
-          <div className="flex min-w-0 flex-col justify-between gap-6 rounded-2xl border border-white/[0.18] bg-[#000000] p-5 sm:p-8 lg:col-span-7">
+          <div className="landing-card-purple flex min-w-0 flex-col justify-between gap-6 rounded-3xl border border-white/[0.14] bg-[#000000] p-5 sm:p-8 lg:col-span-7">
             <div>
               <div className="mb-5 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
                 <div>
-                  <p className="mb-1 font-mono text-xs font-semibold text-[#A855F7]">
+                  <p className="landing-chip-purple mb-2 inline-flex rounded-full px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#DDD6FE]">
                     Deployment Generator
                   </p>
                   <h3 className="font-display text-xl font-bold text-white sm:text-2xl">
@@ -209,7 +217,7 @@ export function WorkflowExplorer() {
                 <button
                   type="button"
                   onClick={copyCommand}
-                  className="inline-flex min-h-[44px] w-full shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-white/[0.20] bg-[#1C1917] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#292524] sm:min-h-0 sm:w-auto"
+                  className="landing-secondary-btn inline-flex min-h-[44px] w-full shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 py-2 text-xs font-semibold text-white transition-all hover:-translate-y-0.5 sm:min-h-0 sm:w-auto"
                 >
                   {copiedCmd ? (
                     <>
@@ -225,16 +233,16 @@ export function WorkflowExplorer() {
                 </button>
               </div>
 
-              <div className="mb-5 grid grid-cols-2 gap-1.5 rounded-xl border border-white/[0.16] bg-[#161412] p-1.5 sm:flex sm:flex-wrap">
+              <div className="landing-card mb-5 grid grid-cols-2 gap-1.5 rounded-xl border border-white/[0.12] bg-[#161412] p-1.5 sm:flex sm:flex-wrap">
                 {DEPLOY_MODES.map((mode) => (
                   <button
                     key={mode.id}
                     type="button"
                     onClick={() => setDeployMode(mode.id)}
-                    className={`min-h-[40px] shrink-0 cursor-pointer whitespace-nowrap rounded-lg px-3 py-2 text-xs font-semibold transition-colors sm:min-h-0 sm:py-1.5 ${
+                    className={`min-h-[40px] shrink-0 cursor-pointer whitespace-nowrap rounded-lg px-3 py-2 text-xs font-semibold transition-all sm:min-h-0 sm:py-1.5 ${
                       deployMode === mode.id
-                        ? 'bg-[#A855F7] text-white'
-                        : 'text-[#D6D3D1] hover:text-white'
+                        ? 'landing-cta-purple text-white'
+                        : 'text-[#D6D3D1] hover:bg-white/[0.04] hover:text-white'
                     }`}
                   >
                     {mode.label}
@@ -265,9 +273,9 @@ export function WorkflowExplorer() {
                 </div>
               )}
 
-              <div className="min-w-0 rounded-xl border border-white/[0.18] bg-[#161412] p-4 sm:p-5">
+              <div className="landing-code-block min-w-0 rounded-xl border border-white/[0.12] p-4 sm:p-5">
                 <div className="mb-3 flex items-center gap-2 text-xs text-[#A8A29E]">
-                  <Terminal className="h-3.5 w-3.5 text-[#A855F7]" />
+                  <Terminal className="h-3.5 w-3.5 text-[#C084FC]" />
                   <span className="font-mono">bash</span>
                 </div>
                 <pre className="overflow-x-auto whitespace-pre-wrap font-mono text-xs leading-relaxed text-white sm:text-sm">
@@ -282,20 +290,20 @@ export function WorkflowExplorer() {
             </p>
           </div>
 
-          <div className="flex min-w-0 flex-col justify-between gap-6 rounded-2xl border border-white/[0.18] bg-[#000000] p-5 sm:p-8 lg:col-span-5">
+          <div className="landing-card flex min-w-0 flex-col justify-between gap-6 rounded-3xl border border-white/[0.14] bg-[#000000] p-5 sm:p-8 lg:col-span-5">
             <div>
-              <p className="mb-1 font-mono text-xs font-semibold text-[#6366F1]">
+              <p className="landing-chip mb-2 inline-flex rounded-full px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#D6D3D1]">
                 One Unified Surface
               </p>
               <h3 className="mb-4 font-display text-xl font-bold text-white sm:text-2xl">
                 Every client shares the same routes and scopes.
               </h3>
 
-              <div className="divide-y divide-white/[0.14] border-y border-white/[0.14]">
+              <div className="divide-y divide-white/[0.1] border-y border-white/[0.1]">
                 {API_DOMAINS.map((item) => (
                   <div
                     key={item.domain}
-                    className="flex flex-col justify-between gap-1 py-3 sm:flex-row sm:items-center"
+                    className="flex flex-col justify-between gap-1 py-3 transition-colors hover:bg-white/[0.025] sm:flex-row sm:items-center"
                   >
                     <code className="font-mono text-xs font-semibold text-white">
                       {item.domain}
