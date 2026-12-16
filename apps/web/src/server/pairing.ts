@@ -332,9 +332,21 @@ export async function exchangePairingDeviceCode(deviceCode: string): Promise<Pai
   const userId = record.userId ?? record.statusMeta.grantedUserId
   if (!userId) return { status: 'access_denied', error: 'Pairing grant has no owner' }
 
+  const clientType = record.clientType.trim().toLowerCase()
   const { token, view } = await createTokenForUser(userId, {
     name: `${record.clientName} (Punch Grant)`,
     scopes,
+    keyCategory: 'punch_token',
+    ...(clientType === 'cli'
+      ? {
+          firstPartyClient: {
+            kind: 'cli',
+            clientType,
+            clientName: record.clientName,
+            pairingId: record.id,
+          },
+        }
+      : {}),
   })
 
   record.statusMeta.exchangedAt = new Date().toISOString()

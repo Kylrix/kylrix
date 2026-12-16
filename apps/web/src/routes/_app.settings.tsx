@@ -22,6 +22,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Sun,
+  Terminal,
   Trash2,
   Upload,
   UserPlus,
@@ -89,8 +90,14 @@ import {
 } from '../server/workspaces'
 import type { ProfileDetails } from '../server/profiles'
 import { getMyProfileDetails, updateProfileDetails } from '../server/profiles'
-import type { AuthorizedApp, LinkedIdentity } from '../server/identities'
-import { listIdentities, revokeAuthorizedApp, unlinkIdentity } from '../server/identities'
+import type { AuthorizedApp, FirstPartyCliSession, LinkedIdentity } from '../server/identities'
+import {
+  listFirstPartyClients,
+  listIdentities,
+  revokeAllAuthorizedApps,
+  revokeAuthorizedApp,
+  unlinkIdentity,
+} from '../server/identities'
 import { getBillingStatus } from '../server/billing'
 import { getTelegramStatus } from '../server/telegram'
 import type { TelegramStatus } from '../server/telegram'
@@ -959,11 +966,9 @@ function SettingsPage() {
                   <SettingsHeading
                     icon={Fingerprint}
                     title="Connected Apps"
-                    description="Link Google or GitHub to sign in with one tap, review apps you allowed to use Sign in with Kylrix, and connect Telegram or Discord."
+                    description="Sign-in methods, first-party Kylrix clients, and third-party apps you allowed to use Sign in with Kylrix."
                   />
                   <ConnectedAccounts identities={identities.identities} apps={identities.apps} />
-                  <TelegramConnectionCard />
-                  <DiscordConnectionCard />
                 </SettingsCard>
               )}
             </div>
@@ -2172,8 +2177,11 @@ function ConnectedAccounts({
   const router = useRouter()
   const [identities, setIdentities] = useState(initialIdentities)
   const [apps, setApps] = useState(initialApps)
+  const [clients, setClients] = useState<FirstPartyCliSession[]>([])
+  const [clientsLoading, setClientsLoading] = useState(true)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [confirmRevokeAll, setConfirmRevokeAll] = useState(false)
 
   useEffect(() => {
     setIdentities(initialIdentities)
@@ -2183,14 +2191,19 @@ function ConnectedAccounts({
   useEffect(() => {
     let cancelled = false
     const refresh = async () => {
-      try {
-        const next = await listIdentities()
-        if (cancelled) return
-        setIdentities(next.identities)
-        setApps(next.apps)
-      } catch {
-        // Keep the loader-provided identities when a background refresh fails.
+      const [identityResult, clientResult] = await Promise.allSettled([
+        listIdentities(),
+        listFirstPartyClients(),
+      ])
+      if (cancelled) return
+      if (identityResult.status === 'fulfilled') {
+        setIdentities(identityResult.value.identities)
+        setApps(identityResult.value.apps)
       }
+      if (clientResult.status === 'fulfilled') {
+        setClients(clientResult.value)
+      }
+      setClientsLoading(false)
     }
     void refresh()
     return () => {
@@ -2250,8 +2263,39 @@ function ConnectedAccounts({
     }
   }
 
+  const revokeAllApps = async () => {
+    if (busy) return
+    setBusy('all-apps')
+    setError(null)
+    try {
+      await revokeAllAuthorizedApps()
+      setApps([])
+      setConfirmRevokeAll(false)
+      await router.invalidate().catch(() => {})
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not revoke the connected apps')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const revokeCli = async (id: string) => {
+    if (busy) return
+    setBusy(`cli:${id}`)
+    setError(null)
+    try {
+      await revokeToken({ data: { id } })
+      setClients((prev) => prev.filter((client) => client.id !== id))
+      await router.invalidate().catch(() => {})
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not sign out this CLI session')
+    } finally {
+      setBusy(null)
+    }
+  }
+
   return (
-    <div className="mt-4 space-y-5">
+    <div className="mt-4 space-y-6">
       {error && (
         <p className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-2.5 text-sm text-[var(--ob-danger)]">
           {error}
@@ -2315,11 +2359,109 @@ function ConnectedAccounts({
 
       <div>
         <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ob-text-subtle)]">
-          External apps
+          First-party clients
         </h3>
         <p className="mt-0.5 text-xs text-[var(--ob-text-subtle)]">
-          Apps using Sign in with Kylrix
+          Official Kylrix clients connected to your account
         </p>
+        <div className="mt-2 space-y-2">
+          <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-4 py-3">
+            <div className="flex items-center gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] text-[var(--ob-text-muted)]">
+                <Terminal size={16} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium text-[var(--ob-text-strong)]">Logged-in CLIs</p>
+                <p className="text-xs text-[var(--ob-text-muted)]">
+                  {clientsLoading
+                    ? 'Checking CLI sessions…'
+                    : clients.length > 0
+                      ? `${clients.length} active CLI session${clients.length === 1 ? '' : 's'}`
+                      : 'No CLI sessions are logged in.'}
+                </p>
+              </div>
+            </div>
+            {clients.length > 0 && (
+              <ul className="mt-3 flex flex-col divide-y divide-[var(--ob-border)] rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)]">
+                {clients.map((client) => {
+                  const liveLabel = client.lastUsedAt
+                    ? `Last used ${formatRelativeTime(client.lastUsedAt)}`
+                    : client.createdAt
+                      ? `Signed in ${formatRelativeTime(client.createdAt)}`
+                      : null
+                  return (
+                    <li
+                      key={client.id}
+                      className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-xs font-medium text-[var(--ob-text-strong)]">
+                          {client.name}
+                        </p>
+                        <p className="truncate text-[11px] text-[var(--ob-text-subtle)]">
+                          CLI session{liveLabel ? ` · ${liveLabel}` : ''}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={busy === `cli:${client.id}`}
+                        onClick={() => void revokeCli(client.id)}
+                        className="rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-danger)] disabled:opacity-50"
+                      >
+                        {busy === `cli:${client.id}` ? '…' : 'Sign out'}
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </div>
+          <DiscordConnectionCard />
+          <TelegramConnectionCard />
+        </div>
+      </div>
+
+      <div>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ob-text-subtle)]">
+              Third-party clients
+            </h3>
+            <p className="mt-0.5 text-xs text-[var(--ob-text-subtle)]">
+              Apps using Sign in with Kylrix
+            </p>
+          </div>
+          {apps.length > 0 &&
+            (confirmRevokeAll ? (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={busy === 'all-apps'}
+                  onClick={() => void revokeAllApps()}
+                  className="rounded-lg border border-[var(--ob-danger)]/40 bg-[var(--ob-danger)]/10 px-2.5 py-1 text-xs font-medium text-[var(--ob-danger)] transition-colors hover:bg-[var(--ob-danger)]/15 disabled:opacity-50"
+                >
+                  {busy === 'all-apps' ? 'Revoking…' : 'Confirm revoke all'}
+                </button>
+                <button
+                  type="button"
+                  disabled={busy === 'all-apps'}
+                  onClick={() => setConfirmRevokeAll(false)}
+                  className="rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)] disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled={Boolean(busy)}
+                onClick={() => setConfirmRevokeAll(true)}
+                className="rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-danger)] disabled:opacity-50"
+              >
+                Revoke all
+              </button>
+            ))}
+        </div>
         {apps.length === 0 ? (
           <p className="mt-2 text-xs text-[var(--ob-text-subtle)]">None yet</p>
         ) : (
@@ -3124,7 +3266,7 @@ function DiscordConnectionCard() {
   const connected = Boolean(status?.connected)
 
   return (
-    <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-3">
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-3">
       <div className="flex items-center gap-2.5">
         <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#5865F2]/10 text-[#5865F2]">
           <MessageCircle size={15} />
@@ -3170,7 +3312,7 @@ function TelegramConnectionCard() {
 
   return (
     <>
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-3">
         <div className="flex items-center gap-2.5">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0088cc]/10 text-[#0088cc]">
             <Send size={15} />

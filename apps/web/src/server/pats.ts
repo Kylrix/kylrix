@@ -167,6 +167,13 @@ export type TokenGrantView = {
   revokedAt: string | null
 }
 
+export type FirstPartyClientStamp = {
+  kind: 'cli'
+  clientType: string
+  clientName: string
+  pairingId: string
+}
+
 export type TokenView = {
   id: string
   name: string
@@ -180,6 +187,7 @@ export type TokenView = {
   lastUsedAt: string | null
   createdAt: string | null
   grant: TokenGrantView | null
+  firstPartyClient: FirstPartyClientStamp | null
 }
 
 export type CreatedToken = {
@@ -371,7 +379,61 @@ function toView(
     lastUsedAt: toIsoDate(row.lastRequest),
     createdAt: toIsoDate(row.createdAt),
     grant: grant ?? null,
+    firstPartyClient: parseFirstPartyClient(meta.firstPartyClient),
   }
+}
+
+export type FirstPartyCliSession = {
+  id: string
+  name: string
+  clientType: string
+  pairingId: string | null
+  createdAt: string | null
+  lastUsedAt: string | null
+  expiresAt: string | null
+}
+
+export async function listFirstPartyClientsForUser(
+  userId: string,
+): Promise<FirstPartyCliSession[]> {
+  await ensureTokenSchema()
+  const rows = await db
+    .select({
+      id: apiKeys.id,
+      name: apiKeys.name,
+      metadata: apiKeys.metadata,
+      enabled: apiKeys.enabled,
+      expiresAt: apiKeys.expiresAt,
+      lastRequest: apiKeys.lastRequest,
+      createdAt: apiKeys.createdAt,
+    })
+    .from(apiKeys)
+    .where(eq(apiKeys.referenceId, userId))
+    .orderBy(desc(apiKeys.createdAt))
+    .limit(100)
+
+  const sessions: FirstPartyCliSession[] = []
+  for (const row of rows) {
+    if (row.enabled === false) continue
+    const expiresAt = toIsoDate(row.expiresAt)
+    if (expiresAt && Date.parse(expiresAt) <= Date.now()) continue
+    const meta = parseMeta(row.metadata)
+    const stamp = parseFirstPartyClient(meta.firstPartyClient)
+    const rawName = String(row.name ?? '').trim()
+    const legacyGrant = !stamp && /\s\(Punch Grant\)$/.test(rawName)
+    if (!stamp && !legacyGrant) continue
+    const displayName = stamp?.clientName || rawName.replace(/\s\(Punch Grant\)$/, '') || 'Kylrix CLI'
+    sessions.push({
+      id: row.id,
+      name: displayName,
+      clientType: stamp?.clientType || 'cli',
+      pairingId: stamp?.pairingId ?? null,
+      createdAt: toIsoDate(row.createdAt),
+      lastUsedAt: toIsoDate(row.lastRequest),
+      expiresAt,
+    })
+  }
+  return sessions
 }
 
 async function currentUserId(): Promise<string | null> {
@@ -556,6 +618,23 @@ export type CreateTokenInput = {
   agentId?: unknown
   aetEnvelope?: unknown
   workspaceId?: unknown
+  firstPartyClient?: unknown
+}
+
+function parseFirstPartyClient(value: unknown): FirstPartyClientStamp | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const record = value as Record<string, unknown>
+  if (record.kind !== 'cli') return null
+  const clientName = String(record.clientName ?? '').trim().slice(0, 120)
+  const clientType = String(record.clientType ?? '').trim().toLowerCase().slice(0, 40)
+  const pairingId = String(record.pairingId ?? '').trim().slice(0, 160)
+  if (!clientType || !pairingId) return null
+  return {
+    kind: 'cli',
+    clientType,
+    clientName: clientName || 'Kylrix CLI',
+    pairingId,
+  }
 }
 
 type PluginKeyResult = {
@@ -637,6 +716,8 @@ export async function mintScopedTokenForUser(
   if (agentId) metadata.agentId = agentId
   if (workspaceId) metadata.workspaceId = workspaceId
   if (aet) metadata.aet = aet
+  const firstPartyClient = parseFirstPartyClient(input.firstPartyClient)
+  if (firstPartyClient) metadata.firstPartyClient = firstPartyClient
 
   let created: PluginKeyResult
   try {
