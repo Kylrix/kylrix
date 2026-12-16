@@ -65,7 +65,7 @@ export async function listFlowsForUser(userId: string, limit?: number): Promise<
       updatedAt: workflows.updatedAt,
     })
     .from(workflows)
-    .where(eq(workflows.ownerId, userId))
+    .where(and(eq(workflows.ownerId, userId), eq(workflows.isTrash, false)))
     .orderBy(desc(workflows.updatedAt))
     .limit(
       typeof limit === 'number' && Number.isFinite(limit) && limit > 0
@@ -132,7 +132,13 @@ async function loadFlowRow(id: string, userId: string) {
   const rows = await db
     .select()
     .from(workflows)
-    .where(and(or(eq(workflows.id, id), eq(workflows.workflowId, id)), eq(workflows.ownerId, userId)))
+    .where(
+      and(
+        or(eq(workflows.id, id), eq(workflows.workflowId, id)),
+        eq(workflows.ownerId, userId),
+        eq(workflows.isTrash, false),
+      ),
+    )
     .limit(1)
   return rows.at(0) ?? null
 }
@@ -141,7 +147,7 @@ async function loadAnyFlowRow(id: string) {
   const rows = await db
     .select()
     .from(workflows)
-    .where(or(eq(workflows.id, id), eq(workflows.workflowId, id)))
+    .where(and(or(eq(workflows.id, id), eq(workflows.workflowId, id)), eq(workflows.isTrash, false)))
     .limit(1)
   return rows.at(0) ?? null
 }
@@ -199,6 +205,7 @@ export const getPublicFlow = createServerFn({ method: 'GET' })
         and(
           or(eq(workflows.id, data.id), eq(workflows.workflowId, data.id)),
           eq(workflows.isPublic, true),
+          eq(workflows.isTrash, false),
         ),
       )
       .limit(1)
@@ -404,14 +411,18 @@ export const deleteFlow = createServerFn({ method: 'POST' })
     if (!userId) throw new Error('Sign in to delete this flow')
     const row = await loadFlowRow(data.id, userId)
     if (!row) throw new Error('Flow not found')
-    await db.delete(workflows).where(eq(workflows.id, row.id))
+    const now = new Date().toISOString()
+    await db
+      .update(workflows)
+      .set({ isTrash: true, deletedAt: now, updatedAt: now })
+      .where(eq(workflows.id, row.id))
     await broadcastRealtimeEvent({
       userId,
       kind: 'flow',
       rowId: row.id,
       action: 'delete',
       tableId: 'workflows',
-      payload: { id: row.id, deleted: true },
+      payload: { id: row.id, isTrash: true, deletedAt: now, updatedAt: now },
     })
     return { deleted: true }
   })
@@ -631,7 +642,13 @@ export const listSharedFlows = createServerFn({ method: 'GET' }).handler(
         updatedAt: workflows.updatedAt,
       })
       .from(workflows)
-      .where(and(eq(workflows.isPublic, true), ne(workflows.ownerId, userId)))
+      .where(
+        and(
+          eq(workflows.isPublic, true),
+          eq(workflows.isTrash, false),
+          ne(workflows.ownerId, userId),
+        ),
+      )
       .orderBy(desc(workflows.installCount), desc(workflows.updatedAt))
       .limit(50)
 
@@ -707,7 +724,7 @@ export const getObjectFlows = createServerFn({ method: 'GET' })
     const rows = await db
       .select({ id: workflows.id, name: workflows.name, kind: workflows.flowKind })
       .from(workflows)
-      .where(inArray(workflows.id, flowIds))
+      .where(and(inArray(workflows.id, flowIds), eq(workflows.isTrash, false)))
       .orderBy(desc(workflows.updatedAt))
     const bindings = await FlowBindingService.listForUser(userId)
     const target = {

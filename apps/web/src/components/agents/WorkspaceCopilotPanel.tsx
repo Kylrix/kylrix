@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ObjectOverflowButton } from '../context-menu/ObjectOverflowButton'
 import {
   Bot,
   Check,
@@ -12,7 +13,6 @@ import {
   Plus,
   Send,
   Sparkles,
-  Trash2,
   User,
   X,
 } from 'lucide-react'
@@ -503,14 +503,6 @@ function WorkspaceCopilotPanelContent({
   }
 
   const removeSession = async (session: SessionRow) => {
-    if (
-      typeof window !== 'undefined' &&
-      !window.confirm(
-        `Delete "${session.title || 'Untitled session'}"? Its messages go with it.`,
-      )
-    ) {
-      return
-    }
     setSessions((prev) => prev.filter((row) => row.id !== session.id))
     if (activeSessionId === session.id) {
       setActiveSessionId(null)
@@ -718,17 +710,14 @@ function WorkspaceCopilotPanelContent({
           >
             <Pencil size={13} />
           </button>
-          <button
-            type="button"
-            aria-label="Delete session"
-            onClick={(event) => {
-              event.stopPropagation()
-              void removeSession(session)
-            }}
-            className="flex h-7 w-7 items-center justify-center rounded-lg text-white/40 hover:bg-red-500/15 hover:text-red-300"
-          >
-            <Trash2 size={13} />
-          </button>
+          <ObjectOverflowButton
+            kind="agent"
+            id={session.id}
+            title={session.title || 'Untitled session'}
+            onDelete={() => removeSession(session)}
+            className="flex h-7 w-7 items-center justify-center rounded-lg text-white/40 hover:bg-white/10 hover:text-white"
+            iconSize={13}
+          />
         </div>
       </div>
     )

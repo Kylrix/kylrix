@@ -30,6 +30,16 @@ export async function deleteLocalFlow(id: string): Promise<void> {
   await store.remove(id)
 }
 
+export async function restoreLocalFlow(id: string): Promise<void> {
+  const row = await getLocalFlow(id)
+  if (!row?.pendingDelete) return
+  if (row.pendingAction) {
+    await store.save({ ...row, pendingDelete: undefined })
+  } else {
+    await store.remove(id)
+  }
+}
+
 export function buildLocalFlow(input: {
   name: string
   description?: string

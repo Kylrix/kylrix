@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { Bot, Pin, Plus } from 'lucide-react'
+import { ObjectOverflowButton } from '../components/context-menu/ObjectOverflowButton'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
 import { AgentComposer } from '../components/agents/AgentComposer'
@@ -9,6 +10,13 @@ import { useObjectSidebar } from '../components/sidebar/ObjectSidebarProvider'
 import { useWorkspace } from '../components/workspace/WorkspaceProvider'
 import { formatRelativeTime } from '../lib/format'
 import type { LocalAgentSession } from '../lib/offline/agent-store'
+import {
+  buildPendingAgentDelete,
+  deleteLocalAgentSession,
+  saveLocalAgentSession,
+} from '../lib/offline/agent-store'
+import { cancelPending, enqueuePending } from '../lib/local-first/queue'
+import { nudgeSync } from '../lib/local-first/sync'
 import type { AgentSession } from '../server/agents'
 import { listAgentSessions } from '../server/agents'
 import { useCachedRows, useLocalRows } from '../lib/local-first/hooks'
@@ -89,6 +97,17 @@ function AgentSessionsPage() {
     ).length,
     personal: allSessions.filter((session) => !session.workspaceId).length,
     all: allSessions.length,
+  }
+
+  const removeSession = async (session: SessionView) => {
+    if (session.localOnly && session.pendingAction === 'create') {
+      await deleteLocalAgentSession(session.id).catch(() => {})
+      await cancelPending('agent', session.id)
+      return
+    }
+    await saveLocalAgentSession(buildPendingAgentDelete(session)).catch(() => {})
+    await enqueuePending('agent', session.id, 'delete')
+    nudgeSync()
   }
 
   return (
@@ -189,14 +208,24 @@ function AgentSessionsPage() {
               </>
             )
             return (
-              <li key={session.id}>
+              <li
+                key={session.id}
+                className={`${cardClass} group`}
+              >
                 <button
                   type="button"
                   onClick={() => openDetail('agent', session.id)}
-                  className={`${cardClass} w-full text-left`}
+                  className="flex min-w-0 flex-1 items-center gap-3 text-left"
                 >
                   {body}
                 </button>
+                <ObjectOverflowButton
+                  kind="agent"
+                  id={session.id}
+                  title={session.title || 'Untitled session'}
+                  onDelete={() => removeSession(session)}
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-transparent text-[var(--ob-text-subtle)] transition-colors hover:border-[var(--ob-border)] hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+                />
               </li>
             )
           })}

@@ -92,7 +92,7 @@ function EventsPage() {
   const offline = refreshOffline
   const { open: openLogin } = useLoginDrawer()
   const router = useRouter()
-  const { openDetail, openCollaboratorKeys } = useObjectSidebar()
+  const { openDetail, openCollaboratorKeys, confirmDelete } = useObjectSidebar()
   const { openMenu } = useContextMenu()
   const cachedEvents = useCachedRows<EventItem>('events')
   const [composerOpen, setComposerOpen] = useState(search.new === true)
@@ -174,7 +174,7 @@ function EventsPage() {
           ),
         onToggleShare: () => toggleShare(event),
         onCopyLink: () => copyEventLink(event),
-        onDelete: () => remove(event),
+        onDelete: () => confirmDelete({ kind: 'event', id: event.id, title: event.title || 'Untitled', onConfirm: () => remove(event) }),
       }),
     })
   }

@@ -158,7 +158,13 @@ export async function loadOwnedSession(userId: string, sessionId: string) {
   const rows = await db
     .select()
     .from(agenticSessions)
-    .where(and(eq(agenticSessions.id, sessionId), eq(agenticSessions.userId, userId)))
+    .where(
+      and(
+        eq(agenticSessions.id, sessionId),
+        eq(agenticSessions.userId, userId),
+        eq(agenticSessions.isTrash, false),
+      ),
+    )
     .limit(1)
   return rows.at(0) ?? null
 }
@@ -446,7 +452,11 @@ export async function findLatestSessionIdForWorkspace(
     .select({ id: agenticSessions.id })
     .from(agenticSessions)
     .where(
-      and(eq(agenticSessions.userId, userId), eq(agenticSessions.workspaceId, workspaceId)),
+      and(
+        eq(agenticSessions.userId, userId),
+        eq(agenticSessions.workspaceId, workspaceId),
+        eq(agenticSessions.isTrash, false),
+      ),
     )
     .orderBy(desc(agenticSessions.updatedAt))
     .limit(1)

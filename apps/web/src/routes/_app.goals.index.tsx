@@ -89,7 +89,7 @@ function GoalsPage() {
   const offline = refreshOffline
   const { open: openLogin } = useLoginDrawer()
   const router = useRouter()
-  const { openDetail, openCollaboratorKeys } = useObjectSidebar()
+  const { openDetail, openCollaboratorKeys, confirmDelete } = useObjectSidebar()
   const { openMenu } = useContextMenu()
   const { rows: localGoals } = useLocalRows<LocalGoal>('goal')
   const cachedGoals = useCachedRows<Goal>('goals')
@@ -175,7 +175,7 @@ function GoalsPage() {
           ),
         onToggleShare: () => toggleShare(goal),
         onCopyLink: () => copyGoalLink(goal),
-        onDelete: () => remove(goal),
+        onDelete: () => confirmDelete({ kind: 'goal', id: goal.id, title: goal.title || 'Untitled', onConfirm: () => remove(goal) }),
       }),
     })
   }

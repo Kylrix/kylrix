@@ -178,6 +178,7 @@ export const searchAll = createServerFn({ method: 'GET' })
       .where(
         and(
           eq(workflows.ownerId, userId),
+          eq(workflows.isTrash, false),
           or(like(workflows.name, pattern), like(workflows.description, pattern)),
         ),
       )

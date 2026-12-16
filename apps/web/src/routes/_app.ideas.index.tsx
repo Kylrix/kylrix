@@ -78,7 +78,7 @@ function IdeasPage() {
   const offline = refreshOffline
   const { open: openLogin } = useLoginDrawer()
   const router = useRouter()
-  const { openDetail, openCollaboratorKeys } = useObjectSidebar()
+  const { openDetail, openCollaboratorKeys, confirmDelete } = useObjectSidebar()
   const { openMenu } = useContextMenu()
   const { rows: localIdeas } = useLocalRows<LocalIdea>('idea')
   const cachedIdeas = useCachedRows<Idea>('ideas')
@@ -194,7 +194,7 @@ function IdeasPage() {
         onToggleShare: () => toggleShare(idea),
         onCopyLink: () => copyIdeaLink(idea),
         onTogglePin: () => togglePin(idea),
-        onDelete: () => remove(idea),
+        onDelete: () => confirmDelete({ kind: 'idea', id: idea.id, title: idea.title || 'Untitled', onConfirm: () => remove(idea) }),
       }),
     })
   }

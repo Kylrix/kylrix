@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { ObjectOverflowButton } from '../components/context-menu/ObjectOverflowButton'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import {
   ArrowLeft,
@@ -6,7 +7,6 @@ import {
   GlobeLock,
   Pencil,
   Plus,
-  Trash2,
   Workflow,
   X,
 } from 'lucide-react'
@@ -225,7 +225,6 @@ function FlowDetailPage() {
   const [editing, setEditing] = useState(false)
   const [nameDraft, setNameDraft] = useState('')
   const [descriptionDraft, setDescriptionDraft] = useState('')
-  const [confirmDelete, setConfirmDelete] = useState(false)
   const [cachedFlow, setCachedFlow] = useState<FlowDetail | null>(initialCached)
   const [pendingFlow, setPendingFlow] = useState<LocalFlow | null>(null)
   const localMode = offline || !signedIn
@@ -568,36 +567,14 @@ function FlowDetailPage() {
             {current.isPublic ? <Globe size={13} /> : <GlobeLock size={13} />}
             {current.isPublic ? 'Public' : 'Private'}
           </button>
-          {confirmDelete ? (
-            <span className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-danger)]/40 bg-[var(--ob-danger-soft,var(--ob-chip))] px-2.5 py-1.5 text-xs text-[var(--ob-danger)]">
-              Delete this flow?
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void remove()}
-                className="font-semibold hover:underline disabled:opacity-50"
-              >
-                Yes
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmDelete(false)}
-                className="hover:underline"
-              >
-                No
-              </button>
-            </span>
-          ) : (
-            <button
-              type="button"
-              aria-label="Delete flow"
-              disabled={busy}
-              onClick={() => setConfirmDelete(true)}
-              className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--ob-border)] text-[var(--ob-text-subtle)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-danger)] disabled:opacity-40"
-            >
-              <Trash2 size={14} />
-            </button>
-          )}
+          <ObjectOverflowButton
+            kind="flow"
+            id={flow.id}
+            title={title || flow.name || 'Untitled'}
+            onDelete={remove}
+            disabled={busy}
+            className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--ob-border)] text-[var(--ob-text-subtle)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)] disabled:opacity-40"
+          />
         </div>
       </div>
 

@@ -11,6 +11,7 @@ import { VaultDetailSidebar } from '../vault/VaultDetailSidebar'
 import { VaultEnvPruneSidebar } from '../vault/VaultEnvPruneSidebar'
 import { TotpDetailSidebar } from '../vault/TotpDetailSidebar'
 import { CollaboratorKeysSidebar } from '../collaborators/CollaboratorKeysSidebar'
+import { DeleteConfirmSidebar } from './DeleteConfirmSidebar'
 
 export type ObjectKind =
   | 'idea'
@@ -33,10 +34,29 @@ const DETAIL_WIDTHS: Record<ObjectKind, number> = {
   totp: 480,
 }
 
+const KIND_LABELS: Record<ObjectKind, string> = {
+  idea: 'Idea',
+  goal: 'Goal',
+  event: 'Event',
+  form: 'Form',
+  flow: 'Flow',
+  agent: 'Agent session',
+  vault: 'Vault item',
+  totp: 'Smart code',
+}
+
+export type ConfirmDeleteOptions = {
+  kind: ObjectKind
+  id: string
+  title: string
+  onConfirm: () => void | Promise<void>
+}
+
 type ObjectSidebarContextValue = {
   openDetail: (kind: ObjectKind, id: string) => void
   openCollaboratorKeys: (resourceType: string, resourceId: string, title?: string) => void
   openEnvPrune: (id: string, title?: string) => void
+  confirmDelete: (options: ConfirmDeleteOptions) => void
 }
 
 const ObjectSidebarContext = createContext<ObjectSidebarContextValue | null>(null)
@@ -104,9 +124,29 @@ export function ObjectSidebarProvider({ children }: { children: ReactNode }) {
     [sidebar],
   )
 
+  const confirmDelete = useCallback(
+    (options: ConfirmDeleteOptions) => {
+      sidebar.open({
+        key: `delete-confirm-${options.kind}-${options.id}`,
+        width: 420,
+        presentation: 'bottom',
+        mobileHeight: 42,
+        render: (api) => (
+          <DeleteConfirmSidebar
+            api={api}
+            title={options.title}
+            kindLabel={KIND_LABELS[options.kind]}
+            onConfirm={options.onConfirm}
+          />
+        ),
+      })
+    },
+    [sidebar],
+  )
+
   const value = useMemo(
-    () => ({ openDetail, openCollaboratorKeys, openEnvPrune }),
-    [openDetail, openCollaboratorKeys, openEnvPrune],
+    () => ({ openDetail, openCollaboratorKeys, openEnvPrune, confirmDelete }),
+    [openDetail, openCollaboratorKeys, openEnvPrune, confirmDelete],
   )
 
   return <ObjectSidebarContext.Provider value={value}>{children}</ObjectSidebarContext.Provider>

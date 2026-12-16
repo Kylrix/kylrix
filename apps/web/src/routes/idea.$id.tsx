@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { ObjectOverflowButton } from '../components/context-menu/ObjectOverflowButton'
 import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-router'
 import {
   ArrowLeft,
@@ -6,7 +7,6 @@ import {
   GlobeLock,
   Lock,
   Pin,
-  Trash2,
 } from 'lucide-react'
 import { NoteComments } from '../components/comments/NoteComments'
 import { SharedPageShell, SharedUnavailable } from '../components/share/SharedPageShell'
@@ -119,7 +119,6 @@ function IdeaPageContent() {
   const [content, setContent] = useState(idea?.content ?? '')
   const [busy, setBusy] = useState(false)
   const [savedAt, setSavedAt] = useState<string | null>(null)
-  const [confirmDelete, setConfirmDelete] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [tagDraft, setTagDraft] = useState('')
   const [cachedIdea, setCachedIdea] = useState<Idea | null>(null)
@@ -715,28 +714,13 @@ function IdeaPageContent() {
                     {current.isPinned ? 'On' : 'Off'}
                   </span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!confirmDelete) {
-                      setConfirmDelete(true)
-                      return
-                    }
-                    setConfirmDelete(false)
-                    void remove()
-                  }}
+                <ObjectOverflowButton
+                  kind="idea"
+                  id={current.id}
+                  title={current.title || 'Untitled'}
+                  onDelete={remove}
                   disabled={busy}
-                  className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold transition-colors disabled:opacity-50 ${
-                    confirmDelete
-                      ? 'border-red-500/40 bg-red-500/10 text-red-400'
-                      : 'border-white/[0.12] bg-black text-white hover:border-red-500/40 hover:text-red-400'
-                  }`}
-                >
-                  <span className="flex items-center gap-2">
-                    <Trash2 size={14} />
-                    {confirmDelete ? 'Confirm move to trash' : 'Move to trash'}
-                  </span>
-                </button>
+                />
               </div>
               <dl className="mt-4 space-y-1.5 border-t border-white/[0.08] pt-3 text-xs text-white">
                 <div className="flex justify-between gap-2">

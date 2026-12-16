@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { ObjectOverflowButton } from '../context-menu/ObjectOverflowButton'
 import {
   Check,
   Eye,
@@ -11,7 +12,6 @@ import {
   Plus,
   Send,
   Settings2,
-  Trash2,
   Unlock,
   X,
 } from 'lucide-react'
@@ -93,7 +93,6 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   const [editing, setEditing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
-  const [confirmDelete, setConfirmDelete] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
@@ -373,23 +372,13 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
             >
               <Pencil size={14} />
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (!confirmDelete) {
-                  setConfirmDelete(true)
-                  return
-                }
-                void remove()
-              }}
-              disabled={busy}
-              title={confirmDelete ? 'Click again to delete' : 'Move to trash'}
-              className={`flex h-8 items-center justify-center rounded-xl border border-red-500/20 bg-red-500/10 text-red-400 transition-all hover:bg-red-500/20 disabled:opacity-40 ${
-                confirmDelete ? 'px-2 text-[11px] font-bold' : 'w-8'
-              }`}
-            >
-              {confirmDelete ? 'Trash?' : <Trash2 size={14} />}
-            </button>
+            <ObjectOverflowButton
+  kind="form"
+  id={form.id}
+  title={form.title || 'Untitled'}
+  onDelete={remove}
+  disabled={busy}
+/>
           </>
         ) : undefined
       }

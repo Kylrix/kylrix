@@ -372,7 +372,7 @@ function TotpPage() {
   const shell = useShellSession()
   const { active, defaultWorkspaceName } = useWorkspace()
   const sidebar = useNativeSidebar()
-  const { openCollaboratorKeys } = useObjectSidebar()
+  const { openCollaboratorKeys, confirmDelete } = useObjectSidebar()
   const openDetail = (id: string) => {
     sidebar.open({
       key: `totp-detail-${id}`,
@@ -764,7 +764,7 @@ function TotpPage() {
                   onToggleShare={() => toggleShare(item)}
                   onCopyLink={() => copyTotpLink(item)}
                   onTempLink={() => copyTempLink(item, fields)}
-                  onDelete={() => void removeItem(item.id)}
+                  onDelete={() => void confirmDelete({ kind: 'totp', id: item.id, title: 'Smart code', onConfirm: () => removeItem(item.id) })}
                 />
               ))}
             </ul>

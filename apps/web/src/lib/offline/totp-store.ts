@@ -24,6 +24,12 @@ export async function deleteLocalTotpItem(id: string): Promise<void> {
   await store.remove(id)
 }
 
+export async function restoreLocalTotpItem(id: string): Promise<void> {
+  const row = await store.list().then((rows) => rows.find((item) => item.id === id))
+  if (!row || row.pendingKind !== 'delete') return
+  await store.remove(id)
+}
+
 export function buildLocalTotpItem(input: {
   id?: string
   issuer: string | null

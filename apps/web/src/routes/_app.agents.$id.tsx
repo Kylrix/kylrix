@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { ObjectOverflowButton } from '../components/context-menu/ObjectOverflowButton'
 import { createFileRoute, Link, redirect, useNavigate } from '@tanstack/react-router'
 import {
   ArrowLeft,
@@ -11,7 +12,6 @@ import {
   Pin,
   PinOff,
   Send,
-  Trash2,
   Waypoints,
 } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
@@ -879,15 +879,14 @@ function AgentSessionPage() {
           >
             {current.isPublic ? <Globe size={14} /> : <GlobeLock size={14} />}
           </button>
-          <button
-            type="button"
+          <ObjectOverflowButton
+            kind="agent"
+            id={sessionId}
+            title={current.title || 'Untitled session'}
+            onDelete={remove}
             disabled={busy}
-            onClick={() => void remove()}
-            aria-label="Delete session"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--ob-text-subtle)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-danger)] disabled:opacity-50"
-          >
-            <Trash2 size={14} />
-          </button>
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--ob-text-subtle)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)] disabled:opacity-50"
+          />
         </div>
         {current.isPublic && (
           <div className="mt-2 flex flex-wrap items-center gap-2">

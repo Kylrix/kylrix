@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { ObjectOverflowButton } from '../context-menu/ObjectOverflowButton'
 import {
   Check,
   Copy,
@@ -10,7 +11,6 @@ import {
   Pencil,
   Plus,
   ShieldCheck,
-  Trash2,
   X,
 } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
@@ -168,7 +168,6 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState<VaultDraft>(() => draftFrom(null))
   const [busy, setBusy] = useState(false)
-  const [confirmDelete, setConfirmDelete] = useState(false)
   const [shareBusy, setShareBusy] = useState(false)
   const [shareCopied, setShareCopied] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -779,36 +778,10 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
           >
             {row.isPublic ? <GlobeLock size={14} /> : <Globe size={14} />}
           </SidebarIconAction>
-          <SidebarIconAction
-            label="Move to trash"
-            danger={confirmDelete}
-            onClick={() => setConfirmDelete((value) => !value)}
-          >
-            <Trash2 size={14} />
-          </SidebarIconAction>
+          <ObjectOverflowButton kind="vault" id={row.id} title={title} onDelete={remove} disabled={busy} />
         </>
       }
       footer={
-        confirmDelete ? (
-          <div className="flex flex-col gap-2">
-            <p className="text-xs text-white/60">
-              Move “{title}” to trash? You can restore it later.
-            </p>
-            <div className="flex items-center justify-end gap-2">
-              <SidebarGhostButton disabled={busy} onClick={() => setConfirmDelete(false)}>
-                Cancel
-              </SidebarGhostButton>
-              <button
-                type="button"
-                onClick={() => void remove()}
-                disabled={busy}
-                className="rounded-xl border border-red-500/30 bg-red-500/15 px-3 py-2 text-xs font-extrabold text-red-400 transition-colors hover:bg-red-500/25 disabled:opacity-40"
-              >
-                {busy ? 'Moving…' : 'Move to trash'}
-              </button>
-            </div>
-          </div>
-        ) : (
           <div className="flex items-center justify-between gap-2">
             <span className="font-mono text-[10px] text-white/30">Encrypted</span>
             <div className="flex items-center gap-2">
@@ -831,7 +804,6 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
               <SidebarDoneButton label="Edit" accent="#6366F1" icon={false} onClick={startEdit} />
             </div>
           </div>
-        )
       }
     >
       <div className="flex flex-col gap-2.5">

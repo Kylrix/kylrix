@@ -432,7 +432,7 @@ export const deleteForm = createServerFn({ method: 'POST' })
     const now = new Date().toISOString()
     await db
       .update(forms)
-      .set({ isTrash: true, updatedAt: now })
+      .set({ isTrash: true, deletedAt: now, updatedAt: now })
       .where(eq(forms.id, data.id))
 
     emitFlowEvent(

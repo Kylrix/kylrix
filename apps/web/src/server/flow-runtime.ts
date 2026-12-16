@@ -338,11 +338,11 @@ async function loadDefinitions(ids: string[]): Promise<Map<string, FlowDefinitio
   const rows = await db
     .select()
     .from(workflows)
-    .where(inArray(workflows.id, unique))
+    .where(and(inArray(workflows.id, unique), eq(workflows.isTrash, false)))
   const byWorkflowId = await db
     .select()
     .from(workflows)
-    .where(inArray(workflows.workflowId, unique))
+    .where(and(inArray(workflows.workflowId, unique), eq(workflows.isTrash, false)))
   const out = new Map<string, FlowDefinition>()
   for (const row of [...rows, ...byWorkflowId]) {
     const definition = toDefinition(row)

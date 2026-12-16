@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { ObjectOverflowButton } from '../context-menu/ObjectOverflowButton'
 import {
   Check,
   Copy,
@@ -7,7 +8,6 @@ import {
   Layers,
   Play,
   Plus,
-  Trash2,
   Workflow,
   X,
   Zap,
@@ -102,7 +102,6 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   const [description, setDescription] = useState('')
   const [steps, setSteps] = useState<DraftStep[]>([])
   const [triggers, setTriggers] = useState<DraftStep[]>([])
-  const [confirmDelete, setConfirmDelete] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -447,23 +446,13 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
             >
               <Layers size={14} />
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (!confirmDelete) {
-                  setConfirmDelete(true)
-                  return
-                }
-                void remove()
-              }}
-              disabled={busy}
-              title={confirmDelete ? 'Click again to delete' : 'Move to trash'}
-              className={`flex h-8 items-center justify-center rounded-xl border border-red-500/20 bg-red-500/10 text-red-400 transition-all hover:bg-red-500/20 disabled:opacity-40 ${
-                confirmDelete ? 'px-2 text-[11px] font-bold' : 'w-8'
-              }`}
-            >
-              {confirmDelete ? 'Trash?' : <Trash2 size={14} />}
-            </button>
+            <ObjectOverflowButton
+  kind="flow"
+  id={flow.id}
+  title={flow.name || 'Untitled'}
+  onDelete={remove}
+  disabled={busy}
+/>
           </>
         ) : undefined
       }

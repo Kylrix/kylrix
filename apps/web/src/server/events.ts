@@ -282,7 +282,7 @@ export const deleteEvent = createServerFn({ method: 'POST' })
     const now = new Date().toISOString()
     await db
       .update(events)
-      .set({ isTrash: true, isDeleted: true, updatedAt: now })
+      .set({ isTrash: true, isDeleted: true, deletedAt: now, updatedAt: now })
       .where(eq(events.id, data.id))
 
     await syncEventReminder(userId, data.id)

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { FileText, Globe, Pin, Tag as TagIcon, Trash2, X } from 'lucide-react'
+import { ObjectOverflowButton } from '../context-menu/ObjectOverflowButton'
+import { FileText, Globe, Pin, Tag as TagIcon, X } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { useNativeSidebar } from '../sidebar/NativeSidebar'
 import {
@@ -40,7 +41,6 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   const [loading, setLoading] = useState(!initialCached)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
-  const [confirmDelete, setConfirmDelete] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const applyIdea = (next: IdeaView | null) => {
@@ -220,23 +220,13 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
             >
               <Pin size={14} />
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (!confirmDelete) {
-                  setConfirmDelete(true)
-                  return
-                }
-                void remove()
-              }}
-              disabled={busy}
-              title={confirmDelete ? 'Click again to delete' : 'Move to trash'}
-              className={`flex h-8 items-center justify-center rounded-xl border border-red-500/20 bg-red-500/10 text-red-400 transition-all hover:bg-red-500/20 disabled:opacity-40 ${
-                confirmDelete ? 'px-2 text-[11px] font-bold' : 'w-8'
-              }`}
-            >
-              {confirmDelete ? 'Trash?' : <Trash2 size={14} />}
-            </button>
+            <ObjectOverflowButton
+  kind="idea"
+  id={idea.id}
+  title={idea.title || 'Untitled'}
+  onDelete={remove}
+  disabled={busy}
+/>
           </>
         ) : undefined
       }

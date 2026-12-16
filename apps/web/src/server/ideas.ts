@@ -390,7 +390,7 @@ export const deleteIdea = createServerFn({ method: 'POST' })
     const now = new Date().toISOString()
     await db
       .update(ideas)
-      .set({ isTrashed: true, updatedAt: now })
+      .set({ isTrashed: true, deletedAt: now, updatedAt: now })
       .where(eq(ideas.id, data.id))
 
     emitFlowEvent(

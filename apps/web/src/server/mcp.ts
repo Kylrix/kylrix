@@ -478,7 +478,7 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'delete_flow',
-    description: 'Delete one of your flows.',
+    description: 'Move one of your flows to the trash.',
     resource: 'flows',
     field: 'write',
     inputSchema: {
@@ -839,7 +839,7 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'list_trash',
-    description: 'List trashed ideas, goals, events, forms, and vault items.',
+    description: 'List trashed ideas, goals, events, forms, flows, vault items, authenticators, and agent sessions. Vault and authenticator items carry sealed payloads for client-side decryption.',
     resource: 'trash',
     field: 'read',
     inputSchema: { type: 'object', properties: { limit: numberProp('Maximum items to return') } },
@@ -854,7 +854,7 @@ const TOOLS: ToolDef[] = [
     inputSchema: {
       type: 'object',
       properties: {
-        kind: { type: 'string', enum: ['idea', 'goal', 'event', 'form', 'vault'] },
+        kind: { type: 'string', enum: ['idea', 'goal', 'event', 'form', 'flow', 'vault', 'totp', 'agent'] },
         id: stringProp('Item id'),
       },
       required: ['kind', 'id'],
@@ -872,7 +872,7 @@ const TOOLS: ToolDef[] = [
     inputSchema: {
       type: 'object',
       properties: {
-        kind: { type: 'string', enum: ['idea', 'goal', 'event', 'form', 'vault'] },
+        kind: { type: 'string', enum: ['idea', 'goal', 'event', 'form', 'flow', 'vault', 'totp', 'agent'] },
         id: stringProp('Item id'),
       },
       required: ['kind', 'id'],
@@ -1629,7 +1629,7 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'delete_event',
-    description: 'Delete an event.',
+    description: 'Move an event to the trash.',
     resource: 'events',
     field: 'write',
     inputSchema: { type: 'object', properties: { id: stringProp('Event id') }, required: ['id'] },
@@ -1662,7 +1662,7 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'delete_agent_session',
-    description: 'Delete an agent session and its messages.',
+    description: 'Move an agent session to the trash. Its messages are kept until the trash is purged.',
     resource: 'agents',
     field: 'write',
     inputSchema: { type: 'object', properties: { id: stringProp('Session id') }, required: ['id'] },

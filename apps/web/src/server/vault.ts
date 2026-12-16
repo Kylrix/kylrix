@@ -97,6 +97,7 @@ async function loadAccessibleVaultRow(
   const rows = await db.select().from(vaultItems).where(eq(vaultItems.id, id)).limit(1)
   const row = rows.at(0)
   if (!row) return null
+  if (row.isTrashed) return null
   if (row.userId === userId) return row
   if (row.workspaceId && (await canWriteToWorkspace(userId, row.workspaceId))) return row
   return null
@@ -109,6 +110,7 @@ async function loadAccessibleTotpRow(
   const rows = await db.select().from(totpSecrets).where(eq(totpSecrets.id, id)).limit(1)
   const row = rows.at(0)
   if (!row) return null
+  if (row.isTrashed) return null
   if (row.userId === userId) return row
   return null
 }
@@ -172,7 +174,7 @@ export const getTotpSecrets = createServerFn({ method: 'GET' }).handler(
     const rows = await db
       .select()
       .from(totpSecrets)
-      .where(eq(totpSecrets.userId, userId))
+      .where(and(eq(totpSecrets.userId, userId), eq(totpSecrets.isTrashed, false)))
       .orderBy(desc(totpSecrets.createdAt))
       .limit(LIST_LIMIT)
 
@@ -785,7 +787,7 @@ export const deleteVaultSecret = createServerFn({ method: 'POST' })
     const now = new Date().toISOString()
     await db
       .update(vaultItems)
-      .set({ isTrashed: true, updatedAt: now })
+      .set({ isTrashed: true, deletedAt: now, updatedAt: now })
       .where(eq(vaultItems.id, data.id))
 
     await broadcastRealtimeEvent({
@@ -1073,17 +1075,11 @@ export const deleteTotpSecret = createServerFn({ method: 'POST' })
     const row = await loadAccessibleTotpRow(userId, data.id)
     if (!row) throw new Error('Authenticator not found')
 
+    const now = new Date().toISOString()
     await db
-      .delete(totpSecrets)
+      .update(totpSecrets)
+      .set({ isTrashed: true, deletedAt: now })
       .where(eq(totpSecrets.id, data.id))
-    await db
-      .delete(workspaceObjects)
-      .where(
-        and(
-          eq(workspaceObjects.entityKind, 'totp'),
-          eq(workspaceObjects.entityId, data.id),
-        ),
-      )
 
     await broadcastRealtimeEvent({
       userId,
@@ -1092,7 +1088,12 @@ export const deleteTotpSecret = createServerFn({ method: 'POST' })
       action: 'delete',
       workspaceId: null,
       tableId: 'totp_secrets',
-      payload: { id: data.id, account: row.account, deleted: true },
+      payload: {
+        id: data.id,
+        account: row.account,
+        isTrashed: true,
+        deletedAt: now,
+      },
     })
 
     return { id: data.id }
@@ -1147,7 +1148,7 @@ export const getPublicTotpSecret = createServerFn({ method: 'GET' })
     const rows = await db
       .select()
       .from(totpSecrets)
-      .where(eq(totpSecrets.id, data.id))
+      .where(and(eq(totpSecrets.id, data.id), eq(totpSecrets.isTrashed, false)))
       .limit(1)
     const row = rows.at(0)
     if (!row || !metadataIsShared(parseMetadata(row.metadata))) return null

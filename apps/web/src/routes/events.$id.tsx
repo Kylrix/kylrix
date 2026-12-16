@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { ObjectOverflowButton } from '../components/context-menu/ObjectOverflowButton'
 import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-router'
 import {
   ArrowLeft,
@@ -11,7 +12,6 @@ import {
   Globe,
   GlobeLock,
   MapPin,
-  Trash2,
   Video,
 } from 'lucide-react'
 import { ObjectComments } from '../components/comments/ObjectComments'
@@ -176,7 +176,6 @@ function EventDetailContent() {
   const [reminderEnabled, setReminderEnabled] = useState(event?.reminderEnabled ?? true)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
-  const [confirmDelete, setConfirmDelete] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const [cachedEvent, setCachedEvent] = useState<EventItem | null>(null)
@@ -766,25 +765,14 @@ function EventDetailContent() {
             >
               {isPublic ? <GlobeLock size={15} /> : <Globe size={15} />}
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (!confirmDelete) {
-                  setConfirmDelete(true)
-                  return
-                }
-                setConfirmDelete(false)
-                void remove()
-              }}
+            <ObjectOverflowButton
+              kind="event"
+              id={event.id}
+              title={title || 'Untitled'}
+              onDelete={remove}
               disabled={busy}
-              aria-label={confirmDelete ? 'Confirm delete event' : 'Delete event'}
-              title={confirmDelete ? 'Click again to delete' : 'Delete event'}
-              className={`flex h-9 items-center justify-center rounded-xl border border-white/20 bg-black transition-colors hover:border-red-500/50 hover:text-red-400 disabled:opacity-50 ${
-                confirmDelete ? 'px-2.5 text-xs font-semibold text-red-400' : 'w-9 text-white'
-              }`}
-            >
-              {confirmDelete ? 'Delete?' : <Trash2 size={15} />}
-            </button>
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/20 bg-black text-white transition-colors hover:border-white/40 disabled:opacity-50"
+            />
           </div>
         </div>
 

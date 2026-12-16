@@ -39,6 +39,12 @@ export async function flushPendingTrashRestores(): Promise<number> {
       if (row.kind === 'vault' && typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('kylrix:vault-changed'))
       }
+      if (row.kind === 'totp' && typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('kylrix:vault-changed'))
+      }
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('kylrix:trash-changed'))
+      }
       restored += 1
     } catch {
       // stays queued until the next reconnect

@@ -1,9 +1,25 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
-import { CalendarDays, FileText, Lightbulb, Lock, RotateCcw, Target, Trash2 } from 'lucide-react'
+import {
+  Bot,
+  CalendarDays,
+  Eye,
+  EyeOff,
+  FileSpreadsheet,
+  KeyRound,
+  Lightbulb,
+  Lock,
+  RotateCcw,
+  ShieldCheck,
+  Target,
+  Trash2,
+  Workflow,
+} from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
+import { VaultUnlock } from '../components/vault/VaultUnlock'
+import { useVaultSession } from '../components/vault/VaultSession'
 import { formatRelativeTime } from '../lib/format'
 import {
   flushPendingTrashRestores,
@@ -14,6 +30,17 @@ import { deleteLocalEvent, listLocalEvents, restoreLocalEvent } from '../lib/off
 import { deleteLocalForm, listLocalForms, restoreLocalForm } from '../lib/offline/form-store'
 import { deleteLocalGoal, listLocalGoals, restoreLocalGoal } from '../lib/offline/goal-store'
 import { deleteLocalIdea, listLocalIdeas, restoreLocalIdea } from '../lib/offline/idea-store'
+import { deleteLocalFlow, listLocalFlows, restoreLocalFlow } from '../lib/offline/flow-store'
+import {
+  deleteLocalAgentSession,
+  listLocalAgentSessions,
+  restoreLocalAgentSession,
+} from '../lib/offline/agent-store'
+import {
+  deleteLocalTotpItem,
+  listLocalTotpItems,
+  restoreLocalTotpItem,
+} from '../lib/offline/totp-store'
 import {
   deleteLocalVaultItem,
   listLocalVaultItems,
@@ -23,6 +50,8 @@ import { subscribeLocalChanges } from '../lib/offline/store'
 import { cancelPending } from '../lib/local-first/queue'
 import { removeTrashCacheItem } from '../lib/local-first/trash-cache'
 import type { TrashItem, TrashKind } from '../server/trash'
+import { TOTP_FIELDS, unsealFields, unsealVaultRow } from '../lib/vault-crypto'
+import { parseMetadataObject, readWrappedDek } from '../lib/vault-share'
 import { useOnlineTick } from '../lib/offline/online'
 import { getCurrentSession } from '../server/session'
 import { useLocalFirstCollection } from '../lib/local-first/collection'
@@ -33,12 +62,26 @@ import { listTrash, purgeTrashItem, restoreTrashItem } from '../server/trash'
 type TrashView = TrashItem & { local?: boolean; pendingAction?: 'create' | 'update' }
 type TrashCategory = 'all' | TrashKind
 
+const ALL_KINDS: TrashKind[] = [
+  'idea',
+  'goal',
+  'event',
+  'form',
+  'flow',
+  'vault',
+  'totp',
+  'agent',
+]
+
 const KIND_LABELS: Record<TrashKind, string> = {
   idea: 'Idea',
   goal: 'Goal',
   event: 'Event',
   form: 'Form',
+  flow: 'Flow',
   vault: 'Vault item',
+  totp: 'Smart code',
+  agent: 'Session',
 }
 
 const CATEGORIES: { key: TrashCategory; label: string; icon: LucideIcon }[] = [
@@ -46,9 +89,28 @@ const CATEGORIES: { key: TrashCategory; label: string; icon: LucideIcon }[] = [
   { key: 'idea', label: 'Ideas', icon: Lightbulb },
   { key: 'goal', label: 'Goals', icon: Target },
   { key: 'event', label: 'Events', icon: CalendarDays },
-  { key: 'form', label: 'Forms', icon: FileText },
+  { key: 'form', label: 'Forms', icon: FileSpreadsheet },
+  { key: 'flow', label: 'Flows', icon: Workflow },
   { key: 'vault', label: 'Vault', icon: Lock },
+  { key: 'totp', label: 'Codes', icon: KeyRound },
+  { key: 'agent', label: 'Agents', icon: Bot },
 ]
+
+const VAULT_FIELD_LABELS: Record<string, string> = {
+  name: 'Name',
+  username: 'Username',
+  password: 'Password',
+  url: 'URL',
+  notes: 'Notes',
+  cardNumber: 'Card number',
+  cardholderName: 'Cardholder',
+  cardExpiry: 'Expiry',
+  cardCVV: 'CVV',
+  cardPIN: 'PIN',
+  customFields: 'Custom fields',
+}
+
+const SECRET_VAULT_FIELDS = new Set(['password', 'cardNumber', 'cardCVV', 'cardPIN'])
 
 export const Route = createFileRoute('/_app/trash')({
   head: () => ({ meta: [{ title: 'Trash · Kylrix' }] }),
@@ -73,12 +135,15 @@ export const Route = createFileRoute('/_app/trash')({
 })
 
 async function listLocalTrash(): Promise<TrashView[]> {
-  const [ideas, goals, events, forms, vault] = await Promise.all([
+  const [ideas, goals, events, forms, flows, agents, vault, totp] = await Promise.all([
     listLocalIdeas(),
     listLocalGoals(),
     listLocalEvents(),
     listLocalForms(),
+    listLocalFlows(),
+    listLocalAgentSessions(),
     listLocalVaultItems(),
+    listLocalTotpItems(),
   ])
   const rows: TrashView[] = []
   for (const idea of ideas) {
@@ -125,14 +190,52 @@ async function listLocalTrash(): Promise<TrashView[]> {
       pendingAction: form.pendingAction,
     })
   }
+  for (const flow of flows) {
+    if (!flow.pendingDelete) continue
+    rows.push({
+      kind: 'flow',
+      id: flow.id,
+      title: flow.name || 'Untitled flow',
+      deletedAt: flow.updatedAt,
+      local: true,
+      pendingAction: flow.pendingAction,
+    })
+  }
+  for (const session of agents) {
+    if (!session.pendingDelete) continue
+    rows.push({
+      kind: 'agent',
+      id: session.id,
+      title: session.title || 'Untitled session',
+      deletedAt: session.updatedAt,
+      local: true,
+      pendingAction: session.pendingAction,
+    })
+  }
   for (const item of vault) {
     if (item.pendingKind !== 'delete') continue
     rows.push({
       kind: 'vault',
       id: item.id,
-      title: `Encrypted ${item.type || 'item'}`,
+      title: `Encrypted ${item.type || item.itemType || 'item'}`,
       deletedAt: item.updatedAt,
       local: true,
+      payload: {
+        ...item,
+        name: item.name || '',
+        isTrashed: true,
+      },
+    })
+  }
+  for (const item of totp) {
+    if (item.pendingKind !== 'delete') continue
+    rows.push({
+      kind: 'totp',
+      id: item.id,
+      title: item.account || 'Untitled authenticator',
+      deletedAt: item.updatedAt,
+      local: true,
+      payload: { ...item, isTrashed: true },
     })
   }
   return rows
@@ -143,6 +246,9 @@ async function restoreLocalTrash(kind: TrashItem['kind'], id: string): Promise<v
   if (kind === 'goal') await restoreLocalGoal(id)
   if (kind === 'event') await restoreLocalEvent(id)
   if (kind === 'form') await restoreLocalForm(id)
+  if (kind === 'flow') await restoreLocalFlow(id)
+  if (kind === 'agent') await restoreLocalAgentSession(id)
+  if (kind === 'totp') await restoreLocalTotpItem(id)
   if (kind === 'vault') {
     const rows = await listLocalVaultItems()
     const row = rows.find((entry) => entry.id === id)
@@ -156,13 +262,241 @@ async function removeLocalTrash(kind: TrashItem['kind'], id: string): Promise<vo
   if (kind === 'goal') await deleteLocalGoal(id)
   if (kind === 'event') await deleteLocalEvent(id)
   if (kind === 'form') await deleteLocalForm(id)
+  if (kind === 'flow') await deleteLocalFlow(id)
+  if (kind === 'agent') await deleteLocalAgentSession(id)
+  if (kind === 'totp') await deleteLocalTotpItem(id)
   if (kind === 'vault') await deleteLocalVaultItem(id)
+}
+
+function TrashSecretPreview({
+  item,
+  mek,
+}: {
+  item: TrashView
+  mek: Uint8Array<ArrayBuffer> | null
+}) {
+  const [loading, setLoading] = useState(Boolean(mek))
+  const [error, setError] = useState<string | null>(null)
+  const [vaultFields, setVaultFields] = useState<Record<string, string | null> | null>(null)
+  const [totpFields, setTotpFields] = useState<Record<string, string | null> | null>(null)
+  const [metaDigits, setMetaDigits] = useState<number | null>(null)
+  const [metaPeriod, setMetaPeriod] = useState<number | null>(null)
+  const [metaAlgorithm, setMetaAlgorithm] = useState<string | null>(null)
+  const [revealed, setRevealed] = useState(false)
+
+  useEffect(() => {
+    if (!mek) {
+      setLoading(false)
+      setVaultFields(null)
+      setTotpFields(null)
+      return
+    }
+    const state = { cancelled: false }
+    setLoading(true)
+    setError(null)
+    const payload = item.payload ?? {}
+    void (async () => {
+      try {
+        if (item.kind === 'vault') {
+          const row = {
+            ...payload,
+            name:
+              typeof payload.name === 'string'
+                ? payload.name
+                : typeof payload.title === 'string'
+                  ? payload.title
+                  : '',
+            dek: readWrappedDek(payload),
+            metadata: typeof payload.metadata === 'string' ? payload.metadata : null,
+            pendingMetadata:
+              typeof payload.pendingMetadata === 'string' ? payload.pendingMetadata : null,
+          }
+          const unsealed = await unsealVaultRow(row, mek)
+          if (!state.cancelled) setVaultFields(unsealed)
+        } else if (item.kind === 'totp') {
+          const meta = parseMetadataObject(
+            typeof payload.metadata === 'string' ? payload.metadata : null,
+          )
+          const pick = (key: string): string | null => {
+            const direct = payload[key]
+            if (typeof direct === 'string') return direct
+            const metaValue = meta[key]
+            return typeof metaValue === 'string' ? metaValue : null
+          }
+          const row = {
+            id: item.id,
+            issuer: pick('issuer'),
+            accountName: pick('accountName'),
+            url: pick('url'),
+            secretKey:
+              typeof payload.encryptedSecret === 'string' ? payload.encryptedSecret : '',
+            encryptedSecret:
+              typeof payload.encryptedSecret === 'string' ? payload.encryptedSecret : '',
+            dek: readWrappedDek(payload),
+            metadata: typeof payload.metadata === 'string' ? payload.metadata : null,
+            pendingMetadata:
+              typeof payload.pendingMetadata === 'string' ? payload.pendingMetadata : null,
+          }
+          const unsealed = await unsealFields(row, TOTP_FIELDS, mek)
+          if (!state.cancelled) {
+            setTotpFields(unsealed)
+            const digits = Number(meta.digits)
+            const period = Number(meta.period)
+            setMetaDigits(Number.isFinite(digits) && digits > 0 ? digits : 6)
+            setMetaPeriod(Number.isFinite(period) && period > 0 ? period : 30)
+            setMetaAlgorithm(typeof meta.algorithm === 'string' ? meta.algorithm : 'SHA1')
+          }
+        }
+      } catch (caught) {
+        if (!state.cancelled) {
+          setError(caught instanceof Error ? caught.message : 'Could not decrypt this item')
+        }
+      } finally {
+        if (!state.cancelled) setLoading(false)
+      }
+    })()
+    return () => {
+      state.cancelled = true
+    }
+  }, [item, mek])
+
+  if (!mek) {
+    return (
+      <p className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-xs text-[var(--ob-text-muted)]">
+        Unlock your vault to decrypt and view this item on this device.
+      </p>
+    )
+  }
+  if (loading) {
+    return <p className="text-xs text-[var(--ob-text-muted)]">Decrypting on this device…</p>
+  }
+  if (error) {
+    return (
+      <p className="rounded-xl border border-[var(--ob-danger)]/30 bg-[var(--ob-danger)]/10 px-3 py-2 text-xs text-[var(--ob-danger)]">
+        {error}
+      </p>
+    )
+  }
+
+  if (item.kind === 'vault' && vaultFields) {
+    const entries = Object.entries(VAULT_FIELD_LABELS).filter(([key]) => {
+      const value = vaultFields[key]
+      return typeof value === 'string' && value.trim().length > 0
+    })
+    if (entries.length === 0) {
+      return <p className="text-xs text-[var(--ob-text-muted)]">No fields stored on this item.</p>
+    }
+    return (
+      <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3">
+        <div className="mb-2 flex items-center justify-between">
+          <span className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--ob-text-muted)]">
+            <ShieldCheck size={13} /> Decrypted on this device
+          </span>
+          <button
+            type="button"
+            onClick={() => setRevealed((value) => !value)}
+            className="inline-flex items-center gap-1 rounded-lg border border-[var(--ob-border)] px-2 py-1 text-[11px] font-medium text-[var(--ob-text-muted)] hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text-strong)]"
+          >
+            {revealed ? <EyeOff size={12} /> : <Eye size={12} />}
+            {revealed ? 'Hide secrets' : 'Reveal secrets'}
+          </button>
+        </div>
+        <dl className="grid gap-1.5 sm:grid-cols-2">
+          {entries.map(([key, label]) => {
+            const value = vaultFields[key] ?? ''
+            const masked = !revealed && SECRET_VAULT_FIELDS.has(key)
+            return (
+              <div key={key} className={key === 'notes' || key === 'customFields' ? 'sm:col-span-2' : ''}>
+                <dt className="text-[10px] font-semibold uppercase tracking-wide text-[var(--ob-text-subtle)]">
+                  {label}
+                </dt>
+                <dd className="break-words rounded-lg bg-[var(--ob-surface)] px-2 py-1 font-mono text-xs text-[var(--ob-text-strong)]">
+                  {masked ? '••••••••' : value}
+                </dd>
+              </div>
+            )
+          })}
+        </dl>
+      </div>
+    )
+  }
+
+  if (item.kind === 'totp' && totpFields) {
+    const issuer = totpFields.issuer ? String(totpFields.issuer) : ''
+    const accountName = totpFields.accountName ? String(totpFields.accountName) : ''
+    const secret = totpFields.secretKey ? String(totpFields.secretKey) : ''
+    const url = totpFields.url ? String(totpFields.url) : ''
+    return (
+      <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3">
+        <div className="mb-2 flex items-center justify-between">
+          <span className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--ob-text-muted)]">
+            <ShieldCheck size={13} /> Decrypted on this device
+          </span>
+          <button
+            type="button"
+            onClick={() => setRevealed((value) => !value)}
+            className="inline-flex items-center gap-1 rounded-lg border border-[var(--ob-border)] px-2 py-1 text-[11px] font-medium text-[var(--ob-text-muted)] hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text-strong)]"
+          >
+            {revealed ? <EyeOff size={12} /> : <Eye size={12} />}
+            {revealed ? 'Hide secret' : 'Reveal secret'}
+          </button>
+        </div>
+        <dl className="grid gap-1.5 sm:grid-cols-2">
+          <div>
+            <dt className="text-[10px] font-semibold uppercase tracking-wide text-[var(--ob-text-subtle)]">
+              Issuer
+            </dt>
+            <dd className="break-words rounded-lg bg-[var(--ob-surface)] px-2 py-1 font-mono text-xs text-[var(--ob-text-strong)]">
+              {issuer || '—'}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-[10px] font-semibold uppercase tracking-wide text-[var(--ob-text-subtle)]">
+              Account
+            </dt>
+            <dd className="break-words rounded-lg bg-[var(--ob-surface)] px-2 py-1 font-mono text-xs text-[var(--ob-text-strong)]">
+              {accountName || '—'}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-[10px] font-semibold uppercase tracking-wide text-[var(--ob-text-subtle)]">
+              Secret
+            </dt>
+            <dd className="break-all rounded-lg bg-[var(--ob-surface)] px-2 py-1 font-mono text-xs text-[var(--ob-text-strong)]">
+              {revealed ? secret || '—' : secret ? '••••••••••••' : '—'}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-[10px] font-semibold uppercase tracking-wide text-[var(--ob-text-subtle)]">
+              Settings
+            </dt>
+            <dd className="rounded-lg bg-[var(--ob-surface)] px-2 py-1 font-mono text-xs text-[var(--ob-text-strong)]">
+              {metaAlgorithm ?? 'SHA1'} · {metaDigits ?? 6} digits · {metaPeriod ?? 30}s
+            </dd>
+          </div>
+          {url && (
+            <div className="sm:col-span-2">
+              <dt className="text-[10px] font-semibold uppercase tracking-wide text-[var(--ob-text-subtle)]">
+                URL
+              </dt>
+              <dd className="break-words rounded-lg bg-[var(--ob-surface)] px-2 py-1 font-mono text-xs text-[var(--ob-text-strong)]">
+                {url}
+              </dd>
+            </div>
+          )}
+        </dl>
+      </div>
+    )
+  }
+
+  return null
 }
 
 function TrashPage() {
   const loaderData = Route.useLoaderData()
   const shell = useShellSession()
   const signedIn = Boolean(shell.user)
+  const { mek, isUnlocked, ensureVaultReadyForUse, requestSudo } = useVaultSession()
   const { rows: remoteRows, setRows, offline, refresh } = useLocalFirstCollection<TrashItem>({
     cacheName: 'trash',
     initialRows: loaderData.items,
@@ -177,6 +511,12 @@ function TrashPage() {
   const [actionError, setActionError] = useState<string | null>(null)
   const [localItems, setLocalItems] = useState<TrashView[]>([])
   const [category, setCategory] = useState<TrashCategory>('all')
+  const [expandedKey, setExpandedKey] = useState<string | null>(null)
+  const [confirmPurgeKey, setConfirmPurgeKey] = useState<string | null>(null)
+
+  useEffect(() => {
+    void ensureVaultReadyForUse().catch(() => undefined)
+  }, [ensureVaultReadyForUse])
 
   useEffect(() => {
     let cancelled = false
@@ -191,16 +531,18 @@ function TrashPage() {
       }, 40)
     }
     scheduledReload()
+    const stores = new Set([
+      'ideas',
+      'goals',
+      'events',
+      'forms',
+      'vault',
+      'flows',
+      'totp',
+      'agentSessions',
+    ])
     const unsubscribe = subscribeLocalChanges((change) => {
-      if (
-        change.store !== 'ideas' &&
-        change.store !== 'goals' &&
-        change.store !== 'events' &&
-        change.store !== 'forms' &&
-        change.store !== 'vault'
-      ) {
-        return
-      }
+      if (!stores.has(change.store)) return
       scheduledReload()
     })
     return () => {
@@ -228,15 +570,23 @@ function TrashPage() {
     return Array.from(merged.values()).sort((a, b) => (a.deletedAt < b.deletedAt ? 1 : -1))
   }, [remoteRows, localItems])
 
+  const hasSecrets = useMemo(
+    () => source.some((item) => item.kind === 'vault' || item.kind === 'totp'),
+    [source],
+  )
+
   const counts = useMemo<Record<TrashCategory, number>>(() => {
-    const result: Record<TrashCategory, number> = {
+    const result = {
       all: source.length,
       idea: 0,
       goal: 0,
       event: 0,
       form: 0,
+      flow: 0,
       vault: 0,
-    }
+      totp: 0,
+      agent: 0,
+    } as Record<TrashCategory, number>
     for (const item of source) result[item.kind] += 1
     return result
   }, [source])
@@ -256,15 +606,17 @@ function TrashPage() {
   }
 
   const notifyKind = (kind: TrashKind) => {
-    if (kind === 'vault') {
+    if (kind === 'vault' || kind === 'totp') {
       window.dispatchEvent(new CustomEvent('kylrix:vault-changed'))
     }
+    window.dispatchEvent(new CustomEvent('kylrix:trash-changed'))
   }
 
   const restore = async (item: TrashView) => {
     const key = `${item.kind}:${item.id}`
     if (busyKey) return
     setActionError(null)
+    setConfirmPurgeKey(null)
     setBusyKey(key)
     try {
       const onlineReady = signedIn && !offline
@@ -281,6 +633,7 @@ function TrashPage() {
       await restoreLocalTrash(item.kind, item.id)
       await removeTrashCacheItem(item.kind, item.id)
       removeFromView(item)
+      if (expandedKey === key) setExpandedKey(null)
       await refreshLocal()
       refresh(true)
       notifyKind(item.kind)
@@ -308,6 +661,8 @@ function TrashPage() {
       await removeLocalTrash(item.kind, item.id)
       await removeTrashCacheItem(item.kind, item.id)
       removeFromView(item)
+      if (expandedKey === key) setExpandedKey(null)
+      setConfirmPurgeKey(null)
       await refreshLocal()
       refresh(true)
       notifyKind(item.kind)
@@ -324,6 +679,22 @@ function TrashPage() {
   const canRestore = (item: TrashView) =>
     item.pendingAction === 'create' || Boolean(item.local) || signedIn
 
+  const togglePreview = (item: TrashView) => {
+    const key = `${item.kind}:${item.id}`
+    if (expandedKey === key) {
+      setExpandedKey(null)
+      return
+    }
+    if (!isUnlocked) {
+      requestSudo({
+        reason: 'Unlock your vault to view trashed vault items and smart codes',
+        onSuccess: () => setExpandedKey(key),
+      })
+      return
+    }
+    setExpandedKey(key)
+  }
+
   const activeCategory = CATEGORIES.find((entry) => entry.key === category) ?? CATEGORIES[0]
   const ActiveCategoryIcon = activeCategory.icon
 
@@ -331,8 +702,14 @@ function TrashPage() {
     <>
       <PageHeader
         title="Trash"
-        description="Items you removed stay here until you restore or delete them for good."
+        description="Items you remove stay here for 30 days. Restore them anytime, or delete them forever."
       />
+
+      {hasSecrets && !isUnlocked && (
+        <div className="mb-4">
+          <VaultUnlock reason="Unlock your vault to decrypt trashed vault items and smart codes on this device." />
+        </div>
+      )}
 
       <div
         className="mb-4 flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
@@ -384,7 +761,7 @@ function TrashPage() {
           title={signedIn ? 'Trash is empty' : 'Nothing waiting in trash'}
           description={
             signedIn
-              ? 'Nothing to restore. Items you delete will wait here.'
+              ? 'Nothing to restore. Items you delete will wait here for 30 days.'
               : 'Items you delete will appear here.'
           }
           action={!signedIn ? <SignInButton /> : undefined}
@@ -402,50 +779,99 @@ function TrashPage() {
             const busy = busyKey === key
             const categoryEntry = CATEGORIES.find((entry) => entry.key === item.kind)
             const Icon = categoryEntry?.icon ?? Trash2
+            const decryptable = item.kind === 'vault' || item.kind === 'totp'
+            const expanded = expandedKey === key
+            const confirmingPurge = confirmPurgeKey === key
             return (
               <li
                 key={key}
-                className="flex flex-col gap-3 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 sm:flex-row sm:items-center"
+                className="flex flex-col gap-3 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3"
               >
-                <div className="flex min-w-0 flex-1 items-center gap-3">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--ob-chip)] text-[var(--ob-text-subtle)]">
-                    <Icon size={15} />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-[var(--ob-text-strong)]">
-                      {item.title}
-                    </p>
-                    <p className="text-[11px] text-[var(--ob-text-subtle)]">
-                      {KIND_LABELS[item.kind]} · deleted {formatRelativeTime(item.deletedAt)}
-                    </p>
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--ob-chip)] text-[var(--ob-text-subtle)]">
+                      <Icon size={15} />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold text-[var(--ob-text-strong)]">
+                        {item.title}
+                      </p>
+                      <p className="text-[11px] text-[var(--ob-text-subtle)]">
+                        {KIND_LABELS[item.kind]} · deleted {formatRelativeTime(item.deletedAt)}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 flex-wrap items-center gap-1.5 self-end sm:self-auto">
+                    {decryptable && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => togglePreview(item)}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-primary)] hover:text-[var(--ob-text-strong)] disabled:opacity-50"
+                      >
+                        {expanded ? <EyeOff size={12} /> : <Eye size={12} />}
+                        {expanded ? 'Hide' : isUnlocked ? 'View' : 'Unlock to view'}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={busy || !canRestore(item)}
+                      title={canRestore(item) ? undefined : 'Sign in to restore this item'}
+                      onClick={() => void restore(item)}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-primary)] hover:text-[var(--ob-text-strong)] disabled:opacity-50"
+                    >
+                      <RotateCcw size={12} />
+                      Restore
+                    </button>
+                    {!confirmingPurge && (
+                      <button
+                        type="button"
+                        disabled={busy || !canPurge(item)}
+                        title={
+                          canPurge(item)
+                            ? undefined
+                            : 'Sign in and reconnect to delete this for good'
+                        }
+                        onClick={() => setConfirmPurgeKey(key)}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-danger)]/40 hover:text-[var(--ob-danger)] disabled:opacity-50"
+                      >
+                        <Trash2 size={12} />
+                        Delete forever
+                      </button>
+                    )}
                   </div>
                 </div>
-                <div className="flex shrink-0 items-center gap-1.5 self-end sm:self-auto">
-                  <button
-                    type="button"
-                    disabled={busy || !canRestore(item)}
-                    title={
-                      canRestore(item) ? undefined : 'Sign in to restore this item'
-                    }
-                    onClick={() => void restore(item)}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-primary)] hover:text-[var(--ob-text-strong)] disabled:opacity-50"
-                  >
-                    <RotateCcw size={12} />
-                    Restore
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy || !canPurge(item)}
-                    title={
-                      canPurge(item) ? undefined : 'Sign in and reconnect to delete this for good'
-                    }
-                    onClick={() => void purge(item)}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-danger)]/40 hover:text-[var(--ob-danger)] disabled:opacity-50"
-                  >
-                    <Trash2 size={12} />
-                    Delete forever
-                  </button>
-                </div>
+
+                {confirmingPurge && (
+                  <div className="flex flex-col gap-2 rounded-xl border border-[var(--ob-danger)]/30 bg-[var(--ob-danger)]/10 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+                    <p className="text-xs font-semibold text-[var(--ob-danger)]">
+                      Delete “{item.title}” forever? This cannot be undone.
+                    </p>
+                    <div className="flex items-center gap-2 self-end sm:self-auto">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => setConfirmPurgeKey(null)}
+                        className="rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] hover:bg-[var(--ob-hover)] disabled:opacity-50"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy || !canPurge(item)}
+                        onClick={() => void purge(item)}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-red-500/30 bg-red-500/15 px-3 py-1.5 text-xs font-extrabold text-[var(--ob-danger)] transition-colors hover:bg-red-500/25 disabled:opacity-50"
+                      >
+                        <Trash2 size={12} />
+                        {busy ? 'Deleting…' : 'Delete forever'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {expanded && decryptable && (
+                  <TrashSecretPreview item={item} mek={mek} />
+                )}
               </li>
             )
           })}

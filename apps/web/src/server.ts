@@ -1,6 +1,8 @@
 import serverEntry from '@tanstack/react-start/server-entry'
 import { DurableObject } from 'cloudflare:workers'
 import { runDueScheduledJobs } from './server/scheduler'
+import { ensureTrashSchema } from './server/db/migrate-trash'
+import { purgeExpiredTrash } from './server/trash'
 
 type RateLimitResult = { allowed: boolean; binding?: LimiterName }
 type RateLimitCheck = {
@@ -283,6 +285,11 @@ async function handleFetch(
   const started = Date.now()
 
   try {
+    await ensureTrashSchema().catch((error) => {
+      logEvent('error', 'trash_schema.ensure_failed', {
+        message: error instanceof Error ? error.message : String(error),
+      })
+    })
     const limited = await enforceRateLimits(request, method, path, ctx)
     if (limited) return limited
 
@@ -341,13 +348,15 @@ function isJobMessage(body: unknown): body is { type: typeof JOB_MESSAGE_TYPE; r
 }
 
 async function handleScheduled(controller: ScheduledController, env: WorkerEnv): Promise<void> {
+  await ensureTrashSchema().catch(() => undefined)
   const requestedAt = controller.scheduledTime ?? Date.now()
   const message = { type: JOB_MESSAGE_TYPE, requestedAt }
+  let enqueued = false
   try {
     if (env.JOBS) {
       await env.JOBS.send(message, { contentType: 'json' })
       logEvent('info', 'jobs.enqueued', { cron: controller.cron ?? null })
-      return
+      enqueued = true
     }
   } catch (error) {
     logEvent('error', 'jobs.enqueue_failed', {
@@ -355,17 +364,31 @@ async function handleScheduled(controller: ScheduledController, env: WorkerEnv):
     })
   }
 
+  if (!enqueued) {
+    try {
+      const result = await runDueScheduledJobs({ limit: 10, budgetMs: 30_000 })
+      logEvent('info', 'jobs.direct_run', { ...result })
+    } catch (error) {
+      logEvent('error', 'jobs.direct_run_failed', {
+        message: error instanceof Error ? error.message : String(error),
+      })
+    }
+  }
+
   try {
-    const result = await runDueScheduledJobs({ limit: 10, budgetMs: 30_000 })
-    logEvent('info', 'jobs.direct_run', { ...result })
+    const purged = await purgeExpiredTrash({ limit: 100, budgetMs: 10_000 })
+    if (purged.total > 0 || !purged.done) {
+      logEvent('info', 'trash.purged', { ...purged })
+    }
   } catch (error) {
-    logEvent('error', 'jobs.direct_run_failed', {
+    logEvent('error', 'trash.purge_failed', {
       message: error instanceof Error ? error.message : String(error),
     })
   }
 }
 
 async function handleQueue(batch: QueueBatch, env: WorkerEnv): Promise<void> {
+  await ensureTrashSchema().catch(() => undefined)
   const jobMessages: QueueMessage[] = []
   for (const message of batch.messages) {
     if (isJobMessage(message.body)) {
@@ -392,6 +415,18 @@ async function handleQueue(batch: QueueBatch, env: WorkerEnv): Promise<void> {
       message: error instanceof Error ? error.message : String(error),
     })
     for (const message of jobMessages) message.retry({ delaySeconds: 30 })
+  }
+
+  try {
+    const purged = await purgeExpiredTrash({ limit: 100, budgetMs: 10_000 })
+    if (purged.total > 0 || !purged.done) {
+      logEvent('info', 'trash.purged', { queue: batch.queue, ...purged })
+    }
+  } catch (error) {
+    logEvent('error', 'trash.purge_failed', {
+      queue: batch.queue,
+      message: error instanceof Error ? error.message : String(error),
+    })
   }
 }
 

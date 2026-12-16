@@ -82,7 +82,7 @@ function VaultPage() {
   const loaderData = Route.useLoaderData()
   const shell = useShellSession()
   const { active, defaultWorkspaceName } = useWorkspace()
-  const { openDetail, openCollaboratorKeys, openEnvPrune } = useObjectSidebar()
+  const { openDetail, openCollaboratorKeys, openEnvPrune, confirmDelete } = useObjectSidebar()
   const { open: openLogin } = useLoginDrawer()
   const { openMenu } = useContextMenu()
   const { mek, setMek, ensureVaultReadyForUse, requestSudo } = useVaultSession()
@@ -369,7 +369,7 @@ function VaultPage() {
           return toggleShare(item)
         },
         onCopyLink: () => copyVaultLink(item),
-        onDelete: () => remove(item),
+        onDelete: () => confirmDelete({ kind: 'vault', id: item.id, title: item.name || 'Untitled', onConfirm: () => remove(item) }),
       }),
     })
   }

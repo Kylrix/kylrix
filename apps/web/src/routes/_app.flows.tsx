@@ -112,7 +112,7 @@ function FlowsPage() {
   const { rows: discover } = discoverCollection
   const search = Route.useSearch()
   const navigate = useNavigate()
-  const { openDetail, openCollaboratorKeys } = useObjectSidebar()
+  const { openDetail, openCollaboratorKeys, confirmDelete } = useObjectSidebar()
   const { open: openLogin } = useLoginDrawer()
   const { openMenu } = useContextMenu()
   const cachedFlows = useCachedRows<Flow>('flows')
@@ -222,7 +222,7 @@ function FlowsPage() {
           ),
         onToggleShare: () => toggleShare(flow),
         onCopyLink: () => copyFlowLink(flow),
-        onDelete: () => remove(flow),
+        onDelete: () => confirmDelete({ kind: 'flow', id: flow.id, title: flow.name || 'Untitled', onConfirm: () => remove(flow) }),
       }),
     })
   }

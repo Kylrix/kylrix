@@ -63,7 +63,7 @@ import {
   normalizeCollaboratorPermission,
   resolveResourceAccess,
 } from './access'
-import { createTokenForUser, PAT_SCOPES } from './pats'
+import { createTokenForUser, isGrantActive, PAT_SCOPES } from './pats'
 import type { BearerAuth } from './pats'
 import {
   resolveUserBillingTier,
@@ -1075,7 +1075,7 @@ export async function apiDeleteIdea(
   const row = await loadWritableIdea(userId, id, actor)
   await db
     .update(ideas)
-    .set({ isTrashed: true, updatedAt: new Date().toISOString() })
+    .set({ isTrashed: true, deletedAt: new Date().toISOString(), updatedAt: new Date().toISOString() })
     .where(eq(ideas.id, id))
   emitFlowWrite(surface, row.userId, 'note', 'deleted', id, { ...row, isTrashed: true }, row.workspaceId)
   return { id, trashed: true, success: true }
@@ -1274,7 +1274,7 @@ export async function apiDeleteGoal(
   const row = await loadWritableGoal(userId, id, actor)
   await db
     .update(goals)
-    .set({ isTrashed: true, updatedAt: new Date().toISOString() })
+    .set({ isTrashed: true, deletedAt: new Date().toISOString(), updatedAt: new Date().toISOString() })
     .where(eq(goals.id, id))
   await syncGoalReminder(row.userId, id)
   emitFlowWrite(surface, row.userId, 'goal', 'deleted', id, { ...row, isTrashed: true }, row.workspaceId)
@@ -1486,7 +1486,7 @@ export async function apiDeleteEvent(
   const existing = await loadEventForWrite(userId, id, actor)
   await db
     .update(events)
-    .set({ isTrash: true, isDeleted: true, updatedAt: new Date().toISOString() })
+    .set({ isTrash: true, isDeleted: true, deletedAt: new Date().toISOString(), updatedAt: new Date().toISOString() })
     .where(eq(events.id, existing.id))
   await syncEventReminder(existing.creatorId, existing.id)
   emitFlowWrite(
@@ -1809,7 +1809,7 @@ export async function apiListAgentSessions(
   const workspaceId = opts.workspaceId?.trim() || null
   const scope = opts.scope === 'workspace' || opts.scope === 'personal' ? opts.scope : 'all'
   const harness = opts.harness?.trim() || null
-  const filters = [eq(agenticSessions.userId, userId)]
+  const filters = [eq(agenticSessions.userId, userId), eq(agenticSessions.isTrash, false)]
   if (scope === 'workspace') {
     if (workspaceId) {
       await assertWorkspaceAccess(userId, workspaceId)
@@ -1865,11 +1865,21 @@ async function loadAgentSessionForAction(
   mode: 'read' | 'write',
 ): Promise<typeof agenticSessions.$inferSelect> {
   const rows = actor
-    ? await db.select().from(agenticSessions).where(eq(agenticSessions.id, id)).limit(1)
+    ? await db
+        .select()
+        .from(agenticSessions)
+        .where(and(eq(agenticSessions.id, id), eq(agenticSessions.isTrash, false)))
+        .limit(1)
     : await db
         .select()
         .from(agenticSessions)
-        .where(and(eq(agenticSessions.id, id), eq(agenticSessions.userId, userId)))
+        .where(
+          and(
+            eq(agenticSessions.id, id),
+            eq(agenticSessions.userId, userId),
+            eq(agenticSessions.isTrash, false),
+          ),
+        )
         .limit(1)
   const row = rows.at(0)
   if (!row) throw new ApiError(404, 'Session not found')
@@ -1923,11 +1933,16 @@ export async function apiDeleteAgentSession(
   actor?: BearerAuth | null,
 ) {
   const existing = await loadAgentSessionForAction(userId, id, actor, 'write')
-  await db.delete(agenticSessionMessages).where(eq(agenticSessionMessages.sessionId, existing.id))
+  const now = new Date().toISOString()
   await db
-    .delete(agenticSessions)
-    .where(actor ? eq(agenticSessions.id, existing.id) : and(eq(agenticSessions.id, id), eq(agenticSessions.userId, userId)))
-  return { id, deleted: true, success: true }
+    .update(agenticSessions)
+    .set({ isTrash: true, deletedAt: now, updatedAt: now })
+    .where(
+      actor
+        ? eq(agenticSessions.id, existing.id)
+        : and(eq(agenticSessions.id, id), eq(agenticSessions.userId, userId)),
+    )
+  return { id: existing.id, deleted: true, trashed: true, success: true }
 }
 
 export async function apiListAgentMessages(
@@ -2204,7 +2219,7 @@ export async function apiResumeAgentSession(
     const rows = await db
       .select({ id: agenticSessions.id })
       .from(agenticSessions)
-      .where(eq(agenticSessions.userId, userId))
+      .where(and(eq(agenticSessions.userId, userId), eq(agenticSessions.isTrash, false)))
       .orderBy(desc(agenticSessions.updatedAt))
       .limit(1)
     sessionId = rows.at(0)?.id ?? null
@@ -2502,7 +2517,7 @@ export async function apiDeleteForm(
   if (!canEdit) throw new ApiError(403, 'You do not have access to this form')
   await db
     .update(forms)
-    .set({ isTrash: true, updatedAt: new Date().toISOString() })
+    .set({ isTrash: true, deletedAt: new Date().toISOString(), updatedAt: new Date().toISOString() })
     .where(eq(forms.id, row.id))
   emitFlowWrite(
     surface,
@@ -2968,7 +2983,12 @@ async function loadFlowActionRow(
     ? await db
         .select()
         .from(workflows)
-        .where(or(eq(workflows.id, id), eq(workflows.workflowId, id)))
+        .where(
+          and(
+            or(eq(workflows.id, id), eq(workflows.workflowId, id)),
+            eq(workflows.isTrash, false),
+          ),
+        )
         .limit(1)
     : await db
         .select()
@@ -2977,6 +2997,7 @@ async function loadFlowActionRow(
           and(
             or(eq(workflows.id, id), eq(workflows.workflowId, id)),
             eq(workflows.ownerId, userId),
+            eq(workflows.isTrash, false),
           ),
         )
         .limit(1)
@@ -3089,15 +3110,22 @@ export async function apiDeleteFlow(
   id: string,
   actor?: BearerAuth | null,
 ) {
+  const now = new Date().toISOString()
   if (actor) {
     const row = await loadFlowActionRow(userId, id, actor, 'write')
-    await db.delete(workflows).where(eq(workflows.id, row.id))
-    return { id: row.id, deleted: true, success: true }
+    await db
+      .update(workflows)
+      .set({ isTrash: true, deletedAt: now, updatedAt: now })
+      .where(eq(workflows.id, row.id))
+    return { id: row.id, deleted: true, trashed: true, success: true }
   }
   const flow = await getFlowForUser(userId, id)
   if (!flow) throw new ApiError(404, 'Flow not found')
-  await db.delete(workflows).where(and(eq(workflows.id, flow.id), eq(workflows.ownerId, userId)))
-  return { id: flow.id, deleted: true, success: true }
+  await db
+    .update(workflows)
+    .set({ isTrash: true, deletedAt: now, updatedAt: now })
+    .where(and(eq(workflows.id, flow.id), eq(workflows.ownerId, userId)))
+  return { id: flow.id, deleted: true, trashed: true, success: true }
 }
 
 function parseJsonMeta(raw: string | null): Record<string, unknown> {
@@ -3143,6 +3171,20 @@ function actorIsAgent(actor?: BearerAuth | null): boolean {
 
 function actorBlockedFromIdentityMek(actor?: BearerAuth | null): boolean {
   return actorIsAgent(actor) || isBoundCollaboratorToken(actor)
+}
+
+function actorHasActiveGrant(
+  actor: BearerAuth | null | undefined,
+  resourceType: string,
+  resourceId: string,
+): boolean {
+  if (!actor || !isBoundCollaboratorToken(actor)) return false
+  const grant = actor.grant
+  if (!grant || !isGrantActive(grant)) return false
+  return (
+    canonicalCollaboratorType(grant.resourceType) === canonicalCollaboratorType(resourceType) &&
+    grant.resourceId === resourceId
+  )
 }
 
 function actorIsOauth(actor?: BearerAuth | null): boolean {
@@ -3222,12 +3264,15 @@ async function resolveAgentMek(agentId: string): Promise<Uint8Array<ArrayBuffer>
 async function resolveManagedMekForActor(
   userId: string,
   actor?: BearerAuth | null,
-  opts?: { allowProvision?: boolean },
+  opts?: { allowProvision?: boolean; allowBoundCollaborator?: boolean },
 ): Promise<Uint8Array<ArrayBuffer> | null> {
   if (!userId) return null
   if (
     actor &&
-    (actorBlockedFromIdentityMek(actor) || actorIsOauth(actor) || actorIsWorkspaceJailed(actor))
+    (actorIsAgent(actor) ||
+      (!opts?.allowBoundCollaborator && isBoundCollaboratorToken(actor)) ||
+      actorIsOauth(actor) ||
+      actorIsWorkspaceJailed(actor))
   ) {
     return null
   }
@@ -3244,9 +3289,17 @@ async function resolveManagedMekForActor(
 async function resolveOwnerEscrowMek(
   actor: BearerAuth | null | undefined,
   ownerId: string | null | undefined,
+  allowBoundCollaborator = false,
 ): Promise<Uint8Array<ArrayBuffer> | null> {
   if (!ownerId) return null
-  if (actor && (actorBlockedFromIdentityMek(actor) || actorIsOauth(actor))) return null
+  if (
+    actor &&
+    (actorIsAgent(actor) ||
+      (!allowBoundCollaborator && isBoundCollaboratorToken(actor)) ||
+      actorIsOauth(actor))
+  ) {
+    return null
+  }
   try {
     const resolved = await resolveManagedMek(ownerId)
     return resolved ? mekBytesFromBuffer(resolved.mek) : null
@@ -3262,6 +3315,7 @@ async function resolveMekForActor(
     mek?: Uint8Array<ArrayBuffer> | null
     bodyMek?: unknown
     allowProvision?: boolean
+    allowBoundCollaborator?: boolean
     workspaceId?: string | null
     agentId?: string | null
   },
@@ -3307,7 +3361,10 @@ async function resolveMekForActor(
     }
     return null
   }
-  return resolveManagedMekForActor(userId, actor, { allowProvision: opts?.allowProvision })
+  return resolveManagedMekForActor(userId, actor, {
+    allowProvision: opts?.allowProvision,
+    allowBoundCollaborator: opts?.allowBoundCollaborator,
+  })
 }
 
 type TotpReadOptions = {
@@ -3394,22 +3451,44 @@ export async function apiListTotp(userId: string, opts?: TotpReadOptions & { lim
   const rows = await db
     .select()
     .from(totpSecrets)
-    .where(eq(totpSecrets.userId, userId))
+    .where(and(eq(totpSecrets.userId, userId), eq(totpSecrets.isTrashed, false)))
     .orderBy(desc(totpSecrets.createdAt))
     .limit(boundedLimit(opts?.limit))
-  const mek = opts?.sealed
+  const baseMek = opts?.sealed
     ? null
     : (opts?.mek ?? (await resolveMekForActor(userId, opts?.actor, { allowProvision: false })))
-  return Promise.all(rows.map((row) => totpViewAsync(row, { ...opts, mek })))
+  return Promise.all(
+    rows.map(async (row) => {
+      const mek =
+        baseMek ??
+        (opts?.sealed
+          ? null
+          : await resolveMekForActor(userId, opts?.actor, {
+              allowProvision: false,
+              allowBoundCollaborator: actorHasActiveGrant(opts?.actor, 'totp', row.id),
+            }))
+      return totpViewAsync(row, { ...opts, mek })
+    }),
+  )
 }
 
 export async function apiGetTotp(userId: string, id: string, opts?: TotpReadOptions) {
   const rows = opts?.actor
-    ? await db.select().from(totpSecrets).where(eq(totpSecrets.id, id)).limit(1)
+    ? await db
+        .select()
+        .from(totpSecrets)
+        .where(and(eq(totpSecrets.id, id), eq(totpSecrets.isTrashed, false)))
+        .limit(1)
     : await db
         .select()
         .from(totpSecrets)
-        .where(and(eq(totpSecrets.id, id), eq(totpSecrets.userId, userId)))
+        .where(
+          and(
+            eq(totpSecrets.id, id),
+            eq(totpSecrets.userId, userId),
+            eq(totpSecrets.isTrashed, false),
+          ),
+        )
         .limit(1)
   const row = rows.at(0)
   if (!row) throw new ApiError(404, 'Authenticator not found')
@@ -3424,7 +3503,11 @@ export async function apiGetTotp(userId: string, id: string, opts?: TotpReadOpti
   }
   const mek = opts?.sealed
     ? null
-    : (opts?.mek ?? (await resolveMekForActor(userId, opts?.actor, { allowProvision: false })))
+    : (opts?.mek ??
+      (await resolveMekForActor(userId, opts?.actor, {
+        allowProvision: false,
+        allowBoundCollaborator: actorHasActiveGrant(opts?.actor, 'totp', row.id),
+      })))
   return totpViewAsync(row, { ...opts, mek })
 }
 
@@ -3570,11 +3653,21 @@ export async function apiUpdateTotp(
   opts?: { mek?: Uint8Array<ArrayBuffer> | null; actor?: BearerAuth | null },
 ) {
   const rows = opts?.actor
-    ? await db.select().from(totpSecrets).where(eq(totpSecrets.id, id)).limit(1)
+    ? await db
+        .select()
+        .from(totpSecrets)
+        .where(and(eq(totpSecrets.id, id), eq(totpSecrets.isTrashed, false)))
+        .limit(1)
     : await db
         .select()
         .from(totpSecrets)
-        .where(and(eq(totpSecrets.id, id), eq(totpSecrets.userId, userId)))
+        .where(
+          and(
+            eq(totpSecrets.id, id),
+            eq(totpSecrets.userId, userId),
+            eq(totpSecrets.isTrashed, false),
+          ),
+        )
         .limit(1)
   const row = rows.at(0)
   if (!row) throw new ApiError(404, 'Authenticator not found')
@@ -3689,11 +3782,21 @@ export async function apiDeleteTotp(
   actor?: BearerAuth | null,
 ) {
   const rows = actor
-    ? await db.select().from(totpSecrets).where(eq(totpSecrets.id, id)).limit(1)
+    ? await db
+        .select()
+        .from(totpSecrets)
+        .where(and(eq(totpSecrets.id, id), eq(totpSecrets.isTrashed, false)))
+        .limit(1)
     : await db
         .select()
         .from(totpSecrets)
-        .where(and(eq(totpSecrets.id, id), eq(totpSecrets.userId, userId)))
+        .where(
+          and(
+            eq(totpSecrets.id, id),
+            eq(totpSecrets.userId, userId),
+            eq(totpSecrets.isTrashed, false),
+          ),
+        )
         .limit(1)
   const row = rows.at(0)
   if (!row) throw new ApiError(404, 'Authenticator not found')
@@ -3706,10 +3809,16 @@ export async function apiDeleteTotp(
       'You do not have access to this authenticator',
     )
   }
+  const now = new Date().toISOString()
   await db
-    .delete(totpSecrets)
-    .where(actor ? eq(totpSecrets.id, row.id) : and(eq(totpSecrets.id, id), eq(totpSecrets.userId, userId)))
-  return { id, deleted: true, success: true }
+    .update(totpSecrets)
+    .set({ isTrashed: true, deletedAt: now })
+    .where(
+      actor
+        ? eq(totpSecrets.id, row.id)
+        : and(eq(totpSecrets.id, id), eq(totpSecrets.userId, userId)),
+    )
+  return { id: row.id, deleted: true, trashed: true, success: true }
 }
 
 type VaultReadOptions = {
@@ -4012,6 +4121,7 @@ async function resolveVaultFieldContext(
   if (!mek && !opts?.managedResolved) {
     mek = await resolveMekForActor(viewerId, opts?.actor, {
       allowProvision: false,
+      allowBoundCollaborator: actorHasActiveGrant(opts?.actor, 'vault', row.id),
       workspaceId: opts?.workspaceId ?? row.workspaceId ?? null,
     })
   }
@@ -4025,7 +4135,11 @@ async function resolveVaultFieldContext(
   const publicRead =
     meta.isPublic === true || meta.isGuest === true || meta.isShared === true
   if (!publicRead && row.userId !== viewerId && !hasPlaintext) {
-    const escrow = await resolveOwnerEscrowMek(opts?.actor, row.userId)
+    const escrow = await resolveOwnerEscrowMek(
+      opts?.actor,
+      row.userId,
+      actorHasActiveGrant(opts?.actor, 'vault', row.id),
+    )
     if (escrow) {
       const viaEscrow = await unsealFields(fields, VAULT_ENCRYPTED_FIELDS, escrow)
       ownerEscrow = hasPlaintextVaultSecret(viaEscrow, fields)
@@ -4160,17 +4274,10 @@ export async function apiListVaultItems(
     .where(and(...filters))
     .orderBy(desc(vaultItems.updatedAt))
     .limit(Math.min(200, Math.max(1, options.limit ?? 50)))
-  const baseMek = options.sealed
-    ? null
-    : (options.mek ??
-      (await resolveMekForActor(userId, options.actor, {
-        allowProvision: false,
-        workspaceId: options.workspaceId ?? null,
-      })))
   const viewOpts: VaultReadOptions = {
     ...options,
-    mek: baseMek,
-    managedResolved: true,
+    mek: options.sealed ? null : (options.mek ?? null),
+    managedResolved: false,
   }
   return Promise.all(
     rows.map(async (row) => {
@@ -4201,6 +4308,7 @@ export async function apiGetVaultItem(
     : (opts?.mek ??
       (await resolveMekForActor(userId, opts?.actor, {
         allowProvision: false,
+        allowBoundCollaborator: actorHasActiveGrant(opts?.actor, 'vault', row.id),
         workspaceId: opts?.workspaceId ?? row.workspaceId ?? null,
       })))
   const viewOpts: VaultReadOptions = { ...opts, mek, managedResolved: true }
@@ -4567,11 +4675,16 @@ export async function apiUpdateVaultItem(
     if (!mek && isOwner) {
       mek = await resolveMekForActor(userId, opts?.actor, {
         allowProvision: true,
+        allowBoundCollaborator: actorHasActiveGrant(opts?.actor, 'vault', row.id),
         workspaceId: row.workspaceId,
         agentId: optionalStr(body.agentId, 100),
       })
     } else if (!mek) {
-      mek = await resolveOwnerEscrowMek(opts?.actor, row.userId)
+      mek = await resolveOwnerEscrowMek(
+        opts?.actor,
+        row.userId,
+        actorHasActiveGrant(opts?.actor, 'vault', row.id),
+      )
     }
     if (!mek) {
       if (!isOwner) {
@@ -4778,7 +4891,7 @@ export async function apiDeleteVaultItem(
   }
   await db
     .update(vaultItems)
-    .set({ isTrashed: true, updatedAt: new Date().toISOString() })
+    .set({ isTrashed: true, deletedAt: new Date().toISOString(), updatedAt: new Date().toISOString() })
     .where(eq(vaultItems.id, id))
   return { id, deleted: true, success: true }
 }

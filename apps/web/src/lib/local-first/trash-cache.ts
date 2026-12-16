@@ -3,7 +3,16 @@ import { readCache, writeCache } from '../offline/store'
 
 const TRASH_CACHE = 'trash'
 
-export const TRASHABLE_KINDS: TrashKind[] = ['idea', 'goal', 'event', 'form', 'vault']
+export const TRASHABLE_KINDS: TrashKind[] = [
+  'idea',
+  'goal',
+  'event',
+  'form',
+  'flow',
+  'vault',
+  'totp',
+  'agent',
+]
 
 export function isTrashableKind(kind: string): kind is TrashKind {
   return (TRASHABLE_KINDS as string[]).includes(kind)
@@ -13,15 +22,22 @@ function itemKey(item: { kind: TrashKind; id: string }): string {
   return `${item.kind}:${item.id}`
 }
 
+function payloadRecord(value: unknown): Record<string, unknown> | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  return value as Record<string, unknown>
+}
+
 function normalizeTrashRows(rows: Array<TrashItem | null | undefined>): TrashItem[] {
   const byKey = new Map<string, TrashItem>()
   for (const row of rows) {
     if (!row || !row.id || !isTrashableKind(row.kind)) continue
+    const payload = payloadRecord(row.payload)
     byKey.set(itemKey(row), {
       kind: row.kind,
       id: row.id,
       title: row.title || fallbackTitle(row.kind, row),
       deletedAt: row.deletedAt || new Date().toISOString(),
+      ...(payload ? { payload } : {}),
     })
   }
   return Array.from(byKey.values()).sort(
@@ -47,8 +63,14 @@ function fallbackTitle(kind: TrashKind, record: Record<string, unknown>): string
       return 'Untitled event'
     case 'form':
       return 'Untitled form'
+    case 'flow':
+      return 'Untitled flow'
     case 'vault':
       return 'Encrypted item'
+    case 'totp':
+      return 'Untitled authenticator'
+    case 'agent':
+      return 'Untitled session'
   }
 }
 
@@ -78,14 +100,20 @@ export function trashItemFromLocalRow(kind: string, row: Record<string, unknown>
   const id = typeof row.id === 'string' ? row.id : ''
   if (!id) return null
   const deletedAt =
-    (typeof row.updatedAt === 'string' && row.updatedAt) ||
     (typeof row.deletedAt === 'string' && row.deletedAt) ||
+    (typeof row.updatedAt === 'string' && row.updatedAt) ||
+    (typeof row.createdAt === 'string' && row.createdAt) ||
     new Date().toISOString()
+  const payload =
+    kind === 'vault' || kind === 'totp' || kind === 'flow' || kind === 'agent'
+      ? payloadRecord(row)
+      : undefined
   return {
     kind,
     id,
     title: fallbackTitle(kind, row),
     deletedAt,
+    ...(payload ? { payload } : {}),
   }
 }
 
@@ -116,11 +144,16 @@ export async function applyRemoteTrashChange(detail: {
       (typeof payload.deletedAt === 'string' && payload.deletedAt) ||
       (typeof payload.updatedAt === 'string' && payload.updatedAt) ||
       new Date().toISOString()
+    const storedPayload =
+      kind === 'vault' || kind === 'totp' || kind === 'flow' || kind === 'agent'
+        ? payload
+        : undefined
     await upsertTrashCacheItem({
       kind,
       id: detail.id,
       title: fallbackTitle(kind, payload),
       deletedAt,
+      ...(storedPayload ? { payload: storedPayload } : {}),
     })
     return true
   }

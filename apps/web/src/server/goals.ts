@@ -364,7 +364,7 @@ export const deleteGoal = createServerFn({ method: 'POST' })
     const now = new Date().toISOString()
     await db
       .update(goals)
-      .set({ isTrashed: true, updatedAt: now })
+      .set({ isTrashed: true, deletedAt: now, updatedAt: now })
       .where(eq(goals.id, data.id))
 
     await syncGoalReminder(userId, data.id)

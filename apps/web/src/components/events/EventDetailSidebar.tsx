@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { ObjectOverflowButton } from '../context-menu/ObjectOverflowButton'
 import {
   Bell,
   BellOff,
@@ -7,7 +8,6 @@ import {
   Globe,
   GlobeLock,
   MapPin,
-  Trash2,
   Video,
 } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
@@ -63,7 +63,6 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
   const [loading, setLoading] = useState(!initialCached)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
-  const [confirmDelete, setConfirmDelete] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const applyEvent = (next: EventView | null) => {
@@ -316,23 +315,13 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
             >
               {event.isPublic ? <GlobeLock size={14} /> : <Globe size={14} />}
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (!confirmDelete) {
-                  setConfirmDelete(true)
-                  return
-                }
-                void remove()
-              }}
-              disabled={busy}
-              title={confirmDelete ? 'Click again to delete' : 'Delete event'}
-              className={`flex h-8 items-center justify-center rounded-xl border border-red-500/20 bg-red-500/10 text-red-400 transition-all hover:bg-red-500/20 disabled:opacity-40 ${
-                confirmDelete ? 'px-2 text-[11px] font-bold' : 'w-8'
-              }`}
-            >
-              {confirmDelete ? 'Delete?' : <Trash2 size={14} />}
-            </button>
+            <ObjectOverflowButton
+  kind="event"
+  id={event.id}
+  title={event.title || 'Untitled'}
+  onDelete={remove}
+  disabled={busy}
+/>
           </>
         ) : undefined
       }

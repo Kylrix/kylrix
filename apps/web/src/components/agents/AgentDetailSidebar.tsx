@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { ObjectOverflowButton } from '../context-menu/ObjectOverflowButton'
 import {
   Bot,
   Check,
@@ -8,7 +9,6 @@ import {
   GlobeLock,
   Pin,
   PinOff,
-  Trash2,
   Waypoints,
 } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
@@ -84,7 +84,6 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
   const [checkpointNext, setCheckpointNext] = useState('')
   const [checkpointKind, setCheckpointKind] = useState<(typeof CHECKPOINT_KINDS)[number]>('progress')
   const [savingCheckpoint, setSavingCheckpoint] = useState(false)
-  const [confirmDelete, setConfirmDelete] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
 
@@ -380,23 +379,13 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
             >
               {session.isPublic ? <GlobeLock size={14} /> : <Globe size={14} />}
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (!confirmDelete) {
-                  setConfirmDelete(true)
-                  return
-                }
-                void remove()
-              }}
-              disabled={busy}
-              title={confirmDelete ? 'Click again to delete' : 'Delete session'}
-              className={`flex h-8 items-center justify-center rounded-xl border border-red-500/20 bg-red-500/10 text-red-400 transition-all hover:bg-red-500/20 disabled:opacity-40 ${
-                confirmDelete ? 'px-2 text-[11px] font-bold' : 'w-8'
-              }`}
-            >
-              {confirmDelete ? 'Delete?' : <Trash2 size={14} />}
-            </button>
+            <ObjectOverflowButton
+  kind="agent"
+  id={session.id}
+  title={session.title || 'Untitled'}
+  onDelete={remove}
+  disabled={busy}
+/>
           </>
         ) : undefined
       }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
+import { ObjectOverflowButton } from '../components/context-menu/ObjectOverflowButton'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { ArrowLeft, Bell, BellOff, Globe, GlobeLock, Target, Trash2 } from 'lucide-react'
+import { ArrowLeft, Bell, BellOff, Globe, GlobeLock, Target } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { useShellSession } from '../components/shell/ShellSessionProvider'
 import { getShellState } from '../lib/local-first/shell-store'
@@ -96,7 +97,6 @@ function GoalDetailPage() {
   const [reminderEnabled, setReminderEnabled] = useState(initialGoal?.reminderEnabled ?? true)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
-  const [confirmDelete, setConfirmDelete] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [cachedGoal, setCachedGoal] = useState<Goal | null>(initialCached)
   const [pendingGoal, setPendingGoal] = useState<LocalGoal | null>(null)
@@ -571,27 +571,14 @@ function GoalDetailPage() {
           >
             {isPublic ? <GlobeLock size={14} /> : <Globe size={14} />}
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              if (!confirmDelete) {
-                setConfirmDelete(true)
-                return
-              }
-              setConfirmDelete(false)
-              void remove()
-            }}
+          <ObjectOverflowButton
+            kind="goal"
+            id={goal.id}
+            title={title || 'Untitled'}
+            onDelete={remove}
             disabled={busy}
-            aria-label={confirmDelete ? 'Confirm move to trash' : 'Move goal to trash'}
-            title={confirmDelete ? 'Click again to move to trash' : 'Move goal to trash'}
-            className={`flex h-8 items-center justify-center rounded-lg border border-[var(--ob-border)] transition-colors hover:bg-[var(--ob-hover)] disabled:opacity-50 ${
-              confirmDelete
-                ? 'px-2 text-xs font-semibold text-[var(--ob-danger)]'
-                : 'w-8 text-[var(--ob-text-muted)] hover:text-[var(--ob-danger)]'
-            }`}
-          >
-            {confirmDelete ? 'Trash?' : <Trash2 size={14} />}
-          </button>
+            className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--ob-border)] text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)] disabled:opacity-50"
+          />
         </div>
       </div>
 

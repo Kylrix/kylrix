@@ -1,25 +1,78 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
-import { and, desc, eq, inArray, or } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNotNull, lt, or } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
-import { events, forms, goals, ideas, vaultItems } from './db/schema'
+import {
+  agenticSessionCheckpoints,
+  agenticSessionMessages,
+  agenticSessions,
+  events,
+  formResponses,
+  forms,
+  goals,
+  ideas,
+  totpSecrets,
+  vaultItems,
+  workflows,
+  workspaceObjects,
+} from './db/schema'
+import { ensureTrashSchema } from './db/migrate-trash'
 import { canWriteToWorkspace, myWorkspaceIds } from './workspaces'
 import { broadcastRealtimeEvent } from './realtime'
 
-export type TrashKind = 'idea' | 'goal' | 'event' | 'form' | 'vault'
+export type TrashKind = 'idea' | 'goal' | 'event' | 'form' | 'flow' | 'vault' | 'totp' | 'agent'
 
 export type TrashItem = {
   kind: TrashKind
   id: string
   title: string
   deletedAt: string
+  payload?: Record<string, unknown>
 }
 
-const TRASH_KINDS: TrashKind[] = ['idea', 'goal', 'event', 'form', 'vault']
+export const TRASH_RETENTION_DAYS = 30
+const TRASH_RETENTION_MS = TRASH_RETENTION_DAYS * 24 * 60 * 60 * 1000
+
+const TRASH_KINDS: TrashKind[] = [
+  'idea',
+  'goal',
+  'event',
+  'form',
+  'flow',
+  'vault',
+  'totp',
+  'agent',
+]
 
 export function isTrashKind(value: unknown): value is TrashKind {
   return typeof value === 'string' && (TRASH_KINDS as string[]).includes(value)
+}
+
+const TABLE_ID_BY_KIND: Record<TrashKind, string> = {
+  idea: 'ideas',
+  goal: 'goals',
+  event: 'events',
+  form: 'forms',
+  flow: 'workflows',
+  vault: 'vault_items',
+  totp: 'totp_secrets',
+  agent: 'agentic_sessions',
+}
+
+const WORKSPACE_KINDS_BY_KIND: Record<TrashKind, string[]> = {
+  idea: ['note', 'idea'],
+  goal: ['goal'],
+  event: ['event'],
+  form: ['form'],
+  flow: ['flow', 'workflow'],
+  vault: ['credential', 'secret', 'vault'],
+  totp: ['totp'],
+  agent: ['agent_session', 'agent'],
+}
+
+function currentTimestamp(): string {
+  return new Date().toISOString()
 }
 
 async function currentUserId(): Promise<string | null> {
@@ -37,7 +90,52 @@ async function canManageEntity(
   return canWriteToWorkspace(userId, workspaceId)
 }
 
+function effectiveDeletedAt(deletedAt: string | null | undefined, fallback: string | null | undefined) {
+  if (deletedAt && deletedAt.trim()) return deletedAt
+  if (fallback && fallback.trim()) return fallback
+  return currentTimestamp()
+}
+
+function vaultPayload(row: typeof vaultItems.$inferSelect): Record<string, unknown> {
+  return {
+    id: row.id,
+    title: row.title,
+    type: row.type,
+    encryptedData: row.encryptedData,
+    iv: row.iv,
+    metadata: row.metadata,
+    username: row.username,
+    password: row.password,
+    url: row.url,
+    notes: row.notes,
+    customFields: row.customFields,
+    cardNumber: row.cardNumber,
+    cardholderName: row.cardholderName,
+    cardExpiry: row.cardExpiry,
+    cardCVV: row.cardCVV,
+    cardPIN: row.cardPIN,
+    storageVersion: row.storageVersion,
+    isWorkspace: row.isWorkspace,
+    workspaceId: row.workspaceId,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    isTrashed: true,
+  }
+}
+
+function totpPayload(row: typeof totpSecrets.$inferSelect): Record<string, unknown> {
+  return {
+    id: row.id,
+    account: row.account,
+    encryptedSecret: row.encryptedSecret,
+    metadata: row.metadata,
+    createdAt: row.createdAt,
+    isTrashed: true,
+  }
+}
+
 export async function listTrashForUser(userId: string, limit = 200): Promise<TrashItem[]> {
+  await ensureTrashSchema().catch(() => undefined)
   const perKind = Math.min(200, Math.max(1, limit))
   const wsIds = await myWorkspaceIds(userId)
   const items: TrashItem[] = []
@@ -50,7 +148,12 @@ export async function listTrashForUser(userId: string, limit = 200): Promise<Tra
         ? or(eq(ideas.userId, userId), inArray(ideas.workspaceId, wsIds))
         : eq(ideas.userId, userId)
     const rows = await db
-      .select({ id: ideas.id, title: ideas.title, updatedAt: ideas.updatedAt })
+      .select({
+        id: ideas.id,
+        title: ideas.title,
+        updatedAt: ideas.updatedAt,
+        deletedAt: ideas.deletedAt,
+      })
       .from(ideas)
       .where(and(scope, eq(ideas.isTrashed, true)))
       .orderBy(desc(ideas.updatedAt))
@@ -60,7 +163,7 @@ export async function listTrashForUser(userId: string, limit = 200): Promise<Tra
         kind: 'idea',
         id: row.id,
         title: row.title || 'Untitled idea',
-        deletedAt: row.updatedAt,
+        deletedAt: effectiveDeletedAt(row.deletedAt, row.updatedAt),
       })
     }
   } catch {
@@ -73,7 +176,12 @@ export async function listTrashForUser(userId: string, limit = 200): Promise<Tra
         ? or(eq(goals.userId, userId), inArray(goals.workspaceId, wsIds))
         : eq(goals.userId, userId)
     const rows = await db
-      .select({ id: goals.id, title: goals.title, updatedAt: goals.updatedAt })
+      .select({
+        id: goals.id,
+        title: goals.title,
+        updatedAt: goals.updatedAt,
+        deletedAt: goals.deletedAt,
+      })
       .from(goals)
       .where(and(scope, eq(goals.isTrashed, true)))
       .orderBy(desc(goals.updatedAt))
@@ -83,7 +191,7 @@ export async function listTrashForUser(userId: string, limit = 200): Promise<Tra
         kind: 'goal',
         id: row.id,
         title: row.title || 'Untitled goal',
-        deletedAt: row.updatedAt,
+        deletedAt: effectiveDeletedAt(row.deletedAt, row.updatedAt),
       })
     }
   } catch {
@@ -96,7 +204,12 @@ export async function listTrashForUser(userId: string, limit = 200): Promise<Tra
         ? or(eq(events.creatorId, userId), inArray(events.workspaceId, wsIds))
         : eq(events.creatorId, userId)
     const rows = await db
-      .select({ id: events.id, title: events.title, updatedAt: events.updatedAt })
+      .select({
+        id: events.id,
+        title: events.title,
+        updatedAt: events.updatedAt,
+        deletedAt: events.deletedAt,
+      })
       .from(events)
       .where(and(scope, or(eq(events.isTrash, true), eq(events.isDeleted, true))))
       .orderBy(desc(events.updatedAt))
@@ -106,7 +219,7 @@ export async function listTrashForUser(userId: string, limit = 200): Promise<Tra
         kind: 'event',
         id: row.id,
         title: row.title || 'Untitled event',
-        deletedAt: row.updatedAt,
+        deletedAt: effectiveDeletedAt(row.deletedAt, row.updatedAt),
       })
     }
   } catch {
@@ -119,7 +232,12 @@ export async function listTrashForUser(userId: string, limit = 200): Promise<Tra
         ? or(eq(forms.userId, userId), inArray(forms.workspaceId, wsIds))
         : eq(forms.userId, userId)
     const rows = await db
-      .select({ id: forms.id, title: forms.title, updatedAt: forms.updatedAt })
+      .select({
+        id: forms.id,
+        title: forms.title,
+        updatedAt: forms.updatedAt,
+        deletedAt: forms.deletedAt,
+      })
       .from(forms)
       .where(and(scope, eq(forms.isTrash, true)))
       .orderBy(desc(forms.updatedAt))
@@ -129,7 +247,32 @@ export async function listTrashForUser(userId: string, limit = 200): Promise<Tra
         kind: 'form',
         id: row.id,
         title: row.title || 'Untitled form',
-        deletedAt: row.updatedAt,
+        deletedAt: effectiveDeletedAt(row.deletedAt, row.updatedAt),
+      })
+    }
+  } catch {
+    // Skip unavailable kind.
+  }
+
+  try {
+    const rows = await db
+      .select({
+        id: workflows.id,
+        name: workflows.name,
+        updatedAt: workflows.updatedAt,
+        createdAt: workflows.createdAt,
+        deletedAt: workflows.deletedAt,
+      })
+      .from(workflows)
+      .where(and(eq(workflows.ownerId, userId), eq(workflows.isTrash, true)))
+      .orderBy(desc(workflows.updatedAt))
+      .limit(perKind)
+    for (const row of rows) {
+      push({
+        kind: 'flow',
+        id: row.id,
+        title: row.name || 'Untitled flow',
+        deletedAt: effectiveDeletedAt(row.deletedAt, row.updatedAt ?? row.createdAt),
       })
     }
   } catch {
@@ -142,11 +285,7 @@ export async function listTrashForUser(userId: string, limit = 200): Promise<Tra
         ? or(eq(vaultItems.userId, userId), inArray(vaultItems.workspaceId, wsIds))
         : eq(vaultItems.userId, userId)
     const rows = await db
-      .select({
-        id: vaultItems.id,
-        type: vaultItems.type,
-        updatedAt: vaultItems.updatedAt,
-      })
+      .select()
       .from(vaultItems)
       .where(and(scope, eq(vaultItems.isTrashed, true)))
       .orderBy(desc(vaultItems.updatedAt))
@@ -155,8 +294,54 @@ export async function listTrashForUser(userId: string, limit = 200): Promise<Tra
       push({
         kind: 'vault',
         id: row.id,
-        title: `Encrypted ${row.type || 'item'}`,
-        deletedAt: row.updatedAt,
+        title: row.title || `Protected ${row.type || 'item'}`,
+        deletedAt: effectiveDeletedAt(row.deletedAt, row.updatedAt),
+        payload: vaultPayload(row),
+      })
+    }
+  } catch {
+    // Skip unavailable kind.
+  }
+
+  try {
+    const rows = await db
+      .select()
+      .from(totpSecrets)
+      .where(and(eq(totpSecrets.userId, userId), eq(totpSecrets.isTrashed, true)))
+      .orderBy(desc(totpSecrets.createdAt))
+      .limit(perKind)
+    for (const row of rows) {
+      push({
+        kind: 'totp',
+        id: row.id,
+        title: row.account || 'Untitled authenticator',
+        deletedAt: effectiveDeletedAt(row.deletedAt, row.createdAt),
+        payload: totpPayload(row),
+      })
+    }
+  } catch {
+    // Skip unavailable kind.
+  }
+
+  try {
+    const rows = await db
+      .select({
+        id: agenticSessions.id,
+        title: agenticSessions.sessionTitle,
+        updatedAt: agenticSessions.updatedAt,
+        createdAt: agenticSessions.createdAt,
+        deletedAt: agenticSessions.deletedAt,
+      })
+      .from(agenticSessions)
+      .where(and(eq(agenticSessions.userId, userId), eq(agenticSessions.isTrash, true)))
+      .orderBy(desc(agenticSessions.updatedAt))
+      .limit(perKind)
+    for (const row of rows) {
+      push({
+        kind: 'agent',
+        id: row.id,
+        title: row.title || 'Untitled session',
+        deletedAt: effectiveDeletedAt(row.deletedAt, row.updatedAt ?? row.createdAt),
       })
     }
   } catch {
@@ -182,22 +367,21 @@ async function broadcastTrashRestore(
   id: string,
   workspaceId: string | null,
 ) {
-  const tableId =
-    kind === 'idea' ? 'ideas' : kind === 'goal' ? 'goals' : kind === 'event' ? 'events' : kind === 'form' ? 'forms' : 'vault_items'
   await broadcastRealtimeEvent({
     userId,
     kind,
     rowId: id,
     action: 'update',
     workspaceId,
-    tableId,
+    tableId: TABLE_ID_BY_KIND[kind],
     payload: {
       id,
       restored: true,
       isTrashed: false,
       isTrash: false,
       isDeleted: false,
-      updatedAt: new Date().toISOString(),
+      deletedAt: null,
+      updatedAt: currentTimestamp(),
     },
   })
 }
@@ -208,21 +392,20 @@ async function broadcastTrashPurge(
   id: string,
   workspaceId: string | null,
 ) {
-  const tableId =
-    kind === 'idea' ? 'ideas' : kind === 'goal' ? 'goals' : kind === 'event' ? 'events' : kind === 'form' ? 'forms' : 'vault_items'
   await broadcastRealtimeEvent({
     userId,
     kind,
     rowId: id,
     action: 'delete',
     workspaceId,
-    tableId,
+    tableId: TABLE_ID_BY_KIND[kind],
     payload: { id, purged: true, deleted: true },
   })
 }
 
 export async function restoreTrashItemForUser(userId: string, kind: TrashKind, id: string) {
-  const now = new Date().toISOString()
+  await ensureTrashSchema().catch(() => undefined)
+  const now = currentTimestamp()
   let workspaceId: string | null = null
 
   switch (kind) {
@@ -238,7 +421,10 @@ export async function restoreTrashItemForUser(userId: string, kind: TrashKind, i
         throw new Error('You do not have access to this item')
       }
       workspaceId = row.workspaceId
-      await db.update(ideas).set({ isTrashed: false, updatedAt: now }).where(eq(ideas.id, id))
+      await db
+        .update(ideas)
+        .set({ isTrashed: false, deletedAt: null, updatedAt: now })
+        .where(eq(ideas.id, id))
       break
     }
     case 'goal': {
@@ -253,7 +439,10 @@ export async function restoreTrashItemForUser(userId: string, kind: TrashKind, i
         throw new Error('You do not have access to this item')
       }
       workspaceId = row.workspaceId
-      await db.update(goals).set({ isTrashed: false, updatedAt: now }).where(eq(goals.id, id))
+      await db
+        .update(goals)
+        .set({ isTrashed: false, deletedAt: null, updatedAt: now })
+        .where(eq(goals.id, id))
       break
     }
     case 'event': {
@@ -270,7 +459,7 @@ export async function restoreTrashItemForUser(userId: string, kind: TrashKind, i
       workspaceId = row.workspaceId
       await db
         .update(events)
-        .set({ isTrash: false, isDeleted: false, updatedAt: now })
+        .set({ isTrash: false, isDeleted: false, deletedAt: null, updatedAt: now })
         .where(eq(events.id, id))
       break
     }
@@ -286,7 +475,27 @@ export async function restoreTrashItemForUser(userId: string, kind: TrashKind, i
         throw new Error('You do not have access to this item')
       }
       workspaceId = row.workspaceId
-      await db.update(forms).set({ isTrash: false, updatedAt: now }).where(eq(forms.id, id))
+      await db
+        .update(forms)
+        .set({ isTrash: false, deletedAt: null, updatedAt: now })
+        .where(eq(forms.id, id))
+      break
+    }
+    case 'flow': {
+      const rows = await db
+        .select({ ownerId: workflows.ownerId })
+        .from(workflows)
+        .where(eq(workflows.id, id))
+        .limit(1)
+      const row = rows.at(0)
+      if (!row) throw new Error('Item not found')
+      if (!(await canManageEntity(userId, row.ownerId ?? '', null))) {
+        throw new Error('You do not have access to this item')
+      }
+      await db
+        .update(workflows)
+        .set({ isTrash: false, deletedAt: null, updatedAt: now })
+        .where(eq(workflows.id, id))
       break
     }
     case 'vault': {
@@ -301,7 +510,45 @@ export async function restoreTrashItemForUser(userId: string, kind: TrashKind, i
         throw new Error('You do not have access to this item')
       }
       workspaceId = row.workspaceId
-      await db.update(vaultItems).set({ isTrashed: false, updatedAt: now }).where(eq(vaultItems.id, id))
+      await db
+        .update(vaultItems)
+        .set({ isTrashed: false, deletedAt: null, updatedAt: now })
+        .where(eq(vaultItems.id, id))
+      break
+    }
+    case 'totp': {
+      const rows = await db
+        .select({ userId: totpSecrets.userId })
+        .from(totpSecrets)
+        .where(eq(totpSecrets.id, id))
+        .limit(1)
+      const row = rows.at(0)
+      if (!row) throw new Error('Item not found')
+      if (!(await canManageEntity(userId, row.userId, null))) {
+        throw new Error('You do not have access to this item')
+      }
+      await db
+        .update(totpSecrets)
+        .set({ isTrashed: false, deletedAt: null })
+        .where(eq(totpSecrets.id, id))
+      break
+    }
+    case 'agent': {
+      const rows = await db
+        .select({ userId: agenticSessions.userId, workspaceId: agenticSessions.workspaceId })
+        .from(agenticSessions)
+        .where(eq(agenticSessions.id, id))
+        .limit(1)
+      const row = rows.at(0)
+      if (!row) throw new Error('Item not found')
+      if (!(await canManageEntity(userId, row.userId, row.workspaceId))) {
+        throw new Error('You do not have access to this item')
+      }
+      workspaceId = row.workspaceId
+      await db
+        .update(agenticSessions)
+        .set({ isTrash: false, deletedAt: null, updatedAt: now })
+        .where(eq(agenticSessions.id, id))
       break
     }
   }
@@ -321,7 +568,42 @@ export const restoreTrashItem = createServerFn({ method: 'POST' })
     return restoreTrashItemForUser(userId, data.kind, data.id)
   })
 
+async function cleanupRelatedRows(kind: TrashKind, id: string) {
+  const kinds = WORKSPACE_KINDS_BY_KIND[kind]
+  try {
+    await db
+      .delete(workspaceObjects)
+      .where(
+        kinds.length > 0
+          ? and(eq(workspaceObjects.entityId, id), inArray(workspaceObjects.entityKind, kinds))
+          : eq(workspaceObjects.entityId, id),
+      )
+  } catch {
+    // Related workspace links can be cleaned on a later pass.
+  }
+  if (kind === 'form') {
+    try {
+      await db.delete(formResponses).where(eq(formResponses.formId, id))
+    } catch {
+      // ignore
+    }
+  }
+  if (kind === 'agent') {
+    try {
+      await db
+        .delete(agenticSessionMessages)
+        .where(eq(agenticSessionMessages.sessionId, id))
+      await db
+        .delete(agenticSessionCheckpoints)
+        .where(eq(agenticSessionCheckpoints.sessionId, id))
+    } catch {
+      // ignore
+    }
+  }
+}
+
 export async function purgeTrashItemForUser(userId: string, kind: TrashKind, id: string) {
+  await ensureTrashSchema().catch(() => undefined)
   let workspaceId: string | null = null
 
   switch (kind) {
@@ -385,6 +667,20 @@ export async function purgeTrashItemForUser(userId: string, kind: TrashKind, id:
       await db.delete(forms).where(eq(forms.id, id))
       break
     }
+    case 'flow': {
+      const rows = await db
+        .select({ ownerId: workflows.ownerId })
+        .from(workflows)
+        .where(eq(workflows.id, id))
+        .limit(1)
+      const row = rows.at(0)
+      if (!row) throw new Error('Item not found')
+      if (!(await canManageEntity(userId, row.ownerId ?? '', null))) {
+        throw new Error('You do not have access to this item')
+      }
+      await db.delete(workflows).where(eq(workflows.id, id))
+      break
+    }
     case 'vault': {
       const rows = await db
         .select({ userId: vaultItems.userId, workspaceId: vaultItems.workspaceId })
@@ -400,8 +696,38 @@ export async function purgeTrashItemForUser(userId: string, kind: TrashKind, id:
       await db.delete(vaultItems).where(eq(vaultItems.id, id))
       break
     }
+    case 'totp': {
+      const rows = await db
+        .select({ userId: totpSecrets.userId })
+        .from(totpSecrets)
+        .where(eq(totpSecrets.id, id))
+        .limit(1)
+      const row = rows.at(0)
+      if (!row) throw new Error('Item not found')
+      if (!(await canManageEntity(userId, row.userId, null))) {
+        throw new Error('You do not have access to this item')
+      }
+      await db.delete(totpSecrets).where(eq(totpSecrets.id, id))
+      break
+    }
+    case 'agent': {
+      const rows = await db
+        .select({ userId: agenticSessions.userId, workspaceId: agenticSessions.workspaceId })
+        .from(agenticSessions)
+        .where(eq(agenticSessions.id, id))
+        .limit(1)
+      const row = rows.at(0)
+      if (!row) throw new Error('Item not found')
+      if (!(await canManageEntity(userId, row.userId, row.workspaceId))) {
+        throw new Error('You do not have access to this item')
+      }
+      workspaceId = row.workspaceId
+      await db.delete(agenticSessions).where(eq(agenticSessions.id, id))
+      break
+    }
   }
 
+  await cleanupRelatedRows(kind, id)
   await broadcastTrashPurge(userId, kind, id, workspaceId)
   return { kind, id, purged: true }
 }
@@ -416,3 +742,226 @@ export const purgeTrashItem = createServerFn({ method: 'POST' })
     if (!userId) throw new Error('Sign in to delete items')
     return purgeTrashItemForUser(userId, data.kind, data.id)
   })
+
+/**
+ * Hard-delete trash rows older than 30 days. Bounded per run so it fits inside a
+ * Cloudflare Worker invocation; safe to call from cron, queue, or internal jobs.
+ */
+export async function purgeExpiredTrash(
+  options: { limit?: number; budgetMs?: number; now?: number } = {},
+): Promise<Record<TrashKind, number> & { total: number; done: boolean }> {
+  await ensureTrashSchema().catch(() => undefined)
+  const limit = Math.min(500, Math.max(1, options.limit ?? 100))
+  const budgetMs = Math.min(60_000, Math.max(1_000, options.budgetMs ?? 20_000))
+  const now = options.now ?? Date.now()
+  const cutoff = new Date(now - TRASH_RETENTION_MS).toISOString()
+  const started = Date.now()
+  const counts: Record<TrashKind, number> = {
+    idea: 0,
+    goal: 0,
+    event: 0,
+    form: 0,
+    flow: 0,
+    vault: 0,
+    totp: 0,
+    agent: 0,
+  }
+  let done = true
+
+  const timeLeft = () => Date.now() - started < budgetMs
+
+  const processBatch = async (
+    kind: TrashKind,
+    rows: Array<{ id: string; userId: string; workspaceId: string | null }>,
+  ) => {
+    for (const row of rows) {
+      if (!timeLeft()) {
+        done = false
+        return
+      }
+      try {
+        switch (kind) {
+          case 'idea':
+            await db.delete(ideas).where(eq(ideas.id, row.id))
+            break
+          case 'goal':
+            await db.delete(goals).where(eq(goals.id, row.id))
+            break
+          case 'event':
+            await db.delete(events).where(eq(events.id, row.id))
+            break
+          case 'form':
+            await db.delete(forms).where(eq(forms.id, row.id))
+            break
+          case 'flow':
+            await db.delete(workflows).where(eq(workflows.id, row.id))
+            break
+          case 'vault':
+            await db.delete(vaultItems).where(eq(vaultItems.id, row.id))
+            break
+          case 'totp':
+            await db.delete(totpSecrets).where(eq(totpSecrets.id, row.id))
+            break
+          case 'agent':
+            await db.delete(agenticSessions).where(eq(agenticSessions.id, row.id))
+            break
+        }
+        await cleanupRelatedRows(kind, row.id)
+        await broadcastTrashPurge(row.userId, kind, row.id, row.workspaceId)
+        counts[kind] += 1
+      } catch {
+        // Leave the row for the next retention pass.
+        done = false
+      }
+    }
+  }
+
+  try {
+    const rows = await db
+      .select({ id: ideas.id, userId: ideas.userId, workspaceId: ideas.workspaceId })
+      .from(ideas)
+      .where(
+        and(
+          eq(ideas.isTrashed, true),
+          isNotNull(ideas.deletedAt),
+          lt(ideas.deletedAt, cutoff),
+        ),
+      )
+      .limit(limit)
+    await processBatch('idea', rows)
+  } catch {
+    done = false
+  }
+
+  try {
+    const rows = await db
+      .select({ id: goals.id, userId: goals.userId, workspaceId: goals.workspaceId })
+      .from(goals)
+      .where(
+        and(
+          eq(goals.isTrashed, true),
+          isNotNull(goals.deletedAt),
+          lt(goals.deletedAt, cutoff),
+        ),
+      )
+      .limit(limit)
+    await processBatch('goal', rows)
+  } catch {
+    done = false
+  }
+
+  try {
+    const rows = await db
+      .select({ id: events.id, userId: events.creatorId, workspaceId: events.workspaceId })
+      .from(events)
+      .where(
+        and(
+          or(eq(events.isTrash, true), eq(events.isDeleted, true)),
+          isNotNull(events.deletedAt),
+          lt(events.deletedAt, cutoff),
+        ),
+      )
+      .limit(limit)
+    await processBatch('event', rows)
+  } catch {
+    done = false
+  }
+
+  try {
+    const rows = await db
+      .select({ id: forms.id, userId: forms.userId, workspaceId: forms.workspaceId })
+      .from(forms)
+      .where(
+        and(
+          eq(forms.isTrash, true),
+          isNotNull(forms.deletedAt),
+          lt(forms.deletedAt, cutoff),
+        ),
+      )
+      .limit(limit)
+    await processBatch('form', rows)
+  } catch {
+    done = false
+  }
+
+  try {
+    const rows = await db
+      .select({ id: workflows.id, userId: workflows.ownerId })
+      .from(workflows)
+      .where(
+        and(
+          eq(workflows.isTrash, true),
+          isNotNull(workflows.deletedAt),
+          lt(workflows.deletedAt, cutoff),
+        ),
+      )
+      .limit(limit)
+    await processBatch(
+      'flow',
+      rows.map((row) => ({ id: row.id, userId: row.userId ?? '', workspaceId: null })),
+    )
+  } catch {
+    done = false
+  }
+
+  try {
+    const rows = await db
+      .select({ id: vaultItems.id, userId: vaultItems.userId, workspaceId: vaultItems.workspaceId })
+      .from(vaultItems)
+      .where(
+        and(
+          eq(vaultItems.isTrashed, true),
+          isNotNull(vaultItems.deletedAt),
+          lt(vaultItems.deletedAt, cutoff),
+        ),
+      )
+      .limit(limit)
+    await processBatch('vault', rows)
+  } catch {
+    done = false
+  }
+
+  try {
+    const rows = await db
+      .select({ id: totpSecrets.id, userId: totpSecrets.userId })
+      .from(totpSecrets)
+      .where(
+        and(
+          eq(totpSecrets.isTrashed, true),
+          isNotNull(totpSecrets.deletedAt),
+          lt(totpSecrets.deletedAt, cutoff),
+        ),
+      )
+      .limit(limit)
+    await processBatch(
+      'totp',
+      rows.map((row) => ({ id: row.id, userId: row.userId, workspaceId: null })),
+    )
+  } catch {
+    done = false
+  }
+
+  try {
+    const rows = await db
+      .select({
+        id: agenticSessions.id,
+        userId: agenticSessions.userId,
+        workspaceId: agenticSessions.workspaceId,
+      })
+      .from(agenticSessions)
+      .where(
+        and(
+          eq(agenticSessions.isTrash, true),
+          isNotNull(agenticSessions.deletedAt),
+          lt(agenticSessions.deletedAt, cutoff),
+        ),
+      )
+      .limit(limit)
+    await processBatch('agent', rows)
+  } catch {
+    done = false
+  }
+
+  const total = Object.values(counts).reduce((sum, value) => sum + value, 0)
+  return { ...counts, total, done }
+}

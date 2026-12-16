@@ -80,7 +80,7 @@ function FormsPage() {
   const offline = refreshOffline
   const { open: openLogin } = useLoginDrawer()
   const router = useRouter()
-  const { openDetail, openCollaboratorKeys } = useObjectSidebar()
+  const { openDetail, openCollaboratorKeys, confirmDelete } = useObjectSidebar()
   const { openMenu } = useContextMenu()
   const cachedForms = useCachedRows<Form>('forms')
   const [composerOpen, setComposerOpen] = useState(search.new === true)
@@ -174,7 +174,7 @@ function FormsPage() {
           ),
         onToggleShare: () => toggleShare(form),
         onCopyLink: () => copyFormLink(form),
-        onDelete: () => remove(form),
+        onDelete: () => confirmDelete({ kind: 'form', id: form.id, title: form.title || 'Untitled', onConfirm: () => remove(form) }),
       }),
     })
   }

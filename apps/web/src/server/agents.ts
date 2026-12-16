@@ -14,6 +14,7 @@ import {
 } from './agent-checkpoints'
 import type { CheckpointRow, SessionBrief } from './agent-checkpoints'
 import { canWriteToWorkspace } from './workspaces'
+import { broadcastRealtimeEvent } from './realtime'
 
 export type AgentSession = {
   id: string
@@ -67,7 +68,13 @@ async function ownSession(userId: string, sessionId: string) {
   const rows = await db
     .select({ id: agenticSessions.id, chatHistory: agenticSessions.chatHistory })
     .from(agenticSessions)
-    .where(and(eq(agenticSessions.id, sessionId), eq(agenticSessions.userId, ownerId)))
+    .where(
+      and(
+        eq(agenticSessions.id, sessionId),
+        eq(agenticSessions.userId, userId),
+        eq(agenticSessions.isTrash, false),
+      ),
+    )
     .limit(1)
   return rows.at(0) ?? null
 }
@@ -100,7 +107,7 @@ export const listAgentSessions = createServerFn({ method: 'GET' }).handler(
         updatedAt: agenticSessions.updatedAt,
       })
       .from(agenticSessions)
-      .where(eq(agenticSessions.userId, userId))
+      .where(and(eq(agenticSessions.userId, userId), eq(agenticSessions.isTrash, false)))
       .orderBy(desc(agenticSessions.updatedAt))
       .limit(LIST_LIMIT)
 
@@ -199,7 +206,13 @@ export async function appendAgentMessage(
   const titleRows = await db
     .select({ sessionTitle: agenticSessions.sessionTitle })
     .from(agenticSessions)
-    .where(and(eq(agenticSessions.id, sessionId), eq(agenticSessions.userId, ownerId)))
+    .where(
+      and(
+        eq(agenticSessions.id, sessionId),
+        eq(agenticSessions.userId, userId),
+        eq(agenticSessions.isTrash, false),
+      ),
+    )
     .limit(1)
 
   await db
@@ -246,7 +259,7 @@ export const getAgentSession = createServerFn({ method: 'GET' })
         updatedAt: agenticSessions.updatedAt,
       })
       .from(agenticSessions)
-      .where(and(eq(agenticSessions.id, data.id), eq(agenticSessions.userId, userId)))
+      .where(and(eq(agenticSessions.id, data.id), eq(agenticSessions.userId, userId), eq(agenticSessions.isTrash, false)))
       .limit(1)
     const row = rows.at(0)
     if (!row) return null
@@ -343,7 +356,7 @@ export const updateAgentSession = createServerFn({ method: 'POST' })
     await db
       .update(agenticSessions)
       .set(patch)
-      .where(and(eq(agenticSessions.id, data.id), eq(agenticSessions.userId, userId)))
+      .where(and(eq(agenticSessions.id, data.id), eq(agenticSessions.userId, userId), eq(agenticSessions.isTrash, false)))
     return { id: data.id }
   })
 
@@ -364,7 +377,7 @@ export const setAgentSessionPublic = createServerFn({ method: 'POST' })
         isGuest: data.isPublic,
         updatedAt: new Date().toISOString(),
       })
-      .where(and(eq(agenticSessions.id, data.id), eq(agenticSessions.userId, userId)))
+      .where(and(eq(agenticSessions.id, data.id), eq(agenticSessions.userId, userId), eq(agenticSessions.isTrash, false)))
     return { id: data.id, isPublic: data.isPublic }
   })
 
@@ -390,7 +403,7 @@ export const getPublicAgentSession = createServerFn({ method: 'GET' })
         updatedAt: agenticSessions.updatedAt,
       })
       .from(agenticSessions)
-      .where(eq(agenticSessions.id, data.id))
+      .where(and(eq(agenticSessions.id, data.id), eq(agenticSessions.isTrash, false)))
       .limit(1)
     const session = rows.at(0)
     if (!session || (!session.isPublic && !session.isGuest)) return null
@@ -573,10 +586,19 @@ export const deleteAgentSession = createServerFn({ method: 'POST' })
     if (!userId) throw new Error('Sign in to delete a session')
     const session = await ownSession(userId, data.id)
     if (!session) throw new Error('Session not found')
-    await db.delete(agenticSessionMessages).where(eq(agenticSessionMessages.sessionId, data.id))
+    const now = new Date().toISOString()
     await db
-      .delete(agenticSessions)
+      .update(agenticSessions)
+      .set({ isTrash: true, deletedAt: now, updatedAt: now })
       .where(and(eq(agenticSessions.id, data.id), eq(agenticSessions.userId, userId)))
+    await broadcastRealtimeEvent({
+      userId,
+      kind: 'agent',
+      rowId: data.id,
+      action: 'delete',
+      tableId: 'agentic_sessions',
+      payload: { id: data.id, isTrash: true, deletedAt: now, updatedAt: now },
+    })
     return { id: data.id }
   })
 
