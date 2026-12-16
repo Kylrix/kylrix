@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
-import { eq } from 'drizzle-orm'
+import { desc, eq } from 'drizzle-orm'
 import { auth } from '../auth'
 import { db, schema } from '../db/client'
 import { activatePaidSubscription } from './fulfillment'
@@ -37,6 +37,17 @@ export type ValidatedCoupon = {
   alreadyClaimed: boolean
   redemptionLimit: number
   redemptionCount: number
+}
+
+export type MyCoupon = {
+  couponId: string
+  title: string | null
+  discountPercent: number
+  months: number
+  planId: string
+  isLifetime: boolean
+  createdAt: string | null
+  expiresAt: string | null
 }
 
 function parseMetadata(raw: string | null): Record<string, unknown> {
@@ -189,6 +200,50 @@ async function currentUserId(): Promise<string | null> {
   const session = await auth.api.getSession({ headers: getRequestHeaders() })
   return session?.user.id ?? null
 }
+
+export const listMyCoupons = createServerFn({ method: 'GET' }).handler(
+  async (): Promise<MyCoupon[]> => {
+    const userId = await currentUserId()
+    if (!userId) return []
+
+    const rows = await db
+      .select()
+      .from(schema.coupons)
+      .where(eq(schema.coupons.targetUserId, userId))
+      .orderBy(desc(schema.coupons.createdAt))
+      .limit(50)
+      .catch(() => [])
+    const now = Date.now()
+
+    return rows
+      .filter((row) => {
+        const status = String(row.status ?? 'active').toLowerCase()
+        if (status !== 'active') return false
+        if (row.expiresAt && new Date(row.expiresAt).getTime() <= now) return false
+        const limit = Number(row.redemptionLimit ?? 1)
+        const count = Number(row.redemptionCount ?? 0)
+        if (limit > 0 && count >= limit) return false
+        return true
+      })
+      .map((row) => {
+        const metadata = parseMetadata(row.metadata)
+        const gift = nestedGift(metadata)
+        const planId = String(metadata.planId ?? gift.planId ?? 'PRO_MONTH')
+          .trim()
+          .toUpperCase()
+        return {
+          couponId: row.id,
+          title: row.title ?? null,
+          discountPercent: Number(row.discountPercent ?? row.discountPercentage ?? 0),
+          months: positiveInt(metadata.months ?? gift.months, 1),
+          planId,
+          isLifetime: planId.includes('LIFETIME'),
+          createdAt: row.createdAt ?? null,
+          expiresAt: row.expiresAt ?? null,
+        }
+      })
+  },
+)
 
 export const inspectCoupon = createServerFn({ method: 'POST' })
   .validator((input: unknown) => ({

@@ -1,7 +1,9 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { CalendarDays, Globe, Link2, UserRound } from 'lucide-react'
+import { CalendarDays, GitCommit, Globe, Link2, Sparkles, UserRound } from 'lucide-react'
 import { formatDateLabel } from '../lib/format'
 import { ensureProfileForUser, getPublicProfile } from '../server/profiles'
+import type { ContributorOverview } from '../server/contributors'
+import { getContributorOverviewForUsername } from '../server/contributors'
 import { getCurrentSession } from '../server/session'
 import { Logo } from '../components/brand/Logo'
 import { SignInButton } from '../components/auth/SignInButton'
@@ -13,7 +15,12 @@ export const Route = createFileRoute('/u/$username')({
     const viewer = await getCurrentSession()
     if (viewer) await ensureProfileForUser(viewer.id)
     const profile = await getPublicProfile(params.username, viewer?.id ?? null)
-    return { signedIn: Boolean(viewer), profile }
+    const contributor: ContributorOverview | null = profile
+      ? await getContributorOverviewForUsername({ data: { username: profile.username } }).catch(
+          () => null,
+        )
+      : null
+    return { signedIn: Boolean(viewer), profile, contributor }
   },
   component: PublicProfilePage,
 })
@@ -40,11 +47,14 @@ function initials(name: string): string {
 }
 
 function PublicProfilePage() {
-  const { signedIn, profile } = Route.useLoaderData()
+  const { signedIn, profile, contributor } = Route.useLoaderData()
   const website = safeUrl(profile?.website ?? null)
   const socials = Object.entries(profile?.socialLinks ?? {})
     .map(([label, href]) => ({ label, href: safeUrl(href) }))
     .filter((entry): entry is { label: string; href: string } => Boolean(entry.href))
+  const showContributorCard = Boolean(
+    contributor && (contributor.isContributor || contributor.recentCommits.length > 0),
+  )
 
   return (
     <div className="min-h-dvh bg-[var(--ob-canvas)] text-[var(--ob-text)]">
@@ -76,81 +86,149 @@ function PublicProfilePage() {
             </p>
           </div>
         ) : (
-          <article className="overflow-hidden rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)]">
-            <div className="h-24 bg-[var(--ob-canvas)]" />
-            <div className="px-5 pb-5 sm:px-7 sm:pb-7">
-              <div className="-mt-9 flex items-end justify-between gap-3">
-                {profile.avatarUrl ? (
-                  <img
-                    src={profile.avatarUrl}
-                    alt=""
-                    className="h-18 w-18 rounded-2xl border-4 border-[var(--ob-surface)] object-cover"
+          <>
+            <article className="overflow-hidden rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)]">
+              <div className="h-24 bg-[var(--ob-canvas)]" />
+              <div className="px-5 pb-5 sm:px-7 sm:pb-7">
+                <div className="-mt-9 flex items-end justify-between gap-3">
+                  {profile.avatarUrl ? (
+                    <img
+                      src={profile.avatarUrl}
+                      alt=""
+                      className="h-18 w-18 rounded-2xl border-4 border-[var(--ob-surface)] object-cover"
+                    />
+                  ) : (
+                    <span className="flex h-18 w-18 items-center justify-center rounded-2xl border-4 border-[var(--ob-surface)] bg-[var(--ob-primary)] text-xl font-bold text-[var(--ob-on-primary)]">
+                      {initials(profile.displayName)}
+                    </span>
+                  )}
+                  {profile.isSelf && (
+                    <Link
+                      to="/settings"
+                      className="rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+                    >
+                      Edit profile
+                    </Link>
+                  )}
+                </div>
+
+                <h1 className="mt-3 text-xl font-semibold tracking-tight text-[var(--ob-text-strong)]">
+                  {profile.displayName}
+                </h1>
+                <p className="text-sm text-[var(--ob-text-muted)]">@{profile.username}</p>
+
+                {profile.bio && (
+                  <MarkdownContent
+                    content={profile.bio}
+                    className="mt-3 break-words text-sm leading-6 text-[var(--ob-text)]"
                   />
-                ) : (
-                  <span className="flex h-18 w-18 items-center justify-center rounded-2xl border-4 border-[var(--ob-surface)] bg-[var(--ob-primary)] text-xl font-bold text-[var(--ob-on-primary)]">
-                    {initials(profile.displayName)}
-                  </span>
                 )}
-                {profile.isSelf && (
-                  <Link
-                    to="/settings"
-                    className="rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
-                  >
-                    Edit profile
-                  </Link>
-                )}
-              </div>
 
-              <h1 className="mt-3 text-xl font-semibold tracking-tight text-[var(--ob-text-strong)]">
-                {profile.displayName}
-              </h1>
-              <p className="text-sm text-[var(--ob-text-muted)]">@{profile.username}</p>
-
-              {profile.bio && (
-                <MarkdownContent
-                  content={profile.bio}
-                  className="mt-3 break-words text-sm leading-6 text-[var(--ob-text)]"
-                />
-              )}
-
-              <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[var(--ob-text-subtle)]">
-                {profile.joinedAt && (
-                  <span className="inline-flex items-center gap-1.5">
-                    <CalendarDays size={12} />
-                    Joined {formatDateLabel(profile.joinedAt)}
-                  </span>
-                )}
-                {website && (
-                  <a
-                    href={website}
-                    target="_blank"
-                    rel="noreferrer noopener"
-                    className="inline-flex items-center gap-1.5 text-[var(--ob-primary)] hover:underline"
-                  >
-                    <Globe size={12} />
-                    {new URL(website).hostname.replace(/^www\./, '')}
-                  </a>
-                )}
-              </div>
-
-              {socials.length > 0 && (
-                <div className="mt-4 flex flex-wrap gap-2 border-t border-[var(--ob-border)] pt-4">
-                  {socials.map((entry) => (
+                <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[var(--ob-text-subtle)]">
+                  {profile.joinedAt && (
+                    <span className="inline-flex items-center gap-1.5">
+                      <CalendarDays size={12} />
+                      Joined {formatDateLabel(profile.joinedAt)}
+                    </span>
+                  )}
+                  {website && (
                     <a
-                      key={entry.label}
-                      href={entry.href}
+                      href={website}
                       target="_blank"
                       rel="noreferrer noopener"
-                      className="inline-flex items-center gap-1.5 rounded-full border border-[var(--ob-border)] px-2.5 py-1 text-[11px] font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+                      className="inline-flex items-center gap-1.5 text-[var(--ob-primary)] hover:underline"
                     >
-                      <Link2 size={11} />
-                      {entry.label}
+                      <Globe size={12} />
+                      {new URL(website).hostname.replace(/^www\./, '')}
                     </a>
-                  ))}
+                  )}
                 </div>
-              )}
-            </div>
-          </article>
+
+                {socials.length > 0 && (
+                  <div className="mt-4 flex flex-wrap gap-2 border-t border-[var(--ob-border)] pt-4">
+                    {socials.map((entry) => (
+                      <a
+                        key={entry.label}
+                        href={entry.href}
+                        target="_blank"
+                        rel="noreferrer noopener"
+                        className="inline-flex items-center gap-1.5 rounded-full border border-[var(--ob-border)] px-2.5 py-1 text-[11px] font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+                      >
+                        <Link2 size={11} />
+                        {entry.label}
+                      </a>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </article>
+
+            {showContributorCard && contributor && (
+              <section className="mt-4 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5 sm:p-6">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <GitCommit size={16} className="text-[var(--ob-success)]" />
+                    <div>
+                      <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">
+                        Recent commits
+                      </h2>
+                      <p className="text-[11px] text-[var(--ob-text-subtle)]">
+                        Kylrix/kylrix · run branch
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {contributor.githubUsername && (
+                      <span className="font-mono text-[11px] text-[var(--ob-text-subtle)]">
+                        @{contributor.githubUsername}
+                      </span>
+                    )}
+                    {contributor.isContributor && (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-[var(--ob-success)]/30 bg-[var(--ob-success)]/10 px-2 py-0.5 text-[10px] font-semibold text-[var(--ob-success)]">
+                        <Sparkles size={10} />
+                        Contributor
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {contributor.recentCommits.length > 0 ? (
+                  <ul className="mt-4 flex flex-col gap-2">
+                    {contributor.recentCommits.map((commit) => (
+                      <li key={`${commit.sha}-${commit.date}`}>
+                        <a
+                          href={commit.url}
+                          target="_blank"
+                          rel="noreferrer noopener"
+                          className="flex items-start justify-between gap-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3 transition-colors hover:border-[var(--ob-border-strong)]"
+                        >
+                          <div className="min-w-0 space-y-1">
+                            <p className="flex items-start gap-2 text-xs font-semibold leading-snug text-[var(--ob-text-strong)]">
+                              <GitCommit
+                                size={14}
+                                className="mt-0.5 shrink-0 text-[var(--ob-success)]"
+                              />
+                              <span className="break-words">{commit.message}</span>
+                            </p>
+                            <p className="pl-[22px] text-[10px] text-[var(--ob-text-subtle)]">
+                              {formatDateLabel(commit.date)}
+                            </p>
+                          </div>
+                          <span className="shrink-0 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2 py-0.5 font-mono text-[10px] text-[var(--ob-text-muted)]">
+                            {commit.sha}
+                          </span>
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-4 text-xs text-[var(--ob-text-muted)]">
+                    No recent commits on the run branch yet.
+                  </p>
+                )}
+              </section>
+            )}
+          </>
         )}
       </main>
     </div>

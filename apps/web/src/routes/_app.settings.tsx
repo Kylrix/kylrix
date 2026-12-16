@@ -95,6 +95,7 @@ import { getBillingStatus } from '../server/billing'
 import { getTelegramStatus } from '../server/telegram'
 import type { TelegramStatus } from '../server/telegram'
 import { TelegramManageSidebar } from '../components/settings/TelegramManageSidebar'
+import { BillingPanel } from '../components/settings/BillingPanel'
 import { useVaultSession } from '../components/vault/VaultSession'
 import {
   passkeyDeviceKind,
@@ -354,23 +355,6 @@ const THEME_OPTIONS: { value: ThemeChoice; label: string; icon: typeof Sun }[] =
   { value: 'light', label: 'Light', icon: Sun },
   { value: 'dark', label: 'Dark', icon: Moon },
 ]
-
-function planSummary(tier: string): string {
-  switch (tier) {
-    case 'CONTRIBUTOR':
-      return 'Contributor thanks: everything is unlocked.'
-    case 'PRO':
-      return 'Everything unlocked for one person.'
-    case 'TEAMS':
-      return 'Shared workspaces for a small team.'
-    case 'ORG':
-      return 'Organization-wide access and controls.'
-    case 'LIFETIME':
-      return 'Lifetime access, no renewal.'
-    default:
-      return 'Free plan. Your data stays yours.'
-  }
-}
 
 function SettingsCard({
   children,
@@ -1215,94 +1199,7 @@ function SettingsPage() {
           )}
 
           {activeTab === 'billing' && (
-            <div className="flex flex-col gap-5 pb-12">
-              <SettingsCard>
-                <SettingsHeading
-                  icon={CreditCard}
-                  title="Billing & Plans"
-                  description="Manage your subscription, review your current plan, and see recent transactions."
-                />
-                {billing ? (
-                  <>
-                    <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
-                      <span className="rounded-full border border-[var(--ob-primary)] bg-[var(--ob-chip)] px-2.5 py-0.5 text-xs font-semibold text-[var(--ob-text-strong)]">
-                        {billing.tier}
-                      </span>
-                      <span className="text-[var(--ob-text-muted)]">
-                        {planSummary(billing.tier)}
-                      </span>
-                    </div>
-                    {billing.expiresAt && (
-                      <p className="mt-1 text-xs text-[var(--ob-text-subtle)]">
-                        Active until {new Date(billing.expiresAt).toLocaleDateString()}
-                      </p>
-                    )}
-                    <div className="mt-3 flex flex-wrap items-center gap-2">
-                      {billing.tier === 'FREE' ? (
-                        <Link
-                          to="/billing/checkout"
-                          search={{ planId: 'PRO_MONTH', months: '1', method: 'CRYPTO' }}
-                          className="inline-flex items-center rounded-xl bg-[var(--ob-primary)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
-                        >
-                          Upgrade your plan
-                        </Link>
-                      ) : (
-                        <Link
-                          to="/pricing"
-                          className="inline-flex items-center rounded-xl bg-[var(--ob-primary)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
-                        >
-                          View plans
-                        </Link>
-                      )}
-                      <Link
-                        to="/billing/checkout"
-                        search={{ planId: 'PRO_MONTH', months: '12', method: 'CRYPTO' }}
-                        className="inline-flex items-center rounded-xl border border-[var(--ob-border)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ob-text-strong)] hover:bg-[var(--ob-hover)]"
-                      >
-                        Yearly option
-                      </Link>
-                    </div>
-                    {billing.transactions.length > 0 && (
-                      <ul className="mt-4 divide-y divide-[var(--ob-border)] border-t border-[var(--ob-border)]">
-                        {billing.transactions.slice(0, 5).map((tx) => (
-                          <li
-                            key={tx.id}
-                            className="flex items-center justify-between gap-3 py-2 text-xs"
-                          >
-                            <span className="min-w-0 truncate text-[var(--ob-text-muted)]">
-                              {tx.plan}
-                              {tx.createdAt
-                                ? ` · ${new Date(tx.createdAt).toLocaleDateString(undefined, {
-                                    dateStyle: 'medium',
-                                  })}`
-                                : ''}
-                            </span>
-                            <span className="flex shrink-0 items-center gap-2">
-                              <span
-                                className={
-                                  tx.status === 'completed'
-                                    ? 'text-[var(--ob-success)]'
-                                    : 'text-[var(--ob-text-subtle)]'
-                                }
-                              >
-                                {tx.status}
-                              </span>
-                              <span className="font-mono text-[var(--ob-text-strong)]">
-                                {tx.amountUsd}
-                              </span>
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </>
-                ) : (
-                  <p className="mt-3 text-sm text-[var(--ob-text-muted)]">
-                    Billing is unavailable offline. Reconnect to check your plan.
-                  </p>
-                )}
-              </SettingsCard>
-            </div>
+            <BillingPanel billing={billing} signedIn={Boolean(user)} />
           )}
 
           {activeTab === 'admin' && (
