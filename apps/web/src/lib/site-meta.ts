@@ -20,5 +20,5 @@ export function siteOrigin(): string {
 }
 
 export function siteMetaImagePath(): string {
-  return `${siteOrigin()}/og-image.png`
+  return `${siteOrigin()}/og-image-card.png`
 }

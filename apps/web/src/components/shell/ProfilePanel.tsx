@@ -238,14 +238,16 @@ function ProfilePanelContent({
         </div>
 
         <div className="flex w-full min-w-0 flex-col gap-3 pt-0.5">
-          <button
-            type="button"
-            onClick={onOpenWorkspaces}
-            className={`${actionClass} border-white/[0.08] bg-white/[0.03] text-white hover:bg-white/[0.07]`}
-          >
-            <FolderKanban size={15} className="shrink-0" />
-            <span className="min-w-0 truncate leading-tight">Switch workspace</span>
-          </button>
+          <div className="hidden md:block">
+            <button
+              type="button"
+              onClick={onOpenWorkspaces}
+              className={`${actionClass} border-white/[0.08] bg-white/[0.03] text-white hover:bg-white/[0.07]`}
+            >
+              <FolderKanban size={15} className="shrink-0" />
+              <span className="min-w-0 truncate leading-tight">Switch workspace</span>
+            </button>
+          </div>
 
           <Link
             to="/settings"

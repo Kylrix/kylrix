@@ -40,6 +40,10 @@ export const Route = createFileRoute('/')({
         content: siteMetaImagePath(),
       },
       {
+        property: 'og:image:type',
+        content: 'image/png',
+      },
+      {
         property: 'og:image:width',
         content: '1200',
       },
