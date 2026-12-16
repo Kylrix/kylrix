@@ -17,6 +17,7 @@ import {
   MessageCircle,
   Monitor,
   Moon,
+  Plug,
   Send,
   Settings2,
   ShieldAlert,
@@ -68,6 +69,8 @@ import {
 } from '../server/security'
 import type { TokenView } from '../server/pats'
 import { createToken, listTokens, revokeToken } from '../server/pats'
+import type { McpClient } from '../server/mcp-clients'
+import { listMcpClients, revokeMcpClient } from '../server/mcp-clients'
 import { SecurityManagerPanel } from '../components/settings/SecurityManagerPanel'
 import { AuditLogPanel } from '../components/settings/AuditLogPanel'
 import { AccountSwitcher } from '../components/settings/AccountSwitcher'
@@ -166,24 +169,17 @@ const SETTINGS_TABS = [
   },
   {
     key: 'workspace',
-    label: 'Agent Workspace',
+    label: 'Workspace',
     icon: Users,
     section: 'Workspace',
     description: 'Workspace details, members, and invite links.',
   },
   {
     key: 'agents',
-    label: 'Smart Agents',
+    label: 'Agents & Keys',
     icon: Bot,
     section: 'Workspace',
-    description: 'Shared agent sessions and autonomous assistants.',
-  },
-  {
-    key: 'developers',
-    label: 'Agent Keys',
-    icon: KeyRound,
-    section: 'Workspace',
-    description: 'Personal tokens and agent keys.',
+    description: 'MCP clients, agent sessions, and API keys.',
   },
   {
     key: 'audit',
@@ -233,10 +229,13 @@ const TAB_ALIASES: Record<string, SettingsTab> = {
   agent: 'agents',
   assistants: 'agents',
   sessions: 'agents',
-  api: 'developers',
-  developer: 'developers',
-  keys: 'developers',
-  tokens: 'developers',
+  mcp: 'agents',
+  'mcp-clients': 'agents',
+  api: 'agents',
+  developer: 'agents',
+  developers: 'agents',
+  keys: 'agents',
+  tokens: 'agents',
   plan: 'billing',
   plans: 'billing',
   subscription: 'billing',
@@ -257,6 +256,7 @@ function resolveSettingsTab(value: string): SettingsTab | undefined {
 
 type SettingsData = {
   tokens: TokenView[]
+  mcpClients: McpClient[]
   profile: ProfileDetails | null
   billing: Awaited<ReturnType<typeof getBillingStatus>>
   identities: { identities: LinkedIdentity[]; apps: AuthorizedApp[] }
@@ -274,6 +274,7 @@ type SettingsLoaderData = SettingsData & {
 
 const EMPTY_SETTINGS: SettingsData = {
   tokens: [],
+  mcpClients: [],
   profile: null,
   billing: null,
   identities: { identities: [], apps: [] },
@@ -291,6 +292,7 @@ function settingsCacheKey(userId: string): string {
 function settingsDataFrom(loader: SettingsLoaderData): SettingsData {
   return {
     tokens: loader.tokens,
+    mcpClients: loader.mcpClients,
     profile: loader.profile,
     billing: loader.billing,
     identities: loader.identities,
@@ -335,21 +337,24 @@ export const Route = createFileRoute('/_app/settings')({
       return offlineFallback()
     }
 
-    const [tokens, profile, billing, identities, schedules, agentSessions, isAdmin] = await Promise.all([
-      listTokens().catch((): TokenView[] => []),
-      getMyProfileDetails().catch((): ProfileDetails | null => null),
-      getBillingStatus().catch(() => null),
-      listIdentities().catch((): { identities: LinkedIdentity[]; apps: AuthorizedApp[] } => ({
-        identities: [],
-        apps: [],
-      })),
-      listMyScheduledJobs().catch((): UpcomingJob[] => []),
-      listAgentSessions().catch((): AgentSession[] => []),
-      isCurrentUserAdmin().catch(() => false),
-    ])
+    const [tokens, profile, billing, identities, schedules, agentSessions, mcpClients, isAdmin] =
+      await Promise.all([
+        listTokens().catch((): TokenView[] => []),
+        getMyProfileDetails().catch((): ProfileDetails | null => null),
+        getBillingStatus().catch(() => null),
+        listIdentities().catch((): { identities: LinkedIdentity[]; apps: AuthorizedApp[] } => ({
+          identities: [],
+          apps: [],
+        })),
+        listMyScheduledJobs().catch((): UpcomingJob[] => []),
+        listAgentSessions().catch((): AgentSession[] => []),
+        listMcpClients().catch((): McpClient[] => []),
+        isCurrentUserAdmin().catch(() => false),
+      ])
     return {
       user,
       tokens,
+      mcpClients,
       profile,
       billing,
       identities,
@@ -422,7 +427,7 @@ function SettingsPage() {
   const shell = useShellSession()
   const user = shell.user
   const { tab } = Route.useSearch()
-  const { workspaces, active, defaultWorkspaceName } = useWorkspace()
+  const { workspaces, active, defaultWorkspaceName, setActive } = useWorkspace()
   const router = useRouter()
   const openChoice = useSidebarChoice()
   const [theme, setTheme] = useThemeChoice()
@@ -441,7 +446,16 @@ function SettingsPage() {
   })
   const seededServerRef = useRef(false)
   const lastRevisionRef = useRef(loaderData.revision)
-  const { tokens, profile, billing, identities, schedules, agentSessions, isAdmin } = settingsData
+  const {
+    tokens,
+    mcpClients,
+    profile,
+    billing,
+    identities,
+    schedules,
+    agentSessions,
+    isAdmin,
+  } = settingsData
   const visibleTabs = SETTINGS_TABS.filter((entry) => entry.key !== 'admin' || isAdmin)
 
   useEffect(() => {
@@ -485,6 +499,7 @@ function SettingsPage() {
         listIdentities(),
         listMyScheduledJobs(),
         listAgentSessions(),
+        listMcpClients(),
         isCurrentUserAdmin(),
       ])
       if (isCancelled()) return
@@ -510,8 +525,12 @@ function SettingsPage() {
           results[5].status === 'fulfilled'
             ? (results[5].value)
             : base.agentSessions,
+        mcpClients:
+          results[6].status === 'fulfilled'
+            ? (results[6].value)
+            : base.mcpClients,
         isAdmin:
-          results[6].status === 'fulfilled' ? Boolean(results[6].value) : base.isAdmin,
+          results[7].status === 'fulfilled' ? Boolean(results[7].value) : base.isAdmin,
       }
       const allRejected = results.every((result) => result.status === 'rejected')
       const online = typeof navigator === 'undefined' || navigator.onLine !== false
@@ -981,46 +1000,81 @@ function SettingsPage() {
 
           {activeTab === 'workspace' && (
             <div className="flex flex-col gap-5 pb-12">
+              <div>
+                <h2 className="flex items-center gap-2 text-xl font-black tracking-tight text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
+                  <Users size={22} className="text-[var(--ob-primary)]" />
+                  Workspace
+                </h2>
+                <p className="mt-1 text-xs font-semibold text-[var(--ob-text-muted)]">
+                  Details, members, and invite links for the workspace you are currently using.
+                </p>
+              </div>
               {!user ? (
                 guestCard('to manage workspaces, members, and invite links.')
               ) : (
                 <SettingsCard>
-                  <SettingsHeading
-                    icon={Users}
-                    title="Agent Workspace"
-                    description={
-                      active
-                        ? `You are in ${active.name}. Switch workspaces from the sidebar.`
-                        : `You are in ${defaultWorkspaceName}. Switch workspaces from the sidebar.`
-                    }
-                  />
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="flex min-w-0 items-start gap-3">
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] text-[var(--ob-text-muted)]">
+                        <Users size={18} />
+                      </span>
+                      <div className="min-w-0">
+                        <h3 className="truncate text-base font-black tracking-tight text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
+                          {active?.name ?? defaultWorkspaceName}
+                        </h3>
+                        <p className="mt-0.5 text-xs leading-5 text-[var(--ob-text-muted)]">
+                          {active?.description ||
+                            'Use the sidebar to switch workspaces at any time. Each workspace keeps its own shared items and members.'}
+                        </p>
+                      </div>
+                    </div>
+                    {active && (
+                      <span className="shrink-0 rounded-full border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-1 text-[10px] font-semibold tracking-wide text-[var(--ob-text-subtle)] uppercase">
+                        {active.role}
+                      </span>
+                    )}
+                  </div>
                   {workspaces.length > 0 && (
-                    <ul className="mt-3 flex flex-wrap gap-1.5">
-                      {workspaces.map((workspace) => (
-                        <li
-                          key={workspace.id}
-                          className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
-                            workspace.id === active?.id
-                              ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)] text-[var(--ob-text-strong)]'
-                              : 'border-[var(--ob-border)] text-[var(--ob-text-muted)]'
-                          }`}
-                        >
-                          {workspace.name}
-                          {workspace.role === 'member' ? ' · shared' : ''}
-                        </li>
-                      ))}
-                    </ul>
+                    <div className="mt-4 border-t border-[var(--ob-border)] pt-4">
+                      <p className="text-[10px] font-semibold tracking-wider text-[var(--ob-text-subtle)] uppercase">
+                        Switch workspace
+                      </p>
+                      <ul className="mt-2 flex flex-wrap gap-1.5">
+                        {workspaces.map((workspace) => {
+                          const isCurrent = workspace.id === active?.id
+                          return (
+                            <li key={workspace.id}>
+                              <button
+                                type="button"
+                                onClick={() => setActive(workspace.id)}
+                                className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                                  isCurrent
+                                    ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)] text-[var(--ob-text-strong)]'
+                                    : 'border-[var(--ob-border)] text-[var(--ob-text-muted)] hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]'
+                                }`}
+                              >
+                                {workspace.name}
+                                {workspace.role === 'member' ? ' · shared' : ''}
+                              </button>
+                            </li>
+                          )
+                        })}
+                      </ul>
+                    </div>
                   )}
                   {active && (
-                    <WorkspaceManagement
-                      id={active.id}
-                      name={active.name}
-                      description={active.description}
-                      role={active.role}
-                    />
-                  )}
-                  {active && (
-                    <WorkspaceMembers workspaceId={active.id} canManage={active.role === 'owner'} />
+                    <>
+                      <WorkspaceManagement
+                        id={active.id}
+                        name={active.name}
+                        description={active.description}
+                        role={active.role}
+                      />
+                      <WorkspaceMembers
+                        workspaceId={active.id}
+                        canManage={active.role === 'owner'}
+                      />
+                    </>
                   )}
                 </SettingsCard>
               )}
@@ -1077,118 +1131,22 @@ function SettingsPage() {
               <div>
                 <h2 className="flex items-center gap-2 text-xl font-black tracking-tight text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
                   <Bot size={22} className="text-[var(--ob-primary)]" />
-                  Smart Agents
+                  Agents & Keys
                 </h2>
                 <p className="mt-1 text-xs font-semibold text-[var(--ob-text-muted)]">
-                  Continue shared agent sessions and manage the keys autonomous agents use.
+                  Connected MCP clients, shared agent sessions, and keys for scripts and autonomous
+                  agents.
                 </p>
               </div>
               {!user ? (
-                guestCard('to view and manage your agent sessions.')
+                guestCard('to manage MCP clients, agent sessions, and agent keys.')
               ) : (
-                <SettingsCard>
-                  <SettingsHeading
-                    icon={Bot}
-                    title="Agent sessions"
-                    description="Sessions shared across Claude Code, Codex, and your phone."
-                    action={
-                      <Link
-                        to="/agents"
-                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--ob-primary)] hover:underline"
-                      >
-                        Open sessions
-                        <ChevronRight size={13} />
-                      </Link>
-                    }
-                  />
-                  {agentSessions.length === 0 ? (
-                    <p className="mt-4 text-xs text-[var(--ob-text-subtle)]">
-                      No agent sessions yet. Start one from the workspace copilot in the top bar or
-                      from the Agents page.
-                    </p>
-                  ) : (
-                    <ul className="mt-4 flex flex-col gap-2">
-                      {agentSessions.slice(0, 8).map((session) => (
-                        <li
-                          key={session.id}
-                          className="flex items-center gap-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-2.5"
-                        >
-                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] text-[var(--ob-text-subtle)]">
-                            <Bot size={14} />
-                          </span>
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate text-sm font-semibold text-[var(--ob-text-strong)]">
-                              {session.title || 'Untitled session'}
-                            </p>
-                            <p className="text-[11px] text-[var(--ob-text-subtle)]">
-                              {session.harness ?? 'kylrix'}
-                              {session.updatedAt
-                                ? ` · ${formatRelativeTime(session.updatedAt)}`
-                                : ''}
-                            </p>
-                          </div>
-                          {session.status && (
-                            <span className="shrink-0 rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)] uppercase">
-                              {session.status}
-                            </span>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </SettingsCard>
+                <AgentsSettingsTab
+                  initialTokens={tokens}
+                  initialMcpClients={mcpClients}
+                  agentSessions={agentSessions}
+                />
               )}
-              <SettingsCard>
-                <SettingsHeading
-                  icon={KeyRound}
-                  title="Agent keys"
-                  description="For autonomous agents that run in their own workspace. Mint scoped keys and review access under Agent Keys."
-                />
-                <div className="mt-4 flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => pick('developers')}
-                    className="inline-flex items-center gap-2 rounded-xl border-2 border-[var(--ob-border)] px-3.5 py-2 text-xs font-semibold text-[var(--ob-text-strong)] hover:bg-[var(--ob-hover)]"
-                  >
-                    Manage agent keys
-                  </button>
-                  <Link
-                    to="/docs"
-                    className="inline-flex items-center gap-2 px-1.5 py-2 text-xs font-semibold text-[var(--ob-primary)] hover:underline"
-                  >
-                    Agent docs
-                  </Link>
-                </div>
-              </SettingsCard>
-            </div>
-          )}
-
-          {activeTab === 'developers' && (
-            <div className="flex flex-col gap-5 pb-12">
-              <SettingsCard>
-                <SettingsHeading
-                  icon={KeyRound}
-                  title="Agent Keys"
-                  description="Personal tokens let scripts, MCP clients, and agents talk to your workspace through the API. Each token is shown once, so copy it before you close this page."
-                />
-                {user ? (
-                  <DeveloperTokens initialTokens={tokens} />
-                ) : (
-                  <p className="mt-4 text-sm text-[var(--ob-text-muted)]">
-                    <SignInButton className="font-medium text-[var(--ob-primary)] hover:underline" />{' '}
-                    to manage agent keys and API tokens.
-                  </p>
-                )}
-                <div className="mt-4 border-t border-[var(--ob-border)] pt-4">
-                  <Link
-                    to="/docs"
-                    className="text-xs font-semibold text-[var(--ob-primary)] hover:underline"
-                  >
-                    Read the API guide
-                  </Link>
-                </div>
-              </SettingsCard>
-
             </div>
           )}
 
@@ -1316,7 +1274,213 @@ function expiryLabel(value: string): string {
   return EXPIRY_OPTIONS.find((option) => option.value === value)?.label ?? 'Never'
 }
 
-function DeveloperTokens({ initialTokens }: { initialTokens: TokenView[] }) {
+function AgentsSettingsTab({
+  initialTokens,
+  initialMcpClients,
+  agentSessions,
+}: {
+  initialTokens: TokenView[]
+  initialMcpClients: McpClient[]
+  agentSessions: AgentSession[]
+}) {
+  const [mcpClients, setMcpClients] = useState(initialMcpClients)
+  useEffect(() => {
+    setMcpClients(initialMcpClients)
+  }, [initialMcpClients])
+  const [busyClient, setBusyClient] = useState<string | null>(null)
+  const [clientError, setClientError] = useState<string | null>(null)
+
+  const disconnectClient = async (client: McpClient) => {
+    if (busyClient) return
+    const key = `${client.kind}:${client.id}`
+    setBusyClient(key)
+    setClientError(null)
+    try {
+      const result = await revokeMcpClient({
+        data: { kind: client.kind, id: client.id },
+      })
+      if (!result.ok) {
+        setClientError(result.error)
+        return
+      }
+      setMcpClients((current) =>
+        current.filter(
+          (item) => !(item.kind === client.kind && item.id === client.id),
+        ),
+      )
+    } catch {
+      setClientError('Could not disconnect this MCP client. Try again.')
+    } finally {
+      setBusyClient(null)
+    }
+  }
+
+  return (
+    <>
+      <SettingsCard>
+        <SettingsHeading
+          icon={Plug}
+          title="MCP clients"
+          description="Agents and apps currently connected to your account over MCP. Disconnect anything you no longer use."
+          action={
+            <span className="rounded-full border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-1 text-[10px] font-semibold text-[var(--ob-text-muted)]">
+              {mcpClients.length} connected
+            </span>
+          }
+        />
+        {clientError && (
+          <p className="mt-3 rounded-xl border border-[var(--ob-danger)]/40 bg-[var(--ob-danger-soft)] px-3 py-2 text-xs font-medium text-[var(--ob-danger)]">
+            {clientError}
+          </p>
+        )}
+        {mcpClients.length === 0 ? (
+          <div className="mt-4 rounded-xl border border-dashed border-[var(--ob-border)] bg-[var(--ob-canvas)] px-4 py-5">
+            <p className="text-sm font-semibold text-[var(--ob-text-strong)]">
+              No MCP clients connected
+            </p>
+            <p className="mt-1 text-xs leading-5 text-[var(--ob-text-muted)]">
+              Connect an agent from your MCP client with OAuth or an agent key. New clients appear
+              here with the client name and latest activity.
+            </p>
+          </div>
+        ) : (
+          <ul className="mt-4 flex flex-col gap-2">
+            {mcpClients.map((client) => {
+              const isOauth = client.kind === 'oauth'
+              const busy = busyClient === `${client.kind}:${client.id}`
+              const metaParts = [
+                client.lastClient ? `via ${client.lastClient}` : null,
+                client.scopes.length > 0
+                  ? `${client.scopes.length} permission${client.scopes.length === 1 ? '' : 's'}`
+                  : null,
+                client.lastActiveAt
+                  ? `Last active ${formatRelativeTime(client.lastActiveAt)}`
+                  : client.connectedAt
+                    ? `Added ${formatRelativeTime(client.connectedAt)}`
+                    : null,
+              ].filter(Boolean)
+              return (
+                <li
+                  key={`${client.kind}:${client.id}`}
+                  className="flex flex-wrap items-center gap-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-3"
+                >
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] text-[var(--ob-text-muted)]">
+                    {isOauth ? <AppWindow size={15} /> : <KeyRound size={15} />}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="truncate text-sm font-semibold text-[var(--ob-text-strong)]">
+                        {client.name}
+                      </p>
+                      <span className="rounded-full border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ob-text-subtle)]">
+                        {isOauth ? 'OAuth app' : 'Agent key'}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 truncate text-[11px] text-[var(--ob-text-subtle)]">
+                      {client.detail ? <span className="font-mono">{client.detail}</span> : null}
+                      {client.detail && metaParts.length > 0 ? ' · ' : ''}
+                      {metaParts.join(' · ') || 'Connected to MCP'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={Boolean(busyClient)}
+                    onClick={() => void disconnectClient(client)}
+                    className="shrink-0 rounded-lg border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-danger)]/40 hover:text-[var(--ob-danger)] disabled:opacity-50"
+                  >
+                    {busy ? 'Disconnecting…' : 'Disconnect'}
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </SettingsCard>
+
+      <SettingsCard>
+        <SettingsHeading
+          icon={Bot}
+          title="Agent sessions"
+          description="Shared sessions for continuing work across Claude Code, Codex, and your phone."
+          action={
+            <Link
+              to="/agents"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--ob-primary)] hover:underline"
+            >
+              Open sessions
+              <ChevronRight size={13} />
+            </Link>
+          }
+        />
+        {agentSessions.length === 0 ? (
+          <p className="mt-4 text-xs text-[var(--ob-text-subtle)]">
+            No agent sessions yet. Start one from the workspace copilot in the top bar or from the
+            Agents page.
+          </p>
+        ) : (
+          <ul className="mt-4 flex flex-col gap-2">
+            {agentSessions.slice(0, 6).map((session) => (
+              <li
+                key={session.id}
+                className="flex items-center gap-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-2.5"
+              >
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] text-[var(--ob-text-subtle)]">
+                  <Bot size={14} />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold text-[var(--ob-text-strong)]">
+                    {session.title || 'Untitled session'}
+                  </p>
+                  <p className="text-[11px] text-[var(--ob-text-subtle)]">
+                    {session.harness ?? 'kylrix'}
+                    {session.updatedAt ? ` · ${formatRelativeTime(session.updatedAt)}` : ''}
+                  </p>
+                </div>
+                {session.status && (
+                  <span className="shrink-0 rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)] uppercase">
+                    {session.status}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </SettingsCard>
+
+      <SettingsCard>
+        <SettingsHeading
+          icon={KeyRound}
+          title="Agent keys"
+          description="Scoped tokens for scripts, MCP clients, and autonomous agents. Each key is shown once, so copy it before you leave."
+        />
+        <DeveloperTokens
+          initialTokens={initialTokens}
+          onRevoked={(id) => {
+            setMcpClients((current) =>
+              current.filter((item) => !(item.kind === 'token' && item.id === id)),
+            )
+          }}
+        />
+        <div className="mt-4 border-t border-[var(--ob-border)] pt-4">
+          <Link
+            to="/docs"
+            className="text-xs font-semibold text-[var(--ob-primary)] hover:underline"
+          >
+            Read the API guide
+          </Link>
+        </div>
+      </SettingsCard>
+    </>
+  )
+}
+
+function DeveloperTokens({
+  initialTokens,
+  onRevoked,
+}: {
+  initialTokens: TokenView[]
+  onRevoked?: (id: string) => void
+}) {
   const router = useRouter()
   const openChoice = useSidebarChoice()
   const regularTokens = (list: TokenView[]) =>
@@ -1368,6 +1532,7 @@ function DeveloperTokens({ initialTokens }: { initialTokens: TokenView[] }) {
     try {
       await revokeToken({ data: { id } })
       setTokens(regularTokens(await listTokens()))
+      onRevoked?.(id)
       await router.invalidate()
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not revoke the token')
@@ -1402,7 +1567,9 @@ function DeveloperTokens({ initialTokens }: { initialTokens: TokenView[] }) {
                 </p>
                 <p className="text-[11px] text-[var(--ob-text-subtle)]">
                   {token.scopes.length} permissions
-                  {token.lastUsedAt ? ' · used recently' : ' · never used'}
+                  {token.lastUsedAt
+                    ? ` · used ${formatRelativeTime(token.lastUsedAt)}`
+                    : ' · never used'}
                   {token.status === 'revoked' ? ' · revoked' : ''}
                 </p>
               </div>

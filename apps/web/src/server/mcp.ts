@@ -1911,6 +1911,22 @@ function rpcError(id: JsonRpcRequest['id'], code: number, message: string) {
   return { jsonrpc: '2.0', id: id ?? null, error: { code, message } }
 }
 
+function clientInfoFrom(params: JsonObject | undefined): {
+  name: string | null
+  version: string | null
+} {
+  const raw = params?.clientInfo
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { name: null, version: null }
+  }
+  const record = raw as Record<string, unknown>
+  return {
+    name: typeof record.name === 'string' ? record.name.trim().slice(0, 120) || null : null,
+    version:
+      typeof record.version === 'string' ? record.version.trim().slice(0, 60) || null : null,
+  }
+}
+
 export async function handleMcp(request: Request, auth: BearerAuth): Promise<Response> {
   const headers = {
     'content-type': 'application/json',
@@ -1964,6 +1980,32 @@ export async function handleMcp(request: Request, auth: BearerAuth): Promise<Res
       instructions:
         'Kylrix is a local-first workspace. Use tools/list to discover available tools for ideas, goals, events, forms, flows, chats, workspaces, tags, vault, and trash. Use workspaceId arguments when working inside a workspace; omit it for personal items. Granular collaborator keys (create_collaborator_token / list_collaborator_tokens / update_collaborator_token / revoke_collaborator_token) scope a key to one chosen object with read, write, or admin access on every plan, and multiple keys can exist per object. prune_vault_env prunes secret variables absent from a sample env list. Teams plans unlock Security Manager tools (get_security_manager, scan_key_activity, report_leaked_key, restrict_key_scopes, revoke_key_remotely) for leak detection, automatic scope restriction, and instant remote revocation.',
     }
+    const clientInfo = clientInfoFrom(payload.params)
+    try {
+      const actor = auditActorFromBearer(auth)
+      const requestMeta = auditRequestMetaFromRequest(request)
+      await recordAuditEvent({
+        ...actor,
+        action: 'mcp.initialize',
+        resourceType: 'mcp',
+        status: 'success',
+        source: 'mcp',
+        method: request.method,
+        path: requestMeta.path,
+        ip: requestMeta.ip,
+        userAgent: requestMeta.userAgent,
+        metadata: {
+          protocolVersion: result.protocolVersion,
+          ...(clientInfo.name ? { clientName: clientInfo.name } : {}),
+          ...(clientInfo.version ? { clientVersion: clientInfo.version } : {}),
+          ...(auth.kind ? { authKind: auth.kind } : {}),
+          ...(auth.category ? { tokenCategory: auth.category } : {}),
+          credentialId: auth.tokenId,
+        },
+      })
+    } catch {
+      // Audit failures must never affect MCP responses.
+    }
     return new Response(JSON.stringify(rpcResult(id, result)), { headers })
   }
 
@@ -1983,6 +2025,7 @@ export async function handleMcp(request: Request, auth: BearerAuth): Promise<Res
     const tool = TOOLS.find((entry) => entry.name === name)
     const actor = auditActorFromBearer(auth)
     const requestMeta = auditRequestMetaFromRequest(request)
+    const requestClient = clientInfoFrom(params)
     const auditToolCall = async (
       status: string,
       detail?: { error?: string; resourceType?: string; toolName?: string },
@@ -2003,6 +2046,9 @@ export async function handleMcp(request: Request, auth: BearerAuth): Promise<Res
           metadata: {
             tool: detail?.toolName ?? (name || null),
             durationMs: Date.now() - startedAt,
+            credentialId: auth.tokenId,
+            ...(requestClient.name ? { clientName: requestClient.name } : {}),
+            ...(requestClient.version ? { clientVersion: requestClient.version } : {}),
             ...(detail?.error ? { error: detail.error.slice(0, 240) } : {}),
             ...(auth.kind ? { authKind: auth.kind } : {}),
             ...(auth.category ? { tokenCategory: auth.category } : {}),
