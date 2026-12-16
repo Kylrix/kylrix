@@ -1,13 +1,16 @@
 import {
   ackPending,
-  cancelPending,
+  enqueuePending,
   listPending,
+  pendingKey,
   updatePending,
 } from './queue'
-import type { ObjectKind, PendingEntry } from './queue'
+import type { ObjectKind, PendingAction, PendingEntry } from './queue'
 import {
   CACHE_BY_KIND,
   getLocalRow,
+  isPendingRow,
+  listLocalRows,
   removeLocalRow,
   stripLocalMarkers,
 } from './registry'
@@ -75,12 +78,22 @@ const DISCRETE_DEBOUNCE = 250
 const HARD_CEILING = 4_000
 const RETRY_BASE = 500
 const RETRY_MAX = 10_000
-const MAX_ATTEMPTS = 12
+const SYNC_KINDS: ObjectKind[] = [
+  'goal',
+  'idea',
+  'event',
+  'form',
+  'flow',
+  'vault',
+  'totp',
+  'agent',
+]
 
 let started = false
 let enabled = false
 let flushing = false
 let rerunRequested = false
+let recoveredOrphans = false
 let flushTimer: number | null = null
 let flushTimerAt = 0
 let retryTimer: number | null = null
@@ -426,13 +439,45 @@ async function syncFlow(entry: PendingEntry, row: LocalFlow | null): Promise<voi
   }
 }
 
-function vaultMetadataFallback(row: LocalVaultItem): string {
+function parseMetadataObject(raw: string | null | undefined): Record<string, unknown> {
+  if (!raw) return {}
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed as Record<string, unknown>
+    }
+  } catch {
+    /* ignore malformed metadata */
+  }
+  return {}
+}
+
+function vaultSyncMetadata(row: LocalVaultItem): string {
+  const base = {
+    ...parseMetadataObject(row.metadata),
+    ...parseMetadataObject(row.pendingMetadata),
+  }
+  const baseItemType =
+    typeof base.itemType === 'string' && base.itemType
+      ? base.itemType
+      : typeof base.type === 'string' && base.type
+        ? base.type
+        : null
+  const itemType = row.pendingType || row.itemType || row.type || baseItemType || 'login'
+  const baseDek = typeof base.dek === 'string' && base.dek ? base.dek : null
+  const dek = row.dek || baseDek
+  const isPublic = typeof row.isPublic === 'boolean' ? row.isPublic : base.isPublic === true
+  const isGuest =
+    typeof row.isGuest === 'boolean' ? row.isGuest : base.isGuest === true || isPublic
+  const isShared =
+    typeof row.isShared === 'boolean' ? row.isShared : base.isShared === true || isPublic
   return JSON.stringify({
-    itemType: row.pendingType || row.itemType || row.type || 'login',
-    dek: row.dek ?? null,
-    isPublic: row.isPublic === true,
-    isGuest: row.isGuest === true || row.isPublic === true,
-    isShared: row.isShared === true || row.isPublic === true,
+    ...base,
+    itemType,
+    dek,
+    isPublic,
+    isGuest,
+    isShared,
   })
 }
 
@@ -444,7 +489,7 @@ async function syncVault(entry: PendingEntry, row: LocalVaultItem | null): Promi
   }
   if (!row) return
   const fields = vaultFieldsFromRow(row)
-  const metadata = row.pendingMetadata ?? vaultMetadataFallback(row)
+  const metadata = vaultSyncMetadata(row)
   if (isUnsyncedCreate('vault', row)) {
     await createVaultSecret({
       data: {
@@ -652,10 +697,42 @@ function dispatchExtraSynced(sessionId: string): void {
   )
 }
 
+async function recoverOrphanedPendingRows(): Promise<void> {
+  const existing = await listPending().catch(() => [])
+  const queued = new Set(existing.map((entry) => entry.key))
+  for (const kind of SYNC_KINDS) {
+    const rows = await listLocalRows(kind).catch(() => [])
+    for (const row of rows) {
+      if (!isPendingRow(row)) continue
+      const key = pendingKey(kind, row.id)
+      if (queued.has(key)) continue
+      const record = row as Record<string, unknown>
+      const action: PendingAction =
+        kind === 'vault' || kind === 'totp'
+          ? record.pendingKind === 'delete'
+            ? 'delete'
+            : 'upsert'
+          : record.pendingDelete === true
+            ? 'delete'
+            : 'upsert'
+      await enqueuePending(kind, row.id, action)
+      queued.add(key)
+    }
+  }
+}
+
 async function flushQueue(force = false): Promise<void> {
   if (!started || !enabled || flushing || !isOnline()) return
   flushing = true
   try {
+    if (!recoveredOrphans) {
+      try {
+        await recoverOrphanedPendingRows()
+        recoveredOrphans = true
+      } catch {
+        /* retried on the next flush */
+      }
+    }
     const pending = await listPending()
     let earliestRetry: number | null = null
     for (const entry of pending) {
@@ -666,10 +743,6 @@ async function flushQueue(force = false): Promise<void> {
           earliestRetry === null
             ? entry.nextAttemptAt
             : Math.min(earliestRetry, entry.nextAttemptAt)
-        continue
-      }
-      if (entry.attempts >= MAX_ATTEMPTS) {
-        await cancelPending(entry.kind, entry.id)
         continue
       }
       const row = await getLocalRow(entry.kind, entry.id).catch(() => null)
@@ -688,10 +761,6 @@ async function flushQueue(force = false): Promise<void> {
       } catch (error) {
         dispatchSyncError(entry, error)
         const attempts = entry.attempts + 1
-        if (attempts >= MAX_ATTEMPTS) {
-          await cancelPending(entry.kind, entry.id)
-          continue
-        }
         const delay = Math.min(RETRY_MAX, RETRY_BASE * 2 ** Math.min(attempts, 6))
         const nextAttemptAt = Date.now() + delay
         await updatePending(entry, { attempts, nextAttemptAt })
@@ -772,6 +841,7 @@ export function setSyncEnabled(next: boolean): void {
     flushTimerAt = 0
     return
   }
+  recoveredOrphans = false
   scheduleFlush(0)
 }
 
@@ -818,6 +888,7 @@ export function initSyncEngine(): () => void {
     enabled = false
     flushing = false
     rerunRequested = false
+    recoveredOrphans = false
     cleanupListeners = null
   }
   return cleanupListeners

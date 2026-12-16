@@ -260,12 +260,16 @@ export const importAccountData = createServerFn({ method: 'POST' })
             })
           } else if (kind === 'vaultItems') {
             const id = await nextId('vaultItems', str(row.id))
+            const restoredStorageVersion = Number(row.storageVersion) >= 2 ? 2 : 1
             await db.insert(vaultItems).values({
               id,
               userId,
               title: str(row.title, 'Untitled'),
               type: str(row.type, 'password'),
-              encryptedData: nullableStr(row.encryptedData),
+              encryptedData:
+                restoredStorageVersion >= 2
+                  ? ''
+                  : (nullableStr(row.encryptedData) ?? ''),
               iv: nullableStr(row.iv),
               metadata: nullableStr(row.metadata),
               username: nullableStr(row.username),
@@ -281,7 +285,7 @@ export const importAccountData = createServerFn({ method: 'POST' })
               isTrashed: bool(row.isTrashed),
               isWorkspace: false,
               workspaceId: null,
-              storageVersion: Number(row.storageVersion) >= 2 ? 2 : 1,
+              storageVersion: restoredStorageVersion,
               createdAt: dates.createdAt,
               updatedAt: dates.updatedAt,
             })

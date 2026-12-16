@@ -368,9 +368,37 @@ export type VaultSecretRow = {
   isShared?: boolean
 }
 
+function nonEmptyVaultValue(value: string | null | undefined): string | null {
+  return typeof value === 'string' && value.length > 0 ? value : null
+}
+
+function vaultRowReadFields(row: typeof vaultItems.$inferSelect) {
+  const meta = parseMetadata(row.metadata)
+  const isV2 = Number(row.storageVersion) >= 2
+  const pick = (key: string, column: string | null): string | null =>
+    nonEmptyVaultValue(isV2 ? column : metadataString(meta, key))
+  return {
+    name: (isV2 ? row.title : metadataString(meta, 'name') || row.title) || '',
+    username: pick('username', row.username),
+    password: isV2
+      ? nonEmptyVaultValue(row.password)
+      : nonEmptyVaultValue(metadataString(meta, 'password') || row.encryptedData),
+    url: pick('url', row.url),
+    notes: pick('notes', row.notes),
+    customFields: pick('customFields', row.customFields),
+    cardNumber: pick('cardNumber', row.cardNumber),
+    cardholderName: pick('cardholderName', row.cardholderName),
+    cardExpiry: pick('cardExpiry', row.cardExpiry),
+    cardCVV: pick('cardCVV', row.cardCVV),
+    cardPIN: pick('cardPIN', row.cardPIN),
+    dek: metadataString(meta, 'dek'),
+  }
+}
+
 function vaultRowToSecret(row: typeof vaultItems.$inferSelect): VaultSecretRow {
   const meta = parseMetadata(row.metadata)
   const isV2 = Number(row.storageVersion) >= 2
+  const fields = vaultRowReadFields(row)
   return {
     id: row.id,
     type: row.type,
@@ -381,20 +409,18 @@ function vaultRowToSecret(row: typeof vaultItems.$inferSelect): VaultSecretRow {
     userId: row.userId,
     isWorkspace: Boolean(row.isWorkspace || row.workspaceId),
     updatedAt: row.updatedAt,
-    name: (isV2 ? row.title : metadataString(meta, 'name') || row.title) || '',
-    username: (isV2 ? row.username : metadataString(meta, 'username')) ?? null,
-    password:
-      (isV2 ? row.password : metadataString(meta, 'password')) ?? row.encryptedData ?? null,
-    url: (isV2 ? row.url : metadataString(meta, 'url')) ?? null,
-    notes: (isV2 ? row.notes : metadataString(meta, 'notes')) ?? null,
-    customFields: (isV2 ? row.customFields : metadataString(meta, 'customFields')) ?? null,
-    cardNumber: (isV2 ? row.cardNumber : metadataString(meta, 'cardNumber')) ?? null,
-    cardholderName:
-      (isV2 ? row.cardholderName : metadataString(meta, 'cardholderName')) ?? null,
-    cardExpiry: (isV2 ? row.cardExpiry : metadataString(meta, 'cardExpiry')) ?? null,
-    cardCVV: (isV2 ? row.cardCVV : metadataString(meta, 'cardCVV')) ?? null,
-    cardPIN: (isV2 ? row.cardPIN : metadataString(meta, 'cardPIN')) ?? null,
-    dek: metadataString(meta, 'dek'),
+    name: fields.name,
+    username: fields.username,
+    password: fields.password,
+    url: fields.url,
+    notes: fields.notes,
+    customFields: fields.customFields,
+    cardNumber: fields.cardNumber,
+    cardholderName: fields.cardholderName,
+    cardExpiry: fields.cardExpiry,
+    cardCVV: fields.cardCVV,
+    cardPIN: fields.cardPIN,
+    dek: fields.dek,
     metadata: row.metadata ?? null,
     isPublic: meta.isPublic === true,
     isGuest: meta.isGuest === true,
@@ -562,21 +588,16 @@ export const createVaultSecret = createServerFn({ method: 'POST' })
           type: data.type ?? existing.type,
           metadata: metadataStringify(mergedMeta),
           storageVersion: 2,
+          encryptedData: '',
           updatedAt: now,
         }
-        let nextPassword: string | null | undefined
         for (const key of VAULT_FIELD_KEYS) {
           if (data.fields[key] !== undefined) {
             patch[key] = data.fields[key]
           } else if (effective) {
             patch[key] = effective[key] ?? null
           }
-          if (key === 'password') {
-            nextPassword =
-              data.fields[key] !== undefined ? data.fields[key] : (effective?.password ?? null)
-          }
         }
-        if (nextPassword !== undefined) patch.encryptedData = nextPassword
         if (data.workspaceId !== undefined) {
           patch.workspaceId = data.workspaceId
           patch.isWorkspace = Boolean(data.workspaceId)
@@ -608,15 +629,18 @@ export const createVaultSecret = createServerFn({ method: 'POST' })
 
     const incomingMeta = data.metadata ? parseMetadata(data.metadata) : {}
     if (workspaceId) incomingMeta.isWorkspace = true
+    const itemType = data.type ?? 'login'
+    const rowMeta = stripLegacyVaultMetadata(incomingMeta)
+    if (!rowMeta.itemType) rowMeta.itemType = itemType
     const rowFields = data.fields
     await db.insert(vaultItems).values({
       id,
       userId,
       title: data.title,
-      type: data.type ?? 'login',
-      encryptedData: rowFields.password ?? null,
+      type: itemType,
+      encryptedData: '',
       iv: null,
-      metadata: Object.keys(incomingMeta).length > 0 ? metadataStringify(incomingMeta) : null,
+      metadata: Object.keys(rowMeta).length > 0 ? metadataStringify(rowMeta) : null,
       username: rowFields.username ?? null,
       password: rowFields.password ?? null,
       url: rowFields.url ?? null,
@@ -712,27 +736,14 @@ export const updateVaultSecret = createServerFn({ method: 'POST' })
     else if (migrateToV2 && effective?.name) patch.title = effective.name
     if (data.type) patch.type = data.type
     if (migrateToV2) patch.storageVersion = 2
+    if (wasV2 || migrateToV2) patch.encryptedData = ''
 
-    let nextPassword: string | null | undefined
     for (const key of VAULT_FIELD_KEYS) {
       if (data.fields[key] !== undefined) {
         patch[key] = data.fields[key]
       } else if (effective) {
         patch[key] = effective[key] ?? null
       }
-      if (key === 'password') {
-        nextPassword =
-          data.fields[key] !== undefined
-            ? data.fields[key]
-            : effective
-              ? (effective.password ?? null)
-              : undefined
-      }
-    }
-    if (data.fields.password !== undefined) {
-      patch.encryptedData = data.fields.password
-    } else if (migrateToV2) {
-      patch.encryptedData = nextPassword ?? null
     }
 
     if (wasV2 || migrateToV2) {
@@ -870,25 +881,21 @@ export const getPublicVaultSecret = createServerFn({ method: 'GET' })
     const row = rows.at(0)
     if (!row || !metadataIsShared(parseMetadata(row.metadata))) return null
 
-    const meta = parseMetadata(row.metadata)
-    const isV2 = Number(row.storageVersion) >= 2
+    const fields = vaultRowReadFields(row)
     return {
       id: row.id,
       itemType: readItemType(row.metadata, row.type),
-      name: (isV2 ? row.title : metadataString(meta, 'name') || row.title) || '',
-      username: (isV2 ? row.username : metadataString(meta, 'username')) ?? null,
-      password:
-        (isV2 ? row.password : metadataString(meta, 'password')) ?? row.encryptedData ?? null,
-      url: (isV2 ? row.url : metadataString(meta, 'url')) ?? null,
-      notes: (isV2 ? row.notes : metadataString(meta, 'notes')) ?? null,
-      customFields:
-        (isV2 ? row.customFields : metadataString(meta, 'customFields')) ?? null,
-      cardNumber: (isV2 ? row.cardNumber : metadataString(meta, 'cardNumber')) ?? null,
-      cardholderName:
-        (isV2 ? row.cardholderName : metadataString(meta, 'cardholderName')) ?? null,
-      cardExpiry: (isV2 ? row.cardExpiry : metadataString(meta, 'cardExpiry')) ?? null,
-      cardCVV: (isV2 ? row.cardCVV : metadataString(meta, 'cardCVV')) ?? null,
-      cardPIN: (isV2 ? row.cardPIN : metadataString(meta, 'cardPIN')) ?? null,
+      name: fields.name,
+      username: fields.username,
+      password: fields.password,
+      url: fields.url,
+      notes: fields.notes,
+      customFields: fields.customFields,
+      cardNumber: fields.cardNumber,
+      cardholderName: fields.cardholderName,
+      cardExpiry: fields.cardExpiry,
+      cardCVV: fields.cardCVV,
+      cardPIN: fields.cardPIN,
       updatedAt: row.updatedAt,
     }
   })
@@ -1333,8 +1340,7 @@ export const prepareVaultShareDek = createServerFn({ method: 'POST' })
     for (const key of VAULT_FIELD_KEYS) {
       patch[key] = encryptedFields[key] ?? null
     }
-    patch.password = encryptedFields.password ?? null
-    patch.encryptedData = encryptedFields.password ?? null
+    patch.encryptedData = ''
 
     await db.update(vaultItems).set(patch).where(eq(vaultItems.id, data.id))
     return {

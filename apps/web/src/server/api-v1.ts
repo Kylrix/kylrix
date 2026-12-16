@@ -3806,19 +3806,27 @@ function formatSecretEnv(
 }
 
 function vaultRowFields(row: typeof vaultItems.$inferSelect): Record<string, string | null> {
+  const meta = parseJsonMeta(row.metadata)
+  const isV2 = Number(row.storageVersion) >= 2
+  const nonEmpty = (value: string | null | undefined): string | null =>
+    typeof value === 'string' && value.length > 0 ? value : null
+  const pick = (key: string, column: string | null): string | null =>
+    nonEmpty(isV2 ? column : metaString(meta, key))
   return {
-    name: row.title,
-    username: row.username,
-    password: row.password ?? row.encryptedData,
-    url: row.url,
-    notes: row.notes,
-    customFields: row.customFields,
-    cardNumber: row.cardNumber,
-    cardholderName: row.cardholderName,
-    cardExpiry: row.cardExpiry,
-    cardCVV: row.cardCVV,
-    cardPIN: row.cardPIN,
-    dek: metaString(parseJsonMeta(row.metadata), 'dek'),
+    name: (isV2 ? row.title : metaString(meta, 'name') || row.title) || '',
+    username: pick('username', row.username),
+    password: isV2
+      ? nonEmpty(row.password)
+      : nonEmpty(metaString(meta, 'password') || row.encryptedData),
+    url: pick('url', row.url),
+    notes: pick('notes', row.notes),
+    customFields: pick('customFields', row.customFields),
+    cardNumber: pick('cardNumber', row.cardNumber),
+    cardholderName: pick('cardholderName', row.cardholderName),
+    cardExpiry: pick('cardExpiry', row.cardExpiry),
+    cardCVV: pick('cardCVV', row.cardCVV),
+    cardPIN: pick('cardPIN', row.cardPIN),
+    dek: metaString(meta, 'dek'),
   }
 }
 
@@ -3924,7 +3932,7 @@ function buildVaultView(
       name: 'Protected Secret',
       username: null,
       url: null,
-      hasSecret: !!(row.password || row.cardNumber),
+      hasSecret: !!(fields.password || fields.cardNumber),
       sealed,
       keyUsed: false,
     }
@@ -3963,7 +3971,7 @@ function buildVaultView(
       (looksEncrypted(row.title) ? 'Protected Secret' : row.title || 'Untitled'),
     username: null,
     url: null,
-    hasSecret: !!(row.password || row.cardNumber),
+    hasSecret: !!(fields.password || fields.cardNumber),
     envText: null,
     keyUsed: ctx.keyUsed || ctx.ownerEscrow,
   }
@@ -4071,7 +4079,7 @@ export async function apiGetVaultItem(
       !ctx.keyUsed &&
       !ctx.ownerEscrow &&
       !ctx.hasPlaintext &&
-      [row.customFields, row.password, row.notes].some(
+      [ctx.fields.customFields, ctx.fields.password, ctx.fields.notes].some(
         (value) => typeof value === 'string' && looksEncrypted(value),
       )
     if (locked) throw new ApiError(403, LOCKED_SECRET_MESSAGE, 'owner_key_required')
@@ -4138,7 +4146,7 @@ export async function apiGetPublicVaultItem(
       name: 'Protected Secret',
       itemType,
       isPublic: true,
-      hasSecret: !!(row.password || row.cardNumber),
+      hasSecret: !!(fields.password || fields.cardNumber),
       sealed,
       envText: null,
       keyUsed: false,
@@ -4255,7 +4263,7 @@ export async function apiCreateVaultItem(
     userId,
     title: encryptedFields.name ?? name,
     type: itemType,
-    encryptedData: encryptedFields.password ?? null,
+    encryptedData: '',
     iv: null,
     metadata,
     username: encryptedFields.username ?? null,
@@ -4334,27 +4342,6 @@ export async function apiUpdateVaultItem(
           ? existingMeta.tags
           : [],
   }
-  for (const legacyKey of [
-    'name',
-    'username',
-    'password',
-    'url',
-    'notes',
-    'customFields',
-    'cardNumber',
-    'cardholderName',
-    'cardExpiry',
-    'cardCVV',
-    'cardPIN',
-  ]) {
-    delete meta[legacyKey]
-  }
-
-  const patch: Partial<typeof vaultItems.$inferInsert> = {
-    updatedAt: new Date().toISOString(),
-    metadata: JSON.stringify(meta),
-  }
-
   const name = (str(body.name, 200) || str(body.title, 200)).trim()
 
   const secretInput: Record<string, string | null | undefined> = {}
@@ -4372,7 +4359,37 @@ export async function apiUpdateVaultItem(
   if (body.cardCVV !== undefined) secretInput.cardCVV = vaultString(body.cardCVV)
   if (body.cardPIN !== undefined) secretInput.cardPIN = vaultString(body.cardPIN)
 
-  if (Object.keys(secretInput).length > 0) {
+  const wasV2 = Number(row.storageVersion) >= 2
+  const hasSecretInput = Object.keys(secretInput).length > 0
+  const migrateToV2 = !wasV2 && hasSecretInput
+  if (wasV2 || migrateToV2) {
+    for (const legacyKey of [
+      'name',
+      'username',
+      'password',
+      'url',
+      'notes',
+      'customFields',
+      'cardNumber',
+      'cardholderName',
+      'cardExpiry',
+      'cardCVV',
+      'cardPIN',
+    ]) {
+      delete meta[legacyKey]
+    }
+  }
+
+  const patch: Partial<typeof vaultItems.$inferInsert> = {
+    updatedAt: new Date().toISOString(),
+    metadata: JSON.stringify(meta),
+  }
+  if (wasV2) {
+    patch.storageVersion = 2
+    patch.encryptedData = ''
+  }
+
+  if (hasSecretInput) {
     let mek = resolvedMek
     if (!mek && isOwner) {
       mek = await resolveMekForActor(userId, opts?.actor, {
@@ -4394,8 +4411,29 @@ export async function apiUpdateVaultItem(
       )
     }
     resolvedMek = mek
+    let payload = secretInput
+    if (migrateToV2) {
+      const existingFields = vaultRowFields(row)
+      const existingPlain = await unsealFields(existingFields, VAULT_ENCRYPTED_FIELDS, mek)
+      for (const field of VAULT_ENCRYPTED_FIELDS) {
+        const raw = existingFields[field]
+        if (
+          typeof raw === 'string' &&
+          raw.trim() &&
+          looksEncrypted(raw) &&
+          existingPlain[field] === raw
+        ) {
+          throw new ApiError(
+            400,
+            'Could not unlock this item with the current vault key',
+            'vault_locked',
+          )
+        }
+      }
+      payload = { ...existingPlain, ...secretInput }
+    }
     const { encryptedFields, wrappedDek } = await sealFields(
-      secretInput,
+      payload,
       VAULT_ENCRYPTED_FIELDS,
       mek,
       metaString(existingMeta, 'dek'),
@@ -4408,7 +4446,7 @@ export async function apiUpdateVaultItem(
         patch[key] = encrypted[key]
       }
     }
-    if (encrypted.password !== undefined) patch.encryptedData = encrypted.password
+    patch.encryptedData = ''
     if (encrypted.name !== undefined) patch.title = encrypted.name ?? name
     patch.storageVersion = 2
   }

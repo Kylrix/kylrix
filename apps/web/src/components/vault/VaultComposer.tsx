@@ -97,8 +97,8 @@ function VaultComposerContent({
     setError(null)
     try {
       const customPayload = customFields
-        .map((field) => ({ label: field.label.trim(), value: field.value }))
-        .filter((field) => field.label || field.value)
+        .map((field) => ({ id: field.id, label: field.label.trim(), value: field.value }))
+        .filter((field) => field.label || field.value.trim())
       const { encryptedFields, wrappedDek } = await sealFields(
         {
           name,

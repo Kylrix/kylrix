@@ -106,7 +106,7 @@ export const vaultItems = sqliteTable(
     userId: text('user_id').notNull(),
     title: text('title').notNull(),
     type: text('type').notNull(),
-    encryptedData: text('encrypted_data'),
+    encryptedData: text('encrypted_data').notNull(),
     iv: text('iv'),
     metadata: text('metadata'),
     username: text('username'),

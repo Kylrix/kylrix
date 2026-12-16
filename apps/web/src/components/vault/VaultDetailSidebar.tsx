@@ -39,12 +39,13 @@ import {
   saveLocalVaultItem,
 } from '../../lib/offline/vault-store'
 import {
+  looksEncrypted,
   sealFields,
   unsealVaultRow,
   VAULT_ENCRYPTED_FIELDS,
 } from '../../lib/vault-crypto'
 import type { UnsealedVaultItem } from '../../lib/vault-crypto'
-import { customFieldPairs, vaultTypeLabel } from '../../lib/vault-display'
+import { customFieldPairs, normalizeCustomFields, vaultTypeLabel } from '../../lib/vault-display'
 import {
   buildCredentialShareLink,
   mergeMetadataJson,
@@ -147,10 +148,10 @@ function draftFrom(fields: UnsealedVaultItem | null): VaultDraft {
     cardExpiry: fields?.cardExpiry ?? '',
     cardCVV: fields?.cardCVV ?? '',
     cardPIN: fields?.cardPIN ?? '',
-    customFields: customFieldPairs(fields?.customFields).map((pair) => ({
-      id: crypto.randomUUID(),
-      label: pair.label,
-      value: pair.value,
+    customFields: normalizeCustomFields(fields?.customFields).map((field) => ({
+      id: field.id || crypto.randomUUID(),
+      label: field.label,
+      value: field.value,
     })),
   }
 }
@@ -284,12 +285,22 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
 
   const save = async () => {
     if (!row || !mek || busy || !draft.name.trim()) return
+    const rowRecord = row as unknown as Record<string, unknown>
+    const hasLockedFields = VAULT_ENCRYPTED_FIELDS.some((field) => {
+      const raw = rowRecord[field]
+      if (typeof raw !== 'string' || !looksEncrypted(raw)) return false
+      return fields === null || fields?.[field] === raw
+    })
+    if (hasLockedFields) {
+      setError('Unlock your vault to edit this item')
+      return
+    }
     setBusy(true)
     setError(null)
     try {
       const customPayload = draft.customFields
-        .map((field) => ({ label: field.label.trim(), value: field.value }))
-        .filter((field) => field.label || field.value)
+        .map((field) => ({ id: field.id, label: field.label.trim(), value: field.value }))
+        .filter((field) => field.label || field.value.trim())
       const customJson = customPayload.length > 0 ? JSON.stringify(customPayload) : ''
       const existingDek = readWrappedDek(row)
       const { encryptedFields, wrappedDek } = await sealFields(
