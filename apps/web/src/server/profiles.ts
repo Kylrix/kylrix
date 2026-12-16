@@ -260,6 +260,24 @@ export const getMyProfileDetails = createServerFn({ method: 'GET' }).handler(
   },
 )
 
+export const getPublicProfileForUsername = createServerFn({ method: 'GET' })
+  .validator((input: unknown) => ({
+    username:
+      typeof input === 'object' && input !== null
+        ? String((input as Record<string, unknown>).username ?? '')
+        : '',
+  }))
+  .handler(
+    async ({
+      data,
+    }): Promise<{ signedIn: boolean; profile: PublicProfile | null }> => {
+      const session = await auth.api.getSession({ headers: getRequestHeaders() })
+      if (session) await ensureProfileForUser(session.user.id)
+      const profile = await getPublicProfile(data.username, session?.user.id ?? null)
+      return { signedIn: Boolean(session), profile }
+    },
+  )
+
 export const updateProfileDetails = createServerFn({ method: 'POST' })
   .validator((input: { displayName?: string; bio?: string; website?: string }) => ({
     displayName: typeof input.displayName === 'string' ? input.displayName : undefined,

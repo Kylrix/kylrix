@@ -1,10 +1,9 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { CalendarDays, GitCommit, Globe, Link2, Sparkles, UserRound } from 'lucide-react'
 import { formatDateLabel } from '../lib/format'
-import { ensureProfileForUser, getPublicProfile } from '../server/profiles'
+import { getPublicProfileForUsername } from '../server/profiles'
 import type { ContributorOverview } from '../server/contributors'
 import { getContributorOverviewForUsername } from '../server/contributors'
-import { getCurrentSession } from '../server/session'
 import { Logo } from '../components/brand/Logo'
 import { SignInButton } from '../components/auth/SignInButton'
 import { MarkdownContent } from '../components/markdown/MarkdownContent'
@@ -12,15 +11,15 @@ import { MarkdownContent } from '../components/markdown/MarkdownContent'
 export const Route = createFileRoute('/u/$username')({
   head: () => ({ meta: [{ title: 'Profile · Kylrix' }] }),
   loader: async ({ params }) => {
-    const viewer = await getCurrentSession()
-    if (viewer) await ensureProfileForUser(viewer.id)
-    const profile = await getPublicProfile(params.username, viewer?.id ?? null)
+    const { signedIn, profile } = await getPublicProfileForUsername({
+      data: { username: params.username },
+    })
     const contributor: ContributorOverview | null = profile
       ? await getContributorOverviewForUsername({ data: { username: profile.username } }).catch(
           () => null,
         )
       : null
-    return { signedIn: Boolean(viewer), profile, contributor }
+    return { signedIn, profile, contributor }
   },
   component: PublicProfilePage,
 })
