@@ -326,24 +326,24 @@ function MobileBottomBar({
         to={entry.to}
         aria-current={isSelected ? 'page' : undefined}
         className="group flex h-full flex-1 flex-col items-center justify-center rounded-xl py-1 transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1]"
-        style={{ color: isSelected ? '#6366F1' : '#FFFFFF' }}
+        style={{ color: isSelected ? 'var(--ob-tone-indigo)' : 'var(--ob-text-strong)' }}
       >
         <div className="relative flex items-center justify-center transition-all">
           <Icon
             size={22}
             strokeWidth={isSelected ? 2.3 : 1.8}
             style={{
-              color: isSelected ? '#6366F1' : '#FFFFFF',
+              color: isSelected ? 'var(--ob-tone-indigo)' : 'var(--ob-text-strong)',
               filter: isSelected ? 'drop-shadow(0 0 6px #6366F180)' : undefined,
             }}
           />
           {isSelected && (
-            <span className="absolute -bottom-1.5 h-1.5 w-1.5 rounded-full bg-[#6366F1]" />
+            <span className="absolute -bottom-1.5 h-1.5 w-1.5 rounded-full bg-[var(--ob-tone-indigo)]" />
           )}
         </div>
         <span
           className="mt-1 text-[10px] font-bold tracking-tight [font-family:var(--font-satoshi)]"
-          style={{ color: isSelected ? '#6366F1' : '#FFFFFF' }}
+          style={{ color: isSelected ? 'var(--ob-tone-indigo)' : 'var(--ob-text-strong)' }}
         >
           {entry.label}
         </span>

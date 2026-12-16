@@ -78,6 +78,9 @@ html[data-theme='light'] img[src='/brand/agentid-white.svg'] {
     background-color: rgba(var(--ob-ink-rgb), 0.09);
   }
 
+  html[data-theme='light'] .bg-black\/30 {
+    background-color: rgba(var(--ob-ink-rgb), 0.04);
+  }
   html[data-theme='light'] .bg-black\/40 {
     background-color: rgba(var(--ob-ink-rgb), 0.05);
   }
@@ -100,6 +103,9 @@ html[data-theme='light'] img[src='/brand/agentid-white.svg'] {
   }
   html[data-theme='light'] .text-white\/\[0\.42\] {
     color: rgba(var(--ob-ink-rgb), 0.58);
+  }
+  html[data-theme='light'] .text-white\/20 {
+    color: rgba(var(--ob-ink-rgb), 0.5);
   }
   html[data-theme='light'] .text-white\/25 {
     color: rgba(var(--ob-ink-rgb), 0.52);
@@ -342,6 +348,9 @@ html[data-theme='light'] img[src='/brand/agentid-white.svg'] {
   html[data-theme='light'] .border-white\/5,
   html[data-theme='light'] .border-white\/\[0\.05\] {
     border-color: rgba(var(--ob-ink-rgb), 0.1);
+  }
+  html[data-theme='light'] .border-white\/\[0\.04\] {
+    border-color: rgba(var(--ob-ink-rgb), 0.09);
   }
   html[data-theme='light'] .border-white\/\[0\.06\] {
     border-color: rgba(var(--ob-ink-rgb), 0.11);

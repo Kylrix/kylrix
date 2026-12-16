@@ -125,14 +125,14 @@ function EcosystemPanelContent({
     >
       <div className="min-w-0 flex-1 overflow-hidden pr-1">
         <p
-          className="font-display truncate text-[0.85rem] font-extrabold"
-          style={{ color: isActive ? accent : '#FFFFFF' }}
+          className={`font-display truncate text-[0.85rem] font-extrabold ${isActive ? '' : 'text-white'}`}
+          style={isActive ? { color: accent } : undefined}
         >
           {title}
         </p>
         <p
-          className="truncate text-[0.72rem]"
-          style={{ color: isActive ? 'rgba(99, 102, 241, 0.8)' : 'rgba(255,255,255,0.4)' }}
+          className={`truncate text-[0.72rem] ${isActive ? '' : 'text-white/40'}`}
+          style={isActive ? { color: accent, opacity: 0.8 } : undefined}
         >
           {subtitle}
         </p>
@@ -200,7 +200,7 @@ function EcosystemPanelContent({
               type="button"
               onClick={() => api.close()}
               aria-label="Close ecosystem panel"
-              className="flex h-7 w-7 items-center justify-center rounded-full border border-white/[0.06] bg-white/[0.05] text-white/60 transition-colors hover:bg-white/10 hover:text-white"
+              className="flex h-7 w-7 items-center justify-center rounded-full border border-white/[0.06] bg-white/5 text-white/60 transition-colors hover:bg-white/10 hover:text-white"
             >
               <X size={14} />
             </button>
@@ -292,7 +292,7 @@ function EcosystemPanelContent({
               title: defaultWorkspaceName,
               subtitle: 'Default workspace',
               isActive: !active,
-              accent: '#6366F1',
+              accent: 'var(--ob-tone-indigo)',
               workspace: null,
               canShare: false,
             })}
@@ -303,7 +303,9 @@ function EcosystemPanelContent({
                 title: workspace.name,
                 subtitle: workspaceSubtitle(workspace),
                 isActive: active?.id === workspace.id,
-                accent: workspace.isAgentic ? '#818CF8' : '#6366F1',
+                accent: workspace.isAgentic
+                  ? 'var(--ob-tone-indigo-soft)'
+                  : 'var(--ob-tone-indigo)',
                 workspace,
                 canShare: true,
               }),
