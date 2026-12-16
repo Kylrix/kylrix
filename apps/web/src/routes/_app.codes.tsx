@@ -754,7 +754,7 @@ function TotpPage() {
               }
             />
           ) : (
-            <ul className="grid items-stretch gap-4 [grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr))] sm:[grid-template-columns:repeat(auto-fill,minmax(280px,1fr))] xl:[grid-template-columns:repeat(auto-fill,minmax(300px,1fr))]">
+            <ul className="grid grid-cols-1 items-stretch gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {codes.map(({ item, fields }) => (
                 <TotpCard
                   key={item.id}
