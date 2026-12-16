@@ -241,6 +241,8 @@ export function resolveCardBillingAdapter(): BillingProviderAdapter | null {
   }
   const bachs = getBillingAdapter('bachs')
   if (bachs?.isConfigured()) return bachs
+  const kelviq = getBillingAdapter('kelviq')
+  if (kelviq?.isConfigured()) return kelviq
   return null
 }
 

@@ -76,6 +76,9 @@ import {
   inviteCollaboratorCommand,
   respondCollaboratorCommand,
   removeCollaboratorCommand,
+  createCollaboratorKeyCommand,
+  listCollaboratorKeysCommand,
+  revokeCollaboratorKeyCommand,
 } from './commands/collaborators';
 import { listObjectsCommand, listIdentitiesCommand } from './commands/graph';
 import { listThreadsCommand, listThreadMessagesCommand, sendThreadMessageCommand } from './commands/threads';
@@ -986,6 +989,39 @@ collaborators
   .description('Remove a collaborator from a resource')
   .action((resourceType, resourceId, targetUserId, cmdOpts) =>
     removeCollaboratorCommand(resourceType, resourceId, targetUserId, { ...program.opts(), ...cmdOpts })
+  );
+
+collaborators
+  .command('key <itemId> [access]')
+  .alias('token')
+  .description('Create an object-scoped collaborator key for an item id (read, write, or admin)')
+  .option('-t, --type <resourceType>', 'Object type (auto-detected from the item id when omitted)')
+  .option('-p, --permission <level>', 'Access level: read, write, or admin')
+  .option('--scope <level>', 'Alias for --permission')
+  .option('-n, --name <label>', 'Key label')
+  .option('--expires <days>', 'Days until expiry (0 for never)', '0')
+  .action((itemId, access, cmdOpts) =>
+    createCollaboratorKeyCommand(itemId, {
+      ...program.opts(),
+      ...cmdOpts,
+      permission: access || cmdOpts.scope || cmdOpts.permission,
+    })
+  );
+
+collaborators
+  .command('keys')
+  .alias('tokens')
+  .description('List object-scoped collaborator keys')
+  .option('-t, --type <resourceType>', 'Filter by object type')
+  .option('-i, --item <itemId>', 'Filter by item id')
+  .action((cmdOpts) => listCollaboratorKeysCommand({ ...program.opts(), ...cmdOpts }));
+
+collaborators
+  .command('revoke-key <tokenId>')
+  .alias('revoke-token')
+  .description('Revoke an object-scoped collaborator key')
+  .action((tokenId, cmdOpts) =>
+    revokeCollaboratorKeyCommand(tokenId, { ...program.opts(), ...cmdOpts })
   );
 
 // ── 14c. Graph Objects & Identities ──

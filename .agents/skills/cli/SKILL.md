@@ -47,7 +47,8 @@ Official CLI, MCP stdio bridge, and local-first client. Source lives in `package
 
 ## Useful surfaces
 
-- `ideas|idea`, `goals`, `hangouts|chats` (+ channels), `workspaces` (+ `collaborators`, `invite`), `collaborators`, `objects`, `identities`, `sync --verify` (handshake), `vault`, `env`, `totp`, `agents`, `feedback`, `billing`, `tags`, `trash`, `export`, `search`, `selfhost`.
+- `ideas|idea`, `goals`, `hangouts|chats` (+ channels), `workspaces` (+ `collaborators`, `invite`), `collaborators` (+ `key`, `keys`, `revoke-key`), `objects`, `identities`, `sync --verify` (handshake), `vault`, `env`, `totp`, `agents`, `feedback`, `billing`, `tags`, `trash`, `export`, `search`, `selfhost`.
+- `kylrix collaborators key <itemId> [read|write|admin] [--type <type>] [--name <label>] [--expires <days>] [--json]` mints a one-time `kyl_ct_` object-scoped key from just the item id (object type auto-detected when `--type` is omitted). `--json` emits `{ token, view }` so CI/deploy flows can capture the key. `collaborators keys [--type] [--item]` lists and `collaborators revoke-key <tokenId>` revokes.
 - `setup agent|--agent` is the onboarding entrypoint: it writes vendor MCP configs, a managed instruction block, and `.agents/skills/kylrix-mcp/SKILL.md`, then prints a full guide (what Kylrix is, quickstart, domains, docs, and which installable product skills to install per task). `--no-skill`/`--no-block`/`--json` still apply; `--agent` is the shorthand form.
 
 ## `kylrix selfhost`

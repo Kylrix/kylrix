@@ -1543,6 +1543,14 @@ function itemTypeLabel(value: string): string {
   return ITEM_KEY_TYPES.find((entry) => entry.value === value)?.label ?? value.replace(/_/g, ' ')
 }
 
+function keyAccessLabel(permission: string): string {
+  if (permission === 'admin' || permission === 'manage' || permission === 'owner') {
+    return 'full control'
+  }
+  if (permission === 'editor' || permission === 'write') return 'view and edit'
+  return 'view only'
+}
+
 function CollaboratorTokens({ initialTokens }: { initialTokens: TokenView[] }) {
   const router = useRouter()
   const [tokens, setTokens] = useState(initialTokens)
@@ -1554,7 +1562,7 @@ function CollaboratorTokens({ initialTokens }: { initialTokens: TokenView[] }) {
   const [name, setName] = useState('')
   const [resourceType, setResourceType] = useState('note')
   const [resourceId, setResourceId] = useState('')
-  const [permission, setPermission] = useState('viewer')
+  const [permission, setPermission] = useState('read')
   const [expiry, setExpiry] = useState('0')
   const [created, setCreated] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -1611,7 +1619,7 @@ function CollaboratorTokens({ initialTokens }: { initialTokens: TokenView[] }) {
       setCreated(result.token)
       setName('')
       setResourceId('')
-      setPermission('viewer')
+      setPermission('read')
       setExpiry('0')
       await refresh()
     } catch (caught) {
@@ -1660,7 +1668,7 @@ function CollaboratorTokens({ initialTokens }: { initialTokens: TokenView[] }) {
                 </p>
                 <p className="truncate text-[11px] text-[var(--ob-text-subtle)]">
                   {token.grant
-                    ? `${itemTypeLabel(token.grant.resourceType)} · ${token.grant.permission === 'editor' ? 'view and edit' : 'view only'} · ${token.grant.resourceId}`
+                    ? `${itemTypeLabel(token.grant.resourceType)} · ${keyAccessLabel(token.grant.permission)} · ${token.grant.resourceId}`
                     : `${token.scopes.length} permissions`}
                   {token.lastUsedAt ? ' · used recently' : ' · never used'}
                   {token.status === 'revoked' ? ' · revoked' : ''}
@@ -1744,8 +1752,9 @@ function CollaboratorTokens({ initialTokens }: { initialTokens: TokenView[] }) {
               onChange={(event) => setPermission(event.target.value)}
               className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2 text-sm text-[var(--ob-text)] outline-none focus:border-[var(--ob-primary)]"
             >
-              <option value="viewer">View only</option>
-              <option value="editor">View and edit</option>
+              <option value="read">View only (read)</option>
+              <option value="write">View and edit (write)</option>
+              <option value="admin">Full control (admin)</option>
             </select>
           </label>
           <label className="flex flex-col gap-1">

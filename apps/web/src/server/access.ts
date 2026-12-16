@@ -36,7 +36,7 @@ export class AccessError extends Error {
 }
 
 export type CollaboratorPermission = 'viewer' | 'editor' | 'admin'
-export type ResourcePermission = 'viewer' | 'editor'
+export type ResourcePermission = CollaboratorPermission
 
 const COLLAB_TYPE_ALIASES: Record<string, string> = {
   idea: 'note',
@@ -63,12 +63,10 @@ export function normalizeCollaboratorPermission(value: unknown): CollaboratorPer
 
 export function normalizeTokenPermission(value: unknown): ResourcePermission {
   const v = String(value ?? 'viewer').trim().toLowerCase()
-  if (v === 'admin' || v === 'manage' || v === 'owner') {
-    throw new AccessError(400, 'Collaborator tokens support viewer or editor access')
-  }
+  if (v === 'admin' || v === 'manage' || v === 'owner') return 'admin'
   if (v === 'editor' || v === 'write' || v === 'edit' || v === 'readwrite') return 'editor'
   if (!v || v === 'viewer' || v === 'read' || v === 'view' || v === 'readonly') return 'viewer'
-  throw new AccessError(400, 'Access must be viewer or editor')
+  throw new AccessError(400, 'Access must be read, write, or admin')
 }
 
 export type CollabResource = {
@@ -372,31 +370,54 @@ function scopesForGrant(resourceType: string, permission: ResourcePermission): P
   const resource = RESOURCE_SCOPE[canonicalCollaboratorType(resourceType)]
   if (!resource) return []
   const scopes: string[] = [`${resource}:read`]
-  if (permission === 'editor') scopes.push(`${resource}:write`)
+  if (permission !== 'viewer') scopes.push(`${resource}:write`)
   return scopes as PatScope[]
 }
+
+const GRANT_RESOURCE_TYPES = Object.keys(RESOURCE_SCOPE)
 
 export async function apiCreateCollaboratorToken(
   userId: string,
   body: Record<string, unknown>,
 ): Promise<CreatedToken> {
-  const resourceType = canonicalCollaboratorType(String(body.resourceType ?? ''))
+  const requestedType = canonicalCollaboratorType(String(body.resourceType ?? ''))
   const resourceId = String(body.resourceId ?? '').trim().slice(0, 200)
-  if (!resourceType || !resourceId) {
-    throw new AccessError(400, 'resourceType and resourceId are required')
+  if (!resourceId) {
+    throw new AccessError(400, 'resourceId is required')
   }
-  if (!RESOURCE_SCOPE[resourceType]) {
+  if (requestedType && !RESOURCE_SCOPE[requestedType]) {
     throw new AccessError(400, 'Unsupported object type for a collaborator token')
   }
-  const resource = await loadCollabResource(resourceType, resourceId)
-  if (!resource) throw new AccessError(404, 'Object not found')
-  const access = await resolveUserResourceAccess(userId, resourceType, resourceId, resource)
-  if (!access.canManage) {
+
+  const typesToScan = requestedType ? [requestedType] : GRANT_RESOURCE_TYPES
+  const loaded = await Promise.all(
+    typesToScan.map(async (type) => ({
+      type,
+      resource: await loadCollabResource(type, resourceId),
+    })),
+  )
+  const matches = loaded.filter(
+    (entry): entry is { type: string; resource: CollabResource } => entry.resource !== null,
+  )
+  if (matches.length === 0) throw new AccessError(404, 'Object not found')
+
+  let selected: { type: string; resource: CollabResource } | null = null
+  for (const match of matches) {
+    const access = await resolveUserResourceAccess(userId, match.type, resourceId, match.resource)
+    if (access.canManage) {
+      selected = match
+      break
+    }
+  }
+  if (!selected) {
     throw new AccessError(
       403,
       'Only the owner or an admin collaborator can create collaborator tokens',
     )
   }
+
+  const resourceType = selected.type
+  const resource = selected.resource
   const permission = normalizeTokenPermission(body.permission)
   const name =
     String(body.name ?? '').trim().slice(0, 160) ||
@@ -680,7 +701,7 @@ export async function assertBoundTokenRequest(
   } else if (grant!.resourceId !== target.resourceId) {
     throw new AccessError(403, 'This collaborator token can only access its assigned object')
   }
-  if (target.operation === 'write' && grant!.permission !== 'editor') {
+  if (target.operation === 'write' && grant!.permission === 'viewer') {
     throw new AccessError(403, 'This collaborator token has read-only access')
   }
 }
@@ -748,7 +769,7 @@ export async function assertBoundMcpTool(
   } else if (grant!.resourceId !== resourceId) {
     throw new AccessError(403, 'This collaborator token can only access its assigned object')
   }
-  if (target.operation === 'write' && grant!.permission !== 'editor') {
+  if (target.operation === 'write' && grant!.permission === 'viewer') {
     throw new AccessError(403, 'This collaborator token has read-only access')
   }
 }

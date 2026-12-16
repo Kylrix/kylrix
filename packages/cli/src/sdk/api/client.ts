@@ -625,6 +625,23 @@ export class KylrixClient {
       }),
     remove: (data: { resourceType: string; resourceId: string; targetUserId: string }) =>
       this.request('DELETE', '/collaborators', { body: data }),
+    createToken: (data: {
+      resourceId: string;
+      resourceType?: string;
+      permission?: string;
+      name?: string;
+      expiresInDays?: number;
+    }) =>
+      this.request<{ token: string; view: any }>('POST', '/collaborators/tokens', {
+        body: { ...data, permission: data.permission || 'read' },
+      }),
+    listTokens: async (filters: { resourceType?: string; resourceId?: string } = {}) => {
+      const raw = await this.request<any>('GET', '/collaborators/tokens', { query: filters });
+      return toListResult<any>(raw?.tokens ?? raw);
+    },
+    getToken: (tokenId: string) => this.request<any>('GET', `/collaborators/tokens/${tokenId}`),
+    revokeToken: (tokenId: string) =>
+      this.request<any>('DELETE', `/collaborators/tokens/${tokenId}`),
   };
 
   // ── 15c. Graph objects, identities, and node sync ──

@@ -39,7 +39,9 @@ const STATUS_LABELS: Record<SecurityStatus, string> = {
 function itemScopeLabel(item: SecurityTokenItem): string {
   if (item.token.category === 'collaborator_token' && item.token.grant) {
     const { resourceType, resourceId, permission } = item.token.grant
-    return `Granular key · ${resourceType.replace(/_/g, ' ')} ${resourceId} · ${permission === 'editor' ? 'view + edit' : 'view only'}`
+    const access =
+      permission === 'admin' ? 'full control' : permission === 'editor' ? 'view + edit' : 'view only'
+    return `Granular key · ${resourceType.replace(/_/g, ' ')} ${resourceId} · ${access}`
   }
   return `Agent key · ${item.token.scopes.length} permissions`
 }

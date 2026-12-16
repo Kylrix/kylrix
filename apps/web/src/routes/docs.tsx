@@ -69,8 +69,8 @@ function DocsPage() {
           <p className="mt-2 text-sm leading-6 text-[var(--ob-text-muted)]">
             The API and MCP server use personal tokens. Create one in Settings → Agent Keys, then
             send it as a bearer token. Each token can be limited to read-only or read/write per
-            resource, and revoked at any time. Teams plans add granular collaborator keys scoped to
-            one exact object and Security Manager protection.
+            resource, and revoked at any time. Granular collaborator keys scope a key to one exact
+            object with read, write, or admin access on every plan.
           </p>
         </div>
 
@@ -147,12 +147,15 @@ function DocsPage() {
               Standard agent keys carry a broad permission set. Granular collaborator keys are
               different: you pick the exact individual object — an idea, goal, event, form, flow,
               vault item, auth code, workspace, or agent session — and the key can reach only that
-              object as a viewer or editor.
+              object with read, write, or admin access.
             </p>
             <p>
-              Create them in Settings → Agent Keys or over REST/MCP with{' '}
-              <code>POST /collaborators/tokens</code> (scope <code>collaborators:write</code>) or{' '}
-              <code>create_collaborator_token</code>. They are available on every plan.
+              Create them in Settings → Agent Keys, from the CLI with{' '}
+              <code>kylrix collaborators key &lt;itemId&gt; --permission read|write|admin</code>, or
+              over REST/MCP with <code>POST /collaborators/tokens</code> (scope{' '}
+              <code>collaborators:write</code>) or <code>create_collaborator_token</code>. Only the
+              item id is required — the object type is detected automatically. They are available on
+              every plan.
             </p>
           </Section>
 

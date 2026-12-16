@@ -154,12 +154,14 @@ function randomBytes(length: number): Uint8Array {
   return crypto.getRandomValues(new Uint8Array(length))
 }
 
+export type TokenGrantPermission = 'viewer' | 'editor' | 'admin'
+
 export type TokenGrantView = {
   id: string
   tokenId: string
   resourceType: string
   resourceId: string
-  permission: 'viewer' | 'editor'
+  permission: TokenGrantPermission
   createdAt: string
   expiresAt: string | null
   revokedAt: string | null
@@ -188,7 +190,7 @@ export type CreatedToken = {
 export type TokenGrantBinding = {
   resourceType: string
   resourceId: string
-  permission: 'viewer' | 'editor'
+  permission: TokenGrantPermission
 }
 
 let tokenSchemaReady: Promise<void> | null = null
@@ -302,7 +304,8 @@ function mapGrant(row: typeof tokenGrants.$inferSelect | undefined | null): Toke
     tokenId: row.tokenId,
     resourceType: row.resourceType,
     resourceId: row.resourceId,
-    permission: row.permission === 'editor' ? 'editor' : 'viewer',
+    permission:
+      row.permission === 'admin' ? 'admin' : row.permission === 'editor' ? 'editor' : 'viewer',
     createdAt: row.createdAt,
     expiresAt: row.expiresAt ?? null,
     revokedAt: row.revokedAt ?? null,
