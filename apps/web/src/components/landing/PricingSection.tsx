@@ -77,7 +77,7 @@ export function PricingSection({ onSelectPlan }: { onSelectPlan: (plan: LandingP
   return (
     <section id="pricing" className="relative isolate overflow-hidden border-b border-white/[0.12]">
       <div aria-hidden="true" className="landing-section-aura" />
-      <div className="mx-auto max-w-[1280px] px-4 py-14 sm:px-6 sm:py-20 lg:py-24">
+      <div className="mx-auto max-w-[1280px] px-4 py-16 sm:px-6 sm:py-20 lg:py-24">
         <div className="mb-10 flex flex-col justify-between gap-6 sm:mb-14 lg:flex-row lg:items-end">
           <div className="max-w-2xl">
             <p className="mb-3 inline-flex items-center gap-2.5 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#A8A29E]">
@@ -99,7 +99,7 @@ export function PricingSection({ onSelectPlan }: { onSelectPlan: (plan: LandingP
           </p>
         </div>
 
-        <div className="mb-8 grid grid-cols-1 items-stretch gap-5 sm:gap-6 lg:grid-cols-3">
+        <div className="mb-8 grid grid-cols-1 items-stretch gap-6 lg:grid-cols-3">
           {PLANS.map((plan) => (
             <div
               key={plan.id}
@@ -142,9 +142,9 @@ export function PricingSection({ onSelectPlan }: { onSelectPlan: (plan: LandingP
                   ))}
                 </dl>
 
-                <ul className="space-y-2.5">
+                <ul className="space-y-3">
                   {plan.features.map((feat) => (
-                    <li key={feat} className="flex items-start gap-2.5 text-sm text-[#D6D3D1]">
+                    <li key={feat} className="flex items-start gap-2.5 text-[13px] leading-relaxed text-[#D6D3D1] sm:text-sm">
                       <Check
                         className="mt-0.5 h-4 w-4 shrink-0"
                         style={{ color: plan.highlight ? 'var(--ob-tone-indigo)' : 'var(--ob-tone-emerald)' }}
@@ -158,7 +158,7 @@ export function PricingSection({ onSelectPlan }: { onSelectPlan: (plan: LandingP
               <button
                 type="button"
                 onClick={() => onSelectPlan(plan.id)}
-                className={`inline-flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl px-5 py-3 text-sm font-semibold text-white transition-all hover:-translate-y-0.5 ${
+                className={`inline-flex min-h-[44px] w-auto cursor-pointer items-center justify-center gap-2 self-start whitespace-nowrap rounded-xl px-5 py-2.5 text-[13px] font-semibold text-white transition-all hover:-translate-y-0.5 sm:min-h-[48px] sm:w-full sm:py-3 sm:text-sm ${
                   plan.highlight
                     ? 'landing-cta'
                     : 'landing-secondary-btn'
@@ -190,7 +190,7 @@ export function PricingSection({ onSelectPlan }: { onSelectPlan: (plan: LandingP
           <button
             type="button"
             onClick={() => onSelectPlan('selfhost')}
-            className="landing-secondary-btn min-h-[48px] w-full shrink-0 cursor-pointer self-start whitespace-nowrap rounded-xl px-5 py-3 text-sm font-semibold text-white transition-all hover:-translate-y-0.5 sm:w-auto lg:self-center"
+            className="landing-secondary-btn min-h-[44px] w-auto shrink-0 cursor-pointer self-start whitespace-nowrap rounded-xl px-5 py-2.5 text-[13px] font-semibold text-white transition-all hover:-translate-y-0.5 sm:min-h-[48px] sm:py-3 sm:text-sm lg:self-center"
           >
             View Self-Host Guide
           </button>

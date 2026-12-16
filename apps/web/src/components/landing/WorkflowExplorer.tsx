@@ -133,7 +133,7 @@ export function WorkflowExplorer() {
   return (
     <section id="agents" className="relative isolate overflow-hidden border-b border-white/[0.12]">
       <div aria-hidden="true" className="landing-section-aura" />
-      <div className="mx-auto max-w-[1280px] px-4 py-14 sm:px-6 sm:py-20 lg:py-24">
+      <div className="mx-auto max-w-[1280px] px-4 py-16 sm:px-6 sm:py-20 lg:py-24">
         <div className="mb-10 flex flex-col justify-between gap-6 sm:mb-12 sm:gap-8 lg:flex-row lg:items-end">
           <div className="max-w-2xl">
             <p className="mb-3 inline-flex items-center gap-2.5 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#A8A29E]">
@@ -152,7 +152,7 @@ export function WorkflowExplorer() {
           <div
             role="tablist"
             aria-label="Target team workflows"
-            className="landing-card grid w-full grid-cols-1 items-center gap-1.5 rounded-xl border border-white/[0.14] bg-[#000000] p-1.5 sm:inline-flex sm:w-auto sm:flex-wrap"
+            className="landing-card flex w-full flex-wrap items-center gap-1.5 rounded-xl border border-white/[0.14] bg-[#000000] p-1.5 sm:inline-flex sm:w-auto"
           >
             {(Object.keys(PERSONAS) as PersonaKey[]).map((key) => (
               <button
@@ -161,7 +161,7 @@ export function WorkflowExplorer() {
                 role="tab"
                 aria-selected={persona === key}
                 onClick={() => setPersona(key)}
-                className={`min-h-[44px] shrink-0 cursor-pointer whitespace-nowrap rounded-lg px-3.5 py-2 text-xs font-semibold transition-all sm:min-h-0 ${
+                className={`min-h-[40px] w-auto shrink-0 cursor-pointer whitespace-nowrap rounded-lg px-3 py-1.5 text-[11px] font-semibold transition-all sm:min-h-0 sm:px-3.5 sm:py-2 sm:text-xs ${
                   persona === key
                     ? 'landing-cta text-white'
                     : 'text-[#D6D3D1] hover:bg-white/[0.04] hover:text-white'
@@ -183,7 +183,7 @@ export function WorkflowExplorer() {
             </p>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 border-t border-white/[0.1] pt-6 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-5 border-t border-white/[0.1] pt-6 md:grid-cols-3">
             {currentPersona.outcomes.map((item) => (
               <div
                 key={item.metric}
@@ -200,7 +200,7 @@ export function WorkflowExplorer() {
 
         <div
           id="self-host"
-          className="grid grid-cols-1 items-stretch gap-6 sm:gap-8 lg:grid-cols-12"
+          className="grid grid-cols-1 items-stretch gap-7 sm:gap-8 lg:grid-cols-12"
         >
           <div className="landing-card-purple flex min-w-0 flex-col justify-between gap-6 rounded-3xl border border-white/[0.14] bg-[#000000] p-5 sm:p-8 lg:col-span-7">
             <div>
@@ -217,7 +217,7 @@ export function WorkflowExplorer() {
                 <button
                   type="button"
                   onClick={copyCommand}
-                  className="landing-secondary-btn inline-flex min-h-[44px] w-full shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 py-2 text-xs font-semibold text-white transition-all hover:-translate-y-0.5 sm:min-h-0 sm:w-auto"
+                  className="landing-secondary-btn inline-flex min-h-[40px] w-auto shrink-0 cursor-pointer items-center justify-center gap-1.5 self-start whitespace-nowrap rounded-lg px-3 py-2 text-[11px] font-semibold text-white transition-all hover:-translate-y-0.5 sm:min-h-0 sm:self-auto sm:px-3.5 sm:text-xs"
                 >
                   {copiedCmd ? (
                     <>
@@ -233,13 +233,13 @@ export function WorkflowExplorer() {
                 </button>
               </div>
 
-              <div className="landing-card mb-5 grid grid-cols-2 gap-1.5 rounded-xl border border-white/[0.12] bg-[#161412] p-1.5 sm:flex sm:flex-wrap">
+              <div className="landing-card mb-5 flex flex-wrap gap-1.5 rounded-xl border border-white/[0.12] bg-[#161412] p-1.5">
                 {DEPLOY_MODES.map((mode) => (
                   <button
                     key={mode.id}
                     type="button"
                     onClick={() => setDeployMode(mode.id)}
-                    className={`min-h-[44px] cursor-pointer rounded-lg px-2 py-2 text-[11px] font-semibold leading-tight transition-all sm:min-h-0 sm:whitespace-nowrap sm:px-3 sm:py-1.5 sm:text-xs ${
+                    className={`min-h-[40px] w-auto cursor-pointer rounded-lg px-2.5 py-1.5 text-[11px] font-semibold leading-tight transition-all sm:min-h-0 sm:whitespace-nowrap sm:px-3 sm:py-1.5 sm:text-xs ${
                       deployMode === mode.id
                         ? 'landing-cta-purple text-white'
                         : 'text-[#D6D3D1] hover:bg-white/[0.04] hover:text-white'

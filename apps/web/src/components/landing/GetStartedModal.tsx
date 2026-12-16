@@ -92,12 +92,12 @@ export function GetStartedModal({
           </button>
         </div>
 
-        <div className="space-y-5 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:space-y-6 sm:p-6">
+        <div className="space-y-6 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:space-y-6 sm:p-6">
           <div className="landing-card grid grid-cols-2 gap-1.5 rounded-xl border border-white/[0.12] bg-[#000000] p-1">
             <button
               type="button"
               onClick={() => setMode('cloud')}
-              className={`min-h-[44px] cursor-pointer rounded-lg px-2 py-2 text-[11px] font-semibold leading-tight transition-colors sm:min-h-0 sm:px-3 sm:py-2 sm:text-xs ${
+              className={`min-h-[40px] cursor-pointer rounded-lg px-2 py-1.5 text-[11px] font-semibold leading-tight transition-colors sm:min-h-0 sm:px-3 sm:py-2 sm:text-xs ${
                 mode === 'cloud' ? 'landing-cta text-white' : 'text-[#D6D3D1] hover:text-white'
               }`}
             >
@@ -106,7 +106,7 @@ export function GetStartedModal({
             <button
               type="button"
               onClick={() => setMode('selfhost')}
-              className={`min-h-[44px] cursor-pointer rounded-lg px-2 py-2 text-[11px] font-semibold leading-tight transition-colors sm:min-h-0 sm:px-3 sm:py-2 sm:text-xs ${
+              className={`min-h-[40px] cursor-pointer rounded-lg px-2 py-1.5 text-[11px] font-semibold leading-tight transition-colors sm:min-h-0 sm:px-3 sm:py-2 sm:text-xs ${
                 mode === 'selfhost' ? 'bg-[#F59E0B] text-black' : 'text-[#D6D3D1] hover:text-white'
               }`}
             >
@@ -140,13 +140,13 @@ export function GetStartedModal({
                   <span className="mb-2 block text-xs font-medium text-[#D6D3D1]">
                     Workspace Plan
                   </span>
-                  <div className="grid grid-cols-1 gap-2 min-[380px]:grid-cols-3">
+                  <div className="grid grid-cols-3 gap-2">
                     {CLOUD_PLANS.map((tier) => (
                       <button
                         key={tier.id}
                         type="button"
                         onClick={() => setSelectedPlan(tier.id)}
-                        className={`min-h-[44px] cursor-pointer rounded-lg border px-2 py-2.5 text-[11px] font-semibold leading-tight transition-colors sm:min-h-0 sm:px-3 sm:py-2 sm:text-xs ${
+                        className={`min-h-[40px] cursor-pointer rounded-lg border px-1.5 py-2 text-[10px] font-semibold leading-tight transition-colors sm:min-h-0 sm:px-3 sm:py-2 sm:text-xs ${
                           selectedPlan === tier.id
                             ? 'border-[#6366F1] bg-[#1C1917] text-white'
                             : 'border-white/[0.16] bg-[#000000] text-[#A8A29E] hover:text-white'
@@ -161,7 +161,7 @@ export function GetStartedModal({
                 <button
                   type="button"
                   onClick={() => onContinue(selectedPlan)}
-                  className="landing-cta min-h-[48px] w-full cursor-pointer rounded-xl px-5 py-3 text-sm font-semibold text-white transition-all hover:-translate-y-0.5"
+                  className="landing-cta min-h-[44px] w-auto cursor-pointer self-start rounded-xl px-5 py-2.5 text-[13px] font-semibold text-white transition-all hover:-translate-y-0.5 sm:min-h-[48px] sm:py-3 sm:text-sm"
                 >
                   Continue with {selectedPlan.charAt(0).toUpperCase() + selectedPlan.slice(1)}{' '}
                   Workspace

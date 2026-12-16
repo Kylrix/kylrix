@@ -89,11 +89,11 @@ export function HeroSection({ onGetStarted, mcpUri }: { onGetStarted: () => void
             for Claude Code, Cursor, and VS Code without ever exposing plaintext keys.
           </p>
 
-          <div className="mb-6 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
+          <div className="mb-6 flex flex-wrap items-center justify-center gap-2.5 sm:mb-7 sm:gap-3">
             <button
               type="button"
               onClick={onGetStarted}
-              className="landing-cta inline-flex min-h-[50px] w-full shrink-0 cursor-pointer items-center justify-center gap-2.5 whitespace-nowrap rounded-xl px-7 py-3.5 text-sm font-semibold text-white transition-all duration-150 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:w-auto"
+              className="landing-cta inline-flex min-h-[44px] w-auto cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl px-5 py-2.5 text-[13px] font-semibold text-white transition-all duration-150 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:min-h-[50px] sm:gap-2.5 sm:px-7 sm:py-3.5 sm:text-sm"
             >
               <span>Start Free Workspace</span>
               <ArrowRight className="h-4 w-4" />
@@ -101,9 +101,9 @@ export function HeroSection({ onGetStarted, mcpUri }: { onGetStarted: () => void
 
             <a
               href="#architecture"
-              className="landing-secondary-btn inline-flex min-h-[50px] w-full shrink-0 items-center justify-center gap-2.5 rounded-xl px-6 py-3.5 text-sm font-semibold text-white transition-all duration-150 hover:-translate-y-0.5 sm:w-auto"
+              className="landing-secondary-btn inline-flex min-h-[44px] w-auto cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 py-2.5 text-[13px] font-semibold text-white transition-all duration-150 hover:-translate-y-0.5 sm:min-h-[50px] sm:gap-2.5 sm:px-6 sm:py-3.5 sm:text-sm"
             >
-              <Sparkles className="h-4 w-4 text-[#A5B4FC]" />
+              <Sparkles className="h-3.5 w-3.5 text-[#A5B4FC] sm:h-4 sm:w-4" />
               <span>See how it works</span>
             </a>
           </div>
@@ -133,7 +133,7 @@ export function HeroSection({ onGetStarted, mcpUri }: { onGetStarted: () => void
             <span aria-hidden="true" className="landing-section-line hidden w-16 sm:block" />
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="landing-card-emerald group relative flex min-w-0 flex-col justify-between gap-4 rounded-2xl border border-white/[0.14] bg-[#000000] p-4 text-left shadow-[inset_0_1px_0_rgba(255,255,255,0.07),0_24px_60px_-40px_rgba(16,185,129,0.7)] sm:p-5">
               <div>
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -147,7 +147,7 @@ export function HeroSection({ onGetStarted, mcpUri }: { onGetStarted: () => void
                     No install
                   </span>
                 </div>
-                <p className="mb-3 text-xs leading-relaxed text-[#A8A29E]">
+                <p className="mb-3 text-[13px] leading-relaxed text-[#A8A29E]">
                   Paste the endpoint into any MCP client and authenticate when prompted.
                 </p>
               </div>
@@ -157,7 +157,7 @@ export function HeroSection({ onGetStarted, mcpUri }: { onGetStarted: () => void
                   type="button"
                   onClick={() => void copy('mcp', mcpUri)}
                   aria-label="Copy instant MCP URI"
-                  className="landing-code-block flex min-h-[56px] w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-white/[0.14] px-3.5 py-3 text-left transition-colors hover:border-[#10B981]/50"
+                  className="landing-code-block flex min-h-[52px] w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-white/[0.14] px-3 py-2.5 text-left transition-colors hover:border-[#10B981]/50"
                 >
                   <span className="min-w-0">
                     <span className="mb-0.5 block font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A8A29E]">
@@ -167,7 +167,7 @@ export function HeroSection({ onGetStarted, mcpUri }: { onGetStarted: () => void
                       {mcpUri}
                     </code>
                   </span>
-                  <span className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/[0.12] bg-white/[0.04] px-2.5 py-1.5 text-[11px] font-medium text-[#D6D3D1]">
+                  <span className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/[0.12] bg-white/[0.04] px-2 py-1.5 text-[10px] font-medium text-[#D6D3D1] sm:px-2.5 sm:text-[11px]">
                     {copied === 'mcp' ? (
                       <>
                         <Check className="h-3.5 w-3.5 text-[#10B981]" />
@@ -197,7 +197,7 @@ export function HeroSection({ onGetStarted, mcpUri }: { onGetStarted: () => void
                     One command
                   </span>
                 </div>
-                <p className="mb-3 text-xs leading-relaxed text-[#A8A29E]">
+                <p className="mb-3 text-[13px] leading-relaxed text-[#A8A29E]">
                   Ask your agent to run{' '}
                   <code className="rounded bg-white/[0.06] px-1 py-0.5 font-mono text-[11px] text-white">
                     kylrix setup --agent
@@ -211,9 +211,9 @@ export function HeroSection({ onGetStarted, mcpUri }: { onGetStarted: () => void
                   type="button"
                   onClick={() => void copy('cli', CLI_SETUP_SNIPPET)}
                   aria-label="Copy CLI setup commands"
-                  className="landing-code-block block min-h-[56px] w-full cursor-pointer rounded-xl border border-white/[0.14] px-3.5 py-3 text-left transition-colors hover:border-[#6366F1]/50"
+                  className="landing-code-block block min-h-[52px] w-full cursor-pointer rounded-xl border border-white/[0.14] px-3 py-2.5 text-left transition-colors hover:border-[#6366F1]/50"
                 >
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
                     <pre className="min-w-0 overflow-x-auto whitespace-pre-wrap break-all font-mono text-[11px] leading-6 text-white sm:text-xs">
                       <span className="text-[#A8A29E]">$ </span>
                       <span>npm install -g @kylrix/cli</span>
@@ -221,7 +221,7 @@ export function HeroSection({ onGetStarted, mcpUri }: { onGetStarted: () => void
                       <span className="text-[#A8A29E]">$ </span>
                       <span>kylrix setup --agent</span>
                     </pre>
-                    <span className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-lg border border-white/[0.12] bg-white/[0.04] px-2.5 py-1.5 text-[11px] font-medium text-[#D6D3D1]">
+                    <span className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-lg border border-white/[0.12] bg-white/[0.04] px-2 py-1.5 text-[10px] font-medium text-[#D6D3D1] sm:px-2.5 sm:text-[11px]">
                       {copied === 'cli' ? (
                         <>
                           <Check className="h-3.5 w-3.5 text-[#10B981]" />
@@ -260,7 +260,7 @@ export function HeroSection({ onGetStarted, mcpUri }: { onGetStarted: () => void
           </div>
 
           <div className="grid grid-cols-1 divide-y divide-white/[0.12] lg:grid-cols-12 lg:divide-x lg:divide-y-0">
-            <div className="flex min-w-0 flex-col justify-between gap-5 p-5 sm:p-7 lg:col-span-5">
+            <div className="hidden min-w-0 flex-col justify-between gap-5 p-5 sm:flex sm:p-7 lg:col-span-5">
               <div>
                 <p className="mb-3 flex items-center gap-2 text-xs font-medium text-[#A8A29E]">
                   <Terminal className="h-3.5 w-3.5 text-[#10B981]" />
@@ -300,7 +300,7 @@ export function HeroSection({ onGetStarted, mcpUri }: { onGetStarted: () => void
                 {PREVIEW_ROWS.map((row) => (
                   <div
                     key={row.title}
-                    className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 py-3.5 text-xs transition-colors hover:bg-white/[0.025] sm:grid-cols-12 sm:gap-2 sm:py-3"
+                    className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 py-4 text-xs transition-colors hover:bg-white/[0.025] sm:grid-cols-12 sm:gap-2 sm:py-3"
                   >
                     <span className="order-1 truncate font-mono text-[11px] text-[#A8A29E] sm:order-1 sm:col-span-3 sm:text-xs">
                       {row.table}
@@ -326,18 +326,18 @@ export function HeroSection({ onGetStarted, mcpUri }: { onGetStarted: () => void
 
           <div className="landing-section-line" aria-hidden="true" />
 
-          <div className="grid grid-cols-1 divide-y divide-white/[0.1] bg-white/[0.015] text-[11px] sm:grid-cols-3 sm:divide-x sm:divide-y-0 sm:text-xs">
-            <div className="flex flex-col gap-0.5 px-4 py-3 sm:flex-row sm:items-center sm:justify-start sm:gap-2.5 sm:px-6 sm:py-4">
+          <div className="hidden grid-cols-1 divide-y divide-white/[0.1] bg-white/[0.015] text-xs sm:grid sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-start sm:gap-2.5 sm:px-6 sm:py-4">
               <span className="font-mono font-semibold text-[#10B981]">
                 Argon2id + AES-256-GCM
               </span>
               <span className="text-[#A8A29E]">Client-side vault</span>
             </div>
-            <div className="flex flex-col gap-0.5 px-4 py-3 sm:flex-row sm:items-center sm:justify-center sm:gap-2.5 sm:px-6 sm:py-4">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-center sm:gap-2.5 sm:px-6 sm:py-4">
               <span className="font-mono font-semibold text-[#818CF8]">0 Raw Keys on Disk</span>
               <span className="text-[#A8A29E]">Tokenless MCP bridge</span>
             </div>
-            <div className="flex flex-col gap-0.5 px-4 py-3 sm:flex-row sm:items-center sm:justify-end sm:gap-2.5 sm:px-6 sm:py-4">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-end sm:gap-2.5 sm:px-6 sm:py-4">
               <span className="font-mono font-semibold text-[#F59E0B]">
                 1 Container Self-Host
               </span>

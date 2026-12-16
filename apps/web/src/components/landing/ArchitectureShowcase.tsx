@@ -33,7 +33,7 @@ export function ArchitectureShowcase() {
   return (
     <section id="architecture" className="relative isolate overflow-hidden border-b border-white/[0.12]">
       <div aria-hidden="true" className="landing-section-aura" />
-      <div className="mx-auto max-w-[1280px] px-4 py-14 sm:px-6 sm:py-20 lg:py-24">
+      <div className="mx-auto max-w-[1280px] px-4 py-16 sm:px-6 sm:py-20 lg:py-24">
         <div className="mb-10 max-w-3xl sm:mb-14">
           <p className="mb-3 inline-flex items-center gap-2.5 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#A8A29E]">
             <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#6366F1] shadow-[0_0_14px_rgba(99,102,241,0.9)]" />
@@ -91,7 +91,7 @@ export function ArchitectureShowcase() {
           </dl>
         </div>
 
-        <div className="grid grid-cols-1 items-stretch gap-6 sm:gap-8 lg:grid-cols-2">
+        <div className="grid grid-cols-1 items-stretch gap-7 sm:gap-8 lg:grid-cols-2">
           <article className="landing-card flex min-w-0 flex-col justify-between overflow-hidden rounded-3xl border border-white/[0.14] bg-[#000000]">
             <div className="border-b border-white/[0.12] bg-white/[0.02] p-5 sm:p-6">
               <div className="divide-y divide-white/[0.1] overflow-hidden rounded-xl border border-white/[0.12] bg-[#000000]">

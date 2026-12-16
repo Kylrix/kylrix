@@ -4,7 +4,7 @@ import { ArrowRight } from 'lucide-react'
 export function LandingFooter({ onGetStarted }: { onGetStarted: () => void }) {
   return (
     <footer className="relative overflow-hidden bg-[#161412]">
-      <div className="mx-auto max-w-[1280px] px-4 py-12 sm:px-6 sm:py-16 lg:py-24">
+      <div className="mx-auto max-w-[1280px] px-4 py-14 sm:px-6 sm:py-16 lg:py-24">
         <div className="landing-footer-cta flex flex-col justify-between gap-6 rounded-3xl border border-white/[0.14] bg-[#000000] p-5 shadow-[0_40px_120px_-60px_rgba(99,102,241,0.5)] sm:gap-8 sm:p-12 lg:flex-row lg:items-center">
           <div className="max-w-2xl">
             <p className="mb-3 inline-flex items-center gap-2 font-mono text-[10px] font-semibold uppercase tracking-[0.2em] text-[#A8A29E]">
@@ -27,7 +27,7 @@ export function LandingFooter({ onGetStarted }: { onGetStarted: () => void }) {
           <button
             type="button"
             onClick={onGetStarted}
-            className="landing-cta inline-flex min-h-[48px] w-full shrink-0 cursor-pointer items-center justify-center gap-2.5 self-start whitespace-nowrap rounded-xl px-6 py-3.5 text-sm font-semibold text-white transition-all hover:-translate-y-0.5 sm:w-auto lg:self-center"
+            className="landing-cta inline-flex min-h-[44px] w-auto shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap self-start rounded-xl px-5 py-2.5 text-[13px] font-semibold text-white transition-all hover:-translate-y-0.5 sm:min-h-[48px] sm:gap-2.5 sm:px-6 sm:py-3.5 sm:text-sm lg:self-center"
           >
             <span>Start Free Workspace</span>
             <ArrowRight className="h-4 w-4" />
