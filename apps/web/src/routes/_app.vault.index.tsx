@@ -82,7 +82,7 @@ function VaultPage() {
   const loaderData = Route.useLoaderData()
   const shell = useShellSession()
   const { active, defaultWorkspaceName } = useWorkspace()
-  const { openDetail, openCollaboratorKeys } = useObjectSidebar()
+  const { openDetail, openCollaboratorKeys, openEnvPrune } = useObjectSidebar()
   const { open: openLogin } = useLoginDrawer()
   const { openMenu } = useContextMenu()
   const { mek, setMek, ensureVaultReadyForUse, requestSudo } = useVaultSession()
@@ -345,6 +345,9 @@ function VaultPage() {
   }
 
   const showVaultMenu = (item: VaultView) => {
+    const isEnvItem =
+      (item.itemType || item.type || '').toLowerCase() === 'env' ||
+      Boolean((item as { isEnv?: boolean | null }).isEnv)
     openMenu({
       title: `Vault: ${item.name || 'Untitled'}`,
       items: buildObjectMenuItems({
@@ -354,6 +357,9 @@ function VaultPage() {
         onOpen: () => openDetail('vault', item.id),
         onCollaboratorKeys: () =>
           openCollaboratorKeys('vault', item.id, item.name || 'Untitled'),
+        onPruneEnv: isEnvItem
+          ? () => openEnvPrune(item.id, item.name || 'Untitled')
+          : undefined,
         onCopyText: () => navigator.clipboard.writeText(item.name || 'Untitled'),
         onToggleShare: () => {
           if (!signedIn) {

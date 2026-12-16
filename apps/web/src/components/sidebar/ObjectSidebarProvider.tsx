@@ -8,6 +8,7 @@ import { FormDetailSidebar } from '../forms/FormDetailSidebar'
 import { FlowDetailSidebar } from '../flows/FlowDetailSidebar'
 import { AgentDetailSidebar } from '../agents/AgentDetailSidebar'
 import { VaultDetailSidebar } from '../vault/VaultDetailSidebar'
+import { VaultEnvPruneSidebar } from '../vault/VaultEnvPruneSidebar'
 import { TotpDetailSidebar } from '../vault/TotpDetailSidebar'
 import { CollaboratorKeysSidebar } from '../collaborators/CollaboratorKeysSidebar'
 
@@ -35,6 +36,7 @@ const DETAIL_WIDTHS: Record<ObjectKind, number> = {
 type ObjectSidebarContextValue = {
   openDetail: (kind: ObjectKind, id: string) => void
   openCollaboratorKeys: (resourceType: string, resourceId: string, title?: string) => void
+  openEnvPrune: (id: string, title?: string) => void
 }
 
 const ObjectSidebarContext = createContext<ObjectSidebarContextValue | null>(null)
@@ -91,9 +93,20 @@ export function ObjectSidebarProvider({ children }: { children: ReactNode }) {
     [sidebar],
   )
 
+  const openEnvPrune = useCallback(
+    (id: string, title?: string) => {
+      sidebar.open({
+        key: `vault-prune-${id}`,
+        width: 520,
+        render: (api) => <VaultEnvPruneSidebar api={api} id={id} title={title} />,
+      })
+    },
+    [sidebar],
+  )
+
   const value = useMemo(
-    () => ({ openDetail, openCollaboratorKeys }),
-    [openDetail, openCollaboratorKeys],
+    () => ({ openDetail, openCollaboratorKeys, openEnvPrune }),
+    [openDetail, openCollaboratorKeys, openEnvPrune],
   )
 
   return <ObjectSidebarContext.Provider value={value}>{children}</ObjectSidebarContext.Provider>

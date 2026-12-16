@@ -1,6 +1,7 @@
 import {
   Copy,
   ExternalLink,
+  Filter,
   KeyRound,
   Link2,
   Lock,
@@ -23,6 +24,7 @@ export type ObjectMenuOptions = {
   onOpen?: () => void
   onCopyText?: () => void | Promise<void>
   onCollaboratorKeys?: () => void | Promise<void>
+  onPruneEnv?: () => void | Promise<void>
   onToggleShare?: () => void | Promise<void>
   onCopyLink?: () => void | Promise<void>
   onTogglePin?: () => void | Promise<void>
@@ -67,6 +69,14 @@ export function buildObjectMenuItems(options: ObjectMenuOptions): ContextMenuIte
       label: 'Collaborator keys',
       icon: <KeyRound size={16} />,
       onClick: options.onCollaboratorKeys,
+    })
+  }
+
+  if (options.onPruneEnv) {
+    items.push({
+      label: 'Prune variables',
+      icon: <Filter size={16} />,
+      onClick: options.onPruneEnv,
     })
   }
 
