@@ -6,6 +6,7 @@ import type { ContributorOverview } from '../server/contributors'
 import { getContributorOverviewForUsername } from '../server/contributors'
 import { Logo } from '../components/brand/Logo'
 import { SignInButton } from '../components/auth/SignInButton'
+import { IdentityAvatar } from '../components/common/IdentityAvatar'
 import { MarkdownContent } from '../components/markdown/MarkdownContent'
 
 export const Route = createFileRoute('/u/$username')({
@@ -32,17 +33,6 @@ function safeUrl(raw: string | null): string | null {
   } catch {
     return null
   }
-}
-
-function initials(name: string): string {
-  return (
-    name
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((part) => part[0].toUpperCase())
-      .join('') || 'K'
-  )
 }
 
 function PublicProfilePage() {
@@ -90,17 +80,16 @@ function PublicProfilePage() {
               <div className="h-24 bg-[var(--ob-canvas)]" />
               <div className="px-5 pb-5 sm:px-7 sm:pb-7">
                 <div className="-mt-9 flex items-end justify-between gap-3">
-                  {profile.avatarUrl ? (
-                    <img
-                      src={profile.avatarUrl}
-                      alt=""
-                      className="h-18 w-18 rounded-2xl border-4 border-[var(--ob-surface)] object-cover"
-                    />
-                  ) : (
-                    <span className="flex h-18 w-18 items-center justify-center rounded-2xl border-4 border-[var(--ob-surface)] bg-[var(--ob-primary)] text-xl font-bold text-[var(--ob-on-primary)]">
-                      {initials(profile.displayName)}
-                    </span>
-                  )}
+                  <IdentityAvatar
+                    src={profile.avatarUrl}
+                    alt={profile.displayName}
+                    userId={profile.userId}
+                    displayName={profile.displayName}
+                    username={profile.username}
+                    size={72}
+                    borderRadius={16}
+                    className="border-4 border-[var(--ob-surface)]"
+                  />
                   {profile.isSelf && (
                     <Link
                       to="/settings"
