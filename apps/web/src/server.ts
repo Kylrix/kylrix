@@ -189,10 +189,11 @@ async function enforceRateLimits(
   request: Request,
   method: string,
   path: string,
-  ctx: ExecutionContext,
+  ctx: ExecutionContext | undefined,
 ): Promise<Response | null> {
   const bindings = rateLimitChecks(method, path)
   if (bindings.length === 0) return null
+  if (!ctx) return null
   const namespace = ctx.exports?.StrictRateLimiter
   if (!namespace) {
     logEvent('error', 'rate_limit.unavailable', { path, method })
@@ -250,8 +251,8 @@ function defaultCache(): Cache | null {
 
 async function handleFetch(
   request: Request,
-  env: WorkerEnv,
-  ctx: ExecutionContext,
+  env: WorkerEnv | undefined,
+  ctx: ExecutionContext | undefined,
 ): Promise<Response> {
   const url = new URL(request.url)
   const method = request.method
@@ -279,7 +280,7 @@ async function handleFetch(
           message: error instanceof Error ? error.message : String(error),
         })
       })
-      if (typeof ctx.waitUntil === 'function') ctx.waitUntil(persistence)
+      if (typeof ctx?.waitUntil === 'function') ctx.waitUntil(persistence)
     }
 
     if (response.status >= 500) {
