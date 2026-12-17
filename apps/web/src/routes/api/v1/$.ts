@@ -539,6 +539,21 @@ async function handle(request: Request, method: string, splat: string): Promise<
   if (segments[0] === 'pairing') {
     const sub = (segments[1] ?? '').toLowerCase()
     if (method === 'POST' && sub === 'request') {
+      const retryAfter = publicShareRetryAfter(request)
+      if (retryAfter !== null) {
+        return json(
+          {
+            ok: false,
+            error: {
+              code: 'rate_limited',
+              message: 'Too many pairing requests. Wait a few minutes and try again.',
+              retry_after_sec: retryAfter,
+            },
+          },
+          429,
+          { 'retry-after': String(retryAfter) },
+        )
+      }
       try {
         const baseUrl = new URL(request.url).origin
         return json({ ok: true, data: await requestPairing(await bodyOf(request), baseUrl) })

@@ -23,6 +23,40 @@ export type Form = {
 }
 
 const LIST_LIMIT = 200
+const SUBMIT_WINDOW_MS = 10 * 60_000
+const SUBMIT_MAX = 20
+const submitAttempts = new Map<string, { count: number; resetAt: number }>()
+
+function submitClientIp(headers: Headers): string {
+  const direct =
+    headers.get('cf-connecting-ip') || headers.get('x-real-ip') || headers.get('true-client-ip')
+  if (direct?.trim()) return direct.trim().slice(0, 64)
+  const forwarded = headers.get('x-forwarded-for')
+  if (forwarded) {
+    const last = forwarded
+      .split(',')
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .pop()
+    if (last) return last.slice(0, 64)
+  }
+  return 'unknown'
+}
+
+function throttleFormSubmit(formId: string, ip: string): void {
+  const now = Date.now()
+  if (submitAttempts.size > 5000) submitAttempts.clear()
+  const key = `${formId}:${ip}`
+  const entry = submitAttempts.get(key)
+  if (!entry || entry.resetAt <= now) {
+    submitAttempts.set(key, { count: 1, resetAt: now + SUBMIT_WINDOW_MS })
+    return
+  }
+  if (entry.count >= SUBMIT_MAX) {
+    throw new Error('Too many responses submitted. Please wait a few minutes and try again.')
+  }
+  entry.count += 1
+}
 
 function countFields(fields: string | null, schemaJson: string | null): number {
   for (const raw of [fields, schemaJson]) {
@@ -710,6 +744,7 @@ export const submitFormResponse = createServerFn({ method: 'POST' })
         : {},
   }))
   .handler(async ({ data }) => {
+    throttleFormSubmit(data.formId, submitClientIp(getRequestHeaders()))
     const rows = await db
       .select({
         fields: forms.fields,

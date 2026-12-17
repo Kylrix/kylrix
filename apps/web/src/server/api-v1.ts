@@ -1679,6 +1679,124 @@ function threadMessageView(row: typeof threadMessages.$inferSelect) {
   }
 }
 
+function parseThreadParent(row: typeof threadsTable.$inferSelect): { kind: string; parentId: string } {
+  const kind = String(row.targetKind || '').trim().toLowerCase()
+  const target = String(row.targetId || '')
+  const prefix = `${row.targetKind}:`
+  const rest = target.startsWith(prefix) ? target.slice(prefix.length) : target
+  const separator = rest.lastIndexOf(':')
+  return { kind, parentId: separator > 0 ? rest.slice(0, separator) : rest }
+}
+
+async function canAccessThreadParent(
+  userId: string,
+  rawKind: string,
+  rawParentId: string,
+): Promise<boolean> {
+  const kind = rawKind.trim().toLowerCase()
+  const parentId = rawParentId.trim()
+  if (!kind || !parentId) return false
+  if (kind === 'user') return parentId === userId
+  if (kind === 'dm' || kind === 'chat') return conversationAccess(userId, parentId)
+
+  const wsIds = await myWorkspaceIds(userId)
+  const hasWorkspace = (workspaceId: string | null) => Boolean(workspaceId && wsIds.includes(workspaceId))
+
+  if (kind === 'workspace' || kind === 'workspaces') {
+    if (wsIds.includes(parentId)) return true
+    const rows = await db
+      .select({ creatorId: workspaces.creatorId, ownerId: workspaces.ownerId })
+      .from(workspaces)
+      .where(eq(workspaces.id, parentId))
+      .limit(1)
+    const row = rows.at(0)
+    return Boolean(row && (row.creatorId === userId || row.ownerId === userId))
+  }
+
+  if (kind === 'agent' || kind === 'agents') {
+    const rows = await db
+      .select({ ownerId: agents.ownerId })
+      .from(agents)
+      .where(eq(agents.id, parentId))
+      .limit(1)
+    return Boolean(rows.at(0)?.ownerId === userId)
+  }
+
+  if (kind === 'note' || kind === 'notes' || kind === 'idea' || kind === 'ideas') {
+    const rows = await db
+      .select({ ownerId: ideas.userId, workspaceId: ideas.workspaceId })
+      .from(ideas)
+      .where(eq(ideas.id, parentId))
+      .limit(1)
+    const row = rows.at(0)
+    return Boolean(row && (row.ownerId === userId || hasWorkspace(row.workspaceId)))
+  }
+  if (kind === 'goal' || kind === 'goals') {
+    const rows = await db
+      .select({ ownerId: goals.userId, workspaceId: goals.workspaceId })
+      .from(goals)
+      .where(eq(goals.id, parentId))
+      .limit(1)
+    const row = rows.at(0)
+    return Boolean(row && (row.ownerId === userId || hasWorkspace(row.workspaceId)))
+  }
+  if (kind === 'event' || kind === 'events') {
+    const rows = await db
+      .select({ ownerId: events.creatorId, workspaceId: events.workspaceId })
+      .from(events)
+      .where(eq(events.id, parentId))
+      .limit(1)
+    const row = rows.at(0)
+    return Boolean(row && (row.ownerId === userId || hasWorkspace(row.workspaceId)))
+  }
+  if (kind === 'form' || kind === 'forms') {
+    const rows = await db
+      .select({ ownerId: forms.userId, workspaceId: forms.workspaceId })
+      .from(forms)
+      .where(eq(forms.id, parentId))
+      .limit(1)
+    const row = rows.at(0)
+    return Boolean(row && (row.ownerId === userId || hasWorkspace(row.workspaceId)))
+  }
+  if (
+    kind === 'vault' ||
+    kind === 'credential' ||
+    kind === 'secret' ||
+    kind === 'vault_item' ||
+    kind === 'vault-item'
+  ) {
+    const rows = await db
+      .select({ ownerId: vaultItems.userId, workspaceId: vaultItems.workspaceId })
+      .from(vaultItems)
+      .where(eq(vaultItems.id, parentId))
+      .limit(1)
+    const row = rows.at(0)
+    return Boolean(row && (row.ownerId === userId || hasWorkspace(row.workspaceId)))
+  }
+
+  if (kind === 'object' || kind === 'objects') {
+    const rows = await db
+      .select({ userId: workspaceObjects.userId, workspaceId: workspaceObjects.workspaceId })
+      .from(workspaceObjects)
+      .where(or(eq(workspaceObjects.id, parentId), eq(workspaceObjects.entityId, parentId)))
+      .limit(1)
+    const row = rows.at(0)
+    if (!row) return false
+    return row.userId === userId || hasWorkspace(row.workspaceId)
+  }
+
+  return false
+}
+
+async function canAccessThread(
+  userId: string,
+  row: typeof threadsTable.$inferSelect,
+): Promise<boolean> {
+  if (row.creatorId === userId) return true
+  const parent = parseThreadParent(row)
+  return canAccessThreadParent(userId, parent.kind, parent.parentId)
+}
+
 export async function apiListThreads(
   userId: string,
   opts: { limit?: number; parentKind?: string | null; parentId?: string | null } = {},
@@ -1687,6 +1805,7 @@ export async function apiListThreads(
   if (opts.parentKind && opts.parentId) {
     const kind = opts.parentKind.trim().toLowerCase()
     const parentId = opts.parentId.trim()
+    if (!(await canAccessThreadParent(userId, kind, parentId))) return []
     const rows = await db
       .select()
       .from(threadsTable)
@@ -1726,6 +1845,9 @@ export async function apiEnsureThread(userId: string, body: Record<string, unkno
   const channel = ((optionalStr(body.channel, 40) ?? 'general').trim().toLowerCase() || 'general')
   const scopeKey = `${parentKind}:${parentId}:${channel}`
   if (scopeKey.length > 191) throw new ApiError(400, 'Thread scope key is too long')
+  if (!(await canAccessThreadParent(userId, parentKind, parentId))) {
+    throw new ApiError(404, 'Parent object not found')
+  }
 
   const existing = await db
     .select()
@@ -1758,8 +1880,9 @@ export async function apiEnsureThread(userId: string, body: Record<string, unkno
 export async function apiGetThread(userId: string, id: string) {
   const rows = await db.select().from(threadsTable).where(eq(threadsTable.id, id)).limit(1)
   const row = rows.at(0)
-  if (!row) throw new ApiError(404, 'Thread not found')
-  void userId
+  if (!row || !(await canAccessThread(userId, row))) {
+    throw new ApiError(404, 'Thread not found')
+  }
   return threadView(row)
 }
 
