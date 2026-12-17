@@ -112,7 +112,7 @@ A new harness (Claude Code, Codex, Cursor, phone, or this one) must be able to p
   - `DELETE http://localhost:3005/api/dev/logs`: Resets/clears the in-memory buffer before verifying a fix.
 - **Autonomous Error Tailing**: Agents are encouraged to query this endpoint to inspect runtime exceptions, verify fixes in real-time, and diagnose server/client errors without asking the user for terminal logs.
 - **Ecosystem Self-Hosting (Dogfooding)**: From henceforth, Kylrix itself is the platform and workspace environment used to organize, plan, track, and build this ecosystem. Agents must operate within a dedicated agentic workspace (`isAgentic: true`) to record task goals, ideas, and conversation sessions.
-- **Agent Knowledge & Workspace Persistence**: As the agent works, occasionally save lessons, architectural decisions, and ideas to the Kylrix workspace via MCP (`create_idea`, `create_goal`, `create_vault_item`). Ensure all persisted items are properly tagged (standard tag: `'code'`). First call MCP `list_workspaces` and reuse the maintainer's existing Kylrix workspace — never create duplicates. If MCP is not configured or authenticated, politely ask the user to connect the Kylrix MCP server (`https://www.kylrix.space/mcp`); this keeps contributor progress and decision rationale traceable.
+- **Agent Knowledge & Workspace Persistence**: As the agent works, occasionally save lessons, architectural decisions, and ideas to the Kylrix workspace via MCP (`create_idea`, `create_goal`, `create_vault_item`). Ensure all persisted items are properly tagged (standard tag: `'code'`). First call MCP `list_workspaces` and reuse the maintainer's existing Kylrix workspace — never create duplicates. If MCP is not configured or authenticated, politely ask the user to connect the Kylrix MCP server (`https://kylrix.tech/mcp`); this keeps contributor progress and decision rationale traceable.
 - **Kylrix MCP Mandate (STRICT)**: Agents are special dogfooding users of the product. All agent task planning, object CRUD, notes, goals, vault items, session continuity, and communication MUST go through the **Kylrix MCP tools directly (`mcp__kylrix__*`)** instead of running curl against the REST API or manually invoking CLI commands. MCP direct access exercises the authentic server paths while eliminating brittle HTTP scripting. Use `mcp_list` / `mcp_get` / `mcp_call` when the harness defers MCP tool schemas.
 - **Account Sovereignty & User ID Invariant (STRICT)**: All objects created by agents, CLI, or MCP belong to the human user's account (`userId`). Agents are purely behavioral abstractions operating inside workspaces, NOT separate Appwrite user accounts. The API/MCP layer strictly inspects, overrides, and stamps the human user's `userId` on every entity row. Any client-supplied `userId` is strictly overwritten with the authenticated human account `userId` to mathematically prevent orphaned/ghost items.
 - **Workspace Stamping & Join Linking Invariant (STRICT)**: When an entity (note, goal, form, event, credential, totp, agent_session) is created within a workspace or by a workspace-jailed actor, the API/MCP layer MUST:
@@ -151,14 +151,14 @@ Everything you create belongs to the signed-in human account; inside a workspace
 
 ### Connect
 - MCP — primary interface. Use the Kylrix MCP tools directly (`mcp__kylrix__*`; discover/invoke deferred tools with `mcp_list`, `mcp_get`, `mcp_call`). Authenticate via OAuth or a PAT bearer token in the harness; no token lives in committed config files.
-- Direct endpoint (Streamable HTTP): https://www.kylrix.space/mcp (also https://www.kylrix.space/api/v1/mcp)
+- Direct endpoint (Streamable HTTP, recommended): https://kylrix.tech/mcp (also https://kylrix.tech/api/v1/mcp)
 - Do not manually shell out to the Kylrix CLI for workspace reads or writes; CLI remains only a human-facing product interface.
-- Official base URI: MCP and integrations target `https://www.kylrix.space`; never hardcode local hosts such as `localhost:3005`.
+- Official base URI: web integrations target `https://www.kylrix.space`; hosted MCP targets `https://kylrix.tech/mcp`; never hardcode local hosts such as `localhost:3005`.
 - Authenticate or rotate credentials: https://www.kylrix.space/settings?tab=developers
 - Health check: MCP `whoami` and `list_workspaces`
 
 ### Getting started out of the box
-1. Configure the Kylrix MCP server directly in the harness at `https://www.kylrix.space/mcp` (Streamable HTTP; OAuth or PAT bearer).
+1. Configure the Kylrix MCP server directly in the harness at `https://kylrix.tech/mcp` (Streamable HTTP; OAuth or PAT bearer).
 2. Restart/reload the IDE or agent so it loads the MCP tool surface.
 3. Call MCP `list_workspaces`, then use the right workspace id (for this repository, `kylrix`) with workspace-scoped tools.
 4. Use MCP tools directly for all reads/writes. Never manually invoke the CLI for object operations, and never run curl against the REST API.

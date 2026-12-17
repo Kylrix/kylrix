@@ -4,6 +4,7 @@ import React, { useCallback, useState } from 'react';
 import Link from 'next/link';
 import { getPublicProductName } from '@/lib/config/product-client';
 
+const MCP_ENDPOINT = 'https://kylrix.tech/mcp';
 const INSTALL_COMMAND = 'npm install -g @kylrix/cli';
 const AGENT_SETUP_COMMAND = 'kylrix setup --agent';
 const LOGIN_COMMAND = 'kylrix login';
@@ -118,10 +119,12 @@ function InstallChip({
   compact = false,
   wrap = false,
   command = INSTALL_COMMAND,
+  prefix = '$',
 }: {
   compact?: boolean;
   wrap?: boolean;
   command?: string;
+  prefix?: string;
 }) {
   const [copied, setCopied] = useState(false);
 
@@ -146,7 +149,7 @@ function InstallChip({
           wrap ? 'whitespace-pre-wrap break-all text-left' : 'truncate'
         }`}
       >
-        <span className="mr-2 select-none text-[#6366F1]">$</span>
+        {prefix && <span className="mr-2 select-none text-[#6366F1]">{prefix}</span>}
         {command}
       </code>
       <button
@@ -155,7 +158,7 @@ function InstallChip({
         className={`shrink-0 border-l border-white/15 pl-4 font-mono text-[10px] font-bold uppercase tracking-[0.18em] transition-colors ${
           copied ? 'text-[#10B981]' : 'text-[#6366F1] hover:text-white'
         }`}
-        aria-label="Copy install command"
+        aria-label="Copy command or endpoint"
       >
         {copied ? 'Copied' : 'Copy'}
       </button>
@@ -168,7 +171,7 @@ function Terminal() {
     <div className="relative overflow-hidden rounded-2xl border border-white/20 bg-[#161412]">
       <div className="flex items-center justify-between border-b border-white/15 px-4 py-2.5">
         <span className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-white">
-          fresh shell
+          mcp client
         </span>
         <span className="flex items-center gap-1.5" aria-hidden>
           <span className="h-[6px] w-[6px] rounded-full" style={{ backgroundColor: ACCENT.emerald }} />
@@ -177,23 +180,27 @@ function Terminal() {
         </span>
       </div>
       <div className="m-3 rounded-xl border border-white/10 bg-black px-4 py-5 font-mono text-[11.5px] leading-[1.95] text-white sm:text-[12.5px]">
-        <p><span className="mr-2 text-[#6366F1]">$</span>npm install -g @kylrix/cli</p>
-        <p><span className="mr-2 text-[#6366F1]">$</span>kylrix setup --agent</p>
+        <p><span className="mr-2 text-[#6366F1]">→</span>connect {MCP_ENDPOINT}</p>
         <p>
           <span className="mr-2 text-[#10B981]">✓</span>
-          MCP configured · skill installed
+          OAuth consent · workspace ready
         </p>
         <p>
           <span className="mr-2 text-[#10B981]">✓</span>
-          Full guide printed: connect, tools, docs
+          100+ tools across memory, goals &amp; vault
+        </p>
+        <p>
+          <span className="mr-2 text-[#10B981]">✓</span>
+          Claude Code · Codex · Cursor · VS Code
         </p>
         <p className="pt-1 text-white/55">
-          <span className="mr-2 text-[#6366F1]">$</span>kylrix login
-          <span className="ml-2 text-white/35"># no agent? sign in directly</span>
+          <span className="mr-2 text-[#6366F1]">$</span>
+          prefer the CLI?
+          <span className="ml-2 text-white/35">kylrix setup --agent</span>
         </p>
         <p>
           <span className="mr-2 text-[#10B981]">✓</span>
-          Account connected · vault sealed
+          MCP configured · vault sealed
         </p>
         <p className="pt-1">
           <span className="mr-2 text-[#6366F1]">$</span>
@@ -271,23 +278,39 @@ export default function LandingPage() {
               <div className="mt-8 max-w-[500px] space-y-3">
                 <div className="overflow-hidden rounded-2xl border border-white/15 bg-[#161412]">
                   <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-2.5 font-mono text-[9px] font-bold uppercase tracking-[0.18em]">
-                    <span>01 / Start with an agent</span>
+                    <span>01 / Connect with MCP</span>
                     <span style={{ color: ACCENT.emerald }}>recommended</span>
                   </div>
                   <div className="space-y-2 p-3">
-                    <InstallChip compact command={INSTALL_COMMAND} />
-                    <InstallChip compact command={AGENT_SETUP_COMMAND} />
-                    <InstallChip compact command={LOGIN_COMMAND} />
+                    <InstallChip compact command={MCP_ENDPOINT} prefix="" />
                     <p className="px-1 pt-1 font-mono text-[9px] leading-[1.7] text-white/50">
-                      Setup prints a full, readable guide and configures your agent. No agent? Run{' '}
-                      <span className="text-white/75">kylrix login</span> instead of step 2.
+                      Paste this Streamable HTTP endpoint into Claude Code, Codex, Cursor, or VS
+                      Code. OAuth opens in your browser on first connect — no install or token
+                      needed.
                     </p>
                   </div>
                 </div>
 
                 <div className="overflow-hidden rounded-2xl border border-white/15 bg-[#161412]">
                   <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-2.5 font-mono text-[9px] font-bold uppercase tracking-[0.18em]">
-                    <span>02 / Self-host</span>
+                    <span>02 / CLI setup</span>
+                    <span style={{ color: ACCENT.indigo }}>optional</span>
+                  </div>
+                  <div className="space-y-2 p-3">
+                    <InstallChip compact command={INSTALL_COMMAND} />
+                    <InstallChip compact command={AGENT_SETUP_COMMAND} />
+                    <InstallChip compact command={LOGIN_COMMAND} />
+                    <p className="px-1 pt-1 font-mono text-[9px] leading-[1.7] text-white/50">
+                      Prefer the terminal? Setup prints a full guide and configures local agents.
+                      No agent? Run <span className="text-white/75">kylrix login</span> instead of
+                      step 2.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="overflow-hidden rounded-2xl border border-white/15 bg-[#161412]">
+                  <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-2.5 font-mono text-[9px] font-bold uppercase tracking-[0.18em]">
+                    <span>03 / Self-host</span>
                     <span style={{ color: ACCENT.amber }}>two commands</span>
                   </div>
                   <div className="space-y-2 p-3">
@@ -301,10 +324,10 @@ export default function LandingPage() {
 
                 <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] font-bold uppercase tracking-[0.16em]">
                   <span>
-                    <span className="mr-2 text-[#10B981]">·</span>npm · node 18+
+                    <span className="mr-2 text-[#10B981]">·</span>MCP · OAuth or PAT
                   </span>
                   <span>
-                    macOS / Linux / Windows<span className="ml-2 text-[#F59E0B]">·</span>
+                    CLI optional · node 18+<span className="ml-2 text-[#F59E0B]">·</span>
                   </span>
                 </div>
               </div>
@@ -546,7 +569,7 @@ export default function LandingPage() {
                   <p className="mt-3 text-[12.5px] leading-relaxed">{plan.detail}</p>
                 </div>
                 <p className="mt-8 flex items-center justify-between font-mono text-[9px] font-bold uppercase tracking-[0.16em]">
-                  <span style={{ color: plan.accent }}>{plan.name === 'Free' ? 'Get the CLI' : 'Choose plan'}</span>
+                  <span style={{ color: plan.accent }}>{plan.name === 'Free' ? 'Start with MCP' : 'Choose plan'}</span>
                   <span className="transition-transform group-hover:translate-x-1" aria-hidden>→</span>
                 </p>
               </Link>
@@ -560,17 +583,31 @@ export default function LandingPage() {
         <div className="mx-auto max-w-[1200px] border-x border-white/10 px-5 py-16 text-center sm:px-8 sm:py-24">
           <p className="font-mono text-[10px] font-bold uppercase tracking-[0.22em]">
             <span className="mr-2 text-[#6366F1]">+</span>
-            Two ways in
+            Start in under a minute
           </p>
           <h2 className="mx-auto mt-4 max-w-[24ch] font-clash text-[clamp(2rem,4.6vw,3.8rem)] font-semibold leading-[1.02] tracking-[-0.03em]">
-            Three commands to an agent. Two to self-host.
+            One endpoint to an agent. Two commands to self-host.
           </h2>
 
           <div className="mx-auto mt-9 max-w-[480px] space-y-6 text-left">
             <div>
               <div className="mb-2 flex items-center justify-between gap-3 font-mono text-[9px] font-bold uppercase tracking-[0.2em]">
-                <span>01 / Start with an agent</span>
+                <span>01 / Connect with MCP</span>
                 <span style={{ color: ACCENT.emerald }}>recommended</span>
+              </div>
+              <div className="space-y-2">
+                <InstallChip compact command={MCP_ENDPOINT} prefix="" />
+              </div>
+              <p className="mt-2 font-mono text-[9px] leading-[1.7] text-white/50">
+                Add the hosted endpoint as a Streamable HTTP server in Claude Code, Codex, Cursor,
+                or VS Code. OAuth opens on first connect.
+              </p>
+            </div>
+
+            <div>
+              <div className="mb-2 flex items-center justify-between gap-3 font-mono text-[9px] font-bold uppercase tracking-[0.2em]">
+                <span>02 / CLI setup</span>
+                <span style={{ color: ACCENT.indigo }}>optional</span>
               </div>
               <div className="space-y-2">
                 <InstallChip compact command={INSTALL_COMMAND} />
@@ -578,13 +615,14 @@ export default function LandingPage() {
                 <InstallChip compact command={LOGIN_COMMAND} />
               </div>
               <p className="mt-2 font-mono text-[9px] leading-[1.7] text-white/50">
-                No agent? Run <span className="text-white/75">kylrix login</span> instead of step 2.
+                Optional terminal setup or local stdio bridge. No agent? Run{' '}
+                <span className="text-white/75">kylrix login</span> instead of step 2.
               </p>
             </div>
 
             <div>
               <div className="mb-2 flex items-center justify-between gap-3 font-mono text-[9px] font-bold uppercase tracking-[0.2em]">
-                <span>02 / Self-host</span>
+                <span>03 / Self-host</span>
                 <span style={{ color: ACCENT.amber }}>two commands</span>
               </div>
               <div className="space-y-2">

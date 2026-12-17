@@ -8,26 +8,37 @@ description: >-
 
 # Kylrix Model Context Protocol (MCP)
 
-**Start here:** [docs/integrations.md](../docs/integrations.md)
-
-```bash
-kylrix setup agent          # auto-detect tools, write MCP config, add AGENTS.md block
-npx skills add kylrix/kylrix --skill mcp
-```
+**Start here:** [docs/mcp.md](../docs/mcp.md)
 
 ## Endpoint
 
-**Production:** `https://kylrix.space/api/v1/mcp`
+**Production (recommended):** `https://kylrix.tech/mcp` (Streamable HTTP; aliases `/api/v1/mcp` and `/api/mcp`)
 
 Self-hosted? See [SELFHOST.md](../SELFHOST.md).
 
 OAuth-capable clients need only the URL: the server exposes
-`/.well-known/oauth-protected-resource/api/v1/mcp`, dynamic client registration,
+`/.well-known/oauth-protected-resource/mcp`, dynamic client registration,
 and a `401` + `WWW-Authenticate` challenge. PATs still work for clients without OAuth.
 
 ## Quick Start
 
-### Smithery (recommended)
+### Hosted endpoint (recommended)
+
+```bash
+claude mcp add --transport http kylrix https://kylrix.tech/mcp
+```
+
+Or add `https://kylrix.tech/mcp` as a Streamable HTTP server in Cursor, Claude Desktop, Codex, or VS Code. OAuth opens in your browser on first connect — no install or token required.
+
+### Optional CLI setup
+
+```bash
+npm install -g @kylrix/cli
+kylrix setup agent          # auto-detect tools, write MCP config, add AGENTS.md block
+npx skills add kylrix/kylrix --skill kylrix-mcp
+```
+
+### Smithery (alternative)
 
 Mint a PAT at [Settings → Developers](https://kylrix.space/settings?tab=developers) (`kyl_pat_…`), then:
 
@@ -41,28 +52,14 @@ npx -y @smithery/cli install kylrix/kylrix --client antigravity
 
 Smithery wires the official endpoint. Add your PAT when prompted.
 
-### Claude Code (manual)
+### PAT header (clients without OAuth discovery)
+
 ```bash
-claude mcp add --transport http kylrix https://kylrix.space/api/v1/mcp \
+claude mcp add --transport http kylrix https://kylrix.tech/mcp \
   --header "Authorization: Bearer <YOUR_PAT_TOKEN>"
 ```
 
-### Cursor / Claude Desktop (manual)
-Copy [`.cursor/mcp.json.example`](../.cursor/mcp.json.example) → `.cursor/mcp.json` (do **not** commit tokens).
-
-```json
-{
-  "mcpServers": {
-    "kylrix": {
-      "type": "http",
-      "url": "https://kylrix.space/api/v1/mcp",
-      "headers": {
-        "Authorization": "Bearer <YOUR_PAT_TOKEN>"
-      }
-    }
-  }
-}
-```
+Copy [`.cursor/mcp.json.example`](../.cursor/mcp.json.example) → `.cursor/mcp.json` (do **not** commit tokens); add the PAT header if your client does not support OAuth.
 
 Mint PAT: **Settings → Developers** on [kylrix.space](https://kylrix.space). Reload IDE after saving.
 

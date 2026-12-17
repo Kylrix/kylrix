@@ -2,7 +2,7 @@
 
 Install: `npx skills add kylrix/kylrix --skill kylrix-mcp --skill api --skill cli` · Wire-in: [docs/integrations.md](../../docs/integrations.md)
 
-Base: `https://kylrix.space/api/v1` · MCP: `https://kylrix.space/api/v1/mcp` · Self-host: see `SELFHOST.md`
+Base: `https://kylrix.space/api/v1` · MCP: `https://kylrix.tech/mcp` · Self-host: see `SELFHOST.md`
 
 `/workspaces` and `/projects` are aliases. Nested **projects** live under a workspace: `/workspaces/:workspaceId/projects`.
 
