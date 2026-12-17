@@ -1,6 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
-import { auth } from './auth'
+import { rawAuth } from './auth'
+import { isUserLocked } from './account-lock-store'
 
 export type SessionUser = {
   id: string
@@ -8,11 +9,12 @@ export type SessionUser = {
   email: string
   username: string | null
   image: string | null
+  locked?: boolean
 }
 
 export const getCurrentSession = createServerFn({ method: 'GET' }).handler(
   async (): Promise<SessionUser | null> => {
-    const session = await auth.api.getSession({ headers: getRequestHeaders() })
+    const session = await rawAuth!.api.getSession({ headers: getRequestHeaders() })
     if (!session) return null
     const username =
       'username' in session.user && typeof session.user.username === 'string'
@@ -24,6 +26,7 @@ export const getCurrentSession = createServerFn({ method: 'GET' }).handler(
       email: session.user.email,
       username,
       image: session.user.image ?? null,
+      locked: await isUserLocked(session.user.id),
     }
   },
 )

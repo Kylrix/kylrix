@@ -5,16 +5,18 @@ import {
   Eye,
   EyeOff,
   ExternalLink,
+  Flag,
   Globe,
   Lock,
   Shield,
+  ShieldAlert,
   ShieldCheck,
 } from 'lucide-react'
 import { ObjectComments } from '../comments/ObjectComments'
 import { SharedPageShell, SharedUnavailable } from '../share/SharedPageShell'
 import { SharedWorkspaceBar } from '../share/SharedWorkspaceBar'
 import type { NoteComment } from '../../server/comments'
-import type { PublicVaultSecret } from '../../server/vault'
+import type { PublicVaultSecret, PublicVaultShareView } from '../../server/vault'
 import {
   decodeDekFragment,
   decryptWithDek,
@@ -213,19 +215,152 @@ function FieldRow({
   )
 }
 
+function ReportSharedItem({ itemId, onSuspended }: { itemId: string; onSuspended: () => void }) {
+  const [open, setOpen] = useState(false)
+  const [reason, setReason] = useState('Harmful or abusive content')
+  const [details, setDetails] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [message, setMessage] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  const submit = async () => {
+    setSubmitting(true)
+    setError(null)
+    setMessage(null)
+    try {
+      const response = await fetch(
+        `/api/v1/vault/public/${encodeURIComponent(itemId)}/report`,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ reason, details: details.trim() || undefined }),
+        },
+      )
+      const payload = (await response.json().catch(() => null)) as
+        | {
+            ok?: boolean
+            error?: { message?: string } | string
+            data?: { suspended?: boolean; alreadyReported?: boolean }
+          }
+        | null
+      if (!response.ok || payload?.ok === false) {
+        const rawError = payload?.error
+        const errorMessage =
+          typeof rawError === 'string' ? rawError : rawError?.message || 'Could not send report.'
+        setError(errorMessage)
+        return
+      }
+      if (payload?.data?.suspended) {
+        onSuspended()
+        return
+      }
+      setMessage(
+        payload?.data?.alreadyReported
+          ? 'We already received a report from this device. Thank you.'
+          : 'Thanks. Your report was received and will be reviewed.',
+      )
+      setOpen(false)
+    } catch {
+      setError('Could not send report. Check your connection and try again.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  if (!open) {
+    return (
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-white">
+        {message ? <span>{message}</span> : <span>Something wrong with this shared item?</span>}
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-black px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:border-white/30"
+        >
+          <Flag size={12} />
+          Report
+        </button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="mt-4 rounded-2xl border border-white/15 bg-black p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-sm font-bold text-white">Report this shared item</p>
+          <p className="mt-1 text-xs leading-5 text-white">
+            Reports from several unrelated visitors hide this link automatically while it is reviewed.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setOpen(false)}
+          className="rounded-lg border border-white/15 px-2.5 py-1 text-xs font-semibold text-white hover:border-white/30"
+        >
+          Close
+        </button>
+      </div>
+      <label className="mt-3 block text-xs font-semibold text-white">
+        Reason
+        <select
+          value={reason}
+          onChange={(event) => setReason(event.target.value)}
+          className="mt-1 w-full rounded-xl border border-white/15 bg-[#161412] px-3 py-2 text-sm text-white outline-none focus:border-[#6366F1]"
+        >
+          <option>Harmful or abusive content</option>
+          <option>Exposed private or personal information</option>
+          <option>Spam, scam, or phishing</option>
+          <option>Unwanted or accidental sharing</option>
+          <option>Other</option>
+        </select>
+      </label>
+      <label className="mt-3 block text-xs font-semibold text-white">
+        Details (optional)
+        <textarea
+          value={details}
+          onChange={(event) => setDetails(event.target.value.slice(0, 500))}
+          rows={3}
+          placeholder="Tell us briefly what is wrong with this page."
+          className="mt-1 w-full resize-none rounded-xl border border-white/15 bg-[#161412] px-3 py-2 text-sm text-white outline-none placeholder:text-white/45 focus:border-[#6366F1]"
+        />
+      </label>
+      {error && <p className="mt-2 text-xs font-medium text-red-300">{error}</p>}
+      <div className="mt-3 flex justify-end gap-2">
+        <button
+          type="button"
+          onClick={() => setOpen(false)}
+          className="rounded-xl border border-white/15 px-3.5 py-2 text-sm font-semibold text-white hover:border-white/30"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          disabled={submitting}
+          onClick={() => void submit()}
+          className="rounded-xl bg-[#6366F1] px-3.5 py-2 text-sm font-semibold text-white hover:bg-[#5254E8] disabled:opacity-60"
+        >
+          {submitting ? 'Sending…' : 'Submit report'}
+        </button>
+      </div>
+    </div>
+  )
+}
+
 export function PublicVaultView({
-  secret,
+  view,
   legacyKey,
   signedIn,
   comments,
 }: {
-  secret: PublicVaultSecret | null
+  view: PublicVaultShareView
   legacyKey?: string
   signedIn: boolean
   comments: NoteComment[]
 }) {
   const [key, setKey] = useState<string | null>(legacyKey ?? null)
   const [decrypted, setDecrypted] = useState<Decrypted | null>(null)
+  const [suspendedLocally, setSuspendedLocally] = useState(false)
+  const secret = view.state === 'active' ? view.secret : null
 
   useIsomorphicLayoutEffect(() => {
     if (!secret) return
@@ -266,6 +401,18 @@ export function PublicVaultView({
     if (decrypted.cardPIN) rows.push({ label: 'PIN', value: decrypted.cardPIN, secret: true })
     return rows
   }, [decrypted])
+
+  if (view.state === 'suspended' || suspendedLocally) {
+    return (
+      <SharedPageShell signedIn={signedIn}>
+        <SharedUnavailable
+          icon={<ShieldAlert size={22} />}
+          title="This shared item was suspended"
+          description="This item is hidden after reports from multiple unrelated visitors. The owner can review it and turn sharing back on from their vault."
+        />
+      </SharedPageShell>
+    )
+  }
 
   if (!secret) {
     return (
@@ -426,6 +573,7 @@ export function PublicVaultView({
             signedIn={signedIn}
             comments={comments}
           />
+          <ReportSharedItem itemId={secret.id} onSuspended={() => setSuspendedLocally(true)} />
         </div>
       </div>
     </SharedPageShell>

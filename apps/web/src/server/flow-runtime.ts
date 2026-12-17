@@ -17,6 +17,7 @@ import { FlowBindingService, resolveFlowBinding } from './flow-bindings'
 import type { FlowSurface } from './flow-bindings'
 import { FlowInstallService } from './flow-installs'
 import { canWriteToWorkspace } from './workspaces'
+import { isUserLocked } from './account-lock-store'
 
 export type FlowTrigger = {
   type: string
@@ -806,6 +807,7 @@ async function executeFlow(
   depth: number,
 ): Promise<void> {
   if (depth > MAX_DEPTH) return
+  if (await isUserLocked(userId)) return
 
   const runId = crypto.randomUUID()
   const started = Date.now()
@@ -912,8 +914,10 @@ export function emitFlowEvent(
 }
 
 /** API/MCP/web writes fire installed flows; never breaks the write path. */
-export async function dispatchServerFlowEvent(input: DispatchInput): Promise<void> {  try {
+export async function dispatchServerFlowEvent(input: DispatchInput): Promise<void> {
+  try {
     if (!input.userId) return
+    if (await isUserLocked(input.userId)) return
     const target = {
       workspaceId: input.workspaceId ?? null,
       entityKind: input.kind ?? null,
@@ -948,6 +952,7 @@ export async function runServerFlow(input: {
   workspaceId?: string | null
 }): Promise<{ ran: boolean; reason?: string }> {
   if (!input.userId || !input.flowId) return { ran: false, reason: 'userId and flowId required' }
+  if (await isUserLocked(input.userId)) return { ran: false, reason: 'Account is locked' }
   if (
     input.workspaceId &&
     !(await canWriteToWorkspace(input.userId, input.workspaceId))

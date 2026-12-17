@@ -1,12 +1,13 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
-import { eq, inArray } from 'drizzle-orm'
+import { eq, inArray, like } from 'drizzle-orm'
 import { apiBillingStatus } from './api-v1'
 import { auth } from './auth'
 import { db } from './db/client'
 import { verification } from './db/schema'
 import { createTokenForUser, normalizeScopes } from './pats'
 import type { PatScope } from './pats'
+import { isUserLocked } from './account-lock-store'
 
 const PAIRING_EXPIRY_SECONDS = 900
 const POLLING_INTERVAL_SECONDS = 5
@@ -332,6 +333,9 @@ export async function exchangePairingDeviceCode(deviceCode: string): Promise<Pai
 
   const userId = record.userId ?? record.statusMeta.grantedUserId
   if (!userId) return { status: 'access_denied', error: 'Pairing grant has no owner' }
+  if (await isUserLocked(userId)) {
+    return { status: 'access_denied', error: 'Account is locked' }
+  }
 
   const clientType = record.clientType.trim().toLowerCase()
   const { token, view } = await createTokenForUser(userId, {
@@ -405,3 +409,39 @@ export const approvePairing = createServerFn({ method: 'POST' })
     if (!result.ok) throw new Error(result.error ?? 'Pairing failed')
     return { ok: true, action: data.action }
   })
+
+
+export async function invalidatePairingsForUser(userId: string): Promise<void> {
+  if (!userId) return
+  const now = new Date().toISOString()
+  for (const record of new Set(store.byDeviceCode.values())) {
+    if (record.userId === userId || record.statusMeta.grantedUserId === userId) {
+      record.status = 'denied'
+      record.decidedAt = now
+      await persistRecord(record)
+    }
+  }
+  try {
+    const rows = await db
+      .select({ identifier: verification.identifier, value: verification.value })
+      .from(verification)
+      .where(like(verification.identifier, 'pairing:%'))
+    for (const row of rows) {
+      let record: PairingRecord
+      try {
+        record = JSON.parse(row.value) as PairingRecord
+      } catch {
+        continue
+      }
+      if (!record || (record.userId !== userId && record.statusMeta?.grantedUserId !== userId)) continue
+      record.status = 'denied'
+      record.decidedAt = now
+      await db
+        .update(verification)
+        .set({ value: JSON.stringify(record), updatedAt: new Date() })
+        .where(eq(verification.identifier, row.identifier))
+    }
+  } catch {
+    // In-memory invalidation still applies for the active instance.
+  }
+}

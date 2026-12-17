@@ -3,6 +3,7 @@ import { PAT_SCOPES, verifyBearer } from './pats'
 import type { BearerAuth, PatScope } from './pats'
 import { GEMINI_COMPATIBILITY_SCOPES, MCP_COMPATIBILITY_PAT_SCOPES } from './scopes'
 import { recordTokenRequestSignal } from './security-manager'
+import { isUserLocked } from './account-lock-store'
 
 function isMcpRequest(request: Request): boolean {
   let pathname = ''
@@ -26,11 +27,13 @@ export async function authenticateBearerRequest(request: Request): Promise<Beare
   if (!key) return null
   const pat = await verifyBearer(key)
   if (pat) {
+    if (await isUserLocked(pat.userId)) return null
     await recordTokenRequestSignal(pat, request).catch(() => undefined)
     return pat
   }
   const oauth = await verifyOAuthAccessToken(key).catch(() => null)
   if (!oauth) return null
+  if (await isUserLocked(oauth.userId)) return null
   const tokenScopes = new Set(oauth.scopes)
   const scopes = new Set<PatScope>()
   for (const scope of PAT_SCOPES) {

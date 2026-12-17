@@ -1,5 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { auth } from '../../../server/auth'
+import { rawAuth } from '../../../server/auth'
+import { isUserLocked } from '../../../server/account-lock-store'
 import { auditRequestMetaFromRequest, recordAuditEvent } from '../../../server/audit'
 
 function trustedAuthOrigins(): Set<string> {
@@ -72,6 +73,44 @@ function redirectErrorFromResponse(response: Response, requestUrl: string): stri
   }
 }
 
+function lockedAccountMayUseAuthPath(path: string): boolean {
+  const clean = path.toLowerCase()
+  return (
+    clean === 'get-session' ||
+    clean === 'ok' ||
+    clean === 'error' ||
+    clean === 'sign-out' ||
+    clean.startsWith('sign-in/') ||
+    clean.startsWith('sign-up/') ||
+    clean.startsWith('callback/') ||
+    clean === 'two-factor/verify-totp' ||
+    clean === 'two-factor/verify-backup-code' ||
+    clean === 'two-factor/send-otp' ||
+    clean === 'email-otp/send-verification-otp'
+  )
+}
+
+async function lockedAuthRejection(request: Request, path: string): Promise<Response | null> {
+  if (!request.headers.get('cookie')) return null
+  if (lockedAccountMayUseAuthPath(path)) return null
+  try {
+    const session = (await rawAuth!.api.getSession({ headers: request.headers })) as unknown as {
+      user?: { id?: string | null }
+    } | null
+    const userId = session?.user?.id ?? null
+    if (!userId || !(await isUserLocked(userId))) return null
+    return new Response(
+      JSON.stringify({
+        error: 'ACCOUNT_LOCKED',
+        message: 'This account is locked. Unlock it from the recovery screen before making changes.',
+      }),
+      { status: 403, headers: { 'content-type': 'application/json' } },
+    )
+  } catch {
+    return null
+  }
+}
+
 async function auditedAuthHandler(request: Request): Promise<Response> {
   const startedAt = Date.now()
   let path = ''
@@ -80,14 +119,17 @@ async function auditedAuthHandler(request: Request): Promise<Response> {
   } catch {
     path = 'index'
   }
+  const rejection = await lockedAuthRejection(request, path)
+  if (rejection) return rejection
+
   const shouldAudit =
     request.method !== 'GET' || path.includes('callback') || path.includes('verify')
-  if (!shouldAudit) return auth.handler(request)
+  if (!shouldAudit) return rawAuth!.handler(request)
 
   let userId: string | null = null
   let userEmail: string | null = null
   try {
-    const session = (await auth.api.getSession({
+    const session = (await rawAuth!.api.getSession({
       headers: request.headers,
     })) as unknown as {
       user?: { id?: string | null; email?: string | null }
@@ -100,7 +142,7 @@ async function auditedAuthHandler(request: Request): Promise<Response> {
 
   let response: Response
   try {
-    response = await auth.handler(request)
+    response = await rawAuth!.handler(request)
   } catch (error) {
     try {
       const requestMeta = auditRequestMetaFromRequest(request)

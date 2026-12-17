@@ -45,6 +45,7 @@ import {
 } from './agent-checkpoints'
 import type { CheckpointState } from './agent-checkpoints'
 import { auth } from './auth'
+import { getPublicVaultSuspensionState } from './public-vault-safety'
 import { sendChatMessageCore } from './chats'
 import {
   getFlowById,
@@ -4581,6 +4582,14 @@ export async function apiGetPublicVaultItem(
   const shared =
     meta.isPublic === true || meta.isGuest === true || meta.isShared === true
   if (!shared) throw new ApiError(404, 'Public secret not found or is not shared publicly')
+  const suspension = await getPublicVaultSuspensionState(row.id)
+  if (suspension.suspended) {
+    throw new ApiError(
+      410,
+      'This shared item was suspended after reports from multiple unrelated visitors.',
+      'public_item_suspended',
+    )
+  }
 
   const itemType = metaString(meta, 'itemType') ?? (row.type || 'login')
   const fields = vaultRowFields(row)

@@ -1,4 +1,5 @@
 import { betterAuth } from 'better-auth'
+import { APIError } from 'better-auth/api'
 import { apiKey } from '@better-auth/api-key'
 import { drizzleAdapter } from '@better-auth/drizzle-adapter'
 import { oauthProvider } from '@better-auth/oauth-provider'
@@ -18,6 +19,7 @@ import {
 } from './auth-policy'
 import { sendMailerooEmail } from './email'
 import { parsePasskeyMeta, resolvePasskeyRpId } from '../lib/passkey-webauthn-options'
+import { isUserLocked } from './account-lock-store'
 
 // This module leaks into the browser graph through server modules that also
 // export plain helpers. Nothing in it may touch `process` during a client
@@ -262,6 +264,12 @@ function createAuth() {
             userId = rows[0]?.id
           } catch {}
 
+          if (userId && type !== 'sign-in' && (await isUserLocked(userId))) {
+            throw new APIError(403, {
+              message: 'This account is locked. Unlock it from the recovery screen before changing account settings.',
+            })
+          }
+
           if (channel !== 'email' && userId) {
             const telegramDelivered = await sendOtpToTelegram(
               userId,
@@ -427,6 +435,58 @@ function createAuth() {
   })
 }
 
-export const auth = isBrowser
+const rawAuthInstance = isBrowser ? null : createAuth()
+
+export const rawAuth = isBrowser
   ? (null as unknown as ReturnType<typeof createAuth>)
-  : createAuth()
+  : rawAuthInstance
+
+type AuthApi = ReturnType<typeof createAuth>['api']
+
+function lockedError(): APIError {
+  return new APIError(403, {
+    message: 'This account is locked. Unlock it before continuing.',
+  })
+}
+
+function wrapAuthApi(api: AuthApi): AuthApi {
+  return new Proxy(api, {
+    get(target, prop) {
+      const value = Reflect.get(target, prop, target)
+      if (prop === 'getSession') {
+        return async (options?: unknown) => {
+          const session = await (value as (input?: unknown) => Promise<unknown>).call(target, options)
+          const userId = (session as { user?: { id?: string } } | null)?.user?.id
+          if (userId && (await isUserLocked(userId))) return null
+          return session
+        }
+      }
+      if (typeof value !== 'function') return value
+      return async (...args: unknown[]) => {
+        const input = args[0] as { headers?: unknown } | undefined
+        if (input && typeof input === 'object' && input.headers) {
+          const session = await (target.getSession as (i?: unknown) => Promise<unknown>)({
+            headers: input.headers,
+          })
+          const userId = (session as { user?: { id?: string } } | null)?.user?.id
+          if (userId && (await isUserLocked(userId))) throw lockedError()
+        }
+        return value.apply(target, args)
+      }
+    },
+  })
+}
+
+function wrapAuth<T extends ReturnType<typeof createAuth>>(instance: T): T {
+  return new Proxy(instance, {
+    get(target, prop) {
+      if (prop === 'api') return wrapAuthApi(target.api)
+      const value = Reflect.get(target, prop, target)
+      return typeof value === 'function' ? value.bind(target) : value
+    },
+  })
+}
+
+export const auth = rawAuthInstance
+  ? wrapAuth(rawAuthInstance)
+  : (null as unknown as ReturnType<typeof createAuth>)

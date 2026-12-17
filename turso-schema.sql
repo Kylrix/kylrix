@@ -982,7 +982,11 @@ CREATE TABLE vault_items (
     card_cvv TEXT,
     card_pin TEXT,
     comments_enabled INTEGER DEFAULT 1,
-    deleted_at TEXT
+    deleted_at TEXT,
+    public_suspended INTEGER NOT NULL DEFAULT 0,
+    public_suspended_at TEXT,
+    public_suspension_report_count INTEGER NOT NULL DEFAULT 0,
+    public_suspension_reason TEXT
   );
 
 CREATE TABLE `verification` (
@@ -1666,3 +1670,29 @@ CREATE TABLE IF NOT EXISTS token_security_events (
 );
 CREATE INDEX IF NOT EXISTS token_security_events_owner_idx ON token_security_events(owner_id, created_at);
 CREATE INDEX IF NOT EXISTS token_security_events_token_idx ON token_security_events(token_id, created_at);
+
+
+-- Account lockdown: blocks all operations on an account while preserving the
+-- current browser session for a restricted recovery/unlock screen.
+CREATE TABLE IF NOT EXISTS account_lockdowns (
+  user_id TEXT PRIMARY KEY,
+  locked_at TEXT NOT NULL,
+  locked_by_session_id TEXT,
+  failed_attempts INTEGER NOT NULL DEFAULT 0,
+  attempt_window_started_at TEXT,
+  locked_until TEXT,
+  updated_at TEXT NOT NULL
+);
+
+-- Reports submitted by unrelated visitors on a publicly shared vault item.
+-- Repeats from the same reporter key collapse via the unique index so only
+-- distinct clients count toward suspension.
+CREATE TABLE IF NOT EXISTS public_vault_reports (
+  id TEXT PRIMARY KEY,
+  item_id TEXT NOT NULL REFERENCES vault_items(id) ON DELETE CASCADE,
+  reporter_key TEXT NOT NULL,
+  reason TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS public_vault_reports_item_reporter_idx ON public_vault_reports(item_id, reporter_key);
+CREATE INDEX IF NOT EXISTS public_vault_reports_item_idx ON public_vault_reports(item_id);

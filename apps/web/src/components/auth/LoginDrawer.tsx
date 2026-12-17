@@ -3,6 +3,7 @@ import { useLocation, useRouter } from '@tanstack/react-router'
 import { LoginPanel } from './LoginPanel'
 import { useLoginDrawer } from './LoginDrawerProvider'
 import { purgeLocalAccountData } from '../../lib/offline/store'
+import { getCurrentSession } from '../../server/session'
 
 const PUBLIC_PATHS = new Set(['/', '/login', '/sign-in'])
 
@@ -53,7 +54,14 @@ export function LoginDrawer() {
       window.location.assign('/app')
       return
     }
-    void router.invalidate()
+    void (async () => {
+      const session = await getCurrentSession().catch(() => null)
+      if (session?.locked) {
+        window.location.assign('/app')
+        return
+      }
+      void router.invalidate()
+    })()
   }
 
   return (

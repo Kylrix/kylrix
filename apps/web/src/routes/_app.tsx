@@ -1,5 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { AppShell } from '../components/shell/AppShell'
+import { LockedAccountScreen } from '../components/auth/LockedAccountScreen'
 import { ShellSessionProvider, useShellSession } from '../components/shell/ShellSessionProvider'
 import { WorkspaceProvider } from '../components/workspace/WorkspaceProvider'
 import { hydrateOfflineMemory, readCache, readCacheSync } from '../lib/offline/store'
@@ -34,13 +35,18 @@ export const Route = createFileRoute('/_app')({
         }
       }
       const snapshot = getShellState()
-      if (snapshot?.user?.id) void syncPreferencesFromServer(snapshot.user.id)
+      if (snapshot?.user?.id && !snapshot.user.locked) {
+        void syncPreferencesFromServer(snapshot.user.id)
+      }
       void refreshShell({ throttleMs: 15_000 })
       return snapshot ?? { user: null, workspaces: [], notifications: [] }
     }
     try {
-      const [user, workspaces, notifications] = await Promise.all([
-        getCurrentSession(),
+      const user = await getCurrentSession()
+      if (user?.locked) {
+        return { user, workspaces: [], notifications: [] }
+      }
+      const [workspaces, notifications] = await Promise.all([
         listWorkspaces(),
         listNotifications(),
       ])
@@ -76,6 +82,10 @@ function AppLayout() {
 
 function AppLayoutContent() {
   const { user, workspaces, notifications } = useShellSession()
+
+  if (user?.locked) {
+    return <LockedAccountScreen user={user} />
+  }
 
   return (
     <WorkspaceProvider workspaces={workspaces} user={user}>

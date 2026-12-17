@@ -2,6 +2,7 @@ import { and, asc, desc, eq, inArray, isNull, lt, lte, or, sql } from 'drizzle-o
 import { db } from './db/client'
 import { notifications, scheduledJobs, user as userTable } from './db/schema'
 import { runServerFlow } from './flow-runtime'
+import { isUserLocked } from './account-lock-store'
 
 export type ScheduledJobStatus = 'pending' | 'running' | 'succeeded' | 'failed' | 'cancelled'
 
@@ -526,6 +527,11 @@ export async function runDueScheduledJobs(
     }
     const job = leased[i]
     try {
+      if (await isUserLocked(job.userId)) {
+        await failJob(job, new Error('Account is locked'))
+        failed += 1
+        continue
+      }
       const data = await executeScheduledJob(job)
       await completeJob(job, data)
       executed += 1

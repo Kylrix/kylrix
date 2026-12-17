@@ -15,6 +15,11 @@ import {
 } from '../lib/vault-crypto'
 import { parsePasskeyMeta } from '../lib/passkey-webauthn-options'
 import { broadcastRealtimeEvent } from './realtime'
+import {
+  clearPublicVaultSuspension,
+  getPublicVaultSuspensionState,
+  PUBLIC_VAULT_SUSPENSION_THRESHOLD,
+} from './public-vault-safety'
 
 export type TotpSecretRow = {
   id: string
@@ -852,6 +857,10 @@ export const setVaultSecretPublic = createServerFn({ method: 'POST' })
       })
       .where(eq(vaultItems.id, data.id))
 
+    // Turning sharing off or back on gives the item a clean slate; reports
+    // collected while it was shared must not linger after the owner intervenes.
+    await clearPublicVaultSuspension(data.id)
+
     await broadcastRealtimeEvent({
       userId,
       kind: 'vault',
@@ -864,6 +873,11 @@ export const setVaultSecretPublic = createServerFn({ method: 'POST' })
 
     return { id: data.id, isPublic: data.isPublic }
   })
+
+export type PublicVaultShareView =
+  | { state: 'active'; secret: PublicVaultSecret }
+  | { state: 'suspended'; suspendedAt: string | null; reportCount: number; threshold: number }
+  | { state: 'unavailable' }
 
 export type PublicVaultSecret = {
   id: string
@@ -882,34 +896,73 @@ export type PublicVaultSecret = {
   updatedAt: string
 }
 
+async function loadPublicVaultShareState(id: string): Promise<
+  | { state: 'active'; row: typeof vaultItems.$inferSelect }
+  | { state: 'suspended'; suspendedAt: string | null; reportCount: number }
+  | { state: 'unavailable' }
+> {
+  const rows = await db
+    .select()
+    .from(vaultItems)
+    .where(and(eq(vaultItems.id, id), eq(vaultItems.isTrashed, false)))
+    .limit(1)
+  const row = rows.at(0)
+  if (!row || !metadataIsShared(parseMetadata(row.metadata))) return { state: 'unavailable' }
+  const suspension = await getPublicVaultSuspensionState(id)
+  if (suspension.suspended) {
+    return {
+      state: 'suspended',
+      suspendedAt: suspension.suspendedAt,
+      reportCount: suspension.reportCount,
+    }
+  }
+  return { state: 'active', row }
+}
+
+function publicSecretFromRow(row: typeof vaultItems.$inferSelect): PublicVaultSecret {
+  const fields = vaultRowReadFields(row)
+  return {
+    id: row.id,
+    itemType: readItemType(row.metadata, row.type),
+    name: fields.name,
+    username: fields.username,
+    password: fields.password,
+    url: fields.url,
+    notes: fields.notes,
+    customFields: fields.customFields,
+    cardNumber: fields.cardNumber,
+    cardholderName: fields.cardholderName,
+    cardExpiry: fields.cardExpiry,
+    cardCVV: fields.cardCVV,
+    cardPIN: fields.cardPIN,
+    updatedAt: row.updatedAt,
+  }
+}
+
 export const getPublicVaultSecret = createServerFn({ method: 'GET' })
   .validator((input: { id: string }) => ({ id: String(input.id) }))
   .handler(async ({ data }): Promise<PublicVaultSecret | null> => {
-    const rows = await db
-      .select()
-      .from(vaultItems)
-      .where(and(eq(vaultItems.id, data.id), eq(vaultItems.isTrashed, false)))
-      .limit(1)
-    const row = rows.at(0)
-    if (!row || !metadataIsShared(parseMetadata(row.metadata))) return null
+    const view = await loadPublicVaultShareState(data.id)
+    if (view.state !== 'active') return null
+    return publicSecretFromRow(view.row)
+  })
 
-    const fields = vaultRowReadFields(row)
-    return {
-      id: row.id,
-      itemType: readItemType(row.metadata, row.type),
-      name: fields.name,
-      username: fields.username,
-      password: fields.password,
-      url: fields.url,
-      notes: fields.notes,
-      customFields: fields.customFields,
-      cardNumber: fields.cardNumber,
-      cardholderName: fields.cardholderName,
-      cardExpiry: fields.cardExpiry,
-      cardCVV: fields.cardCVV,
-      cardPIN: fields.cardPIN,
-      updatedAt: row.updatedAt,
+export const getPublicVaultShareView = createServerFn({ method: 'GET' })
+  .validator((input: { id: string }) => ({ id: String(input.id) }))
+  .handler(async ({ data }): Promise<PublicVaultShareView> => {
+    const view = await loadPublicVaultShareState(data.id)
+    if (view.state === 'active') {
+      return { state: 'active', secret: publicSecretFromRow(view.row) }
     }
+    if (view.state === 'suspended') {
+      return {
+        state: 'suspended',
+        suspendedAt: view.suspendedAt,
+        reportCount: view.reportCount,
+        threshold: PUBLIC_VAULT_SUSPENSION_THRESHOLD,
+      }
+    }
+    return { state: 'unavailable' }
   })
 
 const TOTP_SEALED_FIELDS = ['issuer', 'accountName', 'url', 'secretKey'] as const

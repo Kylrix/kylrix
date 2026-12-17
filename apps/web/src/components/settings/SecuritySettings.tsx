@@ -42,6 +42,17 @@ import { listCurrentMfaFactors, refreshAuthSession } from '../../lib/mfa'
 import { TwoFactorSidebar } from './TwoFactorSidebar'
 import { PasskeySidebar } from './PasskeySidebar'
 import type { PasskeySidebarTarget } from './PasskeySidebar'
+import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
+import { useSidebarPanel } from '../sidebar/NativeSidebar'
+import {
+  SidebarCard,
+  SidebarFrame,
+  SidebarGhostButton,
+  SidebarLabel,
+  SidebarPrimaryButton,
+} from '../sidebar/SidebarChrome'
+import { activateAccountLockdown } from '../../server/account-lockdown'
+import { refreshShell } from '../../lib/local-first/shell-store'
 
 const SMALL_BUTTON =
   'inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3.5 py-2 text-xs font-semibold text-[var(--ob-text-strong)] transition-colors hover:bg-[var(--ob-hover)] disabled:opacity-50'
@@ -1216,6 +1227,134 @@ function SignedInDevicesCard({ userId }: { userId: string }) {
   )
 }
 
+function LockdownCard() {
+  const [open, setOpen] = useState(false)
+
+  useSidebarPanel(open, {
+    key: 'account-lockdown',
+    width: 460,
+    presentation: 'bottom',
+    mobileHeight: 66,
+    onClose: () => setOpen(false),
+    render: (api) => <LockdownConfirmContent api={api} onClose={() => setOpen(false)} />,
+  })
+
+  return (
+    <SecurityCard variant="raised">
+      <SecurityHeading
+        tone="red"
+        icon={ShieldAlert}
+        title="Lockdown"
+        description="Immediately pause activity on your account and sign out every other device and connected key."
+        action={
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-danger)]/35 bg-[var(--ob-danger)]/10 px-3.5 py-2 text-xs font-bold text-[var(--ob-danger)] transition-colors hover:bg-[var(--ob-danger)]/20"
+          >
+            <Lock size={13} />
+            Turn on lockdown
+          </button>
+        }
+      />
+      <ul className="mt-4 grid gap-2 text-[11px] leading-5 text-[var(--ob-text-muted)] sm:grid-cols-3">
+        <li className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-3">
+          Signs out other browsers, devices, CLI keys, API tokens, integrations and pairing grants.
+        </li>
+        <li className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-3">
+          Blocks reads, writes, flows, scheduled jobs and API access until you unlock.
+        </li>
+        <li className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-3">
+          Keeps this browser signed in so you can unlock with 2FA, a passkey, your master password or an email code.
+        </li>
+      </ul>
+    </SecurityCard>
+  )
+}
+
+function LockdownConfirmContent({
+  api,
+  onClose,
+}: {
+  api: SidebarLayerApi
+  onClose: () => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const confirm = async () => {
+    if (busy) return
+    setBusy(true)
+    setError(null)
+    try {
+      await activateAccountLockdown()
+      await refreshShell({ force: true }).catch(() => undefined)
+      api.close()
+      window.location.assign('/app')
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not lock down your account.')
+      setBusy(false)
+    }
+  }
+
+  return (
+    <SidebarFrame
+      icon={<ShieldAlert size={15} />}
+      accent="#F43F5E"
+      title="Turn on lockdown?"
+      subtitle="This takes effect immediately"
+      onClose={onClose}
+      footer={
+        <>
+          <div className="flex items-center gap-2">
+            <SidebarPrimaryButton
+              onClick={() => void confirm()}
+              disabled={busy}
+              accent="#F43F5E"
+              className="flex-1"
+            >
+              {busy ? <Loader2 size={14} className="animate-spin" /> : <Lock size={14} />}
+              {busy ? 'Locking down…' : 'Turn on lockdown'}
+            </SidebarPrimaryButton>
+            <SidebarGhostButton onClick={() => api.close()} disabled={busy}>
+              Cancel
+            </SidebarGhostButton>
+          </div>
+          {error && <p className="text-[11px] font-medium text-rose-400">{error}</p>}
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <SidebarCard>
+          <SidebarLabel>What happens</SidebarLabel>
+          <ul className="mt-2.5 flex flex-col gap-2 text-xs leading-5 text-white/70">
+            <li className="flex gap-2">
+              <LogOut size={13} className="mt-0.5 shrink-0 text-rose-400" />
+              Every other browser session and device is signed out.
+            </li>
+            <li className="flex gap-2">
+              <KeyRound size={13} className="mt-0.5 shrink-0 text-rose-400" />
+              CLI, API, agent, OAuth tokens and integrations are revoked.
+            </li>
+            <li className="flex gap-2">
+              <Lock size={13} className="mt-0.5 shrink-0 text-rose-400" />
+              Your workspace activity, flows and scheduled jobs pause.
+            </li>
+            <li className="flex gap-2">
+              <Unlock size={13} className="mt-0.5 shrink-0 text-emerald-400" />
+              This browser stays signed in so you can unlock right away.
+            </li>
+          </ul>
+        </SidebarCard>
+        <p className="px-1 text-[11px] leading-5 text-white/45">
+          You will need 2FA, a passkey, your master password, or a verification code sent to your
+          email or Telegram to turn lockdown off.
+        </p>
+      </div>
+    </SidebarFrame>
+  )
+}
+
 function SecurityInsightsCard({
   hasTeamsAccess,
   onOpenSecurityManager,
@@ -1308,6 +1447,7 @@ export function SecuritySettings({
       <UnlockPreferencesCard />
       <TwoFactorCard />
       <SignedInDevicesCard userId={userId} />
+      <LockdownCard />
       <SecurityInsightsCard
         hasTeamsAccess={hasTeamsAccess}
         onOpenSecurityManager={onOpenSecurityManager}

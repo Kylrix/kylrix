@@ -131,6 +131,31 @@ export const vaultItems = sqliteTable(
   (table) => [index('vault_user_updated_idx').on(table.userId, table.updatedAt)],
 )
 
+export const accountLockdowns = sqliteTable('account_lockdowns', {
+  userId: text('user_id').primaryKey(),
+  lockedAt: text('locked_at').notNull(),
+  lockedBySessionId: text('locked_by_session_id'),
+  failedAttempts: integer('failed_attempts').notNull().default(0),
+  attemptWindowStartedAt: text('attempt_window_started_at'),
+  lockedUntil: text('locked_until'),
+  updatedAt: text('updated_at').notNull(),
+})
+
+export const publicVaultReports = sqliteTable(
+  'public_vault_reports',
+  {
+    id: text('id').primaryKey(),
+    itemId: text('item_id').notNull(),
+    reporterKey: text('reporter_key').notNull(),
+    reason: text('reason'),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [
+    uniqueIndex('public_vault_reports_item_reporter_idx').on(table.itemId, table.reporterKey),
+    index('public_vault_reports_item_idx').on(table.itemId),
+  ],
+)
+
 export const keychain = sqliteTable(
   'keychain',
   {

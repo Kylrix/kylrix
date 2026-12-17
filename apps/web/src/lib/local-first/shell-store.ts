@@ -40,6 +40,7 @@ function sameShell(a: ShellState, b: ShellState): boolean {
     a.user?.email === b.user?.email &&
     a.user?.username === b.user?.username &&
     a.user?.image === b.user?.image &&
+    a.user?.locked === b.user?.locked &&
     aWorkspaces.length === bWorkspaces.length &&
     aNotifications.length === bNotifications.length &&
     JSON.stringify(aWorkspaces) === JSON.stringify(bWorkspaces) &&

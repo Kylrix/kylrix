@@ -148,8 +148,12 @@ import {
   lookupPairingByUserCode,
   requestPairing,
 } from '../../../server/pairing'
-import { auth as betterAuth } from '../../../server/auth'
+import { auth as betterAuth, rawAuth } from '../../../server/auth'
 import { resolveBillingEmail, startCheckoutForUser } from '../../../server/billing/checkout-actions'
+import {
+  publicVaultReporterKeyFromRequest,
+  reportPublicVaultItem,
+} from '../../../server/public-vault-safety'
 import { claimCouponForUser } from '../../../server/billing/coupons'
 import { exportAccountDataForUser } from '../../../server/data-transfer'
 import { readPublicIdea } from '../../../server/public'
@@ -258,6 +262,34 @@ function publicShareRetryAfter(request: Request): number | null {
       const oldest = publicShareHits.keys().next().value
       if (oldest === undefined) break
       publicShareHits.delete(oldest)
+    }
+  }
+  return null
+}
+
+const publicReportHits = new Map<string, number[]>()
+const PUBLIC_REPORT_WINDOW_MS = 10 * 60_000
+const PUBLIC_REPORT_MAX = 10
+const PUBLIC_REPORT_TRACKED_IPS = 5_000
+
+function publicReportRetryAfter(request: Request): number | null {
+  const key = routeClientIp(request)
+  const now = Date.now()
+  const recent = (publicReportHits.get(key) ?? []).filter((t) => now - t < PUBLIC_REPORT_WINDOW_MS)
+  if (recent.length >= PUBLIC_REPORT_MAX) {
+    publicReportHits.set(key, recent)
+    return Math.max(1, Math.ceil((PUBLIC_REPORT_WINDOW_MS - (now - recent[0])) / 1000))
+  }
+  recent.push(now)
+  publicReportHits.set(key, recent)
+  if (publicReportHits.size > PUBLIC_REPORT_TRACKED_IPS) {
+    for (const [other, hits] of publicReportHits) {
+      if (hits.every((t) => now - t >= PUBLIC_REPORT_WINDOW_MS)) publicReportHits.delete(other)
+    }
+    while (publicReportHits.size > PUBLIC_REPORT_TRACKED_IPS) {
+      const oldest = publicReportHits.keys().next().value
+      if (oldest === undefined) break
+      publicReportHits.delete(oldest)
     }
   }
   return null
@@ -533,6 +565,78 @@ async function handle(request: Request, method: string, splat: string): Promise<
         source: 'public',
         error: error instanceof Error ? error.message : 'Public vault read failed',
       })
+    }
+  }
+
+  if (
+    method === 'POST' &&
+    segments.length >= 4 &&
+    segments[3] === 'report' &&
+    ((segments[0] === 'vault' && segments[1] === 'public') ||
+      (segments[0] === 'public' && segments[1] === 'vault'))
+  ) {
+    const retryAfter = publicReportRetryAfter(request)
+    if (retryAfter !== null) {
+      return json(
+        {
+          ok: false,
+          error: {
+            code: 'rate_limited',
+            message: 'Too many reports. Wait a few minutes and try again.',
+            retry_after_sec: retryAfter,
+          },
+        },
+        429,
+        { 'retry-after': String(retryAfter) },
+      )
+    }
+    const itemId = segments.slice(2, -1).join('/')
+    try {
+      const body = await bodyOf(request)
+      const session = await rawAuth!.api
+        .getSession({ headers: request.headers })
+        .catch(() => null)
+      const reasonParts = [body.reason, body.details]
+        .filter((part): part is string => typeof part === 'string' && part.trim().length > 0)
+        .map((part) => part.trim())
+      const outcome = await reportPublicVaultItem({
+        itemId,
+        reporterKey: publicVaultReporterKeyFromRequest(request),
+        reason: reasonParts.join(' — ') || undefined,
+        reporterUserId: session?.user?.id ?? null,
+      })
+      if (outcome.status === 'not_found') {
+        return json(
+          { ok: false, error: { code: 'not_found', message: 'Public secret not found or is not shared publicly' } },
+          404,
+        )
+      }
+      if (outcome.status === 'owner') {
+        return json(
+          {
+            ok: false,
+            error: {
+              code: 'owner_cannot_report',
+              message: 'This is your own item. Turn sharing off from your vault instead.',
+            },
+          },
+          400,
+        )
+      }
+      return json({
+        ok: true,
+        data: {
+          reported: outcome.status === 'recorded' || outcome.status === 'suspended',
+          alreadyReported: outcome.status === 'already_reported',
+          alreadySuspended: outcome.status === 'already_suspended',
+          reportCount: outcome.reportCount,
+          threshold: outcome.threshold,
+          suspended: outcome.suspended,
+          suspendedAt: outcome.suspendedAt,
+        },
+      })
+    } catch (error) {
+      return errorResponse(error)
     }
   }
 
