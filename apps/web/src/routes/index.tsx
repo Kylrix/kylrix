@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { LandingShell } from '../components/landing/LandingShell'
 import { getCurrentSession } from '../server/session'
@@ -78,6 +79,37 @@ export const Route = createFileRoute('/')({
 })
 
 function LandingPage() {
-  const { user, mcpUri } = Route.useLoaderData()
+  const { user: loaderUser, mcpUri } = Route.useLoaderData()
+  const [user, setUser] = useState(loaderUser)
+
+  useEffect(() => {
+    setUser(loaderUser)
+  }, [loaderUser])
+
+  useEffect(() => {
+    let active = true
+    const sync = () => {
+      void getCurrentSession()
+        .then((next) => {
+          if (active) setUser(next)
+        })
+        .catch(() => undefined)
+    }
+    sync()
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) sync()
+    }
+    const onAuthChange = () => sync()
+    window.addEventListener('pageshow', onPageShow)
+    window.addEventListener('kylrix:auth:login', onAuthChange)
+    window.addEventListener('kylrix:auth:logout', onAuthChange)
+    return () => {
+      active = false
+      window.removeEventListener('pageshow', onPageShow)
+      window.removeEventListener('kylrix:auth:login', onAuthChange)
+      window.removeEventListener('kylrix:auth:logout', onAuthChange)
+    }
+  }, [])
+
   return <LandingShell user={user} mcpUri={mcpUri} />
 }

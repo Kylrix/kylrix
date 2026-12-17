@@ -2,6 +2,7 @@ import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { ArrowLeft, Check, Sparkles } from 'lucide-react'
 import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
 import { Topbar } from '../components/shell/Topbar'
+import { IdentityAvatar } from '../components/common/IdentityAvatar'
 import { getCurrentSession } from '../server/session'
 
 type Plan = {
@@ -59,16 +60,17 @@ export const Route = createFileRoute('/pricing')({
   head: () => ({ meta: [{ title: 'Pricing · Kylrix' }] }),
   loader: async () => {
     try {
-      return { signedIn: Boolean(await getCurrentSession()) }
+      return { user: await getCurrentSession() }
     } catch {
-      return { signedIn: false }
+      return { user: null }
     }
   },
   component: PricingPage,
 })
 
 function PricingPage() {
-  const { signedIn } = Route.useLoaderData()
+  const { user } = Route.useLoaderData()
+  const signedIn = Boolean(user)
   const { open: openLogin } = useLoginDrawer()
   const navigate = useNavigate()
 
@@ -89,7 +91,22 @@ function PricingPage() {
 
   return (
     <div className="min-h-dvh bg-[var(--ob-canvas)] pt-[88px] text-[var(--ob-text)]">
-      <Topbar signedIn={signedIn} />
+      <Topbar
+        signedIn={signedIn}
+        avatar={
+          user ? (
+            <IdentityAvatar
+              src={user.image}
+              userId={user.id}
+              displayName={user.name}
+              username={user.username}
+              email={user.email}
+              fallback={(user.name || user.email || 'U').charAt(0).toUpperCase()}
+              size={38}
+            />
+          ) : undefined
+        }
+      />
 
       <main className="mx-auto w-full max-w-5xl px-4 py-12 sm:px-6 sm:py-16">
         <Link
