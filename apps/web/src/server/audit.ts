@@ -306,9 +306,15 @@ export function auditRequestMetaFromHeaders(
     return { ip: null, userAgent: null, method: method ?? null, path: path ?? null }
   }
   const forwarded = headerValue(headers, ['x-forwarded-for'])
+  const forwardedLast = forwarded
+    ?.split(',')
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .pop()
   const rawIp =
     headerValue(headers, ['cf-connecting-ip', 'x-real-ip', 'true-client-ip']) ||
-    (forwarded ? forwarded.split(',')[0]?.trim() || null : null)
+    forwardedLast ||
+    null
   return {
     ip: rawIp ? rawIp.slice(0, 64) : null,
     userAgent: headerValue(headers, ['user-agent'])?.slice(0, 512) ?? null,

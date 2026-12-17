@@ -29,6 +29,7 @@ export function verifyBlockBeeWebhookPostSignature(
 
 /** When false, signature verification is skipped (local/debug only). */
 export function shouldVerifyBlockBeeWebhookSignature(): boolean {
+  if (process.env.NODE_ENV === 'production') return true
   return process.env.BLOCKBEE_ALLOW_UNSIGNED_WEBHOOKS !== 'true'
 }
 

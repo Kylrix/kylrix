@@ -1113,7 +1113,7 @@ function SignedInDevicesCard({ userId }: { userId: string }) {
     setError(null)
     setRevoking(session.id)
     try {
-      await revokeActiveSession({ data: { sessionId: session.token } })
+      await revokeActiveSession({ data: { sessionId: session.id } })
       setSessionsRefresh((count) => count + 1)
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not sign out that device')

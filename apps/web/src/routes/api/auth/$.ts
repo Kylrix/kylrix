@@ -2,8 +2,47 @@ import { createFileRoute } from '@tanstack/react-router'
 import { auth } from '../../../server/auth'
 import { auditRequestMetaFromRequest, recordAuditEvent } from '../../../server/audit'
 
+function trustedAuthOrigins(): Set<string> {
+  const isProduction = process.env.NODE_ENV === 'production'
+  const baseURL = isProduction
+    ? process.env.BETTER_AUTH_URL || process.env.NEXT_PUBLIC_APP_URL || 'https://kylrix.tech'
+    : process.env.KYLRIX_AUTH_BASE_URL || 'http://localhost:3005'
+  const candidates = [
+    baseURL,
+    'https://kylrix.tech',
+    'https://kylrix.space',
+    'https://www.kylrix.space',
+    ...(!isProduction ? ['http://localhost:3005', 'http://127.0.0.1:3005'] : []),
+    process.env.NEXT_PUBLIC_APP_URI || '',
+  ]
+  const origins = new Set<string>()
+  for (const candidate of candidates) {
+    if (!candidate) continue
+    try {
+      origins.add(new URL(candidate).origin)
+    } catch {
+      // Ignore malformed configured origins.
+    }
+  }
+  return origins
+}
+
 function authPreflight(request: Request): Response {
-  const origin = request.headers.get('origin') || new URL(request.url).origin
+  const origin = request.headers.get('origin')
+  if (!origin) {
+    return new Response(null, { status: 204, headers: { vary: 'Origin' } })
+  }
+  let requestOrigin = ''
+  try {
+    requestOrigin = new URL(request.url).origin
+  } catch {
+    requestOrigin = ''
+  }
+  const allowed =
+    origin === requestOrigin || trustedAuthOrigins().has(origin)
+  if (!allowed) {
+    return new Response(null, { status: 403, headers: { vary: 'Origin' } })
+  }
   return new Response(null, {
     status: 204,
     headers: {
@@ -11,8 +50,8 @@ function authPreflight(request: Request): Response {
       'access-control-allow-credentials': 'true',
       'access-control-allow-methods': 'GET, POST, OPTIONS',
       'access-control-allow-headers':
-        request.headers.get('access-control-request-headers') ||
-        'authorization, content-type, accept',
+        'authorization, content-type, accept, x-kylrix-otp-channel',
+      'access-control-max-age': '600',
       vary: 'Origin',
     },
   })

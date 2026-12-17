@@ -1,3 +1,5 @@
+import { publicOrigin } from './public-origin'
+
 const corsHeaders = {
   'access-control-allow-origin': '*',
   'access-control-allow-methods': 'GET, OPTIONS',
@@ -5,12 +7,7 @@ const corsHeaders = {
 }
 
 function siteUrl(request: Request): string {
-  const url = new URL(request.url)
-  const forwardedProto = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim()
-  const forwardedHost = request.headers.get('x-forwarded-host')?.split(',')[0]?.trim()
-  const proto = forwardedProto || url.protocol.replace(':', '')
-  const host = forwardedHost || request.headers.get('host') || url.host
-  return host ? `${proto}://${host}` : url.origin
+  return publicOrigin(request)
 }
 
 function manifest(site: string) {

@@ -207,18 +207,40 @@ function errorResponse(error: unknown): Response {
     typeof (error as { status?: unknown } | null)?.status === 'number'
       ? (error as { status: number }).status
       : 500
+  if (status >= 500) {
+    console.error(
+      '[api] request failed',
+      error instanceof Error ? error.message : 'Unknown server error',
+    )
+    return json({ error: 'Something went wrong' }, status)
+  }
   return json({ error: message, ...(code ? { code } : {}) }, status)
 }
 
 const publicShareHits = new Map<string, number[]>()
 const PUBLIC_SHARE_WINDOW_MS = 60_000
 const PUBLIC_SHARE_MAX = 60
+const PUBLIC_SHARE_TRACKED_IPS = 5_000
+
+function routeClientIp(request: Request): string {
+  const cf = request.headers.get('cf-connecting-ip')?.trim()
+  if (cf) return cf.slice(0, 64)
+  const realIp = request.headers.get('x-real-ip')?.trim()
+  if (realIp) return realIp.slice(0, 64)
+  const chain = request.headers.get('x-forwarded-for')
+  if (chain) {
+    const last = chain
+      .split(',')
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .pop()
+    if (last) return last.slice(0, 64)
+  }
+  return 'unknown'
+}
 
 function publicShareRetryAfter(request: Request): number | null {
-  const key =
-    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
-    request.headers.get('cf-connecting-ip') ||
-    'unknown'
+  const key = routeClientIp(request)
   const now = Date.now()
   const recent = (publicShareHits.get(key) ?? []).filter((t) => now - t < PUBLIC_SHARE_WINDOW_MS)
   if (recent.length >= PUBLIC_SHARE_MAX) {
@@ -227,9 +249,14 @@ function publicShareRetryAfter(request: Request): number | null {
   }
   recent.push(now)
   publicShareHits.set(key, recent)
-  if (publicShareHits.size > 5_000) {
+  if (publicShareHits.size > PUBLIC_SHARE_TRACKED_IPS) {
     for (const [other, hits] of publicShareHits) {
       if (hits.every((t) => now - t >= PUBLIC_SHARE_WINDOW_MS)) publicShareHits.delete(other)
+    }
+    while (publicShareHits.size > PUBLIC_SHARE_TRACKED_IPS) {
+      const oldest = publicShareHits.keys().next().value
+      if (oldest === undefined) break
+      publicShareHits.delete(oldest)
     }
   }
   return null
@@ -427,10 +454,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
   }
 
   if (segments[0] === 'feedback' && segments.length === 1 && method === 'POST') {
-    const clientKey =
-      request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
-      request.headers.get('cf-connecting-ip') ||
-      'unknown'
+    const clientKey = routeClientIp(request)
     const optionalActor = request.headers.get('authorization')
       ? await authenticate(request).catch(() => null)
       : null

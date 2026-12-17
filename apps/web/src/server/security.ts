@@ -5,7 +5,6 @@ import { getMasterpassSyncStatus } from './auth-status'
 
 export type ActiveSession = {
   id: string
-  token: string
   createdAt: string
   expiresAt: string
   ipAddress: string | null
@@ -23,7 +22,6 @@ export const listActiveSessions = createServerFn({ method: 'GET' }).handler(
     return sessions
       .map((session) => ({
         id: session.id,
-        token: session.token,
         createdAt: new Date(session.createdAt).toISOString(),
         expiresAt: new Date(session.expiresAt).toISOString(),
         ipAddress: session.ipAddress ?? null,
@@ -37,15 +35,24 @@ export const listActiveSessions = createServerFn({ method: 'GET' }).handler(
 export const revokeActiveSession = createServerFn({ method: 'POST' })
   .validator((input: { sessionId: string }) => ({ sessionId: String(input.sessionId) }))
   .handler(async ({ data }) => {
+    const headers = getRequestHeaders()
+    const current = await auth.api.getSession({ headers })
+    if (!current) throw new Error('Sign in to manage devices')
+    const sessions = await auth.api.listSessions({ headers })
+    const target = sessions.find((session) => session.id === data.sessionId)
+    if (!target) throw new Error('Session not found')
     await auth.api.revokeSession({
-      headers: getRequestHeaders(),
-      body: { token: data.sessionId },
+      headers,
+      body: { token: target.token },
     })
     return { ok: true }
   })
 
 export const revokeOtherSessions = createServerFn({ method: 'POST' }).handler(async () => {
-  await auth.api.revokeOtherSessions({ headers: getRequestHeaders() })
+  const headers = getRequestHeaders()
+  const current = await auth.api.getSession({ headers })
+  if (!current) throw new Error('Sign in to manage devices')
+  await auth.api.revokeOtherSessions({ headers })
   return { ok: true }
 })
 

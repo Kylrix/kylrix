@@ -29,7 +29,7 @@ async function currentUserId(): Promise<string | null> {
 }
 
 function passkeySecret(): string {
-  const configured = process.env.APPWRITE_API || process.env.BETTER_AUTH_SECRET
+  const configured = process.env.BETTER_AUTH_SECRET || process.env.APPWRITE_API
   if (configured) return configured
   if (process.env.NODE_ENV === 'production') {
     throw new Error('A challenge signing secret must be configured in production')
@@ -41,31 +41,24 @@ function requestHost(): string {
   try {
     const headers = getRequestHeaders()
     const host = headers.get('host') || headers.get('x-forwarded-host') || ''
-    return host.split(',')[0].trim()
+    const first = host.split(',')[0]?.trim().toLowerCase() || ''
+    if (!first || first.length > 253 || /[\s/@\\?#]/.test(first)) return ''
+    try {
+      return new URL(`https://${first}`).host
+    } catch {
+      return ''
+    }
   } catch {
     return ''
   }
 }
 
-function resolveOrigin(
-  hostnameOverride?: string | null,
-  hostHeaderOverride?: string | null,
-): { rpID: string; origin: string } {
-  let hostname = typeof hostnameOverride === 'string' ? hostnameOverride.trim() : ''
-  let host = typeof hostHeaderOverride === 'string' ? hostHeaderOverride.trim() : ''
-
-  if (!hostname || !host) {
-    const headerHost = requestHost()
-    if (headerHost) {
-      host = headerHost
-      hostname = headerHost.split(':')[0]
-    }
-  }
-
-  hostname = hostname || 'localhost'
-  host = host || 'localhost'
-
-  const rpID = resolvePasskeyRpId(hostname)
+function resolveOrigin(): { rpID: string; origin: string } {
+  const host = requestHost() || 'localhost'
+  const hostname = host.startsWith('[')
+    ? host.slice(1, host.indexOf(']'))
+    : host.split(':')[0]
+  const rpID = resolvePasskeyRpId(hostname || 'localhost')
   const protocol = hostname === 'localhost' || hostname.startsWith('127.') ? 'http' : 'https'
   return { rpID, origin: `${protocol}://${host}` }
 }
@@ -422,7 +415,7 @@ export const registerPasskey = createServerFn({ method: 'POST' })
       }
       const wrappedKey = wrappedBytes.toString('base64')
 
-      const { rpID, origin } = resolveOrigin(data.hostname, data.hostHeader)
+      const { rpID, origin } = resolveOrigin()
 
       let verificationResult: Awaited<ReturnType<typeof verifyRegistrationResponse>>
       try {
@@ -939,7 +932,7 @@ export const getPasskeyLoginOptions = createServerFn({ method: 'POST' })
           }
         }
 
-        const { rpID } = resolveOrigin(data.hostname, data.hostHeader)
+        const { rpID } = resolveOrigin()
         const options = await generateAuthenticationOptions({
           rpID,
           allowCredentials,
@@ -1113,7 +1106,7 @@ export const verifyPasskeyLogin = createServerFn({ method: 'POST' })
           }
         }
 
-        const { rpID, origin } = resolveOrigin(data.hostname, data.hostHeader)
+        const { rpID, origin } = resolveOrigin()
         let verificationResult: Awaited<ReturnType<typeof verifyAuthenticationResponse>>
         try {
           verificationResult = await verifyAuthenticationResponse({

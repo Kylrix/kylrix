@@ -1,12 +1,29 @@
 export const MCP_ENDPOINT_PATHS = ['/mcp', '/api/v1/mcp', '/api/mcp'] as const
 
+function sanitizeHost(raw: string | null | undefined): string {
+  if (!raw) return ''
+  const host = raw.trim().toLowerCase()
+  if (!host || host.length > 253) return ''
+  if (/[\s/@\\?#]/.test(host)) return ''
+  return host
+}
+
+function sanitizeProto(raw: string | null | undefined): 'http' | 'https' | null {
+  const proto = raw?.split(',')[0]?.trim().toLowerCase()
+  return proto === 'http' || proto === 'https' ? proto : null
+}
+
 export function publicOrigin(request: Request): string {
   const url = new URL(request.url)
-  const forwardedProto = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim()
-  const forwardedHost = request.headers.get('x-forwarded-host')?.split(',')[0]?.trim()
-  const proto = forwardedProto || url.protocol.replace(':', '')
-  const host = forwardedHost || request.headers.get('host') || url.host
-  return host ? `${proto}://${host}` : url.origin
+  const proto = sanitizeProto(request.headers.get('x-forwarded-proto')) ?? url.protocol.replace(':', '')
+  const forwardedHost = sanitizeHost(request.headers.get('x-forwarded-host')?.split(',')[0])
+  const host = sanitizeHost(forwardedHost || request.headers.get('host') || url.host)
+  if (!host) return url.origin
+  try {
+    return new URL(`${proto}://${host}`).origin
+  } catch {
+    return url.origin
+  }
 }
 
 export function canonicalMcpPath(pathname: string): string {

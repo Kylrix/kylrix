@@ -308,7 +308,16 @@ async function fulfillKelviqCheckout(
 
   const expectedAmountUsd = Number(meta.expectedAmountUsd) || 0
   const collectedRaw = object.amount ?? metadata.expectedAmountUsd
-  const collectedUsd = Number.parseFloat(String(collectedRaw ?? '')) || expectedAmountUsd
+  const hasCollectedField =
+    collectedRaw !== undefined &&
+    collectedRaw !== null &&
+    String(collectedRaw).trim() !== ''
+  const parsedCollected = hasCollectedField ? Number.parseFloat(String(collectedRaw)) : NaN
+  const collectedUsd = hasCollectedField
+    ? Number.isFinite(parsedCollected)
+      ? parsedCollected
+      : 0
+    : expectedAmountUsd
   const tolerance = 0.01
   if (expectedAmountUsd > 0 && collectedUsd + tolerance < expectedAmountUsd) {
     console.warn(
@@ -660,9 +669,15 @@ export async function handleBachsWebhook(request: Request): Promise<Response> {
       ? (eventData.pricing as Record<string, unknown>)
       : {}
   const rawCollected = eventData.amount ?? pricing.amount
-  const parsedCollected = Number.parseFloat(String(rawCollected ?? ''))
-  const collectedUsd = Number.isFinite(parsedCollected) && parsedCollected > 0
-    ? parsedCollected
+  const hasCollectedField =
+    rawCollected !== undefined &&
+    rawCollected !== null &&
+    String(rawCollected).trim() !== ''
+  const parsedCollected = hasCollectedField ? Number.parseFloat(String(rawCollected)) : NaN
+  const collectedUsd = hasCollectedField
+    ? Number.isFinite(parsedCollected)
+      ? parsedCollected
+      : 0
     : expectedAmountUsd
   if (expectedAmountUsd > 0 && collectedUsd + 0.01 < expectedAmountUsd) {
     console.warn(

@@ -49,17 +49,24 @@ export const Route = createFileRoute('/api/telegram/webhook')({
           )
         }
 
+        const expected = (process.env.TELEGRAM_WEBHOOK_SECRET ?? '').trim()
+        if (process.env.NODE_ENV === 'production') {
+          if (!expected) {
+            return Response.json(
+              { ok: false, error: 'Telegram webhook secret is not configured' },
+              { status: 503 },
+            )
+          }
+          const header = request.headers.get('authorization') ?? ''
+          const provided = header.startsWith('Bearer ') ? header.slice(7).trim() : ''
+          if (!provided || !(await verifyTelegramSecretToken(provided, expected))) {
+            return Response.json({ ok: false, error: 'Unauthorized' }, { status: 401 })
+          }
+        }
+
         const url = new URL(request.url)
         let syncResult: unknown = null
         if (url.searchParams.get('sync') === 'true') {
-          if (process.env.NODE_ENV === 'production') {
-            const expected = process.env.TELEGRAM_WEBHOOK_SECRET ?? ''
-            const header = request.headers.get('authorization') ?? ''
-            const provided = header.startsWith('Bearer ') ? header.slice(7).trim() : ''
-            if (!expected || !(await verifyTelegramSecretToken(provided, expected))) {
-              return Response.json({ ok: false, error: 'Unauthorized' }, { status: 401 })
-            }
-          }
           syncResult = await syncTelegramBot(url.origin)
         }
 

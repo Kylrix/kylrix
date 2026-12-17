@@ -40,7 +40,14 @@ type ScheduledController = {
   cron?: string
   scheduledTime?: number
 }
-type LimiterName = 'RL_AUTH' | 'RL_AUTH_STRICT' | 'RL_MCP' | 'RL_API' | 'RL_PUBLIC' | 'RL_PAGE'
+type LimiterName =
+  | 'RL_AUTH'
+  | 'RL_AUTH_STRICT'
+  | 'RL_MCP'
+  | 'RL_API'
+  | 'RL_PUBLIC'
+  | 'RL_PAGE'
+  | 'RL_SERVER_FN'
 type CacheStorageWithDefault = CacheStorage & { default?: Cache }
 
 const RATE_LIMITS: Record<LimiterName, { limit: number; windowMs: number }> = {
@@ -50,6 +57,7 @@ const RATE_LIMITS: Record<LimiterName, { limit: number; windowMs: number }> = {
   RL_MCP: { limit: 300, windowMs: 60_000 },
   RL_API: { limit: 300, windowMs: 60_000 },
   RL_PAGE: { limit: 300, windowMs: 60_000 },
+  RL_SERVER_FN: { limit: 600, windowMs: 60_000 },
 }
 
 const JOB_MESSAGE_TYPE = 'run_scheduled_jobs'
@@ -76,9 +84,33 @@ function logEvent(
   else console.log(line)
 }
 
+function normalizeIp(raw: string | null | undefined): string {
+  if (!raw) return ''
+  let trimmed = raw.trim()
+  if (!trimmed) return ''
+  // Strip brackets/ports without mangling bare IPv6 literals.
+  const bracketed = /^\[([^\]]+)\](?::\d+)?$/.exec(trimmed)
+  if (bracketed) {
+    trimmed = bracketed[1]
+  } else if (/^\d{1,3}(?:\.\d{1,3}){3}:\d+$/.test(trimmed)) {
+    trimmed = trimmed.slice(0, trimmed.lastIndexOf(':'))
+  }
+  return trimmed.slice(0, 64)
+}
+
 function clientIp(request: Request): string {
-  const forwarded = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
-  return request.headers.get('cf-connecting-ip') || forwarded || 'unknown'
+  const cf = normalizeIp(request.headers.get('cf-connecting-ip'))
+  if (cf) return cf
+  const realIp = normalizeIp(request.headers.get('x-real-ip'))
+  if (realIp) return realIp
+  // The right-most X-Forwarded-For entry is the hop added by the trusted edge
+  // proxy; left-most entries are client-controlled and trivially spoofable.
+  const forwardedChain = request.headers.get('x-forwarded-for')
+  if (forwardedChain) {
+    const last = forwardedChain.split(',').map((part) => normalizeIp(part)).filter(Boolean).pop()
+    if (last) return last
+  }
+  return 'unknown'
 }
 
 function isAuthPath(path: string): boolean {
@@ -153,6 +185,10 @@ export class StrictRateLimiter extends DurableObject {
   }
 }
 
+function isServerFnPath(path: string): boolean {
+  return path.startsWith('/_serverFn/')
+}
+
 function rateLimitChecks(method: string, path: string): LimiterName[] {
   const checks: LimiterName[] = []
   if (isAuthMutation(method, path)) checks.push('RL_AUTH_STRICT')
@@ -160,9 +196,11 @@ function rateLimitChecks(method: string, path: string): LimiterName[] {
   if (isPublicShareApiPath(path)) checks.push('RL_PUBLIC')
   if (isMcpPath(path)) checks.push('RL_MCP')
   if (path.startsWith('/api/')) checks.push('RL_API')
+  if (isServerFnPath(path)) checks.push('RL_SERVER_FN')
   if (
     (method === 'GET' || method === 'HEAD') &&
     !path.startsWith('/api/') &&
+    !isServerFnPath(path) &&
     !path.startsWith('/.well-known/') &&
     !path.startsWith('/assets/') &&
     !path.startsWith('/brand/')
@@ -255,7 +293,14 @@ const SECURITY_HEADERS: Array<[string, string]> = [
   ['x-content-type-options', 'nosniff'],
   ['referrer-policy', 'strict-origin-when-cross-origin'],
   ['x-frame-options', 'SAMEORIGIN'],
-  ['permissions-policy', 'camera=(), microphone=(), geolocation=()'],
+  ['cross-origin-opener-policy', 'same-origin-allow-popups'],
+  ['cross-origin-resource-policy', 'same-origin'],
+  ['x-dns-prefetch-control', 'off'],
+  ['x-permitted-cross-domain-policies', 'none'],
+  [
+    'permissions-policy',
+    'camera=(), microphone=(), geolocation=(), payment=(), usb=(), magnetometer=(), gyroscope=()',
+  ],
 ]
 
 function withSecurityHeaders(response: Response, url: URL): Response {
