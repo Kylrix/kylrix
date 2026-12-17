@@ -78,9 +78,7 @@ A new harness (Claude Code, Codex, Cursor, phone, or this one) must be able to p
 - **Always Run `git pull` First (STRICT)**: The agent MUST always execute `git pull` at the start of every session or before beginning any work, task execution, or file modifications. This ensures the working tree is cleanly aligned with the remote upstream repository and prevents diverged branches or merge conflicts.
 - **Git Operations Permitted**: The agent is permitted and expected to perform Git operations. After implementing any fix or feature, the agent must consolidate the modifications, perform a commit with a descriptive message, and push the changes immediately. **Do not wait for the user to ask** — commit + push is part of finishing the task (see also `shipping-mode`).
 - **Pure Commit Messages (STRICT)**: When committing, NEVER add any co-author metadata (e.g., `Co-authored-by:` headers, names, or emails). Commit messages must contain only the pure commit message description. Leave author identification entirely to the automatic system git configuration.
-- **Conditional Fork Syncing (STRICT)**: Routine pushes go to `origin` (`Kylrix/kylrix`). Pushing to the fork (`nathfavour/kylrix`) triggers automated Vercel deployments where build minute quotas are limited. Therefore:
-  - Do NOT sync the fork on routine commits when build/lint have not been executed.
-  - Whenever `pnpm lint` and build / type check verification are run and pass with zero errors, autonomously sync that verified commit to the fork immediately (`env -u GITHUB_TOKEN gh repo sync nathfavour/kylrix --source Kylrix/kylrix` or `env -u GITHUB_TOKEN gh api -X POST /repos/nathfavour/kylrix/merge-upstream -f branch=master`) without waiting for or asking manual permission.
+- **No Fork Syncing (STRICT)**: Fork syncing to `nathfavour/kylrix` was an old Vercel deployment practice and is retired. Pushes go only to `origin` (`Kylrix/kylrix`), e.g. `git push origin HEAD:run`. Do NOT sync the `nathfavour/kylrix` fork after commits, builds, or lint.
 
 ### ⚡ Development Standards
 - **Canonical App**: Only implement against **`kylrix/`**. Legacy trees at repo root are for reference only.
