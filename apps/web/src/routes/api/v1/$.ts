@@ -584,13 +584,13 @@ async function handle(request: Request, method: string, splat: string): Promise<
           .catch(() => null)
         const bearer = session ? null : await authenticate(request).catch(() => null)
         const userId = session?.user.id ?? bearer?.userId ?? null
-        if (!userId && action === 'approve') {
+        if (!userId) {
           return json(
             {
               ok: false,
               error: {
                 code: 'unauthorized',
-                message: 'Sign in on this browser to authorize this client, then approve again.',
+                message: 'Sign in on this browser to review this pairing request, then try again.',
               },
             },
             401,
@@ -598,7 +598,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
         }
         const result = await decidePairing({
           userCode: code,
-          userId: userId ?? 'anonymous',
+          userId,
           action,
           grantedScopes: body.grantedScopes,
         })
