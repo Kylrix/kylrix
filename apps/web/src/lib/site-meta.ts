@@ -1,7 +1,7 @@
 import { configuredPublicOrigin } from './deployment-mode'
 
 export function siteOrigin(): string {
-  if (typeof window !== 'undefined' && window.location?.origin) {
+  if (typeof window !== 'undefined') {
     return window.location.origin.replace(/\/+$/, '')
   }
   return configuredPublicOrigin()

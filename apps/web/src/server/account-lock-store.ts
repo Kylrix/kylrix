@@ -47,7 +47,7 @@ export async function getAccountLockdown(userId: string): Promise<AccountLockdow
     const row = (
       await db.select().from(accountLockdowns).where(eq(accountLockdowns.userId, userId)).limit(1)
     ).at(0)
-    return row ? (row as AccountLockdownRow) : null
+    return row ?? null
   } catch {
     return null
   }

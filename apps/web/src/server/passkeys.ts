@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders, setCookie } from '@tanstack/react-start/server'
 import { and, eq, inArray, sql } from 'drizzle-orm'
-import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
+import { createHmac } from 'node:crypto'
 import {
   generateAuthenticationOptions,
   verifyAuthenticationResponse,
@@ -10,124 +10,23 @@ import {
 import { auth } from './auth'
 import { db } from './db/client'
 import { keychain, passkey, user, verification } from './db/schema'
+import { parsePasskeyMeta } from '../lib/passkey-webauthn-options'
+import type { PasskeySummary } from '../lib/passkey-webauthn-options'
 import {
-  parsePasskeyMeta,
-  resolvePasskeyRpId
-  
-} from '../lib/passkey-webauthn-options'
-import type {PasskeySummary} from '../lib/passkey-webauthn-options';
-
-type KeychainRow = typeof keychain.$inferSelect
-type BetterAuthPasskeyRow = typeof passkey.$inferSelect
-
-const CHALLENGE_TTL_MS = 5 * 60 * 1000
-const CHALLENGE_IDENTIFIER = 'passkey-login-challenge'
+  burnChallenge,
+  CHALLENGE_TTL_MS,
+  createChallengeToken,
+  parseTransportList,
+  passkeySecret,
+  resolveOrigin,
+  updateKeychainPasskeyMetadata,
+  verifyChallengeToken,
+} from './passkey-core'
+import type { BetterAuthPasskeyRow, KeychainRow } from './passkey-core'
 
 async function currentUserId(): Promise<string | null> {
   const session = await auth.api.getSession({ headers: getRequestHeaders() })
   return session?.user.id ?? null
-}
-
-function passkeySecret(): string {
-  const configured = process.env.BETTER_AUTH_SECRET || process.env.APPWRITE_API
-  if (configured) return configured
-  if (process.env.NODE_ENV === 'production') {
-    throw new Error('A challenge signing secret must be configured in production')
-  }
-  return 'secret-key-fallback-dev-only'
-}
-
-function requestHost(): string {
-  try {
-    const headers = getRequestHeaders()
-    const host = headers.get('host') || headers.get('x-forwarded-host') || ''
-    const first = host.split(',')[0]?.trim().toLowerCase() || ''
-    if (!first || first.length > 253 || /[\s/@\\?#]/.test(first)) return ''
-    try {
-      return new URL(`https://${first}`).host
-    } catch {
-      return ''
-    }
-  } catch {
-    return ''
-  }
-}
-
-function resolveOrigin(): { rpID: string; origin: string } {
-  const host = requestHost() || 'localhost'
-  const hostname = host.startsWith('[')
-    ? host.slice(1, host.indexOf(']'))
-    : host.split(':')[0]
-  const rpID = resolvePasskeyRpId(hostname || 'localhost')
-  const protocol = hostname === 'localhost' || hostname.startsWith('127.') ? 'http' : 'https'
-  return { rpID, origin: `${protocol}://${host}` }
-}
-
-function createChallengeToken(challenge: string, expiresAt: number): string {
-  const payload = JSON.stringify({ c: challenge, e: expiresAt })
-  const payloadB64 = Buffer.from(payload).toString('base64url')
-  const sig = createHmac('sha256', passkeySecret()).update(payloadB64).digest('base64url')
-  return `${payloadB64}.${sig}`
-}
-
-function verifyChallengeToken(
-  challengeToken: string,
-): { valid: boolean; challenge?: string; expiresAt?: number; expired?: boolean } {
-  const parts = challengeToken.split('.')
-  if (parts.length !== 2) return { valid: false }
-  const [payloadB64, sig] = parts
-  if (!payloadB64 || !sig) return { valid: false }
-
-  let secret: string
-  try {
-    secret = passkeySecret()
-  } catch {
-    return { valid: false }
-  }
-
-  const expectedSig = createHmac('sha256', secret).update(payloadB64).digest('base64url')
-  const sigHash = createHash('sha256').update(sig).digest()
-  const expectedHash = createHash('sha256').update(expectedSig).digest()
-  if (!timingSafeEqual(sigHash, expectedHash)) return { valid: false }
-
-  try {
-    const payload = JSON.parse(
-      Buffer.from(payloadB64, 'base64url').toString('utf8'),
-    ) as { c?: unknown; e?: unknown }
-    const expiresAt = Number(payload.e)
-    if (typeof payload.c !== 'string' || !payload.c || !Number.isFinite(expiresAt)) {
-      return { valid: false }
-    }
-    if (Date.now() > expiresAt) return { valid: false, expired: true }
-    return { valid: true, challenge: payload.c, expiresAt }
-  } catch {
-    return { valid: false }
-  }
-}
-
-async function burnChallenge(
-  challengeToken: string,
-  challenge: string,
-  expiresAt: number,
-): Promise<boolean> {
-  try {
-    const id = `pkchal_${createHash('sha256').update(challengeToken).digest('hex')}`
-    const consumed = await db
-      .insert(verification)
-      .values({
-        id,
-        identifier: CHALLENGE_IDENTIFIER,
-        value: challenge,
-        expiresAt: new Date(expiresAt),
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      })
-      .onConflictDoNothing()
-      .returning({ id: verification.id })
-    return consumed.length > 0
-  } catch {
-    return false
-  }
 }
 
 async function findUserIdByEmail(email: string): Promise<string | null> {
@@ -139,69 +38,6 @@ async function findUserIdByEmail(email: string): Promise<string | null> {
     .where(sql`lower(${user.email}) = ${normalized}`)
     .limit(1)
   return rows[0]?.id ?? null
-}
-
-function parseObjectJson(value: unknown): Record<string, unknown> {
-  if (typeof value === 'string') {
-    const trimmed = value.trim()
-    if (!trimmed) return {}
-    try {
-      const parsed: unknown = JSON.parse(trimmed)
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        return parsed as Record<string, unknown>
-      }
-    } catch {
-      return {}
-    }
-    return {}
-  }
-  if (value && typeof value === 'object' && !Array.isArray(value)) {
-    return { ...(value as Record<string, unknown>) }
-  }
-  return {}
-}
-
-function updateKeychainPasskeyMetadata(
-  row: KeychainRow,
-  patch: { name?: string; authPasskey?: boolean; counter?: number },
-): { nonce: string; metadata: string; updatedAt: string } {
-  const rawMeta = parseObjectJson(row.metadata)
-  const params = parseObjectJson(rawMeta.params ?? row.nonce ?? null)
-  if (patch.name !== undefined) {
-    rawMeta.name = patch.name
-    params.name = patch.name
-  }
-  if (patch.authPasskey !== undefined) {
-    rawMeta.authPasskey = patch.authPasskey
-    params.authPasskey = patch.authPasskey
-  }
-  if (patch.counter !== undefined) {
-    rawMeta.counter = patch.counter
-    params.counter = patch.counter
-  }
-  const paramsJson = JSON.stringify(params)
-  rawMeta.params = paramsJson
-  return {
-    nonce: paramsJson,
-    metadata: JSON.stringify(rawMeta),
-    updatedAt: new Date().toISOString(),
-  }
-}
-
-function parseTransportList(value: unknown): string[] {
-  if (Array.isArray(value)) {
-    return value
-      .filter((item): item is string => typeof item === 'string')
-      .map((item) => item.trim())
-      .filter(Boolean)
-  }
-  if (typeof value === 'string') {
-    return value
-      .split(',')
-      .map((item) => item.trim())
-      .filter(Boolean)
-  }
-  return []
 }
 
 async function mirrorPasskeyIntoBetterAuth(
@@ -1273,185 +1109,3 @@ export const getPasskeyRegisterFallbackSeed = createServerFn({ method: 'POST' })
     },
   )
 
-export async function getLockedAccountPasskeyOptions(userId: string): Promise<
-  | { success: true; options: Record<string, unknown>; challengeToken: string }
-  | { success: false; error: string }
-> {
-  try {
-    const keychainRows = await db
-      .select({
-        account: keychain.account,
-        metadata: keychain.metadata,
-        nonce: keychain.nonce,
-      })
-      .from(keychain)
-      .where(and(eq(keychain.userId, userId), eq(keychain.type, 'passkey')))
-    const parsedRows = keychainRows.map(parsePasskeyMeta)
-    const disabled = new Set(
-      parsedRows
-        .filter((meta) => !meta.authPasskey && meta.credentialId)
-        .map((meta) => meta.credentialId as string),
-    )
-    const allowed = new Set<string>()
-    for (const meta of parsedRows) {
-      if (meta.authPasskey && meta.credentialId) allowed.add(meta.credentialId)
-    }
-    const baRows = await db
-      .select({ credentialID: passkey.credentialID })
-      .from(passkey)
-      .where(eq(passkey.userId, userId))
-    for (const row of baRows) {
-      if (row.credentialID && !disabled.has(row.credentialID)) allowed.add(row.credentialID)
-    }
-    if (allowed.size === 0) {
-      return { success: false, error: 'No passkey is available for this account.' }
-    }
-    const { rpID } = resolveOrigin()
-    const options = await generateAuthenticationOptions({
-      rpID,
-      allowCredentials: Array.from(allowed).map((id) => ({ id, type: 'public-key' as const })),
-      userVerification: 'preferred',
-    })
-    const expiresAt = Date.now() + CHALLENGE_TTL_MS
-    return {
-      success: true,
-      options: JSON.parse(JSON.stringify(options)) as Record<string, unknown>,
-      challengeToken: createChallengeToken(options.challenge, expiresAt),
-    }
-  } catch (error) {
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Could not start passkey verification.',
-    }
-  }
-}
-
-export async function verifyLockedAccountPasskey(
-  userId: string,
-  authResp: Record<string, unknown> | null,
-  challengeToken: string,
-): Promise<{ success: true } | { success: false; error: string }> {
-  try {
-    if (!authResp) return { success: false, error: 'Invalid passkey response.' }
-    const authRespId = typeof authResp.id === 'string' ? authResp.id.trim() : ''
-    if (!authRespId) return { success: false, error: 'Credential not found.' }
-    if (!challengeToken) return { success: false, error: 'Invalid challenge token.' }
-
-    const keychainRows = await db
-      .select()
-      .from(keychain)
-      .where(and(eq(keychain.userId, userId), eq(keychain.type, 'passkey')))
-    let keychainRow: KeychainRow | null = null
-    let parsed: ReturnType<typeof parsePasskeyMeta> | null = null
-    for (const row of keychainRows) {
-      const meta = parsePasskeyMeta(row)
-      if (meta.credentialId && meta.credentialId === authRespId) {
-        keychainRow = row
-        parsed = meta
-        break
-      }
-    }
-
-    let baOnlyRow: BetterAuthPasskeyRow | null = null
-    if (!keychainRow) {
-      const baMatches = await db
-        .select()
-        .from(passkey)
-        .where(and(eq(passkey.credentialID, authRespId), eq(passkey.userId, userId)))
-        .limit(1)
-      baOnlyRow = baMatches.at(0) ?? null
-      if (!baOnlyRow) return { success: false, error: 'Credential not found.' }
-    }
-
-    let credentialId: string
-    let publicKeyBase64: string
-    let storedCounter: number
-    let transports: string[]
-    if (keychainRow && parsed) {
-      if (!parsed.credentialId) return { success: false, error: 'Credential not found.' }
-      if (!parsed.authPasskey) {
-        return { success: false, error: 'This passkey is not authorized for login.' }
-      }
-      if (!parsed.publicKey) return { success: false, error: 'This passkey is missing its public key.' }
-      credentialId = parsed.credentialId
-      publicKeyBase64 = parsed.publicKey
-      storedCounter = parsed.counter
-      transports = parsed.transports
-    } else if (baOnlyRow) {
-      credentialId = baOnlyRow.credentialID
-      publicKeyBase64 = baOnlyRow.publicKey
-      storedCounter = Number(baOnlyRow.counter) || 0
-      transports = parseTransportList(baOnlyRow.transports)
-    } else {
-      return { success: false, error: 'Credential not found.' }
-    }
-
-    const publicKeyBytes = Buffer.from(publicKeyBase64, 'base64')
-    if (publicKeyBytes.length === 0) {
-      return { success: false, error: 'This passkey is missing its public key.' }
-    }
-    const challengeCheck = verifyChallengeToken(challengeToken)
-    if (!challengeCheck.valid || !challengeCheck.challenge) {
-      return {
-        success: false,
-        error: challengeCheck.expired
-          ? 'Passkey verification expired. Please retry.'
-          : 'Invalid challenge token.',
-      }
-    }
-    const consumed = await burnChallenge(
-      challengeToken,
-      challengeCheck.challenge,
-      challengeCheck.expiresAt || Date.now() + CHALLENGE_TTL_MS,
-    )
-    if (!consumed) {
-      return { success: false, error: 'This passkey challenge was already used. Please retry.' }
-    }
-
-    const { rpID, origin } = resolveOrigin()
-    let verificationResult: Awaited<ReturnType<typeof verifyAuthenticationResponse>>
-    try {
-      verificationResult = await verifyAuthenticationResponse({
-        response: authResp as unknown as Parameters<typeof verifyAuthenticationResponse>[0]['response'],
-        expectedChallenge: challengeCheck.challenge,
-        expectedOrigin: origin,
-        expectedRPID: rpID,
-        credential: {
-          id: credentialId,
-          publicKey: Uint8Array.from(publicKeyBytes),
-          counter: storedCounter,
-          transports: transports as unknown as Parameters<
-            typeof verifyAuthenticationResponse
-          >[0]['credential']['transports'],
-        },
-      })
-    } catch (error) {
-      return { success: false, error: error instanceof Error ? error.message : 'Invalid passkey response.' }
-    }
-    if (!verificationResult.verified) return { success: false, error: 'Invalid passkey response.' }
-
-    const newCounter = verificationResult.authenticationInfo.newCounter
-    if (keychainRow) {
-      try {
-        await db
-          .update(keychain)
-          .set(updateKeychainPasskeyMetadata(keychainRow, { counter: newCounter }))
-          .where(eq(keychain.id, keychainRow.id))
-      } catch {
-        /* counter sync is best effort */
-      }
-    } else if (baOnlyRow) {
-      try {
-        await db.update(passkey).set({ counter: newCounter }).where(eq(passkey.id, baOnlyRow.id))
-      } catch {
-        /* counter sync is best effort */
-      }
-    }
-    return { success: true }
-  } catch (error) {
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Passkey verification failed.',
-    }
-  }
-}

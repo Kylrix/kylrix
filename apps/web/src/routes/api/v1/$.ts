@@ -603,7 +603,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
         itemId,
         reporterKey: publicVaultReporterKeyFromRequest(request),
         reason: reasonParts.join(' — ') || undefined,
-        reporterUserId: session?.user?.id ?? null,
+        reporterUserId: session?.user.id ?? null,
       })
       if (outcome.status === 'not_found') {
         return json(

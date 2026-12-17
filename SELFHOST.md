@@ -223,8 +223,10 @@ start. Stop writes with `MAINTENANCE_MODE=read_only` for larger migrations, back
 then restart normally.
 
 The published image is built from the `run` branch by
-`.github/workflows/docker-publish.yml` (gated on `vars.SUCCESSFUL_BUILD == 'true'`). Building
-locally uses `SELFHOST_BUILD=1 pnpm --filter @kylrix/web build:selfhost` inside Docker.
+`.github/workflows/docker-publish.yml`, triggered automatically after the
+`Deploy TanStack app to Cloudflare` workflow (lint + production build) succeeds. Manual dispatch
+is available for verified commits while `vars.SUCCESSFUL_BUILD == 'true'`. Building locally uses
+`SELFHOST_BUILD=1 pnpm --filter @kylrix/web build:selfhost` inside Docker.
 
 ## Running the Node build without Docker
 

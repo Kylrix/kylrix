@@ -1,21 +1,14 @@
 name: Publish self-host image to GHCR
 
-# Builds the TanStack Start single-container image and pushes it to
-# ghcr.io/kylrix/kylrix. Gated on SUCCESSFUL_BUILD == 'true' so images are only
-# published from verified commits.
+# Publishes the TanStack Start single-container image to ghcr.io/kylrix/kylrix
+# only after the Cloudflare deploy workflow (lint + production build) succeeds on
+# the run branch. Manual dispatch remains available for verified commits while
+# SUCCESSFUL_BUILD == 'true'.
 on:
-  push:
+  workflow_run:
+    workflows: ['Deploy TanStack app to Cloudflare']
+    types: [completed]
     branches: [run]
-    paths:
-      - 'Dockerfile'
-      - 'docker-compose.yml'
-      - 'selfhost/**'
-      - 'apps/web/**'
-      - 'packages/**'
-      - 'turso-schema.sql'
-      - 'package.json'
-      - 'pnpm-lock.yaml'
-      - 'pnpm-workspace.yaml'
   workflow_dispatch:
 
 permissions:
@@ -28,31 +21,37 @@ concurrency:
 
 jobs:
   publish:
-    if: ${{ vars.SUCCESSFUL_BUILD == 'true' }}
+    if: >-
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event != 'pull_request' &&
+       github.event.workflow_run.head_branch == 'run') ||
+      (github.event_name == 'workflow_dispatch' && vars.SUCCESSFUL_BUILD == 'true')
     runs-on: ubuntu-latest
     steps:
+      - name: Resolve source commit
+        id: source
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          WORKFLOW_SHA: ${{ github.event.workflow_run.head_sha }}
+          DISPATCH_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_run" ]; then
+            sha="$WORKFLOW_SHA"
+          else
+            sha="$DISPATCH_SHA"
+          fi
+          if ! printf '%s' "$sha" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "Invalid source commit SHA" >&2
+            exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
       - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
         with:
-          version: 12.11.2
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Lint
-        run: pnpm lint
-
-      - name: Build self-host bundle
-        run: pnpm build:selfhost
+          ref: ${{ steps.source.outputs.sha }}
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -72,6 +71,6 @@ jobs:
           push: true
           tags: |
             ghcr.io/kylrix/kylrix:latest
-            ghcr.io/kylrix/kylrix:${{ github.sha }}
+            ghcr.io/kylrix/kylrix:${{ steps.source.outputs.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

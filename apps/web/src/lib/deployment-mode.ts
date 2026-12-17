@@ -4,8 +4,12 @@ const TRUTHY = new Set(['true', '1', 'yes', 'on'])
 
 function readEnv(name: string): string {
   try {
-    if (typeof process === 'undefined' || !process.env) return ''
-    return String(process.env[name] ?? '').trim()
+    const proc = (
+      globalThis as {
+        process?: { env?: Record<string, string | undefined> }
+      }
+    ).process
+    return String(proc?.env?.[name] ?? '').trim()
   } catch {
     return ''
   }
@@ -13,25 +17,21 @@ function readEnv(name: string): string {
 
 function readViteEnv(name: string): string {
   try {
-    const env = (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env
-    return String(env?.[name] ?? '').trim()
+    const meta = import.meta as unknown as {
+      env?: Record<string, string | undefined>
+    }
+    return String(meta.env?.[name] ?? '').trim()
   } catch {
     return ''
   }
 }
 
 export function isSelfHostedDeployment(): boolean {
-  try {
-    if (
-      typeof process !== 'undefined' &&
-      process.env &&
-      (TRUTHY.has(String(process.env.SELFHOSTED ?? '').trim().toLowerCase()) ||
-        TRUTHY.has(String(process.env.SELFHOST_MODE ?? '').trim().toLowerCase()))
-    ) {
-      return true
-    }
-  } catch {
-    // Ignore unavailable process env in the browser.
+  if (
+    TRUTHY.has(readEnv('SELFHOSTED').toLowerCase()) ||
+    TRUTHY.has(readEnv('SELFHOST_MODE').toLowerCase())
+  ) {
+    return true
   }
   return TRUTHY.has(readViteEnv('VITE_SELFHOSTED').toLowerCase())
 }

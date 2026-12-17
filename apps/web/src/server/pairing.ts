@@ -427,13 +427,20 @@ export async function invalidatePairingsForUser(userId: string): Promise<void> {
       .from(verification)
       .where(like(verification.identifier, 'pairing:%'))
     for (const row of rows) {
-      let record: PairingRecord
+      let parsed: unknown
       try {
-        record = JSON.parse(row.value) as PairingRecord
+        parsed = JSON.parse(row.value)
       } catch {
         continue
       }
-      if (!record || (record.userId !== userId && record.statusMeta?.grantedUserId !== userId)) continue
+      if (!parsed || typeof parsed !== 'object') continue
+      const record = parsed as PairingRecord
+      if (
+        record.userId !== userId &&
+        record.statusMeta.grantedUserId !== userId
+      ) {
+        continue
+      }
       record.status = 'denied'
       record.decidedAt = now
       await db

@@ -35,7 +35,7 @@ import { parsePasskeyMeta } from '../lib/passkey-webauthn-options'
 import {
   getLockedAccountPasskeyOptions,
   verifyLockedAccountPasskey,
-} from './passkeys'
+} from './passkey-lockdown'
 
 export type LockdownFactor = 'two_factor' | 'passkey' | 'masterpass' | 'email_code'
 
@@ -65,7 +65,7 @@ type RawSession = {
 async function requireSession(headers: Headers): Promise<RawSession> {
   const session = await rawAuth!.api.getSession({ headers })
   if (!session) throw new Error('Sign in to manage lockdown.')
-  return session as RawSession
+  return session
 }
 
 async function readFactors(userId: string) {
@@ -299,7 +299,7 @@ function attemptBlocked(attempt: { retryAfterSeconds: number }): string | null {
 }
 
 export const verifyLockdownTwoFactor = createServerFn({ method: 'POST' })
-  .validator((input: { code: string; mode?: string }) => ({
+  .validator((input: { code?: string; mode?: string }) => ({
     code: String(input.code ?? '').trim(),
     mode: input.mode === 'backup' ? ('backup' as const) : ('totp' as const),
   }))
@@ -352,7 +352,7 @@ export const getLockdownPasskeyOptions = createServerFn({ method: 'POST' }).hand
 })
 
 export const verifyLockdownPasskey = createServerFn({ method: 'POST' })
-  .validator((input: { authResp: Record<string, unknown> | null; challengeToken: string }) => ({
+  .validator((input: { authResp: Record<string, unknown> | null; challengeToken?: string }) => ({
     authResp:
       input.authResp && typeof input.authResp === 'object' && !Array.isArray(input.authResp)
         ? input.authResp
@@ -409,7 +409,7 @@ function keychainParams(meta: Record<string, unknown>): unknown {
 function paramsIndicateArgon(params: unknown): boolean {
   if (!params) return false
   if (typeof params === 'string') return /argon/i.test(params)
-  if (params && typeof params === 'object') {
+  if (typeof params === 'object') {
     const bag = params as Record<string, unknown>
     const algo = typeof bag.algo === 'string' ? bag.algo : typeof bag.algorithm === 'string' ? bag.algorithm : ''
     if (/argon/i.test(algo)) return true
@@ -421,7 +421,7 @@ function paramsIndicateArgon(params: unknown): boolean {
 function paramsIndicatePbkdf2(params: unknown): boolean {
   if (!params) return false
   if (typeof params === 'string') return /pbkdf2/i.test(params)
-  if (params && typeof params === 'object') {
+  if (typeof params === 'object') {
     const bag = params as Record<string, unknown>
     const algo = typeof bag.algo === 'string' ? bag.algo : typeof bag.algorithm === 'string' ? bag.algorithm : ''
     return /pbkdf2/i.test(algo)
@@ -450,7 +450,7 @@ function keychainIsArgon(meta: Record<string, unknown>, salt: string): boolean {
 }
 
 export const verifyLockdownMasterpass = createServerFn({ method: 'POST' })
-  .validator((input: { password: string }) => ({ password: String(input.password ?? '') }))
+  .validator((input: { password?: string }) => ({ password: String(input.password ?? '') }))
   .handler(async ({ data }) => {
     const headers = getRequestHeaders()
     const session = await requireSession(headers)
@@ -530,9 +530,15 @@ async function readStoredUnlockCode(userId: string): Promise<StoredUnlockCode | 
         .limit(1)
     ).at(0)
     if (!row) return null
-    const parsed = JSON.parse(row.value) as StoredUnlockCode
-    if (!parsed || typeof parsed.hash !== 'string') return null
-    return parsed
+    const parsed: unknown = JSON.parse(row.value)
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      typeof (parsed as { hash?: unknown }).hash !== 'string'
+    ) {
+      return null
+    }
+    return parsed as StoredUnlockCode
   } catch {
     return null
   }
@@ -557,7 +563,7 @@ export const requestLockdownEmailCode = createServerFn({ method: 'POST' })
   .validator((input: { channel?: string } | undefined) => ({
     channel:
       input?.channel === 'telegram' || input?.channel === 'email'
-        ? (input.channel as 'telegram' | 'email')
+        ? input.channel
         : ('auto' as const),
   }))
   .handler(async ({ data }) => {
@@ -638,7 +644,7 @@ export const requestLockdownEmailCode = createServerFn({ method: 'POST' })
   })
 
 export const verifyLockdownEmailCode = createServerFn({ method: 'POST' })
-  .validator((input: { code: string }) => ({
+  .validator((input: { code?: string }) => ({
     code: String(input.code ?? '').replace(/\s+/g, '').trim(),
   }))
   .handler(async ({ data }) => {
