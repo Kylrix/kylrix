@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
-import { and, count, desc, eq, like } from 'drizzle-orm'
+import { and, count, desc, eq, sql } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
 import { notifications } from './db/schema'
@@ -16,6 +16,10 @@ export type Notification = {
 }
 
 const LIST_LIMIT = 200
+
+function targetsUser(userId: string) {
+  return sql`instr(${notifications.targets}, ${JSON.stringify(userId)}) > 0`
+}
 
 async function currentUserId(): Promise<string | null> {
   const session = await auth.api.getSession({ headers: getRequestHeaders() })
@@ -52,7 +56,7 @@ export const listNotifications = createServerFn({ method: 'GET' }).handler(
         createdAt: notifications.createdAt,
       })
       .from(notifications)
-      .where(like(notifications.targets, `%${userId}%`))
+      .where(targetsUser(userId))
       .orderBy(desc(notifications.createdAt))
       .limit(LIST_LIMIT)
 
@@ -79,7 +83,7 @@ export const countUnreadNotifications = createServerFn({ method: 'GET' }).handle
     const rows = await db
       .select({ total: count() })
       .from(notifications)
-      .where(and(like(notifications.targets, `%${userId}%`), eq(notifications.isRead, false)))
+      .where(and(targetsUser(userId), eq(notifications.isRead, false)))
 
     return Number(rows.at(0)?.total ?? 0)
   },
@@ -94,7 +98,7 @@ export const markNotificationRead = createServerFn({ method: 'POST' })
     await db
       .update(notifications)
       .set({ isRead: true })
-      .where(and(eq(notifications.id, data.id), like(notifications.targets, `%${userId}%`)))
+      .where(and(eq(notifications.id, data.id), targetsUser(userId)))
 
     return { id: data.id }
   })
@@ -106,7 +110,7 @@ export const markAllNotificationsRead = createServerFn({ method: 'POST' }).handl
   await db
     .update(notifications)
     .set({ isRead: true })
-    .where(like(notifications.targets, `%${userId}%`))
+    .where(targetsUser(userId))
 
   return { ok: true }
 })

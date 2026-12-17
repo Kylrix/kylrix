@@ -230,13 +230,13 @@ export async function userResourcePermission(
       return member.role === 'owner' || member.role === 'admin' ? 'admin' : 'editor'
     }
   }
-  const selfRow = (
-    await db
-      .select()
-      .from(collaborators)
-      .where(and(eq(collaborators.resourceId, resourceId), eq(collaborators.userId, userId)))
-      .limit(1)
-  ).at(0)
+  const selfRows = await db
+    .select()
+    .from(collaborators)
+    .where(and(eq(collaborators.resourceId, resourceId), eq(collaborators.userId, userId)))
+  const selfRow = selfRows.find(
+    (row) => canonicalCollaboratorType(row.resourceType) === resource.type,
+  )
   if (!selfRow || !collaboratorRowActive(selfRow)) return null
   return normalizeCollaboratorPermission(selfRow.permission)
 }

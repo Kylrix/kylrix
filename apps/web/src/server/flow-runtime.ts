@@ -11,6 +11,7 @@ import {
   notifications,
   user,
   workflows,
+  workspaceMembers,
 } from './db/schema'
 import { FlowBindingService, resolveFlowBinding } from './flow-bindings'
 import type { FlowSurface } from './flow-bindings'
@@ -439,6 +440,29 @@ async function sendInboxMessage(
 
   let conversationId = await findDirectConversation(scope.userId, recipientId)
   if (!conversationId) {
+    const mine = await db
+      .select({ workspaceId: workspaceMembers.workspaceId })
+      .from(workspaceMembers)
+      .where(eq(workspaceMembers.userId, scope.userId))
+    const mineIds = mine
+      .map((row) => row.workspaceId)
+      .filter((value): value is string => Boolean(value))
+    const shared =
+      mineIds.length === 0
+        ? []
+        : await db
+            .select({ userId: workspaceMembers.userId })
+            .from(workspaceMembers)
+            .where(
+              and(
+                inArray(workspaceMembers.workspaceId, mineIds),
+                eq(workspaceMembers.userId, recipientId),
+              ),
+            )
+            .limit(1)
+    if (shared.length === 0) {
+      throw new Error('inbox.send: you can only message people who share a workspace with you')
+    }
     conversationId = crypto.randomUUID()
     const now = new Date().toISOString()
     await db.insert(conversations).values({
@@ -479,6 +503,40 @@ async function sendInboxMessage(
   return { conversationId, messageId: message.id }
 }
 
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (char) => {
+    switch (char) {
+      case '&':
+        return '&amp;'
+      case '<':
+        return '&lt;'
+      case '>':
+        return '&gt;'
+      case '"':
+        return '&quot;'
+      default:
+        return '&#39;'
+    }
+  })
+}
+
+function safeLinkUrl(value: unknown, options: { allowRelative?: boolean } = {}): string | null {
+  const raw = typeof value === 'string' ? value.trim().slice(0, 500) : ''
+  if (!raw) return null
+  if (options.allowRelative && raw.startsWith('/') && !raw.startsWith('//')) return raw
+  const hasScheme = /^[a-z][a-z0-9+.-]*:/i.test(raw)
+  if (hasScheme && !/^https?:\/\//i.test(raw)) return null
+  if (raw.startsWith('//')) return null
+  const candidate = hasScheme ? raw : `https://${raw}`
+  try {
+    const parsed = new URL(candidate)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null
+    return parsed.toString().slice(0, 500)
+  } catch {
+    return null
+  }
+}
+
 async function notifySelf(
   params: Record<string, unknown>,
   scope: FlowRunScope,
@@ -490,7 +548,7 @@ async function notifySelf(
     id: crypto.randomUUID(),
     originatorId: scope.userId,
     targets: JSON.stringify([scope.userId]),
-    targetPointer: params.ctaUrl ? String(params.ctaUrl) : null,
+    targetPointer: safeLinkUrl(params.ctaUrl, { allowRelative: true }),
     type,
     metadata: JSON.stringify({ title, body }),
     isRead: false,
@@ -499,7 +557,10 @@ async function notifySelf(
   if (body) {
     void import('./telegram')
       .then(({ dispatchTelegramNotification }) =>
-        dispatchTelegramNotification(scope.userId, `<b>${title}</b>\n${body}`),
+        dispatchTelegramNotification(
+          scope.userId,
+          `<b>${escapeHtml(title)}</b>\n${escapeHtml(body)}`,
+        ),
       )
       .catch(() => undefined)
   }
@@ -664,7 +725,7 @@ async function createEventFromFlow(
     endTime,
     location: params.location ? String(params.location) : null,
     isAllDay: params.isAllDay === true,
-    meetingUrl: params.meetingUrl ? String(params.meetingUrl) : null,
+    meetingUrl: safeLinkUrl(params.meetingUrl),
     isWorkspace: Boolean(scope.workspaceId),
     workspaceId: scope.workspaceId,
     createdAt: now,

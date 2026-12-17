@@ -207,7 +207,7 @@ export const FlowInstallService = {
     const rows = await db
       .select({ flowId: flowInstalls.flowId })
       .from(flowInstalls)
-      .where(eq(flowInstalls.id, installId))
+      .where(and(eq(flowInstalls.id, installId), eq(flowInstalls.installerId, installerId)))
       .limit(1)
     const flowId = rows.at(0)?.flowId ?? null
 

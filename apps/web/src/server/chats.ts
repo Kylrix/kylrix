@@ -478,6 +478,16 @@ export async function sendChatMessageCore(
   if (!(await canAccessConversation(userId, conversationId))) {
     throw new Error('You do not have access to this conversation')
   }
+  if (channelId) {
+    const channel = await db
+      .select({ id: inboxChannels.id })
+      .from(inboxChannels)
+      .where(
+        and(eq(inboxChannels.id, channelId), eq(inboxChannels.conversationId, conversationId)),
+      )
+      .limit(1)
+    if (channel.length === 0) throw new Error('Channel not found')
+  }
 
   const now = new Date().toISOString()
   const id = crypto.randomUUID()

@@ -292,6 +292,12 @@ export class ApiError extends Error {
 
 const authAttempts = new Map<string, { count: number; resetAt: number }>()
 
+function authThrottleBlocked(key: string, max: number): number {
+  const entry = authAttempts.get(key)
+  if (!entry || entry.resetAt <= Date.now()) return 0
+  return entry.count >= max ? entry.resetAt - Date.now() : 0
+}
+
 function authThrottle(key: string, max: number, windowMs: number): number {
   if (authAttempts.size > 5000) authAttempts.clear()
   const now = Date.now()
@@ -680,7 +686,12 @@ export async function apiListResourceCollaborators(
   const rows = await db
     .select()
     .from(collaborators)
-    .where(eq(collaborators.resourceId, resourceId))
+    .where(
+      and(
+        eq(collaborators.resourceId, resourceId),
+        eq(collaborators.resourceType, canonicalCollaboratorType(resourceType)),
+      ),
+    )
     .orderBy(desc(collaborators.invitedAt))
     .limit(LIST_LIMIT)
 
@@ -736,7 +747,13 @@ export async function apiInviteCollaborator(userId: string, body: Record<string,
     await db
       .select()
       .from(collaborators)
-      .where(and(eq(collaborators.resourceId, resourceId), eq(collaborators.userId, targetUserId)))
+      .where(
+        and(
+          eq(collaborators.resourceType, resourceType),
+          eq(collaborators.resourceId, resourceId),
+          eq(collaborators.userId, targetUserId),
+        ),
+      )
       .limit(1)
   ).at(0)
 
@@ -780,7 +797,13 @@ export async function apiRespondCollaborator(userId: string, body: Record<string
   const rows = await db
     .update(collaborators)
     .set({ accepted: accept, status: accept ? 'accepted' : 'declined' })
-    .where(and(eq(collaborators.resourceId, resourceId), eq(collaborators.userId, userId)))
+    .where(
+      and(
+        eq(collaborators.resourceType, resourceType),
+        eq(collaborators.resourceId, resourceId),
+        eq(collaborators.userId, userId),
+      ),
+    )
     .returning({ id: collaborators.id })
   if (rows.length === 0) throw new ApiError(404, 'Invitation not found')
   return { success: true, status: accept ? 'accepted' : 'declined', count: rows.length }
@@ -801,7 +824,13 @@ export async function apiRemoveCollaborator(userId: string, body: Record<string,
   }
   const rows = await db
     .delete(collaborators)
-    .where(and(eq(collaborators.resourceId, resourceId), eq(collaborators.userId, targetUserId)))
+    .where(
+      and(
+        eq(collaborators.resourceType, resourceType),
+        eq(collaborators.resourceId, resourceId),
+        eq(collaborators.userId, targetUserId),
+      ),
+    )
     .returning({ id: collaborators.id })
   if (rows.length === 0) throw new ApiError(404, 'Collaborator not found')
   return { success: true, removed: rows.length }
@@ -2705,6 +2734,29 @@ export async function apiCreateChat(userId: string, body: Record<string, unknown
   const participantId = optionalStr(body.participantId, 100) ?? optionalStr(body.recipientId, 100)
   if (participantId) {
     if (participantId === userId) throw new ApiError(400, 'Pick someone else to chat with')
+    const mineWorkspaces = await db
+      .select({ workspaceId: workspaceMembers.workspaceId })
+      .from(workspaceMembers)
+      .where(eq(workspaceMembers.userId, userId))
+    const workspaceIds = mineWorkspaces
+      .map((row) => row.workspaceId)
+      .filter((value): value is string => Boolean(value))
+    const sharedWorkspace =
+      workspaceIds.length === 0
+        ? []
+        : await db
+            .select({ userId: workspaceMembers.userId })
+            .from(workspaceMembers)
+            .where(
+              and(
+                inArray(workspaceMembers.workspaceId, workspaceIds),
+                eq(workspaceMembers.userId, participantId),
+              ),
+            )
+            .limit(1)
+    if (sharedWorkspace.length === 0) {
+      throw new ApiError(403, 'You can only message people who share a workspace with you')
+    }
     let chatId: string | null = null
     const mine = await db
       .select({ id: conversationMembers.conversationId })
@@ -4965,6 +5017,10 @@ export async function apiUnlockVault(userId: string, masterPassword?: string | n
     }
   }
 
+  const throttleKey = `vault-unlock:${userId}`
+  if (authThrottleBlocked(throttleKey, 10) > 0) {
+    throw new ApiError(429, 'Too many attempts. Wait a minute and try again.')
+  }
   const mek = await deriveMekFromMasterPassword({
     password: masterPassword,
     salt,
@@ -4972,7 +5028,11 @@ export async function apiUnlockVault(userId: string, masterPassword?: string | n
     params,
     isArgon,
   })
-  if (!mek) throw new ApiError(401, 'Invalid master password', 'invalid_master_password')
+  if (!mek) {
+    authThrottle(throttleKey, 10, 60_000)
+    throw new ApiError(401, 'Invalid master password', 'invalid_master_password')
+  }
+  authAttempts.delete(throttleKey)
 
   let binary = ''
   for (const byte of mek) binary += String.fromCharCode(byte)
@@ -5084,6 +5144,67 @@ export async function apiAttachWorkspaceObject(
   const entityKind = String(body.entityKind ?? body.kind ?? '').trim()
   const entityId = String(body.entityId ?? body.id ?? '').trim()
   if (!entityKind || !entityId) throw new ApiError(400, 'entityKind and entityId required')
+
+  const kind = canonicalCollaboratorType(entityKind)
+  let source: { ownerId: string; workspaceId: string | null } | undefined
+  if (kind === 'note') {
+    source = (
+      await db
+        .select({ ownerId: ideas.userId, workspaceId: ideas.workspaceId })
+        .from(ideas)
+        .where(and(eq(ideas.id, entityId), eq(ideas.isTrashed, false)))
+        .limit(1)
+    ).at(0)
+  } else if (kind === 'goal') {
+    source = (
+      await db
+        .select({ ownerId: goals.userId, workspaceId: goals.workspaceId })
+        .from(goals)
+        .where(and(eq(goals.id, entityId), eq(goals.isTrashed, false)))
+        .limit(1)
+    ).at(0)
+  } else if (kind === 'event') {
+    source = (
+      await db
+        .select({ ownerId: events.creatorId, workspaceId: events.workspaceId })
+        .from(events)
+        .where(eq(events.id, entityId))
+        .limit(1)
+    ).at(0)
+  } else if (kind === 'form') {
+    source = (
+      await db
+        .select({ ownerId: forms.userId, workspaceId: forms.workspaceId })
+        .from(forms)
+        .where(eq(forms.id, entityId))
+        .limit(1)
+    ).at(0)
+  } else if (kind === 'vault') {
+    source = (
+      await db
+        .select({ ownerId: vaultItems.userId, workspaceId: vaultItems.workspaceId })
+        .from(vaultItems)
+        .where(and(eq(vaultItems.id, entityId), eq(vaultItems.isTrashed, false)))
+        .limit(1)
+    ).at(0)
+  } else if (kind === 'totp') {
+    const row = (
+      await db
+        .select({ ownerId: totpSecrets.userId })
+        .from(totpSecrets)
+        .where(and(eq(totpSecrets.id, entityId), eq(totpSecrets.isTrashed, false)))
+        .limit(1)
+    ).at(0)
+    source = row ? { ownerId: row.ownerId, workspaceId: null } : undefined
+  } else {
+    throw new ApiError(400, 'Unsupported entity kind')
+  }
+  if (!source) throw new ApiError(404, 'Object not found')
+  const accessible =
+    source.ownerId === userId ||
+    (source.workspaceId ? (await myWorkspaceIds(userId)).includes(source.workspaceId) : false)
+  if (!accessible) throw new ApiError(403, 'You do not have access to that object')
+
   const existing = await db
     .select({ id: workspaceObjects.id })
     .from(workspaceObjects)
