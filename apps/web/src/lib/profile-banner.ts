@@ -23,7 +23,7 @@ export const PROFILE_BANNER_PRESETS: Array<{ name: string; style: ProfileBannerS
   { name: 'Ember', style: { mode: 'gradient', from: '#F59E0B', to: '#EF4444', angle: 135 } },
 ]
 
-const DIRECTION_ANGLES: Record<string, number> = {
+const DIRECTION_ANGLES: Record<string, number | undefined> = {
   'to top': 0,
   'to top right': 45,
   'to right': 90,
@@ -89,9 +89,12 @@ export function parseProfileBannerCode(raw: unknown): ProfileBannerStyle | null 
   if (/^-?\d+(?:\.\d+)?deg$/i.test(first)) {
     angle = clampAngle(first.replace(/deg$/i, ''))
     start = 1
-  } else if (DIRECTION_ANGLES[first.toLowerCase()] !== undefined) {
-    angle = DIRECTION_ANGLES[first.toLowerCase()]
-    start = 1
+  } else {
+    const direction = DIRECTION_ANGLES[first.toLowerCase()]
+    if (direction !== undefined) {
+      angle = direction
+      start = 1
+    }
   }
 
   const colors: string[] = []
