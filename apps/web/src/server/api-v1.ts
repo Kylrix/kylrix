@@ -5039,6 +5039,9 @@ export async function apiUpdateWorkspace(
       { type: 'workspace', ownerId: row.ownerId ?? row.creatorId, title: row.name },
       'You do not have access to this workspace',
     )
+    if (!(await canManageWorkspace(userId, id))) {
+      throw new ApiError(403, 'Only workspace owners can update this workspace')
+    }
   } else if (!(await canManageWorkspace(userId, id))) {
     throw new ApiError(403, 'Only workspace owners can update this workspace')
   }

@@ -740,6 +740,12 @@ async function handle(request: Request, method: string, splat: string): Promise<
     if ((resource === 'export' || resource === 'export-data') && !id) {
       if (method === 'GET' || method === 'POST') {
         requireScope(auth, 'profile', 'read')
+        requireScope(auth, 'notes', 'read')
+        requireScope(auth, 'goals', 'read')
+        requireScope(auth, 'events', 'read')
+        requireScope(auth, 'forms', 'read')
+        requireScope(auth, 'flows', 'read')
+        requireScope(auth, 'vault', 'read')
         if (method === 'POST') await bodyOf(request)
         return json(await exportAccountDataForUser(auth.userId))
       }

@@ -15,6 +15,7 @@ import {
 import { FlowBindingService, resolveFlowBinding } from './flow-bindings'
 import type { FlowSurface } from './flow-bindings'
 import { FlowInstallService } from './flow-installs'
+import { canWriteToWorkspace } from './workspaces'
 
 export type FlowTrigger = {
   type: string
@@ -886,6 +887,12 @@ export async function runServerFlow(input: {
   workspaceId?: string | null
 }): Promise<{ ran: boolean; reason?: string }> {
   if (!input.userId || !input.flowId) return { ran: false, reason: 'userId and flowId required' }
+  if (
+    input.workspaceId &&
+    !(await canWriteToWorkspace(input.userId, input.workspaceId))
+  ) {
+    return { ran: false, reason: 'Workspace not found' }
+  }
   const target = {
     workspaceId: input.workspaceId ?? null,
     entityKind: input.kind ?? null,
