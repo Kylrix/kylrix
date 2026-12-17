@@ -294,6 +294,7 @@ export async function decidePairing(params: {
 
   record.status = 'approved'
   record.userId = params.userId
+  record.statusMeta.grantedScopes = scopes
   record.decidedAt = new Date().toISOString()
   await persistRecord(record)
   return { ok: true }
