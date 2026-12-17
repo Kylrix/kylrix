@@ -1,22 +1,10 @@
-const CANONICAL_ORIGIN = 'https://kylrix.tech'
+import { configuredPublicOrigin } from './deployment-mode'
 
 export function siteOrigin(): string {
-  const explicit =
-    typeof process !== 'undefined'
-      ? (process.env.KYLRIX_APP_URL ??
-        process.env.BETTER_AUTH_URL ??
-        process.env.NEXT_PUBLIC_APP_URL ??
-        '')
-      : ''
-  const normalized = explicit.trim().replace(/\/+$/, '')
-  if (
-    normalized &&
-    !normalized.includes('localhost') &&
-    !normalized.includes('127.0.0.1')
-  ) {
-    return normalized
+  if (typeof window !== 'undefined' && window.location?.origin) {
+    return window.location.origin.replace(/\/+$/, '')
   }
-  return CANONICAL_ORIGIN
+  return configuredPublicOrigin()
 }
 
 export function siteMetaImagePath(): string {

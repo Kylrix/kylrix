@@ -1,5 +1,6 @@
 import { applyRemoteTrashChange } from './local-first/trash-cache'
 import { applyRemoteObjectChange } from './local-first/remote-cache'
+import { configuredRealtimeHost } from './deployment-mode'
 
 export type RemoteRealtimeAction = 'create' | 'update' | 'delete'
 
@@ -11,7 +12,6 @@ export type RemoteRealtimeDetail = {
   payload: Record<string, unknown> | null
 }
 
-const DEFAULT_REALTIME_HOST = 'realtime.kylrix.space'
 const DEAD_HOSTS = new Set(['kylrix-party.kylrix.workers.dev'])
 const RECONNECT_MIN_MS = 1_000
 const RECONNECT_MAX_MS = 15_000
@@ -74,29 +74,14 @@ export function normalizeRealtimeKind(value: unknown): string | null {
 }
 
 export function realtimeHost(): string {
-  let host = DEFAULT_REALTIME_HOST
-  try {
-    const env = import.meta.env as Record<string, string | undefined>
-    host =
-      env.VITE_REALTIME_HOST ||
-      env.VITE_PARTYKIT_HOST ||
-      env.VITE_PARTY_HOST ||
-      DEFAULT_REALTIME_HOST
-  } catch {
-    host = DEFAULT_REALTIME_HOST
-  }
-  host = host
-    .trim()
-    .replace(/^https?:\/\//, '')
-    .replace(/^wss?:\/\//, '')
-    .replace(/\/.*$/, '')
-    .replace(/:80$|:443$/, '')
-  if (!host || DEAD_HOSTS.has(host)) return DEFAULT_REALTIME_HOST
+  const host = configuredRealtimeHost()
+  if (!host || DEAD_HOSTS.has(host)) return ''
   return host
 }
 
 function realtimeSocketUrl(userId: string): string {
   const host = realtimeHost()
+  if (!host) return ''
   const local = host.startsWith('localhost') || host.startsWith('127.0.0.1')
   const protocol = local ? 'ws' : 'wss'
   return `${protocol}://${host}/room/${encodeURIComponent(`user-${userId}`)}`
@@ -157,7 +142,7 @@ function dispatchRemote(detail: RemoteRealtimeDetail): void {
 
 export function connectRealtime(userId: string | null): () => void {
   if (typeof window === 'undefined' || typeof WebSocket === 'undefined') return () => {}
-  if (!userId) return () => {}
+  if (!userId || !realtimeHost()) return () => {}
 
   let closed = false
   let socket: WebSocket | null = null
@@ -186,7 +171,9 @@ export function connectRealtime(userId: string | null): () => void {
     if (closed) return
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return
     try {
-      const next = new WebSocket(realtimeSocketUrl(userId))
+      const socketUrl = realtimeSocketUrl(userId)
+      if (!socketUrl) return
+      const next = new WebSocket(socketUrl)
       socket = next
       next.onopen = () => {
         attempts = 0

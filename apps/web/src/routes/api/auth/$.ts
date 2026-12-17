@@ -2,19 +2,19 @@ import { createFileRoute } from '@tanstack/react-router'
 import { rawAuth } from '../../../server/auth'
 import { isUserLocked } from '../../../server/account-lock-store'
 import { auditRequestMetaFromRequest, recordAuditEvent } from '../../../server/audit'
+import { cloudOriginsForDeployment, configuredPublicOrigin } from '../../../lib/deployment-mode'
 
 function trustedAuthOrigins(): Set<string> {
   const isProduction = process.env.NODE_ENV === 'production'
   const baseURL = isProduction
-    ? process.env.BETTER_AUTH_URL || process.env.NEXT_PUBLIC_APP_URL || 'https://kylrix.tech'
+    ? process.env.BETTER_AUTH_URL || process.env.NEXT_PUBLIC_APP_URL || configuredPublicOrigin()
     : process.env.KYLRIX_AUTH_BASE_URL || 'http://localhost:3005'
   const candidates = [
     baseURL,
-    'https://kylrix.tech',
-    'https://kylrix.space',
-    'https://www.kylrix.space',
+    ...cloudOriginsForDeployment(),
     ...(!isProduction ? ['http://localhost:3005', 'http://127.0.0.1:3005'] : []),
     process.env.NEXT_PUBLIC_APP_URI || '',
+    process.env.APP_URL || '',
   ]
   const origins = new Set<string>()
   for (const candidate of candidates) {

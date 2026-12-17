@@ -1,129 +1,288 @@
-# Self-hosting Kylrix (TanStack Start)
+# Self-hosting Kylrix
 
-Kylrix runs as a standard TanStack Start application backed by Turso/libSQL and Better Auth. You can
-run it locally with Node, or deploy it to your own Cloudflare account. No Kylrix-hosted services are
-required — the app talks to the database and the auth secret you provide, and nothing else.
+Kylrix runs as **one small Node container with a local SQLite file**. No external database,
+redis, object store, Appwrite, or sqld sidecar is required. The same container can host Kylrix
+itself behind Caddy with automatic HTTPS.
 
-> The full container stack (Postgres-compatible services, bundled CLI, one-command Compose setup)
-> belongs to the Next.js implementation on the `master` branch. This page covers the TanStack Start
-> deployment that is actively developed on `run`.
+- Image: `ghcr.io/kylrix/kylrix:latest`
+- Runtime: TanStack Start built for Node 22 (`apps/web/server.mjs`)
+- Data: `/app/data/kylrix.db` on the named volume `kylrix-data` (WAL mode)
+- Health: `GET /api/health`
+- Internal port: `3000` (published on host `5003` by default)
 
-## What you need
+## Quick start
 
-- Node.js 22+ and pnpm 10+
-- A libSQL/Turso database (remote Turso, or a local `file:` database for single-node setups)
-- Optional: a crypto or card payment provider if you want to sell plans
-
-## 1. Install
+### 1. CLI (one command)
 
 ```bash
-git clone https://github.com/Kylrix/kylrix.git
-cd kylrix
-git checkout run
-pnpm install
+npm install -g @kylrix/cli   # once, if you want the CLI
+kylrix selfhost
 ```
 
-## 2. Configure the database
+The CLI detects Docker or Podman, generates secrets once in `~/.kylrix/selfhost/env` (mode `0600`),
+starts/reuses the container `kylrix`, mounts `kylrix-data:/app/data`, waits for `/api/health`, and
+points the CLI at `http://localhost:5003`. Open the URL and create the first account in the browser.
 
-Create a libSQL database and keep its URL and token. For a single-node install you can point at a file:
-
-```
-TURSO_DATABASE_URL=file:/var/lib/kylrix/kylrix.db
-```
-
-Remote Turso:
-
-```
-TURSO_DATABASE_URL=libsql://your-db.turso.io
-TURSO_AUTH_TOKEN=your-token
-```
-
-Apply [`turso-schema.sql`](turso-schema.sql) to the database before the first run. That file is the
-single source of truth for the schema, including workspaces, notes, goals, events, forms, flows,
-vault tables, billing tables, and the object join table.
+Useful flags:
 
 ```bash
-# with the Turso CLI
-turso db shell your-db < turso-schema.sql
-
-# or with the libSQL CLI
-sqlite3 /var/lib/kylrix/kylrix.db < turso-schema.sql
+kylrix selfhost --port 8080        # publish a different host port
+kylrix selfhost --no-start         # mint env + point the CLI without starting
+kylrix selfhost --build            # build the current checkout instead of pulling
 ```
 
-## 3. Configure the app
+### 2. Installer script
 
-Set the required variables in your environment:
+From a checkout:
 
-| Variable | Required | Notes |
+```bash
+./selfhost.sh
+./selfhost.sh --port 8080
+./selfhost.sh --url http://192.168.1.10:5003   # LAN/public non-HTTPS access
+./selfhost.sh --build
+```
+
+From the internet (clones the `run` branch into `~/kylrix-selfhost`):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Kylrix/kylrix/run/selfhost.sh | bash
+```
+
+The script mints `.env` idempotently (preserving secrets on re-runs), pulls or builds the image,
+starts `kylrix` with Compose, and waits for the health check. It works with Docker Compose,
+`docker-compose`, Podman Compose, and `podman-compose`.
+
+### 3. Docker directly
+
+```bash
+docker run -d --name kylrix --restart unless-stopped \
+  -p 5003:3000 \
+  -v kylrix-data:/app/data \
+  -e BETTER_AUTH_SECRET="$(openssl rand -hex 32)" \
+  ghcr.io/kylrix/kylrix:latest
+```
+
+Open **http://localhost:5003**. The image defaults to `APP_URL=http://localhost:5003`; if you map
+a different public port or hostname, set `APP_URL`, `BETTER_AUTH_URL`, and the `NEXT_PUBLIC_*` URL
+variables to the exact URL users open (see [Configuration](#configuration)).
+
+### 4. Compose without the script
+
+```bash
+cp env.example .env
+# set BETTER_AUTH_SECRET (openssl rand -hex 32) in .env
+docker compose up -d
+```
+
+## HTTPS with a domain
+
+Use proxy mode to run Caddy on ports 80/443 with automatic Let's Encrypt certificates. Caddy
+proxies to `kylrix:3000` over the private Compose network, the app port is bound to
+`127.0.0.1:5003` by default, and public URLs are rewritten to `https://$DOMAIN`.
+
+```bash
+./selfhost.sh --proxy --domain workspace.example.com
+```
+
+Or manually:
+
+```bash
+export DOMAIN=workspace.example.com
+export APP_BIND=127.0.0.1
+docker compose -f docker-compose.yml -f docker-compose.proxy.yml up -d
+```
+
+Requirements: DNS `A`/`AAAA` for the domain pointing at the host, ports 80 and 443 reachable (TCP
+and UDP/443 for HTTP/3), and a host with a public IP. Caddy stores certificates in the
+`caddy-data` volume. Security headers (HSTS, `nosniff`, frame protection, referrer policy) are
+applied by both Caddy and the Node server; the app honors `X-Forwarded-Proto`/`X-Forwarded-Host`.
+
+If you terminate TLS with your own reverse proxy instead, forward `Host`, `X-Forwarded-Host`,
+`X-Forwarded-Proto`, and `X-Forwarded-For`, and set `APP_URL`/`BETTER_AUTH_URL` to the public
+`https://` URL. Better Auth rejects mismatched origins.
+
+## What runs inside the container
+
+1. `apps/web/scripts/selfhost-bootstrap.mjs`
+   - creates the SQLite directory,
+   - applies `PRAGMA journal_mode=WAL`, `busy_timeout=5000`, `synchronous=NORMAL`,
+     `foreign_keys=ON`, `temp_store=MEMORY`,
+   - applies `turso-schema.sql` statement by statement, ignoring expected "already exists" and
+     "duplicate column" errors so every boot safely upgrades additive schema.
+2. `apps/web/server.mjs` (Node 22, non-root user `node`)
+   - serves built client assets from `apps/web/dist/client` with immutable caching for hashed
+     `/assets/` and ETag/304 support,
+   - converts Node HTTP requests to Web `Request`s and forwards them to the TanStack Start server
+     bundle (`apps/web/dist/server/index.js`),
+   - runs the maintenance tick every 60s in-process (scheduled jobs + expired trash purge), so no
+     external cron, queue, or Durable Object is required,
+   - uses an in-process rate limiter when the Cloudflare Durable Object binding is absent,
+   - handles `SIGTERM`/`SIGINT` gracefully.
+
+Local-first sync, vault crypto, MCP, and auth all continue to work offline/single-node. Outbound
+cloud realtime is **disabled** in self-host mode by default (no silent phone-home). Set
+`REALTIME_HOST` only if you run a compatible realtime service.
+
+## First account and auth
+
+Self-hosted instances default to:
+
+| Variable | Self-host default |
+|---|---|
+| `AUTH_EMAIL_PASSWORD_SIGNUP` | `true` |
+| `AUTH_PASSKEY_SIGNUP` | `false` |
+| `AUTH_PASSWORDLESS_MODE` | `false` |
+| `PRICING_TIERS_ENABLED` | `false` |
+
+Open the app and sign up with email + password to create the first account. Explicit environment
+variables always win. Passkeys can be enabled later with `AUTH_PASSKEY_SIGNUP=true` once users
+exist. No email provider is required for basic email/password auth; configure
+`MAILEROO_API_KEY`/`EMAIL_FROM` if you want verification or reset emails.
+
+Cloud domains (`kylrix.tech`, `kylrix.space`) are not trusted on self-hosted deployments. Keep
+`APP_URL`/`BETTER_AUTH_URL` and `NEXT_PUBLIC_APP_URL` set to the exact public origin.
+
+## Configuration
+
+Required:
+
+| Variable | Notes |
+|---|---|
+| `BETTER_AUTH_SECRET` | Random string, **at least 32 characters** (`openssl rand -hex 32`). Required at boot. |
+| `APP_URL` / `BETTER_AUTH_URL` | Public origin users open, e.g. `https://workspace.example.com` or `http://localhost:5003`. |
+| `TURSO_DATABASE_URL` | Defaults to `file:/app/data/kylrix.db`. Use `libsql://…` + `TURSO_AUTH_TOKEN` for an external database. |
+
+Common self-host variables:
+
+| Variable | Default | Notes |
 |---|---|---|
-| `TURSO_DATABASE_URL` | Yes | libSQL/Turso URL, including `file:` paths |
-| `TURSO_AUTH_TOKEN` | Remote only | Token for the Turso database |
-| `BETTER_AUTH_SECRET` | Yes | Long random string used to sign sessions |
-| `BETTER_AUTH_URL` | Yes in production | Public base URL, e.g. `https://app.example.com` |
-| `BLOCKBEE_API_KEY` | No | Enables crypto checkout |
-| `BLOCKBEE_WEBHOOK_SECRET` / public key configuration | No | Webhook verification |
-| `BACHS_API` | No | Enables card checkout |
-| `BACHS_WEBHOOK_SECRET` | No | Card webhook verification |
+| `SELFHOSTED` | `true` in image/server | Enables self-host defaults and local schema bootstrap. Never set on Cloud. |
+| `PORT` | `3000` | Internal listen port. |
+| `BIND_HOST` | `0.0.0.0` | Set to `127.0.0.1` when a local reverse proxy fronts the app. |
+| `APP_PORT` | `5003` | Host port used by Compose/installer. |
+| `APP_BIND` | `0.0.0.0` (`127.0.0.1` in proxy mode) | Host bind address for Compose. |
+| `DOMAIN` | — | Public hostname for Caddy proxy mode. |
+| `NAME` | `Kylrix` | Display/compatibility name. |
+| `MAINTENANCE_MODE` | `off` | `read_only` returns 503 for writes while reads/auth/health stay up. |
+| `REALTIME_HOST` | empty (disabled) | Optional compatible realtime host. |
+| `KYLRIX_INTERNAL_JOBS_SECRET` | minted | Signs internal job requests; also auto-run in-process. |
+| `ATTACHMENT_URL_SIGNING_SECRET` | minted | Signs attachment URLs. |
+| `PRICING_TIERS_ENABLED` | `false` | Cloud billing UI is hidden on self-host. |
 
-Billing is optional. With no provider configured, checkout is hidden and the free tier keeps working.
+Optional billing providers (`BLOCKBEE_API`, `BACHS_API`, webhook secrets) can be added if you want
+to sell plans on your own instance; without them checkout is hidden and the local suite is open.
+See `env.example` for the full list.
 
-Locally, the development script can pull these values from an encrypted bundle managed by the Kylrix
-CLI. `apps/web/.env.local` then only contains `SECRETS_ID`.
+`TURSO_DATABASE_URL=file:/app/data/kylrix.db` is a local file. If you point at a remote libSQL/
+Turso database, set `TURSO_AUTH_TOKEN` and remember the bootstrap applies the schema to remote URLs
+only when `SELFHOSTED=true` (which it is in this container).
 
-## 4. Run locally
+## Backups and restore
+
+Everything lives in the `kylrix-data` volume. The database can be snapshotted safely while the
+container runs with SQLite's online backup:
 
 ```bash
-pnpm dev
+mkdir -p backups
+docker exec kylrix node -e "
+  const { createClient } = require('@libsql/client');
+  (async () => {
+    const db = createClient({ url: 'file:/app/data/kylrix.db' });
+    await db.execute(\"VACUUM INTO '/app/data/backup-$(date +%Y%m%d-%H%M%S).db'\");
+    db.close();
+  })()
+"
+docker cp kylrix:/app/data ./backups/
 ```
 
-The app starts on `http://localhost:3005`.
-
-## 5. Deploy
-
-The production build targets Cloudflare Workers through the Cloudflare Vite plugin and Wrangler.
+Or stop the container and copy the volume:
 
 ```bash
-# one-time: authenticate Wrangler
-npx wrangler login
-
-# set production secrets
-npx wrangler secret put TURSO_DATABASE_URL
-npx wrangler secret put TURSO_AUTH_TOKEN
-npx wrangler secret put BETTER_AUTH_SECRET
-npx wrangler secret put BETTER_AUTH_URL
-# optional payment providers
-npx wrangler secret put BLOCKBEE_API_KEY
-npx wrangler secret put BACHS_API
-npx wrangler secret put BACHS_WEBHOOK_SECRET
-
-pnpm deploy
+docker compose stop kylrix
+docker run --rm -v kylrix-data:/data -v "$PWD/backups:/backup" alpine \
+  tar czf /backup/kylrix-$(date +%Y%m%d-%H%M%S).tar.gz -C /data .
+docker compose start kylrix
 ```
 
-`pnpm deploy` builds the app and uploads the Worker. Rename the Worker in `apps/web/wrangler.jsonc`
-before deploying to production so it does not collide with another deployment.
+Restore by stopping the app, replacing `/app/data` contents (including `kylrix.db-wal`/
+`kylrix.db-shm`, or removing old WAL files after restoring a clean `.db` snapshot), and starting
+again. Always make a backup before upgrading.
 
-Point your domain at the Worker and make sure `BETTER_AUTH_URL` matches that public URL. Payment
-webhook URLs are derived from `BETTER_AUTH_URL` (or `BILLING_CALLBACK_BASE_URL` when set), so
-configure them at the provider after the first deploy:
-
-- Crypto (BlockBee): `https://your-domain/billing/notify`
-- Card (Bachs): `https://your-domain/billing/bachs/notify`
-
-## Updating
+## Upgrades
 
 ```bash
-git pull origin run
+# pull latest image + recreate container (volume preserved)
+docker compose pull kylrix
+docker compose up -d kylrix
+# or with the installer:
+./selfhost.sh
+```
+
+Or from source: `./selfhost.sh --build`. The new container bootstraps additive schema changes on
+start. Stop writes with `MAINTENANCE_MODE=read_only` for larger migrations, back up the database,
+then restart normally.
+
+The published image is built from the `run` branch by
+`.github/workflows/docker-publish.yml` (gated on `vars.SUCCESSFUL_BUILD == 'true'`). Building
+locally uses `SELFHOST_BUILD=1 pnpm --filter @kylrix/web build:selfhost` inside Docker.
+
+## Running the Node build without Docker
+
+```bash
 pnpm install
-pnpm deploy
+pnpm build:selfhost
+export BETTER_AUTH_SECRET="$(openssl rand -hex 32)"
+export TURSO_DATABASE_URL="file:$PWD/data/kylrix.db"
+export APP_URL="http://localhost:3000"
+node apps/web/scripts/selfhost-bootstrap.mjs
+node apps/web/server.mjs
 ```
 
-Database changes are additive. Back up the database before applying schema updates, and follow the
-migration notes in the release commit.
+`PORT` defaults to 3000. For local development use `pnpm dev` (port 3005, Vite dev server) instead.
 
-## Notes
+## Security defaults
 
-- The app is local-first: offline edits are queued on the device and reconciled with the database
-  when the network returns.
-- Authentication is handled by Better Auth using the database you configure. No external identity
-  provider is required.
-- Nothing phones home. There is no telemetry endpoint in this application.
+- Non-root container user, slim Node 22 image, no shell tooling required at runtime.
+- `nosniff`, frame protection, strict referrer policy, COOP/CORP, permissions policy; HSTS added
+  when the request is HTTPS (including `X-Forwarded-Proto: https` from Caddy).
+- Rate limits applied in-process per client IP (auth mutations, API, MCP, page requests).
+- Better Auth trusted origins limited to the configured origin (cloud domains excluded on
+  self-host).
+- Cloud billing gates and outbound cloud realtime disabled by default.
+- Maintenance read-only gate returns retryable 503 for non-GET writes while leaving auth, health,
+  and reads available.
+- Secrets live in `.env` (mode `0600` when minted by scripts) or `~/.kylrix/selfhost/env`; never
+  baked into the image. Rotate `BETTER_AUTH_SECRET` by updating `.env` and recreating the container
+  (this signs out existing sessions).
+- Do not run multiple app replicas against one SQLite file volume. One container, one writer.
+  For higher concurrency move to a remote libSQL/Turso database.
+
+## Troubleshooting
+
+```bash
+docker compose ps
+docker compose logs -f kylrix
+curl -s http://127.0.0.1:5003/api/health
+curl -s http://127.0.0.1:3000/api/health   # inside the container network
+```
+
+- **`BETTER_AUTH_SECRET must be set...`** — generate one with `openssl rand -hex 32` and put it in
+  `.env`, then recreate the container.
+- **Health is up but login fails with origin errors** — `APP_URL`/`BETTER_AUTH_URL` do not match
+  the browser URL, or a reverse proxy is not forwarding `Host`/`X-Forwarded-Proto`.
+- **Port already in use** — pick another host port (`./selfhost.sh --port 8080`) and update
+  `APP_URL` accordingly (the script writes it to `.env`).
+- **Data did not persist** — confirm the volume mount `kylrix-data:/app/data` and that
+  `TURSO_DATABASE_URL=file:/app/data/kylrix.db`.
+- **Caddy cannot get a certificate** — ensure DNS points at the host and ports 80/443 are open.
+  Check `docker compose -f docker-compose.yml -f docker-compose.proxy.yml logs caddy`.
+- **Database locked / slow writes** — ensure only one container writes the file volume; WAL and a
+  5s busy timeout are enabled by default.
+
+## Paid cloud sync (optional)
+
+A self-hosted node is fully usable for free with local features. Linking it to a Kylrix Cloud
+account for off-site replication requires a paid cloud plan on the destination account (Pro for
+individuals, Teams/Org for organizations); pairing approval checks cloud billing status. Local
+entitlement overrides never bypass that check. See `ARCHITECTURE.md` for the broader deployment
+model.

@@ -20,3 +20,6 @@ todos.json
 .cloudflare
 
 .qoder/
+
+# self-host local data directory
+/data/

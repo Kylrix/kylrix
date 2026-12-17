@@ -24,7 +24,7 @@ const DEPLOY_MODES = [
   },
   {
     title: 'Self-Host Container',
-    stack: './selfhost.sh -> SQLite or sqld + Caddy TLS',
+    stack: './selfhost.sh -> SQLite (WAL) + Caddy TLS',
     note: 'Single bare-metal node',
   },
 ]
@@ -172,9 +172,8 @@ export function ArchitectureShowcase() {
                 </h3>
                 <p className="text-sm leading-relaxed text-[#D6D3D1] sm:text-base">
                   No sprawling microservice fleet—no Redis, MariaDB, or vendor lock-in. Deploy one
-                  container with a single SQLite file or opt into{' '}
-                  <code className="font-mono text-white">sqld</code> and automatic Caddy HTTPS.
-                  Export everything anytime as JSON, Markdown, or encrypted HTML.
+                  container with a single SQLite file (WAL) and automatic Caddy HTTPS. Export
+                  everything anytime as JSON, Markdown, or encrypted HTML.
                 </p>
               </div>
 

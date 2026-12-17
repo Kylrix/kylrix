@@ -31,7 +31,7 @@ const PREVIEW_ROWS = [
   },
   {
     table: 'goals',
-    title: 'Zero-downtime sqld backups',
+    title: 'WAL-backed local SQLite snapshots',
     state: 'Synced',
     color: 'var(--ob-tone-indigo)',
   },
@@ -341,7 +341,7 @@ export function HeroSection({ onGetStarted, mcpUri }: { onGetStarted: () => void
               <span className="font-mono font-semibold text-[#F59E0B]">
                 1 Container Self-Host
               </span>
-              <span className="text-[#A8A29E]">SQLite or sqld</span>
+              <span className="text-[#A8A29E]">Local SQLite + WAL</span>
             </div>
           </div>
         </div>

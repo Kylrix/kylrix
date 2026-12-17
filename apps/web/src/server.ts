@@ -1,6 +1,7 @@
 import serverEntry from '@tanstack/react-start/server-entry'
 import { DurableObject } from 'cloudflare:workers'
 import { runDueScheduledJobs } from './server/scheduler'
+import { ensureDatabaseReady } from './server/db/client'
 import { ensureTrashSchema } from './server/db/migrate-trash'
 import { purgeExpiredTrash } from './server/trash'
 
@@ -20,6 +21,9 @@ type QueueProducer = {
 }
 type WorkerEnv = {
   JOBS?: QueueProducer
+  MAINTENANCE_MODE?: string
+  SELFHOSTED?: string
+  SELFHOST_MODE?: string
 }
 type ExecutionContext = {
   waitUntil: (promise: Promise<unknown>) => void
@@ -164,7 +168,7 @@ function isPublicShareApiPath(path: string): boolean {
   )
 }
 
-export class StrictRateLimiter extends DurableObject {
+class MemoryRateLimiter {
   private windows = new Map<LimiterName, { start: number; count: number }>()
 
   check(checks: RateLimitCheck[], now: number): RateLimitResult {
@@ -183,6 +187,80 @@ export class StrictRateLimiter extends DurableObject {
     }
     return { allowed: true }
   }
+
+  prune(now: number): void {
+    for (const [binding, window] of this.windows) {
+      if (now - window.start >= RATE_LIMITS[binding].windowMs) this.windows.delete(binding)
+    }
+  }
+}
+
+export class StrictRateLimiter extends DurableObject {
+  private limiter = new MemoryRateLimiter()
+
+  check(checks: RateLimitCheck[], now: number): RateLimitResult {
+    return this.limiter.check(checks, now)
+  }
+}
+
+const LOCAL_RATE_LIMITER_MAX_ENTRIES = 20_000
+const localRateLimiters = new Map<string, { limiter: MemoryRateLimiter; seenAt: number }>()
+let lastLocalRateLimitPrune = 0
+
+function checkLocalRateLimit(ip: string, checks: RateLimitCheck[], now: number): RateLimitResult {
+  if (now - lastLocalRateLimitPrune > 60_000 || localRateLimiters.size > LOCAL_RATE_LIMITER_MAX_ENTRIES) {
+    lastLocalRateLimitPrune = now
+    for (const [key, entry] of localRateLimiters) {
+      if (now - entry.seenAt > 10 * 60_000) localRateLimiters.delete(key)
+      else entry.limiter.prune(now)
+    }
+    if (localRateLimiters.size > LOCAL_RATE_LIMITER_MAX_ENTRIES) {
+      localRateLimiters.clear()
+    }
+  }
+  let entry = localRateLimiters.get(ip)
+  if (!entry) {
+    entry = { limiter: new MemoryRateLimiter(), seenAt: now }
+    localRateLimiters.set(ip, entry)
+  } else {
+    entry.seenAt = now
+  }
+  return entry.limiter.check(checks, now)
+}
+
+function isMaintenanceReadOnly(env: WorkerEnv | undefined): boolean {
+  let raw = ''
+  try {
+    raw = String(env?.MAINTENANCE_MODE ?? (typeof process !== 'undefined' ? process.env.MAINTENANCE_MODE : '') ?? '')
+  } catch {
+    raw = ''
+  }
+  const value = raw.trim().toLowerCase()
+  return value === 'read_only' || value === 'read-only' || value === 'readonly' || value === 'on' || value === 'true'
+}
+
+function maintenanceResponse(): Response {
+  return new Response(
+    JSON.stringify({
+      error: 'maintenance',
+      message: 'The workspace is in read-only maintenance mode. Try again shortly.',
+    }),
+    {
+      status: 503,
+      headers: {
+        'content-type': 'application/json',
+        'cache-control': 'no-store',
+        'retry-after': '30',
+      },
+    },
+  )
+}
+
+function isMaintenanceExempt(method: string, path: string): boolean {
+  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return true
+  if (path === '/api/health') return true
+  // Auth must stay reachable so operators can sign in and unlock a locked account.
+  return isAuthPath(path)
 }
 
 function isServerFnPath(path: string): boolean {
@@ -233,15 +311,14 @@ async function enforceRateLimits(
 ): Promise<Response | null> {
   const bindings = rateLimitChecks(method, path)
   if (bindings.length === 0) return null
-  if (!ctx) return null
-  const namespace = ctx.exports?.StrictRateLimiter
-  if (!namespace) {
-    logEvent('error', 'rate_limit.unavailable', { path, method })
-    return null
-  }
   const checks = bindings.map((binding) => ({ binding, ...RATE_LIMITS[binding] }))
+  const now = Date.now()
+  const ip = clientIp(request)
+  const namespace = ctx?.exports?.StrictRateLimiter
   try {
-    const result = await namespace.getByName(clientIp(request)).check(checks, Date.now())
+    const result = namespace
+      ? await namespace.getByName(ip).check(checks, now)
+      : checkLocalRateLimit(ip, checks, now)
     if (!result.allowed) {
       logEvent('warn', 'rate_limit.blocked', {
         binding: result.binding ?? 'unknown',
@@ -303,14 +380,16 @@ const SECURITY_HEADERS: Array<[string, string]> = [
   ],
 ]
 
-function withSecurityHeaders(response: Response, url: URL): Response {
+function withSecurityHeaders(response: Response, url: URL, request?: Request): Response {
+  const forwardedProto = request?.headers.get('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase()
+  const isHttps = url.protocol === 'https:' || forwardedProto === 'https'
   if (response.status === 101) return response
   try {
     const secured = new Response(response.body, response)
     for (const [name, value] of SECURITY_HEADERS) {
       if (!secured.headers.has(name)) secured.headers.set(name, value)
     }
-    if (url.protocol === 'https:' && !secured.headers.has('strict-transport-security')) {
+    if (isHttps && !secured.headers.has('strict-transport-security')) {
       secured.headers.set('strict-transport-security', 'max-age=31536000; includeSubDomains')
     }
     return secured
@@ -330,6 +409,11 @@ async function handleFetch(
   const started = Date.now()
 
   try {
+    await ensureDatabaseReady().catch((error) => {
+      logEvent('error', 'db.ready_failed', {
+        message: error instanceof Error ? error.message : String(error),
+      })
+    })
     await ensureTrashSchema().catch((error) => {
       logEvent('error', 'trash_schema.ensure_failed', {
         message: error instanceof Error ? error.message : String(error),
@@ -337,15 +421,18 @@ async function handleFetch(
     })
     const limited = await enforceRateLimits(request, method, path, ctx)
     if (limited) return limited
+    if (isMaintenanceReadOnly(env) && !isMaintenanceExempt(method, path)) {
+      return maintenanceResponse()
+    }
 
     const cache = defaultCache()
     const cacheable = Boolean(cache && isCacheableRequest(request, path))
     if (cacheable && cache) {
       const cached = await cache.match(request).catch(() => undefined)
-      if (cached) return withSecurityHeaders(cached, url)
+      if (cached) return withSecurityHeaders(cached, url, request)
     }
 
-    const response = withSecurityHeaders(await serverEntry.fetch(request), url)
+    const response = withSecurityHeaders(await serverEntry.fetch(request), url, request)
 
     if (cacheable && cache && isCacheableResponse(response)) {
       const copy = response.clone()
@@ -473,6 +560,10 @@ async function handleQueue(batch: QueueBatch, env: WorkerEnv): Promise<void> {
       message: error instanceof Error ? error.message : String(error),
     })
   }
+}
+
+export async function runMaintenanceTick(): Promise<void> {
+  await handleScheduled({ scheduledTime: Date.now(), cron: 'selfhost-interval' }, {})
 }
 
 export default {

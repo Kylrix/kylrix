@@ -1,0 +1,37 @@
+# Optional HTTPS overlay: Caddy obtains TLS certificates for DOMAIN and proxies
+# to the app over the private Compose network. Use via ./selfhost.sh --proxy.
+services:
+  kylrix:
+    environment:
+      - APP_URL=https://${DOMAIN:?Set DOMAIN for proxy mode}
+      - NEXT_PUBLIC_APP_URL=https://${DOMAIN:?Set DOMAIN for proxy mode}
+      - NEXT_PUBLIC_APP_URI=https://${DOMAIN:?Set DOMAIN for proxy mode}
+      - NEXT_PUBLIC_ORIGIN=https://${DOMAIN:?Set DOMAIN for proxy mode}
+      - BETTER_AUTH_URL=https://${DOMAIN:?Set DOMAIN for proxy mode}
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: ${KYLRIX_CADDY_CONTAINER_NAME:-kylrix-caddy}
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      - DOMAIN=${DOMAIN:?Set DOMAIN for proxy mode}
+    volumes:
+      - ./selfhost/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      kylrix:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  caddy-data:
+  caddy-config:

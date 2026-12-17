@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "pnpm --filter @kylrix/web dev",
     "build": "pnpm --filter @kylrix/web build",
+    "build:selfhost": "pnpm --filter @kylrix/web build:selfhost",
+    "start:selfhost": "pnpm --filter @kylrix/web start:selfhost",
     "lint": "pnpm --filter @kylrix/web lint",
     "check": "pnpm --filter @kylrix/web check",
     "deploy": "pnpm --filter @kylrix/web deploy"

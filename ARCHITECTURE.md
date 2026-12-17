@@ -8,27 +8,23 @@ Appwrite, its `passwordManagerDb`, realtime service, and SDK are gone. The subst
 
 ## 1. Runtime and stack
 
-- **Next.js 16** App Router (Turbopack), React 19, TypeScript 5.9, Tailwind CSS 4, vanilla CSS, OpenBricks design system. No MUI.
-- Route handlers and MCP run on the **Node.js runtime**; `preferredRegion` is `lhr1` for API routes. `output: 'standalone'` everywhere except Vercel.
-- `proxy.ts` is the request gate (Next 16's middleware replacement): security headers, CSP, cache policy, maintenance mode, and host/surface detection. There is no `middleware.ts`.
-- **Data**: `@libsql/client` 0.18 + Drizzle 0.45. `turso-schema.sql` at the repo root is the single source of truth (~91 tables); Drizzle in `lib/db/schema.ts` mirrors it and exports aliases (`projects = workspaces`, `projectObjects = workspace_objects`).
+- **TanStack Start 1.x** + Vite 8, React 19, TypeScript 6, Tailwind CSS 4, vanilla CSS, OpenBricks design system. No MUI.
+- Request gate: `apps/web/src/server.ts` (security headers, rate limits, cache policy, maintenance mode, maintenance tick) wrapped around the TanStack Start server entry.
+- **Data**: `@libsql/client` 0.18 + Drizzle 0.45. `turso-schema.sql` at the repo root is the single source of truth (~101 tables); Drizzle in `apps/web/src/server/db/schema.ts` mirrors it and exports aliases (`projects = workspaces`, `projectObjects = workspace_objects`).
 - **Auth**: Better Auth 1.7 with `emailOTP`, `bearer`, `jwt`, `multiSession`, `lastLoginMethod`, `twoFactor`, `username`, `genericOAuth`, `passkey`, `oauthProvider` (OIDC provider), and `agentid` plugins, plus trusted-origin and social-provider configuration.
 - **Local substrate**: RxDB 17 over IndexedDB via the `LocalEngine`; structured app data never lives in `localStorage`.
 - **Realtime**: Cloudflare Durable Objects worker at `realtime.kylrix.space`.
-- **Deployables**: web/API on Vercel, edge WAF + realtime on Cloudflare, database on Turso Cloud; or a single self-hosted container.
+- **Deployables**: TanStack Start app/API on Cloudflare Workers + Turso Cloud; or a single self-hosted Node container with local SQLite.
 
 ---
 
 ## 2. Deployment topologies
 
 ### Cloud
-Vercel functions serve the app and `/api/*`; Turso Cloud (`libsql://…turso.io`) is the database; Cloudflare handles DNS/WAF and realtime. Vercel minutes and Turso row traffic are scarce, so reads are cached, limited, and coalesced (§5).
+Cloudflare Workers serve the TanStack Start app and `/api/*`; Turso Cloud (`libsql://…turso.io`) is the database; Cloudflare handles DNS/WAF, rate limiting, and realtime. Turso row traffic is scarce, so reads are cached, limited, and coalesced (§5).
 
-### Self-host (default: single container, file mode)
-`./selfhost.sh` mints `.env`, then runs one container from `ghcr.io/kylrix/kylrix` with a SQLite file at `file:/app/data/kylrix.db` in the `kylrix-data` volume. No MariaDB, Redis, or Appwrite. `SELFHOSTED=true` tells boot to apply `turso-schema.sql` idempotently (`CREATE TABLE IF NOT EXISTS`); the bootstrap waits up to 30×2 s for a database that is still starting. File connections set `busy_timeout=5000`, `synchronous=NORMAL`, and WAL is applied at bootstrap.
-
-### Self-host (optional: libSQL server, `--sqld`)
-`docker-compose.sqld.yml` adds `libsql-server` (`sqld`, primary node) with its own volume; the app connects over the internal network at `http://sqld:8080` and still applies the schema. This is the same app ⇄ database boundary as Cloud, improving concurrency under many sessions, but the overlay ships **one primary with no failover** — it is a performance/architecture parity move, not HA. Screenshot-capable backups switch to the `kylrix-sqld-data` volume (`make backup-sqld`). Scaling rule: one writer in file mode; sqld owns the file, so app replicas are safe but the primary remains the write bottleneck.
+### Self-host (single container, local SQLite)
+`./selfhost.sh` (or `kylrix selfhost`) mints `.env`, then runs one Node container from `ghcr.io/kylrix/kylrix` with a SQLite file at `file:/app/data/kylrix.db` in the `kylrix-data` volume. No sqld, MariaDB, Redis, or Appwrite. `SELFHOSTED=true` tells boot (`apps/web/scripts/selfhost-bootstrap.mjs`) to apply `turso-schema.sql` idempotently (`CREATE TABLE IF NOT EXISTS`); the bootstrap skips remote databases unless `SELFHOSTED=true`. SQLite connections use WAL, `busy_timeout=5000`, `synchronous=NORMAL`. `apps/web/server.mjs` serves the Vite client build, adapts Node HTTP to the TanStack Start server bundle, runs the maintenance tick and an in-process rate limiter, and handles graceful shutdown. One writer only: never point two app replicas at one file-mode volume. Sqld has been removed as unnecessary complexity.
 
 ### Self-host (optional: HTTPS, `--proxy`)
 `docker-compose.proxy.yml` adds Caddy on ports 80/443, obtains Let's Encrypt certificates for `DOMAIN`, binds the app port to `127.0.0.1` by default, and rewrites `APP_URL`, `NEXT_PUBLIC_*`, and `BETTER_AUTH_URL` to `https://$DOMAIN`. Caddy adds HSTS, `nosniff`, frame protection, strips `Server`, and forwards `X-Forwarded-Proto/Host`.
@@ -126,7 +122,7 @@ Limits come from `lib/entitlements/limits.ts`; nothing hardcodes quotas. `429` r
 
 ## 11. Realtime
 
-Cloudflare Durable Objects at `realtime.kylrix.space` host per-user rooms (`user-<userId>`, fallback `global`). Server mutations broadcast through the relay; the client subscribes once per room and fans out locally. Broadcasts are awaited with a 1.5 s abort so Vercel does not freeze before delivery, and relays are cooled down for 30 s per user to avoid amplification. Realtime is an accelerator, never the source of truth — clients reconcile via pulls.
+Cloudflare Durable Objects at `realtime.kylrix.space` host per-user rooms (`user-<userId>`, fallback `global`) on Cloud deployments. Server mutations broadcast through the relay; the client subscribes once per room and fans out locally. Broadcasts are awaited with a 1.5 s abort, and relays are cooled down for 30 s per user to avoid amplification. Self-hosted deployments disable outbound cloud realtime by default (`configuredRealtimeHost()` returns empty) unless `REALTIME_HOST` is set. Realtime is an accelerator, never the source of truth — clients reconcile via pulls.
 
 ---
 
@@ -161,14 +157,14 @@ Cloudflare Durable Objects at `realtime.kylrix.space` host per-user rooms (`user
 - **Application**: Better Auth sessions with trusted origins; bearer tokens hashed at rest; per-scope authorization; per-user/PAT rate limiting; Sudo re-auth for vault-critical actions; 2FA/passkey support; security and activity logs.
 - **Cryptography**: Argon2id (64 MiB) → PBKDF2 600k fallback; AES-256-GCM data encryption; SHA-256 token hashing; HKDF-SHA256-wrapped DEKs for AET envelopes; keys zeroized at request end; fragments for share secrets.
 - **Isolation**: server stamps `userId`, workspace flags, and joins; RLS-style filtering in services; client-provided ownership is ignored. Tombstones and pending queues prevent lost writes after 503 maintenance responses.
-- **Operational**: maintenance read-only mode for migrations/snapshots; schema bootstrap is idempotent; backups tar the correct volume per mode (`kylrix-data` or `kylrix-sqld-data`).
+- **Operational**: maintenance read-only mode for migrations/snapshots; schema bootstrap is idempotent; backups snapshot or tar the `kylrix-data` volume.
 
 ---
 
 ## 16. Operations and delivery
 
 - **Schema upgrades**: additive DDL in `turso-schema.sql`, applied on boot for self-host (`SELFHOSTED=true`) and by migration scripts for Cloud. Because Drizzle selects every declared column, schema and Drizzle must ship together.
-- **Self-host**: `./selfhost.sh [--build|--sqld|--proxy --domain|--port|--name|--no-start]`; `make logs/status/update/backup/backup-sqld/clean`. `NAME`/public URLs compile into the client, so custom branding builds locally.
+- **Self-host**: `./selfhost.sh [--build|--proxy --domain|--port|--bind|--name|--no-start]` or `kylrix selfhost`; see `SELFHOST.md` for backups, upgrades, maintenance, and security defaults. Public URLs are runtime env vars; the Node build is `SELFHOST_BUILD=1 pnpm --filter @kylrix/web build:selfhost`.
 - **CLI install path**: `kylrix selfhost` starts/points the CLI at `:5003`; `kylrix login --url …`; `kylrix server switch …`.
 - **Delivery**: OTA governance (`ota.yaml`), Vercel deployments, GHCR image publishing, and Cloudflare edge config. The CLI publishes only with human WebAuthn 2FA; agents bump versions and build, humans publish.
 
@@ -176,7 +172,7 @@ Cloudflare Durable Objects at `realtime.kylrix.space` host per-user rooms (`user
 
 ## 17. Known trade-offs
 
-- Self-host `sqld` is a single primary: no automatic failover.
+- Self-host file mode is a single writer: one container per SQLite volume; scale vertically or use an external libSQL/Turso database.
 - Realtime is best-effort acceleration; correctness depends on pull/reconcile.
 - No binary storage surface exists by design; attachments are out of scope.
 - Cloud must keep `SELFHOSTED` unset: entitlement policy treats self-host as a full suite, so mis-setting it on Cloud opens paid gates. `isKylrixCloud()` exists but policy does not consult it.

@@ -81,14 +81,37 @@ function serverOnlyClientStubs(): Plugin {
   }
 }
 
-// The Cloudflare adapter only runs for build/deploy. Dev runs on Node, where
-// the `cloudflare:workers` runtime module does not exist, so stub the base
-// class used by exported Durable Objects.
-function cloudflareWorkersDevShim(): Plugin {
+// Guarantee the Node self-host bundle lands at dist/server/index.js regardless
+// of the default SSR entry naming.
+function selfHostServerEntry(): Plugin {
+  return {
+    name: 'kylrix:selfhost-server-entry',
+    apply: 'build',
+    configEnvironment(name) {
+      if (name !== 'ssr') return
+      return {
+        build: {
+          rolldownOptions: {
+            output: {
+              entryFileNames: 'index.js',
+              chunkFileNames: 'assets/[name]-[hash].js',
+              assetFileNames: 'assets/[name]-[hash][extname]',
+            },
+          },
+        },
+      }
+    },
+  }
+}
+
+// Dev and the Node self-host build run without the Cloudflare runtime, where
+// the `cloudflare:workers` module does not exist, so stub the base class used
+// by exported Durable Objects.
+function cloudflareWorkersDevShim(selfHostBuild: boolean): Plugin {
   const stubId = '\0kylrix-cloudflare-workers-dev'
   return {
     name: 'kylrix:cloudflare-workers-dev-shim',
-    apply: 'serve',
+    apply: (_config, env) => env.command === 'serve' || selfHostBuild,
     resolveId(source) {
       if (source === 'cloudflare:workers') return stubId
       return null
@@ -110,23 +133,32 @@ function cloudflareWorkersDevShim(): Plugin {
 // Dev runs on Node so `kylrix exec`-injected process.env is visible to server
 // functions. The Cloudflare adapter is applied for build/deploy, where secrets
 // come from Worker bindings instead of the process environment.
-export default defineConfig(({ command }) => ({
-  resolve: { tsconfigPaths: true },
-  // The Start hydration entry reads this at module scope in the browser. The
-  // plugin only emits a define when a basepath is configured, and an undefined
-  // define is dropped by Vite, which leaves a bare `process.env` reference that
-  // throws before hydration. Pin it so the router gets a real value.
-  define: {
-    'process.env.TSS_ROUTER_BASEPATH': '""',
-  },
-  plugins: [
-    devtools(),
-    ...(command === 'build' ? [cloudflare({ viteEnvironment: { name: 'ssr' } })] : []),
-    tailwindcss(),
-    tanstackStart(),
-    viteReact(),
-    startDefineFix(),
-    cloudflareWorkersDevShim(),
-    serverOnlyClientStubs(),
-  ],
-}))
+export default defineConfig(({ command }) => {
+  // SELFHOST_BUILD=1 produces a portable Node server bundle instead of a
+  // Cloudflare Worker. Both targets compile the same src/server.ts entry.
+  const selfHostBuild = command === 'build' && process.env.SELFHOST_BUILD === '1'
+  return {
+    resolve: { tsconfigPaths: true },
+    // The Start hydration entry reads this at module scope in the browser. The
+    // plugin only emits a define when a basepath is configured, and an undefined
+    // define is dropped by Vite, which leaves a bare `process.env` reference that
+    // throws before hydration. Pin it so the router gets a real value.
+    define: {
+      'process.env.TSS_ROUTER_BASEPATH': '""',
+      ...(selfHostBuild ? { 'import.meta.env.VITE_SELFHOSTED': '"true"' } : {}),
+    },
+    plugins: [
+      devtools(),
+      ...(command === 'build' && !selfHostBuild
+        ? [cloudflare({ viteEnvironment: { name: 'ssr' } })]
+        : []),
+      tailwindcss(),
+      tanstackStart(),
+      viteReact(),
+      startDefineFix(),
+      cloudflareWorkersDevShim(selfHostBuild),
+      ...(selfHostBuild ? [selfHostServerEntry()] : []),
+      serverOnlyClientStubs(),
+    ],
+  }
+})

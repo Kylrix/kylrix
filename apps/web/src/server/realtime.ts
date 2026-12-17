@@ -1,3 +1,5 @@
+import { configuredRealtimeHost } from '../lib/deployment-mode'
+
 export type RealtimeAction = 'create' | 'update' | 'delete'
 
 export type RealtimeBroadcastInput = {
@@ -18,23 +20,8 @@ const FAILURE_COOLDOWN_MS = 30_000
 let lastFailureAt = 0
 
 function resolveRealtimeHost(): string {
-  let raw = DEFAULT_REALTIME_HOST
-  try {
-    const env = typeof process !== 'undefined' ? process.env : undefined
-    raw =
-      env?.REALTIME_HOST ||
-      env?.NEXT_PUBLIC_REALTIME_HOST ||
-      env?.NEXT_PUBLIC_PARTYKIT_HOST ||
-      DEFAULT_REALTIME_HOST
-  } catch {
-    raw = DEFAULT_REALTIME_HOST
-  }
-  return raw
-    .trim()
-    .replace(/^https?:\/\//, '')
-    .replace(/^wss?:\/\//, '')
-    .replace(/\/.*$/, '')
-    .replace(/:80$|:443$/, '')
+  // Empty means realtime is disabled (self-host default): never phone home.
+  return configuredRealtimeHost()
 }
 
 function roomFor(userId?: string | null): string {
@@ -46,7 +33,8 @@ export async function broadcastRealtimeEvent(input: RealtimeBroadcastInput): Pro
   const now = Date.now()
   if (lastFailureAt > 0 && now - lastFailureAt < FAILURE_COOLDOWN_MS) return
 
-  let host = resolveRealtimeHost() || DEFAULT_REALTIME_HOST
+  let host = resolveRealtimeHost()
+  if (!host) return
   if (DEAD_HOSTS.has(host)) host = DEFAULT_REALTIME_HOST
 
   const normalized: Record<string, unknown> = {

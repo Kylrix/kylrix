@@ -13,6 +13,7 @@ import { ShareSidebarProvider } from '../components/share/ShareSidebarProvider'
 import { VaultSessionProvider } from '../components/vault/VaultSession'
 import { ensureAccountTransitionPurge } from '../lib/offline/store'
 import { siteMetaImagePath, siteOrigin } from '../lib/site-meta'
+import { configuredRealtimeHost } from '../lib/deployment-mode'
 
 const THEME_BOOTSTRAP = `
 (function(){
@@ -50,6 +51,10 @@ export const Route = createRootRoute({
       {
         name: 'theme-color',
         content: '#161412',
+      },
+      {
+        name: 'kylrix-realtime-host',
+        content: configuredRealtimeHost() || 'none',
       },
       {
         property: 'og:type',

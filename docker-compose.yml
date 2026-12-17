@@ -1,0 +1,66 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Kylrix — Single-container self-host stack
+# TanStack Start (Node) + local SQLite/WAL. No sqld, Appwrite, MariaDB, or Redis.
+#
+# Usage:
+#   ./selfhost.sh
+#   — or —
+#   cp env.example .env   # set BETTER_AUTH_SECRET
+#   docker compose up -d
+# ─────────────────────────────────────────────────────────────────────────────
+
+services:
+  kylrix:
+    image: ${KYLRIX_IMAGE:-ghcr.io/kylrix/kylrix:latest}
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        - NAME=${NAME:-Kylrix}
+        - APP_URL=${APP_URL:-http://localhost:${APP_PORT:-5003}}
+        - NEXT_PUBLIC_SELFHOSTED=true
+    container_name: ${KYLRIX_CONTAINER_NAME:-kylrix}
+    restart: unless-stopped
+    ports:
+      - "${APP_BIND:-0.0.0.0}:${APP_PORT:-5003}:3000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - BIND_HOST=0.0.0.0
+      - SELFHOSTED=true
+      - NAME=${NAME:-Kylrix}
+      - MAINTENANCE_MODE=${MAINTENANCE_MODE:-off}
+      - TURSO_DATABASE_URL=${TURSO_DATABASE_URL:-file:/app/data/kylrix.db}
+      - TURSO_AUTH_TOKEN=${TURSO_AUTH_TOKEN:-}
+      - APP_URL=${APP_URL:-http://localhost:${APP_PORT:-5003}}
+      - NEXT_PUBLIC_APP_URL=${APP_URL:-http://localhost:${APP_PORT:-5003}}
+      - NEXT_PUBLIC_APP_URI=${APP_URL:-http://localhost:${APP_PORT:-5003}}
+      - NEXT_PUBLIC_ORIGIN=${APP_URL:-http://localhost:${APP_PORT:-5003}}
+      - BETTER_AUTH_URL=${BETTER_AUTH_URL:-${APP_URL:-http://localhost:${APP_PORT:-5003}}}
+      - BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET:?Run ./selfhost.sh or set BETTER_AUTH_SECRET in .env}
+      - KYLRIX_INTERNAL_JOBS_SECRET=${KYLRIX_INTERNAL_JOBS_SECRET:-}
+      - ATTACHMENT_URL_SIGNING_SECRET=${ATTACHMENT_URL_SIGNING_SECRET:-}
+      - AUTH_EMAIL_PASSWORD_SIGNUP=${AUTH_EMAIL_PASSWORD_SIGNUP:-true}
+      - AUTH_PASSKEY_SIGNUP=${AUTH_PASSKEY_SIGNUP:-false}
+      - AUTH_PASSWORDLESS_MODE=${AUTH_PASSWORDLESS_MODE:-false}
+      - PRICING_TIERS_ENABLED=${PRICING_TIERS_ENABLED:-false}
+    volumes:
+      - kylrix-data:/app/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "const http=require('http');const port=Number(process.env.PORT||3000);const r=http.request({hostname:'127.0.0.1',port,path:'/api/health',timeout:3000},res=>{process.exit(res.statusCode===200?0:1)});r.on('error',()=>process.exit(1));r.end()"]
+      interval: 15s
+      timeout: 5s
+      start_period: 30s
+      retries: 5
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  kylrix-data:
+    name: kylrix-data

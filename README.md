@@ -66,7 +66,7 @@ Already know your client? `kylrix connect` re-runs tool detection later, and `ky
 
 ### 2. Self-host
 
-Two commands: one container, one local SQLite file.
+One container, one local SQLite file (WAL), no sqld or extra services.
 
 Start it with Docker:
 
@@ -81,7 +81,14 @@ Or, with the CLI installed, let it pull and run the same image:
 kylrix selfhost
 ```
 
-Open **http://localhost:5003** when it is ready. Podman works the same way. Custom names, domains, backups, upgrades, and cloud sync are covered in **[SELFHOST.md](SELFHOST.md)**.
+Or use the installer from a checkout (or via `curl .../selfhost.sh | bash`):
+
+```bash
+./selfhost.sh
+./selfhost.sh --proxy --domain workspace.example.com   # automatic Caddy HTTPS
+```
+
+Open **http://localhost:5003** when it is ready. Podman works the same way. Domains, HTTPS, backups, upgrades, maintenance, security defaults, and cloud sync are covered in **[SELFHOST.md](SELFHOST.md)**.
 
 Prefer the hosted app? Open **[kylrix.space](https://kylrix.space)** and sign in with AgentID, a passkey, or a one-time email code.
 

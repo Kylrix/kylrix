@@ -3,9 +3,37 @@ import { drizzle } from 'drizzle-orm/libsql'
 import * as schema from './schema'
 
 type Database = ReturnType<typeof createDb>
+type Client = ReturnType<typeof createClient>
 
 const globalForDb = globalThis as unknown as {
   __kylrixDb?: Database
+  __kylrixDbReady?: Promise<void>
+}
+
+function isLocalSqliteUrl(url: string): boolean {
+  return url.startsWith('file:') || url.startsWith('sqlite:')
+}
+
+async function configureLocalSqlite(client: Client): Promise<void> {
+  // WAL lets readers continue while a single writer commits; NORMAL sync keeps
+  // commits durable across app crashes without fsync on every transaction.
+  const pragmas = [
+    'PRAGMA journal_mode=WAL',
+    'PRAGMA busy_timeout=5000',
+    'PRAGMA synchronous=NORMAL',
+    'PRAGMA foreign_keys=ON',
+    'PRAGMA temp_store=MEMORY',
+  ]
+  for (const pragma of pragmas) {
+    try {
+      await client.execute(pragma)
+    } catch (error) {
+      console.warn(
+        `[db] Failed to apply ${pragma}:`,
+        error instanceof Error ? error.message : String(error),
+      )
+    }
+  }
 }
 
 function createDb() {
@@ -14,7 +42,11 @@ function createDb() {
   if (!url) {
     throw new Error('TURSO_DATABASE_URL is not configured')
   }
-  return drizzle(createClient({ url, authToken }), { schema })
+  const client = createClient({ url, authToken })
+  globalForDb.__kylrixDbReady = isLocalSqliteUrl(url)
+    ? configureLocalSqlite(client)
+    : Promise.resolve()
+  return drizzle(client, { schema })
 }
 
 // Plain (non-createServerFn) exports in server modules pull this file into the
@@ -29,5 +61,13 @@ export const db: Database =
           throw new Error('Database access is server-only')
         },
       })
+
+export function ensureDatabaseReady(): Promise<void> {
+  if (typeof window !== 'undefined') return Promise.resolve()
+  if (!globalForDb.__kylrixDb) {
+    globalForDb.__kylrixDb = createDb()
+  }
+  return globalForDb.__kylrixDbReady ?? Promise.resolve()
+}
 
 export { schema }

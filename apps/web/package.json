@@ -9,6 +9,8 @@
     "dev": "node scripts/dev.mjs",
     "generate-routes": "vite build",
     "build": "vite build",
+    "build:selfhost": "SELFHOST_BUILD=1 vite build",
+    "start:selfhost": "node server.mjs",
     "preview": "vite preview",
     "lint": "eslint",
     "format": "prettier --write . && eslint --fix",

@@ -1,0 +1,77 @@
+name: Publish self-host image to GHCR
+
+# Builds the TanStack Start single-container image and pushes it to
+# ghcr.io/kylrix/kylrix. Gated on SUCCESSFUL_BUILD == 'true' so images are only
+# published from verified commits.
+on:
+  push:
+    branches: [run]
+    paths:
+      - 'Dockerfile'
+      - 'docker-compose.yml'
+      - 'selfhost/**'
+      - 'apps/web/**'
+      - 'packages/**'
+      - 'turso-schema.sql'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: docker-publish-run
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: ${{ vars.SUCCESSFUL_BUILD == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.11.2
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Build self-host bundle
+        run: pnpm build:selfhost
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          push: true
+          tags: |
+            ghcr.io/kylrix/kylrix:latest
+            ghcr.io/kylrix/kylrix:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

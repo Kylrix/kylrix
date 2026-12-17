@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Check, Copy, Terminal } from 'lucide-react'
 
 type PersonaKey = 'solo' | 'teams' | 'security'
-type DeployMode = 'cli' | 'docker' | 'sqld' | 'proxy'
+type DeployMode = 'cli' | 'docker' | 'selfhost' | 'proxy'
 
 const PERSONAS: Record<
   PersonaKey,
@@ -93,7 +93,7 @@ const API_DOMAINS = [
 const DEPLOY_MODES: { id: DeployMode; label: string }[] = [
   { id: 'cli', label: 'Cloud CLI + MCP' },
   { id: 'docker', label: 'Docker (SQLite)' },
-  { id: 'sqld', label: 'Self-Host + sqld' },
+  { id: 'selfhost', label: 'One-Command Self-Host' },
   { id: 'proxy', label: 'HTTPS + Caddy' },
 ]
 
@@ -109,10 +109,10 @@ export function WorkflowExplorer() {
         return `npm install -g @kylrix/cli\nkylrix login\nkylrix setup --agent`
       case 'docker':
         return `docker run -d --name kylrix \\\n  -p 5003:3000 \\\n  -v kylrix-data:/app/data \\\n  -e BETTER_AUTH_SECRET=$(openssl rand -hex 32) \\\n  ghcr.io/kylrix/kylrix:latest`
-      case 'sqld':
-        return `git clone https://github.com/kylrix/kylrix.git\ncd kylrix\n./selfhost.sh --sqld`
+      case 'selfhost':
+        return `./selfhost.sh`
       case 'proxy':
-        return `./selfhost.sh --sqld --proxy --domain ${customDomain || 'vault.acme.dev'}`
+        return `./selfhost.sh --proxy --domain ${customDomain || 'vault.acme.dev'}`
     }
   }
 
