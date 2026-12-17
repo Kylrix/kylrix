@@ -83,15 +83,19 @@ type Kind = (typeof STRING_KINDS)[number]
 
 function asRows(value: unknown): Row[] {
   if (!Array.isArray(value)) return []
-  return value.filter((row): row is Row => Boolean(row) && typeof row === 'object')
+  return value
+    .filter((row): row is Row => Boolean(row) && typeof row === 'object')
+    .slice(0, ROW_LIMIT)
 }
 
+const MAX_FIELD_LENGTH = 200_000
+
 function str(value: unknown, fallback = ''): string {
-  return typeof value === 'string' ? value : fallback
+  return typeof value === 'string' ? value.slice(0, MAX_FIELD_LENGTH) : fallback
 }
 
 function nullableStr(value: unknown): string | null {
-  return typeof value === 'string' && value.length > 0 ? value : null
+  return typeof value === 'string' && value.length > 0 ? value.slice(0, MAX_FIELD_LENGTH) : null
 }
 
 function bool(value: unknown): boolean {
@@ -135,8 +139,9 @@ export const importAccountData = createServerFn({ method: 'POST' })
 
     const nextId = async (kindName: Kind, original: string) => {
       if (!original) return crypto.randomUUID()
-      const existing = await findById(kindName, original)
-      return existing.length > 0 ? crypto.randomUUID() : original
+      const trimmed = original.slice(0, 128)
+      const existing = await findById(kindName, trimmed)
+      return existing.length > 0 ? crypto.randomUUID() : trimmed
     }
 
     for (const kind of STRING_KINDS) {

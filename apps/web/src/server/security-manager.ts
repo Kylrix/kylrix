@@ -555,10 +555,18 @@ async function applyRestriction(input: {
 
 function requestIp(request: Request): string | null {
   const headers = request.headers
-  const direct = headers.get('cf-connecting-ip') || headers.get('x-real-ip')
-  if (direct) return direct.trim()
+  const direct =
+    headers.get('cf-connecting-ip') || headers.get('x-real-ip') || headers.get('true-client-ip')
+  if (direct?.trim()) return direct.trim().slice(0, 64)
   const forwarded = headers.get('x-forwarded-for')
-  if (forwarded) return forwarded.split(',')[0]?.trim() || null
+  if (forwarded) {
+    const last = forwarded
+      .split(',')
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .pop()
+    return last ? last.slice(0, 64) : null
+  }
   return null
 }
 

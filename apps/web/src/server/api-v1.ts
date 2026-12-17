@@ -4388,7 +4388,7 @@ export async function apiGetPublicVaultItem(
   if (!row) throw new ApiError(404, 'Public secret not found or is not shared publicly')
   const meta = parseJsonMeta(row.metadata)
   const shared =
-    meta.isPublic === true || meta.isGuest === true || meta.isShared === true || row.isWorkspace
+    meta.isPublic === true || meta.isGuest === true || meta.isShared === true
   if (!shared) throw new ApiError(404, 'Public secret not found or is not shared publicly')
 
   const itemType = metaString(meta, 'itemType') ?? (row.type || 'login')

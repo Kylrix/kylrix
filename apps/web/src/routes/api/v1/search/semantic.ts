@@ -26,11 +26,15 @@ function errorResponse(error: unknown): Response {
       error.retryAfter !== null ? { 'retry-after': String(error.retryAfter) } : {},
     )
   }
-  const message = error instanceof Error ? error.message : 'Semantic search failed'
   const status =
     typeof (error as { status?: unknown } | null)?.status === 'number'
       ? (error as { status: number }).status
       : 500
+  if (status >= 500) {
+    console.error('[semantic-search] request failed', error)
+    return json({ ok: false, error: 'Semantic search failed' }, status)
+  }
+  const message = error instanceof Error ? error.message : 'Request failed'
   return json({ ok: false, error: message }, status)
 }
 
@@ -52,7 +56,7 @@ export const Route = createFileRoute('/api/v1/search/semantic')({
           }
 
           const url = new URL(request.url)
-          const query = (url.searchParams.get('q') ?? '').trim()
+          const query = (url.searchParams.get('q') ?? '').trim().slice(0, 2_000)
           const topK = Math.min(
             Math.max(Number.parseInt(url.searchParams.get('topK') ?? '5', 10) || 5, 1),
             50,
@@ -89,8 +93,8 @@ export const Route = createFileRoute('/api/v1/search/semantic')({
             text?: unknown
             metadata?: unknown
           }
-          const id = typeof body.id === 'string' ? body.id.trim() : ''
-          const text = typeof body.text === 'string' ? body.text : ''
+          const id = typeof body.id === 'string' ? body.id.trim().slice(0, 200) : ''
+          const text = typeof body.text === 'string' ? body.text.slice(0, 16_000) : ''
           if (!id || !text) {
             return json({ ok: false, error: 'Both "id" and "text" are required' }, 400)
           }

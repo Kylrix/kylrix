@@ -703,7 +703,8 @@ export const submitFormResponse = createServerFn({ method: 'POST' })
       input.answers && typeof input.answers === 'object'
         ? Object.fromEntries(
             Object.entries(input.answers)
-              .map(([key, value]) => [String(key), String(value).slice(0, 5_000)] as const)
+              .slice(0, 200)
+              .map(([key, value]) => [String(key).slice(0, 100), String(value).slice(0, 5_000)] as const)
               .filter(([, value]) => value.trim().length > 0),
           )
         : {},

@@ -574,6 +574,9 @@ export const createVaultSecret = createServerFn({ method: 'POST' })
         const writable =
           existing.workspaceId ? await canWriteToWorkspace(userId, existing.workspaceId) : false
         if (!writable) throw new Error('Vault item not found')
+        if (data.workspaceId !== undefined && data.workspaceId !== existing.workspaceId) {
+          throw new Error('Only the owner can move a workspace item')
+        }
       }
       if (existing) {
         const previousMeta = parseMetadata(existing.metadata)
@@ -600,7 +603,7 @@ export const createVaultSecret = createServerFn({ method: 'POST' })
             patch[key] = effective[key] ?? null
           }
         }
-        if (data.workspaceId !== undefined) {
+        if (data.workspaceId !== undefined && existing.userId === userId) {
           patch.workspaceId = data.workspaceId
           patch.isWorkspace = Boolean(data.workspaceId)
         }
@@ -720,6 +723,13 @@ export const updateVaultSecret = createServerFn({ method: 'POST' })
     if (data.workspaceId && !(await canWriteToWorkspace(userId, data.workspaceId))) {
       throw new Error('You cannot write to this workspace')
     }
+    if (
+      row.userId !== userId &&
+      data.workspaceId !== undefined &&
+      data.workspaceId !== row.workspaceId
+    ) {
+      throw new Error('Only the owner can move a workspace item')
+    }
 
     const previousMeta = parseMetadata(row.metadata)
     const incomingMeta = data.metadata ? parseMetadata(data.metadata) : null
@@ -754,7 +764,7 @@ export const updateVaultSecret = createServerFn({ method: 'POST' })
     if (incomingMeta || migrateToV2) {
       patch.metadata = metadataStringify(mergedMeta)
     }
-    if (data.workspaceId !== undefined) {
+    if (data.workspaceId !== undefined && row.userId === userId) {
       patch.workspaceId = data.workspaceId
       patch.isWorkspace = Boolean(data.workspaceId)
     }

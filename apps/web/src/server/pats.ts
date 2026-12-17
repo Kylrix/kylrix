@@ -1,9 +1,9 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
-import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
-import { apiKeys, tokenGrants, workspaceObjects } from './db/schema'
+import { apiKeys, tokenGrants, workspaceMembers, workspaceObjects, workspaces } from './db/schema'
 import { PAT_SCOPES } from './scopes'
 import type { PatScope } from './scopes'
 import {
@@ -687,6 +687,28 @@ export async function mintScopedTokenForUser(
     typeof input.workspaceId === 'string' && input.workspaceId.trim()
       ? input.workspaceId.trim()
       : null
+  if (workspaceId) {
+    const ownedRows = await db
+      .select({ id: workspaces.id })
+      .from(workspaces)
+      .where(
+        and(
+          eq(workspaces.id, workspaceId),
+          or(eq(workspaces.creatorId, userId), eq(workspaces.ownerId, userId)),
+        ),
+      )
+      .limit(1)
+    if (!ownedRows.at(0)) {
+      const memberRows = await db
+        .select({ id: workspaceMembers.id })
+        .from(workspaceMembers)
+        .where(
+          and(eq(workspaceMembers.workspaceId, workspaceId), eq(workspaceMembers.userId, userId)),
+        )
+        .limit(1)
+      if (!memberRows.at(0)) throw tokenError('You do not have access to this workspace', 403)
+    }
+  }
 
   const expiresInDays = Number(input.expiresInDays) || 0
   const explicitExpiry = input.expiresAt != null ? new Date(String(input.expiresAt)) : null
@@ -920,6 +942,9 @@ export async function verifyBearer(rawToken: string): Promise<BearerAuth | null>
   }
 
   const row = result.key
+  if (!row.referenceId || row.enabled === false) return null
+  const expiresAt = toIsoDate(row.expiresAt)
+  if (expiresAt && Date.parse(expiresAt) <= Date.now()) return null
   const meta = parseMeta(row.metadata)
   const category = asPatCategory(meta.category)
   let grant: TokenGrantView | null = null
