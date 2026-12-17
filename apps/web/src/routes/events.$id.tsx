@@ -40,6 +40,21 @@ import { nudgeSync } from '../lib/local-first/sync'
 import { MarkdownContent } from '../components/markdown/MarkdownContent'
 import { MarkdownEditor } from '../components/markdown/MarkdownEditor'
 
+function safeMeetingHref(raw: string | null | undefined): string | null {
+  const trimmed = typeof raw === 'string' ? raw.trim() : ''
+  if (!trimmed) return null
+  const hasScheme = /^[a-z][a-z0-9+.-]*:/i.test(trimmed)
+  if (hasScheme && !/^https?:\/\//i.test(trimmed)) return null
+  if (trimmed.startsWith('//')) return null
+  const candidate = hasScheme ? trimmed : `https://${trimmed}`
+  try {
+    const parsed = new URL(candidate)
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.toString() : null
+  } catch {
+    return null
+  }
+}
+
 export const Route = createFileRoute('/events/$id')({
   head: () => ({ meta: [{ title: 'Event · Kylrix' }] }),
   loader: async ({ params }) => {
@@ -464,9 +479,9 @@ function EventDetailContent() {
                   {shared.location && (
                     <p className="mt-2 break-words text-sm font-bold text-white">{shared.location}</p>
                   )}
-                  {shared.meetingUrl && (
+                  {safeMeetingHref(shared.meetingUrl) && (
                     <a
-                      href={shared.meetingUrl}
+                      href={safeMeetingHref(shared.meetingUrl) ?? undefined}
                       target="_blank"
                       rel="noreferrer noopener"
                       className="mt-3 inline-flex items-center gap-2 rounded-xl bg-[#6366F1] px-3.5 py-2 text-xs font-bold text-white transition-colors hover:bg-[#5254E8]"

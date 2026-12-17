@@ -28,6 +28,22 @@ export type EventItem = {
 
 const LIST_LIMIT = 300
 
+function sanitizeMeetingUrl(raw: string | null | undefined): string | null {
+  const trimmed = typeof raw === 'string' ? raw.trim().slice(0, 500) : ''
+  if (!trimmed) return null
+  const hasScheme = /^[a-z][a-z0-9+.-]*:/i.test(trimmed)
+  if (hasScheme && !/^https?:\/\//i.test(trimmed)) return null
+  if (trimmed.startsWith('//')) return null
+  const candidate = hasScheme ? trimmed : `https://${trimmed}`
+  try {
+    const parsed = new URL(candidate)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null
+    return parsed.toString().slice(0, 500)
+  } catch {
+    return null
+  }
+}
+
 async function canEditEvent(userId: string, eventId: string): Promise<boolean> {
   const rows = await db
     .select({ workspaceId: events.workspaceId })
@@ -119,7 +135,7 @@ export const createEvent = createServerFn({ method: 'POST' })
         startTime,
         endTime,
         location: input.location ? String(input.location).slice(0, 300) : null,
-        meetingUrl: input.meetingUrl ? String(input.meetingUrl).slice(0, 500) : null,
+        meetingUrl: sanitizeMeetingUrl(input.meetingUrl),
         isAllDay: Boolean(input.isAllDay),
         workspaceId: input.workspaceId ? String(input.workspaceId) : null,
       }
@@ -397,11 +413,7 @@ export const updateEvent = createServerFn({ method: 'POST' })
       endTime: input.endTime === undefined ? undefined : String(input.endTime),
       location: input.location === undefined ? undefined : input.location ? String(input.location).slice(0, 300) : null,
       meetingUrl:
-        input.meetingUrl === undefined
-          ? undefined
-          : input.meetingUrl
-            ? String(input.meetingUrl).slice(0, 500)
-            : null,
+        input.meetingUrl === undefined ? undefined : sanitizeMeetingUrl(input.meetingUrl),
       isAllDay: input.isAllDay,
     }),
   )

@@ -40,6 +40,21 @@ type Decrypted = {
 
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect
 
+function safeLinkHref(raw: string): string | null {
+  const trimmed = raw.trim()
+  if (!trimmed) return null
+  const hasScheme = /^[a-z][a-z0-9+.-]*:/i.test(trimmed)
+  if (hasScheme && !/^https?:\/\//i.test(trimmed)) return null
+  if (trimmed.startsWith('//')) return null
+  const candidate = hasScheme ? trimmed : `https://${trimmed}`
+  try {
+    const parsed = new URL(candidate)
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.toString() : null
+  } catch {
+    return null
+  }
+}
+
 async function decryptSecret(secret: PublicVaultSecret, key: string | null): Promise<Decrypted> {
   const fallbackName = looksEncrypted(secret.name) ? 'Shared item' : secret.name || 'Shared item'
   if (!key) {
@@ -151,6 +166,7 @@ function FieldRow({
   const [shown, setShown] = useState(!secret)
 
   const display = secret && !shown ? '•'.repeat(Math.min(Math.max(value.length, 8), 20)) : value
+  const linkHref = link ? safeLinkHref(value) : null
 
   return (
     <div className="rounded-2xl border border-white/[0.08] bg-[#161412] px-4 py-3">
@@ -172,9 +188,9 @@ function FieldRow({
           <CopyButton value={value} label={label} />
         </div>
       </div>
-      {link ? (
+      {linkHref ? (
         <a
-          href={value}
+          href={linkHref}
           target="_blank"
           rel="noreferrer noopener"
           className="mt-1 inline-flex items-center gap-1 break-all text-sm font-semibold text-[#6366F1] hover:underline"

@@ -148,6 +148,22 @@ function optionalStr(value: unknown, max = 500): string | null {
   return typeof value === 'string' && value.trim() ? value.trim().slice(0, max) : null
 }
 
+function optionalExternalUrl(value: unknown, max = 500): string | null {
+  const trimmed = optionalStr(value, max)
+  if (!trimmed) return null
+  const hasScheme = /^[a-z][a-z0-9+.-]*:/i.test(trimmed)
+  if (hasScheme && !/^https?:\/\//i.test(trimmed)) return null
+  if (trimmed.startsWith('//')) return null
+  const candidate = hasScheme ? trimmed : `https://${trimmed}`
+  try {
+    const parsed = new URL(candidate)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null
+    return parsed.toString().slice(0, max)
+  } catch {
+    return null
+  }
+}
+
 function bool(value: unknown): boolean {
   return value === true || value === 1 || value === 'true'
 }
@@ -1336,7 +1352,7 @@ export async function apiCreateEvent(
     startTime,
     endTime: optionalStr(body.endTime, 60) ?? startTime,
     location: optionalStr(body.location, 300),
-    meetingUrl: optionalStr(body.meetingUrl, 500),
+    meetingUrl: optionalExternalUrl(body.meetingUrl, 500),
     isAllDay: bool(body.isAllDay),
     isWorkspace: Boolean(workspaceId),
     workspaceId,
@@ -1465,7 +1481,7 @@ export async function apiUpdateEvent(
     if (location) patch.location = location
   }
   if (body.meetingUrl !== undefined) {
-    const meetingUrl = optionalStr(body.meetingUrl, 500)
+    const meetingUrl = optionalExternalUrl(body.meetingUrl, 500)
     if (meetingUrl) patch.meetingUrl = meetingUrl
   }
   if (body.isAllDay !== undefined) patch.isAllDay = bool(body.isAllDay)

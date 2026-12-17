@@ -94,6 +94,27 @@ export type UserBadge = {
   sponsorshipId: string | null
 }
 
+function sanitizeSponsorText(raw: string | null | undefined, max: number): string | null {
+  const value = typeof raw === 'string' ? raw.trim().slice(0, max) : ''
+  return value || null
+}
+
+function sanitizeSponsorUrl(raw: string | null | undefined): string | null {
+  const trimmed = typeof raw === 'string' ? raw.trim().slice(0, 300) : ''
+  if (!trimmed) return null
+  const hasScheme = /^[a-z][a-z0-9+.-]*:/i.test(trimmed)
+  if (hasScheme && !/^https?:\/\//i.test(trimmed)) return null
+  if (trimmed.startsWith('//')) return null
+  const candidate = hasScheme ? trimmed : `https://${trimmed}`
+  try {
+    const parsed = new URL(candidate)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null
+    return parsed.toString().slice(0, 300)
+  } catch {
+    return null
+  }
+}
+
 export async function listPublicSponsors(limit = 60): Promise<Sponsorship[]> {
   try {
     const rows = await db
@@ -108,9 +129,9 @@ export async function listPublicSponsors(limit = 60): Promise<Sponsorship[]> {
     return rows.map((row) => ({
       id: row.id,
       userId: row.userId,
-      sponsorName: row.sponsorName,
-      sponsorUrl: row.sponsorUrl,
-      sponsorMessage: row.sponsorMessage,
+      sponsorName: sanitizeSponsorText(row.sponsorName, 120),
+      sponsorUrl: sanitizeSponsorUrl(row.sponsorUrl),
+      sponsorMessage: sanitizeSponsorText(row.sponsorMessage, 500),
       amount: Number.parseFloat(row.amount) || 0,
       currency: row.currency ?? 'USD',
       provider: row.provider ?? 'crypto',
@@ -231,10 +252,12 @@ export async function recordCompletedSponsorship(input: {
   await db.insert(schema.sponsorships).values({
     id,
     userId: input.userId,
-    sponsorName: input.sponsorName || (input.isAnonymous ? 'Anonymous Supporter' : null),
-    sponsorUrl: input.sponsorUrl,
+    sponsorName:
+      sanitizeSponsorText(input.sponsorName, 120) ||
+      (input.isAnonymous ? 'Anonymous Supporter' : null),
+    sponsorUrl: sanitizeSponsorUrl(input.sponsorUrl),
     sponsorEmail: input.sponsorEmail,
-    sponsorMessage: input.sponsorMessage,
+    sponsorMessage: sanitizeSponsorText(input.sponsorMessage, 500),
     amount: String(input.amount),
     currency: 'USD',
     provider: input.provider,
@@ -260,9 +283,9 @@ export async function recordCompletedSponsorship(input: {
   return {
     id,
     userId: input.userId,
-    sponsorName: input.sponsorName,
-    sponsorUrl: input.sponsorUrl,
-    sponsorMessage: input.sponsorMessage,
+    sponsorName: sanitizeSponsorText(input.sponsorName, 120),
+    sponsorUrl: sanitizeSponsorUrl(input.sponsorUrl),
+    sponsorMessage: sanitizeSponsorText(input.sponsorMessage, 500),
     amount: input.amount,
     currency: 'USD',
     provider: input.provider,
@@ -325,9 +348,9 @@ function validateSponsorshipCheckoutInput(input: unknown): SponsorshipCheckoutIn
   return {
     amountUsd: Number.isFinite(amount) ? amount : 0,
     tier: (readStringField(record, 'tier') ?? '').toLowerCase(),
-    sponsorName: readStringField(record, 'sponsorName'),
-    sponsorUrl: readStringField(record, 'sponsorUrl'),
-    sponsorMessage: readStringField(record, 'sponsorMessage'),
+    sponsorName: sanitizeSponsorText(readStringField(record, 'sponsorName'), 120),
+    sponsorUrl: sanitizeSponsorUrl(readStringField(record, 'sponsorUrl')),
+    sponsorMessage: sanitizeSponsorText(readStringField(record, 'sponsorMessage'), 500),
     isPublic: record.isPublic !== false,
     isAnonymous: record.isAnonymous === true,
     method: (readStringField(record, 'method') ?? 'CRYPTO').toUpperCase(),
