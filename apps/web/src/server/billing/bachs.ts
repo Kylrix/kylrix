@@ -1,4 +1,6 @@
-import { createHmac, timingSafeEqual } from 'node:crypto'
+// Namespace import avoids Vite's browser-external top-level property access
+// when this server module is reachable from a client module graph.
+import * as nodeCrypto from 'node:crypto'
 import { PaymentMethod } from './types'
 import type {
   BillingProviderAdapter,
@@ -174,7 +176,7 @@ export function verifyBachsWebhookSignature(
     if (!Number.isFinite(timestamp) || Math.abs(Date.now() / 1000 - timestamp) > toleranceSeconds) {
       return false
     }
-    const expected = createHmac('sha256', signingSecret)
+    const expected = nodeCrypto.createHmac('sha256', signingSecret)
       .update(`${timestamp}.${rawBody}`, 'utf8')
       .digest('hex')
     const expectedBuffer = Buffer.from(expected)
@@ -183,7 +185,7 @@ export function verifyBachsWebhookSignature(
         const candidate = Buffer.from(sig)
         return (
           candidate.length === expectedBuffer.length &&
-          timingSafeEqual(expectedBuffer, candidate)
+          nodeCrypto.timingSafeEqual(expectedBuffer, candidate)
         )
       } catch {
         return false

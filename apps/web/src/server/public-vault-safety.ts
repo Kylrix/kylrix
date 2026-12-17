@@ -1,4 +1,6 @@
-import { createHash } from 'node:crypto'
+// Namespace import avoids Vite's browser-external top-level property access
+// when this server module is reachable from a client module graph.
+import * as nodeCrypto from 'node:crypto'
 import { and, count, eq } from 'drizzle-orm'
 import { db } from './db/client'
 import { publicVaultReports, vaultItems } from './db/schema'
@@ -116,7 +118,7 @@ export function publicVaultReporterKeyFromRequest(request: Request): string {
     'unknown'
   const userAgent = headers.get('user-agent') || 'unknown'
   const language = headers.get('accept-language') || ''
-  return createHash('sha256')
+  return nodeCrypto.createHash('sha256')
     .update(`${ip.toLowerCase()}|${userAgent.slice(0, 200)}|${language.slice(0, 80)}`)
     .digest('hex')
 }
