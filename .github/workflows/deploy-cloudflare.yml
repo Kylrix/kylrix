@@ -1,6 +1,8 @@
 name: Deploy TanStack app to Cloudflare
 
-# Deploys this branch's app to https://kylrix.tech (and keeps kylrix.space redirecting to it).
+# Builds, verifies, and deploys this branch's app to https://kylrix.tech (and keeps
+# kylrix.space redirecting to it). The self-host image publish job depends only on
+# the verified build job, so deployment failures do not block image publishing.
 # Gated on the repository (or environment) variable SUCCESSFUL_BUILD == 'true'.
 # Only set SUCCESSFUL_BUILD=true after the user explicitly asks for verification
 # and both `pnpm lint` and `pnpm build` pass with zero errors.
@@ -19,7 +21,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  build:
     if: ${{ vars.SUCCESSFUL_BUILD == 'true' }}
     runs-on: ubuntu-latest
     steps:
@@ -45,6 +47,42 @@ jobs:
 
       - name: Build
         run: pnpm build
+
+      - name: Upload Cloudflare build
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-cloudflare-output
+          path: apps/web/.cloudflare/output
+          retention-days: 1
+          if-no-files-found: error
+
+  deploy:
+    needs: build
+    if: ${{ vars.SUCCESSFUL_BUILD == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.11.2
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Download Cloudflare build
+        uses: actions/download-artifact@v4
+        with:
+          name: web-cloudflare-output
+          path: apps/web/.cloudflare/output
 
       - name: Prepare worker secrets file
         env:
@@ -186,3 +224,13 @@ jobs:
       - name: Delete worker secrets file
         if: always()
         run: rm -f "$RUNNER_TEMP/worker-secrets.json" "$RUNNER_TEMP/live-vault-env.json"
+
+  publish-image:
+    needs: build
+    if: ${{ vars.SUCCESSFUL_BUILD == 'true' }}
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/docker-publish.yml
+    with:
+      source_sha: ${{ github.sha }}

@@ -19,6 +19,11 @@ import {
 } from './auth-policy'
 import { sendMailerooEmail } from './email'
 import { parsePasskeyMeta, resolvePasskeyRpId } from '../lib/passkey-webauthn-options'
+import {
+  cloudOriginsForDeployment,
+  configuredPublicOrigin,
+  isSelfHostedDeployment,
+} from '../lib/deployment-mode'
 import { isUserLocked } from './account-lock-store'
 
 // This module leaks into the browser graph through server modules that also

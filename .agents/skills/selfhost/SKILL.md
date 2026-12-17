@@ -63,8 +63,8 @@ Canonical operator docs: `SELFHOST.md`.
 
 ## GHCR publish ritual
 
-- Workflow: `.github/workflows/docker-publish.yml`. It runs automatically after the
-  `Deploy TanStack app to Cloudflare` workflow (lint + production build) succeeds on `run`.
+- Workflow: `.github/workflows/docker-publish.yml`. The deploy workflow calls it after its
+  lint + production build job succeeds on `run`, independent of the Cloudflare deploy step.
   Manual dispatch is gated on `vars.SUCCESSFUL_BUILD == 'true'`.
 - Never publish from an unverified commit. Run `pnpm lint` and `pnpm build` (and
   `pnpm build:selfhost`) first, commit the verified work, then set `SUCCESSFUL_BUILD=true` if asked.

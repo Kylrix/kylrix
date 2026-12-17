@@ -1,14 +1,16 @@
 name: Publish self-host image to GHCR
 
-# Publishes the TanStack Start single-container image to ghcr.io/kylrix/kylrix
-# only after the Cloudflare deploy workflow (lint + production build) succeeds on
-# the run branch. Manual dispatch remains available for verified commits while
-# SUCCESSFUL_BUILD == 'true'.
+# Builds the TanStack Start single-container image and pushes it to
+# ghcr.io/kylrix/kylrix. Called by the deploy workflow's publish-image job only
+# after its build job (lint + production build) succeeds, or dispatched manually
+# for verified commits while SUCCESSFUL_BUILD == 'true'.
 on:
-  workflow_run:
-    workflows: ['Deploy TanStack app to Cloudflare']
-    types: [completed]
-    branches: [run]
+  workflow_call:
+    inputs:
+      source_sha:
+        description: Verified commit SHA to build and tag
+        required: true
+        type: string
   workflow_dispatch:
 
 permissions:
@@ -21,24 +23,18 @@ concurrency:
 
 jobs:
   publish:
-    if: >-
-      (github.event_name == 'workflow_run' &&
-       github.event.workflow_run.conclusion == 'success' &&
-       github.event.workflow_run.event != 'pull_request' &&
-       github.event.workflow_run.head_branch == 'run') ||
-      (github.event_name == 'workflow_dispatch' && vars.SUCCESSFUL_BUILD == 'true')
+    if: ${{ github.event_name != 'workflow_dispatch' || vars.SUCCESSFUL_BUILD == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - name: Resolve source commit
         id: source
         env:
-          EVENT_NAME: ${{ github.event_name }}
-          WORKFLOW_SHA: ${{ github.event.workflow_run.head_sha }}
+          CALLER_SHA: ${{ inputs.source_sha }}
           DISPATCH_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          if [ "$EVENT_NAME" = "workflow_run" ]; then
-            sha="$WORKFLOW_SHA"
+          if [ -n "$CALLER_SHA" ]; then
+            sha="$CALLER_SHA"
           else
             sha="$DISPATCH_SHA"
           fi
