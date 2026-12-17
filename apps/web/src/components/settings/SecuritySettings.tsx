@@ -485,7 +485,7 @@ function ManagedUnlockCard() {
           </div>
           <SettingsSwitch
             checked={enabled}
-            disabled={busy || status === null || managedOnly}
+            disabled
             label="Managed unlock"
             onChange={(next) => {
               setError(null)
@@ -830,7 +830,7 @@ function PasskeysCard({ userId }: { userId: string }) {
                     <div className="flex items-center gap-2 text-xs text-[var(--ob-text-muted)]">
                       <SettingsSwitch
                         checked={row.authPasskey}
-                        disabled={rowBusy}
+                        disabled
                         label="Use this passkey to sign in"
                         onChange={(next) => {
                           if (next) {
