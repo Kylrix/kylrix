@@ -544,6 +544,10 @@ export async function updateTokenScopesForUser(
 
   const current = permissionsToScopes(row.permissions)
   const next = mode === 'grant' ? normalizeScopes([...current, ...incoming]) : incoming
+  const held = new Set<string>(current)
+  if (next.some((scope) => !held.has(scope))) {
+    throw tokenError('A token cannot grant permissions it does not already hold', 403)
+  }
   try {
     await auth.api.updateApiKey({
       body: {

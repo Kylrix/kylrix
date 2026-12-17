@@ -42,9 +42,17 @@ async function runWorkersAi(
 ): Promise<{ text: string; provider: 'workers-ai' } | null> {
   const config = workersAiConfig()
   if (!config) return null
+  const requested = (model ?? '').trim()
+  const resolvedModel =
+    requested &&
+    /^@?[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$/.test(requested) &&
+    !requested.includes('..') &&
+    !requested.includes('//')
+      ? requested
+      : DEFAULT_WORKERS_MODEL
   try {
     const response = await fetch(
-      `https://api.cloudflare.com/client/v4/accounts/${config.accountId}/ai/run/${model || DEFAULT_WORKERS_MODEL}`,
+      `https://api.cloudflare.com/client/v4/accounts/${config.accountId}/ai/run/${resolvedModel}`,
       {
         method: 'POST',
         headers: {

@@ -192,7 +192,7 @@ export async function getPublicProfile(
       displayName: row.displayName || row.accountUsername || row.accountName || row.username,
       bio: row.bio,
       avatarUrl: row.avatarUrl || row.avatar,
-      website: row.website,
+      website: row.website ? sanitizeProfileWebsite(row.website) : null,
       socialLinks: parseSocialLinks(row.socialLinks),
       banner: bannerFromMetadata(row.metadata),
       joinedAt: row.createdAt,
@@ -250,6 +250,22 @@ export type ProfileDetails = {
   banner: ProfileBannerStyle | null
 }
 
+function sanitizeProfileWebsite(raw: string): string | null {
+  const trimmed = raw.trim().slice(0, 300)
+  if (!trimmed) return null
+  const hasScheme = /^[a-z][a-z0-9+.-]*:/i.test(trimmed)
+  if (hasScheme && !/^https?:\/\//i.test(trimmed)) return null
+  if (trimmed.startsWith('//')) return null
+  const candidate = hasScheme ? trimmed : `https://${trimmed}`
+  try {
+    const parsed = new URL(candidate)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null
+    return parsed.toString().slice(0, 300)
+  } catch {
+    return null
+  }
+}
+
 export async function updateProfileForUser(
   userId: string,
   patch: {
@@ -266,7 +282,7 @@ export async function updateProfileForUser(
     next.displayName = patch.displayName.trim().slice(0, 120) || null
   }
   if (patch.bio !== undefined) next.bio = patch.bio.trim().slice(0, 500) || null
-  if (patch.website !== undefined) next.website = patch.website.trim().slice(0, 300) || null
+  if (patch.website !== undefined) next.website = sanitizeProfileWebsite(patch.website)
   if (patch.banner !== undefined) {
     const existing = (
       await db
@@ -301,7 +317,7 @@ async function loadProfileDetails(userId: string): Promise<ProfileDetails | null
   return {
     displayName: row.displayName,
     bio: row.bio,
-    website: row.website,
+    website: row.website ? sanitizeProfileWebsite(row.website) : null,
     banner: bannerFromMetadata(row.metadata),
   }
 }

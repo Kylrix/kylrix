@@ -281,7 +281,20 @@ export async function apiProvisionAgent(
 
   const requestedScopes =
     Array.isArray(body.scopes) && body.scopes.length > 0 ? normalizeScopes(body.scopes) : []
-  const scopes = requestedScopes.length > 0 ? requestedScopes : [...AGENT_DEFAULT_SCOPES]
+  let scopes: ReturnType<typeof normalizeScopes>
+  if (requestedScopes.length > 0) {
+    const allowed = new Set<string>([...actorScopes, ...AGENT_DEFAULT_SCOPES])
+    const disallowed = requestedScopes.filter((scope) => !allowed.has(scope))
+    if (disallowed.length > 0) {
+      throw new ApiError(
+        403,
+        `Cannot grant permissions beyond this key's authority: ${disallowed.join(', ')}`,
+      )
+    }
+    scopes = requestedScopes
+  } else {
+    scopes = [...AGENT_DEFAULT_SCOPES]
+  }
   const token = await createTokenForUser(userId, {
     name: `${identity.name} (Agentic PAT)`,
     scopes,

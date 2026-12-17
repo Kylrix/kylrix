@@ -108,6 +108,7 @@ import {
   getEnclaveEnvelopeForPat,
   getOwnedToken,
   listTokensForUser,
+  normalizeScopes,
   revokeTokenForUser,
   scopeCatalog,
   updateTokenScopesForUser,
@@ -1192,10 +1193,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
 
     if (resource === 'agents') {
       const [, sub, agentId, leaf] = segments
-      const canProvision =
-        auth.scopes.includes('agents:provision') ||
-        scopeOk(auth.scopes, 'agents', 'write') ||
-        scopeOk(auth.scopes, 'pats', 'write')
+      const canProvision = auth.scopes.includes('agents:provision')
       const isAgentActor = Boolean(auth.agentId) || auth.category === 'agent_enclave_token'
       if (sub === 'keys' && !agentId && method === 'POST') {
         if (isAgentActor) throw new ApiError(403, 'Agent tokens cannot mint provisioning keys')
@@ -1647,7 +1645,12 @@ async function handle(request: Request, method: string, splat: string): Promise<
           if (body.keyCategory === 'agent_enclave_token' || body.aetEnvelope !== undefined) {
             throw new ApiError(400, 'Agent keys are created in Settings, not over this endpoint')
           }
-          return json(await createTokenForUser(auth.userId, body), 201)
+          const requestedScopes = normalizeScopes(body.scopes)
+          const held = new Set<string>(auth.scopes)
+          if (requestedScopes.some((scope) => !held.has(scope))) {
+            throw new ApiError(403, 'Cannot create a token with permissions you do not hold')
+          }
+          return json(await createTokenForUser(auth.userId, { ...body, scopes: requestedScopes }), 201)
         } catch (error) {
           if (error instanceof ApiError) throw error
           throw new ApiError(400, error instanceof Error ? error.message : 'Could not create token')
