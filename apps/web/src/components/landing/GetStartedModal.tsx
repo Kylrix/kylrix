@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Check, Copy, Terminal, X } from 'lucide-react'
+import { Check, Copy, Globe, Terminal, X } from 'lucide-react'
 import type { LandingPlan } from './PricingSection'
 
 const CLI_SNIPPET = `npm install -g @kylrix/cli\nkylrix login\nkylrix setup --agent`
@@ -13,10 +13,12 @@ const CLOUD_PLANS: { id: 'free' | 'pro' | 'teams'; label: string }[] = [
 
 export function GetStartedModal({
   initialPlan,
+  mcpUri,
   onClose,
   onContinue,
 }: {
   initialPlan: LandingPlan
+  mcpUri: string
   onClose: () => void
   onContinue: (plan: 'free' | 'pro' | 'teams') => void
 }) {
@@ -101,7 +103,7 @@ export function GetStartedModal({
                 mode === 'cloud' ? 'landing-cta text-white' : 'text-[#D6D3D1] hover:text-white'
               }`}
             >
-              Cloud + CLI Quickstart
+              Cloud + MCP Quickstart
             </button>
             <button
               type="button"
@@ -119,8 +121,36 @@ export function GetStartedModal({
               <div className="landing-code-block min-w-0 rounded-xl border border-white/[0.12] p-4">
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <span className="flex min-w-0 items-center gap-2 text-xs font-semibold text-white">
-                    <Terminal className="h-3.5 w-3.5 shrink-0 text-[#10B981]" />
-                    <span className="truncate">Connect local agents in 30s</span>
+                    <Globe className="h-3.5 w-3.5 shrink-0 text-[#10B981]" />
+                    <span className="truncate">Connect with MCP</span>
+                  </span>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <span className="rounded-md border border-[#10B981]/40 px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-[0.1em] text-[#A7F3D0]">
+                      Recommended
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void copy('modal-mcp', mcpUri)}
+                      className="landing-secondary-btn inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-white"
+                    >
+                      {copiedLabel('modal-mcp')}
+                    </button>
+                  </div>
+                </div>
+                <pre className="overflow-x-auto whitespace-pre-wrap break-all font-mono text-[11px] leading-relaxed text-white sm:text-xs">
+                  {mcpUri}
+                </pre>
+                <p className="mt-2 text-[11px] leading-relaxed text-[#A8A29E]">
+                  Paste into Claude Code, Codex, Cursor, or any MCP client. OAuth opens in your
+                  browser on first connect — no install or token needed.
+                </p>
+              </div>
+
+              <div className="landing-code-block min-w-0 rounded-xl border border-white/[0.12] p-4">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <span className="flex min-w-0 items-center gap-2 text-xs font-semibold text-[#D6D3D1]">
+                    <Terminal className="h-3.5 w-3.5 shrink-0 text-[#A5B4FC]" />
+                    <span className="truncate">Optional: CLI setup</span>
                   </span>
                   <button
                     type="button"

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Check, Copy, Terminal } from 'lucide-react'
 
 type PersonaKey = 'solo' | 'teams' | 'security'
-type DeployMode = 'cli' | 'docker' | 'selfhost' | 'proxy'
+type DeployMode = 'mcp' | 'cli' | 'docker' | 'selfhost' | 'proxy'
 
 const PERSONAS: Record<
   PersonaKey,
@@ -17,12 +17,12 @@ const PERSONAS: Record<
     label: 'For Solo Builders',
     headline: 'Switch between Claude Code, Cursor, and VS Code with zero context loss.',
     summary:
-      'Your architecture decisions, active sprint goals, and API tokens follow you from laptop to terminal. Run one CLI login and every local coding agent inherits the exact workspace rules you set.',
+      'Your architecture decisions, active sprint goals, and API tokens follow you from laptop to terminal. Paste the hosted MCP endpoint into every local coding agent once and they all inherit the exact workspace rules you set.',
     outcomes: [
       {
-        metric: '1 Command Setup',
+        metric: '1 MCP Endpoint',
         detail:
-          'kylrix setup --agent writes secret-free MCP launchers into Claude, Cursor, and VS Code.',
+          'Paste the hosted /mcp URL into Claude Code, Cursor, and VS Code — OAuth handles sign-in with no CLI install required.',
       },
       {
         metric: 'Offline First',
@@ -83,7 +83,7 @@ const PERSONAS: Record<
 
 const API_DOMAINS = [
   { domain: '/api/v1/vault', purpose: 'Opaque ciphertext & TOTP metadata CRUD' },
-  { domain: '/api/v1/mcp', purpose: 'Streamable HTTP JSON-RPC + SSE agent bridge' },
+  { domain: '/mcp', purpose: 'Hosted Streamable HTTP MCP endpoint (alias /api/v1/mcp)' },
   { domain: '/api/v1/notes', purpose: 'Local-first markdown notes, threads & pins' },
   { domain: '/api/v1/flows', purpose: 'Installable workspace automation workflows' },
   { domain: '/api/v1/pats', purpose: 'SHA-256 hashed scoped Personal Access Tokens' },
@@ -91,20 +91,23 @@ const API_DOMAINS = [
 ]
 
 const DEPLOY_MODES: { id: DeployMode; label: string }[] = [
-  { id: 'cli', label: 'Cloud CLI + MCP' },
+  { id: 'mcp', label: 'Cloud MCP (Recommended)' },
+  { id: 'cli', label: 'CLI (Optional)' },
   { id: 'docker', label: 'Docker (SQLite)' },
   { id: 'selfhost', label: 'One-Command Self-Host' },
   { id: 'proxy', label: 'HTTPS + Caddy' },
 ]
 
-export function WorkflowExplorer() {
+export function WorkflowExplorer({ mcpUri }: { mcpUri: string }) {
   const [persona, setPersona] = useState<PersonaKey>('solo')
-  const [deployMode, setDeployMode] = useState<DeployMode>('cli')
+  const [deployMode, setDeployMode] = useState<DeployMode>('mcp')
   const [customDomain, setCustomDomain] = useState('vault.acme.dev')
   const [copiedCmd, setCopiedCmd] = useState(false)
 
   const getCommand = (): string => {
     switch (deployMode) {
+      case 'mcp':
+        return mcpUri
       case 'cli':
         return `npm install -g @kylrix/cli\nkylrix login\nkylrix setup --agent`
       case 'docker':
@@ -210,7 +213,7 @@ export function WorkflowExplorer() {
                     Deployment Generator
                   </p>
                   <h3 className="font-display text-xl font-bold text-white sm:text-2xl">
-                    Start via CLI or self-host on Docker.
+                    Start with MCP or self-host on Docker.
                   </h3>
                 </div>
 
@@ -227,7 +230,7 @@ export function WorkflowExplorer() {
                   ) : (
                     <>
                       <Copy className="h-3.5 w-3.5" />
-                      <span>Copy Command</span>
+                      <span>{deployMode === 'mcp' ? 'Copy Endpoint' : 'Copy Command'}</span>
                     </>
                   )}
                 </button>
@@ -276,7 +279,7 @@ export function WorkflowExplorer() {
               <div className="landing-code-block min-w-0 rounded-xl border border-white/[0.12] p-4 sm:p-5">
                 <div className="mb-3 flex items-center gap-2 text-xs text-[#A8A29E]">
                   <Terminal className="h-3.5 w-3.5 text-[#C084FC]" />
-                  <span className="font-mono">bash</span>
+                  <span className="font-mono">{deployMode === 'mcp' ? 'http · streamable' : 'bash'}</span>
                 </div>
                 <pre className="overflow-x-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed text-white sm:text-sm">
                   {activeCommand}

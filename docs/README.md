@@ -2,7 +2,7 @@
 
 Comprehensive documentation for developers, integrators, and autonomous agents working with or extending the Kylrix platform.
 
-**Start here:** [**Wire any agent in 60 seconds →**](./integrations.md)
+**Start here:** [**Connect an agent over MCP in 60 seconds →**](./mcp.md)
 
 ---
 
@@ -25,11 +25,11 @@ Comprehensive documentation for developers, integrators, and autonomous agents w
 | Section | Description | Link |
 |---|---|---|
 | **Workspaces Architecture** | Personal vs Concrete workspaces, `project_objects` join mapping, edge cases | [workspaces.md](./workspaces.md) |
-| **CLI & Stdio MCP Bridge** | Local-first SQLite store, 1-click pairing, `kylrix exec` RAM zeroing | [cli.md](./cli.md) |
+| **Model Context Protocol (MCP)** | Hosted Streamable HTTP endpoint for Cursor, Claude Code, Codex, and agents | [mcp.md](./mcp.md) |
 | **Agent Integrations** | Copy-paste prompts, MCP + REST setup, verification checklist | [integrations.md](./integrations.md) |
-| **Model Context Protocol (MCP)** | Streamable HTTP & SSE transport for Cursor, Claude, agents | [mcp.md](./mcp.md) |
-| **WebMCP (W3C Standard)** | Browser-native tool exposition via `navigator.modelContext` | [webmcp.md](./webmcp.md) |
 | **HTTP REST API** | PATs, scopes, REST endpoints summary | [api.md](./api.md) |
+| **WebMCP (W3C Standard)** | Browser-native tool exposition via `navigator.modelContext` | [webmcp.md](./webmcp.md) |
+| **CLI & Stdio MCP Bridge** | Local-first SQLite store, 1-click pairing, `kylrix exec` RAM zeroing | [cli.md](./cli.md) |
 | **Sign in with Kylrix (OAuth 2.1)** | OIDC, PKCE flow, token endpoints | [oauth2.md](./oauth2.md) |
 | **Autonomous Agents** | Agent provisioning, identities, authorization keys | [agents.md](./agents.md) |
 | **Markdown Pipeline** | Marked custom extensions, KaTeX math, charts, quote cards | [markdown.md](./markdown.md) |
@@ -60,7 +60,7 @@ Optional integrators: add `--skill oauth2 --skill selfhost`.
 
 - **Web app**: [https://kylrix.space](https://kylrix.space)
 - **REST API**: `https://kylrix.space/api/v1`
-- **MCP**: `https://kylrix.space/api/v1/mcp`
+- **MCP**: `https://kylrix.tech/mcp` (alias `https://kylrix.tech/api/v1/mcp`)
 - **OAuth discovery**: `https://kylrix.space/.well-known/openid-configuration`
 
 Self-hosted deployments: substitute your own host — see [SELFHOST.md](../SELFHOST.md).

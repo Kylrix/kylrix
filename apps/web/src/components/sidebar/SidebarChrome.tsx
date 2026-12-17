@@ -3,10 +3,10 @@ import { ArrowLeft, Check, RotateCcw, X } from 'lucide-react'
 import type { SidebarLayerApi } from './NativeSidebar'
 
 export const SIDEBAR_INPUT =
-  'w-full rounded-xl border border-white/[0.12] bg-[#0A0908] px-3 py-2 text-sm text-white outline-none transition-colors placeholder:text-white/25 focus:border-white/30'
+  'w-full rounded-xl border border-white/[0.12] bg-[#0A0908] px-3 py-2 text-sm text-white outline-none transition-colors placeholder:text-white/25 focus:border-white/30 [font-family:var(--font-satoshi)]'
 
 export const SIDEBAR_TEXTAREA =
-  'w-full resize-y rounded-xl border border-white/[0.12] bg-[#0A0908] px-3 py-2.5 text-sm leading-6 text-white outline-none transition-colors placeholder:text-white/25 focus:border-white/30'
+  'w-full resize-y rounded-xl border border-white/[0.12] bg-[#0A0908] px-3 py-2.5 text-sm leading-6 text-white outline-none transition-colors placeholder:text-white/25 focus:border-white/30 [font-family:var(--font-satoshi)]'
 
 const ACCENT_TONES: Record<string, string> = {
   '#6366F1': 'var(--ob-tone-indigo)',

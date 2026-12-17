@@ -15,18 +15,17 @@ where the human expects.
 
 ## Connect
 
-- Transport: local stdio bridge (`kylrix mcp`), written by `kylrix setup agent`. It reads credentials from the managed keychain.
-- Hosted endpoint: https://www.kylrix.space/api/v1/mcp (Streamable HTTP)
-- CLI: `kylrix <domain> <command>` (same auth, local-first cache, then sync)
+- Hosted endpoint (recommended): https://kylrix.tech/mcp (Streamable HTTP; OAuth opens in browser on first connect, PAT bearer fallback)
+- Optional local stdio bridge: `kylrix mcp`, written by `kylrix setup agent`. It reads credentials from the managed keychain.
+- Optional CLI: `kylrix <domain> <command>` (same auth, local-first cache, then sync)
 - REST fallback: https://www.kylrix.space/api/v1
 - Sign in or rotate credentials: `kylrix login` · https://www.kylrix.space/settings?tab=developers
 
 ## Start of session
 
-1. `kylrix sync --verify` — confirms auth and connectivity.
-2. `kylrix workspaces list` — see available workspaces.
-3. `kylrix ws switch <name>` — enter the workspace the work belongs to.
-4. Use MCP tools for all reads/writes. List before acting; do not guess IDs.
+1. Confirm auth and connectivity with MCP `whoami` and `list_workspaces`.
+2. Pass `workspaceId` to workspace-scoped tools for the workspace the work belongs to.
+3. Use MCP tools for all reads/writes. List before acting; do not guess IDs.
 
 ## Domains
 

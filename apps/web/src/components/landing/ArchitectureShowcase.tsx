@@ -1,7 +1,7 @@
 const SYNC_LAYERS = [
   {
     layer: '01. Clients',
-    detail: 'Web App · @kylrix/cli · MCP Server · VS Code',
+    detail: 'Web App · MCP Server · @kylrix/cli · VS Code',
     tag: 'One schema',
   },
   {
@@ -120,7 +120,7 @@ export function ArchitectureShowcase() {
                   02. Persistent Agent Memory
                 </p>
                 <h3 className="mb-3 font-display text-xl font-bold tracking-tight text-balance text-white sm:text-2xl">
-                  One schema across Web, CLI, MCP, and VS Code.
+                  One schema across MCP, Web, CLI, and VS Code.
                 </h3>
                 <p className="text-sm leading-relaxed text-[#D6D3D1] sm:text-base">
                   Notes, goals, forms, events, chats, and automated flows live in the same

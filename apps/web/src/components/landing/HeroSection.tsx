@@ -7,7 +7,6 @@ import {
   Globe,
   ShieldCheck,
   Sparkles,
-  Terminal,
 } from 'lucide-react'
 
 const PREVIEW_ROWS = [
@@ -141,14 +140,15 @@ export function HeroSection({ onGetStarted, mcpUri }: { onGetStarted: () => void
                     <span className="landing-icon-well inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg">
                       <Globe className="h-4 w-4 text-[#34D399]" />
                     </span>
-                    Instant MCP URI
+                    Hosted MCP
                   </span>
                   <span className="landing-chip rounded-full px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-[#A7F3D0]">
-                    No install
+                    Recommended
                   </span>
                 </div>
                 <p className="mb-3 text-[13px] leading-relaxed text-[#A8A29E]">
-                  Paste the endpoint into any MCP client and authenticate when prompted.
+                  Paste the endpoint into Claude Code, Codex, Cursor, or VS Code. OAuth opens in
+                  your browser on first connect — no install or token needed.
                 </p>
               </div>
 
@@ -194,15 +194,16 @@ export function HeroSection({ onGetStarted, mcpUri }: { onGetStarted: () => void
                     CLI + agent setup
                   </span>
                   <span className="landing-chip-purple rounded-full px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-[#DDD6FE]">
-                    One command
+                    Optional
                   </span>
                 </div>
                 <p className="mb-3 text-[13px] leading-relaxed text-[#A8A29E]">
-                  Ask your agent to run{' '}
+                  Prefer the terminal? Install the CLI to configure local agents or run the stdio
+                  bridge with{' '}
                   <code className="rounded bg-white/[0.06] px-1 py-0.5 font-mono text-[11px] text-white">
                     kylrix setup --agent
-                  </code>{' '}
-                  after install—or run it yourself.
+                  </code>
+                  .
                 </p>
               </div>
 
@@ -252,7 +253,7 @@ export function HeroSection({ onGetStarted, mcpUri }: { onGetStarted: () => void
               kylrix · workspace
             </span>
             <span className="hidden truncate font-mono text-[#A8A29E] sm:inline">
-              One schema across CLI, MCP, Web &amp; VS Code
+              One schema across MCP, Web, CLI &amp; VS Code
             </span>
             <span className="truncate font-mono text-[10px] text-[#A8A29E] sm:hidden">
               Web · CLI · MCP
@@ -263,27 +264,24 @@ export function HeroSection({ onGetStarted, mcpUri }: { onGetStarted: () => void
             <div className="hidden min-w-0 flex-col justify-between gap-5 p-5 sm:flex sm:p-7 lg:col-span-5">
               <div>
                 <p className="mb-3 flex items-center gap-2 text-xs font-medium text-[#A8A29E]">
-                  <Terminal className="h-3.5 w-3.5 text-[#10B981]" />
-                  Credential-free agent setup
+                  <Globe className="h-3.5 w-3.5 text-[#10B981]" />
+                  Connect with hosted MCP
                 </p>
                 <div className="landing-code-block rounded-xl border border-white/[0.12] p-4">
-                <pre className="overflow-x-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-7 text-[#D6D3D1] sm:text-[13px]">
-                  <span className="text-[#A8A29E]">$ </span>
-                  <span className="text-white">npm install -g @kylrix/cli</span>
-                  {'\n'}
-                  <span className="text-[#A8A29E]">$ </span>
-                  <span className="text-white">kylrix login</span>
-                  {'\n'}
-                  <span className="text-[#A8A29E]">$ </span>
-                  <span className="text-white">kylrix setup --agent</span>
-                  {'\n'}
-                  <span className="text-[#10B981]">Linked Claude Code, Cursor &amp; VS Code</span>
-                </pre>
+                  <pre className="overflow-x-auto whitespace-pre-wrap break-all font-mono text-[11px] leading-7 text-[#D6D3D1] sm:text-[13px]">
+                    <span className="text-[#A8A29E]">endpoint </span>
+                    <span className="text-white">{mcpUri}</span>
+                    {'\n'}
+                    <span className="text-[#A8A29E]">auth </span>
+                    <span className="text-white">OAuth in browser · PAT fallback</span>
+                    {'\n'}
+                    <span className="text-[#10B981]">Connected Claude Code, Codex, Cursor &amp; VS Code</span>
+                  </pre>
                 </div>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.1] pt-4 text-xs">
-                <span className="text-[#A8A29E]">Config written to disk</span>
+                <span className="text-[#A8A29E]">No install required</span>
                 <span className="landing-chip rounded-full px-2.5 py-1 font-mono font-semibold text-white">
                   0 raw tokens
                 </span>

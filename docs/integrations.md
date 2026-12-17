@@ -4,7 +4,27 @@ For **integrators** — mobile apps, scripts, IDE agents, and autonomous agents 
 
 ---
 
-## One command
+## Connect MCP (recommended)
+
+Hosted Streamable HTTP endpoint — no install required:
+
+```text
+https://kylrix.tech/mcp
+```
+
+Claude Code:
+
+```bash
+claude mcp add --transport http kylrix https://kylrix.tech/mcp
+```
+
+Cursor / Claude Desktop / Codex / VS Code: add a Streamable HTTP MCP server with that URL. OAuth opens in your browser on first connect; no CLI or token is needed. See [mcp.md](./mcp.md) for client configs and PAT fallback.
+
+---
+
+## Optional CLI setup
+
+Prefer the terminal, or want local agent files configured for you?
 
 ```bash
 kylrix login
@@ -19,7 +39,7 @@ lives only in the MCP config it creates. Add those files to `.gitignore`.
 Prefer the upstream skill instead:
 
 ```bash
-npx skills add kylrix/kylrix --skill mcp
+npx skills add kylrix/kylrix --skill kylrix-mcp
 ```
 
 Optional — all skills including REST, agents, OAuth, and self-hosting:
@@ -30,16 +50,17 @@ npx skills add kylrix/kylrix --skill '*' -y
 
 | Skill | Covers |
 |-------|--------|
-| `mcp` | IDE tool calls (Cursor, Claude, Windsurf, Codex, …) |
+| `kylrix-mcp` | IDE tool calls (Cursor, Claude, Windsurf, Codex, …) |
 | `api` | REST `/api/v1` — scripts, mobile, CI, backends |
-| `agents` | Provisioning keys, harness sessions, `~/.kylrix/agents/` |
+| `cli` | Terminal workflows, pairing, and local stdio bridge |
 | `oauth2` | Sign in with Kylrix for third-party apps (optional) |
+| `selfhost` | Single-container self-hosting and operations (optional) |
 
 **Personal work** (notes, goals, vault) and **agentic work** (sessions, harness) share the same workspace. Most people install all three; REST stays relevant even when you use MCP day-to-day.
 
 Copy-paste prompt for your coding agent:
 
-> Install Kylrix skills: `npx skills add kylrix/kylrix --skill mcp --skill api --skill agents`. Mint a PAT at **Settings → Developers** (`kyl_pat_…`). Connect MCP via Smithery or `.cursor/mcp.json`. Set `KYLRIX_PAT` and `KYLRIX_API_BASE=https://kylrix.space/api/v1`. Verify `GET /me`. Use MCP in the IDE; use REST for scripts and mobile.
+> Install Kylrix skills: `npx skills add kylrix/kylrix --skill kylrix-mcp --skill api --skill cli`. Connect the hosted MCP endpoint at `https://kylrix.tech/mcp` (OAuth), or mint a PAT at **Settings → Developers** (`kyl_pat_…`) for clients without OAuth discovery. Set `KYLRIX_PAT` and `KYLRIX_API_BASE=https://kylrix.space/api/v1`. Verify `GET /me`. Use MCP in the IDE; use REST for scripts and mobile.
 
 ---
 
@@ -61,12 +82,12 @@ export KYLRIX_API_BASE='https://kylrix.space/api/v1'
 | | URL |
 |---|-----|
 | **REST API** | `https://kylrix.space/api/v1` |
-| **MCP** | `https://kylrix.space/api/v1/mcp` |
+| **MCP** | `https://kylrix.tech/mcp` (alias `https://kylrix.tech/api/v1/mcp`) |
 | **OAuth discovery** | `https://kylrix.space/.well-known/openid-configuration` |
 
 ---
 
-## Connect MCP
+## Connect MCP with an installer
 
 ```bash
 npx -y @smithery/cli install kylrix/kylrix --client cursor
@@ -76,7 +97,7 @@ npx -y @smithery/cli install kylrix/kylrix --client codex
 npx -y @smithery/cli install kylrix/kylrix --client antigravity
 ```
 
-Or copy [`.cursor/mcp.json.example`](../.cursor/mcp.json.example) → `.cursor/mcp.json`, paste your PAT, reload IDE.
+Or copy [`.cursor/mcp.json.example`](../.cursor/mcp.json.example) → `.cursor/mcp.json` for an OAuth config, add a PAT header for clients without OAuth discovery, and reload your IDE.
 
 ---
 
@@ -101,7 +122,7 @@ Both hit the same **`ApiResources`** in-process.
 | | MCP | REST |
 |---|-----|------|
 | **Best for** | IDE agents, multi-step tool loops | Mobile, backends, CI, shell scripts |
-| **Auth** | `Authorization: Bearer kyl_pat_…` | Same |
+| **Auth** | OAuth 2.1 or `Authorization: Bearer kyl_pat_…` | `Authorization: Bearer kyl_pat_…` |
 | **Workspaces** | `list_workspaces` | `GET /workspaces` or `GET /projects` |
 | **Nested projects** | `list_workspace_projects` | `GET /workspaces/:id/projects` |
 

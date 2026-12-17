@@ -54,13 +54,14 @@ export function LandingShell({ user, mcpUri }: { user: SessionUser | null; mcpUr
       />
       <HeroSection onGetStarted={() => enter('free')} mcpUri={mcpUri} />
       <ArchitectureShowcase />
-      <WorkflowExplorer />
+      <WorkflowExplorer mcpUri={mcpUri} />
       <PricingSection onSelectPlan={enter} />
       <LandingFooter onGetStarted={() => enter('free')} />
 
       {modalPlan && (
         <GetStartedModal
           initialPlan={modalPlan}
+          mcpUri={mcpUri}
           onClose={() => setModalPlan(null)}
           onContinue={continueFromModal}
         />

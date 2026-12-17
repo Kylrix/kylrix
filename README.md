@@ -23,8 +23,8 @@
 <p align="center">
   <a href="https://kylrix.space"><img src="https://img.shields.io/badge/Web_App-Launch_Live-EC4899?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Web App"></a>
   <a href="https://kylrix.github.io/kylrix/"><img src="https://img.shields.io/badge/Docs-Read-0EA5E9?style=for-the-badge&logo=readthedocs&logoColor=white" alt="Documentation"></a>
-  <a href="#quick-start"><img src="https://img.shields.io/badge/CLI-Install_%26_Run-4F46E5?style=for-the-badge&logo=gnome-terminal&logoColor=white" alt="CLI"></a>
   <a href="docs/mcp.md"><img src="https://img.shields.io/badge/MCP_Server-Connect-8B5CF6?style=for-the-badge&logo=anthropic&logoColor=white" alt="MCP"></a>
+  <a href="#quick-start"><img src="https://img.shields.io/badge/CLI-Install_%26_Run-4F46E5?style=for-the-badge&logo=gnome-terminal&logoColor=white" alt="CLI"></a>
   <a href="docs/api.md"><img src="https://img.shields.io/badge/REST_API-Docs-10B981?style=for-the-badge&logo=fastapi&logoColor=white" alt="REST API"></a>
   <a href="https://marketplace.visualstudio.com/items?itemName=nathfavour.kylrix-vscode"><img src="https://img.shields.io/badge/VS_Code_Extension-Install-007ACC?style=for-the-badge&logo=visualstudiocode&logoColor=white" alt="VS Code Extension"></a>
   <a href="https://kylrix.space/connect/discord"><img src="https://img.shields.io/badge/Discord_Bot-Connect-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord Bot"></a>
@@ -48,11 +48,29 @@ Kylrix gives you and your agents two things that are usually missing: safe acces
 
 ## Quick start
 
-Two ways in. Pick one.
+Two ways in: connect the hosted MCP endpoint, or self-host Kylrix yourself. Prefer the terminal? The CLI is optional.
 
-### 1. Start with an agent (recommended)
+### 1. Connect with MCP (recommended)
 
-Three commands in a fresh terminal:
+Hosted endpoint — no install required:
+
+```text
+https://kylrix.tech/mcp
+```
+
+Add it as a Streamable HTTP MCP server in Claude Code, Codex, Cursor, VS Code, or any MCP client. OAuth opens in your browser on first connect; no CLI or token is required.
+
+Claude Code:
+
+```bash
+claude mcp add --transport http kylrix https://kylrix.tech/mcp
+```
+
+Client-specific configs, PAT fallback, and self-hosted endpoints are covered in **[docs/mcp.md](docs/mcp.md)**.
+
+### 2. CLI setup (optional)
+
+Prefer the terminal, or want local agent files configured for you?
 
 ```bash
 npm install -g @kylrix/cli   # install the CLI once
@@ -60,11 +78,11 @@ kylrix setup --agent         # configure MCP + print the full guide
 kylrix login                 # optional: no agent? use this instead of step 2
 ```
 
-`kylrix setup --agent` is the recommended first step even if you are not wiring an agent. It signs you in if needed, configures Claude Code, Codex, Cursor, VS Code, Gemini, and Windsurf, then prints a readable guide covering what Kylrix is, how to connect, the available tools, the docs, and which skills to install for your task.
+`kylrix setup --agent` signs you in if needed, configures Claude Code, Codex, Cursor, VS Code, Gemini, and Windsurf, then prints a readable guide covering what Kylrix is, how to connect, the available tools, the docs, and which skills to install for your task.
 
-Already know your client? `kylrix connect` re-runs tool detection later, and `kylrix mcp` runs the local stdio server.
+Already know your client? `kylrix connect` re-runs tool detection later, and `kylrix mcp` runs the local stdio server. Full reference: **[docs/cli.md](docs/cli.md)**.
 
-### 2. Self-host
+### 3. Self-host
 
 One container, one local SQLite file (WAL), no sqld or extra services.
 
@@ -135,10 +153,10 @@ Prefer the hosted app? Open **[kylrix.space](https://kylrix.space)** and sign in
 
 The full reference lives at **[kylrix.github.io/kylrix](https://kylrix.github.io/kylrix/)** and in the [`docs/`](docs/README.md) directory. This README covers only the high-level path; anything not covered here is documented there.
 
-- [REST API and personal access tokens](docs/api.md)
 - [MCP server](docs/mcp.md)
-- [CLI reference](docs/cli.md)
 - [Agent integrations](docs/integrations.md)
+- [REST API and personal access tokens](docs/api.md)
+- [CLI reference](docs/cli.md)
 - [WebMCP](docs/webmcp.md)
 - [OAuth 2.1 / OIDC](docs/oauth2.md)
 - [Autonomous agents](docs/agents.md)

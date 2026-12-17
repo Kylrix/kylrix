@@ -10,7 +10,9 @@ Connect Cursor, Claude Desktop, Claude Code, and autonomous agents to your Kylri
 
 ## Endpoint
 
-**Production:** `https://kylrix.space/api/v1/mcp`
+**Production (recommended):** `https://kylrix.tech/mcp` — Streamable HTTP
+
+Aliases: `https://kylrix.tech/api/v1/mcp` and `https://kylrix.tech/api/mcp` (same server).
 
 Self-hosted? See [SELFHOST.md](../SELFHOST.md) for your instance URL.
 
@@ -18,7 +20,55 @@ Self-hosted? See [SELFHOST.md](../SELFHOST.md) for your instance URL.
 
 ## Quick Connect
 
-### Smithery (recommended)
+### 1. Hosted endpoint (recommended)
+
+Paste `https://kylrix.tech/mcp` into any MCP client as a Streamable HTTP server. OAuth opens in your browser on first connect — no CLI, install, or token required.
+
+Claude Code:
+
+```bash
+claude mcp add --transport http kylrix https://kylrix.tech/mcp
+```
+
+Cursor / Claude Desktop / Codex / VS Code:
+
+```json
+{
+  "mcpServers": {
+    "kylrix": {
+      "type": "http",
+      "url": "https://kylrix.tech/mcp"
+    }
+  }
+}
+```
+
+### 2. PAT header (clients without OAuth discovery)
+
+Mint a PAT at [Settings → Developers](https://kylrix.space/settings?tab=developers) (`kyl_pat_…`), then:
+
+```bash
+claude mcp add --transport http kylrix https://kylrix.tech/mcp \
+  --header "Authorization: Bearer <YOUR_PAT_TOKEN>"
+```
+
+Copy [`.cursor/mcp.json.example`](../.cursor/mcp.json.example) → `.cursor/mcp.json` (never commit tokens).
+
+```json
+{
+  "mcpServers": {
+    "kylrix": {
+      "type": "http",
+      "url": "https://kylrix.tech/mcp",
+      "headers": {
+        "Authorization": "Bearer <YOUR_PAT_TOKEN>"
+      }
+    }
+  }
+}
+```
+
+### 3. Smithery (alternative installer)
 
 Mint a PAT at [Settings → Developers](https://kylrix.space/settings?tab=developers) (`kyl_pat_…`), then:
 
@@ -29,32 +79,6 @@ npx -y @smithery/cli install kylrix/kylrix --client windsurf
 npx -y @smithery/cli install kylrix/kylrix --client codex
 npx -y @smithery/cli install kylrix/kylrix --client antigravity
 ```
-
-### Claude Code (manual)
-```bash
-claude mcp add --transport http kylrix https://kylrix.space/api/v1/mcp \
-  --header "Authorization: Bearer <YOUR_PAT_TOKEN>"
-```
-
-### Cursor / Claude Desktop (manual)
-
-Copy [`.cursor/mcp.json.example`](../.cursor/mcp.json.example) → `.cursor/mcp.json` (never commit tokens).
-
-```json
-{
-  "mcpServers": {
-    "kylrix": {
-      "type": "http",
-      "url": "https://kylrix.space/api/v1/mcp",
-      "headers": {
-        "Authorization": "Bearer <YOUR_PAT_TOKEN>"
-      }
-    }
-  }
-}
-```
-
-Mint PAT: **Settings → Developers** on [kylrix.space](https://kylrix.space).
 
 ---
 
@@ -84,9 +108,9 @@ Mint PAT: **Settings → Developers** on [kylrix.space](https://kylrix.space).
 
 MCP clients that implement the MCP authorization spec can connect with just the endpoint URL:
 
-- Resource metadata: `https://kylrix.space/.well-known/oauth-protected-resource/api/v1/mcp`
-- Authorization server metadata: `https://kylrix.space/.well-known/oauth-authorization-server`
-- Dynamic client registration: `POST https://kylrix.space/api/auth/oauth2/register` (PKCE required)
+- Resource metadata: `https://kylrix.tech/.well-known/oauth-protected-resource/mcp`
+- Authorization server metadata: `https://kylrix.tech/.well-known/oauth-authorization-server`
+- Dynamic client registration: `POST https://kylrix.tech/api/auth/oauth2/register` (PKCE required)
 
 On first connect the client opens the Kylrix consent screen and receives a short-lived access token plus a refresh token. The MCP endpoint accepts both OAuth access tokens and PATs, and unauthenticated requests return `401` with a `WWW-Authenticate: Bearer resource_metadata="…"` challenge so clients can start the flow automatically.
 

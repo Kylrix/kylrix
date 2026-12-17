@@ -163,7 +163,7 @@ const editorTheme = EditorView.theme({
     height: '100%',
     backgroundColor: 'transparent',
     color: 'var(--ob-text)',
-    fontFamily: 'inherit',
+    fontFamily: 'var(--font-satoshi)',
     fontSize: '14px',
   },
   '.cm-content': {
@@ -305,7 +305,7 @@ export function MarkdownEditor({
   }, [value])
 
   return (
-    <div className={`kylrix-wysiwyg-wrapper flex w-full flex-col ${className}`.trim()}>
+    <div className={`kylrix-wysiwyg-wrapper flex w-full flex-col [font-family:var(--font-satoshi)] ${className}`.trim()}>
       <div
         ref={containerRef}
         style={{ minHeight }}

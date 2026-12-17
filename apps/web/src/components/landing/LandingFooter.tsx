@@ -19,8 +19,8 @@ export function LandingFooter({ onGetStarted }: { onGetStarted: () => void }) {
               <span className="landing-gradient-text">handing over your secrets.</span>
             </h2>
             <p className="text-sm leading-relaxed text-[#D6D3D1] sm:text-base">
-              Connect Claude Code, Cursor, or VS Code in one command, or run Kylrix in a single
-              self-hosted container.
+              Connect Claude Code, Codex, Cursor, or VS Code with one hosted MCP endpoint, or run
+              Kylrix in a single self-hosted container.
             </p>
           </div>
 

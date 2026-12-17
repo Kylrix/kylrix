@@ -490,6 +490,12 @@ body {
   h6 {
     font-family: var(--font-display), sans-serif;
   }
+
+  input,
+  textarea,
+  select {
+    font-family: var(--font-satoshi), sans-serif;
+  }
 }
 
 
@@ -632,7 +638,7 @@ body {
 .kylrix-wysiwyg-wrapper .cm-editor {
   background: transparent;
 }
-.kylrix-wysiwyg-wrapper .cm-scroller {
+.kylrix-wysiwyg-wrapper .cm-editor .cm-scroller {
   overflow: visible;
-  font-family: inherit;
+  font-family: var(--font-satoshi), sans-serif;
 }
