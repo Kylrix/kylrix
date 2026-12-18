@@ -5,25 +5,18 @@ import {
   CalendarDays,
   FileSpreadsheet,
   FileText,
+  Lock,
   Search,
+  ShieldCheck,
   Target,
   Workflow,
 } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
+import { useObjectSidebar } from '../components/sidebar/ObjectSidebarProvider'
 import { formatRelativeTime } from '../lib/format'
-import type { AgentSession } from '../server/agents'
-import type { EventItem } from '../server/events'
-import type { Flow } from '../server/flows'
-import type { Form } from '../server/forms'
-import type { Goal } from '../server/goals'
-import type { Idea } from '../server/ideas'
-import type { LocalAgentSession } from '../lib/offline/agent-store'
-import type { LocalEvent } from '../lib/offline/event-store'
-import type { LocalFlow } from '../lib/offline/flow-store'
-import type { LocalForm } from '../lib/offline/form-store'
-import type { LocalGoal } from '../lib/offline/goal-store'
-import type { LocalIdea } from '../lib/offline/idea-store'
-import { useCachedRows, useLocalRows } from '../lib/local-first/hooks'
+import type { QuickHitKind } from '../lib/offline/quick-search'
+import { searchLocalEverythingSync } from '../lib/offline/quick-search'
+import { hydrateOfflineMemory, subscribeLocalChanges } from '../lib/offline/store'
 import { searchAll } from '../server/search'
 import type { SearchHit } from '../server/search'
 import { getCurrentSession } from '../server/session'
@@ -38,6 +31,8 @@ const KIND_META = {
   form: { label: 'Form', icon: FileSpreadsheet, to: '/forms/$id' },
   flow: { label: 'Flow', icon: Workflow, to: '/flows/$id' },
   agent_session: { label: 'Session', icon: Bot, to: '/agents/$id' },
+  vault: { label: 'Vault', icon: Lock, to: null },
+  totp: { label: 'Code', icon: ShieldCheck, to: null },
 } as const
 
 export const Route = createFileRoute('/_app/search')({
@@ -69,28 +64,16 @@ export const Route = createFileRoute('/_app/search')({
   component: SearchPage,
 })
 
-type LocalHit = {
-  kind: 'agent_session'
+type HitView = {
+  kind: QuickHitKind
   id: string
   title: string
   snippet: string
   updatedAt: string
-}
-
-type HitView = (SearchHit | LocalHit) & { localOnly?: boolean; cachedOnly?: boolean }
-
-function snippetOf(text: string | null | undefined, query: string): string {
-  if (!text) return ''
-  const normalized = text.replace(/\s+/g, ' ').trim()
-  if (!normalized) return ''
-  const at = normalized.toLowerCase().indexOf(query.toLowerCase())
-  if (at <= 0) return normalized.slice(0, 120)
-  return `…${normalized.slice(Math.max(0, at - 40), at + 80)}`
-}
-
-function matches(query: string, ...fields: (string | null | undefined)[]): boolean {
-  const needle = query.toLowerCase()
-  return fields.some((field) => Boolean(field && field.toLowerCase().includes(needle)))
+  workspaceId?: string | null
+  localOnly?: boolean
+  cachedOnly?: boolean
+  score?: number
 }
 
 function SearchPage() {
@@ -99,6 +82,7 @@ function SearchPage() {
   const signedIn = Boolean(shell.user)
   const query = loaderData.query
   const offline = loaderData.offline
+  const { openDetail } = useObjectSidebar()
   const { rows: hits } = useLocalFirstCollection<SearchHit>({
     cacheName: query.length >= 2 ? `search_${query.toLowerCase()}` : 'search_empty',
     initialRows: loaderData.hits,
@@ -109,202 +93,52 @@ function SearchPage() {
   })
   const navigate = useNavigate()
   const [term, setTerm] = useState(query)
-  const { rows: localIdeas } = useLocalRows<LocalIdea>('idea')
-  const { rows: localGoals } = useLocalRows<LocalGoal>('goal')
-  const { rows: localEvents } = useLocalRows<LocalEvent>('event')
-  const { rows: localForms } = useLocalRows<LocalForm>('form')
-  const { rows: localFlows } = useLocalRows<LocalFlow>('flow')
-  const { rows: localSessions } = useLocalRows<LocalAgentSession>('agent')
-  const cachedIdeas = useCachedRows<Idea>('ideas')
-  const cachedGoals = useCachedRows<Goal>('goals')
-  const cachedEvents = useCachedRows<EventItem>('events')
-  const cachedForms = useCachedRows<Form>('forms')
-  const cachedFlows = useCachedRows<Flow>('flows')
-  const cachedSessions = useCachedRows<AgentSession>('agent-sessions')
+  const [localRevision, setLocalRevision] = useState(0)
 
   useEffect(() => {
     setTerm(query)
   }, [query])
 
+  useEffect(() => {
+    let cancelled = false
+    const bump = () => {
+      if (!cancelled) setLocalRevision((value) => value + 1)
+    }
+    const unsubscribe = subscribeLocalChanges(bump)
+    window.addEventListener('kylrix-local-change', bump)
+    window.addEventListener('kylrix-remote-change', bump)
+    void hydrateOfflineMemory().then(bump).catch(() => undefined)
+    return () => {
+      cancelled = true
+      unsubscribe()
+      window.removeEventListener('kylrix-local-change', bump)
+      window.removeEventListener('kylrix-remote-change', bump)
+    }
+  }, [])
+
   const submit = (event: React.FormEvent) => {
     event.preventDefault()
     const q = term.trim()
-    void navigate({ to: '/search', search: { q: q.length >= 2 ? q : '' } })
+    void navigate({ to: '/search', search: { q: q.length >= 1 ? q : '' } })
   }
 
   const localHits = useMemo<HitView[]>(() => {
-    if (query.length < 2) return []
-    const found: HitView[] = []
-    const seen = new Set<string>()
-    const add = (hit: HitView) => {
-      const key = `${hit.kind}:${hit.id}`
-      if (seen.has(key)) return
-      seen.add(key)
-      found.push(hit)
-    }
-    for (const idea of localIdeas) {
-      if (matches(query, idea.title, idea.content)) {
-        add({
-          kind: 'idea',
-          id: idea.id,
-          title: idea.title || 'Untitled idea',
-          snippet: snippetOf(idea.content, query),
-          updatedAt: idea.updatedAt,
-          localOnly: true,
-        })
-      }
-    }
-    for (const goal of localGoals) {
-      if (matches(query, goal.title, goal.description)) {
-        add({
-          kind: 'goal',
-          id: goal.id,
-          title: goal.title || 'Untitled goal',
-          snippet: snippetOf(goal.description, query),
-          updatedAt: goal.updatedAt,
-          localOnly: true,
-        })
-      }
-    }
-    for (const event of localEvents) {
-      if (matches(query, event.title, event.description, event.location)) {
-        add({
-          kind: 'event',
-          id: event.id,
-          title: event.title || 'Untitled event',
-          snippet: snippetOf(event.description, query),
-          updatedAt: event.updatedAt,
-          localOnly: true,
-        })
-      }
-    }
-    for (const form of localForms) {
-      if (matches(query, form.title, form.description)) {
-        add({
-          kind: 'form',
-          id: form.id,
-          title: form.title || 'Untitled form',
-          snippet: snippetOf(form.description, query),
-          updatedAt: form.updatedAt,
-          localOnly: true,
-        })
-      }
-    }
-    for (const flow of localFlows) {
-      if (matches(query, flow.name, flow.description)) {
-        add({
-          kind: 'flow',
-          id: flow.id,
-          title: flow.name || 'Untitled flow',
-          snippet: snippetOf(flow.description, query),
-          updatedAt: flow.updatedAt ?? '',
-          localOnly: true,
-        })
-      }
-    }
-    for (const session of localSessions) {
-      if (matches(query, session.title, session.harness)) {
-        add({
-          kind: 'agent_session',
-          id: session.id,
-          title: session.title || 'Untitled session',
-          snippet: snippetOf(session.harness, query),
-          updatedAt: session.updatedAt ?? '',
-          localOnly: true,
-        })
-      }
-    }
-    for (const idea of cachedIdeas) {
-      if (matches(query, idea.title, idea.content)) {
-        add({
-          kind: 'idea',
-          id: idea.id,
-          title: idea.title || 'Untitled idea',
-          snippet: snippetOf(idea.content, query),
-          updatedAt: idea.updatedAt,
-          cachedOnly: true,
-        })
-      }
-    }
-    for (const goal of cachedGoals) {
-      if (matches(query, goal.title, goal.description)) {
-        add({
-          kind: 'goal',
-          id: goal.id,
-          title: goal.title || 'Untitled goal',
-          snippet: snippetOf(goal.description, query),
-          updatedAt: goal.updatedAt,
-          cachedOnly: true,
-        })
-      }
-    }
-    for (const event of cachedEvents) {
-      if (matches(query, event.title, event.description, event.location)) {
-        add({
-          kind: 'event',
-          id: event.id,
-          title: event.title || 'Untitled event',
-          snippet: snippetOf(event.description, query),
-          updatedAt: event.updatedAt,
-          cachedOnly: true,
-        })
-      }
-    }
-    for (const form of cachedForms) {
-      if (matches(query, form.title, form.description)) {
-        add({
-          kind: 'form',
-          id: form.id,
-          title: form.title || 'Untitled form',
-          snippet: snippetOf(form.description, query),
-          updatedAt: form.updatedAt,
-          cachedOnly: true,
-        })
-      }
-    }
-    for (const flow of cachedFlows) {
-      if (matches(query, flow.name, flow.description)) {
-        add({
-          kind: 'flow',
-          id: flow.id,
-          title: flow.name || 'Untitled flow',
-          snippet: snippetOf(flow.description, query),
-          updatedAt: flow.updatedAt ?? '',
-          cachedOnly: true,
-        })
-      }
-    }
-    for (const session of cachedSessions) {
-      if (matches(query, session.title, session.harness)) {
-        add({
-          kind: 'agent_session',
-          id: session.id,
-          title: session.title || 'Untitled session',
-          snippet: snippetOf(session.harness, query),
-          updatedAt: session.updatedAt ?? '',
-          cachedOnly: true,
-        })
-      }
-    }
-    return found
-  }, [
-    query,
-    localIdeas,
-    localGoals,
-    localEvents,
-    localForms,
-    localFlows,
-    localSessions,
-    cachedIdeas,
-    cachedGoals,
-    cachedEvents,
-    cachedForms,
-    cachedFlows,
-    cachedSessions,
-  ])
+    if (query.trim().length < 1) return []
+    return searchLocalEverythingSync(query, { limit: 80 }).map((hit) => ({
+      kind: hit.kind,
+      id: hit.id,
+      title: hit.title,
+      snippet: hit.snippet,
+      updatedAt: hit.updatedAt,
+      workspaceId: hit.workspaceId ?? null,
+      localOnly: hit.localOnly,
+      cachedOnly: hit.cachedOnly,
+      score: hit.score,
+    }))
+  }, [query, localRevision])
 
   const results = useMemo<HitView[]>(() => {
-    const ordered = [
+    const ordered: HitView[] = [
       ...localHits.filter((hit) => hit.localOnly),
       ...hits,
       ...localHits.filter((hit) => !hit.localOnly),
@@ -322,7 +156,7 @@ function SearchPage() {
     <>
       <PageHeader
         title={query ? `Results for “${query}”` : 'Search'}
-        description="Find ideas, goals, events, forms, flows, and sessions in your account."
+        description="Find ideas, goals, events, forms, flows, vault items, and sessions across your workspace."
       />
 
       <form onSubmit={submit} className="mb-5">
@@ -342,11 +176,11 @@ function SearchPage() {
         </div>
       </form>
 
-      {query.length < 2 ? (
+      {query.trim().length < 1 ? (
         <EmptyState
           icon={<Search size={22} />}
-          title="Type at least two characters"
-          description="Use the search box in the top bar to look across your workspace."
+          title="Start typing to search"
+          description="Search runs locally first, then checks your workspace when you are online."
         />
       ) : results.length === 0 ? (
         <EmptyState
@@ -383,14 +217,25 @@ function SearchPage() {
               </>
             )
             const cardClass =
-              'flex items-center gap-3 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3'
+              'flex w-full items-center gap-3 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-left'
+            const opensSidebar =
+              Boolean(hit.localOnly) || hit.kind === 'vault' || hit.kind === 'totp'
+            const routeTo = meta.to
             return (
               <li key={`${hit.kind}-${hit.id}`}>
-                {hit.localOnly ? (
-                  <div className={cardClass}>{body}</div>
+                {opensSidebar || !routeTo ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openDetail(hit.kind === 'agent_session' ? 'agent' : hit.kind, hit.id)
+                    }
+                    className={`${cardClass} transition-colors hover:border-[var(--ob-border-mid)]`}
+                  >
+                    {body}
+                  </button>
                 ) : (
                   <Link
-                    to={meta.to}
+                    to={routeTo}
                     params={{ id: hit.id }}
                     className={`${cardClass} transition-colors hover:border-[var(--ob-border-mid)]`}
                   >

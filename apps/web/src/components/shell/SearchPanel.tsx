@@ -10,6 +10,7 @@ import {
   Keyboard,
   Lock,
   Search,
+  ShieldCheck,
   Sparkles,
   Tag,
   Target,
@@ -26,7 +27,6 @@ import { useWorkspace } from '../workspace/WorkspaceProvider'
 import { searchLocalEverything } from '../../lib/offline/quick-search'
 import type { QuickHit } from '../../lib/offline/quick-search'
 import { searchAll } from '../../server/search'
-import type { SearchHit } from '../../server/search'
 import type { SessionUser } from '../../server/session'
 
 const KIND_META: Record<
@@ -39,6 +39,8 @@ const KIND_META: Record<
   form: { label: 'Form', plural: 'Forms', icon: FileSpreadsheet, accent: 'var(--ob-tone-amber)' },
   flow: { label: 'Flow', plural: 'Flows', icon: Workflow, accent: 'var(--ob-tone-purple)' },
   agent_session: { label: 'Session', plural: 'Sessions', icon: Bot, accent: 'var(--ob-tone-indigo-soft)' },
+  vault: { label: 'Vault', plural: 'Vault', icon: Lock, accent: 'var(--ob-tone-amber)' },
+  totp: { label: 'Code', plural: 'Auth codes', icon: ShieldCheck, accent: 'var(--ob-tone-emerald)' },
 }
 
 const KIND_ORDER: QuickHit['kind'][] = [
@@ -48,11 +50,13 @@ const KIND_ORDER: QuickHit['kind'][] = [
   'form',
   'flow',
   'agent_session',
+  'vault',
+  'totp',
 ]
 
 const SYSTEM_SHORTCUTS = [
   { key: 'Ctrl + F', desc: 'Search ecosystem' },
-  { key: 'Ctrl + K', desc: 'Open Kylie assistant' },
+  { key: 'Ctrl + K', desc: 'Quick search' },
   { key: 'Ctrl + S', desc: 'Ecosystem apps directory' },
   { key: 'Ctrl + M', desc: 'Profile system panel' },
   { key: 'Ctrl + P', desc: 'Navigate to workspaces' },
@@ -150,7 +154,8 @@ function SearchPanelContent({
   onOpenAgent?: () => void
 }) {
   const [query, setQuery] = useState('')
-  const [hits, setHits] = useState<QuickHit[]>([])
+  const [localHits, setLocalHits] = useState<QuickHit[]>([])
+  const [remoteHits, setRemoteHits] = useState<QuickHit[]>([])
   const [hitIndex, setHitIndex] = useState(-1)
   const [shortcutsView, setShortcutsView] = useState(false)
   const [workspaceOnly, setWorkspaceOnly] = useState(false)
@@ -176,41 +181,50 @@ function SearchPanelContent({
     setHitIndex(-1)
     const state = { cancelled: false }
     const trimmed = query.trim()
-    if (trimmed.length < 2) {
-      setHits([])
+    if (!trimmed) {
+      setLocalHits([])
+      setRemoteHits([])
       return () => {
         state.cancelled = true
       }
     }
-    const timer = window.setTimeout(() => {
-      void Promise.all([
-        searchLocalEverything(query).catch((): QuickHit[] => []),
-        user && online
-          ? searchAll({ data: { query: trimmed } }).catch((): SearchHit[] => [])
-          : Promise.resolve<SearchHit[]>([]),
-      ]).then(([local, remote]) => {
-        if (state.cancelled) return
-        const merged: QuickHit[] = [...local]
-        const seen = new Set(local.map((hit) => `${hit.kind}-${hit.id}`))
-        for (const hit of remote) {
-          const key = `${hit.kind}-${hit.id}`
-          if (seen.has(key)) continue
-          seen.add(key)
-          merged.push({
-            id: hit.id,
-            kind: hit.kind,
-            title: hit.title,
-            snippet: hit.snippet,
-            updatedAt: hit.updatedAt,
-            workspaceId: hit.workspaceId ?? null,
-          })
-        }
-        setHits(merged.slice(0, 12))
+
+    setLocalHits([])
+    setRemoteHits([])
+
+    void searchLocalEverything(query, { limit: 24 })
+      .then((local) => {
+        if (!state.cancelled) setLocalHits(local)
       })
-    }, 120)
+      .catch(() => {
+        if (!state.cancelled) setLocalHits([])
+      })
+
+    const remoteTimer = window.setTimeout(() => {
+      if (!user || !online || trimmed.length < 2) return
+      void searchAll({ data: { query: trimmed } })
+        .then((remote) => {
+          if (state.cancelled) return
+          setRemoteHits(
+            remote.map((hit) => ({
+              id: hit.id,
+              kind: hit.kind,
+              title: hit.title,
+              snippet: hit.snippet,
+              updatedAt: hit.updatedAt,
+              workspaceId: hit.workspaceId ?? null,
+              score: hit.score,
+            })),
+          )
+        })
+        .catch(() => {
+          if (!state.cancelled) setRemoteHits([])
+        })
+    }, 90)
+
     return () => {
       state.cancelled = true
-      window.clearTimeout(timer)
+      window.clearTimeout(remoteTimer)
     }
   }, [query, user, online])
 
@@ -219,7 +233,19 @@ function SearchPanelContent({
   }, [workspaceOnly, active?.id])
 
   const trimmed = query.trim()
-  const hasQuery = trimmed.length >= 2
+  const hasQuery = trimmed.length >= 1
+
+  const hits = useMemo(() => {
+    const merged: QuickHit[] = []
+    const seen = new Set<string>()
+    for (const hit of [...localHits, ...remoteHits]) {
+      const key = `${hit.kind}-${hit.id}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      merged.push(hit)
+    }
+    return merged
+  }, [localHits, remoteHits])
 
   const displayHits = useMemo(() => {
     if (workspaceOnly && active) {
@@ -235,13 +261,18 @@ function SearchPanelContent({
     })).filter((group) => group.items.length > 0)
   }, [displayHits])
 
+  const visibleHits = useMemo(
+    () => groupedHits.flatMap((group) => group.items.slice(0, 6)),
+    [groupedHits],
+  )
+
   const flatIndexByKey = useMemo(() => {
     const map = new Map<string, number>()
-    displayHits.forEach((hit, index) => {
+    visibleHits.forEach((hit, index) => {
       map.set(`${hit.kind}-${hit.id}`, index)
     })
     return map
-  }, [displayHits])
+  }, [visibleHits])
 
   const recordSearchQuery = (value: string) => {
     const next = value.trim()
@@ -267,7 +298,7 @@ function SearchPanelContent({
   }
 
   const seeAll = () => {
-    if (trimmed.length < 2) return
+    if (trimmed.length < 1) return
     recordSearchQuery(trimmed)
     api.close()
     void navigate({ to: '/search', search: { q: trimmed } })
@@ -338,20 +369,20 @@ function SearchPanelContent({
                 api.close()
               } else if (event.key === 'Enter') {
                 event.preventDefault()
-                if (hitIndex >= 0 && hitIndex < displayHits.length) {
-                  openHit(displayHits[hitIndex])
+                if (hitIndex >= 0 && hitIndex < visibleHits.length) {
+                  openHit(visibleHits[hitIndex])
                 } else {
                   seeAll()
                 }
-              } else if (event.key === 'ArrowDown' && displayHits.length > 0) {
+              } else if (event.key === 'ArrowDown' && visibleHits.length > 0) {
                 event.preventDefault()
-                setHitIndex((index) => (index + 1) % displayHits.length)
-              } else if (event.key === 'ArrowUp' && displayHits.length > 0) {
+                setHitIndex((index) => (index + 1) % visibleHits.length)
+              } else if (event.key === 'ArrowUp' && visibleHits.length > 0) {
                 event.preventDefault()
-                setHitIndex((index) => (index <= 0 ? displayHits.length - 1 : index - 1))
+                setHitIndex((index) => (index <= 0 ? visibleHits.length - 1 : index - 1))
               }
             }}
-            placeholder="Search ideas, goals, vault, people..."
+            placeholder="Search ideas, goals, events, vault, and more..."
             aria-label="Search your workspace"
             className="min-w-0 flex-1 border-0 bg-transparent p-0 text-[0.88rem] font-semibold text-white outline-none placeholder:text-white/35"
           />
@@ -507,7 +538,7 @@ function SearchPanelContent({
             </>
           ) : (
             <div className="grid gap-5">
-              {displayHits.length > 0 && active && (
+              {hits.length > 0 && active && (
                 <button
                   type="button"
                   onClick={() => setWorkspaceOnly((value) => !value)}
