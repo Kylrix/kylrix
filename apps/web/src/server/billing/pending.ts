@@ -7,6 +7,7 @@ export type PendingCheckoutMeta = {
   payerUserId: string
   planId: string
   months: number
+  seats?: number | null
   countryCode: string
   expectedAmountUsd: number
   giftRecipientId?: string | null

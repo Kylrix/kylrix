@@ -1,6 +1,13 @@
-import { eq } from 'drizzle-orm'
+import { eq, or } from 'drizzle-orm'
 import { db } from '../db/client'
-import { subscriptions, user } from '../db/schema'
+import { subscriptions, user, workspaceMembers, workspaces } from '../db/schema'
+import { LEGACY_TEAM_SEATS_THRESHOLD, normalizeTeamSeats } from './pricing-math'
+
+export const FREE_WORKSPACE_LIMIT = 3
+export const FREE_WORKSPACE_MEMBER_LIMIT = 2
+export const PRO_WORKSPACE_MEMBER_LIMIT = 5
+export const FREE_AGENT_KEY_LIMIT = 1
+export const FREE_SHARE_LINK_LIMIT = 3
 
 export type EntitlementTier = 'FREE' | 'CONTRIBUTOR' | 'PRO' | 'TEAMS' | 'ORG' | 'LIFETIME'
 
@@ -75,12 +82,14 @@ export function tierHasTeamsFeatures(tier: EntitlementTier): boolean {
   return tier === 'TEAMS' || tier === 'ORG' || tier === 'LIFETIME'
 }
 
-export async function resolveUserBillingTier(
-  userId: string,
-): Promise<{ tier: EntitlementTier; expiresAt: string | null }> {
+type BillingState = { tier: EntitlementTier; expiresAt: string | null; seats: number | null }
+
+async function resolveUserBillingState(userId: string): Promise<BillingState> {
   const now = Date.now()
   let tier: EntitlementTier = 'FREE'
   let expiresAt: string | null = null
+  let teamSeats: number | null = null
+  let legacyUnlimitedSeats = false
 
   const userRow = (
     await db
@@ -109,6 +118,14 @@ export async function resolveUserBillingTier(
     const subTier = subscriptionTier(sub, now)
     if (subTier === 'FREE') continue
     const subExpiry = subTier === 'LIFETIME' ? null : subscriptionExpiry(sub)
+    if (subTier === 'TEAMS') {
+      const rawSeats = Number(sub.seats ?? 1)
+      if (!Number.isFinite(rawSeats) || rawSeats < LEGACY_TEAM_SEATS_THRESHOLD) {
+        legacyUnlimitedSeats = true
+      } else {
+        teamSeats = Math.max(teamSeats ?? 0, normalizeTeamSeats(rawSeats))
+      }
+    }
     const outranks = tier === 'FREE' || TIER_RANK[subTier] > TIER_RANK[tier]
     if (outranks) {
       tier = subTier
@@ -119,30 +136,145 @@ export async function resolveUserBillingTier(
     }
   }
 
+  const seats = tier === 'TEAMS' ? (legacyUnlimitedSeats ? null : teamSeats) : null
+  return { tier, expiresAt, seats }
+}
+
+export async function resolveUserBillingTier(
+  userId: string,
+): Promise<{ tier: EntitlementTier; expiresAt: string | null }> {
+  const { tier, expiresAt } = await resolveUserBillingState(userId)
   return { tier, expiresAt }
 }
 
-type TeamsCacheEntry = { value: boolean; expiresAt: number }
-const teamsAccessCache = new Map<string, TeamsCacheEntry>()
-const TEAMS_CACHE_TTL_MS = 30_000
+export type EntitlementPlanContext = {
+  tier: EntitlementTier
+  expiresAt: string | null
+  seats: number | null
+  proAccess: boolean
+  teamsAccess: boolean
+  selfHosted: boolean
+}
+
+export class PlanLimitError extends Error {
+  readonly status = 402
+  readonly code: string
+  constructor(message: string, code = 'plan_limit') {
+    super(message)
+    this.name = 'PlanLimitError'
+    this.code = code
+  }
+}
+
+export function assertProFeature(context: EntitlementPlanContext, label: string): void {
+  if (context.selfHosted || context.proAccess) return
+  throw new PlanLimitError(`${label} is available on the Pro and Teams plans.`, 'pro_plan_required')
+}
+
+export function workspaceMemberLimit(context: EntitlementPlanContext): number | null {
+  if (context.selfHosted) return null
+  if (context.teamsAccess) return context.seats
+  if (context.proAccess) return PRO_WORKSPACE_MEMBER_LIMIT
+  return FREE_WORKSPACE_MEMBER_LIMIT
+}
+
+function freePlanContext(): EntitlementPlanContext {
+  return {
+    tier: 'FREE',
+    expiresAt: null,
+    seats: null,
+    proAccess: false,
+    teamsAccess: false,
+    selfHosted: false,
+  }
+}
+
+type PlanContextCacheEntry = { value: EntitlementPlanContext; expiresAt: number }
+const planContextCache = new Map<string, PlanContextCacheEntry>()
+const PLAN_CONTEXT_CACHE_TTL_MS = 30_000
+
+export function invalidateUserPlanContext(userId?: string): void {
+  if (userId) {
+    planContextCache.delete(userId)
+    return
+  }
+  planContextCache.clear()
+}
+
+export async function resolveUserPlanContext(userId: string): Promise<EntitlementPlanContext> {
+  if (!userId) return freePlanContext()
+  if (selfHostedUnlockEnabled()) {
+    return {
+      tier: 'TEAMS',
+      expiresAt: null,
+      seats: null,
+      proAccess: true,
+      teamsAccess: true,
+      selfHosted: true,
+    }
+  }
+  const now = Date.now()
+  const cached = planContextCache.get(userId)
+  if (cached && cached.expiresAt > now) return cached.value
+  try {
+    const state = await resolveUserBillingState(userId)
+    const value: EntitlementPlanContext = {
+      tier: state.tier,
+      expiresAt: state.expiresAt,
+      seats: state.seats,
+      proAccess: state.tier !== 'FREE',
+      teamsAccess: tierHasTeamsFeatures(state.tier),
+      selfHosted: false,
+    }
+    if (planContextCache.size > 5_000) {
+      for (const [key, entry] of planContextCache) {
+        if (entry.expiresAt <= now) planContextCache.delete(key)
+      }
+    }
+    planContextCache.set(userId, { value, expiresAt: now + PLAN_CONTEXT_CACHE_TTL_MS })
+    return value
+  } catch {
+    return freePlanContext()
+  }
+}
+
+export async function assertCanCreateWorkspace(userId: string): Promise<void> {
+  const context = await resolveUserPlanContext(userId)
+  if (context.selfHosted || context.proAccess) return
+  const owned = await db
+    .select({ id: workspaces.id })
+    .from(workspaces)
+    .where(or(eq(workspaces.creatorId, userId), eq(workspaces.ownerId, userId)))
+  if (owned.length >= FREE_WORKSPACE_LIMIT) {
+    throw new PlanLimitError(
+      `Free accounts can own up to ${FREE_WORKSPACE_LIMIT} workspaces. Upgrade to Pro for unlimited workspaces.`,
+      'workspace_limit_reached',
+    )
+  }
+}
+
+export async function assertWorkspaceMemberCapacity(
+  workspaceOwnerId: string,
+  workspaceId: string,
+): Promise<void> {
+  const context = await resolveUserPlanContext(workspaceOwnerId)
+  const limit = workspaceMemberLimit(context)
+  if (limit === null) return
+  const members = await db
+    .select({ id: workspaceMembers.id })
+    .from(workspaceMembers)
+    .where(eq(workspaceMembers.workspaceId, workspaceId))
+  if (members.length >= limit) {
+    const message = context.proAccess && !context.teamsAccess
+      ? `Pro workspaces include up to ${limit} members. Upgrade to Teams to add more seats.`
+      : context.teamsAccess
+        ? `This Team plan includes ${limit} seats. Add more seats on Team billing to invite more members.`
+        : `Free workspaces include up to ${limit} members (owner + 1 guest). Upgrade to Pro for up to ${PRO_WORKSPACE_MEMBER_LIMIT}, or Teams for more seats.`
+    throw new PlanLimitError(message, 'workspace_seat_limit')
+  }
+}
 
 export async function userHasTeamsAccess(userId: string): Promise<boolean> {
   if (!userId) return false
-  if (selfHostedUnlockEnabled()) return true
-  const now = Date.now()
-  const cached = teamsAccessCache.get(userId)
-  if (cached && cached.expiresAt > now) return cached.value
-  try {
-    const { tier } = await resolveUserBillingTier(userId)
-    const value = tierHasTeamsFeatures(tier)
-    if (teamsAccessCache.size > 5_000) {
-      for (const [key, entry] of teamsAccessCache) {
-        if (entry.expiresAt <= now) teamsAccessCache.delete(key)
-      }
-    }
-    teamsAccessCache.set(userId, { value, expiresAt: now + TEAMS_CACHE_TTL_MS })
-    return value
-  } catch {
-    return false
-  }
+  return (await resolveUserPlanContext(userId)).teamsAccess
 }

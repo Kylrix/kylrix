@@ -4,6 +4,7 @@ import type { BearerAuth, PatScope } from './pats'
 import { GEMINI_COMPATIBILITY_SCOPES, MCP_COMPATIBILITY_PAT_SCOPES } from './scopes'
 import { recordTokenRequestSignal } from './security-manager'
 import { isUserLocked } from './account-lock-store'
+import { enforceApiRateLimit } from './rate-limits'
 
 function isMcpRequest(request: Request): boolean {
   let pathname = ''
@@ -29,6 +30,7 @@ export async function authenticateBearerRequest(request: Request): Promise<Beare
   if (pat) {
     if (await isUserLocked(pat.userId)) return null
     await recordTokenRequestSignal(pat, request).catch(() => undefined)
+    await enforceApiRateLimit(pat)
     return pat
   }
   const oauth = await verifyOAuthAccessToken(key).catch(() => null)
@@ -45,10 +47,12 @@ export async function authenticateBearerRequest(request: Request): Promise<Beare
   ) {
     for (const scope of MCP_COMPATIBILITY_PAT_SCOPES) scopes.add(scope)
   }
-  return {
+  const auth: BearerAuth = {
     userId: oauth.userId,
     scopes: [...scopes],
     tokenId: `oauth:${oauth.clientId}`,
     kind: 'oauth',
   }
+  await enforceApiRateLimit(auth)
+  return auth
 }

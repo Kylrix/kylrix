@@ -70,7 +70,7 @@ function DocsPage() {
             The API and MCP server use personal tokens. Create one in Settings → Agent Keys, then
             send it as a bearer token. Each token can be limited to read-only or read/write per
             resource, and revoked at any time. Granular collaborator keys scope a key to one exact
-            object with read, write, or admin access on every plan.
+            object with read, write, or admin access on Pro and Teams plans.
           </p>
         </div>
 
@@ -155,7 +155,7 @@ function DocsPage() {
               over REST/MCP with <code>POST /collaborators/tokens</code> (scope{' '}
               <code>collaborators:write</code>) or <code>create_collaborator_token</code>. Only the
               item id is required — the object type is detected automatically. They are available on
-              every plan.
+              Pro and Teams plans.
             </p>
           </Section>
 

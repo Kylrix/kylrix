@@ -49,7 +49,7 @@ const PERSONAS: Record<
       {
         metric: 'Infinite Tool Calls',
         detail:
-          'Unlimited Kylie Sidekick agentic workflows and MCP/REST tool execution on Pro & Teams.',
+          'Unlimited MCP/REST tool calls; background flows and managed AI agents on Pro & Teams.',
       },
       {
         metric: 'Full Audit Trail',

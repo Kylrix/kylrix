@@ -1045,7 +1045,8 @@ function SettingsPage() {
                   <p className="mt-2 max-w-xl text-xs leading-relaxed font-medium text-[var(--ob-text-muted)]">
                     See collaborator invites, workspace changes, API key activity, and plan events in
                     one trail. Organization audit history is included with the Teams and Organization
-                    plans. Team creation and collaborator sharing remain free on every plan.
+                    plans. Basic workspace collaboration stays free; granular collaborator keys
+                    unlock with Pro, and Teams adds roles, audit logs, and 5 included seats.
                   </p>
                   <div className="mt-4 flex flex-col items-start gap-2 sm:flex-row sm:items-center">
                     <Link

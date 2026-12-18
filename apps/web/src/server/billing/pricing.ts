@@ -1,3 +1,10 @@
+import {
+  calculatePlanTotalUsd,
+  normalizeTeamSeats,
+  PRO_PRICE_USD,
+  TEAMS_BASE_PRICE_USD,
+} from './pricing-math'
+
 const MAX_PLAN_SCAN = 12
 
 export type PricingPlan = {
@@ -49,16 +56,16 @@ function defaultPlans(): PricingPlan[] {
     {
       index: 2,
       name: 'Pro',
-      description: '20x API speed, in-app AI agents and unlimited agent keys.',
-      priceUsd: 10,
+      description: 'Higher API limits, unlimited workspaces and agent keys, background flows, and managed AI agents.',
+      priceUsd: PRO_PRICE_USD,
       ledgerKey: 'PRO',
     },
     {
       index: 3,
       name: 'Teams',
       description:
-        'Flat $50/mo for the whole team — granular collaborator keys, Security Manager, and unlimited seats.',
-      priceUsd: 50,
+        'Team workspace from $60/mo with 5 seats included (+$10/mo per extra seat) — shared vaults, roles, audit logs, Security Manager, and collaborator keys.',
+      priceUsd: TEAMS_BASE_PRICE_USD,
       ledgerKey: 'TEAMS',
     },
   ]
@@ -121,25 +128,14 @@ export function monthsFromPlanId(planId: string): number {
     : 1
 }
 
-function monthlyPrice(tier: string): number {
-  const plan = resolveCheckoutPlan(tier)
-  return plan ? plan.priceUsd : 0
-}
-
-const CARD_YEARLY_MONTHS_CHARGED = 10.5
-
 export function calculateTotalSubscriptionPrice(
   tier: string,
   months: number,
-  method: 'CRYPTO' | 'CARD' = 'CRYPTO',
+  _method: 'CRYPTO' | 'CARD' = 'CRYPTO',
+  seats?: number | null,
 ): number {
-  const monthly = monthlyPrice(tier)
-  if (months >= 12) {
-    const years = Math.floor(months / 12)
-    const remainingMonths = months % 12
-    const yearlyUnits = method === 'CARD' ? CARD_YEARLY_MONTHS_CHARGED : 10
-    const total = years * yearlyUnits * monthly + remainingMonths * monthly
-    return Math.round(total * 100) / 100
-  }
-  return Math.round(monthly * Math.max(1, months) * 100) / 100
+  const plan = resolveCheckoutPlan(tier)
+  if (!plan) return 0
+  const teamSeats = plan.ledgerKey === 'TEAMS' ? normalizeTeamSeats(seats) : undefined
+  return calculatePlanTotalUsd(plan.priceUsd, months, teamSeats)
 }

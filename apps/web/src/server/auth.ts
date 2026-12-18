@@ -318,9 +318,9 @@ function createAuth() {
           maxExpiresIn: 3650,
         },
         rateLimit: {
-          enabled: true,
+          enabled: false,
           timeWindow: 60_000,
-          maxRequests: 600,
+          maxRequests: 3000,
         },
         customKeyGenerator: ({ prefix }) => {
           const bytes = crypto.getRandomValues(new Uint8Array(24))

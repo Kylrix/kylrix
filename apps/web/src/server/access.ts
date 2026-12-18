@@ -26,6 +26,7 @@ import {
 } from './pats'
 import type { BearerAuth, CreatedToken, PatScope, TokenGrantPermission, TokenView } from './pats'
 import { recordAuditEvent } from './audit'
+import { assertProFeature, resolveUserPlanContext } from './billing/entitlements'
 
 export class AccessError extends Error {
   status: number
@@ -418,6 +419,7 @@ export async function apiCreateCollaboratorToken(
   if (requestedType && !RESOURCE_SCOPE[requestedType]) {
     throw new AccessError(400, 'Unsupported object type for a collaborator token')
   }
+  assertProFeature(await resolveUserPlanContext(userId), 'Granular collaborator keys')
 
   const typesToScan = requestedType ? [requestedType] : GRANT_RESOURCE_TYPES
   const loaded = await Promise.all(

@@ -9,6 +9,7 @@ import { FlowBindingService, resolveFlowBinding, objectScopeKey } from './flow-b
 import type { FlowSurface } from './flow-bindings'
 import { runServerFlow } from './flow-runtime'
 import { broadcastRealtimeEvent } from './realtime'
+import { assertProFeature, resolveUserPlanContext } from './billing/entitlements'
 
 export type Flow = {
   id: string
@@ -255,6 +256,7 @@ export const createFlow = createServerFn({ method: 'POST' })
   .handler(async ({ data }): Promise<{ id: string }> => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to create a flow')
+    assertProFeature(await resolveUserPlanContext(userId), 'Background flows')
     const now = new Date().toISOString()
 
     const existingRows = data.id

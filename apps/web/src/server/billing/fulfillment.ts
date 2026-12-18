@@ -3,6 +3,8 @@ import { db, schema } from '../db/client'
 import { markPendingCheckoutConsumed } from './pending'
 import { applyProSubscriptionWindowToPrefs } from './prefs'
 import { calculateStackedSubscriptionCredit, planTierFromPlanId } from './stack'
+import { normalizeTeamSeats } from './pricing-math'
+import { invalidateUserPlanContext } from './entitlements'
 
 const ONE_HOUR_MS = 60 * 60 * 1000
 
@@ -14,6 +16,7 @@ export type ActivationParams = {
   amountUsd: number
   provider: string
   effectiveRatio: number
+  seats?: number | null
   lifetime?: boolean
   giftRecipientId?: string | null
   giftRecipientName?: string | null
@@ -38,6 +41,7 @@ async function completeLedgerRow(params: ActivationParams & { subscriptionId: st
     completedAt: now,
     giftRecipientId: params.giftRecipientId ?? null,
     giftRecipientName: params.giftRecipientName ?? null,
+    seats: params.seats ?? null,
     subscriptionId: params.subscriptionId,
     ...(params.metadata ?? {}),
   })
@@ -166,11 +170,12 @@ export async function activatePaidSubscription(params: ActivationParams): Promis
     plan: tier,
     currentPeriodStart: currentPeriodStart.toISOString(),
     currentPeriodEnd: currentPeriodEnd.toISOString(),
-    seats: 1,
+    seats: tier === 'TEAMS' ? normalizeTeamSeats(params.seats) : 1,
     createdAt: now,
     updatedAt: now,
   })
 
+  invalidateUserPlanContext(targetUserId)
   await syncSubscriptionPrefs(targetUserId, tier, currentPeriodEnd.toISOString())
 
   try {

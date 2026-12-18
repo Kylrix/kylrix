@@ -42,9 +42,9 @@ function planPriceLine(tier: string, isContributor: boolean): string {
   if (isContributor) return '100% Free Forever · Merged PR in past 30 days'
   switch (String(tier).toUpperCase()) {
     case 'TEAMS':
-      return '$50/mo · flat, unlimited seats'
+      return '$60/mo · 5 seats included · +$10/mo per extra seat'
     case 'PRO':
-      return '$10/mo'
+      return '$12/mo'
     case 'ORG':
       return 'Custom pricing'
     case 'LIFETIME':
@@ -271,9 +271,9 @@ export function BillingPanel({
                 <span className="font-mono text-xs font-bold text-[var(--ob-text-strong)]">$0</span>
               </div>
               <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--ob-text-muted)]">
-                Universal sync across web, CLI, VS Code, and agents · private vault and one-time codes
-                · unlimited workspaces and share links · unlimited agent keys · 30 requests/min and
-                500 requests/day.
+                Universal sync across web, CLI, VS Code, and agents · full private vault, one-time
+                codes, and persistent memory · up to 3 workspaces, 2 members per workspace, 3 active
+                share links, and 1 active agent key · 30 requests/min and 500 requests/day.
               </p>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -282,12 +282,13 @@ export function BillingPanel({
                   Pro
                 </span>
                 <div className="mt-1 flex items-baseline gap-1">
-                  <span className="text-2xl font-black text-[var(--ob-text-strong)]">$10</span>
-                  <span className="text-[10px] text-[var(--ob-text-subtle)]">/month</span>
+                  <span className="text-2xl font-black text-[var(--ob-text-strong)]">$12</span>
+                  <span className="text-[10px] text-[var(--ob-text-subtle)]">/month · $126/yr</span>
                 </div>
                 <p className="mt-1 flex-1 text-[11px] leading-5 text-[var(--ob-text-muted)]">
-                  20x API speed (600/min, 50k calls/day) · background flows · AI sidekick and agents ·
-                  two-hour sudo window.
+                  600/min (50k calls/day) · unlimited workspaces, agent keys, and share links ·
+                  background and scheduled flows · managed AI agents · collaborator keys · up to 5
+                  members per workspace · two-hour sudo window. Yearly charges 10.5 months for 12.
                 </p>
                 <Link
                   to="/billing/checkout"
@@ -302,12 +303,13 @@ export function BillingPanel({
                   Teams
                 </span>
                 <div className="mt-1 flex items-baseline gap-1">
-                  <span className="text-2xl font-black text-[var(--ob-text-strong)]">$50</span>
-                  <span className="text-[10px] text-[var(--ob-text-subtle)]">/month · flat</span>
+                  <span className="text-2xl font-black text-[var(--ob-text-strong)]">$60</span>
+                  <span className="text-[10px] text-[var(--ob-text-subtle)]">/month base · 5 seats</span>
                 </div>
                 <p className="mt-1 flex-1 text-[11px] leading-5 text-[var(--ob-text-muted)]">
-                  Unlimited seats and collaborators · 3,000/min (500k calls/day) · shared vaults ·
-                  team audit logs · Security Manager and granular keys.
+                  5 seats included, +$10/mo per extra seat · 3,000/min (500k calls/day) · shared
+                  vaults and workspaces · roles · team audit logs · Security Manager · granular keys.
+                  Yearly $630 base + $105/extra seat (10.5 months for 12).
                 </p>
                 <Link
                   to="/billing/checkout"

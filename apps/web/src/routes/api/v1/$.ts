@@ -925,6 +925,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
             planId: String(body.planId ?? ''),
             method: String(body.method ?? ''),
             months: typeof body.months === 'number' ? body.months : null,
+            seats: typeof body.seats === 'number' ? body.seats : null,
             countryCode: text('countryCode') ?? 'US',
             couponId: text('couponId'),
             giftRecipientId: text('giftRecipientId'),

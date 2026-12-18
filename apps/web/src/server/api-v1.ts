@@ -67,9 +67,10 @@ import {
 import { createTokenForUser, isGrantActive, PAT_SCOPES } from './pats'
 import type { BearerAuth } from './pats'
 import {
-  resolveUserBillingTier,
-  selfHostedUnlockEnabled,
-  tierHasTeamsFeatures,
+  assertCanCreateWorkspace,
+  assertProFeature,
+  assertWorkspaceMemberCapacity,
+  resolveUserPlanContext,
 } from './billing/entitlements'
 import type { EntitlementTier } from './billing/entitlements'
 import { syncEventReminder, syncGoalReminder } from './reminders'
@@ -557,8 +558,8 @@ export async function apiListBillingCoins() {
 }
 
 export async function apiBillingStatus(userId: string) {
-  const { tier, expiresAt } = await resolveUserBillingTier(userId)
-  const teamsUnlocked = selfHostedUnlockEnabled() || tierHasTeamsFeatures(tier)
+  const context = await resolveUserPlanContext(userId)
+  const { tier, expiresAt } = context
 
   const transactions = await db
     .select()
@@ -571,15 +572,18 @@ export async function apiBillingStatus(userId: string) {
   return {
     authenticated: true,
     userId,
-    active: tier !== 'FREE',
-    isPro: tier !== 'FREE',
+    active: context.proAccess,
+    isPro: context.proAccess,
     tier,
+    seats: context.teamsAccess ? context.seats : null,
     expiresAt: tier === 'LIFETIME' ? null : expiresAt,
     source: tier === 'FREE' ? 'none' : 'subscription_row',
     features: {
-      teams: teamsUnlocked,
-      granularCollaboratorKeys: teamsUnlocked,
-      securityManager: teamsUnlocked,
+      teams: context.teamsAccess,
+      granularCollaboratorKeys: context.proAccess,
+      securityManager: context.teamsAccess,
+      backgroundFlows: context.proAccess,
+      managedAi: context.proAccess,
     },
     transactions: transactions.map((tx) => ({
       id: tx.id,
@@ -730,6 +734,7 @@ export async function apiInviteCollaborator(userId: string, body: Record<string,
   if (!resourceType || !resourceId) throw new ApiError(400, 'resourceType and resourceId are required')
   if (!targetUserId) throw new ApiError(400, 'targetUserId is required')
   if (targetUserId === userId) throw new ApiError(400, 'You cannot invite yourself')
+  assertProFeature(await resolveUserPlanContext(userId), 'Granular object collaboration')
 
   const resource = await loadCollabResource(resourceType, resourceId)
   if (!resource) throw new ApiError(404, 'Resource not found')
@@ -3224,6 +3229,7 @@ export async function apiGetFlow(userId: string, id: string, actor?: BearerAuth 
 }
 
 export async function apiCreateFlow(userId: string, body: Record<string, unknown>) {
+  assertProFeature(await resolveUserPlanContext(userId), 'Background flows')
   const name = (str(body.name, 200) || str(body.title, 200)).trim() || 'Untitled flow'
   const kind = (optionalStr(body.kind, 60) ?? optionalStr(body.flowKind, 60) ?? 'automation').trim()
   const steps = normalizeFlowSteps(body.steps)
@@ -5423,6 +5429,14 @@ export async function apiAddWorkspaceCollaborator(
     .limit(1)
   if (existing.length > 0) throw new ApiError(400, 'That person is already a member')
 
+  const workspaceRows = await db
+    .select({ creatorId: workspaces.creatorId, ownerId: workspaces.ownerId })
+    .from(workspaces)
+    .where(eq(workspaces.id, id))
+    .limit(1)
+  const workspaceOwnerId = workspaceRows.at(0)?.ownerId ?? workspaceRows.at(0)?.creatorId ?? userId
+  await assertWorkspaceMemberCapacity(workspaceOwnerId, id)
+
   await db.insert(workspaceMembers).values({
     id: crypto.randomUUID(),
     workspaceId: id,
@@ -5467,6 +5481,7 @@ export async function apiRemoveWorkspaceCollaborator(
 export async function apiCreateWorkspace(userId: string, body: Record<string, unknown>) {
   const name = (str(body.name, 120) || str(body.title, 120)).trim()
   if (!name) throw new ApiError(400, 'Give the workspace a name')
+  await assertCanCreateWorkspace(userId)
   const visibility = body.visibility !== undefined ? String(body.visibility).trim().toLowerCase() : 'private'
   if (visibility !== 'private' && visibility !== 'public' && visibility !== 'team') {
     throw new ApiError(400, 'Visibility must be private, public, or team')

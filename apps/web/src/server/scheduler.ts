@@ -3,6 +3,7 @@ import { db } from './db/client'
 import { notifications, scheduledJobs, user as userTable } from './db/schema'
 import { runServerFlow } from './flow-runtime'
 import { isUserLocked } from './account-lock-store'
+import { assertProFeature, resolveUserPlanContext } from './billing/entitlements'
 
 export type ScheduledJobStatus = 'pending' | 'running' | 'succeeded' | 'failed' | 'cancelled'
 
@@ -147,6 +148,12 @@ export async function createScheduledJob(input: CreateScheduledJobInput): Promis
   if (!userId) throw new Error('Unauthorized')
   const toolId = String(input.toolId || '').trim()
   assertSchedulableTool(toolId)
+  if (toolId === 'agent.run' || toolId === 'flow.run') {
+    assertProFeature(
+      await resolveUserPlanContext(userId),
+      toolId === 'agent.run' ? 'Scheduled AI tasks' : 'Scheduled flows',
+    )
+  }
 
   const params = input.params && typeof input.params === 'object' ? input.params : {}
   let rawParams = ''

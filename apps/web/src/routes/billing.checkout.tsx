@@ -8,6 +8,16 @@ import { getBillingOptions, startCheckout } from '../server/billing/checkout'
 import { inspectCoupon } from '../server/billing/coupons'
 import type { CouponCheck } from '../server/billing/coupons'
 import { getCurrentSession } from '../server/session'
+import {
+  calculatePlanTotalUsd,
+  extraTeamSeats,
+  formatUsdPrice,
+  normalizeTeamSeats,
+  TEAM_EXTRA_SEAT_PRICE_USD,
+  TEAM_INCLUDED_SEATS,
+  teamMonthlyPriceUsd,
+  yearlyPlanPriceUsd,
+} from '../server/billing/pricing-math'
 
 type PaymentMethodId = 'CRYPTO' | 'CARD'
 
@@ -23,6 +33,7 @@ export const Route = createFileRoute('/billing/checkout')({
     giftRecipientName?: string
     giftMessage?: string
     couponId?: string
+    seats?: string
   } => ({
     planId: typeof search.planId === 'string' ? search.planId : undefined,
     months: typeof search.months === 'string' ? search.months : undefined,
@@ -37,6 +48,7 @@ export const Route = createFileRoute('/billing/checkout')({
       typeof search.giftRecipientName === 'string' ? search.giftRecipientName : undefined,
     giftMessage: typeof search.giftMessage === 'string' ? search.giftMessage : undefined,
     couponId: typeof search.couponId === 'string' ? search.couponId : undefined,
+    seats: typeof search.seats === 'string' ? search.seats : undefined,
   }),
   loaderDeps: ({ search }) => ({ couponId: search.couponId }),
   loader: async ({ deps }) => {
@@ -55,18 +67,6 @@ function ledgerFromPlanId(planId: string | undefined): string {
     .toUpperCase()
     .replace(/_MONTH$/, '')
     .replace(/_YEAR$/, '')
-}
-
-function priceFor(priceUsd: number, months: number, method: PaymentMethodId): number {
-  const yearlyUnits = method === 'CARD' ? 10.5 : 10
-  if (months >= 12) {
-    const years = Math.floor(months / 12)
-    const remaining = months % 12
-    return (
-      Math.round((years * yearlyUnits * priceUsd + remaining * priceUsd) * 100) / 100
-    )
-  }
-  return Math.round(priceUsd * Math.max(1, months) * 100) / 100
 }
 
 function BillingCheckoutPage() {
@@ -89,6 +89,8 @@ function BillingCheckoutPage() {
   const [months, setMonths] = useState<number>(
     couponMonths ?? (requestedMonths >= 12 ? 12 : 1),
   )
+  const requestedSeats = Number.parseInt(search.seats ?? '', 10)
+  const [seats, setSeats] = useState<number>(normalizeTeamSeats(requestedSeats))
   const [method, setMethod] = useState<PaymentMethodId | null>(initialMethod)
   const [error, setError] = useState<string | null>(null)
   const [starting, setStarting] = useState(false)
@@ -169,6 +171,8 @@ function BillingCheckoutPage() {
     )
   }
 
+  const isTeamsPlan = plan.ledgerKey === 'TEAMS'
+
   const onContinue = async () => {
     if (!method || starting) return
     setStarting(true)
@@ -179,6 +183,7 @@ function BillingCheckoutPage() {
           planId: `${plan.ledgerKey}_${months >= 12 ? 'YEAR' : 'MONTH'}`,
           method,
           months,
+          seats: isTeamsPlan ? seats : null,
           countryCode: 'US',
           couponId: search.couponId ?? null,
           giftRecipientId: search.giftRecipientId ?? null,
@@ -202,11 +207,11 @@ function BillingCheckoutPage() {
   }
 
   const effectiveMonths = method === 'CARD' ? (months >= 12 ? 12 : 1) : months
-  const baseTotal = method
-    ? priceFor(plan.priceUsd, effectiveMonths, method)
-    : plan.priceUsd * effectiveMonths
+  const baseTotal = calculatePlanTotalUsd(plan.priceUsd, effectiveMonths, isTeamsPlan ? seats : undefined)
   const discountPercent = appliedCoupon?.discountPercent ?? 0
   const total = Math.round(baseTotal * (1 - discountPercent / 100) * 100) / 100
+  const extraSeats = isTeamsPlan ? extraTeamSeats(seats) : 0
+  const monthlyTotal = isTeamsPlan ? teamMonthlyPriceUsd(seats) : plan.priceUsd
 
   return (
     <BillingShell>
@@ -222,7 +227,7 @@ function BillingCheckoutPage() {
             <p className="mt-1 text-xs text-[var(--ob-text-muted)]">{plan.description}</p>
           </div>
           <span className="rounded-full border border-[var(--ob-border)] px-3 py-1 text-[11px] font-medium text-[var(--ob-text-muted)]">
-            ${plan.priceUsd}/mo
+            {isTeamsPlan ? `from $${plan.priceUsd}/mo` : `$${plan.priceUsd}/mo`}
           </span>
         </div>
 
@@ -261,13 +266,45 @@ function BillingCheckoutPage() {
                       {option === 1 ? 'Monthly' : 'Yearly'}
                     </span>
                     <span className="mt-0.5 block text-[10px] text-[var(--ob-text-subtle)]">
-                      {option === 1 ? 'Cancel any time' : '2 months free on crypto'}
+                      {option === 1 ? 'Cancel any time' : '12 months for 10.5 · save 12.5%'}
                     </span>
                   </button>
                 ))}
               </div>
             )}
           </div>
+
+          {isTeamsPlan && !appliedCoupon && (
+            <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4">
+              <p className="text-xs font-semibold text-[var(--ob-text-strong)]">Team seats</p>
+              <p className="mt-1 text-[10px] leading-4 text-[var(--ob-text-subtle)]">
+                ${plan.priceUsd}/mo includes {TEAM_INCLUDED_SEATS} seats. Each extra seat is $
+                {TEAM_EXTRA_SEAT_PRICE_USD}/mo (${formatUsdPrice(yearlyPlanPriceUsd(TEAM_EXTRA_SEAT_PRICE_USD))}/yr
+                at the yearly rate).
+              </p>
+              <div className="mt-3 flex items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={() => setSeats((current) => normalizeTeamSeats(current - 1))}
+                  className="h-8 w-8 rounded-lg border border-[var(--ob-border)] text-sm font-semibold text-[var(--ob-text-strong)] hover:bg-[var(--ob-hover)]"
+                  aria-label="Remove a seat"
+                >
+                  −
+                </button>
+                <span className="text-sm font-semibold text-[var(--ob-text-strong)]">
+                  {seats} seat{seats === 1 ? '' : 's'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSeats((current) => normalizeTeamSeats(current + 1))}
+                  className="h-8 w-8 rounded-lg border border-[var(--ob-border)] text-sm font-semibold text-[var(--ob-text-strong)] hover:bg-[var(--ob-hover)]"
+                  aria-label="Add a seat"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+          )}
 
           <div>
             <p className="mb-2 text-xs font-semibold text-[var(--ob-text-strong)]">Payment method</p>
@@ -306,9 +343,19 @@ function BillingCheckoutPage() {
             <div className="flex items-center justify-between text-xs text-[var(--ob-text-muted)]">
               <span>
                 {plan.name} · {effectiveMonths} month{effectiveMonths > 1 ? 's' : ''}
+                {isTeamsPlan ? ` · ${seats} seat${seats === 1 ? '' : 's'}` : ''}
               </span>
-              <span>${plan.priceUsd} / month</span>
+              <span>${formatUsdPrice(monthlyTotal)} / month</span>
             </div>
+            {isTeamsPlan && extraSeats > 0 && (
+              <div className="mt-2 flex items-center justify-between text-xs text-[var(--ob-text-muted)]">
+                <span>
+                  ${plan.priceUsd} base + {extraSeats} extra seat{extraSeats === 1 ? '' : 's'} × $
+                  {TEAM_EXTRA_SEAT_PRICE_USD}/mo
+                </span>
+                <span>${formatUsdPrice(monthlyTotal)} / month</span>
+              </div>
+            )}
             {appliedCoupon && (
               <div className="mt-2 flex items-center justify-between text-xs">
                 <span className="text-[var(--ob-text-muted)]">
@@ -326,8 +373,9 @@ function BillingCheckoutPage() {
               </span>
             </div>
             <p className="mt-2 text-[10px] leading-4 text-[var(--ob-text-subtle)]">
-              Prices in USD. Paid plans unlock higher API limits, teams, and AI features right after
-              payment confirms.
+              Prices in USD. Yearly billing charges 10.5 months for 12 months of access. Paid plans
+              unlock higher API limits, team features, flows, and AI features right after payment
+              confirms.
             </p>
           </div>
 

@@ -18,6 +18,7 @@ import type { FlowSurface } from './flow-bindings'
 import { FlowInstallService } from './flow-installs'
 import { canWriteToWorkspace } from './workspaces'
 import { isUserLocked } from './account-lock-store'
+import { assertProFeature, resolveUserPlanContext } from './billing/entitlements'
 
 export type FlowTrigger = {
   type: string
@@ -918,6 +919,8 @@ export async function dispatchServerFlowEvent(input: DispatchInput): Promise<voi
   try {
     if (!input.userId) return
     if (await isUserLocked(input.userId)) return
+    const plan = await resolveUserPlanContext(input.userId)
+    if (!plan.proAccess && !plan.selfHosted) return
     const target = {
       workspaceId: input.workspaceId ?? null,
       entityKind: input.kind ?? null,
@@ -953,6 +956,7 @@ export async function runServerFlow(input: {
 }): Promise<{ ran: boolean; reason?: string }> {
   if (!input.userId || !input.flowId) return { ran: false, reason: 'userId and flowId required' }
   if (await isUserLocked(input.userId)) return { ran: false, reason: 'Account is locked' }
+  assertProFeature(await resolveUserPlanContext(input.userId), 'Background flows')
   if (
     input.workspaceId &&
     !(await canWriteToWorkspace(input.userId, input.workspaceId))

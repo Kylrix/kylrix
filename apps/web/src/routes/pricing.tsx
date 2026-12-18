@@ -21,37 +21,38 @@ const PLANS: Plan[] = [
     ledgerKey: 'FREE',
     features: [
       'Sync across web, CLI, VS Code, and agents',
-      'Full private vault and one-time codes',
-      'Unlimited workspaces and share links',
-      'Unlimited agent keys',
-      '30 requests/min · 500 requests/day for API, MCP, and agents',
+      'Full private vault, one-time codes, and persistent memory',
+      'Basic MCP/API access: 30 requests/min · 500 requests/day',
+      'Up to 3 workspaces, 2 members per workspace, 3 active share links, and 1 active agent key',
+      'No limits on security features or exporting your data',
     ],
   },
   {
     name: 'Pro',
-    description: 'Faster API access, background flows, and in-app AI agents.',
-    priceUsd: 10,
+    description: 'For daily power use with higher limits, automations, and managed AI.',
+    priceUsd: 12,
     ledgerKey: 'PRO',
     features: [
-      '20x API speed (600/min, 50k calls/day)',
-      'Unlimited agent keys',
-      'Background webhook flows',
-      'AI sidekick and agents',
+      '600 requests/min · 50,000 requests/day',
+      'Unlimited workspaces, agent keys, and active share links',
+      'Background and scheduled flows',
+      'Managed AI agents and in-app AI',
+      'Granular collaborator keys and up to 5 members per workspace',
       'Two-hour sudo window',
     ],
   },
   {
     name: 'Teams',
-    description: 'One flat price for the whole team, with automatic leak protection.',
-    priceUsd: 50,
+    description: 'Shared workspaces and security controls for a team.',
+    priceUsd: 60,
     ledgerKey: 'TEAMS',
     features: [
-      '3,000 requests/min (500k calls/day)',
+      '3,000 requests/min · 500,000 requests/day',
+      'Base price includes 5 seats · +$10/mo per extra seat',
       'Security Manager: leak detection, auto-restrict, instant remote revoke',
-      'Unlimited team roles and collaborators',
-      'Shared private vaults',
-      'Team audit logs',
-      'Projects and team workspaces',
+      'Team roles, shared workspaces, and shared private vaults',
+      'Team audit logs (technical security and audit controls)',
+      'Granular collaborator keys and team throughput',
     ],
   },
 ]
@@ -124,10 +125,13 @@ function PricingPage() {
           Simple plans for private, local-first work
         </h1>
         <p className="mt-3 max-w-2xl text-sm leading-6 text-[var(--ob-text-muted)] sm:text-base sm:leading-7">
-          Kylrix is free to start. Paid plans unlock higher API limits, team roles, shared vaults, and
-          audit logs. Teams adds granular collaborator keys scoped to individual objects plus Security
-          Manager with automatic leak detection, scope restriction, and instant remote revocation — one
-          flat monthly price for everyone, never per seat.
+          Kylrix is free to start with your full private vault, sync, persistent memory, and basic
+          MCP/API access. Pro unlocks higher API limits, unlimited workspaces and agent keys,
+          background flows, managed AI agents, and granular collaborator keys. Teams adds shared
+          vaults, roles, audit logs, Security Manager with automatic leak detection, scope
+          restriction, and instant remote revocation. Team pricing is $60/mo with 5 seats included,
+          plus $10/mo per extra seat. Yearly billing charges 10.5 months for 12 months of access
+          ($126/yr Pro, $630/yr Teams base, $105/yr per extra seat).
         </p>
 
         <section className="mt-10 grid gap-4 md:grid-cols-3" aria-label="Pricing plans">
@@ -159,10 +163,20 @@ function PricingPage() {
                     {plan.priceUsd === 0
                       ? 'forever'
                       : plan.ledgerKey === 'TEAMS'
-                        ? 'USD / month · flat, unlimited seats'
+                        ? 'USD / month base · 5 seats included · +$10/mo per extra seat'
                         : 'USD / month'}
                   </span>
                 </div>
+                {plan.ledgerKey === 'PRO' && (
+                  <p className="mt-1.5 text-[10px] leading-4 text-[var(--ob-text-subtle)]">
+                    Yearly: $126 (12 months for the price of 10.5).
+                  </p>
+                )}
+                {plan.ledgerKey === 'TEAMS' && (
+                  <p className="mt-1.5 text-[10px] leading-4 text-[var(--ob-text-subtle)]">
+                    Yearly: $630 base + $105/year per extra seat (12 months for the price of 10.5).
+                  </p>
+                )}
                 <p className="mt-2 text-xs leading-5 text-[var(--ob-text-muted)]">
                   {plan.description}
                 </p>
@@ -201,10 +215,12 @@ function PricingPage() {
               What you pay for
             </h2>
             <p className="text-xs leading-5 text-[var(--ob-text-muted)]">
-              Paid plans are monthly subscriptions for hosted software access: faster API limits, team
-              roles, shared vaults, audit logs, AI features, granular collaborator keys, and Security
-              Manager protections. Access is delivered digitally right after a successful payment.
-              Prices are shown in US dollars.
+              Paid plans are monthly or yearly subscriptions for hosted software access: higher API
+              limits, unlimited workspaces and agent keys, background flows, managed AI features,
+              team roles, shared vaults, audit logs, granular collaborator keys, and Security Manager
+              protections. Team plans start at $60/mo for 5 seats; extra seats are $10/mo each.
+              Yearly billing charges 10.5 months for 12 months of access. Access is delivered
+              digitally right after a successful payment. Prices are shown in US dollars.
             </p>
           </div>
           <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-6">

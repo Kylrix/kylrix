@@ -29,6 +29,7 @@ export type CreateCheckoutInput = {
   userId: string
   countryCode: string
   months: number
+  seats?: number | null
   email?: string
   giftDetails?: CheckoutGiftDetails
   options?: CheckoutOptions

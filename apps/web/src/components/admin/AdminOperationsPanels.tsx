@@ -53,6 +53,8 @@ const EMAIL_TEMPLATES = [
 const COUPON_PLAN_OPTIONS: ChoiceOption[] = [
   { value: 'PRO_MONTH', label: 'Pro monthly', description: 'Monthly Pro subscription.' },
   { value: 'PRO_YEAR', label: 'Pro yearly', description: 'Yearly Pro subscription.' },
+  { value: 'TEAMS_MONTH', label: 'Teams monthly', description: 'Monthly Teams base subscription.' },
+  { value: 'TEAMS_YEAR', label: 'Teams yearly', description: 'Yearly Teams base subscription.' },
   { value: 'LIFETIME', label: 'Lifetime', description: 'Lifetime access, no renewal.' },
 ]
 

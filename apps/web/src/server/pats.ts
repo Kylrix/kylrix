@@ -202,6 +202,7 @@ export type TokenGrantBinding = {
 }
 
 let tokenSchemaReady: Promise<void> | null = null
+let rateLimitCleanupReady: Promise<void> | null = null
 
 async function tokenSchemaAlreadyPresent(): Promise<boolean> {
   const rows = await db.all<{ name: string }>(sql`
@@ -275,7 +276,21 @@ export function ensureTokenSchema(): Promise<void> {
     tokenSchemaReady = null
     throw error
   })
-  return tokenSchemaReady
+  if (!rateLimitCleanupReady) {
+    rateLimitCleanupReady = tokenSchemaReady
+      .then(async () => {
+        try {
+          await db.run(sql`UPDATE api_keys SET rate_limit_enabled = 0 WHERE rate_limit_enabled = 1`)
+        } catch {
+          // Non-fatal: per-token plugin limiter is disabled globally in auth config.
+        }
+      })
+      .catch((error) => {
+        rateLimitCleanupReady = null
+        throw error
+      })
+  }
+  return rateLimitCleanupReady
 }
 
 export const PAT_SCOPE_META: Record<PatScope, { label: string; danger?: boolean }> = {
@@ -754,7 +769,7 @@ export async function mintScopedTokenForUser(
         userId,
         permissions: scopesToPermissions(scopes),
         metadata,
-        rateLimitEnabled: true,
+        rateLimitEnabled: false,
         ...(expiresIn ? { expiresIn } : {}),
       },
     })

@@ -143,7 +143,7 @@ function BillingSuccessPage() {
             )}
             <div className="mt-6 grid gap-2 text-left sm:grid-cols-2">
               {[
-                { icon: Sparkles, label: 'AI sidekick and agents' },
+                { icon: Sparkles, label: 'Managed AI agents and background flows' },
                 { icon: ShieldCheck, label: 'Faster API and agent limits' },
               ].map(({ icon: Icon, label }) => (
                 <div

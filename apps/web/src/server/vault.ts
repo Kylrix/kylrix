@@ -5,6 +5,7 @@ import { auth } from './auth'
 import { db } from './db/client'
 import { totpSecrets, keychain, vaultItems, workspaceObjects } from './db/schema'
 import { canWriteToWorkspace, myWorkspaceIds } from './workspaces'
+import { FREE_SHARE_LINK_LIMIT, PlanLimitError, resolveUserPlanContext } from './billing/entitlements'
 import {
   looksEncrypted,
   parseKeyToBytes,
@@ -835,6 +836,30 @@ function mergeShareFlags(metadata: string | null, isPublic: boolean): string {
   })
 }
 
+async function assertFreeShareLinkCapacity(userId: string): Promise<void> {
+  const context = await resolveUserPlanContext(userId)
+  if (context.selfHosted || context.proAccess) return
+  const vaultRows = await db
+    .select({ metadata: vaultItems.metadata, isTrashed: vaultItems.isTrashed })
+    .from(vaultItems)
+    .where(eq(vaultItems.userId, userId))
+  const totpRows = await db
+    .select({ metadata: totpSecrets.metadata, isTrashed: totpSecrets.isTrashed })
+    .from(totpSecrets)
+    .where(eq(totpSecrets.userId, userId))
+  let activeShared = 0
+  for (const row of [...vaultRows, ...totpRows]) {
+    if (row.isTrashed) continue
+    if (metadataIsShared(parseMetadata(row.metadata))) activeShared += 1
+  }
+  if (activeShared >= FREE_SHARE_LINK_LIMIT) {
+    throw new PlanLimitError(
+      `Free accounts can keep up to ${FREE_SHARE_LINK_LIMIT} share links active at once. Upgrade to Pro or Teams for unlimited sharing.`,
+      'share_link_limit_reached',
+    )
+  }
+}
+
 export const setVaultSecretPublic = createServerFn({ method: 'POST' })
   .validator((input: { id: string; isPublic: boolean }) => ({
     id: String(input.id),
@@ -846,6 +871,9 @@ export const setVaultSecretPublic = createServerFn({ method: 'POST' })
 
     const row = await loadAccessibleVaultRow(userId, data.id)
     if (!row) throw new Error('Vault item not found')
+    if (data.isPublic && !metadataIsShared(parseMetadata(row.metadata))) {
+      await assertFreeShareLinkCapacity(userId)
+    }
 
     const metadata = mergeShareFlags(row.metadata, data.isPublic)
     const now = new Date().toISOString()
@@ -1173,6 +1201,9 @@ export const setTotpSecretPublic = createServerFn({ method: 'POST' })
 
     const row = await loadAccessibleTotpRow(userId, data.id)
     if (!row) throw new Error('Authenticator not found')
+    if (data.isPublic && !metadataIsShared(parseMetadata(row.metadata))) {
+      await assertFreeShareLinkCapacity(userId)
+    }
 
     const metadata = mergeShareFlags(row.metadata, data.isPublic)
     await db

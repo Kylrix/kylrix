@@ -141,7 +141,7 @@ export async function handleBlockBeeWebhook(request: Request): Promise<Response>
   // price only for intents created before coupons were recorded.
   const expectedPrice =
     Number(meta.expectedAmountUsd) ||
-    calculateTotalSubscriptionPrice(meta.planId, meta.months, 'CRYPTO')
+    calculateTotalSubscriptionPrice(meta.planId, meta.months, 'CRYPTO', meta.seats ?? undefined)
   const safeExpected = expectedPrice > 0 ? expectedPrice : 0.0001
   const ratio = valuePaidUsd / safeExpected
   const effectiveRatio = ratio >= 0.95 ? 1 : ratio
@@ -192,6 +192,7 @@ export async function handleBlockBeeWebhook(request: Request): Promise<Response>
       amountUsd: valuePaidUsd,
       provider: meta.providerAdapterId || 'blockbee',
       effectiveRatio,
+      seats: meta.seats ?? null,
       giftRecipientId: meta.giftRecipientId ?? null,
       giftRecipientName: meta.giftRecipientName ?? null,
       giftMessage: meta.giftMessage ?? null,
@@ -346,6 +347,7 @@ async function fulfillKelviqCheckout(
       amountUsd: collectedUsd,
       provider: meta.providerAdapterId || 'kelviq',
       effectiveRatio: 1,
+      seats: meta.seats ?? null,
       giftRecipientId: meta.giftRecipientId ?? null,
       giftRecipientName: meta.giftRecipientName ?? null,
       giftMessage: meta.giftMessage ?? null,
@@ -748,6 +750,7 @@ export async function handleBachsWebhook(request: Request): Promise<Response> {
       amountUsd: collectedUsd,
       provider: meta.providerAdapterId || 'bachs',
       effectiveRatio: 1,
+      seats: meta.seats ?? null,
       giftRecipientId: meta.giftRecipientId ?? null,
       giftRecipientName: meta.giftRecipientName ?? null,
       giftMessage: meta.giftMessage ?? null,

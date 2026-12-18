@@ -1,9 +1,10 @@
-import { eq, sql } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import { db } from './db/client'
-import { agents, profiles, workspaces } from './db/schema'
+import { agents, apiKeys, profiles, workspaces } from './db/schema'
 import { ApiError } from './api-v1'
-import { createTokenForUser, normalizeScopes } from './pats'
+import { createTokenForUser, ensureTokenSchema, normalizeScopes } from './pats'
 import type { CreatedToken } from './pats'
+import { FREE_AGENT_KEY_LIMIT, PlanLimitError, resolveUserPlanContext } from './billing/entitlements'
 
 export const AGENT_DEFAULT_SCOPES = [
   'workspaces:read',
@@ -63,6 +64,38 @@ function ensureAgentsSchema(): Promise<void> {
     .then(() => undefined)
     .catch(() => undefined)
   return schemaReady
+}
+
+async function countActiveAgentTokens(userId: string, category: string): Promise<number> {
+  await ensureTokenSchema()
+  const rows = await db
+    .select({ metadata: apiKeys.metadata, enabled: apiKeys.enabled, expiresAt: apiKeys.expiresAt })
+    .from(apiKeys)
+    .where(and(eq(apiKeys.referenceId, userId), eq(apiKeys.enabled, true)))
+  const now = Date.now()
+  let count = 0
+  for (const row of rows) {
+    const meta = parseJson(row.metadata)
+    if (meta.category !== category) continue
+    const expiresMs = row.expiresAt instanceof Date ? row.expiresAt.getTime() : Number.NaN
+    if (Number.isFinite(expiresMs) && expiresMs <= now) continue
+    count += 1
+  }
+  return count
+}
+
+async function assertFreeAgentKeyCapacity(userId: string, category: 'agent_provisioning_key' | 'agentic_pat'): Promise<void> {
+  const context = await resolveUserPlanContext(userId)
+  if (context.selfHosted || context.proAccess) return
+  const count = await countActiveAgentTokens(userId, category)
+  if (count >= FREE_AGENT_KEY_LIMIT) {
+    throw new PlanLimitError(
+      category === 'agent_provisioning_key'
+        ? `Free accounts can have ${FREE_AGENT_KEY_LIMIT} active agent provisioning key. Upgrade to Pro for unlimited agent keys.`
+        : `Free accounts can run ${FREE_AGENT_KEY_LIMIT} active agent token. Upgrade to Pro for unlimited agent tokens.`,
+      'agent_key_limit_reached',
+    )
+  }
 }
 
 function hex(bytes: Uint8Array): string {
@@ -276,6 +309,7 @@ export async function apiProvisionAgent(
   body: Record<string, unknown>,
 ): Promise<ProvisionedAgent> {
   requireProvisionScope(actorScopes)
+  await assertFreeAgentKeyCapacity(userId, 'agentic_pat')
   const targetAgentId = body.agentId ? String(body.agentId).trim() : crypto.randomUUID()
   const identity = await apiInitAgentIdentity(userId, actorScopes, targetAgentId, body)
 
@@ -313,6 +347,7 @@ export async function apiCreateAgentKey(
   userId: string,
   body: Record<string, unknown>,
 ): Promise<CreatedToken> {
+  await assertFreeAgentKeyCapacity(userId, 'agent_provisioning_key')
   const name =
     String(body.name || 'Agent Provisioning Key').trim().slice(0, 128) ||
     'Agent Provisioning Key'

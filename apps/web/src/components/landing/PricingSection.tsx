@@ -14,61 +14,63 @@ const PLANS = [
     cta: 'Start Free',
     specs: [
       { label: 'Cloud Sync', value: 'Included' },
-      { label: 'API Rate Limit', value: '5 req / min' },
+      { label: 'API Rate Limit', value: '30 req / min' },
       { label: 'Kylie Sidekick', value: 'BYOK' },
     ],
     features: [
       'Encrypted cloud sync across all your devices',
-      'Zero-Knowledge Vault (Argon2id + AES-256-GCM)',
-      'Kylie Sidekick agentic features with your own key (BYOK)',
-      'Native MCP bridge for Claude Code, Cursor & VS Code',
+      'Zero-Knowledge Vault (Argon2id + AES-256-GCM) and one-time codes',
+      'Persistent memory plus basic MCP/API access (30/min, 500/day)',
+      'Up to 3 workspaces, 3 active share links, and 1 active agent key',
+      'Bring your own AI key (BYOK) for Sidekick',
     ],
   },
   {
     id: 'pro' as const,
     name: 'Pro',
-    price: '$10',
-    cadence: 'per month',
+    price: '$12',
+    cadence: 'per month · $126/yr',
     description:
-      'Built for daily AI-native developers needing cloud sync, unlimited Kylie Sidekick, and infinite tool calls.',
+      'For daily power use with higher API limits, background flows, managed AI agents, and unlimited personal resources.',
     highlight: false,
     cta: 'Choose Pro',
     specs: [
       { label: 'Cloud Sync', value: 'Included' },
-      { label: 'API Rate Limit', value: '600 req / min' },
-      { label: 'Tool Calls', value: 'Infinite' },
-      { label: 'Kylie Sidekick', value: 'Unlimited' },
+      { label: 'API Rate Limit', value: '600 req / min · 50k/day' },
+      { label: 'Managed AI', value: 'Included' },
+      { label: 'Flows', value: 'Background & scheduled' },
+      { label: 'Collaborator Keys', value: 'Included' },
     ],
     features: [
       'Encrypted cloud sync + self-hosted node pairing',
-      'Unlimited Kylie Sidekick AI agentic capabilities',
-      'Infinite tool calls across MCP, CLI & REST',
-      'Unlimited workspaces & unlimited collaborators',
+      'Unlimited workspaces, agent keys, and active share links',
+      'Background and scheduled flows plus managed AI agents',
+      'Granular collaborator keys and up to 5 members per workspace',
+      'Yearly billing charges 10.5 months for 12 months ($126/yr)',
     ],
   },
   {
     id: 'teams' as const,
     name: 'Teams',
-    price: '$50',
-    cadence: 'per month',
+    price: '$60',
+    cadence: 'per month base · 5 seats included',
     description:
-      'Security Manager, shared vaults, audit logs, infinite tool calls, and unlimited Kylie Sidekick for your whole org.',
+      'Shared workspaces, vaults, roles, audit logs, and Security Manager leak protection for your team.',
     highlight: true,
     cta: 'Choose Teams',
     specs: [
       { label: 'Cloud Sync', value: 'Included' },
-      { label: 'API Rate Limit', value: '3,000 req / min' },
-      { label: 'Tool Calls', value: 'Infinite' },
-      { label: 'Kylie Sidekick', value: 'Unlimited' },
+      { label: 'API Rate Limit', value: '3,000 req / min · 500k/day' },
+      { label: 'Team Seats', value: '5 included · +$10/mo each' },
       { label: 'Audit Logs', value: 'Included' },
       { label: 'Security Manager', value: 'Included' },
     ],
     features: [
-      'Encrypted cloud sync across shared team workspaces',
+      'Encrypted cloud sync across shared team workspaces and vaults',
       'Security Manager: leak detection, auto-restrict & instant remote revoke',
-      'Unlimited Kylie Sidekick & infinite tool calls',
-      'Audit logs for all vault, workspace & agent actions',
-      'Team role governance, OIDC provider & Passkey 2FA',
+      'Team roles, audit logs, and granular collaborator keys',
+      'Priority team throughput for MCP, API, and agents',
+      'Yearly billing charges 10.5 months for 12 months ($630/yr base + $105/yr per extra seat)',
     ],
   },
 ]
@@ -94,8 +96,9 @@ export function PricingSection({ onSelectPlan }: { onSelectPlan: (plan: LandingP
           </div>
 
           <p className="max-w-sm text-sm leading-relaxed text-[#A8A29E]">
-            Cloud sync is included on every tier. Upgrade for unlimited Kylie Sidekick AI, infinite
-            tool calls, and team audit logs — Teams adds Security Manager leak protection.
+            Cloud sync is included on every tier. Upgrade for higher API limits, unlimited
+            workspaces, background flows, managed AI agents, and team audit logs — Teams adds
+            Security Manager leak protection with 5 seats included and $10/mo per extra seat.
           </p>
         </div>
 

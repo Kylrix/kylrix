@@ -5,6 +5,7 @@ import { auth } from './auth'
 import { db } from './db/client'
 import { collaborators, user, workspaceMembers, workspaceObjects, workspaces } from './db/schema'
 import { createNotification } from './notifications-send'
+import { assertCanCreateWorkspace, assertWorkspaceMemberCapacity } from './billing/entitlements'
 
 export type Workspace = {
   id: string
@@ -120,6 +121,7 @@ export const createWorkspace = createServerFn({ method: 'POST' })
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to create a workspace')
     if (!data.name) throw new Error('Give the workspace a name')
+    await assertCanCreateWorkspace(userId)
 
     const now = new Date().toISOString()
     const id = crypto.randomUUID()
@@ -257,17 +259,23 @@ export const addWorkspaceMember = createServerFn({ method: 'POST' })
       .limit(1)
     if (existing.length > 0) throw new Error('That person is already a member')
 
+    const workspaceRows = await db
+      .select({ name: workspaces.name, creatorId: workspaces.creatorId, ownerId: workspaces.ownerId })
+      .from(workspaces)
+      .where(eq(workspaces.id, data.workspaceId))
+      .limit(1)
+    const workspaceRow = workspaceRows.at(0)
+    await assertWorkspaceMemberCapacity(
+      workspaceRow?.ownerId ?? workspaceRow?.creatorId ?? userId,
+      data.workspaceId,
+    )
+
     try {
-      const workspaceRows = await db
-        .select({ name: workspaces.name })
-        .from(workspaces)
-        .where(eq(workspaces.id, data.workspaceId))
-        .limit(1)
       await createNotification({
         userId: found.id,
         originatorId: userId,
         title: 'Added to a workspace',
-        body: `You now have access to ${workspaceRows.at(0)?.name ?? 'a workspace'}.`,
+        body: `You now have access to ${workspaceRow?.name ?? 'a workspace'}.`,
         type: 'workspace',
         pointer: `workspace:${data.workspaceId}`,
       })
@@ -418,6 +426,7 @@ export const joinWorkspaceByCode = createServerFn({ method: 'POST' })
     if (await canWriteToWorkspace(userId, workspace.id)) {
       return { workspaceId: workspace.id, name: workspace.name, joined: false, alreadyMember: true }
     }
+    await assertWorkspaceMemberCapacity(workspace.ownerId ?? workspace.creatorId, workspace.id)
 
     const now = new Date().toISOString()
     await db.insert(workspaceMembers).values({

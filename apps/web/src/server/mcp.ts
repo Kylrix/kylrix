@@ -430,7 +430,7 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'create_flow',
-    description: 'Create a flow with optional steps and triggers.',
+    description: 'Create a flow with optional steps and triggers. Background flows require the Pro or Teams plan.',
     resource: 'flows',
     field: 'write',
     inputSchema: {
@@ -642,7 +642,7 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'run_flow',
-    description: 'Run an installed flow now on the MCP surface. Respects installs and bindings.',
+    description: 'Run an installed flow now on the MCP surface. Respects installs and bindings. Requires the Pro or Teams plan.',
     resource: 'flows',
     field: 'write',
     inputSchema: {
@@ -711,7 +711,7 @@ const TOOLS: ToolDef[] = [
   {
     name: 'schedule_job',
     description:
-      'Schedule a notification, agent task, or flow run later, one-shot or repeating. toolId: notify.user (params.body), notify.telegram (params.text), notify.email (params.subject, params.body), agent.run (params.prompt, optional params.workspaceId/params.context), or flow.run (params.flowId).',
+      'Schedule a notification, agent task, or flow run later, one-shot or repeating. toolId: notify.user (params.body), notify.telegram (params.text), notify.email (params.subject, params.body), agent.run (params.prompt, optional params.workspaceId/params.context), or flow.run (params.flowId). Scheduled agent.run and flow.run require the Pro or Teams plan; notifications stay available on Free.',
     resource: 'tools',
     field: 'write',
     scope: 'tools:execute',
@@ -1256,7 +1256,7 @@ const TOOLS: ToolDef[] = [
   {
     name: 'create_collaborator_token',
     description:
-      'Create a granular collaborator key limited to one selected object (note, goal, event, form, vault, totp, flow, workspace, or agent_session). Unlike standard agent keys, the exact object is chosen at mint time. Only the object id is required; the object type is detected automatically when omitted.',
+      'Create a granular collaborator key limited to one selected object (note, goal, event, form, vault, totp, flow, workspace, or agent_session). Unlike standard agent keys, the exact object is chosen at mint time. Only the object id is required; the object type is detected automatically when omitted. Requires the Pro or Teams plan.',
     resource: 'collaborators',
     field: 'write',
     inputSchema: {
@@ -1407,7 +1407,7 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'invite_collaborator',
-    description: 'Invite someone to a resource with read or write permission.',
+    description: 'Invite someone to a resource with read or write permission. Granular object collaboration requires the Pro or Teams plan.',
     resource: 'collaborators',
     field: 'write',
     inputSchema: {
@@ -1502,19 +1502,20 @@ const TOOLS: ToolDef[] = [
   {
     name: 'create_billing_checkout',
     description:
-      'Start a Pro or Teams checkout with card or crypto and return the payment URL to finish paying.',
+      'Start a Pro ($12/mo, or $126/yr = 10.5 months) or Teams checkout ($60/mo base with 5 seats, +$10/mo per extra seat; $630/yr base, $105/yr per extra seat) with card or crypto and return the payment URL to finish paying.',
     resource: 'billing',
     field: 'write',
     inputSchema: {
       type: 'object',
       properties: {
-        planId: stringProp('Plan id such as PRO_MONTH or TEAMS_MONTH'),
+        planId: stringProp('Plan id such as PRO_MONTH, PRO_YEAR, TEAMS_MONTH, or TEAMS_YEAR'),
         method: {
           type: 'string',
           enum: ['CRYPTO', 'CARD'],
           description: 'How the buyer wants to pay',
         },
         months: numberProp('Optional prepaid months (crypto only, max 36)'),
+        seats: numberProp('Team seats, 5 to 100 (default 5; extra seats are $10/mo each)'),
         couponId: stringProp('Optional coupon code to apply'),
       },
       required: ['planId', 'method'],
@@ -1528,6 +1529,7 @@ const TOOLS: ToolDef[] = [
           planId: String(args.planId ?? ''),
           method: String(args.method ?? ''),
           months: typeof args.months === 'number' ? args.months : null,
+          seats: typeof args.seats === 'number' ? args.seats : null,
           countryCode: 'US',
           couponId: typeof args.couponId === 'string' ? args.couponId : null,
           giftRecipientId: null,
@@ -1978,7 +1980,7 @@ export async function handleMcp(request: Request, auth: BearerAuth): Promise<Res
       capabilities: { tools: {} },
       serverInfo: { name: 'kylrix', version: '1.0.0' },
       instructions:
-        'Kylrix is a local-first workspace. Use tools/list to discover available tools for ideas, goals, events, forms, flows, chats, workspaces, tags, vault, and trash. Use workspaceId arguments when working inside a workspace; omit it for personal items. Granular collaborator keys (create_collaborator_token / list_collaborator_tokens / update_collaborator_token / revoke_collaborator_token) scope a key to one chosen object with read, write, or admin access on every plan, and multiple keys can exist per object. prune_vault_env prunes secret variables absent from a sample env list. Teams plans unlock Security Manager tools (get_security_manager, scan_key_activity, report_leaked_key, restrict_key_scopes, revoke_key_remotely) for leak detection, automatic scope restriction, and instant remote revocation.',
+        'Kylrix is a local-first workspace. Use tools/list to discover available tools for ideas, goals, events, forms, flows, chats, workspaces, tags, vault, and trash. Use workspaceId arguments when working inside a workspace; omit it for personal items. Free plans include personal vault, sync, persistent memory, and basic MCP/API access (30 req/min, 500/day); Pro and Teams raise limits and unlock unlimited workspaces, agent keys, and share links. Granular collaborator keys (create_collaborator_token / list_collaborator_tokens / update_collaborator_token / revoke_collaborator_token) scope a key to one chosen object with read, write, or admin access on Pro and Teams plans, and multiple keys can exist per object. Background flows, scheduled agent/flow jobs, and managed AI agents require Pro or Teams. prune_vault_env prunes secret variables absent from a sample env list. Teams plans ($60/mo base with 5 seats included, +$10/mo per extra seat) unlock Security Manager tools (get_security_manager, scan_key_activity, report_leaked_key, restrict_key_scopes, revoke_key_remotely) for leak detection, automatic scope restriction, and instant remote revocation.',
     }
     const clientInfo = clientInfoFrom(payload.params)
     try {

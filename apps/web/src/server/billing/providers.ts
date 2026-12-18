@@ -129,6 +129,7 @@ class KelviqBillingAdapter implements BillingProviderAdapter {
         planId: input.planId,
         userId: input.userId,
         months: mapping.months,
+        seats: input.seats ?? null,
         chargePeriod: mapping.chargePeriod,
         countryCode: input.countryCode,
         couponId: input.options?.couponId ?? null,

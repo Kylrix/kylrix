@@ -1,4 +1,5 @@
 import { apiCreateIdea } from './api-v1'
+import { assertProFeature, resolveUserPlanContext } from './billing/entitlements'
 
 const BRAND = 'Kylrix'
 const DEFAULT_WORKERS_MODEL = '@cf/meta/llama-3.1-8b-instruct'
@@ -165,6 +166,7 @@ export async function runAgentCompletion(input: {
 }
 
 export async function runAgentTask(request: AgentTaskRequest): Promise<AgentTaskResult> {
+  assertProFeature(await resolveUserPlanContext(request.userId), 'Managed AI agents')
   const prompt = request.prompt.trim()
   if (!prompt) {
     return {

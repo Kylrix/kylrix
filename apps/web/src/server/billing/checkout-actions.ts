@@ -10,6 +10,7 @@ import {
 import { PaymentMethod } from './types'
 import type { CheckoutGiftDetails } from './types'
 import { resolveBillingNotifyUrl, resolveBillingSuccessUrl } from './urls'
+import { extraTeamSeats, normalizeTeamSeats } from './pricing-math'
 import { recordCouponRedemption, validateCouponForUser } from './coupons'
 import type { ValidatedCoupon } from './coupons'
 import { activatePaidSubscription } from './fulfillment'
@@ -23,6 +24,7 @@ export type StartCheckoutInput = {
   giftRecipientId: string | null
   giftRecipientName: string | null
   giftMessage: string | null
+  seats: number | null
 }
 
 export type StartCheckoutResult =
@@ -52,6 +54,7 @@ export function validateStartCheckoutInput(input: unknown): StartCheckoutInput {
     giftRecipientId: readStringField(record, 'giftRecipientId'),
     giftRecipientName: readStringField(record, 'giftRecipientName'),
     giftMessage: readStringField(record, 'giftMessage'),
+    seats: readNumberField(record, 'seats'),
   }
 }
 
@@ -92,6 +95,15 @@ export async function startCheckoutForUser(
     return { ok: false, error: `${method === PaymentMethod.CARD ? 'Card' : 'Crypto'} payments aren't available right now.` }
   }
 
+  const isTeamsPlan = plan.ledgerKey === 'TEAMS'
+  const teamSeats = isTeamsPlan ? normalizeTeamSeats(data.seats) : 1
+  if (isTeamsPlan && extraTeamSeats(teamSeats) > 0 && adapter.id === 'kelviq') {
+    return {
+      ok: false,
+      error: 'Extra team seats are not available with Kelviq card checkout yet. Choose crypto or contact support.',
+    }
+  }
+
   const requestedMonths = coupon
     ? Math.min(coupon.offer.months, 36)
     : data.months && data.months > 0
@@ -100,7 +112,12 @@ export async function startCheckoutForUser(
   // Card processors bill monthly or yearly only; multi-month prepay stays crypto.
   const months = method === PaymentMethod.CARD ? (requestedMonths >= 12 ? 12 : 1) : requestedMonths
 
-  const baseAmountUsd = calculateTotalSubscriptionPrice(plan.planId, months, method)
+  const baseAmountUsd = calculateTotalSubscriptionPrice(
+    plan.planId,
+    months,
+    method,
+    isTeamsPlan ? teamSeats : undefined,
+  )
   const discountPercent = coupon?.offer.discountPercent ?? 0
   const amountUsd = Math.round(baseAmountUsd * (1 - discountPercent / 100) * 100) / 100
 
@@ -120,7 +137,8 @@ export async function startCheckoutForUser(
       provider: 'manual',
       effectiveRatio: 1,
       lifetime: coupon.offer.isLifetime,
-      metadata: { couponCode: coupon.offer.couponId, source: 'coupon_checkout' },
+      seats: isTeamsPlan ? teamSeats : null,
+      metadata: { couponCode: coupon.offer.couponId, source: 'coupon_checkout', seats: teamSeats },
     })
     if (!activation.ok) {
       return { ok: false, error: 'This pass could not be applied to your account.' }
@@ -142,6 +160,7 @@ export async function startCheckoutForUser(
   notify.searchParams.set('order_id', user.id)
   notify.searchParams.set('plan_id', plan.planId)
   notify.searchParams.set('months', String(months))
+  if (isTeamsPlan) notify.searchParams.set('seats', String(teamSeats))
 
   const redirect = new URL(resolveBillingSuccessUrl())
   redirect.searchParams.set('order_id', user.id)
@@ -162,6 +181,7 @@ export async function startCheckoutForUser(
       months,
       email: user.email,
       giftDetails,
+      seats: isTeamsPlan ? teamSeats : null,
       options: coupon
         ? {
             couponId: coupon.offer.couponId,
@@ -190,6 +210,7 @@ export async function startCheckoutForUser(
         couponId: coupon?.offer.couponId ?? null,
         metadata: JSON.stringify({
           months,
+          seats: isTeamsPlan ? teamSeats : null,
           countryCode: data.countryCode,
           couponId: coupon?.offer.couponId ?? null,
           discountPercent: coupon?.offer.discountPercent ?? null,
@@ -212,6 +233,7 @@ export async function startCheckoutForUser(
         payerUserId: user.id,
         planId: plan.planId,
         months,
+        seats: isTeamsPlan ? teamSeats : null,
         countryCode: data.countryCode,
         expectedAmountUsd: amountUsd,
         giftRecipientId: data.giftRecipientId,

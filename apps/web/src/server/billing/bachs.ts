@@ -74,6 +74,7 @@ export class BachsBillingAdapter implements BillingProviderAdapter {
         planId: input.planId,
         userId: input.userId,
         months: String(input.months),
+        seats: input.seats ? String(input.seats) : '',
         countryCode: input.countryCode,
         couponId: input.options?.couponId || '',
         giftRecipientId: input.giftDetails?.recipientUserId || '',
