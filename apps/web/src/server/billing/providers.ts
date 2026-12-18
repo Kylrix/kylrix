@@ -4,8 +4,15 @@ import type {
   CheckoutSession,
   CreateCheckoutInput,
 } from './types'
-import { getKelviqClient, isKelviqConfigured, resolveKelviqPlan } from './kelviq'
+import {
+  KELVIQ_TEAM_EXTRA_SEATS_FEATURE,
+  ensureKelviqDiscountCode,
+  getKelviqClient,
+  isKelviqConfigured,
+  resolveKelviqPlan,
+} from './kelviq'
 import { BachsBillingAdapter } from './bachs'
+import { extraTeamSeats } from './pricing-math'
 
 const CHECKOUT_TIMEOUT_MS = 25_000
 
@@ -117,6 +124,22 @@ class KelviqBillingAdapter implements BillingProviderAdapter {
       throw new Error('Kelviq checkout supports the Pro and Teams plans only.')
     }
 
+    const extraSeats = mapping.tier === 'TEAMS' ? extraTeamSeats(input.seats) : 0
+    const couponId = input.options?.couponId ?? null
+    const discountPercent = Number(input.options?.discountPercent ?? 0)
+    let discountCode: string | null = null
+    if (discountPercent > 0 && discountPercent < 100 && couponId) {
+      discountCode = await ensureKelviqDiscountCode({
+        couponId,
+        couponTitle: input.options?.couponTitle ?? null,
+        planIdentifier: mapping.planIdentifier,
+        discountPercent,
+        redemptionLimit: input.options?.couponRedemptionLimit ?? 1,
+        redemptionCount: input.options?.couponRedemptionCount ?? 0,
+        expiresAt: input.options?.couponExpiresAt ?? null,
+      })
+    }
+
     const session = await getKelviqClient().checkout.createSession({
       planIdentifier: mapping.planIdentifier,
       chargePeriod: mapping.chargePeriod,
@@ -124,12 +147,33 @@ class KelviqBillingAdapter implements BillingProviderAdapter {
       successUrl: input.redirectUrl,
       cancelUrl: input.redirectUrl,
       email: input.email ?? null,
+      lockEmail: Boolean(input.email),
+      defaultBillingCountry: input.countryCode || null,
+      plansEnabled: [mapping.planIdentifier],
+      billingPeriodsEnabled: [mapping.chargePeriod],
+      discountsEnabled: false,
+      ...(discountCode ? { discountCode } : {}),
+      ...(extraSeats > 0
+        ? {
+            features: [
+              { identifier: KELVIQ_TEAM_EXTRA_SEATS_FEATURE, quantity: extraSeats },
+            ],
+          }
+        : {}),
+      customization: {
+        visibility: {
+          planSelector: false,
+          meteredFeatures: false,
+          discountCodeField: false,
+        },
+      },
       metadata: {
         source: 'kylrix',
         planId: input.planId,
         userId: input.userId,
         months: mapping.months,
         seats: input.seats ?? null,
+        extraSeats,
         chargePeriod: mapping.chargePeriod,
         countryCode: input.countryCode,
         couponId: input.options?.couponId ?? null,

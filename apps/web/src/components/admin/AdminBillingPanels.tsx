@@ -426,7 +426,7 @@ export function AdminBillingPanel() {
               <option value="all">All providers</option>
               <option value="bachs">Bachs (card)</option>
               <option value="blockbee">BlockBee (crypto)</option>
-              <option value="kelviq">Kelviq (crypto)</option>
+              <option value="kelviq">Kelviq (card)</option>
               <option value="manual">Manual</option>
             </select>
           </label>

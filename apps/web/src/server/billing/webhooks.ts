@@ -344,7 +344,7 @@ async function fulfillKelviqCheckout(
       payerUserId: meta.payerUserId,
       planId: meta.planId,
       months: meta.months,
-      amountUsd: collectedUsd,
+      amountUsd: expectedAmountUsd > 0 ? expectedAmountUsd : collectedUsd,
       provider: meta.providerAdapterId || 'kelviq',
       effectiveRatio: 1,
       seats: meta.seats ?? null,

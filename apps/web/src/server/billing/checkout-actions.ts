@@ -10,7 +10,7 @@ import {
 import { PaymentMethod } from './types'
 import type { CheckoutGiftDetails } from './types'
 import { resolveBillingNotifyUrl, resolveBillingSuccessUrl } from './urls'
-import { extraTeamSeats, normalizeTeamSeats } from './pricing-math'
+import { normalizeTeamSeats } from './pricing-math'
 import { recordCouponRedemption, validateCouponForUser } from './coupons'
 import type { ValidatedCoupon } from './coupons'
 import { activatePaidSubscription } from './fulfillment'
@@ -97,12 +97,6 @@ export async function startCheckoutForUser(
 
   const isTeamsPlan = plan.ledgerKey === 'TEAMS'
   const teamSeats = isTeamsPlan ? normalizeTeamSeats(data.seats) : 1
-  if (isTeamsPlan && extraTeamSeats(teamSeats) > 0 && adapter.id === 'kelviq') {
-    return {
-      ok: false,
-      error: 'Extra team seats are not available with Kelviq card checkout yet. Choose crypto or contact support.',
-    }
-  }
 
   const requestedMonths = coupon
     ? Math.min(coupon.offer.months, 36)
@@ -187,6 +181,10 @@ export async function startCheckoutForUser(
             couponId: coupon.offer.couponId,
             discountPercent: coupon.offer.discountPercent,
             adjustedAmountUsd: amountUsd,
+            couponTitle: coupon.row.title ?? null,
+            couponExpiresAt: coupon.row.expiresAt ?? null,
+            couponRedemptionLimit: coupon.redemptionLimit,
+            couponRedemptionCount: coupon.redemptionCount,
           }
         : undefined,
       amountUsd,

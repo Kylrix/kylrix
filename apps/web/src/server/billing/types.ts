@@ -15,6 +15,10 @@ export type CheckoutOptions = {
   couponId?: string | null
   discountPercent?: number | null
   adjustedAmountUsd?: number | null
+  couponTitle?: string | null
+  couponExpiresAt?: string | null
+  couponRedemptionLimit?: number | null
+  couponRedemptionCount?: number | null
 }
 
 export type CheckoutSession = {
