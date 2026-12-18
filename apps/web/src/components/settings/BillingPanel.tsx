@@ -42,7 +42,7 @@ function planPriceLine(tier: string, isContributor: boolean): string {
   if (isContributor) return '100% Free Forever · Merged PR in past 30 days'
   switch (String(tier).toUpperCase()) {
     case 'TEAMS':
-      return '$60/mo · 5 seats included · +$10/mo per extra seat'
+      return '$60/mo · 5 seats total incl. owner · +$10/mo per extra seat'
     case 'PRO':
       return '$12/mo'
     case 'ORG':
@@ -272,8 +272,9 @@ export function BillingPanel({
               </div>
               <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--ob-text-muted)]">
                 Universal sync across web, CLI, VS Code, and agents · full private vault, one-time
-                codes, and persistent memory · up to 3 workspaces, 2 members per workspace, 3 active
-                share links, and 1 active agent key · 30 requests/min and 500 requests/day.
+                codes, and persistent memory · up to 3 workspaces, 2 people per workspace (owner + 1
+                member), unlimited share links, and 1 active agent key · 30 requests/min and 500
+                requests/day.
               </p>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -287,8 +288,9 @@ export function BillingPanel({
                 </div>
                 <p className="mt-1 flex-1 text-[11px] leading-5 text-[var(--ob-text-muted)]">
                   600/min (50k calls/day) · unlimited workspaces, agent keys, and share links ·
-                  background and scheduled flows · managed AI agents · collaborator keys · up to 5
-                  members per workspace · two-hour sudo window. Yearly charges 10.5 months for 12.
+                  background and scheduled flows · managed AI agents · collaborator keys · up to 3
+                  people per workspace (owner + 2 members) · two-hour sudo window. Yearly charges
+                  10.5 months for 12.
                 </p>
                 <Link
                   to="/billing/checkout"
@@ -304,12 +306,13 @@ export function BillingPanel({
                 </span>
                 <div className="mt-1 flex items-baseline gap-1">
                   <span className="text-2xl font-black text-[var(--ob-text-strong)]">$60</span>
-                  <span className="text-[10px] text-[var(--ob-text-subtle)]">/month base · 5 seats</span>
+                  <span className="text-[10px] text-[var(--ob-text-subtle)]">/month base · 5 seats total</span>
                 </div>
                 <p className="mt-1 flex-1 text-[11px] leading-5 text-[var(--ob-text-muted)]">
-                  5 seats included, +$10/mo per extra seat · 3,000/min (500k calls/day) · shared
-                  vaults and workspaces · roles · team audit logs · Security Manager · granular keys.
-                  Yearly $630 base + $105/extra seat (10.5 months for 12).
+                  5 seats total including the owner (owner + 4 members), +$10/mo per extra seat ·
+                  3,000/min (500k calls/day) · shared vaults and workspaces · roles · team audit
+                  logs · Security Manager · granular keys. Yearly $630 base + $105/extra seat (10.5
+                  months for 12).
                 </p>
                 <Link
                   to="/billing/checkout"

@@ -64,7 +64,7 @@ function defaultPlans(): PricingPlan[] {
       index: 3,
       name: 'Teams',
       description:
-        'Team workspace from $60/mo with 5 seats included (+$10/mo per extra seat) — shared vaults, roles, audit logs, Security Manager, and collaborator keys.',
+        'Team workspace from $60/mo with 5 seats total including the owner (+$10/mo per extra seat) — shared vaults, roles, audit logs, Security Manager, and collaborator keys.',
       priceUsd: TEAMS_BASE_PRICE_USD,
       ledgerKey: 'TEAMS',
     },

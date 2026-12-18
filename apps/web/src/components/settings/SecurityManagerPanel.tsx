@@ -167,7 +167,8 @@ export function SecurityManagerPanel({ hasTeams }: { hasTeams: boolean }) {
             Upgrade to Teams plan
           </Link>
           <span className="font-mono text-[10px] text-[var(--ob-text-subtle)]">
-            Teams includes 5 seats ($10/mo per extra seat), roles, and audit logs
+            Teams includes 5 seats total including the owner ($10/mo per extra seat), roles, and
+            audit logs
           </span>
         </div>
       </section>

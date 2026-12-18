@@ -23,7 +23,7 @@ const PLANS: Plan[] = [
       'Sync across web, CLI, VS Code, and agents',
       'Full private vault, one-time codes, and persistent memory',
       'Basic MCP/API access: 30 requests/min · 500 requests/day',
-      'Up to 3 workspaces, 2 members per workspace, 3 active share links, and 1 active agent key',
+      'Up to 3 workspaces, 2 people per workspace (owner + 1 member), unlimited share links, and 1 active agent key',
       'No limits on security features or exporting your data',
     ],
   },
@@ -34,10 +34,10 @@ const PLANS: Plan[] = [
     ledgerKey: 'PRO',
     features: [
       '600 requests/min · 50,000 requests/day',
-      'Unlimited workspaces, agent keys, and active share links',
+      'Unlimited workspaces, agent keys, and share links',
       'Background and scheduled flows',
       'Managed AI agents and in-app AI',
-      'Granular collaborator keys and up to 5 members per workspace',
+      'Granular collaborator keys and up to 3 people per workspace (owner + 2 members)',
       'Two-hour sudo window',
     ],
   },
@@ -48,7 +48,7 @@ const PLANS: Plan[] = [
     ledgerKey: 'TEAMS',
     features: [
       '3,000 requests/min · 500,000 requests/day',
-      'Base price includes 5 seats · +$10/mo per extra seat',
+      'Base price includes 5 seats total (owner + 4 members) · +$10/mo per extra seat',
       'Security Manager: leak detection, auto-restrict, instant remote revoke',
       'Team roles, shared workspaces, and shared private vaults',
       'Team audit logs (technical security and audit controls)',
@@ -125,13 +125,14 @@ function PricingPage() {
           Simple plans for private, local-first work
         </h1>
         <p className="mt-3 max-w-2xl text-sm leading-6 text-[var(--ob-text-muted)] sm:text-base sm:leading-7">
-          Kylrix is free to start with your full private vault, sync, persistent memory, and basic
-          MCP/API access. Pro unlocks higher API limits, unlimited workspaces and agent keys,
-          background flows, managed AI agents, and granular collaborator keys. Teams adds shared
-          vaults, roles, audit logs, Security Manager with automatic leak detection, scope
-          restriction, and instant remote revocation. Team pricing is $60/mo with 5 seats included,
-          plus $10/mo per extra seat. Yearly billing charges 10.5 months for 12 months of access
-          ($126/yr Pro, $630/yr Teams base, $105/yr per extra seat).
+          Kylrix is free to start with your full private vault, sync, persistent memory, unlimited
+          share links, and basic MCP/API access. Pro unlocks higher API limits, unlimited workspaces
+          and agent keys, background flows, managed AI agents, and granular collaborator keys. Teams
+          adds shared vaults, roles, audit logs, Security Manager with automatic leak detection,
+          scope restriction, and instant remote revocation. Team pricing is $60/mo with 5 seats
+          total including the owner (owner + 4 members), plus $10/mo per extra seat. Yearly billing
+          charges 10.5 months for 12 months of access ($126/yr Pro, $630/yr Teams base, $105/yr per
+          extra seat).
         </p>
 
         <section className="mt-10 grid gap-4 md:grid-cols-3" aria-label="Pricing plans">
@@ -163,7 +164,7 @@ function PricingPage() {
                     {plan.priceUsd === 0
                       ? 'forever'
                       : plan.ledgerKey === 'TEAMS'
-                        ? 'USD / month base · 5 seats included · +$10/mo per extra seat'
+                        ? 'USD / month base · 5 seats total incl. owner · +$10/mo per extra seat'
                         : 'USD / month'}
                   </span>
                 </div>
@@ -218,7 +219,8 @@ function PricingPage() {
               Paid plans are monthly or yearly subscriptions for hosted software access: higher API
               limits, unlimited workspaces and agent keys, background flows, managed AI features,
               team roles, shared vaults, audit logs, granular collaborator keys, and Security Manager
-              protections. Team plans start at $60/mo for 5 seats; extra seats are $10/mo each.
+              protections. Team plans start at $60/mo for 5 seats total including the owner; extra
+              seats are $10/mo each.
               Yearly billing charges 10.5 months for 12 months of access. Access is delivered
               digitally right after a successful payment. Prices are shown in US dollars.
             </p>

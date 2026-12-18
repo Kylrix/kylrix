@@ -21,7 +21,7 @@ const PLANS = [
       'Encrypted cloud sync across all your devices',
       'Zero-Knowledge Vault (Argon2id + AES-256-GCM) and one-time codes',
       'Persistent memory plus basic MCP/API access (30/min, 500/day)',
-      'Up to 3 workspaces, 3 active share links, and 1 active agent key',
+      'Up to 3 workspaces, 2 people per workspace (owner + 1 member), unlimited share links, and 1 active agent key',
       'Bring your own AI key (BYOK) for Sidekick',
     ],
   },
@@ -43,9 +43,9 @@ const PLANS = [
     ],
     features: [
       'Encrypted cloud sync + self-hosted node pairing',
-      'Unlimited workspaces, agent keys, and active share links',
+      'Unlimited workspaces, agent keys, and share links',
       'Background and scheduled flows plus managed AI agents',
-      'Granular collaborator keys and up to 5 members per workspace',
+      'Granular collaborator keys and up to 3 people per workspace (owner + 2 members)',
       'Yearly billing charges 10.5 months for 12 months ($126/yr)',
     ],
   },
@@ -53,7 +53,7 @@ const PLANS = [
     id: 'teams' as const,
     name: 'Teams',
     price: '$60',
-    cadence: 'per month base · 5 seats included',
+    cadence: 'per month base · 5 seats total (owner + 4)',
     description:
       'Shared workspaces, vaults, roles, audit logs, and Security Manager leak protection for your team.',
     highlight: true,
@@ -61,7 +61,7 @@ const PLANS = [
     specs: [
       { label: 'Cloud Sync', value: 'Included' },
       { label: 'API Rate Limit', value: '3,000 req / min · 500k/day' },
-      { label: 'Team Seats', value: '5 included · +$10/mo each' },
+      { label: 'Team Seats', value: '5 total incl. owner · +$10/mo each' },
       { label: 'Audit Logs', value: 'Included' },
       { label: 'Security Manager', value: 'Included' },
     ],
@@ -98,7 +98,8 @@ export function PricingSection({ onSelectPlan }: { onSelectPlan: (plan: LandingP
           <p className="max-w-sm text-sm leading-relaxed text-[#A8A29E]">
             Cloud sync is included on every tier. Upgrade for higher API limits, unlimited
             workspaces, background flows, managed AI agents, and team audit logs — Teams adds
-            Security Manager leak protection with 5 seats included and $10/mo per extra seat.
+            Security Manager leak protection with 5 seats total including the owner and $10/mo per
+            extra seat.
           </p>
         </div>
 

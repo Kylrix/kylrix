@@ -278,9 +278,10 @@ function BillingCheckoutPage() {
             <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4">
               <p className="text-xs font-semibold text-[var(--ob-text-strong)]">Team seats</p>
               <p className="mt-1 text-[10px] leading-4 text-[var(--ob-text-subtle)]">
-                ${plan.priceUsd}/mo includes {TEAM_INCLUDED_SEATS} seats. Each extra seat is $
-                {TEAM_EXTRA_SEAT_PRICE_USD}/mo (${formatUsdPrice(yearlyPlanPriceUsd(TEAM_EXTRA_SEAT_PRICE_USD))}/yr
-                at the yearly rate).
+                ${plan.priceUsd}/mo includes {TEAM_INCLUDED_SEATS} seats total (owner +{' '}
+                {TEAM_INCLUDED_SEATS - 1} members). Each extra seat is ${TEAM_EXTRA_SEAT_PRICE_USD}/mo ($
+                {formatUsdPrice(yearlyPlanPriceUsd(TEAM_EXTRA_SEAT_PRICE_USD))}/yr at the yearly
+                rate).
               </p>
               <div className="mt-3 flex items-center justify-between gap-3">
                 <button

@@ -8,7 +8,7 @@ const DOCKER_SNIPPET = `docker run -d --name kylrix -p 5003:3000 \\\n  -v kylrix
 const CLOUD_PLANS: { id: 'free' | 'pro' | 'teams'; label: string }[] = [
   { id: 'free', label: 'Free ($0)' },
   { id: 'pro', label: 'Pro ($12/mo)' },
-  { id: 'teams', label: 'Teams ($60/mo · 5 seats)' },
+  { id: 'teams', label: 'Teams ($60/mo · 5 seats incl. owner)' },
 ]
 
 export function GetStartedModal({

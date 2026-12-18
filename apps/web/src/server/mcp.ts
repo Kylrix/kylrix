@@ -1502,7 +1502,7 @@ const TOOLS: ToolDef[] = [
   {
     name: 'create_billing_checkout',
     description:
-      'Start a Pro ($12/mo, or $126/yr = 10.5 months) or Teams checkout ($60/mo base with 5 seats, +$10/mo per extra seat; $630/yr base, $105/yr per extra seat) with card or crypto and return the payment URL to finish paying.',
+      'Start a Pro ($12/mo, or $126/yr = 10.5 months) or Teams checkout ($60/mo base with 5 seats total including the owner, +$10/mo per extra seat; $630/yr base, $105/yr per extra seat) with card or crypto and return the payment URL to finish paying.',
     resource: 'billing',
     field: 'write',
     inputSchema: {
@@ -1712,7 +1712,8 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'add_workspace_collaborator',
-    description: 'Add a person to a workspace by email, username, or user id.',
+    description:
+      'Add a person to a workspace by email, username, or user id. Seat caps are owner-inclusive: Free 2 people total (owner + 1), Pro 3 total (owner + 2), Teams per subscription seats.',
     resource: 'workspaces',
     field: 'write',
     inputSchema: {
@@ -1980,7 +1981,7 @@ export async function handleMcp(request: Request, auth: BearerAuth): Promise<Res
       capabilities: { tools: {} },
       serverInfo: { name: 'kylrix', version: '1.0.0' },
       instructions:
-        'Kylrix is a local-first workspace. Use tools/list to discover available tools for ideas, goals, events, forms, flows, chats, workspaces, tags, vault, and trash. Use workspaceId arguments when working inside a workspace; omit it for personal items. Free plans include personal vault, sync, persistent memory, and basic MCP/API access (30 req/min, 500/day); Pro and Teams raise limits and unlock unlimited workspaces, agent keys, and share links. Granular collaborator keys (create_collaborator_token / list_collaborator_tokens / update_collaborator_token / revoke_collaborator_token) scope a key to one chosen object with read, write, or admin access on Pro and Teams plans, and multiple keys can exist per object. Background flows, scheduled agent/flow jobs, and managed AI agents require Pro or Teams. prune_vault_env prunes secret variables absent from a sample env list. Teams plans ($60/mo base with 5 seats included, +$10/mo per extra seat) unlock Security Manager tools (get_security_manager, scan_key_activity, report_leaked_key, restrict_key_scopes, revoke_key_remotely) for leak detection, automatic scope restriction, and instant remote revocation.',
+        'Kylrix is a local-first workspace. Use tools/list to discover available tools for ideas, goals, events, forms, flows, chats, workspaces, tags, vault, and trash. Use workspaceId arguments when working inside a workspace; omit it for personal items. Free plans include personal vault, sync, persistent memory, unlimited share links, and basic MCP/API access (30 req/min, 500/day), plus up to 3 workspaces, 2 people per workspace (owner + 1 member), and 1 active agent key. Pro raises limits (600 req/min, 50k/day), unlocks unlimited workspaces, agent keys, and share links, background flows, scheduled agent/flow jobs, managed AI agents, granular collaborator keys, and up to 3 people per workspace (owner + 2 members). Granular collaborator keys (create_collaborator_token / list_collaborator_tokens / update_collaborator_token / revoke_collaborator_token) scope a key to one chosen object with read, write, or admin access on Pro and Teams plans, and multiple keys can exist per object. prune_vault_env prunes secret variables absent from a sample env list. Teams plans ($60/mo base with 5 seats total including the owner, +$10/mo per extra seat) unlock 3,000 req/min, roles, shared vaults, audit logs, and Security Manager tools (get_security_manager, scan_key_activity, report_leaked_key, restrict_key_scopes, revoke_key_remotely) for leak detection, automatic scope restriction, and instant remote revocation.',
     }
     const clientInfo = clientInfoFrom(payload.params)
     try {

@@ -1,13 +1,16 @@
 import { eq, or } from 'drizzle-orm'
 import { db } from '../db/client'
 import { subscriptions, user, workspaceMembers, workspaces } from '../db/schema'
-import { LEGACY_TEAM_SEATS_THRESHOLD, normalizeTeamSeats } from './pricing-math'
+import {
+  LEGACY_TEAM_SEATS_THRESHOLD,
+  TEAM_INCLUDED_SEATS,
+  normalizeTeamSeats,
+} from './pricing-math'
 
 export const FREE_WORKSPACE_LIMIT = 3
 export const FREE_WORKSPACE_MEMBER_LIMIT = 2
-export const PRO_WORKSPACE_MEMBER_LIMIT = 5
+export const PRO_WORKSPACE_MEMBER_LIMIT = 3
 export const FREE_AGENT_KEY_LIMIT = 1
-export const FREE_SHARE_LINK_LIMIT = 3
 
 export type EntitlementTier = 'FREE' | 'CONTRIBUTOR' | 'PRO' | 'TEAMS' | 'ORG' | 'LIFETIME'
 
@@ -266,10 +269,10 @@ export async function assertWorkspaceMemberCapacity(
     .where(eq(workspaceMembers.workspaceId, workspaceId))
   if (members.length >= limit) {
     const message = context.proAccess && !context.teamsAccess
-      ? `Pro workspaces include up to ${limit} members. Upgrade to Teams to add more seats.`
+      ? `Pro workspaces include up to ${limit} people total (owner + ${limit - 1} member${limit - 1 === 1 ? '' : 's'}). Upgrade to Teams for up to ${TEAM_INCLUDED_SEATS} seats total, roles, and audit logs.`
       : context.teamsAccess
-        ? `This Team plan includes ${limit} seats. Add more seats on Team billing to invite more members.`
-        : `Free workspaces include up to ${limit} members (owner + 1 guest). Upgrade to Pro for up to ${PRO_WORKSPACE_MEMBER_LIMIT}, or Teams for more seats.`
+        ? `This Team plan includes ${limit} seats total (owner included). Add more seats on Team billing to invite more members.`
+        : `Free workspaces include up to ${limit} people total (owner + 1 member). Upgrade to Pro for up to ${PRO_WORKSPACE_MEMBER_LIMIT} people (owner + ${PRO_WORKSPACE_MEMBER_LIMIT - 1}), or Teams for more seats.`
     throw new PlanLimitError(message, 'workspace_seat_limit')
   }
 }
