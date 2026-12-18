@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/_app'
+import { Route as AdminRouteImport } from './routes/admin'
 import { Route as AgentidRouteImport } from './routes/agentid'
 import { Route as DocsRouteImport } from './routes/docs'
 import { Route as LoginRouteImport } from './routes/login'
@@ -128,6 +129,11 @@ const IndexRoute = IndexRouteImport.update({
 } as any)
 const AppRoute = AppRouteImport.update({
   id: '/_app',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminRoute = AdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AgentidRoute = AgentidRouteImport.update({
@@ -693,6 +699,7 @@ const DotwellKnownOpenidConfigurationApiV1McpRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/admin': typeof AdminRoute
   '/agentid': typeof AgentidRoute
   '/docs': typeof DocsRouteWithChildren
   '/login': typeof LoginRouteWithChildren
@@ -805,6 +812,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/admin': typeof AdminRoute
   '/agentid': typeof AgentidRoute
   '/docs': typeof DocsRouteWithChildren
   '/login': typeof LoginRouteWithChildren
@@ -915,6 +923,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_app': typeof AppRouteWithChildren
+  '/admin': typeof AdminRoute
   '/agentid': typeof AgentidRoute
   '/docs': typeof DocsRouteWithChildren
   '/login': typeof LoginRouteWithChildren
@@ -1029,6 +1038,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/admin'
     | '/agentid'
     | '/docs'
     | '/login'
@@ -1141,6 +1151,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/admin'
     | '/agentid'
     | '/docs'
     | '/login'
@@ -1250,6 +1261,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/_app'
+    | '/admin'
     | '/agentid'
     | '/docs'
     | '/login'
@@ -1364,6 +1376,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppRoute: typeof AppRouteWithChildren
+  AdminRoute: typeof AdminRoute
   AgentidRoute: typeof AgentidRoute
   DocsRoute: typeof DocsRouteWithChildren
   LoginRoute: typeof LoginRouteWithChildren
@@ -1442,6 +1455,13 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof AppRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin': {
+      id: '/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AdminRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/agentid': {
@@ -2521,6 +2541,7 @@ const ApiV1McpRouteWithChildren = ApiV1McpRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppRoute: AppRouteWithChildren,
+  AdminRoute: AdminRoute,
   AgentidRoute: AgentidRoute,
   DocsRoute: DocsRouteWithChildren,
   LoginRoute: LoginRouteWithChildren,

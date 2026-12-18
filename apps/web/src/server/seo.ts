@@ -31,6 +31,8 @@ const DISALLOWED = [
   '/workspaces/',
   '/vault/',
   '/settings/',
+  '/admin',
+  '/admin/',
   '/api/',
   '/billing/',
   '/u/',
@@ -66,6 +68,8 @@ export function robotsTxt(request: Request): Response {
       'Disallow: /app/',
       'Disallow: /vault/',
       'Disallow: /settings/',
+      'Disallow: /admin',
+      'Disallow: /admin/',
       'Disallow: /billing/',
       'Disallow: /*?*ref=*',
     ]) +

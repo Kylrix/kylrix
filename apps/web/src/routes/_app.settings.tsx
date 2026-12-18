@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
+import { createFileRoute, Link, redirect, useRouter } from '@tanstack/react-router'
 import {
   Activity,
   AppWindow,
@@ -93,8 +93,6 @@ import {
 import { TelegramManageSidebar } from '../components/settings/TelegramManageSidebar'
 import { BillingPanel } from '../components/settings/BillingPanel'
 import { CreateTokenSidebar } from '../components/settings/CreateTokenSidebar'
-import { AdminSettingsPanel } from '../components/admin/AdminSettingsPanel'
-import { isCurrentUserAdmin } from '../server/admin'
 
 function downloadJson(payload: unknown, filename: string) {
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
@@ -163,16 +161,9 @@ const SETTINGS_TABS = [
     section: 'Subscription',
     description: 'Current plan, upgrades, and recent transactions.',
   },
-  {
-    key: 'admin',
-    label: 'Admin',
-    icon: ShieldAlert,
-    section: 'Operator',
-    description: 'Deployment-wide metrics, users, email, and coupons.',
-  },
 ] as const
 
-const NAV_SECTION_ORDER = ['Account', 'Workspace', 'Trust & Safety', 'Subscription', 'Operator'] as const
+const NAV_SECTION_ORDER = ['Account', 'Workspace', 'Trust & Safety', 'Subscription'] as const
 
 type SettingsTab = (typeof SETTINGS_TABS)[number]['key']
 
@@ -223,7 +214,6 @@ type SettingsData = {
   identities: { identities: LinkedIdentity[]; apps: AuthorizedApp[] }
   schedules: UpcomingJob[]
   agentSessions: AgentSession[]
-  isAdmin: boolean
 }
 
 type SettingsLoaderData = SettingsData & {
@@ -241,7 +231,6 @@ const EMPTY_SETTINGS: SettingsData = {
   identities: { identities: [], apps: [] },
   schedules: [],
   agentSessions: [],
-  isAdmin: false,
 }
 
 let settingsLoaderRevision = 0
@@ -259,15 +248,22 @@ function settingsDataFrom(loader: SettingsLoaderData): SettingsData {
     identities: loader.identities,
     schedules: loader.schedules,
     agentSessions: loader.agentSessions,
-    isAdmin: loader.isAdmin,
   }
 }
 
 export const Route = createFileRoute('/_app/settings')({
   head: () => ({ meta: [{ title: 'Settings · Kylrix' }] }),
-  validateSearch: (search: Record<string, unknown>): { tab?: SettingsTab } => ({
-    tab: typeof search.tab === 'string' ? resolveSettingsTab(search.tab) : undefined,
-  }),
+  validateSearch: (search: Record<string, unknown>): { tab?: SettingsTab; legacyAdmin?: boolean } => {
+    if (typeof search.tab === 'string' && search.tab.trim().toLowerCase() === 'admin') {
+      return { legacyAdmin: true }
+    }
+    return {
+      tab: typeof search.tab === 'string' ? resolveSettingsTab(search.tab) : undefined,
+    }
+  },
+  beforeLoad: ({ search }) => {
+    if (search.legacyAdmin) throw redirect({ to: '/admin' })
+  },
   loader: async (): Promise<SettingsLoaderData> => {
     if (typeof window !== 'undefined') {
       settingsLoaderRevision += 1
@@ -298,7 +294,7 @@ export const Route = createFileRoute('/_app/settings')({
       return offlineFallback()
     }
 
-    const [tokens, profile, billing, identities, schedules, agentSessions, mcpClients, isAdmin] =
+    const [tokens, profile, billing, identities, schedules, agentSessions, mcpClients] =
       await Promise.all([
         listTokens().catch((): TokenView[] => []),
         getMyProfileDetails().catch((): ProfileDetails | null => null),
@@ -310,7 +306,6 @@ export const Route = createFileRoute('/_app/settings')({
         listMyScheduledJobs().catch((): UpcomingJob[] => []),
         listAgentSessions().catch((): AgentSession[] => []),
         listMcpClients().catch((): McpClient[] => []),
-        isCurrentUserAdmin().catch(() => false),
       ])
     return {
       user,
@@ -321,7 +316,6 @@ export const Route = createFileRoute('/_app/settings')({
       identities,
       schedules,
       agentSessions,
-      isAdmin,
       offline: false,
       fromServer: true,
       revision: 0,
@@ -445,9 +439,8 @@ function SettingsPage() {
     identities,
     schedules,
     agentSessions,
-    isAdmin,
   } = settingsData
-  const visibleTabs = SETTINGS_TABS.filter((entry) => entry.key !== 'admin' || isAdmin)
+  const visibleTabs = SETTINGS_TABS
 
   useEffect(() => {
     setOrigin(window.location.origin)
@@ -491,7 +484,6 @@ function SettingsPage() {
         listMyScheduledJobs(),
         listAgentSessions(),
         listMcpClients(),
-        isCurrentUserAdmin(),
       ])
       if (isCancelled()) return
       const base = cached ?? initialFromServer ?? EMPTY_SETTINGS
@@ -520,8 +512,6 @@ function SettingsPage() {
           results[6].status === 'fulfilled'
             ? (results[6].value)
             : base.mcpClients,
-        isAdmin:
-          results[7].status === 'fulfilled' ? Boolean(results[7].value) : base.isAdmin,
       }
       const allRejected = results.every((result) => result.status === 'rejected')
       const online = typeof navigator === 'undefined' || navigator.onLine !== false
@@ -1099,25 +1089,6 @@ function SettingsPage() {
 
           {activeTab === 'billing' && (
             <BillingPanel billing={billing} signedIn={Boolean(user)} />
-          )}
-
-          {activeTab === 'admin' && (
-            <>
-              {isAdmin ? (
-                <AdminSettingsPanel />
-              ) : (
-                <SettingsCard>
-                  <SettingsHeading
-                    icon={ShieldAlert}
-                    title="Admin"
-                    description="This section is only available to deployment administrators."
-                  />
-                  <p className="mt-4 text-sm text-[var(--ob-text-muted)]">
-                    Your account does not have admin access on this deployment.
-                  </p>
-                </SettingsCard>
-              )}
-            </>
           )}
         </div>
       </div>

@@ -143,6 +143,27 @@ async function runOpenAi(
   }
 }
 
+export type AgentCompletionResult = {
+  text: string
+  provider: 'workers-ai' | 'google-ai' | 'openai'
+}
+
+export async function runAgentCompletion(input: {
+  system: string
+  prompt: string
+  model?: string
+}): Promise<AgentCompletionResult | null> {
+  const messages: Array<{ role: 'system' | 'user'; content: string }> = [
+    { role: 'system', content: input.system },
+    { role: 'user', content: input.prompt },
+  ]
+  const workers = await runWorkersAi(messages, input.model)
+  if (workers) return workers
+  const google = await runGoogleAi(`${input.system}\n\n${input.prompt}`)
+  if (google) return google
+  return runOpenAi(messages)
+}
+
 export async function runAgentTask(request: AgentTaskRequest): Promise<AgentTaskResult> {
   const prompt = request.prompt.trim()
   if (!prompt) {

@@ -4,14 +4,14 @@ import { desc, eq, inArray } from 'drizzle-orm'
 import { auth } from './auth'
 import { db, schema } from './db/client'
 import { sendMailerooEmail } from './email'
-import { queryAuditLogs } from './audit'
+import { auditRequestMetaFromHeaders, queryAuditLogs, recordAuditEvent } from './audit'
 import type { AuditLogEntry, AuditQueryResult } from './audit'
+import { runAgentCompletion } from './agent-runner'
 
 type AdminSession = {
   id: string
   name: string
   email: string
-  isAdmin: boolean
 }
 
 function isEmailInAdminList(email?: string | null): boolean {
@@ -24,42 +24,161 @@ function isEmailInAdminList(email?: string | null): boolean {
   return adminList.includes(normalized)
 }
 
-async function resolveAdminSession(): Promise<AdminSession | null> {
-  const session = await auth.api.getSession({ headers: getRequestHeaders() })
-  if (!session?.user.id) return null
-  const account = session.user as typeof session.user & {
-    isAdmin?: boolean
-    labels?: unknown
-  }
-  const labels = Array.isArray(account.labels) ? account.labels : []
-  const isAdmin =
-    Boolean(account.isAdmin) ||
-    labels.includes('admin') ||
-    isEmailInAdminList(session.user.email)
-  return {
-    id: session.user.id,
-    name: session.user.name || session.user.email || 'Admin',
-    email: session.user.email || '',
-    isAdmin,
+async function loadSessionUser(): Promise<AdminSession | null> {
+  try {
+    const session = await auth.api.getSession({ headers: getRequestHeaders() })
+    if (!session?.user.id) return null
+    return {
+      id: session.user.id,
+      name: session.user.name || session.user.email || 'Admin',
+      email: session.user.email || '',
+    }
+  } catch {
+    return null
   }
 }
+
+function assertSameOriginAdminRequest(): void {
+  const headers = getRequestHeaders()
+  if (headers.get('sec-fetch-site') === 'cross-site') {
+    throw new Error('Forbidden: cross-site admin request')
+  }
+  const origin = headers.get('origin')
+  if (!origin) return
+  if (origin === 'null') throw new Error('Forbidden: invalid admin request origin')
+  let originHost = ''
+  try {
+    originHost = new URL(origin).host.toLowerCase()
+  } catch {
+    throw new Error('Forbidden: invalid admin request origin')
+  }
+  const hostHeader = headers.get('x-forwarded-host') || headers.get('host') || ''
+  const expectedHost = hostHeader.split(',')[0]?.trim().toLowerCase() || ''
+  if (expectedHost && originHost !== expectedHost) {
+    throw new Error('Forbidden: cross-origin admin request')
+  }
+}
+
+const adminRateBuckets = new Map<string, { count: number; resetAt: number }>()
+
+function enforceAdminRateLimit(
+  adminId: string,
+  bucket: string,
+  limit: number,
+  windowMs = 60_000,
+): void {
+  const key = `${adminId}:${bucket}`
+  const now = Date.now()
+  const existing = adminRateBuckets.get(key)
+  if (!existing || existing.resetAt <= now) {
+    adminRateBuckets.set(key, { count: 1, resetAt: now + windowMs })
+    if (adminRateBuckets.size > 500) {
+      for (const [entryKey, entry] of adminRateBuckets) {
+        if (entry.resetAt <= now) adminRateBuckets.delete(entryKey)
+      }
+    }
+    return
+  }
+  if (existing.count >= limit) {
+    throw new Error('Too many admin requests. Please wait a moment and try again.')
+  }
+  existing.count += 1
+}
+
+async function recordAdminAudit(
+  admin: AdminSession,
+  action: string,
+  options: {
+    status?: string
+    resourceType?: string
+    resourceId?: string | null
+    metadata?: Record<string, unknown> | null
+  } = {},
+): Promise<void> {
+  const requestMeta = auditRequestMetaFromHeaders(getRequestHeaders(), null, '/admin')
+  await recordAuditEvent({
+    accountUserId: admin.id,
+    actorUserId: admin.id,
+    actorEmail: admin.email,
+    actorType: 'admin',
+    actorId: admin.id,
+    onBehalfOfUserId: null,
+    action,
+    resourceType: options.resourceType ?? 'admin',
+    resourceId: options.resourceId ?? null,
+    status: options.status ?? 'success',
+    source: 'web',
+    method: requestMeta.method,
+    path: requestMeta.path,
+    ip: requestMeta.ip,
+    userAgent: requestMeta.userAgent,
+    metadata: options.metadata ?? null,
+  })
+}
+
+export type AdminGateResult =
+  | { state: 'unauthenticated' }
+  | { state: 'forbidden' }
+  | { state: 'admin'; admin: { id: string; name: string; email: string } }
+
+/**
+ * Session is resolved before the ADMINS allowlist is ever read. Unauthenticated
+ * requests never touch the admin environment variable.
+ */
+export const getAdminGate = createServerFn({ method: 'GET' }).handler(
+  async (): Promise<AdminGateResult> => {
+    const user = await loadSessionUser()
+    if (!user) return { state: 'unauthenticated' }
+    if (!isEmailInAdminList(user.email)) {
+      await recordAdminAudit(user, 'admin.access.denied', {
+        status: 'denied',
+        metadata: { reason: 'email_not_in_admins_allowlist' },
+      })
+      return { state: 'forbidden' }
+    }
+    await recordAdminAudit(user, 'admin.access', {
+      metadata: { surface: '/admin' },
+    })
+    return { state: 'admin', admin: user }
+  },
+)
 
 async function requireAdmin(): Promise<AdminSession> {
-  const session = await resolveAdminSession()
-  if (!session) throw new Error('Unauthorized')
-  if (!session.isAdmin) throw new Error('Forbidden: admin privileges required')
-  return session
+  assertSameOriginAdminRequest()
+  const user = await loadSessionUser()
+  if (!user) throw new Error('Unauthorized')
+  if (!isEmailInAdminList(user.email)) {
+    await recordAdminAudit(user, 'admin.access.denied', {
+      status: 'denied',
+      metadata: { reason: 'email_not_in_admins_allowlist' },
+    })
+    throw new Error('Forbidden: admin privileges required')
+  }
+  return user
 }
 
-async function scalar(query: string): Promise<number> {
+async function queryRows(
+  sql: string,
+  args: Array<string | number | null> = [],
+): Promise<Array<Record<string, unknown>>> {
   try {
-    const result = await db.$client.execute(query)
-    const row = result.rows[0] as Record<string, unknown> | undefined
-    if (!row) return 0
-    return Number(Object.values(row)[0]) || 0
+    const result =
+      args.length > 0
+        ? await db.$client.execute({ sql, args })
+        : await db.$client.execute(sql)
+    return result.rows
   } catch {
-    return 0
+    return []
   }
+}
+
+async function scalar(
+  sql: string,
+  args: Array<string | number | null> = [],
+): Promise<number> {
+  const rows = await queryRows(sql, args)
+  if (rows.length === 0) return 0
+  return Number(Object.values(rows[0])[0]) || 0
 }
 
 const CREATED_SECONDS_SQL = `CAST(CASE
@@ -67,6 +186,15 @@ const CREATED_SECONDS_SQL = `CAST(CASE
     THEN CASE WHEN CAST(created_at AS INTEGER) > 100000000000 THEN CAST(created_at AS INTEGER) / 1000 ELSE CAST(created_at AS INTEGER) END
   ELSE strftime('%s', created_at)
 END AS INTEGER)`
+
+const AMOUNT_SQL = `COALESCE(amount, CAST(NULLIF(REPLACE(COALESCE(amount_usd, ''), '$', '') AS REAL), 0))`
+const COMPLETED_STATUS_SQL = `LOWER(COALESCE(status, '')) IN ('completed', 'paid', 'succeeded', 'success')`
+const PENDING_STATUS_SQL = `LOWER(COALESCE(status, '')) IN ('pending', 'processing')`
+const FAILED_STATUS_SQL = `LOWER(COALESCE(status, '')) IN ('failed', 'error', 'cancelled', 'canceled', 'expired')`
+const REFUNDED_STATUS_SQL = `LOWER(COALESCE(status, '')) IN ('refunded', 'disputed', 'chargeback')`
+const CARD_PROVIDER_SQL = `(LOWER(COALESCE(provider, '')) LIKE '%bachs%' OR LOWER(COALESCE(provider, '')) LIKE '%card%')`
+const CRYPTO_PROVIDER_SQL = `(LOWER(COALESCE(provider, '')) LIKE '%blockbee%' OR LOWER(COALESCE(provider, '')) LIKE '%kelviq%' OR LOWER(COALESCE(provider, '')) = 'crypto')`
+const WEBHOOK_FAILED_SQL = `LOWER(COALESCE(status, '')) IN ('failed', 'signature_failed', 'error')`
 
 function pad(value: number): string {
   return String(value).padStart(2, '0')
@@ -81,7 +209,7 @@ function isoDayUtc(offsetDays: number): string {
 function formatRecentDate(raw: unknown): string {
   if (raw === null || raw === undefined || raw === '') return new Date().toISOString()
   const text = String(raw)
-  if (/^\d+$/.test(text)) {
+  if (/^\d+(\.\d+)?$/.test(text)) {
     const value = Number(text)
     const ms = value > 100_000_000_000 ? value : value * 1000
     const date = new Date(ms)
@@ -96,9 +224,43 @@ function formatRecentDate(raw: unknown): string {
   return new Date().toISOString()
 }
 
+function parseRecord(raw: unknown): Record<string, unknown> {
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    return { ...(raw as Record<string, unknown>) }
+  }
+  if (typeof raw !== 'string' || !raw.trim()) return {}
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : {}
+  } catch {
+    return {}
+  }
+}
+
+function asString(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() ? value.trim() : null
+}
+
+function parseAmount(amount: unknown, amountUsd: unknown): number {
+  const direct = Number(amount)
+  if (Number.isFinite(direct) && direct > 0) return direct
+  const cleaned = String(amountUsd || '').replace(/[^0-9.-]/g, '')
+  const parsed = Number(cleaned)
+  return Number.isFinite(parsed) ? parsed : 0
+}
+
+function roundUsd(value: number): number {
+  return Math.round((Number.isFinite(value) ? value : 0) * 100) / 100
+}
+
 export type AdminAnalyticsDay = {
+  date: string
   name: string
   users: number
+  transactions: number
+  revenueUsd: number
 }
 
 export type AdminStats = {
@@ -108,155 +270,365 @@ export type AdminStats = {
   activeSessions: number
   workspaces: number
   workspaceObjects: number
+  workspaceMembers: number
   notes: number
+  ideas: number
   goals: number
   events: number
   forms: number
   vaultItems: number
+  totpSecrets: number
+  workflows: number
+  threads: number
+  threadMessages: number
+  comments: number
+  tags: number
   apiRequestsToday: number
+  apiKeysActive: number
   auditEvents24h: number
+  securityEvents24h: number
+  tokenSecurityEvents24h: number
+  lockedAccounts: number
   proUsers: number
   teamsUsers: number
   paidUsers: number
-  recentUsers: Array<{ name: string; email: string; date: string }>
+  contributorUsers: number
+  transactionsTotal: number
+  transactionsCompleted: number
+  transactionsPending: number
+  transactionsFailed: number
+  transactionsRefunded: number
+  cardTransactions: number
+  cryptoTransactions: number
+  otherProviderTransactions: number
+  revenueUsd: number
+  revenue7dUsd: number
+  revenue30dUsd: number
+  activeSubscriptions: number
+  webhooksTotal: number
+  webhooks24h: number
+  webhookFailures24h: number
+  webhookFailures7d: number
+  lastWebhookAt: string | null
+  couponsActive: number
+  couponsRedeemed: number
+  sponsorshipsTotal: number
+  sponsorshipsUsd: number
+  publicVaultReports: number
+  recentUsers: Array<{ id: string; name: string; email: string; date: string }>
+  recentTransactions: Array<{
+    id: string
+    paymentId: string
+    userEmail: string
+    plan: string
+    amountUsd: number
+    status: string
+    provider: string
+    date: string
+  }>
   analytics: AdminAnalyticsDay[]
   generatedAt: string
 }
 
-export const isCurrentUserAdmin = createServerFn({ method: 'GET' }).handler(
-  async (): Promise<boolean> => {
-    try {
-      const session = await resolveAdminSession()
-      return Boolean(session?.isAdmin)
-    } catch {
-      return false
+async function collectAdminStats(): Promise<AdminStats> {
+  const nowSec = Math.floor(Date.now() / 1000)
+  const since7d = nowSec - 7 * 86_400
+  const since30d = nowSec - 30 * 86_400
+
+  const counts = await Promise.all([
+    scalar('SELECT COUNT(*) FROM user'),
+    scalar(
+      `SELECT COUNT(*) FROM (SELECT ${CREATED_SECONDS_SQL} AS created_s FROM user) WHERE created_s >= ${since7d}`,
+    ),
+    scalar(
+      `SELECT COUNT(*) FROM (SELECT ${CREATED_SECONDS_SQL} AS created_s FROM user) WHERE created_s >= ${since30d}`,
+    ),
+    scalar(`SELECT COUNT(*) FROM session WHERE expires_at > ${nowSec}`),
+    scalar('SELECT COUNT(*) FROM workspaces'),
+    scalar('SELECT COUNT(*) FROM workspace_objects'),
+    scalar('SELECT COUNT(*) FROM workspace_members'),
+    scalar('SELECT COUNT(*) FROM ideas'),
+    scalar('SELECT COUNT(*) FROM goals'),
+    scalar('SELECT COUNT(*) FROM events'),
+    scalar('SELECT COUNT(*) FROM forms'),
+    scalar('SELECT COUNT(*) FROM vault_items'),
+    scalar('SELECT COUNT(*) FROM totp_secrets'),
+    scalar('SELECT COUNT(*) FROM workflows'),
+    scalar('SELECT COUNT(*) FROM threads'),
+    scalar('SELECT COUNT(*) FROM thread_messages'),
+    scalar('SELECT COUNT(*) FROM comments'),
+    scalar('SELECT COUNT(*) FROM tags'),
+    scalar(
+      `SELECT COALESCE(SUM(hour_count), 0) FROM api_user_rate_state WHERE hour_key = strftime('%Y%m%d', 'now')`,
+    ),
+    scalar(`SELECT COUNT(*) FROM api_keys WHERE COALESCE(enabled, 1) = 1`),
+    scalar(
+      `SELECT COUNT(*) FROM team_audit_logs WHERE datetime(created_at) >= datetime('now', '-1 day')`,
+    ),
+    scalar(
+      `SELECT COUNT(*) FROM security_logs WHERE datetime(created_at) >= datetime('now', '-1 day')`,
+    ),
+    scalar(
+      `SELECT COUNT(*) FROM token_security_events WHERE datetime(created_at) >= datetime('now', '-1 day')`,
+    ),
+    scalar(`SELECT COUNT(*) FROM account_lockdowns`),
+    scalar(
+      `SELECT COUNT(DISTINCT user_id) FROM subscriptions WHERE UPPER(COALESCE(NULLIF(plan, ''), tier)) = 'PRO' AND status = 'active' AND COALESCE(metadata, '') NOT LIKE '%contributorGrant%'`,
+    ),
+    scalar(
+      `SELECT COUNT(DISTINCT user_id) FROM subscriptions WHERE UPPER(COALESCE(NULLIF(plan, ''), tier)) IN ('TEAMS', 'ORG') AND status = 'active'`,
+    ),
+    scalar(
+      `SELECT COUNT(DISTINCT user_id) FROM subscriptions WHERE UPPER(COALESCE(NULLIF(plan, ''), tier)) IN ('PRO', 'TEAMS', 'ORG', 'LIFETIME') AND status = 'active' AND COALESCE(metadata, '') NOT LIKE '%contributorGrant%'`,
+    ),
+    scalar(`SELECT COUNT(*) FROM user WHERE COALESCE(is_contributor, 0) = 1`),
+    scalar('SELECT COUNT(*) FROM billing_transactions'),
+    scalar(
+      `SELECT COUNT(*) FROM billing_transactions WHERE ${COMPLETED_STATUS_SQL}`,
+    ),
+    scalar(
+      `SELECT COUNT(*) FROM billing_transactions WHERE ${PENDING_STATUS_SQL}`,
+    ),
+    scalar(
+      `SELECT COUNT(*) FROM billing_transactions WHERE ${FAILED_STATUS_SQL}`,
+    ),
+    scalar(
+      `SELECT COUNT(*) FROM billing_transactions WHERE ${REFUNDED_STATUS_SQL}`,
+    ),
+    scalar(
+      `SELECT COUNT(*) FROM billing_transactions WHERE ${CARD_PROVIDER_SQL}`,
+    ),
+    scalar(
+      `SELECT COUNT(*) FROM billing_transactions WHERE ${CRYPTO_PROVIDER_SQL}`,
+    ),
+    scalar(
+      `SELECT COUNT(*) FROM billing_transactions WHERE NOT ${CARD_PROVIDER_SQL} AND NOT ${CRYPTO_PROVIDER_SQL}`,
+    ),
+    scalar(
+      `SELECT COALESCE(SUM(${AMOUNT_SQL}), 0) FROM billing_transactions WHERE ${COMPLETED_STATUS_SQL}`,
+    ),
+    scalar(
+      `SELECT COALESCE(SUM(rev), 0) FROM (SELECT (${AMOUNT_SQL}) AS rev, status, ${CREATED_SECONDS_SQL} AS created_s FROM billing_transactions) WHERE ${COMPLETED_STATUS_SQL} AND created_s >= ${since7d}`,
+    ),
+    scalar(
+      `SELECT COALESCE(SUM(rev), 0) FROM (SELECT (${AMOUNT_SQL}) AS rev, status, ${CREATED_SECONDS_SQL} AS created_s FROM billing_transactions) WHERE ${COMPLETED_STATUS_SQL} AND created_s >= ${since30d}`,
+    ),
+    scalar(
+      `SELECT COUNT(*) FROM subscriptions WHERE LOWER(COALESCE(status, '')) = 'active'`,
+    ),
+    scalar('SELECT COUNT(*) FROM billing_webhook_logs'),
+    scalar(
+      `SELECT COUNT(*) FROM billing_webhook_logs WHERE datetime(created_at) >= datetime('now', '-1 day')`,
+    ),
+    scalar(
+      `SELECT COUNT(*) FROM billing_webhook_logs WHERE ${WEBHOOK_FAILED_SQL} AND datetime(created_at) >= datetime('now', '-1 day')`,
+    ),
+    scalar(
+      `SELECT COUNT(*) FROM billing_webhook_logs WHERE ${WEBHOOK_FAILED_SQL} AND datetime(created_at) >= datetime('now', '-7 day')`,
+    ),
+    scalar(
+      `SELECT COUNT(*) FROM coupons WHERE LOWER(COALESCE(status, 'active')) = 'active'`,
+    ),
+    scalar(
+      `SELECT COALESCE(SUM(COALESCE(redemption_count, used_count, 0)), 0) FROM coupons`,
+    ),
+    scalar('SELECT COUNT(*) FROM sponsorships'),
+    scalar(`SELECT COALESCE(SUM(CAST(NULLIF(amount, '') AS REAL)), 0) FROM sponsorships`),
+    scalar(
+      `SELECT COUNT(*) FROM public_vault_reports WHERE datetime(created_at) >= datetime('now', '-7 day')`,
+    ),
+  ])
+
+  const [
+    recentRows,
+    recentTransactionRows,
+    analyticsRows,
+    transactionAnalyticsRows,
+    lastWebhookRows,
+  ] = await Promise.all([
+    queryRows(
+      `SELECT id, name, email, ${CREATED_SECONDS_SQL} AS created_s FROM user ORDER BY created_s DESC LIMIT 8`,
+    ),
+    queryRows(
+      `SELECT t.id, t.payment_id, t.plan, t.amount, t.amount_usd, t.status, t.provider, t.created_at, u.email AS user_email
+       FROM billing_transactions t LEFT JOIN user u ON u.id = t.user_id
+       ORDER BY t.created_at DESC LIMIT 8`,
+    ),
+    queryRows(
+      `SELECT date(created_s, 'unixepoch') AS day, COUNT(*) AS count FROM (
+         SELECT ${CREATED_SECONDS_SQL} AS created_s FROM user
+       ) WHERE created_s >= ${nowSec - 13 * 86_400} GROUP BY day ORDER BY day ASC`,
+    ),
+    queryRows(
+      `SELECT date(created_s, 'unixepoch') AS day, COUNT(*) AS count, SUM(revenue) AS revenue FROM (
+         SELECT ${CREATED_SECONDS_SQL} AS created_s, ${AMOUNT_SQL} AS revenue, status FROM billing_transactions
+       ) WHERE ${COMPLETED_STATUS_SQL} AND created_s >= ${nowSec - 13 * 86_400} GROUP BY day ORDER BY day ASC`,
+    ),
+    queryRows(
+      `SELECT MAX(created_at) AS latest FROM billing_webhook_logs`,
+    ),
+  ])
+
+  const recentUsers = recentRows.map((row) => ({
+    id: String(row.id || ''),
+    name: String(row.name || 'User'),
+    email: String(row.email || ''),
+    date: formatRecentDate(row.created_s),
+  }))
+
+  const recentTransactions = recentTransactionRows.map((row) => ({
+    id: String(row.id || ''),
+    paymentId: String(row.payment_id || ''),
+    userEmail: String(row.user_email || ''),
+    plan: String(row.plan || ''),
+    amountUsd: roundUsd(parseAmount(row.amount, row.amount_usd)),
+    status: String(row.status || 'unknown'),
+    provider: String(row.provider || ''),
+    date: formatRecentDate(row.created_at),
+  }))
+
+  const usersByDay = new Map<string, number>()
+  for (const row of analyticsRows) {
+    usersByDay.set(String(row.day), Number(row.count) || 0)
+  }
+  const txCountByDay = new Map<string, number>()
+  const txRevenueByDay = new Map<string, number>()
+  for (const row of transactionAnalyticsRows) {
+    const day = String(row.day)
+    txCountByDay.set(day, Number(row.count) || 0)
+    txRevenueByDay.set(day, Number(row.revenue) || 0)
+  }
+  const analytics = Array.from({ length: 14 }, (_, index) => {
+    const day = isoDayUtc(index - 13)
+    return {
+      date: day,
+      name: new Date(`${day}T00:00:00Z`).toLocaleDateString('en-US', {
+        weekday: 'short',
+        timeZone: 'UTC',
+      }),
+      users: usersByDay.get(day) || 0,
+      transactions: txCountByDay.get(day) || 0,
+      revenueUsd: roundUsd(txRevenueByDay.get(day) || 0),
     }
-  },
-)
+  })
+
+  const [
+    totalUsers,
+    newUsers7d,
+    newUsers30d,
+    activeSessions,
+    workspaces,
+    workspaceObjects,
+    workspaceMembers,
+    ideas,
+    goals,
+    events,
+    forms,
+    vaultItems,
+    totpSecrets,
+    workflows,
+    threads,
+    threadMessages,
+    comments,
+    tags,
+    apiRequestsToday,
+    apiKeysActive,
+    auditEvents24h,
+    securityEvents24h,
+    tokenSecurityEvents24h,
+    lockedAccounts,
+    proUsers,
+    teamsUsers,
+    paidUsers,
+    contributorUsers,
+    transactionsTotal,
+    transactionsCompleted,
+    transactionsPending,
+    transactionsFailed,
+    transactionsRefunded,
+    cardTransactions,
+    cryptoTransactions,
+    otherProviderTransactions,
+    revenueUsd,
+    revenue7dUsd,
+    revenue30dUsd,
+    activeSubscriptions,
+    webhooksTotal,
+    webhooks24h,
+    webhookFailures24h,
+    webhookFailures7d,
+    couponsActive,
+    couponsRedeemed,
+    sponsorshipsTotal,
+    sponsorshipsUsd,
+    publicVaultReports,
+  ] = counts
+
+  return {
+    totalUsers,
+    newUsers7d,
+    newUsers30d,
+    activeSessions,
+    workspaces,
+    workspaceObjects,
+    workspaceMembers,
+    notes: ideas,
+    ideas,
+    goals,
+    events,
+    forms,
+    vaultItems,
+    totpSecrets,
+    workflows,
+    threads,
+    threadMessages,
+    comments,
+    tags,
+    apiRequestsToday,
+    apiKeysActive,
+    auditEvents24h,
+    securityEvents24h,
+    tokenSecurityEvents24h,
+    lockedAccounts,
+    proUsers,
+    teamsUsers,
+    paidUsers,
+    contributorUsers,
+    transactionsTotal,
+    transactionsCompleted,
+    transactionsPending,
+    transactionsFailed,
+    transactionsRefunded,
+    cardTransactions,
+    cryptoTransactions,
+    otherProviderTransactions,
+    revenueUsd: roundUsd(revenueUsd),
+    revenue7dUsd: roundUsd(revenue7dUsd),
+    revenue30dUsd: roundUsd(revenue30dUsd),
+    activeSubscriptions,
+    webhooksTotal,
+    webhooks24h,
+    webhookFailures24h,
+    webhookFailures7d,
+    lastWebhookAt: lastWebhookRows[0]?.latest
+      ? formatRecentDate(lastWebhookRows[0].latest)
+      : null,
+    couponsActive,
+    couponsRedeemed,
+    sponsorshipsTotal,
+    sponsorshipsUsd: roundUsd(sponsorshipsUsd),
+    publicVaultReports,
+    recentUsers,
+    recentTransactions,
+    analytics,
+    generatedAt: new Date().toISOString(),
+  }
+}
 
 export const getAdminStats = createServerFn({ method: 'GET' }).handler(
   async (): Promise<AdminStats> => {
     await requireAdmin()
-    const nowSec = Math.floor(Date.now() / 1000)
-    const since7d = nowSec - 7 * 86_400
-    const since30d = nowSec - 30 * 86_400
-
-    const [
-      totalUsers,
-      newUsers7d,
-      newUsers30d,
-      activeSessions,
-      workspaces,
-      workspaceObjects,
-      notes,
-      goals,
-      events,
-      forms,
-      vaultItems,
-      apiRequestsToday,
-      auditEvents24h,
-      proUsers,
-      teamsUsers,
-      paidUsers,
-      recentRows,
-      analyticsRows,
-    ] = await Promise.all([
-      scalar('SELECT COUNT(*) FROM user'),
-      scalar(
-        `SELECT COUNT(*) FROM (SELECT ${CREATED_SECONDS_SQL} AS created_s FROM user) WHERE created_s >= ${since7d}`,
-      ),
-      scalar(
-        `SELECT COUNT(*) FROM (SELECT ${CREATED_SECONDS_SQL} AS created_s FROM user) WHERE created_s >= ${since30d}`,
-      ),
-      scalar(`SELECT COUNT(*) FROM session WHERE expires_at > ${nowSec}`),
-      scalar('SELECT COUNT(*) FROM workspaces'),
-      scalar('SELECT COUNT(*) FROM workspace_objects'),
-      scalar('SELECT COUNT(*) FROM ideas'),
-      scalar('SELECT COUNT(*) FROM goals'),
-      scalar('SELECT COUNT(*) FROM events'),
-      scalar('SELECT COUNT(*) FROM forms'),
-      scalar('SELECT COUNT(*) FROM vault_items'),
-      scalar(
-        `SELECT COALESCE(SUM(hour_count), 0) FROM api_user_rate_state WHERE hour_key = strftime('%Y%m%d', 'now')`,
-      ),
-      scalar(
-        `SELECT COUNT(*) FROM team_audit_logs WHERE datetime(created_at) >= datetime('now', '-1 day')`,
-      ),
-      scalar(
-        `SELECT COUNT(DISTINCT user_id) FROM subscriptions WHERE UPPER(COALESCE(NULLIF(plan, ''), tier)) = 'PRO' AND status = 'active' AND COALESCE(metadata, '') NOT LIKE '%contributorGrant%'`,
-      ),
-      scalar(
-        `SELECT COUNT(DISTINCT user_id) FROM subscriptions WHERE UPPER(COALESCE(NULLIF(plan, ''), tier)) IN ('TEAMS', 'ORG') AND status = 'active'`,
-      ),
-      scalar(
-        `SELECT COUNT(DISTINCT user_id) FROM subscriptions WHERE UPPER(COALESCE(NULLIF(plan, ''), tier)) IN ('PRO', 'TEAMS', 'ORG', 'LIFETIME') AND status = 'active' AND COALESCE(metadata, '') NOT LIKE '%contributorGrant%'`,
-      ),
-      (async () => {
-        try {
-          const result = await db.$client.execute(
-            `SELECT id, name, email, ${CREATED_SECONDS_SQL} AS created_s FROM user ORDER BY created_s DESC LIMIT 8`,
-          )
-          return result.rows
-        } catch {
-          return [] as Array<Record<string, unknown>>
-        }
-      })(),
-      (async () => {
-        try {
-          const result = await db.$client.execute(
-            `SELECT date(created_s, 'unixepoch') AS day, COUNT(*) AS count FROM (
-               SELECT ${CREATED_SECONDS_SQL} AS created_s FROM user
-             ) WHERE created_s >= ${nowSec - 6 * 86_400} GROUP BY day ORDER BY day ASC`,
-          )
-          return result.rows
-        } catch {
-          return [] as Array<Record<string, unknown>>
-        }
-      })(),
-    ])
-
-    const recentUsers = recentRows.map((row) => ({
-      name: String(row.name || 'User'),
-      email: String(row.email || ''),
-      date: formatRecentDate(row.created_s),
-    }))
-
-    const byDay = new Map<string, number>()
-    for (const row of analyticsRows) {
-      byDay.set(String(row.day), Number(row.count) || 0)
-    }
-    const analytics = Array.from({ length: 7 }, (_, index) => {
-      const day = isoDayUtc(index - 6)
-      return {
-        name: new Date(`${day}T00:00:00Z`).toLocaleDateString('en-US', {
-          weekday: 'short',
-          timeZone: 'UTC',
-        }),
-        users: byDay.get(day) || 0,
-      }
-    })
-
-    return {
-      totalUsers,
-      newUsers7d,
-      newUsers30d,
-      activeSessions,
-      workspaces,
-      workspaceObjects,
-      notes,
-      goals,
-      events,
-      forms,
-      vaultItems,
-      apiRequestsToday,
-      auditEvents24h,
-      proUsers,
-      teamsUsers,
-      paidUsers,
-      recentUsers,
-      analytics,
-      generatedAt: new Date().toISOString(),
-    }
+    return collectAdminStats()
   },
 )
 
@@ -289,7 +661,7 @@ function validateAdminUsersInput(input: unknown): AdminUsersInput {
   const record =
     typeof input === 'object' && input !== null ? (input as Record<string, unknown>) : {}
   return {
-    search: typeof record.search === 'string' ? record.search : '',
+    search: typeof record.search === 'string' ? record.search.slice(0, 200) : '',
     verifiedOnly: record.verifiedOnly === true,
     limit: Number(record.limit) || 100,
   }
@@ -298,7 +670,7 @@ function validateAdminUsersInput(input: unknown): AdminUsersInput {
 export const listAdminUsers = createServerFn({ method: 'POST' })
   .validator(validateAdminUsersInput)
   .handler(async ({ data }): Promise<AdminUserListResult> => {
-    await requireAdmin()
+    const admin = await requireAdmin()
     const search = String(data.search || '').trim().toLowerCase()
     const verifiedOnly = Boolean(data.verifiedOnly)
     const limit = Math.min(Math.max(Number(data.limit || 100), 1), 200)
@@ -319,15 +691,15 @@ export const listAdminUsers = createServerFn({ method: 'POST' })
       const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : ''
 
       const [countResult, rowsResult] = await Promise.all([
-        db.$client.execute({ sql: `SELECT COUNT(*) AS total FROM user ${whereSql}`, args }),
-        db.$client.execute({
-          sql: `SELECT id, name, email, username, email_verified, ${CREATED_SECONDS_SQL} AS created_s FROM user ${whereSql} ORDER BY created_s DESC LIMIT ${limit}`,
+        queryRows(`SELECT COUNT(*) AS total FROM user ${whereSql}`, args),
+        queryRows(
+          `SELECT id, name, email, username, email_verified, ${CREATED_SECONDS_SQL} AS created_s FROM user ${whereSql} ORDER BY created_s DESC LIMIT ${limit}`,
           args,
-        }),
+        ),
       ])
 
-      const rawTotal = Number(countResult.rows[0].total) || 0
-      const users = rowsResult.rows.map((row) => ({
+      const rawTotal = Number(countResult[0]?.total) || 0
+      const users = rowsResult.map((row) => ({
         id: String(row.id || ''),
         name: String(row.name || 'Anonymous'),
         email: String(row.email || ''),
@@ -343,6 +715,11 @@ export const listAdminUsers = createServerFn({ method: 'POST' })
           Boolean(Number(row.email_verified)) || row.email_verified === 'true',
         labels: isEmailInAdminList(String(row.email || '')) ? ['admin'] : [],
       }))
+
+      await recordAdminAudit(admin, 'admin.users.view', {
+        resourceType: 'admin_users',
+        metadata: { search: search || null, verifiedOnly, limit, returned: users.length },
+      })
 
       return {
         users,
@@ -371,13 +748,7 @@ export type AdminCouponRow = {
 }
 
 function parseCouponMetadata(raw: string | null): Record<string, unknown> {
-  if (!raw) return {}
-  try {
-    const parsed: unknown = JSON.parse(raw)
-    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {}
-  } catch {
-    return {}
-  }
+  return parseRecord(raw)
 }
 
 function mapCouponRow(row: typeof schema.coupons.$inferSelect): AdminCouponRow {
@@ -430,16 +801,16 @@ function validateCreateCouponInput(input: unknown): CreateAdminCouponInput {
     typeof input === 'object' && input !== null ? (input as Record<string, unknown>) : {}
   return {
     userIds: Array.isArray(record.userIds)
-      ? record.userIds.map((entry) => String(entry || '').trim()).filter(Boolean)
+      ? record.userIds.map((entry) => String(entry || '').trim()).filter(Boolean).slice(0, 100)
       : [],
     discountPercent: Number(record.discountPercent) || 0,
-    status: typeof record.status === 'string' ? record.status : 'active',
-    expiresAt: typeof record.expiresAt === 'string' ? record.expiresAt : undefined,
-    title: typeof record.title === 'string' ? record.title : undefined,
-    note: typeof record.note === 'string' ? record.note : undefined,
+    status: typeof record.status === 'string' ? record.status.slice(0, 32) : 'active',
+    expiresAt: typeof record.expiresAt === 'string' ? record.expiresAt.slice(0, 64) : undefined,
+    title: typeof record.title === 'string' ? record.title.slice(0, 200) : undefined,
+    note: typeof record.note === 'string' ? record.note.slice(0, 500) : undefined,
     redemptionLimit: Number(record.redemptionLimit) || 1,
     months: Number(record.months) || 1,
-    planId: typeof record.planId === 'string' ? record.planId : 'PRO_MONTH',
+    planId: typeof record.planId === 'string' ? record.planId.slice(0, 40) : 'PRO_MONTH',
   }
 }
 
@@ -447,6 +818,7 @@ export const createAdminCoupon = createServerFn({ method: 'POST' })
   .validator(validateCreateCouponInput)
   .handler(async ({ data }): Promise<{ count: number; coupons: AdminCouponRow[] }> => {
     const admin = await requireAdmin()
+    enforceAdminRateLimit(admin.id, 'coupons', 30)
     const targets = data.userIds && data.userIds.length > 0 ? data.userIds : [null]
     const scope = data.userIds && data.userIds.length > 0 ? 'targeted' : 'open'
     const now = new Date().toISOString()
@@ -504,6 +876,17 @@ export const createAdminCoupon = createServerFn({ method: 'POST' })
       })
     }
 
+    await recordAdminAudit(admin, 'admin.coupon.create', {
+      resourceType: 'coupon',
+      metadata: {
+        count: created.length,
+        scope,
+        discountPercent: data.discountPercent,
+        planId: data.planId,
+        months: data.months,
+      },
+    })
+
     return { count: created.length, coupons: created }
   })
 
@@ -511,16 +894,21 @@ export const revokeAdminCoupon = createServerFn({ method: 'POST' })
   .validator((input: unknown) => ({
     couponId:
       typeof input === 'object' && input !== null
-        ? String((input as Record<string, unknown>).couponId ?? '')
+        ? String((input as Record<string, unknown>).couponId ?? '').slice(0, 120)
         : '',
   }))
   .handler(async ({ data }): Promise<{ ok: true }> => {
-    await requireAdmin()
+    const admin = await requireAdmin()
+    enforceAdminRateLimit(admin.id, 'coupons', 60)
     if (!data.couponId) throw new Error('Coupon ID is required')
     await db
       .update(schema.coupons)
       .set({ status: 'revoked', isActive: 0, updatedAt: new Date().toISOString() })
       .where(eq(schema.coupons.id, data.couponId))
+    await recordAdminAudit(admin, 'admin.coupon.revoke', {
+      resourceType: 'coupon',
+      resourceId: data.couponId,
+    })
     return { ok: true }
   })
 
@@ -528,13 +916,18 @@ export const deleteAdminCoupon = createServerFn({ method: 'POST' })
   .validator((input: unknown) => ({
     couponId:
       typeof input === 'object' && input !== null
-        ? String((input as Record<string, unknown>).couponId ?? '')
+        ? String((input as Record<string, unknown>).couponId ?? '').slice(0, 120)
         : '',
   }))
   .handler(async ({ data }): Promise<{ ok: true }> => {
-    await requireAdmin()
+    const admin = await requireAdmin()
+    enforceAdminRateLimit(admin.id, 'coupons', 60)
     if (!data.couponId) throw new Error('Coupon ID is required')
     await db.delete(schema.coupons).where(eq(schema.coupons.id, data.couponId))
+    await recordAdminAudit(admin, 'admin.coupon.delete', {
+      resourceType: 'coupon',
+      resourceId: data.couponId,
+    })
     return { ok: true }
   })
 
@@ -663,12 +1056,15 @@ function validateSendAdminEmailsInput(input: unknown): SendAdminEmailsInput {
     typeof input === 'object' && input !== null ? (input as Record<string, unknown>) : {}
   return {
     recipientIds: Array.isArray(record.recipientIds)
-      ? record.recipientIds.map((entry) => String(entry || '')).filter(Boolean)
+      ? record.recipientIds
+          .map((entry) => String(entry || '').trim())
+          .filter(Boolean)
+          .slice(0, 100)
       : [],
-    templateId: typeof record.templateId === 'string' ? record.templateId : 'welcome',
-    subject: typeof record.subject === 'string' ? record.subject : undefined,
-    html: typeof record.html === 'string' ? record.html : undefined,
-    ctaUrl: typeof record.ctaUrl === 'string' ? record.ctaUrl : undefined,
+    templateId: typeof record.templateId === 'string' ? record.templateId.slice(0, 64) : 'welcome',
+    subject: typeof record.subject === 'string' ? record.subject.slice(0, 200) : undefined,
+    html: typeof record.html === 'string' ? record.html.slice(0, 20_000) : undefined,
+    ctaUrl: typeof record.ctaUrl === 'string' ? record.ctaUrl.slice(0, 500) : undefined,
   }
 }
 
@@ -678,7 +1074,8 @@ export const sendAdminEmails = createServerFn({ method: 'POST' })
     async ({
       data,
     }): Promise<{ ok: true; sent: number; results: Array<{ email: string; status: string }> }> => {
-      await requireAdmin()
+      const admin = await requireAdmin()
+      enforceAdminRateLimit(admin.id, 'emails', 5)
       if (data.recipientIds.length === 0) throw new Error('Select at least one recipient.')
       const rows = await db
         .select({
@@ -721,6 +1118,15 @@ export const sendAdminEmails = createServerFn({ method: 'POST' })
         })
       }
 
+      await recordAdminAudit(admin, 'admin.email.send', {
+        resourceType: 'admin_email',
+        metadata: {
+          templateId: data.templateId,
+          recipientCount: recipients.length,
+          sent: results.filter((entry) => entry.status === 'sent').length,
+        },
+      })
+
       return { ok: true, sent: results.length, results }
     },
   )
@@ -737,7 +1143,7 @@ export type SealKeyStatus = {
 
 export const getSealKeyStatus = createServerFn({ method: 'GET' }).handler(
   async (): Promise<SealKeyStatus> => {
-    await requireAdmin()
+    const admin = await requireAdmin()
     let active: Record<string, unknown> | undefined
     try {
       const result = await db.$client.execute(
@@ -752,6 +1158,7 @@ export const getSealKeyStatus = createServerFn({ method: 'GET' }).handler(
       scalar(`SELECT COUNT(*) FROM user_seal_keys`),
       scalar(`SELECT COUNT(*) FROM managed_key_seals`),
     ])
+    await recordAdminAudit(admin, 'admin.seal.view', { resourceType: 'seal_keys' })
     return {
       version: active ? Number(active.version) || null : null,
       status: active ? String(active.status || 'active') : null,
@@ -767,3 +1174,1314 @@ export const getSealKeyStatus = createServerFn({ method: 'GET' }).handler(
 export function couponMetadataScope(raw: string | null): string {
   return String(parseCouponMetadata(raw).scope || 'open')
 }
+
+export type AdminBillingTransaction = {
+  id: string
+  paymentId: string
+  userId: string
+  userName: string | null
+  userEmail: string | null
+  plan: string
+  amountUsd: number
+  currency: string
+  status: string
+  provider: string
+  couponId: string | null
+  subscriptionId: string | null
+  metadata: Record<string, unknown>
+  createdAt: string
+  updatedAt: string | null
+}
+
+export type AdminWebhookRow = {
+  id: string
+  paymentId: string | null
+  provider: string
+  status: string
+  errorMessage: string | null
+  metadata: Record<string, unknown>
+  payloadPreview: string
+  createdAt: string
+}
+
+export type AdminBillingSummary = {
+  totalTransactions: number
+  completedTransactions: number
+  pendingTransactions: number
+  failedTransactions: number
+  refundedTransactions: number
+  revenueUsd: number
+  revenue7dUsd: number
+  revenue30dUsd: number
+  cardTransactions: number
+  cryptoTransactions: number
+  activeSubscriptions: number
+  webhooksTotal: number
+  webhooks24h: number
+  webhookFailures24h: number
+  webhookFailures7d: number
+}
+
+export type AdminBillingOverview = {
+  summary: AdminBillingSummary
+  transactions: AdminBillingTransaction[]
+  webhooks: AdminWebhookRow[]
+  filteredTotal: number
+  hasMore: boolean
+  generatedAt: string
+}
+
+type AdminBillingInput = {
+  search?: string
+  provider?: string
+  status?: string
+  limit?: number
+}
+
+function validateAdminBillingInput(input: unknown): AdminBillingInput {
+  const record =
+    typeof input === 'object' && input !== null ? (input as Record<string, unknown>) : {}
+  return {
+    search: typeof record.search === 'string' ? record.search.slice(0, 200) : '',
+    provider: typeof record.provider === 'string' ? record.provider.slice(0, 40) : '',
+    status: typeof record.status === 'string' ? record.status.slice(0, 32) : '',
+    limit: Number(record.limit) || 100,
+  }
+}
+
+function billingStatusClause(status: string): { sql: string; args: Array<string | number> } | null {
+  const normalized = status.trim().toLowerCase()
+  if (!normalized || normalized === 'all') return null
+  if (normalized === 'completed') return { sql: `(${COMPLETED_STATUS_SQL})`, args: [] }
+  if (normalized === 'pending') return { sql: `(${PENDING_STATUS_SQL})`, args: [] }
+  if (normalized === 'failed') return { sql: `(${FAILED_STATUS_SQL})`, args: [] }
+  if (normalized === 'refunded') return { sql: `(${REFUNDED_STATUS_SQL})`, args: [] }
+  return { sql: `LOWER(COALESCE(status, '')) = ?`, args: [normalized] }
+}
+
+function mapTransactionRow(row: Record<string, unknown>): AdminBillingTransaction {
+  const metadata = parseRecord(row.metadata)
+  const subscriptionId =
+    asString(metadata.subscriptionId) || asString(metadata.subscription_id) || null
+  return {
+    id: String(row.id || ''),
+    paymentId: String(row.payment_id || ''),
+    userId: String(row.user_id || ''),
+    userName: row.user_name ? String(row.user_name) : null,
+    userEmail: row.user_email ? String(row.user_email) : null,
+    plan: String(row.plan || ''),
+    amountUsd: roundUsd(parseAmount(row.amount, row.amount_usd)),
+    currency: String(row.currency || 'USD'),
+    status: String(row.status || 'unknown'),
+    provider: String(row.provider || ''),
+    couponId: row.coupon_id ? String(row.coupon_id) : null,
+    subscriptionId,
+    metadata,
+    createdAt: formatRecentDate(row.created_at),
+    updatedAt: row.updated_at ? formatRecentDate(row.updated_at) : null,
+  }
+}
+
+function mapWebhookRow(row: Record<string, unknown>): AdminWebhookRow {
+  const payload = String(row.payload || '')
+  return {
+    id: String(row.id || ''),
+    paymentId: row.payment_id ? String(row.payment_id) : null,
+    provider: String(row.provider || 'unknown'),
+    status: String(row.status || 'unknown'),
+    errorMessage: row.error_message ? String(row.error_message) : null,
+    metadata: parseRecord(row.metadata),
+    payloadPreview: payload.slice(0, 600),
+    createdAt: formatRecentDate(row.created_at),
+  }
+}
+
+async function queryBillingSummary(): Promise<AdminBillingSummary> {
+  const nowSec = Math.floor(Date.now() / 1000)
+  const since7d = nowSec - 7 * 86_400
+  const since30d = nowSec - 30 * 86_400
+  const values = await Promise.all([
+    scalar('SELECT COUNT(*) FROM billing_transactions'),
+    scalar(`SELECT COUNT(*) FROM billing_transactions WHERE ${COMPLETED_STATUS_SQL}`),
+    scalar(`SELECT COUNT(*) FROM billing_transactions WHERE ${PENDING_STATUS_SQL}`),
+    scalar(`SELECT COUNT(*) FROM billing_transactions WHERE ${FAILED_STATUS_SQL}`),
+    scalar(`SELECT COUNT(*) FROM billing_transactions WHERE ${REFUNDED_STATUS_SQL}`),
+    scalar(
+      `SELECT COALESCE(SUM(${AMOUNT_SQL}), 0) FROM billing_transactions WHERE ${COMPLETED_STATUS_SQL}`,
+    ),
+    scalar(
+      `SELECT COALESCE(SUM(rev), 0) FROM (SELECT (${AMOUNT_SQL}) AS rev, status, ${CREATED_SECONDS_SQL} AS created_s FROM billing_transactions) WHERE ${COMPLETED_STATUS_SQL} AND created_s >= ${since7d}`,
+    ),
+    scalar(
+      `SELECT COALESCE(SUM(rev), 0) FROM (SELECT (${AMOUNT_SQL}) AS rev, status, ${CREATED_SECONDS_SQL} AS created_s FROM billing_transactions) WHERE ${COMPLETED_STATUS_SQL} AND created_s >= ${since30d}`,
+    ),
+    scalar(`SELECT COUNT(*) FROM billing_transactions WHERE ${CARD_PROVIDER_SQL}`),
+    scalar(`SELECT COUNT(*) FROM billing_transactions WHERE ${CRYPTO_PROVIDER_SQL}`),
+    scalar(`SELECT COUNT(*) FROM subscriptions WHERE LOWER(COALESCE(status, '')) = 'active'`),
+    scalar('SELECT COUNT(*) FROM billing_webhook_logs'),
+    scalar(
+      `SELECT COUNT(*) FROM billing_webhook_logs WHERE datetime(created_at) >= datetime('now', '-1 day')`,
+    ),
+    scalar(
+      `SELECT COUNT(*) FROM billing_webhook_logs WHERE ${WEBHOOK_FAILED_SQL} AND datetime(created_at) >= datetime('now', '-1 day')`,
+    ),
+    scalar(
+      `SELECT COUNT(*) FROM billing_webhook_logs WHERE ${WEBHOOK_FAILED_SQL} AND datetime(created_at) >= datetime('now', '-7 day')`,
+    ),
+  ])
+  return {
+    totalTransactions: values[0],
+    completedTransactions: values[1],
+    pendingTransactions: values[2],
+    failedTransactions: values[3],
+    refundedTransactions: values[4],
+    revenueUsd: roundUsd(values[5]),
+    revenue7dUsd: roundUsd(values[6]),
+    revenue30dUsd: roundUsd(values[7]),
+    cardTransactions: values[8],
+    cryptoTransactions: values[9],
+    activeSubscriptions: values[10],
+    webhooksTotal: values[11],
+    webhooks24h: values[12],
+    webhookFailures24h: values[13],
+    webhookFailures7d: values[14],
+  }
+}
+
+async function queryBillingOverview(data: AdminBillingInput): Promise<AdminBillingOverview> {
+  const limit = Math.min(Math.max(Number(data.limit || 100), 1), 200)
+  const search = String(data.search || '').trim().toLowerCase()
+  const provider = String(data.provider || '').trim().toLowerCase()
+  const where: string[] = []
+  const args: Array<string | number | null> = []
+
+  if (search) {
+    const pattern = `%${search}%`
+    where.push(
+      `(LOWER(COALESCE(t.id, '')) LIKE ? OR LOWER(COALESCE(t.payment_id, '')) LIKE ? OR LOWER(COALESCE(t.user_id, '')) LIKE ? OR LOWER(COALESCE(t.plan, '')) LIKE ? OR LOWER(COALESCE(t.provider, '')) LIKE ? OR LOWER(COALESCE(u.email, '')) LIKE ? OR LOWER(COALESCE(u.name, '')) LIKE ?)`,
+    )
+    args.push(pattern, pattern, pattern, pattern, pattern, pattern, pattern)
+  }
+  if (provider && provider !== 'all') {
+    where.push(`LOWER(COALESCE(t.provider, '')) = ?`)
+    args.push(provider)
+  }
+  const statusClause = billingStatusClause(String(data.status || ''))
+  if (statusClause) {
+    where.push(statusClause.sql.replace(/\bstatus\b/g, 't.status'))
+    args.push(...statusClause.args)
+  }
+  const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : ''
+
+  const [summary, countRows, rows, webhookRows] = await Promise.all([
+    queryBillingSummary(),
+    queryRows(
+      `SELECT COUNT(*) AS total FROM billing_transactions t LEFT JOIN user u ON u.id = t.user_id ${whereSql}`,
+      args,
+    ),
+    queryRows(
+      `SELECT t.id, t.payment_id, t.user_id, t.plan, t.amount_usd, t.amount, t.currency, t.status, t.provider, t.coupon_id, t.metadata, t.created_at, t.updated_at, u.name AS user_name, u.email AS user_email
+       FROM billing_transactions t LEFT JOIN user u ON u.id = t.user_id ${whereSql}
+       ORDER BY t.created_at DESC LIMIT ${limit + 1}`,
+      args,
+    ),
+    queryRows(
+      `SELECT id, payment_id, provider, status, error_message, metadata, payload, created_at
+       FROM billing_webhook_logs ORDER BY created_at DESC LIMIT 60`,
+    ),
+  ])
+
+  const hasMore = rows.length > limit
+  const page = hasMore ? rows.slice(0, limit) : rows
+  return {
+    summary,
+    transactions: page.map(mapTransactionRow),
+    webhooks: webhookRows.map(mapWebhookRow),
+    filteredTotal: Number(countRows[0]?.total) || 0,
+    hasMore,
+    generatedAt: new Date().toISOString(),
+  }
+}
+
+export const getAdminBillingOverview = createServerFn({ method: 'POST' })
+  .validator(validateAdminBillingInput)
+  .handler(async ({ data }): Promise<AdminBillingOverview> => {
+    const admin = await requireAdmin()
+    const overview = await queryBillingOverview(data)
+    await recordAdminAudit(admin, 'admin.billing.view', {
+      resourceType: 'billing',
+      metadata: {
+        search: data.search?.trim() || null,
+        provider: data.provider?.trim() || null,
+        status: data.status?.trim() || null,
+        returned: overview.transactions.length,
+      },
+    })
+    return overview
+  })
+
+export type AdminExportKind =
+  | 'platform'
+  | 'users'
+  | 'transactions'
+  | 'webhooks'
+  | 'coupons'
+  | 'audit'
+  | 'subscriptions'
+  | 'sponsorships'
+
+export type AdminExportFormat = 'csv' | 'json'
+
+export type AdminExportResult = {
+  ok: true
+  kind: AdminExportKind
+  format: AdminExportFormat
+  filename: string
+  mimeType: string
+  content: string
+  recordCount: number
+  generatedAt: string
+}
+
+type AdminExportInput = {
+  kind: AdminExportKind
+  format: AdminExportFormat
+}
+
+const EXPORT_KINDS: AdminExportKind[] = [
+  'platform',
+  'users',
+  'transactions',
+  'webhooks',
+  'coupons',
+  'audit',
+  'subscriptions',
+  'sponsorships',
+]
+
+function validateAdminExportInput(input: unknown): AdminExportInput {
+  const record =
+    typeof input === 'object' && input !== null ? (input as Record<string, unknown>) : {}
+  const kind = String(record.kind || 'platform') as AdminExportKind
+  const format = record.format === 'json' ? 'json' : 'csv'
+  return {
+    kind: EXPORT_KINDS.includes(kind) ? kind : 'platform',
+    format,
+  }
+}
+
+function csvCell(value: unknown): string {
+  let text =
+    value === null || value === undefined
+      ? ''
+      : typeof value === 'object'
+        ? JSON.stringify(value)
+        : String(value)
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`
+  if (/[",\n\r]/.test(text)) return `"${text.replace(/"/g, '""')}"`
+  return text
+}
+
+function buildCsv(columns: string[], rows: Array<Record<string, unknown>>): string {
+  const lines = [columns.map(csvCell).join(',')]
+  for (const row of rows) {
+    lines.push(columns.map((column) => csvCell(row[column])).join(','))
+  }
+  return `${lines.join('\r\n')}\r\n`
+}
+
+function dateStamp(): string {
+  const now = new Date()
+  return `${now.getUTCFullYear()}${pad(now.getUTCMonth() + 1)}${pad(now.getUTCDate())}-${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}${pad(now.getUTCSeconds())}`
+}
+
+const EXPORT_COLUMNS: Record<Exclude<AdminExportKind, 'platform'>, string[]> = {
+  users: [
+    'id',
+    'name',
+    'email',
+    'username',
+    'emailVerified',
+    'twoFactorEnabled',
+    'isContributor',
+    'isAdmin',
+    'createdAt',
+    'updatedAt',
+  ],
+  transactions: [
+    'id',
+    'paymentId',
+    'userId',
+    'userName',
+    'userEmail',
+    'plan',
+    'amountUsd',
+    'currency',
+    'status',
+    'provider',
+    'couponId',
+    'subscriptionId',
+    'createdAt',
+    'updatedAt',
+    'metadata',
+  ],
+  webhooks: [
+    'id',
+    'paymentId',
+    'provider',
+    'status',
+    'errorMessage',
+    'createdAt',
+    'metadata',
+    'payload',
+  ],
+  coupons: [
+    'id',
+    'code',
+    'title',
+    'note',
+    'status',
+    'discountPercent',
+    'redemptionLimit',
+    'redemptionCount',
+    'targetUserId',
+    'scope',
+    'expiresAt',
+    'createdBy',
+    'createdAt',
+    'metadata',
+  ],
+  audit: [
+    'id',
+    'createdAt',
+    'action',
+    'status',
+    'source',
+    'method',
+    'path',
+    'ip',
+    'userAgent',
+    'userId',
+    'actorEmail',
+    'actorUserId',
+    'actorType',
+    'actorId',
+    'onBehalfOfUserId',
+    'workspaceId',
+    'resourceType',
+    'resourceId',
+    'metadata',
+  ],
+  subscriptions: [
+    'id',
+    'userId',
+    'userName',
+    'userEmail',
+    'tier',
+    'plan',
+    'status',
+    'seats',
+    'currentPeriodStart',
+    'currentPeriodEnd',
+    'createdAt',
+    'updatedAt',
+    'metadata',
+  ],
+  sponsorships: [
+    'id',
+    'userId',
+    'sponsorName',
+    'sponsorEmail',
+    'amount',
+    'currency',
+    'provider',
+    'tier',
+    'status',
+    'txHash',
+    'createdAt',
+    'metadata',
+  ],
+}
+
+async function collectExportRows(
+  kind: Exclude<AdminExportKind, 'platform'>,
+): Promise<Array<Record<string, unknown>>> {
+  if (kind === 'users') {
+    const rows = await queryRows(
+      `SELECT id, name, email, username, email_verified, two_factor_enabled, is_contributor, created_at, updated_at FROM user ORDER BY created_at DESC LIMIT 5000`,
+    )
+    return rows.map((row) => ({
+      id: String(row.id || ''),
+      name: String(row.name || ''),
+      email: String(row.email || ''),
+      username: row.username ? String(row.username) : null,
+      emailVerified: Boolean(Number(row.email_verified)) || row.email_verified === 'true',
+      twoFactorEnabled: Boolean(Number(row.two_factor_enabled)),
+      isContributor: Boolean(Number(row.is_contributor)),
+      isAdmin: isEmailInAdminList(String(row.email || '')),
+      createdAt: formatRecentDate(row.created_at),
+      updatedAt: row.updated_at ? formatRecentDate(row.updated_at) : null,
+    }))
+  }
+  if (kind === 'transactions') {
+    const rows = await queryRows(
+      `SELECT t.id, t.payment_id, t.user_id, t.plan, t.amount_usd, t.amount, t.currency, t.status, t.provider, t.coupon_id, t.metadata, t.created_at, t.updated_at, u.name AS user_name, u.email AS user_email
+       FROM billing_transactions t LEFT JOIN user u ON u.id = t.user_id
+       ORDER BY t.created_at DESC LIMIT 5000`,
+    )
+    return rows.map((row) => {
+      const mapped = mapTransactionRow(row)
+      return {
+        id: mapped.id,
+        paymentId: mapped.paymentId,
+        userId: mapped.userId,
+        userName: mapped.userName,
+        userEmail: mapped.userEmail,
+        plan: mapped.plan,
+        amountUsd: mapped.amountUsd,
+        currency: mapped.currency,
+        status: mapped.status,
+        provider: mapped.provider,
+        couponId: mapped.couponId,
+        subscriptionId: mapped.subscriptionId,
+        createdAt: mapped.createdAt,
+        updatedAt: mapped.updatedAt,
+        metadata: mapped.metadata,
+      }
+    })
+  }
+  if (kind === 'webhooks') {
+    const rows = await queryRows(
+      `SELECT id, payment_id, provider, status, error_message, metadata, payload, created_at FROM billing_webhook_logs ORDER BY created_at DESC LIMIT 2000`,
+    )
+    return rows.map((row) => ({
+      id: String(row.id || ''),
+      paymentId: row.payment_id ? String(row.payment_id) : null,
+      provider: String(row.provider || ''),
+      status: String(row.status || ''),
+      errorMessage: row.error_message ? String(row.error_message) : null,
+      createdAt: formatRecentDate(row.created_at),
+      metadata: parseRecord(row.metadata),
+      payload: String(row.payload || ''),
+    }))
+  }
+  if (kind === 'coupons') {
+    const rows = await queryRows(
+      `SELECT id, code, title, note, status, discount_percent, discount_percentage, redemption_limit, redemption_count, target_user_id, expires_at, created_by, metadata, created_at, used_count FROM coupons ORDER BY created_at DESC LIMIT 5000`,
+    )
+    return rows.map((row) => {
+      const metadata = parseRecord(row.metadata)
+      return {
+        id: String(row.id || ''),
+        code: String(row.code || row.id || ''),
+        title: row.title ? String(row.title) : null,
+        note: row.note ? String(row.note) : null,
+        status: String(row.status || 'active'),
+        discountPercent: Number(row.discount_percent ?? row.discount_percentage ?? 0) || 0,
+        redemptionLimit: Number(row.redemption_limit ?? 1) || 0,
+        redemptionCount: Number(row.redemption_count ?? row.used_count ?? 0) || 0,
+        targetUserId: row.target_user_id ? String(row.target_user_id) : null,
+        scope: String(metadata.scope || 'open'),
+        expiresAt: row.expires_at ? String(row.expires_at) : null,
+        createdBy: String(row.created_by || ''),
+        createdAt: row.created_at ? formatRecentDate(row.created_at) : null,
+        metadata,
+      }
+    })
+  }
+  if (kind === 'audit') {
+    const rows = await queryRows(
+      `SELECT id, workspace_id, user_id, actor_email, actor_user_id, actor_type, actor_id, on_behalf_of_user_id, action, resource_type, resource_id, status, source, method, path, ip, user_agent, metadata, created_at
+       FROM team_audit_logs ORDER BY created_at DESC LIMIT 5000`,
+    )
+    return rows.map((row) => ({
+      id: String(row.id || ''),
+      createdAt: formatRecentDate(row.created_at),
+      action: String(row.action || ''),
+      status: String(row.status || ''),
+      source: row.source ? String(row.source) : null,
+      method: row.method ? String(row.method) : null,
+      path: row.path ? String(row.path) : null,
+      ip: row.ip ? String(row.ip) : null,
+      userAgent: row.user_agent ? String(row.user_agent) : null,
+      userId: String(row.user_id || ''),
+      actorEmail: row.actor_email ? String(row.actor_email) : null,
+      actorUserId: row.actor_user_id ? String(row.actor_user_id) : null,
+      actorType: row.actor_type ? String(row.actor_type) : null,
+      actorId: row.actor_id ? String(row.actor_id) : null,
+      onBehalfOfUserId: row.on_behalf_of_user_id ? String(row.on_behalf_of_user_id) : null,
+      workspaceId: row.workspace_id ? String(row.workspace_id) : null,
+      resourceType: row.resource_type ? String(row.resource_type) : null,
+      resourceId: row.resource_id ? String(row.resource_id) : null,
+      metadata: parseRecord(row.metadata),
+    }))
+  }
+  if (kind === 'subscriptions') {
+    const rows = await queryRows(
+      `SELECT s.id, s.user_id, s.tier, s.plan, s.status, s.seats, s.current_period_start, s.current_period_end, s.created_at, s.updated_at, s.metadata, u.name AS user_name, u.email AS user_email
+       FROM subscriptions s LEFT JOIN user u ON u.id = s.user_id
+       ORDER BY s.created_at DESC LIMIT 5000`,
+    )
+    return rows.map((row) => ({
+      id: String(row.id || ''),
+      userId: String(row.user_id || ''),
+      userName: row.user_name ? String(row.user_name) : null,
+      userEmail: row.user_email ? String(row.user_email) : null,
+      tier: String(row.tier || ''),
+      plan: row.plan ? String(row.plan) : null,
+      status: String(row.status || ''),
+      seats: Number(row.seats) || 1,
+      currentPeriodStart: row.current_period_start ? formatRecentDate(row.current_period_start) : null,
+      currentPeriodEnd: row.current_period_end ? formatRecentDate(row.current_period_end) : null,
+      createdAt: formatRecentDate(row.created_at),
+      updatedAt: row.updated_at ? formatRecentDate(row.updated_at) : null,
+      metadata: parseRecord(row.metadata),
+    }))
+  }
+  const rows = await queryRows(
+    `SELECT id, user_id, sponsor_name, sponsor_email, amount, currency, provider, tier, status, tx_hash, created_at, metadata FROM sponsorships ORDER BY created_at DESC LIMIT 5000`,
+  )
+  return rows.map((row) => ({
+    id: String(row.id || ''),
+    userId: row.user_id ? String(row.user_id) : null,
+    sponsorName: row.sponsor_name ? String(row.sponsor_name) : null,
+    sponsorEmail: row.sponsor_email ? String(row.sponsor_email) : null,
+    amount: Number(row.amount) || 0,
+    currency: String(row.currency || 'USD'),
+    provider: String(row.provider || ''),
+    tier: String(row.tier || ''),
+    status: String(row.status || ''),
+    txHash: row.tx_hash ? String(row.tx_hash) : null,
+    createdAt: formatRecentDate(row.created_at),
+    metadata: parseRecord(row.metadata),
+  }))
+}
+
+function publicBaseUrl(): string {
+  const raw =
+    process.env.NEXT_PUBLIC_APP_URI ||
+    process.env.APP_URL ||
+    process.env.BETTER_AUTH_URL ||
+    'https://www.kylrix.space'
+  try {
+    return new URL(raw).origin
+  } catch {
+    return 'https://www.kylrix.space'
+  }
+}
+
+export const generateAdminExport = createServerFn({ method: 'POST' })
+  .validator(validateAdminExportInput)
+  .handler(async ({ data }): Promise<AdminExportResult> => {
+    const admin = await requireAdmin()
+    enforceAdminRateLimit(admin.id, 'exports', 30)
+    const generatedAt = new Date().toISOString()
+
+    if (data.kind === 'platform') {
+      const stats = await collectAdminStats()
+      const payload = {
+        version: 1,
+        kind: 'platform',
+        generatedAt,
+        generatedBy: { id: admin.id, email: admin.email },
+        policyReferences: {
+          pricing: `${publicBaseUrl()}/pricing`,
+          terms: `${publicBaseUrl()}/terms-of-service`,
+          privacy: `${publicBaseUrl()}/privacy-policy`,
+          refunds: `${publicBaseUrl()}/refund-policy`,
+          supportEmail: 'support@kylrix.space',
+          paymentMerchantOfRecord: 'Bachs (card payments)',
+          cryptoProcessor: 'BlockBee',
+        },
+        stats,
+      }
+      const content = JSON.stringify(payload, null, 2)
+      const filename = `kylrix-platform-${dateStamp()}.json`
+      await recordAdminAudit(admin, 'admin.export', {
+        resourceType: 'admin_export',
+        metadata: { kind: data.kind, format: 'json', filename, recordCount: 1 },
+      })
+      return {
+        ok: true,
+        kind: data.kind,
+        format: 'json',
+        filename,
+        mimeType: 'application/json; charset=utf-8',
+        content,
+        recordCount: 1,
+        generatedAt,
+      }
+    }
+
+    const rows = await collectExportRows(data.kind)
+    const columns = EXPORT_COLUMNS[data.kind]
+    const filename = `kylrix-${data.kind}-${dateStamp()}.${data.format}`
+    let content = ''
+    if (data.format === 'json') {
+      content = JSON.stringify(
+        {
+          version: 1,
+          kind: data.kind,
+          generatedAt,
+          generatedBy: { id: admin.id, email: admin.email },
+          recordCount: rows.length,
+          data: rows,
+        },
+        null,
+        2,
+      )
+    } else {
+      content = buildCsv(columns, rows)
+    }
+    await recordAdminAudit(admin, 'admin.export', {
+      resourceType: 'admin_export',
+      metadata: {
+        kind: data.kind,
+        format: data.format,
+        filename,
+        recordCount: rows.length,
+      },
+    })
+    return {
+      ok: true,
+      kind: data.kind,
+      format: data.format,
+      filename,
+      mimeType:
+        data.format === 'json'
+          ? 'application/json; charset=utf-8'
+          : 'text/csv; charset=utf-8',
+      content,
+      recordCount: rows.length,
+      generatedAt,
+    }
+  })
+
+export type AdminDocumentKind = 'transaction' | 'platform'
+
+export type AdminDocumentResult = {
+  ok: true
+  kind: AdminDocumentKind
+  filename: string
+  mimeType: string
+  content: string
+  generatedAt: string
+}
+
+type AdminDocumentInput = {
+  kind: AdminDocumentKind
+  transactionId?: string
+}
+
+function validateAdminDocumentInput(input: unknown): AdminDocumentInput {
+  const record =
+    typeof input === 'object' && input !== null ? (input as Record<string, unknown>) : {}
+  return {
+    kind: record.kind === 'platform' ? 'platform' : 'transaction',
+    transactionId:
+      typeof record.transactionId === 'string'
+        ? record.transactionId.trim().slice(0, 200)
+        : undefined,
+  }
+}
+
+function formatDisplayDate(value: string | null | undefined): string {
+  if (!value) return '—'
+  const date = new Date(value)
+  if (!Number.isFinite(date.getTime())) return value
+  return date.toLocaleString('en-US', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: 'UTC',
+  }) + ' UTC'
+}
+
+function formatMoney(value: number, currency = 'USD'): string {
+  try {
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency,
+      maximumFractionDigits: 2,
+    }).format(value)
+  } catch {
+    return `${value.toFixed(2)} ${currency}`
+  }
+}
+
+function renderTable(headers: string[], rows: string[][]): string {
+  if (rows.length === 0) {
+    return '<p class="muted">No rows recorded.</p>'
+  }
+  return `<div class="table-wrap"><table><thead><tr>${headers
+    .map((header) => `<th>${escapeHtml(header)}</th>`)
+    .join('')}</tr></thead><tbody>${rows
+    .map((row) => `<tr>${row.map((cell) => `<td>${cell}</td>`).join('')}</tr>`)
+    .join('')}</tbody></table></div>`
+}
+
+function buildAdminDocumentHtml(input: {
+  title: string
+  subtitle: string
+  generatedBy: AdminSession
+  generatedAt: string
+  sections: string
+}): string {
+  const base = publicBaseUrl()
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex,nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${escapeHtml(input.title)}</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f4f1ec; color: #1a1714; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; line-height: 1.5; }
+  .page { max-width: 980px; margin: 0 auto; padding: 32px 20px 64px; }
+  .toolbar { display: flex; justify-content: flex-end; margin-bottom: 16px; }
+  button { border: 1px solid #1a1714; background: #ffffff; color: #1a1714; border-radius: 10px; padding: 9px 14px; font-size: 12px; font-weight: 700; cursor: pointer; }
+  header { border: 1px solid #d7d0c5; background: #ffffff; border-radius: 18px; padding: 24px; margin-bottom: 18px; }
+  .eyebrow { font-size: 10px; letter-spacing: 0.18em; text-transform: uppercase; font-weight: 800; color: #4f46e5; margin: 0 0 8px; }
+  h1 { margin: 0; font-size: 26px; line-height: 1.15; }
+  .subtitle { margin: 8px 0 0; color: #5b554e; font-size: 13px; }
+  .meta { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 16px; padding-top: 16px; border-top: 1px solid #e8e2d9; font-size: 11px; color: #5b554e; }
+  section { border: 1px solid #d7d0c5; background: #ffffff; border-radius: 16px; padding: 20px; margin-bottom: 16px; }
+  h2 { margin: 0 0 12px; font-size: 15px; }
+  h3 { margin: 16px 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: #5b554e; }
+  dl { display: grid; grid-template-columns: minmax(140px, 220px) minmax(0, 1fr); gap: 8px 16px; margin: 0; font-size: 12px; }
+  dt { color: #6b655e; }
+  dd { margin: 0; font-weight: 600; word-break: break-word; }
+  .table-wrap { overflow-x: auto; border: 1px solid #e0dad0; border-radius: 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 11px; }
+  th { background: #f6f3ee; text-align: left; padding: 8px 10px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: #5b554e; white-space: nowrap; }
+  td { padding: 8px 10px; border-top: 1px solid #ece6dd; vertical-align: top; word-break: break-word; }
+  pre { margin: 0; padding: 12px; border-radius: 12px; background: #f6f3ee; border: 1px solid #e0dad0; font-size: 10.5px; white-space: pre-wrap; word-break: break-word; }
+  .muted { color: #6b655e; font-size: 12px; }
+  .notice { border-left: 3px solid #6366f1; padding: 10px 12px; background: #f2f0ff; border-radius: 8px; font-size: 12px; color: #2e2a55; margin: 12px 0 0; }
+  .pill { display: inline-block; border: 1px solid #d7d0c5; border-radius: 999px; padding: 2px 8px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+  .ok { color: #047857; border-color: #a7f3d0; background: #ecfdf5; }
+  .warn { color: #b45309; border-color: #fde68a; background: #fffbeb; }
+  .bad { color: #b91c1c; border-color: #fecaca; background: #fef2f2; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
+  .metric { border: 1px solid #e0dad0; border-radius: 12px; padding: 12px; background: #faf8f5; }
+  .metric strong { display: block; font-size: 19px; margin-top: 2px; }
+  .metric span { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: #6b655e; }
+  a { color: #4f46e5; }
+  footer { font-size: 10.5px; color: #6b655e; margin-top: 18px; text-align: center; }
+  @media print { body { background: #ffffff; } .page { max-width: none; padding: 0; } .toolbar { display: none; } section, header { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="toolbar"><button type="button" onclick="window.print()">Print / Save as PDF</button></div>
+  <header>
+    <p class="eyebrow">Kylrix · Confidential compliance record</p>
+    <h1>${escapeHtml(input.title)}</h1>
+    <p class="subtitle">${escapeHtml(input.subtitle)}</p>
+    <div class="meta">
+      <span>Generated: ${escapeHtml(formatDisplayDate(input.generatedAt))}</span>
+      <span>Generated by: ${escapeHtml(input.generatedBy.email)}</span>
+      <span>Record generated server-side from Kylrix ledgers</span>
+    </div>
+  </header>
+  ${input.sections}
+  <footer>
+    Internal compliance evidence · Policies: <a href="${escapeHtml(base)}/terms-of-service">Terms</a> · <a href="${escapeHtml(base)}/privacy-policy">Privacy</a> · <a href="${escapeHtml(base)}/refund-policy">Refunds</a> · <a href="${escapeHtml(base)}/pricing">Pricing</a> · support@kylrix.space
+  </footer>
+</div>
+</body>
+</html>`
+}
+
+async function buildTransactionDocument(
+  admin: AdminSession,
+  transactionId: string,
+  generatedAt: string,
+): Promise<AdminDocumentResult> {
+  const id = transactionId.trim()
+  if (!id) throw new Error('Transaction ID or payment ID is required')
+  const candidates = await queryRows(
+    `SELECT t.id, t.payment_id, t.user_id, t.plan, t.amount_usd, t.amount, t.currency, t.status, t.provider, t.coupon_id, t.metadata, t.created_at, t.updated_at, u.name AS user_name, u.email AS user_email, u.username AS user_username
+     FROM billing_transactions t LEFT JOIN user u ON u.id = t.user_id
+     WHERE t.id = ? OR t.payment_id = ? LIMIT 10`,
+    [id, id],
+  )
+  if (candidates.length === 0) throw new Error('Transaction not found')
+  const chosen =
+    candidates.find(
+      (row) =>
+        !String(row.id || '').startsWith('bbp_') &&
+        ['completed', 'paid', 'succeeded', 'success'].includes(
+          String(row.status || '').toLowerCase(),
+        ),
+    ) ??
+    candidates.find((row) => !String(row.id || '').startsWith('bbp_')) ??
+    candidates[0]
+  const tx = mapTransactionRow(chosen)
+  const paymentId = tx.paymentId
+  const metadata = tx.metadata
+
+  const targetUserId =
+    asString(metadata.giftRecipientId) || asString(metadata.targetUserId) || tx.userId
+  const subscriptionRows = tx.subscriptionId
+    ? await queryRows(`SELECT * FROM subscriptions WHERE id = ? LIMIT 1`, [tx.subscriptionId])
+    : await queryRows(
+        `SELECT * FROM subscriptions WHERE user_id = ? ORDER BY created_at DESC LIMIT 1`,
+        [targetUserId],
+      )
+  const subscription = subscriptionRows.at(0)
+  const webhooks = await queryRows(
+    `SELECT id, provider, status, error_message, metadata, created_at FROM billing_webhook_logs WHERE payment_id = ? ORDER BY created_at ASC LIMIT 100`,
+    [paymentId],
+  )
+  const escapedPaymentPattern = `%${paymentId.replace(/[\\%_]/g, '\\$&')}%`
+  const auditEvents = await queryRows(
+    `SELECT id, action, status, source, actor_email, path, ip, created_at FROM team_audit_logs
+     WHERE resource_id = ? OR metadata LIKE ? ESCAPE '\\'
+     ORDER BY created_at ASC LIMIT 50`,
+    [paymentId, escapedPaymentPattern],
+  )
+
+  const statusClass = (status: string) => {
+    const normalized = status.toLowerCase()
+    if (['success', 'completed', 'paid', 'succeeded', 'active'].includes(normalized)) return 'ok'
+    if (['failed', 'signature_failed', 'error', 'refunded', 'disputed'].includes(normalized)) return 'bad'
+    return 'warn'
+  }
+
+  const txDetails = `
+    <section>
+      <h2>1. Payment &amp; order record</h2>
+      <dl>
+        <dt>Transaction ID</dt><dd>${escapeHtml(tx.id)}</dd>
+        <dt>Payment / order ID</dt><dd>${escapeHtml(tx.paymentId)}</dd>
+        <dt>Provider</dt><dd>${escapeHtml(tx.provider || '—')}</dd>
+        <dt>Status</dt><dd><span class="pill ${statusClass(tx.status)}">${escapeHtml(tx.status)}</span></dd>
+        <dt>Plan</dt><dd>${escapeHtml(tx.plan || '—')}</dd>
+        <dt>Amount</dt><dd>${escapeHtml(formatMoney(tx.amountUsd, tx.currency))}</dd>
+        <dt>Payer account</dt><dd>${escapeHtml(tx.userName || '—')} · ${escapeHtml(tx.userEmail || tx.userId)}</dd>
+        <dt>Payer user ID</dt><dd>${escapeHtml(tx.userId)}</dd>
+        <dt>Coupon ID</dt><dd>${escapeHtml(tx.couponId || '—')}</dd>
+        <dt>Created</dt><dd>${escapeHtml(formatDisplayDate(tx.createdAt))}</dd>
+        <dt>Updated</dt><dd>${escapeHtml(formatDisplayDate(tx.updatedAt))}</dd>
+        <dt>Fulfillment target user</dt><dd>${escapeHtml(targetUserId)}</dd>
+        <dt>Subscription ID</dt><dd>${escapeHtml(tx.subscriptionId || (subscription ? String(subscription.id || '') : '—'))}</dd>
+      </dl>
+      <h3>Provider metadata</h3>
+      <pre>${escapeHtml(JSON.stringify(metadata, null, 2))}</pre>
+    </section>`
+
+  const entitlement = subscription
+    ? `
+    <section>
+      <h2>2. Entitlement delivered</h2>
+      <dl>
+        <dt>Subscription ID</dt><dd>${escapeHtml(String(subscription.id || ''))}</dd>
+        <dt>Entitled user ID</dt><dd>${escapeHtml(String(subscription.user_id || ''))}</dd>
+        <dt>Tier / plan</dt><dd>${escapeHtml(String(subscription.plan || subscription.tier || '—'))}</dd>
+        <dt>Status</dt><dd><span class="pill ${statusClass(String(subscription.status || ''))}">${escapeHtml(String(subscription.status || 'unknown'))}</span></dd>
+        <dt>Seats</dt><dd>${escapeHtml(String(subscription.seats ?? 1))}</dd>
+        <dt>Period start</dt><dd>${escapeHtml(formatDisplayDate(subscription.current_period_start ? formatRecentDate(subscription.current_period_start) : null))}</dd>
+        <dt>Period end</dt><dd>${escapeHtml(formatDisplayDate(subscription.current_period_end ? formatRecentDate(subscription.current_period_end) : null))}</dd>
+        <dt>Created</dt><dd>${escapeHtml(formatDisplayDate(subscription.created_at ? formatRecentDate(subscription.created_at) : null))}</dd>
+      </dl>
+    </section>`
+    : `
+    <section>
+      <h2>2. Entitlement delivered</h2>
+      <p class="notice">No linked subscription row was found for this transaction. Review whether this was a sponsorship, a gift awaiting claim, or a failed fulfillment before responding to a payment inquiry.</p>
+    </section>`
+
+  const webhookTable = renderTable(
+    ['Time', 'Provider', 'Status', 'Error', 'Metadata'],
+    webhooks.map((row) => [
+      escapeHtml(formatDisplayDate(row.created_at ? formatRecentDate(row.created_at) : null)),
+      escapeHtml(String(row.provider || '—')),
+      `<span class="pill ${statusClass(String(row.status || ''))}">${escapeHtml(String(row.status || 'unknown'))}</span>`,
+      escapeHtml(String(row.error_message || '—')),
+      `<code>${escapeHtml(JSON.stringify(parseRecord(row.metadata)))}</code>`,
+    ]),
+  )
+
+  const auditTable = renderTable(
+    ['Time', 'Action', 'Status', 'Actor', 'Source', 'Path'],
+    auditEvents.map((row) => [
+      escapeHtml(formatDisplayDate(row.created_at ? formatRecentDate(row.created_at) : null)),
+      escapeHtml(String(row.action || '')),
+      escapeHtml(String(row.status || '')),
+      escapeHtml(String(row.actor_email || '—')),
+      escapeHtml(String(row.source || '')),
+      escapeHtml(String(row.path || '')),
+    ]),
+  )
+
+  const sections = `
+    ${txDetails}
+    ${entitlement}
+    <section>
+      <h2>3. Payment verification &amp; webhook timeline</h2>
+      <p class="muted">${webhooks.length} webhook event${webhooks.length === 1 ? '' : 's'} recorded for payment ID ${escapeHtml(paymentId)}. Webhook signatures are verified by the payment adapter before fulfillment runs.</p>
+      ${webhookTable}
+    </section>
+    <section>
+      <h2>4. Related audit trail</h2>
+      ${auditTable}
+    </section>
+    <section>
+      <h2>5. Customer policy &amp; support references</h2>
+      <dl>
+        <dt>Refund policy</dt><dd><a href="${escapeHtml(publicBaseUrl())}/refund-policy">${escapeHtml(publicBaseUrl())}/refund-policy</a></dd>
+        <dt>Terms of service</dt><dd><a href="${escapeHtml(publicBaseUrl())}/terms-of-service">${escapeHtml(publicBaseUrl())}/terms-of-service</a></dd>
+        <dt>Pricing</dt><dd><a href="${escapeHtml(publicBaseUrl())}/pricing">${escapeHtml(publicBaseUrl())}/pricing</a></dd>
+        <dt>Support contact</dt><dd><a href="mailto:support@kylrix.space">support@kylrix.space</a></dd>
+        <dt>Card merchant of record</dt><dd>Bachs</dd>
+        <dt>Crypto processor</dt><dd>BlockBee</dd>
+      </dl>
+      <p class="notice">Card payments are processed by Bachs as merchant of record. Crypto payments are processed by BlockBee and are generally irreversible. This dossier is generated from Kylrix transaction, subscription, webhook, and audit ledgers and excludes vault secrets, authentication tokens, and encrypted user content.</p>
+    </section>`
+
+  const filename = `kylrix-fulfillment-${tx.paymentId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48) || 'transaction'}.html`
+  return {
+    ok: true,
+    kind: 'transaction',
+    filename,
+    mimeType: 'text/html; charset=utf-8',
+    content: buildAdminDocumentHtml({
+      title: 'Payment Fulfillment & Chargeback Evidence Dossier',
+      subtitle: `Transaction ${tx.id} · Payment ${tx.paymentId}`,
+      generatedBy: admin,
+      generatedAt,
+      sections,
+    }),
+    generatedAt,
+  }
+}
+
+async function buildPlatformDocument(
+  admin: AdminSession,
+  generatedAt: string,
+): Promise<AdminDocumentResult> {
+  const [stats, overview] = await Promise.all([
+    collectAdminStats(),
+    queryBillingOverview({ limit: 25 }),
+  ])
+  const failedWebhookCount = stats.webhookFailures24h
+  const pendingCount = stats.transactionsPending
+  const checks: Array<{ label: string; status: 'pass' | 'attention'; detail: string }> = [
+    {
+      label: 'Admin access control',
+      status: 'pass',
+      detail: 'Authenticated session is required first; access then requires an exact email match in the server-only ADMINS allowlist on every admin server function.',
+    },
+    {
+      label: 'Admin action auditing',
+      status: 'pass',
+      detail: `${stats.auditEvents24h} audit events recorded in the last 24 hours. Admin access, exports, document generation, email sends, coupon changes, and AI analyses are audited.`,
+    },
+    {
+      label: 'Webhook verification & failures',
+      status: failedWebhookCount === 0 ? 'pass' : 'attention',
+      detail:
+        failedWebhookCount === 0
+          ? 'No failed or signature-rejected webhooks in the last 24 hours.'
+          : `${failedWebhookCount} failed or signature-rejected webhook event(s) in the last 24 hours require reconciliation review.`,
+    },
+    {
+      label: 'Pending fulfillment reconciliation',
+      status: pendingCount === 0 ? 'pass' : 'attention',
+      detail:
+        pendingCount === 0
+          ? 'No pending payment transactions awaiting fulfillment.'
+          : `${pendingCount} transaction(s) are pending/processing. Confirm each has a successful webhook and linked entitlement.`,
+    },
+    {
+      label: 'Transaction-to-entitlement linkage',
+      status: 'pass',
+      detail: `${stats.transactionsCompleted} completed transaction(s); ${stats.activeSubscriptions} active subscription row(s) present. Use per-transaction dossiers to verify individual fulfillment chains.`,
+    },
+    {
+      label: 'Public policies & support surface',
+      status: 'pass',
+      detail: 'Terms of service, privacy policy, refund policy, pricing, and support@kylrix.space are published for customer and processor review.',
+    },
+    {
+      label: 'Data minimization',
+      status: 'pass',
+      detail: 'Admin exports and documents exclude vault plaintext, encrypted vault payloads, password hashes, session tokens, and payment provider secrets.',
+    },
+  ]
+
+  const checksTable = renderTable(
+    ['Control', 'Result', 'Evidence'],
+    checks.map((check) => [
+      escapeHtml(check.label),
+      `<span class="pill ${check.status === 'pass' ? 'ok' : 'warn'}">${check.status === 'pass' ? 'ready' : 'attention'}</span>`,
+      escapeHtml(check.detail),
+    ]),
+  )
+
+  const metrics = `
+    <section>
+      <h2>1. Platform snapshot</h2>
+      <div class="grid">
+        <div class="metric"><span>Users</span><strong>${stats.totalUsers}</strong></div>
+        <div class="metric"><span>Paid users</span><strong>${stats.paidUsers}</strong></div>
+        <div class="metric"><span>Workspaces</span><strong>${stats.workspaces}</strong></div>
+        <div class="metric"><span>Completed transactions</span><strong>${stats.transactionsCompleted}</strong></div>
+        <div class="metric"><span>Revenue recognized</span><strong>${escapeHtml(formatMoney(stats.revenueUsd))}</strong></div>
+        <div class="metric"><span>Active subscriptions</span><strong>${stats.activeSubscriptions}</strong></div>
+        <div class="metric"><span>Webhook failures (24h)</span><strong>${stats.webhookFailures24h}</strong></div>
+        <div class="metric"><span>Pending transactions</span><strong>${stats.transactionsPending}</strong></div>
+        <div class="metric"><span>Audit events (24h)</span><strong>${stats.auditEvents24h}</strong></div>
+      </div>
+    </section>`
+
+  const controls = `
+    <section>
+      <h2>2. Compliance controls &amp; evidence readiness</h2>
+      ${checksTable}
+    </section>`
+
+  const txTable = renderTable(
+    ['Created', 'Transaction', 'Payment', 'User', 'Plan', 'Amount', 'Provider', 'Status'],
+    overview.transactions.map((tx) => [
+      escapeHtml(formatDisplayDate(tx.createdAt)),
+      escapeHtml(tx.id),
+      escapeHtml(tx.paymentId),
+      escapeHtml(tx.userEmail || tx.userId),
+      escapeHtml(tx.plan),
+      escapeHtml(formatMoney(tx.amountUsd, tx.currency)),
+      escapeHtml(tx.provider),
+      `<span class="pill ${['completed', 'paid', 'succeeded', 'success'].includes(tx.status.toLowerCase()) ? 'ok' : tx.status.toLowerCase() === 'failed' ? 'bad' : 'warn'}">${escapeHtml(tx.status)}</span>`,
+    ]),
+  )
+
+  const ledger = `
+    <section>
+      <h2>3. Recent transaction ledger (latest 25)</h2>
+      ${txTable}
+    </section>`
+
+  const webhookTable = renderTable(
+    ['Created', 'Payment', 'Provider', 'Status', 'Error'],
+    overview.webhooks.slice(0, 25).map((hook) => [
+      escapeHtml(formatDisplayDate(hook.createdAt)),
+      escapeHtml(hook.paymentId || '—'),
+      escapeHtml(hook.provider),
+      `<span class="pill ${['success', 'processed', 'ok'].includes(hook.status.toLowerCase()) ? 'ok' : 'warn'}">${escapeHtml(hook.status)}</span>`,
+      escapeHtml(hook.errorMessage || '—'),
+    ]),
+  )
+
+  const webhookSection = `
+    <section>
+      <h2>4. Recent webhook activity (latest 25)</h2>
+      <p class="muted">${stats.webhooksTotal} total webhook log row(s); ${stats.webhooks24h} in the last 24 hours; ${stats.webhookFailures7d} failed or signature-rejected in the last 7 days.</p>
+      ${webhookTable}
+    </section>`
+
+  const policySection = `
+    <section>
+      <h2>5. Policy &amp; evidence references</h2>
+      <dl>
+        <dt>Terms of Service</dt><dd><a href="${escapeHtml(publicBaseUrl())}/terms-of-service">${escapeHtml(publicBaseUrl())}/terms-of-service</a></dd>
+        <dt>Privacy Policy</dt><dd><a href="${escapeHtml(publicBaseUrl())}/privacy-policy">${escapeHtml(publicBaseUrl())}/privacy-policy</a></dd>
+        <dt>Refund Policy</dt><dd><a href="${escapeHtml(publicBaseUrl())}/refund-policy">${escapeHtml(publicBaseUrl())}/refund-policy</a></dd>
+        <dt>Pricing</dt><dd><a href="${escapeHtml(publicBaseUrl())}/pricing">${escapeHtml(publicBaseUrl())}/pricing</a></dd>
+        <dt>Support</dt><dd><a href="mailto:support@kylrix.space">support@kylrix.space</a></dd>
+        <dt>Data stores</dt><dd>Turso/libSQL: user, billing_transactions, billing_webhook_logs, subscriptions, coupons, team_audit_logs</dd>
+      </dl>
+    </section>`
+
+  const filename = `kylrix-compliance-report-${dateStamp()}.html`
+  return {
+    ok: true,
+    kind: 'platform',
+    filename,
+    mimeType: 'text/html; charset=utf-8',
+    content: buildAdminDocumentHtml({
+      title: 'Platform Compliance & Fulfillment Readiness Report',
+      subtitle: 'Deployment-wide snapshot of access controls, payment verification, fulfillment linkage, and audit evidence',
+      generatedBy: admin,
+      generatedAt,
+      sections: `${metrics}${controls}${ledger}${webhookSection}${policySection}`,
+    }),
+    generatedAt,
+  }
+}
+
+export const generateAdminDocument = createServerFn({ method: 'POST' })
+  .validator(validateAdminDocumentInput)
+  .handler(async ({ data }): Promise<AdminDocumentResult> => {
+    const admin = await requireAdmin()
+    enforceAdminRateLimit(admin.id, 'documents', 30)
+    const generatedAt = new Date().toISOString()
+    const result =
+      data.kind === 'platform'
+        ? await buildPlatformDocument(admin, generatedAt)
+        : await buildTransactionDocument(admin, data.transactionId || '', generatedAt)
+    await recordAdminAudit(admin, 'admin.compliance.document', {
+      resourceType: 'compliance_document',
+      resourceId: data.kind === 'transaction' ? data.transactionId || null : null,
+      metadata: {
+        kind: result.kind,
+        filename: result.filename,
+      },
+    })
+    return result
+  })
+
+export type AdminAiResult = {
+  ok: true
+  provider: 'workers-ai' | 'google-ai' | 'openai' | 'rules'
+  configured: boolean
+  analysis: string
+  generatedAt: string
+  note: string
+}
+
+type AdminAiInput = {
+  question?: string
+}
+
+function validateAdminAiInput(input: unknown): AdminAiInput {
+  const record =
+    typeof input === 'object' && input !== null ? (input as Record<string, unknown>) : {}
+  return {
+    question: typeof record.question === 'string' ? record.question.trim().slice(0, 1500) : '',
+  }
+}
+
+function sanitizeStatsForAi(stats: AdminStats) {
+  return {
+    generatedAt: stats.generatedAt,
+    totals: {
+      users: stats.totalUsers,
+      newUsers7d: stats.newUsers7d,
+      newUsers30d: stats.newUsers30d,
+      activeSessions: stats.activeSessions,
+      proUsers: stats.proUsers,
+      teamsUsers: stats.teamsUsers,
+      paidUsers: stats.paidUsers,
+      contributorUsers: stats.contributorUsers,
+      lockedAccounts: stats.lockedAccounts,
+      workspaces: stats.workspaces,
+      workspaceObjects: stats.workspaceObjects,
+      workspaceMembers: stats.workspaceMembers,
+    },
+    content: {
+      ideas: stats.ideas,
+      goals: stats.goals,
+      events: stats.events,
+      forms: stats.forms,
+      vaultItems: stats.vaultItems,
+      totpSecrets: stats.totpSecrets,
+      workflows: stats.workflows,
+      threads: stats.threads,
+      threadMessages: stats.threadMessages,
+      comments: stats.comments,
+      tags: stats.tags,
+    },
+    usage: {
+      apiRequestsToday: stats.apiRequestsToday,
+      apiKeysActive: stats.apiKeysActive,
+      auditEvents24h: stats.auditEvents24h,
+      securityEvents24h: stats.securityEvents24h,
+      tokenSecurityEvents24h: stats.tokenSecurityEvents24h,
+      publicVaultReports7d: stats.publicVaultReports,
+    },
+    billing: {
+      transactionsTotal: stats.transactionsTotal,
+      transactionsCompleted: stats.transactionsCompleted,
+      transactionsPending: stats.transactionsPending,
+      transactionsFailed: stats.transactionsFailed,
+      transactionsRefunded: stats.transactionsRefunded,
+      cardTransactions: stats.cardTransactions,
+      cryptoTransactions: stats.cryptoTransactions,
+      otherProviderTransactions: stats.otherProviderTransactions,
+      revenueUsd: stats.revenueUsd,
+      revenue7dUsd: stats.revenue7dUsd,
+      revenue30dUsd: stats.revenue30dUsd,
+      activeSubscriptions: stats.activeSubscriptions,
+      webhooksTotal: stats.webhooksTotal,
+      webhooks24h: stats.webhooks24h,
+      webhookFailures24h: stats.webhookFailures24h,
+      webhookFailures7d: stats.webhookFailures7d,
+      couponsActive: stats.couponsActive,
+      couponsRedeemed: stats.couponsRedeemed,
+      sponsorshipsTotal: stats.sponsorshipsTotal,
+      sponsorshipsUsd: stats.sponsorshipsUsd,
+    },
+    dailyLast14Days: stats.analytics.map((day) => ({
+      date: day.date,
+      signups: day.users,
+      completedTransactions: day.transactions,
+      revenueUsd: day.revenueUsd,
+    })),
+  }
+}
+
+function rulesBriefing(stats: AdminStats, question: string): string {
+  const lines = [
+    'Computed operations briefing (no external AI provider configured):',
+    `- Users: ${stats.totalUsers} total, ${stats.newUsers7d} new in 7 days, ${stats.newUsers30d} new in 30 days; ${stats.activeSessions} active sessions.`,
+    `- Revenue: $${stats.revenueUsd.toFixed(2)} recognized across ${stats.transactionsCompleted} completed transactions; $${stats.revenue30dUsd.toFixed(2)} in the last 30 days.`,
+    `- Fulfillment health: ${stats.activeSubscriptions} active subscriptions; ${stats.transactionsPending} pending transaction(s); ${stats.webhookFailures24h} webhook failure(s) in 24h.`,
+    `- Content footprint: ${stats.ideas} ideas, ${stats.goals} goals, ${stats.events} events, ${stats.forms} forms, ${stats.vaultItems} vault items, ${stats.workspaces} workspaces.`,
+  ]
+  if (stats.transactionsPending > 0) {
+    lines.push('- Action: reconcile pending transactions against webhook logs and subscription rows.')
+  }
+  if (stats.webhookFailures24h > 0) {
+    lines.push('- Action: review failed or signature-rejected webhooks in Billing & Compliance.')
+  }
+  if (question) {
+    lines.push(`- Question received: "${question.slice(0, 200)}". Configure an AI provider on the server for narrative analysis.`)
+  }
+  return lines.join('\n')
+}
+
+export const runAdminAiAnalysis = createServerFn({ method: 'POST' })
+  .validator(validateAdminAiInput)
+  .handler(async ({ data }): Promise<AdminAiResult> => {
+    const admin = await requireAdmin()
+    enforceAdminRateLimit(admin.id, 'ai', 5)
+    const stats = await collectAdminStats()
+    const aggregate = sanitizeStatsForAi(stats)
+    const generatedAt = new Date().toISOString()
+    const question = data.question || ''
+    const systemPrompt =
+      'You are a cautious operations and compliance analyst for Kylrix. ' +
+      'You receive only aggregate, de-identified platform metrics. Never invent user identities or personal data. ' +
+      'Do not request secrets, vault plaintext, or user content. Give a concise executive briefing with: (1) key observations, ' +
+      '(2) revenue and fulfillment risks, (3) operational or compliance follow-ups. Use plain language and quantify anything you claim.'
+    const userPrompt = `Aggregate platform metrics (JSON):\n${JSON.stringify(aggregate)}\n\nAdmin question (optional): ${question || 'Summarize platform health, revenue, fulfillment integrity, and compliance readiness.'}`
+
+    const completion = await runAgentCompletion({
+      system: systemPrompt,
+      prompt: userPrompt,
+    })
+
+    const analysis = completion?.text || rulesBriefing(stats, question)
+    const provider = completion?.provider || 'rules'
+    await recordAdminAudit(admin, 'admin.ai.analyze', {
+      resourceType: 'admin_ai',
+      metadata: {
+        provider,
+        configured: Boolean(completion),
+        questionLength: question.length,
+      },
+    })
+
+    return {
+      ok: true,
+      provider,
+      configured: Boolean(completion),
+      analysis,
+      generatedAt,
+      note: completion
+        ? 'Only aggregate platform counts and revenue totals were sent to the configured AI provider. No user content, vault data, or personal identifiers were included.'
+        : 'No server AI provider is configured, so a deterministic briefing was computed from aggregate metrics. Configure CLOUDFLARE_ACCOUNT_ID/CLOUDFLARE_API_TOKEN, GOOGLE_API_KEY, or OPENAI_API_KEY/OPENROUTER_API_KEY to enable narrative analysis.',
+    }
+  })
