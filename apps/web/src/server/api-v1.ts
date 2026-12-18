@@ -213,8 +213,8 @@ async function ensureObjectRead(
     throw new ApiError(
       403,
       decision.permission
-        ? 'This collaborator token does not have access to this object'
-        : 'This collaborator token can only access its assigned object',
+        ? 'This scoped key does not have access to this object'
+        : 'This scoped key can only access its assigned objects',
     )
   }
   throw new ApiError(404, notFound)
@@ -244,8 +244,8 @@ async function ensureObjectWrite(
     throw new ApiError(
       403,
       decision.permission
-        ? 'This collaborator token has read-only access'
-        : 'This collaborator token can only access its assigned object',
+        ? 'This scoped key has read-only access'
+        : 'This scoped key can only access its assigned objects',
     )
   }
   throw new ApiError(403, forbidden)
@@ -580,7 +580,7 @@ export async function apiBillingStatus(userId: string) {
     source: tier === 'FREE' ? 'none' : 'subscription_row',
     features: {
       teams: context.teamsAccess,
-      granularCollaboratorKeys: context.proAccess,
+      scopedKeys: context.proAccess,
       securityManager: context.teamsAccess,
       backgroundFlows: context.proAccess,
       managedAi: context.proAccess,
@@ -734,7 +734,7 @@ export async function apiInviteCollaborator(userId: string, body: Record<string,
   if (!resourceType || !resourceId) throw new ApiError(400, 'resourceType and resourceId are required')
   if (!targetUserId) throw new ApiError(400, 'targetUserId is required')
   if (targetUserId === userId) throw new ApiError(400, 'You cannot invite yourself')
-  assertProFeature(await resolveUserPlanContext(userId), 'Granular object collaboration')
+  assertProFeature(await resolveUserPlanContext(userId), 'Object collaboration')
 
   const resource = await loadCollabResource(resourceType, resourceId)
   if (!resource) throw new ApiError(404, 'Resource not found')
@@ -3379,9 +3379,14 @@ function actorHasActiveGrant(
   if (!actor || !isBoundCollaboratorToken(actor)) return false
   const grant = actor.grant
   if (!grant || !isGrantActive(grant)) return false
-  return (
-    canonicalCollaboratorType(grant.resourceType) === canonicalCollaboratorType(resourceType) &&
-    grant.resourceId === resourceId
+  const type = canonicalCollaboratorType(resourceType)
+  const resources = grant.resources.length
+    ? grant.resources
+    : [{ resourceType: grant.resourceType, resourceId: grant.resourceId }]
+  return resources.some(
+    (resource) =>
+      canonicalCollaboratorType(resource.resourceType) === type &&
+      resource.resourceId === resourceId,
   )
 }
 

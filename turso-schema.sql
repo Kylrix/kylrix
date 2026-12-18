@@ -1616,6 +1616,7 @@ CREATE TABLE IF NOT EXISTS token_grants (
   owner_id TEXT NOT NULL,
   resource_type TEXT NOT NULL,
   resource_id TEXT NOT NULL,
+  resources TEXT,
   permission TEXT NOT NULL DEFAULT 'viewer',
   created_by TEXT NOT NULL,
   created_at TEXT NOT NULL,

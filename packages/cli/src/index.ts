@@ -1005,24 +1005,29 @@ collaborators
 collaborators
   .command('key <itemId> [access]')
   .alias('token')
-  .description('Create an object-scoped collaborator key for an item id (read, write, or admin)')
+  .description('Create a scoped key for one or more object ids (read, write, or admin)')
   .option('-t, --type <resourceType>', 'Object type (auto-detected from the item id when omitted)')
+  .option('-o, --objects <ids>', 'Comma-separated additional object ids to include in the same scoped key')
   .option('-p, --permission <level>', 'Access level: read, write, or admin')
   .option('--scope <level>', 'Alias for --permission')
   .option('-n, --name <label>', 'Key label')
   .option('--expires <days>', 'Days until expiry (0 for never)', '0')
-  .action((itemId, access, cmdOpts) =>
-    createCollaboratorKeyCommand(itemId, {
+  .action((itemId, access, cmdOpts) => {
+    const extraItems = String(cmdOpts.objects || '')
+      .split(',')
+      .map((id: string) => id.trim())
+      .filter(Boolean);
+    return createCollaboratorKeyCommand([itemId, ...extraItems], {
       ...program.opts(),
       ...cmdOpts,
       permission: access || cmdOpts.scope || cmdOpts.permission,
-    })
-  );
+    });
+  });
 
 collaborators
   .command('keys')
   .alias('tokens')
-  .description('List object-scoped collaborator keys')
+  .description('List scoped keys')
   .option('-t, --type <resourceType>', 'Filter by object type')
   .option('-i, --item <itemId>', 'Filter by item id')
   .action((cmdOpts) => listCollaboratorKeysCommand({ ...program.opts(), ...cmdOpts }));
@@ -1030,7 +1035,7 @@ collaborators
 collaborators
   .command('update-key <tokenId> [access]')
   .alias('update-token')
-  .description('Change a collaborator key permission (read, write, or admin)')
+  .description('Change a scoped key permission (read, write, or admin)')
   .option('-p, --permission <level>', 'Access level: read, write, or admin')
   .option('--scope <level>', 'Alias for --permission')
   .action((tokenId, access, cmdOpts) =>
@@ -1044,7 +1049,7 @@ collaborators
 collaborators
   .command('revoke-key <tokenId>')
   .alias('revoke-token')
-  .description('Revoke an object-scoped collaborator key')
+  .description('Revoke a scoped key')
   .action((tokenId, cmdOpts) =>
     revokeCollaboratorKeyCommand(tokenId, { ...program.opts(), ...cmdOpts })
   );

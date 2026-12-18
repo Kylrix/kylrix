@@ -1365,7 +1365,7 @@ function SecurityInsightsCard({
   const insights = [
     {
       title: 'Leaked key detection',
-      meta: 'Spot agent and collaborator keys that may have leaked.',
+      meta: 'Spot agent and scoped keys that may have leaked.',
     },
     {
       title: 'Scope restriction',

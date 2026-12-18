@@ -138,7 +138,7 @@ function normalizeKeyPermission(value?: string): string {
 }
 
 export async function createCollaboratorKeyCommand(
-  itemId: string,
+  itemIds: string | string[],
   opts: CollabOpts & {
     type?: string;
     permission?: string;
@@ -149,9 +149,17 @@ export async function createCollaboratorKeyCommand(
   try {
     const client = requireAuthClient(opts);
     const permission = normalizeKeyPermission(opts.permission);
+    const items = (Array.isArray(itemIds) ? itemIds : [itemIds])
+      .map((id) => String(id || '').trim())
+      .filter(Boolean);
+    if (items.length === 0) throw new Error('Provide at least one object id');
     const res = await client.collaborators.createToken({
-      resourceId: itemId,
+      resourceId: items[0],
       resourceType: opts.type || undefined,
+      resources: items.map((id) => ({
+        resourceId: id,
+        ...(opts.type ? { resourceType: opts.type } : {}),
+      })),
       permission,
       name: opts.name || undefined,
       expiresInDays: Number(opts.expires) || 0,
@@ -164,15 +172,27 @@ export async function createCollaboratorKeyCommand(
 
     const view = res.view || {};
     const grant = view.grant || {};
-    printSuccess(`Created collaborator key ${pc.bold(view.name || itemId)}`);
-    printInfo(`Item: ${grant.resourceType || opts.type || 'auto'} ${grant.resourceId || itemId}`);
+    const targets =
+      Array.isArray(grant.resources) && grant.resources.length > 0
+        ? grant.resources
+        : [{ resourceType: grant.resourceType || opts.type || 'auto', resourceId: grant.resourceId || items[0] }];
+    printSuccess(`Created scoped key ${pc.bold(view.name || items[0])}`);
+    if (targets.length === 1) {
+      const target = targets[0] || {};
+      printInfo(`Object: ${target.resourceType || 'auto'} ${target.resourceId || items[0]}`);
+    } else {
+      printInfo(`Objects: ${targets.length}`);
+      for (const target of targets) {
+        printInfo(`  • ${target.resourceType || 'auto'} ${target.resourceId}`);
+      }
+    }
     printInfo(`Access: ${keyAccessLabel(grant.permission || permission)}`);
     if (view.id) printInfo(`Key ID: ${view.id}`);
     if (view.expiresAt) printInfo(`Expires: ${view.expiresAt}`);
     console.log(`\n${res.token}\n`);
     printWarning('Copy this key now. It will not be shown again.');
   } catch (err: any) {
-    printError('Failed to create collaborator key', err);
+    printError('Failed to create scoped key', err);
     process.exit(1);
   }
 }
@@ -192,18 +212,30 @@ export async function listCollaboratorKeysCommand(
       return;
     }
 
-    const rows = (res.items || []).map((token: any) => ({
-      id: token.id || '',
-      name: token.name || '',
-      type: token.grant?.resourceType || '',
-      itemId: token.grant?.resourceId || '',
-      access: keyAccessLabel(token.grant?.permission),
-      status: token.status || '',
-      expiresAt: (token.expiresAt || '').substring(0, 10),
-    }));
+    const rows = (res.items || []).map((token: any) => {
+      const grant = token.grant || {};
+      const resources =
+        Array.isArray(grant.resources) && grant.resources.length > 0
+          ? grant.resources
+          : grant.resourceId
+            ? [{ resourceType: grant.resourceType || '', resourceId: grant.resourceId }]
+            : [];
+      return {
+        id: token.id || '',
+        name: token.name || '',
+        type: resources.length > 1 ? 'scoped' : grant.resourceType || resources[0]?.resourceType || '',
+        itemId:
+          resources.length > 1
+            ? `${resources.length} objects`
+            : grant.resourceId || resources[0]?.resourceId || '',
+        access: keyAccessLabel(grant.permission),
+        status: token.status || '',
+        expiresAt: (token.expiresAt || '').substring(0, 10),
+      };
+    });
     printTable(rows, ['id', 'name', 'type', 'itemId', 'access', 'status', 'expiresAt']);
   } catch (err: any) {
-    printError('Failed to list collaborator keys', err);
+    printError('Failed to list scoped keys', err);
     process.exit(1);
   }
 }
@@ -224,11 +256,11 @@ export async function updateCollaboratorKeyCommand(
 
     const view = res?.view || res || {};
     const grant = view.grant || {};
-    printSuccess(`Updated collaborator key ${pc.bold(tokenId)}`);
+    printSuccess(`Updated scoped key ${pc.bold(tokenId)}`);
     printInfo(`Access: ${keyAccessLabel(grant.permission || permission)}`);
     if (view.name) printInfo(`Name: ${view.name}`);
   } catch (err: any) {
-    printError('Failed to update collaborator key', err);
+    printError('Failed to update scoped key', err);
     process.exit(1);
   }
 }
@@ -243,9 +275,9 @@ export async function revokeCollaboratorKeyCommand(tokenId: string, opts: Collab
       return;
     }
 
-    printSuccess(`Revoked collaborator key ${pc.bold(tokenId)}`);
+    printSuccess(`Revoked scoped key ${pc.bold(tokenId)}`);
   } catch (err: any) {
-    printError('Failed to revoke collaborator key', err);
+    printError('Failed to revoke scoped key', err);
     process.exit(1);
   }
 }

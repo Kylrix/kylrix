@@ -470,9 +470,21 @@ const SAFE_READ_SCOPES = new Set<string>([
 
 function restrictedScopesForToken(token: TokenView): PatScope[] {
   if (token.category === 'collaborator_token' && token.grant) {
-    const type = token.grant.resourceType === 'idea' ? 'note' : token.grant.resourceType === 'project' ? 'workspace' : token.grant.resourceType
-    const readScope = (RESOURCE_SCOPES as Partial<Record<string, PatScope>>)[type]
-    return readScope ? [readScope] : []
+    const targets = token.grant.resources.length
+      ? token.grant.resources
+      : [{ resourceType: token.grant.resourceType, resourceId: token.grant.resourceId }]
+    const scopes = new Set<PatScope>()
+    for (const target of targets) {
+      const type =
+        target.resourceType === 'idea'
+          ? 'note'
+          : target.resourceType === 'project'
+            ? 'workspace'
+            : target.resourceType
+      const readScope = (RESOURCE_SCOPES as Partial<Record<string, PatScope>>)[type]
+      if (readScope) scopes.add(readScope)
+    }
+    return [...scopes]
   }
   const safe = token.scopes.filter((scope) => SAFE_READ_SCOPES.has(scope))
   if (safe.length > 0) return safe
@@ -710,9 +722,18 @@ async function loadOwnerToken(
   const managed = await managedWorkspaceIds(actorId)
   const meta = parseRecord(row.metadata)
   const metaWorkspace = typeof meta.workspaceId === 'string' ? meta.workspaceId : ''
+  const grantTargets = grant
+    ? grant.resources.length
+      ? grant.resources
+      : [{ resourceType: grant.resourceType, resourceId: grant.resourceId }]
+    : []
   const workspaceManaged =
     (metaWorkspace && managed.has(metaWorkspace)) ||
-    (grant?.resourceType === 'workspace' && managed.has(grant.resourceId))
+    grantTargets.some(
+      (target) =>
+        (target.resourceType === 'workspace' || target.resourceType === 'project') &&
+        managed.has(target.resourceId),
+    )
   if (!workspaceManaged) throw new AccessError(404, 'Token not found')
   return { token, ownerId, grantResourceId: grant?.resourceId ?? null }
 }
@@ -732,12 +753,31 @@ async function listManagedTokenItems(userId: string): Promise<SecurityTokenItem[
         .select({ tokenId: tokenGrants.tokenId })
         .from(tokenGrants)
         .where(
-          and(
-            eq(tokenGrants.resourceType, 'workspace'),
-            inArray(tokenGrants.resourceId, managedIds),
+          or(
+            and(
+              eq(tokenGrants.resourceType, 'workspace'),
+              inArray(tokenGrants.resourceId, managedIds),
+            ),
+            sql`${tokenGrants.resources} LIKE ${'%"resourceType":"workspace"%'}`,
           ),
         )
-      for (const grant of grants) workspaceGrantTokenIds.add(grant.tokenId)
+      for (const grantRow of grants) {
+        const grant = await getTokenGrantByTokenId(grantRow.tokenId)
+        const targets = grant?.resources.length
+          ? grant.resources
+          : grant
+            ? [{ resourceType: grant.resourceType, resourceId: grant.resourceId }]
+            : []
+        if (
+          targets.some(
+            (target) =>
+              (target.resourceType === 'workspace' || target.resourceType === 'project') &&
+              managed.has(target.resourceId),
+          )
+        ) {
+          workspaceGrantTokenIds.add(grantRow.tokenId)
+        }
+      }
     } catch {
       // Ignore if grants table is absent.
     }
@@ -813,7 +853,7 @@ const SECURITY_ENDPOINTS: SecurityEndpoint[] = [
 const SECURITY_PROTECTIONS = [
   'Live request telemetry watches IP spread, bursts, and sensitive endpoint probing',
   'Leaked keys are auto-restricted to read-only scopes on detection',
-  'Granular collaborator keys drop to viewer on their single object when restricted',
+  'Scoped keys drop to viewer on every assigned object when restricted',
   'Remote revoke endpoints kill access instantly without waiting for key expiry',
   'Every leak, restriction, and revocation is written to an incident trail',
 ]

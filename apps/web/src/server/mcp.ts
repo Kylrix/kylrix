@@ -1237,7 +1237,7 @@ const TOOLS: ToolDef[] = [
   {
     name: 'list_collaborator_tokens',
     description:
-      'List granular collaborator keys: object-scoped keys that grant an agent access to one selected object.',
+      'List scoped keys: object-scoped keys that grant an agent access to one or more selected objects.',
     resource: 'collaborators',
     field: 'read',
     inputSchema: {
@@ -1256,32 +1256,45 @@ const TOOLS: ToolDef[] = [
   {
     name: 'create_collaborator_token',
     description:
-      'Create a granular collaborator key limited to one selected object (note, goal, event, form, vault, totp, flow, workspace, or agent_session). Unlike standard agent keys, the exact object is chosen at mint time. Only the object id is required; the object type is detected automatically when omitted. Requires the Pro or Teams plan.',
+      'Create a scoped key limited to one or more selected objects (note, goal, event, form, vault, totp, flow, workspace, or agent_session). Unlike standard agent keys, the exact objects are chosen at mint time and all share one permission level. Pass resources for multiple objects (for example a note id, a goal id, and a vault item id) or a single resourceId; object types are detected automatically when omitted. Requires the Pro or Teams plan.',
     resource: 'collaborators',
     field: 'write',
     inputSchema: {
       type: 'object',
       properties: {
-        name: stringProp('Token label'),
+        name: stringProp('Key label (defaults to the selected object names)'),
         resourceType: stringProp('Optional object type: note | goal | event | form | vault | totp | flow | workspace | agent_session (auto-detected from resourceId)'),
-        resourceId: stringProp('Exact object id this key can access'),
+        resourceId: stringProp('Exact object id this key can access (single-object shorthand)'),
+        resources: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 50,
+          description: 'Objects this key can access. Provide one entry per object; each resourceId is required and resourceType is auto-detected when omitted.',
+          items: {
+            type: 'object',
+            properties: {
+              resourceType: stringProp('Optional object type (auto-detected from resourceId)'),
+              resourceId: stringProp('Exact object id'),
+            },
+            required: ['resourceId'],
+          },
+        },
         permission: { type: 'string', enum: ['read', 'write', 'admin'] },
         expiresInDays: numberProp('Days until expiry (0 for never)'),
       },
-      required: ['resourceId'],
     },
     run: (auth, args) => apiCreateCollaboratorToken(auth.userId, args, { source: 'mcp' }),
   },
   {
     name: 'update_collaborator_token',
     description:
-      'Change the permission level of a granular collaborator key (read, write, or admin).',
+      'Change the permission level of a scoped key (read, write, or admin) across all its assigned objects.',
     resource: 'collaborators',
     field: 'write',
     inputSchema: {
       type: 'object',
       properties: {
-        id: stringProp('Collaborator token id'),
+        id: stringProp('Scoped key id'),
         permission: { type: 'string', enum: ['read', 'write', 'admin'] },
       },
       required: ['id', 'permission'],
@@ -1297,12 +1310,12 @@ const TOOLS: ToolDef[] = [
   {
     name: 'revoke_collaborator_token',
     description:
-      'Revoke a granular collaborator key.',
+      'Revoke a scoped key.',
     resource: 'collaborators',
     field: 'write',
     inputSchema: {
       type: 'object',
-      properties: { id: stringProp('Collaborator token id') },
+      properties: { id: stringProp('Scoped key id') },
       required: ['id'],
     },
     run: (auth, args) =>
@@ -1407,7 +1420,7 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'invite_collaborator',
-    description: 'Invite someone to a resource with read or write permission. Granular object collaboration requires the Pro or Teams plan.',
+    description: 'Invite someone to a resource with read or write permission. Object collaboration requires the Pro or Teams plan.',
     resource: 'collaborators',
     field: 'write',
     inputSchema: {
@@ -1981,7 +1994,7 @@ export async function handleMcp(request: Request, auth: BearerAuth): Promise<Res
       capabilities: { tools: {} },
       serverInfo: { name: 'kylrix', version: '1.0.0' },
       instructions:
-        'Kylrix is a local-first workspace. Use tools/list to discover available tools for ideas, goals, events, forms, flows, chats, workspaces, tags, vault, and trash. Use workspaceId arguments when working inside a workspace; omit it for personal items. Free plans include personal vault, sync, persistent memory, unlimited share links, and basic MCP/API access (30 req/min, 500/day), plus up to 3 workspaces, 2 people per workspace (owner + 1 member), and 1 active agent key. Pro raises limits (600 req/min, 50k/day), unlocks unlimited workspaces, agent keys, and share links, background flows, scheduled agent/flow jobs, managed AI agents, granular collaborator keys, and up to 3 people per workspace (owner + 2 members). Granular collaborator keys (create_collaborator_token / list_collaborator_tokens / update_collaborator_token / revoke_collaborator_token) scope a key to one chosen object with read, write, or admin access on Pro and Teams plans, and multiple keys can exist per object. prune_vault_env prunes secret variables absent from a sample env list. Teams plans ($60/mo base with 5 seats total including the owner, +$10/mo per extra seat) unlock 3,000 req/min, roles, shared vaults, audit logs, and Security Manager tools (get_security_manager, scan_key_activity, report_leaked_key, restrict_key_scopes, revoke_key_remotely) for leak detection, automatic scope restriction, and instant remote revocation.',
+        'Kylrix is a local-first workspace. Use tools/list to discover available tools for ideas, goals, events, forms, flows, chats, workspaces, tags, vault, and trash. Use workspaceId arguments when working inside a workspace; omit it for personal items. Free plans include personal vault, sync, persistent memory, unlimited share links, and basic MCP/API access (30 req/min, 500/day), plus up to 3 workspaces, 2 people per workspace (owner + 1 member), and 1 active agent key. Pro raises limits (600 req/min, 50k/day), unlocks unlimited workspaces, agent keys, and share links, background flows, scheduled agent/flow jobs, managed AI agents, scoped keys, and up to 3 people per workspace (owner + 2 members). Scoped keys (create_collaborator_token / list_collaborator_tokens / update_collaborator_token / revoke_collaborator_token) access one or more selected objects (for example a note and a goal) with one shared read, write, or admin permission level on Pro and Teams plans, and multiple keys can exist per object. prune_vault_env prunes secret variables absent from a sample env list. Teams plans ($60/mo base with 5 seats total including the owner, +$10/mo per extra seat) unlock 3,000 req/min, roles, shared vaults, audit logs, and Security Manager tools (get_security_manager, scan_key_activity, report_leaked_key, restrict_key_scopes, revoke_key_remotely) for leak detection, automatic scope restriction, and instant remote revocation.',
     }
     const clientInfo = clientInfoFrom(payload.params)
     try {

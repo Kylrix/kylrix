@@ -37,7 +37,7 @@ const PLANS: Plan[] = [
       'Unlimited workspaces, agent keys, and share links',
       'Background and scheduled flows',
       'Managed AI agents and in-app AI',
-      'Granular collaborator keys and up to 3 people per workspace (owner + 2 members)',
+      'Scoped keys (pick one or more objects) and up to 3 people per workspace (owner + 2 members)',
       'Two-hour sudo window',
     ],
   },
@@ -52,7 +52,7 @@ const PLANS: Plan[] = [
       'Security Manager: leak detection, auto-restrict, instant remote revoke',
       'Team roles, shared workspaces, and shared private vaults',
       'Team audit logs (technical security and audit controls)',
-      'Granular collaborator keys and team throughput',
+      'Scoped keys and team throughput',
     ],
   },
 ]
@@ -127,7 +127,7 @@ function PricingPage() {
         <p className="mt-3 max-w-2xl text-sm leading-6 text-[var(--ob-text-muted)] sm:text-base sm:leading-7">
           Kylrix is free to start with your full private vault, sync, persistent memory, unlimited
           share links, and basic MCP/API access. Pro unlocks higher API limits, unlimited workspaces
-          and agent keys, background flows, managed AI agents, and granular collaborator keys. Teams
+          and agent keys, background flows, managed AI agents, and scoped keys. Teams
           adds shared vaults, roles, audit logs, Security Manager with automatic leak detection,
           scope restriction, and instant remote revocation. Team pricing is $60/mo with 5 seats
           total including the owner (owner + 4 members), plus $10/mo per extra seat. Yearly billing
@@ -218,7 +218,7 @@ function PricingPage() {
             <p className="text-xs leading-5 text-[var(--ob-text-muted)]">
               Paid plans are monthly or yearly subscriptions for hosted software access: higher API
               limits, unlimited workspaces and agent keys, background flows, managed AI features,
-              team roles, shared vaults, audit logs, granular collaborator keys, and Security Manager
+              team roles, shared vaults, audit logs, scoped keys, and Security Manager
               protections. Team plans start at $60/mo for 5 seats total including the owner; extra
               seats are $10/mo each.
               Yearly billing charges 10.5 months for 12 months of access. Access is delivered

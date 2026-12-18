@@ -64,7 +64,7 @@ const PERSONAS: Record<
       'Replace ad-hoc secret managers and opaque AI SaaS memories with a verifiable substrate: Better Auth + passkeys, SHA-256 hashed PATs, short-lived HKDF agent tokens, and strict CSP/HSTS edge headers.',
     outcomes: [
       {
-        metric: '36 Granular Scopes',
+        metric: '36 API Scopes',
         detail: 'Restrict PATs to read-only notes, vault metadata, or specific flow triggers.',
       },
       {

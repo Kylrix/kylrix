@@ -635,8 +635,9 @@ export class KylrixClient {
     remove: (data: { resourceType: string; resourceId: string; targetUserId: string }) =>
       this.request('DELETE', '/collaborators', { body: data }),
     createToken: (data: {
-      resourceId: string;
+      resourceId?: string;
       resourceType?: string;
+      resources?: Array<{ resourceId: string; resourceType?: string }>;
       permission?: string;
       name?: string;
       expiresInDays?: number;

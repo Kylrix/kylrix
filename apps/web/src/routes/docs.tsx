@@ -69,7 +69,7 @@ function DocsPage() {
           <p className="mt-2 text-sm leading-6 text-[var(--ob-text-muted)]">
             The API and MCP server use personal tokens. Create one in Settings → Agent Keys, then
             send it as a bearer token. Each token can be limited to read-only or read/write per
-            resource, and revoked at any time. Granular collaborator keys scope a key to one exact
+            resource, and revoked at any time. Scoped keys grant access to one or more exact
             object with read, write, or admin access on Pro and Teams plans.
           </p>
         </div>
@@ -142,28 +142,30 @@ function DocsPage() {
             <Code>{MCP_EXAMPLE}</Code>
           </Section>
 
-          <Section icon={<KeyRound size={15} />} title="Granular collaborator keys">
+          <Section icon={<KeyRound size={15} />} title="Scoped keys">
             <p>
-              Standard agent keys carry a broad permission set. Granular collaborator keys are
-              different: you pick the exact individual object — an idea, goal, event, form, flow,
-              vault item, auth code, workspace, or agent session — and the key can reach only that
-              object with read, write, or admin access.
+              Standard agent keys carry a broad permission set. Scoped keys are different: you pick
+              the exact objects — for example a note with id xxx, a goal with id yyy, and a vault
+              item with id zzz — and the key can reach only those selected objects with one shared
+              read, write, or admin access level.
             </p>
             <p>
-              Create them in Settings → Agent Keys, from the CLI with{' '}
+              Create them from any object&apos;s Scoped keys panel, from the CLI with{' '}
               <code>kylrix collaborators key &lt;itemId&gt; --permission read|write|admin</code>, or
               over REST/MCP with <code>POST /collaborators/tokens</code> (scope{' '}
-              <code>collaborators:write</code>) or <code>create_collaborator_token</code>. Only the
-              item id is required — the object type is detected automatically. They are available on
-              Pro and Teams plans.
+              <code>collaborators:write</code>) or <code>create_collaborator_token</code>. Pass a{' '}
+              <code>resources</code> array of <code>{'{ resourceType, resourceId }'}</code> entries
+              to scope a key to several objects, or the single <code>resourceId</code> shorthand.
+              Resource types are detected automatically when omitted. They are available on Pro and
+              Teams plans.
             </p>
           </Section>
 
           <Section icon={<ShieldAlert size={15} />} title="Security Manager (Teams)">
             <p>
               Settings → Security Manager watches live key activity for leaks and abuse. Leaked or
-              abusive keys are automatically restricted to read-only scopes, granular collaborator
-              keys are reduced to viewer on their object, and every incident is recorded in an
+              abusive keys are automatically restricted to read-only scopes, scoped keys are reduced
+              to viewer on every assigned object, and every incident is recorded in an
               audit trail.
             </p>
             <p>

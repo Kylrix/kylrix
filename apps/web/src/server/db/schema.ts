@@ -1280,6 +1280,7 @@ export const tokenGrants = sqliteTable(
     ownerId: text('owner_id').notNull(),
     resourceType: text('resource_type').notNull(),
     resourceId: text('resource_id').notNull(),
+    resources: text('resources'),
     permission: text('permission').notNull().default('viewer'),
     createdBy: text('created_by').notNull(),
     createdAt: text('created_at').notNull(),

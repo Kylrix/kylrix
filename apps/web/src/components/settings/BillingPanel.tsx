@@ -288,7 +288,7 @@ export function BillingPanel({
                 </div>
                 <p className="mt-1 flex-1 text-[11px] leading-5 text-[var(--ob-text-muted)]">
                   600/min (50k calls/day) · unlimited workspaces, agent keys, and share links ·
-                  background and scheduled flows · managed AI agents · collaborator keys · up to 3
+                  background and scheduled flows · managed AI agents · scoped keys · up to 3
                   people per workspace (owner + 2 members) · two-hour sudo window. Yearly charges
                   10.5 months for 12.
                 </p>
@@ -311,7 +311,7 @@ export function BillingPanel({
                 <p className="mt-1 flex-1 text-[11px] leading-5 text-[var(--ob-text-muted)]">
                   5 seats total including the owner (owner + 4 members), +$10/mo per extra seat ·
                   3,000/min (500k calls/day) · shared vaults and workspaces · roles · team audit
-                  logs · Security Manager · granular keys. Yearly $630 base + $105/extra seat (10.5
+                  logs · Security Manager · scoped keys. Yearly $630 base + $105/extra seat (10.5
                   months for 12).
                 </p>
                 <Link

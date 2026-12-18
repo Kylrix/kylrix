@@ -2361,7 +2361,7 @@ async function handleCommand(
             type: 4,
             data: {
               content:
-                '❌ Collaborator tokens only access one object and cannot link a Discord account. Use a full personal token instead.',
+                '❌ Scoped keys only access their assigned objects and cannot link a Discord account. Use a full personal token instead.',
             },
           }
         }

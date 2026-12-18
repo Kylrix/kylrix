@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Check, Copy, KeyRound, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { Check, Copy, KeyRound, Plus, RefreshCw, Trash2, X } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import {
   SidebarCard,
@@ -11,10 +11,12 @@ import {
 } from '../sidebar/SidebarChrome'
 import {
   createCollaboratorToken,
+  listCollaboratorObjects,
   listCollaboratorTokensForObject,
   revokeCollaboratorToken,
   updateCollaboratorToken,
 } from '../../server/access'
+import type { CollaboratorObjectOption } from '../../server/access'
 import type { TokenView } from '../../server/pats'
 
 type KeyAccess = 'viewer' | 'editor' | 'admin'
@@ -92,6 +94,11 @@ export function CollaboratorKeysSidebar({
   const [minted, setMinted] = useState<{ token: string; view: TokenView } | null>(null)
   const [copied, setCopied] = useState(false)
   const [confirmRevokeId, setConfirmRevokeId] = useState<string | null>(null)
+  const [objectOptions, setObjectOptions] = useState<CollaboratorObjectOption[]>([])
+  const [targets, setTargets] = useState<Array<{ resourceType: string; resourceId: string }>>([
+    { resourceType, resourceId },
+  ])
+  const [targetQuery, setTargetQuery] = useState('')
 
   const load = useCallback(
     async (soft = false) => {
@@ -102,7 +109,7 @@ export function CollaboratorKeysSidebar({
         const rows = await listCollaboratorTokensForObject({ data: { resourceType, resourceId } })
         setTokens(rows)
       } catch (err: any) {
-        setError(err?.message || 'Failed to load collaborator keys')
+        setError(err?.message || 'Failed to load scoped keys')
       } finally {
         setLoading(false)
         setRefreshing(false)
@@ -115,16 +122,72 @@ export function CollaboratorKeysSidebar({
     void load()
   }, [load])
 
+  useEffect(() => {
+    let active = true
+    void listCollaboratorObjects()
+      .then((rows) => {
+        if (active) setObjectOptions(rows)
+      })
+      .catch(() => {
+        // object picker stays limited to the current item if the catalog fails to load
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const targetKey = (type: string, id: string) => `${type}:${id}`
+  const selectedKeys = new Set(targets.map((target) => targetKey(target.resourceType, target.resourceId)))
+  const optionByKey = new Map(
+    objectOptions.map((option) => [targetKey(option.resourceType, option.resourceId), option]),
+  )
+  const filteredOptions = objectOptions
+    .filter((option) => !selectedKeys.has(targetKey(option.resourceType, option.resourceId)))
+    .filter((option) => {
+      const query = targetQuery.trim().toLowerCase()
+      if (!query) return true
+      return (
+        option.title.toLowerCase().includes(query) ||
+        option.subtitle.toLowerCase().includes(query) ||
+        option.resourceType.toLowerCase().includes(query)
+      )
+    })
+    .slice(0, 8)
+
+  const targetLabel = (target: { resourceType: string; resourceId: string }) => {
+    const option = optionByKey.get(targetKey(target.resourceType, target.resourceId))
+    if (option) return option.title
+    if (target.resourceType === resourceType && target.resourceId === resourceId && title) {
+      return title
+    }
+    return target.resourceId
+  }
+
+  const addTarget = (option: CollaboratorObjectOption) => {
+    const key = targetKey(option.resourceType, option.resourceId)
+    if (selectedKeys.has(key)) return
+    setTargets((current) => [
+      ...current,
+      { resourceType: option.resourceType, resourceId: option.resourceId },
+    ])
+    setTargetQuery('')
+  }
+
+  const removeTarget = (index: number) => {
+    setTargets((current) => (current.length <= 1 ? current : current.filter((_, i) => i !== index)))
+  }
+
   const mint = async () => {
-    if (minting) return
+    if (minting || targets.length === 0) return
     setMinting(true)
     setError(null)
     try {
       const created = await createCollaboratorToken({
         data: {
-          name: name.trim() || `${title || resourceType} key`,
-          resourceType,
-          resourceId,
+          name: name.trim(),
+          resourceType: targets[0]?.resourceType ?? resourceType,
+          resourceId: targets[0]?.resourceId ?? resourceId,
+          resources: targets,
           permission: access,
           expiresInDays: expiryDays,
         },
@@ -136,7 +199,7 @@ export function CollaboratorKeysSidebar({
       setExpiryDays(0)
       await load(true)
     } catch (err: any) {
-      setError(err?.message || 'Failed to create collaborator key')
+      setError(err?.message || 'Failed to create scoped key')
     } finally {
       setMinting(false)
     }
@@ -163,7 +226,7 @@ export function CollaboratorKeysSidebar({
       setConfirmRevokeId(null)
       await load(true)
     } catch (err: any) {
-      setError(err?.message || 'Failed to revoke collaborator key')
+      setError(err?.message || 'Failed to revoke scoped key')
     } finally {
       setBusyId(null)
     }
@@ -184,8 +247,8 @@ export function CollaboratorKeysSidebar({
     <SidebarFrame
       icon={<KeyRound size={15} />}
       accent="#6366F1"
-      title="Collaborator keys"
-      subtitle={`${title || resourceType} · ${tokens.length} key${tokens.length === 1 ? '' : 's'}`}
+      title="Scoped keys"
+      subtitle={`${tokens.length} key${tokens.length === 1 ? '' : 's'} for this item`}
       onClose={() => api.close()}
       headerActions={
         <button
@@ -211,11 +274,11 @@ export function CollaboratorKeysSidebar({
           <SidebarCard className="border-emerald-500/30">
             <div className="mb-2 flex items-center gap-2 text-xs font-bold text-emerald-300">
               <Check size={14} />
-              <span>New collaborator key created</span>
+              <span>New scoped key created</span>
             </div>
             <div className="mb-2 text-[11px] text-white/50">
-              Copy it now. It will not be shown again. It only works for this item and can be
-              used to sign in to the CLI.
+              Copy it now. It will not be shown again. It only works for the selected{' '}
+              {targets.length === 1 ? 'object' : 'objects'} and can be used to sign in to the CLI.
             </div>
             <div className="flex items-start gap-2">
               <code className="min-w-0 flex-1 rounded-lg border border-white/10 bg-[#0A0908] px-2.5 py-2 font-mono text-[11px] break-all text-white/90">
@@ -235,7 +298,7 @@ export function CollaboratorKeysSidebar({
         )}
 
         <SidebarCard>
-          <SidebarLabel>Mint a new key</SidebarLabel>
+          <SidebarLabel>Create a scoped key</SidebarLabel>
           <div className="mt-3 flex flex-col gap-3">
             <div>
               <label className="mb-1.5 block text-[11px] font-medium text-white/50">
@@ -248,6 +311,66 @@ export function CollaboratorKeysSidebar({
                 maxLength={160}
                 className={SIDEBAR_INPUT}
               />
+            </div>
+            <div>
+              <span className="mb-1.5 block text-[11px] font-medium text-white/50">
+                Objects this key can access
+              </span>
+              <div className="flex flex-col gap-1.5">
+                {targets.map((target, index) => (
+                  <div
+                    key={targetKey(target.resourceType, target.resourceId)}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#0A0908] px-2.5 py-1.5"
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate text-[11px] font-semibold text-white/85">
+                        {targetLabel(target)}
+                      </div>
+                      <div className="truncate font-mono text-[10px] text-white/35">
+                        {target.resourceType.replace(/_/g, ' ')} · {target.resourceId}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => removeTarget(index)}
+                      disabled={targets.length <= 1}
+                      aria-label="Remove object from this key"
+                      className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-white/10 text-white/45 transition-colors hover:border-white/25 hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
+                    >
+                      <X size={12} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+              <input
+                value={targetQuery}
+                onChange={(event) => setTargetQuery(event.target.value)}
+                placeholder="Search notes, goals, events, vault items…"
+                className={`${SIDEBAR_INPUT} mt-2`}
+              />
+              {filteredOptions.length > 0 && (
+                <div className="mt-1.5 flex max-h-40 flex-col gap-1 overflow-y-auto rounded-xl border border-white/10 bg-[#000000] p-1">
+                  {filteredOptions.map((option) => (
+                    <button
+                      key={targetKey(option.resourceType, option.resourceId)}
+                      type="button"
+                      onClick={() => addTarget(option)}
+                      className="flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-white/[0.06]"
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate text-[11px] font-semibold text-white/85">
+                          {option.title}
+                        </span>
+                        <span className="block truncate text-[10px] text-white/35">
+                          {option.resourceType.replace(/_/g, ' ')}
+                          {option.subtitle ? ` · ${option.subtitle}` : ''}
+                        </span>
+                      </span>
+                      <Plus size={12} className="shrink-0 text-white/45" />
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
             <div>
               <span className="mb-1.5 block text-[11px] font-medium text-white/50">
@@ -290,17 +413,20 @@ export function CollaboratorKeysSidebar({
                 ))}
               </div>
             </div>
-            <SidebarPrimaryButton onClick={() => void mint()} disabled={minting}>
+            <SidebarPrimaryButton
+              onClick={() => void mint()}
+              disabled={minting || targets.length === 0}
+            >
               <Plus size={14} />
-              <span>{minting ? 'Creating…' : 'Create key'}</span>
+              <span>{minting ? 'Creating…' : 'Create scoped key'}</span>
             </SidebarPrimaryButton>
           </div>
         </SidebarCard>
 
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between px-0.5">
-            <SidebarLabel>Existing keys</SidebarLabel>
-            <span className="text-[10px] text-white/30">Unlimited keys per item</span>
+            <SidebarLabel>Existing scoped keys</SidebarLabel>
+            <span className="text-[10px] text-white/30">Unlimited keys</span>
           </div>
 
           {loading && tokens.length === 0 && (
@@ -312,8 +438,8 @@ export function CollaboratorKeysSidebar({
           {!loading && tokens.length === 0 && (
             <SidebarCard>
               <div className="text-xs text-white/50">
-                No collaborator keys for this item yet. Create one above to grant read, write, or
-                admin access to just this object.
+                No scoped keys for this item yet. Create one above to grant read, write, or admin
+                access to this object and any other objects you select.
               </div>
             </SidebarCard>
           )}
@@ -323,6 +449,15 @@ export function CollaboratorKeysSidebar({
             const active = status === 'Active'
             const currentAccess = accessValue(token.grant?.permission)
             const working = busyId === token.id
+            const tokenTargets = token.grant?.resources.length
+              ? token.grant.resources
+              : token.grant
+                ? [{ resourceType: token.grant.resourceType, resourceId: token.grant.resourceId }]
+                : []
+            const matchingTargets = tokenTargets.filter(
+              (target) =>
+                target.resourceType === resourceType && target.resourceId === resourceId,
+            )
             return (
               <SidebarCard key={token.id} className="flex flex-col gap-2.5">
                 <div className="flex items-start justify-between gap-2">
@@ -332,6 +467,11 @@ export function CollaboratorKeysSidebar({
                     </div>
                     <div className="mt-0.5 font-mono text-[10px] text-white/35">
                       {token.prefix ? `${token.prefix}…` : token.id}
+                    </div>
+                    <div className="mt-1 text-[10px] text-white/45">
+                      {matchingTargets.length > 0 && tokenTargets.length === 1
+                        ? 'Scoped to this object'
+                        : `Scoped to ${tokenTargets.length} object${tokenTargets.length === 1 ? '' : 's'}`}
                     </div>
                   </div>
                   <span

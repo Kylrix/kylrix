@@ -64,7 +64,7 @@ export function buildObjectMenuItems(options: ObjectMenuOptions): ContextMenuIte
 
   if (options.onCollaboratorKeys) {
     items.push({
-      label: 'Collaborator keys',
+      label: 'Scoped keys',
       icon: <KeyRound size={16} />,
       onClick: options.onCollaboratorKeys,
     })

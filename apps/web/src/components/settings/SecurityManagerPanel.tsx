@@ -38,10 +38,17 @@ const STATUS_LABELS: Record<SecurityStatus, string> = {
 
 function itemScopeLabel(item: SecurityTokenItem): string {
   if (item.token.category === 'collaborator_token' && item.token.grant) {
-    const { resourceType, resourceId, permission } = item.token.grant
+    const { resourceType, resourceId, permission, resources } = item.token.grant
     const access =
       permission === 'admin' ? 'full control' : permission === 'editor' ? 'view + edit' : 'view only'
-    return `Granular key · ${resourceType.replace(/_/g, ' ')} ${resourceId} · ${access}`
+    const targets = resources.length
+      ? resources
+      : [{ resourceType, resourceId }]
+    const scope =
+      targets.length === 1 && targets[0]
+        ? `${targets[0].resourceType.replace(/_/g, ' ')} ${targets[0].resourceId}`
+        : `${targets.length} objects`
+    return `Scoped key · ${scope} · ${access}`
   }
   return `Agent key · ${item.token.scopes.length} permissions`
 }
@@ -269,7 +276,7 @@ export function SecurityManagerPanel({ hasTeams }: { hasTeams: boolean }) {
         </div>
         {!data || data.tokens.length === 0 ? (
           <p className="mt-3 text-xs text-[var(--ob-text-muted)]">
-            No keys are visible yet. Create an agent key or granular collaborator key and activity
+            No keys are visible yet. Create an agent key or scoped key and activity
             will show up here as it happens.
           </p>
         ) : (

@@ -47,7 +47,7 @@ export const Route = createFileRoute('/api/v1/search/semantic')({
           const auth = await authenticateBearerRequest(request)
           if (!auth) return json({ ok: false, error: 'Missing or invalid token' }, 401)
           if (isBoundCollaboratorToken(auth)) {
-            return json({ ok: false, error: 'Collaborator tokens cannot use semantic search' }, 403)
+            return json({ ok: false, error: 'Scoped keys cannot use semantic search' }, 403)
           }
           if (!scopeOk(auth.scopes, 'notes', 'read')) {
             throw Object.assign(new Error('This token lacks the notes:read permission'), {
@@ -80,7 +80,7 @@ export const Route = createFileRoute('/api/v1/search/semantic')({
           const auth = await authenticateBearerRequest(request)
           if (!auth) return json({ ok: false, error: 'Missing or invalid token' }, 401)
           if (isBoundCollaboratorToken(auth)) {
-            return json({ ok: false, error: 'Collaborator tokens cannot use semantic search' }, 403)
+            return json({ ok: false, error: 'Scoped keys cannot use semantic search' }, 403)
           }
           if (!scopeOk(auth.scopes, 'notes', 'write')) {
             throw Object.assign(new Error('This token lacks the notes:write permission'), {

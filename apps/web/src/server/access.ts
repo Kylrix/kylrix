@@ -24,7 +24,15 @@ import {
   revokeTokenForUser,
   updateCollaboratorGrantForUser,
 } from './pats'
-import type { BearerAuth, CreatedToken, PatScope, TokenGrantPermission, TokenView } from './pats'
+import type {
+  BearerAuth,
+  CreatedToken,
+  PatScope,
+  TokenGrantPermission,
+  TokenGrantResource,
+  TokenGrantView,
+  TokenView,
+} from './pats'
 import { recordAuditEvent } from './audit'
 import { assertProFeature, resolveUserPlanContext } from './billing/entitlements'
 
@@ -305,6 +313,26 @@ export async function resolveUserResourceAccess(
   return makeDecision(permission, false, loaded)
 }
 
+function grantResources(
+  grant: { resourceType: string; resourceId: string; resources?: TokenGrantResource[] } | null | undefined,
+): TokenGrantResource[] {
+  if (grant?.resources?.length) return grant.resources
+  if (!grant) return []
+  return [{ resourceType: grant.resourceType, resourceId: grant.resourceId }]
+}
+
+function grantPrimary(grant: TokenGrantView): TokenGrantResource {
+  return grantResources(grant)[0] ?? { resourceType: grant.resourceType, resourceId: grant.resourceId }
+}
+
+function grantHasResource(grant: TokenGrantView, resourceType: string, resourceId: string): boolean {
+  const type = canonicalCollaboratorType(resourceType)
+  return grantResources(grant).some(
+    (resource) =>
+      canonicalCollaboratorType(resource.resourceType) === type && resource.resourceId === resourceId,
+  )
+}
+
 export async function resolveResourceAccess(
   actor: BearerAuth | null | undefined,
   resourceType: string,
@@ -315,14 +343,13 @@ export async function resolveResourceAccess(
   const type = canonicalCollaboratorType(resourceType)
   if (isBoundCollaboratorToken(actor)) {
     const grant = actor.grant
-    if (!isGrantActive(grant)) return makeDecision(null, true, null)
-    if (
-      canonicalCollaboratorType(grant!.resourceType) !== type ||
-      grant!.resourceId !== resourceId
-    ) {
-      return makeDecision(null, true, null)
-    }
-    return makeDecision(grant!.permission, true, resource ?? null)
+    if (!grant || !isGrantActive(grant)) return makeDecision(null, true, null)
+    const matches =
+      type === 'flow'
+        ? await flowMatchesGrant(grant, resourceId)
+        : grantHasResource(grant, type, resourceId)
+    if (!matches) return makeDecision(null, true, null)
+    return makeDecision(grant.permission, true, resource ?? null)
   }
   if (actor.category === 'collaborator_token') return makeDecision(null, true, null)
   return resolveUserResourceAccess(actor.userId, type, resourceId, resource)
@@ -347,8 +374,8 @@ export async function assertResourceAccess(
       throw new AccessError(
         403,
         decision.permission
-          ? 'This collaborator token does not have write access to its object'
-          : 'This collaborator token can only access its assigned object',
+          ? 'This scoped key does not have write access to this object'
+          : 'This scoped key can only access its assigned objects',
         'forbidden',
       )
     }
@@ -375,6 +402,17 @@ function scopesForGrant(resourceType: string, permission: ResourcePermission): P
   const scopes: string[] = [`${resource}:read`]
   if (permission !== 'viewer') scopes.push(`${resource}:write`)
   return scopes as PatScope[]
+}
+
+function scopesForGrants(
+  resources: readonly TokenGrantResource[],
+  permission: ResourcePermission,
+): PatScope[] {
+  const scopes = new Set<PatScope>()
+  for (const resource of resources) {
+    for (const scope of scopesForGrant(resource.resourceType, permission)) scopes.add(scope)
+  }
+  return [...scopes]
 }
 
 const GRANT_RESOURCE_TYPES = Object.keys(RESOURCE_SCOPE)
@@ -406,55 +444,121 @@ async function auditCollaboratorAction(
   })
 }
 
+type RequestedScope = { resourceType: string; resourceId: string }
+
+function requestedScopesFromBody(body: Record<string, unknown>): RequestedScope[] {
+  const raw: unknown[] = []
+  if (Array.isArray(body.resources)) raw.push(...body.resources)
+  else if (Array.isArray(body.targets)) raw.push(...body.targets)
+  if (raw.length === 0 && body.resourceId != null) {
+    raw.push({ resourceType: body.resourceType, resourceId: body.resourceId })
+  }
+  if (raw.length > 50) {
+    throw new AccessError(400, 'A scoped key can include up to 50 objects')
+  }
+  const scopes: RequestedScope[] = []
+  for (const item of raw) {
+    let resourceType = ''
+    let resourceId = ''
+    if (typeof item === 'string') {
+      resourceId = item.trim()
+    } else if (item && typeof item === 'object') {
+      const record = item as Record<string, unknown>
+      resourceType = canonicalCollaboratorType(String(record.resourceType ?? record.type ?? ''))
+      resourceId = String(record.resourceId ?? record.id ?? '').trim().slice(0, 200)
+    }
+    if (!resourceId) continue
+    if (resourceType && !RESOURCE_SCOPE[resourceType]) {
+      throw new AccessError(400, `Unsupported object type for a scoped key: ${resourceType}`)
+    }
+    if (
+      scopes.some(
+        (existing) =>
+          existing.resourceType === resourceType && existing.resourceId === resourceId,
+      )
+    ) {
+      continue
+    }
+    scopes.push({ resourceType, resourceId })
+  }
+  if (scopes.length === 0) {
+    throw new AccessError(400, 'Provide resources (at least one object) for this scoped key')
+  }
+  return scopes
+}
+
 export async function apiCreateCollaboratorToken(
   userId: string,
   body: Record<string, unknown>,
   opts: CollaboratorAuditOptions = {},
 ): Promise<CreatedToken> {
-  const requestedType = canonicalCollaboratorType(String(body.resourceType ?? ''))
-  const resourceId = String(body.resourceId ?? '').trim().slice(0, 200)
-  if (!resourceId) {
-    throw new AccessError(400, 'resourceId is required')
-  }
-  if (requestedType && !RESOURCE_SCOPE[requestedType]) {
-    throw new AccessError(400, 'Unsupported object type for a collaborator token')
-  }
-  assertProFeature(await resolveUserPlanContext(userId), 'Granular collaborator keys')
+  const requests = requestedScopesFromBody(body)
+  assertProFeature(await resolveUserPlanContext(userId), 'Scoped keys')
 
-  const typesToScan = requestedType ? [requestedType] : GRANT_RESOURCE_TYPES
-  const loaded = await Promise.all(
-    typesToScan.map(async (type) => ({
-      type,
-      resource: await loadCollabResource(type, resourceId),
-    })),
-  )
-  const matches = loaded.filter(
-    (entry): entry is { type: string; resource: CollabResource } => entry.resource !== null,
-  )
-  if (matches.length === 0) throw new AccessError(404, 'Object not found')
-
-  let selected: { type: string; resource: CollabResource } | null = null
-  for (const match of matches) {
-    const access = await resolveUserResourceAccess(userId, match.type, resourceId, match.resource)
-    if (access.canManage) {
-      selected = match
-      break
-    }
-  }
-  if (!selected) {
-    throw new AccessError(
-      403,
-      'Only the owner or an admin collaborator can create collaborator tokens',
+  const selectedTargets: Array<{ resourceType: string; resourceId: string; title: string }> = []
+  for (const request of requests) {
+    const typesToScan = request.resourceType ? [request.resourceType] : GRANT_RESOURCE_TYPES
+    const loaded = await Promise.all(
+      typesToScan.map(async (type) => ({
+        type,
+        resource: await loadCollabResource(type, request.resourceId),
+      })),
     )
+    const matches = loaded.filter(
+      (entry): entry is { type: string; resource: CollabResource } => entry.resource !== null,
+    )
+    if (matches.length === 0) throw new AccessError(404, `Object not found: ${request.resourceId}`)
+
+    let selected: { type: string; resource: CollabResource } | null = null
+    for (const match of matches) {
+      const access = await resolveUserResourceAccess(
+        userId,
+        match.type,
+        request.resourceId,
+        match.resource,
+      )
+      if (access.canManage) {
+        selected = match
+        break
+      }
+    }
+    if (!selected) {
+      throw new AccessError(
+        403,
+        'Only the owner or an admin collaborator can create scoped keys for these objects',
+      )
+    }
+    const canonicalId = selected.resource.canonicalId ?? request.resourceId
+    if (
+      selectedTargets.some(
+        (existing) =>
+          existing.resourceType === selected.type && existing.resourceId === canonicalId,
+      )
+    ) {
+      continue
+    }
+    selectedTargets.push({
+      resourceType: selected.type,
+      resourceId: canonicalId,
+      title: selected.resource.title || canonicalId,
+    })
+  }
+  if (selectedTargets.length === 0) {
+    throw new AccessError(400, 'Provide resources (at least one object) for this scoped key')
   }
 
-  const resourceType = selected.type
-  const resource = selected.resource
+  const primary = selectedTargets[0]
   const permission = normalizeTokenPermission(body.permission)
   const name =
     String(body.name ?? '').trim().slice(0, 160) ||
-    `Collaborator key for ${resource.title || resourceId}`.slice(0, 160)
-  const scopes = scopesForGrant(resourceType, permission)
+    (selectedTargets.length === 1
+      ? `Scoped key for ${primary.title}`.slice(0, 160)
+      : `Scoped key for ${primary.title} + ${selectedTargets.length - 1} more`.slice(0, 160))
+  const resources = selectedTargets.map(({ resourceType, resourceId }) => ({
+    resourceType,
+    resourceId,
+  }))
+  const scopes = scopesForGrants(resources, permission)
   const created = await mintScopedTokenForUser(
     userId,
     {
@@ -464,18 +568,25 @@ export async function apiCreateCollaboratorToken(
       expiresInDays: body.expiresInDays,
       expiresAt: body.expiresAt,
     },
-    { resourceType, resourceId: resource.canonicalId ?? resourceId, permission },
+    {
+      resourceType: primary.resourceType,
+      resourceId: primary.resourceId,
+      permission,
+      resources,
+    },
   )
   await auditCollaboratorAction(
     userId,
     'collaborator.key.create',
-    resourceType,
-    resource.canonicalId ?? resourceId,
+    primary.resourceType,
+    primary.resourceId,
     {
       tokenId: created.view.id,
       name,
       permission,
       expiresAt: created.view.expiresAt,
+      objectCount: resources.length,
+      resources,
     },
     opts,
   )
@@ -600,6 +711,26 @@ export async function apiListCollaboratorObjects(
   return options
 }
 
+async function grantIncludesFilter(
+  grant: TokenGrantView,
+  resourceType: string | null,
+  resourceId: string | null,
+): Promise<boolean> {
+  for (const resource of grantResources(grant)) {
+    const type = canonicalCollaboratorType(resource.resourceType)
+    if (resourceType && type !== resourceType) continue
+    if (resourceId) {
+      if (type === 'flow') {
+        if (await flowMatchesGrant(grant, resourceId)) return true
+        continue
+      }
+      if (resource.resourceId !== resourceId) continue
+    }
+    return true
+  }
+  return false
+}
+
 export async function apiListCollaboratorTokens(
   userId: string,
   opts: { resourceType?: string | null; resourceId?: string | null } = {},
@@ -607,14 +738,12 @@ export async function apiListCollaboratorTokens(
   const resourceType = opts.resourceType ? canonicalCollaboratorType(opts.resourceType) : null
   const resourceId = opts.resourceId?.trim() || null
   const all = await listTokensForUser(userId)
-  const tokens = all.filter((token) => {
-    if (token.category !== 'collaborator_token' || !token.grant) return false
-    if (resourceType && canonicalCollaboratorType(token.grant.resourceType) !== resourceType) {
-      return false
-    }
-    if (resourceId && token.grant.resourceId !== resourceId) return false
-    return true
-  })
+  const tokens: TokenView[] = []
+  for (const token of all) {
+    if (token.category !== 'collaborator_token' || !token.grant) continue
+    if (!(await grantIncludesFilter(token.grant, resourceType, resourceId))) continue
+    tokens.push(token)
+  }
   return { tokens, items: tokens, count: tokens.length }
 }
 
@@ -624,7 +753,7 @@ export async function apiGetCollaboratorToken(
 ): Promise<TokenView> {
   const token = await getOwnedToken(userId, tokenId)
   if (!token || token.category !== 'collaborator_token' || !token.grant) {
-    throw new AccessError(404, 'Collaborator token not found')
+    throw new AccessError(404, 'Scoped key not found')
   }
   return token
 }
@@ -636,15 +765,22 @@ export async function apiRevokeCollaboratorToken(
 ) {
   const token = await getOwnedToken(userId, tokenId)
   if (!token || token.category !== 'collaborator_token' || !token.grant) {
-    throw new AccessError(404, 'Collaborator token not found')
+    throw new AccessError(404, 'Scoped key not found')
   }
+  const primary = grantPrimary(token.grant)
   const result = await revokeTokenForUser(userId, tokenId)
   await auditCollaboratorAction(
     userId,
     'collaborator.key.revoke',
-    canonicalCollaboratorType(token.grant.resourceType),
-    token.grant.resourceId,
-    { tokenId, name: token.name, permission: token.grant.permission },
+    canonicalCollaboratorType(primary.resourceType),
+    primary.resourceId,
+    {
+      tokenId,
+      name: token.name,
+      permission: token.grant.permission,
+      objectCount: grantResources(token.grant).length,
+      resources: grantResources(token.grant),
+    },
     opts,
   )
   return result
@@ -658,24 +794,25 @@ export async function apiUpdateCollaboratorToken(
 ): Promise<TokenView> {
   const token = await getOwnedToken(userId, tokenId)
   if (!token || token.category !== 'collaborator_token' || !token.grant) {
-    throw new AccessError(404, 'Collaborator token not found')
+    throw new AccessError(404, 'Scoped key not found')
   }
   if (token.status === 'revoked') {
-    throw new AccessError(400, 'This collaborator key is revoked')
+    throw new AccessError(400, 'This scoped key is revoked')
   }
   if (!isGrantActive(token.grant)) {
-    throw new AccessError(400, 'This collaborator key is no longer active')
+    throw new AccessError(400, 'This scoped key is no longer active')
   }
   const permission = normalizeTokenPermission(
     body.permission ?? body.access ?? body.role,
   )
-  const scopes = scopesForGrant(token.grant.resourceType, permission)
+  const scopes = scopesForGrants(grantResources(token.grant), permission)
   const updated = await updateCollaboratorGrantForUser(userId, tokenId, permission, scopes)
+  const primary = grantPrimary(token.grant)
   await auditCollaboratorAction(
     userId,
     'collaborator.key.update',
-    canonicalCollaboratorType(token.grant.resourceType),
-    token.grant.resourceId,
+    canonicalCollaboratorType(primary.resourceType),
+    primary.resourceId,
     {
       tokenId,
       name: updated.name,
@@ -756,8 +893,12 @@ function mapRequestTarget(
   return null
 }
 
-async function flowMatchesGrant(grantResourceId: string, requestedId: string): Promise<boolean> {
-  if (grantResourceId === requestedId) return true
+async function flowMatchesGrant(grant: TokenGrantView, requestedId: string): Promise<boolean> {
+  const flowTargets = grantResources(grant).filter(
+    (resource) => canonicalCollaboratorType(resource.resourceType) === 'flow',
+  )
+  if (flowTargets.length === 0) return false
+  if (flowTargets.some((target) => target.resourceId === requestedId)) return true
   try {
     const row = (
       await db
@@ -766,7 +907,13 @@ async function flowMatchesGrant(grantResourceId: string, requestedId: string): P
         .where(or(eq(workflows.id, requestedId), eq(workflows.workflowId, requestedId)))
         .limit(1)
     ).at(0)
-    return Boolean(row && (row.id === grantResourceId || row.workflowId === grantResourceId))
+    if (!row) return false
+    return flowTargets.some(
+      (target) =>
+        target.resourceId === row.id ||
+        target.resourceId === row.workflowId ||
+        target.resourceId === requestedId,
+    )
   } catch {
     return false
   }
@@ -779,29 +926,26 @@ export async function assertBoundTokenRequest(
 ): Promise<void> {
   if (!isBoundCollaboratorToken(actor)) return
   const grant = actor.grant
-  if (!isGrantActive(grant)) {
-    throw new AccessError(403, 'This collaborator token no longer has an active object grant')
+  if (!grant || !isGrantActive(grant)) {
+    throw new AccessError(403, 'This scoped key no longer has an active object scope')
   }
   if (segments[0] === 'token') {
     if (!segments[1] && (method === 'GET' || method === 'DELETE')) return
-    throw new AccessError(403, 'Collaborator tokens cannot manage token settings')
+    throw new AccessError(403, 'Scoped keys cannot manage token settings')
   }
   const target = mapRequestTarget(method, segments)
   if (!target) {
-    throw new AccessError(403, 'This collaborator token can only access its assigned object')
-  }
-  if (canonicalCollaboratorType(grant!.resourceType) !== target.resourceType) {
-    throw new AccessError(403, 'This collaborator token can only access its assigned object')
+    throw new AccessError(403, 'This scoped key can only access its assigned objects')
   }
   if (target.resourceType === 'flow') {
-    if (!(await flowMatchesGrant(grant!.resourceId, target.resourceId))) {
-      throw new AccessError(403, 'This collaborator token can only access its assigned object')
+    if (!(await flowMatchesGrant(grant, target.resourceId))) {
+      throw new AccessError(403, 'This scoped key can only access its assigned objects')
     }
-  } else if (grant!.resourceId !== target.resourceId) {
-    throw new AccessError(403, 'This collaborator token can only access its assigned object')
+  } else if (!grantHasResource(grant, target.resourceType, target.resourceId)) {
+    throw new AccessError(403, 'This scoped key can only access its assigned objects')
   }
-  if (target.operation === 'write' && grant!.permission === 'viewer') {
-    throw new AccessError(403, 'This collaborator token has read-only access')
+  if (target.operation === 'write' && grant.permission === 'viewer') {
+    throw new AccessError(403, 'This scoped key has read-only access')
   }
 }
 
@@ -851,26 +995,23 @@ export async function assertBoundMcpTool(
 ): Promise<void> {
   if (!isBoundCollaboratorToken(actor)) return
   const grant = actor.grant
-  if (!isGrantActive(grant)) {
-    throw new AccessError(403, 'This collaborator token no longer has an active object grant')
+  if (!grant || !isGrantActive(grant)) {
+    throw new AccessError(403, 'This scoped key no longer has an active object scope')
   }
   if (!Object.hasOwn(MCP_TOOL_TARGETS, toolName)) {
-    throw new AccessError(403, 'This collaborator token can only access its assigned object')
+    throw new AccessError(403, 'This scoped key can only access its assigned objects')
   }
   const target = MCP_TOOL_TARGETS[toolName]
   const resourceId = String(args[target.idArg] ?? '').trim()
-  if (canonicalCollaboratorType(grant!.resourceType) !== target.resourceType) {
-    throw new AccessError(403, 'This collaborator token can only access its assigned object')
-  }
   if (target.resourceType === 'flow') {
-    if (!(await flowMatchesGrant(grant!.resourceId, resourceId))) {
-      throw new AccessError(403, 'This collaborator token can only access its assigned object')
+    if (!(await flowMatchesGrant(grant, resourceId))) {
+      throw new AccessError(403, 'This scoped key can only access its assigned objects')
     }
-  } else if (grant!.resourceId !== resourceId) {
-    throw new AccessError(403, 'This collaborator token can only access its assigned object')
+  } else if (!grantHasResource(grant, target.resourceType, resourceId)) {
+    throw new AccessError(403, 'This scoped key can only access its assigned objects')
   }
-  if (target.operation === 'write' && grant!.permission === 'viewer') {
-    throw new AccessError(403, 'This collaborator token has read-only access')
+  if (target.operation === 'write' && grant.permission === 'viewer') {
+    throw new AccessError(403, 'This scoped key has read-only access')
   }
 }
 
@@ -901,19 +1042,29 @@ export const createCollaboratorToken = createServerFn({ method: 'POST' })
       name?: string
       resourceType?: string
       resourceId?: string
+      resources?: Array<{ resourceType?: string; resourceId?: string }>
       permission?: string
       expiresInDays?: number
     }) => ({
       name: String(input.name ?? '').trim().slice(0, 160),
       resourceType: String(input.resourceType ?? ''),
       resourceId: String(input.resourceId ?? '').trim().slice(0, 200),
+      resources: Array.isArray(input.resources)
+        ? input.resources
+            .map((item) => ({
+              resourceType: String(item.resourceType ?? ''),
+              resourceId: String(item.resourceId ?? '').trim().slice(0, 200),
+            }))
+            .filter((item) => item.resourceId)
+            .slice(0, 50)
+        : [],
       permission: String(input.permission ?? 'viewer'),
       expiresInDays: Number(input.expiresInDays) || 0,
     }),
   )
   .handler(async ({ data }): Promise<CreatedToken> => {
     const userId = await currentUserId()
-    if (!userId) throw new AccessError(401, 'Sign in to create a collaborator token')
+    if (!userId) throw new AccessError(401, 'Sign in to create a scoped key')
     return apiCreateCollaboratorToken(userId, data)
   })
 
@@ -921,7 +1072,7 @@ export const revokeCollaboratorToken = createServerFn({ method: 'POST' })
   .validator((input: { id: string }) => ({ id: String(input.id) }))
   .handler(async ({ data }) => {
     const userId = await currentUserId()
-    if (!userId) throw new AccessError(401, 'Sign in to revoke collaborator tokens')
+    if (!userId) throw new AccessError(401, 'Sign in to revoke scoped keys')
     return apiRevokeCollaboratorToken(userId, data.id, { source: 'web' })
   })
 
@@ -932,7 +1083,7 @@ export const updateCollaboratorToken = createServerFn({ method: 'POST' })
   }))
   .handler(async ({ data }): Promise<TokenView> => {
     const userId = await currentUserId()
-    if (!userId) throw new AccessError(401, 'Sign in to update collaborator tokens')
+    if (!userId) throw new AccessError(401, 'Sign in to update scoped keys')
     return apiUpdateCollaboratorToken(
       userId,
       data.id,

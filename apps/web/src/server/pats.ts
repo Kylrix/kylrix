@@ -156,11 +156,17 @@ function randomBytes(length: number): Uint8Array {
 
 export type TokenGrantPermission = 'viewer' | 'editor' | 'admin'
 
+export type TokenGrantResource = {
+  resourceType: string
+  resourceId: string
+}
+
 export type TokenGrantView = {
   id: string
   tokenId: string
   resourceType: string
   resourceId: string
+  resources: TokenGrantResource[]
   permission: TokenGrantPermission
   createdAt: string
   expiresAt: string | null
@@ -199,6 +205,7 @@ export type TokenGrantBinding = {
   resourceType: string
   resourceId: string
   permission: TokenGrantPermission
+  resources?: TokenGrantResource[]
 }
 
 let tokenSchemaReady: Promise<void> | null = null
@@ -228,50 +235,56 @@ async function tokenSchemaAlreadyPresent(): Promise<boolean> {
 
 export function ensureTokenSchema(): Promise<void> {
   tokenSchemaReady ??= (async () => {
-    if (await tokenSchemaAlreadyPresent()) return
-    await db.run(sql`CREATE TABLE IF NOT EXISTS api_keys (
-      id TEXT PRIMARY KEY,
-      config_id TEXT NOT NULL DEFAULT 'default',
-      name TEXT,
-      start TEXT,
-      prefix TEXT,
-      key TEXT NOT NULL,
-      reference_id TEXT NOT NULL,
-      refill_interval INTEGER,
-      refill_amount INTEGER,
-      last_refill_at INTEGER,
-      enabled INTEGER DEFAULT 1,
-      rate_limit_enabled INTEGER DEFAULT 1,
-      rate_limit_time_window INTEGER,
-      rate_limit_max INTEGER,
-      request_count INTEGER DEFAULT 0,
-      remaining INTEGER,
-      last_request INTEGER,
-      expires_at INTEGER,
-      created_at INTEGER NOT NULL,
-      updated_at INTEGER NOT NULL,
-      permissions TEXT,
-      metadata TEXT
-    )`)
-    await db.run(sql`CREATE INDEX IF NOT EXISTS api_keys_reference_idx ON api_keys(reference_id)`)
-    await db.run(sql`CREATE INDEX IF NOT EXISTS api_keys_key_idx ON api_keys(key)`)
-    await db.run(sql`CREATE INDEX IF NOT EXISTS api_keys_config_idx ON api_keys(config_id)`)
-    await db.run(sql`CREATE TABLE IF NOT EXISTS token_grants (
-      id TEXT PRIMARY KEY,
-      token_id TEXT NOT NULL UNIQUE REFERENCES api_keys(id) ON DELETE CASCADE,
-      owner_id TEXT NOT NULL,
-      resource_type TEXT NOT NULL,
-      resource_id TEXT NOT NULL,
-      permission TEXT NOT NULL DEFAULT 'viewer',
-      created_by TEXT NOT NULL,
-      created_at TEXT NOT NULL,
-      expires_at TEXT,
-      revoked_at TEXT
-    )`)
-    await db.run(sql`CREATE INDEX IF NOT EXISTS token_grants_owner_idx ON token_grants(owner_id)`)
-    await db.run(
-      sql`CREATE INDEX IF NOT EXISTS token_grants_resource_idx ON token_grants(resource_type, resource_id)`,
-    )
+    if (!(await tokenSchemaAlreadyPresent())) {
+      await db.run(sql`CREATE TABLE IF NOT EXISTS api_keys (
+        id TEXT PRIMARY KEY,
+        config_id TEXT NOT NULL DEFAULT 'default',
+        name TEXT,
+        start TEXT,
+        prefix TEXT,
+        key TEXT NOT NULL,
+        reference_id TEXT NOT NULL,
+        refill_interval INTEGER,
+        refill_amount INTEGER,
+        last_refill_at INTEGER,
+        enabled INTEGER DEFAULT 1,
+        rate_limit_enabled INTEGER DEFAULT 1,
+        rate_limit_time_window INTEGER,
+        rate_limit_max INTEGER,
+        request_count INTEGER DEFAULT 0,
+        remaining INTEGER,
+        last_request INTEGER,
+        expires_at INTEGER,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        permissions TEXT,
+        metadata TEXT
+      )`)
+      await db.run(sql`CREATE INDEX IF NOT EXISTS api_keys_reference_idx ON api_keys(reference_id)`)
+      await db.run(sql`CREATE INDEX IF NOT EXISTS api_keys_key_idx ON api_keys(key)`)
+      await db.run(sql`CREATE INDEX IF NOT EXISTS api_keys_config_idx ON api_keys(config_id)`)
+      await db.run(sql`CREATE TABLE IF NOT EXISTS token_grants (
+        id TEXT PRIMARY KEY,
+        token_id TEXT NOT NULL UNIQUE REFERENCES api_keys(id) ON DELETE CASCADE,
+        owner_id TEXT NOT NULL,
+        resource_type TEXT NOT NULL,
+        resource_id TEXT NOT NULL,
+        resources TEXT,
+        permission TEXT NOT NULL DEFAULT 'viewer',
+        created_by TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        expires_at TEXT,
+        revoked_at TEXT
+      )`)
+      await db.run(sql`CREATE INDEX IF NOT EXISTS token_grants_owner_idx ON token_grants(owner_id)`)
+      await db.run(
+        sql`CREATE INDEX IF NOT EXISTS token_grants_resource_idx ON token_grants(resource_type, resource_id)`,
+      )
+    }
+    const grantColumns = await db.all<{ name: string }>(sql`PRAGMA table_info(token_grants)`)
+    if (!grantColumns.some((column) => column.name === 'resources')) {
+      await db.run(sql`ALTER TABLE token_grants ADD COLUMN resources TEXT`)
+    }
   })().catch((error) => {
     tokenSchemaReady = null
     throw error
@@ -315,8 +328,8 @@ export const PAT_SCOPE_META: Record<PatScope, { label: string; danger?: boolean 
   'pats:write': { label: 'Create or revoke access tokens', danger: true },
   'workspaces:read': { label: 'Read workspaces' },
   'workspaces:write': { label: 'Write workspaces' },
-  'collaborators:read': { label: 'Read collaborators and invites' },
-  'collaborators:write': { label: 'Invite and remove collaborators', danger: true },
+  'collaborators:read': { label: 'Read collaborators, invites, and scoped keys' },
+  'collaborators:write': { label: 'Invite, remove collaborators, and manage scoped keys', danger: true },
   'security:read': { label: 'Read Security Manager status and incidents' },
   'security:write': { label: 'Restrict, report, or remotely revoke keys', danger: true },
   'chats:read': { label: 'Read chats' },
@@ -343,6 +356,41 @@ export function scopeCatalog() {
   }))
 }
 
+function parseGrantResources(
+  value: unknown,
+  fallbackType: string,
+  fallbackId: string,
+): TokenGrantResource[] {
+  if (typeof value === 'string' && value.trim()) {
+    try {
+      const parsed = JSON.parse(value)
+      if (Array.isArray(parsed)) {
+        const resources: TokenGrantResource[] = []
+        for (const item of parsed) {
+          if (!item || typeof item !== 'object') continue
+          const record = item as Record<string, unknown>
+          const resourceType = String(record.resourceType ?? '').trim()
+          const resourceId = String(record.resourceId ?? '').trim()
+          if (!resourceType || !resourceId) continue
+          if (
+            resources.some(
+              (existing) =>
+                existing.resourceType === resourceType && existing.resourceId === resourceId,
+            )
+          ) {
+            continue
+          }
+          resources.push({ resourceType, resourceId })
+        }
+        if (resources.length > 0) return resources
+      }
+    } catch {
+      // Fall back to the legacy single-object columns.
+    }
+  }
+  return [{ resourceType: fallbackType, resourceId: fallbackId }]
+}
+
 function mapGrant(row: typeof tokenGrants.$inferSelect | undefined | null): TokenGrantView | null {
   if (!row) return null
   return {
@@ -350,6 +398,7 @@ function mapGrant(row: typeof tokenGrants.$inferSelect | undefined | null): Toke
     tokenId: row.tokenId,
     resourceType: row.resourceType,
     resourceId: row.resourceId,
+    resources: parseGrantResources(row.resources, row.resourceType, row.resourceId),
     permission:
       row.permission === 'admin' ? 'admin' : row.permission === 'editor' ? 'editor' : 'viewer',
     createdAt: row.createdAt,
@@ -551,7 +600,7 @@ export async function updateTokenScopesForUser(
   if (!row.enabled) throw tokenError('Token is revoked', 400)
   const meta = parseMeta(row.metadata)
   if (meta.category === 'collaborator_token' || (await getTokenGrantByTokenId(tokenId))) {
-    throw tokenError('Collaborator tokens keep the permissions of their object grant', 403)
+    throw tokenError('Scoped keys keep the permissions of their object scope', 403)
   }
 
   const incoming = normalizeScopes(rawScopes)
@@ -594,10 +643,10 @@ export async function updateCollaboratorGrantForUser(
   const meta = parseMeta(row.metadata)
   const grant = await getTokenGrantByTokenId(tokenId)
   if (meta.category !== 'collaborator_token' || !grant) {
-    throw tokenError('Collaborator token not found', 404)
+    throw tokenError('Scoped key not found', 404)
   }
   if (!isGrantActive(grant)) {
-    throw tokenError('This collaborator key is no longer active', 400)
+    throw tokenError('This scoped key is no longer active', 400)
   }
   if (scopes.length === 0) throw tokenError('Access must be read, write, or admin', 400)
   try {
@@ -609,7 +658,7 @@ export async function updateCollaboratorGrantForUser(
       },
     })
   } catch (error) {
-    throw pluginError(error, 'Could not update collaborator key access')
+    throw pluginError(error, 'Could not update scoped key access')
   }
   await db
     .update(tokenGrants)
@@ -680,10 +729,37 @@ export async function mintScopedTokenForUser(
   if (!name) throw tokenError('Give the token a name', 400)
   const category: PatCategory = isPatCategory(input.keyCategory) ? input.keyCategory : 'user_pat'
   if (category === 'collaborator_token' && !grantBinding) {
-    throw tokenError('A collaborator token needs an object grant', 400)
+    throw tokenError('A scoped key needs at least one object', 400)
   }
   if (category !== 'collaborator_token' && grantBinding) {
-    throw tokenError('Only collaborator tokens can carry an object grant', 400)
+    throw tokenError('Only scoped keys can carry object scopes', 400)
+  }
+  const grantResources: TokenGrantResource[] = grantBinding
+    ? (() => {
+        const raw =
+          Array.isArray(grantBinding.resources) && grantBinding.resources.length > 0
+            ? grantBinding.resources
+            : [{ resourceType: grantBinding.resourceType, resourceId: grantBinding.resourceId }]
+        const list: TokenGrantResource[] = []
+        for (const item of raw) {
+          const resourceType = String(item.resourceType).trim()
+          const resourceId = String(item.resourceId).trim()
+          if (!resourceType || !resourceId) continue
+          if (
+            list.some(
+              (existing) =>
+                existing.resourceType === resourceType && existing.resourceId === resourceId,
+            )
+          ) {
+            continue
+          }
+          list.push({ resourceType, resourceId })
+        }
+        return list
+      })()
+    : []
+  if (category === 'collaborator_token' && grantResources.length === 0) {
+    throw tokenError('A scoped key needs at least one object', 400)
   }
   const scopes = normalizeScopes(input.scopes)
   if (scopes.length === 0) throw tokenError('Select at least one permission', 400)
@@ -783,12 +859,14 @@ export async function mintScopedTokenForUser(
   let grant: TokenGrantView | null = null
   if (grantBinding) {
     const grantId = crypto.randomUUID()
+    const primary = grantResources[0]
     const grantRow = {
       id: grantId,
       tokenId: created.id,
       ownerId: userId,
-      resourceType: grantBinding.resourceType,
-      resourceId: grantBinding.resourceId,
+      resourceType: primary.resourceType,
+      resourceId: primary.resourceId,
+      resources: JSON.stringify(grantResources),
       permission: grantBinding.permission,
       createdBy: userId,
       createdAt: now.toISOString(),
@@ -828,7 +906,7 @@ export async function createTokenForUser(
   input: CreateTokenInput,
 ): Promise<CreatedToken> {
   if (input.keyCategory === 'collaborator_token') {
-    throw tokenError('Collaborator tokens are created for a specific shared object', 400)
+    throw tokenError('Scoped keys are created for specific objects', 400)
   }
   return mintScopedTokenForUser(userId, input, null)
 }
