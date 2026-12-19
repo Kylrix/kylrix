@@ -52,7 +52,7 @@ where the human expects.
 
 - Docs hub: https://www.kylrix.space/docs — api, mcp, agents, oauth2, markdown
 - Installable product-usage skills live in `.agents/skills/` (catalog: `.agents/skills/SKILLS.md`): `kylrix-mcp`, `api`, `cli`, `oauth2`, `selfhost`.
-- Product-specific context and implementation guidance live in the Kylrix workspace (`kylrix`) as ideas with category `product-context`, tagged `code`, `product-context`, `agent-skill`, `kylrix-context`, plus skill/domain tags (e.g. `openbricks`, `security`, `sync`, `workspace`, `tanstack-port`). Find them with `kylrix ws switch kylrix && kylrix ideas list --all` or MCP `list_ideas`; update the matching idea with `kylrix ideas update <id>` or MCP `update_idea`.
+- Product-specific context and implementation guidance live in the Kylrix workspace (`kylrix`) as ideas with category `product-context`, tagged `code`, `product-context`, `agent-skill`, `kylrix-context`, plus skill/domain tags (e.g. `openbricks`, `security`, `sync`, `workspace`). Find them with `kylrix ws switch kylrix && kylrix ideas list --all` or MCP `list_ideas`; update the matching idea with `kylrix ideas update <id>` or MCP `update_idea`.
 - Integrating from another repository: this skill is sufficient; use the generated AGENTS.md/CLAUDE.md block for the endpoint and rules.
 
 ## Rules

@@ -16,12 +16,12 @@ Do not add product/architecture/design-context skills to this repository.
 
 ## Product context lives in the Kylrix workspace
 
-Repo-specific product context (architecture, invariants, design system, security, sync, workspaces, TanStack port, and all former repo skill playbooks) has been migrated to the active Kylrix workspace **`kylrix`** as ideas with category `product-context`.
+Repo-specific product context (architecture, invariants, design system, security, sync, workspaces, and all former repo skill playbooks) has been migrated to the active Kylrix workspace **`kylrix`** as ideas with category `product-context`.
 
 Every migrated idea is tagged with:
 
 - `code`, `product-context`, `agent-skill`, `kylrix-context`
-- its original skill name (e.g. `openbricks`, `security`, `sync`, `workspace`, `tanstack-port`, `agentic.runtime`)
+- its original skill name (e.g. `openbricks`, `security`, `sync`, `workspace`, `agentic.runtime`)
 - relevant domain tags (e.g. `design`, `vault`, `auth`, `local-first`, `tanstack`, `billing`)
 
 Find and update context through the Kylrix CLI or MCP:
