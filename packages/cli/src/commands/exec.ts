@@ -5,7 +5,7 @@ import {
   isAgentEnclaveToken,
   zeroClearBytes,
   type AetResourceKey,
-} from '@/lib/security/zero-knowledge';
+} from '@/lib/security/zero-exposure';
 import { openEnclave, type OpenEnclave } from '../enclave';
 import { getClient } from '../client';
 import { resolveEnvSource, resolveSecretsId } from './envs';

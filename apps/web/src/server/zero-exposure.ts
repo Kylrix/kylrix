@@ -19,7 +19,7 @@ export interface AetEnvelope {
   deks: WrappedDekMap
 }
 
-export type ZeroKnowledgeErrorCode =
+export type ZeroExposureErrorCode =
   | 'invalid_token'
   | 'legacy_token_format'
   | 'invalid_encoding'
@@ -28,11 +28,11 @@ export type ZeroKnowledgeErrorCode =
   | 'invalid_envelope'
   | 'decrypt_failed'
 
-export class ZeroKnowledgeError extends Error {
-  readonly code: ZeroKnowledgeErrorCode
-  constructor(code: ZeroKnowledgeErrorCode, message: string) {
+export class ZeroExposureError extends Error {
+  readonly code: ZeroExposureErrorCode
+  constructor(code: ZeroExposureErrorCode, message: string) {
     super(message)
-    this.name = 'ZeroKnowledgeError'
+    this.name = 'ZeroExposureError'
     this.code = code
   }
 }
@@ -72,10 +72,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 }
 
-/** Validates an AetEnvelope. Throws ZeroKnowledgeError('invalid_envelope') on any malformed field. */
+/** Validates an AetEnvelope. Throws ZeroExposureError('invalid_envelope') on any malformed field. */
 export function validateAetEnvelope(envelope: unknown): AetEnvelope {
   const fail = (): never => {
-    throw new ZeroKnowledgeError('invalid_envelope', 'Invalid agent key envelope')
+    throw new ZeroExposureError('invalid_envelope', 'Invalid agent key envelope')
   }
   if (!isRecord(envelope)) return fail()
   const env = envelope

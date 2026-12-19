@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { spawn, spawnSync } from 'node:child_process';
 import pc from 'picocolors';
-import { isAgentEnclaveToken, zeroClearBytes, type AetResourceKey } from '@/lib/security/zero-knowledge';
+import { isAgentEnclaveToken, zeroClearBytes, type AetResourceKey } from '@/lib/security/zero-exposure';
 import { openEnclave, type OpenEnclave } from '../enclave';
 import { requireAuthClient } from '../client';
 import { printError, printInfo, printJson, printSuccess, printTable } from '../formatter';

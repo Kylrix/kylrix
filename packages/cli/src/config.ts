@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
-import { isAgentEnclaveToken, toBearerCredential } from '@/lib/security/zero-knowledge';
+import { isAgentEnclaveToken, toBearerCredential } from '@/lib/security/zero-exposure';
 
 export const DEFAULT_API_URL = 'https://kylrix.tech';
 

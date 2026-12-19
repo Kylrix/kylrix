@@ -19,7 +19,7 @@
 4. Follow repository rules from `AGENTS.md` throughout (summarized in §13). Rules that matter most here:
    - `pnpm` only. Use "Table"/"Row", never "Collection"/"Document". All schema truth lives in `turso-schema.sql`.
    - Do not add new Appwrite-shaped code paths (`APPWRITE_CONFIG`, `tables.getRow`, `Query.*`). New data access uses Drizzle (`@/lib/db`, `@/lib/db/schema`) directly. Existing shim-based handlers may be *extended*, but do not grow the shim itself.
-   - UI copy must be plain language. Do not show "zero-knowledge", "DEK", "etkSecret", "E2EE", or "entropy" to users (see §8.4).
+   - UI copy must be plain language. Do not show "zero-exposure", "DEK", "etkSecret", "E2EE", or "entropy" to users (see §8.4).
    - Overlays are conditionally rendered and use `keepMounted: false` and `disablePortal: true`.
    - Any change to `packages/cli` requires a patch version bump in **both** `packages/cli/package.json` and `packages/cli/src/updater/index.ts` (currently `1.0.20`), a rebuild with `pnpm --filter @kylrix/cli build`, and passing tests. Never run `npm publish`/`pnpm publish`; the human owner does that.
    - Record hard-won quirks in `.agents/skills/security/SKILL.md` (see §12.4).
@@ -58,7 +58,7 @@ Because no code path ever minted an AET, **no AET exists in production**. This m
 1. A distinct, unambiguous token format: `kyl_aet_<prefix>_<authSecret>.etk_<hex>`.
 2. A real mint flow in the browser that wraps permitted row DEKs client-side.
 3. Two ways to use an AET:
-   - **Client-side unlock (default, true zero-knowledge):** CLI (`kylrix agents connect`, `kylrix exec`) and VS Code. The server never sees `etkSecret`.
+   - **Client-side unlock (default, true zero-exposure):** CLI (`kylrix agents connect`, `kylrix exec`) and VS Code. The server never sees `etkSecret`.
    - **Server-assisted unlock (opt-in):** `X-Kylrix-Agent-Token` header for clients that cannot run crypto (curl, webhooks). The server sees `etkSecret` only for the duration of one request. This trade-off is stated plainly in the docs.
 4. Secrets held as `Uint8Array` and zeroed after use. Docs state honestly where this is impossible (JS strings, child-process env).
 5. Docs that match shipped behavior.
@@ -135,7 +135,7 @@ Design decisions:
 
 ### 2.3 Data structures
 
-All types live in `lib/security/zero-knowledge.ts` unless stated otherwise.
+All types live in `lib/security/zero-exposure.ts` unless stated otherwise.
 
 ```ts
 export type AetResourceKind = 'credential' | 'totp' | 'note';
@@ -176,7 +176,7 @@ export interface EncryptedPayload {
   algorithm: 'AES-256-GCM';
 }
 
-export type ZeroKnowledgeErrorCode =
+export type ZeroExposureErrorCode =
   | 'invalid_token'
   | 'legacy_token_format'
   | 'invalid_encoding'
@@ -185,10 +185,10 @@ export type ZeroKnowledgeErrorCode =
   | 'invalid_envelope'
   | 'decrypt_failed';
 
-export class ZeroKnowledgeError extends Error {
-  constructor(public readonly code: ZeroKnowledgeErrorCode, message: string) {
+export class ZeroExposureError extends Error {
+  constructor(public readonly code: ZeroExposureErrorCode, message: string) {
     super(message);
-    this.name = 'ZeroKnowledgeError';
+    this.name = 'ZeroExposureError';
   }
 }
 ```
@@ -277,7 +277,7 @@ The server sees `etkSecret` for one request. It never logs it, persists it, cach
 
 ### 2.5 Row-format compatibility helpers
 
-Add these browser-safe and Node-safe helpers to `lib/security/zero-knowledge.ts`. They must not use `Buffer` unconditionally; route all base64 work through the module's `base64ToBytes`/`bytesToBase64`.
+Add these browser-safe and Node-safe helpers to `lib/security/zero-exposure.ts`. They must not use `Buffer` unconditionally; route all base64 work through the module's `base64ToBytes`/`bytesToBase64`.
 
 ```ts
 /** Reads the MEK-wrapped DEK carried by a Row. */
@@ -336,13 +336,13 @@ export async function decryptRowField(fieldB64: string, dek: Uint8Array): Promis
 
 #### #300 — Token format collision (`kyl_apk_`)
 
-**Problem.** `formatPatToken` (`lib/services/pats.ts:52-70`) emits `kyl_apk_<prefix>_<secret>` for Agent Provisioning Keys. `ZeroKnowledgeModule.formatAgentToken` (`lib/security/zero-knowledge.ts:115-118`) emits `kyl_apk_<tokenId>.<etkSecret>`. Prefix checks in `lib/api/guard.ts:64-71` and `packages/cli/src/commands/auth.ts:45,236` cannot tell them apart.
+**Problem.** `formatPatToken` (`lib/services/pats.ts:52-70`) emits `kyl_apk_<prefix>_<secret>` for Agent Provisioning Keys. `ZeroExposureModule.formatAgentToken` (`lib/security/zero-exposure.ts:115-118`) emits `kyl_apk_<tokenId>.<etkSecret>`. Prefix checks in `lib/api/guard.ts:64-71` and `packages/cli/src/commands/auth.ts:45,236` cannot tell them apart.
 
 **Files.**
 
 | File | Lines | Change |
 |---|---|---|
-| `lib/security/zero-knowledge.ts` | 24-28, 100-139 | New `ParsedAgentToken`, `AET_REGEX`, `parseAgentToken`, `formatAgentToken`, `generateEtkSecret`, `isAgentEnclaveToken`, `splitAgentToken`, `validateAgentTokenInput` |
+| `lib/security/zero-exposure.ts` | 24-28, 100-139 | New `ParsedAgentToken`, `AET_REGEX`, `parseAgentToken`, `formatAgentToken`, `generateEtkSecret`, `isAgentEnclaveToken`, `splitAgentToken`, `validateAgentTokenInput` |
 | `lib/services/pats.ts` | 7, 52-104, 174-201 | `agent_enclave_token` category; `kyl_aet_` format/parse; hex prefix for AET |
 | `lib/api/guard.ts` | 64-71, 86-99 | Accept `kyl_aet_` bearer; strip unlock part defensively; set `isAgent` |
 | `packages/cli/src/commands/auth.ts` | 42-52, 236 | Detect AET; never persist unlock part to config |
@@ -351,7 +351,7 @@ export async function decryptRowField(fieldB64: string, dek: Uint8Array): Promis
 
 **Solution.**
 
-`lib/security/zero-knowledge.ts`:
+`lib/security/zero-exposure.ts`:
 
 ```ts
 export const AET_PREFIX = 'kyl_aet_';
@@ -368,21 +368,21 @@ export function toBearerCredential(value: string): string {
 }
 
 export function parseAgentToken(input: unknown): ParsedAgentToken {
-  if (typeof input !== 'string') throw new ZeroKnowledgeError('invalid_token', 'Agent key must be text');
+  if (typeof input !== 'string') throw new ZeroExposureError('invalid_token', 'Agent key must be text');
   const t = input.trim();
   if (t.startsWith('kyl_apk_') && t.includes('.')) {
-    throw new ZeroKnowledgeError('legacy_token_format',
+    throw new ZeroExposureError('legacy_token_format',
       'This agent key uses an old preview format. Create a new agent key in Settings.');
   }
   const m = AET_REGEX.exec(t);
-  if (!m) throw new ZeroKnowledgeError('invalid_token', 'Not a valid agent key');
+  if (!m) throw new ZeroExposureError('invalid_token', 'Not a valid agent key');
   const [, prefix, authSecret, etkHex] = m;
   return { prefix, bearer: `kyl_aet_${prefix}_${authSecret}`, etkSecret: hexToBytes(etkHex) };
 }
 
 export function formatAgentToken(bearer: string, etkSecret: Uint8Array): string {
-  if (!AET_BEARER_REGEX.test(bearer)) throw new ZeroKnowledgeError('invalid_token', 'Invalid bearer part');
-  if (etkSecret.byteLength !== 32) throw new ZeroKnowledgeError('invalid_key_length', 'Unlock key must be 32 bytes');
+  if (!AET_BEARER_REGEX.test(bearer)) throw new ZeroExposureError('invalid_token', 'Invalid bearer part');
+  if (etkSecret.byteLength !== 32) throw new ZeroExposureError('invalid_key_length', 'Unlock key must be 32 bytes');
   return `${bearer}.etk_${bytesToHex(etkSecret)}`;
 }
 
@@ -395,7 +395,7 @@ export function validateAgentTokenInput(value: string): string | null {
   if (!value?.trim()) return 'Paste your agent key';
   try { const p = parseAgentToken(value); zeroClearBytes(p.etkSecret); return null; }
   catch (e) {
-    if (e instanceof ZeroKnowledgeError && e.code === 'legacy_token_format') return e.message;
+    if (e instanceof ZeroExposureError && e.code === 'legacy_token_format') return e.message;
     return 'This does not look like an agent key. It should start with kyl_aet_';
   }
 }
@@ -443,7 +443,7 @@ const tokenPrefix = category === 'agent_enclave_token'
 **Tests.**
 
 - `lib/services/pats.test.ts`: `formatPatToken(p, s, 'agent_enclave_token')` → `kyl_aet_…`. `parsePatToken` on a bearer, on a full AET (returns bearer as `token`), and on a malformed AET (→ `null`). The existing `kyl_apk_apkprefix_secret12345` test (`:16`) still passes unchanged.
-- `lib/security/zero-knowledge.test.ts`: format→parse round trip; `kyl_apk_x.etk_…` → `legacy_token_format`; `kyl_apk_abcd1234_secret…` (no dot) → `invalid_token`; `toBearerCredential` on AET, PAT, and garbage input.
+- `lib/security/zero-exposure.test.ts`: format→parse round trip; `kyl_apk_x.etk_…` → `legacy_token_format`; `kyl_apk_abcd1234_secret…` (no dot) → `invalid_token`; `toBearerCredential` on AET, PAT, and garbage input.
 - CLI unit test: `toBearerCredential` is applied in the client header builder (mock fetch and assert the header never contains `.etk_`).
 
 **Acceptance criteria.**
@@ -491,7 +491,7 @@ Rules:
 - Always create a **new** terminal. Env cannot be added to an existing terminal without typing into it.
 - Do **not** use `context.environmentVariableCollection`. It is persisted to workspace storage on disk.
 - Do **not** write temp files (issue option 2). A crash between write and delete leaves the secret on disk.
-- Import `validateAgentTokenInput` from `@/lib/security/zero-knowledge`. The extension already imports from `@/packages/cli/src/*`, so the `@/` alias resolves.
+- Import `validateAgentTokenInput` from `@/lib/security/zero-exposure`. The extension already imports from `@/packages/cli/src/*`, so the `@/` alias resolves.
 - Never `console.log` the token.
 
 **Tests.** Add to `packages/vscode/src/extension.test.ts` (vitest, mocked `vscode`): the command calls `createTerminal` with `env.KYLRIX_AGENT_KEY` and `isTransient: true`, and **never** calls `sendText`.
@@ -506,13 +506,13 @@ Rules:
 
 #### #305 — `zeroClearStrings` is a no-op
 
-**Problem.** `lib/security/zero-knowledge.ts:81-85` reassigns array slots. JS strings are immutable, so nothing is wiped. The test at `zero-knowledge.test.ts:72-80` checks only the array.
+**Problem.** `lib/security/zero-exposure.ts:81-85` reassigns array slots. JS strings are immutable, so nothing is wiped. The test at `zero-exposure.test.ts:72-80` checks only the array.
 
-**Files.** `lib/security/zero-knowledge.ts:78-85, 273-278`; `lib/security/zero-knowledge.test.ts:2, 72-80`.
+**Files.** `lib/security/zero-exposure.ts:78-85, 273-278`; `lib/security/zero-exposure.test.ts:2, 72-80`.
 
 **Solution.**
 
-1. **Delete** `zeroClearStrings` and its export from `ZeroKnowledgeModule`. Before deleting, run `grep -rn zeroClearStrings --exclude-dir=node_modules --exclude-dir=dist .`. Today the only callers are the module and its test.
+1. **Delete** `zeroClearStrings` and its export from `ZeroExposureModule`. Before deleting, run `grep -rn zeroClearStrings --exclude-dir=node_modules --exclude-dir=dist .`. Today the only callers are the module and its test.
 2. Keep `zeroClearBytes`. Add a scoped helper so callers cannot forget to wipe:
 
 ```ts
@@ -540,7 +540,7 @@ export async function withSecretBytes<T>(
 **Acceptance criteria.**
 
 - [ ] `zeroClearStrings` no longer exists anywhere in the repo (excluding `dist`).
-- [ ] No public function in `zero-knowledge.ts` accepts or returns a secret as `string`, except token text parse/format.
+- [ ] No public function in `zero-exposure.ts` accepts or returns a secret as `string`, except token text parse/format.
 
 ---
 
@@ -548,7 +548,7 @@ export async function withSecretBytes<T>(
 
 #### #309 — Malformed base64 in `base64ToBytes`
 
-**Problem.** `zero-knowledge.ts:56-67`: `atob` throws a `DOMException`, and `Buffer.from(…, 'base64')` silently drops bad characters. The two runtimes behave differently.
+**Problem.** `zero-exposure.ts:56-67`: `atob` throws a `DOMException`, and `Buffer.from(…, 'base64')` silently drops bad characters. The two runtimes behave differently.
 
 **Solution.**
 
@@ -557,7 +557,7 @@ const B64_RE = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$
 
 export function base64ToBytes(b64: string): Uint8Array {
   if (typeof b64 !== 'string' || !B64_RE.test(b64)) {
-    throw new ZeroKnowledgeError('invalid_encoding', 'Invalid base64 input');
+    throw new ZeroExposureError('invalid_encoding', 'Invalid base64 input');
   }
   if (typeof Buffer !== 'undefined') return new Uint8Array(Buffer.from(b64, 'base64'));
   const bin = atob(b64);
@@ -576,14 +576,14 @@ export function base64ToBytes(b64: string): Uint8Array {
 
 **Acceptance criteria.**
 
-- [ ] Every malformed input throws `ZeroKnowledgeError('invalid_encoding')` in both Node and browser paths.
+- [ ] Every malformed input throws `ZeroExposureError('invalid_encoding')` in both Node and browser paths.
 - [ ] `decryptPayload`, `unwrapDEK`, `unwrapDekFromMap`, `unwrapRowDek`, and `decryptRowField` surface that error code, not a raw `DOMException`.
 
 ---
 
 #### #310 — `toArrayBuffer` and `SharedArrayBuffer`
 
-**Problem.** `zero-knowledge.ts:34-36` slices `view.buffer`. For a `SharedArrayBuffer` that returns a `SharedArrayBuffer`, and the `as ArrayBuffer` cast hides it.
+**Problem.** `zero-exposure.ts:34-36` slices `view.buffer`. For a `SharedArrayBuffer` that returns a `SharedArrayBuffer`, and the `as ArrayBuffer` cast hides it.
 
 **Solution.**
 
@@ -608,7 +608,7 @@ When the copy holds key material (inputs to `importKey`), zero it after the impo
 
 #### #311 — Algorithm validation in `unwrapDekFromMap`
 
-**Problem.** `zero-knowledge.ts:263-271` never checks `entry.algorithm`.
+**Problem.** `zero-exposure.ts:263-271` never checks `entry.algorithm`.
 
 **Solution.**
 
@@ -619,12 +619,12 @@ async unwrapDekFromMap(
   const entry = map?.[resourceKey];
   if (!entry) return null;                                   // not granted: not an error
   if (entry.algorithm !== 'AES-256-GCM') {
-    throw new ZeroKnowledgeError('unsupported_algorithm', 'Unsupported key wrapping method');
+    throw new ZeroExposureError('unsupported_algorithm', 'Unsupported key wrapping method');
   }
   const iv = base64ToBytes(entry.iv);
   const ct = base64ToBytes(entry.wrappedDek);
   if (iv.byteLength !== 12 || ct.byteLength !== 48) {
-    throw new ZeroKnowledgeError('invalid_envelope', 'Malformed key entry');
+    throw new ZeroExposureError('invalid_envelope', 'Malformed key entry');
   }
   const key = await deriveAetWrappingKey(etkSecret, salt);
   try {
@@ -634,7 +634,7 @@ async unwrapDekFromMap(
     if (dek.byteLength !== 32) throw new Error();
     return dek;
   } catch {
-    throw new ZeroKnowledgeError('decrypt_failed', 'Could not unlock this item');
+    throw new ZeroExposureError('decrypt_failed', 'Could not unlock this item');
   }
 }
 ```
@@ -654,7 +654,7 @@ The error messages are deliberately generic. Do not reveal which check failed be
 
 #### #313 — Ambiguous `dekBytes: Uint8Array | string`
 
-**Problem.** `encryptPayload`/`decryptPayload` (`zero-knowledge.ts:151-196`) accept a string and SHA-256 it. A base64 DEK passed as a string silently yields a different key.
+**Problem.** `encryptPayload`/`decryptPayload` (`zero-exposure.ts:151-196`) accept a string and SHA-256 it. A base64 DEK passed as a string silently yields a different key.
 
 **Solution.**
 
@@ -674,7 +674,7 @@ The error messages are deliberately generic. Do not reveal which check failed be
 
 #### #314 — `deriveKeyFromSecret` has no KDF
 
-**Problem.** `zero-knowledge.ts:87-98` uses a single unsalted SHA-256 over any string or bytes.
+**Problem.** `zero-exposure.ts:87-98` uses a single unsalted SHA-256 over any string or bytes.
 
 **Solution.**
 
@@ -688,7 +688,7 @@ The error messages are deliberately generic. Do not reveal which check failed be
 
 **Acceptance criteria.**
 
-- [ ] No SHA-256-as-KDF remains in `zero-knowledge.ts`.
+- [ ] No SHA-256-as-KDF remains in `zero-exposure.ts`.
 - [ ] The wrapping key is HKDF-derived with a per-envelope salt.
 
 ---
@@ -911,7 +911,7 @@ export interface OpenEnclave {
 }
 
 export async function openEnclave(rawToken: string, opts: { url?: string }): Promise<OpenEnclave> {
-  const parsed = parseAgentToken(rawToken);                     // throws ZeroKnowledgeError
+  const parsed = parseAgentToken(rawToken);                     // throws ZeroExposureError
   assertSecureTransport(resolveEnvironment(opts).apiUrl);       // §11 TLS rule
   const client = getClient({ url: opts.url, token: parsed.bearer });
   const info = await client.auth.enclave();                     // GET /api/v1/token/enclave
@@ -920,7 +920,7 @@ export async function openEnclave(rawToken: string, opts: { url?: string }): Pro
   let closed = false;
   return {
     bearer: parsed.bearer, envelope, scopes: info.scopes, expiresAt: info.expiresAt,
-    unlockDek: (key) => ZeroKnowledgeModule.unwrapDekFromMap(envelope.deks, key, parsed.etkSecret, salt),
+    unlockDek: (key) => ZeroExposureModule.unwrapDekFromMap(envelope.deks, key, parsed.etkSecret, salt),
     close: () => { if (closed) return; closed = true; zeroClearBytes(parsed.etkSecret); zeroClearBytes(salt); },
   };
 }
@@ -1178,9 +1178,9 @@ Also update the eyebrow (`:329-331`): show `'Agent Key'` when `isAetToken`, othe
 
 ---
 
-#### #312 — Test coverage for the zero-knowledge module
+#### #312 — Test coverage for the zero-exposure module
 
-Target **≥ 90% line and branch coverage** of `lib/security/zero-knowledge.ts`, measured with `pnpm vitest run --coverage --coverage.include=lib/security/zero-knowledge.ts lib/security`.
+Target **≥ 90% line and branch coverage** of `lib/security/zero-exposure.ts`, measured with `pnpm vitest run --coverage --coverage.include=lib/security/zero-exposure.ts lib/security`.
 
 Required cases (some come from other issues; one checklist here):
 
@@ -1317,9 +1317,9 @@ Rules:
 
 | Function | Module | Signature | Notes |
 |---|---|---|---|
-| `generateEtkSecret` | `lib/security/zero-knowledge.ts` | `() => Uint8Array` | 32 random bytes |
+| `generateEtkSecret` | `lib/security/zero-exposure.ts` | `() => Uint8Array` | 32 random bytes |
 | `formatAgentToken` | same | `(bearer: string, etk: Uint8Array) => string` | validates both parts |
-| `parseAgentToken` | same | `(input: unknown) => ParsedAgentToken` | throws `ZeroKnowledgeError` |
+| `parseAgentToken` | same | `(input: unknown) => ParsedAgentToken` | throws `ZeroExposureError` |
 | `isAgentEnclaveToken` | same | `(v: unknown) => v is string` | no throw |
 | `toBearerCredential` | same | `(v: string) => string` | strips the unlock part from AETs only |
 | `validateAgentTokenInput` | same | `(v: string) => string \| null` | UI validator, plain language |
@@ -1412,11 +1412,11 @@ The drawer keeps `keepMounted={false}`, `disablePortal`, and `ModalProps={{ keep
 | Location | Current | New |
 |---|---|---|
 | Toggle title `:377` | Agent Enclave Token (AET) | Agent key with access to private items |
-| Toggle help `:386-388` | Enable Zero-Knowledge secret access. Generates a client-side `kyl_apk_...` token with an ephemeral secret key (`etkSecret`). | Lets an AI agent read the private items you choose. Only you and the agent can open them; Kylrix cannot. |
-| Next button `:397` | Next: Zero-Knowledge Wizard | Next: Choose items |
+| Toggle help `:386-388` | Enable Zero-Exposure secret access. Generates a client-side `kyl_apk_...` token with an ephemeral secret key (`etkSecret`). | Lets an AI agent read the private items you choose. Only you and the agent can open them; Kylrix cannot. |
+| Next button `:397` | Next: Zero-Exposure Wizard | Next: Choose items |
 | Step 1 help `:408` | …decrypt using client-side wrapped DEKs. | Choose which private items this agent key can open. |
-| Notes row `:450` | Zero-Knowledge locked document bodies | Private notes you have locked |
-| Step 2 callout `:505-512` | Zero-Knowledge Guarantee … `etkSecret` … `kyl_apk_...` … | **Private by design.** Your browser prepares a key that only this agent can use. Kylrix stores a locked copy and cannot open your items. |
+| Notes row `:450` | Zero-Exposure locked document bodies | Private notes you have locked |
+| Step 2 callout `:505-512` | Zero-Exposure Guarantee … `etkSecret` … `kyl_apk_...` … | **Private by design.** Your browser prepares a key that only this agent can use. Kylrix stores a locked copy and cannot open your items. |
 | Done (AET) | Secret key generated! | Agent key created. It can open {n} items. Copy it now; you will not see it again. |
 
 Product and code names in monospace (such as `kyl_aet_`) may stay in developer-facing help text inside the scopes step only.
@@ -1430,7 +1430,7 @@ Product and code names in monospace (such as `kyl_aet_`) may stay in developer-f
 | `kylrix.injectTerminalSecrets` | new transient terminal with `env`; masked, validated input; no `sendText` (#304) |
 | `kylrix.copyAgentKey` | masked, validated input (#315) |
 
-Both import `validateAgentTokenInput` from `@/lib/security/zero-knowledge`. Neither logs the value. Neither uses `environmentVariableCollection`.
+Both import `validateAgentTokenInput` from `@/lib/security/zero-exposure`. Neither logs the value. Neither uses `environmentVariableCollection`.
 
 ---
 
@@ -1440,7 +1440,7 @@ Both import `validateAgentTokenInput` from `@/lib/security/zero-knowledge`. Neit
 
 | File | New/extended | Covers |
 |---|---|---|
-| `lib/security/zero-knowledge.test.ts` | extended | #300, #305, #309–#314, full #312 matrix |
+| `lib/security/zero-exposure.test.ts` | extended | #300, #305, #309–#314, full #312 matrix |
 | `lib/security/aet-mint.test.ts` | new | #301 envelope build, skip logic, interop with `vault-crypto.ts` |
 | `lib/security/aet-server.test.ts` | new | #307 enclave lifecycle, unseal |
 | `lib/services/pats.test.ts` | extended | #300 format/parse, #301 create/validate, `toPublic` hides envelope |
@@ -1500,7 +1500,7 @@ No Playwright unless the user asks. The agent may query `GET http://localhost:30
 ### 11.2 Security checklist (tick all before closing the epic)
 
 - [ ] `etkSecret` and DEKs are `Uint8Array` everywhere and zeroed in `finally`/`close()`.
-- [ ] No function in `zero-knowledge.ts` accepts a key or secret as `string` (token text parse/format excepted).
+- [ ] No function in `zero-exposure.ts` accepts a key or secret as `string` (token text parse/format excepted).
 - [ ] `zeroClearStrings` is deleted. No doc claims strings are wiped.
 - [ ] `apikey.key` = `sha256(bearer)`. Nothing server-side stores the etk.
 - [ ] `metadata.aet` never appears in list or public PAT responses.
@@ -1554,7 +1554,7 @@ Append to `.agents/skills/security/SKILL.md`:
 - Where credential/TOTP wrapped DEKs physically live (the answer to the §2.5 precondition).
 - AET = `kyl_aet_<8hex>_<32 b64url>.etk_<64hex>`. `apikey.key` hashes the bearer only.
 - Why AAD = `resourceKey` (anti-swap).
-- Header mode is server-assisted, not zero-knowledge. Never log headers.
+- Header mode is server-assisted, not zero-exposure. Never log headers.
 - JS strings cannot be wiped. Only `Uint8Array` can.
 
 ---

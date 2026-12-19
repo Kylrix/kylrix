@@ -1,6 +1,6 @@
 import { exec } from 'node:child_process';
 import pc from 'picocolors';
-import { toBearerCredential } from '@/lib/security/zero-knowledge';
+import { toBearerCredential } from '@/lib/security/zero-exposure';
 import { getClient } from '../client';
 import {
   saveConfig,

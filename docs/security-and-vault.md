@@ -1,12 +1,12 @@
-# Security, Zero-Knowledge Vault & Authentication Architecture
+# Security, Zero-Exposure Vault & Authentication Architecture
 
-This document details the security architecture, zero-knowledge encryption protocols, MasterPass key derivation schemes, multi-factor authentication, and RAM memory protection mechanisms in Kylrix.
+This document details the security architecture, zero-exposure encryption protocols, MasterPass key derivation schemes, multi-factor authentication, and RAM memory protection mechanisms in Kylrix.
 
 ---
 
-## 🔒 Zero-Knowledge Encryption Model
+## 🔒 Zero-Exposure Encryption Model
 
-Kylrix implements a client-side zero-knowledge encryption architecture for all sensitive vault items (`credentials` and `totpSecrets`).
+Kylrix implements a client-side zero-exposure encryption architecture for all sensitive vault items (`credentials` and `totpSecrets`).
 
 - **Unreadable on Server:** Plaintext passwords, TOTP secret seeds, and custom fields are encrypted in the client's browser or terminal before transmission. Server databases store only Web Crypto AES-256-GCM ciphertexts and salt parameters.
 - **Key Derivation (MasterPass):** A user-chosen Master Password (`MasterPass`) never leaves the user's local memory. Accounts that have not configured a keychain instead run on **lazy managed unlock** (see §4), where the platform holds a sealed copy of the vault key so the account is usable without a setup prompt. Managed unlock is opt-out only after the user configures their own master password or passkey.
@@ -72,7 +72,7 @@ Accounts with no `password`/`passkey` keychain row are auto-provisioned on first
 
 **Mandatory until personal setup.** `isConvenienceEnabled()` treats any account without a `password`/`passkey` row as enabled regardless of `convenience_settings`, and `disableManagedKeys()` refuses to delete the managed wrapper in that state. There is therefore always at least one way to open a vault. Disabling convenience deletes the managed wrapper, the sealed managed password and legacy escrow, but keeps the per-user seal key (`user_seal_keys`): the same key seals BYOK provider keys, so removing it would strand saved provider credentials.
 
-**Security boundary.** Personal keychains are zero-knowledge to the server: the MEK is wrapped only by the user's password/passkey, and no server-held key opens it. Managed accounts are the explicit zero-prompt trade-off — the escrow chain lets the platform unwrap the managed MEK until the user configures their own factor, after which the vault no longer depends on escrow. In both modes agent keys never receive MEK, seal-key, envelope or plaintext material, so agents modifying the codebase stay insulated from user secrets. Human OAuth MCP actors have the same managed-keychain and owner-escrow access as human PAT actors; workspace-jailed PAT actors also keep managed fallback because workspace and object authorization already limits which rows they can reach. The per-user seal key is a shared escrow wrapper (managed password and BYOK), not an isolation boundary between users.
+**Security boundary.** Personal keychains are zero-exposure to the server: the MEK is wrapped only by the user's password/passkey, and no server-held key opens it. Managed accounts are the explicit zero-prompt trade-off — the escrow chain lets the platform unwrap the managed MEK until the user configures their own factor, after which the vault no longer depends on escrow. In both modes agent keys never receive MEK, seal-key, envelope or plaintext material, so agents modifying the codebase stay insulated from user secrets. Human OAuth MCP actors have the same managed-keychain and owner-escrow access as human PAT actors; workspace-jailed PAT actors also keep managed fallback because workspace and object authorization already limits which rows they can reach. The per-user seal key is a shared escrow wrapper (managed password and BYOK), not an isolation boundary between users.
 
 **Unwrap cost.** The env → seal root → seal-key hops are three AES-256-GCM unwraps of 32-byte values (well under a millisecond each). A managed open is dominated by its single Argon2id derivation (64 MB, 3 iterations, parallelism 4), roughly 0.1–0.5 s depending on CPU; the nested escrow adds only a few milliseconds. Once unlocked, the MEK lives in memory and later item reads are AES-GCM only.
 
@@ -99,7 +99,7 @@ Agentic workspaces add one step before the item DEK: the workspace/agent MEK is 
 
 ## 🤖 Dual-Wrapped Enclave Crypto & Agent Enclave Tokens (AET)
 
-Kylrix provides zero-knowledge secret access and persistent memory for AI agents (Claude Code, Cursor, AutoGPT, CLI, VS Code, REST API, WebMCP, Discord/Telegram) via **Dual-Wrapped Enclave Crypto**.
+Kylrix provides zero-exposure secret access and persistent memory for AI agents (Claude Code, Cursor, AutoGPT, CLI, VS Code, REST API, WebMCP, Discord/Telegram) via **Dual-Wrapped Enclave Crypto**.
 
 ### Token Secret (`etkSecret`) & Item-Level DEK Wrapping
 An AET has the canonical form `kyl_aet_<8 hex>_<32 b64url auth secret>.etk_<64 hex>`. The part left of the dot is the bearer credential (SHA-256 hashed in `apikey.key`); `etk_<64 hex>` is a 32-byte unlock secret that never leaves the client. `kyl_apk_` remains reserved for Agent Provisioning Keys.
@@ -109,7 +109,7 @@ When an agent key is minted in Settings:
 2. **Ephemeral Secret Generation**: The client generates a 256-bit `etkSecret`.
 3. **Envelope Construction**: For each permitted Row, the client unwraps the Row DEK with the MEK and re-wraps it under an HKDF-SHA256 key derived from `etkSecret` + a random 16-byte envelope salt. Each entry is AES-256-GCM sealed with AAD equal to its resource key (`credential:<id>` or `totp:<id>`), so entries cannot be swapped between items. Rows without a wrapped DEK (legacy MEK-direct encryption) are skipped and reported.
 4. **Metadata Persistence**: The envelope is stored at `apikey.metadata.aet`. It is never returned by PAT list/me endpoints; `GET /api/v1/token/enclave` serves it only to the authenticating agent key itself.
-5. **Zero Server Exposure**: In the default client-side mode the server holds the envelope but **never possesses MEK or `etkSecret`**. The opt-in `X-Kylrix-Agent-Token` header mode decrypts in-memory for one request (https/loopback only) and is a documented non-zero-knowledge trade-off.
+5. **Zero Server Exposure**: In the default client-side mode the server holds the envelope but **never possesses MEK or `etkSecret`**. The opt-in `X-Kylrix-Agent-Token` header mode decrypts in-memory for one request (https/loopback only) and is a documented non-zero-exposure trade-off.
 
 ```json
 {

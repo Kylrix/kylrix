@@ -48,7 +48,7 @@ PR #299 shipped the crypto primitives and UI scaffolding, but review found that:
    - **Private mode (default):** CLI, VS Code, and local MCP fetch sealed Rows and decrypt locally. The server never receives `etkSecret`.
    - **Server unlock mode (opt-in per token):** thin clients (curl) send the full token in `X-Kylrix-Agent-Token`. The server unlocks in request memory only. The UI labels this as a weaker option.
 4. Secrets handled as `Uint8Array` and zero-filled. Docs are honest about where JavaScript strings cannot be cleared.
-5. Test coverage on `lib/security/zero-knowledge.ts` above 90% of lines, plus shared test vectors so the web and CLI implementations agree byte for byte.
+5. Test coverage on `lib/security/zero-exposure.ts` above 90% of lines, plus shared test vectors so the web and CLI implementations agree byte for byte.
 
 ### 1.4 Non-goals (v1)
 
@@ -62,14 +62,14 @@ PR #299 shipped the crypto primitives and UI scaffolding, but review found that:
 
 | Area | File | State |
 |---|---|---|
-| Crypto | `lib/security/zero-knowledge.ts` | Primitives exist. SHA-256 "KDF" over a string secret, DEKs re-hashed before use (incompatible with vault Row DEKs), no input validation, `zeroClearStrings` is a no-op. |
+| Crypto | `lib/security/zero-exposure.ts` | Primitives exist. SHA-256 "KDF" over a string secret, DEKs re-hashed before use (incompatible with vault Row DEKs), no input validation, `zeroClearStrings` is a no-op. |
 | PAT service | `lib/services/pats.ts` | `kyl_apk_` = Agent Provisioning Key. `parsePatToken` splits on the first `_`. |
 | API guard | `lib/api/guard.ts` | Only `Authorization: Bearer`. `kyl_apk_` routed to `PatService.verifyBearer`. |
 | Vault Row crypto | `lib/api/vault-crypto.ts` | Rows carry a `dek` column = `base64(iv16 ‖ AES-GCM(MEK, base64(DEK)))`. Fields = `base64(iv16 ‖ AES-GCM(DEK, utf8(value)))`. Fallback: some Rows are encrypted directly with the MEK and have no `dek`. |
 | UI | `components/settings/CreatePatDrawer.tsx` | AET toggle and two wizard steps collect state. `handleCreate` ignores it and mints a standard PAT. Header blank on wizard steps. |
 | CLI | `packages/cli/src/commands/agents.ts`, `exec.ts`, `index.ts` | `connectAgentCommand` is unregistered and prints fake success. `exec` has no `--token`. CLI version `1.0.20`. |
 | VS Code | `packages/vscode/src/extension.ts` | `injectTerminalSecrets` types the token into the terminal (`sendText`). `copyAgentKey` copies any input. |
-| Docs | `README.md` §"Zero-Knowledge Secrets", `docs/security-and-vault.md` §"Dual-Wrapped Enclave Crypto" | Describe the full flow as shipped. |
+| Docs | `README.md` §"Zero-Exposure Secrets", `docs/security-and-vault.md` §"Dual-Wrapped Enclave Crypto" | Describe the full flow as shipped. |
 
 Key fact for the design: **Row DEKs already exist** for Rows created through the API (`sealRowFields`). An AET re-wraps those same raw DEKs, so it needs no change to how Rows are stored. The only Rows needing work are older MEK-only Rows (§3.6).
 
@@ -91,7 +91,7 @@ kyl_aet_<prefix>_<authSecret>.etk_<etkHex>
 | `authSecret` | `[A-Za-z0-9_-]{43}` (32 bytes base64url) | Server at mint | Hash only: `apikey.key = sha256("kyl_aet_" + prefix + "_" + authSecret)` | Proves the caller holds the token. |
 | `etkSecret` | `etk_` + `[a-f0-9]{64}` (32 bytes) | Browser at mint | **Never** in private mode | Derives the wrapping key for Row DEKs. |
 
-Canonical grammar (single source of truth, exported from `zero-knowledge.ts`):
+Canonical grammar (single source of truth, exported from `zero-exposure.ts`):
 
 ```ts
 export const AET_TYPE_TAG = 'kyl_aet_';
@@ -265,7 +265,7 @@ Per-phase release rules (from `AGENTS.md`):
 **Problem.** `formatAgentToken` emits `kyl_apk_<id>.<etk>`, the same prefix as Agent Provisioning Keys (`formatPatToken(..., 'agent_provisioning_key')`). `parsePatToken` mis-parses AETs, and every `startsWith('kyl_apk_')` check (`guard.ts:68`, `cli/commands/auth.ts:45`) cannot tell the two apart.
 
 **Files.**
-- `lib/security/zero-knowledge.ts`: new constants, `formatAgentToken`, `parseAgentToken`.
+- `lib/security/zero-exposure.ts`: new constants, `formatAgentToken`, `parseAgentToken`.
 - `lib/services/pats.ts`: add `'agent_enclave_token'` to `PatCategory`; `parsePatToken` rejects any string containing `.` or starting with `kyl_aet_`; new `parseAetAccessToken` and `verifyAetAccess`.
 - `lib/api/guard.ts`: route `kyl_aet_` to the AET path (§7). Detect legacy `kyl_apk_*.*`.
 - `packages/cli/src/commands/auth.ts`: label `kyl_aet_` as "Private Agent Key".
@@ -274,7 +274,7 @@ Per-phase release rules (from `AGENTS.md`):
 **Solution.**
 
 ```ts
-// lib/security/zero-knowledge.ts
+// lib/security/zero-exposure.ts
 export type AetParseFailure = 'empty' | 'legacy_format' | 'wrong_type' | 'malformed';
 
 export interface ParsedAgentToken {
@@ -365,10 +365,10 @@ vscode.commands.registerCommand('kylrix.injectTerminalSecrets', async () => {
 
 **Problem.** Strings are immutable, so reassigning array slots clears nothing.
 
-**Files.** `lib/security/zero-knowledge.ts`, `lib/security/zero-knowledge.test.ts`, `packages/cli/src/commands/agents.ts`.
+**Files.** `lib/security/zero-exposure.ts`, `lib/security/zero-exposure.test.ts`, `packages/cli/src/commands/agents.ts`.
 
 **Solution.**
-1. **Delete** `zeroClearStrings` and its export on `ZeroKnowledgeModule`. Its only caller is the test. `AGENTS.md` favors deleting dead, misleading code.
+1. **Delete** `zeroClearStrings` and its export on `ZeroExposureModule`. Its only caller is the test. `AGENTS.md` favors deleting dead, misleading code.
 2. All secret material crosses module boundaries as `Uint8Array`: `parseAgentToken` returns `unlockBytes`; DEKs are `Uint8Array`; wrapping keys are non-extractable `CryptoKey`s.
 3. Add a scoped helper so clearing cannot be forgotten:
 
@@ -418,7 +418,7 @@ export interface AetMintInput {
 export async function buildAetMint(input: AetMintInput) {
   const prefix = randomBase32(10);
   const unlockBytes = crypto.getRandomValues(new Uint8Array(32));
-  const wrapKey = await ZeroKnowledgeModule.deriveAetWrappingKey(unlockBytes, prefix);
+  const wrapKey = await ZeroExposureModule.deriveAetWrappingKey(unlockBytes, prefix);
   const wrappedDeks: WrappedDekMapV1 = {};
   const skipped: string[] = [];
   const needsUpgrade: EligibleRow[] = [];
@@ -426,10 +426,10 @@ export async function buildAetMint(input: AetMintInput) {
   for (const row of input.rows) {
     if (!row.dek) { needsUpgrade.push(row); continue; }
     try {
-      const dek = await ZeroKnowledgeModule.unwrapRowDekWithMek(row.dek, input.mekKey);
+      const dek = await ZeroExposureModule.unwrapRowDekWithMek(row.dek, input.mekKey);
       try {
         wrappedDeks[`${row.kind}:${row.id}`] =
-          await ZeroKnowledgeModule.wrapDekForAet(dek, wrapKey, { prefix, kind: row.kind, rowId: row.id });
+          await ZeroExposureModule.wrapDekForAet(dek, wrapKey, { prefix, kind: row.kind, rowId: row.id });
       } finally {
         dek.fill(0);
       }
@@ -467,7 +467,7 @@ const handleCreate = async () => {
       isWorkspace,
       workspaceId,
     });
-    setToken(ZeroKnowledgeModule.formatAgentToken(res.accessToken, mint.unlockBytes));
+    setToken(ZeroExposureModule.formatAgentToken(res.accessToken, mint.unlockBytes));
     setSkippedCount(mint.skipped.length);
     setStep('done');
     onCreated?.();
@@ -552,7 +552,7 @@ agents
 - New `packages/cli/src/aet/session.ts`: `openAetSession()` (parse, fetch bundle, decrypt) shared with `exec --token` (#308).
 - `packages/cli/src/client`: add `client.aet.self()` and `client.aet.bundle(resources?)`.
 
-**Crypto source.** The CLI imports `lib/security/zero-knowledge.ts` by relative path, and `tsup` bundles it. The module has no dependencies and uses only WebCrypto (`globalThis.crypto`, Node 18 and later). That keeps one implementation. `packages/cli/tsconfig.json` gets an explicit `include` for that one file. The root `tsconfig`/eslint exclusions stay as they are. If the bundle boundary is rejected in review, the fallback is a vendored copy plus the shared vector file (§11.2). Divergence is then caught by tests.
+**Crypto source.** The CLI imports `lib/security/zero-exposure.ts` by relative path, and `tsup` bundles it. The module has no dependencies and uses only WebCrypto (`globalThis.crypto`, Node 18 and later). That keeps one implementation. `packages/cli/tsconfig.json` gets an explicit `include` for that one file. The root `tsconfig`/eslint exclusions stay as they are. If the bundle boundary is rejected in review, the fallback is a vendored copy plus the shared vector file (§11.2). Divergence is then caught by tests.
 
 **Solution.**
 
@@ -573,11 +573,11 @@ export async function openAetSession(rawToken: string, opts: { url?: string; res
   try {
     const client = getClient({ url: opts.url, token: accessToken });   // access part only
     const [self, bundle] = await Promise.all([client.aet.self(), client.aet.bundle(opts.resources)]);
-    const wrapKey = await ZeroKnowledgeModule.deriveAetWrappingKey(unlockBytes, prefix);
+    const wrapKey = await ZeroExposureModule.deriveAetWrappingKey(unlockBytes, prefix);
     unlockBytes.fill(0);
     const items: DecryptedItem[] = [];
     for (const row of bundle.rows) {
-      const dek = await ZeroKnowledgeModule.unwrapDekForAet(row.entry, wrapKey, { prefix, kind: row.kind, rowId: row.id });
+      const dek = await ZeroExposureModule.unwrapDekForAet(row.entry, wrapKey, { prefix, kind: row.kind, rowId: row.id });
       owned.push(dek);
       items.push({ kind: row.kind, id: row.id, title: row.title, fields: await decryptFields(dek, row.fields) });
       dek.fill(0);
@@ -862,9 +862,9 @@ const stepTitle = (step: Step, isAet: boolean) => (isAet ? AET_TITLES : PAT_TITL
 
 **Acceptance.** No step renders a blank header.
 
-#### #312: Test coverage gaps in the zero-knowledge module
+#### #312: Test coverage gaps in the zero-exposure module
 
-**Solution.** Rewrite `lib/security/zero-knowledge.test.ts` around the v1 API. The full matrix is in §11.1. Add a coverage gate for this file only (`vitest --coverage` with `include: ['lib/security/zero-knowledge.ts']`, lines 90% or more, branches 85% or more), so the gate does not affect the rest of the repo.
+**Solution.** Rewrite `lib/security/zero-exposure.test.ts` around the v1 API. The full matrix is in §11.1. Add a coverage gate for this file only (`vitest --coverage` with `include: ['lib/security/zero-exposure.ts']`, lines 90% or more, branches 85% or more), so the gate does not affect the rest of the repo.
 
 **Acceptance.** Every case in §11.1 exists and passes. The coverage thresholds are met.
 
@@ -958,7 +958,7 @@ Resource-level limits are enforced separately from scopes. A token with `vault:r
 > "Being finished: private agent keys are rolling out. Track progress in issues #300 to #319."
 
 **Final (after Phases 3 and 5).**
-- `README.md` §"Zero-Knowledge Secrets": `kyl_aet_` format; `kylrix agents connect`; `kylrix exec --agent-token`; curl with `X-Kylrix-Agent-Token`, marked as needing "Allow simple web requests" on the key.
+- `README.md` §"Zero-Exposure Secrets": `kyl_aet_` format; `kylrix agents connect`; `kylrix exec --agent-token`; curl with `X-Kylrix-Agent-Token`, marked as needing "Allow simple web requests" on the key.
 - `docs/security-and-vault.md`: replace the `wrappedDeks` JSON with the v1 entry (§3.3); document HKDF, AAD, revoke-shred, MEK-only upgrade, string-clearing limits.
 - `docs/cli.md`: `agents connect`, `exec --agent-token`, env naming table.
 - `docs/api.md`: the two auth modes, `/api/v1/aet/self`, `/api/v1/aet/bundle`, error codes.
@@ -1079,7 +1079,7 @@ async function resolveAetActor(req: NextRequest, src: { bearer: string | null; a
         throw apiError(403, 'aet_server_unseal_disabled',
           'This key does not allow simple web requests. Use the Kylrix CLI, or turn this on for the key in Settings.');
       }
-      unlock = { wrapKey: await ZeroKnowledgeModule.deriveAetWrappingKey(unlockBytes, verified.aet.prefix) };
+      unlock = { wrapKey: await ZeroExposureModule.deriveAetWrappingKey(unlockBytes, verified.aet.prefix) };
     }
 
     return {
@@ -1192,16 +1192,16 @@ name ──(AET off)──> scopes (choose) ──> done
 
 ### 9.3 Copy (layman-first)
 
-The current copy uses "Zero-Knowledge", "DEKs", "etkSecret", "TTL", and "Agent Enclave", which `AGENTS.md` disallows in UI. Replacements:
+The current copy uses "Zero-Exposure", "DEKs", "etkSecret", "TTL", and "Agent Enclave", which `AGENTS.md` disallows in UI. Replacements:
 
 | Location | Current | New |
 |---|---|---|
 | Toggle title | Agent Enclave Token (AET) | Private agent key |
-| Toggle help | Enable Zero-Knowledge secret access. Generates a client-side `kyl_apk_...` token with an ephemeral secret key (`etkSecret`). | Lets an AI tool read the items you pick. Only you and the tool can read them. Kylrix can't. |
-| Name step button | Next: Zero-Knowledge Wizard | Next: choose items |
+| Toggle help | Enable Zero-Exposure secret access. Generates a client-side `kyl_apk_...` token with an ephemeral secret key (`etkSecret`). | Lets an AI tool read the items you pick. Only you and the tool can read them. Kylrix can't. |
+| Name step button | Next: Zero-Exposure Wizard | Next: choose items |
 | Step 1 header | Step 1: Select Permitted Target Resources | What can this key open? |
 | Step 1 help | …decrypt using client-side wrapped DEKs. | Pick the types of items the tool can read. It can't change or delete anything. |
-| Notes option sub-label | Zero-Knowledge locked document bodies | Your locked notes |
+| Notes option sub-label | Zero-Exposure locked document bodies | Your locked notes |
 | Step 2 header | Step 2: Security & Expiry Policy | Set limits |
 | Step 2 help | Configure token TTL expiration and access limits. | Choose when this key stops working. |
 | Guarantee box | The client unlocks the local vault, wraps item DEKs… | Your browser locks a copy of each item's key with this new key. Kylrix only stores the locked copy. |
@@ -1233,7 +1233,7 @@ pnpm --filter @kylrix/cli test
 pnpm --filter @kylrix/cli build
 ```
 
-### 11.1 Unit tests: `lib/security/zero-knowledge.test.ts` (#312)
+### 11.1 Unit tests: `lib/security/zero-exposure.test.ts` (#312)
 
 | Group | Cases |
 |---|---|
@@ -1352,6 +1352,6 @@ Every Phase PR must tick all applicable items.
 |---|---|---|
 | Where wrapped DEKs live | `apikey.metadata` with a 1,000-Row cap | New `aet_wrapped_deks` Table in `turso-schema.sql` (no cap, indexed stale checks) |
 | Server-unlock mode | Supported, opt-in per token, default off | Drop it entirely (purest private design; README curl example removed) |
-| CLI crypto source | Import `lib/security/zero-knowledge.ts`, bundled by tsup | Vendored copy plus shared vectors |
+| CLI crypto source | Import `lib/security/zero-exposure.ts`, bundled by tsup | Vendored copy plus shared vectors |
 | Rows without DEKs | One-time upgrade at mint, after confirmation | Skip and report only |
 | CLI flag name | `--agent-token` (avoids clobbering global `--token`) | `--token` as written in #302/#308, after renaming the global flag |

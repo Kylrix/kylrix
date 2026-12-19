@@ -1,5 +1,5 @@
 import { KylrixClient } from '@/sdk/api/client';
-import { toBearerCredential } from '@/lib/security/zero-knowledge';
+import { toBearerCredential } from '@/lib/security/zero-exposure';
 import { resolveEnvironment } from './config';
 
 export function hasAuth(cliOptions: { url?: string; token?: string; workspace?: string } = {}): boolean {

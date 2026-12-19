@@ -10,9 +10,9 @@ import {
   AET_MAX_ENVELOPE_CHARS,
   toBearerCredential,
   validateAetEnvelope,
-  ZeroKnowledgeError,
-} from './zero-knowledge'
-import type { AetEnvelope } from './zero-knowledge'
+  ZeroExposureError,
+} from './zero-exposure'
+import type { AetEnvelope } from './zero-exposure'
 
 export { PAT_SCOPES }
 export type { PatScope }
@@ -1096,4 +1096,4 @@ export async function getEnclaveEnvelopeForPat(
   }
 }
 
-export { ZeroKnowledgeError }
+export { ZeroExposureError }

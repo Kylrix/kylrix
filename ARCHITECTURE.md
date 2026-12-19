@@ -1,6 +1,6 @@
 # Kylrix Architecture
 
-Kylrix is a local-first workspace for notes, goals, events, forms, flows, chats, workspaces, tags, and zero-knowledge vault items. The web app, REST API, MCP server, CLI, and VS Code extension are one product over one schema; agents are first-class clients rather than a side integration. Every entity belongs to the signed-in human account, and workspace membership is expressed as a join — there are no separate agent accounts.
+Kylrix is a local-first workspace for notes, goals, events, forms, flows, chats, workspaces, tags, and zero-exposure vault items. The web app, REST API, MCP server, CLI, and VS Code extension are one product over one schema; agents are first-class clients rather than a side integration. Every entity belongs to the signed-in human account, and workspace membership is expressed as a join — there are no separate agent accounts.
 
 Appwrite, its `passwordManagerDb`, realtime service, and SDK are gone. The substrate is **Better Auth + libSQL/Turso**.
 
@@ -100,7 +100,7 @@ Limits come from `lib/entitlements/limits.ts`; nothing hardcodes quotas. `429` r
 
 ---
 
-## 9. Zero-knowledge vault
+## 9. Zero-exposure vault
 
 - Vault items (`vault_items`) and TOTP secrets (`totp_secrets`) store ciphertext, IV, and metadata JSON. Encryption/decryption happens in the browser (WebCrypto/hash-wasm); the server stores opaque blobs and never sees plaintext or the MEK.
 - Server-blind CRUD is routed through authenticated server actions; recent hardening moved vault mutations off ad-hoc client paths so every write is authorization-checked. The adapter updates only the fields supplied, so pin/folder/tag edits do not rewrite ciphertext.

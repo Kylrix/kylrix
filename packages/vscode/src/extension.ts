@@ -80,7 +80,7 @@ import {
 import { syncCommand, connectWorkspaceCommand, autoSyncOnStartup } from './commands/sync';
 import { resolveEnvironment } from '@/packages/cli/src/config';
 import { hasAuth } from '@/packages/cli/src/client';
-import { validateAgentTokenInput } from '@/lib/security/zero-knowledge';
+import { validateAgentTokenInput } from '@/lib/security/zero-exposure';
 
 let statusBarItem: vscode.StatusBarItem;
 

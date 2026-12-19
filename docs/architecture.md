@@ -65,9 +65,9 @@ Kylrix operates on a **Local-First, Remote-Synchronized** paradigm:
 
 ---
 
-## 🔒 Security & Zero-Knowledge Architecture
+## 🔒 Security & Zero-Exposure Architecture
 
-- **Zero-Knowledge Vault:** Vault secrets (`credentials`, `totpSecrets`) are encrypted client-side using Web Crypto AES-256-GCM.
+- **Zero-Exposure Vault:** Vault secrets (`credentials`, `totpSecrets`) are encrypted client-side using Web Crypto AES-256-GCM.
 - **Key Hierarchy:**
   - **Master Password (MasterPass):** Derived via **Argon2id** (64MB memory, 3 iterations, 4 parallelism) with OWASP-recommended **PBKDF2-HMAC-SHA256** (600,000 iterations) fallback.
   - **Master Encryption Key (MEK):** Unwraps Data Encryption Keys (DEKs) associated with workspaces and items.

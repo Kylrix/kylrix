@@ -10,7 +10,7 @@ import {
   unwrapDekFromMap,
   validateAetEnvelope,
   zeroClearBytes,
-} from '@/lib/security/zero-knowledge';
+} from '@/lib/security/zero-exposure';
 import { getClient } from './client';
 import { resolveEnvironment } from './config';
 
@@ -29,7 +29,7 @@ export async function openEnclave(
   rawToken: string,
   opts: { url?: string } = {}
 ): Promise<OpenEnclave> {
-  const parsed = parseAgentToken(rawToken); // throws ZeroKnowledgeError
+  const parsed = parseAgentToken(rawToken); // throws ZeroExposureError
   const env = resolveEnvironment({ url: opts.url });
   assertSecureTransport(env.apiUrl);
   const client = getClient({ url: opts.url, token: parsed.bearer });

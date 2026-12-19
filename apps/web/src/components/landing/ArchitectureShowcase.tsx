@@ -59,7 +59,7 @@ export function ArchitectureShowcase() {
         >
           <div className="min-w-0 lg:col-span-7">
             <p className="mb-3 font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[#10B981]">
-              01. Zero-Knowledge Vault
+              01. Zero-Exposure Vault
             </p>
             <h3 className="mb-4 font-display text-2xl font-bold tracking-tight text-balance text-white sm:text-3xl">
               Your server never sees a single plaintext secret.

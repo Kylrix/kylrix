@@ -7,7 +7,7 @@ import {
   wrapDekEntry,
   deriveAetWrappingKey,
   type AetResourceKey,
-} from '@/lib/security/zero-knowledge';
+} from '@/lib/security/zero-exposure';
 
 const { openEnclave, assertSecureTransport } = await import('./enclave');
 

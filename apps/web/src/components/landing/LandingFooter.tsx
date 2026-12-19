@@ -43,7 +43,7 @@ export function LandingFooter({ onGetStarted }: { onGetStarted: () => void }) {
           <span aria-hidden="true" className="hidden sm:inline">
             ·
           </span>
-          <span>Zero-knowledge secrets and persistent memory for agents</span>
+          <span>Zero-exposure secrets and persistent memory for agents</span>
           <span aria-hidden="true" className="hidden sm:inline">
             ·
           </span>

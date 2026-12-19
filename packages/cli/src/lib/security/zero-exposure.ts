@@ -4,7 +4,7 @@
 // until garbage collection; keep their lifetime short and drop references.
 
 /**
- * Zero-Knowledge Modular Encryption Primitives
+ * Zero-Exposure Modular Encryption Primitives
  * Pluggable crypto module for Dual-Wrapped Enclave Crypto & Agent Enclave Tokens (AET).
  *
  * Server never holds MEK or Token Secrets (etkSecret).
@@ -54,7 +54,7 @@ export interface EncryptedPayload {
   algorithm: 'AES-256-GCM';
 }
 
-export type ZeroKnowledgeErrorCode =
+export type ZeroExposureErrorCode =
   | 'invalid_token'
   | 'legacy_token_format'
   | 'invalid_encoding'
@@ -63,13 +63,13 @@ export type ZeroKnowledgeErrorCode =
   | 'invalid_envelope'
   | 'decrypt_failed';
 
-export class ZeroKnowledgeError extends Error {
+export class ZeroExposureError extends Error {
   constructor(
-    public readonly code: ZeroKnowledgeErrorCode,
+    public readonly code: ZeroExposureErrorCode,
     message: string
   ) {
     super(message);
-    this.name = 'ZeroKnowledgeError';
+    this.name = 'ZeroExposureError';
   }
 }
 
@@ -103,23 +103,23 @@ export function splitAgentToken(input: unknown): { bearer: string; unlock: strin
 }
 
 export function parseAgentToken(input: unknown): ParsedAgentToken {
-  if (typeof input !== 'string') throw new ZeroKnowledgeError('invalid_token', 'Agent key must be text');
+  if (typeof input !== 'string') throw new ZeroExposureError('invalid_token', 'Agent key must be text');
   const t = input.trim();
   if (t.startsWith('kyl_apk_') && t.includes('.')) {
-    throw new ZeroKnowledgeError(
+    throw new ZeroExposureError(
       'legacy_token_format',
       'This agent key uses an old preview format. Create a new agent key in Settings.'
     );
   }
   const m = AET_REGEX.exec(t);
-  if (!m) throw new ZeroKnowledgeError('invalid_token', 'Not a valid agent key');
+  if (!m) throw new ZeroExposureError('invalid_token', 'Not a valid agent key');
   const [, prefix, authSecret, etkHex] = m;
   return { prefix, bearer: `kyl_aet_${prefix}_${authSecret}`, etkSecret: hexToBytes(etkHex) };
 }
 
 export function formatAgentToken(bearer: string, etkSecret: Uint8Array): string {
-  if (!AET_BEARER_REGEX.test(bearer)) throw new ZeroKnowledgeError('invalid_token', 'Invalid bearer part');
-  if (etkSecret.byteLength !== 32) throw new ZeroKnowledgeError('invalid_key_length', 'Unlock key must be 32 bytes');
+  if (!AET_BEARER_REGEX.test(bearer)) throw new ZeroExposureError('invalid_token', 'Invalid bearer part');
+  if (etkSecret.byteLength !== 32) throw new ZeroExposureError('invalid_key_length', 'Unlock key must be 32 bytes');
   return `${bearer}.etk_${bytesToHex(etkSecret)}`;
 }
 
@@ -135,7 +135,7 @@ export function validateAgentTokenInput(value: string): string | null {
     zeroClearBytes(p.etkSecret);
     return null;
   } catch (e) {
-    if (e instanceof ZeroKnowledgeError && e.code === 'legacy_token_format') return e.message;
+    if (e instanceof ZeroExposureError && e.code === 'legacy_token_format') return e.message;
     return 'This does not look like an agent key. It should start with kyl_aet_';
   }
 }
@@ -161,7 +161,7 @@ export function bytesToBase64(bytes: Uint8Array): string {
 /** Stack-safe strict Base64 to Uint8Array decoding. Throws on malformed input. */
 export function base64ToBytes(b64: string): Uint8Array {
   if (typeof b64 !== 'string' || !B64_RE.test(b64)) {
-    throw new ZeroKnowledgeError('invalid_encoding', 'Invalid base64 input');
+    throw new ZeroExposureError('invalid_encoding', 'Invalid base64 input');
   }
   if (typeof Buffer !== 'undefined') {
     return new Uint8Array(Buffer.from(b64, 'base64'));
@@ -177,7 +177,7 @@ export function base64ToBytes(b64: string): Uint8Array {
 
 export function hexToBytes(hex: string): Uint8Array {
   if (typeof hex !== 'string' || !HEX_RE.test(hex)) {
-    throw new ZeroKnowledgeError('invalid_encoding', 'Invalid hex input');
+    throw new ZeroExposureError('invalid_encoding', 'Invalid hex input');
   }
   const out = new Uint8Array(hex.length / 2);
   for (let i = 0; i < out.length; i++) {
@@ -236,7 +236,7 @@ export async function importAesKey(
   usages: KeyUsage[] = ['encrypt', 'decrypt']
 ): Promise<CryptoKey> {
   if (!(raw instanceof Uint8Array) || raw.byteLength !== 32) {
-    throw new ZeroKnowledgeError('invalid_key_length', 'Key must be 32 bytes');
+    throw new ZeroExposureError('invalid_key_length', 'Key must be 32 bytes');
   }
   const copy = toArrayBuffer(raw);
   try {
@@ -256,10 +256,10 @@ export async function deriveAetWrappingKey(
   salt: Uint8Array
 ): Promise<CryptoKey> {
   if (!(etkSecret instanceof Uint8Array) || etkSecret.byteLength !== 32) {
-    throw new ZeroKnowledgeError('invalid_key_length', 'Unlock key must be 32 bytes');
+    throw new ZeroExposureError('invalid_key_length', 'Unlock key must be 32 bytes');
   }
   if (!(salt instanceof Uint8Array) || salt.byteLength !== 16) {
-    throw new ZeroKnowledgeError('invalid_envelope', 'Invalid envelope salt');
+    throw new ZeroExposureError('invalid_envelope', 'Invalid envelope salt');
   }
   const ikm = toArrayBuffer(etkSecret);
   try {
@@ -330,7 +330,7 @@ export async function decryptPayload(
     );
     return new TextDecoder().decode(decryptedBuffer);
   } catch {
-    throw new ZeroKnowledgeError('decrypt_failed', 'Could not decrypt this payload');
+    throw new ZeroExposureError('decrypt_failed', 'Could not decrypt this payload');
   }
 }
 
@@ -355,7 +355,7 @@ export async function wrapDekEntry(
   resourceKey: AetResourceKey
 ): Promise<WrappedDekEntry> {
   if (!(dek instanceof Uint8Array) || dek.byteLength !== 32) {
-    throw new ZeroKnowledgeError('invalid_key_length', 'Key must be 32 bytes');
+    throw new ZeroExposureError('invalid_key_length', 'Key must be 32 bytes');
   }
   const { ciphertext, iv } = await aesGcmEncrypt(wrapKey, dek, resourceKey);
   return { wrappedDek: bytesToBase64(ciphertext), iv: bytesToBase64(iv), algorithm: 'AES-256-GCM' };
@@ -388,7 +388,7 @@ export async function unwrapDEK(
     );
     return new Uint8Array(decrypted);
   } catch {
-    throw new ZeroKnowledgeError('decrypt_failed', 'Could not unlock this item');
+    throw new ZeroExposureError('decrypt_failed', 'Could not unlock this item');
   }
 }
 
@@ -421,12 +421,12 @@ export async function unwrapDekFromMap(
   const entry = map?.[resourceKey];
   if (!entry) return null; // not granted: not an error
   if (entry.algorithm !== 'AES-256-GCM') {
-    throw new ZeroKnowledgeError('unsupported_algorithm', 'Unsupported key wrapping method');
+    throw new ZeroExposureError('unsupported_algorithm', 'Unsupported key wrapping method');
   }
   const iv = base64ToBytes(entry.iv);
   const ct = base64ToBytes(entry.wrappedDek);
   if (iv.byteLength !== 12 || ct.byteLength !== 48) {
-    throw new ZeroKnowledgeError('invalid_envelope', 'Malformed key entry');
+    throw new ZeroExposureError('invalid_envelope', 'Malformed key entry');
   }
   const key = await deriveAetWrappingKey(etkSecret, salt);
   try {
@@ -440,7 +440,7 @@ export async function unwrapDekFromMap(
     if (dek.byteLength !== 32) throw new Error();
     return dek;
   } catch {
-    throw new ZeroKnowledgeError('decrypt_failed', 'Could not unlock this item');
+    throw new ZeroExposureError('decrypt_failed', 'Could not unlock this item');
   }
 }
 
@@ -449,10 +449,10 @@ export async function unwrapDekFromMap(
 const AET_RESOURCE_KEY_RE = /^(credential|totp|note):[A-Za-z0-9_-]{1,64}$/;
 export const AET_MAX_DEK_ENTRIES = 500;
 
-/** Validates the shape of an AetEnvelope. Throws ZeroKnowledgeError('invalid_envelope'). */
+/** Validates the shape of an AetEnvelope. Throws ZeroExposureError('invalid_envelope'). */
 export function validateAetEnvelope(e: unknown): AetEnvelope {
   const fail = (): never => {
-    throw new ZeroKnowledgeError('invalid_envelope', 'Invalid agent key envelope');
+    throw new ZeroExposureError('invalid_envelope', 'Invalid agent key envelope');
   };
   if (!e || typeof e !== 'object') fail();
   const env = e as Record<string, unknown>;
@@ -522,7 +522,7 @@ export function getRowWrappedDek(row: Record<string, unknown>): string | null {
 export async function unwrapRowDek(wrappedDekB64: string, mek: CryptoKey): Promise<Uint8Array> {
   const combined = base64ToBytes(wrappedDekB64);
   if (combined.byteLength < 17) {
-    throw new ZeroKnowledgeError('invalid_envelope', 'Malformed wrapped key');
+    throw new ZeroExposureError('invalid_envelope', 'Malformed wrapped key');
   }
   const iv = combined.subarray(0, 16);
   const ct = combined.subarray(16);
@@ -535,11 +535,11 @@ export async function unwrapRowDek(wrappedDekB64: string, mek: CryptoKey): Promi
     );
     dek = base64ToBytes(new TextDecoder().decode(plaintext));
   } catch (e) {
-    if (e instanceof ZeroKnowledgeError) throw e;
-    throw new ZeroKnowledgeError('decrypt_failed', 'Could not unlock this item');
+    if (e instanceof ZeroExposureError) throw e;
+    throw new ZeroExposureError('decrypt_failed', 'Could not unlock this item');
   }
   if (dek.byteLength !== 32) {
-    throw new ZeroKnowledgeError('invalid_key_length', 'Key must be 32 bytes');
+    throw new ZeroExposureError('invalid_key_length', 'Key must be 32 bytes');
   }
   return dek;
 }
@@ -549,7 +549,7 @@ export async function decryptRowField(fieldB64: string, dek: Uint8Array): Promis
   const key = await importAesKey(dek, ['decrypt']);
   const combined = base64ToBytes(fieldB64);
   if (combined.byteLength < 17) {
-    throw new ZeroKnowledgeError('invalid_envelope', 'Malformed field ciphertext');
+    throw new ZeroExposureError('invalid_envelope', 'Malformed field ciphertext');
   }
   const iv = combined.subarray(0, 16);
   const ct = combined.subarray(16);
@@ -561,13 +561,13 @@ export async function decryptRowField(fieldB64: string, dek: Uint8Array): Promis
     );
     return new TextDecoder().decode(decrypted);
   } catch {
-    throw new ZeroKnowledgeError('decrypt_failed', 'Could not decrypt this field');
+    throw new ZeroExposureError('decrypt_failed', 'Could not decrypt this field');
   }
 }
 
 // ── Namespace export (compat) ──
 
-export const ZeroKnowledgeModule = {
+export const ZeroExposureModule = {
   generateEtkSecret,
   formatAgentToken,
   parseAgentToken,

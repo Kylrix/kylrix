@@ -33,7 +33,7 @@ import type {
   ScopeCatalogRecord,
 } from '@/sdk/contracts';
 import { PairingClient } from '@/sdk/pairing-client';
-import { toBearerCredential } from '@/lib/security/zero-knowledge';
+import { toBearerCredential } from '@/lib/security/zero-exposure';
 
 export interface KylrixClientOptions {
   baseUrl?: string;
