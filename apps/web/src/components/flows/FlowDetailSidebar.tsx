@@ -37,6 +37,7 @@ import type { LocalFlow } from '../../lib/offline/flow-store'
 import { cancelPending, enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
 import { SyncStatusDot } from '../common/SyncStatusDot'
+import { ObjectMetadataCard } from '../common/ObjectMetadataCard'
 import { useLiveObjectRow } from '../../lib/local-first/hooks'
 import { useShareSidebar } from '../share/ShareSidebarProvider'
 
@@ -70,6 +71,7 @@ function flowViewFromLocal(local: LocalFlow): FlowView {
     triggerCount: local.triggerCount,
     installCount: local.installCount,
     version: local.version,
+    createdAt: local.createdAt ?? null,
     updatedAt: local.updatedAt,
     steps: local.detailSteps ?? [],
     triggers: local.detailTriggers ?? [],
@@ -132,6 +134,7 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
           triggerCount: local.triggerCount,
           installCount: local.installCount,
           version: local.version,
+          createdAt: local.createdAt ?? null,
           updatedAt: local.updatedAt,
           steps: local.detailSteps ?? [],
           triggers: local.detailTriggers ?? [],
@@ -648,6 +651,13 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               ))
             )}
           </section>
+
+          <ObjectMetadataCard
+            id={flow.id}
+            workspaceId={null}
+            createdAt={flow.createdAt}
+            updatedAt={flow.updatedAt}
+          />
         </div>
       )}
     </SidebarFrame>

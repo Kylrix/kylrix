@@ -27,6 +27,7 @@ import {
 import { cancelPending, enqueuePending } from '../../lib/local-first/queue'
 import { MarkdownEditor } from '../markdown/MarkdownEditor'
 import { SyncStatusDot } from '../common/SyncStatusDot'
+import { ObjectMetadataCard } from '../common/ObjectMetadataCard'
 import { nudgeSync } from '../../lib/local-first/sync'
 import { useLiveObjectRow } from '../../lib/local-first/hooks'
 import { useShareSidebar } from '../share/ShareSidebarProvider'
@@ -442,6 +443,13 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               <span>Anyone with the public link can read this idea.</span>
             </div>
           )}
+
+          <ObjectMetadataCard
+            id={idea.id}
+            workspaceId={idea.workspaceId}
+            createdAt={idea.createdAt}
+            updatedAt={idea.updatedAt}
+          />
 
           {error && (
             <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">

@@ -44,9 +44,11 @@ export function buildLocalTotpItem(input: {
   digits?: number
   period?: number
 }): LocalTotpItem {
+  const now = new Date().toISOString()
   return {
     id: input.id ?? crypto.randomUUID(),
-    createdAt: new Date().toISOString(),
+    createdAt: now,
+    updatedAt: now,
     account: input.pendingAccount ?? input.issuer ?? input.accountName ?? 'Authenticator',
     encryptedSecret: input.encryptedSecret,
     accountName: input.accountName,
@@ -89,6 +91,7 @@ export function buildPendingTotpUpdate(
   return {
     ...item,
     ...patch,
+    updatedAt: new Date().toISOString(),
     localOnly: true,
     pendingKind: item.localOnly && item.pendingKind === 'create' ? 'create' : 'update',
     pendingMetadata:

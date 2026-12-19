@@ -23,6 +23,7 @@ export type Flow = {
   triggerCount: number
   installCount: number
   version: number
+  createdAt: string | null
   updatedAt: string | null
 }
 
@@ -63,6 +64,7 @@ export async function listFlowsForUser(userId: string, limit?: number): Promise<
       triggers: workflows.triggers,
       installCount: workflows.installCount,
       version: workflows.version,
+      createdAt: workflows.createdAt,
       updatedAt: workflows.updatedAt,
     })
     .from(workflows)
@@ -86,6 +88,7 @@ export async function listFlowsForUser(userId: string, limit?: number): Promise<
     triggerCount: listLength(row.triggers),
     installCount: row.installCount ?? 0,
     version: row.version ?? 1,
+    createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   }))
 }
@@ -166,6 +169,7 @@ function toFlowDetail(row: typeof workflows.$inferSelect, isOwner: boolean): Flo
     triggerCount: listLength(row.triggers),
     installCount: row.installCount ?? 0,
     version: row.version ?? 1,
+    createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     steps: parseSteps(row.steps),
     triggers: parseSteps(row.triggers),
@@ -224,6 +228,7 @@ export const getPublicFlow = createServerFn({ method: 'GET' })
       triggerCount: listLength(row.triggers),
       installCount: row.installCount ?? 0,
       version: row.version ?? 1,
+      createdAt: row.createdAt,
       updatedAt: row.updatedAt,
       steps: parseSteps(row.steps),
       triggers: parseSteps(row.triggers),

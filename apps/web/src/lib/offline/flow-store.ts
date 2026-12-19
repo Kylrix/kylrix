@@ -58,6 +58,7 @@ export function buildLocalFlow(input: {
     triggerCount: 0,
     installCount: 0,
     version: 1,
+    createdAt: now,
     updatedAt: now,
     localOnly: true,
     pendingAction: 'create',

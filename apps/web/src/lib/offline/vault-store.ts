@@ -57,6 +57,7 @@ export function buildLocalVaultItem(input: {
     itemType: input.type,
     storageVersion: 2,
     workspaceId: input.workspaceId ?? null,
+    createdAt: now,
     updatedAt: now,
     name: input.name,
     username: fields.username ?? null,

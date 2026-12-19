@@ -52,6 +52,7 @@ import type { TotpSecretRow } from '../../server/vault'
 import { cancelPending, enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
 import { SyncStatusDot } from '../common/SyncStatusDot'
+import { ObjectMetadataCard } from '../common/ObjectMetadataCard'
 import { useShareSidebar } from '../share/ShareSidebarProvider'
 
 type TotpView = TotpSecretRow & {
@@ -762,6 +763,13 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
             )}
           </dl>
         </div>
+        <ObjectMetadataCard
+          id={row.id}
+          workspaceId={row.workspaceId}
+          workspaceIds={row.workspaceIds}
+          createdAt={row.createdAt}
+          updatedAt={row.updatedAt}
+        />
         {error && (
           <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">
             {error}

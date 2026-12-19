@@ -47,6 +47,7 @@ import {
 import { cancelPending, enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
 import { SyncStatusDot } from '../common/SyncStatusDot'
+import { ObjectMetadataCard } from '../common/ObjectMetadataCard'
 import type {
   LocalAgentCheckpoint,
   LocalAgentMessage,
@@ -495,6 +496,13 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
               {error}
             </p>
           )}
+
+          <ObjectMetadataCard
+            id={session.id}
+            workspaceId={session.workspaceId}
+            createdAt={session.createdAt}
+            updatedAt={session.updatedAt}
+          />
 
           <section className="rounded-[18px] border border-white/[0.05] bg-[#0A0908]">
             <button

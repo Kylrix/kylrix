@@ -44,6 +44,7 @@ import {
 import { cancelPending, enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
 import { SyncStatusDot } from '../common/SyncStatusDot'
+import { ObjectMetadataCard } from '../common/ObjectMetadataCard'
 import { useLiveObjectRow } from '../../lib/local-first/hooks'
 import { useShareSidebar } from '../share/ShareSidebarProvider'
 
@@ -587,6 +588,13 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
               <span>Anyone with the public link can view this event.</span>
             </SidebarCard>
           )}
+
+          <ObjectMetadataCard
+            id={event.id}
+            workspaceId={event.workspaceId}
+            createdAt={event.createdAt}
+            updatedAt={event.updatedAt}
+          />
 
           {error && (
             <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">

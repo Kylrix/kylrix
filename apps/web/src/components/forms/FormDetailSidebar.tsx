@@ -42,6 +42,7 @@ import type { LocalForm } from '../../lib/offline/form-store'
 import { cancelPending, enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
 import { SyncStatusDot } from '../common/SyncStatusDot'
+import { ObjectMetadataCard } from '../common/ObjectMetadataCard'
 import { useLiveObjectRow } from '../../lib/local-first/hooks'
 import { useShareSidebar } from '../share/ShareSidebarProvider'
 
@@ -725,6 +726,12 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               </div>
             </div>
           )}
+          <ObjectMetadataCard
+            id={form.id}
+            workspaceId={form.workspaceId}
+            createdAt={form.createdAt}
+            updatedAt={form.updatedAt}
+          />
         </div>
       )}
     </SidebarFrame>
