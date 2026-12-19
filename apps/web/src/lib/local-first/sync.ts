@@ -643,9 +643,9 @@ async function syncEntry(entry: PendingEntry): Promise<LocalRow | null> {
 async function finalizeSuccess(entry: PendingEntry, snapshot: LocalRow | null): Promise<void> {
   const acked = await ackPending(entry.key, entry.revision)
   if (!acked) return
-  const current = await getLocalRow(entry.kind, entry.id)
-  if (entry.action === 'delete' || !snapshot) {
-    if (entry.action === 'delete' && snapshot) {
+  if (entry.action === 'delete') {
+    const current = await getLocalRow(entry.kind, entry.id)
+    if (snapshot) {
       const trashItem = trashItemFromLocalRow(entry.kind, snapshot)
       if (trashItem) await upsertTrashCacheItem(trashItem)
     }
@@ -658,6 +658,13 @@ async function finalizeSuccess(entry: PendingEntry, snapshot: LocalRow | null): 
     dispatchSynced(entry)
     return
   }
+  if (!snapshot) {
+    // No local row is left to push (already synced or discarded), so leave the
+    // server and cache row intact; only clear the stale queue entry.
+    dispatchSynced(entry)
+    return
+  }
+  const current = await getLocalRow(entry.kind, entry.id)
   if (!current || current.updatedAt === snapshot.updatedAt) {
     await putCacheRow(entry.kind, snapshot)
     await removeLocalRow(entry.kind, entry.id)

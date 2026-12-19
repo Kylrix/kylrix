@@ -195,7 +195,10 @@ export function getLocalStoreRecordSync<T extends LocalRecord>(
   return ((records?.get(id) as T | undefined) ?? null)
 }
 
-export function createLocalStore<T extends LocalRecord>(storeName: string) {
+export function createLocalStore<T extends LocalRecord>(
+  storeName: string,
+  keyOf: (record: T) => string = (record) => record.id,
+) {
   const records = (storeMemories.get(storeName) as Map<string, T> | undefined) ?? new Map<string, T>()
   storeMemories.set(storeName, records)
   const removed = new Set<string>()
@@ -215,7 +218,8 @@ export function createLocalStore<T extends LocalRecord>(storeName: string) {
             request.onerror = () => resolve([])
           })
           for (const record of stored) {
-            if (!records.has(record.id) && !removed.has(record.id)) records.set(record.id, record)
+            const key = keyOf(record)
+            if (!records.has(key) && !removed.has(key)) records.set(key, record)
           }
         }
         removed.clear()
@@ -233,8 +237,10 @@ export function createLocalStore<T extends LocalRecord>(storeName: string) {
       records.delete(detail.id)
       removed.add(detail.id)
     } else if (detail.record && typeof detail.record === 'object' && detail.record.id) {
-      records.set(detail.record.id, detail.record as T)
-      removed.delete(detail.record.id)
+      const record = detail.record as T
+      const key = keyOf(record)
+      records.set(key, record)
+      removed.delete(key)
     } else {
       records.delete(detail.id)
     }
@@ -246,9 +252,10 @@ export function createLocalStore<T extends LocalRecord>(storeName: string) {
       return Array.from(records.values())
     },
     async save(record: T): Promise<void> {
-      records.set(record.id, record)
-      removed.delete(record.id)
-      notifyChange(storeName, record.id, { record })
+      const key = keyOf(record)
+      records.set(key, record)
+      removed.delete(key)
+      notifyChange(storeName, key, { record })
       const db = await openDb()
       if (!db) return
       await new Promise<void>((resolve) => {
@@ -259,15 +266,15 @@ export function createLocalStore<T extends LocalRecord>(storeName: string) {
         tx.onabort = () => resolve()
       })
     },
-    async remove(id: string): Promise<void> {
-      records.delete(id)
-      removed.add(id)
-      notifyChange(storeName, id, { removed: true })
+    async remove(key: string): Promise<void> {
+      records.delete(key)
+      removed.add(key)
+      notifyChange(storeName, key, { removed: true })
       const db = await openDb()
       if (!db) return
       await new Promise<void>((resolve) => {
         const tx = db.transaction(storeName, 'readwrite')
-        tx.objectStore(storeName).delete(id)
+        tx.objectStore(storeName).delete(key)
         tx.oncomplete = () => resolve()
         tx.onerror = () => resolve()
         tx.onabort = () => resolve()

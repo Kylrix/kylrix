@@ -25,7 +25,7 @@ export type PendingEntry = {
 
 export type QueueOptions = { typing?: boolean }
 
-const pendingStore = createLocalStore<PendingEntry>('pending')
+const pendingStore = createLocalStore<PendingEntry>('pending', (entry) => entry.key)
 
 let revisionSequence = 0
 
