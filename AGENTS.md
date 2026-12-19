@@ -7,7 +7,7 @@ Instructions for agents and humans building Kylrix. Keep this file short; deeper
 - Detailed product context, architecture rationale, quirks, bug history, and active work live in the **`kylrix` workspace** in Kylrix (`6a56931700162d00af2f`) — the project organizes its own open-source work inside the product itself (ideas, goals, agent sessions, MCP).
 - Read the relevant `product-context` ideas before large changes. Access via hosted MCP `https://kylrix.tech/mcp` (preferred) or the `kylrix` CLI/MCP bridge.
 - **Contributors should request access to that workspace** if they need the full context. A self-serve access-request flow (form/flow pipeline, built on Kylrix) is being worked on; ask a maintainer in the meantime.
-- When facts change, **update the relevant Kylrix idea directly** instead of adding new repo skill files for product context. Workspace notes can lag the code (some predate the Turso/TanStack stack); the live code and `ARCHITECTURE.md` win.
+- When facts change, **update the relevant Kylrix idea directly** instead of adding new repo skill files for product context. Workspace notes can lag the code; the live code and `ARCHITECTURE.md` win.
 
 ## Sources of truth
 
