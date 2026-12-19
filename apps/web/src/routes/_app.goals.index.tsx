@@ -171,7 +171,7 @@ function GoalsPage() {
           kind: 'goal',
           id: goal.id,
           title: goal.title || 'Untitled',
-          row: goal as unknown as Record<string, unknown>,
+          row: goal,
           sourceWorkspaceId: goal.workspaceId ?? null,
         }),
         isPublic: goal.isPublic,

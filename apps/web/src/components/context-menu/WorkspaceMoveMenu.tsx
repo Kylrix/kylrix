@@ -56,10 +56,10 @@ export function useWorkspaceMove() {
         })
       }
       for (const workspace of Array.isArray(workspaces) ? workspaces : []) {
-        if (!workspace?.id || workspace.id === source) continue
+        if (!workspace.id || workspace.id === source) continue
         targets.push({
           id: workspace.id,
-          label: workspace.name?.trim() || 'Untitled workspace',
+          label: workspace.name.trim() || 'Untitled workspace',
         })
       }
       if (targets.length === 0) return undefined

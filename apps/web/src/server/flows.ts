@@ -379,7 +379,7 @@ export const createFlow = createServerFn({ method: 'POST' })
           name: data.name || 'Untitled flow',
           description: data.description,
           flowKind: data.kind,
-          ...(metadata !== undefined ? { metadata } : {}),
+          metadata,
           updatedAt: now,
         })
         .where(eq(workflows.id, data.id as string))

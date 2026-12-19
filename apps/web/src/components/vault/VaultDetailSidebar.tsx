@@ -791,7 +791,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
             id={row.id}
             title={title}
             workspaceId={row.workspaceId ?? null}
-            row={row as unknown as Record<string, unknown>}
+            row={row}
             onDelete={remove}
             disabled={busy}
           />

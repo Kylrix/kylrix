@@ -296,7 +296,7 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     }
   }
 
-  const shareUrl = (id: string) => `${window.location.origin}/goal/${id}`
+  const shareUrl = (targetId: string) => `${window.location.origin}/goal/${targetId}`
 
   const setShared = async (next: boolean): Promise<string | null> => {
     if (!goal) return null
@@ -430,7 +430,7 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   id={goal.id}
   title={goal.title || 'Untitled'}
   workspaceId={goal.workspaceId ?? null}
-  row={goal as unknown as Record<string, unknown>}
+  row={goal}
   onDelete={remove}
   disabled={busy}
 />

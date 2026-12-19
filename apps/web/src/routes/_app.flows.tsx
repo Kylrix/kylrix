@@ -230,7 +230,7 @@ function FlowsPage() {
           kind: 'flow',
           id: flow.id,
           title: flow.name || 'Untitled',
-          row: flow as unknown as Record<string, unknown>,
+          row: flow,
           sourceWorkspaceId: flow.workspaceId ?? null,
         }),
         isPublic: flow.isPublic,

@@ -197,7 +197,7 @@ function TotpCard({
           kind: 'totp',
           id: item.id,
           title: issuerTitle,
-          row: item as unknown as Record<string, unknown>,
+          row: item,
           sourceWorkspaceId: item.workspaceId ?? null,
         }),
         onOpen,

@@ -387,7 +387,7 @@ function VaultPage() {
           kind: 'vault',
           id: item.id,
           title,
-          row: item as unknown as Record<string, unknown>,
+          row: item,
           sourceWorkspaceId: item.workspaceId ?? null,
         }),
         onOpen: () => openVaultDetail(item.id),

@@ -271,7 +271,7 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
 
   const locked = idea?.isEncrypted || idea?.isLocked
 
-  const shareUrl = (id: string) => `${window.location.origin}/idea/${id}`
+  const shareUrl = (targetId: string) => `${window.location.origin}/idea/${targetId}`
 
   const setShared = async (next: boolean): Promise<string | null> => {
     if (!idea) return null
@@ -338,7 +338,7 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   id={idea.id}
   title={idea.title || 'Untitled'}
   workspaceId={idea.workspaceId ?? null}
-  row={idea as unknown as Record<string, unknown>}
+  row={idea}
   onDelete={remove}
   disabled={busy}
 />

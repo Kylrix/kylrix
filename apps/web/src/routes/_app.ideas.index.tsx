@@ -185,7 +185,7 @@ function IdeasPage() {
           kind: 'idea',
           id: idea.id,
           title: idea.title || 'Untitled',
-          row: idea as unknown as Record<string, unknown>,
+          row: idea,
           sourceWorkspaceId: idea.workspaceId ?? null,
         }),
         isPublic: idea.isPublic,

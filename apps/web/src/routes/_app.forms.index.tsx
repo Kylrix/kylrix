@@ -170,7 +170,7 @@ function FormsPage() {
           kind: 'form',
           id: form.id,
           title: form.title || 'Untitled',
-          row: form as unknown as Record<string, unknown>,
+          row: form,
           sourceWorkspaceId: form.workspaceId ?? null,
         }),
         isPublic: form.isPublished,

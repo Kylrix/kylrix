@@ -128,7 +128,7 @@ function AgentSessionsPage() {
           kind: 'agent',
           id: session.id,
           title,
-          row: session as unknown as Record<string, unknown>,
+          row: session,
           sourceWorkspaceId: session.workspaceId ?? null,
         }),
         onOpen: () => openDetail('agent', session.id),
@@ -259,7 +259,7 @@ function AgentSessionsPage() {
                     id={session.id}
                     title={session.title || 'Untitled session'}
                     workspaceId={session.workspaceId ?? null}
-                    row={session as unknown as Record<string, unknown>}
+                    row={session}
                     onDelete={() => removeSession(session)}
                     className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-transparent text-[var(--ob-text-subtle)] transition-colors hover:border-[var(--ob-border)] hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
                   />

@@ -265,7 +265,7 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     }
   }
 
-  const shareUrl = (id: string) => `${window.location.origin}/flow/${id}`
+  const shareUrl = (targetId: string) => `${window.location.origin}/flow/${targetId}`
 
   const setShared = async (next: boolean): Promise<string | null> => {
     if (!flow) return null
@@ -449,7 +449,7 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   id={flow.id}
   title={flow.name || 'Untitled'}
   workspaceId={flow.workspaceId ?? null}
-  row={flow as unknown as Record<string, unknown>}
+  row={flow}
   onDelete={remove}
   disabled={busy}
 />

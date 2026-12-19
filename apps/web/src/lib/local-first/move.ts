@@ -204,7 +204,7 @@ export async function writeMovedRowToCaches(
     const detail = await readCacheEntry<Record<string, unknown>>(detailCacheName).catch(
       () => null,
     )
-    if (detail?.items?.length) {
+    if (detail?.items.length) {
       const updatedDetail = detail.items.map((item) =>
         item.id === row.id ? { ...item, ...stripped } : item,
       )
@@ -247,7 +247,7 @@ function findCachedRow(kind: ObjectKind, id: string): Record<string, unknown> | 
                   : ['events']
   for (const name of names) {
     const entry = readCacheSync<Record<string, unknown>>(name)
-    const row = entry?.items?.find((item) => item.id === id)
+    const row = entry?.items.find((item) => item.id === id)
     if (row) return row
   }
   const prefixes =
@@ -258,7 +258,7 @@ function findCachedRow(kind: ObjectKind, id: string): Record<string, unknown> | 
         : []
   for (const prefix of prefixes) {
     for (const entry of listCacheSync<Record<string, unknown>>(prefix)) {
-      const row = entry?.items?.find((item) => item.id === id)
+      const row = entry.items.find((item) => item.id === id)
       if (row) return row
     }
   }

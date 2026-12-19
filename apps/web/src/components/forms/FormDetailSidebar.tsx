@@ -292,7 +292,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     }
   }
 
-  const shareUrl = (id: string) => `${window.location.origin}/form/${id}`
+  const shareUrl = (targetId: string) => `${window.location.origin}/form/${targetId}`
 
   const setPublished = async (next: boolean): Promise<string | null> => {
     if (!form) return null
@@ -394,7 +394,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   id={form.id}
   title={form.title || 'Untitled'}
   workspaceId={form.workspaceId ?? null}
-  row={form as unknown as Record<string, unknown>}
+  row={form}
   onDelete={remove}
   disabled={busy}
 />

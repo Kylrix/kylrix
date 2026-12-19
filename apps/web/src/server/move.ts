@@ -119,7 +119,7 @@ const JOIN_KINDS: Record<CanonicalObjectKind, string[]> = {
 }
 
 export function canonicalObjectKind(kind: string): CanonicalObjectKind | null {
-  const key = String(kind ?? '').trim().toLowerCase()
+  const key = String(kind).trim().toLowerCase()
   return KIND_ALIASES[key] ?? null
 }
 
@@ -446,8 +446,8 @@ async function moveWorkspaceObjectRow(
       const digits = Number(meta.digits)
       const period = Number(meta.period)
       const str = (key: string) =>
-        typeof meta[key] === 'string' && (meta[key] as string).trim()
-          ? (meta[key] as string)
+        typeof meta[key] === 'string' && (meta[key]).trim()
+          ? (meta[key])
           : null
       return {
         id: row.id,
@@ -506,8 +506,8 @@ async function moveWorkspaceObjectRow(
 
 export const moveObjectToWorkspace = createServerFn({ method: 'POST' })
   .validator((input: MoveObjectInput) => ({
-    kind: String(input.kind ?? '').trim().toLowerCase(),
-    id: String(input.id ?? '').trim(),
+    kind: String(input.kind).trim().toLowerCase(),
+    id: String(input.id).trim(),
     targetWorkspaceId:
       input.targetWorkspaceId === undefined || input.targetWorkspaceId === null
         ? null

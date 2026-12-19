@@ -421,7 +421,7 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
   id={session.id}
   title={session.title || 'Untitled'}
   workspaceId={session.workspaceId ?? null}
-  row={session as unknown as Record<string, unknown>}
+  row={session}
   onDelete={remove}
   disabled={busy}
 />

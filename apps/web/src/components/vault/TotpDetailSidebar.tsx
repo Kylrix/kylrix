@@ -668,7 +668,7 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
             id={row.id}
             title={title}
             workspaceId={row.workspaceId ?? null}
-            row={row as unknown as Record<string, unknown>}
+            row={row}
             onDelete={remove}
             disabled={busy}
           />

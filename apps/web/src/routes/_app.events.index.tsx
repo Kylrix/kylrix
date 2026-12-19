@@ -168,7 +168,7 @@ function EventsPage() {
           kind: 'event',
           id: event.id,
           title: event.title || 'Untitled',
-          row: event as unknown as Record<string, unknown>,
+          row: event,
           sourceWorkspaceId: event.workspaceId ?? null,
         }),
         isPublic: event.isPublic,
