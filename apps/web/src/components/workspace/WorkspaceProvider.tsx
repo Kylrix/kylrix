@@ -1,10 +1,17 @@
 import { createContext, useCallback, useContext, useEffect, useState, useSyncExternalStore } from 'react'
 import type { Workspace } from '../../server/workspaces'
 import type { SessionUser } from '../../server/session'
+import {
+  ACTIVE_WORKSPACE_PREFERENCE_KEY,
+  PREFERENCES_SYNC_EVENT,
+  activeWorkspaceIdFromPreferences,
+} from '../../lib/preferences'
+import type { PreferencesSyncEventDetail } from '../../lib/preferences'
+import { queuePreferencePatch } from '../../lib/preference-sync'
 
 const STORAGE_KEY = 'kylrix_active_workspace'
 
-export function getStoredActiveWorkspaceId(): string | null {
+function readStoredActiveWorkspaceId(): string | null {
   if (typeof window === 'undefined') return null
   try {
     const stored = window.localStorage.getItem(STORAGE_KEY)
@@ -12,6 +19,20 @@ export function getStoredActiveWorkspaceId(): string | null {
   } catch {
     return null
   }
+}
+
+function writeStoredActiveWorkspaceId(id: string | null): void {
+  if (typeof window === 'undefined') return
+  try {
+    if (id) window.localStorage.setItem(STORAGE_KEY, id)
+    else window.localStorage.removeItem(STORAGE_KEY)
+  } catch {
+    // Ignore storage failures (private mode, quota)
+  }
+}
+
+export function getStoredActiveWorkspaceId(): string | null {
+  return readStoredActiveWorkspaceId()
 }
 
 export function defaultWorkspaceLabel(
@@ -57,8 +78,7 @@ function getExternalSnapshot() {
 }
 
 function setActiveEverywhere(id: string | null) {
-  if (id) localStorage.setItem(STORAGE_KEY, id)
-  else localStorage.removeItem(STORAGE_KEY)
+  writeStoredActiveWorkspaceId(id)
   externalActiveId = id
   externalSetActive?.(id)
   emitExternal()
@@ -74,26 +94,51 @@ export function WorkspaceProvider({
   children: React.ReactNode
 }) {
   const workspaces = Array.isArray(inputWorkspaces) ? inputWorkspaces : []
-  const [activeId, setActiveId] = useState<string | null>(() => {
-    if (typeof window === 'undefined') return null
-    try {
-      return localStorage.getItem(STORAGE_KEY)
-    } catch {
-      return null
-    }
-  })
+  const userId = user?.id ?? null
+  const [activeId, setActiveId] = useState<string | null>(() => readStoredActiveWorkspaceId())
   const defaultWorkspaceName = defaultWorkspaceLabel(user)
 
   useEffect(() => {
-    const stored = localStorage.getItem(STORAGE_KEY)
+    const stored = readStoredActiveWorkspaceId()
     if (!stored) return
     if (workspaces.length === 0) return
     if (workspaces.some((workspace) => workspace.id === stored)) {
       setActiveId(stored)
     } else {
-      localStorage.removeItem(STORAGE_KEY)
+      writeStoredActiveWorkspaceId(null)
       setActiveId(null)
     }
+  }, [workspaces])
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== STORAGE_KEY) return
+      const next = readStoredActiveWorkspaceId()
+      if (next && workspaces.length > 0 && !workspaces.some((workspace) => workspace.id === next)) {
+        return
+      }
+      setActiveId(next)
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [workspaces])
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const onSynced = (event: Event) => {
+      const detail = (event as CustomEvent<PreferencesSyncEventDetail | null>).detail
+      if (!detail?.preferences) return
+      const next = activeWorkspaceIdFromPreferences(detail.preferences)
+      if (!next.present) return
+      if (next.id && workspaces.length > 0 && !workspaces.some((workspace) => workspace.id === next.id)) {
+        return
+      }
+      writeStoredActiveWorkspaceId(next.id)
+      setActiveId(next.id)
+    }
+    window.addEventListener(PREFERENCES_SYNC_EVENT, onSynced)
+    return () => window.removeEventListener(PREFERENCES_SYNC_EVENT, onSynced)
   }, [workspaces])
 
   const active = workspaces.find((workspace) => workspace.id === activeId) ?? null
@@ -105,13 +150,18 @@ export function WorkspaceProvider({
     emitExternal()
   }, [workspaces, active, activeId, defaultWorkspaceName])
 
-  const setActive = useCallback((id: string | null) => {
-    if (id) localStorage.setItem(STORAGE_KEY, id)
-    else localStorage.removeItem(STORAGE_KEY)
-    setActiveId(id)
-    externalActiveId = id
-    emitExternal()
-  }, [])
+  const setActive = useCallback(
+    (id: string | null) => {
+      writeStoredActiveWorkspaceId(id)
+      setActiveId(id)
+      externalActiveId = id
+      emitExternal()
+      if (userId) {
+        queuePreferencePatch(userId, { [ACTIVE_WORKSPACE_PREFERENCE_KEY]: id })
+      }
+    },
+    [userId],
+  )
 
   useEffect(() => {
     externalSetActive = setActive

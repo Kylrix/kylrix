@@ -4,6 +4,7 @@ export const PREFERENCES_CHANGE_EVENT = 'kylrix:preferences-change'
 export const PREFERENCES_SYNC_EVENT = 'kylrix:preferences-synced'
 export const SYNCED_USER_PREFS_KEY = 'userPrefs'
 export const SYNCED_USER_PREFS_REVISION_KEY = '_userPrefsRevision'
+export const ACTIVE_WORKSPACE_PREFERENCE_KEY = 'activeWorkspaceId'
 export const MAX_SYNCED_PREFERENCES_BYTES = 16_384
 
 const KEY_RE = /^[A-Za-z0-9_.-]{1,64}$/
@@ -13,6 +14,7 @@ const MAX_STRING_LENGTH = 4_000
 
 export type SyncedPreferences = Record<string, unknown> & {
   theme?: ThemeChoice
+  activeWorkspaceId?: string | null
 }
 
 export type PreferencesChangeDetail = {
@@ -76,8 +78,33 @@ export function normalizeSyncedPreferences(raw: unknown): SyncedPreferences {
     if (clean !== undefined) result[key] = clean
   }
   if ('theme' in result && !isThemePreference(result.theme)) delete result.theme
+  if (ACTIVE_WORKSPACE_PREFERENCE_KEY in result) {
+    const value = result[ACTIVE_WORKSPACE_PREFERENCE_KEY]
+    if (value === null) {
+      result[ACTIVE_WORKSPACE_PREFERENCE_KEY] = null
+    } else if (typeof value === 'string') {
+      const trimmed = value.trim().slice(0, 128)
+      result[ACTIVE_WORKSPACE_PREFERENCE_KEY] = trimmed || null
+    } else {
+      delete result[ACTIVE_WORKSPACE_PREFERENCE_KEY]
+    }
+  }
   if (JSON.stringify(result).length > MAX_SYNCED_PREFERENCES_BYTES) return {}
   return result
+}
+
+export function activeWorkspaceIdFromPreferences(
+  preferences: SyncedPreferences,
+): { present: boolean; id: string | null } {
+  if (!Object.prototype.hasOwnProperty.call(preferences, ACTIVE_WORKSPACE_PREFERENCE_KEY)) {
+    return { present: false, id: null }
+  }
+  const value = preferences[ACTIVE_WORKSPACE_PREFERENCE_KEY]
+  if (typeof value === 'string') {
+    const trimmed = value.trim()
+    return { present: true, id: trimmed || null }
+  }
+  return { present: true, id: null }
 }
 
 function mergeObjects(
