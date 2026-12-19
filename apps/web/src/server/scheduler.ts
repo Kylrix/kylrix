@@ -361,12 +361,13 @@ async function executeScheduledJob(job: ScheduledJob): Promise<unknown> {
       `<h2 style="margin:0 0 12px">${escapeHtml(subject)}</h2>` +
       `<p style="margin:0;white-space:pre-wrap">${escapeHtml(body)}</p>` +
       `</div>`
-    const { sendMailerooEmail } = await import('./email')
-    const result = await sendMailerooEmail({
+    const { sendLoopsEmail } = await import('./email')
+    const result = await sendLoopsEmail({
       to: recipient.email,
       subject,
       html,
       text: body,
+      recipientName: recipient.name || recipient.email.split('@')[0],
       ...(params.from ? { from: String(params.from) } : {}),
     })
     if (!result.success) throw new Error(result.error || 'Email delivery failed.')

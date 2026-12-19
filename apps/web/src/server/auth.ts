@@ -17,7 +17,7 @@ import {
   isAuthPasswordlessModeEnabled,
   isEmailPasswordSignupEnabled,
 } from './auth-policy'
-import { sendMailerooEmail } from './email'
+import { sendLoopsEmail } from './email'
 import { parsePasskeyMeta, resolvePasskeyRpId } from '../lib/passkey-webauthn-options'
 import {
   cloudOriginsForDeployment,
@@ -90,7 +90,7 @@ function readOtpChannel(ctx?: {
 
 async function sendOtpEmail(email: string, otp: string, label: string): Promise<boolean> {
   try {
-    const result = await sendMailerooEmail({
+    const result = await sendLoopsEmail({
       to: email,
       subject: label,
       html: `<div style="font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#111;line-height:1.6;max-width:480px">

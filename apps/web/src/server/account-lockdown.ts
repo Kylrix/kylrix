@@ -28,7 +28,7 @@ import {
   resetUnlockFailures,
 } from './account-lock-store'
 import { recordAuditEvent, auditRequestMetaFromHeaders } from './audit'
-import { sendMailerooEmail } from './email'
+import { sendLoopsEmail } from './email'
 import { dispatchTelegramNotification } from './telegram'
 import { deriveMekFromMasterPassword } from '../lib/vault-crypto'
 import { parsePasskeyMeta } from '../lib/passkey-webauthn-options'
@@ -611,7 +611,7 @@ export const requestLockdownEmailCode = createServerFn({ method: 'POST' })
       }
     }
     if (!delivered && chosen === 'email') {
-      const result = await sendMailerooEmail({
+      const result = await sendLoopsEmail({
         to: email,
         subject: 'Your Kylrix unlock code',
         html: `<div style="font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#111;line-height:1.6;max-width:480px">

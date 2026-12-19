@@ -3390,16 +3390,6 @@ function actorHasActiveGrant(
   )
 }
 
-function actorIsOauth(actor?: BearerAuth | null): boolean {
-  if (actor?.kind === 'oauth') return true
-  const tokenId = actor?.tokenId ?? ''
-  return tokenId.startsWith('oauth:')
-}
-
-function actorIsWorkspaceJailed(actor?: BearerAuth | null): boolean {
-  return Boolean(actor?.workspaceId)
-}
-
 function mekBytesFromBuffer(buffer: Buffer | null | undefined): Uint8Array<ArrayBuffer> | null {
   if (!buffer || buffer.length !== 32) return null
   return Uint8Array.from(buffer)
@@ -3473,9 +3463,7 @@ async function resolveManagedMekForActor(
   if (
     actor &&
     (actorIsAgent(actor) ||
-      (!opts?.allowBoundCollaborator && isBoundCollaboratorToken(actor)) ||
-      actorIsOauth(actor) ||
-      actorIsWorkspaceJailed(actor))
+      (!opts?.allowBoundCollaborator && isBoundCollaboratorToken(actor)))
   ) {
     return null
   }
@@ -3498,8 +3486,7 @@ async function resolveOwnerEscrowMek(
   if (
     actor &&
     (actorIsAgent(actor) ||
-      (!allowBoundCollaborator && isBoundCollaboratorToken(actor)) ||
-      actorIsOauth(actor))
+      (!allowBoundCollaborator && isBoundCollaboratorToken(actor)))
   ) {
     return null
   }

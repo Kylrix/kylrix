@@ -1,0 +1,22 @@
+<Container style="max-width: 560px; margin: 0 auto; padding: 32px 24px; font-family: -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #f5f3ef; background-color: #161412; border-radius: 16px;">
+  <Paragraph style="margin: 0 0 20px; font-size: 13px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #00d1da;">
+    {data.brandName}
+  </Paragraph>
+  <Heading as="h1" style="margin: 0 0 16px; font-size: 24px; line-height: 1.25; font-weight: 700; color: #ffffff;">
+    {data.title}
+  </Heading>
+  <Paragraph style="margin: 0 0 16px; font-size: 15px; line-height: 1.6; color: #f5f3ef;">
+    Hello {data.recipientName},
+  </Paragraph>
+  <For variable="{data.paragraphs}">
+    <Paragraph style="margin: 0 0 16px; font-size: 15px; line-height: 1.6; color: #f5f3ef;">
+      {data.paragraphs[].text}
+    </Paragraph>
+  </For>
+  <Button href="{data.ctaUrl}" style="display: inline-block; margin: 8px 0 24px; padding: 12px 20px; border-radius: 10px; background-color: #00d1da; color: #161412; font-size: 14px; font-weight: 700; text-decoration: none;">
+    {data.ctaText}
+  </Button>
+  <Paragraph style="margin: 0; font-size: 12px; line-height: 1.5; color: #a8a29e;">
+    {data.footerLabel}
+  </Paragraph>
+</Container>

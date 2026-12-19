@@ -3,7 +3,7 @@ import { getRequestHeaders } from '@tanstack/react-start/server'
 import { desc, eq, inArray } from 'drizzle-orm'
 import { auth } from './auth'
 import { db, schema } from './db/client'
-import { sendMailerooEmail } from './email'
+import { sendLoopsEmail } from './email'
 import { auditRequestMetaFromHeaders, queryAuditLogs, recordAuditEvent } from './audit'
 import type { AuditLogEntry, AuditQueryResult } from './audit'
 import { runAgentCompletion } from './agent-runner'
@@ -1111,7 +1111,12 @@ export const sendAdminEmails = createServerFn({ method: 'POST' })
             body,
             ctaUrl: data.ctaUrl || 'https://kylrix.tech',
           })
-        const result = await sendMailerooEmail({ to: recipient.email, subject, html })
+        const result = await sendLoopsEmail({
+          to: recipient.email,
+          subject,
+          html,
+          recipientName: recipient.name || recipient.email.split('@')[0],
+        })
         results.push({
           email: recipient.email,
           status: result.success ? 'sent' : result.error || 'failed',

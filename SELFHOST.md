@@ -137,7 +137,7 @@ Self-hosted instances default to:
 Open the app and sign up with email + password to create the first account. Explicit environment
 variables always win. Passkeys can be enabled later with `AUTH_PASSKEY_SIGNUP=true` once users
 exist. No email provider is required for basic email/password auth; configure
-`MAILEROO_API_KEY`/`EMAIL_FROM` if you want verification or reset emails.
+`LOOPS_API` (and optionally `LOOPS_NOTIFICATION_TEMPLATE_ID`, `EMAIL_FROM`) if you want verification or reset emails.
 
 Cloud domains (`kylrix.tech`, `kylrix.space`) are not trusted on self-hosted deployments. Keep
 `APP_URL`/`BETTER_AUTH_URL` and `NEXT_PUBLIC_APP_URL` set to the exact public origin.
