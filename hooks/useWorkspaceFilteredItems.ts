@@ -6,6 +6,11 @@ import { useProjectObjects } from '@/hooks/useProjectObjects';
 import { isDefaultWorkspaceObject } from '@/lib/workspaces/is-default-workspace-object';
 import { getSharedWorkspaceEntitiesSecure } from '@/lib/actions/secure-ops';
 import { account } from '@/lib/data';
+import {
+  MOVE_OBJECT_EVENT,
+  applyWorkspaceMoveToItem,
+  workspaceMoveKindsMatch,
+} from '@/lib/projects/move-object-to-workspace';
 
 import { useAuth } from '@/context/auth/AuthContext';
 
@@ -146,6 +151,64 @@ export function useSharedWorkspaceEntities<T = any>(
   }, [workspaceId, entityKind, isSharedWorkspace, load]);
 
   const refetch = useCallback(() => load(true), [load]);
+
+  useEffect(() => {
+    if (!workspaceId || !isSharedWorkspace || !cacheKey) return;
+    const onMove = (event: Event) => {
+      const detail = (event as CustomEvent<any>).detail;
+      if (!detail?.entityId) return;
+      if (!workspaceMoveKindsMatch(detail.entityKind, entityKind)) return;
+      const isSource = detail.sourceWorkspaceId && detail.sourceWorkspaceId === workspaceId;
+      const isTarget = detail.targetWorkspaceId && detail.targetWorkspaceId === workspaceId;
+      if (!isSource && !isTarget) return;
+      sharedWorkspaceEntitiesCache.delete(`${workspaceId}:${entityKind}`);
+      setRows((prev) => {
+        let next = prev;
+        if (isSource && !isTarget) {
+          next = prev.filter((row: any) => String(row?.$id || row?.id || '') !== String(detail.entityId));
+        } else if (isTarget) {
+          const id = String(detail.entityId);
+          const baseEntity = detail.entity
+            ? applyWorkspaceMoveToItem(detail.entity, {
+                entityKind: detail.entityKind,
+                targetWorkspaceId: workspaceId,
+                updatedAt: detail.updatedAt,
+              })
+            : null;
+          const incoming: any = baseEntity
+            ? {
+                ...baseEntity,
+                $id: (baseEntity as any).$id || id,
+                id: (baseEntity as any).id || id,
+                projectId: workspaceId,
+                workspaceId,
+                isWorkspace: true,
+              }
+            : null;
+          if (incoming) {
+            const idx = prev.findIndex((row: any) => String(row?.$id || row?.id || '') === id);
+            if (idx >= 0) {
+              next = [...prev];
+              next[idx] = { ...(prev[idx] as any), ...incoming };
+            } else {
+              next = [incoming as T, ...prev];
+            }
+          }
+        }
+        if (next !== prev) {
+          void (async () => {
+            try {
+              const { LocalEngine } = await import('@/lib/services/LocalEngine');
+              await LocalEngine.cacheSet(cacheKey, next);
+            } catch {}
+          })();
+        }
+        return next;
+      });
+    };
+    window.addEventListener(MOVE_OBJECT_EVENT, onMove);
+    return () => window.removeEventListener(MOVE_OBJECT_EVENT, onMove);
+  }, [workspaceId, isSharedWorkspace, cacheKey, entityKind]);
 
   return { rows, loading, refetch };
 }

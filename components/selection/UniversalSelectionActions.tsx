@@ -22,7 +22,7 @@ import toast from 'react-hot-toast';
 
 export function UniversalSelectionActions() {
   const { isSelectMode, activeKind, selectedIds, exitSelectMode, clearSelection } = useSelection();
-  const { workspaces } = useWorkspace();
+  const { workspaces, activeWorkspace } = useWorkspace();
   const { notes = [], upsertNote, removeNote, pinNote, unpinNote, isPinned: checkNotePinned } = useNotes();
   const { tasks = [], deleteTask, togglePinTask, updateTask } = useTask();
   const { removeEvent } = useEvents();
@@ -134,22 +134,44 @@ export function UniversalSelectionActions() {
     setIsProcessing(true);
     toast.loading(`Moving ${count} ${kindLabel}(s) to ${workspace.title}...`, { id: 'bulk-move' });
     try {
-      const { attachObjectToProject } = await import('@/lib/projects/object-attachment');
-      // Concurrently attach items to workspace instead of sequential awaiting
+      const { moveObjectToWorkspaceLocalFirst } = await import('@/lib/projects/move-object-to-workspace');
+      const uid = (user as any)?.id || user?.$id || 'guest';
+      const isPersonalMarker = (value: string | null | undefined) => {
+        const normalized = String(value || '').trim().toLowerCase();
+        if (!normalized) return true;
+        return (
+          normalized === uid.toLowerCase() ||
+          ['guest', 'personal', 'inbox', 'default', 'personal_workspace'].includes(normalized)
+        );
+      };
+      const sourceWorkspaceId =
+        activeWorkspace && !activeWorkspace.isPersonal && !isPersonalMarker(activeWorkspace.id)
+          ? activeWorkspace.id
+          : null;
+      const isPersonalTarget =
+        workspace.isPersonal ||
+        workspace.id === uid ||
+        ['personal', 'inbox', 'default', 'guest', 'personal_workspace'].includes(
+          String(workspace.id || '').trim().toLowerCase(),
+        );
+      const targetWorkspaceId = isPersonalTarget ? null : workspace.id;
+
       await Promise.all(
         selectedIds.map((id) =>
-          attachObjectToProject({
-            projectId: workspace.id,
+          moveObjectToWorkspaceLocalFirst({
             entityKind: activeKind || 'note',
             entityId: id,
-          }).catch(() => null)
+            sourceWorkspaceId,
+            targetWorkspaceId,
+            userId: uid,
+          })
         )
       );
       toast.success(`Moved ${count} items to ${workspace.title}!`, { id: 'bulk-move' });
       setShowWorkspacePicker(false);
       exitSelectMode();
     } catch (err: any) {
-      toast.error(`Move failed: ${err.message}`, { id: 'bulk-move' });
+      toast.error(`Move failed: ${err?.message || err}`, { id: 'bulk-move' });
     } finally {
       setIsProcessing(false);
     }

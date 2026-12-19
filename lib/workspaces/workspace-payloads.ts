@@ -7,12 +7,15 @@ const KIND_ALIASES: Record<string, string[]> = {
   note: ['note', 'idea', 'notes', 'ideas'],
   task: ['task', 'goal', 'tasks', 'goals'],
   goal: ['goal', 'task', 'goals', 'tasks'],
-  credential: ['credential', 'vault_item', 'credentials', 'vault_items'],
-  totp: ['totp', 'totp_secret', 'totp_secrets'],
+  credential: ['credential', 'password', 'passwords', 'secret', 'secrets', 'vault', 'vault_item', 'credentials', 'vault_items'],
+  password: ['password', 'credential', 'credentials', 'secret', 'vault', 'vault_item', 'vault_items'],
+  secret: ['secret', 'credential', 'credentials', 'password', 'vault', 'vault_item', 'vault_items'],
+  vault_item: ['vault_item', 'credential', 'credentials', 'password', 'secret', 'vault_items'],
+  totp: ['totp', 'totps', 'totp_secret', 'totp_secrets'],
   event: ['event', 'events', 'calendar_event'],
   form: ['form', 'forms'],
   flow: ['flow', 'workflow', 'flows', 'workflows'],
-  agent_session: ['agent_session', 'agentsession', 'agent-session', 'session', 'agent_sessions'],
+  agent_session: ['agent_session', 'agentic_session', 'agentic_sessions', 'agentsession', 'agent-session', 'session', 'agent_sessions'],
 };
 
 export function getWorkspaceKindAliases(entityKind: string): string[] {
@@ -89,11 +92,17 @@ export async function listSharedWorkspaceEntities(workspaceId: string, entityKin
         case 'forms':
           return schema.forms;
         case 'credential':
+        case 'password':
+        case 'passwords':
+        case 'secret':
+        case 'secrets':
+        case 'vault':
         case 'vault_item':
         case 'credentials':
         case 'vault_items':
           return schema.vaultItems;
         case 'totp':
+        case 'totps':
         case 'totp_secret':
         case 'totp_secrets':
           return schema.totpSecrets;
@@ -101,6 +110,7 @@ export async function listSharedWorkspaceEntities(workspaceId: string, entityKin
         case 'agentsession':
         case 'agentic_session':
         case 'agentic_sessions':
+        case 'agent_sessions':
           return schema.agenticSessions;
         case 'flow':
         case 'workflow':

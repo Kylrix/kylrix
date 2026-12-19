@@ -17,6 +17,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useDataNexus } from '@/context/DataNexusContext';
 import { ProjectsService, type ProjectObjects } from '@/lib/data';
 import { projectObjectsKindCacheKey } from '@/lib/projects/projects-cache';
+import { MOVE_OBJECT_EVENT, workspaceMoveKindsMatch } from '@/lib/projects/move-object-to-workspace';
 
 interface UseProjectObjectsResult {
   /** All project_object rows of the requested entityKind for the given project. */
@@ -32,6 +33,13 @@ interface UseProjectObjectsResult {
 // read per (project, kind) instead of firing N identical server actions.
 const sharedProjectObjectsCache = new Map<string, { data: any; expiresAt: number }>();
 const sharedProjectObjectsInflight = new Map<string, Promise<any>>();
+
+function kindAliasesMatch(rawA: string, rawB: string): boolean {
+  const a = String(rawA || '').toLowerCase().trim();
+  const b = String(rawB || '').toLowerCase().trim();
+  if (!a || !b) return false;
+  return workspaceMoveKindsMatch(a, b);
+}
 
 async function fetchProjectObjectsShared(projectId: string, entityKind: string, force: boolean) {
   const key = `${projectId}:${entityKind}`;
@@ -87,12 +95,14 @@ export function useProjectObjects(
       // 1. Try local copy first (LocalEngine cache) for instant 0ms display
       const primaryKey = projectObjectsKindCacheKey(projectId, entityKind);
       const fallbackKey = `project_objects_${projectId}_${entityKind}`;
+      let localCachedList: ProjectObjects[] = [];
       if (!force) {
         try {
           const { LocalEngine } = await import('@/lib/services/LocalEngine');
           const cached = (await LocalEngine.cacheGet<any>(primaryKey)) ||
             (await LocalEngine.cacheGet<any>(fallbackKey));
           const cachedList = Array.isArray(cached) ? cached : Array.isArray(cached?.rows) ? cached.rows : [];
+          localCachedList = cachedList;
           if (cachedList.length > 0 && mountedRef.current) {
             setRows(cachedList);
             setLoading(false);
@@ -127,12 +137,21 @@ export function useProjectObjects(
           // Never let an empty remote page erase a warm local copy (a transient failure
           // inside listProjectObjectsByKind also returns []), otherwise workspace items vanish.
           setRows((prev) => {
-            const next = remoteList.length > 0 || force || prev.length === 0 ? remoteList : prev;
-            if (next !== prev) {
-              void LocalEngine.cacheSet(primaryKey, next);
-              void LocalEngine.cacheSet(fallbackKey, next);
+            const base = remoteList.length > 0 || force || prev.length === 0 ? remoteList : prev;
+            if (base === prev) return prev;
+            // Preserve locally-moved optimistic join rows until the remote write lands.
+            const optimistic = [...prev, ...localCachedList].filter((row: any) => row?._optimistic);
+            const merged = [...base];
+            for (const row of optimistic) {
+              const entityId = String((row as any)?.entityId || '');
+              if (!entityId) continue;
+              if (!merged.some((existing: any) => String(existing?.entityId || '') === entityId)) {
+                merged.unshift(row);
+              }
             }
-            return next;
+            void LocalEngine.cacheSet(primaryKey, merged);
+            void LocalEngine.cacheSet(fallbackKey, merged);
+            return merged;
           });
         }
       } catch (err) {
@@ -156,6 +175,16 @@ export function useProjectObjects(
     if (!projectId) return;
     let unsub: (() => void) | null = null;
     let cancelled = false;
+    const primaryKey = projectObjectsKindCacheKey(projectId, entityKind);
+    const fallbackKey = `project_objects_${projectId}_${entityKind}`;
+
+    const persist = async (next: ProjectObjects[]) => {
+      try {
+        const { LocalEngine } = await import('@/lib/services/LocalEngine');
+        await LocalEngine.cacheSet(primaryKey, next);
+        await LocalEngine.cacheSet(fallbackKey, next);
+      } catch {}
+    };
 
     (async () => {
       try {
@@ -165,35 +194,37 @@ export function useProjectObjects(
 
         const cleanup = await LocalEngine.subscribeRealtime(channel, (payload: any) => {
           if (!payload || !payload.$id || cancelled) return;
-          if (payload.projectId && payload.projectId !== projectId) return;
+          const payloadWs = payload.projectId || payload.workspaceId;
+          if (payloadWs && payloadWs !== projectId) return;
 
-          const pKind = String(payload.entityKind || '').toLowerCase().trim();
-          const eKind = String(entityKind || '').toLowerCase().trim();
-          const isMatch =
-            pKind === eKind ||
-            (eKind === 'note' && (pKind === 'notes' || pKind === 'idea' || pKind === 'ideas')) ||
-            (eKind === 'goal' && (pKind === 'goals' || pKind === 'task' || pKind === 'tasks')) ||
-            (eKind === 'credential' && (pKind === 'credentials' || pKind === 'secret' || pKind === 'password')) ||
-            (eKind === 'totp' && pKind === 'totps') ||
-            (eKind === 'event' && pKind === 'events') ||
-            (eKind === 'form' && pKind === 'forms');
-
-          if (!isMatch) return;
+          if (!kindAliasesMatch(payload.entityKind, entityKind)) return;
 
           const isDeleted = payload.isDeleted === true || payload.isTrash === true;
           if (isDeleted) {
-            setRows((prev) => prev.filter((r: any) => r.$id !== payload.$id && r.entityId !== payload.entityId));
+            sharedProjectObjectsCache.delete(`${projectId}:${entityKind}`);
+            setRows((prev) => {
+              const next = prev.filter((r: any) => r.$id !== payload.$id && r.entityId !== payload.entityId);
+              if (next.length !== prev.length) void persist(next);
+              return next;
+            });
             return;
           }
 
+          sharedProjectObjectsCache.delete(`${projectId}:${entityKind}`);
           setRows((prev) => {
             const idx = prev.findIndex((r: any) => r.$id === payload.$id || (r.entityId && r.entityId === payload.entityId));
+            let next: ProjectObjects[];
             if (idx >= 0) {
               const updated = [...prev];
-              updated[idx] = { ...updated[idx], ...payload };
-              return updated;
+              const mergedRow: any = { ...updated[idx], ...payload };
+              delete mergedRow._optimistic;
+              updated[idx] = mergedRow;
+              next = updated;
+            } else {
+              next = [payload, ...prev];
             }
-            return [payload, ...prev];
+            void persist(next);
+            return next;
           });
         });
         if (cancelled) cleanup();
@@ -205,6 +236,58 @@ export function useProjectObjects(
       cancelled = true;
       if (unsub) unsub();
     };
+  }, [projectId, entityKind]);
+
+  // Instant local-first updates when an object is moved between workspaces
+  useEffect(() => {
+    if (!projectId) return;
+    const primaryKey = projectObjectsKindCacheKey(projectId, entityKind);
+    const fallbackKey = `project_objects_${projectId}_${entityKind}`;
+    const onMove = (event: Event) => {
+      const detail = (event as CustomEvent<any>).detail;
+      if (!detail?.entityId) return;
+      if (!kindAliasesMatch(detail.entityKind, entityKind)) return;
+      const isSource = detail.sourceWorkspaceId && detail.sourceWorkspaceId === projectId;
+      const isTarget = detail.targetWorkspaceId && detail.targetWorkspaceId === projectId;
+      if (!isSource && !isTarget) return;
+      sharedProjectObjectsCache.delete(`${projectId}:${entityKind}`);
+      setRows((prev) => {
+        let next = prev;
+        if (isSource && !isTarget) {
+          next = prev.filter((r: any) => String(r.entityId || '') !== String(detail.entityId));
+        } else if (isTarget) {
+          const incoming = detail.row || {
+            $id: detail.row?.$id || `${projectId}:${detail.entityKind}:${detail.entityId}`,
+            id: detail.row?.id || `${projectId}:${detail.entityKind}:${detail.entityId}`,
+            workspaceId: projectId,
+            projectId,
+            entityKind: detail.entityKind,
+            entityId: detail.entityId,
+            createdAt: detail.updatedAt,
+            _optimistic: true,
+          };
+          const idx = prev.findIndex((r: any) => String(r.entityId || '') === String(detail.entityId));
+          if (idx >= 0) {
+            next = [...prev];
+            next[idx] = { ...prev[idx], ...incoming };
+          } else {
+            next = [incoming, ...prev];
+          }
+        }
+        if (next !== prev) {
+          void (async () => {
+            try {
+              const { LocalEngine } = await import('@/lib/services/LocalEngine');
+              await LocalEngine.cacheSet(primaryKey, next);
+              await LocalEngine.cacheSet(fallbackKey, next);
+            } catch {}
+          })();
+        }
+        return next;
+      });
+    };
+    window.addEventListener(MOVE_OBJECT_EVENT, onMove);
+    return () => window.removeEventListener(MOVE_OBJECT_EVENT, onMove);
   }, [projectId, entityKind]);
 
   const refetch = useCallback(() => load(true), [load]);

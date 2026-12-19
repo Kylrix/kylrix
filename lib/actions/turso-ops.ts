@@ -1349,6 +1349,10 @@ export const listTotpSecretsTurso = cache(async function listTotpSecretsTurso(us
         isPublic: Boolean(meta.isPublic),
         isGuest: Boolean(meta.isGuest),
         isShared: Boolean(meta.isShared),
+        projectId: meta.projectId || meta.workspaceId || null,
+        workspaceId: meta.workspaceId || meta.projectId || null,
+        isWorkspace: Boolean(meta.isWorkspace) || Boolean(meta.projectId || meta.workspaceId),
+        updatedAt: meta.updatedAt || row.createdAt || null,
       };
     });
     const result = { success: true, rows: normalizedRows };

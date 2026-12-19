@@ -30,6 +30,7 @@ import {
   addEventManagerSecure,
   removeEventManagerSecure,
   addObjectToProjectSecure,
+  moveObjectToWorkspaceSecure,
   removeObjectFromProjectSecure,
   createthreadNoteSecure,
   createSendthreadObjectSecure,
@@ -351,6 +352,15 @@ export async function approveProjectJoinRequest(
 export async function addObjectToProject(projectId: string, entityKind: string, entityId: string, role?: string, metadata?: any) {
   const jwt = await getJwt();
   return addObjectToProjectSecure(projectId, entityKind, entityId, role, metadata, jwt);
+}
+
+export async function moveObjectToWorkspace(
+  entityKind: string,
+  entityId: string,
+  targetWorkspaceId: string | null,
+) {
+  const jwt = await getJwt();
+  return moveObjectToWorkspaceSecure(entityKind, entityId, targetWorkspaceId, jwt);
 }
 
 export async function removeObjectFromProject(objectId: string) {

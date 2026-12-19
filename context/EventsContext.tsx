@@ -6,6 +6,11 @@ import { subscribeToTable } from '@/lib/kylrixflow';
 import { LocalEngine } from '@/lib/services/LocalEngine';
 import { autonomicSyncEngine } from '@/lib/services/sync-engine';
 import { mergeServerPageWithLocalCopy } from '@/lib/sync/local-copy-sync';
+import {
+  MOVE_OBJECT_EVENT,
+  applyWorkspaceMoveToItem,
+  workspaceMoveKindsMatch,
+} from '@/lib/projects/move-object-to-workspace';
 
 function safeDate(val: any): Date {
   if (!val) return new Date();
@@ -225,6 +230,33 @@ export function EventsProvider({ children }: { children: ReactNode }) {
       else if (unsub?.unsubscribe) unsub.unsubscribe();
     };
   }, [loadEvents, userId]);
+
+  useEffect(() => {
+    const onObjectMoved = (event: Event) => {
+      const detail = (event as CustomEvent<any>)?.detail;
+      if (!detail?.entityId) return;
+      if (!workspaceMoveKindsMatch(detail.entityKind, 'event')) return;
+      setEvents((prev) => {
+        let changed = false;
+        const nextList = prev.map((live: any) => {
+          const id = live?.id || live?.$id;
+          if (String(id) !== String(detail.entityId)) return live;
+          changed = true;
+          const moved: any = applyWorkspaceMoveToItem(live, detail);
+          moved.updatedAt = safeDate(detail.updatedAt);
+          if ('$updatedAt' in moved || moved.$updatedAt !== undefined) {
+            moved.$updatedAt = safeIsoString(detail.updatedAt);
+          }
+          return moved;
+        });
+        if (!changed) return prev;
+        void LocalEngine.cacheSet(`f_events_list_${userId}`, nextList);
+        return nextList;
+      });
+    };
+    window.addEventListener(MOVE_OBJECT_EVENT, onObjectMoved as EventListener);
+    return () => window.removeEventListener(MOVE_OBJECT_EVENT, onObjectMoved as EventListener);
+  }, [userId]);
 
   const pushLiveEvent = useCallback((event: Event, options?: { pending?: boolean }) => {
     const eventId = event.id || (event as any).$id;

@@ -32,6 +32,12 @@ import VaultAuditDrawer from '@/components/vault/VaultAuditDrawer';
 import { VaultMergePanel } from '@/components/vault/VaultMergePanel';
 import { useSelection } from '@/context/SelectionContext';
 import {
+  MOVE_OBJECT_EVENT,
+  applyPendingWorkspaceMoveOverlay,
+  applyWorkspaceMoveToItem,
+  workspaceMoveKindsMatch,
+} from '@/lib/projects/move-object-to-workspace';
+import {
   beginVaultMerge,
   cancelVaultMerge,
   syncVaultMergePool,
@@ -257,7 +263,12 @@ function DashboardPageContent() {
         const targetWsId = activeWorkspace?.isPersonal ? undefined : activeWorkspace?.id;
 
         const applyRows = (rows: Credentials[]) => {
-          const unique = dedupeCredentialsById(Array.isArray(rows) ? rows : []);
+          const overlaid = applyPendingWorkspaceMoveOverlay(
+            Array.isArray(rows) ? rows : [],
+            'credential',
+            activeWorkspace?.isPersonal ? null : activeWorkspace?.id || null,
+          );
+          const unique = dedupeCredentialsById(overlaid);
           if (unique.length !== (Array.isArray(rows) ? rows.length : 0)) {
             void LocalEngine.cacheSet(cacheKey, unique);
           }
@@ -372,6 +383,27 @@ function DashboardPageContent() {
     window.addEventListener('kylrix:credential-updated', handleUpdated);
     return () => window.removeEventListener('kylrix:credential-updated', handleUpdated);
   }, [loadAllCredentials]);
+
+  // Instant local-first updates when a credential is moved between workspaces
+  useEffect(() => {
+    const onObjectMoved = (event: Event) => {
+      const detail = (event as CustomEvent<any>)?.detail;
+      if (!detail?.entityId) return;
+      if (!workspaceMoveKindsMatch(detail.entityKind, 'credential')) return;
+      setAllCredentials((prev) => {
+        let changed = false;
+        const next = prev.map((cred: any) => {
+          const id = cred?.$id || cred?.id;
+          if (String(id) !== String(detail.entityId)) return cred;
+          changed = true;
+          return applyWorkspaceMoveToItem(cred, detail);
+        });
+        return changed ? dedupeCredentialsById(next) : prev;
+      });
+    };
+    window.addEventListener(MOVE_OBJECT_EVENT, onObjectMoved as EventListener);
+    return () => window.removeEventListener(MOVE_OBJECT_EVENT, onObjectMoved as EventListener);
+  }, []);
 
   // Realtime live updates for credentials
   useEffect(() => {

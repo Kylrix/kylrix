@@ -187,6 +187,7 @@ function disarmWatchdogIfIdle() {
 function getRelatedKeys(rawId: string): string[] {
   const clean = String(rawId || '').trim();
   if (!clean) return [];
+  if (clean.startsWith('move:')) return [clean];
   const keys = new Set<string>([clean]);
   if (clean.includes(':')) {
     const parts = clean.split(':');
@@ -554,6 +555,52 @@ async function flushNotePending(
   }
 }
 
+async function flushMovePending(
+  pendingKey: string,
+  queuedRevision: string,
+  activeUserId: string | null
+) {
+  const payload = pendingPayloads.get(pendingKey);
+  if (!payload || !payload.entityId || !activeUserId) {
+    if (!payload || !payload.entityId) {
+      const prev = failedSyncAttempts.get(pendingKey) || { count: 0, lastFailedAt: 0 };
+      failedSyncAttempts.set(pendingKey, { count: prev.count + 1, lastFailedAt: Date.now() });
+      notifyStatusListeners();
+    }
+    return;
+  }
+
+  try {
+    const { moveObjectToWorkspace } = await import('@/lib/actions/client-ops');
+    const res: any = await moveObjectToWorkspace(
+      payload.entityKind,
+      payload.entityId,
+      payload.targetWorkspaceId ?? null,
+    );
+    if (!res?.success) {
+      const errorText = String(res?.error || '');
+      if (errorText.includes('401') || errorText.toLowerCase().includes('unauthorized')) {
+        console.warn('[sync-engine] Workspace move unauthenticated (401), canceling pending retry:', pendingKey);
+        autonomicSyncEngine.cancelPending(pendingKey);
+        return;
+      }
+      throw new Error(errorText || 'moveObjectToWorkspace failed');
+    }
+    failedSyncAttempts.delete(pendingKey);
+    autonomicSyncEngine.ack(pendingKey, queuedRevision);
+  } catch (err: any) {
+    const message = String(err?.message || '');
+    if (message.includes('401') || message.toLowerCase().includes('unauthorized')) {
+      console.warn('[sync-engine] Workspace move unauthenticated (401), canceling pending retry:', pendingKey);
+      autonomicSyncEngine.cancelPending(pendingKey);
+      return;
+    }
+    const prev = failedSyncAttempts.get(pendingKey) || { count: 0, lastFailedAt: 0 };
+    failedSyncAttempts.set(pendingKey, { count: prev.count + 1, lastFailedAt: Date.now() });
+    notifyStatusListeners();
+  }
+}
+
 /**
  * Live flow triggers: every client write funnels through markPending, so this
  * single hook lets installed flows react to note/goal/form/event/vault edits
@@ -563,6 +610,7 @@ const seenFlowEntityIds = new Set<string>();
 
 function emitFlowObjectEvent(key: string, payload: any): void {
   if (typeof window === 'undefined' || !payload) return;
+  if (key.startsWith('move:')) return;
   let kind = 'note';
   let entityId = key;
   if (key.startsWith('cred:')) {
@@ -734,10 +782,12 @@ export const autonomicSyncEngine = {
     pendingById.set(id, rev);
     if (payload) {
       pendingPayloads.set(id, payload);
-      pendingPayloads.set(rawId, payload);
-      if (rawId.includes(':')) {
-        const unPrefixed = rawId.split(':')[1];
-        if (unPrefixed) pendingPayloads.set(unPrefixed, payload);
+      if (!rawId.startsWith('move:')) {
+        pendingPayloads.set(rawId, payload);
+        if (rawId.includes(':')) {
+          const unPrefixed = rawId.split(':')[1];
+          if (unPrefixed) pendingPayloads.set(unPrefixed, payload);
+        }
       }
     }
 
@@ -880,7 +930,9 @@ export const autonomicSyncEngine = {
         pendingIds.map(async (pendingId) => {
           const queuedRevision = pendingById.get(pendingId) || '';
           try {
-            if (pendingId.startsWith('cred:')) {
+            if (pendingId.startsWith('move:')) {
+              await flushMovePending(pendingId, queuedRevision, activeUserId);
+            } else if (pendingId.startsWith('cred:')) {
               const rawId = pendingId.replace(/^cred:/, '');
               await flushCredentialPending(pendingId, rawId, queuedRevision, db, activeUserId);
             } else if (pendingId.startsWith('totp:')) {

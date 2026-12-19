@@ -55,6 +55,11 @@ import { subscribeLocalSoftRefresh } from '@/lib/sync/local-soft-refresh';
 import { LocalEngine } from '@/lib/services/LocalEngine';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { isDefaultWorkspaceObject } from '@/lib/workspaces/is-default-workspace-object';
+import {
+  MOVE_OBJECT_EVENT,
+  applyWorkspaceMoveToItem,
+  workspaceMoveKindsMatch,
+} from '@/lib/projects/move-object-to-workspace';
 import { useProjectObjects } from '@/hooks/useProjectObjects';
 
 // Mappers
@@ -1565,12 +1570,38 @@ export function TaskProvider({ children }: { children: ReactNode }) {
         void setCachedData(`goal_${coerced.id}`, coerced);
       }
     };
+    const onObjectMoved = (event: Event) => {
+      const detail = (event as CustomEvent<any>)?.detail;
+      if (!detail?.entityId) return;
+      if (!workspaceMoveKindsMatch(detail.entityKind, 'goal')) return;
+      const live = tasksRef.current.find((t) => t.id === detail.entityId);
+      if (!live) return;
+      const moved = applyWorkspaceMoveToItem(live, detail);
+      const coerced = coerceCachedTask(moved);
+      if (!coerced) return;
+      const targetWorkspaceId = detail.targetWorkspaceId || null;
+      dispatch({
+        type: 'UPDATE_TASK',
+        payload: {
+          id: coerced.id,
+          updates: {
+            projectId: targetWorkspaceId || 'inbox',
+            isWorkspace: Boolean(targetWorkspaceId),
+            tags: Array.isArray((moved as any).tags) ? (moved as any).tags : undefined,
+            updatedAt: coerced.updatedAt,
+          } as any,
+        },
+      });
+      void setCachedData(`goal_${coerced.id}`, coerced);
+    };
 
     window.addEventListener('kylrix:sync-complete', onSyncComplete as EventListener);
     window.addEventListener('kylrix:live-task-saved', onLiveTaskSaved as EventListener);
+    window.addEventListener(MOVE_OBJECT_EVENT, onObjectMoved as EventListener);
     return () => {
       window.removeEventListener('kylrix:sync-complete', onSyncComplete as EventListener);
       window.removeEventListener('kylrix:live-task-saved', onLiveTaskSaved as EventListener);
+      window.removeEventListener(MOVE_OBJECT_EVENT, onObjectMoved as EventListener);
     };
   }, [setCachedData, state.userId]);
 

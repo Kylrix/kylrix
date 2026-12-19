@@ -3,7 +3,7 @@
 import * as shared from './shared';
 import { db } from '@/lib/db';
 import * as schema from '@/lib/db/schema';
-import { eq, and } from 'drizzle-orm';
+import { eq, and, inArray } from 'drizzle-orm';
 import {
   ProjectSchema
 } from '@/lib/validations/schemas';
@@ -521,6 +521,621 @@ export async function acceptProjectInviteSecure(projectId: string, jwt?: string)
   };
 }
 
+function normalizeMoveEntityKind(rawKind: string): string {
+  const lower = String(rawKind || '').trim().toLowerCase();
+  switch (lower) {
+    case 'note':
+    case 'notes':
+    case 'idea':
+    case 'ideas':
+      return 'note';
+    case 'task':
+    case 'tasks':
+    case 'goal':
+    case 'goals':
+      return 'goal';
+    case 'event':
+    case 'events':
+    case 'calendar_event':
+      return 'event';
+    case 'form':
+    case 'forms':
+      return 'form';
+    case 'credential':
+    case 'credentials':
+    case 'password':
+    case 'passwords':
+    case 'secret':
+    case 'secrets':
+    case 'vault':
+    case 'vault_item':
+    case 'vault_items':
+      return 'credential';
+    case 'totp':
+    case 'totps':
+    case 'totp_secret':
+    case 'totp_secrets':
+      return 'totp';
+    case 'flow':
+    case 'flows':
+    case 'workflow':
+    case 'workflows':
+      return 'flow';
+    case 'agent_session':
+    case 'agentic_session':
+    case 'agentic_sessions':
+    case 'agentsession':
+    case 'agent-session':
+      return 'agent_session';
+    default:
+      return lower;
+  }
+}
+
+function isPersonalMoveTarget(target: string | null | undefined, actorId: string): boolean {
+  const raw = String(target || '').trim();
+  if (!raw) return true;
+  const lower = raw.toLowerCase();
+  if (lower === 'personal' || lower === 'inbox' || lower === 'default' || lower === 'guest') return true;
+  return raw === actorId;
+}
+
+function mergeTotpWorkspaceMetadata(raw: any, isPersonal: boolean, workspaceId: string | null, now: string): string {
+  let meta: Record<string, any> = {};
+  try {
+    if (typeof raw === 'string' && raw.trim()) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) meta = parsed;
+    } else if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      meta = { ...raw };
+    }
+  } catch {}
+  meta = {
+    ...meta,
+    isWorkspace: !isPersonal,
+    workspaceId: isPersonal ? null : workspaceId,
+    projectId: isPersonal ? null : workspaceId,
+    updatedAt: now,
+  };
+  return JSON.stringify(meta);
+}
+
+
+function parseMoveTags(raw: any): string[] | null {
+  if (raw == null) return null;
+  if (Array.isArray(raw)) return raw.map((t) => String(t));
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (!trimmed) return [];
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) return parsed.map((t) => String(t));
+    } catch {}
+    return trimmed.split(',').map((t) => t.trim()).filter(Boolean);
+  }
+  return null;
+}
+
+function mergeWorkspaceTagsForMove(rawTags: any, targetWorkspaceId: string | null): string | null {
+  const parsed = parseMoveTags(rawTags);
+  if (parsed === null) {
+    return targetWorkspaceId ? JSON.stringify([`project:${targetWorkspaceId}`]) : (rawTags ?? null);
+  }
+  const cleaned = parsed.filter(
+    (tag) =>
+      !tag.startsWith('project:') &&
+      !tag.startsWith('workspace:') &&
+      !tag.startsWith('ws:'),
+  );
+  if (targetWorkspaceId) cleaned.push(`project:${targetWorkspaceId}`);
+  return JSON.stringify(cleaned);
+}
+
+function mergeEntityWorkspaceMetadata(
+  rawMeta: any,
+  isPersonal: boolean,
+  targetWorkspaceId: string | null,
+  now: string,
+): any {
+  let parsed: Record<string, any> = {};
+  if (typeof rawMeta === 'string' && rawMeta.trim()) {
+    try {
+      const candidate = JSON.parse(rawMeta);
+      if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) return rawMeta;
+      parsed = candidate;
+    } catch {
+      return rawMeta;
+    }
+  } else if (rawMeta && typeof rawMeta === 'object' && !Array.isArray(rawMeta)) {
+    parsed = { ...rawMeta };
+  } else if (rawMeta != null) {
+    return rawMeta;
+  }
+  const merged = {
+    ...parsed,
+    isWorkspace: !isPersonal,
+    workspaceId: targetWorkspaceId || null,
+    projectId: targetWorkspaceId || null,
+    updatedAt: now,
+  };
+  return JSON.stringify(merged);
+}
+
+/**
+ * Atomically moves one entity into a target workspace (or the personal workspace
+ * when targetWorkspaceId is null/personal). Updates the entity's workspace columns,
+ * replaces every prior workspace_objects join with a single target join, and
+ * broadcasts both join and entity row changes so every client updates immediately.
+ */
+export async function moveObjectToWorkspaceSecure(
+  entityKindInput: string,
+  entityIdInput: string,
+  targetWorkspaceIdInput: string | null,
+  jwt?: string,
+) {
+  const actor = await getActor(jwt);
+  if (!actor || !actor.$id) {
+    throw new Error('Unauthorized: Session expired or invalid');
+  }
+  const actorId = String(actor.$id);
+  const entityKind = normalizeMoveEntityKind(entityKindInput);
+  const entityId = String(entityIdInput || '').trim();
+  if (!entityId) throw new Error('entityId is required');
+
+  const personal = isPersonalMoveTarget(targetWorkspaceIdInput, actorId);
+  const targetWorkspaceId = personal ? null : String(targetWorkspaceIdInput).trim();
+  if (targetWorkspaceId) {
+    await assertWorkspaceAccess(targetWorkspaceId, actorId, 'editor');
+  }
+
+  const now = new Date().toISOString();
+  const isWorkspace = !personal;
+  const workspaceId = targetWorkspaceId;
+  const projectId = targetWorkspaceId;
+  const workspaceFields = {
+    isWorkspace,
+    workspaceId,
+    projectId,
+  };
+
+  let ownerId = actorId;
+  let oldWorkspaceId: string | null = null;
+  let existingRow: any = null;
+
+  if (entityKind === 'note') {
+    const rows = await db.select().from(schema.ideas).where(eq(schema.ideas.id, entityId)).limit(1);
+    existingRow = rows[0] as any;
+    if (!existingRow) throw new Error('Note not found');
+    const allowed = await canAccessObject({
+      actorId,
+      kind: 'note',
+      id: entityId,
+      action: 'update',
+      row: { ...existingRow, id: entityId },
+    });
+    if (!allowed) throw new Error('Note not found');
+    ownerId = String(existingRow.userId || actorId);
+    oldWorkspaceId = existingRow.workspaceId || existingRow.projectId || null;
+  } else if (entityKind === 'goal') {
+    const rows = await db.select().from(schema.goals).where(eq(schema.goals.id, entityId)).limit(1);
+    existingRow = rows[0] as any;
+    if (!existingRow) throw new Error('Goal not found');
+    const allowed = await canAccessObject({
+      actorId,
+      kind: 'goal',
+      id: entityId,
+      action: 'update',
+      row: { ...existingRow, id: entityId },
+    });
+    if (!allowed) throw new Error('Goal not found');
+    ownerId = String(existingRow.userId || actorId);
+    oldWorkspaceId = existingRow.workspaceId || existingRow.projectId || null;
+  } else if (entityKind === 'event') {
+    const rows = await db.select().from(schema.events).where(eq(schema.events.id, entityId)).limit(1);
+    existingRow = rows[0] as any;
+    if (!existingRow) throw new Error('Event not found');
+    const allowed = await canAccessObject({
+      actorId,
+      kind: 'event',
+      id: entityId,
+      action: 'update',
+      row: { ...existingRow, id: entityId },
+    });
+    if (!allowed) throw new Error('Event not found');
+    ownerId = String(existingRow.userId || actorId);
+    oldWorkspaceId = existingRow.workspaceId || null;
+  } else if (entityKind === 'form') {
+    const rows = await db.select().from(schema.forms).where(eq(schema.forms.id, entityId)).limit(1);
+    existingRow = rows[0] as any;
+    if (!existingRow) throw new Error('Form not found');
+    const allowed = await canAccessObject({
+      actorId,
+      kind: 'form',
+      id: entityId,
+      action: 'update',
+      row: { ...existingRow, id: entityId },
+    });
+    if (!allowed) throw new Error('Form not found');
+    ownerId = String(existingRow.userId || actorId);
+    oldWorkspaceId = existingRow.workspaceId || null;
+  } else if (entityKind === 'credential') {
+    const rows = await db.select().from(schema.vaultItems).where(eq(schema.vaultItems.id, entityId)).limit(1);
+    existingRow = rows[0] as any;
+    if (!existingRow) throw new Error('Credential not found');
+    if (String(existingRow.userId) !== actorId) throw new Error('Credential not found');
+    ownerId = actorId;
+    oldWorkspaceId = existingRow.workspaceId || null;
+  } else if (entityKind === 'totp') {
+    const rows = await db.select().from(schema.totpSecrets).where(eq(schema.totpSecrets.id, entityId)).limit(1);
+    existingRow = rows[0] as any;
+    if (!existingRow) throw new Error('TOTP not found');
+    if (String(existingRow.userId) !== actorId) throw new Error('TOTP not found');
+    ownerId = actorId;
+    oldWorkspaceId = null;
+    try {
+      const meta = existingRow.metadata ? JSON.parse(existingRow.metadata) : null;
+      oldWorkspaceId = meta?.workspaceId || meta?.projectId || null;
+    } catch {}
+  } else if (entityKind === 'flow') {
+    const rows = await db.select().from(schema.workflows).where(eq(schema.workflows.id, entityId)).limit(1);
+    existingRow = rows[0] as any;
+    if (!existingRow) throw new Error('Flow not found');
+    ownerId = String(existingRow.ownerId || actorId);
+    if (existingRow.ownerId && String(existingRow.ownerId) !== actorId) throw new Error('Flow not found');
+    oldWorkspaceId = null;
+    try {
+      const meta = existingRow.metadata ? JSON.parse(existingRow.metadata) : null;
+      oldWorkspaceId = meta?.workspaceId || meta?.projectId || null;
+    } catch {}
+  } else if (entityKind === 'agent_session') {
+    const rows = await db.select().from(schema.agenticSessions).where(eq(schema.agenticSessions.id, entityId)).limit(1);
+    existingRow = rows[0] as any;
+    if (!existingRow) throw new Error('Session not found');
+    if (String(existingRow.userId) !== actorId) throw new Error('Session not found');
+    ownerId = actorId;
+    oldWorkspaceId = existingRow.workspaceId || existingRow.projectId || null;
+  } else {
+    throw new Error(`Unsupported entity kind: ${entityKindInput}`);
+  }
+
+  const normalizedOldWorkspace = oldWorkspaceId && oldWorkspaceId !== actorId && oldWorkspaceId !== 'personal' && oldWorkspaceId !== 'default' && oldWorkspaceId !== 'inbox'
+    ? String(oldWorkspaceId)
+    : null;
+
+  const { getWorkspaceKindAliases } = await import('@/lib/workspaces/workspace-payloads');
+  const kindAliases = Array.from(new Set([
+    entityKind,
+    ...getWorkspaceKindAliases(entityKind),
+    ...getWorkspaceKindAliases(entityKindInput),
+  ]));
+
+  const oldJoins = await db
+    .select()
+    .from(schema.workspaceObjects)
+    .where(
+      and(
+        eq(schema.workspaceObjects.entityId, entityId),
+        inArray(schema.workspaceObjects.entityKind, kindAliases),
+      ),
+    );
+
+  const deletedJoinIds = oldJoins.map((row) => row.id);
+  if (deletedJoinIds.length > 0) {
+    await db.delete(schema.workspaceObjects).where(inArray(schema.workspaceObjects.id, deletedJoinIds));
+  }
+
+  let newJoin: { id: string; workspaceId: string; entityKind: string; entityId: string; userId: string; createdAt: string } | null = null;
+  if (targetWorkspaceId) {
+    const joinId = ulid();
+    newJoin = {
+      id: joinId,
+      workspaceId: targetWorkspaceId,
+      entityKind,
+      entityId,
+      userId: actorId,
+      createdAt: now,
+    };
+    await db.insert(schema.workspaceObjects).values(newJoin);
+  }
+
+  const updatedAt = now;
+  let updatedPayload: Record<string, any> = {};
+  let broadcastTables: string[] = [];
+
+  if (entityKind === 'note') {
+    const tags = mergeWorkspaceTagsForMove(existingRow.tags, projectId);
+    const metadata = mergeEntityWorkspaceMetadata(existingRow.metadata, personal, projectId, updatedAt);
+    await db
+      .update(schema.ideas)
+      .set({ isWorkspace, workspaceId, projectId, tags, metadata, updatedAt })
+      .where(eq(schema.ideas.id, entityId));
+    updatedPayload = {
+      ...existingRow,
+      id: entityId,
+      $id: entityId,
+      userId: ownerId,
+      isWorkspace,
+      workspaceId,
+      projectId,
+      tags,
+      metadata,
+      updatedAt,
+    };
+    broadcastTables = ['ideas'];
+    const { invalidateResourceCache } = await import('@/lib/actions/turso-ops');
+    invalidateResourceCache('notes', ownerId, entityId);
+  } else if (entityKind === 'goal') {
+    const tags = mergeWorkspaceTagsForMove(existingRow.tags, projectId);
+    const metadata = mergeEntityWorkspaceMetadata(existingRow.metadata, personal, projectId, updatedAt);
+    await db
+      .update(schema.goals)
+      .set({ isWorkspace, workspaceId, projectId, tags, metadata, updatedAt })
+      .where(eq(schema.goals.id, entityId));
+    updatedPayload = {
+      ...existingRow,
+      id: entityId,
+      $id: entityId,
+      userId: ownerId,
+      isWorkspace,
+      workspaceId,
+      projectId,
+      tags,
+      metadata,
+      updatedAt,
+    };
+    broadcastTables = ['tasks', 'goals'];
+    const { invalidateResourceCache } = await import('@/lib/actions/turso-ops');
+    invalidateResourceCache('goals', ownerId, entityId);
+  } else if (entityKind === 'form') {
+    const metadata = mergeEntityWorkspaceMetadata(existingRow.metadata, personal, projectId, updatedAt);
+    await db
+      .update(schema.forms)
+      .set({ isWorkspace, workspaceId, metadata, updatedAt })
+      .where(eq(schema.forms.id, entityId));
+    updatedPayload = {
+      ...existingRow,
+      id: entityId,
+      $id: entityId,
+      userId: ownerId,
+      isWorkspace,
+      workspaceId,
+      projectId,
+      metadata,
+      updatedAt,
+    };
+    broadcastTables = ['forms'];
+    const { invalidateResourceCache } = await import('@/lib/actions/turso-ops');
+    invalidateResourceCache('forms', ownerId, entityId);
+  } else if (entityKind === 'event') {
+    const metadata = mergeEntityWorkspaceMetadata(existingRow.metadata, personal, projectId, updatedAt);
+    await db
+      .update(schema.events)
+      .set({ isWorkspace, workspaceId, metadata, updatedAt })
+      .where(eq(schema.events.id, entityId));
+    updatedPayload = {
+      ...existingRow,
+      id: entityId,
+      $id: entityId,
+      userId: ownerId,
+      isWorkspace,
+      workspaceId,
+      projectId,
+      metadata,
+      updatedAt,
+    };
+    broadcastTables = ['events'];
+    const { invalidateResourceCache } = await import('@/lib/actions/turso-ops');
+    invalidateResourceCache('events', ownerId, entityId);
+  } else if (entityKind === 'credential') {
+    const metadata = mergeEntityWorkspaceMetadata(existingRow.metadata, personal, projectId, updatedAt);
+    let meta: Record<string, any> = {};
+    try {
+      const parsed = JSON.parse(metadata);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) meta = parsed;
+    } catch {}
+    await db
+      .update(schema.vaultItems)
+      .set({ isWorkspace, workspaceId, metadata, updatedAt })
+      .where(eq(schema.vaultItems.id, entityId));
+    const isV2 = Number(existingRow.storageVersion ?? 1) >= 2;
+    updatedPayload = {
+      ...existingRow,
+      id: entityId,
+      $id: entityId,
+      workspaceId,
+      projectId,
+      isWorkspace,
+      metadata,
+      updatedAt,
+      name: (isV2 ? existingRow.title : meta.name || existingRow.title) || '',
+      username: (isV2 ? existingRow.username : meta.username) || '',
+      url: (isV2 ? existingRow.url : meta.url) || '',
+      password: (isV2 ? existingRow.password : meta.password || existingRow.encryptedData) || '',
+      notes: (isV2 ? existingRow.notes : meta.notes) || '',
+      customFields: (isV2 ? existingRow.customFields : meta.customFields) || '',
+      type: meta.itemType || existingRow.type,
+      dek: meta.dek || existingRow.dek || null,
+      isPinned: meta.isPinned ?? false,
+      isPublic: meta.isPublic ?? false,
+      isGuest: meta.isGuest ?? false,
+      isShared: meta.isShared ?? false,
+      tags: meta.tags || [],
+      folderId: meta.folderId || null,
+      totpId: meta.totpId || null,
+      storageVersion: isV2 ? 2 : 1,
+    };
+    broadcastTables = ['credentials'];
+    const { invalidateResourceCache } = await import('@/lib/actions/turso-ops');
+    invalidateResourceCache('vault', ownerId, entityId);
+  } else if (entityKind === 'totp') {
+    const metadata = mergeTotpWorkspaceMetadata(existingRow.metadata, personal, workspaceId, updatedAt);
+    let meta: Record<string, any> = {};
+    try {
+      const parsed = JSON.parse(metadata);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) meta = parsed;
+    } catch {}
+    await db
+      .update(schema.totpSecrets)
+      .set({ metadata })
+      .where(eq(schema.totpSecrets.id, entityId));
+    updatedPayload = {
+      ...existingRow,
+      id: entityId,
+      $id: entityId,
+      metadata,
+      isWorkspace,
+      workspaceId,
+      projectId,
+      updatedAt,
+      secretKey: existingRow.encryptedSecret || meta.secretKey || '',
+      accountName: meta.accountName || existingRow.account,
+      issuer: meta.issuer || '',
+      algorithm: meta.algorithm || 'SHA1',
+      digits: meta.digits || 6,
+      period: meta.period || 30,
+      url: meta.url || '',
+      folderId: meta.folderId || '',
+      tags: meta.tags || [],
+      dek: meta.dek || null,
+      isPinned: Boolean(meta.isPinned),
+      isFavorite: Boolean(meta.isFavorite),
+      isPublic: Boolean(meta.isPublic),
+      isGuest: Boolean(meta.isGuest),
+      isShared: Boolean(meta.isShared),
+    };
+    broadcastTables = ['totp_secrets', 'totpSecrets'];
+    const { invalidateResourceCache } = await import('@/lib/actions/turso-ops');
+    invalidateResourceCache('totp', ownerId, entityId);
+  } else if (entityKind === 'flow') {
+    let meta: Record<string, any> = {};
+    try {
+      meta = existingRow.metadata ? JSON.parse(existingRow.metadata) : {};
+    } catch {}
+    meta = { ...meta, isWorkspace, workspaceId, projectId, updatedAt };
+    await db
+      .update(schema.workflows)
+      .set({ metadata: JSON.stringify(meta), updatedAt })
+      .where(eq(schema.workflows.id, entityId));
+    updatedPayload = {
+      ...existingRow,
+      id: entityId,
+      $id: entityId,
+      metadata: JSON.stringify(meta),
+      isWorkspace,
+      workspaceId,
+      projectId,
+      updatedAt,
+    };
+    broadcastTables = ['workflows', 'flows'];
+  } else if (entityKind === 'agent_session') {
+    const metadata = mergeEntityWorkspaceMetadata(existingRow.metadata, personal, projectId, updatedAt);
+    await db
+      .update(schema.agenticSessions)
+      .set({ isWorkspace, workspaceId, projectId, metadata, updatedAt })
+      .where(eq(schema.agenticSessions.id, entityId));
+    updatedPayload = {
+      ...existingRow,
+      id: entityId,
+      $id: entityId,
+      isWorkspace,
+      workspaceId,
+      projectId,
+      metadata,
+      updatedAt,
+    };
+    broadcastTables = ['agentic_sessions', 'agent_sessions'];
+  }
+
+  const payload = {
+    ...updatedPayload,
+    workspaceMoved: true,
+    previousWorkspaceId: normalizedOldWorkspace ?? oldWorkspaceId ?? null,
+    targetWorkspaceId,
+  };
+
+  try {
+    const { broadcastRealtimeEvent } = await import('@/lib/realtime/partykit');
+    const broadcasts: Promise<any>[] = [];
+    for (const old of oldJoins) {
+      broadcasts.push(
+        broadcastRealtimeEvent({
+          tableId: 'project_objects',
+          rowId: old.id,
+          action: 'delete',
+          payload: {
+            $id: old.id,
+            id: old.id,
+            workspaceId: old.workspaceId,
+            projectId: old.workspaceId,
+            entityKind: old.entityKind,
+            entityId: old.entityId,
+            isDeleted: true,
+            isTrash: true,
+            workspaceMoved: true,
+          },
+          userId: actorId,
+        }).catch(() => {}),
+      );
+    }
+    if (newJoin) {
+      broadcasts.push(
+        broadcastRealtimeEvent({
+          tableId: 'project_objects',
+          rowId: newJoin.id,
+          action: 'create',
+          payload: {
+            $id: newJoin.id,
+            id: newJoin.id,
+            workspaceId: newJoin.workspaceId,
+            projectId: newJoin.workspaceId,
+            entityKind: newJoin.entityKind,
+            entityId: newJoin.entityId,
+            userId: newJoin.userId,
+            createdAt: newJoin.createdAt,
+            workspaceMoved: true,
+          },
+          userId: actorId,
+        }).catch(() => {}),
+      );
+    }
+    for (const tableId of broadcastTables) {
+      broadcasts.push(
+        broadcastRealtimeEvent({
+          tableId,
+          rowId: entityId,
+          action: 'update',
+          payload,
+          userId: ownerId,
+        }).catch(() => {}),
+      );
+    }
+    await Promise.allSettled(broadcasts);
+  } catch {}
+
+  return JSON.parse(JSON.stringify({
+    success: true,
+    entityKind,
+    entityId,
+    workspaceId: targetWorkspaceId,
+    isWorkspace,
+    updatedAt,
+    previousWorkspaceId: normalizedOldWorkspace ?? oldWorkspaceId ?? null,
+    entity: payload,
+    row: newJoin
+      ? {
+          $id: newJoin.id,
+          id: newJoin.id,
+          workspaceId: newJoin.workspaceId,
+          projectId: newJoin.workspaceId,
+          entityKind: newJoin.entityKind,
+          entityId: newJoin.entityId,
+          userId: newJoin.userId,
+          createdAt: newJoin.createdAt,
+        }
+      : null,
+  }));
+}
+
 export async function addObjectToProjectSecure(
   projectId: string,
   entityKind: string,
@@ -579,11 +1194,17 @@ export async function addObjectToProjectSecure(
       case 'forms':
         return schema.forms;
       case 'credential':
+      case 'password':
+      case 'passwords':
+      case 'secret':
+      case 'secrets':
+      case 'vault':
       case 'vault_item':
       case 'credentials':
       case 'vault_items':
         return schema.vaultItems;
       case 'totp':
+      case 'totps':
       case 'totp_secret':
       case 'totp_secrets':
         return schema.totpSecrets;

@@ -34,6 +34,11 @@ import { subscribeLocalSoftRefresh } from '@/lib/sync/local-soft-refresh';
 import { LocalEngine } from '@/lib/services/LocalEngine';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useWorkspaceFilteredItems } from '@/hooks/useWorkspaceFilteredItems';
+import {
+  MOVE_OBJECT_EVENT,
+  applyWorkspaceMoveToItem,
+  workspaceMoveKindsMatch,
+} from '@/lib/projects/move-object-to-workspace';
 
 type LiveEditGuard = {
   title: string;
@@ -832,13 +837,24 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       const normalized = normalizeVisibility(incoming as Notes);
       upsertNote(normalized);
     };
+    const onObjectMoved = (event: Event) => {
+      const detail = (event as CustomEvent<any>)?.detail;
+      if (!detail?.entityId) return;
+      if (!workspaceMoveKindsMatch(detail.entityKind, 'note')) return;
+      const live = notesRef.current.find((n) => n.$id === detail.entityId);
+      if (!live) return;
+      const moved = applyWorkspaceMoveToItem(live, detail);
+      upsertNote(normalizeVisibility(moved as Notes));
+    };
     window.addEventListener('kylrix:sync-complete', onSyncComplete as EventListener);
     window.addEventListener('kylrix:sync-pending', onSyncPending as EventListener);
     window.addEventListener('kylrix:live-note-saved', onLiveNoteSaved as EventListener);
+    window.addEventListener(MOVE_OBJECT_EVENT, onObjectMoved as EventListener);
     return () => {
       window.removeEventListener('kylrix:sync-complete', onSyncComplete as EventListener);
       window.removeEventListener('kylrix:sync-pending', onSyncPending as EventListener);
       window.removeEventListener('kylrix:live-note-saved', onLiveNoteSaved as EventListener);
+      window.removeEventListener(MOVE_OBJECT_EVENT, onObjectMoved as EventListener);
     };
   }, [unregisterComposeSession, registerComposeSession, upsertNote]);
 

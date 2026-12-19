@@ -29,6 +29,12 @@ import { useProjectObjects } from '@/hooks/useProjectObjects';
 import { isDefaultWorkspaceObject } from '@/lib/workspaces/is-default-workspace-object';
 import { getWorkflowSubmenuItems } from '@/components/workflows/workflow-submenu';
 import { buildTotpShareUrl as buildTotpSeedShareUrl } from '@/lib/share/vault-share';
+import {
+  MOVE_OBJECT_EVENT,
+  applyPendingWorkspaceMoveOverlay,
+  applyWorkspaceMoveToItem,
+  workspaceMoveKindsMatch,
+} from '@/lib/projects/move-object-to-workspace';
 
 // Stable TOTPCard - defined outside parent to prevent remount on every currentTime tick (1s).
 // Previously defined inside TOTPPageContent, its function identity changed each second, causing
@@ -451,6 +457,27 @@ export function TOTPPageContent({ isTabMode = false }: { isTabMode?: boolean }) 
     };
   }, [activeWorkspace?.id]);
 
+  // Instant local-first updates when a TOTP secret is moved between workspaces
+  useEffect(() => {
+    const onObjectMoved = (event: Event) => {
+      const detail = (event as CustomEvent<any>)?.detail;
+      if (!detail?.entityId) return;
+      if (!workspaceMoveKindsMatch(detail.entityKind, 'totp')) return;
+      setTotpCodes((prev) => {
+        let changed = false;
+        const next = prev.map((item: any) => {
+          const id = item?.$id || item?.id;
+          if (String(id) !== String(detail.entityId)) return item;
+          changed = true;
+          return applyWorkspaceMoveToItem(item, detail);
+        });
+        return changed ? next : prev;
+      });
+    };
+    window.addEventListener(MOVE_OBJECT_EVENT, onObjectMoved as EventListener);
+    return () => window.removeEventListener(MOVE_OBJECT_EVENT, onObjectMoved as EventListener);
+  }, []);
+
   // Realtime live updates for TOTP secrets
   useEffect(() => {
     const activeUserId = user?.$id || (typeof window !== 'undefined' ? (getCurrentUserSnapshot()?.$id || '') : '');
@@ -615,8 +642,13 @@ export function TOTPPageContent({ isTabMode = false }: { isTabMode?: boolean }) 
 
         const applyRows = (rows: any[]) => {
           if (isCancelled) return;
+          const overlaid = applyPendingWorkspaceMoveOverlay(
+            Array.isArray(rows) ? rows : [],
+            'totp',
+            targetWsId || null,
+          );
           // Never let an empty response wipe a known-good local list.
-          setTotpCodes((prev) => (rows.length === 0 && prev.length > 0 ? prev : (rows as any)));
+          setTotpCodes((prev) => (overlaid.length === 0 && prev.length > 0 ? prev : (overlaid as any)));
         };
 
         if (paintedFromCache) {

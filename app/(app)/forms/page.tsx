@@ -43,6 +43,12 @@ import { FormResponsesWorkflowDrawer } from '@/components/forms/FormResponsesWor
 import { isFormGuestOpen, isFormLive } from '@/lib/forms/access';
 import Link from 'next/link';
 import toast from 'react-hot-toast';
+import {
+  MOVE_OBJECT_EVENT,
+  applyPendingWorkspaceMoveOverlay,
+  applyWorkspaceMoveToItem,
+  workspaceMoveKindsMatch,
+} from '@/lib/projects/move-object-to-workspace';
 
 function formatDateSafe(val: unknown, fallback = 'Recently'): string {
     if (!val) return fallback;
@@ -238,7 +244,11 @@ export default function FormsDashboard() {
                     }
                 });
 
-                const merged = Array.from(mergedMap.values());
+                const merged = applyPendingWorkspaceMoveOverlay(
+                    Array.from(mergedMap.values()),
+                    'form',
+                    activeWorkspace?.isPersonal ? null : activeWorkspace?.id || null,
+                );
                 setForms(sortForms(merged as unknown as Forms[]));
                 await LocalEngine.cacheSet(`f_forms_list_${userId}`, merged);
                 await LocalEngine.cacheSet(`f_forms_${userId}`, merged);
@@ -263,6 +273,84 @@ export default function FormsDashboard() {
 
         return undefined;
     }, [(user as any)?.id, user?.$id]);
+
+    // Instant local-first updates when a form is moved between workspaces
+    useEffect(() => {
+        const onObjectMoved = (event: Event) => {
+            const detail = (event as CustomEvent<any>)?.detail;
+            if (!detail?.entityId) return;
+            if (!workspaceMoveKindsMatch(detail.entityKind, 'form')) return;
+            setForms((prev) => {
+                let changed = false;
+                const next = prev.map((form: any) => {
+                    const id = form?.$id || form?.id;
+                    if (String(id) !== String(detail.entityId)) return form;
+                    changed = true;
+                    return applyWorkspaceMoveToItem(form, detail) as Forms;
+                });
+                return changed ? next : prev;
+            });
+        };
+        window.addEventListener(MOVE_OBJECT_EVENT, onObjectMoved as EventListener);
+        return () => window.removeEventListener(MOVE_OBJECT_EVENT, onObjectMoved as EventListener);
+    }, []);
+
+    // Realtime live updates for forms (cross-client sync, including workspace moves)
+    useEffect(() => {
+        if (!userId) return;
+        let unsub: (() => void) | null = null;
+        let cancelled = false;
+        const persistForms = async (next: Forms[]) => {
+            try {
+                const keys = [`f_forms_list_${userId}`, `f_forms_${userId}`, 'f_forms_list'];
+                if (activeWorkspace?.id && !activeWorkspace.isPersonal) {
+                    keys.push(`f_forms_list_${userId}_${activeWorkspace.id}`);
+                }
+                for (const key of keys) {
+                    const cached = await LocalEngine.cacheGet<any>(key).catch(() => null);
+                    if (Array.isArray(cached)) await LocalEngine.cacheSet(key, next);
+                }
+            } catch {}
+        };
+        (async () => {
+            try {
+                const { KYLRIX_CONFIG } = await import('@/lib/data');
+                const channel = `databases.${KYLRIX_CONFIG.DATABASES.CHAT}.tables.forms.rows`;
+                const cleanup = await LocalEngine.subscribeRealtime(channel, (payload: any) => {
+                    if (!payload || !payload.$id || cancelled) return;
+                    const isOwn = !payload.userId || payload.userId === userId || payload.creatorId === userId;
+                    const isWorkspaceForm = Boolean(payload.isWorkspace || payload.projectId || payload.workspaceId);
+                    if (!isOwn && !isWorkspaceForm) return;
+                    const isDeleted = payload.isDeleted === true || payload.isTrash === true;
+                    setForms((prev) => {
+                        let next: Forms[];
+                        if (isDeleted) {
+                            const filtered = prev.filter((f: any) => (f.$id || f.id) !== payload.$id);
+                            if (filtered.length === prev.length) return prev;
+                            next = filtered;
+                        } else {
+                            const idx = prev.findIndex((f: any) => (f.$id || f.id) === payload.$id);
+                            if (idx >= 0) {
+                                next = [...prev];
+                                next[idx] = { ...prev[idx], ...payload } as Forms;
+                            } else {
+                                next = [payload as Forms, ...prev];
+                            }
+                        }
+                        const sorted = sortForms(next);
+                        void persistForms(sorted);
+                        return sorted;
+                    });
+                });
+                if (cancelled) cleanup();
+                else unsub = cleanup;
+            } catch {}
+        })();
+        return () => {
+            cancelled = true;
+            if (unsub) unsub();
+        };
+    }, [userId, activeWorkspace?.id, activeWorkspace?.isPersonal, sortForms]);
 
     // Eagerly pull custom workspace forms into local state when switching workspaces
     useEffect(() => {
