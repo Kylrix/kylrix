@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { ogImageUrl, pageHead, plainExcerpt } from '../lib/site-meta'
 import { ObjectOverflowButton } from '../components/context-menu/ObjectOverflowButton'
 import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-router'
 import {
@@ -56,7 +57,22 @@ function safeMeetingHref(raw: string | null | undefined): string | null {
 }
 
 export const Route = createFileRoute('/events/$id')({
-  head: () => ({ meta: [{ title: 'Event · Kylrix' }] }),
+  head: ({ loaderData, params }) => {
+    const shared = loaderData?.shared ?? null
+    const event = loaderData?.event ?? null
+    const isPublic = Boolean(shared || event?.isPublic)
+    const title = shared?.title || event?.title || 'Shared event'
+    const description = shared?.description ?? event?.description ?? ''
+    return pageHead({
+      title: `${title} · Kylrix`,
+      description: plainExcerpt(description, 'A shared event on Kylrix.', 160),
+      path: `/events/${params.id}`,
+      image: isPublic ? ogImageUrl({ kind: 'event', id: params.id }) : undefined,
+      imageAlt: title,
+      type: 'article',
+      noindex: !isPublic && Boolean(event),
+    })
+  },
   loader: async ({ params }) => {
     if (typeof window !== 'undefined') {
       const snapshot = getShellState()

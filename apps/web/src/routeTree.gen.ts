@@ -45,6 +45,7 @@ import { Route as AppVaultRouteImport } from './routes/_app.vault'
 import { Route as ApiDiscordRouteImport } from './routes/api/discord'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiMcpRouteImport } from './routes/api/mcp'
+import { Route as ApiOgRouteImport } from './routes/api/og'
 import { Route as ApiSyncBeaconRouteImport } from './routes/api/sync-beacon'
 import { Route as BillingCheckoutRouteImport } from './routes/billing.checkout'
 import { Route as BillingNotifyRouteImport } from './routes/billing.notify'
@@ -304,6 +305,11 @@ const ApiHealthRoute = ApiHealthRouteImport.update({
 const ApiMcpRoute = ApiMcpRouteImport.update({
   id: '/api/mcp',
   path: '/api/mcp',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiOgRoute = ApiOgRouteImport.update({
+  id: '/api/og',
+  path: '/api/og',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiSyncBeaconRoute = ApiSyncBeaconRouteImport.update({
@@ -733,6 +739,7 @@ export interface FileRoutesByFullPath {
   '/api/discord': typeof ApiDiscordRouteWithChildren
   '/api/health': typeof ApiHealthRoute
   '/api/mcp': typeof ApiMcpRoute
+  '/api/og': typeof ApiOgRoute
   '/api/sync-beacon': typeof ApiSyncBeaconRoute
   '/billing/checkout': typeof BillingCheckoutRoute
   '/billing/notify': typeof BillingNotifyRoute
@@ -842,6 +849,7 @@ export interface FileRoutesByTo {
   '/api/discord': typeof ApiDiscordRouteWithChildren
   '/api/health': typeof ApiHealthRoute
   '/api/mcp': typeof ApiMcpRoute
+  '/api/og': typeof ApiOgRoute
   '/api/sync-beacon': typeof ApiSyncBeaconRoute
   '/billing/checkout': typeof BillingCheckoutRoute
   '/billing/notify': typeof BillingNotifyRoute
@@ -957,6 +965,7 @@ export interface FileRoutesById {
   '/api/discord': typeof ApiDiscordRouteWithChildren
   '/api/health': typeof ApiHealthRoute
   '/api/mcp': typeof ApiMcpRoute
+  '/api/og': typeof ApiOgRoute
   '/api/sync-beacon': typeof ApiSyncBeaconRoute
   '/billing/checkout': typeof BillingCheckoutRoute
   '/billing/notify': typeof BillingNotifyRoute
@@ -1072,6 +1081,7 @@ export interface FileRouteTypes {
     | '/api/discord'
     | '/api/health'
     | '/api/mcp'
+    | '/api/og'
     | '/api/sync-beacon'
     | '/billing/checkout'
     | '/billing/notify'
@@ -1181,6 +1191,7 @@ export interface FileRouteTypes {
     | '/api/discord'
     | '/api/health'
     | '/api/mcp'
+    | '/api/og'
     | '/api/sync-beacon'
     | '/billing/checkout'
     | '/billing/notify'
@@ -1295,6 +1306,7 @@ export interface FileRouteTypes {
     | '/api/discord'
     | '/api/health'
     | '/api/mcp'
+    | '/api/og'
     | '/api/sync-beacon'
     | '/billing/checkout'
     | '/billing/notify'
@@ -1399,6 +1411,7 @@ export interface RootRouteChildren {
   ApiDiscordRoute: typeof ApiDiscordRouteWithChildren
   ApiHealthRoute: typeof ApiHealthRoute
   ApiMcpRoute: typeof ApiMcpRoute
+  ApiOgRoute: typeof ApiOgRoute
   ApiSyncBeaconRoute: typeof ApiSyncBeaconRoute
   BillingCheckoutRoute: typeof BillingCheckoutRoute
   BillingNotifyRoute: typeof BillingNotifyRoute
@@ -1693,6 +1706,13 @@ declare module '@tanstack/react-router' {
       path: '/api/mcp'
       fullPath: '/api/mcp'
       preLoaderRoute: typeof ApiMcpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/og': {
+      id: '/api/og'
+      path: '/api/og'
+      fullPath: '/api/og'
+      preLoaderRoute: typeof ApiOgRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/sync-beacon': {
@@ -2567,6 +2587,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiDiscordRoute: ApiDiscordRouteWithChildren,
   ApiHealthRoute: ApiHealthRoute,
   ApiMcpRoute: ApiMcpRoute,
+  ApiOgRoute: ApiOgRoute,
   ApiSyncBeaconRoute: ApiSyncBeaconRoute,
   BillingCheckoutRoute: BillingCheckoutRoute,
   BillingNotifyRoute: BillingNotifyRoute,

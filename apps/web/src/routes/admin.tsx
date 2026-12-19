@@ -1,3 +1,4 @@
+import { staticPageHead } from '../lib/site-meta'
 import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
 import { AdminConsole, isAdminSection } from '../components/admin/AdminConsole'
 import type { AdminSection } from '../components/admin/AdminConsole'
@@ -11,13 +12,7 @@ export const Route = createFileRoute('/admin')({
   validateSearch: (search: Record<string, unknown>): AdminSearch => ({
     section: isAdminSection(search.section) ? search.section : undefined,
   }),
-  head: () => ({
-    meta: [
-      { title: 'Admin · Kylrix' },
-      { name: 'robots', content: 'noindex, nofollow, noarchive' },
-      { name: 'googlebot', content: 'noindex, nofollow' },
-    ],
-  }),
+  head: () => staticPageHead('admin'),
   loader: async () => {
     const gate = await getAdminGate()
     if (gate.state === 'unauthenticated') {

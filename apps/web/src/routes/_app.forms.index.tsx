@@ -1,3 +1,4 @@
+import { staticPageHead } from '../lib/site-meta'
 import { useEffect, useMemo, useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { ChevronRight, FileSpreadsheet, Plus } from 'lucide-react'
@@ -33,7 +34,7 @@ import { nudgeSync } from '../lib/local-first/sync'
 import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/_app/forms/')({
-  head: () => ({ meta: [{ title: 'Forms · Kylrix' }] }),
+  head: () => staticPageHead('forms'),
   validateSearch: (search: Record<string, unknown>): { new?: boolean } => ({
     new:
       search.new === true || search.new === '1' || search.new === 'true' ? true : undefined,

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ogImageUrl, pageHead, plainExcerpt } from '../lib/site-meta'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { CalendarDays, GitCommit, Globe, Inbox, Link2, Palette, Sparkles, UserRound, Wallet } from 'lucide-react'
 import { formatDateLabel } from '../lib/format'
@@ -14,7 +15,22 @@ import { ProfileSidebar } from '../components/settings/ProfileSidebar'
 import { NulrixComingSoonPanel } from '../components/shell/NulrixComingSoonPanel'
 
 export const Route = createFileRoute('/u/$username')({
-  head: () => ({ meta: [{ title: 'Profile · Kylrix' }] }),
+  head: ({ loaderData, params }) => {
+    const profile = loaderData?.profile ?? null
+    const title = profile?.displayName || (profile ? `@${profile.username}` : 'Profile')
+    return pageHead({
+      title: `${title} · Kylrix`,
+      description: plainExcerpt(
+        profile?.bio,
+        profile ? `@${profile.username} on Kylrix.` : 'A public profile on Kylrix.',
+        160,
+      ),
+      path: `/u/${params.username}`,
+      image: ogImageUrl({ kind: 'profile', id: profile?.username ?? params.username }),
+      imageAlt: title,
+      type: 'profile',
+    })
+  },
   loader: async ({ params }) => {
     const { signedIn, profile, viewer, ownProfile } = await getPublicProfileForUsername({
       data: { username: params.username },

@@ -1,18 +1,40 @@
 import { useState } from 'react'
+import { ogImageUrl, pageHead, plainExcerpt } from '../lib/site-meta'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import { DoorOpen, Users } from 'lucide-react'
 import { getWorkspaceJoinPreview, joinWorkspaceByCode } from '../server/workspaces'
+import type { WorkspaceJoinPreview } from '../server/workspaces'
 import { Logo } from '../components/brand/Logo'
 import { SignInButton } from '../components/auth/SignInButton'
 
+
+function asWorkspaceJoinPreview(value: unknown): WorkspaceJoinPreview | null {
+  return value && typeof value === 'object' ? (value as WorkspaceJoinPreview) : null
+}
+
 export const Route = createFileRoute('/join/$code')({
-  head: () => ({ meta: [{ title: 'Join workspace · Kylrix' }] }),
-  loader: ({ params }) => getWorkspaceJoinPreview({ data: { code: params.code } }),
+  head: ({ loaderData, params }) => {
+    const preview = asWorkspaceJoinPreview(loaderData)
+    const title = preview?.name ? `Join ${preview.name}` : 'Join workspace'
+    return pageHead({
+      title: `${title} · Kylrix`,
+      description: plainExcerpt(
+        preview?.description,
+        'You are invited to a shared workspace on Kylrix.',
+        160,
+      ),
+      path: `/join/${params.code}`,
+      image: ogImageUrl({ kind: 'workspace-invite', id: params.code }),
+      imageAlt: preview?.name || 'Join a workspace on Kylrix',
+    })
+  },
+  loader: async ({ params }): Promise<WorkspaceJoinPreview | null> =>
+    getWorkspaceJoinPreview({ data: { code: params.code } }),
   component: JoinWorkspacePage,
 })
 
 function JoinWorkspacePage() {
-  const preview = Route.useLoaderData()
+  const preview = asWorkspaceJoinPreview(Route.useLoaderData())
   const params = Route.useParams()
   const router = useRouter()
   const [busy, setBusy] = useState(false)

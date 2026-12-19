@@ -1,3 +1,4 @@
+import { staticPageHead } from '../lib/site-meta'
 import { useEffect, useMemo, useState } from 'react'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { ChevronRight, Download, Plus, Trash2, Workflow, Zap } from 'lucide-react'
@@ -38,7 +39,7 @@ import { getCurrentSession } from '../server/session'
 import { getStoredActiveWorkspaceId, useWorkspace } from '../components/workspace/WorkspaceProvider'
 
 export const Route = createFileRoute('/_app/flows')({
-  head: () => ({ meta: [{ title: 'Flows · Kylrix' }] }),
+  head: () => staticPageHead('flows'),
   validateSearch: (search: Record<string, unknown>): { new?: boolean } => ({
     new:
       search.new === true || search.new === '1' || search.new === 'true' ? true : undefined,

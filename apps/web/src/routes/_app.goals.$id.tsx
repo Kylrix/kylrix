@@ -1,3 +1,4 @@
+import { ogImageUrl, pageHead, plainExcerpt } from '../lib/site-meta'
 import { useEffect, useState } from 'react'
 import { ObjectOverflowButton } from '../components/context-menu/ObjectOverflowButton'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
@@ -50,7 +51,18 @@ const STATUS_OPTIONS: { value: GoalStatus; label: string }[] = [
 const PRIORITIES = ['low', 'medium', 'high'] as const
 
 export const Route = createFileRoute('/_app/goals/$id')({
-  head: () => ({ meta: [{ title: 'Goal · Kylrix' }] }),
+  head: ({ loaderData, params }) => {
+    const goal = loaderData?.goal ?? null
+    const title = goal?.title || 'Goal'
+    return pageHead({
+      title: `${title} · Kylrix`,
+      description: plainExcerpt(goal?.description, 'Track this goal on Kylrix.', 160),
+      path: `/goals/${params.id}`,
+      image: ogImageUrl({ kind: 'goal', id: params.id, version: goal?.updatedAt }),
+      imageAlt: title,
+      noindex: Boolean(goal) && !goal?.isPublic,
+    })
+  },
   loader: async ({ params }) => {
     if (typeof window !== 'undefined') {
       const snapshot = getShellState()

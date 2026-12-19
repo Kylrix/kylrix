@@ -1,3 +1,4 @@
+import { staticPageHead } from '../lib/site-meta'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { CheckCircle2, Clock, Heart, Loader2, RefreshCw, ShieldCheck, Sparkles } from 'lucide-react'
@@ -11,7 +12,7 @@ const POLL_INTERVAL_MS = 5_000
 const MAX_POLLS = 24
 
 export const Route = createFileRoute('/billing/success')({
-  head: () => ({ meta: [{ title: 'Subscription · Kylrix' }] }),
+  head: () => staticPageHead('subscription'),
   validateSearch: (search: Record<string, unknown>): { sponsor?: boolean } => ({
     sponsor: search.sponsor === '1',
   }),

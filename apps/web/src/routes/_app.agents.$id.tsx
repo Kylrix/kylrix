@@ -1,3 +1,4 @@
+import { ogImageUrl, pageHead, plainExcerpt } from '../lib/site-meta'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ObjectOverflowButton } from '../components/context-menu/ObjectOverflowButton'
 import { createFileRoute, Link, redirect, useNavigate } from '@tanstack/react-router'
@@ -65,7 +66,29 @@ import { MarkdownEditor } from '../components/markdown/MarkdownEditor'
 import { ToolCallList } from '../components/agents/ToolCallCard'
 
 export const Route = createFileRoute('/_app/agents/$id')({
-  head: () => ({ meta: [{ title: 'Session · Kylrix' }] }),
+  head: ({ loaderData, params }) => {
+    const session = loaderData?.session ?? null
+    const messages = loaderData?.messages ?? []
+    const title = session?.title || 'Agent session'
+    const firstAssistant = messages.find(
+      (message) => message.role === 'assistant' && !isCiphertext(message.content),
+    )?.content
+    const firstUser = messages.find(
+      (message) => message.role === 'user' && !isCiphertext(message.content),
+    )?.content
+    return pageHead({
+      title: `${title} · Kylrix`,
+      description: plainExcerpt(
+        firstAssistant || firstUser,
+        'Track this agent session on Kylrix.',
+        160,
+      ),
+      path: `/agents/${params.id}`,
+      image: ogImageUrl({ kind: 'agent-session', id: params.id, version: session?.updatedAt }),
+      imageAlt: title,
+      noindex: Boolean(session) && !session?.isPublic,
+    })
+  },
   loader: async ({ params }) => {
     if (typeof window !== 'undefined') {
       const snapshot = getShellState()

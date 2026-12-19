@@ -1,3 +1,4 @@
+import { staticPageHead } from '../lib/site-meta'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { ArrowLeft } from 'lucide-react'
 import type { ReactNode } from 'react'
@@ -71,7 +72,7 @@ const SECTIONS: LegalSection[] = [
 ]
 
 export const Route = createFileRoute('/refund-policy')({
-  head: () => ({ meta: [{ title: 'Refunds · Kylrix' }] }),
+  head: () => staticPageHead('refunds'),
   loader: async () => {
     try {
       return { signedIn: Boolean(await getCurrentSession()) }

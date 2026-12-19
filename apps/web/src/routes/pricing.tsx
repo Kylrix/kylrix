@@ -1,3 +1,4 @@
+import { staticPageHead } from '../lib/site-meta'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { ArrowLeft, Check, Sparkles } from 'lucide-react'
 import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
@@ -58,7 +59,7 @@ const PLANS: Plan[] = [
 ]
 
 export const Route = createFileRoute('/pricing')({
-  head: () => ({ meta: [{ title: 'Pricing · Kylrix' }] }),
+  head: () => staticPageHead('pricing'),
   loader: async () => {
     try {
       return { user: await getCurrentSession() }

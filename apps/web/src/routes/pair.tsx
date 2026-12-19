@@ -1,3 +1,4 @@
+import { staticPageHead } from '../lib/site-meta'
 import { useEffect, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { CheckCircle2, KeyRound, Loader2, Laptop, ShieldAlert, ShieldCheck } from 'lucide-react'
@@ -9,7 +10,7 @@ import { getCurrentSession } from '../server/session'
 type PairSearch = { code?: string }
 
 export const Route = createFileRoute('/pair')({
-  head: () => ({ meta: [{ title: 'Pair a device · Kylrix' }] }),
+  head: () => staticPageHead('pair'),
   validateSearch: (search: Record<string, unknown>): PairSearch => ({
     code: typeof search.code === 'string' ? search.code : undefined,
   }),

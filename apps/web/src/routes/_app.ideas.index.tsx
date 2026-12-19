@@ -1,3 +1,4 @@
+import { staticPageHead } from '../lib/site-meta'
 import { useEffect, useMemo, useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 
@@ -35,7 +36,7 @@ import { nudgeSync } from '../lib/local-first/sync'
 import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/_app/ideas/')({
-  head: () => ({ meta: [{ title: 'Ideas · Kylrix' }] }),
+  head: () => staticPageHead('ideas'),
   validateSearch: (search: Record<string, unknown>): { new?: boolean } => ({
     new:
       search.new === true || search.new === '1' || search.new === 'true' ? true : undefined,

@@ -1,4 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
+import { ogImageUrl, pageHead, plainExcerpt } from '../lib/site-meta'
 import { Bot, MessageSquare } from 'lucide-react'
 import { Logo } from '../components/brand/Logo'
 import { SignInButton } from '../components/auth/SignInButton'
@@ -10,7 +11,28 @@ import { getCurrentSession } from '../server/session'
 import { MarkdownContent } from '../components/markdown/MarkdownContent'
 
 export const Route = createFileRoute('/agents/session/$id')({
-  head: () => ({ meta: [{ title: 'Shared chat · Kylrix' }] }),
+  head: ({ loaderData, params }) => {
+    const session = loaderData?.session ?? null
+    const title = session?.title || 'Shared chat'
+    const firstAssistant = session?.messages.find(
+      (message) => message.role === 'assistant' && !isCiphertext(message.content),
+    )?.content
+    const firstUser = session?.messages.find(
+      (message) => message.role === 'user' && !isCiphertext(message.content),
+    )?.content
+    return pageHead({
+      title: `${title} · Kylrix`,
+      description: plainExcerpt(
+        firstAssistant || firstUser,
+        'A shared conversation with Kylie on Kylrix.',
+        160,
+      ),
+      path: `/agents/session/${params.id}`,
+      image: ogImageUrl({ kind: 'agent-session', id: params.id, version: session?.updatedAt }),
+      imageAlt: title,
+      type: 'article',
+    })
+  },
   loader: async ({ params }) => {
     const [user, session] = await Promise.all([
       getCurrentSession().catch(() => null),

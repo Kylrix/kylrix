@@ -1,13 +1,34 @@
 import { useState } from 'react'
+import { ogImageUrl, pageHead, plainExcerpt } from '../lib/site-meta'
 import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { DoorOpen, LogIn, Users } from 'lucide-react'
 import { Logo } from '../components/brand/Logo'
 import { SignInButton } from '../components/auth/SignInButton'
 import { getWorkspaceJoinPreview, joinWorkspaceByCode } from '../server/workspaces'
+import type { WorkspaceJoinPreview } from '../server/workspaces'
+
+
+function asWorkspaceJoinPreview(value: unknown): WorkspaceJoinPreview | null {
+  return value && typeof value === 'object' ? (value as WorkspaceJoinPreview) : null
+}
 
 export const Route = createFileRoute('/workspace/$id/$inviteCode')({
-  head: () => ({ meta: [{ title: 'Join workspace · Kylrix' }] }),
-  loader: async ({ params }) => {
+  head: ({ loaderData, params }) => {
+    const preview = asWorkspaceJoinPreview(loaderData)
+    const title = preview?.name ? `Join ${preview.name}` : 'Join workspace'
+    return pageHead({
+      title: `${title} · Kylrix`,
+      description: plainExcerpt(
+        preview?.description,
+        'You are invited to a shared workspace on Kylrix.',
+        160,
+      ),
+      path: `/workspace/${params.id}/${params.inviteCode}`,
+      image: ogImageUrl({ kind: 'workspace-invite', id: params.inviteCode }),
+      imageAlt: preview?.name || 'Join a workspace on Kylrix',
+    })
+  },
+  loader: async ({ params }): Promise<WorkspaceJoinPreview | null> => {
     const preview = await getWorkspaceJoinPreview({ data: { code: params.inviteCode } }).catch(
       () => null,
     )
@@ -17,7 +38,7 @@ export const Route = createFileRoute('/workspace/$id/$inviteCode')({
 })
 
 function WorkspaceInvitePage() {
-  const preview = Route.useLoaderData()
+  const preview = asWorkspaceJoinPreview(Route.useLoaderData())
   const params = Route.useParams()
   const router = useRouter()
   const navigate = useNavigate()

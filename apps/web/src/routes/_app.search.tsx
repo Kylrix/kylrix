@@ -1,3 +1,4 @@
+import { staticPageHead } from '../lib/site-meta'
 import { useEffect, useMemo, useState } from 'react'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import {
@@ -36,7 +37,7 @@ const KIND_META = {
 } as const
 
 export const Route = createFileRoute('/_app/search')({
-  head: () => ({ meta: [{ title: 'Search · Kylrix' }] }),
+  head: () => staticPageHead('search'),
   validateSearch: (search: Record<string, unknown>) => ({
     q: typeof search.q === 'string' ? search.q : '',
   }),

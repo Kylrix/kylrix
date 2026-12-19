@@ -1,3 +1,4 @@
+import { staticPageHead } from '../lib/site-meta'
 import { useMemo } from 'react'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Copy, Search, Tag } from 'lucide-react'
@@ -19,7 +20,7 @@ import { listTags } from '../server/tags'
 import type { TagSummary } from '../server/tags'
 
 export const Route = createFileRoute('/_app/tags')({
-  head: () => ({ meta: [{ title: 'Tags · Kylrix' }] }),
+  head: () => staticPageHead('tags'),
   loader: async () => {
     if (typeof window !== 'undefined') {
       const snapshot = getShellState()

@@ -1,3 +1,4 @@
+import { staticPageHead } from '../lib/site-meta'
 import { useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import {
@@ -26,7 +27,7 @@ import { Topbar } from '../components/shell/Topbar'
 import type { BadgeTier, UserBadge } from '../server/sponsorship'
 
 export const Route = createFileRoute('/sponsor')({
-  head: () => ({ meta: [{ title: 'Sponsor Kylrix' }] }),
+  head: () => staticPageHead('sponsor'),
   loader: async () => getSponsorPageData(),
   component: SponsorPage,
 })

@@ -1,10 +1,11 @@
+import { staticPageHead } from '../lib/site-meta'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { BookOpen, KeyRound, ShieldAlert, Terminal } from 'lucide-react'
 import { getCurrentSession } from '../server/session'
 import { Topbar } from '../components/shell/Topbar'
 
 export const Route = createFileRoute('/docs')({
-  head: () => ({ meta: [{ title: 'Docs · Kylrix' }] }),
+  head: () => staticPageHead('docs'),
   loader: () => getCurrentSession(),
   component: DocsPage,
 })

@@ -1,3 +1,4 @@
+import { ogImageUrl, pageHead, plainExcerpt } from '../lib/site-meta'
 import { useEffect, useState } from 'react'
 import { ObjectOverflowButton } from '../components/context-menu/ObjectOverflowButton'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
@@ -45,7 +46,22 @@ import { MarkdownContent } from '../components/markdown/MarkdownContent'
 import { MarkdownEditor } from '../components/markdown/MarkdownEditor'
 
 export const Route = createFileRoute('/_app/flows/$id')({
-  head: () => ({ meta: [{ title: 'Flow · Kylrix' }] }),
+  head: ({ loaderData, params }) => {
+    const flow = loaderData?.flow ?? null
+    const title = flow?.name || 'Flow'
+    return pageHead({
+      title: `${title} · Kylrix`,
+      description: plainExcerpt(flow?.description, 'Automate this workflow on Kylrix.', 160),
+      path: `/flows/${params.id}`,
+      image: ogImageUrl({
+        kind: 'flow',
+        id: params.id,
+        version: flow?.version ? String(flow.version) : null,
+      }),
+      imageAlt: title,
+      noindex: Boolean(flow) && !flow?.isPublic,
+    })
+  },
   loader: async ({ params }) => {
     if (typeof window !== 'undefined') {
       const snapshot = getShellState()

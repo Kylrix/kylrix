@@ -1,3 +1,4 @@
+import { ogImageUrl, pageHead, plainExcerpt } from '../lib/site-meta'
 import { useEffect, useMemo, useState } from 'react'
 import { ObjectOverflowButton } from '../components/context-menu/ObjectOverflowButton'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
@@ -62,7 +63,18 @@ type DraftField = {
 }
 
 export const Route = createFileRoute('/_app/forms/$id')({
-  head: () => ({ meta: [{ title: 'Form · Kylrix' }] }),
+  head: ({ loaderData, params }) => {
+    const form = loaderData?.form ?? null
+    const title = form?.title || 'Form'
+    return pageHead({
+      title: `${title} · Kylrix`,
+      description: plainExcerpt(form?.description, 'Build and share this form on Kylrix.', 160),
+      path: `/forms/${params.id}`,
+      image: ogImageUrl({ kind: 'form', id: params.id, version: form?.updatedAt }),
+      imageAlt: title,
+      noindex: Boolean(form) && !form?.isPublished,
+    })
+  },
   loader: async ({ params }) => {
     if (typeof window !== 'undefined') {
       const snapshot = getShellState()

@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
+import { ogImageUrl, pageHead, plainExcerpt } from '../lib/site-meta'
 import type { FormEvent } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { ArrowLeft, Check, CheckCircle2, FileSpreadsheet, RotateCcw } from 'lucide-react'
@@ -12,7 +13,18 @@ import { getCurrentSession } from '../server/session'
 import { MarkdownContent } from '../components/markdown/MarkdownContent'
 
 export const Route = createFileRoute('/form/$id')({
-  head: () => ({ meta: [{ title: 'Form · Kylrix' }] }),
+  head: ({ loaderData, params }) => {
+    const form = loaderData?.form ?? null
+    const title = form?.title || 'Form'
+    return pageHead({
+      title: `${title} · Kylrix`,
+      description: plainExcerpt(form?.description, 'A public form on Kylrix.', 160),
+      path: `/form/${params.id}`,
+      image: ogImageUrl({ kind: 'form', id: params.id }),
+      imageAlt: title,
+      type: 'article',
+    })
+  },
   loader: async ({ params }) => {
     const [user, form] = await Promise.all([
       getCurrentSession().catch(() => null),
@@ -36,7 +48,7 @@ function isMultiField(field: FormField) {
 
 function PublicFormPage() {
   const { signedIn, form, comments } = Route.useLoaderData()
-  const [answers, setAnswers] = useState<Record<string, string>>({})
+  const [answers, setAnswers] = useState<Partial<Record<string, string>>>({})
   const [step, setStep] = useState(0)
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(false)
@@ -81,7 +93,7 @@ function PublicFormPage() {
     setBusy(true)
     setError(null)
     try {
-      await submitFormResponse({ data: { formId: form.id, answers } })
+      await submitFormResponse({ data: { formId: form.id, answers: answers as Record<string, string> } })
       setDone(true)
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not submit the form')

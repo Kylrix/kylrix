@@ -1,3 +1,4 @@
+import { staticPageHead } from '../lib/site-meta'
 import { useEffect } from 'react'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Loader2 } from 'lucide-react'
@@ -7,7 +8,7 @@ import { getShellState } from '../lib/local-first/shell-store'
 import { useShellSession } from '../components/shell/ShellSessionProvider'
 
 export const Route = createFileRoute('/_app/app/$id')({
-  head: () => ({ meta: [{ title: 'Opening workspace · Kylrix' }] }),
+  head: () => staticPageHead('app'),
   loader: async () => {
     if (typeof window !== 'undefined') {
       return { userId: getShellState()?.user?.id ?? null }

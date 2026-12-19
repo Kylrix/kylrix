@@ -1,3 +1,4 @@
+import { staticPageHead } from '../lib/site-meta'
 import { useEffect, useState } from 'react'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import {
@@ -18,7 +19,7 @@ import type { CouponCheck } from '../server/billing/coupons'
 import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/billing/coupon/$id')({
-  head: () => ({ meta: [{ title: 'Access pass · Kylrix' }] }),
+  head: ({ params }) => staticPageHead('coupon', `/billing/coupon/${params.id}`),
   loader: async ({ params }) => {
     const user = await getCurrentSession()
     const coupon: CouponCheck | null = user

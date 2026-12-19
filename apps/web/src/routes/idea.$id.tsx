@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { ogImageUrl, pageHead, plainExcerpt } from '../lib/site-meta'
 import { ObjectOverflowButton } from '../components/context-menu/ObjectOverflowButton'
 import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-router'
 import {
@@ -37,7 +38,25 @@ import { MarkdownContent } from '../components/markdown/MarkdownContent'
 import { MarkdownEditor } from '../components/markdown/MarkdownEditor'
 
 export const Route = createFileRoute('/idea/$id')({
-  head: () => ({ meta: [{ title: 'Idea · Kylrix' }] }),
+  head: ({ loaderData, params }) => {
+    const shared = loaderData?.shared ?? null
+    const idea = loaderData?.idea ?? null
+    const isPublic = Boolean(shared || idea?.isPublic)
+    const title = shared?.title || idea?.title || 'Shared idea'
+    const content = shared?.content ?? idea?.content ?? ''
+    const updated = shared?.updatedAt ?? idea?.updatedAt
+    return pageHead({
+      title: `${title} · Kylrix`,
+      description: plainExcerpt(content, 'Read this shared idea on Kylrix.', 170),
+      path: `/idea/${params.id}`,
+      image: isPublic
+        ? ogImageUrl({ kind: 'idea', id: shared?.id ?? idea?.id ?? params.id, version: updated })
+        : undefined,
+      imageAlt: title,
+      type: 'article',
+      noindex: !isPublic && Boolean(idea),
+    })
+  },
   loader: async ({ params }) => {
     if (typeof window !== 'undefined') {
       const snapshot = getShellState()

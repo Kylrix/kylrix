@@ -1,10 +1,11 @@
+import { staticPageHead } from '../lib/site-meta'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { ArrowRight, Send, ShieldCheck } from 'lucide-react'
 import { SignInButton } from '../components/auth/SignInButton'
 import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/connect/telegram')({
-  head: () => ({ meta: [{ title: 'Connect Telegram · Kylrix' }] }),
+  head: () => staticPageHead('connectTelegram'),
   loader: async () => ({ user: await getCurrentSession() }),
   component: TelegramConnectPage,
 })

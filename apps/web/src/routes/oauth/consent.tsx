@@ -1,3 +1,4 @@
+import { staticPageHead } from '../../lib/site-meta'
 import { useEffect, useMemo, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { ChevronDown, ChevronUp, Loader2, ShieldCheck, ShieldX, UserCheck } from 'lucide-react'
@@ -13,7 +14,7 @@ type ConsentSearch = {
 }
 
 export const Route = createFileRoute('/oauth/consent')({
-  head: () => ({ meta: [{ title: 'Allow access · Kylrix' }] }),
+  head: () => staticPageHead('consent'),
   validateSearch: (search: Record<string, unknown>): ConsentSearch => ({
     client_id: typeof search.client_id === 'string' ? search.client_id : undefined,
     clientId: typeof search.clientId === 'string' ? search.clientId : undefined,

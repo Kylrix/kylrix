@@ -1,3 +1,4 @@
+import { staticPageHead } from '../lib/site-meta'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link, redirect, useRouter } from '@tanstack/react-router'
 import {
@@ -252,7 +253,7 @@ function settingsDataFrom(loader: SettingsLoaderData): SettingsData {
 }
 
 export const Route = createFileRoute('/_app/settings')({
-  head: () => ({ meta: [{ title: 'Settings · Kylrix' }] }),
+  head: () => staticPageHead('settings'),
   validateSearch: (search: Record<string, unknown>): { tab?: SettingsTab; legacyAdmin?: boolean } => {
     if (typeof search.tab === 'string' && search.tab.trim().toLowerCase() === 'admin') {
       return { legacyAdmin: true }

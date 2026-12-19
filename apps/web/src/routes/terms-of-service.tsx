@@ -1,3 +1,4 @@
+import { staticPageHead } from '../lib/site-meta'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { ArrowLeft } from 'lucide-react'
 import type { ReactNode } from 'react'
@@ -200,7 +201,7 @@ const SECTIONS: LegalSection[] = [
 ]
 
 export const Route = createFileRoute('/terms-of-service')({
-  head: () => ({ meta: [{ title: 'Terms · Kylrix' }] }),
+  head: () => staticPageHead('terms'),
   loader: async () => {
     try {
       return { signedIn: Boolean(await getCurrentSession()) }

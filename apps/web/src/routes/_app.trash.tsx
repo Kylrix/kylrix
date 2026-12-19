@@ -1,3 +1,4 @@
+import { staticPageHead } from '../lib/site-meta'
 import { useEffect, useMemo, useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import {
@@ -112,7 +113,7 @@ const VAULT_FIELD_LABELS: Record<string, string> = {
 const SECRET_VAULT_FIELDS = new Set(['password', 'cardNumber', 'cardCVV', 'cardPIN'])
 
 export const Route = createFileRoute('/_app/trash')({
-  head: () => ({ meta: [{ title: 'Trash · Kylrix' }] }),
+  head: () => staticPageHead('trash'),
   loader: async () => {
     if (typeof window !== 'undefined') {
       const snapshot = getShellState()

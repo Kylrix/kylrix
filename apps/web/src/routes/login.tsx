@@ -1,9 +1,10 @@
+import { staticPageHead } from '../lib/site-meta'
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { LoginPanel } from '../components/auth/LoginPanel'
 import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/login')({
-  head: () => ({ meta: [{ title: 'Sign in · Kylrix' }] }),
+  head: () => staticPageHead('signin'),
   beforeLoad: async () => {
     const session = await getCurrentSession().catch(() => null)
     if (session) throw redirect({ to: '/app' })

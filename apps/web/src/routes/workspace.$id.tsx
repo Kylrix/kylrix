@@ -1,4 +1,5 @@
 import { createFileRoute, Link, useNavigate, useParams } from '@tanstack/react-router'
+import { ogImageUrl, pageHead, plainExcerpt } from '../lib/site-meta'
 import { ArrowRight, Lock, Users } from 'lucide-react'
 import { Logo } from '../components/brand/Logo'
 import { SignInButton } from '../components/auth/SignInButton'
@@ -12,7 +13,17 @@ type ShellSnapshot = {
 }
 
 export const Route = createFileRoute('/workspace/$id')({
-  head: () => ({ meta: [{ title: 'Workspace · Kylrix' }] }),
+  head: ({ loaderData, params }) => {
+    const workspace = loaderData?.workspace ?? null
+    const title = workspace?.name || 'Shared workspace'
+    return pageHead({
+      title: `${title} · Kylrix`,
+      description: plainExcerpt(workspace?.description, 'A shared workspace on Kylrix.', 160),
+      path: `/workspace/${params.id}`,
+      image: ogImageUrl({ kind: 'workspace', id: params.id }),
+      imageAlt: title,
+    })
+  },
   loader: async ({ params }) => {
     try {
       const user = await getCurrentSession()

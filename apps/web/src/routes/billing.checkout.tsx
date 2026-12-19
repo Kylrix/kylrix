@@ -1,3 +1,4 @@
+import { staticPageHead } from '../lib/site-meta'
 import { useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { ArrowLeft, Bitcoin, Check, CreditCard, Loader2, ShieldCheck } from 'lucide-react'
@@ -22,7 +23,7 @@ import {
 type PaymentMethodId = 'CRYPTO' | 'CARD'
 
 export const Route = createFileRoute('/billing/checkout')({
-  head: () => ({ meta: [{ title: 'Checkout · Kylrix' }] }),
+  head: () => staticPageHead('checkout'),
   validateSearch: (
     search: Record<string, unknown>,
   ): {

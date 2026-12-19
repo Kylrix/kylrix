@@ -1,4 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
+import { ogImageUrl, pageHead, plainExcerpt } from '../lib/site-meta'
 import { CalendarClock, Globe, Target } from 'lucide-react'
 import { ObjectComments } from '../components/comments/ObjectComments'
 import { SharedPageShell, SharedUnavailable } from '../components/share/SharedPageShell'
@@ -10,7 +11,18 @@ import { getCurrentSession } from '../server/session'
 import { MarkdownContent } from '../components/markdown/MarkdownContent'
 
 export const Route = createFileRoute('/goal/$id')({
-  head: () => ({ meta: [{ title: 'Shared goal · Kylrix' }] }),
+  head: ({ loaderData, params }) => {
+    const goal = loaderData?.goal ?? null
+    const title = goal?.title || 'Shared goal'
+    return pageHead({
+      title: `${title} · Kylrix`,
+      description: plainExcerpt(goal?.description, 'A shared goal on Kylrix.', 160),
+      path: `/goal/${params.id}`,
+      image: ogImageUrl({ kind: 'goal', id: params.id }),
+      imageAlt: title,
+      type: 'article',
+    })
+  },
   loader: async ({ params }) => {
     const [user, goal] = await Promise.all([
       getCurrentSession().catch(() => null),
@@ -24,7 +36,7 @@ export const Route = createFileRoute('/goal/$id')({
   component: SharedGoalPage,
 })
 
-const STATUS_LABEL: Record<string, string> = {
+const STATUS_LABEL: Partial<Record<string, string>> = {
   todo: 'To do',
   in_progress: 'In progress',
   done: 'Done',
@@ -32,7 +44,7 @@ const STATUS_LABEL: Record<string, string> = {
   cancelled: 'Cancelled',
 }
 
-const STATUS_STYLE: Record<string, string> = {
+const STATUS_STYLE: Partial<Record<string, string>> = {
   todo: 'border-white/25 bg-white/[0.04] text-white',
   in_progress: 'border-[#6366F1]/40 bg-[#6366F1]/10 text-[#6366F1]',
   done: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400',
@@ -40,7 +52,7 @@ const STATUS_STYLE: Record<string, string> = {
   cancelled: 'border-white/20 bg-white/[0.04] text-white',
 }
 
-const PRIORITY_COLOR: Record<string, string> = {
+const PRIORITY_COLOR: Partial<Record<string, string>> = {
   low: 'var(--ob-text-muted)',
   medium: 'var(--ob-tone-teal)',
   high: 'var(--ob-tone-amber)',

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ogImageUrl, pageHead, plainExcerpt } from '../lib/site-meta'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import {
   ArrowLeft,
@@ -18,7 +19,18 @@ import { getCurrentSession } from '../server/session'
 import { MarkdownContent } from '../components/markdown/MarkdownContent'
 
 export const Route = createFileRoute('/flow/$id')({
-  head: () => ({ meta: [{ title: 'Flow · Kylrix' }] }),
+  head: ({ loaderData, params }) => {
+    const flow = loaderData?.flow ?? null
+    const title = flow?.name || 'Shared flow'
+    return pageHead({
+      title: `${title} · Kylrix`,
+      description: plainExcerpt(flow?.description, 'A public automation flow on Kylrix.', 160),
+      path: `/flow/${params.id}`,
+      image: ogImageUrl({ kind: 'flow', id: params.id, version: flow?.version ? String(flow.version) : null }),
+      imageAlt: title,
+      type: 'article',
+    })
+  },
   loader: async ({ params }) => {
     const [user, flow] = await Promise.all([
       getCurrentSession().catch(() => null),

@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
+import { ogImageUrl, pageHead, plainExcerpt } from '../lib/site-meta'
 import { ArrowUpRight, MessageSquare } from 'lucide-react'
 import { Logo } from '../components/brand/Logo'
 import { SignInButton } from '../components/auth/SignInButton'
@@ -8,7 +9,20 @@ import { getCurrentSession } from '../server/session'
 import { MarkdownContent } from '../components/markdown/MarkdownContent'
 
 export const Route = createFileRoute('/agents/chat/$id')({
-  head: () => ({ meta: [{ title: 'Shared message · Kylrix' }] }),
+  head: ({ loaderData, params }) => {
+    const payload = loaderData?.payload ?? null
+    const safeContent =
+      payload && !isCiphertext(payload.message.content) ? payload.message.content : ''
+    const title = payload?.sessionTitle || plainExcerpt(safeContent, 'Shared message', 60)
+    return pageHead({
+      title: `${title} · Kylrix`,
+      description: plainExcerpt(safeContent, 'A shared message from Kylrix.', 160),
+      path: `/agents/chat/${params.id}`,
+      image: ogImageUrl({ kind: 'agent-message', id: params.id }),
+      imageAlt: title,
+      type: 'article',
+    })
+  },
   loader: async ({ params }) => {
     const [user, payload] = await Promise.all([
       getCurrentSession().catch(() => null),

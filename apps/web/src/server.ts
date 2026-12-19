@@ -75,7 +75,13 @@ const PUBLIC_METADATA_PATHS = new Set([
   '/.well-known/oauth-protected-resource',
   '/.well-known/openid-configuration',
 ])
-const CACHEABLE_CONTENT_TYPES = ['application/json', 'application/xml', 'text/xml', 'text/plain']
+const CACHEABLE_CONTENT_TYPES = [
+  'application/json',
+  'application/xml',
+  'text/xml',
+  'text/plain',
+  'image/png',
+]
 
 function logEvent(
   level: 'info' | 'warn' | 'error',
@@ -341,7 +347,7 @@ function isCacheableRequest(request: Request, path: string): boolean {
   if (request.method !== 'GET' && request.method !== 'HEAD') return false
   if (request.headers.has('cookie') || request.headers.has('authorization')) return false
   if (request.headers.get('cache-control')?.includes('no-cache')) return false
-  if (PUBLIC_METADATA_PATHS.has(path)) return true
+  if (PUBLIC_METADATA_PATHS.has(path) || path === '/api/og') return true
   return path.startsWith('/.well-known/oauth-authorization-server/') ||
     path.startsWith('/.well-known/oauth-protected-resource/') ||
     path.startsWith('/.well-known/openid-configuration/')

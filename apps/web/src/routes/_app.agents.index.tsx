@@ -1,3 +1,4 @@
+import { staticPageHead } from '../lib/site-meta'
 import { useEffect, useMemo, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { Bot, Pin, Plus } from 'lucide-react'
@@ -31,7 +32,7 @@ import { mergeLocalRows } from '../lib/local-first/merge'
 import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/_app/agents/')({
-  head: () => ({ meta: [{ title: 'Agents · Kylrix' }] }),
+  head: () => staticPageHead('agents'),
   loader: async () => {
     if (typeof window !== 'undefined') {
       const snapshot = getShellState()

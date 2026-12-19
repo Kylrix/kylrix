@@ -1,3 +1,4 @@
+import { staticPageHead } from '../lib/site-meta'
 import { useEffect, useMemo, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { useShellSession } from '../components/shell/ShellSessionProvider'
@@ -49,7 +50,7 @@ import {
 } from '../lib/local-first/vault-cache'
 
 export const Route = createFileRoute('/_app/vault/')({
-  head: () => ({ meta: [{ title: 'Vault · Kylrix' }] }),
+  head: () => staticPageHead('vault'),
   loader: async () => {
     if (typeof window !== 'undefined') {
       const snapshot = getShellState()

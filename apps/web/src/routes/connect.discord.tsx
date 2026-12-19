@@ -1,3 +1,4 @@
+import { staticPageHead } from '../lib/site-meta'
 import { useEffect, useMemo, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import {
@@ -21,7 +22,7 @@ import { getDiscordConfig } from '../server/connect'
 const DEFAULT_PERMISSIONS = '277025778752'
 
 export const Route = createFileRoute('/connect/discord')({
-  head: () => ({ meta: [{ title: 'Connect Discord · Kylrix' }] }),
+  head: () => staticPageHead('connectDiscord'),
   validateSearch: (
     search: Record<string, unknown>,
   ): { client_id?: string; app_id?: string; auto?: string; redirect?: string } => ({
