@@ -28,7 +28,7 @@ import {
   resetUnlockFailures,
 } from './account-lock-store'
 import { recordAuditEvent, auditRequestMetaFromHeaders } from './audit'
-import { sendLoopsEmail } from './email'
+import { appUrl, sendLoopsEmail } from './email'
 import { dispatchTelegramNotification } from './telegram'
 import { deriveMekFromMasterPassword } from '../lib/vault-crypto'
 import { parsePasskeyMeta } from '../lib/passkey-webauthn-options'
@@ -613,13 +613,21 @@ export const requestLockdownEmailCode = createServerFn({ method: 'POST' })
     if (!delivered && chosen === 'email') {
       const result = await sendLoopsEmail({
         to: email,
+        template: 'accountUnlock',
         subject: 'Your Kylrix unlock code',
-        html: `<div style="font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#111;line-height:1.6;max-width:480px">
-  <p style="margin:0 0 12px">Your Kylrix unlock code is:</p>
-  <p style="margin:0 0 16px;font-size:30px;font-weight:700;letter-spacing:8px;color:#111">${code}</p>
-  <p style="margin:0;color:#555">It expires in 10 minutes. If you did not request it, sign in to your account and review active sessions.</p>
-</div>`,
-        text: `Your Kylrix unlock code is ${code}. It expires in 10 minutes.\n\nIf you did not request it, review your account sessions.`,
+        eyebrow: 'KYLRIX · ACCOUNT UNLOCK',
+        title: 'Unlock your Kylrix account',
+        previewText: 'Use this one-time code to unlock your Kylrix account.',
+        body: 'Enter this one-time code to unlock your Kylrix account.',
+        code,
+        codeLabel: 'UNLOCK CODE',
+        expiryNote:
+          'This code expires in 10 minutes. If you did not request an account unlock, ignore this message and review your active sessions.',
+        ctaText: 'Open security settings',
+        ctaUrl: appUrl('/settings?tab=security'),
+        footerLabel:
+          'If you did not request an account unlock, ignore this message and review your active sessions.',
+        recipientName: session.user.name || undefined,
       }).catch(() => ({ success: false, error: 'Email delivery failed' }))
       delivered = result.success
       if (!delivered) {

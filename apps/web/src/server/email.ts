@@ -2,9 +2,17 @@ export interface LoopsEmailParagraph {
   text: string
 }
 
+export type LoopsEmailTemplate =
+  | 'notification'
+  | 'loginCode'
+  | 'passwordReset'
+  | 'twoFactor'
+  | 'accountUnlock'
+
 export interface LoopsEmailInput {
   to: string
   subject: string
+  template?: LoopsEmailTemplate
   html?: string
   text?: string
   from?: string
@@ -12,6 +20,11 @@ export interface LoopsEmailInput {
   title?: string
   previewText?: string
   paragraphs?: Array<string | LoopsEmailParagraph>
+  body?: string
+  code?: string
+  codeLabel?: string
+  eyebrow?: string
+  expiryNote?: string
   ctaText?: string
   ctaUrl?: string
   footerLabel?: string
@@ -28,7 +41,26 @@ export interface LoopsEmailResult {
 }
 
 const LOOPS_TRANSACTIONAL_ENDPOINT = 'https://app.loops.so/api/v1/transactional'
-const DEFAULT_LOOPS_TEMPLATE_ID = 'cmxuj6d4s0jhq01b6uk0z4703'
+const LOOPS_TEMPLATE_IDS: Record<LoopsEmailTemplate, string> = {
+  notification: 'cmxuj6d4s0jhq01b6uk0z4703',
+  loginCode: 'cmxusv0en0mlk0kyedag4wrxc',
+  passwordReset: 'cmxusv47r0mup0k1hsxkcdc8b',
+  twoFactor: 'cmxusv7w40mv10kzvw32k4e0b',
+  accountUnlock: 'cmxusvbkt0n0z0kzv6at6hw4z',
+}
+const LOOPS_TEMPLATE_ENV_KEYS: Record<LoopsEmailTemplate, string> = {
+  notification: 'LOOPS_NOTIFICATION_TEMPLATE_ID',
+  loginCode: 'LOOPS_LOGIN_TEMPLATE_ID',
+  passwordReset: 'LOOPS_PASSWORD_RESET_TEMPLATE_ID',
+  twoFactor: 'LOOPS_TWO_FACTOR_TEMPLATE_ID',
+  accountUnlock: 'LOOPS_ACCOUNT_UNLOCK_TEMPLATE_ID',
+}
+const AUTH_TEMPLATES = new Set<LoopsEmailTemplate>([
+  'loginCode',
+  'passwordReset',
+  'twoFactor',
+  'accountUnlock',
+])
 const MAX_ATTEMPTS = 3
 
 export function getLoopsApiKey(): string | undefined {
@@ -145,13 +177,80 @@ function productBrandName(): string {
   return (process.env.NAME || process.env.PRODUCT_NAME || 'Kylrix').trim() || 'Kylrix'
 }
 
-function defaultAppUrl(): string {
-  return (
-    process.env.NEXT_PUBLIC_APP_URI ||
-    process.env.APP_URL ||
-    process.env.BETTER_AUTH_URL ||
-    'https://www.kylrix.space'
-  ).trim()
+function isSelfHostedEmailDeployment(): boolean {
+  const truthy = (value: string | undefined) =>
+    ['true', '1', 'yes', 'on'].includes(String(value || '').trim().toLowerCase())
+  return truthy(process.env.SELFHOSTED) || truthy(process.env.SELFHOST_MODE)
+}
+
+function normalizeOrigin(raw: string | undefined): string | null {
+  const trimmed = String(raw || '').trim()
+  if (!trimmed) return null
+  try {
+    const url = new URL(trimmed)
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null
+    return url.origin.replace(/\/+$/, '')
+  } catch {
+    return null
+  }
+}
+
+function isLoopbackHost(hostname: string): boolean {
+  const host = hostname.toLowerCase()
+  return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]'
+}
+
+function isLegacyCloudHost(hostname: string): boolean {
+  const host = hostname.toLowerCase()
+  return host === 'kylrix.space' || host === 'www.kylrix.space'
+}
+
+export function appBaseUrl(): string {
+  const candidates = [
+    process.env.KYLRIX_APP_URL,
+    process.env.BETTER_AUTH_URL,
+    process.env.NEXT_PUBLIC_APP_URL,
+    process.env.APP_URL,
+    process.env.NEXT_PUBLIC_APP_URI,
+    process.env.PUBLIC_APP_URL,
+  ]
+    .map((value) => normalizeOrigin(value))
+    .filter((value): value is string => Boolean(value))
+  if (isSelfHostedEmailDeployment()) return candidates[0] || 'http://localhost:5003'
+  const nonLoopback = candidates.find((origin) => !isLoopbackHost(new URL(origin).hostname))
+  if (nonLoopback) {
+    return isLegacyCloudHost(new URL(nonLoopback).hostname) ? 'https://kylrix.tech' : nonLoopback
+  }
+  if (process.env.NODE_ENV !== 'production') {
+    const loopback = candidates[0]
+    if (loopback) return loopback
+  }
+  return 'https://kylrix.tech'
+}
+
+function resolveCtaUrl(raw: string | undefined, fallbackPath: string): string {
+  const value = String(raw || '').trim()
+  if (!value) return appUrl(fallbackPath)
+  if (/^https?:\/\//i.test(value)) {
+    try {
+      const parsed = new URL(value)
+      if (!isSelfHostedEmailDeployment() && isLegacyCloudHost(parsed.hostname)) {
+        return new URL(`${parsed.pathname}${parsed.search}${parsed.hash}`, 'https://kylrix.tech').toString()
+      }
+      return parsed.toString()
+    } catch {
+      return appUrl(fallbackPath)
+    }
+  }
+  return appUrl(value.startsWith('/') ? value : `/${value}`)
+}
+
+export function appUrl(path = '/app'): string {
+  const base = appBaseUrl()
+  const raw = String(path || '/app').trim() || '/app'
+  if (/^https?:\/\//i.test(raw)) return resolveCtaUrl(raw, '/app')
+  const normalized = raw.startsWith('/') ? raw : `/${raw}`
+  return `${base}${normalized}`
 }
 
 function createIdempotencyKey(): string {
@@ -187,6 +286,8 @@ export async function sendLoopsEmail(input: LoopsEmailInput): Promise<LoopsEmail
   }
 
   const brandName = (input.brandName || productBrandName()).trim() || 'Kylrix'
+  const template: LoopsEmailTemplate = input.template || 'notification'
+  const isAuthTemplate = AUTH_TEMPLATES.has(template)
   const parsed = input.html
     ? parseEmailHtml(input.html, brandName)
     : { title: null, paragraphs: [], ctaText: '', ctaUrl: '' }
@@ -197,15 +298,16 @@ export async function sendLoopsEmail(input: LoopsEmailInput): Promise<LoopsEmail
       : parsed.paragraphs.length > 0
         ? parsed.paragraphs
         : paragraphsFromText(input.text || '')
+  const bodyText = String(input.body || paragraphs.join('\n\n') || input.text || '').trim()
   const subject = String(input.subject || '').trim() || `${brandName} notification`
   const title = String(input.title || parsed.title || subject).trim()
-  const ctaUrl = String(input.ctaUrl || parsed.ctaUrl || defaultAppUrl()).trim()
+  const ctaUrl = resolveCtaUrl(input.ctaUrl || parsed.ctaUrl, '/app')
   const ctaText = String(input.ctaText || parsed.ctaText || 'Open Kylrix').trim()
   const recipientName = String(
     input.recipientName || to.split('@')[0] || 'there',
   ).trim()
   const previewText = String(
-    input.previewText || paragraphs[0] || subject,
+    input.previewText || (isAuthTemplate ? bodyText : paragraphs[0]) || subject,
   )
     .replace(/\s+/g, ' ')
     .slice(0, 140)
@@ -216,26 +318,46 @@ export async function sendLoopsEmail(input: LoopsEmailInput): Promise<LoopsEmail
   ).trim()
   const footerLabel = String(
     input.footerLabel ||
-      `You're receiving this because you have a ${brandName} account.`,
+      (isAuthTemplate
+        ? 'Kylrix will never ask you for this code. If you did not request it, you can safely ignore this message.'
+        : `You're receiving this because you have a ${brandName} account.`),
+  ).trim()
+  const eyebrow = String(
+    input.eyebrow || (isAuthTemplate ? 'KYLRIX ACCOUNT' : 'KYLRIX UPDATE'),
   ).trim()
   const transactionalId = String(
     input.transactionalId ||
-      process.env.LOOPS_NOTIFICATION_TEMPLATE_ID ||
-      DEFAULT_LOOPS_TEMPLATE_ID,
+      process.env[LOOPS_TEMPLATE_ENV_KEYS[template]] ||
+      LOOPS_TEMPLATE_IDS[template],
   ).trim()
 
   const dataVariables: Record<string, unknown> = {
     ...(input.dataVariables ?? {}),
     subject,
     previewText,
+    fromName,
+    eyebrow,
     title,
     recipientName,
-    brandName,
-    fromName,
-    paragraphs: paragraphs.map((text) => ({ text })),
     ctaText,
     ctaUrl,
     footerLabel,
+    ...(isAuthTemplate
+      ? {
+          body: bodyText || 'Use the one-time code below to continue.',
+          code: String(input.code || '').trim(),
+          codeLabel: String(input.codeLabel || 'ONE-TIME CODE').trim(),
+          expiryNote: String(
+            input.expiryNote ||
+              'This code expires in 5 minutes. If you did not request it, ignore this message.',
+          ).trim(),
+        }
+      : {
+          paragraphs:
+            paragraphs.length > 0
+              ? paragraphs.map((text) => ({ text }))
+              : [{ text: bodyText || subject }],
+        }),
   }
 
   const payload = JSON.stringify({

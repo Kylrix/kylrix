@@ -3,7 +3,7 @@ import { getRequestHeaders } from '@tanstack/react-start/server'
 import { desc, eq, inArray } from 'drizzle-orm'
 import { auth } from './auth'
 import { db, schema } from './db/client'
-import { sendLoopsEmail } from './email'
+import { appBaseUrl, appUrl, sendLoopsEmail } from './email'
 import { auditRequestMetaFromHeaders, queryAuditLogs, recordAuditEvent } from './audit'
 import type { AuditLogEntry, AuditQueryResult } from './audit'
 import { runAgentCompletion } from './agent-runner'
@@ -998,16 +998,18 @@ export const getAdminAuditLogs = createServerFn({ method: 'POST' })
     }
   })
 
-const TEMPLATE_SUBJECTS: Record<string, string> = {
+const TEMPLATE_SUBJECTS = {
   welcome: 'Welcome to Kylrix',
   'ecosystem-update': 'Kylrix ecosystem update',
   'security-alert': 'Important security update for your account',
   maintenance: 'Scheduled maintenance',
   'subscription-update': 'Your Kylrix subscription is active',
   'gift-coupon': 'A Kylrix gift is waiting for you',
-}
+} as const
 
-const TEMPLATE_BODIES: Record<string, string> = {
+type AdminEmailTemplateId = keyof typeof TEMPLATE_SUBJECTS
+
+const TEMPLATE_BODIES: Record<AdminEmailTemplateId, string> = {
   welcome: 'Your Kylrix account is ready. Start private ideas, goals, secure secrets, and shared workspaces from one place.',
   'ecosystem-update': 'Here is what is new across Kylrix: faster sync, cleaner workspaces, and smarter notifications.',
   'security-alert':
@@ -1019,6 +1021,15 @@ const TEMPLATE_BODIES: Record<string, string> = {
   'gift-coupon': 'A Kylrix gift is waiting for you. Open your account to claim it before it expires.',
 }
 
+const TEMPLATE_CTAS: Record<AdminEmailTemplateId, { text: string; path: string }> = {
+  welcome: { text: 'Open Kylrix', path: '/app' },
+  'ecosystem-update': { text: 'Open Kylrix', path: '/app' },
+  'security-alert': { text: 'Review security settings', path: '/settings?tab=security' },
+  maintenance: { text: 'Open Kylrix', path: '/app' },
+  'subscription-update': { text: 'Manage billing', path: '/settings?tab=billing' },
+  'gift-coupon': { text: 'Open billing settings', path: '/settings?tab=billing' },
+}
+
 function escapeHtml(value: string): string {
   return value
     .replace(/&/g, '&amp;')
@@ -1028,27 +1039,19 @@ function escapeHtml(value: string): string {
     .replace(/'/g, '&#39;')
 }
 
-function buildAdminEmailHtml(input: {
-  recipientName: string
-  body: string
-  ctaUrl: string
-}): string {
-  return `<!doctype html><html><body style="margin:0;padding:24px;background:#f6f3ef;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#161412">
-  <div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:16px;padding:28px;border:1px solid #e5e0d8">
-    <p style="margin:0 0 14px;font-size:13px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#6366F1">Kylrix</p>
-    <p style="margin:0 0 12px;font-size:15px">Hi ${escapeHtml(input.recipientName || 'there')},</p>
-    <p style="margin:0 0 20px;font-size:15px;line-height:1.6">${escapeHtml(input.body)}</p>
-    <a href="${escapeHtml(input.ctaUrl)}" style="display:inline-block;background:#6366F1;color:#ffffff;text-decoration:none;font-weight:700;font-size:13px;padding:10px 18px;border-radius:10px">Open Kylrix</a>
-  </div>
-</body></html>`
-}
-
 type SendAdminEmailsInput = {
   recipientIds: string[]
-  templateId: string
+  templateId: AdminEmailTemplateId
   subject?: string
   html?: string
   ctaUrl?: string
+}
+
+function resolveAdminEmailTemplateId(value: unknown): AdminEmailTemplateId {
+  if (typeof value === 'string' && value in TEMPLATE_SUBJECTS) {
+    return value as AdminEmailTemplateId
+  }
+  return 'welcome'
 }
 
 function validateSendAdminEmailsInput(input: unknown): SendAdminEmailsInput {
@@ -1061,7 +1064,7 @@ function validateSendAdminEmailsInput(input: unknown): SendAdminEmailsInput {
           .filter(Boolean)
           .slice(0, 100)
       : [],
-    templateId: typeof record.templateId === 'string' ? record.templateId.slice(0, 64) : 'welcome',
+    templateId: resolveAdminEmailTemplateId(record.templateId),
     subject: typeof record.subject === 'string' ? record.subject.slice(0, 200) : undefined,
     html: typeof record.html === 'string' ? record.html.slice(0, 20_000) : undefined,
     ctaUrl: typeof record.ctaUrl === 'string' ? record.ctaUrl.slice(0, 500) : undefined,
@@ -1097,25 +1100,25 @@ export const sendAdminEmails = createServerFn({ method: 'POST' })
         throw new Error(`Email is not verified for ${unverified.email || unverified.id}`)
       }
 
-      const subject =
-        data.subject?.trim() || TEMPLATE_SUBJECTS[data.templateId] || 'Kylrix update'
-      const body =
-        data.html?.trim() || TEMPLATE_BODIES[data.templateId] || 'You have a new update on Kylrix.'
+      const subject = data.subject?.trim() || TEMPLATE_SUBJECTS[data.templateId]
+      const templateBody = TEMPLATE_BODIES[data.templateId]
+      const customHtml = data.html?.trim()
+      const cta = TEMPLATE_CTAS[data.templateId]
+      const ctaUrl = data.ctaUrl || appUrl(cta.path)
       const results: Array<{ email: string; status: string }> = []
 
       for (const recipient of recipients) {
-        const html =
-          data.html?.trim() ||
-          buildAdminEmailHtml({
-            recipientName: recipient.name || recipient.email.split('@')[0],
-            body,
-            ctaUrl: data.ctaUrl || 'https://kylrix.tech',
-          })
+        const recipientName = recipient.name || recipient.email.split('@')[0]
         const result = await sendLoopsEmail({
           to: recipient.email,
+          template: 'notification',
           subject,
-          html,
-          recipientName: recipient.name || recipient.email.split('@')[0],
+          title: subject,
+          previewText: templateBody,
+          ...(customHtml ? { html: customHtml } : { paragraphs: [templateBody] }),
+          ctaText: cta.text,
+          ctaUrl,
+          recipientName,
         })
         results.push({
           email: recipient.email,
@@ -1123,16 +1126,17 @@ export const sendAdminEmails = createServerFn({ method: 'POST' })
         })
       }
 
+      const sent = results.filter((entry) => entry.status === 'sent').length
       await recordAdminAudit(admin, 'admin.email.send', {
         resourceType: 'admin_email',
         metadata: {
           templateId: data.templateId,
           recipientCount: recipients.length,
-          sent: results.filter((entry) => entry.status === 'sent').length,
+          sent,
         },
       })
 
-      return { ok: true, sent: results.length, results }
+      return { ok: true, sent, results }
     },
   )
 
@@ -1763,16 +1767,7 @@ async function collectExportRows(
 }
 
 function publicBaseUrl(): string {
-  const raw =
-    process.env.NEXT_PUBLIC_APP_URI ||
-    process.env.APP_URL ||
-    process.env.BETTER_AUTH_URL ||
-    'https://www.kylrix.space'
-  try {
-    return new URL(raw).origin
-  } catch {
-    return 'https://www.kylrix.space'
-  }
+  return appBaseUrl()
 }
 
 export const generateAdminExport = createServerFn({ method: 'POST' })

@@ -310,14 +310,6 @@ async function deliverUserNotification(
   }
 }
 
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-}
-
 async function executeScheduledJob(job: ScheduledJob): Promise<unknown> {
   const params = job.params
 
@@ -356,18 +348,21 @@ async function executeScheduledJob(job: ScheduledJob): Promise<unknown> {
     )
     const recipient = rows.at(0)
     if (!recipient?.email) throw new Error('No email address on file for this account.')
-    const html =
-      `<div style="font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#111;line-height:1.6;max-width:560px">` +
-      `<h2 style="margin:0 0 12px">${escapeHtml(subject)}</h2>` +
-      `<p style="margin:0;white-space:pre-wrap">${escapeHtml(body)}</p>` +
-      `</div>`
-    const { sendLoopsEmail } = await import('./email')
+    const paragraphs = body
+      .split(/\r?\n+/)
+      .map((line) => line.replace(/[ \t]+/g, ' ').trim())
+      .filter(Boolean)
+    const { appUrl, sendLoopsEmail } = await import('./email')
     const result = await sendLoopsEmail({
       to: recipient.email,
+      template: 'notification',
       subject,
-      html,
-      text: body,
+      title: subject,
+      previewText: body,
+      paragraphs,
       recipientName: recipient.name || recipient.email.split('@')[0],
+      ctaText: params.ctaText ? String(params.ctaText) : 'Open Kylrix',
+      ctaUrl: params.ctaUrl ? String(params.ctaUrl) : appUrl('/app'),
       ...(params.from ? { from: String(params.from) } : {}),
     })
     if (!result.success) throw new Error(result.error || 'Email delivery failed.')

@@ -17,7 +17,8 @@ import {
   isAuthPasswordlessModeEnabled,
   isEmailPasswordSignupEnabled,
 } from './auth-policy'
-import { sendLoopsEmail } from './email'
+import { appUrl, sendLoopsEmail } from './email'
+import type { LoopsEmailTemplate } from './email'
 import { parsePasskeyMeta, resolvePasskeyRpId } from '../lib/passkey-webauthn-options'
 import {
   cloudOriginsForDeployment,
@@ -88,17 +89,93 @@ function readOtpChannel(ctx?: {
   }
 }
 
-async function sendOtpEmail(email: string, otp: string, label: string): Promise<boolean> {
+type OtpEmailKind = 'login' | 'passwordReset' | 'twoFactor'
+
+const OTP_EMAIL_COPY: Record<
+  OtpEmailKind,
+  {
+    template: LoopsEmailTemplate
+    subject: string
+    eyebrow: string
+    title: string
+    previewText: string
+    body: string
+    codeLabel: string
+    expiryNote: string
+    ctaText: string
+    ctaPath: string
+    footerLabel: string
+  }
+> = {
+  login: {
+    template: 'loginCode',
+    subject: 'Your Kylrix login code',
+    eyebrow: 'KYLRIX · LOGIN CODE',
+    title: 'Your Kylrix login code',
+    previewText: 'Use this one-time code to sign in to Kylrix.',
+    body: 'Enter this one-time code to finish signing in to Kylrix.',
+    codeLabel: 'LOGIN CODE',
+    expiryNote: 'This code expires in 5 minutes. If you did not request it, ignore this message.',
+    ctaText: 'Open Kylrix sign in',
+    ctaPath: '/login',
+    footerLabel:
+      'Kylrix will never ask you for this code. If you did not request it, you can safely ignore this message.',
+  },
+  passwordReset: {
+    template: 'passwordReset',
+    subject: 'Your Kylrix password reset code',
+    eyebrow: 'KYLRIX · PASSWORD RESET',
+    title: 'Reset your Kylrix password',
+    previewText: 'Use this one-time code to reset your Kylrix password.',
+    body: 'Enter this one-time code to reset your Kylrix password.',
+    codeLabel: 'RESET CODE',
+    expiryNote:
+      'This code expires in 5 minutes. If you did not request a password reset, ignore this message and review your account security.',
+    ctaText: 'Return to sign in',
+    ctaPath: '/login',
+    footerLabel:
+      'If you did not request a password reset, ignore this message and review your account security.',
+  },
+  twoFactor: {
+    template: 'twoFactor',
+    subject: 'Your Kylrix two-factor code',
+    eyebrow: 'KYLRIX · TWO-FACTOR',
+    title: 'Your Kylrix two-factor code',
+    previewText: 'Use this one-time code to complete two-factor verification.',
+    body: 'Enter this one-time code to complete two-factor verification.',
+    codeLabel: 'TWO-FACTOR CODE',
+    expiryNote:
+      'This code expires in 5 minutes. If you did not request two-factor verification, ignore this message and review your security settings.',
+    ctaText: 'Review security settings',
+    ctaPath: '/settings?tab=security',
+    footerLabel:
+      'Kylrix will never ask you for this code. If you did not request it, review your security settings.',
+  },
+}
+
+async function sendOtpEmail(
+  email: string,
+  otp: string,
+  kind: OtpEmailKind,
+  recipientName?: string,
+): Promise<boolean> {
+  const copy = OTP_EMAIL_COPY[kind]
   try {
     const result = await sendLoopsEmail({
       to: email,
-      subject: label,
-      html: `<div style="font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#111;line-height:1.6;max-width:480px">
-  <p style="margin:0 0 12px">Your Kylrix code is:</p>
-  <p style="margin:0 0 16px;font-size:30px;font-weight:700;letter-spacing:8px;color:#111">${otp}</p>
-  <p style="margin:0;color:#555">It expires in 5 minutes. If you did not request it, ignore this message.</p>
-</div>`,
-      text: `Your Kylrix code is ${otp}. It expires in 5 minutes.\n\nIf you did not request it, ignore this message.`,
+      template: copy.template,
+      subject: copy.subject,
+      eyebrow: copy.eyebrow,
+      title: copy.title,
+      previewText: copy.previewText,
+      body: copy.body,
+      code: otp,
+      codeLabel: copy.codeLabel,
+      expiryNote: copy.expiryNote,
+      ctaText: copy.ctaText,
+      ctaUrl: appUrl(copy.ctaPath),
+      footerLabel: copy.footerLabel,
+      recipientName,
     })
     if (!result.success) {
       console.warn('[Auth] OTP email delivery failed:', result.error)
@@ -252,13 +329,15 @@ function createAuth() {
           const cleanEmail = email.trim().toLowerCase()
 
           let userId: string | undefined
+          let userName: string | undefined
           try {
             const rows = await db
-              .select({ id: schema.user.id })
+              .select({ id: schema.user.id, name: schema.user.name })
               .from(schema.user)
               .where(eq(schema.user.email, cleanEmail))
               .limit(1)
             userId = rows[0]?.id
+            userName = rows[0]?.name || undefined
           } catch {}
 
           if (userId && type !== 'sign-in' && (await isUserLocked(userId))) {
@@ -267,24 +346,31 @@ function createAuth() {
             })
           }
 
+          const kind: OtpEmailKind =
+            type === 'forget-password' ? 'passwordReset' : 'login'
+
           if (channel !== 'email' && userId) {
             const telegramDelivered = await sendOtpToTelegram(
               userId,
               otp,
-              type === 'forget-password' ? 'Kylrix password reset code' : 'Kylrix login code',
+              kind === 'passwordReset' ? 'Kylrix password reset code' : 'Kylrix login code',
             ).catch(() => false)
             if (telegramDelivered) return
           }
 
-          if (channel === 'telegram' && !userId) return
+          if (channel === 'telegram' && !userId) {
+            throw new APIError(400, {
+              message:
+                'No Kylrix account was found for that email address. Check the address or sign in with email.',
+            })
+          }
 
-          await sendOtpEmail(
-            cleanEmail,
-            otp,
-            type === 'forget-password'
-              ? 'Your Kylrix password reset code'
-              : 'Your Kylrix login code',
-          )
+          const sent = await sendOtpEmail(cleanEmail, otp, kind, userName)
+          if (!sent) {
+            throw new APIError(500, {
+              message: 'We could not send your email code. Please try again in a moment.',
+            })
+          }
         },
       }),
       twoFactor({
@@ -298,7 +384,17 @@ function createAuth() {
                 ? await sendOtpToTelegram(user.id, otp, 'Kylrix two-factor code').catch(() => false)
                 : false
             if (telegramDelivered) return
-            await sendOtpEmail(user.email, otp, 'Your Kylrix two-factor code')
+            const sent = await sendOtpEmail(
+              user.email,
+              otp,
+              'twoFactor',
+              user.name || undefined,
+            )
+            if (!sent) {
+              throw new APIError(500, {
+                message: 'We could not send your two-factor code. Please try again.',
+              })
+            }
           },
         },
       }),

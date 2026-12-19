@@ -48,7 +48,26 @@ export function configuredPublicOrigin(): string {
     readEnv('APP_URL') ||
     readEnv('NEXT_PUBLIC_APP_URI') ||
     readEnv('PUBLIC_APP_URL')
-  if (explicit) return explicit.replace(/\/+$/, '')
+  if (explicit) {
+    const trimmed = explicit.replace(/\/+$/, '')
+    if (!isSelfHostedDeployment()) {
+      try {
+        const url = new URL(trimmed)
+        if (url.hostname === 'kylrix.space' || url.hostname === 'www.kylrix.space') {
+          return 'https://kylrix.tech'
+        }
+        if (
+          readEnv('NODE_ENV') === 'production' &&
+          (url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.hostname === '::1')
+        ) {
+          return 'https://kylrix.tech'
+        }
+      } catch {
+        /* keep configured value */
+      }
+    }
+    return trimmed
+  }
   if (isSelfHostedDeployment()) return 'http://localhost:5003'
   return 'https://kylrix.tech'
 }
