@@ -27,7 +27,6 @@ import {
   buildPendingAgentDelete,
   buildPendingAgentUpdate,
   deleteLocalAgentCheckpoint,
-  deleteLocalAgentMessage,
   deleteLocalAgentSession,
   getLocalAgentSession,
   listLocalAgentCheckpoints,
@@ -54,7 +53,7 @@ import {
   getAgentSessionHandoff,
   getPublicAgentSession,
   listAgentMessages,
-  postAgentMessage,
+  runAgentTurn,
   setAgentMessagePublic,
   setAgentSessionPublic,
   updateAgentSession,
@@ -63,6 +62,7 @@ import type { AgentMessage, AgentSession, AgentSessionHandoff } from '../server/
 import { getCurrentSession } from '../server/session'
 import { MarkdownContent } from '../components/markdown/MarkdownContent'
 import { MarkdownEditor } from '../components/markdown/MarkdownEditor'
+import { ToolCallList } from '../components/agents/ToolCallCard'
 
 export const Route = createFileRoute('/_app/agents/$id')({
   head: () => ({ meta: [{ title: 'Session · Kylrix' }] }),
@@ -568,6 +568,19 @@ function AgentSessionPage() {
   }, [signedIn, localMode, sessionId, revalidateTick])
 
   useEffect(() => {
+    const onSynced = (event: Event) => {
+      const detail = (event as CustomEvent<{ kind?: string; id?: string } | null>).detail
+      if (detail?.kind !== 'agent' || detail.id !== sessionId) return
+      void listLocalAgentMessages(sessionId)
+        .then((rows) => setPendingMessages(rows))
+        .catch(() => {})
+      setRevalidateTick((nextTick) => nextTick + 1)
+    }
+    window.addEventListener('kylrix-local-synced', onSynced)
+    return () => window.removeEventListener('kylrix-local-synced', onSynced)
+  }, [sessionId])
+
+  useEffect(() => {
     if (localMode || syncing.current) return
     const hasPending =
       Boolean(pendingSession) || pendingMessages.length > 0 || pendingCheckpoints.length > 0
@@ -604,11 +617,6 @@ function AgentSessionPage() {
           })
           await deleteLocalAgentSession(sessionId)
           setPendingSession(null)
-        }
-        for (const message of pendingMessages) {
-          await postAgentMessage({ data: { sessionId, content: message.content } })
-          await deleteLocalAgentMessage(message.id)
-          setPendingMessages((rows) => rows.filter((row) => row.id !== message.id))
         }
         for (const checkpoint of pendingCheckpoints) {
           await addAgentCheckpoint({
@@ -822,6 +830,44 @@ function AgentSessionPage() {
     if (!content || sending) return
     setSending(true)
     try {
+      const pendingCreate = Boolean(
+        pendingSession?.pendingAction === 'create' ||
+          (current?.localOnly && current.pendingAction === 'create'),
+      )
+      const online = typeof navigator === 'undefined' || navigator.onLine !== false
+      if (!localMode && !pendingCreate && online) {
+        const temp: LocalAgentMessage = {
+          ...buildLocalAgentMessage(sessionId, content),
+          source: 'kylrix-web',
+          localOnly: true,
+          pendingSend: false,
+        }
+        setPendingMessages((rows) => [...rows, temp])
+        setDraft('')
+        try {
+          await runAgentTurn({ data: { sessionId, content } })
+          const [remoteMessages, remoteHandoff] = await Promise.all([
+            listAgentMessages({ data: { sessionId } }).catch(() => []),
+            getAgentSessionHandoff({ data: { id: sessionId } }).catch(() => null),
+          ])
+          setMessages(remoteMessages)
+          setHandoff(remoteHandoff)
+          setPendingMessages((rows) => rows.filter((row) => row.id !== temp.id))
+          void writeCache(`agent:messages:${sessionId}`, remoteMessages).catch(() => undefined)
+          void writeCache(
+            `agent:handoff:${sessionId}`,
+            remoteHandoff ? [remoteHandoff] : [],
+          ).catch(() => undefined)
+          setRevalidateTick((nextTick) => nextTick + 1)
+          return
+        } catch (runError) {
+          setPendingMessages((rows) => rows.filter((row) => row.id !== temp.id))
+          if (!(typeof navigator !== 'undefined' && navigator.onLine === false)) {
+            console.error('[agent-session] run failed', runError)
+            return
+          }
+        }
+      }
       const queued = buildLocalAgentMessage(sessionId, content)
       setPendingMessages((rows) => [...rows, queued])
       setDraft('')
@@ -935,7 +981,7 @@ function AgentSessionPage() {
           <EmptyState
             icon={<Bot size={22} />}
             title="Nothing here yet"
-            description="Post the first message and any connected harness will see it on its next poll."
+            description="Ask Sidekick to create, update, search, or connect anything in your workspace."
           />
         ) : (
           <ul className="flex flex-col gap-2 pb-4">
@@ -955,9 +1001,14 @@ function AgentSessionPage() {
                   >
                     {!mine && (
                       <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-[var(--ob-text-subtle)]">
-                        {message.role}
+                        {message.source === 'kylrix-sidekick' ? 'sidekick' : message.role}
                         {message.author ? ` · ${message.author}` : ''}
                       </p>
+                    )}
+                    {!mine && !encrypted && message.toolCalls && message.toolCalls.length > 0 && (
+                      <div className="mb-1.5">
+                        <ToolCallList calls={message.toolCalls} variant="page" compact />
+                      </div>
                     )}
                     {encrypted ? (
                       <p className="break-words">Encrypted message</p>

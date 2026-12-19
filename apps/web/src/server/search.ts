@@ -322,8 +322,8 @@ export const searchAll = createServerFn({ method: 'GET' })
       }))
       .sort(
         (a, b) =>
-          (b.score ?? 0) - (a.score ?? 0) ||
-          String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? '')),
+          b.score - a.score ||
+          String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')),
       )
       .slice(0, MAX_HITS)
   })

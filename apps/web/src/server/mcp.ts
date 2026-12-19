@@ -2,20 +2,25 @@ import {
   apiBillingStatus,
   apiCreateAgentCheckpoint,
   apiCreateAgentSession,
+  apiCreateChat,
+  apiCreateChatChannel,
   apiCreateEvent,
   apiCreateFlow,
   apiCreateForm,
   apiCreateGoal,
   apiCreateIdea,
   apiCreateTag,
+  apiCreateTotp,
   apiCreateVaultItem,
   apiCreateWorkspace,
   apiAddWorkspaceCollaborator,
   apiDeleteAgentSession,
+  apiDeleteChatChannel,
   apiDeleteEvent,
   apiDeleteFlow,
   apiDeleteTag,
   apiDeleteForm,
+  apiDeleteTotp,
   apiDeleteVaultItem,
   apiDeleteWorkspace,
   apiGetAgentBrief,
@@ -25,6 +30,7 @@ import {
   apiGetForm,
   apiGetGoal,
   apiGetIdea,
+  apiGetTotp,
   apiGetPublicVaultItem,
   apiGetThread,
   apiGetVaultItem,
@@ -35,6 +41,7 @@ import {
   apiDeleteIdea,
   apiListAgentMessages,
   apiListAgentSessions,
+  apiListChatChannels,
   apiListChatMessages,
   apiListChats,
   apiListEvents,
@@ -56,6 +63,7 @@ import {
   apiProfile,
   apiRemoveCollaborator,
   apiRemoveWorkspaceCollaborator,
+  apiRenameChatChannel,
   apiRespondCollaborator,
   apiResumeAgentSession,
   apiSendChatMessage,
@@ -70,6 +78,7 @@ import {
   apiUpdateForm,
   apiUpdateGoal,
   apiUpdateIdea,
+  apiUpdateTotp,
   apiUnlockVault,
   apiUpdateVaultItem,
   apiPruneVaultEnvItem,
@@ -94,7 +103,9 @@ import {
 } from './security-manager'
 import { getOwnedToken, scopeCatalog, updateTokenScopesForUser } from './pats'
 import type { BearerAuth } from './pats'
+import { PAT_SCOPES } from './scopes'
 import type { PatScope } from './scopes'
+import type { AgentToolDescriptor } from './agent-tool-types'
 import {
   FlowBindingService,
   objectScopeKey,
@@ -397,6 +408,88 @@ const TOOLS: ToolDef[] = [
       required: ['conversationId'],
     },
     run: (auth, args) => apiGetChat(auth.userId, String(args.conversationId)),
+  },
+  {
+    name: 'create_chat',
+    description: 'Create a conversation (direct chat with a workspace teammate, a group chat, or a workspace notes chat).',
+    resource: 'chats',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        participantId: stringProp('Teammate user id for a direct chat'),
+        name: stringProp('Chat or group name'),
+        title: stringProp('Alias for name'),
+        conversationId: stringProp('Existing conversation id to post into'),
+        message: stringProp('Optional first message'),
+        content: stringProp('Alias for the first message'),
+        workspaceId: stringProp('Optional workspace'),
+      },
+    },
+    run: (auth, args) => apiCreateChat(auth.userId, args),
+  },
+  {
+    name: 'list_chat_channels',
+    description: 'List the channels in a conversation.',
+    resource: 'chats',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: { conversationId: stringProp('Conversation id') },
+      required: ['conversationId'],
+    },
+    run: (auth, args) => apiListChatChannels(auth.userId, String(args.conversationId)),
+  },
+  {
+    name: 'create_chat_channel',
+    description: 'Create a channel inside a group conversation.',
+    resource: 'chats',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        conversationId: stringProp('Conversation id'),
+        name: stringProp('Channel name'),
+      },
+      required: ['conversationId', 'name'],
+    },
+    run: (auth, args) =>
+      apiCreateChatChannel(auth.userId, String(args.conversationId), { name: args.name }),
+  },
+  {
+    name: 'rename_chat_channel',
+    description: 'Rename a channel in a conversation.',
+    resource: 'chats',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        conversationId: stringProp('Conversation id'),
+        channelId: stringProp('Channel id'),
+        name: stringProp('New channel name'),
+      },
+      required: ['conversationId', 'channelId', 'name'],
+    },
+    run: (auth, args) =>
+      apiRenameChatChannel(auth.userId, String(args.conversationId), String(args.channelId), {
+        name: args.name,
+      }),
+  },
+  {
+    name: 'delete_chat_channel',
+    description: 'Delete a channel from a conversation. Messages in the channel move back to the main thread.',
+    resource: 'chats',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        conversationId: stringProp('Conversation id'),
+        channelId: stringProp('Channel id'),
+      },
+      required: ['conversationId', 'channelId'],
+    },
+    run: (auth, args) =>
+      apiDeleteChatChannel(auth.userId, String(args.conversationId), String(args.channelId)),
   },
   {
     name: 'list_forms',
@@ -893,6 +986,94 @@ const TOOLS: ToolDef[] = [
         limit: typeof args.limit === 'number' ? args.limit : undefined,
         actor: auth,
       }),
+  },
+  {
+    name: 'get_authenticator',
+    description: 'Read one authenticator (TOTP) entry. Pass the vault key to decrypt its secret.',
+    resource: 'vault',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: stringProp('Authenticator id'),
+        mek: stringProp('Unlocked vault key (hex or base64)'),
+      },
+      required: ['id'],
+    },
+    run: (auth, args) =>
+      apiGetTotp(auth.userId, String(args.id), { mek: resolveMek(args.mek), actor: auth }),
+  },
+  {
+    name: 'create_authenticator',
+    description: 'Create an authenticator (TOTP) entry. Requires the unlocked vault key and the 2FA secret.',
+    resource: 'vault',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: stringProp('Display label'),
+        issuer: stringProp('Service or issuer name'),
+        accountName: stringProp('Account label'),
+        account: stringProp('Alias for accountName'),
+        secret: stringProp('2FA secret key'),
+        secretKey: stringProp('Alias for secret'),
+        url: stringProp('Optional URL'),
+        algorithm: stringProp('SHA1 | SHA256 | SHA512'),
+        digits: numberProp('Code length (default 6)'),
+        period: numberProp('Refresh window in seconds (default 30)'),
+        workspaceId: stringProp('Optional workspace'),
+        mek: stringProp('Unlocked vault key (hex or base64)'),
+      },
+      required: ['secret', 'mek'],
+    },
+    run: (auth, args) =>
+      apiCreateTotp(auth.userId, args, {
+        mek: resolveMek(args.mek),
+        workspaceId: args.workspaceId ? String(args.workspaceId) : null,
+        actor: auth,
+      }),
+  },
+  {
+    name: 'update_authenticator',
+    description: 'Rename or update an authenticator (TOTP) entry.',
+    resource: 'vault',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: stringProp('Authenticator id'),
+        name: stringProp('Display label'),
+        issuer: stringProp('Issuer'),
+        accountName: stringProp('Account label'),
+        secret: stringProp('New 2FA secret key'),
+        secretKey: stringProp('Alias for secret'),
+        url: stringProp('Optional URL'),
+        algorithm: stringProp('SHA1 | SHA256 | SHA512'),
+        digits: numberProp('Code length'),
+        period: numberProp('Refresh window in seconds'),
+        mek: stringProp('Unlocked vault key (hex or base64)'),
+      },
+      required: ['id'],
+    },
+    run: (auth, args) => {
+      const { id, ...body } = args
+      return apiUpdateTotp(auth.userId, String(id), body, {
+        mek: resolveMek(args.mek),
+        actor: auth,
+      })
+    },
+  },
+  {
+    name: 'delete_authenticator',
+    description: 'Move an authenticator (TOTP) entry to trash.',
+    resource: 'vault',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: { id: stringProp('Authenticator id') },
+      required: ['id'],
+    },
+    run: (auth, args) => apiDeleteTotp(auth.userId, String(args.id), auth),
   },
   {
     name: 'list_vault_items',
@@ -1907,6 +2088,50 @@ const TOOLS: ToolDef[] = [
     run: (auth, args) => apiSearch(auth.userId, String(args.q ?? '')),
   },
 ]
+
+export function listAgentToolDescriptors(): AgentToolDescriptor[] {
+  return TOOLS.map(({ name, description, resource, field, scope, inputSchema }) => ({
+    name,
+    description,
+    resource,
+    field,
+    ...(scope ? { scope } : {}),
+    inputSchema,
+  }))
+}
+
+export function getAgentToolDescriptor(name: string): AgentToolDescriptor | null {
+  const tool = TOOLS.find((entry) => entry.name === name)
+  if (!tool) return null
+  return {
+    name: tool.name,
+    description: tool.description,
+    resource: tool.resource,
+    field: tool.field,
+    ...(tool.scope ? { scope: tool.scope } : {}),
+    inputSchema: tool.inputSchema,
+  }
+}
+
+export async function executeAgentToolAsUser(
+  userId: string,
+  name: string,
+  args: Record<string, unknown>,
+): Promise<unknown> {
+  const tool = TOOLS.find((entry) => entry.name === name)
+  if (!tool) throw new Error(`Unknown tool: ${name}`)
+  const auth: BearerAuth = {
+    userId,
+    scopes: [...PAT_SCOPES],
+    tokenId: 'in-app-agent',
+    category: null,
+    agentId: null,
+    workspaceId: null,
+    kind: 'pat',
+    grant: null,
+  }
+  return tool.run(auth, args)
+}
 
 function toolCatalog() {
   return TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema }))

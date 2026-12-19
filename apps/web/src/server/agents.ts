@@ -15,6 +15,8 @@ import {
 import type { CheckpointRow, SessionBrief } from './agent-checkpoints'
 import { canWriteToWorkspace } from './workspaces'
 import { broadcastRealtimeEvent } from './realtime'
+import { sanitizeToolCalls } from './agent-tool-types'
+import type { AgentToolCall, AgentTurnMetadata } from './agent-tool-types'
 
 export type AgentSession = {
   id: string
@@ -36,6 +38,32 @@ export type AgentMessage = {
   author: string | null
   createdAt: string | null
   isPublic?: boolean
+  metadata?: Record<string, unknown> | null
+  toolCalls?: AgentToolCall[]
+}
+
+function shapeOwnedMessage(row: {
+  id: string
+  role: string
+  content: string
+  source: string | null
+  author: string | null
+  metadata: string | null
+  createdAt: string | null
+}): AgentMessage {
+  const metadata = parseMessageMetadata(row.metadata)
+  const toolCalls = sanitizeToolCalls(metadata.toolCalls)
+  return {
+    id: row.id,
+    role: row.role,
+    content: row.content,
+    source: row.source,
+    author: row.author,
+    createdAt: row.createdAt,
+    isPublic: messageIsPublic(row.metadata),
+    metadata: Object.keys(metadata).length > 0 ? metadata : null,
+    ...(toolCalls.length > 0 ? { toolCalls } : {}),
+  }
 }
 
 function parseMessageMetadata(raw: string | null): Record<string, unknown> {
@@ -66,7 +94,12 @@ async function currentUserId(): Promise<string | null> {
 
 async function ownSession(userId: string, sessionId: string) {
   const rows = await db
-    .select({ id: agenticSessions.id, chatHistory: agenticSessions.chatHistory })
+    .select({
+      id: agenticSessions.id,
+      chatHistory: agenticSessions.chatHistory,
+      workspaceId: agenticSessions.workspaceId,
+      projectId: agenticSessions.projectId,
+    })
     .from(agenticSessions)
     .where(
       and(
@@ -149,15 +182,7 @@ export const listAgentMessages = createServerFn({ method: 'GET' })
       .limit(MESSAGE_LIMIT)
 
     if (rows.length > 0) {
-      return rows.map((row) => ({
-        id: row.id,
-        role: row.role,
-        content: row.content,
-        source: row.source,
-        author: row.author,
-        createdAt: row.createdAt,
-        isPublic: messageIsPublic(row.metadata),
-      }))
+      return rows.map(shapeOwnedMessage)
     }
 
     return parseHistory(session.chatHistory)
@@ -173,43 +198,50 @@ export const listAgentMessages = createServerFn({ method: 'GET' })
       }))
   })
 
-export async function appendAgentMessage(
-  userId: string,
-  sessionId: string,
-  content: string,
-  source = 'kylrix-web',
-  sessionOwnerId?: string,
-): Promise<{ id: string; createdAt: string }> {
-  const ownerId = sessionOwnerId || userId
-  const session = await ownSession(ownerId, sessionId)
+async function appendAgentRow(input: {
+  userId: string
+  sessionId: string
+  role: 'user' | 'assistant' | 'system'
+  content: string
+  source: string
+  metadata?: Record<string, unknown> | null
+  sessionOwnerId?: string
+}): Promise<{ id: string; createdAt: string }> {
+  const ownerId = input.sessionOwnerId || input.userId
+  const session = await ownSession(ownerId, input.sessionId)
   if (!session) throw new Error('Session not found')
 
   const now = new Date().toISOString()
   const id = crypto.randomUUID()
+  const metadataJson =
+    input.metadata && Object.keys(input.metadata).length > 0
+      ? JSON.stringify(input.metadata)
+      : null
 
   await db.insert(agenticSessionMessages).values({
     id,
-    sessionId,
-    userId,
-    role: 'user',
-    content,
-    source,
+    sessionId: input.sessionId,
+    userId: input.userId,
+    role: input.role,
+    content: input.content,
+    source: input.source,
+    metadata: metadataJson,
     createdAt: now,
     updatedAt: now,
   })
 
   const history = parseHistory(session.chatHistory)
-  history.push({ role: 'user', content, at: now })
+  history.push({ role: input.role, content: input.content, at: now })
   const trimmed = history.slice(-HISTORY_CAP)
 
-  const titleSeed = content.slice(0, 80)
+  const titleSeed = input.content.slice(0, 80)
   const titleRows = await db
     .select({ sessionTitle: agenticSessions.sessionTitle })
     .from(agenticSessions)
     .where(
       and(
-        eq(agenticSessions.id, sessionId),
-        eq(agenticSessions.userId, userId),
+        eq(agenticSessions.id, input.sessionId),
+        eq(agenticSessions.userId, ownerId),
         eq(agenticSessions.isTrash, false),
       ),
     )
@@ -222,9 +254,45 @@ export async function appendAgentMessage(
       updatedAt: now,
       ...(titleRows.at(0)?.sessionTitle ? {} : { sessionTitle: titleSeed }),
     })
-    .where(and(eq(agenticSessions.id, sessionId), eq(agenticSessions.userId, ownerId)))
+    .where(and(eq(agenticSessions.id, input.sessionId), eq(agenticSessions.userId, ownerId)))
 
   return { id, createdAt: now }
+}
+
+export async function appendAgentMessage(
+  userId: string,
+  sessionId: string,
+  content: string,
+  source = 'kylrix-web',
+  sessionOwnerId?: string,
+): Promise<{ id: string; createdAt: string }> {
+  return appendAgentRow({
+    userId,
+    sessionId,
+    role: 'user',
+    content,
+    source,
+    sessionOwnerId,
+  })
+}
+
+export async function appendAgentAssistantMessage(
+  userId: string,
+  sessionId: string,
+  content: string,
+  source = 'kylrix-sidekick',
+  metadata?: Record<string, unknown> | null,
+  sessionOwnerId?: string,
+): Promise<{ id: string; createdAt: string }> {
+  return appendAgentRow({
+    userId,
+    sessionId,
+    role: 'assistant',
+    content,
+    source,
+    metadata: metadata ?? null,
+    sessionOwnerId,
+  })
 }
 
 export const postAgentMessage = createServerFn({ method: 'POST' })
@@ -240,6 +308,91 @@ export const postAgentMessage = createServerFn({ method: 'POST' })
     if (!data.content) throw new Error('Write a message first')
     return appendAgentMessage(userId, data.sessionId, data.content)
   })
+
+export const runAgentTurn = createServerFn({ method: 'POST' })
+  .validator((input: { sessionId: string; content?: string }) => ({
+    sessionId: String(input.sessionId),
+    content: String(input.content ?? '')
+      .trim()
+      .slice(0, 20_000),
+  }))
+  .handler(
+    async ({
+      data,
+    }): Promise<{
+      sessionId: string
+      reply: AgentMessage
+      toolCalls: AgentToolCall[]
+      provider: string
+    }> => {
+      const userId = await currentUserId()
+      if (!userId) throw new Error('Sign in to run Sidekick')
+      if (!data.content) throw new Error('Write a message first')
+      const session = await ownSession(userId, data.sessionId)
+      if (!session) throw new Error('Session not found')
+
+      const priorRows = await db
+        .select({
+          role: agenticSessionMessages.role,
+          content: agenticSessionMessages.content,
+        })
+        .from(agenticSessionMessages)
+        .where(eq(agenticSessionMessages.sessionId, data.sessionId))
+        .orderBy(asc(agenticSessionMessages.createdAt))
+        .limit(MESSAGE_LIMIT)
+
+      const history =
+        priorRows.length > 0
+          ? priorRows.slice(-24).map((row) => ({ role: row.role, content: row.content }))
+          : parseHistory(session.chatHistory)
+              .filter((entry) => typeof entry.content === 'string')
+              .slice(-24)
+              .map((entry) => ({
+                role: typeof entry.role === 'string' ? entry.role : 'user',
+                content: String(entry.content),
+              }))
+
+      await appendAgentMessage(userId, data.sessionId, data.content, 'kylrix-web')
+
+      const { runWorkspaceAgent } = await import('./agent-runner')
+      const result = await runWorkspaceAgent({
+        userId,
+        sessionId: data.sessionId,
+        workspaceId: session.workspaceId ?? session.projectId ?? null,
+        prompt: data.content,
+        history,
+      })
+
+      const metadata: AgentTurnMetadata = {
+        ...(result.toolCalls.length > 0 ? { toolCalls: result.toolCalls } : {}),
+        provider: result.provider,
+        steps: result.steps,
+      }
+      const appended = await appendAgentAssistantMessage(
+        userId,
+        data.sessionId,
+        result.reply,
+        'kylrix-sidekick',
+        metadata,
+      )
+
+      return {
+        sessionId: data.sessionId,
+        reply: {
+          id: appended.id,
+          role: 'assistant',
+          content: result.reply,
+          source: 'kylrix-sidekick',
+          author: null,
+          createdAt: appended.createdAt,
+          metadata,
+          ...(result.toolCalls.length > 0 ? { toolCalls: result.toolCalls } : {}),
+        },
+        toolCalls: result.toolCalls,
+        provider: result.provider,
+      }
+    },
+  )
 
 export const getAgentSession = createServerFn({ method: 'GET' })
   .validator((input: { id: string }) => ({ id: String(input.id) }))

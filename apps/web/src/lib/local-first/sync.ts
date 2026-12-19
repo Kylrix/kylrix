@@ -61,7 +61,7 @@ import {
   addAgentCheckpoint,
   createAgentSession,
   deleteAgentSession,
-  postAgentMessage,
+  runAgentTurn,
   setAgentSessionPublic,
   updateAgentSession,
 } from '../../server/agents'
@@ -671,7 +671,7 @@ async function flushAgentExtras(): Promise<void> {
   for (const message of messages) {
     if (!enabled || !isOnline()) break
     try {
-      await postAgentMessage({ data: { sessionId: message.sessionId, content: message.content } })
+      await runAgentTurn({ data: { sessionId: message.sessionId, content: message.content } })
       await deleteLocalAgentMessage(message.id)
       dispatchExtraSynced(message.sessionId)
     } catch {

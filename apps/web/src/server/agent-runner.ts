@@ -1,5 +1,15 @@
 import { apiCreateIdea } from './api-v1'
 import { assertProFeature, resolveUserPlanContext } from './billing/entitlements'
+import { planAgentTurn } from './agent-planner'
+import {
+  compactToolCatalog,
+  describeToolResult,
+  runAgentToolCall,
+  sanitizeAgentToolArguments,
+  searchAgentTools,
+} from './agent-tools'
+import type { AgentToolRunResult } from './agent-tools'
+import type { AgentToolCall } from './agent-tool-types'
 
 const BRAND = 'Kylrix'
 const DEFAULT_WORKERS_MODEL = '@cf/meta/llama-3.1-8b-instruct'
@@ -149,6 +159,247 @@ export type AgentCompletionResult = {
   provider: 'workers-ai' | 'google-ai' | 'openai'
 }
 
+export type WorkspaceAgentInput = {
+  userId: string
+  sessionId?: string
+  workspaceId?: string | null
+  prompt: string
+  history?: Array<{ role: string; content: string }>
+  context?: string
+  model?: string
+}
+
+export type WorkspaceAgentResult = {
+  reply: string
+  toolCalls: AgentToolCall[]
+  provider: 'workers-ai' | 'google-ai' | 'openai' | 'planner' | 'fallback'
+  steps: number
+}
+
+type AgentDirective =
+  | { tool: string; arguments: Record<string, unknown> }
+  | { reply: string }
+
+function extractJsonObject(text: string): Record<string, unknown> | null {
+  const trimmed = text.trim()
+  if (!trimmed) return null
+  const withoutFence = trimmed
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim()
+  const candidates: string[] = [withoutFence, trimmed]
+  const start = withoutFence.indexOf('{')
+  const end = withoutFence.lastIndexOf('}')
+  if (start >= 0 && end > start) candidates.push(withoutFence.slice(start, end + 1))
+  for (const candidate of candidates) {
+    try {
+      const parsed: unknown = JSON.parse(candidate)
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed as Record<string, unknown>
+      }
+    } catch {
+      /* try next candidate */
+    }
+  }
+  return null
+}
+
+function parseAgentDirective(text: string): AgentDirective | null {
+  const parsed = extractJsonObject(text)
+  if (!parsed) return null
+  if (typeof parsed.tool === 'string' && parsed.tool.trim()) {
+    const rawArgs: unknown = parsed.arguments ?? parsed.args ?? parsed.input
+    const args =
+      rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs)
+        ? (rawArgs as Record<string, unknown>)
+        : {}
+    return { tool: parsed.tool.trim(), arguments: args }
+  }
+  if (typeof parsed.reply === 'string') return { reply: parsed.reply }
+  if (typeof parsed.message === 'string') return { reply: parsed.message }
+  return null
+}
+
+const WORKSPACE_AGENT_SYSTEM =
+  `You are Sidekick, the workspace agent inside ${BRAND}. ` +
+  'Every object and action in the workspace is exposed as a tool: ideas, goals, events, forms, flows, chats, workspaces, tags, vault items, authenticators, agent sessions, collaborators, billing, and more. ' +
+  'Use the tool catalog to accomplish the user request. Never invent ids: list or search first when you need an id. ' +
+  'Always reply with a single JSON object and nothing else. ' +
+  'To call one tool respond exactly like {"tool":"tool_name","arguments":{...}}. ' +
+  'When you are finished respond exactly like {"reply":"markdown answer for the user"}. ' +
+  'Call at most one tool per message. Keep replies concise and use simple, friendly language.'
+
+function historyExcerpt(history: WorkspaceAgentInput['history']): string {
+  if (!history || history.length === 0) return '(no earlier messages)'
+  return history
+    .slice(-12)
+    .map((entry) => {
+      const role = entry.role === 'assistant' ? 'Assistant' : entry.role === 'user' ? 'User' : entry.role
+      return `${role}: ${entry.content.replace(/\s+/g, ' ').trim().slice(0, 1500)}`
+    })
+    .join('\n')
+}
+
+function buildAgentPrompt(input: WorkspaceAgentInput, trace: string[]): string {
+  const workspaceNote = input.workspaceId
+    ? `Active workspace id: ${input.workspaceId}. Tools that accept workspaceId default to this workspace unless you pass another.`
+    : "No workspace is selected: tools default to the user's personal space unless you pass a workspaceId."
+  const contextBlock = input.context ? `\nExtra context:\n${input.context.slice(0, 4000)}\n` : ''
+  return [
+    `User request:\n${input.prompt}`,
+    `Recent conversation:\n${historyExcerpt(input.history)}`,
+    `Context:\n${workspaceNote}${contextBlock}`,
+    `Tool catalog:\n${compactToolCatalog()}`,
+    `Tool trace so far:\n${trace.length > 0 ? trace.join('\n') : '(none)'}`,
+    'Respond with one JSON object only: either a tool call or the final reply.',
+  ].join('\n\n')
+}
+
+export async function runWorkspaceAgent(
+  input: WorkspaceAgentInput,
+): Promise<WorkspaceAgentResult> {
+  const prompt = input.prompt.trim()
+  if (!prompt) {
+    return {
+      reply: 'Tell me what you would like to do in your workspace.',
+      toolCalls: [],
+      provider: 'planner',
+      steps: 0,
+    }
+  }
+
+  const workspaceId = input.workspaceId ?? null
+  const plan = planAgentTurn(prompt)
+  if (plan?.type === 'reply') {
+    return { reply: plan.reply, toolCalls: [], provider: 'planner', steps: 0 }
+  }
+  if (plan?.type === 'tools') {
+    const tools = searchAgentTools(plan.query, plan.query ? 25 : 40)
+    if (tools.length === 0) {
+      return {
+        reply: plan.query
+          ? `No tools matched “${plan.query}”. Try \`/help\` or \`/tools\` without a query.`
+          : 'No tools are registered yet.',
+        toolCalls: [],
+        provider: 'planner',
+        steps: 0,
+      }
+    }
+    const lines = tools.map(
+      (tool) =>
+        `- \`${tool.name}\` — ${tool.description} (${tool.resource}, ${tool.field})`,
+    )
+    return {
+      reply: `**Available tools (${tools.length})**\n${lines.join('\n')}`,
+      toolCalls: [],
+      provider: 'planner',
+      steps: 0,
+    }
+  }
+  if (plan?.type === 'tool') {
+    const run = await runAgentToolCall(input.userId, plan.tool, plan.args, { workspaceId })
+    return {
+      reply: describeToolResult(plan.tool, run.ok, run.result, run.error),
+      toolCalls: [run.record],
+      provider: 'planner',
+      steps: 1,
+    }
+  }
+
+  const toolCalls: AgentToolCall[] = []
+  const trace: string[] = []
+  let provider: WorkspaceAgentResult['provider'] = 'fallback'
+  let usedModel = false
+  let lastRun: AgentToolRunResult | null = null
+
+  for (let step = 0; step < 6; step += 1) {
+    const completion = await runAgentCompletion({
+      system: WORKSPACE_AGENT_SYSTEM,
+      prompt: buildAgentPrompt(input, trace),
+      model: input.model,
+    })
+    if (!completion) break
+    usedModel = true
+    provider = completion.provider
+    const directive = parseAgentDirective(completion.text)
+    if (!directive) {
+      return {
+        reply: completion.text.trim() || 'Done.',
+        toolCalls,
+        provider,
+        steps: toolCalls.length + 1,
+      }
+    }
+    if ('reply' in directive) {
+      return {
+        reply: directive.reply.trim() || (lastRun ? lastRun.resultText : 'Done.'),
+        toolCalls,
+        provider,
+        steps: toolCalls.length + 1,
+      }
+    }
+
+    const directiveArgs = sanitizeAgentToolArguments(directive.arguments)
+    const duplicate = toolCalls.some(
+      (call) =>
+        call.name === directive.tool &&
+        JSON.stringify(call.arguments) === JSON.stringify(directiveArgs),
+    )
+    if (duplicate && step >= 1) {
+      trace.push(`Skipped repeated call to ${directive.tool}. Choose a different tool or reply.`)
+      continue
+    }
+
+    const run = await runAgentToolCall(input.userId, directive.tool, directive.arguments, {
+      workspaceId,
+    })
+    lastRun = run
+    toolCalls.push(run.record)
+    trace.push(
+      `Called ${run.record.name} with ${JSON.stringify(run.record.arguments)} -> ${
+        run.ok ? run.resultText.replace(/\s+/g, ' ').slice(0, 1200) : `ERROR: ${run.error ?? 'failed'}`
+      }`,
+    )
+  }
+
+  if (usedModel) {
+    return {
+      reply: lastRun?.resultText || 'I completed the request but did not get a final summary.',
+      toolCalls,
+      provider,
+      steps: toolCalls.length + 1,
+    }
+  }
+
+  const query = prompt
+    .replace(/[^A-Za-z0-9\s_-]+/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 6)
+    .join(' ')
+  if (query) {
+    const run = await runAgentToolCall(input.userId, 'search', { q: query }, { workspaceId })
+    return {
+      reply:
+        `I couldn't reach a language model, so I ran a quick search for “${query}”.\n\n` +
+        `${run.resultText}\n\n` +
+        'Try commands like `/help`, `/idea Title | details`, `/list goals`, or `/search words`, or configure a model provider for free-form requests.',
+      toolCalls: [run.record],
+      provider: 'fallback',
+      steps: 1,
+    }
+  }
+
+  return {
+    reply:
+      'No language model provider is configured yet. Try `/help` to see commands that work without a model.',
+    toolCalls,
+    provider: 'fallback',
+    steps: 1,
+  }
+}
+
 export async function runAgentCompletion(input: {
   system: string
   prompt: string
@@ -178,47 +429,26 @@ export async function runAgentTask(request: AgentTaskRequest): Promise<AgentTask
     }
   }
 
-  const systemInstruction =
-    `You are an autonomous AI assistant operating inside the ${BRAND} workspace. ` +
-    'The user is managing their ideas, tasks, security, and goals. ' +
-    'Provide clear, concise, actionable solutions. If the user asks for steps, break them down clearly. ' +
-    'Keep your tone direct, professional, and helpful.'
-  const userContent = request.context ? `Context: ${request.context}\n\nTask: ${prompt}` : prompt
-  const messages: Array<{ role: 'system' | 'user'; content: string }> = [
-    { role: 'system', content: systemInstruction },
-    { role: 'user', content: userContent },
-  ]
-
-  let outputText = ''
-  let provider: AgentTaskResult['provider'] = 'fallback'
-
-  const workers = await runWorkersAi(messages, request.model)
-  if (workers) {
-    outputText = workers.text
-    provider = workers.provider
-  } else {
-    const google = await runGoogleAi(`${systemInstruction}\n\n${userContent}`)
-    if (google) {
-      outputText = google.text
-      provider = google.provider
-    } else {
-      const openai = await runOpenAi(messages)
-      if (openai) {
-        outputText = openai.text
-        provider = openai.provider
-      }
-    }
-  }
-
-  if (!outputText) {
-    outputText =
-      `Task "${prompt}" processed successfully.\n\n` +
-      `${BRAND} structured your task. Configure CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN ` +
-      'to enable edge model inference.'
-  }
+  const agent = await runWorkspaceAgent({
+    userId: request.userId,
+    workspaceId: request.workspaceId ?? null,
+    prompt,
+    context: request.context,
+    model: request.model,
+  })
+  const outputText = agent.reply
+  const provider: AgentTaskResult['provider'] =
+    agent.provider === 'workers-ai' ||
+    agent.provider === 'google-ai' ||
+    agent.provider === 'openai'
+      ? agent.provider
+      : 'fallback'
 
   const createdItems: NonNullable<AgentTaskResult['createdItems']> = {}
-  if (request.createIdeaOnComplete !== false) {
+  const createdIdeaViaTool = agent.toolCalls.some(
+    (call) => call.name === 'create_idea' && call.status === 'ok',
+  )
+  if (request.createIdeaOnComplete !== false && !createdIdeaViaTool) {
     try {
       const idea = await apiCreateIdea(request.userId, {
         title: `Agent: ${prompt.slice(0, 45)}`,

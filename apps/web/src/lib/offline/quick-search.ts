@@ -107,12 +107,12 @@ function mergeSourced<T extends { id?: string; updatedAt?: string | null }>(
   const seen = new Set<string>()
   const merged: Array<SourcedRow<T>> = []
   for (const row of local) {
-    if (!row || typeof row.id !== 'string' || !row.id || seen.has(row.id)) continue
+    if (typeof row.id !== 'string' || !row.id || seen.has(row.id)) continue
     seen.add(row.id)
     merged.push({ row, fromLocal: true })
   }
   const orderedCached = [...cached]
-    .filter((row): row is T & { id: string } => Boolean(row && typeof row.id === 'string' && row.id))
+    .filter((row): row is T & { id: string } => typeof row.id === 'string' && row.id.length > 0)
     .sort((a, b) => String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? '')))
   for (const row of orderedCached) {
     if (seen.has(row.id)) continue
@@ -223,8 +223,8 @@ function buildDocs(): SearchDoc[] {
         id: row.id,
         kind: 'idea',
         title: row.title || 'Untitled idea',
-        snippet: row.summary ?? row.content ?? '',
-        body: [row.summary ?? '', row.content ?? ''].join(' '),
+        snippet: row.summary || row.content || '',
+        body: [row.summary || '', row.content || ''].join(' '),
         tags: row.tags,
         updatedAt: row.updatedAt,
         workspaceId: row.workspaceId,
@@ -244,8 +244,8 @@ function buildDocs(): SearchDoc[] {
         id: row.id,
         kind: 'goal',
         title: row.title || 'Untitled goal',
-        snippet: row.description ?? '',
-        body: row.description ?? '',
+        snippet: row.description || '',
+        body: row.description || '',
         tags: row.tags,
         updatedAt: row.updatedAt,
         workspaceId: row.workspaceId,
@@ -266,7 +266,7 @@ function buildDocs(): SearchDoc[] {
         kind: 'event',
         title: row.title || 'Untitled event',
         snippet: row.location || row.description || '',
-        body: [row.title ?? '', row.description ?? '', row.location ?? '', row.meetingUrl ?? ''].join(' '),
+        body: [row.title || '', row.description || '', row.location || '', row.meetingUrl || ''].join(' '),
         updatedAt: row.updatedAt || row.startTime || '',
         workspaceId: row.workspaceId,
         fromLocal,
@@ -285,8 +285,8 @@ function buildDocs(): SearchDoc[] {
         id: row.id,
         kind: 'form',
         title: row.title || 'Untitled form',
-        snippet: row.description ?? '',
-        body: [row.description ?? '', row.status ?? ''].join(' '),
+        snippet: row.description || '',
+        body: [row.description || '', row.status ?? ''].join(' '),
         updatedAt: row.updatedAt,
         workspaceId: row.workspaceId,
         fromLocal,
@@ -305,9 +305,9 @@ function buildDocs(): SearchDoc[] {
         id: row.id,
         kind: 'flow',
         title: row.name || 'Untitled flow',
-        snippet: row.description ?? '',
-        body: [row.description ?? '', row.kind ?? ''].join(' '),
-        updatedAt: row.updatedAt ?? '',
+        snippet: row.description || '',
+        body: [row.description || '', row.kind || ''].join(' '),
+        updatedAt: row.updatedAt || '',
         workspaceId: null,
         fromLocal,
       }),
@@ -325,9 +325,9 @@ function buildDocs(): SearchDoc[] {
         id: row.id,
         kind: 'agent_session',
         title: row.title || 'Untitled session',
-        snippet: row.harness ?? '',
-        body: [row.harness ?? '', row.status ?? ''].join(' '),
-        updatedAt: row.updatedAt ?? '',
+        snippet: row.harness || '',
+        body: [row.harness || '', row.status ?? ''].join(' '),
+        updatedAt: row.updatedAt || '',
         workspaceId: row.workspaceId,
         fromLocal,
       }),
@@ -346,7 +346,7 @@ function buildDocs(): SearchDoc[] {
         kind: 'vault',
         title: row.name || 'Untitled vault item',
         snippet: [row.username, row.url].filter(Boolean).join(' · ') || 'Vault item',
-        body: [row.name ?? '', row.username ?? '', row.url ?? ''].join(' '),
+        body: [row.name || '', row.username || '', row.url || ''].join(' '),
         updatedAt: row.updatedAt,
         workspaceId: row.workspaceId,
         fromLocal,
@@ -367,8 +367,8 @@ function buildDocs(): SearchDoc[] {
         kind: 'totp',
         title,
         snippet: [row.accountName, row.account].filter(Boolean).join(' · ') || 'Authenticator code',
-        body: [row.account ?? '', row.accountName ?? '', row.issuer ?? '', row.url ?? ''].join(' '),
-        updatedAt: row.createdAt ?? '',
+        body: [row.account || '', row.accountName || '', row.issuer || '', row.url || ''].join(' '),
+        updatedAt: row.createdAt || '',
         workspaceId: row.workspaceId,
         fromLocal,
       }),

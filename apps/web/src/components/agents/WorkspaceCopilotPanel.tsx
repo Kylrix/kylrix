@@ -33,28 +33,49 @@ import {
 } from '../../lib/offline/agent-store'
 import type { LocalAgentMessage, LocalAgentSession } from '../../lib/offline/agent-store'
 import { readCache, writeCache } from '../../lib/offline/store'
-import { listAgentMessages, listAgentSessions } from '../../server/agents'
+import {
+  createAgentSession,
+  listAgentMessages,
+  listAgentSessions,
+  runAgentTurn,
+} from '../../server/agents'
 import { cancelPending, enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
 import type { AgentMessage, AgentSession } from '../../server/agents'
 import { MarkdownContent } from '../markdown/MarkdownContent'
+import { ToolCallList } from './ToolCallCard'
 
 type Scope = 'workspace' | 'personal' | 'all'
 type SessionRow = LocalAgentSession
 type DisplayMessage = AgentMessage & { localOnly?: boolean; pendingSend?: boolean }
 
 const QUICK_ACTION_PILLS = [
-  { label: 'Draft meeting summary', prompt: 'Create idea: Workspace Meeting Summary' },
-  { label: 'List overdue goals', prompt: '/search overdue' },
-  { label: 'Export workspace envs', prompt: 'Export workspace envs' },
-  { label: 'Provision agent key', prompt: 'Provision agent key' },
+  {
+    label: 'Draft meeting note',
+    prompt: '/idea Workspace Meeting Summary | Key points, decisions, and next steps.',
+  },
+  { label: 'List my goals', prompt: '/list goals' },
+  { label: 'List vault items', prompt: '/vault' },
+  { label: 'See all commands', prompt: '/help' },
 ]
 
 const WORKSPACE_SLASH_COMMANDS = [
-  { label: '/idea', command: '/idea ', description: 'Create an idea immediately in this workspace' },
-  { label: '/goal', command: '/goal ', description: 'Create an actionable goal in this workspace' },
-  { label: '/search', command: '/search ', description: 'Search ideas, goals, and items locally' },
-  { label: '/vault', command: '/vault ', description: 'Find credentials or open vault' },
+  { label: '/idea', command: '/idea ', description: 'Create an idea or note: /idea Title | details' },
+  { label: '/goal', command: '/goal ', description: 'Create a goal: /goal Title | details' },
+  {
+    label: '/event',
+    command: '/event ',
+    description: 'Create an event: /event Title | tomorrow | details',
+  },
+  { label: '/search', command: '/search ', description: 'Search ideas, goals, and events' },
+  {
+    label: '/list',
+    command: '/list ',
+    description: 'List any object type: ideas, goals, events, forms, flows, vault, sessions',
+  },
+  { label: '/vault', command: '/vault', description: 'List vault item names' },
+  { label: '/tools', command: '/tools ', description: 'Find any object or action tool' },
+  { label: '/help', command: '/help', description: 'Show everything Sidekick can do' },
 ]
 
 const SOURCE_META: Partial<Record<string, { label: string; color: string }>> = {
@@ -62,6 +83,7 @@ const SOURCE_META: Partial<Record<string, { label: string; color: string }>> = {
   codex: { label: 'Codex', color: 'var(--ob-tone-openai)' },
   cursor: { label: 'Cursor', color: 'var(--ob-tone-cursor)' },
   'kylrix-web': { label: 'Kylrix', color: 'var(--ob-tone-indigo)' },
+  'kylrix-sidekick': { label: 'Sidekick', color: 'var(--ob-tone-indigo)' },
   'kylrix-web-offline': { label: 'Offline', color: 'var(--ob-tone-amber)' },
   kylrix: { label: 'Kylrix', color: 'var(--ob-tone-indigo)' },
   api: { label: 'API', color: 'var(--ob-tone-amber)' },
@@ -103,8 +125,10 @@ function sessionSignature(rows: SessionRow[]) {
     .join('|')
 }
 
-function messageSignature(rows: Array<{ id: string; content: string }>) {
-  return rows.map((row) => `${row.id}:${row.content.length}`).join('|')
+function messageSignature(rows: Array<{ id: string; content: string; toolCalls?: unknown[] }>) {
+  return rows
+    .map((row) => `${row.id}:${row.content.length}:${row.toolCalls?.length ?? 0}`)
+    .join('|')
 }
 
 export function WorkspaceCopilotPanel({
@@ -202,6 +226,15 @@ function WorkspaceCopilotPanelContent({
     ]
     return rows.sort((a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? ''))
   }, [messages, pendingMessages, optimistic])
+
+  const slashMenu = useMemo(() => {
+    const trimmed = input.trim()
+    if (!trimmed.startsWith('/') || trimmed.includes(' ')) return []
+    const query = trimmed.slice(1).toLowerCase()
+    return WORKSPACE_SLASH_COMMANDS.filter((chip) =>
+      chip.label.slice(1).toLowerCase().startsWith(query),
+    )
+  }, [input])
 
   const rememberThreadMeta = useCallback((sessionId: string, rows: DisplayMessage[]) => {
     const last = rows.at(-1)
@@ -432,14 +465,19 @@ function WorkspaceCopilotPanelContent({
     setError(null)
     setInput('')
     const targetWorkspaceId = effectiveScope === 'personal' ? null : workspaceId
+    let session: SessionRow | null = view === 'sessions' ? null : activeSession
+    let createdFresh = false
     try {
-      let session: SessionRow | null = activeSession
+      const seedTitle = text.startsWith('/')
+        ? `Session · ${text.slice(0, 48)}`
+        : text.slice(0, 60)
       if (!session) {
         const localSession = buildLocalAgentSession({
-          title: text.slice(0, 60),
+          title: seedTitle,
           workspaceId: targetWorkspaceId,
         })
         session = localSession
+        createdFresh = true
         setSessions((prev) =>
           sortSessions([localSession, ...prev.filter((item) => item.id !== localSession.id)]),
         )
@@ -448,22 +486,96 @@ function WorkspaceCopilotPanelContent({
         setView('chat')
         setMessages([])
         setPendingMessages([])
+        setOptimistic(null)
+        setRenamingId(null)
         messageSigRef.current = ''
         pendingSigRef.current = ''
-        await saveLocalAgentSession(localSession).catch(() => {})
-        await enqueuePending('agent', localSession.id, 'upsert')
-        nudgeSync()
       } else if (!session.title || session.title === 'New session') {
-        const title = text.slice(0, 60)
-        const queued = await persistLocalPatch(session, { title })
+        const queued = await persistLocalPatch(session, { title: seedTitle })
         session = queued
         setSessions((prev) =>
           sortSessions(prev.map((item) => (item.id === queued.id ? queued : item))),
         )
-        if (activeSessionId === queued.id) setActiveSessionTitle(title)
+        if (activeSessionId === queued.id) setActiveSessionTitle(seedTitle)
       }
-      await queueLocalMessage(session.id, text)
-      nudgeSync()
+
+      const needsServerSession =
+        createdFresh || Boolean(session.localOnly && session.pendingAction === 'create')
+      let offlineFallback = false
+      if (needsServerSession) {
+        try {
+          await createAgentSession({
+            data: {
+              id: session.id,
+              title: session.title || 'New session',
+              workspaceId: session.workspaceId ?? null,
+            },
+          })
+          if (!createdFresh) {
+            await deleteLocalAgentSession(session.id).catch(() => {})
+            await cancelPending('agent', session.id)
+          }
+          const onlineSession: SessionRow = {
+            ...session,
+            localOnly: false,
+            pendingAction: undefined,
+          }
+          session = onlineSession
+          setSessions((prev) =>
+            sortSessions(prev.map((item) => (item.id === onlineSession.id ? onlineSession : item))),
+          )
+        } catch {
+          offlineFallback = true
+        }
+      }
+
+      if (offlineFallback) {
+        const localSession: SessionRow = {
+          ...session,
+          localOnly: true,
+          pendingAction: 'create',
+        }
+        await saveLocalAgentSession(localSession).catch(() => {})
+        await enqueuePending('agent', localSession.id, 'upsert')
+        setSessions((prev) =>
+          sortSessions(prev.map((item) => (item.id === localSession.id ? localSession : item))),
+        )
+        await queueLocalMessage(localSession.id, text)
+        setError('Sidekick is offline right now — your message will run when you reconnect.')
+        return
+      }
+
+      const optimisticMessage: DisplayMessage = {
+        id: `optimistic_${Date.now()}`,
+        role: 'user',
+        content: text,
+        source: 'kylrix-web',
+        author: null,
+        createdAt: new Date().toISOString(),
+        localOnly: true,
+      }
+      setOptimistic(optimisticMessage)
+      try {
+        await runAgentTurn({ data: { sessionId: session.id, content: text } })
+        setOptimistic(null)
+        await refreshMessages(session)
+        const rows = await fetchSessions().catch(() => [])
+        if (rows.length > 0) {
+          sessionSigRef.current = sessionSignature(rows)
+          setSessions(rows)
+          const fresh = rows.find((row) => row.id === session!.id)
+          if (fresh?.title) setActiveSessionTitle(fresh.title)
+        }
+      } catch (runError) {
+        setOptimistic(null)
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+          await queueLocalMessage(session.id, text)
+          setError('Sidekick is offline right now — your message will run when you reconnect.')
+        } else {
+          console.error('[sidekick] run failed', runError)
+          setError('Sidekick could not finish that request. Try again.')
+        }
+      }
     } catch {
       setError('Could not send your message. Try again.')
     } finally {
@@ -756,7 +868,7 @@ function WorkspaceCopilotPanelContent({
           </div>
           <p className="mt-0.5 truncate font-mono text-[10px] text-white/40">
             {view === 'chat'
-              ? 'Shared memory — Claude Code, Codex and MCP agents can read and reply'
+              ? 'Every object and action is a tool — ask naturally or use / commands'
               : 'Every conversation in this context, most recent first'}
           </p>
         </div>
@@ -796,6 +908,25 @@ function WorkspaceCopilotPanelContent({
       </div>
     </div>
   )
+
+  const slashMenuNode =
+    slashMenu.length > 0 ? (
+      <div className="mb-2 flex max-h-52 flex-col overflow-y-auto rounded-2xl border border-white/10 bg-[#161412] p-1.5">
+        {slashMenu.map((chip) => (
+          <button
+            key={chip.label}
+            type="button"
+            onClick={() => setInput(chip.command)}
+            className="flex items-baseline gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors hover:bg-white/[0.06]"
+          >
+            <span className="shrink-0 font-mono text-[11px] font-bold text-[#A5B4FC]">
+              {chip.label}
+            </span>
+            <span className="truncate text-[11px] text-white/50">{chip.description}</span>
+          </button>
+        ))}
+      </div>
+    ) : null
 
   const sessionsView = (
     <>
@@ -876,6 +1007,7 @@ function WorkspaceCopilotPanelContent({
       </div>
 
       <div className="shrink-0 border-t border-white/[0.08] bg-[#0A0908] p-4">
+        {slashMenuNode}
         <div className="flex items-center gap-2">
           <input
             value={input}
@@ -886,7 +1018,7 @@ function WorkspaceCopilotPanelContent({
                 void handleSend()
               }
             }}
-            placeholder="Start a new session — write the first prompt…"
+            placeholder="Start a new session — ask Sidekick or type / for commands…"
             className="min-w-0 flex-1 rounded-xl border border-white/[0.08] bg-[#161412] px-4 py-3 text-sm text-white placeholder:text-white/30 focus:border-[#6366F1] focus:outline-none"
           />
           <button
@@ -910,11 +1042,11 @@ function WorkspaceCopilotPanelContent({
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[#6366F1]/25 bg-[#6366F1]/12">
             <Sparkles size={20} className="text-[#818CF8]" />
           </div>
-          <div className="max-w-[300px] space-y-1.5 text-center">
-            <p className="font-display text-sm font-bold text-white">This session is empty</p>
+          <div className="max-w-[320px] space-y-1.5 text-center">
+            <p className="font-display text-sm font-bold text-white">What should Sidekick do?</p>
             <p className="text-[11px] leading-relaxed text-white/45">
-              Write what you want here — from your phone, desktop, or through Claude Code and Codex.
-              They read this thread and can reply right inside it.
+              Sidekick can create, update, list, search, and run anything in your workspace.
+              Ask in plain English or try one of these.
             </p>
           </div>
           <div className="flex flex-wrap justify-center gap-1.5">
@@ -975,6 +1107,11 @@ function WorkspaceCopilotPanelContent({
                       : 'border border-white/[0.08] bg-[#161412] text-white/90 shadow-sm'
                   }`}
                 >
+                  {!isUser && message.toolCalls && message.toolCalls.length > 0 && (
+                    <div className="mb-2">
+                      <ToolCallList calls={message.toolCalls} variant="dark" compact />
+                    </div>
+                  )}
                   <MarkdownContent content={message.content} className="break-words" />
                 </div>
                 <div
@@ -982,6 +1119,7 @@ function WorkspaceCopilotPanelContent({
                     isUser ? 'justify-end' : ''
                   }`}
                 >
+                  {message.pendingSend && <span>Waiting to sync…</span>}
                   {message.createdAt && <span>{formatRelativeTime(message.createdAt)}</span>}
                 </div>
               </div>
@@ -990,7 +1128,7 @@ function WorkspaceCopilotPanelContent({
           {sending && (
             <div className="flex animate-pulse items-center gap-2 self-start rounded-2xl border border-white/[0.08] bg-[#161412] px-4 py-3 text-xs text-white/60">
               <Sparkles size={14} className="animate-spin text-[#6366F1]" />
-              <span>Kylrix is thinking…</span>
+              <span>Sidekick is running tools…</span>
             </div>
           )}
         </div>
@@ -1014,6 +1152,7 @@ function WorkspaceCopilotPanelContent({
       </div>
 
       <div className="shrink-0 border-t border-white/[0.08] bg-[#0A0908] p-4">
+        {slashMenuNode}
         <div className="flex items-center gap-2">
           <input
             value={input}
@@ -1024,7 +1163,7 @@ function WorkspaceCopilotPanelContent({
                 void handleSend()
               }
             }}
-            placeholder="Message this session…"
+            placeholder="Ask Sidekick to do anything, or type / for commands…"
             className="min-w-0 flex-1 rounded-xl border border-white/[0.08] bg-[#161412] px-4 py-3 text-sm text-white placeholder:text-white/30 focus:border-[#6366F1] focus:outline-none"
           />
           <button
@@ -1038,8 +1177,7 @@ function WorkspaceCopilotPanelContent({
           </button>
         </div>
         <p className="mt-1.5 text-center font-mono text-[10px] text-white/25">
-          Session memory syncs across your devices and agents. External tool transcripts are not
-          uploaded.
+          Every action runs as a tool under your account and is recorded in your audit log.
         </p>
       </div>
     </>

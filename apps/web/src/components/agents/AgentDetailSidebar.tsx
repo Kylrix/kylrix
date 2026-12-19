@@ -28,7 +28,9 @@ import {
   getAgentSession,
   getAgentSessionHandoff,
   listAgentMessages,
+  runAgentTurn,
 } from '../../server/agents'
+import { ToolCallList } from './ToolCallCard'
 import {
   buildLocalAgentCheckpoint,
   buildLocalAgentMessage,
@@ -272,6 +274,40 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
     setSending(true)
     setError(null)
     try {
+      const pendingCreate = Boolean(session?.localOnly && session.pendingAction === 'create')
+      const online = typeof navigator === 'undefined' || navigator.onLine !== false
+      if (!pendingCreate && online) {
+        const temp: LocalAgentMessage = {
+          ...buildLocalAgentMessage(id, content),
+          source: 'kylrix-web',
+          localOnly: true,
+          pendingSend: false,
+        }
+        setPendingMessages((rows) => [...rows, temp])
+        setDraft('')
+        try {
+          await runAgentTurn({ data: { sessionId: id, content } })
+          const [remoteMessages, remoteHandoff] = await Promise.all([
+            listAgentMessages({ data: { sessionId: id } }).catch(() => []),
+            getAgentSessionHandoff({ data: { id } }).catch(() => null),
+          ])
+          setMessages(remoteMessages)
+          setHandoff(remoteHandoff)
+          setPendingMessages((rows) => rows.filter((row) => row.id !== temp.id))
+          void writeCache(`agent:messages:${id}`, remoteMessages).catch(() => undefined)
+          void writeCache(`agent:handoff:${id}`, remoteHandoff ? [remoteHandoff] : []).catch(
+            () => undefined,
+          )
+          return
+        } catch (runError) {
+          setPendingMessages((rows) => rows.filter((row) => row.id !== temp.id))
+          if (!(typeof navigator !== 'undefined' && navigator.onLine === false)) {
+            console.error('[agent-sidebar] run failed', runError)
+            setError('Sidekick could not finish that message. Try again.')
+            return
+          }
+        }
+      }
       const queued = buildLocalAgentMessage(id, content)
       await saveLocalAgentMessage(queued)
       setPendingMessages((rows) => [...rows, queued])
@@ -614,7 +650,7 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
                     >
                       <div className="flex items-center gap-1.5">
                         <span className="font-mono text-[10px] font-bold tracking-wider uppercase text-white/45">
-                          {isUser ? message.author || 'You' : 'Assistant'}
+                          {isUser ? message.author || 'You' : 'Sidekick'}
                         </span>
                         {message.source && (
                           <span className="rounded-full border border-white/10 px-1.5 py-0.5 font-mono text-[9px] text-white/35">
@@ -626,6 +662,9 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
                           {formatRelativeTime(message.createdAt)}
                         </span>
                       </div>
+                      {!isUser && message.toolCalls && message.toolCalls.length > 0 && (
+                        <ToolCallList calls={message.toolCalls} variant="dark" compact />
+                      )}
                       <MarkdownContent content={message.content} className="text-sm" />
                     </div>
                   )
