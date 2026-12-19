@@ -1005,7 +1005,7 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'create_authenticator',
-    description: 'Create an authenticator (TOTP) entry. Requires the unlocked vault key and the 2FA secret.',
+    description: 'Create an authenticator (TOTP) entry. Uses the managed vault keychain automatically; pass mek only to encrypt with a specific key.',
     resource: 'vault',
     field: 'write',
     inputSchema: {
@@ -1022,9 +1022,9 @@ const TOOLS: ToolDef[] = [
         digits: numberProp('Code length (default 6)'),
         period: numberProp('Refresh window in seconds (default 30)'),
         workspaceId: stringProp('Optional workspace'),
-        mek: stringProp('Unlocked vault key (hex or base64)'),
+        mek: stringProp('Optional unlocked vault key (hex or base64); managed keychain is used by default'),
       },
-      required: ['secret', 'mek'],
+      required: ['secret'],
     },
     run: (auth, args) =>
       apiCreateTotp(auth.userId, args, {
@@ -1162,7 +1162,7 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'create_vault_item',
-    description: 'Create a vault item. Requires the unlocked vault key.',
+    description: 'Create a vault item. Uses the managed vault keychain automatically; pass mek only to encrypt with a specific key.',
     resource: 'vault',
     field: 'write',
     inputSchema: {
@@ -1175,9 +1175,9 @@ const TOOLS: ToolDef[] = [
         notes: stringProp('Free-form notes'),
         itemType: stringProp('login | note | card | identity | env (default login)'),
         workspaceId: stringProp('Optional workspace to file it under'),
-        mek: stringProp('Unlocked vault key (hex or base64)'),
+        mek: stringProp('Optional unlocked vault key (hex or base64); managed keychain is used by default'),
       },
-      required: ['name', 'mek'],
+      required: ['name'],
     },
     run: (auth, args) =>
       apiCreateVaultItem(auth.userId, args, {
@@ -1188,7 +1188,7 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'update_vault_item',
-    description: 'Update a vault item. Requires the unlocked vault key to change secrets.',
+    description: 'Update a vault item. Uses the managed vault keychain automatically; pass mek only to encrypt with a specific key.',
     resource: 'vault',
     field: 'write',
     inputSchema: {
@@ -1201,7 +1201,7 @@ const TOOLS: ToolDef[] = [
         url: stringProp('Website URL'),
         notes: stringProp('Free-form notes'),
         itemType: stringProp('Item type'),
-        mek: stringProp('Unlocked vault key (hex or base64)'),
+        mek: stringProp('Optional unlocked vault key (hex or base64); managed keychain is used by default'),
       },
       required: ['id'],
     },
