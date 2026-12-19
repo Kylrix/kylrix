@@ -5,22 +5,31 @@ description: Sign in with Kylrix OAuth 2.1 / OIDC identity provider, authorizati
 
 # Kylrix OAuth 2.1 / OIDC Provider
 
-## 1. Identity Provider Architecture
-- Better Auth OAuth 2.1 / OIDC server backed by Turso libSQL acts as the identity provider for applications, client registration, consent grants, and token issuance.
-- Native RFC 8414 and OIDC discovery endpoints at `/.well-known/openid-configuration` and `/.well-known/oauth-authorization-server`.
-- Supports both Confidential and Public clients with Authorization Code Flow + PKCE (`S256`).
+## Discovery & client types
 
-## 2. Consent & Token Scopes
-- Comprehensive scope catalog supporting the full range of workspace operations (`PAT_SCOPES` from `@/lib/api/scopes`), plus standard OIDC scopes (`openid`, `profile`, `email`, `offline_access`, `phone`).
-- User consent screens at `/oauth/consent` allow approval and granular scope filtering.
-- Issued tokens authenticate against the `/api/v1` API surface and `/api/v1/mcp` endpoints with matching scoped permissions.
+- Discovery endpoints: `/.well-known/openid-configuration` and `/.well-known/oauth-authorization-server`.
+- Supports confidential and public clients with Authorization Code Flow + PKCE (`S256`).
+- Authorization requests show a consent screen at `/oauth/consent` where users approve/deny and filter requested scopes.
 
-## Opaque access token verification (critical)
-- Better Auth's OAuth provider defaults to `storeTokens: "hashed"`. The `oauth_access_token.token` column contains **SHA-256 base64url (no padding)** of the issued token, not the raw bearer string.
-- `lib/oauth2/verify-access-token.ts` must hash the incoming bearer before querying the table. Querying the raw token always returns no row and makes every OAuth-authenticated API/MCP request fail with `401 Invalid credentials` even though `/api/auth/oauth2/userinfo` accepts the same token.
-- The verifier also falls back to the raw value for deployments configured with plain token storage. Keep both candidates when changing storage settings.
+## Scopes & tokens
 
-## OAuth app registry (no Appwrite)
-- Client apps are registered through Better Auth endpoints: `/api/auth/oauth2/create-client`, `update-client`, `delete-client`, `get-client`, `get-clients`, `client/rotate-secret`, `public-client`. `lib/oauth2/apps.ts` is the only wrapper; it maps snake_case responses (`client_id`, `redirect_uris`, …) to the legacy `OauthApp` shape.
-- The Appwrite-era grant/approve/reject modules (`lib/oauth2/oauth2.ts`, `http.ts`) are deleted. Consent is completed by `POST /api/auth/oauth2/consent` with `{ accept, scope?, oauth_query }`, then redirecting to `redirect_uri`.
-- App logos are compressed client-side and stored as inline data URLs in `logo_uri`; there is no file bucket dependency.
+- Supports standard OIDC scopes (`openid`, `profile`, `email`, `offline_access`, `phone`) plus Kylrix workspace scopes for API/MCP access.
+- Issued access tokens authenticate against the `/api/v1` API surface and `/api/v1/mcp` endpoints with matching scoped permissions.
+- Use the discovery document to obtain current endpoint URLs and supported scopes.
+
+## Completing consent
+
+- Consent is completed with `POST /api/auth/oauth2/consent` using `{ accept, scope?, oauth_query }`, then redirecting the user to the client's `redirect_uri`.
+
+## Client app registration
+
+- Manage OAuth clients through the OAuth client endpoints:
+  - `/api/auth/oauth2/create-client`
+  - `/api/auth/oauth2/update-client`
+  - `/api/auth/oauth2/delete-client`
+  - `/api/auth/oauth2/get-client`
+  - `/api/auth/oauth2/get-clients`
+  - `/api/auth/oauth2/client/rotate-secret`
+  - `/api/auth/oauth2/public-client`
+- Client app logos are stored as inline data URLs in `logo_uri`; no external file bucket is required.
+- Sign in with Kylrix apps are managed at https://kylrix.space/settings?tab=developers.

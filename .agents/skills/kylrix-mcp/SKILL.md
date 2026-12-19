@@ -5,13 +5,12 @@ description: Operate the human's Kylrix workspace through MCP — ideas/notes, g
 
 # Kylrix for agents
 
-Kylrix is the human's local-first workspace and memory. It holds notes/ideas, goals, events, forms,
+Kylrix is the human's local-first workspace and memory. It holds ideas/notes, goals, events, forms,
 flows, chats/inbox, workspaces, tags, and vault items. You read and write it so plans, decisions, and
 context survive across sessions and across tools.
 
 Everything you create is owned by the signed-in human account. Inside a workspace it is also linked
-to that workspace (`isWorkspace` + `projectId` + the `project_objects` join), so it appears exactly
-where the human expects.
+to that workspace, so it appears where the human expects.
 
 ## Connect
 
@@ -51,8 +50,7 @@ where the human expects.
 ## Docs and skills
 
 - Docs hub: https://www.kylrix.space/docs — api, mcp, agents, oauth2, markdown
-- Installable product-usage skills live in `.agents/skills/` (catalog: `.agents/skills/SKILLS.md`): `kylrix-mcp`, `api`, `cli`, `oauth2`, `selfhost`.
-- Product-specific context and implementation guidance live in the Kylrix workspace (`kylrix`) as ideas with category `product-context`, tagged `code`, `product-context`, `agent-skill`, `kylrix-context`, plus skill/domain tags (e.g. `openbricks`, `security`, `sync`, `workspace`). Find them with `kylrix ws switch kylrix && kylrix ideas list --all` or MCP `list_ideas`; update the matching idea with `kylrix ideas update <id>` or MCP `update_idea`.
+- Related installable skills: `api`, `cli`, `oauth2`, `selfhost`
 - Integrating from another repository: this skill is sufficient; use the generated AGENTS.md/CLAUDE.md block for the endpoint and rules.
 
 ## Rules
