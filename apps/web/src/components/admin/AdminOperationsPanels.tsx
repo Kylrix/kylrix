@@ -42,12 +42,10 @@ import {
 } from './AdminUi'
 
 const EMAIL_TEMPLATES = [
-  { id: 'welcome', label: 'Welcome' },
-  { id: 'ecosystem-update', label: 'Ecosystem Update' },
+  { id: 'welcome', label: 'Account Notice' },
   { id: 'security-alert', label: 'Security Alert' },
   { id: 'maintenance', label: 'Maintenance' },
   { id: 'subscription-update', label: 'Subscription Update' },
-  { id: 'gift-coupon', label: 'Gift Coupon' },
 ]
 
 const COUPON_PLAN_OPTIONS: ChoiceOption[] = [
@@ -64,8 +62,6 @@ export function AdminEmailPanel() {
   const [users, setUsers] = useState<AdminUserRow[]>([])
   const [recipientIds, setRecipientIds] = useState<Record<string, boolean>>({})
   const [templateId, setTemplateId] = useState('welcome')
-  const [subject, setSubject] = useState('')
-  const [body, setBody] = useState('')
   const [searching, setSearching] = useState(false)
   const [sending, setSending] = useState(false)
   const [results, setResults] = useState<Array<{ email: string; status: string }>>([])
@@ -105,8 +101,6 @@ export function AdminEmailPanel() {
         data: {
           recipientIds: selectedIds,
           templateId,
-          subject: subject.trim() || undefined,
-          html: body.trim() || undefined,
         },
       })
       setResults(result.results)
@@ -127,8 +121,8 @@ export function AdminEmailPanel() {
               Recipients
             </h3>
             <p className="m-0 mt-0.5 text-[11px] text-[var(--ob-text-muted)]">
-              Only verified email addresses can receive admin mail. Sends are rate limited and
-              recorded in the audit trail.
+              Transactional account notices only — no marketing, promotions, or product
+              announcements. Verified recipients only; sends are rate limited and audited.
             </p>
           </div>
         </div>
@@ -207,25 +201,6 @@ export function AdminEmailPanel() {
               }
             />
           </div>
-          <label className="flex flex-col gap-1">
-            <span className={ADMIN_LABEL}>Subject override</span>
-            <input
-              value={subject}
-              onChange={(event) => setSubject(event.target.value)}
-              placeholder="Optional — defaults to the template subject"
-              className={ADMIN_INPUT}
-            />
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className={ADMIN_LABEL}>Message body override</span>
-            <textarea
-              rows={4}
-              value={body}
-              onChange={(event) => setBody(event.target.value)}
-              placeholder="Optional — defaults to the template copy"
-              className={`${ADMIN_INPUT} resize-y`}
-            />
-          </label>
           <ErrorNotice message={error} />
           <div className="flex flex-wrap items-center gap-2">
             <button

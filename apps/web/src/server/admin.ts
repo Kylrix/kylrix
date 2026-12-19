@@ -999,35 +999,29 @@ export const getAdminAuditLogs = createServerFn({ method: 'POST' })
   })
 
 const TEMPLATE_SUBJECTS = {
-  welcome: 'Welcome to Kylrix',
-  'ecosystem-update': 'Kylrix ecosystem update',
+  welcome: 'Your Kylrix account is ready',
   'security-alert': 'Important security update for your account',
-  maintenance: 'Scheduled maintenance',
+  maintenance: 'Scheduled Kylrix maintenance',
   'subscription-update': 'Your Kylrix subscription is active',
-  'gift-coupon': 'A Kylrix gift is waiting for you',
 } as const
 
 type AdminEmailTemplateId = keyof typeof TEMPLATE_SUBJECTS
 
 const TEMPLATE_BODIES: Record<AdminEmailTemplateId, string> = {
-  welcome: 'Your Kylrix account is ready. Start private ideas, goals, secure secrets, and shared workspaces from one place.',
-  'ecosystem-update': 'Here is what is new across Kylrix: faster sync, cleaner workspaces, and smarter notifications.',
+  welcome: 'Your Kylrix account is ready. You can open your workspace and review your account settings at any time.',
   'security-alert':
-    'We detected an important security event on your account. If this was you, no action is needed. If not, review your sessions and update your password.',
+    'A security event was recorded on your Kylrix account. If this was you, no action is needed. If not, review your active sessions and security settings.',
   maintenance:
-    'Kylrix will undergo brief scheduled maintenance. Nothing will be lost — your data stays safe and synced.',
+    'Kylrix will undergo brief scheduled maintenance. Your data stays safe and synced.',
   'subscription-update':
-    'Your Kylrix subscription is active. Everything unlocked is available on your account right now.',
-  'gift-coupon': 'A Kylrix gift is waiting for you. Open your account to claim it before it expires.',
+    'Your Kylrix subscription is active. You can review your plan and billing details in your account settings.',
 }
 
 const TEMPLATE_CTAS: Record<AdminEmailTemplateId, { text: string; path: string }> = {
   welcome: { text: 'Open Kylrix', path: '/app' },
-  'ecosystem-update': { text: 'Open Kylrix', path: '/app' },
   'security-alert': { text: 'Review security settings', path: '/settings?tab=security' },
   maintenance: { text: 'Open Kylrix', path: '/app' },
   'subscription-update': { text: 'Manage billing', path: '/settings?tab=billing' },
-  'gift-coupon': { text: 'Open billing settings', path: '/settings?tab=billing' },
 }
 
 function escapeHtml(value: string): string {
@@ -1042,9 +1036,6 @@ function escapeHtml(value: string): string {
 type SendAdminEmailsInput = {
   recipientIds: string[]
   templateId: AdminEmailTemplateId
-  subject?: string
-  html?: string
-  ctaUrl?: string
 }
 
 function resolveAdminEmailTemplateId(value: unknown): AdminEmailTemplateId {
@@ -1065,9 +1056,6 @@ function validateSendAdminEmailsInput(input: unknown): SendAdminEmailsInput {
           .slice(0, 100)
       : [],
     templateId: resolveAdminEmailTemplateId(record.templateId),
-    subject: typeof record.subject === 'string' ? record.subject.slice(0, 200) : undefined,
-    html: typeof record.html === 'string' ? record.html.slice(0, 20_000) : undefined,
-    ctaUrl: typeof record.ctaUrl === 'string' ? record.ctaUrl.slice(0, 500) : undefined,
   }
 }
 
@@ -1100,11 +1088,10 @@ export const sendAdminEmails = createServerFn({ method: 'POST' })
         throw new Error(`Email is not verified for ${unverified.email || unverified.id}`)
       }
 
-      const subject = data.subject?.trim() || TEMPLATE_SUBJECTS[data.templateId]
+      const subject = TEMPLATE_SUBJECTS[data.templateId]
       const templateBody = TEMPLATE_BODIES[data.templateId]
-      const customHtml = data.html?.trim()
       const cta = TEMPLATE_CTAS[data.templateId]
-      const ctaUrl = data.ctaUrl || appUrl(cta.path)
+      const ctaUrl = appUrl(cta.path)
       const results: Array<{ email: string; status: string }> = []
 
       for (const recipient of recipients) {
@@ -1115,7 +1102,7 @@ export const sendAdminEmails = createServerFn({ method: 'POST' })
           subject,
           title: subject,
           previewText: templateBody,
-          ...(customHtml ? { html: customHtml } : { paragraphs: [templateBody] }),
+          paragraphs: [templateBody],
           ctaText: cta.text,
           ctaUrl,
           recipientName,

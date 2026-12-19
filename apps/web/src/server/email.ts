@@ -299,7 +299,10 @@ export async function sendLoopsEmail(input: LoopsEmailInput): Promise<LoopsEmail
         ? parsed.paragraphs
         : paragraphsFromText(input.text || '')
   const bodyText = String(input.body || paragraphs.join('\n\n') || input.text || '').trim()
-  const subject = String(input.subject || '').trim() || `${brandName} notification`
+  const subject = String(input.subject || '').trim()
+  if (!subject) {
+    return { success: false, error: 'Email subject is required' }
+  }
   const title = String(input.title || parsed.title || subject).trim()
   const ctaUrl = resolveCtaUrl(input.ctaUrl || parsed.ctaUrl, '/app')
   const ctaText = String(input.ctaText || parsed.ctaText || 'Open Kylrix').trim()

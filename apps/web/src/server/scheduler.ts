@@ -336,7 +336,7 @@ async function executeScheduledJob(job: ScheduledJob): Promise<unknown> {
   }
 
   if (job.toolId === 'notify.email') {
-    const subject = String(params.subject || 'Scheduled update from Kylrix').slice(0, 180)
+    const subject = String(params.subject || 'Your Kylrix reminder').slice(0, 180)
     const body = String(params.body || params.message || '').slice(0, 20_000)
     if (!body) throw new Error('notify.email requires a body.')
     const rows = await withRetry(() =>
