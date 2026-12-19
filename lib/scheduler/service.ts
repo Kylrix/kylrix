@@ -315,7 +315,7 @@ async function executeScheduledJob(job: ScheduledJob): Promise<unknown> {
     const recipient = await resolveUserEmail(job.userId);
     if (!recipient) throw new Error('No email address on file for this account.');
     const { buildEmailHtml } = await import('@/lib/email/renderer');
-    const { sendMailerooEmail } = await import('@/lib/email/maileroo');
+    const { sendLoopsEmail } = await import('@/lib/email/loops');
     const subject = String(params.subject || `Scheduled update from ${BRAND}`).slice(0, 180);
     const body = String(params.body || params.message || '').slice(0, 20_000);
     if (!body) throw new Error('notify.email requires a body.');
@@ -328,7 +328,17 @@ async function executeScheduledJob(job: ScheduledJob): Promise<unknown> {
       ctaText: String(params.ctaText || `Open ${BRAND}`),
       ctaUrl: String(params.ctaUrl || 'https://kylrix.space/accounts'),
     });
-    const sent = await sendMailerooEmail({ to: recipient.email, subject, html });
+    const sent = await sendLoopsEmail({
+      to: recipient.email,
+      subject,
+      html,
+      title: subject,
+      recipientName: recipient.name,
+      paragraphs: [body],
+      ctaText: String(params.ctaText || `Open ${BRAND}`),
+      ctaUrl: String(params.ctaUrl || 'https://kylrix.space/accounts'),
+      footerLabel: 'Scheduled Update',
+    });
     if (!sent.success) throw new Error(sent.error || 'Email send failed.');
     return { messageId: sent.messageId || null };
   }

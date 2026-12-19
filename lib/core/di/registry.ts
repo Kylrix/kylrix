@@ -5,7 +5,7 @@ import { MessagingPort, EmailPayload, UnorganicEmailPayload } from '../ports/mes
 
 import { TursoDatabaseAdapter } from '../adapters/turso/database.adapter';
 import { TursoAuthAdapter } from '../adapters/turso/auth.adapter';
-import { MailerooMessagingAdapter } from '../adapters/maileroo/messaging.adapter';
+import { LoopsMessagingAdapter } from '../adapters/loops/messaging.adapter';
 
 export class StubFunctionsAdapter implements FunctionsPort {
   async executeFunction(_functionId: string, _data?: string): Promise<any> {
@@ -51,8 +51,8 @@ export class Registry {
 
   static getMessaging(): MessagingPort {
     if (!this.messaging) {
-      this.messaging = process.env.MAILEROO_API_KEY
-        ? new MailerooMessagingAdapter()
+      this.messaging = (process.env.LOOPS_API || process.env.LOOPS_API_KEY)
+        ? new LoopsMessagingAdapter()
         : new StubMessagingAdapter();
     }
     return this.messaging;

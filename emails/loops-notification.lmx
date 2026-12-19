@@ -1,0 +1,10 @@
+<Style backgroundColor="#0A0908" backgroundXPadding="16" backgroundYPadding="32" bodyColor="#161412" bodyXPadding="28" bodyYPadding="28" borderColor="#2A2724" borderWidth="1" borderRadius="16" textBaseColor="#B8B2AA" textBaseFontSize="15" textBaseLineHeight="160" textLinkColor="#818CF8" heading1Color="#FFFFFF" heading1FontSize="24" heading1LineHeight="130" buttonBodyColor="#6366F1" buttonTextColor="#0A0908" buttonBorderRadius="10" dividerColor="#2A2724" />
+<Paragraph fontSize="12" lineHeight="150" paddingBottom="20"><Strong textColor="#FFFFFF">{data.brandName}</Strong></Paragraph>
+<H1>{data.title}</H1>
+<Paragraph paddingBottom="4">Hello {data.recipientName},</Paragraph>
+<For variable="{data.paragraphs}">
+  <Paragraph paddingBottom="4">{data.paragraphs[].text}</Paragraph>
+</For>
+<Button href="{data.ctaUrl}" align="left" paddingTop="12" paddingBottom="8">{data.ctaText}</Button>
+<Divider width="100" align="left" paddingTop="20" paddingBottom="12" />
+<Paragraph fontSize="12" lineHeight="160">You received this because of activity on your {data.brandName} account.<Br />{data.footerLabel}</Paragraph>

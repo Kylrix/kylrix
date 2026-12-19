@@ -7,7 +7,7 @@ import { createAdminClient } from '@/lib/data';
 import { getEmailTemplateMeta } from '@/lib/email-template-catalog';
 import { getProductName } from '@/lib/config/product';
 import { renderEmailTemplate } from '@/lib/email-renderer';
-import { sendMailerooEmail } from '@/lib/email/maileroo';
+import { sendLoopsEmail } from '@/lib/email/loops';
 
 type SendEmailBody = {
   templateId?: string;
@@ -71,10 +71,13 @@ export async function sendAdminEmailsAction(body: SendEmailBody, jwt?: string) {
     const userList = await users.list([Query.equal('email', recipient.email.trim())]);
     const targetUser = userList.users[0];
     if (!targetUser) throw new Error(`No Appwrite user found for ${recipient.email}`);
-    const info = await sendMailerooEmail({
+    const info = await sendLoopsEmail({
       to: recipient.email,
       subject,
       html,
+      recipientName: recipient.name,
+      title: subjectFallback,
+      footerLabel: 'Admin Update',
     });
     sendResults.push({ email: recipient.email, messageId: info.messageId, status: info.success ? 'sent' : 'failed' });
   }

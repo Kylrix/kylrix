@@ -449,8 +449,8 @@ export async function dispatchUnorganicEmails(input: UnorganicEmailDispatchInput
         continue;
       }
 
-      // Telegram is preferred; fall back to a real Maileroo email send.
-      const { sendMailerooEmail } = await import('@/lib/email/maileroo');
+      // Telegram is preferred; fall back to a real Loops email send.
+      const { sendLoopsEmail } = await import('@/lib/email/loops');
       const emailHtml = buildEmailHtml({
         recipientName: recipient.name,
         sourceApp,
@@ -461,16 +461,31 @@ export async function dispatchUnorganicEmails(input: UnorganicEmailDispatchInput
         ctaUrl: displayCopy.ctaUrl,
         metadata: input.metadata,
       });
-      const emailSend = await sendMailerooEmail({
+      const chatParagraphs = !input.metadata?.encrypted && Array.isArray(input.metadata?.chatMessages)
+        ? input.metadata.chatMessages.map((msg: any) => redactSensitiveEnvContent(String(msg?.content || ''))).filter(Boolean)
+        : [];
+      const emailSend = await sendLoopsEmail({
         to: recipient.email,
         subject: copy.subject,
         html: emailHtml,
+        title: displayCopy.title,
+        recipientName: recipient.name,
+        paragraphs: [
+          displayCopy.body,
+          ...chatParagraphs,
+          ...(input.metadata?.encrypted === true
+            ? [`This message is end-to-end encrypted. We never include its content in email or Telegram notifications — open ${getProductName()} to read it.`]
+            : []),
+        ],
+        ctaText: displayCopy.ctaText,
+        ctaUrl: displayCopy.ctaUrl,
+        footerLabel: templateKey,
       });
 
       if (emailSend.success) {
         const sentAt = new Date().toISOString();
         const expiresAt = new Date(now.getTime() + UNORGANIC_EMAIL_WINDOW_MS).toISOString();
-        const messageId = emailSend.messageId || `maileroo_${recipient.userId}_${Date.now()}`;
+        const messageId = emailSend.messageId || `loops_${recipient.userId}_${Date.now()}`;
 
         await tables.createRow({
           databaseId: 'chat',

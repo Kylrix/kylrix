@@ -4,7 +4,7 @@ import { createSystemClient } from '@/lib/data';
 import { getActor } from '@/lib/actions/secure-ops';
 import { dispatchTelegramNotification } from '@/lib/services/internal/telegram-dispatch';
 import { renderEmailTemplate } from '@/lib/email-renderer';
-import { sendMailerooEmail } from '@/lib/email/maileroo';
+import { sendLoopsEmail } from '@/lib/email/loops';
 import { escapeTelegramHtml } from '@/lib/email/renderer';
 import { getProductName } from '@/lib/config/product';
 
@@ -150,10 +150,13 @@ export async function checkAndRemindPaymentIntentAction(jwt?: string) {
           ctaUrl: record.checkoutUrl || 'https://kylrix.space',
         });
 
-        const result = await sendMailerooEmail({
+        const result = await sendLoopsEmail({
           to: userDoc.email,
           subject: `Finish setting up ${tierName}`,
           html: rendered.html,
+          title: `Finish setting up ${tierName}`,
+          recipientName: userDoc.name || userDoc.email.split('@')[0],
+          footerLabel: 'Billing Reminder',
         });
         if (!result.success) {
           console.warn('Reminder email was not sent:', result.error);

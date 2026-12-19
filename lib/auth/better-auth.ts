@@ -97,15 +97,19 @@ function readOtpChannel(ctx?: {
 async function sendOtpEmail(email: string, otp: string, label: string): Promise<boolean> {
   const productName = getProductName();
   try {
-    const { sendMailerooEmail } = await import('@/lib/email/maileroo');
-    const result = await sendMailerooEmail({
+    const { sendLoopsEmail } = await import('@/lib/email/loops');
+    const result = await sendLoopsEmail({
       to: email,
       subject: label,
-      html: `<div style="font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#111;line-height:1.6;max-width:480px">
-  <p style="margin:0 0 12px">Your ${productName} code is:</p>
-  <p style="margin:0 0 16px;font-size:30px;font-weight:700;letter-spacing:8px;color:#111">${otp}</p>
-  <p style="margin:0;color:#555">It expires in 5 minutes. If you did not request it, ignore this message.</p>
-</div>`,
+      title: label,
+      recipientName: 'there',
+      paragraphs: [
+        `Your ${productName} code is:`,
+        otp,
+        'It expires in 5 minutes. If you did not request it, ignore this message.',
+      ],
+      ctaText: `Open ${productName}`,
+      ctaUrl: 'https://kylrix.space',
       text: `Your ${productName} code is ${otp}. It expires in 5 minutes.\n\nIf you did not request it, ignore this message.`,
     });
     if (!result.success) {

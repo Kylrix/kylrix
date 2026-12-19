@@ -1,16 +1,16 @@
 import type { MessagingPort, EmailPayload, UnorganicEmailPayload } from '@/lib/core/ports/messaging.port';
-import { sendMailerooEmail } from '@/lib/email/maileroo';
+import { sendLoopsEmail } from '@/lib/email/loops';
 
-export class MailerooMessagingAdapter implements MessagingPort {
+export class LoopsMessagingAdapter implements MessagingPort {
   async sendEmail(payload: EmailPayload): Promise<{ success: boolean }> {
-    const result = await sendMailerooEmail({
+    const result = await sendLoopsEmail({
       to: payload.to,
       subject: payload.subject,
       html: payload.html || payload.body,
       text: payload.body,
     });
     if (!result.success) {
-      console.warn('[MailerooMessagingAdapter] sendEmail failed:', result.error);
+      console.warn('[LoopsMessagingAdapter] sendEmail failed:', result.error);
     }
     return { success: result.success };
   }
