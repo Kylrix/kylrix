@@ -24,8 +24,8 @@ function WorkspacesPanelContent({
   onOpenLogin: () => void
 }) {
   const { workspaces, active, defaultWorkspaceName, setActive } = useWorkspace()
-  const orderedWorkspaces = active
-    ? [active, ...workspaces.filter((workspace) => workspace.id !== active.id)]
+  const restWorkspaces = active
+    ? workspaces.filter((workspace) => workspace.id !== active.id)
     : workspaces
   const router = useRouter()
   const [creating, setCreating] = useState(false)
@@ -88,6 +88,77 @@ function WorkspacesPanelContent({
     }
   }
 
+  const renderWorkspaceCard = (workspace: Workspace) => {
+    const isActive = active?.id === workspace.id
+    const accent = workspace.isAgentic ? 'var(--ob-tone-indigo-soft)' : 'var(--ob-tone-amber)'
+    const isShared = sharedIds.has(workspace.id)
+    return (
+      <div
+        key={workspace.id}
+        className={`rounded-xl border p-3 transition-colors ${
+          isActive
+            ? 'border-[#F59E0B]/40 bg-[#F59E0B]/[0.07]'
+            : 'border-white/[0.06] bg-black hover:border-white/[0.14]'
+        }`}
+      >
+        <button
+          type="button"
+          onClick={() => choose(workspace.id)}
+          className="flex w-full items-center gap-3 text-left"
+        >
+          <span
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-xs font-black"
+            style={{ backgroundColor: `color-mix(in srgb, ${accent} 15%, transparent)`, color: accent }}
+          >
+            {workspace.isAgentic ? (
+              <Bot size={15} color={accent} />
+            ) : (
+              (workspace.name || 'W').charAt(0).toUpperCase()
+            )}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="font-display block truncate text-sm font-bold text-white">
+              {workspace.name}
+            </span>
+            <span className="block truncate text-[11px] font-semibold text-white/45">
+              {workspaceSubtitle(workspace)}
+            </span>
+          </span>
+          {isActive && <Check size={16} className="shrink-0 text-[#F59E0B]" />}
+        </button>
+
+        <div className="mt-2 flex items-center gap-1.5 border-t border-white/[0.05] pt-2">
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation()
+              void share(workspace)
+            }}
+            className={`flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-bold transition-colors ${
+              isShared
+                ? 'bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/15'
+                : 'text-white/50 hover:bg-white/[0.06] hover:text-white'
+            }`}
+          >
+            <Share2 size={12} />
+            {copiedId === workspace.id ? 'Link copied' : isShared ? 'Sharing on' : 'Share'}
+          </button>
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation()
+              openSettings()
+            }}
+            className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-bold text-white/50 transition-colors hover:bg-white/[0.06] hover:text-white"
+          >
+            <MoreVertical size={12} />
+            Settings
+          </button>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-[var(--ob-panel)]">
       <div className="flex shrink-0 items-start justify-between gap-3 border-b border-white/[0.06] px-5 py-4">
@@ -110,6 +181,8 @@ function WorkspacesPanelContent({
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-4 py-4">
+        {active && renderWorkspaceCard(active)}
+
         <div
           className={`rounded-xl border p-3 transition-colors ${
             !active
@@ -159,76 +232,7 @@ function WorkspacesPanelContent({
           </div>
         </div>
 
-        {orderedWorkspaces.map((workspace) => {
-          const isActive = active?.id === workspace.id
-          const accent = workspace.isAgentic ? 'var(--ob-tone-indigo-soft)' : 'var(--ob-tone-amber)'
-          const isShared = sharedIds.has(workspace.id)
-          return (
-            <div
-              key={workspace.id}
-              className={`rounded-xl border p-3 transition-colors ${
-                isActive
-                  ? 'border-[#F59E0B]/40 bg-[#F59E0B]/[0.07]'
-                  : 'border-white/[0.06] bg-black hover:border-white/[0.14]'
-              }`}
-            >
-              <button
-                type="button"
-                onClick={() => choose(workspace.id)}
-                className="flex w-full items-center gap-3 text-left"
-              >
-                <span
-                  className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-xs font-black"
-                  style={{ backgroundColor: `color-mix(in srgb, ${accent} 15%, transparent)`, color: accent }}
-                >
-                  {workspace.isAgentic ? (
-                    <Bot size={15} color={accent} />
-                  ) : (
-                    (workspace.name || 'W').charAt(0).toUpperCase()
-                  )}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="font-display block truncate text-sm font-bold text-white">
-                    {workspace.name}
-                  </span>
-                  <span className="block truncate text-[11px] font-semibold text-white/45">
-                    {workspaceSubtitle(workspace)}
-                  </span>
-                </span>
-                {isActive && <Check size={16} className="shrink-0 text-[#F59E0B]" />}
-              </button>
-
-              <div className="mt-2 flex items-center gap-1.5 border-t border-white/[0.05] pt-2">
-                <button
-                  type="button"
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    void share(workspace)
-                  }}
-                  className={`flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-bold transition-colors ${
-                    isShared
-                      ? 'bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/15'
-                      : 'text-white/50 hover:bg-white/[0.06] hover:text-white'
-                  }`}
-                >
-                  <Share2 size={12} />
-                  {copiedId === workspace.id ? 'Link copied' : isShared ? 'Sharing on' : 'Share'}
-                </button>
-                <button
-                  type="button"
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    openSettings()
-                  }}
-                  className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-bold text-white/50 transition-colors hover:bg-white/[0.06] hover:text-white"
-                >
-                  <MoreVertical size={12} />
-                  Settings
-                </button>
-              </div>
-            </div>
-          )
-        })}
+        {restWorkspaces.map((workspace) => renderWorkspaceCard(workspace))}
 
         {shareError && (
           <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-[11px] text-red-300">

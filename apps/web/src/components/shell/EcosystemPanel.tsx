@@ -23,8 +23,8 @@ function EcosystemPanelContent({
   onOpenLogin: () => void
 }) {
   const { workspaces, active, defaultWorkspaceName, setActive } = useWorkspace()
-  const orderedWorkspaces = active
-    ? [active, ...workspaces.filter((workspace) => workspace.id !== active.id)]
+  const restWorkspaces = active
+    ? workspaces.filter((workspace) => workspace.id !== active.id)
     : workspaces
   const router = useRouter()
   const [creating, setCreating] = useState(false)
@@ -290,6 +290,19 @@ function EcosystemPanelContent({
               </form>
             )}
 
+            {active &&
+              renderRow({
+                key: active.id,
+                title: active.name,
+                subtitle: workspaceSubtitle(active),
+                isActive: true,
+                accent: active.isAgentic
+                  ? 'var(--ob-tone-indigo-soft)'
+                  : 'var(--ob-tone-indigo)',
+                workspace: active,
+                canShare: true,
+              })}
+
             {renderRow({
               key: 'personal',
               title: defaultWorkspaceName,
@@ -300,7 +313,7 @@ function EcosystemPanelContent({
               canShare: false,
             })}
 
-            {orderedWorkspaces.map((workspace) =>
+            {restWorkspaces.map((workspace) =>
               renderRow({
                 key: workspace.id,
                 title: workspace.name,
