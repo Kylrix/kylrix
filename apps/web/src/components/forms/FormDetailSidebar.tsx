@@ -393,6 +393,8 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   kind="form"
   id={form.id}
   title={form.title || 'Untitled'}
+  workspaceId={form.workspaceId ?? null}
+  row={form as unknown as Record<string, unknown>}
   onDelete={remove}
   disabled={busy}
 />

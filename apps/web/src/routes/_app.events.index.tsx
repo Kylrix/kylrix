@@ -7,6 +7,7 @@ import { EventComposer } from '../components/events/EventComposer'
 import { useObjectSidebar } from '../components/sidebar/ObjectSidebarProvider'
 import { useContextMenu } from '../components/context-menu/ContextMenuProvider'
 import { buildObjectMenuItems } from '../components/context-menu/ObjectMenu'
+import { useWorkspaceMove } from '../components/context-menu/WorkspaceMoveMenu'
 import { ContextMenuTarget } from '../components/context-menu/ContextMenuTarget'
 import { ShareStatusButton } from '../components/share/ShareStatusButton'
 import { useShareSidebar } from '../components/share/ShareSidebarProvider'
@@ -96,6 +97,7 @@ function EventsPage() {
   const router = useRouter()
   const { openDetail, openCollaboratorKeys, confirmDelete } = useObjectSidebar()
   const { openMenu } = useContextMenu()
+  const getMoveItems = useWorkspaceMove()
   const cachedEvents = useCachedRows<EventItem>('events')
   const [composerOpen, setComposerOpen] = useState(search.new === true)
   const { rows: localEvents } = useLocalRows<LocalEvent>('event')
@@ -162,6 +164,13 @@ function EventsPage() {
       items: buildObjectMenuItems({
         kind: 'event',
         title: event.title || 'Untitled',
+        moveItems: getMoveItems({
+          kind: 'event',
+          id: event.id,
+          title: event.title || 'Untitled',
+          row: event as unknown as Record<string, unknown>,
+          sourceWorkspaceId: event.workspaceId ?? null,
+        }),
         isPublic: event.isPublic,
         onOpen: () => openDetail('event', event.id),
         onCollaboratorKeys: () =>

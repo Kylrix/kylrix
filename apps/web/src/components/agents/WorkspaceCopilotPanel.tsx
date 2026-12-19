@@ -826,6 +826,8 @@ function WorkspaceCopilotPanelContent({
             kind="agent"
             id={session.id}
             title={session.title || 'Untitled session'}
+            workspaceId={(session as { workspaceId?: string | null }).workspaceId ?? null}
+            row={session as unknown as Record<string, unknown>}
             onDelete={() => removeSession(session)}
             className="flex h-7 w-7 items-center justify-center rounded-lg text-white/40 hover:bg-white/10 hover:text-white"
             iconSize={13}

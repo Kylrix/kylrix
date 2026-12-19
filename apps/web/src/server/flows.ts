@@ -3,13 +3,14 @@ import { getRequestHeaders } from '@tanstack/react-start/server'
 import { and, desc, eq, inArray, ne, or } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
-import { workflows, flowRuns } from './db/schema'
+import { workflows, flowRuns, workspaceObjects } from './db/schema'
 import { FlowInstallService } from './flow-installs'
 import { FlowBindingService, resolveFlowBinding, objectScopeKey } from './flow-bindings'
 import type { FlowSurface } from './flow-bindings'
 import { runServerFlow } from './flow-runtime'
 import { broadcastRealtimeEvent } from './realtime'
 import { assertProFeature, resolveUserPlanContext } from './billing/entitlements'
+import { canWriteToWorkspace } from './workspaces'
 
 export type Flow = {
   id: string
@@ -18,6 +19,7 @@ export type Flow = {
   description: string
   kind: string
   isPublic: boolean
+  workspaceId: string | null
   reviewStatus: string | null
   stepCount: number
   triggerCount: number
@@ -25,6 +27,80 @@ export type Flow = {
   version: number
   createdAt: string | null
   updatedAt: string | null
+}
+
+
+export function parseFlowMetadata(raw: string | null | undefined): Record<string, unknown> {
+  if (!raw) return {}
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed as Record<string, unknown>
+    }
+  } catch {
+    /* ignore malformed metadata */
+  }
+  return {}
+}
+
+export function flowWorkspaceIdFromMetadata(raw: string | null | undefined): string | null {
+  const meta = parseFlowMetadata(raw)
+  const direct = meta.workspaceId ?? meta.projectId
+  if (typeof direct === 'string' && direct.trim()) return direct.trim()
+  return null
+}
+
+export function flowMetadataWithWorkspace(
+  raw: string | null | undefined,
+  workspaceId: string | null,
+  updatedAt: string,
+): string {
+  return JSON.stringify({
+    ...parseFlowMetadata(raw),
+    isWorkspace: Boolean(workspaceId),
+    workspaceId,
+    projectId: workspaceId,
+    updatedAt,
+  })
+}
+
+async function clearFlowWorkspaceObjects(flowId: string): Promise<void> {
+  await db
+    .delete(workspaceObjects)
+    .where(
+      and(
+        eq(workspaceObjects.entityId, flowId),
+        inArray(workspaceObjects.entityKind, ['flow', 'flows', 'workflow', 'workflows']),
+      ),
+    )
+}
+
+async function attachFlowWorkspaceObject(
+  workspaceId: string,
+  flowId: string,
+  userId: string,
+  createdAt: string,
+): Promise<void> {
+  const existing = await db
+    .select({ id: workspaceObjects.id })
+    .from(workspaceObjects)
+    .where(
+      and(
+        eq(workspaceObjects.workspaceId, workspaceId),
+        eq(workspaceObjects.entityKind, 'flow'),
+        eq(workspaceObjects.entityId, flowId),
+      ),
+    )
+    .limit(1)
+  if (existing.at(0)) return
+  await db.insert(workspaceObjects).values({
+    id: crypto.randomUUID(),
+    workspaceId,
+    entityKind: 'flow',
+    entityId: flowId,
+    userId,
+    createdAt,
+  })
 }
 
 const LIST_LIMIT = 200
@@ -59,6 +135,7 @@ export async function listFlowsForUser(userId: string, limit?: number): Promise<
       description: workflows.description,
       kind: workflows.flowKind,
       isPublic: workflows.isPublic,
+      metadata: workflows.metadata,
       reviewStatus: workflows.reviewStatus,
       steps: workflows.steps,
       triggers: workflows.triggers,
@@ -83,6 +160,7 @@ export async function listFlowsForUser(userId: string, limit?: number): Promise<
     description: row.description ?? '',
     kind: row.kind ?? 'automation',
     isPublic: Boolean(row.isPublic),
+    workspaceId: flowWorkspaceIdFromMetadata(row.metadata),
     reviewStatus: row.reviewStatus,
     stepCount: listLength(row.steps),
     triggerCount: listLength(row.triggers),
@@ -156,7 +234,7 @@ async function loadAnyFlowRow(id: string) {
   return rows.at(0) ?? null
 }
 
-function toFlowDetail(row: typeof workflows.$inferSelect, isOwner: boolean): FlowDetail {
+export function toFlowDetail(row: typeof workflows.$inferSelect, isOwner: boolean): FlowDetail {
   return {
     id: row.id,
     workflowId: row.workflowId,
@@ -164,6 +242,7 @@ function toFlowDetail(row: typeof workflows.$inferSelect, isOwner: boolean): Flo
     description: row.description ?? '',
     kind: row.flowKind ?? 'automation',
     isPublic: Boolean(row.isPublic),
+    workspaceId: flowWorkspaceIdFromMetadata(row.metadata),
     reviewStatus: row.reviewStatus,
     stepCount: listLength(row.steps),
     triggerCount: listLength(row.triggers),
@@ -223,6 +302,7 @@ export const getPublicFlow = createServerFn({ method: 'GET' })
       description: row.description ?? '',
       kind: row.flowKind ?? 'automation',
       isPublic: true,
+      workspaceId: flowWorkspaceIdFromMetadata(row.metadata),
       reviewStatus: row.reviewStatus,
       stepCount: listLength(row.steps),
       triggerCount: listLength(row.triggers),
@@ -252,21 +332,30 @@ function normalizeInputSteps(raw: unknown): { name: string; description: string 
 }
 
 export const createFlow = createServerFn({ method: 'POST' })
-  .validator((input: { id?: string; name?: string; description?: string; kind?: string }) => ({
+  .validator((input: { id?: string; name?: string; description?: string; kind?: string; workspaceId?: string | null }) => ({
     id: input.id ? String(input.id).slice(0, 64) : undefined,
     name: String(input.name ?? '').trim().slice(0, 200),
     description: String(input.description ?? '').trim().slice(0, 20_000),
     kind: String(input.kind ?? 'automation').trim().slice(0, 60) || 'automation',
+    workspaceId:
+      input.workspaceId === undefined
+        ? undefined
+        : typeof input.workspaceId === 'string' && input.workspaceId.trim()
+          ? input.workspaceId.trim()
+          : null,
   }))
   .handler(async ({ data }): Promise<{ id: string }> => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to create a flow')
     assertProFeature(await resolveUserPlanContext(userId), 'Background flows')
+    if (data.workspaceId && !(await canWriteToWorkspace(userId, data.workspaceId))) {
+      throw new Error('You do not have access to that workspace')
+    }
     const now = new Date().toISOString()
 
     const existingRows = data.id
       ? await db
-          .select({ ownerId: workflows.ownerId })
+          .select({ ownerId: workflows.ownerId, metadata: workflows.metadata })
           .from(workflows)
           .where(eq(workflows.id, data.id))
           .limit(1)
@@ -277,26 +366,42 @@ export const createFlow = createServerFn({ method: 'POST' })
     }
 
     if (existing) {
+      const existingWorkspaceId = flowWorkspaceIdFromMetadata(existing.metadata)
+      const nextWorkspaceId =
+        data.workspaceId === undefined ? existingWorkspaceId : data.workspaceId
+      const metadata =
+        data.workspaceId === undefined
+          ? existing.metadata
+          : flowMetadataWithWorkspace(existing.metadata, nextWorkspaceId, now)
       await db
         .update(workflows)
         .set({
           name: data.name || 'Untitled flow',
           description: data.description,
           flowKind: data.kind,
+          ...(metadata !== undefined ? { metadata } : {}),
           updatedAt: now,
         })
         .where(eq(workflows.id, data.id as string))
+      if (data.workspaceId !== undefined && nextWorkspaceId !== existingWorkspaceId) {
+        await clearFlowWorkspaceObjects(data.id as string)
+        if (nextWorkspaceId) {
+          await attachFlowWorkspaceObject(nextWorkspaceId, data.id as string, userId, now)
+        }
+      }
       await broadcastRealtimeEvent({
         userId,
         kind: 'flow',
         rowId: data.id as string,
         action: 'update',
+        workspaceId: nextWorkspaceId,
         tableId: 'workflows',
         payload: {
           id: data.id as string,
           name: data.name || 'Untitled flow',
           description: data.description,
           kind: data.kind,
+          workspaceId: nextWorkspaceId,
           updatedAt: now,
         },
       })
@@ -304,6 +409,8 @@ export const createFlow = createServerFn({ method: 'POST' })
     }
 
     const id = data.id ?? crypto.randomUUID()
+    const workspaceId = data.workspaceId ?? null
+    const metadata = flowMetadataWithWorkspace(null, workspaceId, now)
     const inserted = {
       id,
       workflowId: `wf_${crypto.randomUUID()}`,
@@ -312,6 +419,7 @@ export const createFlow = createServerFn({ method: 'POST' })
       niche: 'general',
       steps: JSON.stringify([]),
       triggers: JSON.stringify([]),
+      metadata,
       flowKind: data.kind,
       reviewStatus: 'approved',
       isPublic: false,
@@ -322,11 +430,15 @@ export const createFlow = createServerFn({ method: 'POST' })
       updatedAt: now,
     }
     await db.insert(workflows).values(inserted)
+    if (workspaceId) {
+      await attachFlowWorkspaceObject(workspaceId, id, userId, now)
+    }
     await broadcastRealtimeEvent({
       userId,
       kind: 'flow',
       rowId: id,
       action: 'create',
+      workspaceId,
       tableId: 'workflows',
       payload: {
         id,
@@ -334,6 +446,7 @@ export const createFlow = createServerFn({ method: 'POST' })
         description: inserted.description,
         kind: inserted.flowKind,
         isPublic: false,
+        workspaceId,
         createdAt: now,
         updatedAt: now,
       },
@@ -641,6 +754,7 @@ export const listSharedFlows = createServerFn({ method: 'GET' }).handler(
         description: workflows.description,
         kind: workflows.flowKind,
         isPublic: workflows.isPublic,
+        metadata: workflows.metadata,
         reviewStatus: workflows.reviewStatus,
         steps: workflows.steps,
         triggers: workflows.triggers,
@@ -666,6 +780,7 @@ export const listSharedFlows = createServerFn({ method: 'GET' }).handler(
       description: row.description ?? '',
       kind: row.kind ?? 'automation',
       isPublic: true,
+      workspaceId: flowWorkspaceIdFromMetadata(row.metadata),
       reviewStatus: row.reviewStatus,
       stepCount: listLength(row.steps),
       triggerCount: listLength(row.triggers),

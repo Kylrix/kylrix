@@ -649,6 +649,8 @@ function FormDetailPage() {
             kind="form"
             id={current.id}
             title={title || current.title || 'Untitled'}
+            workspaceId={current.workspaceId ?? null}
+            row={current as unknown as Record<string, unknown>}
             onDelete={remove}
             className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--ob-border)] text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
           />

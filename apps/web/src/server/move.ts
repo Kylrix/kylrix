@@ -1,0 +1,617 @@
+import { createServerFn } from '@tanstack/react-start'
+import { getRequestHeaders } from '@tanstack/react-start/server'
+import { and, count, eq, inArray } from 'drizzle-orm'
+import { auth } from './auth'
+import { db } from './db/client'
+import {
+  agenticSessions,
+  events,
+  formResponses,
+  forms,
+  goals,
+  ideas,
+  totpSecrets,
+  vaultItems,
+  workflows,
+  workspaceObjects,
+} from './db/schema'
+import { canWriteToWorkspace } from './workspaces'
+import { broadcastRealtimeEvent } from './realtime'
+import { isReminderEnabled } from './reminders'
+import { flowMetadataWithWorkspace, toFlowDetail } from './flows'
+import { vaultRowToSecret } from './vault'
+
+export type CanonicalObjectKind =
+  | 'note'
+  | 'goal'
+  | 'event'
+  | 'form'
+  | 'credential'
+  | 'totp'
+  | 'flow'
+  | 'agent_session'
+
+export type MoveObjectInput = {
+  kind: string
+  id: string
+  targetWorkspaceId?: string | null
+  sourceWorkspaceId?: string | null
+}
+
+export type MoveObjectResult = {
+  success: true
+  entityKind: CanonicalObjectKind
+  entityId: string
+  workspaceId: string | null
+  isWorkspace: boolean
+  updatedAt: string
+  previousWorkspaceId: string | null
+  entity: Record<string, unknown>
+  row: Record<string, unknown>
+}
+
+const KIND_ALIASES: Record<string, CanonicalObjectKind> = {
+  note: 'note',
+  notes: 'note',
+  idea: 'note',
+  ideas: 'note',
+  goal: 'goal',
+  goals: 'goal',
+  task: 'goal',
+  tasks: 'goal',
+  event: 'event',
+  events: 'event',
+  calendar_event: 'event',
+  form: 'form',
+  forms: 'form',
+  credential: 'credential',
+  credentials: 'credential',
+  password: 'credential',
+  passwords: 'credential',
+  secret: 'credential',
+  secrets: 'credential',
+  vault: 'credential',
+  vault_item: 'credential',
+  vault_items: 'credential',
+  totp: 'totp',
+  totps: 'totp',
+  totp_secret: 'totp',
+  totp_secrets: 'totp',
+  flow: 'flow',
+  flows: 'flow',
+  workflow: 'flow',
+  workflows: 'flow',
+  agent: 'agent_session',
+  agent_session: 'agent_session',
+  agentic_session: 'agent_session',
+  agentic_sessions: 'agent_session',
+  agentsession: 'agent_session',
+  'agent-session': 'agent_session',
+  agent_sessions: 'agent_session',
+}
+
+const JOIN_KINDS: Record<CanonicalObjectKind, string[]> = {
+  note: ['note', 'notes', 'idea', 'ideas'],
+  goal: ['goal', 'goals', 'task', 'tasks'],
+  event: ['event', 'events', 'calendar_event'],
+  form: ['form', 'forms'],
+  credential: [
+    'credential',
+    'credentials',
+    'password',
+    'passwords',
+    'secret',
+    'secrets',
+    'vault',
+    'vault_item',
+    'vault_items',
+  ],
+  totp: ['totp', 'totps', 'totp_secret', 'totp_secrets'],
+  flow: ['flow', 'flows', 'workflow', 'workflows'],
+  agent_session: [
+    'agent_session',
+    'agentic_session',
+    'agentic_sessions',
+    'agentsession',
+    'agent-session',
+    'agent_sessions',
+  ],
+}
+
+export function canonicalObjectKind(kind: string): CanonicalObjectKind | null {
+  const key = String(kind ?? '').trim().toLowerCase()
+  return KIND_ALIASES[key] ?? null
+}
+
+function normalizeTargetWorkspace(raw: unknown, userId: string): string | null {
+  if (raw === null || raw === undefined) return null
+  const value = String(raw).trim()
+  if (!value) return null
+  const lower = value.toLowerCase()
+  if (
+    lower === 'personal' ||
+    lower === 'inbox' ||
+    lower === 'default' ||
+    lower === 'guest' ||
+    value === userId
+  ) {
+    return null
+  }
+  return value.slice(0, 100)
+}
+
+function parseJsonObject(raw: string | null | undefined): Record<string, unknown> {
+  if (!raw) return {}
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed as Record<string, unknown>
+    }
+  } catch {
+    /* ignore malformed json */
+  }
+  return {}
+}
+
+function parseTags(raw: string | null | undefined): string[] {
+  if (!raw) return []
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    return parsed
+      .filter((tag): tag is string => typeof tag === 'string')
+      .map((tag) => tag.trim())
+      .filter(Boolean)
+  } catch {
+    return []
+  }
+}
+
+function metadataForWorkspace(
+  raw: string | null | undefined,
+  workspaceId: string | null,
+  updatedAt: string,
+): string {
+  return JSON.stringify({
+    ...parseJsonObject(raw),
+    isWorkspace: Boolean(workspaceId),
+    workspaceId,
+    projectId: workspaceId,
+    updatedAt,
+  })
+}
+
+function tagsForWorkspace(
+  raw: string | null | undefined,
+  workspaceId: string | null,
+): string {
+  const existing = parseTags(raw).filter((tag) => {
+    const lower = tag.toLowerCase()
+    return !(
+      lower.startsWith('project:') ||
+      lower.startsWith('workspace:') ||
+      lower.startsWith('ws:')
+    )
+  })
+  if (workspaceId) existing.push(`project:${workspaceId}`)
+  return JSON.stringify(Array.from(new Set(existing)))
+}
+
+async function oldWorkspaceIdForEntity(
+  entityId: string,
+  canonicalKind: CanonicalObjectKind,
+  fallback: string | null,
+): Promise<string | null> {
+  const rows = await db
+    .select({ workspaceId: workspaceObjects.workspaceId })
+    .from(workspaceObjects)
+    .where(
+      and(
+        eq(workspaceObjects.entityId, entityId),
+        inArray(workspaceObjects.entityKind, JOIN_KINDS[canonicalKind]),
+      ),
+    )
+    .limit(1)
+  return rows.at(0)?.workspaceId ?? fallback
+}
+
+async function moveWorkspaceObjectRow(
+  canonicalKind: CanonicalObjectKind,
+  entityId: string,
+  targetWorkspaceId: string | null,
+  userId: string,
+  now: string,
+): Promise<Record<string, unknown>> {
+  switch (canonicalKind) {
+    case 'note': {
+      const row = (await db.select().from(ideas).where(eq(ideas.id, entityId)).limit(1)).at(0)
+      if (!row) throw new Error('Idea not found')
+      if (
+        row.userId !== userId &&
+        !(row.workspaceId && (await canWriteToWorkspace(userId, row.workspaceId)))
+      ) {
+        throw new Error('You do not have access to this idea')
+      }
+      const metadata = metadataForWorkspace(row.metadata, targetWorkspaceId, now)
+      const tags = tagsForWorkspace(row.tags, targetWorkspaceId)
+      await db
+        .update(ideas)
+        .set({
+          isWorkspace: Boolean(targetWorkspaceId),
+          workspaceId: targetWorkspaceId,
+          tags,
+          metadata,
+          updatedAt: now,
+        })
+        .where(eq(ideas.id, entityId))
+      return {
+        id: row.id,
+        title: row.title,
+        content: row.content,
+        summary: row.summary,
+        tags: parseTags(tags),
+        isPinned: Boolean(row.isPinned),
+        isPublic: Boolean(row.isPublished),
+        isLocked: Boolean(row.isLocked),
+        isEncrypted: Boolean(row.isEncrypted),
+        workspaceId: targetWorkspaceId,
+        isWorkspace: Boolean(targetWorkspaceId),
+        createdAt: row.createdAt,
+        updatedAt: now,
+      }
+    }
+    case 'goal': {
+      const row = (await db.select().from(goals).where(eq(goals.id, entityId)).limit(1)).at(0)
+      if (!row) throw new Error('Goal not found')
+      if (
+        row.userId !== userId &&
+        !(row.workspaceId && (await canWriteToWorkspace(userId, row.workspaceId)))
+      ) {
+        throw new Error('You do not have access to this goal')
+      }
+      const metadata = metadataForWorkspace(row.metadata, targetWorkspaceId, now)
+      const tags = tagsForWorkspace(row.tags, targetWorkspaceId)
+      await db
+        .update(goals)
+        .set({
+          isWorkspace: Boolean(targetWorkspaceId),
+          workspaceId: targetWorkspaceId,
+          projectId: targetWorkspaceId,
+          tags,
+          metadata,
+          updatedAt: now,
+        })
+        .where(eq(goals.id, entityId))
+      return {
+        id: row.id,
+        title: row.title,
+        description: row.description ?? '',
+        status: row.status,
+        priority: row.priority ?? 'medium',
+        dueDate: row.dueDate,
+        completedAt: row.completedAt,
+        workspaceId: targetWorkspaceId,
+        tags: parseTags(tags),
+        isPublic: parseJsonObject(metadata).isPublic === true,
+        reminderEnabled: isReminderEnabled(metadata),
+        createdAt: row.createdAt,
+        updatedAt: now,
+      }
+    }
+    case 'event': {
+      const row = (await db.select().from(events).where(eq(events.id, entityId)).limit(1)).at(0)
+      if (!row) throw new Error('Event not found')
+      if (
+        row.creatorId !== userId &&
+        !(row.workspaceId && (await canWriteToWorkspace(userId, row.workspaceId)))
+      ) {
+        throw new Error('You do not have access to this event')
+      }
+      const metadata = metadataForWorkspace(row.metadata, targetWorkspaceId, now)
+      await db
+        .update(events)
+        .set({
+          isWorkspace: Boolean(targetWorkspaceId),
+          workspaceId: targetWorkspaceId,
+          metadata,
+          updatedAt: now,
+        })
+        .where(eq(events.id, entityId))
+      return {
+        id: row.id,
+        title: row.title,
+        description: row.description ?? '',
+        startTime: row.startTime,
+        endTime: row.endTime,
+        location: row.location,
+        meetingUrl: row.meetingUrl,
+        isAllDay: Boolean(row.isAllDay),
+        isPublic: Boolean(row.isPublic),
+        workspaceId: targetWorkspaceId,
+        status: row.status,
+        reminderEnabled: isReminderEnabled(metadata),
+        createdAt: row.createdAt,
+        updatedAt: now,
+      }
+    }
+    case 'form': {
+      const row = (await db.select().from(forms).where(eq(forms.id, entityId)).limit(1)).at(0)
+      if (!row) throw new Error('Form not found')
+      if (
+        row.userId !== userId &&
+        !(row.workspaceId && (await canWriteToWorkspace(userId, row.workspaceId)))
+      ) {
+        throw new Error('You do not have access to this form')
+      }
+      const metadata = metadataForWorkspace(row.metadata, targetWorkspaceId, now)
+      await db
+        .update(forms)
+        .set({
+          isWorkspace: Boolean(targetWorkspaceId),
+          workspaceId: targetWorkspaceId,
+          metadata,
+          updatedAt: now,
+        })
+        .where(eq(forms.id, entityId))
+      const [{ total }] = await db
+        .select({ total: count() })
+        .from(formResponses)
+        .where(eq(formResponses.formId, entityId))
+      let fieldCount = 0
+      for (const raw of [row.fields, row.schemaJson]) {
+        if (!raw) continue
+        try {
+          const parsed: unknown = JSON.parse(raw)
+          if (Array.isArray(parsed)) {
+            fieldCount = parsed.length
+            break
+          }
+          if (parsed && typeof parsed === 'object' && 'fields' in parsed) {
+            const inner = (parsed as { fields?: unknown }).fields
+            if (Array.isArray(inner)) {
+              fieldCount = inner.length
+              break
+            }
+          }
+        } catch {
+          continue
+        }
+      }
+      return {
+        id: row.id,
+        title: row.title,
+        description: row.description ?? '',
+        isPublished: Boolean(row.isPublished),
+        isClosed: Boolean(row.isClosed),
+        status: row.status,
+        workspaceId: targetWorkspaceId,
+        fieldCount,
+        responseCount: Number(total),
+        createdAt: row.createdAt,
+        updatedAt: now,
+      }
+    }
+    case 'flow': {
+      const row = (
+        await db
+          .select()
+          .from(workflows)
+          .where(and(eq(workflows.id, entityId), eq(workflows.ownerId, userId)))
+          .limit(1)
+      ).at(0)
+      if (!row) throw new Error('Flow not found')
+      const metadata = flowMetadataWithWorkspace(row.metadata, targetWorkspaceId, now)
+      await db
+        .update(workflows)
+        .set({ metadata, updatedAt: now })
+        .where(eq(workflows.id, row.id))
+      return {
+        ...toFlowDetail({ ...row, metadata, updatedAt: now }, true),
+        isWorkspace: Boolean(targetWorkspaceId),
+      }
+    }
+    case 'credential': {
+      const row = (
+        await db.select().from(vaultItems).where(eq(vaultItems.id, entityId)).limit(1)
+      ).at(0)
+      if (!row) throw new Error('Vault item not found')
+      if (row.userId !== userId) throw new Error('Only the owner can move a vault item')
+      const metadata = metadataForWorkspace(row.metadata, targetWorkspaceId, now)
+      await db
+        .update(vaultItems)
+        .set({
+          isWorkspace: Boolean(targetWorkspaceId),
+          workspaceId: targetWorkspaceId,
+          metadata,
+          updatedAt: now,
+        })
+        .where(eq(vaultItems.id, entityId))
+      const updated = (
+        await db.select().from(vaultItems).where(eq(vaultItems.id, entityId)).limit(1)
+      ).at(0)
+      return updated ? { ...vaultRowToSecret(updated), isWorkspace: Boolean(targetWorkspaceId) } : {}
+    }
+    case 'totp': {
+      const row = (
+        await db.select().from(totpSecrets).where(eq(totpSecrets.id, entityId)).limit(1)
+      ).at(0)
+      if (!row) throw new Error('Smart code not found')
+      if (row.userId !== userId) throw new Error('Only the owner can move this smart code')
+      const metadata = metadataForWorkspace(row.metadata, targetWorkspaceId, now)
+      await db
+        .update(totpSecrets)
+        .set({ metadata })
+        .where(eq(totpSecrets.id, entityId))
+      const meta = parseJsonObject(metadata)
+      const digits = Number(meta.digits)
+      const period = Number(meta.period)
+      const str = (key: string) =>
+        typeof meta[key] === 'string' && (meta[key] as string).trim()
+          ? (meta[key] as string)
+          : null
+      return {
+        id: row.id,
+        createdAt: row.createdAt,
+        updatedAt: now,
+        account: row.account || str('accountName') || 'Authenticator',
+        encryptedSecret: row.encryptedSecret,
+        accountName: str('accountName'),
+        issuer: str('issuer'),
+        url: str('url'),
+        dek: str('dek'),
+        algorithm: str('algorithm') ?? 'SHA1',
+        digits: Number.isFinite(digits) && digits > 0 ? digits : 6,
+        period: Number.isFinite(period) && period > 0 ? period : 30,
+        workspaceId: targetWorkspaceId,
+        workspaceIds: targetWorkspaceId ? [targetWorkspaceId] : [],
+        isWorkspace: Boolean(targetWorkspaceId),
+        metadata,
+        isPublic: meta.isPublic === true,
+        isGuest: meta.isGuest === true,
+        isShared: meta.isShared === true,
+      }
+    }
+    case 'agent_session': {
+      const row = (
+        await db.select().from(agenticSessions).where(eq(agenticSessions.id, entityId)).limit(1)
+      ).at(0)
+      if (!row) throw new Error('Session not found')
+      if (row.userId !== userId) throw new Error('Session not found')
+      const metadata = metadataForWorkspace(row.metadata, targetWorkspaceId, now)
+      await db
+        .update(agenticSessions)
+        .set({
+          isWorkspace: Boolean(targetWorkspaceId),
+          workspaceId: targetWorkspaceId,
+          projectId: targetWorkspaceId,
+          metadata,
+          updatedAt: now,
+        })
+        .where(eq(agenticSessions.id, entityId))
+      return {
+        id: row.id,
+        title: row.sessionTitle ?? '',
+        harness: row.harness,
+        status: row.status,
+        isPinned: Boolean(row.isPinned),
+        isPublic: Boolean(row.isPublic),
+        workspaceId: targetWorkspaceId,
+        isWorkspace: Boolean(targetWorkspaceId),
+        createdAt: row.createdAt,
+        updatedAt: now,
+      }
+    }
+  }
+}
+
+export const moveObjectToWorkspace = createServerFn({ method: 'POST' })
+  .validator((input: MoveObjectInput) => ({
+    kind: String(input.kind ?? '').trim().toLowerCase(),
+    id: String(input.id ?? '').trim(),
+    targetWorkspaceId:
+      input.targetWorkspaceId === undefined || input.targetWorkspaceId === null
+        ? null
+        : String(input.targetWorkspaceId).trim() || null,
+    sourceWorkspaceId:
+      input.sourceWorkspaceId === undefined || input.sourceWorkspaceId === null
+        ? null
+        : String(input.sourceWorkspaceId).trim() || null,
+  }))
+  .handler(async ({ data }): Promise<MoveObjectResult> => {
+    const session = await auth.api.getSession({ headers: getRequestHeaders() })
+    const userId = session?.user.id ?? null
+    if (!userId) throw new Error('Sign in to move this item')
+    const canonicalKind = canonicalObjectKind(data.kind)
+    if (!canonicalKind) throw new Error('Unsupported object type')
+    if (!data.id) throw new Error('Missing object id')
+    const targetWorkspaceId = normalizeTargetWorkspace(data.targetWorkspaceId, userId)
+    if (targetWorkspaceId && !(await canWriteToWorkspace(userId, targetWorkspaceId))) {
+      throw new Error('You do not have access to that workspace')
+    }
+
+    const entity = await moveWorkspaceObjectRow(
+      canonicalKind,
+      data.id,
+      targetWorkspaceId,
+      userId,
+      new Date().toISOString(),
+    )
+    const entityId = String(entity.id ?? data.id)
+    const updatedAt = String(entity.updatedAt ?? new Date().toISOString())
+    const previousKnown = await oldWorkspaceIdForEntity(
+      entityId,
+      canonicalKind,
+      data.sourceWorkspaceId,
+    )
+
+    await db
+      .delete(workspaceObjects)
+      .where(
+        and(
+          eq(workspaceObjects.entityId, entityId),
+          inArray(workspaceObjects.entityKind, JOIN_KINDS[canonicalKind]),
+        ),
+      )
+
+    if (targetWorkspaceId) {
+      await db.insert(workspaceObjects).values({
+        id: crypto.randomUUID(),
+        workspaceId: targetWorkspaceId,
+        entityKind: canonicalKind === 'credential' ? 'credential' : canonicalKind,
+        entityId,
+        userId,
+        createdAt: updatedAt,
+      })
+    }
+
+    const workspaceId = targetWorkspaceId
+    await broadcastRealtimeEvent({
+      userId,
+      kind:
+        canonicalKind === 'note'
+          ? 'idea'
+          : canonicalKind === 'credential'
+            ? 'vault'
+            : canonicalKind === 'agent_session'
+              ? 'agent'
+              : canonicalKind,
+      rowId: entityId,
+      action: 'update',
+      workspaceId,
+      tableId:
+        canonicalKind === 'note'
+          ? 'ideas'
+          : canonicalKind === 'goal'
+            ? 'goals'
+            : canonicalKind === 'event'
+              ? 'events'
+              : canonicalKind === 'form'
+                ? 'forms'
+                : canonicalKind === 'flow'
+                  ? 'workflows'
+                  : canonicalKind === 'credential'
+                    ? 'vault_items'
+                    : canonicalKind === 'totp'
+                      ? 'totp_secrets'
+                      : 'agentic_sessions',
+      payload: {
+        ...entity,
+        id: entityId,
+        workspaceId,
+        previousWorkspaceId: previousKnown,
+        updatedAt,
+      },
+    })
+
+    return {
+      success: true,
+      entityKind: canonicalKind,
+      entityId,
+      workspaceId,
+      isWorkspace: Boolean(workspaceId),
+      updatedAt,
+      previousWorkspaceId: previousKnown,
+      entity,
+      row: entity,
+    }
+  })

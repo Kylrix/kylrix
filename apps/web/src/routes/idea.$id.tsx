@@ -742,6 +742,8 @@ function IdeaPageContent() {
                   kind="idea"
                   id={current.id}
                   title={current.title || 'Untitled'}
+                  workspaceId={current.workspaceId ?? null}
+                  row={current as unknown as Record<string, unknown>}
                   onDelete={remove}
                   disabled={busy}
                 />

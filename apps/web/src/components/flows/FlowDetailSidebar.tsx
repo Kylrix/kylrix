@@ -65,6 +65,7 @@ function flowViewFromLocal(local: LocalFlow): FlowView {
     name: local.name,
     description: local.description,
     kind: local.kind,
+    workspaceId: local.workspaceId ?? null,
     isPublic: local.isPublic,
     reviewStatus: local.reviewStatus,
     stepCount: local.stepCount,
@@ -128,6 +129,7 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
           name: local.name,
           description: local.description,
           kind: local.kind,
+          workspaceId: local.workspaceId ?? null,
           isPublic: local.isPublic,
           reviewStatus: local.reviewStatus,
           stepCount: local.stepCount,
@@ -446,6 +448,8 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   kind="flow"
   id={flow.id}
   title={flow.name || 'Untitled'}
+  workspaceId={flow.workspaceId ?? null}
+  row={flow as unknown as Record<string, unknown>}
   onDelete={remove}
   disabled={busy}
 />
@@ -654,7 +658,7 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
 
           <ObjectMetadataCard
             id={flow.id}
-            workspaceId={null}
+            workspaceId={flow.workspaceId ?? null}
             createdAt={flow.createdAt}
             updatedAt={flow.updatedAt}
           />

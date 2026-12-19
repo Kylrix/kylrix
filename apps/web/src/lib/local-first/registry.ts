@@ -194,7 +194,8 @@ export function isPendingRow(row: LocalRow): boolean {
     record.pendingAction ||
       record.pendingDelete ||
       record.pendingKind ||
-      record.pendingSend,
+      record.pendingSend ||
+      record.pendingMove,
   )
 }
 
@@ -214,5 +215,8 @@ export function stripLocalMarkers<T extends object>(row: T): T {
   delete copy.pendingAccount
   delete copy.pendingSend
   delete copy.shareChanged
+  delete copy.pendingMove
+  delete copy.pendingMoveSource
+  delete copy.pendingMoveTarget
   return copy as T
 }

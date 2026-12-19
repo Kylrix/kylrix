@@ -35,13 +35,18 @@ export function mergeLocalRows<T extends LocalRow>(
     if ((localRow.updatedAt ?? '') >= (remote.updatedAt ?? '')) return localRow
     return remote
   }
+  const preferPendingMove = (base: T, incoming: T): T => {
+    const baseMove = Boolean((base as Record<string, unknown>).pendingMove)
+    const incomingMove = Boolean((incoming as Record<string, unknown>).pendingMove)
+    if (baseMove !== incomingMove) return baseMove ? base : incoming
+    return String(incoming.updatedAt ?? '') > String(base.updatedAt ?? '') ? incoming : base
+  }
 
   for (const row of serverRows) {
     if (deletedIds.has(row.id) || seen.has(row.id)) continue
     seen.add(row.id)
     const cached = cacheById.get(row.id)
-    const newer =
-      cached && String(cached.updatedAt ?? '') > String(row.updatedAt ?? '') ? cached : row
+    const newer = cached ? preferPendingMove(row, cached) : row
     merged.push(pick(newer))
   }
 

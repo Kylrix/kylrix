@@ -959,6 +959,8 @@ function AgentSessionPage() {
             kind="agent"
             id={sessionId}
             title={current.title || 'Untitled session'}
+            workspaceId={current.workspaceId ?? null}
+            row={current as unknown as Record<string, unknown>}
             onDelete={remove}
             disabled={busy}
             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--ob-text-subtle)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)] disabled:opacity-50"

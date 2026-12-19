@@ -405,7 +405,7 @@ function vaultRowReadFields(row: typeof vaultItems.$inferSelect) {
   }
 }
 
-function vaultRowToSecret(row: typeof vaultItems.$inferSelect): VaultSecretRow {
+export function vaultRowToSecret(row: typeof vaultItems.$inferSelect): VaultSecretRow {
   const meta = parseMetadata(row.metadata)
   const isV2 = Number(row.storageVersion) >= 2
   const fields = vaultRowReadFields(row)

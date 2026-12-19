@@ -337,6 +337,8 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   kind="idea"
   id={idea.id}
   title={idea.title || 'Untitled'}
+  workspaceId={idea.workspaceId ?? null}
+  row={idea as unknown as Record<string, unknown>}
   onDelete={remove}
   disabled={busy}
 />

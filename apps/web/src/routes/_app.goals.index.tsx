@@ -8,6 +8,7 @@ import { ObjectCard } from '../components/objects/ObjectCard'
 import { ObjectCardMeta, priorityColor } from '../components/objects/ObjectCardMeta'
 import { useContextMenu } from '../components/context-menu/ContextMenuProvider'
 import { buildObjectMenuItems } from '../components/context-menu/ObjectMenu'
+import { useWorkspaceMove } from '../components/context-menu/WorkspaceMoveMenu'
 import { ShareStatusButton } from '../components/share/ShareStatusButton'
 import { useShareSidebar } from '../components/share/ShareSidebarProvider'
 import { useObjectSidebar } from '../components/sidebar/ObjectSidebarProvider'
@@ -93,6 +94,7 @@ function GoalsPage() {
   const router = useRouter()
   const { openDetail, openCollaboratorKeys, confirmDelete } = useObjectSidebar()
   const { openMenu } = useContextMenu()
+  const getMoveItems = useWorkspaceMove()
   const { rows: localGoals } = useLocalRows<LocalGoal>('goal')
   const cachedGoals = useCachedRows<Goal>('goals')
   const [composerOpen, setComposerOpen] = useState(search.new === true)
@@ -165,6 +167,13 @@ function GoalsPage() {
       items: buildObjectMenuItems({
         kind: 'goal',
         title: goal.title || 'Untitled',
+        moveItems: getMoveItems({
+          kind: 'goal',
+          id: goal.id,
+          title: goal.title || 'Untitled',
+          row: goal as unknown as Record<string, unknown>,
+          sourceWorkspaceId: goal.workspaceId ?? null,
+        }),
         isPublic: goal.isPublic,
         onOpen: () => openDetail('goal', goal.id),
         onCollaboratorKeys: () =>

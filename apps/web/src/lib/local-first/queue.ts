@@ -10,7 +10,7 @@ export type ObjectKind =
   | 'totp'
   | 'agent'
 
-export type PendingAction = 'upsert' | 'delete'
+export type PendingAction = 'upsert' | 'delete' | 'move'
 
 export type PendingEntry = {
   key: string
@@ -21,6 +21,8 @@ export type PendingEntry = {
   attempts: number
   queuedAt: number
   nextAttemptAt?: number
+  sourceWorkspaceId?: string | null
+  targetWorkspaceId?: string | null
 }
 
 export type QueueOptions = { typing?: boolean }
@@ -38,6 +40,10 @@ export function pendingKey(kind: ObjectKind, id: string): string {
   return `${kind}:${id}`
 }
 
+export function pendingMoveKey(kind: ObjectKind, id: string): string {
+  return `move:${kind}:${id}`
+}
+
 export async function listPending(): Promise<PendingEntry[]> {
   const rows = await pendingStore.list()
   return rows.sort((a, b) => a.queuedAt - b.queuedAt)
@@ -48,6 +54,14 @@ export async function getPending(kind: ObjectKind, id: string): Promise<PendingE
   return rows.find((row) => row.key === pendingKey(kind, id)) ?? null
 }
 
+export async function getPendingMove(
+  kind: ObjectKind,
+  id: string,
+): Promise<PendingEntry | null> {
+  const rows = await pendingStore.list()
+  return rows.find((row) => row.key === pendingMoveKey(kind, id)) ?? null
+}
+
 export async function enqueuePending(
   kind: ObjectKind,
   id: string,
@@ -56,6 +70,9 @@ export async function enqueuePending(
 ): Promise<PendingEntry> {
   const key = pendingKey(kind, id)
   const existing = await getPending(kind, id)
+  if (action === 'delete') {
+    await pendingStore.remove(pendingMoveKey(kind, id))
+  }
   const now = Date.now()
   const entry: PendingEntry = {
     key,
@@ -66,12 +83,46 @@ export async function enqueuePending(
     attempts: existing?.action === action ? existing.attempts : 0,
     queuedAt: existing?.queuedAt ?? now,
     nextAttemptAt: undefined,
+    sourceWorkspaceId: existing?.sourceWorkspaceId,
+    targetWorkspaceId: existing?.targetWorkspaceId,
   }
   await pendingStore.save(entry)
   if (typeof window !== 'undefined') {
     window.dispatchEvent(
       new CustomEvent<{ entry: PendingEntry; typing: boolean }>('kylrix-local-queued', {
         detail: { entry, typing: options.typing === true },
+      }),
+    )
+  }
+  return entry
+}
+
+export async function enqueuePendingMove(
+  kind: ObjectKind,
+  id: string,
+  options: { sourceWorkspaceId?: string | null; targetWorkspaceId?: string | null } = {},
+): Promise<PendingEntry> {
+  const key = pendingMoveKey(kind, id)
+  const rows = await pendingStore.list()
+  const existing = rows.find((row) => row.key === key) ?? null
+  const now = Date.now()
+  const entry: PendingEntry = {
+    key,
+    kind,
+    id,
+    action: 'move',
+    revision: makeRevision(),
+    attempts: existing?.action === 'move' ? existing.attempts : 0,
+    queuedAt: existing?.queuedAt ?? now,
+    nextAttemptAt: undefined,
+    sourceWorkspaceId: options.sourceWorkspaceId ?? null,
+    targetWorkspaceId: options.targetWorkspaceId ?? null,
+  }
+  await pendingStore.save(entry)
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(
+      new CustomEvent<{ entry: PendingEntry; typing: boolean }>('kylrix-local-queued', {
+        detail: { entry, typing: false },
       }),
     )
   }
@@ -96,8 +147,13 @@ export async function updatePending(
   await pendingStore.save({ ...current, ...patch })
 }
 
+export async function cancelPendingMove(kind: ObjectKind, id: string): Promise<void> {
+  await pendingStore.remove(pendingMoveKey(kind, id))
+}
+
 export async function cancelPending(kind: ObjectKind, id: string): Promise<void> {
   await pendingStore.remove(pendingKey(kind, id))
+  await pendingStore.remove(pendingMoveKey(kind, id))
 }
 
 export async function clearPendingForId(kind: ObjectKind, id: string): Promise<void> {

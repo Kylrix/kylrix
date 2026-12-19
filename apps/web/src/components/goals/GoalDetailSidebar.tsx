@@ -429,6 +429,8 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   kind="goal"
   id={goal.id}
   title={goal.title || 'Untitled'}
+  workspaceId={goal.workspaceId ?? null}
+  row={goal as unknown as Record<string, unknown>}
   onDelete={remove}
   disabled={busy}
 />

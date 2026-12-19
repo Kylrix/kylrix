@@ -7,6 +7,7 @@ import { FormComposer } from '../components/forms/FormComposer'
 import { useObjectSidebar } from '../components/sidebar/ObjectSidebarProvider'
 import { useContextMenu } from '../components/context-menu/ContextMenuProvider'
 import { buildObjectMenuItems } from '../components/context-menu/ObjectMenu'
+import { useWorkspaceMove } from '../components/context-menu/WorkspaceMoveMenu'
 import { ContextMenuTarget } from '../components/context-menu/ContextMenuTarget'
 import { ShareStatusButton } from '../components/share/ShareStatusButton'
 import { useShareSidebar } from '../components/share/ShareSidebarProvider'
@@ -84,6 +85,7 @@ function FormsPage() {
   const router = useRouter()
   const { openDetail, openCollaboratorKeys, confirmDelete } = useObjectSidebar()
   const { openMenu } = useContextMenu()
+  const getMoveItems = useWorkspaceMove()
   const cachedForms = useCachedRows<Form>('forms')
   const [composerOpen, setComposerOpen] = useState(search.new === true)
   const { rows: localForms } = useLocalRows<LocalForm>('form')
@@ -164,6 +166,13 @@ function FormsPage() {
       items: buildObjectMenuItems({
         kind: 'form',
         title: form.title || 'Untitled',
+        moveItems: getMoveItems({
+          kind: 'form',
+          id: form.id,
+          title: form.title || 'Untitled',
+          row: form as unknown as Record<string, unknown>,
+          sourceWorkspaceId: form.workspaceId ?? null,
+        }),
         isPublic: form.isPublished,
         onOpen: () => openDetail('form', form.id),
         onCollaboratorKeys: () =>

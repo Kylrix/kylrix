@@ -44,6 +44,7 @@ export function buildLocalFlow(input: {
   name: string
   description?: string
   kind: string
+  workspaceId?: string | null
 }): LocalFlow {
   const now = new Date().toISOString()
   return {
@@ -52,6 +53,7 @@ export function buildLocalFlow(input: {
     name: input.name.trim().slice(0, 200) || 'Untitled flow',
     description: String(input.description ?? '').slice(0, 20_000),
     kind: input.kind,
+    workspaceId: input.workspaceId ?? null,
     isPublic: false,
     reviewStatus: null,
     stepCount: 0,

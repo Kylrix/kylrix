@@ -28,6 +28,7 @@ export type ObjectMenuOptions = {
   onToggleStatus?: () => void | Promise<void>
   statusLabel?: string
   extra?: ContextMenuItem[]
+  moveItems?: ContextMenuItem[]
   onDelete?: () => void | Promise<void>
 }
 
@@ -80,6 +81,10 @@ export function buildObjectMenuItems(options: ObjectMenuOptions): ContextMenuIte
 
   if (options.extra?.length) {
     items.push(...options.extra)
+  }
+
+  if (options.moveItems?.length) {
+    items.push(...options.moveItems)
   }
 
   if (options.onTogglePin) {

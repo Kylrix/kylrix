@@ -12,6 +12,7 @@ import { useObjectSidebar } from '../components/sidebar/ObjectSidebarProvider'
 import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
 import { useContextMenu } from '../components/context-menu/ContextMenuProvider'
 import { buildObjectMenuItems } from '../components/context-menu/ObjectMenu'
+import { useWorkspaceMove } from '../components/context-menu/WorkspaceMoveMenu'
 import { ContextMenuTarget } from '../components/context-menu/ContextMenuTarget'
 import { ShareStatusButton } from '../components/share/ShareStatusButton'
 import { useShareSidebar } from '../components/share/ShareSidebarProvider'
@@ -86,6 +87,7 @@ function VaultPage() {
   const { open: openLogin } = useLoginDrawer()
   const { openShare } = useShareSidebar()
   const { openMenu } = useContextMenu()
+  const getMoveItems = useWorkspaceMove()
   const { mek, setMek, ensureVaultReadyForUse, requireVaultUnlocked } = useVaultSession()
   const [signedIn, setSignedIn] = useState(loaderData.signedIn)
   const [userId, setUserId] = useState(loaderData.userId)
@@ -381,6 +383,13 @@ function VaultPage() {
         kind: 'vault',
         title,
         isPublic: item.isPublic,
+        moveItems: getMoveItems({
+          kind: 'vault',
+          id: item.id,
+          title,
+          row: item as unknown as Record<string, unknown>,
+          sourceWorkspaceId: item.workspaceId ?? null,
+        }),
         onOpen: () => openVaultDetail(item.id),
         onCollaboratorKeys: () => openCollaboratorKeys('vault', item.id, title),
         onPruneEnv: isEnvItem ? () => openEnvPrune(item.id, title) : undefined,

@@ -257,8 +257,9 @@ export function useLocalFirstCollection<T>(options: LocalFirstCollectionOptions<
           if (!record.id) return row
           remoteIds.add(record.id)
           const cached = existingById.get(record.id) as
-            | (T & { updatedAt?: string | null })
+            | (T & { updatedAt?: string | null; pendingMove?: unknown })
             | undefined
+          if (cached?.pendingMove) return cached
           if (cached && String(cached.updatedAt ?? '') > String(record.updatedAt ?? '')) {
             return cached
           }
@@ -271,11 +272,15 @@ export function useLocalFirstCollection<T>(options: LocalFirstCollectionOptions<
             pendingAction?: unknown
             pendingDelete?: unknown
             pendingKind?: unknown
+            pendingMove?: unknown
           }
           if (!record.id || remoteIds.has(record.id)) continue
           const updatedAt = record.updatedAt ? Date.parse(record.updatedAt) : Number.NaN
           const pendingLocal = Boolean(
-            record.pendingAction || record.pendingDelete || record.pendingKind,
+            record.pendingAction ||
+              record.pendingDelete ||
+              record.pendingKind ||
+              record.pendingMove,
           )
           const appearedDuringFetch = !startIds.has(record.id)
           if (
@@ -304,8 +309,14 @@ export function useLocalFirstCollection<T>(options: LocalFirstCollectionOptions<
               mergedIndex.set(record.id, merged.length - 1)
               continue
             }
-            const mergedRow = merged[index] as T & { updatedAt?: string | null }
-            if (String(record.updatedAt ?? '') > String(mergedRow.updatedAt ?? '')) {
+            const mergedRow = merged[index] as T & {
+              updatedAt?: string | null
+              pendingMove?: unknown
+            }
+            const incoming = record as T & { pendingMove?: unknown }
+            if (incoming.pendingMove) {
+              merged[index] = row
+            } else if (String(record.updatedAt ?? '') > String(mergedRow.updatedAt ?? '')) {
               merged[index] = row
             }
           }

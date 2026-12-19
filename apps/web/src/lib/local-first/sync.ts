@@ -1,8 +1,10 @@
 import {
   ackPending,
   enqueuePending,
+  enqueuePendingMove,
   listPending,
   pendingKey,
+  pendingMoveKey,
   updatePending,
 } from './queue'
 import type { ObjectKind, PendingAction, PendingEntry } from './queue'
@@ -72,6 +74,11 @@ import {
   listPendingAgentMessages,
 } from '../offline/agent-store'
 import type { LocalAgentSession } from '../offline/agent-store'
+import { moveObjectToWorkspace } from '../../server/move'
+import {
+  finalizeWorkspaceMoveLocally,
+  hasNonMovePending,
+} from './move'
 
 const TYPING_DEBOUNCE = 600
 const DISCRETE_DEBOUNCE = 250
@@ -405,6 +412,7 @@ async function syncFlow(entry: PendingEntry, row: LocalFlow | null): Promise<voi
         name: row.name,
         description: row.description,
         kind: row.kind,
+        workspaceId: row.workspaceId ?? null,
       },
     })
     if (row.detailSteps || row.detailTriggers) {
@@ -531,6 +539,7 @@ async function syncVault(entry: PendingEntry, row: LocalVaultItem | null): Promi
 
 function totpMetadataFallback(row: LocalTotpItem): string {
   return JSON.stringify({
+    ...parseMetadataObject(row.metadata),
     issuer: row.issuer,
     accountName: row.accountName,
     url: row.url,
@@ -607,6 +616,71 @@ async function syncAgent(entry: PendingEntry, row: LocalAgentSession | null): Pr
   if (row.shareChanged) {
     await setAgentSessionPublic({ data: { id: row.id, isPublic: Boolean(row.isPublic) } })
   }
+}
+
+const SERVER_MOVE_KIND: Record<ObjectKind, string> = {
+  goal: 'goal',
+  idea: 'note',
+  event: 'event',
+  form: 'form',
+  flow: 'flow',
+  vault: 'credential',
+  totp: 'totp',
+  agent: 'agent_session',
+}
+
+async function syncMove(entry: PendingEntry): Promise<{
+  row: Record<string, unknown>
+  previousWorkspaceId: string | null
+}> {
+  const local = (await getLocalRow(entry.kind, entry.id).catch(() => null)) as
+    | Record<string, unknown>
+    | null
+  const target =
+    entry.targetWorkspaceId !== undefined
+      ? entry.targetWorkspaceId
+      : (local?.pendingMoveTarget as string | null | undefined) ??
+        (local?.workspaceId as string | null | undefined) ??
+        null
+  const source =
+    entry.sourceWorkspaceId ??
+    (local?.pendingMoveSource as string | null | undefined) ??
+    null
+  const result = await moveObjectToWorkspace({
+    data: {
+      kind: SERVER_MOVE_KIND[entry.kind],
+      id: entry.id,
+      targetWorkspaceId: target,
+      sourceWorkspaceId: source,
+    },
+  })
+  const entity = (result.entity ?? result.row ?? {}) as Record<string, unknown>
+  return {
+    row: {
+      ...entity,
+      id: result.entityId ?? entity.id ?? entry.id,
+      workspaceId: result.workspaceId ?? null,
+      isWorkspace: Boolean(result.workspaceId),
+      updatedAt: result.updatedAt ?? entity.updatedAt,
+    },
+    previousWorkspaceId: result.previousWorkspaceId ?? source,
+  }
+}
+
+async function finalizeMoveSuccess(
+  entry: PendingEntry,
+  serverRow: Record<string, unknown>,
+  previousWorkspaceId: string | null,
+): Promise<void> {
+  const acked = await ackPending(entry.key, entry.revision)
+  if (!acked) return
+  await finalizeWorkspaceMoveLocally(
+    entry.kind,
+    entry.id,
+    serverRow,
+    previousWorkspaceId,
+  )
+  dispatchSynced(entry)
 }
 
 async function syncEntry(entry: PendingEntry): Promise<LocalRow | null> {
@@ -719,9 +793,22 @@ async function recoverOrphanedPendingRows(): Promise<void> {
     const rows = await listLocalRows(kind).catch(() => [])
     for (const row of rows) {
       if (!isPendingRow(row)) continue
+      const record = row as Record<string, unknown>
+      const moveKey = pendingMoveKey(kind, row.id)
+      if (record.pendingMove === true) {
+        if (!queued.has(moveKey)) {
+          await enqueuePendingMove(kind, row.id, {
+            sourceWorkspaceId:
+              (record.pendingMoveSource as string | null | undefined) ?? null,
+            targetWorkspaceId:
+              (record.pendingMoveTarget as string | null | undefined) ?? null,
+          })
+          queued.add(moveKey)
+        }
+        if (!hasNonMovePending(kind, record)) continue
+      }
       const key = pendingKey(kind, row.id)
       if (queued.has(key)) continue
-      const record = row as Record<string, unknown>
       const action: PendingAction =
         kind === 'vault' || kind === 'totp'
           ? record.pendingKind === 'delete'
@@ -771,8 +858,13 @@ async function flushQueue(force = false): Promise<void> {
         continue
       }
       try {
-        const snapshot = await syncEntry(entry)
-        await finalizeSuccess(entry, snapshot)
+        if (entry.action === 'move') {
+          const moved = await syncMove(entry)
+          await finalizeMoveSuccess(entry, moved.row, moved.previousWorkspaceId)
+        } else {
+          const snapshot = await syncEntry(entry)
+          await finalizeSuccess(entry, snapshot)
+        }
       } catch (error) {
         dispatchSyncError(entry, error)
         const attempts = entry.attempts + 1

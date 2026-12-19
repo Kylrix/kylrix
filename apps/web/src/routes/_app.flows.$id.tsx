@@ -576,6 +576,8 @@ function FlowDetailPage() {
             kind="flow"
             id={flow.id}
             title={title || flow.name || 'Untitled'}
+            workspaceId={current.workspaceId ?? null}
+            row={current as unknown as Record<string, unknown>}
             onDelete={remove}
             disabled={busy}
             className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--ob-border)] text-[var(--ob-text-subtle)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)] disabled:opacity-40"

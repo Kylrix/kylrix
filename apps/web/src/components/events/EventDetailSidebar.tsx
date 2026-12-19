@@ -451,6 +451,8 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
   kind="event"
   id={event.id}
   title={event.title || 'Untitled'}
+  workspaceId={event.workspaceId ?? null}
+  row={event as unknown as Record<string, unknown>}
   onDelete={remove}
   disabled={busy}
 />

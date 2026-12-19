@@ -808,6 +808,8 @@ function EventDetailContent() {
               kind="event"
               id={event.id}
               title={title || 'Untitled'}
+              workspaceId={event.workspaceId ?? null}
+              row={event as unknown as Record<string, unknown>}
               onDelete={remove}
               disabled={busy}
               className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/20 bg-black text-white transition-colors hover:border-white/40 disabled:opacity-50"

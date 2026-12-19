@@ -786,7 +786,15 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
           >
             {row.isPublic ? <GlobeLock size={14} /> : <Globe size={14} />}
           </SidebarIconAction>
-          <ObjectOverflowButton kind="vault" id={row.id} title={title} onDelete={remove} disabled={busy} />
+          <ObjectOverflowButton
+            kind="vault"
+            id={row.id}
+            title={title}
+            workspaceId={row.workspaceId ?? null}
+            row={row as unknown as Record<string, unknown>}
+            onDelete={remove}
+            disabled={busy}
+          />
         </>
       }
       footer={

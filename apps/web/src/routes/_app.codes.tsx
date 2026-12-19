@@ -12,6 +12,7 @@ import { useNativeSidebar } from '../components/sidebar/NativeSidebar'
 import { useObjectSidebar } from '../components/sidebar/ObjectSidebarProvider'
 import { useContextMenu } from '../components/context-menu/ContextMenuProvider'
 import { buildObjectMenuItems } from '../components/context-menu/ObjectMenu'
+import { useWorkspaceMove } from '../components/context-menu/WorkspaceMoveMenu'
 import { useLongPress } from '../components/context-menu/useLongPress'
 import { ShareStatusButton } from '../components/share/ShareStatusButton'
 import { useShareSidebar } from '../components/share/ShareSidebarProvider'
@@ -112,6 +113,7 @@ function TotpCard({
   onDelete: () => void | Promise<void>
 }) {
   const { openMenu } = useContextMenu()
+  const getMoveItems = useWorkspaceMove()
   const [copied, setCopied] = useState(false)
   const [shareBusy, setShareBusy] = useState(false)
   const [shareCopied, setShareCopied] = useState(false)
@@ -191,6 +193,13 @@ function TotpCard({
         kind: 'totp',
         title: issuerTitle,
         isPublic: item.isPublic,
+        moveItems: getMoveItems({
+          kind: 'totp',
+          id: item.id,
+          title: issuerTitle,
+          row: item as unknown as Record<string, unknown>,
+          sourceWorkspaceId: item.workspaceId ?? null,
+        }),
         onOpen,
         onCollaboratorKeys,
         onCopyText: code ? () => navigator.clipboard.writeText(code) : undefined,

@@ -3,6 +3,9 @@ import { useContextMenu } from './ContextMenuProvider'
 import { buildObjectMenuItems } from './ObjectMenu'
 import type { ObjectMenuKind } from './ObjectMenu'
 import { useObjectSidebar } from '../sidebar/ObjectSidebarProvider'
+import { useWorkspaceMove } from './WorkspaceMoveMenu'
+import { CACHE_BY_KIND, getLocalRowSync } from '../../lib/local-first/registry'
+import { readCacheSync } from '../../lib/offline/store'
 
 export function ObjectOverflowButton({
   kind,
@@ -13,6 +16,8 @@ export function ObjectOverflowButton({
   disabled,
   className,
   iconSize = 14,
+  workspaceId,
+  row,
 }: {
   kind: ObjectMenuKind
   id: string
@@ -22,9 +27,45 @@ export function ObjectOverflowButton({
   disabled?: boolean
   className?: string
   iconSize?: number
+  workspaceId?: string | null
+  row?: Record<string, unknown> | null
 }) {
   const { openMenu } = useContextMenu()
   const { confirmDelete } = useObjectSidebar()
+  const getMoveItems = useWorkspaceMove()
+  const localRow = getLocalRowSync(kind, id) as Record<string, unknown> | null
+  const detailCache =
+    kind === 'form'
+      ? `form:${id}`
+      : kind === 'flow'
+        ? `flow:${id}`
+        : kind === 'agent'
+          ? `agent:session:${id}`
+          : null
+  const detailRow = detailCache
+    ? (readCacheSync<Record<string, unknown>>(detailCache)?.items.find((item) => item.id === id) ??
+      null)
+    : null
+  const cachedRow =
+    readCacheSync<Record<string, unknown>>(CACHE_BY_KIND[kind])?.items.find(
+      (item) => item.id === id,
+    ) ?? null
+  const resolvedRow = row ?? localRow ?? detailRow ?? cachedRow
+  const resolvedWorkspaceId =
+    workspaceId !== undefined
+      ? workspaceId
+      : resolvedRow && typeof resolvedRow.workspaceId === 'string'
+        ? resolvedRow.workspaceId
+        : resolvedRow && resolvedRow.workspaceId === null
+          ? null
+          : undefined
+  const moveItems = getMoveItems({
+    kind,
+    id,
+    title,
+    row: resolvedRow,
+    sourceWorkspaceId: resolvedWorkspaceId,
+  })
 
   return (
     <button
@@ -40,6 +81,7 @@ export function ObjectOverflowButton({
             kind,
             title,
             onOpen,
+            moveItems,
             onDelete: () =>
               confirmDelete({
                 kind,

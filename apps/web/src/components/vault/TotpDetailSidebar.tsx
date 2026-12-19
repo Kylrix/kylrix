@@ -663,7 +663,15 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
           >
             {row.isPublic ? <GlobeLock size={14} /> : <Globe size={14} />}
           </SidebarIconAction>
-          <ObjectOverflowButton kind="totp" id={row.id} title={title} onDelete={remove} disabled={busy} />
+          <ObjectOverflowButton
+            kind="totp"
+            id={row.id}
+            title={title}
+            workspaceId={row.workspaceId ?? null}
+            row={row as unknown as Record<string, unknown>}
+            onDelete={remove}
+            disabled={busy}
+          />
         </>
       }
       footer={

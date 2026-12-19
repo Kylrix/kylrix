@@ -10,6 +10,7 @@ import { ObjectCardMeta } from '../components/objects/ObjectCardMeta'
 import { useObjectSidebar } from '../components/sidebar/ObjectSidebarProvider'
 import { useContextMenu } from '../components/context-menu/ContextMenuProvider'
 import { buildObjectMenuItems } from '../components/context-menu/ObjectMenu'
+import { useWorkspaceMove } from '../components/context-menu/WorkspaceMoveMenu'
 import { ShareStatusButton } from '../components/share/ShareStatusButton'
 import { useShareSidebar } from '../components/share/ShareSidebarProvider'
 import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
@@ -82,6 +83,7 @@ function IdeasPage() {
   const router = useRouter()
   const { openDetail, openCollaboratorKeys, confirmDelete } = useObjectSidebar()
   const { openMenu } = useContextMenu()
+  const getMoveItems = useWorkspaceMove()
   const { rows: localIdeas } = useLocalRows<LocalIdea>('idea')
   const cachedIdeas = useCachedRows<Idea>('ideas')
   const [composerOpen, setComposerOpen] = useState(search.new === true)
@@ -179,6 +181,13 @@ function IdeasPage() {
       items: buildObjectMenuItems({
         kind: 'idea',
         title: idea.title || 'Untitled',
+        moveItems: getMoveItems({
+          kind: 'idea',
+          id: idea.id,
+          title: idea.title || 'Untitled',
+          row: idea as unknown as Record<string, unknown>,
+          sourceWorkspaceId: idea.workspaceId ?? null,
+        }),
         isPublic: idea.isPublic,
         isPinned: idea.isPinned,
         signedIn,

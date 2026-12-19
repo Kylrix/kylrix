@@ -7,6 +7,7 @@ import { useObjectSidebar } from '../components/sidebar/ObjectSidebarProvider'
 import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
 import { useContextMenu } from '../components/context-menu/ContextMenuProvider'
 import { buildObjectMenuItems } from '../components/context-menu/ObjectMenu'
+import { useWorkspaceMove } from '../components/context-menu/WorkspaceMoveMenu'
 import { ContextMenuTarget } from '../components/context-menu/ContextMenuTarget'
 import { ShareStatusButton } from '../components/share/ShareStatusButton'
 import { useShareSidebar } from '../components/share/ShareSidebarProvider'
@@ -34,6 +35,7 @@ import { getShellState } from '../lib/local-first/shell-store'
 import { mergeLocalRows } from '../lib/local-first/merge'
 import { nudgeSync } from '../lib/local-first/sync'
 import { getCurrentSession } from '../server/session'
+import { getStoredActiveWorkspaceId, useWorkspace } from '../components/workspace/WorkspaceProvider'
 
 export const Route = createFileRoute('/_app/flows')({
   head: () => ({ meta: [{ title: 'Flows · Kylrix' }] }),
@@ -86,6 +88,8 @@ function FlowsPage() {
   const loaderData = Route.useLoaderData()
   const shell = useShellSession()
   const signedIn = Boolean(shell.user)
+  const { active } = useWorkspace()
+  const activeWorkspaceId = active?.id ?? getStoredActiveWorkspaceId()
   const flowsCollection = useLocalFirstCollection<Flow>({
     cacheName: 'flows',
     initialRows: loaderData.flows,
@@ -93,6 +97,7 @@ function FlowsPage() {
     initialOffline: loaderData.offline,
     enabled: signedIn,
     fetchRemote: () => listFlows(),
+    revalidateKey: activeWorkspaceId ?? 'personal',
   })
   const installedCollection = useLocalFirstCollection<string>({
     cacheName: 'flow-installed-ids',
@@ -117,6 +122,7 @@ function FlowsPage() {
   const { open: openLogin } = useLoginDrawer()
   const { openShare } = useShareSidebar()
   const { openMenu } = useContextMenu()
+  const getMoveItems = useWorkspaceMove()
   const cachedFlows = useCachedRows<Flow>('flows')
   const [creating, setCreating] = useState(search.new === true)
   const [installBusyId, setInstallBusyId] = useState<string | null>(null)
@@ -138,6 +144,16 @@ function FlowsPage() {
         installed: installedIds.includes(flow.id),
       })),
     [flows, cachedFlows, localFlows, installedIds],
+  )
+
+  const scopedFlows = useMemo(
+    () =>
+      allFlows
+        .filter((flow) =>
+          activeWorkspaceId ? flow.workspaceId === activeWorkspaceId : !flow.workspaceId,
+        )
+        .sort((a, b) => String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? ''))),
+    [allFlows, activeWorkspaceId],
   )
 
   const flowShareUrl = (id: string) => `${window.location.origin}/flow/${id}`
@@ -210,6 +226,13 @@ function FlowsPage() {
       items: buildObjectMenuItems({
         kind: 'flow',
         title: flow.name || 'Untitled',
+        moveItems: getMoveItems({
+          kind: 'flow',
+          id: flow.id,
+          title: flow.name || 'Untitled',
+          row: flow as unknown as Record<string, unknown>,
+          sourceWorkspaceId: flow.workspaceId ?? null,
+        }),
         isPublic: flow.isPublic,
         onOpen: () => openDetail('flow', flow.id),
         onCollaboratorKeys: () =>
@@ -258,7 +281,7 @@ function FlowsPage() {
         }
       />
 
-      {allFlows.length === 0 ? (
+      {scopedFlows.length === 0 ? (
         <EmptyState
           icon={<Workflow size={22} />}
           title="No flows yet"
@@ -275,7 +298,7 @@ function FlowsPage() {
         />
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {allFlows.map((flow) => {
+          {scopedFlows.map((flow) => {
             const updated = formatRelativeTime(flow.updatedAt)
             return (
               <ContextMenuTarget
