@@ -23,6 +23,9 @@ function EcosystemPanelContent({
   onOpenLogin: () => void
 }) {
   const { workspaces, active, defaultWorkspaceName, setActive } = useWorkspace()
+  const orderedWorkspaces = active
+    ? [active, ...workspaces.filter((workspace) => workspace.id !== active.id)]
+    : workspaces
   const router = useRouter()
   const [creating, setCreating] = useState(false)
   const [name, setName] = useState('')
@@ -297,7 +300,7 @@ function EcosystemPanelContent({
               canShare: false,
             })}
 
-            {workspaces.map((workspace) =>
+            {orderedWorkspaces.map((workspace) =>
               renderRow({
                 key: workspace.id,
                 title: workspace.name,

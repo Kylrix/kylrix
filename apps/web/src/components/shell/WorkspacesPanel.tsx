@@ -24,6 +24,9 @@ function WorkspacesPanelContent({
   onOpenLogin: () => void
 }) {
   const { workspaces, active, defaultWorkspaceName, setActive } = useWorkspace()
+  const orderedWorkspaces = active
+    ? [active, ...workspaces.filter((workspace) => workspace.id !== active.id)]
+    : workspaces
   const router = useRouter()
   const [creating, setCreating] = useState(false)
   const [name, setName] = useState('')
@@ -156,7 +159,7 @@ function WorkspacesPanelContent({
           </div>
         </div>
 
-        {workspaces.map((workspace) => {
+        {orderedWorkspaces.map((workspace) => {
           const isActive = active?.id === workspace.id
           const accent = workspace.isAgentic ? 'var(--ob-tone-indigo-soft)' : 'var(--ob-tone-amber)'
           const isShared = sharedIds.has(workspace.id)
