@@ -846,6 +846,7 @@ export const updateWorkspaceScopedInvite = createServerFn({ method: 'POST' })
       id: string
       scope?: string
       keychainScope?: boolean
+      label?: string | null
     }) => ({
       workspaceId: String(input.workspaceId),
       id: String(input.id),
@@ -854,6 +855,10 @@ export const updateWorkspaceScopedInvite = createServerFn({ method: 'POST' })
           ? input.scope
           : 'read',
       keychainScope: Boolean(input.keychainScope),
+      label:
+        input.label === undefined
+          ? undefined
+          : String(input.label ?? '').trim().slice(0, 80) || null,
     }),
   )
   .handler(async ({ data }): Promise<WorkspaceScopedInviteView> => {
@@ -870,6 +875,7 @@ export const updateWorkspaceScopedInvite = createServerFn({ method: 'POST' })
       .set({
         accessScope: data.scope,
         keychainScope: data.keychainScope,
+        ...(data.label !== undefined ? { label: data.label } : {}),
         updatedAt: now,
       })
       .where(
