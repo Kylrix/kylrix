@@ -15,6 +15,11 @@ import type { MyCoupon } from '../../server/billing/coupons'
 import { listMyCoupons } from '../../server/billing/coupons'
 import type { ContributorOverview } from '../../server/contributors'
 import { getMyContributorOverview } from '../../server/contributors'
+import { useCachedRows } from '../../lib/local-first/hooks'
+import {
+  profileOwnContributorCacheKey,
+  writeCachedOwnContributor,
+} from '../../lib/local-first/profile-cache'
 import { formatDateLabel } from '../../lib/format'
 import { SignInButton } from '../auth/SignInButton'
 import { GiftProSidebar } from './GiftProSidebar'
@@ -97,7 +102,11 @@ export function BillingPanel({
   billing: BillingStatus | null
   signedIn: boolean
 }) {
-  const [contributor, setContributor] = useState<ContributorOverview | null>(null)
+  const contributorCacheKey = billing?.userId
+    ? profileOwnContributorCacheKey(billing.userId)
+    : 'profile:contributor:own:anonymous'
+  const cachedContributorRows = useCachedRows<ContributorOverview>(contributorCacheKey)
+  const cachedContributor = cachedContributorRows[0] ?? null
   const [contributorLoading, setContributorLoading] = useState(false)
   const [coupons, setCoupons] = useState<MyCoupon[]>([])
   const [couponsLoading, setCouponsLoading] = useState(false)
@@ -110,27 +119,27 @@ export function BillingPanel({
   const isLifetime = tier === 'LIFETIME'
 
   useEffect(() => {
-    if (tier !== 'CONTRIBUTOR') {
-      setContributor(null)
+    if (tier !== 'CONTRIBUTOR' || !billing?.userId) {
       setContributorLoading(false)
       return
     }
     let cancelled = false
     setContributorLoading(true)
     getMyContributorOverview()
-      .then((data) => {
-        if (!cancelled) setContributor(data)
+      .then(async (data) => {
+        if (!data) return
+        await writeCachedOwnContributor(billing.userId, data)
       })
-      .catch(() => {
-        if (!cancelled) setContributor(null)
-      })
+      .catch(() => undefined)
       .finally(() => {
         if (!cancelled) setContributorLoading(false)
       })
     return () => {
       cancelled = true
     }
-  }, [tier])
+  }, [tier, billing?.userId])
+
+  const contributor = cachedContributor
 
   useEffect(() => {
     if (!billing?.userId) {
@@ -182,7 +191,7 @@ export function BillingPanel({
     ? new Date(contributor.graceEndsAt).getTime()
     : Number.NaN
   const contributorGraceDays = Number.isFinite(graceEndMs)
-    ? Math.max(0, Math.ceil((graceEndMs - Date.now()) / DAY_MS))
+    ? Math.min(30, Math.max(0, Math.ceil((graceEndMs - Date.now()) / DAY_MS)))
     : null
 
   const tierBadgeClass = isContributor
@@ -350,7 +359,7 @@ export function BillingPanel({
             )}
           </div>
 
-          {contributorLoading ? (
+          {contributorLoading && !contributor ? (
             <p className="mt-4 text-xs text-[var(--ob-text-muted)]">
               Loading your latest commits…
             </p>

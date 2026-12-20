@@ -58,6 +58,10 @@ export function profileContributorCacheKey(username: string): string {
   return `profile:contributor:${normalizeHandle(username)}`
 }
 
+export function profileOwnContributorCacheKey(userId: string): string {
+  return `profile:contributor:own:${userId}`
+}
+
 function applyPatchToDetails(base: ProfileDetails, patch: LocalProfilePatch): ProfileDetails {
   return {
     displayName:
@@ -187,6 +191,16 @@ export async function writeCachedContributor(
   contributor: ContributorOverview,
 ): Promise<void> {
   await writeCache(profileContributorCacheKey(username), [contributor])
+}
+
+export async function writeCachedOwnContributor(
+  userId: string,
+  contributor: ContributorOverview,
+  options: { username?: string | null } = {},
+): Promise<void> {
+  if (!userId) return
+  await writeCache(profileOwnContributorCacheKey(userId), [contributor])
+  if (options.username) await writeCachedContributor(options.username, contributor)
 }
 
 export async function saveProfilePatchLocally(

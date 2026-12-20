@@ -170,6 +170,15 @@ export async function getContributorOverviewForUser(
       ? await fetchRecentCommits(githubUsername)
       : []
 
+    let latestCommitMs = Number.NEGATIVE_INFINITY
+    for (const commit of recentCommits) {
+      const ms = new Date(commit.date).getTime()
+      if (Number.isFinite(ms) && ms > latestCommitMs) latestCommitMs = ms
+    }
+    if (Number.isFinite(latestCommitMs)) {
+      graceEndsAt = new Date(latestCommitMs + GRACE_PERIOD_MS).toISOString()
+    }
+
     const data: ContributorOverview = {
       isContributor: Boolean(userRows.at(0)?.isContributor || hasContributorGrant),
       githubUsername,
