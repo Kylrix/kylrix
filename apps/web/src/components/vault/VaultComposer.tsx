@@ -14,7 +14,7 @@ import { buildLocalVaultItem, saveLocalVaultItem } from '../../lib/offline/vault
 import { enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
 import { vaultTypeLabel } from '../../lib/vault-display'
-import { useWorkspace } from '../workspace/WorkspaceProvider'
+import { useWorkspace, workspaceScopeId } from '../workspace/WorkspaceProvider'
 import { useVaultSession } from './VaultSession'
 
 const VAULT_TYPES = ['login', 'password', 'card', 'note', 'api_key'] as const
@@ -137,7 +137,7 @@ function VaultComposerContent({
           fields,
           metadata,
           dek: wrappedDek,
-          workspaceId: active?.id ?? null,
+          workspaceId: workspaceScopeId(active),
         })
         await saveLocalVaultItem(pending)
         await enqueuePending('vault', pending.id, 'upsert')

@@ -1,10 +1,10 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
-import { and, desc, eq, inArray, like, or } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull, like, or } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
 import { agenticSessions, events, forms, goals, ideas, workflows } from './db/schema'
-import { getWorkspaceCapabilities } from './workspaces'
+import { getPersonalWorkspaceGrants, getWorkspaceCapabilities } from './workspaces'
 import { ensureGoalEncryptionSchema } from './db/migrate-workspaces'
 
 export type SearchHitKind = 'idea' | 'goal' | 'event' | 'form' | 'flow' | 'agent_session'
@@ -16,6 +16,7 @@ export type SearchHit = {
   snippet: string
   updatedAt: string
   workspaceId?: string | null
+  ownerId?: string | null
   score?: number
 }
 
@@ -80,14 +81,19 @@ export const searchAll = createServerFn({ method: 'GET' })
     const patterns = tokens.map((token) => `%${token}%`)
     await ensureGoalEncryptionSchema()
     const capabilities = await getWorkspaceCapabilities(userId)
+    const personal = await getPersonalWorkspaceGrants(userId)
+    const personalOwners = personal.readOwnerIds.filter((id) => id !== userId)
     const workspaceIds = capabilities.readIds
     const keychainIds = new Set(capabilities.keychainIds)
     const hits: SearchHit[] = []
 
-    const ideaScope =
-      workspaceIds.length > 0
-        ? or(eq(ideas.userId, userId), inArray(ideas.workspaceId, workspaceIds))
-        : eq(ideas.userId, userId)
+    const ideaScopeParts = [eq(ideas.userId, userId)]
+    if (workspaceIds.length > 0) ideaScopeParts.push(inArray(ideas.workspaceId, workspaceIds))
+    if (personalOwners.length > 0) {
+      const personalScope = and(isNull(ideas.workspaceId), inArray(ideas.userId, personalOwners))
+      if (personalScope) ideaScopeParts.push(personalScope)
+    }
+    const ideaScope = ideaScopeParts.length > 1 ? or(...ideaScopeParts) : ideaScopeParts[0]
     const ideaTokenConditions = patterns.map((pattern) =>
       or(like(ideas.title, pattern), like(ideas.content, pattern), like(ideas.tags, pattern)),
     )
@@ -113,13 +119,11 @@ export const searchAll = createServerFn({ method: 'GET' })
       .limit(PER_KIND_LIMIT)
 
     for (const row of ideaRows) {
-      if (
-        row.userId !== userId &&
-        row.workspaceId &&
-        row.isEncrypted &&
-        !keychainIds.has(row.workspaceId)
-      ) {
-        continue
+      if (row.userId !== userId) {
+        const scopeId =
+          row.workspaceId ??
+          (personalOwners.includes(row.userId) ? row.userId : null)
+        if (!scopeId || (row.isEncrypted && !keychainIds.has(scopeId))) continue
       }
       hits.push({
         kind: 'idea',
@@ -130,13 +134,17 @@ export const searchAll = createServerFn({ method: 'GET' })
           : snippetOf(row.content, tokens),
         updatedAt: row.updatedAt,
         workspaceId: row.workspaceId,
+        ownerId: row.userId,
       })
     }
 
-    const goalScope =
-      workspaceIds.length > 0
-        ? or(eq(goals.userId, userId), inArray(goals.workspaceId, workspaceIds))
-        : eq(goals.userId, userId)
+    const goalScopeParts = [eq(goals.userId, userId)]
+    if (workspaceIds.length > 0) goalScopeParts.push(inArray(goals.workspaceId, workspaceIds))
+    if (personalOwners.length > 0) {
+      const personalScope = and(isNull(goals.workspaceId), inArray(goals.userId, personalOwners))
+      if (personalScope) goalScopeParts.push(personalScope)
+    }
+    const goalScope = goalScopeParts.length > 1 ? or(...goalScopeParts) : goalScopeParts[0]
     const goalTokenConditions = patterns.map((pattern) =>
       or(like(goals.title, pattern), like(goals.description, pattern), like(goals.tags, pattern)),
     )
@@ -163,13 +171,11 @@ export const searchAll = createServerFn({ method: 'GET' })
       .limit(PER_KIND_LIMIT)
 
     for (const row of goalRows) {
-      if (
-        row.userId !== userId &&
-        row.workspaceId &&
-        row.isEncrypted &&
-        !keychainIds.has(row.workspaceId)
-      ) {
-        continue
+      if (row.userId !== userId) {
+        const scopeId =
+          row.workspaceId ??
+          (personalOwners.includes(row.userId) ? row.userId : null)
+        if (!scopeId || (row.isEncrypted && !keychainIds.has(scopeId))) continue
       }
       const snippet = snippetOf(row.description, tokens)
       hits.push({
@@ -181,13 +187,17 @@ export const searchAll = createServerFn({ method: 'GET' })
           : snippet || (row.status ? `Status: ${row.status.replace('_', ' ')}` : ''),
         updatedAt: row.updatedAt,
         workspaceId: row.workspaceId,
+        ownerId: row.userId,
       })
     }
 
-    const eventScope =
-      workspaceIds.length > 0
-        ? or(eq(events.creatorId, userId), inArray(events.workspaceId, workspaceIds))
-        : eq(events.creatorId, userId)
+    const eventScopeParts = [eq(events.creatorId, userId)]
+    if (workspaceIds.length > 0) eventScopeParts.push(inArray(events.workspaceId, workspaceIds))
+    if (personalOwners.length > 0) {
+      const personalScope = and(isNull(events.workspaceId), inArray(events.creatorId, personalOwners))
+      if (personalScope) eventScopeParts.push(personalScope)
+    }
+    const eventScope = eventScopeParts.length > 1 ? or(...eventScopeParts) : eventScopeParts[0]
     const eventTokenConditions = patterns.map((pattern) =>
       or(
         like(events.title, pattern),
@@ -198,6 +208,7 @@ export const searchAll = createServerFn({ method: 'GET' })
     const eventRows = await db
       .select({
         id: events.id,
+        creatorId: events.creatorId,
         title: events.title,
         description: events.description,
         location: events.location,
@@ -228,19 +239,24 @@ export const searchAll = createServerFn({ method: 'GET' })
           `Starts ${row.startTime}`,
         updatedAt: row.updatedAt,
         workspaceId: row.workspaceId,
+        ownerId: row.creatorId,
       })
     }
 
-    const formScope =
-      workspaceIds.length > 0
-        ? or(eq(forms.userId, userId), inArray(forms.workspaceId, workspaceIds))
-        : eq(forms.userId, userId)
+    const formScopeParts = [eq(forms.userId, userId)]
+    if (workspaceIds.length > 0) formScopeParts.push(inArray(forms.workspaceId, workspaceIds))
+    if (personalOwners.length > 0) {
+      const personalScope = and(isNull(forms.workspaceId), inArray(forms.userId, personalOwners))
+      if (personalScope) formScopeParts.push(personalScope)
+    }
+    const formScope = formScopeParts.length > 1 ? or(...formScopeParts) : formScopeParts[0]
     const formTokenConditions = patterns.map((pattern) =>
       or(like(forms.title, pattern), like(forms.description, pattern)),
     )
     const formRows = await db
       .select({
         id: forms.id,
+        userId: forms.userId,
         title: forms.title,
         description: forms.description,
         updatedAt: forms.updatedAt,
@@ -265,6 +281,7 @@ export const searchAll = createServerFn({ method: 'GET' })
         snippet: snippetOf(row.description, tokens),
         updatedAt: row.updatedAt,
         workspaceId: row.workspaceId,
+        ownerId: row.userId,
       })
     }
 
@@ -274,6 +291,7 @@ export const searchAll = createServerFn({ method: 'GET' })
     const flowRows = await db
       .select({
         id: workflows.id,
+        ownerId: workflows.ownerId,
         name: workflows.name,
         description: workflows.description,
         updatedAt: workflows.updatedAt,
@@ -298,6 +316,7 @@ export const searchAll = createServerFn({ method: 'GET' })
         snippet: snippetOf(row.description, tokens),
         updatedAt: row.updatedAt ?? row.createdAt ?? '',
         workspaceId: null,
+        ownerId: row.ownerId,
       })
     }
 
@@ -311,6 +330,7 @@ export const searchAll = createServerFn({ method: 'GET' })
     const sessionRows = await db
       .select({
         id: agenticSessions.id,
+        userId: agenticSessions.userId,
         title: agenticSessions.sessionTitle,
         harness: agenticSessions.harness,
         status: agenticSessions.status,
@@ -336,6 +356,7 @@ export const searchAll = createServerFn({ method: 'GET' })
         snippet: row.harness ?? (row.status ? `Status: ${row.status}` : ''),
         updatedAt: row.updatedAt ?? '',
         workspaceId: row.workspaceId,
+        ownerId: row.userId,
       })
     }
 

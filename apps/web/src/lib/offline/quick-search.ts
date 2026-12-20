@@ -38,6 +38,7 @@ export type QuickHit = {
   snippet: string
   updatedAt: string
   workspaceId?: string | null
+  ownerId?: string | null
   score?: number
   localOnly?: boolean
   cachedOnly?: boolean
@@ -174,6 +175,7 @@ function buildDoc(input: {
   tags?: unknown
   updatedAt: string
   workspaceId?: string | null
+  ownerId?: string | null
   fromLocal: boolean
 }): SearchDoc {
   const title = input.title.trim() || 'Untitled'
@@ -194,6 +196,7 @@ function buildDoc(input: {
       snippet: snippetSource.slice(0, 140),
       updatedAt,
       workspaceId: input.workspaceId ?? null,
+      ownerId: input.ownerId ?? null,
       localOnly: input.fromLocal,
       cachedOnly: !input.fromLocal,
     },
@@ -228,6 +231,7 @@ function buildDocs(): SearchDoc[] {
         tags: row.tags,
         updatedAt: row.updatedAt,
         workspaceId: row.workspaceId,
+        ownerId: row.userId,
         fromLocal,
       }),
     )
@@ -249,6 +253,7 @@ function buildDocs(): SearchDoc[] {
         tags: row.tags,
         updatedAt: row.updatedAt,
         workspaceId: row.workspaceId,
+        ownerId: row.userId,
         fromLocal,
       }),
     )
@@ -269,6 +274,7 @@ function buildDocs(): SearchDoc[] {
         body: [row.title || '', row.description || '', row.location || '', row.meetingUrl || ''].join(' '),
         updatedAt: row.updatedAt || row.startTime || '',
         workspaceId: row.workspaceId,
+        ownerId: row.creatorId,
         fromLocal,
       }),
     )
@@ -289,6 +295,7 @@ function buildDocs(): SearchDoc[] {
         body: [row.description || '', row.status ?? ''].join(' '),
         updatedAt: row.updatedAt,
         workspaceId: row.workspaceId,
+        ownerId: row.userId,
         fromLocal,
       }),
     )
@@ -309,6 +316,7 @@ function buildDocs(): SearchDoc[] {
         body: [row.description || '', row.kind || ''].join(' '),
         updatedAt: row.updatedAt || '',
         workspaceId: null,
+        ownerId: row.ownerId,
         fromLocal,
       }),
     )
@@ -349,6 +357,7 @@ function buildDocs(): SearchDoc[] {
         body: [row.name || '', row.username || '', row.url || ''].join(' '),
         updatedAt: row.updatedAt,
         workspaceId: row.workspaceId,
+        ownerId: row.userId,
         fromLocal,
       }),
     )

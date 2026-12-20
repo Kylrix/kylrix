@@ -10,9 +10,10 @@ import { useWorkspace } from '../workspace/WorkspaceProvider'
 function workspaceSubtitle(workspace: Workspace): string {
   if (workspace.isAgentic) return 'Agent workspace'
   if (workspace.role === 'member') {
-    return `Shared · ${workspace.scope ?? 'write'}${workspace.keychainScope === false ? ' · no keychain' : ''}`
+    const kind = workspace.isPersonal ? 'Personal · shared' : 'Shared'
+    return `${kind} · ${workspace.scope ?? 'write'}${workspace.keychainScope === false ? ' · no keychain' : ''}`
   }
-  return 'Workspace'
+  return workspace.isPersonal ? 'Personal workspace' : 'Workspace'
 }
 
 function EcosystemPanelContent({
@@ -24,10 +25,7 @@ function EcosystemPanelContent({
   signedIn: boolean
   onOpenLogin: () => void
 }) {
-  const { workspaces, active, defaultWorkspaceName, setActive } = useWorkspace()
-  const restWorkspaces = active
-    ? workspaces.filter((workspace) => workspace.id !== active.id)
-    : workspaces
+  const { workspaces, active, setActive } = useWorkspace()
   const router = useRouter()
   const [creating, setCreating] = useState(false)
   const [name, setName] = useState('')
@@ -148,14 +146,14 @@ function EcosystemPanelContent({
           disabled={!canShare}
           title={
             !canShare
-              ? `${defaultWorkspaceName} cannot be shared`
+              ? 'Only workspace owners and admins can share'
               : copiedId === workspace?.id
                 ? 'Link copied'
                 : 'Share agent workspace'
           }
           aria-label={
             !canShare
-              ? `${defaultWorkspaceName} cannot be shared`
+              ? 'Only workspace owners and admins can share'
               : copiedId === workspace?.id
                 ? 'Link copied'
                 : 'Share agent workspace'
@@ -302,32 +300,24 @@ function EcosystemPanelContent({
                   ? 'var(--ob-tone-indigo-soft)'
                   : 'var(--ob-tone-indigo)',
                 workspace: active,
-                canShare: true,
+                canShare: active.role === 'owner' || active.scope === 'admin',
               })}
 
-            {renderRow({
-              key: 'personal',
-              title: defaultWorkspaceName,
-              subtitle: 'Default workspace',
-              isActive: !active,
-              accent: 'var(--ob-tone-indigo)',
-              workspace: null,
-              canShare: false,
-            })}
-
-            {restWorkspaces.map((workspace) =>
-              renderRow({
-                key: workspace.id,
-                title: workspace.name,
-                subtitle: workspaceSubtitle(workspace),
-                isActive: active?.id === workspace.id,
-                accent: workspace.isAgentic
-                  ? 'var(--ob-tone-indigo-soft)'
-                  : 'var(--ob-tone-indigo)',
-                workspace,
-                canShare: true,
-              }),
-            )}
+            {workspaces
+              .filter((workspace) => workspace.id !== active?.id)
+              .map((workspace) =>
+                renderRow({
+                  key: workspace.id,
+                  title: workspace.name,
+                  subtitle: workspaceSubtitle(workspace),
+                  isActive: active?.id === workspace.id,
+                  accent: workspace.isAgentic
+                    ? 'var(--ob-tone-indigo-soft)'
+                    : 'var(--ob-tone-indigo)',
+                  workspace,
+                  canShare: workspace.role === 'owner' || workspace.scope === 'admin',
+                }),
+              )}
 
             {shareError && (
               <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-[11px] text-red-300">

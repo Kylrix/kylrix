@@ -18,7 +18,7 @@ import {
 } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { useSidebarPanel } from '../sidebar/NativeSidebar'
-import { useWorkspace } from '../workspace/WorkspaceProvider'
+import { useWorkspace, workspaceScopeId } from '../workspace/WorkspaceProvider'
 import { formatRelativeTime } from '../../lib/format'
 import {
   buildLocalAgentMessage,
@@ -173,7 +173,7 @@ function WorkspaceCopilotPanelContent({
   signedIn: boolean
 }) {
   const { active, defaultWorkspaceName } = useWorkspace()
-  const workspaceId = active?.id ?? null
+  const workspaceId = workspaceScopeId(active)
   const workspaceTitle = active?.name ?? defaultWorkspaceName
   const personalContext = !workspaceId
 

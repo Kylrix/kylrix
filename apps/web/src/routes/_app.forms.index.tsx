@@ -14,7 +14,12 @@ import { ShareStatusButton } from '../components/share/ShareStatusButton'
 import { useShareSidebar } from '../components/share/ShareSidebarProvider'
 import { SyncStatusDot } from '../components/common/SyncStatusDot'
 import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
-import { useWorkspace, getStoredActiveWorkspaceId } from '../components/workspace/WorkspaceProvider'
+import {
+  useWorkspace,
+  getStoredActiveWorkspaceId,
+  itemMatchesWorkspaceScope,
+  workspaceScopeId,
+} from '../components/workspace/WorkspaceProvider'
 import { formatDateLabel, isCiphertext } from '../lib/format'
 import {
   buildPendingFormDelete,
@@ -71,7 +76,8 @@ function FormsPage() {
   const signedIn = Boolean(shell.user)
   const search = Route.useSearch()
   const { active } = useWorkspace()
-  const activeWorkspaceId = active?.id ?? getStoredActiveWorkspaceId()
+  const storedWorkspaceId = getStoredActiveWorkspaceId()
+  const activeWorkspaceId = active ? workspaceScopeId(active) : storedWorkspaceId
   const { rows: forms } = useLocalFirstCollection<Form>({
     cacheName: 'forms',
     initialRows: loaderData.forms,
@@ -109,10 +115,10 @@ function FormsPage() {
     () =>
       allForms
         .filter((form) =>
-          activeWorkspaceId ? form.workspaceId === activeWorkspaceId : !form.workspaceId,
+          itemMatchesWorkspaceScope(active, storedWorkspaceId, form.workspaceId, form.userId),
         )
         .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))),
-    [allForms, activeWorkspaceId],
+    [allForms, active, storedWorkspaceId],
   )
 
 

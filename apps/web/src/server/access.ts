@@ -37,6 +37,7 @@ import type {
 } from './pats'
 import { recordAuditEvent } from './audit'
 import { assertProFeature, resolveUserPlanContext } from './billing/entitlements'
+import { getWorkspaceAccess } from './workspaces'
 
 export class AccessError extends Error {
   status: number
@@ -339,6 +340,13 @@ export async function userResourcePermission(
   if (resource.type !== 'workspace') {
     const workspacePermission = await workspaceMembershipPermission(userId, resource.workspaceIds)
     if (workspacePermission) return workspacePermission
+    const linked = (resource.workspaceIds ?? []).filter(Boolean)
+    if (linked.length === 0 && resource.ownerId) {
+      const personalAccess = await getWorkspaceAccess(userId, resource.ownerId)
+      if (personalAccess) {
+        return workspaceRolePermission(personalAccess.role, personalAccess.scope)
+      }
+    }
   }
   const selfRows = await db
     .select()

@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
-import { and, desc, eq, inArray, isNotNull, lt, or } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNotNull, isNull, lt, or } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
 import {
@@ -19,7 +19,13 @@ import {
 } from './db/schema'
 import { ensureTrashSchema } from './db/migrate-trash'
 import { ensureGoalEncryptionSchema } from './db/migrate-workspaces'
-import { canUseWorkspaceKeychain, canWriteToWorkspace, getWorkspaceCapabilities } from './workspaces'
+import {
+  canAccessPersonalWorkspaceEntity,
+  canUseWorkspaceKeychain,
+  canWriteToWorkspace,
+  getPersonalWorkspaceGrants,
+  getWorkspaceCapabilities,
+} from './workspaces'
 import { broadcastRealtimeEvent } from './realtime'
 import { conflictResult, isStaleExpected, parseExpectedUpdatedAt } from './sync-guard'
 
@@ -89,9 +95,28 @@ async function canManageEntity(
   encrypted = false,
 ): Promise<boolean> {
   if (ownerId === userId) return true
-  if (!workspaceId) return false
+  if (!workspaceId) {
+    return canAccessPersonalWorkspaceEntity(userId, ownerId, 'write', encrypted)
+  }
   if (encrypted && !(await canUseWorkspaceKeychain(userId, workspaceId))) return false
   return canWriteToWorkspace(userId, workspaceId)
+}
+
+async function canManageTotpEntity(userId: string, ownerId: string, id: string): Promise<boolean> {
+  if (ownerId === userId) return true
+  const links = await db
+    .select({ workspaceId: workspaceObjects.workspaceId })
+    .from(workspaceObjects)
+    .where(and(eq(workspaceObjects.entityKind, 'totp'), eq(workspaceObjects.entityId, id)))
+    .limit(20)
+  if (links.length === 0) {
+    return canAccessPersonalWorkspaceEntity(userId, ownerId, 'write', true)
+  }
+  for (const link of links) {
+    if (!(await canUseWorkspaceKeychain(userId, link.workspaceId))) continue
+    if (await canWriteToWorkspace(userId, link.workspaceId)) return true
+  }
+  return false
 }
 
 function effectiveDeletedAt(deletedAt: string | null | undefined, fallback: string | null | undefined) {
@@ -163,6 +188,9 @@ export async function listTrashForUser(userId: string, limit = 200): Promise<Tra
   const perKind = Math.min(200, Math.max(1, limit))
   await ensureGoalEncryptionSchema()
   const capabilities = await getWorkspaceCapabilities(userId)
+  const personal = await getPersonalWorkspaceGrants(userId)
+  const personalOwners = personal.readOwnerIds.filter((id) => id !== userId)
+  const personalKeychainOwners = personal.keychainOwnerIds.filter((id) => id !== userId)
   const wsIds = capabilities.readIds
   const keychainIds = new Set(capabilities.keychainIds)
   const items: TrashItem[] = []
@@ -170,10 +198,13 @@ export async function listTrashForUser(userId: string, limit = 200): Promise<Tra
   const push = (item: TrashItem) => items.push(item)
 
   try {
-    const scope =
-      wsIds.length > 0
-        ? or(eq(ideas.userId, userId), inArray(ideas.workspaceId, wsIds))
-        : eq(ideas.userId, userId)
+    const ideaScopeParts = [eq(ideas.userId, userId)]
+    if (wsIds.length > 0) ideaScopeParts.push(inArray(ideas.workspaceId, wsIds))
+    if (personalOwners.length > 0) {
+      const personalScope = and(isNull(ideas.workspaceId), inArray(ideas.userId, personalOwners))
+      if (personalScope) ideaScopeParts.push(personalScope)
+    }
+    const scope = ideaScopeParts.length > 1 ? or(...ideaScopeParts) : ideaScopeParts[0]
     const rows = await db
       .select({
         id: ideas.id,
@@ -189,12 +220,11 @@ export async function listTrashForUser(userId: string, limit = 200): Promise<Tra
       .orderBy(desc(ideas.updatedAt))
       .limit(perKind)
     for (const row of rows) {
-      if (
-        row.userId !== userId &&
-        row.isEncrypted &&
-        !(row.workspaceId && keychainIds.has(row.workspaceId))
-      ) {
-        continue
+      if (row.userId !== userId) {
+        const scopeId =
+          row.workspaceId ??
+          (personalOwners.includes(row.userId) ? row.userId : null)
+        if (!scopeId || (row.isEncrypted && !keychainIds.has(scopeId))) continue
       }
       push({
         kind: 'idea',
@@ -208,10 +238,13 @@ export async function listTrashForUser(userId: string, limit = 200): Promise<Tra
   }
 
   try {
-    const scope =
-      wsIds.length > 0
-        ? or(eq(goals.userId, userId), inArray(goals.workspaceId, wsIds))
-        : eq(goals.userId, userId)
+    const goalScopeParts = [eq(goals.userId, userId)]
+    if (wsIds.length > 0) goalScopeParts.push(inArray(goals.workspaceId, wsIds))
+    if (personalOwners.length > 0) {
+      const personalScope = and(isNull(goals.workspaceId), inArray(goals.userId, personalOwners))
+      if (personalScope) goalScopeParts.push(personalScope)
+    }
+    const scope = goalScopeParts.length > 1 ? or(...goalScopeParts) : goalScopeParts[0]
     const rows = await db
       .select({
         id: goals.id,
@@ -227,12 +260,11 @@ export async function listTrashForUser(userId: string, limit = 200): Promise<Tra
       .orderBy(desc(goals.updatedAt))
       .limit(perKind)
     for (const row of rows) {
-      if (
-        row.userId !== userId &&
-        row.isEncrypted &&
-        !(row.workspaceId && keychainIds.has(row.workspaceId))
-      ) {
-        continue
+      if (row.userId !== userId) {
+        const scopeId =
+          row.workspaceId ??
+          (personalOwners.includes(row.userId) ? row.userId : null)
+        if (!scopeId || (row.isEncrypted && !keychainIds.has(scopeId))) continue
       }
       push({
         kind: 'goal',
@@ -246,10 +278,13 @@ export async function listTrashForUser(userId: string, limit = 200): Promise<Tra
   }
 
   try {
-    const scope =
-      wsIds.length > 0
-        ? or(eq(events.creatorId, userId), inArray(events.workspaceId, wsIds))
-        : eq(events.creatorId, userId)
+    const eventScopeParts = [eq(events.creatorId, userId)]
+    if (wsIds.length > 0) eventScopeParts.push(inArray(events.workspaceId, wsIds))
+    if (personalOwners.length > 0) {
+      const personalScope = and(isNull(events.workspaceId), inArray(events.creatorId, personalOwners))
+      if (personalScope) eventScopeParts.push(personalScope)
+    }
+    const scope = eventScopeParts.length > 1 ? or(...eventScopeParts) : eventScopeParts[0]
     const rows = await db
       .select({
         id: events.id,
@@ -274,10 +309,13 @@ export async function listTrashForUser(userId: string, limit = 200): Promise<Tra
   }
 
   try {
-    const scope =
-      wsIds.length > 0
-        ? or(eq(forms.userId, userId), inArray(forms.workspaceId, wsIds))
-        : eq(forms.userId, userId)
+    const formScopeParts = [eq(forms.userId, userId)]
+    if (wsIds.length > 0) formScopeParts.push(inArray(forms.workspaceId, wsIds))
+    if (personalOwners.length > 0) {
+      const personalScope = and(isNull(forms.workspaceId), inArray(forms.userId, personalOwners))
+      if (personalScope) formScopeParts.push(personalScope)
+    }
+    const scope = formScopeParts.length > 1 ? or(...formScopeParts) : formScopeParts[0]
     const rows = await db
       .select({
         id: forms.id,
@@ -327,10 +365,16 @@ export async function listTrashForUser(userId: string, limit = 200): Promise<Tra
   }
 
   try {
-    const scope =
-      wsIds.length > 0
-        ? or(eq(vaultItems.userId, userId), inArray(vaultItems.workspaceId, wsIds))
-        : eq(vaultItems.userId, userId)
+    const vaultScopeParts = [eq(vaultItems.userId, userId)]
+    if (wsIds.length > 0) vaultScopeParts.push(inArray(vaultItems.workspaceId, wsIds))
+    if (personalKeychainOwners.length > 0) {
+      const personalScope = and(
+        isNull(vaultItems.workspaceId),
+        inArray(vaultItems.userId, personalKeychainOwners),
+      )
+      if (personalScope) vaultScopeParts.push(personalScope)
+    }
+    const scope = vaultScopeParts.length > 1 ? or(...vaultScopeParts) : vaultScopeParts[0]
     const rows = await db
       .select()
       .from(vaultItems)
@@ -338,11 +382,11 @@ export async function listTrashForUser(userId: string, limit = 200): Promise<Tra
       .orderBy(desc(vaultItems.updatedAt))
       .limit(perKind)
     for (const row of rows) {
-      if (
-        row.userId !== userId &&
-        !(row.workspaceId && keychainIds.has(row.workspaceId))
-      ) {
-        continue
+      if (row.userId !== userId) {
+        const scopeId =
+          row.workspaceId ??
+          (personalKeychainOwners.includes(row.userId) ? row.userId : null)
+        if (!scopeId || !keychainIds.has(scopeId)) continue
       }
       push({
         kind: 'vault',
@@ -357,12 +401,62 @@ export async function listTrashForUser(userId: string, limit = 200): Promise<Tra
   }
 
   try {
+    const keychainWsIds = Array.from(keychainIds)
+    const joinedTotp =
+      keychainWsIds.length > 0
+        ? await db
+            .select({ entityId: workspaceObjects.entityId })
+            .from(workspaceObjects)
+            .where(
+              and(
+                inArray(workspaceObjects.workspaceId, keychainWsIds),
+                eq(workspaceObjects.entityKind, 'totp'),
+              ),
+            )
+            .limit(perKind * 4)
+        : []
+    const linkedIds = Array.from(new Set(joinedTotp.map((link) => link.entityId)))
+    const totpScopeParts = [eq(totpSecrets.userId, userId)]
+    if (linkedIds.length > 0) totpScopeParts.push(inArray(totpSecrets.id, linkedIds))
     const rows = await db
       .select()
       .from(totpSecrets)
-      .where(and(eq(totpSecrets.userId, userId), eq(totpSecrets.isTrashed, true)))
+      .where(and(or(...totpScopeParts), eq(totpSecrets.isTrashed, true)))
       .orderBy(desc(totpSecrets.createdAt))
       .limit(perKind)
+    const seen = new Set(rows.map((row) => row.id))
+    if (personalKeychainOwners.length > 0) {
+      const candidates = await db
+        .select()
+        .from(totpSecrets)
+        .where(
+          and(
+            inArray(totpSecrets.userId, personalKeychainOwners),
+            eq(totpSecrets.isTrashed, true),
+          ),
+        )
+        .orderBy(desc(totpSecrets.createdAt))
+        .limit(perKind)
+      if (candidates.length > 0) {
+        const candidateIds = candidates.map((row) => row.id)
+        const links = await db
+          .select({ entityId: workspaceObjects.entityId })
+          .from(workspaceObjects)
+          .where(
+            and(
+              eq(workspaceObjects.entityKind, 'totp'),
+              inArray(workspaceObjects.entityId, candidateIds),
+            ),
+          )
+          .limit(perKind * 4)
+        const linkedSet = new Set(links.map((link) => link.entityId))
+        for (const row of candidates) {
+          if (linkedSet.has(row.id) || seen.has(row.id)) continue
+          seen.add(row.id)
+          rows.push(row)
+        }
+      }
+    }
     for (const row of rows) {
       push({
         kind: 'totp',
@@ -654,7 +748,7 @@ export async function restoreTrashItemForUser(
         .limit(1)
       const row = rows.at(0)
       if (!row) throw new Error('Item not found')
-      if (!(await canManageEntity(userId, row.userId, null))) {
+      if (!(await canManageTotpEntity(userId, row.userId, id))) {
         throw new Error('You do not have access to this item')
       }
       const currentVersion = totpVersion(row)
@@ -849,7 +943,7 @@ export async function purgeTrashItemForUser(userId: string, kind: TrashKind, id:
         .limit(1)
       const row = rows.at(0)
       if (!row) throw new Error('Item not found')
-      if (!(await canManageEntity(userId, row.userId, null))) {
+      if (!(await canManageTotpEntity(userId, row.userId, id))) {
         throw new Error('You do not have access to this item')
       }
       await db.delete(totpSecrets).where(eq(totpSecrets.id, id))

@@ -14,7 +14,12 @@ import { ShareStatusButton } from '../components/share/ShareStatusButton'
 import { useShareSidebar } from '../components/share/ShareSidebarProvider'
 import { useObjectSidebar } from '../components/sidebar/ObjectSidebarProvider'
 import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
-import { useWorkspace, getStoredActiveWorkspaceId } from '../components/workspace/WorkspaceProvider'
+import {
+  useWorkspace,
+  getStoredActiveWorkspaceId,
+  itemMatchesWorkspaceScope,
+  workspaceScopeId,
+} from '../components/workspace/WorkspaceProvider'
 import { formatDateLabel, formatRelativeTime } from '../lib/format'
 import {
   buildPendingGoalDelete,
@@ -80,7 +85,8 @@ function GoalsPage() {
   const signedIn = Boolean(shell.user)
   const search = Route.useSearch()
   const { active } = useWorkspace()
-  const activeWorkspaceId = active?.id ?? getStoredActiveWorkspaceId()
+  const storedWorkspaceId = getStoredActiveWorkspaceId()
+  const activeWorkspaceId = active ? workspaceScopeId(active) : storedWorkspaceId
   const { rows: goals } = useLocalFirstCollection<Goal>({
     cacheName: 'goals',
     initialRows: loaderData.goals,
@@ -121,12 +127,10 @@ function GoalsPage() {
     () =>
       allGoals
         .filter((goal) => {
-          const inScope = activeWorkspaceId
-            ? goal.workspaceId === activeWorkspaceId
-            : !goal.workspaceId
-          if (!inScope) return false
+          if (!itemMatchesWorkspaceScope(active, storedWorkspaceId, goal.workspaceId, goal.userId)) {
+            return false
+          }
           if (
-            activeWorkspaceId &&
             active?.keychainScope === false &&
             goal.isEncrypted &&
             goal.userId !== viewerId
@@ -136,7 +140,7 @@ function GoalsPage() {
           return true
         })
         .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))),
-    [allGoals, activeWorkspaceId, active?.keychainScope, viewerId],
+    [allGoals, active, storedWorkspaceId, viewerId],
   )
 
   const visible = useMemo(

@@ -1,12 +1,14 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
-import { and, desc, eq, inArray, or } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull, or } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
 import { totpSecrets, keychain, vaultItems, workspaceObjects } from './db/schema'
 import {
+  canAccessPersonalWorkspaceEntity,
   canUseWorkspaceKeychain,
   canWriteWithWorkspaceKeychain,
+  getPersonalWorkspaceGrants,
   getWorkspaceCapabilities,
   myWorkspaceIds,
   workspaceKeychainIds,
@@ -111,8 +113,41 @@ async function loadAccessibleVaultRowIncludingTrash(
   const row = rows.at(0)
   if (!row) return null
   if (row.userId === userId) return row
-  if (row.workspaceId && (await canUseWorkspaceKeychain(userId, row.workspaceId))) return row
-  return null
+  if (row.workspaceId) {
+    return (await canUseWorkspaceKeychain(userId, row.workspaceId)) ? row : null
+  }
+  return (await canAccessPersonalWorkspaceEntity(userId, row.userId, 'read', true))
+    ? row
+    : null
+}
+
+async function canAccessTotpRow(
+  userId: string,
+  row: { id: string; userId: string },
+  mode: 'read' | 'write',
+): Promise<boolean> {
+  if (row.userId === userId) return true
+  const links = await db
+    .select({ workspaceId: workspaceObjects.workspaceId })
+    .from(workspaceObjects)
+    .where(
+      and(
+        eq(workspaceObjects.entityKind, 'totp'),
+        eq(workspaceObjects.entityId, row.id),
+      ),
+    )
+    .limit(20)
+  if (links.length > 0) {
+    const capabilities = await getWorkspaceCapabilities(userId)
+    const keychainIds = new Set(capabilities.keychainIds)
+    const writeIds = new Set(capabilities.writeIds)
+    return links.some(
+      (link) =>
+        keychainIds.has(link.workspaceId) &&
+        (mode === 'read' || writeIds.has(link.workspaceId)),
+    )
+  }
+  return canAccessPersonalWorkspaceEntity(userId, row.userId, mode, true)
 }
 
 async function loadAccessibleVaultRow(
@@ -124,33 +159,6 @@ async function loadAccessibleVaultRow(
   return row
 }
 
-async function linkedTotpWorkspaceId(
-  userId: string,
-  id: string,
-  mode: 'read' | 'write',
-): Promise<string | null> {
-  const links = await db
-    .select({ workspaceId: workspaceObjects.workspaceId })
-    .from(workspaceObjects)
-    .where(
-      and(
-        eq(workspaceObjects.entityKind, 'totp'),
-        eq(workspaceObjects.entityId, id),
-      ),
-    )
-    .limit(20)
-  if (links.length === 0) return null
-  const capabilities = await getWorkspaceCapabilities(userId)
-  const keychainIds = new Set(capabilities.keychainIds)
-  const writeIds = new Set(capabilities.writeIds)
-  for (const link of links) {
-    if (!keychainIds.has(link.workspaceId)) continue
-    if (mode === 'write' && !writeIds.has(link.workspaceId)) continue
-    return link.workspaceId
-  }
-  return null
-}
-
 async function loadAccessibleTotpRowIncludingTrash(
   userId: string,
   id: string,
@@ -159,8 +167,7 @@ async function loadAccessibleTotpRowIncludingTrash(
   const row = rows.at(0)
   if (!row) return null
   if (row.userId === userId) return row
-  const workspaceId = await linkedTotpWorkspaceId(userId, row.id, 'read')
-  return workspaceId ? row : null
+  return (await canAccessTotpRow(userId, row, 'read')) ? row : null
 }
 
 async function loadAccessibleTotpRow(
@@ -240,8 +247,45 @@ export const getTotpSecrets = createServerFn({ method: 'GET' }).handler(
           .map((link) => link.entityId),
       ),
     )
+    const personal = await getPersonalWorkspaceGrants(userId)
+    const personalKeychainOwners = personal.keychainOwnerIds.filter((id) => id !== userId)
+    const inheritedIds: string[] = []
+    if (personalKeychainOwners.length > 0) {
+      const candidates = await db
+        .select({ id: totpSecrets.id, userId: totpSecrets.userId })
+        .from(totpSecrets)
+        .where(
+          and(
+            inArray(totpSecrets.userId, personalKeychainOwners),
+            eq(totpSecrets.isTrashed, false),
+          ),
+        )
+        .limit(LIST_LIMIT)
+      if (candidates.length > 0) {
+        const candidateIds = candidates.map((row) => row.id)
+        const linkedRows = await db
+          .select({ entityId: workspaceObjects.entityId })
+          .from(workspaceObjects)
+          .where(
+            and(
+              eq(workspaceObjects.entityKind, 'totp'),
+              inArray(workspaceObjects.entityId, candidateIds),
+            ),
+          )
+          .limit(LIST_LIMIT)
+        const linkedIds = new Set(linkedRows.map((row) => row.entityId))
+        for (const candidate of candidates) {
+          if (linkedIds.has(candidate.id)) continue
+          inheritedIds.push(candidate.id)
+          const set = membership.get(candidate.id) ?? new Set<string>()
+          set.add(candidate.userId)
+          membership.set(candidate.id, set)
+        }
+      }
+    }
     const scopeParts = [eq(totpSecrets.userId, userId)]
     if (sharedIds.length > 0) scopeParts.push(inArray(totpSecrets.id, sharedIds))
+    if (inheritedIds.length > 0) scopeParts.push(inArray(totpSecrets.id, inheritedIds))
     const scope = scopeParts.length > 1 ? or(...scopeParts) : scopeParts[0]
 
     const rows = await db
@@ -534,9 +578,18 @@ export const getVaultSecrets = createServerFn({ method: 'GET' }).handler(
       membership.set(link.entityId, set)
     }
     const joinedIds = Array.from(membership.keys())
+    const personal = await getPersonalWorkspaceGrants(userId)
+    const personalKeychainOwners = personal.keychainOwnerIds.filter((id) => id !== userId)
     const scopeParts = [eq(vaultItems.userId, userId)]
     if (wsIds.length > 0) scopeParts.push(inArray(vaultItems.workspaceId, wsIds))
     if (joinedIds.length > 0) scopeParts.push(inArray(vaultItems.id, joinedIds))
+    if (personalKeychainOwners.length > 0) {
+      const personalScope = and(
+        isNull(vaultItems.workspaceId),
+        inArray(vaultItems.userId, personalKeychainOwners),
+      )
+      if (personalScope) scopeParts.push(personalScope)
+    }
     const scope = scopeParts.length > 1 ? or(...scopeParts) : scopeParts[0]
 
     const rows = await db
@@ -551,6 +604,13 @@ export const getVaultSecrets = createServerFn({ method: 'GET' }).handler(
       const workspaceIds = new Set<string>(secret.workspaceIds ?? [])
       if (row.workspaceId) workspaceIds.add(row.workspaceId)
       for (const ws of membership.get(row.id) ?? []) workspaceIds.add(ws)
+      if (
+        row.userId !== userId &&
+        !row.workspaceId &&
+        personal.keychainOwnerIds.includes(row.userId)
+      ) {
+        workspaceIds.add(row.userId)
+      }
       return {
         ...secret,
         workspaceIds: Array.from(workspaceIds),
@@ -649,7 +709,7 @@ export const createVaultSecret = createServerFn({ method: 'POST' })
       if (existing && existing.userId !== userId) {
         const writable = existing.workspaceId
           ? await canWriteWithWorkspaceKeychain(userId, existing.workspaceId)
-          : false
+          : await canAccessPersonalWorkspaceEntity(userId, existing.userId, 'write', true)
         if (!writable) throw new Error('Vault item not found')
         if (data.workspaceId !== undefined && data.workspaceId !== existing.workspaceId) {
           throw new Error('Only the owner can move a workspace item')
@@ -803,7 +863,9 @@ export const updateVaultSecret = createServerFn({ method: 'POST' })
     if (!row) throw new Error('Vault item not found')
     if (
       row.userId !== userId &&
-      !(row.workspaceId && (await canWriteWithWorkspaceKeychain(userId, row.workspaceId)))
+      !(row.workspaceId
+        ? await canWriteWithWorkspaceKeychain(userId, row.workspaceId)
+        : await canAccessPersonalWorkspaceEntity(userId, row.userId, 'write', true))
     ) {
       throw new Error('You do not have write access to this vault item')
     }
@@ -893,7 +955,9 @@ export const deleteVaultSecret = createServerFn({ method: 'POST' })
     if (!row) throw new Error('Vault item not found')
     if (
       row.userId !== userId &&
-      !(row.workspaceId && (await canWriteWithWorkspaceKeychain(userId, row.workspaceId)))
+      !(row.workspaceId
+        ? await canWriteWithWorkspaceKeychain(userId, row.workspaceId)
+        : await canAccessPersonalWorkspaceEntity(userId, row.userId, 'write', true))
     ) {
       throw new Error('You do not have write access to this vault item')
     }
@@ -954,7 +1018,9 @@ export const setVaultSecretPublic = createServerFn({ method: 'POST' })
     if (!row) throw new Error('Vault item not found')
     if (
       row.userId !== userId &&
-      !(row.workspaceId && (await canWriteWithWorkspaceKeychain(userId, row.workspaceId)))
+      !(row.workspaceId
+        ? await canWriteWithWorkspaceKeychain(userId, row.workspaceId)
+        : await canAccessPersonalWorkspaceEntity(userId, row.userId, 'write', true))
     ) {
       throw new Error('You do not have write access to this vault item')
     }
@@ -1124,8 +1190,9 @@ export const createTotpSecret = createServerFn({ method: 'POST' })
         .limit(1)
       const existing = existingRows.at(0)
       if (existing && existing.userId !== userId) {
-        const sharedWorkspace = await linkedTotpWorkspaceId(userId, existing.id, 'write')
-        if (!sharedWorkspace) throw new Error('Authenticator not found')
+        if (!(await canAccessTotpRow(userId, existing, 'write'))) {
+          throw new Error('Authenticator not found')
+        }
       }
       if (existing) {
         if (existing.isTrashed) {
@@ -1216,7 +1283,7 @@ export const updateTotpSecret = createServerFn({ method: 'POST' })
 
     const existing = await loadAccessibleTotpRowIncludingTrash(userId, data.id)
     if (!existing) throw new Error('Authenticator not found')
-    if (existing.userId !== userId && !(await linkedTotpWorkspaceId(userId, existing.id, 'write'))) {
+    if (existing.userId !== userId && !(await canAccessTotpRow(userId, existing, 'write'))) {
       throw new Error('You do not have write access to this authenticator')
     }
     const currentVersion = totpRowVersion(existing)
@@ -1278,7 +1345,7 @@ export const deleteTotpSecret = createServerFn({ method: 'POST' })
 
     const row = await loadAccessibleTotpRowIncludingTrash(userId, data.id)
     if (!row) throw new Error('Authenticator not found')
-    if (row.userId !== userId && !(await linkedTotpWorkspaceId(userId, row.id, 'write'))) {
+    if (row.userId !== userId && !(await canAccessTotpRow(userId, row, 'write'))) {
       throw new Error('You do not have write access to this authenticator')
     }
     const currentVersion = totpRowVersion(row)
@@ -1327,7 +1394,7 @@ export const setTotpSecretPublic = createServerFn({ method: 'POST' })
 
     const row = await loadAccessibleTotpRowIncludingTrash(userId, data.id)
     if (!row) throw new Error('Authenticator not found')
-    if (row.userId !== userId && !(await linkedTotpWorkspaceId(userId, row.id, 'write'))) {
+    if (row.userId !== userId && !(await canAccessTotpRow(userId, row, 'write'))) {
       throw new Error('You do not have write access to this authenticator')
     }
     const currentVersion = totpRowVersion(row)

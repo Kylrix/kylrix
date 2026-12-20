@@ -14,7 +14,12 @@ import { ShareStatusButton } from '../components/share/ShareStatusButton'
 import { useShareSidebar } from '../components/share/ShareSidebarProvider'
 import { SyncStatusDot } from '../components/common/SyncStatusDot'
 import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
-import { useWorkspace, getStoredActiveWorkspaceId } from '../components/workspace/WorkspaceProvider'
+import {
+  useWorkspace,
+  getStoredActiveWorkspaceId,
+  itemMatchesWorkspaceScope,
+  workspaceScopeId,
+} from '../components/workspace/WorkspaceProvider'
 import { generateEventPattern } from '../lib/event-pattern'
 import { formatRelativeTime, formatTimeLabel } from '../lib/format'
 import {
@@ -83,7 +88,8 @@ function EventsPage() {
   const signedIn = Boolean(shell.user)
   const search = Route.useSearch()
   const { active } = useWorkspace()
-  const activeWorkspaceId = active?.id ?? getStoredActiveWorkspaceId()
+  const storedWorkspaceId = getStoredActiveWorkspaceId()
+  const activeWorkspaceId = active ? workspaceScopeId(active) : storedWorkspaceId
   const { rows: events } = useLocalFirstCollection<EventItem>({
     cacheName: 'events',
     initialRows: loaderData.events,
@@ -121,10 +127,10 @@ function EventsPage() {
     () =>
       allEvents
         .filter((event) =>
-          activeWorkspaceId ? event.workspaceId === activeWorkspaceId : !event.workspaceId,
+          itemMatchesWorkspaceScope(active, storedWorkspaceId, event.workspaceId, event.creatorId),
         )
         .sort((a, b) => String(a.startTime).localeCompare(String(b.startTime))),
-    [allEvents, activeWorkspaceId],
+    [allEvents, active, storedWorkspaceId],
   )
 
 

@@ -18,7 +18,7 @@ import { useLongPress } from '../components/context-menu/useLongPress'
 import { ShareStatusButton } from '../components/share/ShareStatusButton'
 import { useShareSidebar } from '../components/share/ShareSidebarProvider'
 import { SyncStatusDot } from '../components/common/SyncStatusDot'
-import { useWorkspace } from '../components/workspace/WorkspaceProvider'
+import { useWorkspace, workspaceScopeId } from '../components/workspace/WorkspaceProvider'
 import type { UnsealedVaultItem } from '../lib/vault-crypto'
 import {
   looksEncrypted,
@@ -375,7 +375,7 @@ function TotpPage() {
   const [unsealed, setUnsealed] = useState<Record<string, UnsealedVaultItem | undefined>>({})
   const [now, setNow] = useState(() => Date.now())
   const [creating, setCreating] = useState(false)
-  const activeScope = active?.id ?? null
+  const activeScope = active ? workspaceScopeId(active) : null
   const cacheKey = userId ? vaultTotpCacheKey(userId, activeScope) : '__totp_empty__'
   const fallbackKey = userId ? vaultTotpFallbackKey(userId) : undefined
   const cachedItems = useCachedRows<TotpSecretRow>(cacheKey, fallbackKey)

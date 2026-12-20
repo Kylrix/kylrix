@@ -15,7 +15,7 @@ import {
   workflows,
   workspaceObjects,
 } from './db/schema'
-import { canWriteToWorkspace } from './workspaces'
+import { canAccessPersonalWorkspaceEntity, canWriteToWorkspace } from './workspaces'
 import { broadcastRealtimeEvent } from './realtime'
 import { isReminderEnabled } from './reminders'
 import { flowMetadataWithWorkspace, toFlowDetail } from './flows'
@@ -228,7 +228,14 @@ async function moveWorkspaceObjectRow(
       if (!row) throw new Error('Idea not found')
       if (
         row.userId !== userId &&
-        !(row.workspaceId && (await canWriteToWorkspace(userId, row.workspaceId)))
+        !(row.workspaceId
+          ? await canWriteToWorkspace(userId, row.workspaceId)
+          : await canAccessPersonalWorkspaceEntity(
+              userId,
+              row.userId,
+              'write',
+              Boolean(row.isEncrypted),
+            ))
       ) {
         throw new Error('You do not have access to this idea')
       }
@@ -265,7 +272,14 @@ async function moveWorkspaceObjectRow(
       if (!row) throw new Error('Goal not found')
       if (
         row.userId !== userId &&
-        !(row.workspaceId && (await canWriteToWorkspace(userId, row.workspaceId)))
+        !(row.workspaceId
+          ? await canWriteToWorkspace(userId, row.workspaceId)
+          : await canAccessPersonalWorkspaceEntity(
+              userId,
+              row.userId,
+              'write',
+              Boolean(row.isEncrypted),
+            ))
       ) {
         throw new Error('You do not have access to this goal')
       }
@@ -303,7 +317,9 @@ async function moveWorkspaceObjectRow(
       if (!row) throw new Error('Event not found')
       if (
         row.creatorId !== userId &&
-        !(row.workspaceId && (await canWriteToWorkspace(userId, row.workspaceId)))
+        !(row.workspaceId
+          ? await canWriteToWorkspace(userId, row.workspaceId)
+          : await canAccessPersonalWorkspaceEntity(userId, row.creatorId, 'write'))
       ) {
         throw new Error('You do not have access to this event')
       }
@@ -339,7 +355,9 @@ async function moveWorkspaceObjectRow(
       if (!row) throw new Error('Form not found')
       if (
         row.userId !== userId &&
-        !(row.workspaceId && (await canWriteToWorkspace(userId, row.workspaceId)))
+        !(row.workspaceId
+          ? await canWriteToWorkspace(userId, row.workspaceId)
+          : await canAccessPersonalWorkspaceEntity(userId, row.userId, 'write'))
       ) {
         throw new Error('You do not have access to this form')
       }

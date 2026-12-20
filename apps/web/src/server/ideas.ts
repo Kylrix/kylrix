@@ -1,12 +1,14 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
-import { and, desc, eq, inArray, or } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull, or } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
 import { ideas, workspaceObjects } from './db/schema'
 import {
+  canAccessPersonalWorkspaceEntity,
   canUseWorkspaceKeychain,
   canWriteToWorkspace,
+  getPersonalWorkspaceGrants,
   getWorkspaceCapabilities,
 } from './workspaces'
 import { emitFlowEvent } from './flow-runtime'
@@ -52,12 +54,17 @@ export const listIdeas = createServerFn({ method: 'GET' }).handler(async (): Pro
   if (!userId) return []
 
   const capabilities = await getWorkspaceCapabilities(userId)
+  const personal = await getPersonalWorkspaceGrants(userId)
+  const personalReadOwnerIds = personal.readOwnerIds.filter((id) => id !== userId)
   const wsIds = capabilities.readIds
   const keychainIds = new Set(capabilities.keychainIds)
-  const scope =
-    wsIds.length > 0
-      ? or(eq(ideas.userId, userId), inArray(ideas.workspaceId, wsIds))
-      : eq(ideas.userId, userId)
+  const scopeParts = [eq(ideas.userId, userId)]
+  if (wsIds.length > 0) scopeParts.push(inArray(ideas.workspaceId, wsIds))
+  if (personalReadOwnerIds.length > 0) {
+    const personalScope = and(isNull(ideas.workspaceId), inArray(ideas.userId, personalReadOwnerIds))
+    if (personalScope) scopeParts.push(personalScope)
+  }
+  const scope = scopeParts.length > 1 ? or(...scopeParts) : scopeParts[0]
 
   const rows = await db
     .select({
@@ -83,8 +90,11 @@ export const listIdeas = createServerFn({ method: 'GET' }).handler(async (): Pro
   return rows
     .filter((row) => {
       if (row.userId === userId) return true
-      if (!row.workspaceId) return false
-      if (row.isEncrypted && !keychainIds.has(row.workspaceId)) return false
+      const scopeId =
+        row.workspaceId ??
+        (personalReadOwnerIds.includes(row.userId) ? row.userId : null)
+      if (!scopeId) return false
+      if (row.isEncrypted && !keychainIds.has(scopeId)) return false
       return true
     })
     .map((row) => ({
@@ -271,12 +281,17 @@ export const getIdea = createServerFn({ method: 'GET' })
     if (!userId) return null
 
     const capabilities = await getWorkspaceCapabilities(userId)
+    const personal = await getPersonalWorkspaceGrants(userId)
+    const personalReadOwnerIds = personal.readOwnerIds.filter((id) => id !== userId)
     const wsIds = capabilities.readIds
     const keychainIds = new Set(capabilities.keychainIds)
-    const scope =
-      wsIds.length > 0
-        ? or(eq(ideas.userId, userId), inArray(ideas.workspaceId, wsIds))
-        : eq(ideas.userId, userId)
+    const scopeParts = [eq(ideas.userId, userId)]
+    if (wsIds.length > 0) scopeParts.push(inArray(ideas.workspaceId, wsIds))
+    if (personalReadOwnerIds.length > 0) {
+      const personalScope = and(isNull(ideas.workspaceId), inArray(ideas.userId, personalReadOwnerIds))
+      if (personalScope) scopeParts.push(personalScope)
+    }
+    const scope = scopeParts.length > 1 ? or(...scopeParts) : scopeParts[0]
 
     const rows = await db
       .select({
@@ -300,11 +315,11 @@ export const getIdea = createServerFn({ method: 'GET' })
 
     const row = rows.at(0)
     if (!row) return null
-    if (
-      row.userId !== userId &&
-      (!row.workspaceId || (row.isEncrypted && !keychainIds.has(row.workspaceId)))
-    ) {
-      return null
+    if (row.userId !== userId) {
+      const scopeId =
+        row.workspaceId ??
+        (personalReadOwnerIds.includes(row.userId) ? row.userId : null)
+      if (!scopeId || (row.isEncrypted && !keychainIds.has(scopeId))) return null
     }
 
     return {
@@ -370,13 +385,16 @@ export const updateIdea = createServerFn({ method: 'POST' })
     const existing = rows.at(0)
     if (!existing) throw new Error('Idea not found')
     if (existing.userId !== userId) {
-      const writable = existing.workspaceId
-        ? await canWriteToWorkspace(userId, existing.workspaceId)
-        : false
-      const keychainAllowed =
-        !existing.isEncrypted ||
-        (existing.workspaceId ? await canUseWorkspaceKeychain(userId, existing.workspaceId) : false)
-      if (!writable || !keychainAllowed) throw new Error('You do not have access to this idea')
+      const allowed = existing.workspaceId
+        ? (await canWriteToWorkspace(userId, existing.workspaceId)) &&
+          (!existing.isEncrypted || (await canUseWorkspaceKeychain(userId, existing.workspaceId)))
+        : await canAccessPersonalWorkspaceEntity(
+            userId,
+            existing.userId,
+            'write',
+            Boolean(existing.isEncrypted),
+          )
+      if (!allowed) throw new Error('You do not have access to this idea')
     }
     if (existing.isTrashed || existing.deletedAt) {
       return conflictResult(data.id, 'trashed', existing.updatedAt)
@@ -452,13 +470,16 @@ export const deleteIdea = createServerFn({ method: 'POST' })
     const existing = rows.at(0)
     if (!existing) throw new Error('Idea not found')
     if (existing.userId !== userId) {
-      const writable = existing.workspaceId
-        ? await canWriteToWorkspace(userId, existing.workspaceId)
-        : false
-      const keychainAllowed =
-        !existing.isEncrypted ||
-        (existing.workspaceId ? await canUseWorkspaceKeychain(userId, existing.workspaceId) : false)
-      if (!writable || !keychainAllowed) throw new Error('You do not have access to this idea')
+      const allowed = existing.workspaceId
+        ? (await canWriteToWorkspace(userId, existing.workspaceId)) &&
+          (!existing.isEncrypted || (await canUseWorkspaceKeychain(userId, existing.workspaceId)))
+        : await canAccessPersonalWorkspaceEntity(
+            userId,
+            existing.userId,
+            'write',
+            Boolean(existing.isEncrypted),
+          )
+      if (!allowed) throw new Error('You do not have access to this idea')
     }
     if (existing.isTrashed || existing.deletedAt) {
       return { id: data.id, updatedAt: existing.updatedAt }

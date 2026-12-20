@@ -145,6 +145,11 @@ function WorkspaceDetailsCard({ workspace }: { workspace: Workspace }) {
                 Edit details
               </button>
             )}
+            {workspace.isPersonal && (
+              <span className="shrink-0 rounded-full border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-1 text-[10px] font-bold tracking-wide text-[var(--ob-text-subtle)] uppercase">
+                Personal
+              </span>
+            )}
             <span className="shrink-0 rounded-full border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-1 text-[10px] font-bold tracking-wide text-[var(--ob-text-subtle)] uppercase">
               {workspace.role}
             </span>
@@ -676,6 +681,7 @@ export function WorkspaceSettings() {
     )
   }
 
+  const isPersonalOwner = active.isPersonal && active.role === 'owner'
   return (
     <div className="flex flex-col gap-5">
       <WorkspaceDetailsCard key={`details:${active.id}`} workspace={active} />
@@ -685,7 +691,7 @@ export function WorkspaceSettings() {
         workspaceName={active.name}
         canManage={active.role === 'owner' || active.scope === 'admin'}
       />
-      <WorkspaceDangerCard key={`danger:${active.id}`} workspace={active} />
+      {!isPersonalOwner && <WorkspaceDangerCard key={`danger:${active.id}`} workspace={active} />}
     </div>
   )
 }

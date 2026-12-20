@@ -11,9 +11,10 @@ import { useWorkspace } from '../workspace/WorkspaceProvider'
 function workspaceSubtitle(workspace: Workspace): string {
   if (workspace.isAgentic) return 'Agent workspace'
   if (workspace.role === 'member') {
-    return `Shared · ${workspace.scope ?? 'write'}${workspace.keychainScope === false ? ' · no keychain' : ''}`
+    const kind = workspace.isPersonal ? 'Personal · shared' : 'Shared'
+    return `${kind} · ${workspace.scope ?? 'write'}${workspace.keychainScope === false ? ' · no keychain' : ''}`
   }
-  return 'Workspace'
+  return workspace.isPersonal ? 'Personal workspace' : 'Workspace'
 }
 
 function WorkspacesPanelContent({
@@ -25,10 +26,7 @@ function WorkspacesPanelContent({
   signedIn: boolean
   onOpenLogin: () => void
 }) {
-  const { workspaces, active, defaultWorkspaceName, setActive } = useWorkspace()
-  const restWorkspaces = active
-    ? workspaces.filter((workspace) => workspace.id !== active.id)
-    : workspaces
+  const { workspaces, active, setActive } = useWorkspace()
   const router = useRouter()
   const [creating, setCreating] = useState(false)
   const [name, setName] = useState('')
@@ -169,7 +167,7 @@ function WorkspacesPanelContent({
             Agent Workspaces
           </h2>
           <p className="mt-0.5 text-[11px] font-semibold text-[#8E8A86]">
-            {workspaces.length + 1} available — switch, create, or manage
+            {workspaces.length} available — switch, create, or manage
           </p>
         </div>
         <button
@@ -185,56 +183,9 @@ function WorkspacesPanelContent({
       <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-4 py-4">
         {active && renderWorkspaceCard(active)}
 
-        <div
-          className={`rounded-xl border p-3 transition-colors ${
-            !active
-              ? 'border-[#F59E0B]/40 bg-[#F59E0B]/[0.07]'
-              : 'border-white/[0.06] bg-black hover:border-white/[0.14]'
-          }`}
-        >
-          <button
-            type="button"
-            onClick={() => choose(null)}
-            className="flex w-full items-center gap-3 text-left"
-          >
-            <span
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-xs font-black"
-              style={{ backgroundColor: 'color-mix(in srgb, var(--ob-tone-amber) 15%, transparent)', color: 'var(--ob-tone-amber)' }}
-            >
-              {defaultWorkspaceName.charAt(0).toUpperCase()}
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="font-display block truncate text-sm font-bold text-white">
-                {defaultWorkspaceName}
-              </span>
-              <span className="block truncate text-[11px] font-semibold text-white/45">
-                Default workspace
-              </span>
-            </span>
-            {!active && <Check size={16} className="shrink-0 text-[#F59E0B]" />}
-          </button>
-          <div className="mt-2 flex items-center gap-1.5 border-t border-white/[0.05] pt-2">
-            <button
-              type="button"
-              disabled
-              title={`${defaultWorkspaceName} cannot be shared`}
-              className="flex cursor-not-allowed items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-bold text-white/25"
-            >
-              <Share2 size={12} />
-              Share
-            </button>
-            <button
-              type="button"
-              onClick={openSettings}
-              className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-bold text-white/50 transition-colors hover:bg-white/[0.06] hover:text-white"
-            >
-              <MoreVertical size={12} />
-              Settings
-            </button>
-          </div>
-        </div>
-
-        {restWorkspaces.map((workspace) => renderWorkspaceCard(workspace))}
+        {workspaces
+          .filter((workspace) => workspace.id !== active?.id)
+          .map((workspace) => renderWorkspaceCard(workspace))}
 
         {shareError && (
           <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-[11px] text-red-300">

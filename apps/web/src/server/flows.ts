@@ -16,6 +16,7 @@ import { canWriteToWorkspace } from './workspaces'
 
 export type Flow = {
   id: string
+  ownerId?: string
   workflowId: string
   name: string
   description: string
@@ -132,6 +133,7 @@ export async function listFlowsForUser(userId: string, limit?: number): Promise<
   const rows = await db
     .select({
       id: workflows.id,
+      ownerId: workflows.ownerId,
       workflowId: workflows.workflowId,
       name: workflows.name,
       description: workflows.description,
@@ -157,6 +159,7 @@ export async function listFlowsForUser(userId: string, limit?: number): Promise<
 
   return rows.map((row) => ({
     id: row.id,
+    ownerId: row.ownerId,
     workflowId: row.workflowId,
     name: row.name,
     description: row.description ?? '',

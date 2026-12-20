@@ -22,6 +22,7 @@ export type Workspace = {
   name: string
   description: string
   isAgentic: boolean
+  isPersonal: boolean
   role: 'owner' | 'member'
   scope: WorkspaceAccessScope
   keychainScope: boolean
@@ -53,8 +54,100 @@ async function currentUserId(): Promise<string | null> {
   return session?.user.id ?? null
 }
 
+function mintInviteCode(): string {
+  return crypto.randomUUID().replace(/-/g, '')
+}
+
+async function personalWorkspaceName(userId: string): Promise<string> {
+  const row = (
+    await db
+      .select({ name: user.name, username: user.username })
+      .from(user)
+      .where(eq(user.id, userId))
+      .limit(1)
+  ).at(0)
+  const username =
+    typeof row?.username === 'string' ? row.username.replace(/^@+/, '').trim() : ''
+  const name = typeof row?.name === 'string' ? row.name.trim() : ''
+  const handle = username || name
+  return handle ? `${handle}'s workspace` : 'My workspace'
+}
+
+export async function ensurePersonalWorkspace(userId: string): Promise<void> {
+  if (!userId || typeof window !== 'undefined') return
+  await ensureWorkspaceInviteSchema()
+  const existing = (
+    await db
+      .select({ id: workspaces.id, inviteCode: workspaces.inviteCode })
+      .from(workspaces)
+      .where(eq(workspaces.id, userId))
+      .limit(1)
+  ).at(0)
+  const now = new Date().toISOString()
+  if (!existing) {
+    try {
+      await db.insert(workspaces).values({
+        id: userId,
+        creatorId: userId,
+        ownerId: userId,
+        name: await personalWorkspaceName(userId),
+        description: '',
+        slug: null,
+        inviteCode: mintInviteCode(),
+        isPublic: false,
+        isAgentic: false,
+        isLocked: false,
+        createdAt: now,
+        updatedAt: now,
+      })
+    } catch {
+      // Another request may have materialized the row concurrently.
+    }
+  } else if (!existing.inviteCode) {
+    await db
+      .update(workspaces)
+      .set({ inviteCode: mintInviteCode(), updatedAt: now })
+      .where(eq(workspaces.id, userId))
+  }
+  const member = (
+    await db
+      .select({
+        id: workspaceMembers.id,
+        role: workspaceMembers.role,
+        accessScope: workspaceMembers.accessScope,
+        keychainScope: workspaceMembers.keychainScope,
+      })
+      .from(workspaceMembers)
+      .where(
+        and(eq(workspaceMembers.workspaceId, userId), eq(workspaceMembers.userId, userId)),
+      )
+      .limit(1)
+  ).at(0)
+  if (!member) {
+    await db.insert(workspaceMembers).values({
+      id: crypto.randomUUID(),
+      workspaceId: userId,
+      userId,
+      role: 'owner',
+      accessScope: 'admin',
+      keychainScope: true,
+      createdAt: now,
+    })
+  } else if (
+    member.role !== 'owner' ||
+    member.accessScope !== 'admin' ||
+    !member.keychainScope
+  ) {
+    await db
+      .update(workspaceMembers)
+      .set({ role: 'owner', accessScope: 'admin', keychainScope: true })
+      .where(eq(workspaceMembers.id, member.id))
+  }
+}
+
 export async function getUserWorkspaceAccess(userId: string): Promise<WorkspaceAccess[]> {
   await ensureWorkspaceInviteSchema()
+  await ensurePersonalWorkspace(userId)
   const [owned, memberships] = await Promise.all([
     db
       .select({ id: workspaces.id })
@@ -99,6 +192,7 @@ export async function getWorkspaceAccess(
   workspaceId: string,
 ): Promise<WorkspaceAccess | null> {
   await ensureWorkspaceInviteSchema()
+  if (workspaceId === userId) await ensurePersonalWorkspace(userId)
   const owned = await db
     .select({ role: workspaceMembers.role })
     .from(workspaces)
@@ -206,6 +300,61 @@ export async function canWriteWithWorkspaceKeychain(
   )
 }
 
+export type PersonalWorkspaceGrants = {
+  readOwnerIds: string[]
+  writeOwnerIds: string[]
+  keychainOwnerIds: string[]
+}
+
+export async function getPersonalWorkspaceGrants(
+  userId: string,
+): Promise<PersonalWorkspaceGrants> {
+  const accesses = await getUserWorkspaceAccess(userId)
+  if (accesses.length === 0) {
+    return { readOwnerIds: [], writeOwnerIds: [], keychainOwnerIds: [] }
+  }
+  const ids = Array.from(new Set(accesses.map((access) => access.workspaceId)))
+  const rows = await db
+    .select({ id: workspaces.id, creatorId: workspaces.creatorId, ownerId: workspaces.ownerId })
+    .from(workspaces)
+    .where(inArray(workspaces.id, ids))
+    .limit(500)
+  const personalIds = new Set(
+    rows.filter((row) => row.id === (row.ownerId ?? row.creatorId)).map((row) => row.id),
+  )
+  const readOwnerIds = new Set<string>()
+  const writeOwnerIds = new Set<string>()
+  const keychainOwnerIds = new Set<string>()
+  for (const access of accesses) {
+    if (!personalIds.has(access.workspaceId)) continue
+    readOwnerIds.add(access.workspaceId)
+    if (access.scope === 'write' || access.scope === 'admin') {
+      writeOwnerIds.add(access.workspaceId)
+    }
+    if (access.keychainScope) keychainOwnerIds.add(access.workspaceId)
+  }
+  return {
+    readOwnerIds: Array.from(readOwnerIds),
+    writeOwnerIds: Array.from(writeOwnerIds),
+    keychainOwnerIds: Array.from(keychainOwnerIds),
+  }
+}
+
+export async function canAccessPersonalWorkspaceEntity(
+  userId: string,
+  ownerId: string,
+  mode: 'read' | 'write',
+  encrypted = false,
+): Promise<boolean> {
+  if (!userId || !ownerId) return false
+  if (userId === ownerId) return true
+  const access = await getWorkspaceAccess(userId, ownerId)
+  if (!access) return false
+  if (mode === 'write' && access.scope !== 'write' && access.scope !== 'admin') return false
+  if (encrypted && !access.keychainScope) return false
+  return true
+}
+
 export async function getWorkspaceOwnerId(workspaceId: string): Promise<string | null> {
   const row = (
     await db
@@ -223,6 +372,7 @@ export const listWorkspaces = createServerFn({ method: 'GET' }).handler(
     const userId = await currentUserId()
     if (!userId) return []
     await ensureWorkspaceInviteSchema()
+    await ensurePersonalWorkspace(userId)
 
     const memberships = await db
       .select({
@@ -260,10 +410,15 @@ export const listWorkspaces = createServerFn({ method: 'GET' }).handler(
               name: workspaces.name,
               description: workspaces.description,
               isAgentic: workspaces.isAgentic,
+              creatorId: workspaces.creatorId,
+              ownerId: workspaces.ownerId,
             })
             .from(workspaces)
             .where(inArray(workspaces.id, sharedIds))
         : []
+
+    const isPersonalRow = (row: { id: string; creatorId: string; ownerId: string | null }) =>
+      row.id === (row.ownerId ?? row.creatorId)
 
     return [
       ...owned.map((row) => ({
@@ -271,6 +426,7 @@ export const listWorkspaces = createServerFn({ method: 'GET' }).handler(
         name: row.name,
         description: row.description ?? '',
         isAgentic: Boolean(row.isAgentic),
+        isPersonal: isPersonalRow(row),
         role: 'owner' as const,
         scope: 'admin' as const,
         keychainScope: true,
@@ -283,6 +439,7 @@ export const listWorkspaces = createServerFn({ method: 'GET' }).handler(
           name: row.name,
           description: row.description ?? '',
           isAgentic: Boolean(row.isAgentic),
+          isPersonal: isPersonalRow(row),
           role: 'member' as const,
           scope: normalizeAccessScope(role, membership?.accessScope),
           keychainScope: normalizeKeychainScope(role, membership?.keychainScope),
@@ -357,6 +514,7 @@ export const listWorkspaceMembers = createServerFn({ method: 'GET' })
     const userId = await currentUserId()
     if (!userId) return []
     await ensureWorkspaceInviteSchema()
+    if (data.workspaceId === userId) await ensurePersonalWorkspace(userId)
     if (!(await canReadWorkspace(userId, data.workspaceId))) return []
 
     const rows = await db
@@ -510,10 +668,6 @@ export const removeWorkspaceMember = createServerFn({ method: 'POST' })
     return { ok: true }
   })
 
-function mintInviteCode(): string {
-  return crypto.randomUUID().replace(/-/g, '')
-}
-
 export type WorkspaceInvite = { workspaceId: string; name: string; code: string }
 
 export const getWorkspaceInvite = createServerFn({ method: 'GET' })
@@ -521,6 +675,7 @@ export const getWorkspaceInvite = createServerFn({ method: 'GET' })
   .handler(async ({ data }): Promise<WorkspaceInvite> => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to view an invite link')
+    if (data.workspaceId === userId) await ensurePersonalWorkspace(userId)
     if (!(await canManageWorkspace(userId, data.workspaceId))) {
       throw new Error('Only workspace admins can share an invite link')
     }
@@ -560,6 +715,7 @@ export const listWorkspaceScopedInvites = createServerFn({ method: 'GET' })
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to manage scoped invites')
     await ensureWorkspaceInviteSchema()
+    if (data.workspaceId === userId) await ensurePersonalWorkspace(userId)
     if (!(await canManageWorkspace(userId, data.workspaceId))) {
       throw new Error('Only workspace admins can manage scoped invites')
     }
@@ -617,6 +773,7 @@ export const createWorkspaceScopedInvite = createServerFn({ method: 'POST' })
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to create a scoped invite')
     await ensureWorkspaceInviteSchema()
+    if (data.workspaceId === userId) await ensurePersonalWorkspace(userId)
     if (!(await canManageWorkspace(userId, data.workspaceId))) {
       throw new Error('Only workspace admins can create scoped invites')
     }
@@ -673,6 +830,7 @@ export const revokeWorkspaceScopedInvite = createServerFn({ method: 'POST' })
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to revoke a scoped invite')
     await ensureWorkspaceInviteSchema()
+    if (data.workspaceId === userId) await ensurePersonalWorkspace(userId)
     if (!(await canManageWorkspace(userId, data.workspaceId))) {
       throw new Error('Only workspace admins can revoke scoped invites')
     }
@@ -877,6 +1035,7 @@ export const updateWorkspace = createServerFn({ method: 'POST' })
   .handler(async ({ data }) => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to update a workspace')
+    if (data.id === userId) await ensurePersonalWorkspace(userId)
     if (!(await isWorkspaceOwner(userId, data.id))) {
       throw new Error('Only the workspace owner can change its details')
     }
@@ -895,6 +1054,7 @@ export const deleteWorkspace = createServerFn({ method: 'POST' })
   .handler(async ({ data }) => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to delete a workspace')
+    if (data.id === userId) throw new Error('Your personal workspace cannot be deleted')
     if (!(await isWorkspaceOwner(userId, data.id))) {
       throw new Error('Only the workspace owner can delete it')
     }

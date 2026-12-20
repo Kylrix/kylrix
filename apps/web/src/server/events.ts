@@ -1,10 +1,15 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
-import { and, asc, eq, inArray, or } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, or } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
 import { events, workspaceObjects } from './db/schema'
-import { canWriteToWorkspace, myWorkspaceIds } from './workspaces'
+import {
+  canAccessPersonalWorkspaceEntity,
+  canWriteToWorkspace,
+  getPersonalWorkspaceGrants,
+  myWorkspaceIds,
+} from './workspaces'
 import { isReminderEnabled, syncEventReminder, setEventReminderEnabled as applyEventReminderToggle } from './reminders'
 import { emitFlowEvent } from './flow-runtime'
 import { broadcastRealtimeEvent } from './realtime'
@@ -13,6 +18,7 @@ import type { SyncMutationResult } from './sync-guard'
 
 export type EventItem = {
   id: string
+  creatorId?: string
   title: string
   description: string
   startTime: string
@@ -48,14 +54,29 @@ function sanitizeMeetingUrl(raw: string | null | undefined): string | null {
 
 async function canEditEvent(userId: string, eventId: string): Promise<boolean> {
   const rows = await db
-    .select({ workspaceId: events.workspaceId })
+    .select({ creatorId: events.creatorId, workspaceId: events.workspaceId })
     .from(events)
     .where(eq(events.id, eventId))
     .limit(1)
   const event = rows.at(0)
   if (!event) return false
-  if (!event.workspaceId) return false
-  return canWriteToWorkspace(userId, event.workspaceId)
+  if (event.workspaceId) return canWriteToWorkspace(userId, event.workspaceId)
+  return canAccessPersonalWorkspaceEntity(userId, event.creatorId, 'write')
+}
+
+async function eventReadScope(userId: string) {
+  const [wsIds, personal] = await Promise.all([
+    myWorkspaceIds(userId),
+    getPersonalWorkspaceGrants(userId),
+  ])
+  const personalOwners = personal.readOwnerIds.filter((id) => id !== userId)
+  const parts = [eq(events.creatorId, userId)]
+  if (wsIds.length > 0) parts.push(inArray(events.workspaceId, wsIds))
+  if (personalOwners.length > 0) {
+    const personalScope = and(isNull(events.workspaceId), inArray(events.creatorId, personalOwners))
+    if (personalScope) parts.push(personalScope)
+  }
+  return parts.length > 1 ? or(...parts) : parts[0]
 }
 
 async function currentUserId(): Promise<string | null> {
@@ -68,15 +89,12 @@ export const listEvents = createServerFn({ method: 'GET' }).handler(
     const userId = await currentUserId()
     if (!userId) return []
 
-    const wsIds = await myWorkspaceIds(userId)
-    const scope =
-      wsIds.length > 0
-        ? or(eq(events.creatorId, userId), inArray(events.workspaceId, wsIds))
-        : eq(events.creatorId, userId)
+    const scope = await eventReadScope(userId)
 
     const rows = await db
       .select({
         id: events.id,
+        creatorId: events.creatorId,
         title: events.title,
         description: events.description,
         startTime: events.startTime,
@@ -98,6 +116,7 @@ export const listEvents = createServerFn({ method: 'GET' }).handler(
 
     return rows.map((row) => ({
       id: row.id,
+      creatorId: row.creatorId,
       title: row.title,
       description: row.description ?? '',
       startTime: row.startTime,
@@ -373,11 +392,7 @@ export const getEvent = createServerFn({ method: 'GET' })
     const userId = await currentUserId()
     if (!userId) return null
 
-    const wsIds = await myWorkspaceIds(userId)
-    const scope =
-      wsIds.length > 0
-        ? or(eq(events.creatorId, userId), inArray(events.workspaceId, wsIds))
-        : eq(events.creatorId, userId)
+    const scope = await eventReadScope(userId)
 
     const rows = await db
       .select({

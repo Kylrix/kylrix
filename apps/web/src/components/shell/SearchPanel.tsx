@@ -23,7 +23,7 @@ import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { useSidebarPanel } from '../sidebar/NativeSidebar'
 import { useObjectSidebar } from '../sidebar/ObjectSidebarProvider'
 import { LogoMark } from '../brand/Logo'
-import { useWorkspace } from '../workspace/WorkspaceProvider'
+import { itemMatchesWorkspaceScope, useWorkspace } from '../workspace/WorkspaceProvider'
 import { searchLocalEverything } from '../../lib/offline/quick-search'
 import type { QuickHit } from '../../lib/offline/quick-search'
 import { searchAll } from '../../server/search'
@@ -213,6 +213,7 @@ function SearchPanelContent({
               snippet: hit.snippet,
               updatedAt: hit.updatedAt,
               workspaceId: hit.workspaceId ?? null,
+              ownerId: hit.ownerId ?? null,
               score: hit.score,
             })),
           )
@@ -249,7 +250,9 @@ function SearchPanelContent({
 
   const displayHits = useMemo(() => {
     if (workspaceOnly && active) {
-      return hits.filter((hit) => hit.workspaceId === active.id)
+      return hits.filter((hit) =>
+        itemMatchesWorkspaceScope(active, null, hit.workspaceId, hit.ownerId),
+      )
     }
     return hits
   }, [hits, workspaceOnly, active])

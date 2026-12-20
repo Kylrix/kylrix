@@ -1,10 +1,16 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
-import { and, desc, eq, inArray, or } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull, or } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
 import { goals, workspaceObjects } from './db/schema'
-import { canUseWorkspaceKeychain, canWriteToWorkspace, getWorkspaceCapabilities } from './workspaces'
+import {
+  canAccessPersonalWorkspaceEntity,
+  canUseWorkspaceKeychain,
+  canWriteToWorkspace,
+  getPersonalWorkspaceGrants,
+  getWorkspaceCapabilities,
+} from './workspaces'
 import { ensureGoalEncryptionSchema } from './db/migrate-workspaces'
 import { emitFlowEvent } from './flow-runtime'
 import { broadcastRealtimeEvent } from './realtime'
@@ -74,12 +80,17 @@ export const listGoals = createServerFn({ method: 'GET' }).handler(async (): Pro
 
   await ensureGoalEncryptionSchema()
   const capabilities = await getWorkspaceCapabilities(userId)
+  const personal = await getPersonalWorkspaceGrants(userId)
+  const personalReadOwnerIds = personal.readOwnerIds.filter((id) => id !== userId)
   const wsIds = capabilities.readIds
   const keychainIds = new Set(capabilities.keychainIds)
-  const scope =
-    wsIds.length > 0
-      ? or(eq(goals.userId, userId), inArray(goals.workspaceId, wsIds))
-      : eq(goals.userId, userId)
+  const scopeParts = [eq(goals.userId, userId)]
+  if (wsIds.length > 0) scopeParts.push(inArray(goals.workspaceId, wsIds))
+  if (personalReadOwnerIds.length > 0) {
+    const personalScope = and(isNull(goals.workspaceId), inArray(goals.userId, personalReadOwnerIds))
+    if (personalScope) scopeParts.push(personalScope)
+  }
+  const scope = scopeParts.length > 1 ? or(...scopeParts) : scopeParts[0]
 
   const rows = await db
     .select({
@@ -106,8 +117,11 @@ export const listGoals = createServerFn({ method: 'GET' }).handler(async (): Pro
   return rows
     .filter((row) => {
       if (row.userId === userId) return true
-      if (!row.workspaceId) return false
-      if (row.isEncrypted && !keychainIds.has(row.workspaceId)) return false
+      const scopeId =
+        row.workspaceId ??
+        (personalReadOwnerIds.includes(row.userId) ? row.userId : null)
+      if (!scopeId) return false
+      if (row.isEncrypted && !keychainIds.has(scopeId)) return false
       return true
     })
     .map((row) => ({
@@ -310,16 +324,16 @@ export const createGoal = createServerFn({ method: 'POST' })
     }
   })
 
-async function canEditGoal(userId: string, goalId: string): Promise<boolean> {
-  const rows = await db
-    .select({ workspaceId: goals.workspaceId })
-    .from(goals)
-    .where(eq(goals.id, goalId))
-    .limit(1)
-  const goal = rows.at(0)
-  if (!goal) return false
-  if (!goal.workspaceId) return false
-  return canWriteToWorkspace(userId, goal.workspaceId)
+async function canMutateGoal(
+  userId: string,
+  row: { userId: string; workspaceId: string | null; isEncrypted: boolean | null },
+): Promise<boolean> {
+  if (row.userId === userId) return true
+  if (!row.workspaceId) {
+    return canAccessPersonalWorkspaceEntity(userId, row.userId, 'write', Boolean(row.isEncrypted))
+  }
+  if (!(await canWriteToWorkspace(userId, row.workspaceId))) return false
+  return !row.isEncrypted || canUseWorkspaceKeychain(userId, row.workspaceId)
 }
 
 export const updateGoalStatus = createServerFn({ method: 'POST' })
@@ -346,12 +360,8 @@ export const updateGoalStatus = createServerFn({ method: 'POST' })
       .where(eq(goals.id, data.id))
       .limit(1)
     if (rows.length === 0) throw new Error('Goal not found')
-    if (rows[0].userId !== userId) {
-      const editable = await canEditGoal(userId, data.id)
-      const keychainAllowed =
-        !rows[0].isEncrypted ||
-        (rows[0].workspaceId ? await canUseWorkspaceKeychain(userId, rows[0].workspaceId) : false)
-      if (!editable || !keychainAllowed) throw new Error('You do not have access to this goal')
+    if (rows[0].userId !== userId && !(await canMutateGoal(userId, rows[0]))) {
+      throw new Error('You do not have access to this goal')
     }
     if (rows[0].isTrashed || rows[0].deletedAt) {
       return conflictResult(data.id, 'trashed', rows[0].updatedAt)
@@ -414,6 +424,7 @@ export const deleteGoal = createServerFn({ method: 'POST' })
       .select({
         userId: goals.userId,
         workspaceId: goals.workspaceId,
+        isEncrypted: goals.isEncrypted,
         title: goals.title,
         isTrashed: goals.isTrashed,
         deletedAt: goals.deletedAt,
@@ -423,12 +434,8 @@ export const deleteGoal = createServerFn({ method: 'POST' })
       .where(eq(goals.id, data.id))
       .limit(1)
     if (rows.length === 0) throw new Error('Goal not found')
-    if (rows[0].userId !== userId) {
-      const editable = await canEditGoal(userId, data.id)
-      const keychainAllowed =
-        !rows[0].isEncrypted ||
-        (rows[0].workspaceId ? await canUseWorkspaceKeychain(userId, rows[0].workspaceId) : false)
-      if (!editable || !keychainAllowed) throw new Error('You do not have access to this goal')
+    if (rows[0].userId !== userId && !(await canMutateGoal(userId, rows[0]))) {
+      throw new Error('You do not have access to this goal')
     }
     if (rows[0].isTrashed || rows[0].deletedAt) {
       return { id: data.id, updatedAt: rows[0].updatedAt }
@@ -482,12 +489,17 @@ export const getGoal = createServerFn({ method: 'GET' })
 
     await ensureGoalEncryptionSchema()
     const capabilities = await getWorkspaceCapabilities(userId)
+    const personal = await getPersonalWorkspaceGrants(userId)
+    const personalReadOwnerIds = personal.readOwnerIds.filter((id) => id !== userId)
     const wsIds = capabilities.readIds
     const keychainIds = new Set(capabilities.keychainIds)
-    const scope =
-      wsIds.length > 0
-        ? or(eq(goals.userId, userId), inArray(goals.workspaceId, wsIds))
-        : eq(goals.userId, userId)
+    const scopeParts = [eq(goals.userId, userId)]
+    if (wsIds.length > 0) scopeParts.push(inArray(goals.workspaceId, wsIds))
+    if (personalReadOwnerIds.length > 0) {
+      const personalScope = and(isNull(goals.workspaceId), inArray(goals.userId, personalReadOwnerIds))
+      if (personalScope) scopeParts.push(personalScope)
+    }
+    const scope = scopeParts.length > 1 ? or(...scopeParts) : scopeParts[0]
 
     const rows = await db
       .select({
@@ -512,11 +524,11 @@ export const getGoal = createServerFn({ method: 'GET' })
 
     const row = rows.at(0)
     if (!row) return null
-    if (
-      row.userId !== userId &&
-      (!row.workspaceId || (row.isEncrypted && !keychainIds.has(row.workspaceId)))
-    ) {
-      return null
+    if (row.userId !== userId) {
+      const scopeId =
+        row.workspaceId ??
+        (personalReadOwnerIds.includes(row.userId) ? row.userId : null)
+      if (!scopeId || (row.isEncrypted && !keychainIds.has(scopeId))) return null
     }
 
     return {
@@ -589,12 +601,8 @@ export const updateGoal = createServerFn({ method: 'POST' })
       .where(eq(goals.id, data.id))
       .limit(1)
     if (rows.length === 0) throw new Error('Goal not found')
-    if (rows[0].userId !== userId) {
-      const editable = await canEditGoal(userId, data.id)
-      const keychainAllowed =
-        !rows[0].isEncrypted ||
-        (rows[0].workspaceId ? await canUseWorkspaceKeychain(userId, rows[0].workspaceId) : false)
-      if (!editable || !keychainAllowed) throw new Error('You do not have access to this goal')
+    if (rows[0].userId !== userId && !(await canMutateGoal(userId, rows[0]))) {
+      throw new Error('You do not have access to this goal')
     }
     if (rows[0].isTrashed || rows[0].deletedAt) {
       return conflictResult(data.id, 'trashed', rows[0].updatedAt)
@@ -662,12 +670,8 @@ export const setGoalPublic = createServerFn({ method: 'POST' })
       .where(eq(goals.id, data.id))
       .limit(1)
     if (rows.length === 0) throw new Error('Goal not found')
-    if (rows[0].userId !== userId) {
-      const editable = await canEditGoal(userId, data.id)
-      const keychainAllowed =
-        !rows[0].isEncrypted ||
-        (rows[0].workspaceId ? await canUseWorkspaceKeychain(userId, rows[0].workspaceId) : false)
-      if (!editable || !keychainAllowed) throw new Error('You do not have access to this goal')
+    if (rows[0].userId !== userId && !(await canMutateGoal(userId, rows[0]))) {
+      throw new Error('You do not have access to this goal')
     }
     if (rows[0].isTrashed || rows[0].deletedAt) {
       return conflictResult(data.id, 'trashed', rows[0].updatedAt)
@@ -776,12 +780,8 @@ export const setGoalReminderEnabled = createServerFn({ method: 'POST' })
       .where(eq(goals.id, data.id))
       .limit(1)
     if (rows.length === 0) throw new Error('Goal not found')
-    if (rows[0].userId !== userId) {
-      const editable = await canEditGoal(userId, data.id)
-      const keychainAllowed =
-        !rows[0].isEncrypted ||
-        (rows[0].workspaceId ? await canUseWorkspaceKeychain(userId, rows[0].workspaceId) : false)
-      if (!editable || !keychainAllowed) throw new Error('You do not have access to this goal')
+    if (rows[0].userId !== userId && !(await canMutateGoal(userId, rows[0]))) {
+      throw new Error('You do not have access to this goal')
     }
     if (rows[0].isTrashed || rows[0].deletedAt) {
       return conflictResult(data.id, 'trashed', rows[0].updatedAt)

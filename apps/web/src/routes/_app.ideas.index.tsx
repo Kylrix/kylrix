@@ -15,7 +15,12 @@ import { useWorkspaceMove } from '../components/context-menu/WorkspaceMoveMenu'
 import { ShareStatusButton } from '../components/share/ShareStatusButton'
 import { useShareSidebar } from '../components/share/ShareSidebarProvider'
 import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
-import { useWorkspace, getStoredActiveWorkspaceId } from '../components/workspace/WorkspaceProvider'
+import {
+  useWorkspace,
+  getStoredActiveWorkspaceId,
+  itemMatchesWorkspaceScope,
+  workspaceScopeId,
+} from '../components/workspace/WorkspaceProvider'
 import { formatRelativeTime, isCiphertext } from '../lib/format'
 import {
   buildPendingIdeaDelete,
@@ -69,7 +74,8 @@ function IdeasPage() {
   const signedIn = Boolean(shell.user)
   const search = Route.useSearch()
   const { active } = useWorkspace()
-  const activeWorkspaceId = active?.id ?? getStoredActiveWorkspaceId()
+  const storedWorkspaceId = getStoredActiveWorkspaceId()
+  const activeWorkspaceId = active ? workspaceScopeId(active) : storedWorkspaceId
   const { rows: ideas } = useLocalFirstCollection<Idea>({
     cacheName: 'ideas',
     initialRows: loaderData.ideas,
@@ -109,12 +115,10 @@ function IdeasPage() {
     () =>
       allIdeas
         .filter((idea) => {
-          const inScope = activeWorkspaceId
-            ? idea.workspaceId === activeWorkspaceId
-            : !idea.workspaceId
-          if (!inScope) return false
+          if (!itemMatchesWorkspaceScope(active, storedWorkspaceId, idea.workspaceId, idea.userId)) {
+            return false
+          }
           if (
-            activeWorkspaceId &&
             active?.keychainScope === false &&
             idea.isEncrypted &&
             idea.userId !== viewerId
@@ -124,7 +128,7 @@ function IdeasPage() {
           return true
         })
         .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))),
-    [allIdeas, activeWorkspaceId, active?.keychainScope, viewerId],
+    [allIdeas, active, storedWorkspaceId, viewerId],
   )
 
   const tags = useMemo(() => {

@@ -84,11 +84,13 @@ import {
 } from './seal-keys'
 import { dispatchServerFlowEvent } from './flow-runtime'
 import {
+  canAccessPersonalWorkspaceEntity,
   canManageWorkspace,
   canReadWorkspace,
   canUseWorkspaceKeychain,
   canWriteToWorkspace,
   canWriteWithWorkspaceKeychain,
+  getPersonalWorkspaceGrants,
   getWorkspaceAccess,
   getWorkspaceCapabilities,
   myWorkspaceIds,
@@ -974,17 +976,26 @@ function canSeeEncryptedSharedRow(
   viewerId: string,
   row: { userId: string; isEncrypted?: boolean | null },
   keychainIds: ReadonlySet<string>,
-  workspaceId: string | null | undefined,
+  scopeId: string | null | undefined,
 ): boolean {
   if (row.userId === viewerId) return true
   if (!row.isEncrypted) return true
-  return Boolean(workspaceId && keychainIds.has(workspaceId))
+  return Boolean(scopeId && keychainIds.has(scopeId))
+}
+
+function effectiveRowScopeId(
+  row: { userId: string; workspaceId?: string | null },
+  personalOwnerIds: ReadonlySet<string>,
+): string | null {
+  if (row.workspaceId) return row.workspaceId
+  return personalOwnerIds.has(row.userId) ? row.userId : null
 }
 
 async function linkedTotpAccess(
   userId: string,
   id: string,
   mode: 'read' | 'write',
+  ownerId: string,
 ): Promise<{ allowedWorkspaceId: string | null; linkedMember: boolean }> {
   const links = await db
     .select({ workspaceId: workspaceObjects.workspaceId })
@@ -996,7 +1007,14 @@ async function linkedTotpAccess(
       ),
     )
     .limit(20)
-  if (links.length === 0) return { allowedWorkspaceId: null, linkedMember: false }
+  if (links.length === 0) {
+    const access = await getWorkspaceAccess(userId, ownerId)
+    if (!access) return { allowedWorkspaceId: null, linkedMember: false }
+    const allowed =
+      access.keychainScope &&
+      (mode === 'read' || access.scope === 'write' || access.scope === 'admin')
+    return { allowedWorkspaceId: allowed ? ownerId : null, linkedMember: true }
+  }
   const capabilities = await getWorkspaceCapabilities(userId)
   const allowed = new Set(mode === 'write' ? capabilities.writeIds : capabilities.readIds)
   const keychain = new Set(capabilities.keychainIds)
@@ -1013,26 +1031,66 @@ async function linkedTotpAccess(
 }
 
 async function ideaScope(userId: string) {
-  const wsIds = await myWorkspaceIds(userId)
-  return wsIds.length > 0
-    ? or(eq(ideas.userId, userId), inArray(ideas.workspaceId, wsIds))
-    : eq(ideas.userId, userId)
+  const [wsIds, personal] = await Promise.all([
+    myWorkspaceIds(userId),
+    getPersonalWorkspaceGrants(userId),
+  ])
+  const personalOwners = personal.readOwnerIds.filter((id) => id !== userId)
+  const parts = [eq(ideas.userId, userId)]
+  if (wsIds.length > 0) parts.push(inArray(ideas.workspaceId, wsIds))
+  if (personalOwners.length > 0) {
+    const personalScope = and(isNull(ideas.workspaceId), inArray(ideas.userId, personalOwners))
+    if (personalScope) parts.push(personalScope)
+  }
+  return parts.length > 1 ? or(...parts) : parts[0]
 }
 
 async function goalScope(userId: string) {
-  const wsIds = await myWorkspaceIds(userId)
-  return wsIds.length > 0
-    ? or(eq(goals.userId, userId), inArray(goals.workspaceId, wsIds))
-    : eq(goals.userId, userId)
+  const [wsIds, personal] = await Promise.all([
+    myWorkspaceIds(userId),
+    getPersonalWorkspaceGrants(userId),
+  ])
+  const personalOwners = personal.readOwnerIds.filter((id) => id !== userId)
+  const parts = [eq(goals.userId, userId)]
+  if (wsIds.length > 0) parts.push(inArray(goals.workspaceId, wsIds))
+  if (personalOwners.length > 0) {
+    const personalScope = and(isNull(goals.workspaceId), inArray(goals.userId, personalOwners))
+    if (personalScope) parts.push(personalScope)
+  }
+  return parts.length > 1 ? or(...parts) : parts[0]
+}
+
+async function eventScope(userId: string) {
+  const [wsIds, personal] = await Promise.all([
+    myWorkspaceIds(userId),
+    getPersonalWorkspaceGrants(userId),
+  ])
+  const personalOwners = personal.readOwnerIds.filter((id) => id !== userId)
+  const parts = [eq(events.creatorId, userId)]
+  if (wsIds.length > 0) parts.push(inArray(events.workspaceId, wsIds))
+  if (personalOwners.length > 0) {
+    const personalScope = and(isNull(events.workspaceId), inArray(events.creatorId, personalOwners))
+    if (personalScope) parts.push(personalScope)
+  }
+  return parts.length > 1 ? or(...parts) : parts[0]
 }
 
 export async function apiListIdeas(userId: string, opts: ListOptions = {}) {
   const workspaceId = opts.workspaceId?.trim() || null
   if (workspaceId) await assertWorkspaceAccess(userId, workspaceId, 'read')
+  const [capabilities, personal] = await Promise.all([
+    getWorkspaceCapabilities(userId),
+    getPersonalWorkspaceGrants(userId),
+  ])
+  const personalOwnerIds = new Set(personal.readOwnerIds)
   const scope = workspaceId
-    ? eq(ideas.workspaceId, workspaceId)
+    ? personalOwnerIds.has(workspaceId)
+      ? or(
+          eq(ideas.workspaceId, workspaceId),
+          and(isNull(ideas.workspaceId), eq(ideas.userId, workspaceId)),
+        )
+      : eq(ideas.workspaceId, workspaceId)
     : and(eq(ideas.userId, userId), isNull(ideas.workspaceId), or(isNull(ideas.isWorkspace), eq(ideas.isWorkspace, false)))
-  const capabilities = await getWorkspaceCapabilities(userId)
   const keychainIds = new Set(capabilities.keychainIds)
   const rows = (
     await db
@@ -1041,7 +1099,14 @@ export async function apiListIdeas(userId: string, opts: ListOptions = {}) {
       .where(and(scope, eq(ideas.isTrashed, false)))
       .orderBy(desc(ideas.isPinned), desc(ideas.updatedAt))
       .limit(boundedLimit(opts.limit))
-  ).filter((row) => canSeeEncryptedSharedRow(userId, row, keychainIds, row.workspaceId))
+  ).filter((row) =>
+    canSeeEncryptedSharedRow(
+      userId,
+      row,
+      keychainIds,
+      effectiveRowScopeId(row, personalOwnerIds),
+    ),
+  )
   return rows.map((row) => ({
     id: row.id,
     title: row.title,
@@ -1125,9 +1190,14 @@ export async function apiGetIdea(userId: string, id: string, actor?: BearerAuth 
       { type: 'note', ownerId: row.userId, title: row.title },
       'Idea not found',
     )
-    if (row.userId !== userId && row.workspaceId && !decision.bound) {
-      const keychainIds = new Set((await getWorkspaceCapabilities(userId)).keychainIds)
-      if (!canSeeEncryptedSharedRow(userId, row, keychainIds, row.workspaceId)) {
+    if (row.userId !== userId && !decision.bound) {
+      const [capabilities, personal] = await Promise.all([
+        getWorkspaceCapabilities(userId),
+        getPersonalWorkspaceGrants(userId),
+      ])
+      const keychainIds = new Set(capabilities.keychainIds)
+      const scopeId = effectiveRowScopeId(row, new Set(personal.readOwnerIds))
+      if (!canSeeEncryptedSharedRow(userId, row, keychainIds, scopeId)) {
         throw new ApiError(404, 'Idea not found')
       }
     }
@@ -1140,8 +1210,13 @@ export async function apiGetIdea(userId: string, id: string, actor?: BearerAuth 
       .limit(1)
     row = rows.at(0)
     if (!row) throw new ApiError(404, 'Idea not found')
-    const keychainIds = new Set((await getWorkspaceCapabilities(userId)).keychainIds)
-    if (!canSeeEncryptedSharedRow(userId, row, keychainIds, row.workspaceId)) {
+    const [capabilities, personal] = await Promise.all([
+      getWorkspaceCapabilities(userId),
+      getPersonalWorkspaceGrants(userId),
+    ])
+    const keychainIds = new Set(capabilities.keychainIds)
+    const scopeId = effectiveRowScopeId(row, new Set(personal.readOwnerIds))
+    if (!canSeeEncryptedSharedRow(userId, row, keychainIds, scopeId)) {
       throw new ApiError(404, 'Idea not found')
     }
   }
@@ -1173,23 +1248,35 @@ async function loadWritableIdea(userId: string, id: string, actor?: BearerAuth |
       { type: 'note', ownerId: row.userId, title: row.title },
       'You do not have access to that idea',
     )
-    if (
-      row.userId !== userId &&
-      row.workspaceId &&
-      !decision.bound &&
-      row.isEncrypted &&
-      !(await canUseWorkspaceKeychain(userId, row.workspaceId))
-    ) {
-      throw new ApiError(403, 'This workspace does not grant access to encrypted items')
+    if (row.userId !== userId && !decision.bound && row.isEncrypted) {
+      if (row.workspaceId) {
+        if (!(await canUseWorkspaceKeychain(userId, row.workspaceId))) {
+          throw new ApiError(403, 'This workspace does not grant access to encrypted items')
+        }
+      } else {
+        const workspaceAccess = await getWorkspaceAccess(userId, row.userId)
+        if (workspaceAccess && !workspaceAccess.keychainScope) {
+          throw new ApiError(403, 'This workspace does not grant access to encrypted items')
+        }
+      }
     }
     return row
   }
   if (row.userId !== userId) {
-    if (!row.workspaceId || !(await canWriteToWorkspace(userId, row.workspaceId))) {
-      throw new ApiError(403, 'You do not have access to that idea')
-    }
-    if (row.isEncrypted && !(await canUseWorkspaceKeychain(userId, row.workspaceId))) {
-      throw new ApiError(403, 'This workspace does not grant access to encrypted items')
+    if (row.workspaceId) {
+      if (!(await canWriteToWorkspace(userId, row.workspaceId))) {
+        throw new ApiError(403, 'You do not have access to that idea')
+      }
+      if (row.isEncrypted && !(await canUseWorkspaceKeychain(userId, row.workspaceId))) {
+        throw new ApiError(403, 'This workspace does not grant access to encrypted items')
+      }
+    } else {
+      if (!(await canAccessPersonalWorkspaceEntity(userId, row.userId, 'write'))) {
+        throw new ApiError(403, 'You do not have access to that idea')
+      }
+      if (row.isEncrypted && !(await canUseWorkspaceKeychain(userId, row.userId))) {
+        throw new ApiError(403, 'This workspace does not grant access to encrypted items')
+      }
     }
   }
   return row
@@ -1240,10 +1327,20 @@ export async function apiListGoals(userId: string, opts: ListOptions & { status?
   const status = ['todo', 'in_progress', 'done', 'blocked'].includes(opts.status ?? '')
     ? opts.status
     : null
+  const [capabilities, personal] = await Promise.all([
+    getWorkspaceCapabilities(userId),
+    getPersonalWorkspaceGrants(userId),
+  ])
+  const personalOwnerIds = new Set(personal.readOwnerIds)
   const scope = workspaceId
-    ? eq(goals.workspaceId, workspaceId)
+    ? personalOwnerIds.has(workspaceId)
+      ? or(
+          eq(goals.workspaceId, workspaceId),
+          and(isNull(goals.workspaceId), eq(goals.userId, workspaceId)),
+        )
+      : eq(goals.workspaceId, workspaceId)
     : and(eq(goals.userId, userId), isNull(goals.workspaceId), or(isNull(goals.isWorkspace), eq(goals.isWorkspace, false)))
-  const keychainIds = new Set((await getWorkspaceCapabilities(userId)).keychainIds)
+  const keychainIds = new Set(capabilities.keychainIds)
   const rows = (
     await db
       .select()
@@ -1251,7 +1348,14 @@ export async function apiListGoals(userId: string, opts: ListOptions & { status?
       .where(and(scope, eq(goals.isTrashed, false), status ? eq(goals.status, status) : undefined))
       .orderBy(desc(goals.updatedAt))
       .limit(boundedLimit(opts.limit))
-  ).filter((row) => canSeeEncryptedSharedRow(userId, row, keychainIds, row.workspaceId))
+  ).filter((row) =>
+    canSeeEncryptedSharedRow(
+      userId,
+      row,
+      keychainIds,
+      effectiveRowScopeId(row, personalOwnerIds),
+    ),
+  )
   return rows.map((row) => ({
     id: row.id,
     title: row.title,
@@ -1344,9 +1448,14 @@ export async function apiGetGoal(userId: string, id: string, actor?: BearerAuth 
       { type: 'goal', ownerId: row.userId, title: row.title },
       'Goal not found',
     )
-    if (row.userId !== userId && row.workspaceId && !decision.bound) {
-      const keychainIds = new Set((await getWorkspaceCapabilities(userId)).keychainIds)
-      if (!canSeeEncryptedSharedRow(userId, row, keychainIds, row.workspaceId)) {
+    if (row.userId !== userId && !decision.bound) {
+      const [capabilities, personal] = await Promise.all([
+        getWorkspaceCapabilities(userId),
+        getPersonalWorkspaceGrants(userId),
+      ])
+      const keychainIds = new Set(capabilities.keychainIds)
+      const scopeId = effectiveRowScopeId(row, new Set(personal.readOwnerIds))
+      if (!canSeeEncryptedSharedRow(userId, row, keychainIds, scopeId)) {
         throw new ApiError(404, 'Goal not found')
       }
     }
@@ -1359,8 +1468,13 @@ export async function apiGetGoal(userId: string, id: string, actor?: BearerAuth 
       .limit(1)
     row = rows.at(0)
     if (!row) throw new ApiError(404, 'Goal not found')
-    const keychainIds = new Set((await getWorkspaceCapabilities(userId)).keychainIds)
-    if (!canSeeEncryptedSharedRow(userId, row, keychainIds, row.workspaceId)) {
+    const [capabilities, personal] = await Promise.all([
+      getWorkspaceCapabilities(userId),
+      getPersonalWorkspaceGrants(userId),
+    ])
+    const keychainIds = new Set(capabilities.keychainIds)
+    const scopeId = effectiveRowScopeId(row, new Set(personal.readOwnerIds))
+    if (!canSeeEncryptedSharedRow(userId, row, keychainIds, scopeId)) {
       throw new ApiError(404, 'Goal not found')
     }
   }
@@ -1393,23 +1507,35 @@ async function loadWritableGoal(userId: string, id: string, actor?: BearerAuth |
       { type: 'goal', ownerId: row.userId, title: row.title },
       'You do not have access to that goal',
     )
-    if (
-      row.userId !== userId &&
-      row.workspaceId &&
-      !decision.bound &&
-      row.isEncrypted &&
-      !(await canUseWorkspaceKeychain(userId, row.workspaceId))
-    ) {
-      throw new ApiError(403, 'This workspace does not grant access to encrypted items')
+    if (row.userId !== userId && !decision.bound && row.isEncrypted) {
+      if (row.workspaceId) {
+        if (!(await canUseWorkspaceKeychain(userId, row.workspaceId))) {
+          throw new ApiError(403, 'This workspace does not grant access to encrypted items')
+        }
+      } else {
+        const workspaceAccess = await getWorkspaceAccess(userId, row.userId)
+        if (workspaceAccess && !workspaceAccess.keychainScope) {
+          throw new ApiError(403, 'This workspace does not grant access to encrypted items')
+        }
+      }
     }
     return row
   }
   if (row.userId !== userId) {
-    if (!row.workspaceId || !(await canWriteToWorkspace(userId, row.workspaceId))) {
-      throw new ApiError(403, 'You do not have access to that goal')
-    }
-    if (row.isEncrypted && !(await canUseWorkspaceKeychain(userId, row.workspaceId))) {
-      throw new ApiError(403, 'This workspace does not grant access to encrypted items')
+    if (row.workspaceId) {
+      if (!(await canWriteToWorkspace(userId, row.workspaceId))) {
+        throw new ApiError(403, 'You do not have access to that goal')
+      }
+      if (row.isEncrypted && !(await canUseWorkspaceKeychain(userId, row.workspaceId))) {
+        throw new ApiError(403, 'This workspace does not grant access to encrypted items')
+      }
+    } else {
+      if (!(await canAccessPersonalWorkspaceEntity(userId, row.userId, 'write'))) {
+        throw new ApiError(403, 'You do not have access to that goal')
+      }
+      if (row.isEncrypted && !(await canUseWorkspaceKeychain(userId, row.userId))) {
+        throw new ApiError(403, 'This workspace does not grant access to encrypted items')
+      }
     }
   }
   return row
@@ -1466,8 +1592,16 @@ export async function apiDeleteGoal(
 export async function apiListEvents(userId: string, opts: ListOptions = {}) {
   const workspaceId = opts.workspaceId?.trim() || null
   if (workspaceId) await assertWorkspaceAccess(userId, workspaceId, 'read')
+  const personalWorkspace = workspaceId
+    ? (await getPersonalWorkspaceGrants(userId)).readOwnerIds.includes(workspaceId)
+    : false
   const scope = workspaceId
-    ? eq(events.workspaceId, workspaceId)
+    ? personalWorkspace
+      ? or(
+          eq(events.workspaceId, workspaceId),
+          and(isNull(events.workspaceId), eq(events.creatorId, workspaceId)),
+        )
+      : eq(events.workspaceId, workspaceId)
     : and(
         eq(events.creatorId, userId),
         isNull(events.workspaceId),
@@ -1564,9 +1698,11 @@ async function loadEventForWrite(userId: string, id: string, actor?: BearerAuth 
     )
     return row
   }
-  const owns = row.creatorId === userId
-  const canEdit = row.workspaceId ? await canWriteToWorkspace(userId, row.workspaceId) : false
-  if (!owns && !canEdit) throw new ApiError(403, 'You do not have access to this event')
+  if (row.creatorId === userId) return row
+  const canEdit = row.workspaceId
+    ? await canWriteToWorkspace(userId, row.workspaceId)
+    : await canAccessPersonalWorkspaceEntity(userId, row.creatorId, 'write')
+  if (!canEdit) throw new ApiError(403, 'You do not have access to this event')
   return row
 }
 
@@ -1588,11 +1724,7 @@ export async function apiGetEvent(userId: string, id: string, actor?: BearerAuth
       'Event not found',
     )
   } else {
-    const wsIds = await myWorkspaceIds(userId)
-    const scope =
-      wsIds.length > 0
-        ? or(eq(events.creatorId, userId), inArray(events.workspaceId, wsIds))
-        : eq(events.creatorId, userId)
+    const scope = await eventScope(userId)
     const rows = await db
       .select()
       .from(events)
@@ -2065,13 +2197,20 @@ export async function apiSearch(userId: string, query: string) {
   const q = query.trim()
   if (!q) return { ideas: [], goals: [], events: [] }
   const pattern = `%${q.replace(/[%_]/g, '')}%`
-  const [ideaRows, goalRows, eventRows] = await Promise.all([
+  const [ideasScope, goalsScope, eventsScope] = await Promise.all([
+    ideaScope(userId),
+    goalScope(userId),
+    eventScope(userId),
+  ])
+  const [capabilities, personal, ideaRows, goalRows, eventRows] = await Promise.all([
+    getWorkspaceCapabilities(userId),
+    getPersonalWorkspaceGrants(userId),
     db
       .select()
       .from(ideas)
       .where(
         and(
-          eq(ideas.userId, userId),
+          ideasScope,
           eq(ideas.isTrashed, false),
           or(like(ideas.title, pattern), like(ideas.content, pattern)),
         ),
@@ -2082,7 +2221,7 @@ export async function apiSearch(userId: string, query: string) {
       .from(goals)
       .where(
         and(
-          eq(goals.userId, userId),
+          goalsScope,
           eq(goals.isTrashed, false),
           or(like(goals.title, pattern), like(goals.description, pattern)),
         ),
@@ -2093,16 +2232,36 @@ export async function apiSearch(userId: string, query: string) {
       .from(events)
       .where(
         and(
-          eq(events.creatorId, userId),
+          eventsScope,
           eq(events.isTrash, false),
           or(like(events.title, pattern), like(events.description, pattern)),
         ),
       )
       .limit(SEARCH_LIMIT),
   ])
+  const keychainIds = new Set(capabilities.keychainIds)
+  const personalOwnerIds = new Set(personal.readOwnerIds)
   return {
-    ideas: ideaRows.map((row) => ({ id: row.id, title: row.title, summary: row.summary })),
-    goals: goalRows.map((row) => ({ id: row.id, title: row.title, status: row.status })),
+    ideas: ideaRows
+      .filter((row) =>
+        canSeeEncryptedSharedRow(
+          userId,
+          row,
+          keychainIds,
+          effectiveRowScopeId(row, personalOwnerIds),
+        ),
+      )
+      .map((row) => ({ id: row.id, title: row.title, summary: row.summary })),
+    goals: goalRows
+      .filter((row) =>
+        canSeeEncryptedSharedRow(
+          userId,
+          row,
+          keychainIds,
+          effectiveRowScopeId(row, personalOwnerIds),
+        ),
+      )
+      .map((row) => ({ id: row.id, title: row.title, status: row.status })),
     events: eventRows.map((row) => ({ id: row.id, title: row.title, startTime: row.startTime })),
   }
 }
@@ -2564,17 +2723,33 @@ export async function apiResumeAgentSession(
 }
 
 async function formScope(userId: string) {
-  const wsIds = await myWorkspaceIds(userId)
-  return wsIds.length > 0
-    ? or(eq(forms.userId, userId), inArray(forms.workspaceId, wsIds))
-    : eq(forms.userId, userId)
+  const [wsIds, personal] = await Promise.all([
+    myWorkspaceIds(userId),
+    getPersonalWorkspaceGrants(userId),
+  ])
+  const personalOwners = personal.readOwnerIds.filter((id) => id !== userId)
+  const parts = [eq(forms.userId, userId)]
+  if (wsIds.length > 0) parts.push(inArray(forms.workspaceId, wsIds))
+  if (personalOwners.length > 0) {
+    const personalScope = and(isNull(forms.workspaceId), inArray(forms.userId, personalOwners))
+    if (personalScope) parts.push(personalScope)
+  }
+  return parts.length > 1 ? or(...parts) : parts[0]
 }
 
 export async function apiListForms(userId: string, opts: ListOptions = {}) {
   const workspaceId = opts.workspaceId?.trim() || null
   if (workspaceId) await assertWorkspaceAccess(userId, workspaceId, 'read')
+  const personalWorkspace = workspaceId
+    ? (await getPersonalWorkspaceGrants(userId)).readOwnerIds.includes(workspaceId)
+    : false
   const scope = workspaceId
-    ? eq(forms.workspaceId, workspaceId)
+    ? personalWorkspace
+      ? or(
+          eq(forms.workspaceId, workspaceId),
+          and(isNull(forms.workspaceId), eq(forms.userId, workspaceId)),
+        )
+      : eq(forms.workspaceId, workspaceId)
     : and(eq(forms.userId, userId), isNull(forms.workspaceId), or(isNull(forms.isWorkspace), eq(forms.isWorkspace, false)))
   const rows = await db
     .select()
@@ -2680,7 +2855,10 @@ async function loadFormForUser(
   const row = rows.at(0)
   if (!row) throw new ApiError(404, 'Form not found')
   const canEdit =
-    row.userId === userId || (row.workspaceId ? await canWriteToWorkspace(userId, row.workspaceId) : false)
+    row.userId === userId ||
+    (row.workspaceId
+      ? await canWriteToWorkspace(userId, row.workspaceId)
+      : await canAccessPersonalWorkspaceEntity(userId, row.userId, 'write'))
   return { row, canEdit }
 }
 
@@ -3770,7 +3948,10 @@ async function totpViewAsync(row: typeof totpSecrets.$inferSelect, opts?: TotpRe
 }
 
 export async function apiListTotp(userId: string, opts?: TotpReadOptions & { limit?: number }) {
-  const keychainWsIds = await workspaceKeychainIds(userId)
+  const [keychainWsIds, personal] = await Promise.all([
+    workspaceKeychainIds(userId),
+    getPersonalWorkspaceGrants(userId),
+  ])
   const sharedLinks = keychainWsIds.length
     ? await db
         .select({ entityId: workspaceObjects.entityId })
@@ -3784,6 +3965,37 @@ export async function apiListTotp(userId: string, opts?: TotpReadOptions & { lim
         .limit(500)
     : []
   const sharedIds = Array.from(new Set(sharedLinks.map((row) => row.entityId)))
+  const personalKeychainOwners = personal.keychainOwnerIds.filter((id) => id !== userId)
+  const inheritedIds: string[] = []
+  if (personalKeychainOwners.length > 0) {
+    const candidates = await db
+      .select({ id: totpSecrets.id })
+      .from(totpSecrets)
+      .where(
+        and(
+          inArray(totpSecrets.userId, personalKeychainOwners),
+          eq(totpSecrets.isTrashed, false),
+        ),
+      )
+      .limit(500)
+    if (candidates.length > 0) {
+      const candidateIds = candidates.map((row) => row.id)
+      const linkedRows = await db
+        .select({ entityId: workspaceObjects.entityId })
+        .from(workspaceObjects)
+        .where(
+          and(
+            eq(workspaceObjects.entityKind, 'totp'),
+            inArray(workspaceObjects.entityId, candidateIds),
+          ),
+        )
+        .limit(500)
+      const linkedIds = new Set(linkedRows.map((row) => row.entityId))
+      for (const candidate of candidates) {
+        if (!linkedIds.has(candidate.id)) inheritedIds.push(candidate.id)
+      }
+    }
+  }
   const ownRows = await db
     .select()
     .from(totpSecrets)
@@ -3797,9 +4009,17 @@ export async function apiListTotp(userId: string, opts?: TotpReadOptions & { lim
         .where(and(inArray(totpSecrets.id, sharedIds), eq(totpSecrets.isTrashed, false)))
         .limit(boundedLimit(opts?.limit))
     : []
+  const inheritedRows = inheritedIds.length
+    ? await db
+        .select()
+        .from(totpSecrets)
+        .where(and(inArray(totpSecrets.id, inheritedIds), eq(totpSecrets.isTrashed, false)))
+        .limit(boundedLimit(opts?.limit))
+    : []
   const byId = new Map<string, typeof ownRows[number]>()
   for (const row of ownRows) byId.set(row.id, row)
   for (const row of sharedRows) if (!byId.has(row.id)) byId.set(row.id, row)
+  for (const row of inheritedRows) if (!byId.has(row.id)) byId.set(row.id, row)
   const rows = Array.from(byId.values())
     .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
     .slice(0, boundedLimit(opts?.limit))
@@ -3846,13 +4066,13 @@ export async function apiGetTotp(userId: string, id: string, opts?: TotpReadOpti
       'Authenticator not found',
     )
     if (row.userId !== userId && !decision.bound) {
-      const link = await linkedTotpAccess(userId, id, 'read')
+      const link = await linkedTotpAccess(userId, id, 'read', row.userId)
       if (!link.allowedWorkspaceId && (link.linkedMember || !decision.permission)) {
         throw new ApiError(404, 'Authenticator not found')
       }
     }
   } else if (row.userId !== userId) {
-    const link = await linkedTotpAccess(userId, id, 'read')
+    const link = await linkedTotpAccess(userId, id, 'read', row.userId)
     if (!link.allowedWorkspaceId) throw new ApiError(404, 'Authenticator not found')
   }
   const mek = opts?.sealed
@@ -4028,7 +4248,7 @@ export async function apiUpdateTotp(
       'You do not have access to this authenticator',
     )
     if (row.userId !== userId && !decision.bound) {
-      const link = await linkedTotpAccess(userId, id, 'write')
+      const link = await linkedTotpAccess(userId, id, 'write', row.userId)
       if (!link.allowedWorkspaceId) {
         if (link.linkedMember) {
           throw new ApiError(403, 'This workspace does not grant encrypted write access')
@@ -4037,7 +4257,7 @@ export async function apiUpdateTotp(
       }
     }
   } else if (row.userId !== userId) {
-    const link = await linkedTotpAccess(userId, id, 'write')
+    const link = await linkedTotpAccess(userId, id, 'write', row.userId)
     if (!link.allowedWorkspaceId) throw new ApiError(404, 'Authenticator not found')
   }
 
@@ -4164,7 +4384,7 @@ export async function apiDeleteTotp(
       'You do not have access to this authenticator',
     )
     if (row.userId !== userId && !decision.bound) {
-      const link = await linkedTotpAccess(userId, id, 'write')
+      const link = await linkedTotpAccess(userId, id, 'write', row.userId)
       if (!link.allowedWorkspaceId) {
         if (link.linkedMember) {
           throw new ApiError(403, 'This workspace does not grant encrypted write access')
@@ -4173,7 +4393,7 @@ export async function apiDeleteTotp(
       }
     }
   } else if (row.userId !== userId) {
-    const link = await linkedTotpAccess(userId, id, 'write')
+    const link = await linkedTotpAccess(userId, id, 'write', row.userId)
     if (!link.allowedWorkspaceId) throw new ApiError(404, 'Authenticator not found')
   }
   const now = new Date().toISOString()
@@ -4588,10 +4808,21 @@ function buildVaultView(
 }
 
 async function vaultScope(userId: string) {
-  const wsIds = await workspaceKeychainIds(userId)
-  return wsIds.length > 0
-    ? or(eq(vaultItems.userId, userId), inArray(vaultItems.workspaceId, wsIds))
-    : eq(vaultItems.userId, userId)
+  const [wsIds, personal] = await Promise.all([
+    workspaceKeychainIds(userId),
+    getPersonalWorkspaceGrants(userId),
+  ])
+  const personalOwners = personal.keychainOwnerIds.filter((id) => id !== userId)
+  const parts = [eq(vaultItems.userId, userId)]
+  if (wsIds.length > 0) parts.push(inArray(vaultItems.workspaceId, wsIds))
+  if (personalOwners.length > 0) {
+    const personalScope = and(
+      isNull(vaultItems.workspaceId),
+      inArray(vaultItems.userId, personalOwners),
+    )
+    if (personalScope) parts.push(personalScope)
+  }
+  return parts.length > 1 ? or(...parts) : parts[0]
 }
 
 async function loadVaultItem(
@@ -4623,8 +4854,27 @@ async function loadVaultItem(
       if (requireWrite && !(await canWriteWithWorkspaceKeychain(userId, row.workspaceId))) {
         throw new ApiError(403, 'You cannot edit this workspace item')
       }
-    } else if (!actor) {
-      throw new ApiError(404, 'Vault item not found')
+    } else {
+      const bound = Boolean(actor && isBoundCollaboratorToken(actor))
+      if (!bound) {
+        const workspaceAccess = actor ? await getWorkspaceAccess(userId, row.userId) : true
+        if (workspaceAccess) {
+          const allowed = await canAccessPersonalWorkspaceEntity(
+            userId,
+            row.userId,
+            requireWrite ? 'write' : 'read',
+            true,
+          )
+          if (!allowed) {
+            throw new ApiError(
+              requireWrite ? 403 : 404,
+              requireWrite ? 'You cannot edit this vault item' : 'Vault item not found',
+            )
+          }
+        } else if (!actor) {
+          throw new ApiError(404, 'Vault item not found')
+        }
+      }
     }
   }
   return row
@@ -4644,7 +4894,20 @@ export async function apiListVaultItems(
 ) {
   const scope = await vaultScope(userId)
   const filters = [scope, eq(vaultItems.isTrashed, false)]
-  if (options.workspaceId) filters.push(eq(vaultItems.workspaceId, options.workspaceId))
+  if (options.workspaceId) {
+    const personal = await getPersonalWorkspaceGrants(userId)
+    const personalWorkspace = personal.keychainOwnerIds.includes(options.workspaceId)
+    const workspaceFilter = personalWorkspace
+      ? or(
+          eq(vaultItems.workspaceId, options.workspaceId),
+          and(
+            isNull(vaultItems.workspaceId),
+            eq(vaultItems.userId, options.workspaceId),
+          ),
+        )
+      : eq(vaultItems.workspaceId, options.workspaceId)
+    if (workspaceFilter) filters.push(workspaceFilter)
+  }
   const rows = await db
     .select()
     .from(vaultItems)
@@ -5449,6 +5712,16 @@ export async function apiDeleteWorkspace(userId: string, id: string) {
   if (!(await canManageWorkspace(userId, id))) {
     throw new ApiError(403, 'Only workspace owners can delete this workspace')
   }
+  const target = (
+    await db
+      .select({ creatorId: workspaces.creatorId, ownerId: workspaces.ownerId })
+      .from(workspaces)
+      .where(eq(workspaces.id, id))
+      .limit(1)
+  ).at(0)
+  if (target && id === (target.ownerId ?? target.creatorId)) {
+    throw new ApiError(400, 'Your personal workspace cannot be deleted')
+  }
   await db.delete(workspaceScopedInvites).where(eq(workspaceScopedInvites.workspaceId, id))
   await db.delete(workspaceMembers).where(eq(workspaceMembers.workspaceId, id))
   await db.delete(workspaceObjects).where(eq(workspaceObjects.workspaceId, id))
@@ -5467,47 +5740,62 @@ export async function apiAttachWorkspaceObject(
   if (!entityKind || !entityId) throw new ApiError(400, 'entityKind and entityId required')
 
   const kind = canonicalCollaboratorType(entityKind)
-  let source: { ownerId: string; workspaceId: string | null } | undefined
+  let source:
+    | { ownerId: string; workspaceId: string | null; encrypted: boolean }
+    | undefined
   if (kind === 'note') {
-    source = (
+    const row = (
       await db
-        .select({ ownerId: ideas.userId, workspaceId: ideas.workspaceId })
+        .select({
+          ownerId: ideas.userId,
+          workspaceId: ideas.workspaceId,
+          encrypted: ideas.isEncrypted,
+        })
         .from(ideas)
         .where(and(eq(ideas.id, entityId), eq(ideas.isTrashed, false)))
         .limit(1)
     ).at(0)
+    source = row ? { ...row, encrypted: Boolean(row.encrypted) } : undefined
   } else if (kind === 'goal') {
-    source = (
+    const row = (
       await db
-        .select({ ownerId: goals.userId, workspaceId: goals.workspaceId })
+        .select({
+          ownerId: goals.userId,
+          workspaceId: goals.workspaceId,
+          encrypted: goals.isEncrypted,
+        })
         .from(goals)
         .where(and(eq(goals.id, entityId), eq(goals.isTrashed, false)))
         .limit(1)
     ).at(0)
+    source = row ? { ...row, encrypted: Boolean(row.encrypted) } : undefined
   } else if (kind === 'event') {
-    source = (
+    const row = (
       await db
         .select({ ownerId: events.creatorId, workspaceId: events.workspaceId })
         .from(events)
         .where(eq(events.id, entityId))
         .limit(1)
     ).at(0)
+    source = row ? { ...row, encrypted: false } : undefined
   } else if (kind === 'form') {
-    source = (
+    const row = (
       await db
         .select({ ownerId: forms.userId, workspaceId: forms.workspaceId })
         .from(forms)
         .where(eq(forms.id, entityId))
         .limit(1)
     ).at(0)
+    source = row ? { ...row, encrypted: false } : undefined
   } else if (kind === 'vault') {
-    source = (
+    const row = (
       await db
         .select({ ownerId: vaultItems.userId, workspaceId: vaultItems.workspaceId })
         .from(vaultItems)
         .where(and(eq(vaultItems.id, entityId), eq(vaultItems.isTrashed, false)))
         .limit(1)
     ).at(0)
+    source = row ? { ...row, encrypted: true } : undefined
   } else if (kind === 'totp') {
     const row = (
       await db
@@ -5516,14 +5804,21 @@ export async function apiAttachWorkspaceObject(
         .where(and(eq(totpSecrets.id, entityId), eq(totpSecrets.isTrashed, false)))
         .limit(1)
     ).at(0)
-    source = row ? { ownerId: row.ownerId, workspaceId: null } : undefined
+    source = row ? { ownerId: row.ownerId, workspaceId: null, encrypted: true } : undefined
   } else {
     throw new ApiError(400, 'Unsupported entity kind')
   }
   if (!source) throw new ApiError(404, 'Object not found')
   const accessible =
     source.ownerId === userId ||
-    (source.workspaceId ? (await myWorkspaceIds(userId)).includes(source.workspaceId) : false)
+    (source.workspaceId
+      ? (await myWorkspaceIds(userId)).includes(source.workspaceId)
+      : await canAccessPersonalWorkspaceEntity(
+          userId,
+          source.ownerId,
+          'write',
+          source.encrypted,
+        ))
   if (!accessible) throw new ApiError(403, 'You do not have access to that object')
 
   const existing = await db

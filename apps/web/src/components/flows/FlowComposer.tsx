@@ -18,7 +18,11 @@ import {
 } from '../../lib/offline/flow-store'
 import { enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
-import { getStoredActiveWorkspaceId, useWorkspace } from '../workspace/WorkspaceProvider'
+import {
+  getStoredActiveWorkspaceId,
+  useWorkspace,
+  workspaceScopeId,
+} from '../workspace/WorkspaceProvider'
 
 const FLOW_KINDS = ['automation', 'agent', 'template'] as const
 
@@ -64,7 +68,7 @@ function FlowComposerContent({
   onSaved?: () => void
 }) {
   const { active } = useWorkspace()
-  const activeWorkspaceId = active?.id ?? getStoredActiveWorkspaceId()
+  const activeWorkspaceId = active ? workspaceScopeId(active) : getStoredActiveWorkspaceId()
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [kind, setKind] = useState<(typeof FLOW_KINDS)[number]>('automation')

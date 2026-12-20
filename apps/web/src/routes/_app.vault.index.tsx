@@ -6,7 +6,7 @@ import { getShellState } from '../lib/local-first/shell-store'
 import { FileCode2, Lock, Plus } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
-import { useWorkspace } from '../components/workspace/WorkspaceProvider'
+import { useWorkspace, workspaceScopeId } from '../components/workspace/WorkspaceProvider'
 import { VaultComposer } from '../components/vault/VaultComposer'
 import { useVaultSession } from '../components/vault/VaultSession'
 import { useObjectSidebar } from '../components/sidebar/ObjectSidebarProvider'
@@ -98,7 +98,7 @@ function VaultPage() {
   const [unsealed, setUnsealed] = useState<Record<string, UnsealedVaultItem | undefined>>({})
   const [typeFilter, setTypeFilter] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
-  const activeScope = active?.id ?? null
+  const activeScope = active ? workspaceScopeId(active) : null
   const cacheKey = userId ? vaultSecretsCacheKey(userId, activeScope) : '__vault_empty__'
   const fallbackKey = userId ? vaultSecretsFallbackKey(userId) : undefined
   const cachedSecrets = useCachedRows<VaultSecretRow>(cacheKey, fallbackKey)

@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState, useSyncExternalStore } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { Workspace } from '../../server/workspaces'
 import type { SessionUser } from '../../server/session'
 import {
@@ -39,6 +39,27 @@ function dispatchActiveWorkspaceChange(): void {
 
 export function getStoredActiveWorkspaceId(): string | null {
   return readStoredActiveWorkspaceId()
+}
+
+export function workspaceScopeId(workspace: Workspace | null | undefined): string | null {
+  if (!workspace) return null
+  if (workspace.isPersonal && workspace.role === 'owner') return null
+  return workspace.id
+}
+
+export function itemMatchesWorkspaceScope(
+  workspace: Workspace | null | undefined,
+  storedWorkspaceId: string | null,
+  itemWorkspaceId: string | null | undefined,
+  itemOwnerId?: string | null,
+): boolean {
+  if (workspace?.isPersonal) {
+    if (itemWorkspaceId) return itemWorkspaceId === workspace.id
+    if (itemOwnerId) return itemOwnerId === workspace.id
+    return workspace.role === 'owner'
+  }
+  const scopeId = workspace ? workspaceScopeId(workspace) : storedWorkspaceId
+  return scopeId ? itemWorkspaceId === scopeId : !itemWorkspaceId
 }
 
 export function defaultWorkspaceLabel(
@@ -100,23 +121,63 @@ export function WorkspaceProvider({
   user?: SessionUser | null
   children: React.ReactNode
 }) {
-  const workspaces = Array.isArray(inputWorkspaces) ? inputWorkspaces : []
   const userId = user?.id ?? null
-  const [activeId, setActiveId] = useState<string | null>(() => readStoredActiveWorkspaceId())
   const defaultWorkspaceName = defaultWorkspaceLabel(user)
+  const [activeId, setActiveId] = useState<string | null>(() => readStoredActiveWorkspaceId())
+  const workspaces = useMemo(() => {
+    const listed = Array.isArray(inputWorkspaces) ? inputWorkspaces : []
+    const normalized = userId
+      ? listed.map((workspace) =>
+          workspace.id === userId && !workspace.isPersonal
+            ? { ...workspace, isPersonal: true }
+            : workspace,
+        )
+      : listed
+    const hasPersonal = normalized.some(
+      (workspace) => workspace.role === 'owner' && (workspace.isPersonal || workspace.id === userId),
+    )
+    if (!userId || hasPersonal) return normalized
+    return [
+      ...normalized,
+      {
+        id: userId,
+        name: defaultWorkspaceName,
+        description: '',
+        isAgentic: false,
+        isPersonal: true,
+        role: 'owner' as const,
+        scope: 'admin' as const,
+        keychainScope: true,
+      },
+    ]
+  }, [inputWorkspaces, userId, defaultWorkspaceName])
+  const ownPersonalWorkspace =
+    workspaces.find((workspace) => workspace.isPersonal && workspace.role === 'owner') ?? null
+
+  const normalizeActiveId = (id: string | null): string | null => {
+    if (!id) return null
+    if (ownPersonalWorkspace?.id === id) return null
+    return id
+  }
 
   useEffect(() => {
     const stored = readStoredActiveWorkspaceId()
     if (!stored) return
     if (workspaces.length === 0) return
     if (workspaces.some((workspace) => workspace.id === stored)) {
-      setActiveId(stored)
+      if (normalizeActiveId(stored) === null) {
+        writeStoredActiveWorkspaceId(null)
+        setActiveId(null)
+        dispatchActiveWorkspaceChange()
+      } else {
+        setActiveId(stored)
+      }
     } else {
       writeStoredActiveWorkspaceId(null)
       setActiveId(null)
       dispatchActiveWorkspaceChange()
     }
-  }, [workspaces])
+  }, [workspaces, ownPersonalWorkspace?.id])
 
   useEffect(() => {
     if (typeof window === 'undefined') return
@@ -126,11 +187,11 @@ export function WorkspaceProvider({
       if (next && workspaces.length > 0 && !workspaces.some((workspace) => workspace.id === next)) {
         return
       }
-      setActiveId(next)
+      setActiveId(normalizeActiveId(next))
     }
     window.addEventListener('storage', onStorage)
     return () => window.removeEventListener('storage', onStorage)
-  }, [workspaces])
+  }, [workspaces, ownPersonalWorkspace?.id])
 
   useEffect(() => {
     if (typeof window === 'undefined') return
@@ -142,35 +203,41 @@ export function WorkspaceProvider({
       if (next.id && workspaces.length > 0 && !workspaces.some((workspace) => workspace.id === next.id)) {
         return
       }
-      writeStoredActiveWorkspaceId(next.id)
-      setActiveId(next.id)
+      const normalized = normalizeActiveId(next.id)
+      writeStoredActiveWorkspaceId(normalized)
+      setActiveId(normalized)
       dispatchActiveWorkspaceChange()
     }
     window.addEventListener(PREFERENCES_SYNC_EVENT, onSynced)
     return () => window.removeEventListener(PREFERENCES_SYNC_EVENT, onSynced)
-  }, [workspaces])
+  }, [workspaces, ownPersonalWorkspace?.id])
 
-  const active = workspaces.find((workspace) => workspace.id === activeId) ?? null
+  const active =
+    workspaces.find((workspace) => workspace.id === activeId) ?? ownPersonalWorkspace ?? null
 
   useEffect(() => {
     externalWorkspaces = workspaces
-    externalActiveId = active?.id ?? activeId
+    externalActiveId = activeId
     externalDefaultWorkspaceName = defaultWorkspaceName
     emitExternal()
-  }, [workspaces, active, activeId, defaultWorkspaceName])
+  }, [workspaces, activeId, defaultWorkspaceName])
 
   const setActive = useCallback(
     (id: string | null) => {
-      writeStoredActiveWorkspaceId(id)
+      const ownPersonal = workspaces.find(
+        (workspace) => workspace.isPersonal && workspace.role === 'owner',
+      )
+      const normalized = id && ownPersonal?.id === id ? null : id
+      writeStoredActiveWorkspaceId(normalized)
       dispatchActiveWorkspaceChange()
-      setActiveId(id)
-      externalActiveId = id
+      setActiveId(normalized)
+      externalActiveId = normalized
       emitExternal()
       if (userId) {
-        queuePreferencePatch(userId, { [ACTIVE_WORKSPACE_PREFERENCE_KEY]: id })
+        queuePreferencePatch(userId, { [ACTIVE_WORKSPACE_PREFERENCE_KEY]: normalized })
       }
     },
-    [userId],
+    [userId, workspaces],
   )
 
   useEffect(() => {
@@ -191,9 +258,14 @@ export function useWorkspace(): WorkspaceContextValue {
   const context = useContext(WorkspaceContext)
   useSyncExternalStore(subscribeExternal, getExternalSnapshot, getExternalSnapshot)
   if (context) return context
+  const externalPersonal =
+    externalWorkspaces.find((workspace) => workspace.isPersonal && workspace.role === 'owner') ??
+    null
   return {
     workspaces: externalWorkspaces,
-    active: externalWorkspaces.find((workspace) => workspace.id === externalActiveId) ?? null,
+    active:
+      externalWorkspaces.find((workspace) => workspace.id === externalActiveId) ??
+      externalPersonal,
     defaultWorkspaceName: externalDefaultWorkspaceName,
     setActive: setActiveEverywhere,
   }

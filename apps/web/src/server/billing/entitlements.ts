@@ -1,4 +1,4 @@
-import { eq, or } from 'drizzle-orm'
+import { and, eq, ne, or } from 'drizzle-orm'
 import { db } from '../db/client'
 import { subscriptions, user, workspaceMembers, workspaces } from '../db/schema'
 import {
@@ -247,7 +247,12 @@ export async function assertCanCreateWorkspace(userId: string): Promise<void> {
   const owned = await db
     .select({ id: workspaces.id })
     .from(workspaces)
-    .where(or(eq(workspaces.creatorId, userId), eq(workspaces.ownerId, userId)))
+    .where(
+      and(
+        or(eq(workspaces.creatorId, userId), eq(workspaces.ownerId, userId)),
+        ne(workspaces.id, userId),
+      ),
+    )
   if (owned.length >= FREE_WORKSPACE_LIMIT) {
     throw new PlanLimitError(
       `Free accounts can own up to ${FREE_WORKSPACE_LIMIT} workspaces. Upgrade to Pro for unlimited workspaces.`,

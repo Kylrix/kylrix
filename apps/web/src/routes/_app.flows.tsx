@@ -36,7 +36,12 @@ import { getShellState } from '../lib/local-first/shell-store'
 import { mergeLocalRows } from '../lib/local-first/merge'
 import { nudgeSync } from '../lib/local-first/sync'
 import { getCurrentSession } from '../server/session'
-import { getStoredActiveWorkspaceId, useWorkspace } from '../components/workspace/WorkspaceProvider'
+import {
+  getStoredActiveWorkspaceId,
+  itemMatchesWorkspaceScope,
+  useWorkspace,
+  workspaceScopeId,
+} from '../components/workspace/WorkspaceProvider'
 
 export const Route = createFileRoute('/_app/flows')({
   head: () => staticPageHead('flows'),
@@ -90,7 +95,8 @@ function FlowsPage() {
   const shell = useShellSession()
   const signedIn = Boolean(shell.user)
   const { active } = useWorkspace()
-  const activeWorkspaceId = active?.id ?? getStoredActiveWorkspaceId()
+  const storedWorkspaceId = getStoredActiveWorkspaceId()
+  const activeWorkspaceId = active ? workspaceScopeId(active) : storedWorkspaceId
   const flowsCollection = useLocalFirstCollection<Flow>({
     cacheName: 'flows',
     initialRows: loaderData.flows,
@@ -151,10 +157,10 @@ function FlowsPage() {
     () =>
       allFlows
         .filter((flow) =>
-          activeWorkspaceId ? flow.workspaceId === activeWorkspaceId : !flow.workspaceId,
+          itemMatchesWorkspaceScope(active, storedWorkspaceId, flow.workspaceId, flow.ownerId),
         )
         .sort((a, b) => String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? ''))),
-    [allFlows, activeWorkspaceId],
+    [allFlows, active, storedWorkspaceId],
   )
 
   const flowShareUrl = (id: string) => `${window.location.origin}/flow/${id}`

@@ -1,10 +1,15 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
-import { and, count, desc, eq, inArray, or } from 'drizzle-orm'
+import { and, count, desc, eq, inArray, isNull, or } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
 import { formResponses, forms, workspaceObjects } from './db/schema'
-import { canWriteToWorkspace, myWorkspaceIds } from './workspaces'
+import {
+  canAccessPersonalWorkspaceEntity,
+  canWriteToWorkspace,
+  getPersonalWorkspaceGrants,
+  myWorkspaceIds,
+} from './workspaces'
 import { emitFlowEvent } from './flow-runtime'
 import { broadcastRealtimeEvent } from './realtime'
 import { conflictResult, isStaleExpected, parseExpectedUpdatedAt } from './sync-guard'
@@ -12,6 +17,7 @@ import type { SyncMutationResult } from './sync-guard'
 
 export type Form = {
   id: string
+  userId?: string
   title: string
   description: string
   isPublished: boolean
@@ -84,29 +90,41 @@ async function currentUserId(): Promise<string | null> {
 
 async function canEditForm(userId: string, formId: string): Promise<boolean> {
   const rows = await db
-    .select({ workspaceId: forms.workspaceId })
+    .select({ userId: forms.userId, workspaceId: forms.workspaceId })
     .from(forms)
     .where(eq(forms.id, formId))
     .limit(1)
   const form = rows.at(0)
   if (!form) return false
-  if (!form.workspaceId) return false
-  return canWriteToWorkspace(userId, form.workspaceId)
+  if (form.workspaceId) return canWriteToWorkspace(userId, form.workspaceId)
+  return canAccessPersonalWorkspaceEntity(userId, form.userId, 'write')
+}
+
+async function formReadScope(userId: string) {
+  const [wsIds, personal] = await Promise.all([
+    myWorkspaceIds(userId),
+    getPersonalWorkspaceGrants(userId),
+  ])
+  const personalOwners = personal.readOwnerIds.filter((id) => id !== userId)
+  const parts = [eq(forms.userId, userId)]
+  if (wsIds.length > 0) parts.push(inArray(forms.workspaceId, wsIds))
+  if (personalOwners.length > 0) {
+    const personalScope = and(isNull(forms.workspaceId), inArray(forms.userId, personalOwners))
+    if (personalScope) parts.push(personalScope)
+  }
+  return parts.length > 1 ? or(...parts) : parts[0]
 }
 
 export const listForms = createServerFn({ method: 'GET' }).handler(async (): Promise<Form[]> => {
   const userId = await currentUserId()
   if (!userId) return []
 
-  const wsIds = await myWorkspaceIds(userId)
-  const scope =
-    wsIds.length > 0
-      ? or(eq(forms.userId, userId), inArray(forms.workspaceId, wsIds))
-      : eq(forms.userId, userId)
+  const scope = await formReadScope(userId)
 
   const rows = await db
     .select({
       id: forms.id,
+      userId: forms.userId,
       title: forms.title,
       description: forms.description,
       fields: forms.fields,
@@ -136,6 +154,7 @@ export const listForms = createServerFn({ method: 'GET' }).handler(async (): Pro
 
   return rows.map((row) => ({
     id: row.id,
+    userId: row.userId,
     title: row.title,
     description: row.description ?? '',
     isPublished: Boolean(row.isPublished),
@@ -369,11 +388,7 @@ export const getFormDetail = createServerFn({ method: 'GET' })
     const userId = await currentUserId()
     if (!userId) return null
 
-    const wsIds = await myWorkspaceIds(userId)
-    const scope =
-      wsIds.length > 0
-        ? or(eq(forms.userId, userId), inArray(forms.workspaceId, wsIds))
-        : eq(forms.userId, userId)
+    const scope = await formReadScope(userId)
 
     const rows = await db
       .select()
@@ -410,11 +425,7 @@ export const listFormResponses = createServerFn({ method: 'GET' })
     const userId = await currentUserId()
     if (!userId) return []
 
-    const wsIds = await myWorkspaceIds(userId)
-    const scope =
-      wsIds.length > 0
-        ? or(eq(forms.userId, userId), inArray(forms.workspaceId, wsIds))
-        : eq(forms.userId, userId)
+    const scope = await formReadScope(userId)
 
     const owned = await db
       .select({ id: forms.id })

@@ -14,7 +14,7 @@ import { sealFields, TOTP_FIELDS } from '../../lib/vault-crypto'
 import { buildLocalTotpItem, saveLocalTotpItem } from '../../lib/offline/totp-store'
 import { enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
-import { useWorkspace } from '../workspace/WorkspaceProvider'
+import { useWorkspace, workspaceScopeId } from '../workspace/WorkspaceProvider'
 import { useVaultSession } from './VaultSession'
 
 function TotpComposerContent({
@@ -120,7 +120,7 @@ function TotpComposerContent({
           algorithm: algorithmNorm,
           digits: digitsNum,
           period: periodNum,
-          workspaceId: active?.id ?? null,
+          workspaceId: workspaceScopeId(active),
         })
         await saveLocalTotpItem(pending)
         await enqueuePending('totp', pending.id, 'upsert')
