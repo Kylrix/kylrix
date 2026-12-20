@@ -1,12 +1,25 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { ogImageUrl, pageHead, plainExcerpt } from '../lib/site-meta'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { CalendarDays, GitCommit, Globe, Inbox, Link2, Palette, Sparkles, UserRound, Wallet } from 'lucide-react'
 import { formatDateLabel } from '../lib/format'
 import { bannerBackground } from '../lib/profile-banner'
+import type { ProfileBannerStyle } from '../lib/profile-banner'
+import type { ProfileDetails, PublicProfile } from '../server/profiles'
 import { getPublicProfileForUsername } from '../server/profiles'
 import type { ContributorOverview } from '../server/contributors'
 import { getContributorOverviewForUsername } from '../server/contributors'
+import type { SessionUser } from '../server/session'
+import {
+  flushPendingProfilePatch,
+  readCachedContributorSync,
+  readCachedOwnProfileSync,
+  readCachedPublicProfileSync,
+  writeCachedContributor,
+  writeCachedOwnProfile,
+  writeCachedPublicProfile,
+} from '../lib/local-first/profile-cache'
+import { hydrateOfflineMemory, readCacheSync, subscribeLocalChanges } from '../lib/offline/store'
 import { Logo } from '../components/brand/Logo'
 import { SignInButton } from '../components/auth/SignInButton'
 import { IdentityAvatar } from '../components/common/IdentityAvatar'
@@ -32,6 +45,34 @@ export const Route = createFileRoute('/u/$username')({
     })
   },
   loader: async ({ params }) => {
+    if (typeof window !== 'undefined') {
+      await hydrateOfflineMemory().catch(() => undefined)
+      const cachedProfile = readCachedPublicProfileSync(params.username)
+      if (cachedProfile) {
+        const cachedUser = readCachedShellUser()
+        const isSelf = cachedUser
+          ? cachedUser.id === cachedProfile.userId
+          : cachedProfile.isSelf
+        const profile = { ...cachedProfile, isSelf }
+        const ownProfile =
+          isSelf && cachedUser
+            ? (readCachedOwnProfileSync(cachedUser.id) ?? {
+                displayName: profile.displayName,
+                bio: profile.bio,
+                website: profile.website,
+                banner: profile.banner,
+              })
+            : null
+        return {
+          signedIn: Boolean(cachedUser),
+          profile,
+          contributor: readCachedContributorSync(params.username),
+          viewer: cachedUser,
+          ownProfile,
+          fromCache: true,
+        }
+      }
+    }
     const { signedIn, profile, viewer, ownProfile } = await getPublicProfileForUsername({
       data: { username: params.username },
     })
@@ -40,10 +81,31 @@ export const Route = createFileRoute('/u/$username')({
           () => null,
         )
       : null
-    return { signedIn, profile, contributor, viewer, ownProfile }
+    if (typeof window !== 'undefined') {
+      const effectiveProfile = profile ? await writeCachedPublicProfile(profile) : null
+      const effectiveOwn =
+        viewer && ownProfile
+          ? await writeCachedOwnProfile(viewer.id, ownProfile, { username: viewer.username })
+          : ownProfile
+      if (profile && contributor) await writeCachedContributor(profile.username, contributor)
+      return {
+        signedIn,
+        profile: effectiveProfile,
+        contributor,
+        viewer,
+        ownProfile: effectiveOwn,
+        fromCache: false,
+      }
+    }
+    return { signedIn, profile, contributor, viewer, ownProfile, fromCache: false }
   },
   component: PublicProfilePage,
 })
+
+function readCachedShellUser(): SessionUser | null {
+  const entry = readCacheSync<{ user: SessionUser | null }>('shell')
+  return entry?.items[0]?.user ?? null
+}
 
 function safeUrl(raw: string | null): string | null {
   if (!raw) return null
@@ -56,9 +118,169 @@ function safeUrl(raw: string | null): string | null {
 }
 
 function PublicProfilePage() {
-  const { signedIn, profile, contributor, viewer, ownProfile } = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
+  const params = Route.useParams()
+  const [signedInState, setSignedInState] = useState(loaderData.signedIn)
+  const [profileState, setProfileState] = useState<PublicProfile | null>(loaderData.profile)
+  const [contributorState, setContributorState] = useState<ContributorOverview | null>(
+    loaderData.contributor,
+  )
+  const [viewerState, setViewerState] = useState<SessionUser | null>(loaderData.viewer)
+  const [ownProfileState, setOwnProfileState] = useState<ProfileDetails | null>(
+    loaderData.ownProfile,
+  )
+  const [previewBanner, setPreviewBanner] = useState<ProfileBannerStyle | null>(null)
   const [editingProfile, setEditingProfile] = useState(false)
   const [nulrixPanel, setNulrixPanel] = useState<'inbox' | 'wallet' | null>(null)
+
+  useEffect(() => {
+    const cached = loaderData.profile
+      ? readCachedPublicProfileSync(loaderData.profile.username)
+      : null
+    setSignedInState(loaderData.signedIn)
+    setProfileState(
+      loaderData.profile
+        ? cached
+          ? { ...loaderData.profile, ...cached }
+          : loaderData.profile
+        : null,
+    )
+    setContributorState(loaderData.contributor)
+    setViewerState(loaderData.viewer)
+    setOwnProfileState(loaderData.ownProfile)
+  }, [loaderData])
+
+  useEffect(() => {
+    if (loaderData.fromCache) return
+    if (loaderData.profile) void writeCachedPublicProfile(loaderData.profile)
+    if (loaderData.viewer && loaderData.ownProfile) {
+      void writeCachedOwnProfile(loaderData.viewer.id, loaderData.ownProfile, {
+        username: loaderData.viewer.username,
+      })
+    }
+    if (loaderData.profile && loaderData.contributor) {
+      void writeCachedContributor(loaderData.profile.username, loaderData.contributor)
+    }
+  }, [loaderData])
+
+  useEffect(() => {
+    const apply = () => {
+      const activeViewer = viewerState
+      const own = activeViewer ? readCachedOwnProfileSync(activeViewer.id) : null
+      setProfileState((previous) => {
+        if (!previous) return previous
+        const isSelf = activeViewer ? activeViewer.id === previous.userId : previous.isSelf
+        if (own && isSelf) {
+          return {
+            ...previous,
+            displayName: own.displayName ?? previous.displayName,
+            bio: own.bio,
+            website: own.website,
+            banner: own.banner,
+            isSelf: true,
+          }
+        }
+        const cached = readCachedPublicProfileSync(params.username)
+        if (!cached) return { ...previous, isSelf }
+        return { ...previous, ...cached, isSelf }
+      })
+      if (own && activeViewer && profileState?.userId === activeViewer.id) {
+        setOwnProfileState(own)
+      }
+    }
+    return subscribeLocalChanges((change) => {
+      if (change.store !== 'cache') return
+      if (!change.id.startsWith('profile:')) return
+      apply()
+    })
+  }, [params.username, viewerState, profileState?.userId])
+
+  useEffect(() => {
+    if (!loaderData.fromCache) return
+    let cancelled = false
+    void (async () => {
+      try {
+        const fresh = await getPublicProfileForUsername({
+          data: { username: params.username },
+        })
+        if (cancelled) return
+        let effectiveProfile = fresh.profile
+        if (fresh.profile) {
+          effectiveProfile = await writeCachedPublicProfile(fresh.profile)
+        }
+        let effectiveOwn = fresh.ownProfile
+        if (fresh.viewer && fresh.ownProfile) {
+          effectiveOwn = await writeCachedOwnProfile(fresh.viewer.id, fresh.ownProfile, {
+            username: fresh.viewer.username,
+          })
+        }
+        let freshContributor: ContributorOverview | null = null
+        if (fresh.profile) {
+          freshContributor = await getContributorOverviewForUsername({
+            data: { username: fresh.profile.username },
+          }).catch(() => null)
+          if (freshContributor) {
+            await writeCachedContributor(fresh.profile.username, freshContributor)
+          }
+        }
+        if (cancelled) return
+        setSignedInState(fresh.signedIn)
+        setViewerState(fresh.viewer)
+        setOwnProfileState(effectiveOwn)
+        setContributorState(freshContributor)
+        setProfileState(
+          effectiveProfile
+            ? {
+                ...effectiveProfile,
+                isSelf: fresh.viewer
+                  ? fresh.viewer.id === effectiveProfile.userId
+                  : effectiveProfile.isSelf,
+              }
+            : null,
+        )
+      } catch {
+        /* keep the local cache when the background refresh fails */
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [loaderData.fromCache, params.username])
+
+  useEffect(() => {
+    if (viewerState?.id) void flushPendingProfilePatch(viewerState.id)
+  }, [viewerState?.id])
+
+  const handleBannerPreview = useCallback((next: ProfileBannerStyle | null) => {
+    setPreviewBanner(next)
+  }, [])
+
+  const handleProfileUpdated = useCallback((nextDetails: ProfileDetails) => {
+    setPreviewBanner(null)
+    setOwnProfileState(nextDetails)
+    setProfileState((previous) =>
+      previous
+        ? {
+            ...previous,
+            displayName: nextDetails.displayName ?? previous.displayName,
+            bio: nextDetails.bio,
+            website: nextDetails.website,
+            banner: nextDetails.banner,
+          }
+        : previous,
+    )
+  }, [])
+
+  const signedIn = signedInState
+  const viewer = viewerState
+  const contributor = contributorState
+  const profile = profileState
+    ? {
+        ...profileState,
+        isSelf: viewer ? viewer.id === profileState.userId : profileState.isSelf,
+      }
+    : null
+  const ownProfile = ownProfileState
   const website = safeUrl(profile?.website ?? null)
   const socials = Object.entries(profile?.socialLinks ?? {})
     .map(([label, href]) => ({ label, href: safeUrl(href) }))
@@ -111,7 +333,7 @@ function PublicProfilePage() {
               <div className="relative">
                 <div
                   className="h-24"
-                  style={{ background: bannerBackground(profile.banner) }}
+                  style={{ background: bannerBackground(previewBanner ?? profile.banner) }}
                   aria-hidden="true"
                 />
                 {profile.isSelf && viewer && (
@@ -307,6 +529,8 @@ function PublicProfilePage() {
           onClose={() => setEditingProfile(false)}
           user={viewer}
           profile={ownDetails}
+          onBannerPreview={handleBannerPreview}
+          onProfileUpdated={handleProfileUpdated}
         />
       )}
     </div>

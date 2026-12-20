@@ -1188,6 +1188,13 @@ function SettingsPage() {
           onClose={() => setEditingProfile(false)}
           user={user}
           profile={profile}
+          onProfileUpdated={(next) => {
+            setSettingsData((previous) => {
+              const updated = { ...previous, profile: next }
+              void writeCache(settingsCacheKey(user.id), [updated])
+              return updated
+            })
+          }}
         />
       )}
     </>

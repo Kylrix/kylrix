@@ -13,8 +13,13 @@ import { ProfileBannerEditor } from './ProfileBannerEditor'
 import { authClient } from '../../lib/auth-client'
 import { DEFAULT_PROFILE_BANNER, sameProfileBanner } from '../../lib/profile-banner'
 import type { ProfileBannerStyle } from '../../lib/profile-banner'
+import {
+  applyProfilePatchToDetails,
+  flushPendingProfilePatch,
+  saveProfilePatchLocally,
+} from '../../lib/local-first/profile-cache'
+import type { LocalProfilePatch } from '../../lib/local-first/profile-cache'
 import type { ProfileDetails } from '../../server/profiles'
-import { updateProfileDetails } from '../../server/profiles'
 import type { SessionUser } from '../../server/session'
 
 const ACCENT = '#6366F1'
@@ -27,11 +32,15 @@ export function ProfileSidebar({
   onClose,
   user,
   profile,
+  onBannerPreview,
+  onProfileUpdated,
 }: {
   open: boolean
   onClose: () => void
   user: SessionUser
   profile: ProfileDetails | null
+  onBannerPreview?: (banner: ProfileBannerStyle | null) => void
+  onProfileUpdated?: (details: ProfileDetails) => void
 }) {
   useSidebarPanel(open, {
     key: 'profile-edit',
@@ -39,7 +48,15 @@ export function ProfileSidebar({
     presentation: 'bottom',
     mobileHeight: 76,
     onClose,
-    render: (api) => <ProfileEditContent api={api} user={user} profile={profile} />,
+    render: (api) => (
+      <ProfileEditContent
+        api={api}
+        user={user}
+        profile={profile}
+        onBannerPreview={onBannerPreview}
+        onProfileUpdated={onProfileUpdated}
+      />
+    ),
   })
   return null
 }
@@ -48,10 +65,14 @@ function ProfileEditContent({
   api,
   user,
   profile,
+  onBannerPreview,
+  onProfileUpdated,
 }: {
   api: SidebarLayerApi
   user: SessionUser
   profile: ProfileDetails | null
+  onBannerPreview?: (banner: ProfileBannerStyle | null) => void
+  onProfileUpdated?: (details: ProfileDetails) => void
 }) {
   const router = useRouter()
   const [name, setName] = useState(user.name)
@@ -65,12 +86,19 @@ function ProfileEditContent({
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const closeTimer = useRef<number | null>(null)
+  const onBannerPreviewRef = useRef(onBannerPreview)
+  onBannerPreviewRef.current = onBannerPreview
 
   useEffect(() => {
     return () => {
       if (closeTimer.current !== null) window.clearTimeout(closeTimer.current)
+      onBannerPreviewRef.current?.(null)
     }
   }, [])
+
+  useEffect(() => {
+    void flushPendingProfilePatch(user.id)
+  }, [user.id])
 
   const accountChanged = name.trim() !== user.name || username.trim() !== (user.username ?? '')
   const bannerChanged = !sameProfileBanner(banner, profile?.banner ?? DEFAULT_PROFILE_BANNER)
@@ -110,20 +138,27 @@ function ProfileEditContent({
         }
       }
       if (detailsChanged) {
-        const payload: {
-          displayName: string
-          bio: string
-          website: string
-          banner?: ProfileBannerStyle
-        } = {
+        const payload: LocalProfilePatch = {
           displayName: name.trim(),
           bio: bio.trim(),
           website: website.trim(),
         }
         if (bannerChanged) payload.banner = banner
-        await updateProfileDetails({ data: payload })
+        const baseProfile: ProfileDetails = profile ?? {
+          displayName: null,
+          bio: null,
+          website: null,
+          banner: null,
+        }
+        const nextDetails = applyProfilePatchToDetails(baseProfile, payload)
+        onProfileUpdated?.(nextDetails)
+        onBannerPreview?.(null)
+        await saveProfilePatchLocally(user.id, payload, {
+          username: username.trim() || user.username || null,
+        })
+        void flushPendingProfilePatch(user.id)
       }
-      await router.invalidate()
+      if (accountChanged) void router.invalidate().catch(() => {})
       setSaved(true)
       closeTimer.current = window.setTimeout(() => api.close(), 550)
     } catch (caught) {
@@ -139,10 +174,20 @@ function ProfileEditContent({
       accent={ACCENT}
       title="Edit profile"
       subtitle="Update how others see you"
-      onClose={() => api.close()}
+      onClose={() => {
+        onBannerPreview?.(null)
+        api.close()
+      }}
       footer={
         <div className="flex items-center gap-2">
-          <SidebarGhostButton onClick={() => api.close()} disabled={busy} className="flex-1">
+          <SidebarGhostButton
+            onClick={() => {
+              onBannerPreview?.(null)
+              api.close()
+            }}
+            disabled={busy}
+            className="flex-1"
+          >
             Cancel
           </SidebarGhostButton>
           <button
@@ -194,6 +239,7 @@ function ProfileEditContent({
           onChange={(next) => {
             setBanner(next)
             markDirty()
+            onBannerPreview?.(next)
           }}
         />
 
