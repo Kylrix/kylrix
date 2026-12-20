@@ -9,7 +9,7 @@ const PLANS = [
     price: '$0',
     cadence: 'forever',
     description:
-      'Personal local-first workspace with encrypted cloud sync, zero-exposure vault, and native MCP.',
+      'Personal local-first workspace with encrypted cloud sync, client-encrypted vault, and native MCP.',
     highlight: false,
     cta: 'Start Free',
     specs: [
@@ -19,7 +19,7 @@ const PLANS = [
     ],
     features: [
       'Encrypted cloud sync across all your devices',
-      'Zero-Exposure Vault (Argon2id + AES-256-GCM) and one-time codes',
+      'Client-encrypted Vault (Argon2id + AES-256-GCM; zero-exposure with a personal keychain) and one-time codes',
       'Persistent memory plus basic MCP/API access (30/min, 500/day)',
       'Up to 3 workspaces, 2 people per workspace (owner + 1 member), unlimited share links, and 1 active agent key',
       'Bring your own AI key (BYOK) for Sidekick',

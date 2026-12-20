@@ -983,7 +983,7 @@ function VaultPanel({ model }: { model: OgCardModel }) {
   const { accent, data } = model
   const itemType = data?.itemType ? fit(data.itemType, 20) : 'credential'
   return (
-    <PanelShell label="VAULT · ENCRYPTED" badge="ZERO-EXPOSURE" accentA={accent[0]} accentB={accent[1]}>
+    <PanelShell label="VAULT · ENCRYPTED" badge="CLIENT-ENCRYPTED" accentA={accent[0]} accentB={accent[1]}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <SectionLabel color={rgba(accent[1], 0.95)}>SECRET ITEM</SectionLabel>
         <div
@@ -1829,7 +1829,7 @@ function AuthPanel({ model }: { model: OgCardModel }) {
             Continue to Kylrix
           </div>
           <div style={{ color: 'rgba(255,255,255,0.46)', fontSize: 11, fontFamily: 'Satoshi' }}>
-            Local-first · Zero-exposure vault
+            Local-first · Encrypted vault
           </div>
         </div>
       </div>

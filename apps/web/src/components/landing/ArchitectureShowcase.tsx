@@ -59,15 +59,17 @@ export function ArchitectureShowcase() {
         >
           <div className="min-w-0 lg:col-span-7">
             <p className="mb-3 font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[#10B981]">
-              01. Zero-Exposure Vault
+              01. Client-Encrypted Vault
             </p>
             <h3 className="mb-4 font-display text-2xl font-bold tracking-tight text-balance text-white sm:text-3xl">
-              Your server never sees a single plaintext secret.
+              Personal keys make the vault zero-exposure.
             </h3>
             <p className="text-sm leading-relaxed text-[#D6D3D1] sm:text-base">
               Passwords, API keys, and TOTP 2FA seeds are encrypted inside your browser with
-              Argon2id (64 MiB) and AES-256-GCM before sync. Agents read metadata by
-              scope—plaintext requires a short-lived execution token or user unlock.
+              Argon2id (64 MiB) and AES-256-GCM before sync. A personal master password or passkey
+              keeps the server blind; default managed accounts can be unwrapped by the server until
+              you set one. Agents read metadata by scope—plaintext requires a short-lived execution
+              token or user unlock.
             </p>
           </div>
 

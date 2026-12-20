@@ -12,7 +12,7 @@ Comprehensive documentation for developers, integrators, and autonomous agents w
 |---|---|---|
 | **System Architecture** | High-level topology, local-first substrate, hybrid execution model | [architecture.md](./architecture.md) |
 | **Database & Persistence** | Turso SQLite schema, Drizzle ORM, `resolveAllUserIds`, repository pattern | [database.md](./database.md) |
-| **Security & Zero-Exposure Vault** | E2EE Web Crypto, MasterPass Argon2id derivation, 2FA/Passkeys, RAM zeroing | [security-and-vault.md](./security-and-vault.md) |
+| **Security & Vault Modes** | Client-side encryption modes (personal-key zero-exposure vs default managed unlock), MasterPass Argon2id, AET, 2FA/Passkeys, disclosure policy ([SECURITY.md](../SECURITY.md)) | [security-and-vault.md](./security-and-vault.md) |
 | **Sync Engine & Realtime** | `autonomicSyncEngine`, queue flushes, PartyKit WebSockets, tombstones | [sync-and-realtime.md](./sync-and-realtime.md) |
 | **Billing & Subscriptions** | BlockBee crypto infrastructure, `CONTRIBUTOR` tier, coupons, entitlements | [billing.md](./billing.md) |
 | **Packages & TypeScript SDK** | `@kylrix/cli` terminal tool, VS Code extension, `@kylrix/sdk` contracts | [packages-and-sdk.md](./packages-and-sdk.md) |

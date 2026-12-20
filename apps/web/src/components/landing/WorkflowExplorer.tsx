@@ -68,9 +68,9 @@ const PERSONAS: Record<
         detail: 'Restrict PATs to read-only notes, vault metadata, or specific flow triggers.',
       },
       {
-        metric: 'Zero Server Escrow',
+        metric: 'No Escrow with Personal Key',
         detail:
-          'Master Encryption Keys never leave page memory; server stores opaque ciphertext blobs.',
+          'With a personal master password or passkey, MEKs never leave page memory and the server stores only opaque ciphertext. Default managed accounts stay server-unwrappable until personal setup.',
       },
       {
         metric: 'Read-Only Maintenance',

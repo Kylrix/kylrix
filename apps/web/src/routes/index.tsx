@@ -16,21 +16,21 @@ export const Route = createFileRoute('/')({
   head: () => ({
     meta: [
       {
-        title: 'Kylrix — Zero-Exposure Secrets & Persistent Memory for Agents',
+        title: 'Kylrix — Encrypted Secrets & Persistent Memory for Agents',
       },
       {
         name: 'description',
         content:
-          'A sovereign, local-first workspace for notes, workflows, and zero-exposure vault items. Give Claude Code, Cursor, and VS Code persistent memory without exposing raw keys.',
+          'A sovereign, local-first workspace for notes, workflows, and client-encrypted vault items. Personal keychains stay zero-exposure; give Claude Code, Cursor, and VS Code persistent memory without pasting raw keys into prompts.',
       },
       {
         property: 'og:title',
-        content: 'Kylrix — Zero-Exposure Secrets & Persistent Memory for Agents',
+        content: 'Kylrix — Encrypted Secrets & Persistent Memory for Agents',
       },
       {
         property: 'og:description',
         content:
-          'Zero-exposure secrets and persistent memory for AI coding agents. Local-first SQLite workspace, native MCP bridge, and single-container self-hosting.',
+          'Client-encrypted secrets and persistent memory for AI coding agents. Personal keychains stay zero-exposure; local-first SQLite workspace, native MCP bridge, and single-container self-hosting.',
       },
       {
         property: 'og:url',
@@ -54,7 +54,7 @@ export const Route = createFileRoute('/')({
       },
       {
         property: 'og:image:alt',
-        content: 'Kylrix — zero-exposure secrets and persistent memory for agents',
+        content: 'Kylrix — encrypted secrets and persistent memory for agents',
       },
       {
         name: 'twitter:card',
@@ -62,12 +62,12 @@ export const Route = createFileRoute('/')({
       },
       {
         name: 'twitter:title',
-        content: 'Kylrix — Zero-Exposure Secrets & Persistent Memory for Agents',
+        content: 'Kylrix — Encrypted Secrets & Persistent Memory for Agents',
       },
       {
         name: 'twitter:description',
         content:
-          'Zero-exposure secrets and persistent memory for AI coding agents. Local-first SQLite workspace, native MCP bridge, and single-container self-hosting.',
+          'Client-encrypted secrets and persistent memory for AI coding agents. Personal keychains stay zero-exposure; local-first SQLite workspace, native MCP bridge, and single-container self-hosting.',
       },
       {
         name: 'twitter:image',

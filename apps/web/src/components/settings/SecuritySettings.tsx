@@ -253,7 +253,7 @@ function VaultCard() {
         tone="indigo"
         icon={KeyRound}
         title="Vault & master password"
-        description="Your vault key is created and unlocked on this device. Encrypted items can sync, but only you can open them."
+        description="Create a personal keychain to wrap your vault key on this device so only you can open synced items. Without one, managed unlock can open the vault server-side; setting a master password or passkey adopts the existing vault."
         action={<RefreshButton refreshing={refreshing} onRefresh={() => void refresh()} />}
       />
 

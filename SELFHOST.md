@@ -59,8 +59,13 @@ docker run -d --name kylrix --restart unless-stopped \
   -p 5003:3000 \
   -v kylrix-data:/app/data \
   -e BETTER_AUTH_SECRET="$(openssl rand -hex 32)" \
+  -e KYLRIX_MEK="$(openssl rand -hex 32)" \
   ghcr.io/kylrix/kylrix:latest
 ```
+
+Both secrets are required in production: `BETTER_AUTH_SECRET` signs sessions, and `KYLRIX_MEK`
+roots the managed-vault seal chain. Keep them secret and backed up. `kylrix selfhost` and
+`./selfhost.sh` mint and persist them for you.
 
 Open **http://localhost:5003**. The image defaults to `APP_URL=http://localhost:5003`; if you map
 a different public port or hostname, set `APP_URL`, `BETTER_AUTH_URL`, and the `NEXT_PUBLIC_*` URL
@@ -70,7 +75,7 @@ variables to the exact URL users open (see [Configuration](#configuration)).
 
 ```bash
 cp env.example .env
-# set BETTER_AUTH_SECRET (openssl rand -hex 32) in .env
+# set BETTER_AUTH_SECRET and KYLRIX_MEK (openssl rand -hex 32 each) in .env
 docker compose up -d
 ```
 
@@ -148,7 +153,8 @@ Required:
 
 | Variable | Notes |
 |---|---|
-| `BETTER_AUTH_SECRET` | Random string, **at least 32 characters** (`openssl rand -hex 32`). Required at boot. |
+| `BETTER_AUTH_SECRET` | Random string, **at least 32 characters** (`openssl rand -hex 32`). Required at boot; signs Better Auth sessions. |
+| `KYLRIX_MEK` | Strong random secret (`openssl rand -hex 32`, 32-byte base64, or 64 hex chars) in production. Roots the managed-vault seal chain. Protect and back up it with the database; changing it after seal roots exist strands managed vault unlock. |
 | `APP_URL` / `BETTER_AUTH_URL` | Public origin users open, e.g. `https://workspace.example.com` or `http://localhost:5003`. |
 | `TURSO_DATABASE_URL` | Defaults to `file:/app/data/kylrix.db`. Use `libsql://…` + `TURSO_AUTH_TOKEN` for an external database. |
 
@@ -254,8 +260,18 @@ node apps/web/server.mjs
 - Maintenance read-only gate returns retryable 503 for non-GET writes while leaving auth, health,
   and reads available.
 - Secrets live in `.env` (mode `0600` when minted by scripts) or `~/.kylrix/selfhost/env`; never
-  baked into the image. Rotate `BETTER_AUTH_SECRET` by updating `.env` and recreating the container
-  (this signs out existing sessions).
+  baked into the image or committed. Protect and back up **`KYLRIX_MEK`** and
+  **`BETTER_AUTH_SECRET`**. Rotate `BETTER_AUTH_SECRET` by updating `.env` and recreating the
+  container (this signs out existing sessions). Do not casually change `KYLRIX_MEK`: after seal
+  roots exist it must match the key that sealed them or managed vault unlock fails
+  (`Seal root exists but cannot be opened with the current KYLRIX_MEK`); complete a managed
+  rotation before changing it.
+- Accounts without a personal master password/passkey use managed vault unlock rooted in
+  `KYLRIX_MEK`, so anyone who controls the server environment can unwrap managed vaults. Users
+  should set a personal master password or passkey to make their vault zero-exposure to the server.
+- `selfhost.sh` and `kylrix selfhost` mint and persist `BETTER_AUTH_SECRET`, `KYLRIX_MEK`,
+  `KYLRIX_INTERNAL_JOBS_SECRET`, and `ATTACHMENT_URL_SIGNING_SECRET`; preserve them across
+  upgrades.
 - Do not run multiple app replicas against one SQLite file volume. One container, one writer.
   For higher concurrency move to a remote libSQL/Turso database.
 

@@ -4,9 +4,9 @@ Welcome to the Kylrix engineering community! We believe the developers who build
 
 ---
 
-## 🎁 Contributor Program: Kylrix Pro Free Forever
+## 🎁 Contributor Program: Kylrix Pro While You Stay Active
 
-> **Kylrix Pro is completely free forever for any developer who contributes to Kylrix.**  
+> **Kylrix Pro is free for active contributors.**
 > As long as you have at least **one merged pull request in the Kylrix codebase in the past 30 days**, your account automatically receives full **Kylrix Pro** features.
 
 ### ⚡ 100% Automated Verification (No Manual Steps)
@@ -21,7 +21,7 @@ You never need to sign contributor license agreements (CLAs), fill out paperwork
 4. Keep contributing at least once every 30 days to keep Pro active permanently. Zero manual steps.
 
 ### 🌟 Contributor Perks
-- **Free Pro Forever**: Complete access to Pro features with zero cost as long as your rolling 30-day activity remains active.
+- **Free Pro While Active**: Complete access to Pro features at zero cost as long as you have a merged PR within the rolling 30-day window.
 - **Priority Feature Requests & Direct Escalation**: When you submit feature requests or bug reports via **Settings → General → Feature Request & Bug Report** (or the [Kylrix Feedback Portal](https://kylrix.space/form/6aae3dab003a7247b90a)), our ghost telemetry automatically detects your active Contributor status, tags your submission as **High Priority**, and routes it directly for consideration into [**`TODO.md`**](TODO.md) and [**`ROADMAP.md`**](ROADMAP.md).
 - **Public Profile Contributor Crown**: Display the verified emerald Contributor Crown badge on your public `/u/username` profile and billing status.
 
@@ -54,7 +54,7 @@ pnpm install
 
 ### 3. Local Development
 ```bash
-# Launch Next.js application
+# Launch the TanStack Start application
 pnpm dev
 # App starts on http://localhost:3005
 ```

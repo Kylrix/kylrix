@@ -65,13 +65,13 @@ Kylrix operates on a **Local-First, Remote-Synchronized** paradigm:
 
 ---
 
-## 🔒 Security & Zero-Exposure Architecture
+## 🔒 Security & Encryption Architecture
 
-- **Zero-Exposure Vault:** Vault secrets (`credentials`, `totpSecrets`) are encrypted client-side using Web Crypto AES-256-GCM.
+- **Vault Encryption:** Vault secrets (`credentials`, `totpSecrets`) are encrypted client-side using Web Crypto AES-256-GCM. With a personal master password or passkey this is zero-exposure to the server; default accounts without a personal keychain use managed provisioning rooted in `KYLRIX_MEK` and can be unwrapped by the server until personal setup. See [`SECURITY.md`](../SECURITY.md).
 - **Key Hierarchy:**
   - **Master Password (MasterPass):** Derived via **Argon2id** (64MB memory, 3 iterations, 4 parallelism) with OWASP-recommended **PBKDF2-HMAC-SHA256** (600,000 iterations) fallback.
   - **Master Encryption Key (MEK):** Unwraps Data Encryption Keys (DEKs) associated with workspaces and items.
-- **RAM Zero-Clearing:** The CLI `kylrix exec` subcommand injects transient environment variables directly into process memory and explicitly zero-clears string allocations upon process exit (`childEnv[key] = ''`).
+- **Memory Handling:** The CLI `kylrix exec` subcommand injects transient environment variables into the child process and drops references on exit; raw key buffers (`Uint8Array`) are zeroed, while immutable JavaScript strings can only be dereferenced for GC.
 
 ---
 

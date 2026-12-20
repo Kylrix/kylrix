@@ -104,7 +104,7 @@ function fallbackCard(
     title: 'Private or unavailable',
     description:
       'This link may be private, deleted, or shared with a different account.',
-    chips: ['Kylrix', 'Local-first', 'Zero-exposure vault'],
+    chips: ['Kylrix', 'Local-first', 'Client-encrypted vault'],
     accent,
     visual,
     data: { unavailable: true },
@@ -334,8 +334,8 @@ export function pageCard(slug: string): OgCardModel {
 export function brandCard(): OgCardModel {
   return {
     kind: 'brand',
-    eyebrow: 'LOCAL-FIRST · ZERO-EXPOSURE VAULT',
-    title: 'Zero-exposure secrets and persistent memory for agents.',
+    eyebrow: 'LOCAL-FIRST · CLIENT-ENCRYPTED VAULT',
+    title: 'Encrypted secrets and persistent memory for agents.',
     description:
       'One local-first workspace for ideas, workflows, and encrypted credentials — ready for Claude Code, Cursor & VS Code.',
     chips: ['Argon2id + AES-256-GCM', 'Native MCP', 'Offline first', 'Self-hostable'],
@@ -606,8 +606,8 @@ async function resolveVault(id: string): Promise<OgCardModel | null> {
     kind: 'vault',
     eyebrow: 'VAULT ITEM · SHARED',
     title: name,
-    description: 'A zero-exposure secret shared through Kylrix. Open the link to unlock in memory.',
-    chips: [itemType, 'Encrypted share', 'Zero-exposure'],
+    description: 'An encrypted secret shared through Kylrix. Open the link to unlock in memory.',
+    chips: [itemType, 'Encrypted share', 'Unlock on device'],
     accent: ['#10B981', '#6366F1'],
     visual: 'vault',
     data: { itemType },

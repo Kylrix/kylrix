@@ -39,7 +39,7 @@ function tierLabel(tier: string): string {
 }
 
 function planPriceLine(tier: string, isContributor: boolean): string {
-  if (isContributor) return '100% Free Forever · Merged PR in past 30 days'
+  if (isContributor) return 'Free Pro While Active · Merged PR in past 30 days'
   switch (String(tier).toUpperCase()) {
     case 'TEAMS':
       return '$60/mo · 5 seats total incl. owner · +$10/mo per extra seat'

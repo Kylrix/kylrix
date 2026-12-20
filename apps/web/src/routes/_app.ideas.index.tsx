@@ -393,7 +393,7 @@ function IdeaCard({
         <KeyRound size={13} className="text-[#818CF8]" />
       </span>
       <span className="text-[0.76rem] font-medium leading-tight text-white">
-        End-to-end encrypted. Sealed with recipient or group keys.
+        Encrypted. Unlock to view its contents.
       </span>
     </div>
   ) : excerpt ? (

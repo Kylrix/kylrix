@@ -111,13 +111,13 @@ export const OG_PAGES = {
   vault: {
     title: 'Vault · Kylrix',
     description:
-      'Zero-exposure secrets: credentials stay encrypted and decrypt only in memory.',
+      'Client-encrypted secrets: credentials stay encrypted and decrypt only in memory on your device.',
     path: '/vault',
-    ogTitle: 'Zero-exposure vault',
+    ogTitle: 'Client-encrypted vault',
     eyebrow: 'VAULT',
     headline: 'Secrets that stay on your side.',
     blurb:
-      'Encrypted credentials with zero-exposure vault unlocks and private share links.',
+      'Encrypted credentials with private share links and personal-key zero-exposure.',
     chips: ['Argon2id', 'AES-256-GCM', 'Managed keychain'],
     accent: ['#10B981', '#6366F1'],
     visual: 'vault',
@@ -240,7 +240,7 @@ export const OG_PAGES = {
     eyebrow: 'LEGAL',
     headline: 'Privacy, written plainly.',
     blurb: 'How data is handled across hosted cloud and self-hosted Kylrix deployments.',
-    chips: ['Cloud vs self-host', 'Zero-exposure vault', 'Your control'],
+    chips: ['Cloud vs self-host', 'Encrypted vault', 'Your control'],
     accent: ['#6366F1', '#14B8A6'],
     visual: 'legal',
   },

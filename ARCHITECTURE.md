@@ -1,6 +1,6 @@
 # Kylrix Architecture
 
-Kylrix is a local-first workspace for notes, goals, events, forms, flows, chats, workspaces, tags, and zero-exposure vault items. The web app, REST API, MCP server, CLI, and VS Code extension are one product over one schema; agents are first-class clients rather than a side integration. Every entity belongs to the signed-in human account, and workspace membership is expressed as a join — there are no separate agent accounts.
+Kylrix is a local-first workspace for notes, goals, events, forms, flows, chats, workspaces, tags, and client-encrypted vault items. The web app, REST API, MCP server, CLI, and VS Code extension are one product over one schema; agents are first-class clients rather than a side integration. Every entity belongs to the signed-in human account, and workspace membership is expressed as a join — there are no separate agent accounts.
 
 Appwrite, its `passwordManagerDb`, realtime service, and SDK are gone. The substrate is **Better Auth + libSQL/Turso**.
 
@@ -68,7 +68,7 @@ The UI renders from `LocalEngine`/RxDB immediately; the server is a durable repl
 ## 6. Identity, sessions, and tokens
 
 - **Accounts**: Better Auth owns users/sessions. Email+password, passkey, email OTP, and OAuth sign-in are independently gated by env (`AUTH_EMAIL_PASSWORD_SIGNUP`, `AUTH_PASSKEY_SIGNUP`, `AUTH_PASSWORDLESS_MODE`). Multi-session and "last login method" are enabled; 2FA/TOTP is supported.
-- **MasterPass / MEK**: users establish a Master Encryption Key before vault use. Derivation is Argon2id (64 MiB, `hash-wasm`) with a PBKDF2-SHA-256 600k fallback for older clients. The derived key encrypts vault data with AES-256-GCM and exists only in page memory; re-unlock goes through a **Sudo mode** modal. Passkeys can unlock the same MEK. The derived key is never sent to the server.
+- **MasterPass / MEK**: personal-keychain users establish a Master Encryption Key before vault use. Derivation is Argon2id (64 MiB, `hash-wasm`) with a PBKDF2-SHA-256 600k fallback for older clients. The derived key encrypts vault data with AES-256-GCM and exists only in page memory; re-unlock goes through a **Sudo mode** modal. Passkeys can unlock the same MEK. In personal-keychain mode the wrapped MEK is opened only by the user's factor and never sent to the server. Accounts with no personal keychain use lazy managed provisioning: a random MEK is wrapped under a platform-generated secret sealed by a chain rooted in `KYLRIX_MEK`, so the server can unwrap it for zero-prompt use until the user sets a master password or passkey; personal setup adopts the existing MEK and removes escrow dependence. See §9 and `SECURITY.md`.
 - **PATs**: `kyl_pat_`, `kyl_punch_`, `kyl_apat_`, `kyl_apk_` (and legacy `pat_`) tokens are hashed with SHA-256 at rest; only the prefix is stored in cleartext for display. PATs carry a subset of the 36-scope catalog (notes, goals, forms, events, flows, vault metadata, objects, tools, PATs, workspaces, collaborators, chats, agents, moments, tags, trash, billing, harness/provision), and write scopes are enforced per route.
 - **AET (Agent Execution Token)**: `kyl_aet_` uses envelope v1 — HKDF-SHA256-derived AES-256-GCM keys, wrapped DEKs, and a per-request `WeakMap` enclave zeroized on completion. Agents get scoped, short-lived authority, not long-lived secrets.
 - **OIDC provider / OAuth 2.1**: Kylrix can act as an identity provider (authorization code + PKCE, consent, JWKS, token exchange) so third-party apps sign in "with Kylrix".
@@ -81,13 +81,14 @@ The UI renders from `LocalEngine`/RxDB immediately; the server is a durable repl
 
 `/api/v1` is the stable programmatic surface. Authentication is a bearer PAT/AET (or browser session for same-origin calls). Responses are JSON; errors are structured `{ error, message, details? }` with appropriate status (401/403/404/409/422/429/503). Rate limits are per user and per PAT, enforced against `api_user_rate_state` / `pat_rate_state`:
 
-| Tier | Requests/min | Tool calls/day | Collaborators (incl. owner) |
-|---|---|---|---|
-| Free | 5 | 50 | 3 |
-| Pro | 600 | 50,000 | 5 |
-| Teams / Org / Lifetime | 3,000 | 500,000 | unlimited |
+| Tier | Requests/min | Requests/day | Workspaces | People per workspace (incl. owner) | Active agent keys |
+|---|---|---|---|---|---|
+| Free | 30 | 500 | 3 | 2 (owner + 1) | 1 |
+| Contributor / Pro | 600 | 50,000 | unlimited | 3 (owner + 2) | unlimited |
+| Teams | 3,000 | 500,000 | unlimited | paid seats (5 incl. owner default, up to 100) | unlimited |
+| Org / Lifetime | 3,000 | 500,000 | unlimited | unlimited | unlimited |
 
-Limits come from `lib/entitlements/limits.ts`; nothing hardcodes quotas. `429` responses report remaining minute/day budgets and reset epochs. Collaborator caps apply to resource and workspace membership. Inbox/email notifications are capped at 5/month on every plan; Telegram is separate.
+Rate limits come from `apps/web/src/server/rate-limits.ts` and workspace/member/agent-key entitlements from `apps/web/src/server/billing/entitlements.ts`; pricing comes from `apps/web/src/server/billing/pricing-math.ts` and is presented by the landing pricing page. Nothing hardcodes quotas. Self-hosted deployments (`SELFHOSTED=true`) unlock the full suite and bypass tier API limits. `429` responses report remaining minute/day budgets and reset epochs. Collaborator and member caps apply to resource and workspace membership; Teams caps follow purchased seats (legacy sub-2-seat teams are grandfathered unlimited). Inbox/email notifications are capped at 5 per rolling 30 days on every plan; Telegram is separate.
 
 ---
 
@@ -100,13 +101,15 @@ Limits come from `lib/entitlements/limits.ts`; nothing hardcodes quotas. `429` r
 
 ---
 
-## 9. Zero-exposure vault
+## 9. Client-encrypted vault and security modes
 
-- Vault items (`vault_items`) and TOTP secrets (`totp_secrets`) store ciphertext, IV, and metadata JSON. Encryption/decryption happens in the browser (WebCrypto/hash-wasm); the server stores opaque blobs and never sees plaintext or the MEK.
-- Server-blind CRUD is routed through authenticated server actions; recent hardening moved vault mutations off ad-hoc client paths so every write is authorization-checked. The adapter updates only the fields supplied, so pin/folder/tag edits do not rewrite ciphertext.
-- **Sharing**: a share link carries the decryption material in the URL **fragment**, which browsers never send to the server. Public vault/note reads are the only unauthenticated API paths, and shared pages are `no-store`.
-- TOTP secrets are encrypted the same way; metadata (issuer, account, pin, folder, share flags) remains mergeable JSON.
-- **Agent vault access**: agents read metadata by scope; plaintext requires an AET enclave or a user-present unlock. No server-side escrow of the master key exists.
+- Vault items (`vault_items`) and TOTP secrets (`totp_secrets`) store ciphertext, IV, and metadata JSON. Encryption/decryption happens in the browser or terminal (WebCrypto/hash-wasm) with AES-256-GCM.
+- **Personal keychain (zero-exposure)**: the MEK is wrapped only by the user's master password or passkey. The server stores opaque blobs and cannot open them.
+- **Default managed provisioning**: accounts without a personal keychain get a random MEK sealed under a chain rooted in `KYLRIX_MEK`. The server can unwrap managed vaults for zero-prompt use until the user sets a master password or passkey; personal setup adopts the existing MEK and removes escrow dependence. Managed accounts are not server-blind.
+- **Agent vault access**: the default AET path uses a client-side envelope—the server stores wrapped DEKs but never receives `etkSecret` or plaintext. The opt-in `X-Kylrix-Agent-Token` header mode decrypts in server memory per request (HTTPS/loopback only) and is explicitly non-zero-exposure; never log headers. Agents read metadata by scope.
+- Vault mutations are routed through authenticated server actions so every write is authorization-checked. The adapter updates only the fields supplied, so pin/folder/tag edits do not rewrite ciphertext.
+- **Sharing**: a share link carries the decryption material in the URL **fragment**, which browsers never send to the server. Public vault/note reads are the only unauthenticated API paths, and shared pages are `no-store`. Treat the full link as the secret.
+- TOTP secrets are encrypted the same way; metadata (issuer, account, pin, folder, share flags) remains mergeable JSON. Full cryptographic detail and threat model: `SECURITY.md` and `docs/security-and-vault.md`.
 
 ---
 
@@ -147,7 +150,7 @@ Cloudflare Durable Objects at `realtime.kylrix.space` host per-user rooms (`user
 
 - Checkout: **BlockBee** crypto (Pro/Teams) and **Bachs** cards with webhooks (sandbox/production; method selection in the Pro flow). `BILLING_ENABLED_METHODS` picks rails; `PRICING_TIERS_ENABLED` gates paid UI (off for self-host).
 - Subscriptions and account ledgers record entitlements; coupons reduce price; referrals and `$KYLRIX` token minting are tracked in `account_ledger`. Billing webhooks are unauthenticated by design and excluded from maintenance.
-- `lib/entitlements/policy.ts` resolves the effective tier (`FREE`, `PRO`, `TEAMS/ORG`, `CONTRIBUTOR`, `LIFETIME`). **Self-hosted deployments open the full suite**; cloud gates features by verified entitlement. Limits and copy read from the same policy source.
+- `apps/web/src/server/billing/entitlements.ts` resolves the effective tier (`FREE`, `PRO`, `TEAMS/ORG`, `CONTRIBUTOR`, `LIFETIME`). **Self-hosted deployments open the full suite**; cloud gates features by verified entitlement. Plan pricing comes from `pricing-math.ts` (Pro `$12/mo` or `$126/yr`; Teams `$60/mo` base for 5 seats including the owner, `+$10/mo` per extra seat up to 100, yearly `$630` base plus `$105` per extra seat; yearly bills 10.5 months for 12 months). Limits and public copy read from these sources.
 
 ---
 
@@ -155,9 +158,10 @@ Cloudflare Durable Objects at `realtime.kylrix.space` host per-user rooms (`user
 
 - **Transport/edge**: HSTS, CSP (`object-src 'none'`, `frame-ancestors 'self'`), `nosniff`, referrer/permissions policy; Cloudflare WAF blocks scanner paths (`.env`, PHP probes, bot paths) with free-plan-sized rate limits and Bot Fight Mode. Caddy mirrors strict headers in self-host proxy mode.
 - **Application**: Better Auth sessions with trusted origins; bearer tokens hashed at rest; per-scope authorization; per-user/PAT rate limiting; Sudo re-auth for vault-critical actions; 2FA/passkey support; security and activity logs.
-- **Cryptography**: Argon2id (64 MiB) → PBKDF2 600k fallback; AES-256-GCM data encryption; SHA-256 token hashing; HKDF-SHA256-wrapped DEKs for AET envelopes; keys zeroized at request end; fragments for share secrets.
+- **Cryptography**: Argon2id (64 MiB) → PBKDF2 600k fallback; AES-256-GCM data encryption; SHA-256 token hashing; HKDF-SHA256-wrapped DEKs for AET envelopes; byte buffers zeroized at request end; fragments for share secrets.
+- **Vault modes**: personal keychains are zero-exposure; default managed accounts are server-unwrappable under `KYLRIX_MEK` until personal setup; opt-in `X-Kylrix-Agent-Token` requests decrypt in server memory. Disclosure process and model: `SECURITY.md`.
 - **Isolation**: server stamps `userId`, workspace flags, and joins; RLS-style filtering in services; client-provided ownership is ignored. Tombstones and pending queues prevent lost writes after 503 maintenance responses.
-- **Operational**: maintenance read-only mode for migrations/snapshots; schema bootstrap is idempotent; backups snapshot or tar the `kylrix-data` volume.
+- **Operational**: maintenance read-only mode for migrations/snapshots; schema bootstrap is idempotent; backups snapshot or tar the `kylrix-data` volume. Protect and back up `KYLRIX_MEK` (managed-vault seal chain root) and `BETTER_AUTH_SECRET` (session signing); self-host helpers mint and persist both. Rotating `KYLRIX_MEK` after seal roots exist strands managed vault unlock unless a managed rotation is completed.
 
 ---
 
@@ -176,3 +180,6 @@ Cloudflare Durable Objects at `realtime.kylrix.space` host per-user rooms (`user
 - Realtime is best-effort acceleration; correctness depends on pull/reconcile.
 - No binary storage surface exists by design; attachments are out of scope.
 - Cloud must keep `SELFHOSTED` unset: entitlement policy treats self-host as a full suite, so mis-setting it on Cloud opens paid gates. `isKylrixCloud()` exists but policy does not consult it.
+- Managed vault provisioning is a deliberate usability/confidentiality trade-off: the server can unwrap managed-only accounts via `KYLRIX_MEK` until the user sets a personal master password or passkey. High-value or team secrets should use a personal keychain.
+- Opt-in `X-Kylrix-Agent-Token` requests decrypt in server memory per request and are not zero-exposure.
+- No independent third-party security audit has been completed.

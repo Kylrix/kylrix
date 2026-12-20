@@ -68,7 +68,7 @@ export function HeroSection({ onGetStarted, mcpUri }: { onGetStarted: () => void
             <span aria-hidden="true" className="hidden text-white/25 sm:inline">
               /
             </span>
-            <span>Zero-exposure vault</span>
+            <span>Client-encrypted vault</span>
             <span aria-hidden="true" className="hidden text-white/25 sm:inline">
               /
             </span>
@@ -79,13 +79,13 @@ export function HeroSection({ onGetStarted, mcpUri }: { onGetStarted: () => void
             className="mb-5 font-display font-bold tracking-tight text-balance text-white sm:mb-6"
             style={{ fontSize: 'clamp(1.95rem, 8.6vw, 4.9rem)', lineHeight: 1.04 }}
           >
-            Zero-exposure secrets and{' '}
+            Zero-exposure secrets with a personal key and{' '}
             <span className="landing-gradient-text">persistent memory</span> for agents.
           </h1>
 
           <p className="mx-auto mb-8 max-w-2xl text-sm leading-relaxed text-[#D6D3D1] sm:mb-9 sm:text-lg">
             One local-first workspace for your notes, workflows, and encrypted credentials—ready
-            for Claude Code, Cursor, and VS Code without ever exposing plaintext keys.
+            for Claude Code, Cursor, and VS Code without pasting plaintext keys into prompts.
           </p>
 
           <div className="mb-6 flex flex-wrap items-center justify-center gap-2.5 sm:mb-7 sm:gap-3">
@@ -329,7 +329,7 @@ export function HeroSection({ onGetStarted, mcpUri }: { onGetStarted: () => void
               <span className="font-mono font-semibold text-[#10B981]">
                 Argon2id + AES-256-GCM
               </span>
-              <span className="text-[#A8A29E]">Client-side vault</span>
+              <span className="text-[#A8A29E]">Personal-key vault</span>
             </div>
             <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-center sm:gap-2.5 sm:px-6 sm:py-4">
               <span className="font-mono font-semibold text-[#818CF8]">0 Raw Keys on Disk</span>

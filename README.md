@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>A private workspace your agents can actually remember.</strong><br>
-  <em>Give every AI assistant one shared memory and a vault only you can open. Your passwords and notes are locked on your device before they are saved, and the same conversation follows you across Claude Code, Codex, Cursor, MCP, and the web app.</em>
+  <em>Give every AI assistant one shared memory and an encrypted vault. Secrets are encrypted on your device; personal-keychain accounts stay zero-exposure to the server, while default managed accounts can be unwrapped by the platform until you set a master password or passkey. The same conversation follows you across Claude Code, Codex, Cursor, MCP, and the web app.</em>
 </p>
 
 <p align="center">
@@ -17,6 +17,7 @@
   <a href="LICENSE">AGPL-3.0</a> ·
   <a href="https://kylrix.github.io/kylrix/">Documentation</a> ·
   <a href="ARCHITECTURE.md">Architecture</a> ·
+  <a href="SECURITY.md">Security</a> ·
   <a href="https://kylrix.space">kylrix.space</a>
 </p>
 
@@ -38,9 +39,9 @@
 
 Kylrix gives you and your agents two things that are usually missing: safe access to your secrets, and one memory that survives when you switch tools. Both work across the CLI, Claude Code, Codex, Cursor, VS Code, MCP, WebMCP, and the REST API.
 
-- **A vault only you can open.** Passwords and 2FA codes are locked on your device before they are saved. The server stores scrambled copies it cannot read.
-- **Your keys never leave your machine.** An assistant can use a secret when you allow it, but the key that unlocks it is never sent anywhere.
-- **Secrets are opened only while in use.** A password is unlocked in memory for the moment you need it, then wiped straight away.
+- **Encrypted vault with an honest security model.** Passwords and 2FA codes are encrypted on your device before sync. Once you set a master password or passkey, your vault is zero-exposure: the server stores ciphertext it cannot open. Default managed accounts trade that for zero-prompt use—Kylrix can unwrap the managed key until you configure a personal factor, which adopts the existing vault and removes escrow dependence. See [SECURITY.md](SECURITY.md).
+- **Personal keys never leave your machine.** With a personal keychain or a client-side agent key, the key that unlocks secrets stays on your device. The opt-in `X-Kylrix-Agent-Token` server-assisted header mode is documented as a non-zero-exposure trade-off.
+- **Secrets are opened only while in use.** A decrypted value lives in memory for the moment you need it, then is discarded.
 - **One memory across every tool.** Every agent session is a saved conversation, personal or shared with a workspace. Any connected tool can read it and reply in the same thread — only the conversation is shared, never the full tool history.
 - **Picks up where you left off.** Your history and the links between your notes are kept intact, so assistants continue the work instead of re-reading everything, burning tokens, or making things up.
 
@@ -90,8 +91,11 @@ Start it with Docker:
 
 ```bash
 docker run -d --name kylrix -p 5003:3000 -v kylrix-data:/app/data \
-  -e BETTER_AUTH_SECRET=$(openssl rand -hex 32) ghcr.io/kylrix/kylrix:latest
+  -e BETTER_AUTH_SECRET=$(openssl rand -hex 32) \
+  -e KYLRIX_MEK=$(openssl rand -hex 32) ghcr.io/kylrix/kylrix:latest
 ```
+
+Keep `BETTER_AUTH_SECRET` and `KYLRIX_MEK` secret and backed up: the first signs sessions, and the second roots the managed-vault seal chain. `selfhost.sh` and `kylrix selfhost` mint and persist both for you.
 
 Or, with the CLI installed, let it pull and run the same image:
 
@@ -120,7 +124,7 @@ Prefer the hosted app? Open **[kylrix.space](https://kylrix.space)** and sign in
 | **Goals** | Milestones, target metrics, and focus tracking |
 | **Events** | Calendar scheduling and shared timelines |
 | **Forms** | Structured data schemas and inputs |
-| **Vault** | Passwords and 2FA codes, locked on your device before they are saved |
+| **Vault** | Passwords and 2FA codes, encrypted on your device before sync (zero-exposure with a personal keychain; default managed accounts stay server-unwrappable until personal setup) |
 | **Agent Sessions** | Personal or per-workspace memory readable and writable by Claude Code, Codex, MCP, and the web app |
 | **Sidekick and Copilot** | Chat with agents about a single object or an entire workspace, with every turn saved to session memory |
 | **Workspaces** | Multi-agent coordination, permissions, and collaborator sharing |
@@ -132,16 +136,18 @@ Prefer the hosted app? Open **[kylrix.space](https://kylrix.space)** and sign in
 
 | Tier | Price | Highlights |
 |---|---|---|
-| **Free** | **$0** | Universal cloud sync, private vault, local MCP server, unlimited workspaces, unlimited collaborators, 30 API requests/min (500/day) |
-| **Contributor** | **Free Pro** | Automatically unlocked with any merged PR in the last 30 days |
-| **Pro** | **$10/mo** | 20× API speed (600/min, 50k/day), unlimited agent keys, AI Sidekick, 2-hour Sudo window |
-| **Teams** | **$50/mo flat** | Everything in Pro plus shared vaults, team audit logs, group hangouts, and 3,000 API requests/min (500k/day) — unlimited seats and collaborators, never per-seat |
+| **Free** | **$0** | Cloud sync, private vault, local MCP server, 30 API requests/min (500/day), up to 3 workspaces, 2 people per workspace (owner + 1 member), unlimited share links, 1 active agent key, BYOK |
+| **Contributor** | **Free Pro** | Free Pro while you have a merged PR in the last 30 days |
+| **Pro** | **$12/mo** (`$126/yr`) | 600 API requests/min (50k/day), unlimited workspaces, agent keys, and share links, background and scheduled flows, managed AI agents, scoped keys, up to 3 people per workspace (owner + 2 members), 2-hour Sudo window |
+| **Teams** | **$60/mo base** (`$630/yr`) | 3,000 API requests/min (500k/day), 5 seats total including the owner (owner + 4), +$10/mo per extra seat (up to 100; $105/yr each) with shared workspaces and vaults, roles, audit logs, Security Manager, and scoped keys |
+
+Yearly billing charges 10.5 months for 12 months. Self-hosted deployments run the full suite with `SELFHOSTED=true` at no cost. Prices are in USD; the [landing pricing page](https://kylrix.space/pricing) is the canonical source.
 
 ---
 
 ## Contributor program
 
-**Kylrix Pro is free forever for anyone with a merged pull request in the past 30 days.**
+**Kylrix Pro is free while you have a merged pull request in the past 30 days.**
 
 - **Automatic activation.** Sign in with GitHub; merged PRs unlock Pro automatically.
 - **Perks.** Free Pro tier, priority triage on [TODO.md](TODO.md) and [ROADMAP.md](ROADMAP.md), and a Contributor badge at `/u/username`.
@@ -161,6 +167,7 @@ The full reference lives at **[kylrix.github.io/kylrix](https://kylrix.github.io
 - [OAuth 2.1 / OIDC](docs/oauth2.md)
 - [Autonomous agents](docs/agents.md)
 - [Self-hosting](SELFHOST.md)
+- [Security policy and disclosure](SECURITY.md)
 
 Installable product-usage skills live in [`.agents/skills/`](.agents/skills/SKILLS.md) (`kylrix-mcp`, `api`, `cli`, `oauth2`, `selfhost`). Product architecture and implementation context lives in the Kylrix workspace (`kylrix`) as tagged `product-context` ideas rather than repo skill files.
 
@@ -186,7 +193,7 @@ Run `pnpm test` and `pnpm lint` before opening a pull request. See [CONTRIBUTING
   <img src="https://contrib.rocks/image?repo=Kylrix/kylrix&max=100" alt="Kylrix contributors">
 </a>
 
-Every merged pull request earns Pro. Thank you to everyone building Kylrix.
+Every active contributor earns Pro while their merged PR is within the past 30 days. Thank you to everyone building Kylrix.
 
 ---
 

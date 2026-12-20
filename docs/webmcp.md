@@ -85,5 +85,5 @@ console.log(res);
 ## 🏆 WebMCP Challenge Alignment
 
 - **Browser-Native Synergy:** Eliminates external bridge servers; human and agent collaborate seamlessly inside the same browser session.
-- **Local-First & E2EE Aware:** WebMCP executions run directly in the client context with the user's unlocked session state.
+- **Local-First & Encryption Aware:** WebMCP executions run directly in the client context with the user's unlocked session state.
 - **W3C & Standard Aligned:** Conforms to `navigator.modelContext` / `document.modelContext` specifications.

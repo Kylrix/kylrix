@@ -76,8 +76,9 @@ export function GetStartedSidebar({
               Continue with {selectedPlan.charAt(0).toUpperCase() + selectedPlan.slice(1)} Workspace
             </SidebarPrimaryButton>
             <p className="text-[11px] leading-relaxed text-[#A8A29E]">
-              Sign in with your email or a passkey to create the workspace. Your encryption key is
-              derived on this device and never leaves it.
+              Sign in with your email or a passkey to create the workspace. Set a master password
+              or passkey to make your vault zero-exposure; until then, managed unlock keeps it
+              usable and can be unwrapped by the server.
             </p>
           </>
         ) : undefined

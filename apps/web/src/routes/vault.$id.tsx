@@ -12,7 +12,7 @@ export const Route = createFileRoute('/vault/$id')({
     const title = safePublicText(secret?.name, 72) || 'Shared vault item'
     const description = secret
       ? `${secret.itemType} shared through Kylrix. Decrypts in memory only.`
-      : 'A zero-exposure secret shared through Kylrix.'
+      : 'An encrypted secret shared through Kylrix.'
     return pageHead({
       title: `${title} · Kylrix`,
       description,
