@@ -40,6 +40,8 @@ async function migrateWorkspaceSchema(): Promise<void> {
   for (const [column, definition] of Object.entries(MEMBER_COLUMN_MIGRATIONS)) {
     await ensureColumn('workspace_members', column, definition)
   }
+  await ensureColumn('workspaces', 'invite_access_scope', "TEXT NOT NULL DEFAULT 'read'")
+  await ensureColumn('workspaces', 'invite_keychain_scope', 'INTEGER NOT NULL DEFAULT 0')
   await db.$client.execute(`CREATE TABLE IF NOT EXISTS workspace_scoped_invites (
     id TEXT PRIMARY KEY,
     workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,

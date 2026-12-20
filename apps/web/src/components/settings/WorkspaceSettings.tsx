@@ -21,7 +21,6 @@ import { useWorkspace } from '../workspace/WorkspaceProvider'
 import type { Workspace, WorkspaceMemberView } from '../../server/workspaces'
 import {
   deleteWorkspace,
-  getWorkspaceInvite,
   leaveWorkspace,
   listWorkspaceMembers,
   removeWorkspaceMember,
@@ -235,16 +234,7 @@ function WorkspaceCollaboratorsCard({
   const [notice, setNotice] = useState<string | null>(null)
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null)
   const [removingId, setRemovingId] = useState<string | null>(null)
-  const [inviteCode, setInviteCode] = useState<string | null>(null)
-  const [inviteLoading, setInviteLoading] = useState(canManage)
-  const [inviteError, setInviteError] = useState<string | null>(null)
-  const [copiedInvite, setCopiedInvite] = useState(false)
   const [scopedOpen, setScopedOpen] = useState(false)
-  const [origin, setOrigin] = useState('')
-
-  useEffect(() => {
-    setOrigin(window.location.origin)
-  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -268,32 +258,6 @@ function WorkspaceCollaboratorsCard({
     }
   }, [workspaceId, refresh])
 
-  useEffect(() => {
-    if (!canManage) {
-      setInviteLoading(false)
-      return
-    }
-    let cancelled = false
-    setInviteLoading(true)
-    setInviteError(null)
-    getWorkspaceInvite({ data: { workspaceId } })
-      .then((invite) => {
-        if (!cancelled) setInviteCode(invite.code)
-      })
-      .catch((caught) => {
-        if (!cancelled) {
-          setInviteCode(null)
-          setInviteError(caught instanceof Error ? caught.message : 'Could not create an invite link')
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setInviteLoading(false)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [workspaceId, canManage])
-
   const removeMember = async (userId: string) => {
     if (removingId) return
     setRemovingId(userId)
@@ -308,18 +272,6 @@ function WorkspaceCollaboratorsCard({
       setError(caught instanceof Error ? caught.message : 'Could not remove that collaborator')
     } finally {
       setRemovingId(null)
-    }
-  }
-
-  const copyInvite = async () => {
-    if (!inviteCode) return
-    const link = `${origin}/workspace/${workspaceId}/${inviteCode}`
-    try {
-      await navigator.clipboard.writeText(link)
-      setCopiedInvite(true)
-      window.setTimeout(() => setCopiedInvite(false), 1600)
-    } catch {
-      setCopiedInvite(false)
     }
   }
 
@@ -473,64 +425,28 @@ function WorkspaceCollaboratorsCard({
           <div className="mt-4 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-3">
             <div className="flex items-center gap-2">
               <Link2 size={14} className="text-[var(--ob-text-muted)]" />
-              <p className="text-xs font-semibold text-[var(--ob-text-strong)]">Invite link</p>
-            </div>
-            {inviteLoading ? (
-              <p className="mt-2 flex items-center gap-2 text-xs text-[var(--ob-text-muted)]">
-                <Loader2 size={13} className="animate-spin" />
-                Preparing invite link…
-              </p>
-            ) : inviteCode ? (
-              <>
-                <p className="mt-1 text-[11px] leading-5 text-[var(--ob-text-muted)]">
-                  Default invite link. Anyone with this link joins with read-only access. Encrypted
-                  items — Secrets, Auth codes, and encrypted Ideas and Goals — are excluded.
-                </p>
-                <div className="mt-2 flex items-center gap-2 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2">
-                  <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-[var(--ob-text-muted)]">
-                    {origin}/workspace/{workspaceId}/{inviteCode}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => void copyInvite()}
-                    className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text-strong)]"
-                  >
-                    {copiedInvite ? (
-                      <Check size={12} className="text-[var(--ob-success)]" />
-                    ) : (
-                      <Copy size={12} />
-                    )}
-                    {copiedInvite ? 'Copied' : 'Copy link'}
-                  </button>
-                </div>
-              </>
-            ) : (
-              <p className="mt-2 text-xs text-[var(--ob-text-muted)]">
-                {inviteError || 'Invite links are unavailable right now.'}
-              </p>
-            )}
-          </div>
-
-          <div className="mt-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-3">
-            <div className="flex items-center gap-2">
-              <ShieldAlert size={14} className="text-[var(--ob-text-muted)]" />
-              <p className="text-xs font-semibold text-[var(--ob-text-strong)]">Scoped invite</p>
+              <p className="text-xs font-semibold text-[var(--ob-text-strong)]">Invite</p>
             </div>
             <p className="mt-1 text-[11px] leading-5 text-[var(--ob-text-muted)]">
-              The real invite link. Choose read, write, or admin scope plus optional keychain scope
-              so the recipient can decrypt encrypted items with your managed keychain.
+              Share a link with explicit read, write, or admin access and optional keychain access.
+              Open the invite panel to copy the default link, mint fresh links, or manage existing
+              link permissions.
             </p>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={() => setScopedOpen(true)}
+                onClick={() => {
+                  setError(null)
+                  setNotice(null)
+                  setScopedOpen(true)
+                }}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--ob-text-strong)] transition-colors hover:bg-[var(--ob-hover)]"
               >
                 <Copy size={12} />
-                Copy
+                Copy invite link
               </button>
               <span className="text-[11px] text-[var(--ob-text-muted)]">
-                Opens scoped invites to manage and copy links.
+                Default link, permissions, and multiple invites.
               </span>
             </div>
           </div>

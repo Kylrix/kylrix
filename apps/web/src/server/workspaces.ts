@@ -668,20 +668,32 @@ export const removeWorkspaceMember = createServerFn({ method: 'POST' })
     return { ok: true }
   })
 
-export type WorkspaceInvite = { workspaceId: string; name: string; code: string }
+export type WorkspaceInvite = {
+  workspaceId: string
+  name: string
+  code: string
+  scope: WorkspaceAccessScope
+  keychainScope: boolean
+}
 
 export const getWorkspaceInvite = createServerFn({ method: 'GET' })
   .validator((input: { workspaceId: string }) => ({ workspaceId: String(input.workspaceId) }))
   .handler(async ({ data }): Promise<WorkspaceInvite> => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to view an invite link')
+    await ensureWorkspaceInviteSchema()
     if (data.workspaceId === userId) await ensurePersonalWorkspace(userId)
     if (!(await canManageWorkspace(userId, data.workspaceId))) {
       throw new Error('Only workspace admins can share an invite link')
     }
     const row = (
       await db
-        .select({ name: workspaces.name, code: workspaces.inviteCode })
+        .select({
+          name: workspaces.name,
+          code: workspaces.inviteCode,
+          scope: workspaces.inviteAccessScope,
+          keychainScope: workspaces.inviteKeychainScope,
+        })
         .from(workspaces)
         .where(eq(workspaces.id, data.workspaceId))
         .limit(1)
@@ -695,7 +707,13 @@ export const getWorkspaceInvite = createServerFn({ method: 'GET' })
         .set({ inviteCode: code, updatedAt: new Date().toISOString() })
         .where(eq(workspaces.id, data.workspaceId))
     }
-    return { workspaceId: data.workspaceId, name: row.name, code }
+    return {
+      workspaceId: data.workspaceId,
+      name: row.name,
+      code,
+      scope: normalizeAccessScope('member', row.scope),
+      keychainScope: Boolean(row.keychainScope),
+    }
   })
 
 export type WorkspaceScopedInviteView = {
@@ -821,6 +839,120 @@ export const createWorkspaceScopedInvite = createServerFn({ method: 'POST' })
     }
   })
 
+export const updateWorkspaceScopedInvite = createServerFn({ method: 'POST' })
+  .validator(
+    (input: {
+      workspaceId: string
+      id: string
+      scope?: string
+      keychainScope?: boolean
+    }) => ({
+      workspaceId: String(input.workspaceId),
+      id: String(input.id),
+      scope:
+        input.scope === 'write' || input.scope === 'admin' || input.scope === 'read'
+          ? input.scope
+          : 'read',
+      keychainScope: Boolean(input.keychainScope),
+    }),
+  )
+  .handler(async ({ data }): Promise<WorkspaceScopedInviteView> => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to update a scoped invite')
+    await ensureWorkspaceInviteSchema()
+    if (data.workspaceId === userId) await ensurePersonalWorkspace(userId)
+    if (!(await canManageWorkspace(userId, data.workspaceId))) {
+      throw new Error('Only workspace admins can update scoped invites')
+    }
+    const now = new Date().toISOString()
+    const updated = await db
+      .update(workspaceScopedInvites)
+      .set({
+        accessScope: data.scope,
+        keychainScope: data.keychainScope,
+        updatedAt: now,
+      })
+      .where(
+        and(
+          eq(workspaceScopedInvites.id, data.id),
+          eq(workspaceScopedInvites.workspaceId, data.workspaceId),
+          isNull(workspaceScopedInvites.revokedAt),
+        ),
+      )
+      .returning({
+        id: workspaceScopedInvites.id,
+        workspaceId: workspaceScopedInvites.workspaceId,
+        code: workspaceScopedInvites.code,
+        label: workspaceScopedInvites.label,
+        accessScope: workspaceScopedInvites.accessScope,
+        keychainScope: workspaceScopedInvites.keychainScope,
+        createdBy: workspaceScopedInvites.createdBy,
+        createdAt: workspaceScopedInvites.createdAt,
+      })
+    const row = updated.at(0)
+    if (!row) throw new Error('Invite not found or already revoked')
+    return {
+      id: row.id,
+      workspaceId: row.workspaceId,
+      code: row.code,
+      label: row.label ?? null,
+      scope: normalizeAccessScope('member', row.accessScope),
+      keychainScope: Boolean(row.keychainScope),
+      createdAt: row.createdAt,
+      createdByYou: row.createdBy === userId,
+    }
+  })
+
+export const updateWorkspaceDefaultInvite = createServerFn({ method: 'POST' })
+  .validator(
+    (input: {
+      workspaceId: string
+      scope?: string
+      keychainScope?: boolean
+    }) => ({
+      workspaceId: String(input.workspaceId),
+      scope:
+        input.scope === 'write' || input.scope === 'admin' || input.scope === 'read'
+          ? input.scope
+          : 'read',
+      keychainScope: Boolean(input.keychainScope),
+    }),
+  )
+  .handler(async ({ data }): Promise<WorkspaceInvite> => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to update the invite link')
+    await ensureWorkspaceInviteSchema()
+    if (data.workspaceId === userId) await ensurePersonalWorkspace(userId)
+    if (!(await canManageWorkspace(userId, data.workspaceId))) {
+      throw new Error('Only workspace admins can update the invite link')
+    }
+    const row = (
+      await db
+        .select({ name: workspaces.name, code: workspaces.inviteCode })
+        .from(workspaces)
+        .where(eq(workspaces.id, data.workspaceId))
+        .limit(1)
+    ).at(0)
+    if (!row) throw new Error('Workspace not found')
+    const code = row.code || mintInviteCode()
+    await db
+      .update(workspaces)
+      .set({
+        inviteCode: code,
+        inviteAccessScope: data.scope,
+        inviteKeychainScope: data.keychainScope,
+        updatedAt: new Date().toISOString(),
+      })
+      .where(eq(workspaces.id, data.workspaceId))
+    return {
+      workspaceId: data.workspaceId,
+      name: row.name,
+      code,
+      scope: data.scope,
+      keychainScope: data.keychainScope,
+    }
+  })
+
 export const revokeWorkspaceScopedInvite = createServerFn({ method: 'POST' })
   .validator((input: { workspaceId: string; id: string }) => ({
     workspaceId: String(input.workspaceId),
@@ -901,6 +1033,8 @@ async function resolveWorkspaceInvite(code: string): Promise<ResolvedWorkspaceIn
         description: workspaces.description,
         creatorId: workspaces.creatorId,
         ownerId: workspaces.ownerId,
+        accessScope: workspaces.inviteAccessScope,
+        keychainScope: workspaces.inviteKeychainScope,
       })
       .from(workspaces)
       .where(eq(workspaces.inviteCode, code))
@@ -913,8 +1047,8 @@ async function resolveWorkspaceInvite(code: string): Promise<ResolvedWorkspaceIn
     description: row.description ?? '',
     creatorId: row.creatorId,
     ownerId: row.ownerId,
-    scope: 'read',
-    keychainScope: false,
+    scope: normalizeAccessScope('member', row.accessScope),
+    keychainScope: Boolean(row.keychainScope),
     scoped: false,
     label: null,
   }

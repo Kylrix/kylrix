@@ -1067,6 +1067,8 @@ CREATE TABLE workspaces (
     description TEXT DEFAULT '',
     slug TEXT,
     invite_code TEXT,
+    invite_access_scope TEXT NOT NULL DEFAULT 'read',
+    invite_keychain_scope INTEGER NOT NULL DEFAULT 0,
     is_public INTEGER DEFAULT 0,
     is_agentic INTEGER DEFAULT 0,
     is_locked INTEGER DEFAULT 0,
