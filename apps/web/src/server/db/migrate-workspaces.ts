@@ -1,7 +1,7 @@
 import { db } from './client'
 
 const globalForWorkspaceSchema = globalThis as unknown as {
-  __kylrixWorkspaceInviteSchemaReady?: Promise<void>
+  __kylrixWorkspaceInviteSchemaReadyV2?: Promise<void>
 }
 
 const MEMBER_COLUMN_MIGRATIONS: Record<string, string> = {
@@ -64,15 +64,15 @@ async function migrateWorkspaceSchema(): Promise<void> {
 
 export function ensureWorkspaceInviteSchema(): Promise<void> {
   if (typeof window !== 'undefined') return Promise.resolve()
-  if (!globalForWorkspaceSchema.__kylrixWorkspaceInviteSchemaReady) {
-    globalForWorkspaceSchema.__kylrixWorkspaceInviteSchemaReady = migrateWorkspaceSchema().catch(
+  if (!globalForWorkspaceSchema.__kylrixWorkspaceInviteSchemaReadyV2) {
+    globalForWorkspaceSchema.__kylrixWorkspaceInviteSchemaReadyV2 = migrateWorkspaceSchema().catch(
       (error) => {
-        globalForWorkspaceSchema.__kylrixWorkspaceInviteSchemaReady = undefined
+        globalForWorkspaceSchema.__kylrixWorkspaceInviteSchemaReadyV2 = undefined
         throw error
       },
     )
   }
-  return globalForWorkspaceSchema.__kylrixWorkspaceInviteSchemaReady
+  return globalForWorkspaceSchema.__kylrixWorkspaceInviteSchemaReadyV2
 }
 
 const globalForGoalSchema = globalThis as unknown as {
