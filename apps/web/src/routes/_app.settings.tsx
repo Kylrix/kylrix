@@ -94,6 +94,9 @@ import {
 import { TelegramManageSidebar } from '../components/settings/TelegramManageSidebar'
 import { BillingPanel } from '../components/settings/BillingPanel'
 import { CreateTokenSidebar } from '../components/settings/CreateTokenSidebar'
+import { OAuthClientsSettings } from '../components/settings/OAuthClientsSettings'
+import type { OAuthClientSummary } from '../server/oauth-clients'
+import { listOAuthClients } from '../server/oauth-clients'
 
 function downloadJson(payload: unknown, filename: string) {
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
@@ -136,10 +139,17 @@ const SETTINGS_TABS = [
   },
   {
     key: 'agents',
-    label: 'Agents & Keys',
+    label: 'Agents',
     icon: Bot,
     section: 'Workspace',
-    description: 'MCP clients, agent sessions, and API keys.',
+    description: 'Connected MCP clients and shared agent sessions.',
+  },
+  {
+    key: 'developer',
+    label: 'Developers',
+    icon: Terminal,
+    section: 'Developers',
+    description: 'OAuth clients for third-party apps, agent keys, and API access.',
   },
   {
     key: 'audit',
@@ -164,7 +174,13 @@ const SETTINGS_TABS = [
   },
 ] as const
 
-const NAV_SECTION_ORDER = ['Account', 'Workspace', 'Trust & Safety', 'Subscription'] as const
+const NAV_SECTION_ORDER = [
+  'Account',
+  'Workspace',
+  'Developers',
+  'Trust & Safety',
+  'Subscription',
+] as const
 
 type SettingsTab = (typeof SETTINGS_TABS)[number]['key']
 
@@ -184,11 +200,13 @@ const TAB_ALIASES: Record<string, SettingsTab> = {
   sessions: 'agents',
   mcp: 'agents',
   'mcp-clients': 'agents',
-  api: 'agents',
-  developer: 'agents',
-  developers: 'agents',
-  keys: 'agents',
-  tokens: 'agents',
+  api: 'developer',
+  developer: 'developer',
+  developers: 'developer',
+  oauth: 'developer',
+  'oauth-clients': 'developer',
+  keys: 'developer',
+  tokens: 'developer',
   plan: 'billing',
   plans: 'billing',
   subscription: 'billing',
@@ -210,6 +228,7 @@ function resolveSettingsTab(value: string): SettingsTab | undefined {
 type SettingsData = {
   tokens: TokenView[]
   mcpClients: McpClient[]
+  oauthClients: OAuthClientSummary[]
   profile: ProfileDetails | null
   billing: Awaited<ReturnType<typeof getBillingStatus>>
   identities: { identities: LinkedIdentity[]; apps: AuthorizedApp[] }
@@ -227,6 +246,7 @@ type SettingsLoaderData = SettingsData & {
 const EMPTY_SETTINGS: SettingsData = {
   tokens: [],
   mcpClients: [],
+  oauthClients: [],
   profile: null,
   billing: null,
   identities: { identities: [], apps: [] },
@@ -244,6 +264,7 @@ function settingsDataFrom(loader: SettingsLoaderData): SettingsData {
   return {
     tokens: loader.tokens,
     mcpClients: loader.mcpClients,
+    oauthClients: loader.oauthClients,
     profile: loader.profile,
     billing: loader.billing,
     identities: loader.identities,
@@ -295,7 +316,7 @@ export const Route = createFileRoute('/_app/settings')({
       return offlineFallback()
     }
 
-    const [tokens, profile, billing, identities, schedules, agentSessions, mcpClients] =
+    const [tokens, profile, billing, identities, schedules, agentSessions, mcpClients, oauthClients] =
       await Promise.all([
         listTokens().catch((): TokenView[] => []),
         getMyProfileDetails().catch((): ProfileDetails | null => null),
@@ -307,11 +328,13 @@ export const Route = createFileRoute('/_app/settings')({
         listMyScheduledJobs().catch((): UpcomingJob[] => []),
         listAgentSessions().catch((): AgentSession[] => []),
         listMcpClients().catch((): McpClient[] => []),
+        listOAuthClients().catch((): OAuthClientSummary[] => []),
       ])
     return {
       user,
       tokens,
       mcpClients,
+      oauthClients,
       profile,
       billing,
       identities,
@@ -426,7 +449,14 @@ function SettingsPage() {
     if (initialFromServer) return initialFromServer
     if (user) {
       const cached = readCacheSync<SettingsData>(settingsCacheKey(user.id))
-      if (cached?.items[0]) return cached.items[0]
+      const snapshot = cached?.items[0]
+      if (snapshot) {
+        return {
+          ...EMPTY_SETTINGS,
+          ...snapshot,
+          oauthClients: snapshot.oauthClients ?? [],
+        }
+      }
     }
     return settingsDataFrom(loaderData)
   })
@@ -435,6 +465,7 @@ function SettingsPage() {
   const {
     tokens,
     mcpClients,
+    oauthClients,
     profile,
     billing,
     identities,
@@ -470,7 +501,14 @@ function SettingsPage() {
       }
       const entry = await readCacheEntry<SettingsData>(cacheKey).catch(() => null)
       if (isCancelled()) return
-      const cached = entry?.items[0] ?? null
+      const rawCached = entry?.items[0] ?? null
+      const cached: SettingsData | null = rawCached
+        ? {
+            ...EMPTY_SETTINGS,
+            ...rawCached,
+            oauthClients: rawCached.oauthClients ?? [],
+          }
+        : null
       const fresh = Boolean(entry?.savedAt) && Date.now() - Date.parse(entry.savedAt) < LOCAL_FIRST_TTL_MS
       if (cached) {
         setSettingsData(cached)
@@ -485,6 +523,7 @@ function SettingsPage() {
         listMyScheduledJobs(),
         listAgentSessions(),
         listMcpClients(),
+        listOAuthClients(),
       ])
       if (isCancelled()) return
       const base = cached ?? initialFromServer ?? EMPTY_SETTINGS
@@ -513,6 +552,10 @@ function SettingsPage() {
           results[6].status === 'fulfilled'
             ? (results[6].value)
             : base.mcpClients,
+        oauthClients:
+          results[7].status === 'fulfilled'
+            ? (results[7].value)
+            : base.oauthClients ?? [],
       }
       const allRejected = results.every((result) => result.status === 'rejected')
       const online = typeof navigator === 'undefined' || navigator.onLine !== false
@@ -1071,21 +1114,65 @@ function SettingsPage() {
               <div>
                 <h2 className="flex items-center gap-2 text-xl font-black tracking-tight text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
                   <Bot size={22} className="text-[var(--ob-primary)]" />
-                  Agents & Keys
+                  Agents
                 </h2>
                 <p className="mt-1 text-xs font-semibold text-[var(--ob-text-muted)]">
-                  Connected MCP clients, shared agent sessions, and keys for scripts and autonomous
-                  agents.
+                  Connected MCP clients and shared agent sessions.
                 </p>
               </div>
               {!user ? (
-                guestCard('to manage MCP clients, agent sessions, and agent keys.')
+                guestCard('to manage MCP clients and agent sessions.')
               ) : (
                 <AgentsSettingsTab
-                  initialTokens={tokens}
                   initialMcpClients={mcpClients}
                   agentSessions={agentSessions}
                 />
+              )}
+            </div>
+          )}
+
+          {activeTab === 'developer' && (
+            <div className="flex flex-col gap-5 pb-12">
+              <div>
+                <h2 className="flex items-center gap-2 text-xl font-black tracking-tight text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
+                  <Terminal size={22} className="text-[var(--ob-primary)]" />
+                  Developers
+                </h2>
+                <p className="mt-1 text-xs font-semibold text-[var(--ob-text-muted)]">
+                  OAuth clients for third-party apps, agent keys for scripts and agents, and API
+                  access.
+                </p>
+              </div>
+              {!user ? (
+                guestCard('to create OAuth clients and agent keys.')
+              ) : (
+                <>
+                  <OAuthClientsSettings
+                    initialClients={oauthClients}
+                    onClientsChange={(next) => {
+                      const updated = { ...settingsData, oauthClients: next }
+                      setSettingsData(updated)
+                      void writeCache(settingsCacheKey(user.id), [updated])
+                    }}
+                  />
+                  <SettingsCard variant="inset">
+                    <SettingsHeading
+                      icon={KeyRound}
+                      tone="amber"
+                      title="Agent keys"
+                      description="Scoped tokens for scripts, MCP clients, and autonomous agents. Each key is shown once, so copy it before you leave."
+                    />
+                    <DeveloperTokens initialTokens={tokens} />
+                    <div className="mt-4 flex flex-wrap items-center gap-4 border-t border-[var(--ob-border)] pt-4">
+                      <Link
+                        to="/docs"
+                        className="text-xs font-semibold text-[var(--ob-primary)] hover:underline"
+                      >
+                        Read the API guide
+                      </Link>
+                    </div>
+                  </SettingsCard>
+                </>
               )}
             </div>
           )}
@@ -1164,11 +1251,9 @@ function ScheduledReminders({ jobs }: { jobs: UpcomingJob[] }) {
 }
 
 function AgentsSettingsTab({
-  initialTokens,
   initialMcpClients,
   agentSessions,
 }: {
-  initialTokens: TokenView[]
   initialMcpClients: McpClient[]
   agentSessions: AgentSession[]
 }) {
@@ -1336,31 +1421,6 @@ function AgentsSettingsTab({
             ))}
           </ul>
         )}
-      </SettingsCard>
-
-      <SettingsCard variant="inset">
-        <SettingsHeading
-          icon={KeyRound}
-          tone="amber"
-          title="Agent keys"
-          description="Scoped tokens for scripts, MCP clients, and autonomous agents. Each key is shown once, so copy it before you leave."
-        />
-        <DeveloperTokens
-          initialTokens={initialTokens}
-          onRevoked={(id) => {
-            setMcpClients((current) =>
-              current.filter((item) => !(item.kind === 'token' && item.id === id)),
-            )
-          }}
-        />
-        <div className="mt-4 border-t border-[var(--ob-border)] pt-4">
-          <Link
-            to="/docs"
-            className="text-xs font-semibold text-[var(--ob-primary)] hover:underline"
-          >
-            Read the API guide
-          </Link>
-        </div>
       </SettingsCard>
     </>
   )
