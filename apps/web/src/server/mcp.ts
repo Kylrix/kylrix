@@ -1687,7 +1687,7 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'get_billing_status',
-    description: 'Show the subscription tier, expiry, and recent billing transactions.',
+    description: 'Show the subscription tier, expiry, and recent payments.',
     resource: 'billing',
     field: 'read',
     inputSchema: { type: 'object', properties: {} },

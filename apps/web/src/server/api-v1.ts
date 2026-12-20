@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray, isNull, like, or } from 'drizzle-orm'
+import { and, asc, count, desc, eq, inArray, isNull, like, or, sql } from 'drizzle-orm'
 import { db } from './db/client'
 import {
   account as accountTable,
@@ -583,7 +583,13 @@ export async function apiBillingStatus(userId: string) {
   const transactions = await db
     .select()
     .from(billingTransactions)
-    .where(eq(billingTransactions.userId, userId))
+    .where(
+      and(
+        eq(billingTransactions.userId, userId),
+        sql`COALESCE(${billingTransactions.provider}, '') <> 'manual'`,
+        sql`CAST(REPLACE(COALESCE(${billingTransactions.amountUsd}, '0'), '$', '') AS REAL) > 0`,
+      ),
+    )
     .orderBy(desc(billingTransactions.createdAt))
     .limit(20)
     .catch(() => [])

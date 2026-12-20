@@ -170,7 +170,7 @@ export function BillingPanel({
         <BillingSection
           icon={CreditCard}
           title="Billing & Plans"
-          description="Manage your subscription, review your current plan, and see recent transactions."
+          description="Manage your subscription and review your current plan."
         >
           {signedIn ? (
             <p className="text-sm text-[var(--ob-text-muted)]">
@@ -179,7 +179,7 @@ export function BillingPanel({
           ) : (
             <p className="text-sm text-[var(--ob-text-muted)]">
               <SignInButton className="font-medium text-[var(--ob-primary)] hover:underline" />{' '}
-              to view your plan, coupons, and transactions.
+              to view your plan and coupons.
             </p>
           )}
         </BillingSection>
@@ -497,7 +497,7 @@ export function BillingPanel({
         <BillingSection
           icon={CreditCard}
           title="Transaction history"
-          description="Your recent plan payments and redemptions."
+          description="Your recent plan payments."
         >
           <ul className="divide-y divide-[var(--ob-border)] border-t border-[var(--ob-border)]">
             {billing.transactions.slice(0, 8).map((tx) => (

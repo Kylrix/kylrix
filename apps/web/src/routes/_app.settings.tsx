@@ -170,7 +170,7 @@ const SETTINGS_TABS = [
     label: 'Billing & Plans',
     icon: CreditCard,
     section: 'Subscription',
-    description: 'Current plan, upgrades, and recent transactions.',
+    description: 'Current plan, upgrades, and payments.',
   },
 ] as const
 
