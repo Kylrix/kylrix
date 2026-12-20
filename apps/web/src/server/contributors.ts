@@ -58,6 +58,32 @@ function githubHeaders(accessToken: string | null): Record<string, string> {
   return headers
 }
 
+async function fetchGitHubJson(
+  url: string,
+  headers: Record<string, string>,
+): Promise<unknown | null> {
+  const attempts = [headers]
+  if (headers.Authorization) {
+    const publicHeaders = { ...headers }
+    delete publicHeaders.Authorization
+    attempts.push(publicHeaders)
+  }
+  for (const attempt of attempts) {
+    try {
+      const response = await fetch(url, {
+        headers: attempt,
+        cache: 'no-store',
+        signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
+      })
+      if (!response.ok) continue
+      return await response.json()
+    } catch {
+      /* retry without auth when the stored token is stale or lacks access */
+    }
+  }
+  return null
+}
+
 async function resolveGitHubUsername(params: {
   accountId: string | null
   accessToken: string | null
@@ -65,35 +91,19 @@ async function resolveGitHubUsername(params: {
   headers: Record<string, string>
 }): Promise<string | null> {
   if (params.accessToken) {
-    try {
-      const response = await fetch('https://api.github.com/user', {
-        headers: params.headers,
-        cache: 'no-store',
-        signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
-      })
-      if (response.ok) {
-        const data = (await response.json()) as { login?: string }
-        if (data.login) return String(data.login)
-      }
-    } catch {}
+    const data = (await fetchGitHubJson('https://api.github.com/user', params.headers)) as {
+      login?: string
+    } | null
+    if (data?.login) return String(data.login)
   }
 
   const accountId = params.accountId?.trim()
   if (accountId) {
-    try {
-      const response = await fetch(
-        `https://api.github.com/user/${encodeURIComponent(accountId)}`,
-        {
-          headers: params.headers,
-          cache: 'no-store',
-          signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
-        },
-      )
-      if (response.ok) {
-        const data = (await response.json()) as { login?: string }
-        if (data.login) return String(data.login)
-      }
-    } catch {}
+    const data = (await fetchGitHubJson(
+      `https://api.github.com/user/${encodeURIComponent(accountId)}`,
+      params.headers,
+    )) as { login?: string } | null
+    if (data?.login) return String(data.login)
   }
 
   return params.metadataUsername
@@ -103,37 +113,27 @@ async function fetchRecentCommits(
   username: string,
   headers: Record<string, string>,
 ): Promise<ContributorCommit[]> {
-  try {
-    const query = new URLSearchParams({
-      sha: BRANCH,
-      author: username,
-      per_page: '6',
+  const query = new URLSearchParams({
+    sha: BRANCH,
+    author: username,
+    per_page: '6',
+  })
+  const payload = await fetchGitHubJson(
+    `https://api.github.com/repos/${REPO}/commits?${query.toString()}`,
+    headers,
+  )
+  if (!Array.isArray(payload)) return []
+  return (payload as GithubCommit[])
+    .map((item) => {
+      const sha = String(item.sha ?? '')
+      const message = String(item.commit?.message ?? 'Commit').split('\n')[0]
+      const url = String(item.html_url || (sha ? `https://github.com/${REPO}/commit/${sha}` : ''))
+      const date = String(
+        item.commit?.author?.date || item.commit?.committer?.date || '',
+      )
+      return { sha: sha.slice(0, 7), message, url, date }
     })
-    const response = await fetch(
-      `https://api.github.com/repos/${REPO}/commits?${query.toString()}`,
-      {
-        headers,
-        cache: 'no-store',
-        signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
-      },
-    )
-    if (!response.ok) return []
-    const payload: unknown = await response.json()
-    if (!Array.isArray(payload)) return []
-    return (payload as GithubCommit[])
-      .map((item) => {
-        const sha = String(item.sha ?? '')
-        const message = String(item.commit?.message ?? 'Commit').split('\n')[0]
-        const url = String(item.html_url || (sha ? `https://github.com/${REPO}/commit/${sha}` : ''))
-        const date = String(
-          item.commit?.author?.date || item.commit?.committer?.date || '',
-        )
-        return { sha: sha.slice(0, 7), message, url, date }
-      })
-      .filter((commit) => commit.sha && commit.url)
-  } catch {
-    return []
-  }
+    .filter((commit) => commit.sha && commit.url)
 }
 
 export async function getContributorOverviewForUser(
