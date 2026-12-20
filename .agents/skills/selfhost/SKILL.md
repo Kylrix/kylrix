@@ -11,7 +11,7 @@ kylrix selfhost
 - Auto-detects Docker, then Podman (`KYLRIX_CONTAINER_RUNTIME=docker|podman` overrides).
 - Pulls `ghcr.io/kylrix/kylrix:latest`, starts container `kylrix`, publishes `5003:3000`, mounts the `kylrix-data` volume, waits for `/api/health`, then switches the CLI base URI to `http://localhost:5003`.
 - `--no-start` persists secrets and switches the CLI base URI without starting the container. `--build` builds the current checkout. `--name` requires `--build`.
-- Secrets persist in `~/.kylrix/selfhost/env` (0600): `BETTER_AUTH_SECRET`, `KYLRIX_INTERNAL_JOBS_SECRET`, `ATTACHMENT_URL_SIGNING_SECRET`.
+- Secrets persist in `~/.kylrix/selfhost/env` (0600): `BETTER_AUTH_SECRET`, `KYLRIX_MEK`, `KYLRIX_INTERNAL_JOBS_SECRET`, `ATTACHMENT_URL_SIGNING_SECRET`. Protect and back up `KYLRIX_MEK` (managed-vault seal root) and `BETTER_AUTH_SECRET` (session signing); changing `KYLRIX_MEK` after seal roots exist strands managed vault unlock.
 - Health checks target `127.0.0.1` because rootless Podman may publish IPv4 only while `localhost` resolves to `::1`.
 
 ## Runtime & data

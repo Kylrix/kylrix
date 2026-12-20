@@ -181,6 +181,7 @@ export async function selfhostCommand(opts: SelfhostOptions): Promise<void> {
   values.AUTH_PASSWORDLESS_MODE = values.AUTH_PASSWORDLESS_MODE || 'false';
   values.PRICING_TIERS_ENABLED = 'false';
   values.BETTER_AUTH_SECRET = ensureSecret(values, 'BETTER_AUTH_SECRET');
+  values.KYLRIX_MEK = ensureSecret(values, 'KYLRIX_MEK');
   values.KYLRIX_INTERNAL_JOBS_SECRET = ensureSecret(values, 'KYLRIX_INTERNAL_JOBS_SECRET');
   values.ATTACHMENT_URL_SIGNING_SECRET = ensureSecret(values, 'ATTACHMENT_URL_SIGNING_SECRET');
   writeEnvFile(values);

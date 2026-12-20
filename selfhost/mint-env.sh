@@ -64,6 +64,11 @@ if [ -z "$BETTER_AUTH_SECRET" ]; then
   BETTER_AUTH_SECRET="$(gen_secret 32)"
 fi
 
+KYLRIX_MEK="${KYLRIX_MEK:-$(read_env KYLRIX_MEK)}"
+if [ -z "$KYLRIX_MEK" ]; then
+  KYLRIX_MEK="$(gen_secret 32)"
+fi
+
 INTERNAL_JOBS_SECRET="${KYLRIX_INTERNAL_JOBS_SECRET:-$(read_env KYLRIX_INTERNAL_JOBS_SECRET)}"
 if [ -z "$INTERNAL_JOBS_SECRET" ]; then
   INTERNAL_JOBS_SECRET="$(gen_secret 32)"
@@ -96,6 +101,7 @@ upsert_env "NEXT_PUBLIC_APP_URI" "$APP_URL"
 upsert_env "NEXT_PUBLIC_ORIGIN" "$APP_URL"
 upsert_env "BETTER_AUTH_URL" "$APP_URL"
 upsert_env "BETTER_AUTH_SECRET" "$BETTER_AUTH_SECRET"
+upsert_env "KYLRIX_MEK" "$KYLRIX_MEK"
 upsert_env "NAME" "$NAME"
 upsert_env "SELFHOSTED" "true"
 upsert_env "TURSO_DATABASE_URL" "$TURSO_DATABASE_URL"
