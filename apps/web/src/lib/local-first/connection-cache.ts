@@ -15,3 +15,11 @@ export function telegramPreferencesCacheKey(): string {
 export function discordStatusCacheKey(): string {
   return `discord:status:${cacheScope()}`
 }
+
+export function workspaceDefaultInviteCacheKey(workspaceId: string): string {
+  return `workspace:invite-default:${cacheScope()}:${workspaceId}`
+}
+
+export function workspaceScopedInvitesCacheKey(workspaceId: string): string {
+  return `workspace:invites:${cacheScope()}:${workspaceId}`
+}

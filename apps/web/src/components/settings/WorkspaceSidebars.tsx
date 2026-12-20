@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   Check,
   Copy,
@@ -34,6 +34,11 @@ import {
   updateWorkspaceScopedInvite,
 } from '../../server/workspaces'
 import type { WorkspaceAccessScope, WorkspaceScopedInviteView } from '../../server/workspaces'
+import {
+  workspaceDefaultInviteCacheKey,
+  workspaceScopedInvitesCacheKey,
+} from '../../lib/local-first/connection-cache'
+import { readCacheSync, writeCache } from '../../lib/offline/store'
 
 const INDIGO = '#6366F1'
 const TEAL = '#14B8A6'
@@ -385,6 +390,7 @@ export function ScopedInvitesSidebar({
     onClose,
     render: (api) => (
       <ScopedInvitesContent
+        key={workspaceId}
         api={api}
         workspaceId={workspaceId}
         workspaceName={workspaceName}
@@ -403,10 +409,20 @@ function ScopedInvitesContent({
   workspaceId: string
   workspaceName: string
 }) {
-  const [origin, setOrigin] = useState('')
-  const [defaultInvite, setDefaultInvite] = useState<WorkspaceInvite | null>(null)
-  const [invites, setInvites] = useState<WorkspaceScopedInviteView[] | null>(null)
-  const [loading, setLoading] = useState(true)
+  const defaultCacheKey = workspaceDefaultInviteCacheKey(workspaceId)
+  const invitesCacheKey = workspaceScopedInvitesCacheKey(workspaceId)
+  const initialDefaultInvite =
+    readCacheSync<WorkspaceInvite>(defaultCacheKey)?.items[0] ?? null
+  const initialInvites = readCacheSync<WorkspaceScopedInviteView>(invitesCacheKey)?.items ?? null
+
+  const [origin] = useState(() =>
+    typeof window !== 'undefined' ? window.location.origin : '',
+  )
+  const [defaultInvite, setDefaultInvite] = useState<WorkspaceInvite | null>(
+    initialDefaultInvite,
+  )
+  const [invites, setInvites] = useState<WorkspaceScopedInviteView[] | null>(initialInvites)
+  const [loading, setLoading] = useState(!initialDefaultInvite || initialInvites === null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [label, setLabel] = useState('')
   const [scope, setScope] = useState<WorkspaceAccessScope>('read')
@@ -421,36 +437,38 @@ function ScopedInvitesContent({
   const [editError, setEditError] = useState<string | null>(null)
   const [revokingId, setRevokingId] = useState<string | null>(null)
   const [confirmRevokeId, setConfirmRevokeId] = useState<string | null>(null)
-
-  useEffect(() => {
-    setOrigin(window.location.origin)
-  }, [])
+  const mutationRef = useRef(0)
 
   useEffect(() => {
     let cancelled = false
-    setLoading(true)
     setLoadError(null)
-    Promise.all([
-      getWorkspaceInvite({ data: { workspaceId } }),
-      listWorkspaceScopedInvites({ data: { workspaceId } }),
-    ])
-      .then(([invite, rows]) => {
+    const refresh = async () => {
+      const mutationAtStart = mutationRef.current
+      try {
+        const [invite, rows] = await Promise.all([
+          getWorkspaceInvite({ data: { workspaceId } }),
+          listWorkspaceScopedInvites({ data: { workspaceId } }),
+        ])
         if (cancelled) return
+        if (mutationRef.current !== mutationAtStart) return
         setDefaultInvite(invite)
         setInvites(rows)
-      })
-      .catch((caught) => {
+        void writeCache(defaultCacheKey, [invite]).catch(() => undefined)
+        void writeCache(invitesCacheKey, rows).catch(() => undefined)
+      } catch (caught) {
         if (cancelled) return
-        setInvites([])
+        setInvites((current) => current ?? [])
         setLoadError(caught instanceof Error ? caught.message : 'Could not load invite links')
-      })
-      .finally(() => {
+      } finally {
         if (!cancelled) setLoading(false)
-      })
+      }
+    }
+    void refresh()
     return () => {
       cancelled = true
     }
-  }, [workspaceId])
+    // Render local cache first, then refresh in the background once per mount.
+  }, [workspaceId, defaultCacheKey, invitesCacheKey])
 
   const createInvite = async () => {
     if (creating) return
@@ -465,7 +483,12 @@ function ScopedInvitesContent({
           label: label.trim() || undefined,
         },
       })
-      setInvites((current) => [created, ...(current ?? [])])
+      mutationRef.current += 1
+      setInvites((current) => {
+        const next = [created, ...(current ?? [])]
+        void writeCache(invitesCacheKey, next).catch(() => undefined)
+        return next
+      })
       setLabel('')
       setScope('read')
       setKeychainScope(false)
@@ -514,14 +537,19 @@ function ScopedInvitesContent({
         const updated = await updateWorkspaceDefaultInvite({
           data: { workspaceId, scope: editScope, keychainScope: editKeychain },
         })
+        mutationRef.current += 1
         setDefaultInvite(updated)
+        void writeCache(defaultCacheKey, [updated]).catch(() => undefined)
       } else {
         const updated = await updateWorkspaceScopedInvite({
           data: { workspaceId, id: key, scope: editScope, keychainScope: editKeychain },
         })
-        setInvites((current) =>
-          (current ?? []).map((invite) => (invite.id === key ? updated : invite)),
-        )
+        mutationRef.current += 1
+        setInvites((current) => {
+          const next = (current ?? []).map((invite) => (invite.id === key ? updated : invite))
+          void writeCache(invitesCacheKey, next).catch(() => undefined)
+          return next
+        })
       }
       setEditingKey(null)
     } catch (caught) {
@@ -537,7 +565,12 @@ function ScopedInvitesContent({
     setLoadError(null)
     try {
       await revokeWorkspaceScopedInvite({ data: { workspaceId, id } })
-      setInvites((current) => (current ?? []).filter((invite) => invite.id !== id))
+      mutationRef.current += 1
+      setInvites((current) => {
+        const next = (current ?? []).filter((invite) => invite.id !== id)
+        void writeCache(invitesCacheKey, next).catch(() => undefined)
+        return next
+      })
       setConfirmRevokeId(null)
       if (editingKey === id) cancelEdit()
     } catch (caught) {
@@ -612,14 +645,7 @@ function ScopedInvitesContent({
       }
     >
       <div className="flex flex-col gap-4">
-        {loading ? (
-          <p className="flex items-center gap-2 rounded-xl border border-white/[0.08] px-3 py-3 text-xs font-medium text-white">
-            <Loader2 size={13} className="animate-spin" />
-            Loading invite links…
-          </p>
-        ) : (
-          <>
-            <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-2">
               <p className="text-[10px] font-bold tracking-wide text-white uppercase">
                 Default invite link
               </p>
@@ -671,6 +697,11 @@ function ScopedInvitesContent({
                   </div>
                   {editingKey === 'default' && renderManageControls('default')}
                 </div>
+              ) : loading ? (
+                <p className="flex items-center gap-2 rounded-xl border border-white/[0.08] px-3.5 py-3 text-xs leading-5 font-medium text-white">
+                  <Loader2 size={13} className="animate-spin" />
+                  Preparing default invite link…
+                </p>
               ) : (
                 <p className="rounded-xl border border-white/[0.08] px-3.5 py-3 text-xs leading-5 font-medium text-white">
                   Default invite link is unavailable right now.
@@ -744,7 +775,12 @@ function ScopedInvitesContent({
                 )}
               </div>
 
-              {invites && invites.length > 0 ? (
+              {invites === null && loading ? (
+                <p className="flex items-center gap-2 rounded-xl border border-white/[0.08] px-3.5 py-3 text-xs leading-5 font-medium text-white">
+                  <Loader2 size={13} className="animate-spin" />
+                  Loading existing invites…
+                </p>
+              ) : invites && invites.length > 0 ? (
                 <ul className="flex flex-col gap-2">
                   {invites.map((invite) => {
                     const link = `${origin}/workspace/${workspaceId}/${invite.code}`
@@ -860,8 +896,6 @@ function ScopedInvitesContent({
                 </p>
               )}
             </div>
-          </>
-        )}
       </div>
     </SidebarFrame>
   )
