@@ -5,6 +5,7 @@ import { isAgentEnclaveToken, zeroClearBytes, type AetResourceKey } from '@/lib/
 import { openEnclave, type OpenEnclave } from '../enclave';
 import { requireAuthClient } from '../client';
 import { printError, printInfo, printJson, printSuccess, printTable } from '../formatter';
+import { readProjectManifest, type ProjectMemory } from '../project';
 
 export async function listAgentSessionsCommand(opts: {
   url?: string;
@@ -195,6 +196,14 @@ function detectGitRepo(): string | null {
   }
 }
 
+function projectMemory(): ProjectMemory | undefined {
+  try {
+    return readProjectManifest(process.cwd())?.manifest.memory;
+  } catch {
+    return undefined;
+  }
+}
+
 function csv(value?: string): string[] | undefined {
   if (!value) return undefined;
   const items = value.split(',').map((entry) => entry.trim()).filter(Boolean);
@@ -235,6 +244,8 @@ export async function checkpointAgentSessionCommand(
       process.exit(1);
     }
     const refs = opts.refs ? JSON.parse(opts.refs) : undefined;
+    const memory = projectMemory();
+    const memoryRepo = memory && memory.enabled !== false ? memory.repo : undefined;
     const result = await client.agents.createCheckpoint(id, {
       summary,
       kind: opts.kind,
@@ -246,7 +257,7 @@ export async function checkpointAgentSessionCommand(
       blockers: csv(opts.blockers),
       files: csv(opts.files),
       tests: opts.tests,
-      repo: opts.repo || detectGitRepo() || undefined,
+      repo: opts.repo || memoryRepo || detectGitRepo() || undefined,
       branch: opts.branch,
       commit: opts.commit,
       harness: opts.harness,
@@ -304,9 +315,16 @@ export async function resumeAgentSessionCommand(opts: {
 }) {
   try {
     const client = requireAuthClient(opts);
-    const repo = opts.repo || detectGitRepo() || undefined;
+    const memory = projectMemory();
+    const useMemory = memory && memory.enabled !== false;
+    const sessionId = opts.session || (useMemory ? memory?.sessionId : undefined);
+    const repo =
+      opts.repo ||
+      (useMemory ? memory?.repo : undefined) ||
+      detectGitRepo() ||
+      undefined;
     const result = await client.agents.resume({
-      sessionId: opts.session,
+      sessionId,
       repo,
       workspaceId: opts.workspace,
       sinceSeq: opts.sinceSeq ? parseInt(opts.sinceSeq, 10) : undefined,

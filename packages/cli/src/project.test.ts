@@ -65,4 +65,50 @@ describe('kylrix.json manifest', () => {
     });
     expect(() => resolveManifestEnvironment(noDefault)).toThrow(/multiple environments/);
   });
+
+  it('parses and serializes persistent memory configuration', () => {
+    const parsed = parseProjectManifest({
+      workspaceId: 'ws_1',
+      workspaceName: 'kylrix',
+      memory: {
+        repo: 'github.com/kylrix/kylrix',
+        repoPath: 'apps/web',
+        session: 'sess_1',
+        tags: 'kylrix, open-source',
+        categories: ['product-context'],
+        autoResume: true,
+      },
+      env: {
+        development: { secretId: 'sec_1' },
+      },
+    });
+
+    expect(parsed.memory).toEqual({
+      enabled: true,
+      repo: 'github.com/kylrix/kylrix',
+      repoPath: 'apps/web',
+      sessionId: 'sess_1',
+      tags: ['kylrix', 'open-source'],
+      categories: ['product-context'],
+      extra: { autoResume: true },
+    });
+
+    const output = JSON.parse(serializeProjectManifest(parsed));
+    expect(output.memory).toEqual({
+      enabled: true,
+      autoResume: true,
+      repo: 'github.com/kylrix/kylrix',
+      repoPath: 'apps/web',
+      tags: ['kylrix', 'open-source'],
+      categories: ['product-context'],
+      sessionId: 'sess_1',
+    });
+
+    const disabled = parseProjectManifest({
+      workspaceId: 'ws_1',
+      memory: false,
+      env: {},
+    });
+    expect(disabled.memory).toEqual({ enabled: false, tags: [], categories: [] });
+  });
 });

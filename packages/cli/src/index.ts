@@ -414,12 +414,17 @@ setup
 // ── Project Manifest (kylrix.json) ──
 program
   .command('init [workspaceName]')
-  .description('Initialize kylrix.json for this project, linking or creating its workspace and environment secrets')
+  .description('Initialize kylrix.json for this project, linking or creating its workspace, environment secrets, and persistent memory')
   .option('-w, --workspace <idOrName>', 'Use or create a specific workspace instead of matching the project')
-  .option('-e, --env <name>', 'Environment name to configure (default: development)')
+  .option('-e, --env <name>', 'Environment name to configure (default: development + prod)')
   .option('-s, --secret <id>', 'Secret ID to load for the environment (repeatable)', collectRepeatable, [])
   .option('--secret-id <id>', 'Alias for --secret (repeatable)', collectRepeatable, [])
   .option('--secrets <ids>', 'Comma-separated secret IDs to load for the environment')
+  .option('--memory-tag <tag>', 'Persistent memory tag (repeatable)', collectRepeatable, [])
+  .option('--memory-category <category>', 'Persistent memory category (repeatable)', collectRepeatable, [])
+  .option('--session <id>', 'Agent session ID to link for persistent memory')
+  .option('--disable-memory', 'Disable persistent memory defaults in kylrix.json')
+  .option('--enable-memory', 'Enable persistent memory defaults in kylrix.json')
   .option('-d, --directory <dir>', 'Project directory (defaults to the current directory)')
   .option('--force', 'Replace an invalid existing kylrix.json')
   .action((workspaceName, cmdOpts) =>

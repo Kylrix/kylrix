@@ -2,6 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
 import { isAgentEnclaveToken, toBearerCredential } from '@/lib/security/zero-exposure';
+import { readProjectManifest } from './project';
 
 export const DEFAULT_API_URL = 'https://kylrix.tech';
 
@@ -631,10 +632,16 @@ export function resolveEnvironment(cliOptions: { url?: string; token?: string; w
     } catch {}
   }
 
+  let manifestWorkspaceId: string | undefined;
+  try {
+    manifestWorkspaceId = readProjectManifest(process.cwd())?.manifest.workspaceId;
+  } catch {}
+
   let workspaceId =
     cliOptions.workspace ||
     process.env.KYLRIX_WORKSPACE_ID ||
     process.env.KYLRIX_PROJECT_ID ||
+    manifestWorkspaceId ||
     account?.workspaceId ||
     config.workspaceId;
 

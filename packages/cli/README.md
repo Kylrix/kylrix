@@ -95,23 +95,35 @@ kylrix goals update <goal-id> --progress 75
 
 #### Project Manifest (`kylrix.json`)
 ```bash
-# Link this project to an existing workspace and development secret
-kylrix init --secret <secret-id>
+# Interactive setup: select a workspace, pick its env secret(s), and link persistent memory
+kylrix init
 
-# Add another environment, with one or more secret bundles
+# Link without prompts / configure explicit environments
+kylrix init --secret <secret-id>
 kylrix init --env prod --secret <prod-secret-id> --secret <shared-secret-id>
+
+# Persistent memory options
+kylrix init --memory-tag kylrix --memory-category product-context --session <session-id>
+kylrix init --disable-memory
 
 # Run a command using the manifest (defaults to `development`)
 kylrix env run --env prod -- pnpm start
 kylrix exec --env development -- pnpm dev
 ```
 
-`kylrix init` creates or updates `kylrix.json` in the project root. It reuses an existing workspace when the manifest, project name, or active workspace matches, and creates one when needed. All configured environments and extra metadata are preserved across re-runs.
+`kylrix init` creates or updates `kylrix.json` in the project root. In an interactive terminal it lets you select (or create) a workspace, discovers vault secrets categorized as `env` in that workspace, and lets you choose which one(s) belong to the project. Selected secrets are added to both `development` and `prod` by default; pass `--env <name>` to target a single environment. When no workspace is selected it reuses an existing workspace from the manifest, project name, or active workspace, and creates one when needed. All configured environments, persistent memory settings, and extra metadata are preserved across re-runs.
 
 ```json
 {
   "workspaceId": "<workspace-id>",
   "workspaceName": "kylrix",
+  "memory": {
+    "enabled": true,
+    "repo": "github.com/kylrix/kylrix",
+    "tags": ["kylrix"],
+    "categories": ["product-context"],
+    "sessionId": "<agent-session-id>"
+  },
   "env": {
     "development": { "secretId": "<secret-id>" },
     "prod": { "secretIds": ["<prod-secret-id>", "<shared-secret-id>"] }
@@ -119,7 +131,7 @@ kylrix exec --env development -- pnpm dev
 }
 ```
 
-For multiple bundles, variables merge in order (later bundles override earlier keys). Set `KYLRIX_ENV` or pass `--env <name>` when a project has more than one environment.
+For multiple bundles, variables merge in order (later bundles override earlier keys). Set `KYLRIX_ENV` or pass `--env <name>` when a project has more than one environment. The manifest workspace also scopes CLI/MCP calls made from the project directory, and `kylrix agents resume` uses the memory repo/session defaults when present.
 
 #### Encrypted Vault & Project `.env` (Bitwarden-Style)
 ```bash

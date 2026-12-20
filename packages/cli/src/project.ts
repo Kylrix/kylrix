@@ -4,9 +4,20 @@ import { resolveRepoIdentity } from './commands/env-sync';
 
 export const PROJECT_MANIFEST_FILENAME = 'kylrix.json';
 export const DEFAULT_PROJECT_ENV = 'development';
+export const DEFAULT_PROJECT_ENVS = ['development', 'prod'] as const;
 
 export interface ProjectEnvironment {
   secretIds: string[];
+  extra?: Record<string, unknown>;
+}
+
+export interface ProjectMemory {
+  enabled: boolean;
+  repo?: string;
+  repoPath?: string;
+  tags: string[];
+  categories: string[];
+  sessionId?: string;
   extra?: Record<string, unknown>;
 }
 
@@ -14,6 +25,7 @@ export interface ProjectManifest {
   workspaceId: string;
   workspaceName: string;
   env: Record<string, ProjectEnvironment>;
+  memory?: ProjectMemory;
   extra?: Record<string, unknown>;
 }
 
@@ -112,6 +124,68 @@ function parseEnvironment(value: unknown, envName: string): ProjectEnvironment {
   };
 }
 
+function parseStringList(value: unknown, context: string): string[] {
+  if (value == null) return [];
+  if (typeof value === 'string') return uniqueIds(splitSecretString(value));
+  if (Array.isArray(value)) {
+    const result: string[] = [];
+    for (const entry of value) {
+      if (typeof entry !== 'string') {
+        throw new Error(`${context} must contain strings.`);
+      }
+      result.push(...splitSecretString(entry));
+    }
+    return uniqueIds(result);
+  }
+  throw new Error(`${context} must be a string or an array of strings.`);
+}
+
+function parseMemory(value: unknown): ProjectMemory | undefined {
+  if (value == null) return undefined;
+  if (typeof value === 'boolean') {
+    return { enabled: value, tags: [], categories: [] };
+  }
+  if (!isPlainObject(value)) {
+    throw new Error('kylrix.json memory must be an object.');
+  }
+
+  const extra = { ...value };
+  const enabled = typeof value.enabled === 'boolean' ? value.enabled : true;
+  delete extra.enabled;
+
+  const readOptionalString = (key: string): string | undefined => {
+    if (!(key in value)) return undefined;
+    const raw = value[key];
+    if (raw == null) return undefined;
+    if (typeof raw !== 'string') {
+      throw new Error(`kylrix.json memory.${key} must be a string.`);
+    }
+    return raw.trim() || undefined;
+  };
+
+  const repo = readOptionalString('repo');
+  const repoPath = readOptionalString('repoPath');
+  const sessionId =
+    readOptionalString('sessionId') ??
+    readOptionalString('agentSessionId') ??
+    readOptionalString('session');
+  const tags = parseStringList(value.tags, 'kylrix.json memory.tags');
+  const categories = parseStringList(value.categories, 'kylrix.json memory.categories');
+  for (const key of ['repo', 'repoPath', 'tags', 'categories', 'sessionId', 'agentSessionId', 'session']) {
+    delete extra[key];
+  }
+
+  return {
+    enabled,
+    ...(repo ? { repo } : {}),
+    ...(repoPath ? { repoPath } : {}),
+    tags,
+    categories,
+    ...(sessionId ? { sessionId } : {}),
+    ...(Object.keys(extra).length > 0 ? { extra } : {}),
+  };
+}
+
 export function parseProjectManifest(raw: unknown): ProjectManifest {
   if (!isPlainObject(raw)) {
     throw new Error('kylrix.json must contain a JSON object.');
@@ -130,6 +204,8 @@ export function parseProjectManifest(raw: unknown): ProjectManifest {
   if (rawWorkspaceName != null && typeof rawWorkspaceName !== 'string') {
     throw new Error('kylrix.json workspaceName must be a string.');
   }
+
+  const memory = parseMemory(raw.memory);
 
   const rawEnv = raw.env ?? raw.environments ?? {};
   if (!isPlainObject(rawEnv)) {
@@ -150,6 +226,7 @@ export function parseProjectManifest(raw: unknown): ProjectManifest {
     'workspaceId',
     'workspace',
     'workspaceName',
+    'memory',
     'env',
     'environments',
   ]) {
@@ -160,6 +237,7 @@ export function parseProjectManifest(raw: unknown): ProjectManifest {
     workspaceId: rawWorkspaceId.trim(),
     workspaceName: typeof rawWorkspaceName === 'string' ? rawWorkspaceName.trim() : '',
     env,
+    ...(memory ? { memory } : {}),
     ...(Object.keys(extra).length > 0 ? { extra } : {}),
   };
 }
@@ -176,8 +254,23 @@ export function serializeProjectManifest(manifest: ProjectManifest): string {
   output.workspaceName = manifest.workspaceName;
 
   for (const [key, value] of Object.entries(extra)) {
-    if (['workspaceId', 'workspace', 'workspaceName', 'env', 'environments'].includes(key)) continue;
+    if (['workspaceId', 'workspace', 'workspaceName', 'memory', 'env', 'environments'].includes(key)) continue;
     output[key] = value;
+  }
+
+  if (manifest.memory) {
+    const memory = manifest.memory;
+    const serializedMemory: Record<string, unknown> = { enabled: memory.enabled };
+    for (const [key, value] of Object.entries(memory.extra || {})) {
+      if (['enabled', 'repo', 'repoPath', 'tags', 'categories', 'sessionId', 'agentSessionId', 'session'].includes(key)) continue;
+      serializedMemory[key] = value;
+    }
+    if (memory.repo) serializedMemory.repo = memory.repo;
+    if (memory.repoPath) serializedMemory.repoPath = memory.repoPath;
+    if (memory.tags.length > 0) serializedMemory.tags = memory.tags;
+    if (memory.categories.length > 0) serializedMemory.categories = memory.categories;
+    if (memory.sessionId) serializedMemory.sessionId = memory.sessionId;
+    output.memory = serializedMemory;
   }
 
   const env: Record<string, unknown> = {};
