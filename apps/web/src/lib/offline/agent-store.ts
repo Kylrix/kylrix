@@ -52,11 +52,7 @@ export async function deleteLocalAgentSession(id: string): Promise<void> {
 export async function restoreLocalAgentSession(id: string): Promise<void> {
   const row = await getLocalAgentSession(id)
   if (!row?.pendingDelete) return
-  if (row.pendingAction || row.localOnly) {
-    await sessionStore.save({ ...row, pendingDelete: undefined })
-  } else {
-    await sessionStore.remove(id)
-  }
+  await sessionStore.save({ ...row, pendingDelete: undefined })
 }
 
 export function buildLocalAgentSession(input: {

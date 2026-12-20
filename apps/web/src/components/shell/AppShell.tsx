@@ -24,7 +24,7 @@ import { useLoginDrawer } from '../auth/LoginDrawerProvider'
 import { useNativeSidebar } from '../sidebar/NativeSidebar'
 import { WorkspaceSwitcher } from '../workspace/WorkspaceSwitcher'
 import { flushPendingTrashRestores } from '../../lib/offline/trash-restore-queue'
-import { initSyncEngine, setSyncEnabled } from '../../lib/local-first/sync'
+import { flushPendingNow, initSyncEngine, setSyncEnabled } from '../../lib/local-first/sync'
 import { connectRealtime } from '../../lib/realtime'
 import type { RemoteRealtimeDetail } from '../../lib/realtime'
 import {
@@ -489,9 +489,12 @@ export function AppShell({
   useEffect(() => {
     if (!online || !user) return
     const state = { cancelled: false }
-    void flushPendingTrashRestores().then((restored) => {
-      if (!state.cancelled && restored > 0) void router.invalidate()
-    })
+    void (async () => {
+      const restored = await flushPendingTrashRestores()
+      if (state.cancelled || restored === 0) return
+      await flushPendingNow()
+      if (!state.cancelled) void router.invalidate()
+    })()
     return () => {
       state.cancelled = true
     }

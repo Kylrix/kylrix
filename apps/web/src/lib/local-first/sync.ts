@@ -18,7 +18,7 @@ import {
   stripLocalMarkers,
 } from './registry'
 import type { LocalRow } from './registry'
-import { readCache, writeCache } from '../offline/store'
+import { invalidateCacheFreshness, readCache, writeCache } from '../offline/store'
 import {
   putVaultCacheRow,
   putVaultTotpCacheRow,
@@ -77,6 +77,7 @@ import {
 import type { LocalAgentSession } from '../offline/agent-store'
 import { compareMergePreference, rowVersion } from './merge'
 import { moveObjectToWorkspace } from '../../server/move'
+import { restoreTrashItem } from '../../server/trash'
 import {
   finalizeWorkspaceMoveLocally,
   hasNonMovePending,
@@ -106,6 +107,8 @@ let recoveredOrphans = false
 let flushTimer: number | null = null
 let flushTimerAt = 0
 let retryTimer: number | null = null
+let activeFlushPromise: Promise<void> | null = null
+let flushForceRequested = false
 let cleanupListeners: (() => void) | null = null
 
 function isOnline(): boolean {
@@ -290,23 +293,22 @@ async function syncGoal(entry: PendingEntry, row: LocalGoal | null): Promise<Syn
   const share = Boolean(row.shareChanged) || patchTouches(patch, 'isPublic')
   const reminder = Boolean(row.reminderChanged) || patchTouches(patch, 'reminderEnabled')
   if (isUnsyncedCreate('goal', row)) {
-    let version = advanceVersion(
-      expected,
-      resultOf(
-        await createGoal({
-          data: {
-            id: row.id,
-            title: row.title,
-            description: row.description,
-            status: row.status,
-            priority: row.priority,
-            dueDate: row.dueDate || null,
-            tags: row.tags,
-            workspaceId: row.workspaceId,
-          },
-        }),
-      ),
+    const created = resultOf(
+      await createGoal({
+        data: {
+          id: row.id,
+          title: row.title,
+          description: row.description,
+          status: row.status,
+          priority: row.priority,
+          dueDate: row.dueDate || null,
+          tags: row.tags,
+          workspaceId: row.workspaceId,
+        },
+      }),
     )
+    if (conflictFrom(created)) return created
+    let version = advanceVersion(expected, created)
     if (share || row.isPublic) {
       const result = resultOf(
         await setGoalPublic({
@@ -435,24 +437,23 @@ async function syncEvent(entry: PendingEntry, row: LocalEvent | null): Promise<S
   const share = Boolean(row.shareChanged) || patchTouches(patch, 'isPublic')
   const reminder = Boolean(row.reminderChanged) || patchTouches(patch, 'reminderEnabled')
   if (isUnsyncedCreate('event', row)) {
-    let version = advanceVersion(
-      expected,
-      resultOf(
-        await createEvent({
-          data: {
-            id: row.id,
-            title: row.title,
-            description: row.description,
-            startTime: row.startTime,
-            endTime: row.endTime,
-            location: row.location ?? '',
-            meetingUrl: row.meetingUrl ?? '',
-            isAllDay: row.isAllDay,
-            workspaceId: row.workspaceId,
-          },
-        }),
-      ),
+    const created = resultOf(
+      await createEvent({
+        data: {
+          id: row.id,
+          title: row.title,
+          description: row.description,
+          startTime: row.startTime,
+          endTime: row.endTime,
+          location: row.location ?? '',
+          meetingUrl: row.meetingUrl ?? '',
+          isAllDay: row.isAllDay,
+          workspaceId: row.workspaceId,
+        },
+      }),
     )
+    if (conflictFrom(created)) return created
+    let version = advanceVersion(expected, created)
     if (share || row.isPublic) {
       const result = resultOf(
         await setEventPublic({
@@ -562,20 +563,19 @@ async function syncForm(entry: PendingEntry, row: LocalForm | null): Promise<Syn
     Boolean(row.shareChanged) || patchTouches(patch, 'isPublished', 'isClosed')
 
   if (isUnsyncedCreate('form', row)) {
-    let version = advanceVersion(
-      expected,
-      resultOf(
-        await createForm({
-          data: {
-            id: row.id,
-            title: row.title,
-            description: row.description,
-            fields: detailFields.map((field) => field.label),
-            workspaceId: row.workspaceId,
-          },
-        }),
-      ),
+    const created = resultOf(
+      await createForm({
+        data: {
+          id: row.id,
+          title: row.title,
+          description: row.description,
+          fields: detailFields.map((field) => field.label),
+          workspaceId: row.workspaceId,
+        },
+      }),
     )
+    if (conflictFrom(created)) return created
+    let version = advanceVersion(expected, created)
     if (row.detailFields && row.detailFields.length > 0) {
       const result = resultOf(
         await updateForm({
@@ -1091,6 +1091,26 @@ async function syncAgent(entry: PendingEntry, row: LocalAgentSession | null): Pr
   return { updatedAt: version ?? null }
 }
 
+async function syncRestore(entry: PendingEntry, row: LocalRow | null): Promise<SyncResult> {
+  if (isUnsyncedCreate(entry.kind, row)) return {}
+  try {
+    return resultOf(
+      await restoreTrashItem({
+        data: {
+          kind: entry.kind,
+          id: entry.id,
+          expectedUpdatedAt: entry.expectedUpdatedAt ?? null,
+        },
+      }),
+    )
+  } catch (error) {
+    if (error instanceof Error && /not found/i.test(error.message)) {
+      return { conflict: 'trashed' }
+    }
+    throw error
+  }
+}
+
 const SERVER_MOVE_KIND: Record<ObjectKind, string> = {
   goal: 'goal',
   idea: 'note',
@@ -1167,35 +1187,39 @@ async function syncEntry(entry: PendingEntry): Promise<SyncEntryOutcome> {
   for (let attempt = 0; ; attempt += 1) {
     const snapshot = await getLocalRow(entry.kind, entry.id)
     let result: SyncResult = {}
-    switch (entry.kind) {
-      case 'goal':
-        result = await syncGoal(entry, snapshot as LocalGoal | null)
-        break
-      case 'idea':
-        result = await syncIdea(entry, snapshot as LocalIdea | null)
-        break
-      case 'event':
-        result = await syncEvent(entry, snapshot as LocalEvent | null)
-        break
-      case 'form':
-        result = await syncForm(entry, snapshot as LocalForm | null)
-        break
-      case 'flow':
-        result = await syncFlow(entry, snapshot as LocalFlow | null)
-        break
-      case 'vault':
-        result = await syncVault(entry, snapshot as LocalVaultItem | null)
-        break
-      case 'totp':
-        result = await syncTotp(entry, snapshot as LocalTotpItem | null)
-        break
-      case 'agent':
-        result = await syncAgent(entry, snapshot as LocalAgentSession | null)
-        break
+    if (entry.action === 'restore') {
+      result = await syncRestore(entry, snapshot)
+    } else {
+      switch (entry.kind) {
+        case 'goal':
+          result = await syncGoal(entry, snapshot as LocalGoal | null)
+          break
+        case 'idea':
+          result = await syncIdea(entry, snapshot as LocalIdea | null)
+          break
+        case 'event':
+          result = await syncEvent(entry, snapshot as LocalEvent | null)
+          break
+        case 'form':
+          result = await syncForm(entry, snapshot as LocalForm | null)
+          break
+        case 'flow':
+          result = await syncFlow(entry, snapshot as LocalFlow | null)
+          break
+        case 'vault':
+          result = await syncVault(entry, snapshot as LocalVaultItem | null)
+          break
+        case 'totp':
+          result = await syncTotp(entry, snapshot as LocalTotpItem | null)
+          break
+        case 'agent':
+          result = await syncAgent(entry, snapshot as LocalAgentSession | null)
+          break
+      }
     }
     if (
       result.conflict === 'stale' &&
-      entry.action !== 'delete' &&
+      entry.action === 'upsert' &&
       !isUnsyncedCreate(entry.kind, snapshot)
     ) {
       if (attempt < MAX_STALE_REBASES) {
@@ -1214,6 +1238,32 @@ async function syncEntry(entry: PendingEntry): Promise<SyncEntryOutcome> {
   }
 }
 
+function dispatchTrashRestored(entry: PendingEntry): void {
+  if (typeof window === 'undefined') return
+  if (entry.kind === 'vault' || entry.kind === 'totp') {
+    window.dispatchEvent(new CustomEvent('kylrix:vault-changed'))
+  }
+  if (entry.kind === 'totp') {
+    window.dispatchEvent(new CustomEvent('kylrix:totp-changed'))
+  }
+  window.dispatchEvent(
+    new CustomEvent('kylrix-local-restored', {
+      detail: { kind: entry.kind, id: entry.id },
+    }),
+  )
+  window.dispatchEvent(new CustomEvent('kylrix:trash-changed'))
+}
+
+function clearTrashFields<T extends LocalRow>(row: T, updatedAt: string | null): T {
+  const copy = { ...stripLocalMarkers(row) } as Record<string, unknown>
+  delete copy.deletedAt
+  delete copy.isTrashed
+  delete copy.isTrash
+  delete copy.isDeleted
+  if (updatedAt) copy.updatedAt = updatedAt
+  return copy as T
+}
+
 async function finalizeConflict(
   entry: PendingEntry,
   snapshot: LocalRow | null,
@@ -1222,9 +1272,25 @@ async function finalizeConflict(
   const acked = await ackPending(entry.key, entry.revision)
   if (!acked) return
   const current = await getLocalRow(entry.kind, entry.id).catch(() => null)
-  if (!current || !snapshot || current.updatedAt === snapshot.updatedAt) {
-    await removeLocalRow(entry.kind, entry.id).catch(() => {})
+  const matchesSnapshot = !current || !snapshot || current.updatedAt === snapshot.updatedAt
+  if (entry.action === 'delete') {
+    // A stale delete lost to a newer server version (for example a restore or
+    // edit); discard the tombstone without removing the restored active cache.
+    if (matchesSnapshot) await removeLocalRow(entry.kind, entry.id).catch(() => {})
+    if (conflict === 'trashed') await removeCacheRow(entry.kind, entry.id).catch(() => {})
+    dispatchConflict(entry, conflict)
+    dispatchSynced(entry)
+    return
   }
+  if (entry.action === 'restore') {
+    if (matchesSnapshot) await removeLocalRow(entry.kind, entry.id).catch(() => {})
+    await removeTrashCacheItem(entry.kind, entry.id).catch(() => {})
+    dispatchConflict(entry, conflict)
+    dispatchTrashRestored(entry)
+    dispatchSynced(entry)
+    return
+  }
+  if (matchesSnapshot) await removeLocalRow(entry.kind, entry.id).catch(() => {})
   await removeCacheRow(entry.kind, entry.id).catch(() => {})
   dispatchConflict(entry, conflict)
   dispatchSynced(entry)
@@ -1255,6 +1321,60 @@ async function finalizeSuccess(
       await removeLocalRow(entry.kind, entry.id).catch(() => {})
     }
     await removeCacheRow(entry.kind, entry.id)
+    dispatchSynced(entry)
+    return
+  }
+  if (entry.action === 'restore') {
+    await removeTrashCacheItem(entry.kind, entry.id).catch(() => {})
+    const current = (await getLocalRow(entry.kind, entry.id).catch(() => null)) as
+      | (LocalRow & Record<string, unknown>)
+      | null
+    if (current) {
+      const pendingCreate = isUnsyncedCreate(entry.kind, current)
+      const pendingPatch = current.pendingPatch
+      const hasVaultPendingFields =
+        (pendingPatch !== null && pendingPatch !== undefined) ||
+        current.shareChanged === true ||
+        current.pendingMetadata !== undefined ||
+        current.pendingAccount !== undefined ||
+        current.pendingType !== undefined
+      const pendingUpdate =
+        entry.kind === 'vault' || entry.kind === 'totp'
+          ? current.pendingKind === 'update' ||
+            current.pendingKind === 'create' ||
+            hasVaultPendingFields
+          : current.pendingAction === 'update' || current.pendingAction === 'create'
+      if (pendingCreate || pendingUpdate) {
+        const next: Record<string, unknown> = {
+          ...current,
+          pendingBaseUpdatedAt: pendingCreate
+            ? null
+            : (serverUpdatedAt ?? current.pendingBaseUpdatedAt ?? null),
+        }
+        delete next.deletedAt
+        delete next.isTrashed
+        delete next.isTrash
+        delete next.isDeleted
+        if (entry.kind === 'vault' || entry.kind === 'totp') {
+          next.pendingKind = pendingCreate ? 'create' : 'update'
+        } else {
+          delete next.pendingDelete
+          next.pendingAction = pendingCreate ? 'create' : 'update'
+        }
+        await saveLocalRow(entry.kind, next as LocalRow)
+        await enqueuePending(entry.kind, entry.id, 'upsert')
+      } else {
+        const restored = clearTrashFields(current, serverUpdatedAt)
+        await putCacheRow(entry.kind, restored).catch(() => {})
+        await removeLocalRow(entry.kind, entry.id).catch(() => {})
+      }
+    } else if (snapshot) {
+      const restored = clearTrashFields(snapshot, serverUpdatedAt)
+      await putCacheRow(entry.kind, restored).catch(() => {})
+    } else if (entry.kind !== 'vault' && entry.kind !== 'totp') {
+      await invalidateCacheFreshness(CACHE_BY_KIND[entry.kind]).catch(() => undefined)
+    }
+    dispatchTrashRestored(entry)
     dispatchSynced(entry)
     return
   }
@@ -1351,75 +1471,94 @@ async function recoverOrphanedPendingRows(): Promise<void> {
   }
 }
 
-async function flushQueue(force = false): Promise<void> {
-  if (!started || !enabled || flushing || !isOnline()) return
-  flushing = true
-  try {
-    if (!recoveredOrphans) {
-      try {
-        await recoverOrphanedPendingRows()
-        recoveredOrphans = true
-      } catch {
-        /* retried on the next flush */
-      }
-    }
-    const pending = await listPending()
-    let earliestRetry: number | null = null
-    for (const entry of pending) {
-      if (!isSyncEnabled()) break
-      if (!isOnline()) break
-      if (entry.nextAttemptAt && entry.nextAttemptAt > Date.now() && !force) {
-        earliestRetry =
-          earliestRetry === null
-            ? entry.nextAttemptAt
-            : Math.min(earliestRetry, entry.nextAttemptAt)
-        continue
-      }
-      const row = await getLocalRow(entry.kind, entry.id).catch(() => null)
-      if (entry.action === 'delete' && isUnsyncedCreate(entry.kind, row)) {
-        if (await ackPending(entry.key, entry.revision)) {
-          await removeLocalRow(entry.kind, entry.id)
-          await removeCacheRow(entry.kind, entry.id)
-          if (isTrashableKind(entry.kind)) await removeTrashCacheItem(entry.kind, entry.id)
-          dispatchSynced(entry)
-        }
-        continue
-      }
-      try {
-        if (entry.action === 'move') {
-          const moved = await syncMove(entry)
-          await finalizeMoveSuccess(entry, moved.row, moved.previousWorkspaceId)
-        } else {
-          const { snapshot, result } = await syncEntry(entry)
-          if (result.conflict) {
-            await finalizeConflict(entry, snapshot, result.conflict)
-          } else {
-            await finalizeSuccess(entry, snapshot, result)
-          }
-        }
-      } catch (error) {
-        dispatchSyncError(entry, error)
-        const attempts = entry.attempts + 1
-        const delay = Math.min(RETRY_MAX, RETRY_BASE * 2 ** Math.min(attempts, 6))
-        const nextAttemptAt = Date.now() + delay
-        await updatePending(entry, { attempts, nextAttemptAt })
-        earliestRetry =
-          earliestRetry === null ? nextAttemptAt : Math.min(earliestRetry, nextAttemptAt)
-      }
-    }
-    if (isSyncEnabled() && isOnline()) {
-      await flushAgentExtras()
-    }
-    if (earliestRetry !== null && isSyncEnabled()) {
-      scheduleRetry(earliestRetry)
-    }
-  } finally {
-    flushing = false
-    if (rerunRequested && isSyncEnabled()) {
-      rerunRequested = false
-      scheduleFlush(0)
+async function runFlushPass(force: boolean): Promise<void> {
+  if (!recoveredOrphans) {
+    try {
+      await recoverOrphanedPendingRows()
+      recoveredOrphans = true
+    } catch {
+      /* retried on the next flush */
     }
   }
+  const pending = await listPending()
+  let earliestRetry: number | null = null
+  for (const entry of pending) {
+    if (!isSyncEnabled()) break
+    if (!isOnline()) break
+    if (entry.nextAttemptAt && entry.nextAttemptAt > Date.now() && !force) {
+      earliestRetry =
+        earliestRetry === null
+          ? entry.nextAttemptAt
+          : Math.min(earliestRetry, entry.nextAttemptAt)
+      continue
+    }
+    const row = await getLocalRow(entry.kind, entry.id).catch(() => null)
+    if (entry.action === 'delete' && isUnsyncedCreate(entry.kind, row)) {
+      if (await ackPending(entry.key, entry.revision)) {
+        await removeLocalRow(entry.kind, entry.id)
+        await removeCacheRow(entry.kind, entry.id)
+        if (isTrashableKind(entry.kind)) await removeTrashCacheItem(entry.kind, entry.id)
+        dispatchSynced(entry)
+      }
+      continue
+    }
+    try {
+      if (entry.action === 'move') {
+        const moved = await syncMove(entry)
+        await finalizeMoveSuccess(entry, moved.row, moved.previousWorkspaceId)
+      } else {
+        const { snapshot, result } = await syncEntry(entry)
+        if (result.conflict) {
+          await finalizeConflict(entry, snapshot, result.conflict)
+        } else {
+          await finalizeSuccess(entry, snapshot, result)
+        }
+      }
+    } catch (error) {
+      dispatchSyncError(entry, error)
+      const attempts = entry.attempts + 1
+      const delay = Math.min(RETRY_MAX, RETRY_BASE * 2 ** Math.min(attempts, 6))
+      const nextAttemptAt = Date.now() + delay
+      await updatePending(entry, { attempts, nextAttemptAt })
+      earliestRetry =
+        earliestRetry === null ? nextAttemptAt : Math.min(earliestRetry, nextAttemptAt)
+    }
+  }
+  if (isSyncEnabled() && isOnline()) {
+    await flushAgentExtras()
+  }
+  if (earliestRetry !== null && isSyncEnabled()) {
+    scheduleRetry(earliestRetry)
+  }
+}
+
+async function flushQueue(force = false): Promise<void> {
+  if (!started || !enabled || !isOnline()) return
+  if (flushing) {
+    rerunRequested = true
+    if (force) flushForceRequested = true
+    if (activeFlushPromise) await activeFlushPromise
+    return
+  }
+  flushForceRequested = force
+  const promise = (async () => {
+    flushing = true
+    try {
+      do {
+        const forceThisPass = flushForceRequested
+        flushForceRequested = false
+        rerunRequested = false
+        await runFlushPass(forceThisPass)
+      } while (rerunRequested && enabled && isOnline())
+    } finally {
+      flushing = false
+      activeFlushPromise = null
+      flushForceRequested = false
+      rerunRequested = false
+    }
+  })()
+  activeFlushPromise = promise
+  await promise
 }
 
 function scheduleRetry(at: number): void {
@@ -1455,12 +1594,18 @@ export function nudgeSync(options: { typing?: boolean } = {}): void {
   scheduleFlush(options.typing ? TYPING_DEBOUNCE : DISCRETE_DEBOUNCE)
 }
 
+export async function flushPendingNow(): Promise<void> {
+  if (!started || !enabled || !isOnline()) return
+  if (flushTimer !== null) {
+    window.clearTimeout(flushTimer)
+    flushTimer = null
+    flushTimerAt = 0
+  }
+  await flushQueue(true)
+}
+
 export function flushImmediately(): void {
   if (!started || !enabled) return
-  if (flushing) {
-    rerunRequested = true
-    return
-  }
   if (flushTimer !== null) {
     window.clearTimeout(flushTimer)
     flushTimer = null
@@ -1528,6 +1673,8 @@ export function initSyncEngine(): () => void {
     flushing = false
     rerunRequested = false
     recoveredOrphans = false
+    activeFlushPromise = null
+    flushForceRequested = false
     cleanupListeners = null
   }
   return cleanupListeners

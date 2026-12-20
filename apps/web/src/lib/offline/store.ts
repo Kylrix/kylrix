@@ -398,6 +398,24 @@ export async function readCacheEntry<T>(name: string): Promise<CacheEntry<T> | n
   })
 }
 
+export async function invalidateCacheFreshness(name: string): Promise<void> {
+  if (typeof window === 'undefined') return
+  const current = readCacheSync<unknown>(name) ?? (await readCacheEntry<unknown>(name))
+  if (!current) return
+  const stale: CacheEntry<unknown> = { ...current, savedAt: new Date(0).toISOString() }
+  memoryCache.set(name, stale)
+  notifyChange('cache', name, { cacheEntry: stale })
+  const db = await openDb()
+  if (!db) return
+  await new Promise<void>((resolve) => {
+    const tx = db.transaction('cache', 'readwrite')
+    tx.objectStore('cache').put(stale)
+    tx.oncomplete = () => resolve()
+    tx.onerror = () => resolve()
+    tx.onabort = () => resolve()
+  })
+}
+
 export async function listCacheKeys(prefix: string): Promise<string[]> {
   const db = await openDb()
   if (!db) return []

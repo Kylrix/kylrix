@@ -33,11 +33,7 @@ export async function deleteLocalIdea(id: string): Promise<void> {
 export async function restoreLocalIdea(id: string): Promise<void> {
   const row = await getLocalIdea(id)
   if (!row?.pendingDelete) return
-  if (row.pendingAction) {
-    await store.save({ ...row, pendingDelete: undefined })
-  } else {
-    await store.remove(id)
-  }
+  await store.save({ ...row, pendingDelete: undefined })
 }
 
 export function buildLocalIdea(input: { title?: string; content?: string; workspaceId?: string | null }): LocalIdea {

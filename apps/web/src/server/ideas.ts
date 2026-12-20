@@ -8,6 +8,7 @@ import { canWriteToWorkspace, myWorkspaceIds } from './workspaces'
 import { emitFlowEvent } from './flow-runtime'
 import { broadcastRealtimeEvent } from './realtime'
 import { conflictResult, isStaleExpected, parseExpectedUpdatedAt } from './sync-guard'
+import type { SyncMutationResult } from './sync-guard'
 
 export type Idea = {
   id: string
@@ -113,7 +114,7 @@ export const createIdea = createServerFn({ method: 'POST' })
       workspaceId: input.workspaceId ? String(input.workspaceId) : null,
     }),
   )
-  .handler(async ({ data }): Promise<Idea> => {
+  .handler(async ({ data }): Promise<Idea | SyncMutationResult> => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to create an idea')
     if (!data.title && !data.content.trim()) throw new Error('Add a title or some content first')
@@ -128,7 +129,13 @@ export const createIdea = createServerFn({ method: 'POST' })
 
     const existingRows = data.id
       ? await db
-          .select({ userId: ideas.userId, createdAt: ideas.createdAt })
+          .select({
+            userId: ideas.userId,
+            createdAt: ideas.createdAt,
+            updatedAt: ideas.updatedAt,
+            isTrashed: ideas.isTrashed,
+            deletedAt: ideas.deletedAt,
+          })
           .from(ideas)
           .where(eq(ideas.id, data.id))
           .limit(1)
@@ -137,6 +144,13 @@ export const createIdea = createServerFn({ method: 'POST' })
 
     if (existing && existing.userId !== userId) {
       throw new Error('Idea not found')
+    }
+    if (existing && (existing.isTrashed || existing.deletedAt)) {
+      return conflictResult(
+        data.id!,
+        'trashed',
+        existing.updatedAt ?? existing.deletedAt ?? null,
+      )
     }
 
     const id = data.id ?? crypto.randomUUID()

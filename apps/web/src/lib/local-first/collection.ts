@@ -174,17 +174,37 @@ export function useLocalFirstCollection<T>(options: LocalFirstCollectionOptions<
     const kinds = kindsForCache(cacheName)
     if (kinds.length === 0) return
     const onRemote = (event: Event) => {
-      const detail = (event as CustomEvent<{ kind?: string } | null>).detail
+      const detail = (
+        event as CustomEvent<{ kind?: string; payload?: { restored?: boolean } | null } | null>
+      ).detail
       const kind = detail?.kind
       if (!kind) return
       if (!kinds.includes('*') && !kinds.includes(kind)) return
+      if (detail?.payload?.restored === true) {
+        refresh(true)
+        return
+      }
       const memory =
         readCacheSync<T>(cacheName) ?? (fallbackName ? readCacheSync<T>(fallbackName) : null)
       if (memory) setRows(memory.items)
     }
     window.addEventListener('kylrix-remote-change', onRemote)
     return () => window.removeEventListener('kylrix-remote-change', onRemote)
-  }, [cacheName, fallbackName, setRows])
+  }, [cacheName, fallbackName, refresh, setRows])
+
+  useEffect(() => {
+    const kinds = kindsForCache(cacheName)
+    if (kinds.length === 0) return
+    const onRestored = (event: Event) => {
+      const detail = (event as CustomEvent<{ kind?: string } | null>).detail
+      const kind = detail?.kind
+      if (!kind) return
+      if (!kinds.includes('*') && !kinds.includes(kind)) return
+      refresh(true)
+    }
+    window.addEventListener('kylrix-local-restored', onRestored)
+    return () => window.removeEventListener('kylrix-local-restored', onRestored)
+  }, [cacheName, refresh])
 
   useEffect(() => {
     const current = optionsRef.current
@@ -225,6 +245,9 @@ export function useLocalFirstCollection<T>(options: LocalFirstCollectionOptions<
         return
       }
       const startedAt = Date.now()
+      const allowTrashedRows = cacheName === 'trash'
+      const hiddenRow = (row: LocalRow) =>
+        isDeletedRow(row) || (!allowTrashedRows && isTrashedRow(row))
       const startEntry = await readCacheEntry<T>(cacheName).catch(() => null)
       const startIds = new Set<string>(
         (startEntry?.items ?? [])
@@ -267,21 +290,19 @@ export function useLocalFirstCollection<T>(options: LocalFirstCollectionOptions<
           const cached = existingById.get(record.id)
           if (cached) {
             const cachedRow = cached as unknown as LocalRow
-            if (isDeletedRow(cachedRow) || isTrashedRow(cachedRow)) continue
-            if (isDeletedRow(remoteRow) || isTrashedRow(remoteRow)) continue
+            if (hiddenRow(cachedRow) || hiddenRow(remoteRow)) continue
             const picked = chooseMergeRow<LocalRow>(cachedRow, remoteRow) as unknown as T | null
             merged.push(picked ?? row)
             continue
           }
-          if (isDeletedRow(remoteRow) || isTrashedRow(remoteRow)) continue
+          if (hiddenRow(remoteRow)) continue
           merged.push(row)
         }
         for (const row of existing) {
           const record = row as T & { id?: string; updatedAt?: string | null }
           if (!record.id || remoteIds.has(record.id)) continue
           const localRecord = row as unknown as LocalRow
-          if (isDeletedRow(localRecord)) continue
-          if (isTrashedRow(localRecord)) continue
+          if (hiddenRow(localRecord)) continue
           const updatedAt = record.updatedAt ? Date.parse(record.updatedAt) : Number.NaN
           const pendingLocal = isPendingRow(localRecord)
           const appearedDuringFetch = !startIds.has(record.id)
@@ -310,7 +331,7 @@ export function useLocalFirstCollection<T>(options: LocalFirstCollectionOptions<
               removedIds.add(record.id)
               continue
             }
-            if (isTrashedRow(localRecord)) continue
+            if (!allowTrashedRows && isTrashedRow(localRecord)) continue
             const index = mergedIndex.get(record.id)
             if (index === undefined) {
               if (startIds.has(record.id)) continue

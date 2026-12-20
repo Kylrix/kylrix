@@ -10,7 +10,7 @@ export type ObjectKind =
   | 'totp'
   | 'agent'
 
-export type PendingAction = 'upsert' | 'delete' | 'move'
+export type PendingAction = 'upsert' | 'delete' | 'move' | 'restore'
 
 export type PendingEntry = {
   key: string
@@ -23,9 +23,10 @@ export type PendingEntry = {
   nextAttemptAt?: number
   sourceWorkspaceId?: string | null
   targetWorkspaceId?: string | null
+  expectedUpdatedAt?: string | null
 }
 
-export type QueueOptions = { typing?: boolean }
+export type QueueOptions = { typing?: boolean; expectedUpdatedAt?: string | null }
 
 const pendingStore = createLocalStore<PendingEntry>('pending', (entry) => entry.key)
 
@@ -70,7 +71,9 @@ export async function enqueuePending(
 ): Promise<PendingEntry> {
   const key = pendingKey(kind, id)
   const existing = await getPending(kind, id)
-  if (action === 'delete') {
+  const effectiveAction: PendingAction =
+    action === 'upsert' && existing?.action === 'restore' ? 'restore' : action
+  if (effectiveAction === 'delete' || effectiveAction === 'restore') {
     await pendingStore.remove(pendingMoveKey(kind, id))
   }
   const now = Date.now()
@@ -78,13 +81,21 @@ export async function enqueuePending(
     key,
     kind,
     id,
-    action,
+    action: effectiveAction,
     revision: makeRevision(),
-    attempts: existing?.action === action ? existing.attempts : 0,
+    attempts: existing?.action === effectiveAction ? existing.attempts : 0,
     queuedAt: existing?.queuedAt ?? now,
     nextAttemptAt: undefined,
     sourceWorkspaceId: existing?.sourceWorkspaceId,
     targetWorkspaceId: existing?.targetWorkspaceId,
+  }
+  if (effectiveAction === 'restore') {
+    entry.expectedUpdatedAt =
+      options.expectedUpdatedAt !== undefined
+        ? options.expectedUpdatedAt
+        : existing?.action === 'restore'
+          ? (existing.expectedUpdatedAt ?? null)
+          : null
   }
   await pendingStore.save(entry)
   if (typeof window !== 'undefined') {

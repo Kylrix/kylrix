@@ -8,6 +8,7 @@ import { canWriteToWorkspace, myWorkspaceIds } from './workspaces'
 import { emitFlowEvent } from './flow-runtime'
 import { broadcastRealtimeEvent } from './realtime'
 import { conflictResult, isStaleExpected, parseExpectedUpdatedAt } from './sync-guard'
+import type { SyncMutationResult } from './sync-guard'
 import {
   isReminderEnabled,
   setGoalReminderEnabled as applyGoalReminderToggle,
@@ -141,7 +142,7 @@ export const createGoal = createServerFn({ method: 'POST' })
       workspaceId: input.workspaceId ? String(input.workspaceId) : null,
     }),
   )
-  .handler(async ({ data }): Promise<Goal> => {
+  .handler(async ({ data }): Promise<Goal | SyncMutationResult> => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to create a goal')
     if (!data.title) throw new Error('Give the goal a title')
@@ -153,7 +154,14 @@ export const createGoal = createServerFn({ method: 'POST' })
     const now = new Date().toISOString()
     const existingRows = data.id
       ? await db
-          .select({ userId: goals.userId, completedAt: goals.completedAt, createdAt: goals.createdAt })
+          .select({
+            userId: goals.userId,
+            completedAt: goals.completedAt,
+            createdAt: goals.createdAt,
+            updatedAt: goals.updatedAt,
+            isTrashed: goals.isTrashed,
+            deletedAt: goals.deletedAt,
+          })
           .from(goals)
           .where(eq(goals.id, data.id))
           .limit(1)
@@ -161,6 +169,13 @@ export const createGoal = createServerFn({ method: 'POST' })
     const existing = existingRows.at(0)
     if (existing && existing.userId !== userId) {
       throw new Error('Goal not found')
+    }
+    if (existing && (existing.isTrashed || existing.deletedAt)) {
+      return conflictResult(
+        data.id!,
+        'trashed',
+        existing.updatedAt ?? existing.deletedAt ?? null,
+      )
     }
 
     const id = data.id ?? crypto.randomUUID()

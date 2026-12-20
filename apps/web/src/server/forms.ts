@@ -8,6 +8,7 @@ import { canWriteToWorkspace, myWorkspaceIds } from './workspaces'
 import { emitFlowEvent } from './flow-runtime'
 import { broadcastRealtimeEvent } from './realtime'
 import { conflictResult, isStaleExpected, parseExpectedUpdatedAt } from './sync-guard'
+import type { SyncMutationResult } from './sync-guard'
 
 export type Form = {
   id: string
@@ -169,7 +170,7 @@ export const createForm = createServerFn({ method: 'POST' })
       workspaceId: input.workspaceId ? String(input.workspaceId) : null,
     }),
   )
-  .handler(async ({ data }): Promise<Form> => {
+  .handler(async ({ data }): Promise<Form | SyncMutationResult> => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to create a form')
     if (!data.title) throw new Error('Give the form a title')
@@ -190,6 +191,9 @@ export const createForm = createServerFn({ method: 'POST' })
             isClosed: forms.isClosed,
             status: forms.status,
             createdAt: forms.createdAt,
+            updatedAt: forms.updatedAt,
+            isTrash: forms.isTrash,
+            deletedAt: forms.deletedAt,
             fields: forms.fields,
             schemaJson: forms.schemaJson,
           })
@@ -200,6 +204,13 @@ export const createForm = createServerFn({ method: 'POST' })
     const existing = existingRows.at(0)
     if (existing && existing.userId !== userId) {
       throw new Error('Form not found')
+    }
+    if (existing && (existing.isTrash || existing.deletedAt)) {
+      return conflictResult(
+        data.id!,
+        'trashed',
+        existing.updatedAt ?? existing.deletedAt ?? null,
+      )
     }
 
     const id = data.id ?? crypto.randomUUID()

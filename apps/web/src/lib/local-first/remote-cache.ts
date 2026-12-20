@@ -1,5 +1,5 @@
 import type { RemoteRealtimeDetail } from '../realtime'
-import { readCache, readCacheEntry, writeCache } from '../offline/store'
+import { invalidateCacheFreshness, readCache, readCacheEntry, writeCache } from '../offline/store'
 import { CACHE_BY_KIND } from './registry'
 import { rowVersion } from './merge'
 
@@ -164,6 +164,10 @@ export async function applyRemoteObjectChange(detail: RemoteRealtimeDetail): Pro
 
   const existing = await readCache<Record<string, unknown>>(cacheName).catch(() => [])
   const current = existing.find((row) => row.id === id) ?? null
+  if (payload?.restored === true && !current) {
+    await invalidateCacheFreshness(cacheName).catch(() => undefined)
+    return
+  }
   const base = current ?? defaultsFor(kind, id, now)
   const payloadUpdatedAt =
     typeof payload?.updatedAt === 'string' && payload.updatedAt ? payload.updatedAt : ''

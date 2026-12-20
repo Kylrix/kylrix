@@ -47,7 +47,7 @@ import {
   saveLocalVaultItem,
 } from '../lib/offline/vault-store'
 import { subscribeLocalChanges } from '../lib/offline/store'
-import { cancelPending } from '../lib/local-first/queue'
+import { cancelPending, enqueuePending } from '../lib/local-first/queue'
 import { removeTrashCacheItem } from '../lib/local-first/trash-cache'
 import type { TrashItem, TrashKind } from '../server/trash'
 import { TOTP_FIELDS, unsealFields, unsealVaultRow } from '../lib/vault-crypto'
@@ -57,7 +57,8 @@ import { getCurrentSession } from '../server/session'
 import { useLocalFirstCollection } from '../lib/local-first/collection'
 import { useShellSession } from '../components/shell/ShellSessionProvider'
 import { getShellState } from '../lib/local-first/shell-store'
-import { listTrash, purgeTrashItem, restoreTrashItem } from '../server/trash'
+import { listTrash, purgeTrashItem } from '../server/trash'
+import { flushPendingNow } from '../lib/local-first/sync'
 
 type TrashView = TrashItem & { local?: boolean; pendingAction?: 'create' | 'update' }
 type TrashCategory = 'all' | TrashKind
@@ -551,9 +552,12 @@ function TrashPage() {
   useEffect(() => {
     if (!signedIn || offline) return
     const state = { cancelled: false }
-    void flushPendingTrashRestores().then((restored) => {
-      if (!state.cancelled && restored > 0) refresh(true)
-    })
+    void (async () => {
+      const restored = await flushPendingTrashRestores()
+      if (state.cancelled || restored === 0) return
+      await flushPendingNow()
+      if (!state.cancelled) refresh(true)
+    })()
     return () => {
       state.cancelled = true
     }
@@ -600,6 +604,9 @@ function TrashPage() {
     if (kind === 'vault' || kind === 'totp') {
       window.dispatchEvent(new CustomEvent('kylrix:vault-changed'))
     }
+    if (kind === 'totp') {
+      window.dispatchEvent(new CustomEvent('kylrix:totp-changed'))
+    }
     window.dispatchEvent(new CustomEvent('kylrix:trash-changed'))
   }
 
@@ -612,19 +619,25 @@ function TrashPage() {
     try {
       const onlineReady = signedIn && !offline
       const unsyncedCreate = item.pendingAction === 'create'
-      if (!unsyncedCreate) {
-        if (onlineReady) {
-          await restoreTrashItem({ data: { kind: item.kind, id: item.id } })
-          await settleTrashRestore(item.kind, item.id)
-        } else {
-          await queueTrashRestore(item.kind, item.id)
-        }
+      if (unsyncedCreate) {
+        await cancelPending(item.kind, item.id)
+        await restoreLocalTrash(item.kind, item.id)
+        await enqueuePending(item.kind, item.id, 'upsert')
+      } else {
+        const payloadUpdatedAt =
+          typeof item.payload?.updatedAt === 'string' && item.payload.updatedAt
+            ? item.payload.updatedAt
+            : null
+        const expectedUpdatedAt = item.local
+          ? null
+          : (payloadUpdatedAt ?? item.deletedAt ?? null)
+        await queueTrashRestore(item.kind, item.id, expectedUpdatedAt)
+        await restoreLocalTrash(item.kind, item.id)
       }
-      await cancelPending(item.kind, item.id)
-      await restoreLocalTrash(item.kind, item.id)
       await removeTrashCacheItem(item.kind, item.id)
       removeFromView(item)
       if (expandedKey === key) setExpandedKey(null)
+      if (onlineReady) await flushPendingNow()
       await refreshLocal()
       refresh(true)
       notifyKind(item.kind)
@@ -644,11 +657,18 @@ function TrashPage() {
     setActionError(null)
     setBusyKey(key)
     try {
-      if (serverBacked) {
-        await purgeTrashItem({ data: { kind: item.kind, id: item.id } })
-        await settleTrashRestore(item.kind, item.id)
-      }
       await cancelPending(item.kind, item.id)
+      await settleTrashRestore(item.kind, item.id)
+      if (serverBacked) {
+        try {
+          await purgeTrashItem({ data: { kind: item.kind, id: item.id } })
+        } catch (caught) {
+          if (item.local) {
+            await enqueuePending(item.kind, item.id, 'delete').catch(() => undefined)
+          }
+          throw caught
+        }
+      }
       await removeLocalTrash(item.kind, item.id)
       await removeTrashCacheItem(item.kind, item.id)
       removeFromView(item)

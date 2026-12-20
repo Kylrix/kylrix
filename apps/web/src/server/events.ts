@@ -9,6 +9,7 @@ import { isReminderEnabled, syncEventReminder, setEventReminderEnabled as applyE
 import { emitFlowEvent } from './flow-runtime'
 import { broadcastRealtimeEvent } from './realtime'
 import { conflictResult, isStaleExpected, parseExpectedUpdatedAt } from './sync-guard'
+import type { SyncMutationResult } from './sync-guard'
 
 export type EventItem = {
   id: string
@@ -142,7 +143,7 @@ export const createEvent = createServerFn({ method: 'POST' })
       }
     },
   )
-  .handler(async ({ data }): Promise<EventItem> => {
+  .handler(async ({ data }): Promise<EventItem | SyncMutationResult> => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to create an event')
     if (!data.title) throw new Error('Give the event a title')
@@ -157,7 +158,15 @@ export const createEvent = createServerFn({ method: 'POST' })
     const now = new Date().toISOString()
     const existingRows = data.id
       ? await db
-          .select({ creatorId: events.creatorId, isPublic: events.isPublic, createdAt: events.createdAt })
+          .select({
+            creatorId: events.creatorId,
+            isPublic: events.isPublic,
+            createdAt: events.createdAt,
+            updatedAt: events.updatedAt,
+            isTrash: events.isTrash,
+            isDeleted: events.isDeleted,
+            deletedAt: events.deletedAt,
+          })
           .from(events)
           .where(eq(events.id, data.id))
           .limit(1)
@@ -165,6 +174,13 @@ export const createEvent = createServerFn({ method: 'POST' })
     const existing = existingRows.at(0)
     if (existing && existing.creatorId !== userId) {
       throw new Error('Event not found')
+    }
+    if (existing && (existing.isTrash || existing.isDeleted || existing.deletedAt)) {
+      return conflictResult(
+        data.id!,
+        'trashed',
+        existing.updatedAt ?? existing.deletedAt ?? null,
+      )
     }
 
     const id = data.id ?? crypto.randomUUID()
