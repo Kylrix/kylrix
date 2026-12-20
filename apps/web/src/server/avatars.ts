@@ -6,6 +6,7 @@ type AvatarAccountRow = {
   userId: string
   providerId: string
   accountId: string
+  accessToken: string | null
   idToken: string | null
   accessTokenExpiresAt: Date | null
   fallbackImage: string | null
@@ -209,6 +210,7 @@ export async function resolveUserAvatars(
           userId: account.userId,
           providerId: account.providerId,
           accountId: account.accountId,
+          accessToken: account.accessToken,
           idToken: account.idToken,
           accessTokenExpiresAt: account.accessTokenExpiresAt,
           fallbackImage: user.image,
@@ -229,6 +231,7 @@ export async function resolveUserAvatars(
           userId: row.userId,
           providerId: row.providerId,
           accountId: row.accountId,
+          accessToken: row.accessToken,
           idToken: row.idToken,
           accessTokenExpiresAt: row.accessTokenExpiresAt,
           fallbackImage: row.fallbackImage,
