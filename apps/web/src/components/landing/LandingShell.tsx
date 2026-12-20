@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useEffect } from 'react'
+import type { CSSProperties } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { ArchitectureShowcase } from './ArchitectureShowcase'
-import { GetStartedModal } from './GetStartedModal'
+import { GetStartedSidebar } from './GetStartedSidebar'
 import { HeroSection } from './HeroSection'
 import { LandingFooter } from './LandingFooter'
 import { Topbar } from '../shell/Topbar'
@@ -9,33 +10,55 @@ import { IdentityAvatar } from '../common/IdentityAvatar'
 import { PricingSection } from './PricingSection'
 import { WorkflowExplorer } from './WorkflowExplorer'
 import { useLoginDrawer } from '../auth/LoginDrawerProvider'
+import { useNativeSidebar } from '../sidebar/NativeSidebar'
 import type { LandingPlan } from './PricingSection'
 import type { SessionUser } from '../../server/session'
 
 export function LandingShell({ user, mcpUri }: { user: SessionUser | null; mcpUri: string }) {
-  const [modalPlan, setModalPlan] = useState<LandingPlan | null>(null)
+  const { open: openSidebar, close: closeSidebar, width: railWidth } = useNativeSidebar()
   const { open: openLogin } = useLoginDrawer()
   const navigate = useNavigate()
 
+  useEffect(() => () => closeSidebar('landing-get-started'), [closeSidebar])
+
+  const showGetStarted = (plan: LandingPlan) => {
+    openSidebar({
+      key: 'landing-get-started',
+      width: 480,
+      presentation: 'bottom',
+      mobileHeight: 76,
+      render: (api) => (
+        <GetStartedSidebar
+          key={plan}
+          initialPlan={plan}
+          mcpUri={mcpUri}
+          onClose={() => api.close()}
+          onContinue={(nextPlan) => {
+            api.close()
+            if (!user) {
+              openLogin()
+              return
+            }
+            void navigate({ to: nextPlan === 'free' ? '/app' : '/pricing' })
+          }}
+        />
+      ),
+    })
+  }
+
   const enter = (plan: LandingPlan) => {
     if (!user) {
-      setModalPlan(plan)
+      showGetStarted(plan)
       return
     }
     void navigate({ to: plan === 'pro' || plan === 'teams' ? '/pricing' : '/app' })
   }
 
-  const continueFromModal = (plan: 'free' | 'pro' | 'teams') => {
-    setModalPlan(null)
-    if (!user) {
-      openLogin()
-      return
-    }
-    void navigate({ to: plan === 'free' ? '/app' : '/pricing' })
-  }
-
   return (
-    <div className="landing-shell relative min-h-dvh bg-[#161412] pt-[88px] text-white">
+    <div
+      style={{ '--landing-rail-w': `${railWidth}px` } as CSSProperties}
+      className="landing-shell relative min-h-dvh bg-[#161412] pt-[88px] text-white transition-[margin-right] duration-300 [transition-timing-function:cubic-bezier(0.16,1,0.3,1)] md:mr-[var(--landing-rail-w)]"
+    >
       <Topbar
         signedIn={Boolean(user)}
         avatar={
@@ -57,15 +80,6 @@ export function LandingShell({ user, mcpUri }: { user: SessionUser | null; mcpUr
       <WorkflowExplorer mcpUri={mcpUri} />
       <PricingSection onSelectPlan={enter} />
       <LandingFooter onGetStarted={() => enter('free')} />
-
-      {modalPlan && (
-        <GetStartedModal
-          initialPlan={modalPlan}
-          mcpUri={mcpUri}
-          onClose={() => setModalPlan(null)}
-          onContinue={continueFromModal}
-        />
-      )}
     </div>
   )
 }
