@@ -2,6 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
 import { rawAuth } from './auth'
 import { isUserLocked } from './account-lock-store'
+import { resolveUserAvatar } from './avatars'
 import { ensureUsernameForUser, ensureUsernameSchema } from './usernames'
 
 export type SessionUser = {
@@ -42,13 +43,17 @@ export const getCurrentSession = createServerFn({ method: 'GET' }).handler(
         return null
       })
     }
+    const [image, locked] = await Promise.all([
+      resolveUserAvatar(session.user.id),
+      isUserLocked(session.user.id),
+    ])
     return {
       id: session.user.id,
       name: session.user.name,
       email: session.user.email,
       username,
-      image: session.user.image ?? null,
-      locked: await isUserLocked(session.user.id),
+      image,
+      locked,
     }
   },
 )

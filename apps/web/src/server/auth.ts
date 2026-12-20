@@ -26,6 +26,7 @@ import {
   isSelfHostedDeployment,
 } from '../lib/deployment-mode'
 import { isUserLocked } from './account-lock-store'
+import { syncUserImageForUser } from './avatars'
 import { isAuthorizeGateFresh } from './authorize-gate-store'
 import { assignUsernameForNewUser, ensureUsernameSchema } from './usernames'
 
@@ -215,6 +216,13 @@ function parseJsonObject(value: unknown): Record<string, unknown> {
   return {}
 }
 
+async function syncAvatarAfterAccountChange(
+  account: { userId?: unknown } | null | undefined,
+): Promise<void> {
+  const userId = typeof account?.userId === 'string' ? account.userId.trim() : ''
+  if (userId) await syncUserImageForUser(userId)
+}
+
 function createAuth() {
   const secret = process.env.BETTER_AUTH_SECRET
   if (!secret) {
@@ -305,6 +313,23 @@ function createAuth() {
         : {}),
     },
     databaseHooks: {
+      account: {
+        create: {
+          async after(account) {
+            await syncAvatarAfterAccountChange(account)
+          },
+        },
+        update: {
+          async after(account) {
+            await syncAvatarAfterAccountChange(account)
+          },
+        },
+        delete: {
+          async after(account) {
+            await syncAvatarAfterAccountChange(account)
+          },
+        },
+      },
       user: {
         create: {
           async before(user) {

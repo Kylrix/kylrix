@@ -2,6 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
 import { and, asc, desc, eq, inArray, isNull, or } from 'drizzle-orm'
 import { auth } from './auth'
+import { resolveUserAvatar, resolveUserAvatars } from './avatars'
 import { db } from './db/client'
 import {
   collaborators,
@@ -497,6 +498,7 @@ export type WorkspaceMemberView = {
   name: string
   email: string
   username: string | null
+  image: string | null
   role: string
   scope: WorkspaceAccessScope
   keychainScope: boolean
@@ -532,11 +534,13 @@ export const listWorkspaceMembers = createServerFn({ method: 'GET' })
       .where(eq(workspaceMembers.workspaceId, data.workspaceId))
       .orderBy(asc(workspaceMembers.createdAt))
 
+    const avatars = await resolveUserAvatars(rows.map((row) => row.userId))
     return rows.map((row) => ({
       userId: row.userId,
       name: row.name,
       email: row.email,
       username: row.username ?? null,
+      image: avatars.get(row.userId) ?? null,
       role: row.role,
       scope: normalizeAccessScope(row.role, row.accessScope),
       keychainScope: normalizeKeychainScope(row.role, row.keychainScope),
@@ -625,6 +629,7 @@ export const addWorkspaceMember = createServerFn({ method: 'POST' })
       name: found.name,
       email: found.email,
       username: found.username ?? null,
+      image: await resolveUserAvatar(found.id),
       role: 'member',
       scope: 'write',
       keychainScope: true,

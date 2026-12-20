@@ -3,6 +3,7 @@ import { getRequestHeaders } from '@tanstack/react-start/server'
 import { and, desc, eq, inArray, isNull, like, or } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import { auth } from './auth'
+import { resolveUserAvatars } from './avatars'
 import { db } from './db/client'
 import {
   agenticSessions,
@@ -345,6 +346,11 @@ async function loadSearchUsers(
         workspaceId,
       })
     }
+  }
+
+  const avatars = await resolveUserAvatars(Array.from(usersById.keys()))
+  for (const entry of usersById.values()) {
+    entry.image = avatars.get(entry.id) ?? null
   }
 
   return Array.from(usersById.values()).sort((a, b) => {

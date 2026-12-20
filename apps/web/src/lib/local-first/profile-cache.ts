@@ -159,6 +159,29 @@ export async function writeCachedOwnProfile(
   return effective
 }
 
+export async function updateCachedProfileAvatar(
+  userId: string,
+  image: string | null,
+  options: { username?: string | null } = {},
+): Promise<void> {
+  if (!userId) return
+  const handle = options.username ? normalizeHandle(options.username) : ''
+  let primaryKey: string | null = null
+  if (handle) {
+    primaryKey = profilePublicCacheKey(handle)
+    const current = (await readCacheEntry<PublicProfile>(primaryKey))?.items[0]
+    if (current && current.userId === userId && (current.avatarUrl ?? null) !== image) {
+      await writeCache(primaryKey, [{ ...current, avatarUrl: image }])
+    }
+  }
+  for (const entry of listCacheSync<PublicProfile>()) {
+    if (!entry.name.startsWith('profile:public:') || entry.name === primaryKey) continue
+    const current = entry.items[0]
+    if (!current || current.userId !== userId || (current.avatarUrl ?? null) === image) continue
+    await writeCache(entry.name, [{ ...current, avatarUrl: image }])
+  }
+}
+
 export async function writeCachedContributor(
   username: string,
   contributor: ContributorOverview,

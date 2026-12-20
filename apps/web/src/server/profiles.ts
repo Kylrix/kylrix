@@ -2,6 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
 import { eq } from 'drizzle-orm'
 import { auth } from './auth'
+import { resolveUserAvatar } from './avatars'
 import { db } from './db/client'
 import { profiles, user } from './db/schema'
 import type { ProfileBannerStyle } from '../lib/profile-banner'
@@ -118,7 +119,6 @@ export async function ensureProfileForUser(userId: string): Promise<string | nul
         name: user.name,
         username: user.username,
         email: user.email,
-        image: user.image,
       })
       .from(user)
       .where(eq(user.id, userId))
@@ -138,6 +138,7 @@ export async function ensureProfileForUser(userId: string): Promise<string | nul
     : base
 
   const now = new Date().toISOString()
+  const avatar = await resolveUserAvatar(userId)
   await db
     .insert(profiles)
     .values({
@@ -145,7 +146,7 @@ export async function ensureProfileForUser(userId: string): Promise<string | nul
       userId,
       username: candidate,
       displayName: accountUsername || account.name,
-      avatar: account.image,
+      avatar,
       status: 'active',
       isPublic: true,
       createdAt: now,
@@ -177,8 +178,6 @@ export async function getPublicProfile(
         username: profiles.username,
         displayName: profiles.displayName,
         bio: profiles.bio,
-        avatar: profiles.avatar,
-        avatarUrl: profiles.avatarUrl,
         website: profiles.website,
         socialLinks: profiles.socialLinks,
         metadata: profiles.metadata,
@@ -198,7 +197,7 @@ export async function getPublicProfile(
       username: row.username,
       displayName: row.displayName || row.accountUsername || row.accountName || row.username,
       bio: row.bio,
-      avatarUrl: row.avatarUrl || row.avatar,
+      avatarUrl: await resolveUserAvatar(row.userId),
       website: row.website ? sanitizeProfileWebsite(row.website) : null,
       socialLinks: parseSocialLinks(row.socialLinks),
       banner: bannerFromMetadata(row.metadata),
@@ -215,7 +214,6 @@ export async function getPublicProfile(
         id: user.id,
         name: user.name,
         username: user.username,
-        image: user.image,
         createdAt: user.createdAt,
       })
       .from(user)
@@ -227,7 +225,6 @@ export async function getPublicProfile(
         id: user.id,
         name: user.name,
         username: user.username,
-        image: user.image,
         createdAt: user.createdAt,
       })
       .from(user)
@@ -241,7 +238,7 @@ export async function getPublicProfile(
     username: account.username,
     displayName: account.name || account.username,
     bio: null,
-    avatarUrl: account.image ?? null,
+    avatarUrl: await resolveUserAvatar(account.id),
     website: null,
     socialLinks: null,
     banner: null,
@@ -379,7 +376,7 @@ export const getPublicProfileForUsername = createServerFn({ method: 'GET' })
             name: session.user.name,
             email: session.user.email,
             username: viewerUsername,
-            image: session.user.image ?? null,
+            image: await resolveUserAvatar(session.user.id),
           }
         : null
       const ownProfile =

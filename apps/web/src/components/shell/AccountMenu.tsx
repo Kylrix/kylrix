@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { LogOut, Settings, Sparkles, UserRound } from 'lucide-react'
+import { IdentityAvatar } from '../common/IdentityAvatar'
 import { useLoginDrawer } from '../auth/LoginDrawerProvider'
 import { signOutAndReset } from '../../lib/multi-account'
 import type { SessionUser } from '../../server/session'
@@ -38,8 +39,6 @@ export function AccountMenu({ user }: { user: SessionUser | null }) {
     )
   }
 
-  const initial = (user.name || user.email).trim().charAt(0).toUpperCase()
-
   return (
     <div ref={ref} className="relative">
       <button
@@ -48,13 +47,17 @@ export function AccountMenu({ user }: { user: SessionUser | null }) {
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
-        className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-sm font-semibold text-[var(--ob-text)] transition-colors hover:bg-[var(--ob-hover)]"
+        className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-sm font-semibold text-[var(--ob-text)] transition-colors hover:bg-[var(--ob-hover)]"
       >
-        {user.image ? (
-          <img src={user.image} alt="" className="h-full w-full object-cover" />
-        ) : (
-          initial || <UserRound size={16} />
-        )}
+        <IdentityAvatar
+          src={user.image}
+          userId={user.id}
+          displayName={user.name}
+          username={user.username}
+          email={user.email}
+          size={36}
+          borderRadius={12}
+        />
       </button>
       {open && (
         <div

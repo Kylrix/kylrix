@@ -38,7 +38,7 @@ import { authClient } from '../lib/auth-client'
 import { formatRelativeTime } from '../lib/format'
 import { readCache, readCacheEntry, readCacheSync, writeCache } from '../lib/offline/store'
 import { LOCAL_FIRST_TTL_MS } from '../lib/local-first/freshness'
-import { getShellState } from '../lib/local-first/shell-store'
+import { getShellState, refreshShell } from '../lib/local-first/shell-store'
 import { listLocalEvents } from '../lib/offline/event-store'
 import { listLocalFlows } from '../lib/offline/flow-store'
 import { listLocalForms } from '../lib/offline/form-store'
@@ -1725,6 +1725,7 @@ function ConnectedAccounts({
       if (identityResult.status === 'fulfilled') {
         setIdentities(identityResult.value.identities)
         setApps(identityResult.value.apps)
+        void refreshShell({ force: true })
       }
       if (clientResult.status === 'fulfilled') {
         setClients(clientResult.value)
@@ -1752,6 +1753,7 @@ function ConnectedAccounts({
         errorCallbackURL: callbackURL,
       })
       if (result.error) throw new Error(result.error.message || 'Could not connect this account')
+      await refreshShell({ force: true }).catch(() => undefined)
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not connect this account')
     } finally {
@@ -1766,6 +1768,7 @@ function ConnectedAccounts({
     try {
       await unlinkIdentity({ data: { id } })
       setIdentities((prev) => prev.filter((identity) => identity.id !== id))
+      await refreshShell({ force: true }).catch(() => undefined)
       await router.invalidate().catch(() => {})
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not disconnect this account')

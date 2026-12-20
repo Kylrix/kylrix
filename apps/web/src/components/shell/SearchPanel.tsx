@@ -34,6 +34,7 @@ import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { useSidebarPanel } from '../sidebar/NativeSidebar'
 import { useObjectSidebar } from '../sidebar/ObjectSidebarProvider'
 import { LogoMark } from '../brand/Logo'
+import { IdentityAvatar } from '../common/IdentityAvatar'
 import { useWorkspace } from '../workspace/WorkspaceProvider'
 import {
   invalidateLocalSearchIndex,
@@ -931,11 +932,14 @@ function SearchPanelContent({
                                   onClick={() => openHit(hit)}
                                   className="flex min-w-0 flex-1 items-center gap-2.5 text-left text-white"
                                 >
-                                  {hit.kind === 'user' && hit.image ? (
-                                    <img
+                                  {hit.kind === 'user' ? (
+                                    <IdentityAvatar
                                       src={hit.image}
-                                      alt=""
-                                      className="h-[34px] w-[34px] shrink-0 rounded-[10px] border border-white/[0.06] object-cover"
+                                      userId={hit.id}
+                                      displayName={hit.title}
+                                      username={hit.username}
+                                      size={34}
+                                      borderRadius={10}
                                     />
                                   ) : (
                                     <span className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[10px] border border-white/[0.06] bg-white/5">

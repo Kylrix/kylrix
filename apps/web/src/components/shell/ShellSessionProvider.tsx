@@ -7,6 +7,8 @@ import {
   subscribeShell,
 } from '../../lib/local-first/shell-store'
 import type { ShellState } from '../../lib/local-first/shell-store'
+import { updateCachedProfileAvatar } from '../../lib/local-first/profile-cache'
+import { readCacheEntry, writeCache } from '../../lib/offline/store'
 import { rememberKnownAccount } from '../../lib/multi-account'
 
 const ShellContext = createContext<ShellState | null>(null)
@@ -31,6 +33,7 @@ export function ShellSessionProvider({
   const currentUserId = state.user?.id ?? null
   const currentUserEmail = state.user?.email ?? null
   const currentUserName = state.user?.name ?? null
+  const currentUserUsername = state.user?.username ?? null
   const currentUserImage = state.user?.image ?? null
 
   useEffect(() => {
@@ -42,6 +45,33 @@ export function ShellSessionProvider({
       image: currentUserImage,
     })
   }, [currentUserId, currentUserEmail, currentUserName, currentUserImage])
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !currentUserId) return
+    let cancelled = false
+    void (async () => {
+      await updateCachedProfileAvatar(currentUserId, currentUserImage, {
+        username: currentUserUsername,
+      }).catch(() => undefined)
+      try {
+        const entry = await readCacheEntry<{ id: string; image?: string | null }>('search_users')
+        const rows = Array.isArray(entry?.items) ? entry.items : []
+        if (cancelled || rows.length === 0) return
+        let changed = false
+        const next = rows.map((row) => {
+          if (row.id !== currentUserId || (row.image ?? null) === currentUserImage) return row
+          changed = true
+          return { ...row, image: currentUserImage }
+        })
+        if (changed && !cancelled) await writeCache('search_users', next)
+      } catch {
+        /* keep cached people on the last known image */
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [currentUserId, currentUserUsername, currentUserImage])
 
   useEffect(() => {
     if (typeof window === 'undefined') return

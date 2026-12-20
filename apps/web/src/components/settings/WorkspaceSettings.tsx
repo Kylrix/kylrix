@@ -327,6 +327,7 @@ function WorkspaceCollaboratorsCard({
                 >
                   <div className="flex items-center gap-3">
                     <IdentityAvatar
+                      src={member.image}
                       userId={member.userId}
                       displayName={member.name}
                       username={member.username}

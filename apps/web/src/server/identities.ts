@@ -2,6 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
 import { and, eq, inArray } from 'drizzle-orm'
 import { auth } from './auth'
+import { syncUserImageForUser } from './avatars'
 import { db, schema } from './db/client'
 import { listFirstPartyClientsForUser } from './pats'
 import type { FirstPartyCliSession } from './pats'
@@ -150,6 +151,7 @@ export const unlinkIdentity = createServerFn({ method: 'POST' })
         .delete(schema.oauthConsent)
         .where(and(eq(schema.oauthConsent.id, data.id), eq(schema.oauthConsent.userId, userId))),
     ])
+    await syncUserImageForUser(userId)
     return { ok: true }
   })
 
