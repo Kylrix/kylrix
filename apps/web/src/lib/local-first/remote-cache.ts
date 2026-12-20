@@ -1,6 +1,7 @@
 import type { RemoteRealtimeDetail } from '../realtime'
 import { readCache, readCacheEntry, writeCache } from '../offline/store'
 import { CACHE_BY_KIND } from './registry'
+import { rowVersion } from './merge'
 
 const KINDS = new Set(['idea', 'goal', 'event', 'form', 'flow', 'agent'])
 
@@ -112,15 +113,17 @@ function defaultsFor(kind: string, id: string, now: string): Record<string, unkn
 
 function sortRows(kind: string, rows: Record<string, unknown>[]): Record<string, unknown>[] {
   if (kind === 'event') {
-    return rows.sort((a, b) =>
-      String(a.startTime ?? '') < String(b.startTime ?? '') ? -1 : 1,
-    )
+    return rows.sort((a, b) => {
+      const start = String(a.startTime ?? '').localeCompare(String(b.startTime ?? ''))
+      return start !== 0 ? start : String(a.id).localeCompare(String(b.id))
+    })
   }
-  return rows.sort((a, b) =>
-    String(b.updatedAt ?? b.createdAt ?? '') < String(a.updatedAt ?? a.createdAt ?? '')
-      ? -1
-      : 1,
-  )
+  return rows.sort((a, b) => {
+    const updated = String(b.updatedAt ?? b.createdAt ?? '').localeCompare(
+      String(a.updatedAt ?? a.createdAt ?? ''),
+    )
+    return updated !== 0 ? updated : String(a.id).localeCompare(String(b.id))
+  })
 }
 
 function isTrashedPayload(payload: Record<string, unknown> | null): boolean {
@@ -143,6 +146,12 @@ export async function applyRemoteObjectChange(detail: RemoteRealtimeDetail): Pro
 
   if (detail.action === 'delete' || isTrashedPayload(payload)) {
     const existing = await readCache<Record<string, unknown>>(cacheName).catch(() => [])
+    const current = existing.find((row) => row.id === id) ?? null
+    const deleteVersion =
+      (typeof payload?.updatedAt === 'string' && payload.updatedAt) ||
+      (typeof payload?.deletedAt === 'string' && payload.deletedAt) ||
+      ''
+    if (current && deleteVersion && rowVersion(current) > deleteVersion) return
     const next = existing.filter((row) => row.id !== id)
     if (next.length !== existing.length) await writeCache(cacheName, next)
     const detailKey = DETAIL_CACHE[kind]?.(id)
@@ -156,16 +165,16 @@ export async function applyRemoteObjectChange(detail: RemoteRealtimeDetail): Pro
   const existing = await readCache<Record<string, unknown>>(cacheName).catch(() => [])
   const current = existing.find((row) => row.id === id) ?? null
   const base = current ?? defaultsFor(kind, id, now)
+  const payloadUpdatedAt =
+    typeof payload?.updatedAt === 'string' && payload.updatedAt ? payload.updatedAt : ''
+  if (current && payloadUpdatedAt && rowVersion(current) > payloadUpdatedAt) return
   const merged: Record<string, unknown> = {
     ...base,
     ...(payload ?? {}),
     id,
     updatedAt:
-      typeof payload?.updatedAt === 'string' && payload.updatedAt
-        ? payload.updatedAt
-        : typeof base.updatedAt === 'string' && base.updatedAt
-          ? base.updatedAt
-          : now,
+      payloadUpdatedAt ||
+      (typeof base.updatedAt === 'string' && base.updatedAt ? base.updatedAt : now),
   }
   const next = sortRows(
     kind,

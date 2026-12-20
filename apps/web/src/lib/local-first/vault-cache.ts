@@ -2,6 +2,7 @@ import type { TotpSecretRow, VaultSecretRow } from '../../server/vault'
 import type { LocalRow } from './registry'
 import { listCacheKeys, readCache, readCacheEntry, writeCache } from '../offline/store'
 import { LOCAL_FIRST_TTL_MS } from './freshness'
+import { chooseMergeRow, compareMergePreference, sortMergedRows } from './merge'
 
 export { LOCAL_FIRST_TTL_MS }
 
@@ -67,23 +68,19 @@ function dedupeById<T extends LocalRow>(rows: T[]): T[] {
   for (const row of scopeableRows<T & ScopeableRow>(rows) as T[]) {
     if (typeof row.id !== 'string' || !row.id) continue
     const previous = byId.get(row.id)
-    if (!previous || String(row.updatedAt ?? '') >= String(previous.updatedAt ?? '')) {
+    if (!previous || compareMergePreference(row, previous) > 0) {
       byId.set(row.id, row)
     }
   }
-  return Array.from(byId.values())
+  return sortMergedRows(Array.from(byId.values()))
 }
 
 function sortVaultRows<T extends LocalRow>(rows: T[]): T[] {
-  return [...rows].sort((a, b) =>
-    String(b.updatedAt ?? b.createdAt ?? '') > String(a.updatedAt ?? a.createdAt ?? '') ? 1 : -1,
-  )
+  return sortMergedRows(rows)
 }
 
 function sortTotpRows<T extends LocalRow>(rows: T[]): T[] {
-  return [...rows].sort((a, b) =>
-    String(b.createdAt ?? '') > String(a.createdAt ?? '') ? 1 : -1,
-  )
+  return sortMergedRows(rows)
 }
 
 export type ScopedCacheRead<T> = {
@@ -198,17 +195,25 @@ function parseScopedKey(key: string, prefix: string, userId: string): string | n
 async function upsertVaultCacheRow(userId: string, row: VaultSecretRow): Promise<void> {
   const fallbackKey = vaultSecretsFallbackKey(userId)
   const existingFallback = await readCache<VaultSecretRow>(fallbackKey).catch(() => [])
+  const fallbackWinner =
+    chooseMergeRow<LocalRow>(existingFallback.find((item) => item.id === row.id), row) ?? row
   await writeCache(
     fallbackKey,
-    sortVaultRows(dedupeById(existingFallback.filter((item) => item.id !== row.id).concat(row))),
+    sortVaultRows(
+      dedupeById(
+        existingFallback.filter((item) => item.id !== row.id).concat(fallbackWinner as VaultSecretRow),
+      ),
+    ),
   )
   const keys = await listCacheKeys(`${VAULT_CACHE_PREFIX}${userId}_`)
   for (const key of keys) {
     const scope = parseScopedKey(key, VAULT_CACHE_PREFIX, userId)
     if (scope === null) continue
     const existing = await readCache<VaultSecretRow>(key).catch(() => [])
+    const winner =
+      chooseMergeRow<LocalRow>(existing.find((item) => item.id === row.id), row) ?? row
     const filtered = existing.filter((item) => item.id !== row.id)
-    if (vaultItemMatchesScope(row, scope)) filtered.push(row)
+    if (vaultItemMatchesScope(winner as VaultSecretRow, scope)) filtered.push(winner as VaultSecretRow)
     await writeCache(key, sortVaultRows(filtered))
   }
 }
@@ -248,17 +253,25 @@ export async function removeVaultCacheRow(id: string, userIdHint?: string | null
 async function upsertTotpCacheRow(userId: string, row: TotpSecretRow): Promise<void> {
   const fallbackKey = vaultTotpFallbackKey(userId)
   const existingFallback = await readCache<TotpSecretRow>(fallbackKey).catch(() => [])
+  const fallbackWinner =
+    chooseMergeRow<LocalRow>(existingFallback.find((item) => item.id === row.id), row) ?? row
   await writeCache(
     fallbackKey,
-    sortTotpRows(dedupeById(existingFallback.filter((item) => item.id !== row.id).concat(row))),
+    sortTotpRows(
+      dedupeById(
+        existingFallback.filter((item) => item.id !== row.id).concat(fallbackWinner as TotpSecretRow),
+      ),
+    ),
   )
   const keys = await listCacheKeys(`${TOTP_CACHE_PREFIX}${userId}_`)
   for (const key of keys) {
     const scope = parseScopedKey(key, TOTP_CACHE_PREFIX, userId)
     if (scope === null) continue
     const existing = await readCache<TotpSecretRow>(key).catch(() => [])
+    const winner =
+      chooseMergeRow<LocalRow>(existing.find((item) => item.id === row.id), row) ?? row
     const filtered = existing.filter((item) => item.id !== row.id)
-    if (vaultItemMatchesScope(row, scope)) filtered.push(row)
+    if (vaultItemMatchesScope(winner as TotpSecretRow, scope)) filtered.push(winner as TotpSecretRow)
     await writeCache(key, sortTotpRows(filtered))
   }
 }

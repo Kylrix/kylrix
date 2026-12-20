@@ -74,6 +74,7 @@ import {
   listPendingAgentMessages,
 } from '../offline/agent-store'
 import type { LocalAgentSession } from '../offline/agent-store'
+import { compareMergePreference, rowVersion } from './merge'
 import { moveObjectToWorkspace } from '../../server/move'
 import {
   finalizeWorkspaceMoveLocally,
@@ -137,21 +138,24 @@ function dispatchSyncError(entry: PendingEntry, error: unknown): void {
 }
 
 function sortCache(kind: ObjectKind, rows: Record<string, unknown>[]) {
-  const byUpdatedDesc = (a: Record<string, unknown>, b: Record<string, unknown>) =>
-    String(b.updatedAt ?? b.createdAt ?? '') < String(a.updatedAt ?? a.createdAt ?? '')
-      ? -1
-      : 1
+  const tieBreak = (a: Record<string, unknown>, b: Record<string, unknown>) =>
+    String(a.id ?? '').localeCompare(String(b.id ?? ''))
   switch (kind) {
     case 'event':
-      return rows.sort((a, b) =>
-        String(a.startTime ?? '') < String(b.startTime ?? '') ? -1 : 1,
-      )
+      return rows.sort((a, b) => {
+        const start = String(a.startTime ?? '').localeCompare(String(b.startTime ?? ''))
+        return start !== 0 ? start : tieBreak(a, b)
+      })
     case 'totp':
-      return rows.sort((a, b) =>
-        String(a.createdAt ?? '') < String(b.createdAt ?? '') ? 1 : -1,
-      )
+      return rows.sort((a, b) => {
+        const created = String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? ''))
+        return created !== 0 ? created : tieBreak(a, b)
+      })
     default:
-      return rows.sort(byUpdatedDesc)
+      return rows.sort((a, b) => {
+        const version = rowVersion(b as LocalRow).localeCompare(rowVersion(a as LocalRow))
+        return version !== 0 ? version : tieBreak(a, b)
+      })
   }
 }
 
@@ -168,11 +172,7 @@ async function putCacheRow(kind: ObjectKind, row: LocalRow): Promise<void> {
   const cacheName = CACHE_BY_KIND[kind]
   const existing = await readCache<Record<string, unknown>>(cacheName).catch(() => [])
   const previous = existing.find((item) => item.id === row.id)
-  if (
-    previous &&
-    String(previous.updatedAt ?? previous.createdAt ?? '') >
-      String(stripped.updatedAt ?? stripped.createdAt ?? '')
-  ) {
+  if (previous && compareMergePreference(previous as LocalRow, stripped as LocalRow) > 0) {
     return
   }
   const next = sortCache(

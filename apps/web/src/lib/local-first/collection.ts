@@ -6,6 +6,9 @@ import {
   writeCache,
 } from '../offline/store'
 import { LOCAL_FIRST_RETRY_MS, LOCAL_FIRST_TTL_MS } from './freshness'
+import { chooseMergeRow, isTrashedRow } from './merge'
+import { isDeletedRow, isPendingRow } from './registry'
+import type { LocalRow } from './registry'
 
 export type LocalFirstCollectionOptions<T> = {
   cacheName: string
@@ -252,36 +255,35 @@ export function useLocalFirstCollection<T>(options: LocalFirstCollectionOptions<
             .map((row) => [row.id, row]),
         )
         const remoteIds = new Set<string>()
-        const merged = remote.map((row) => {
+        const merged: T[] = []
+        for (const row of remote) {
           const record = row as T & { id?: string; updatedAt?: string | null }
-          if (!record.id) return row
+          if (!record.id) {
+            merged.push(row)
+            continue
+          }
           remoteIds.add(record.id)
-          const cached = existingById.get(record.id) as
-            | (T & { updatedAt?: string | null; pendingMove?: unknown })
-            | undefined
-          if (cached?.pendingMove) return cached
-          if (cached && String(cached.updatedAt ?? '') > String(record.updatedAt ?? '')) {
-            return cached
+          const remoteRow = record as unknown as LocalRow
+          const cached = existingById.get(record.id)
+          if (cached) {
+            const cachedRow = cached as unknown as LocalRow
+            if (isDeletedRow(cachedRow) || isTrashedRow(cachedRow)) continue
+            if (isDeletedRow(remoteRow) || isTrashedRow(remoteRow)) continue
+            const picked = chooseMergeRow<LocalRow>(cachedRow, remoteRow) as unknown as T | null
+            merged.push(picked ?? row)
+            continue
           }
-          return row
-        })
+          if (isDeletedRow(remoteRow) || isTrashedRow(remoteRow)) continue
+          merged.push(row)
+        }
         for (const row of existing) {
-          const record = row as T & {
-            id?: string
-            updatedAt?: string | null
-            pendingAction?: unknown
-            pendingDelete?: unknown
-            pendingKind?: unknown
-            pendingMove?: unknown
-          }
+          const record = row as T & { id?: string; updatedAt?: string | null }
           if (!record.id || remoteIds.has(record.id)) continue
+          const localRecord = row as unknown as LocalRow
+          if (isDeletedRow(localRecord)) continue
+          if (isTrashedRow(localRecord)) continue
           const updatedAt = record.updatedAt ? Date.parse(record.updatedAt) : Number.NaN
-          const pendingLocal = Boolean(
-            record.pendingAction ||
-              record.pendingDelete ||
-              record.pendingKind ||
-              record.pendingMove,
-          )
+          const pendingLocal = isPendingRow(localRecord)
           const appearedDuringFetch = !startIds.has(record.id)
           if (
             pendingLocal ||
@@ -294,6 +296,7 @@ export function useLocalFirstCollection<T>(options: LocalFirstCollectionOptions<
         const latestEntry = await readCacheEntry<T>(cacheName).catch(() => null)
         if (isCancelled() || seq !== requestSeqRef.current) return
         if (latestEntry) {
+          const removedIds = new Set<string>()
           const mergedIndex = new Map<string, number>()
           merged.forEach((row, index) => {
             const id = (row as { id?: unknown } | null)?.id
@@ -302,6 +305,12 @@ export function useLocalFirstCollection<T>(options: LocalFirstCollectionOptions<
           for (const row of latestEntry.items) {
             const record = row as T & { id?: string; updatedAt?: string | null }
             if (!record.id) continue
+            const localRecord = row as unknown as LocalRow
+            if (isDeletedRow(localRecord)) {
+              removedIds.add(record.id)
+              continue
+            }
+            if (isTrashedRow(localRecord)) continue
             const index = mergedIndex.get(record.id)
             if (index === undefined) {
               if (startIds.has(record.id)) continue
@@ -309,15 +318,14 @@ export function useLocalFirstCollection<T>(options: LocalFirstCollectionOptions<
               mergedIndex.set(record.id, merged.length - 1)
               continue
             }
-            const mergedRow = merged[index] as T & {
-              updatedAt?: string | null
-              pendingMove?: unknown
-            }
-            const incoming = record as T & { pendingMove?: unknown }
-            if (incoming.pendingMove) {
-              merged[index] = row
-            } else if (String(record.updatedAt ?? '') > String(mergedRow.updatedAt ?? '')) {
-              merged[index] = row
+            const mergedRow = merged[index] as unknown as LocalRow
+            const picked = chooseMergeRow<LocalRow>(mergedRow, localRecord) as unknown as T | null
+            if (picked) merged[index] = picked
+          }
+          if (removedIds.size > 0) {
+            for (let index = merged.length - 1; index >= 0; index -= 1) {
+              const id = (merged[index] as { id?: unknown } | null)?.id
+              if (typeof id === 'string' && removedIds.has(id)) merged.splice(index, 1)
             }
           }
         }
