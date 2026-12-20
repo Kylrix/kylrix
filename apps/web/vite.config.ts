@@ -1,3 +1,4 @@
+import path from 'node:path'
 import { defineConfig } from 'vite'
 import type { Plugin } from 'vite'
 import { devtools } from '@tanstack/devtools-vite'
@@ -81,6 +82,34 @@ function serverOnlyClientStubs(): Plugin {
   }
 }
 
+// `workers-og` ships Cloudflare-style default wasm imports
+// (`import wasm from './*.wasm'`) that must resolve to a WebAssembly.Module.
+// Node's SSR loader cannot import bare `.wasm` files, so in dev we compile those
+// assets ourselves instead of externalizing the package.
+function workersOgWasmDev(): Plugin {
+  const prefix = '\0kylrix-wasm-module:'
+  return {
+    name: 'kylrix:workers-og-wasm-dev',
+    enforce: 'pre',
+    apply: (_config, env) => env.command === 'serve',
+    resolveId(source, importer) {
+      if (this.environment.name !== 'ssr') return null
+      if (!importer || !source.endsWith('.wasm')) return null
+      if (!importer.replace(/\\/g, '/').includes('/workers-og/')) return null
+      return `${prefix}${path.resolve(path.dirname(importer), source)}`
+    },
+    load(id) {
+      if (!id.startsWith(prefix)) return null
+      const filePath = id.slice(prefix.length)
+      return [
+        "import { readFileSync } from 'node:fs'",
+        `const bytes = readFileSync(${JSON.stringify(filePath)})`,
+        'export default new WebAssembly.Module(bytes)',
+      ].join('\n')
+    },
+  }
+}
+
 // Guarantee the Node self-host bundle lands at dist/server/index.js regardless
 // of the default SSR entry naming.
 function selfHostServerEntry(): Plugin {
@@ -147,6 +176,9 @@ export default defineConfig(({ command }) => {
       'process.env.TSS_ROUTER_BASEPATH': '""',
       ...(selfHostBuild ? { 'import.meta.env.VITE_SELFHOSTED': '"true"' } : {}),
     },
+    ...(command === 'serve'
+      ? { environments: { ssr: { resolve: { noExternal: ['workers-og'] } } } }
+      : {}),
     plugins: [
       devtools(),
       ...(command === 'build' && !selfHostBuild
@@ -158,6 +190,7 @@ export default defineConfig(({ command }) => {
       startDefineFix(),
       cloudflareWorkersDevShim(selfHostBuild),
       ...(selfHostBuild ? [selfHostServerEntry()] : []),
+      workersOgWasmDev(),
       serverOnlyClientStubs(),
     ],
   }
