@@ -611,7 +611,7 @@ export const createVaultSecret = createServerFn({ method: 'POST' })
       }
       if (existing) {
         if (existing.isTrashed) {
-          return conflictResult(id, 'trashed', existing.updatedAt ?? existing.deletedAt)
+          return conflictResult(id, 'trashed', existing.updatedAt)
         }
         const previousMeta = parseMetadata(existing.metadata)
         const incomingMeta = data.metadata ? parseMetadata(data.metadata) : {}
@@ -756,7 +756,7 @@ export const updateVaultSecret = createServerFn({ method: 'POST' })
     const row = await loadAccessibleVaultRowIncludingTrash(userId, data.id)
     if (!row) throw new Error('Vault item not found')
     if (row.isTrashed) {
-      return conflictResult(data.id, 'trashed', row.updatedAt ?? row.deletedAt)
+      return conflictResult(data.id, 'trashed', row.updatedAt)
     }
     if (isStaleExpected(data.expectedUpdatedAt, row.updatedAt)) {
       return conflictResult(data.id, 'stale', row.updatedAt)
@@ -840,7 +840,7 @@ export const deleteVaultSecret = createServerFn({ method: 'POST' })
     const row = await loadAccessibleVaultRowIncludingTrash(userId, data.id)
     if (!row) throw new Error('Vault item not found')
     if (row.isTrashed) {
-      return { id: data.id, updatedAt: row.updatedAt ?? row.deletedAt }
+      return { id: data.id, updatedAt: row.updatedAt }
     }
     if (isStaleExpected(data.expectedUpdatedAt, row.updatedAt)) {
       return conflictResult(data.id, 'stale', row.updatedAt)
@@ -895,7 +895,7 @@ export const setVaultSecretPublic = createServerFn({ method: 'POST' })
     const row = await loadAccessibleVaultRowIncludingTrash(userId, data.id)
     if (!row) throw new Error('Vault item not found')
     if (row.isTrashed) {
-      return conflictResult(data.id, 'trashed', row.updatedAt ?? row.deletedAt)
+      return conflictResult(data.id, 'trashed', row.updatedAt)
     }
     if (isStaleExpected(data.expectedUpdatedAt, row.updatedAt)) {
       return conflictResult(data.id, 'stale', row.updatedAt)

@@ -94,7 +94,7 @@ export function buildPendingEventUpdate(
   return {
     ...event,
     ...patch,
-    ...capturePendingPatch(event as unknown as Record<string, unknown>, patch),
+    ...capturePendingPatch(event, patch),
     updatedAt: new Date().toISOString(),
     localOnly: true,
     pendingAction: event.localOnly && event.pendingAction === 'create' ? 'create' : 'update',
@@ -106,7 +106,7 @@ export function buildPendingEventUpdate(
 export function buildPendingEventDelete(event: EventItem): LocalEvent {
   return {
     ...event,
-    pendingBaseUpdatedAt: pendingBaseOf(event as unknown as Record<string, unknown>),
+    pendingBaseUpdatedAt: pendingBaseOf(event),
     updatedAt: new Date().toISOString(),
     localOnly: true,
     pendingDelete: true,

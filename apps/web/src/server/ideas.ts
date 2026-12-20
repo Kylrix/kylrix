@@ -149,7 +149,7 @@ export const createIdea = createServerFn({ method: 'POST' })
       return conflictResult(
         data.id!,
         'trashed',
-        existing.updatedAt ?? existing.deletedAt ?? null,
+        existing.updatedAt,
       )
     }
 
@@ -348,7 +348,7 @@ export const updateIdea = createServerFn({ method: 'POST' })
       (existing.workspaceId ? await canWriteToWorkspace(userId, existing.workspaceId) : false)
     if (!allowed) throw new Error('You do not have access to this idea')
     if (existing.isTrashed || existing.deletedAt) {
-      return conflictResult(data.id, 'trashed', existing.updatedAt ?? existing.deletedAt)
+      return conflictResult(data.id, 'trashed', existing.updatedAt)
     }
     if (isStaleExpected(data.expectedUpdatedAt, existing.updatedAt)) {
       return conflictResult(data.id, 'stale', existing.updatedAt)
@@ -424,7 +424,7 @@ export const deleteIdea = createServerFn({ method: 'POST' })
       (existing.workspaceId ? await canWriteToWorkspace(userId, existing.workspaceId) : false)
     if (!allowed) throw new Error('You do not have access to this idea')
     if (existing.isTrashed || existing.deletedAt) {
-      return { id: data.id, updatedAt: existing.updatedAt ?? existing.deletedAt }
+      return { id: data.id, updatedAt: existing.updatedAt }
     }
     if (isStaleExpected(data.expectedUpdatedAt, existing.updatedAt)) {
       return conflictResult(data.id, 'stale', existing.updatedAt)

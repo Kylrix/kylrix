@@ -84,7 +84,7 @@ export function buildPendingGoalUpdate(
   return {
     ...goal,
     ...patch,
-    ...capturePendingPatch(goal as unknown as Record<string, unknown>, patch),
+    ...capturePendingPatch(goal, patch),
     updatedAt: new Date().toISOString(),
     localOnly: true,
     pendingAction: goal.localOnly && goal.pendingAction === 'create' ? 'create' : 'update',
@@ -96,7 +96,7 @@ export function buildPendingGoalUpdate(
 export function buildPendingGoalDelete(goal: Goal): LocalGoal {
   return {
     ...goal,
-    pendingBaseUpdatedAt: pendingBaseOf(goal as unknown as Record<string, unknown>),
+    pendingBaseUpdatedAt: pendingBaseOf(goal),
     updatedAt: new Date().toISOString(),
     localOnly: true,
     pendingDelete: true,

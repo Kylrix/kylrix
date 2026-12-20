@@ -489,11 +489,12 @@ export function AppShell({
   useEffect(() => {
     if (!online || !user) return
     const state = { cancelled: false }
+    const isCancelled = () => state.cancelled
     void (async () => {
       const restored = await flushPendingTrashRestores()
-      if (state.cancelled || restored === 0) return
+      if (isCancelled() || restored === 0) return
       await flushPendingNow()
-      if (!state.cancelled) void router.invalidate()
+      if (!isCancelled()) void router.invalidate()
     })()
     return () => {
       state.cancelled = true

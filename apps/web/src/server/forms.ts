@@ -209,7 +209,7 @@ export const createForm = createServerFn({ method: 'POST' })
       return conflictResult(
         data.id!,
         'trashed',
-        existing.updatedAt ?? existing.deletedAt ?? null,
+        existing.updatedAt,
       )
     }
 
@@ -485,7 +485,7 @@ export const deleteForm = createServerFn({ method: 'POST' })
       throw new Error('You do not have access to this form')
     }
     if (rows[0].isTrash || rows[0].deletedAt) {
-      return { id: data.id, updatedAt: rows[0].updatedAt ?? rows[0].deletedAt }
+      return { id: data.id, updatedAt: rows[0].updatedAt }
     }
     if (isStaleExpected(data.expectedUpdatedAt, rows[0].updatedAt)) {
       return conflictResult(data.id, 'stale', rows[0].updatedAt)

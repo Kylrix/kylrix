@@ -185,7 +185,7 @@ async function putCacheRow(kind: ObjectKind, row: LocalRow): Promise<void> {
   const cacheName = CACHE_BY_KIND[kind]
   const existing = await readCache<Record<string, unknown>>(cacheName).catch(() => [])
   const previous = existing.find((item) => item.id === row.id)
-  if (previous && compareMergePreference(previous as LocalRow, stripped as LocalRow) > 0) {
+  if (previous && compareMergePreference(previous as LocalRow, stripped) > 0) {
     return
   }
   const next = sortCache(
@@ -1312,7 +1312,7 @@ async function finalizeSuccess(
           ? { ...snapshot, updatedAt: serverUpdatedAt, deletedAt: serverUpdatedAt }
           : snapshot,
       )
-      const trashItem = trashItemFromLocalRow(entry.kind, trashSnapshot as Record<string, unknown>)
+      const trashItem = trashItemFromLocalRow(entry.kind, trashSnapshot)
       if (trashItem) await upsertTrashCacheItem(trashItem)
     }
     if (current && current.updatedAt === snapshot?.updatedAt) {
@@ -1541,6 +1541,7 @@ async function flushQueue(force = false): Promise<void> {
     return
   }
   flushForceRequested = force
+  const shouldRerun = () => rerunRequested && enabled && isOnline()
   const promise = (async () => {
     flushing = true
     try {
@@ -1549,7 +1550,7 @@ async function flushQueue(force = false): Promise<void> {
         flushForceRequested = false
         rerunRequested = false
         await runFlushPass(forceThisPass)
-      } while (rerunRequested && enabled && isOnline())
+      } while (shouldRerun())
     } finally {
       flushing = false
       activeFlushPromise = null

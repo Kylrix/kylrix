@@ -180,7 +180,7 @@ export function useLocalFirstCollection<T>(options: LocalFirstCollectionOptions<
       const kind = detail?.kind
       if (!kind) return
       if (!kinds.includes('*') && !kinds.includes(kind)) return
-      if (detail?.payload?.restored === true) {
+      if (detail.payload?.restored === true) {
         refresh(true)
         return
       }

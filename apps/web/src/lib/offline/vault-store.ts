@@ -112,7 +112,7 @@ export function buildPendingVaultUpdate(
   return {
     ...item,
     ...patch,
-    ...capturePendingPatch(item as unknown as Record<string, unknown>, patch),
+    ...capturePendingPatch(item, patch),
     updatedAt: new Date().toISOString(),
     localOnly: true,
     pendingKind:
@@ -131,7 +131,7 @@ export function buildPendingVaultDelete(
 ): LocalVaultItem {
   return {
     ...item,
-    pendingBaseUpdatedAt: pendingBaseOf(item as unknown as Record<string, unknown>),
+    pendingBaseUpdatedAt: pendingBaseOf(item),
     updatedAt: new Date().toISOString(),
     localOnly: true,
     pendingKind: 'delete',

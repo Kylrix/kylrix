@@ -78,7 +78,7 @@ export function buildPendingFlowUpdate(
   return {
     ...flow,
     ...patch,
-    ...capturePendingPatch(flow as unknown as Record<string, unknown>, patch),
+    ...capturePendingPatch(flow, patch),
     stepCount: steps.length,
     triggerCount: triggers.length,
     detailSteps: steps,
@@ -93,7 +93,7 @@ export function buildPendingFlowUpdate(
 export function buildPendingFlowDelete(flow: FlowDetail): LocalFlow {
   return {
     ...flow,
-    pendingBaseUpdatedAt: pendingBaseOf(flow as unknown as Record<string, unknown>),
+    pendingBaseUpdatedAt: pendingBaseOf(flow),
     updatedAt: new Date().toISOString(),
     localOnly: true,
     pendingDelete: true,

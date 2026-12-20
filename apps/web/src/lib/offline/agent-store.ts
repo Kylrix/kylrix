@@ -83,7 +83,7 @@ export function buildPendingAgentUpdate(
   return {
     ...session,
     ...patch,
-    ...capturePendingPatch(existing as unknown as Record<string, unknown>, patch),
+    ...capturePendingPatch(existing, patch),
     updatedAt: new Date().toISOString(),
     localOnly: true,
     pendingAction: existing.pendingAction === 'create' ? 'create' : 'update',
@@ -94,7 +94,7 @@ export function buildPendingAgentUpdate(
 export function buildPendingAgentDelete(session: AgentSession): LocalAgentSession {
   return {
     ...session,
-    pendingBaseUpdatedAt: pendingBaseOf(session as unknown as Record<string, unknown>),
+    pendingBaseUpdatedAt: pendingBaseOf(session),
     updatedAt: new Date().toISOString(),
     localOnly: true,
     pendingDelete: true,

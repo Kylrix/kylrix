@@ -24,7 +24,7 @@ function stableValue(value: unknown): string {
     return `{${keys.map((key) => `${JSON.stringify(key)}:${stableValue(record[key])}`).join(',')}}`
   }
   if (value === undefined) return 'undefined'
-  return JSON.stringify(value) ?? 'null'
+  return JSON.stringify(value) || 'null'
 }
 
 export function rowVersion(row: LocalRow): string {

@@ -468,7 +468,7 @@ export async function restoreTrashItemForUser(
         throw new Error('You do not have access to this item')
       }
       workspaceId = row.workspaceId
-      if (!row.isTrashed) return { kind, id, restored: true, updatedAt: row.updatedAt ?? now }
+      if (!row.isTrashed) return { kind, id, restored: true, updatedAt: row.updatedAt }
       if (isStaleExpected(expectedUpdatedAt, row.updatedAt)) return conflict(row.updatedAt)
       await db
         .update(ideas)
@@ -493,7 +493,7 @@ export async function restoreTrashItemForUser(
         throw new Error('You do not have access to this item')
       }
       workspaceId = row.workspaceId
-      if (!row.isTrashed) return { kind, id, restored: true, updatedAt: row.updatedAt ?? now }
+      if (!row.isTrashed) return { kind, id, restored: true, updatedAt: row.updatedAt }
       if (isStaleExpected(expectedUpdatedAt, row.updatedAt)) return conflict(row.updatedAt)
       await db
         .update(goals)
@@ -520,7 +520,7 @@ export async function restoreTrashItemForUser(
       }
       workspaceId = row.workspaceId
       if (!row.isTrash && !row.isDeleted) {
-        return { kind, id, restored: true, updatedAt: row.updatedAt ?? now }
+        return { kind, id, restored: true, updatedAt: row.updatedAt }
       }
       if (isStaleExpected(expectedUpdatedAt, row.updatedAt)) return conflict(row.updatedAt)
       await db
@@ -546,7 +546,7 @@ export async function restoreTrashItemForUser(
         throw new Error('You do not have access to this item')
       }
       workspaceId = row.workspaceId
-      if (!row.isTrash) return { kind, id, restored: true, updatedAt: row.updatedAt ?? now }
+      if (!row.isTrash) return { kind, id, restored: true, updatedAt: row.updatedAt }
       if (isStaleExpected(expectedUpdatedAt, row.updatedAt)) return conflict(row.updatedAt)
       await db
         .update(forms)
@@ -599,7 +599,7 @@ export async function restoreTrashItemForUser(
         throw new Error('You do not have access to this item')
       }
       workspaceId = row.workspaceId
-      if (!row.isTrashed) return { kind, id, restored: true, updatedAt: row.updatedAt ?? now }
+      if (!row.isTrashed) return { kind, id, restored: true, updatedAt: row.updatedAt }
       if (isStaleExpected(expectedUpdatedAt, row.updatedAt)) return conflict(row.updatedAt)
       await db
         .update(vaultItems)
@@ -650,7 +650,7 @@ export async function restoreTrashItemForUser(
         throw new Error('You do not have access to this item')
       }
       workspaceId = row.workspaceId
-      if (!row.isTrash) return { kind, id, restored: true, updatedAt: row.updatedAt ?? now }
+      if (!row.isTrash) return { kind, id, restored: true, updatedAt: row.updatedAt }
       if (isStaleExpected(expectedUpdatedAt, row.updatedAt)) return conflict(row.updatedAt)
       await db
         .update(agenticSessions)

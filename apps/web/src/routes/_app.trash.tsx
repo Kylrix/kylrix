@@ -552,11 +552,12 @@ function TrashPage() {
   useEffect(() => {
     if (!signedIn || offline) return
     const state = { cancelled: false }
+    const isCancelled = () => state.cancelled
     void (async () => {
       const restored = await flushPendingTrashRestores()
-      if (state.cancelled || restored === 0) return
+      if (isCancelled() || restored === 0) return
       await flushPendingNow()
-      if (!state.cancelled) refresh(true)
+      if (!isCancelled()) refresh(true)
     })()
     return () => {
       state.cancelled = true
@@ -625,12 +626,10 @@ function TrashPage() {
         await enqueuePending(item.kind, item.id, 'upsert')
       } else {
         const payloadUpdatedAt =
-          typeof item.payload?.updatedAt === 'string' && item.payload.updatedAt
-            ? item.payload.updatedAt
-            : null
+          typeof item.payload?.updatedAt === 'string' ? item.payload.updatedAt : ''
         const expectedUpdatedAt = item.local
           ? null
-          : (payloadUpdatedAt ?? item.deletedAt ?? null)
+          : payloadUpdatedAt || item.deletedAt
         await queueTrashRestore(item.kind, item.id, expectedUpdatedAt)
         await restoreLocalTrash(item.kind, item.id)
       }

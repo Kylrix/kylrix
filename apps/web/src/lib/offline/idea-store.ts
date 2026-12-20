@@ -68,7 +68,7 @@ export function buildPendingIdeaUpdate(
   return {
     ...idea,
     ...patch,
-    ...capturePendingPatch(idea as unknown as Record<string, unknown>, patch),
+    ...capturePendingPatch(idea, patch),
     updatedAt: new Date().toISOString(),
     localOnly: true,
     pendingAction: idea.localOnly && idea.pendingAction === 'create' ? 'create' : 'update',
@@ -78,7 +78,7 @@ export function buildPendingIdeaUpdate(
 export function buildPendingIdeaDelete(idea: Idea): LocalIdea {
   return {
     ...idea,
-    pendingBaseUpdatedAt: pendingBaseOf(idea as unknown as Record<string, unknown>),
+    pendingBaseUpdatedAt: pendingBaseOf(idea),
     updatedAt: new Date().toISOString(),
     localOnly: true,
     pendingDelete: true,

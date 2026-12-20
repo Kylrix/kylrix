@@ -94,7 +94,7 @@ export function buildPendingTotpUpdate(
   return {
     ...item,
     ...patch,
-    ...capturePendingPatch(item as unknown as Record<string, unknown>, patch),
+    ...capturePendingPatch(item, patch),
     updatedAt: new Date().toISOString(),
     localOnly: true,
     pendingKind: item.localOnly && item.pendingKind === 'create' ? 'create' : 'update',
@@ -111,7 +111,7 @@ export function buildPendingTotpDelete(
 ): LocalTotpItem {
   return {
     ...item,
-    pendingBaseUpdatedAt: pendingBaseOf(item as unknown as Record<string, unknown>),
+    pendingBaseUpdatedAt: pendingBaseOf(item),
     localOnly: true,
     pendingKind: 'delete',
   }

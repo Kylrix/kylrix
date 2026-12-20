@@ -74,7 +74,7 @@ export function buildPendingFormUpdate(
   return {
     ...form,
     ...patch,
-    ...capturePendingPatch(form as unknown as Record<string, unknown>, patch),
+    ...capturePendingPatch(form, patch),
     fields: detailFields.map((field) => field.label),
     detailFields,
     fieldCount: detailFields.length,
@@ -93,7 +93,7 @@ export function buildPendingFormDelete(
 ): LocalForm {
   return {
     ...form,
-    pendingBaseUpdatedAt: pendingBaseOf(form as unknown as Record<string, unknown>),
+    pendingBaseUpdatedAt: pendingBaseOf(form),
     updatedAt: new Date().toISOString(),
     localOnly: true,
     pendingDelete: true,
