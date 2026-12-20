@@ -264,11 +264,6 @@ function pageData(slug: OgPageKey): OgVisualData {
       }
     case 'tags':
       return { tags: ['product', 'design', 'engineering', 'launch', 'docs'] }
-    case 'search':
-      return {
-        counts: ['Ideas', 'Goals', 'Events'],
-        description: 'Search across every object in your workspace.',
-      }
     case 'trash':
       return {
         counts: ['Recoverable', 'Restore', 'Purge'],

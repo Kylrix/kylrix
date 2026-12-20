@@ -36,7 +36,6 @@ import { Route as AppEventsRouteImport } from './routes/_app.events'
 import { Route as AppFlowsRouteImport } from './routes/_app.flows'
 import { Route as AppFormsRouteImport } from './routes/_app.forms'
 import { Route as AppGoalsRouteImport } from './routes/_app.goals'
-import { Route as AppSearchRouteImport } from './routes/_app.search'
 import { Route as AppSettingsRouteImport } from './routes/_app.settings'
 import { Route as AppTagsRouteImport } from './routes/_app.tags'
 import { Route as AppTotpRouteImport } from './routes/_app.totp'
@@ -260,11 +259,6 @@ const AppFormsRoute = AppFormsRouteImport.update({
 const AppGoalsRoute = AppGoalsRouteImport.update({
   id: '/goals',
   path: '/goals',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppSearchRoute = AppSearchRouteImport.update({
-  id: '/search',
-  path: '/search',
   getParentRoute: () => AppRoute,
 } as any)
 const AppSettingsRoute = AppSettingsRouteImport.update({
@@ -730,7 +724,6 @@ export interface FileRoutesByFullPath {
   '/flows': typeof AppFlowsRouteWithChildren
   '/forms': typeof AppFormsRouteWithChildren
   '/goals': typeof AppGoalsRouteWithChildren
-  '/search': typeof AppSearchRoute
   '/settings': typeof AppSettingsRouteWithChildren
   '/tags': typeof AppTagsRoute
   '/totp': typeof AppTotpRoute
@@ -841,7 +834,6 @@ export interface FileRoutesByTo {
   '/.well-known/openid-configuration': typeof DotwellKnownOpenidConfigurationRouteWithChildren
   '/codes': typeof AppCodesRoute
   '/flows': typeof AppFlowsRouteWithChildren
-  '/search': typeof AppSearchRoute
   '/settings': typeof AppSettingsRouteWithChildren
   '/tags': typeof AppTagsRoute
   '/totp': typeof AppTotpRoute
@@ -956,7 +948,6 @@ export interface FileRoutesById {
   '/_app/flows': typeof AppFlowsRouteWithChildren
   '/_app/forms': typeof AppFormsRouteWithChildren
   '/_app/goals': typeof AppGoalsRouteWithChildren
-  '/_app/search': typeof AppSearchRoute
   '/_app/settings': typeof AppSettingsRouteWithChildren
   '/_app/tags': typeof AppTagsRoute
   '/_app/totp': typeof AppTotpRoute
@@ -1072,7 +1063,6 @@ export interface FileRouteTypes {
     | '/flows'
     | '/forms'
     | '/goals'
-    | '/search'
     | '/settings'
     | '/tags'
     | '/totp'
@@ -1183,7 +1173,6 @@ export interface FileRouteTypes {
     | '/.well-known/openid-configuration'
     | '/codes'
     | '/flows'
-    | '/search'
     | '/settings'
     | '/tags'
     | '/totp'
@@ -1297,7 +1286,6 @@ export interface FileRouteTypes {
     | '/_app/flows'
     | '/_app/forms'
     | '/_app/goals'
-    | '/_app/search'
     | '/_app/settings'
     | '/_app/tags'
     | '/_app/totp'
@@ -1643,13 +1631,6 @@ declare module '@tanstack/react-router' {
       path: '/goals'
       fullPath: '/goals'
       preLoaderRoute: typeof AppGoalsRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/search': {
-      id: '/_app/search'
-      path: '/search'
-      fullPath: '/search'
-      preLoaderRoute: typeof AppSearchRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/settings': {
@@ -2332,7 +2313,6 @@ interface AppRouteChildren {
   AppFlowsRoute: typeof AppFlowsRouteWithChildren
   AppFormsRoute: typeof AppFormsRouteWithChildren
   AppGoalsRoute: typeof AppGoalsRouteWithChildren
-  AppSearchRoute: typeof AppSearchRoute
   AppSettingsRoute: typeof AppSettingsRouteWithChildren
   AppTagsRoute: typeof AppTagsRoute
   AppTotpRoute: typeof AppTotpRoute
@@ -2353,7 +2333,6 @@ const AppRouteChildren: AppRouteChildren = {
   AppFlowsRoute: AppFlowsRouteWithChildren,
   AppFormsRoute: AppFormsRouteWithChildren,
   AppGoalsRoute: AppGoalsRouteWithChildren,
-  AppSearchRoute: AppSearchRoute,
   AppSettingsRoute: AppSettingsRouteWithChildren,
   AppTagsRoute: AppTagsRoute,
   AppTotpRoute: AppTotpRoute,

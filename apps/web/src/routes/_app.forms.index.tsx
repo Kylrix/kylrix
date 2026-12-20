@@ -250,6 +250,7 @@ function FormsPage() {
             return (
               <ContextMenuTarget
                 key={form.id}
+                data-search-hit={`form:${form.id}`}
                 onMenu={() => showFormMenu(form)}
                 onClick={() => openDetail('form', form.id)}
                 onKeyDown={(event) => {

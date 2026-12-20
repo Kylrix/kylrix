@@ -375,6 +375,7 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
 
   return (
     <SidebarFrame
+      dataSearchHit={`agent_session:${id}`}
       icon={<Bot size={15} />}
       accent="#F59E0B"
       title={session?.title || 'Agent session'}

@@ -10,7 +10,6 @@ export type OgVisual =
   | 'workspace'
   | 'settings'
   | 'tags'
-  | 'search'
   | 'trash'
   | 'plan'
   | 'docs'
@@ -169,18 +168,6 @@ export const OG_PAGES = {
     chips: ['Ideas', 'Goals', 'Quick filters'],
     accent: ['#EC4899', '#8B5CF6'],
     visual: 'tags',
-  },
-  search: {
-    title: 'Search · Kylrix',
-    description: 'Search ideas, goals, events, forms, flows, and secrets in one place.',
-    path: '/search',
-    ogTitle: 'Search everything',
-    eyebrow: 'SEARCH',
-    headline: 'Everything you saved, one search away.',
-    blurb: 'Search across ideas, goals, events, forms, flows, sessions, and vault metadata.',
-    chips: ['Instant local search', 'Quick jumps', 'Offline-ready'],
-    accent: ['#22D3EE', '#6366F1'],
-    visual: 'search',
   },
   trash: {
     title: 'Trash · Kylrix',

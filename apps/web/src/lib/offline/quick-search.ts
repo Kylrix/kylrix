@@ -1,3 +1,4 @@
+import type { Workspace } from '../../server/workspaces'
 import type { EventItem } from '../../server/events'
 import type { Flow } from '../../server/flows'
 import type { Form } from '../../server/forms'
@@ -14,7 +15,6 @@ import type { LocalVaultItem } from './vault-store'
 import type { AgentSession } from '../../server/agents'
 import type { TotpSecretRow, VaultSecretRow } from '../../server/vault'
 import {
-  hydrateOfflineMemory,
   listCacheSync,
   listLocalStoreSync,
   readCacheSync,
@@ -30,6 +30,7 @@ export type QuickHitKind =
   | 'agent_session'
   | 'vault'
   | 'totp'
+  | 'user'
 
 export type QuickHit = {
   id: string
@@ -42,10 +43,17 @@ export type QuickHit = {
   score?: number
   localOnly?: boolean
   cachedOnly?: boolean
+  workspaceIds?: string[]
+  username?: string | null
+  image?: string | null
+  isSelf?: boolean
 }
 
 type SearchDoc = {
   hit: QuickHit
+  workspaceId?: string | null
+  ownerId?: string | null
+  workspaceIds?: string[]
   titleNorm: string
   titleWords: string[]
   tagsWords: string[]
@@ -59,15 +67,38 @@ type SearchDoc = {
 
 type SourcedRow<T> = { row: T; fromLocal: boolean }
 
-type SearchOptions = {
+export type SearchWorkspaceScope = Pick<Workspace, 'id' | 'isPersonal' | 'role'>
+
+export type SearchUserCacheRow = {
+  id: string
+  kind?: 'user'
+  name: string
+  username?: string | null
+  email?: string | null
+  image?: string | null
+  workspaceIds?: string[]
+  workspaceNames?: string[]
+  updatedAt?: string | null
+  isSelf?: boolean
+}
+
+export type SearchOptions = {
   limit?: number
+  workspace?: SearchWorkspaceScope | null
+  currentUser?: {
+    id: string
+    name?: string | null
+    username?: string | null
+    email?: string | null
+    image?: string | null
+  } | null
 }
 
 const MIN_QUERY_LENGTH = 1
 
 let cachedDocs: SearchDoc[] | null = null
+let cachedDocsUserId: string | null = null
 let changesSubscribed = false
-let hydrationAcknowledged = false
 
 function subscribeToChanges(): void {
   if (changesSubscribed || typeof window === 'undefined') return
@@ -82,6 +113,7 @@ function subscribeToChanges(): void {
 
 export function invalidateLocalSearchIndex(): void {
   cachedDocs = null
+  cachedDocsUserId = null
 }
 
 function localRows<T extends { id: string }>(storeName: string): T[] {
@@ -176,6 +208,10 @@ function buildDoc(input: {
   updatedAt: string
   workspaceId?: string | null
   ownerId?: string | null
+  workspaceIds?: string[]
+  username?: string | null
+  image?: string | null
+  isSelf?: boolean
   fromLocal: boolean
 }): SearchDoc {
   const title = input.title.trim() || 'Untitled'
@@ -199,7 +235,16 @@ function buildDoc(input: {
       ownerId: input.ownerId ?? null,
       localOnly: input.fromLocal,
       cachedOnly: !input.fromLocal,
+      ...(input.workspaceIds && input.workspaceIds.length > 0
+        ? { workspaceIds: input.workspaceIds }
+        : {}),
+      ...(input.username != null ? { username: input.username } : {}),
+      ...(input.image != null ? { image: input.image } : {}),
+      ...(input.isSelf ? { isSelf: true } : {}),
     },
+    workspaceId: input.workspaceId ?? null,
+    ownerId: input.ownerId ?? null,
+    workspaceIds: input.workspaceIds,
     titleNorm,
     titleWords,
     tagsWords,
@@ -212,7 +257,44 @@ function buildDoc(input: {
   }
 }
 
-function buildDocs(): SearchDoc[] {
+function scalarText(value: unknown): string {
+  if (typeof value === 'string') return value
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value)
+  if (Array.isArray(value)) return value.map(scalarText).join(' ')
+  if (value && typeof value === 'object') {
+    return Object.values(value as Record<string, unknown>).map(scalarText).join(' ')
+  }
+  return ''
+}
+
+function fieldText(row: unknown, keys: string[]): string {
+  if (!row || typeof row !== 'object') return ''
+  const record = row as Record<string, unknown>
+  return keys
+    .map((key) => scalarText(record[key]))
+    .filter((value) => value.length > 0)
+    .join(' ')
+}
+
+function formFieldsText(row: unknown): string {
+  if (!row || typeof row !== 'object') return ''
+  const record = row as Record<string, unknown>
+  const parts: string[] = []
+  if (Array.isArray(record.detailFields)) parts.push(scalarText(record.detailFields))
+  const rawFields = record.fields
+  if (Array.isArray(rawFields)) {
+    parts.push(scalarText(rawFields))
+  } else if (typeof rawFields === 'string' && rawFields.trim()) {
+    try {
+      parts.push(scalarText(JSON.parse(rawFields)))
+    } catch {
+      parts.push(rawFields)
+    }
+  }
+  return parts.join(' ')
+}
+
+function buildDocs(currentUser?: SearchOptions['currentUser']): SearchDoc[] {
   const docs: SearchDoc[] = []
 
   const ideaRows = mergeSourced<LocalIdea | Idea>(
@@ -227,7 +309,11 @@ function buildDocs(): SearchDoc[] {
         kind: 'idea',
         title: row.title || 'Untitled idea',
         snippet: row.summary || row.content || '',
-        body: [row.summary || '', row.content || ''].join(' '),
+        body: [
+          row.summary || '',
+          row.content || '',
+          fieldText(row, ['category', 'format']),
+        ].join(' '),
         tags: row.tags,
         updatedAt: row.updatedAt,
         workspaceId: row.workspaceId,
@@ -249,7 +335,10 @@ function buildDocs(): SearchDoc[] {
         kind: 'goal',
         title: row.title || 'Untitled goal',
         snippet: row.description || '',
-        body: row.description || '',
+        body: [
+          row.description || '',
+          fieldText(row, ['status', 'priority', 'dueDate']),
+        ].join(' '),
         tags: row.tags,
         updatedAt: row.updatedAt,
         workspaceId: row.workspaceId,
@@ -271,7 +360,15 @@ function buildDocs(): SearchDoc[] {
         kind: 'event',
         title: row.title || 'Untitled event',
         snippet: row.location || row.description || '',
-        body: [row.title || '', row.description || '', row.location || '', row.meetingUrl || ''].join(' '),
+        body: [
+          row.title || '',
+          row.description || '',
+          row.location || '',
+          row.meetingUrl || '',
+          row.status || '',
+          row.startTime || '',
+          row.endTime || '',
+        ].join(' '),
         updatedAt: row.updatedAt || row.startTime || '',
         workspaceId: row.workspaceId,
         ownerId: row.creatorId,
@@ -292,7 +389,7 @@ function buildDocs(): SearchDoc[] {
         kind: 'form',
         title: row.title || 'Untitled form',
         snippet: row.description || '',
-        body: [row.description || '', row.status ?? ''].join(' '),
+        body: [row.description || '', row.status ?? '', formFieldsText(row)].join(' '),
         updatedAt: row.updatedAt,
         workspaceId: row.workspaceId,
         ownerId: row.userId,
@@ -313,9 +410,13 @@ function buildDocs(): SearchDoc[] {
         kind: 'flow',
         title: row.name || 'Untitled flow',
         snippet: row.description || '',
-        body: [row.description || '', row.kind || ''].join(' '),
+        body: [
+          row.description || '',
+          row.kind || '',
+          fieldText(row, ['niche', 'reviewStatus', 'detailSteps', 'detailTriggers']),
+        ].join(' '),
         updatedAt: row.updatedAt || '',
-        workspaceId: null,
+        workspaceId: row.workspaceId ?? null,
         ownerId: row.ownerId,
         fromLocal,
       }),
@@ -334,7 +435,11 @@ function buildDocs(): SearchDoc[] {
         kind: 'agent_session',
         title: row.title || 'Untitled session',
         snippet: row.harness || '',
-        body: [row.harness || '', row.status ?? ''].join(' '),
+        body: [
+          row.harness || '',
+          row.status ?? '',
+          fieldText(row, ['targetType', 'targetId']),
+        ].join(' '),
         updatedAt: row.updatedAt || '',
         workspaceId: row.workspaceId,
         fromLocal,
@@ -354,10 +459,16 @@ function buildDocs(): SearchDoc[] {
         kind: 'vault',
         title: row.name || 'Untitled vault item',
         snippet: [row.username, row.url].filter(Boolean).join(' · ') || 'Vault item',
-        body: [row.name || '', row.username || '', row.url || ''].join(' '),
+        body: [
+          row.name || '',
+          row.username || '',
+          row.url || '',
+          fieldText(row, ['itemType', 'type']),
+        ].join(' '),
         updatedAt: row.updatedAt,
         workspaceId: row.workspaceId,
         ownerId: row.userId,
+        workspaceIds: row.workspaceIds,
         fromLocal,
       }),
     )
@@ -379,6 +490,57 @@ function buildDocs(): SearchDoc[] {
         body: [row.account || '', row.accountName || '', row.issuer || '', row.url || ''].join(' '),
         updatedAt: row.createdAt || '',
         workspaceId: row.workspaceId,
+        workspaceIds: row.workspaceIds,
+        fromLocal,
+      }),
+    )
+  }
+
+  const cachedUsers = cacheRows<SearchUserCacheRow>('search_users')
+  const userRows = new Map<string, { row: SearchUserCacheRow; fromLocal: boolean }>()
+  for (const row of cachedUsers) {
+    if (!row || typeof row.id !== 'string' || !row.id) continue
+    userRows.set(row.id, { row, fromLocal: false })
+  }
+  if (currentUser && typeof currentUser.id === 'string' && currentUser.id) {
+    const existing = userRows.get(currentUser.id)
+    userRows.set(currentUser.id, {
+      row: {
+        ...(existing?.row ?? { id: currentUser.id, name: currentUser.name || currentUser.username || 'You' }),
+        id: currentUser.id,
+        name: currentUser.name || existing?.row.name || currentUser.username || 'You',
+        username: currentUser.username ?? existing?.row.username ?? null,
+        email: currentUser.email ?? existing?.row.email ?? null,
+        image: currentUser.image ?? existing?.row.image ?? null,
+        isSelf: true,
+      },
+      fromLocal: true,
+    })
+  }
+  for (const { row, fromLocal } of userRows.values()) {
+    const username = typeof row.username === 'string' ? row.username.replace(/^@+/, '').trim() : ''
+    const name = (row.name || username || 'Kylrix user').trim()
+    const workspaceNames = Array.isArray(row.workspaceNames)
+      ? row.workspaceNames.filter((value): value is string => typeof value === 'string' && Boolean(value))
+      : []
+    const handle = username ? `@${username}` : ''
+    docs.push(
+      buildDoc({
+        id: row.id,
+        kind: 'user',
+        title: name,
+        snippet: [handle, row.isSelf ? 'You' : '', workspaceNames.slice(0, 2).join(', ')]
+          .filter(Boolean)
+          .join(' · ') || 'Kylrix user',
+        body: [name, username, row.email ?? '', workspaceNames.join(' ')].join(' '),
+        tags: workspaceNames,
+        updatedAt: row.updatedAt || '',
+        workspaceId: null,
+        ownerId: row.id,
+        workspaceIds: Array.isArray(row.workspaceIds) ? row.workspaceIds : [],
+        username: username || null,
+        image: row.image ?? null,
+        isSelf: Boolean(row.isSelf),
         fromLocal,
       }),
     )
@@ -387,9 +549,32 @@ function buildDocs(): SearchDoc[] {
   return docs
 }
 
-function docsForSearch(): SearchDoc[] {
+function docMatchesWorkspace(doc: SearchDoc, workspace?: SearchWorkspaceScope | null): boolean {
+  if (!workspace) return true
+  const hit = doc.hit
+  if (hit.kind === 'user') {
+    if (hit.isSelf) return true
+    return Boolean(doc.workspaceIds?.includes(workspace.id))
+  }
+  const workspaceId = doc.workspaceId ?? null
+  const ownerId = doc.ownerId ?? null
+  if (workspace.isPersonal) {
+    if (workspaceId) return workspaceId === workspace.id
+    if (doc.workspaceIds?.includes(workspace.id)) return true
+    if (ownerId) return ownerId === workspace.id
+    return workspace.role === 'owner'
+  }
+  if (workspaceId) return workspaceId === workspace.id
+  return Boolean(doc.workspaceIds?.includes(workspace.id))
+}
+
+function docsForSearch(currentUser?: SearchOptions['currentUser']): SearchDoc[] {
   subscribeToChanges()
-  if (!cachedDocs) cachedDocs = buildDocs()
+  const userId = currentUser?.id ?? null
+  if (!cachedDocs || cachedDocsUserId !== userId) {
+    cachedDocs = buildDocs(currentUser)
+    cachedDocsUserId = userId
+  }
   return cachedDocs
 }
 
@@ -482,14 +667,19 @@ function snippetFor(text: string, tokens: string[], fallback: string): string {
   return `…${cleaned.slice(Math.max(0, at - 36), at + 84)}`
 }
 
-function searchDocs(raw: string, limit: number): QuickHit[] {
+function searchDocs(
+  raw: string,
+  limit: number,
+  options: { workspace?: SearchWorkspaceScope | null; currentUser?: SearchOptions['currentUser'] } = {},
+): QuickHit[] {
   const queryNorm = normalizeText(raw)
   if (queryNorm.length < MIN_QUERY_LENGTH) return []
   const tokens = wordsOf(queryNorm, 6)
   if (tokens.length === 0) return []
 
   const scored: Array<{ doc: SearchDoc; score: number }> = []
-  for (const doc of docsForSearch()) {
+  for (const doc of docsForSearch(options.currentUser)) {
+    if (!docMatchesWorkspace(doc, options.workspace)) continue
     const score = scoreDoc(doc, queryNorm, tokens)
     if (score > 0) scored.push({ doc, score })
   }
@@ -511,22 +701,8 @@ function searchDocs(raw: string, limit: number): QuickHit[] {
 export function searchLocalEverythingSync(raw: string, options: SearchOptions = {}): QuickHit[] {
   const limit = Math.max(1, Math.min(200, Math.floor(options.limit ?? 24)))
   try {
-    return searchDocs(raw, limit)
+    return searchDocs(raw, limit, options)
   } catch {
     return []
   }
-}
-
-export async function searchLocalEverything(
-  raw: string,
-  options: SearchOptions = {},
-): Promise<QuickHit[]> {
-  if (typeof window !== 'undefined') {
-    await hydrateOfflineMemory().catch(() => undefined)
-    if (!hydrationAcknowledged) {
-      hydrationAcknowledged = true
-      cachedDocs = null
-    }
-  }
-  return searchLocalEverythingSync(raw, options)
 }

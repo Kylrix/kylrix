@@ -298,6 +298,7 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
 
   return (
     <SidebarFrame
+      dataSearchHit={`idea:${id}`}
       icon={<FileText size={15} />}
       accent="#EC4899"
       title="Idea"

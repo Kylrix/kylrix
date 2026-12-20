@@ -412,6 +412,7 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
 
   return (
     <SidebarFrame
+      dataSearchHit={`event:${id}`}
       icon={<Calendar size={15} />}
       accent="#22C55E"
       title={event?.title || 'Event'}

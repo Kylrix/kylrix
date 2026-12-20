@@ -19,6 +19,7 @@ export function ObjectCard({
   subtitle,
   trailing,
   footer,
+  dataSearchHit,
 }: {
   variant?: 'idea' | 'task'
   uniform?: boolean
@@ -35,6 +36,7 @@ export function ObjectCard({
   subtitle?: ReactNode
   trailing?: ReactNode
   footer?: ReactNode
+  dataSearchHit?: string
 }) {
   const isIdea = variant === 'idea'
   const rootClass = isIdea
@@ -79,6 +81,7 @@ export function ObjectCard({
       onClick={handleClick}
       onKeyDown={handleKey}
       onContextMenu={onContextMenu}
+      data-search-hit={dataSearchHit}
       {...longPressHandlers}
       className={rootClass}
     >

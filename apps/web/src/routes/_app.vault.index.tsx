@@ -562,6 +562,7 @@ function VaultPage() {
                   return (
                     <ContextMenuTarget
                       key={item.id}
+                      data-search-hit={`vault:${item.id}`}
                       role="button"
                       tabIndex={0}
                       onMenu={() => showVaultMenu(item, title)}

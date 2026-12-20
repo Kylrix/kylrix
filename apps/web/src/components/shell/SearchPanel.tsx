@@ -1,6 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type UIEvent,
+} from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import {
+  ArrowDown,
   Bot,
   CalendarDays,
   ChevronRight,
@@ -8,6 +17,7 @@ import {
   FileText,
   GitFork,
   Keyboard,
+  Loader2,
   Lock,
   Search,
   ShieldCheck,
@@ -15,6 +25,7 @@ import {
   Tag,
   Target,
   Trash2,
+  User,
   Workflow,
   X,
   Zap,
@@ -23,16 +34,27 @@ import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { useSidebarPanel } from '../sidebar/NativeSidebar'
 import { useObjectSidebar } from '../sidebar/ObjectSidebarProvider'
 import { LogoMark } from '../brand/Logo'
-import { itemMatchesWorkspaceScope, useWorkspace } from '../workspace/WorkspaceProvider'
-import { searchLocalEverything } from '../../lib/offline/quick-search'
-import type { QuickHit } from '../../lib/offline/quick-search'
-import { searchAll } from '../../server/search'
+import { useWorkspace } from '../workspace/WorkspaceProvider'
+import {
+  invalidateLocalSearchIndex,
+  searchLocalEverythingSync,
+} from '../../lib/offline/quick-search'
+import type { QuickHit, SearchUserCacheRow } from '../../lib/offline/quick-search'
+import {
+  hydrateOfflineMemory,
+  readCacheEntry,
+  subscribeLocalChanges,
+  writeCache,
+} from '../../lib/offline/store'
+import { listSearchUsers, searchAll } from '../../server/search'
+import type { SearchHit } from '../../server/search'
 import type { SessionUser } from '../../server/session'
 
 const KIND_META: Record<
   QuickHit['kind'],
   { label: string; plural: string; icon: typeof FileText; accent: string }
 > = {
+  user: { label: 'Person', plural: 'People', icon: User, accent: 'var(--ob-tone-sky)' },
   idea: { label: 'Idea', plural: 'Ideas', icon: FileText, accent: 'var(--ob-tone-indigo)' },
   goal: { label: 'Goal', plural: 'Goals', icon: Target, accent: 'var(--ob-tone-emerald)' },
   event: { label: 'Event', plural: 'Events', icon: CalendarDays, accent: 'var(--ob-tone-pink-soft)' },
@@ -44,6 +66,7 @@ const KIND_META: Record<
 }
 
 const KIND_ORDER: QuickHit['kind'][] = [
+  'user',
   'idea',
   'goal',
   'event',
@@ -88,23 +111,15 @@ const APPS: AppTarget[] = [
   { name: 'rules', label: 'Rules', color: 'var(--ob-tone-purple)', to: '/flows', icon: Zap },
 ]
 
-type FallbackTarget = {
+type BrowseTarget = {
   title: string
   description: string
   color: string
   icon: typeof FileText
-  to?: '/ideas' | '/goals' | '/vault' | '/flows'
-  action?: 'all'
+  to: '/ideas' | '/goals' | '/vault'
 }
 
-const SEARCH_TARGETS: FallbackTarget[] = [
-  {
-    title: 'All results',
-    description: 'Open the full search results page',
-    color: 'var(--ob-tone-indigo)',
-    icon: Search,
-    action: 'all',
-  },
+const BROWSE_TARGETS: BrowseTarget[] = [
   {
     title: 'Ideas',
     description: 'Browse notes and ideas',
@@ -129,6 +144,18 @@ const SEARCH_TARGETS: FallbackTarget[] = [
 ]
 
 const HISTORY_KEY = 'kylrix_search_history'
+const LOCAL_PAGE_SIZE = 60
+const LOCAL_MAX = 200
+const REMOTE_PAGE_SIZE = 24
+const REMOTE_DEBOUNCE_MS = 300
+const USER_CACHE_TTL_MS = 5 * 60 * 1000
+
+type SearchScopeMode = 'account' | 'workspace'
+
+type SearchPreset = {
+  query: string
+  nonce: number
+}
 
 function readHistory(): string[] {
   try {
@@ -142,32 +169,154 @@ function readHistory(): string[] {
   }
 }
 
+function hitKey(hit: { kind: string; id: string }): string {
+  return `${hit.kind}:${hit.id}`
+}
+
+function remoteToHit(hit: SearchHit): QuickHit {
+  const username = hit.username ? hit.username.replace(/^@+/, '').trim() : null
+  return {
+    id: hit.id,
+    kind: hit.kind,
+    title: hit.title,
+    snippet: hit.snippet,
+    updatedAt: hit.updatedAt,
+    workspaceId: hit.workspaceId ?? null,
+    ownerId: hit.ownerId ?? null,
+    score: hit.score,
+    workspaceIds: hit.workspaceIds,
+    username,
+    image: hit.image ?? null,
+    isSelf: hit.isSelf,
+  }
+}
+
+function appendRemoteHits(prev: QuickHit[], next: QuickHit[]): QuickHit[] {
+  const seen = new Set(prev.map(hitKey))
+  const merged = [...prev]
+  for (const hit of next) {
+    const key = hitKey(hit)
+    if (seen.has(key)) continue
+    seen.add(key)
+    merged.push(hit)
+  }
+  return merged
+}
+
+function mergeSearchHits(localHits: QuickHit[], remoteHits: QuickHit[]): QuickHit[] {
+  const merged = [...localHits]
+  const index = new Map<string, number>()
+  merged.forEach((hit, position) => {
+    const key = hitKey(hit)
+    if (!index.has(key)) index.set(key, position)
+  })
+  for (const hit of remoteHits) {
+    const key = hitKey(hit)
+    const position = index.get(key)
+    if (position === undefined) {
+      index.set(key, merged.length)
+      merged.push(hit)
+      continue
+    }
+    const existing = merged[position]
+    if (existing && existing.cachedOnly && !existing.localOnly) {
+      merged[position] = {
+        ...hit,
+        workspaceId: hit.workspaceId ?? existing.workspaceId ?? null,
+        ownerId: hit.ownerId ?? existing.ownerId ?? null,
+        workspaceIds: hit.workspaceIds ?? existing.workspaceIds,
+        username: hit.username ?? existing.username,
+        image: hit.image ?? existing.image,
+        isSelf: hit.isSelf ?? existing.isSelf,
+      }
+    }
+  }
+  return merged
+}
+
+function sameKeySet(a: Set<string>, b: Set<string>): boolean {
+  if (a.size !== b.size) return false
+  for (const key of b) {
+    if (!a.has(key)) return false
+  }
+  return true
+}
+
 function SearchPanelContent({
   api,
   user,
   online,
+  preset,
   onOpenAgent,
 }: {
   api: SidebarLayerApi
   user: SessionUser | null
   online: boolean
+  preset: SearchPreset | null
   onOpenAgent?: () => void
 }) {
   const [query, setQuery] = useState('')
-  const [localHits, setLocalHits] = useState<QuickHit[]>([])
+  const [scopeMode, setScopeMode] = useState<SearchScopeMode>('account')
+  const [localLimit, setLocalLimit] = useState(LOCAL_PAGE_SIZE)
+  const [localRevision, setLocalRevision] = useState(0)
   const [remoteHits, setRemoteHits] = useState<QuickHit[]>([])
+  const [remoteHasMore, setRemoteHasMore] = useState(false)
+  const [remoteLoaded, setRemoteLoaded] = useState(false)
+  const [remoteLoading, setRemoteLoading] = useState(false)
+  const [remoteError, setRemoteError] = useState<string | null>(null)
+  const [onPageKeys, setOnPageKeys] = useState<Set<string>>(new Set())
   const [hitIndex, setHitIndex] = useState(-1)
   const [shortcutsView, setShortcutsView] = useState(false)
-  const [workspaceOnly, setWorkspaceOnly] = useState(false)
   const [history, setHistory] = useState<string[]>([])
   const inputRef = useRef<HTMLInputElement>(null)
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const remoteSeqRef = useRef(0)
+  const remoteOffsetRef = useRef(0)
+  const remoteLoadingRef = useRef(false)
   const navigate = useNavigate()
   const { openDetail } = useObjectSidebar()
   const { active } = useWorkspace()
 
+  const trimmed = query.trim()
+  const activeWorkspaceId = active?.id ?? null
+  const requestedWorkspaceId = scopeMode === 'workspace' ? activeWorkspaceId : null
+  const requestedWorkspace = useMemo(
+    () =>
+      scopeMode === 'workspace' && active
+        ? { id: active.id, isPersonal: active.isPersonal, role: active.role }
+        : null,
+    [scopeMode, active],
+  )
+  const currentUser = useMemo(
+    () =>
+      user
+        ? {
+            id: user.id,
+            name: user.name,
+            username: user.username,
+            email: user.email,
+            image: user.image,
+          }
+        : null,
+    [user?.id, user?.name, user?.username, user?.email, user?.image],
+  )
+
   useEffect(() => {
     setHistory(readHistory())
   }, [])
+
+  useEffect(() => {
+    if (!preset) return
+    setQuery(preset.query)
+    setScopeMode('account')
+    setShortcutsView(false)
+    setHitIndex(-1)
+    const id = window.setTimeout(() => {
+      inputRef.current?.focus()
+      inputRef.current?.select()
+    }, 40)
+    return () => window.clearTimeout(id)
+  }, [preset])
 
   useEffect(() => {
     const id = window.setTimeout(() => {
@@ -178,104 +327,209 @@ function SearchPanelContent({
   }, [])
 
   useEffect(() => {
-    setHitIndex(-1)
-    const state = { cancelled: false }
-    const trimmed = query.trim()
-    if (!trimmed) {
-      setLocalHits([])
-      setRemoteHits([])
-      return () => {
-        state.cancelled = true
-      }
-    }
-
-    setLocalHits([])
-    setRemoteHits([])
-
-    void searchLocalEverything(query, { limit: 24 })
-      .then((local) => {
-        if (!state.cancelled) setLocalHits(local)
+    let cancelled = false
+    const bump = () => setLocalRevision((value) => value + 1)
+    const unsubscribe = subscribeLocalChanges(bump)
+    const onRemote = () => bump()
+    const onVault = () => bump()
+    const onTotp = () => bump()
+    window.addEventListener('kylrix-remote-change', onRemote)
+    window.addEventListener('kylrix:vault-changed', onVault)
+    window.addEventListener('kylrix:totp-changed', onTotp)
+    void hydrateOfflineMemory()
+      .then(() => {
+        if (cancelled) return
+        invalidateLocalSearchIndex()
+        bump()
       })
-      .catch(() => {
-        if (!state.cancelled) setLocalHits([])
-      })
-
-    const remoteTimer = window.setTimeout(() => {
-      if (!user || !online || trimmed.length < 2) return
-      void searchAll({ data: { query: trimmed } })
-        .then((remote) => {
-          if (state.cancelled) return
-          setRemoteHits(
-            remote.map((hit) => ({
-              id: hit.id,
-              kind: hit.kind,
-              title: hit.title,
-              snippet: hit.snippet,
-              updatedAt: hit.updatedAt,
-              workspaceId: hit.workspaceId ?? null,
-              ownerId: hit.ownerId ?? null,
-              score: hit.score,
-            })),
-          )
-        })
-        .catch(() => {
-          if (!state.cancelled) setRemoteHits([])
-        })
-    }, 90)
-
+      .catch(() => undefined)
     return () => {
-      state.cancelled = true
-      window.clearTimeout(remoteTimer)
+      cancelled = true
+      unsubscribe()
+      window.removeEventListener('kylrix-remote-change', onRemote)
+      window.removeEventListener('kylrix:vault-changed', onVault)
+      window.removeEventListener('kylrix:totp-changed', onTotp)
     }
-  }, [query, user, online])
+  }, [])
 
   useEffect(() => {
+    if (!user || !online) return
+    let cancelled = false
+    const refreshUsers = async (force: boolean) => {
+      try {
+        if (!force) {
+          const entry = await readCacheEntry<SearchUserCacheRow>('search_users')
+          const savedAt = entry?.savedAt ? Date.parse(entry.savedAt) : 0
+          if (entry && Date.now() - savedAt < USER_CACHE_TTL_MS) return
+        }
+        const rows = await listSearchUsers()
+        if (cancelled) return
+        await writeCache('search_users', rows)
+        if (cancelled) return
+        invalidateLocalSearchIndex()
+        setLocalRevision((value) => value + 1)
+      } catch {
+        /* keep cached people */
+      }
+    }
+    void refreshUsers(false)
+    const interval = window.setInterval(() => {
+      void refreshUsers(true)
+    }, USER_CACHE_TTL_MS)
+    return () => {
+      cancelled = true
+      window.clearInterval(interval)
+    }
+  }, [user?.id, online])
+
+  const localHits = useMemo(() => {
+    if (!trimmed) return []
+    return searchLocalEverythingSync(trimmed, {
+      limit: localLimit,
+      workspace: requestedWorkspace,
+      currentUser,
+    })
+  }, [trimmed, localLimit, requestedWorkspace, currentUser, localRevision])
+
+  useEffect(() => {
+    remoteSeqRef.current += 1
+    remoteOffsetRef.current = 0
+    remoteLoadingRef.current = false
+    setRemoteHits([])
+    setRemoteHasMore(false)
+    setRemoteLoaded(false)
+    setRemoteLoading(false)
+    setRemoteError(null)
+    setLocalLimit(LOCAL_PAGE_SIZE)
     setHitIndex(-1)
-  }, [workspaceOnly, active?.id])
+  }, [trimmed, scopeMode, activeWorkspaceId, user?.id])
 
-  const trimmed = query.trim()
-  const hasQuery = trimmed.length >= 1
+  const loadRemotePage = useCallback(
+    async (offset: number, append: boolean) => {
+      if (!user || !online || trimmed.length < 2) return
+      if (remoteLoadingRef.current) return
+      const requestSeq = remoteSeqRef.current
+      remoteLoadingRef.current = true
+      setRemoteLoading(true)
+      setRemoteError(null)
+      try {
+        const response = await searchAll({
+          data: {
+            query: trimmed,
+            workspaceId: requestedWorkspaceId,
+            offset,
+            limit: REMOTE_PAGE_SIZE,
+          },
+        })
+        if (requestSeq !== remoteSeqRef.current) return
+        const mapped = response.hits.map(remoteToHit)
+        setRemoteHits((prev) => (append ? appendRemoteHits(prev, mapped) : mapped))
+        remoteOffsetRef.current = offset + response.hits.length
+        setRemoteHasMore(Boolean(response.hasMore && response.hits.length > 0))
+        setRemoteLoaded(true)
+      } catch {
+        if (requestSeq !== remoteSeqRef.current) return
+        setRemoteError('Server search is unavailable right now.')
+        setRemoteHasMore(false)
+        setRemoteLoaded(true)
+      } finally {
+        if (requestSeq === remoteSeqRef.current) {
+          remoteLoadingRef.current = false
+          setRemoteLoading(false)
+        }
+      }
+    },
+    [trimmed, requestedWorkspaceId, user, online],
+  )
 
-  const hits = useMemo(() => {
-    const merged: QuickHit[] = []
-    const seen = new Set<string>()
-    for (const hit of [...localHits, ...remoteHits]) {
-      const key = `${hit.kind}-${hit.id}`
-      if (seen.has(key)) continue
-      seen.add(key)
-      merged.push(hit)
+  const canRemoteSearch = Boolean(trimmed.length >= 2 && user && online)
+
+  useEffect(() => {
+    if (!canRemoteSearch) return
+    if (localHits.length > 0 || remoteLoaded || remoteLoading) return
+    const timer = window.setTimeout(() => {
+      void loadRemotePage(0, false)
+    }, REMOTE_DEBOUNCE_MS)
+    return () => window.clearTimeout(timer)
+  }, [canRemoteSearch, localHits.length, remoteLoaded, remoteLoading, loadRemotePage])
+
+  useEffect(() => {
+    setShortcutsView(false)
+  }, [trimmed])
+
+  useEffect(() => {
+    if (!trimmed) {
+      setOnPageKeys((prev) => (prev.size > 0 ? new Set() : prev))
+      return
     }
-    return merged
-  }, [localHits, remoteHits])
-
-  const displayHits = useMemo(() => {
-    if (workspaceOnly && active) {
-      return hits.filter((hit) =>
-        itemMatchesWorkspaceScope(active, null, hit.workspaceId, hit.ownerId),
-      )
+    let frame: number | null = null
+    const scan = () => {
+      const next = new Set<string>()
+      document.querySelectorAll<HTMLElement>('[data-search-hit]').forEach((element) => {
+        const key = element.dataset.searchHit
+        if (key) next.add(key)
+      })
+      setOnPageKeys((prev) => (sameKeySet(prev, next) ? prev : next))
     }
-    return hits
-  }, [hits, workspaceOnly, active])
+    const schedule = () => {
+      if (frame !== null) return
+      frame = window.requestAnimationFrame(() => {
+        frame = null
+        scan()
+      })
+    }
+    scan()
+    const timers = [window.setTimeout(scan, 140), window.setTimeout(scan, 420)]
+    const observer = new MutationObserver(schedule)
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['data-search-hit'],
+    })
+    return () => {
+      observer.disconnect()
+      if (frame !== null) window.cancelAnimationFrame(frame)
+      timers.forEach((timer) => window.clearTimeout(timer))
+    }
+  }, [trimmed, localRevision, remoteHits.length, scopeMode, activeWorkspaceId])
 
-  const groupedHits = useMemo(() => {
-    return KIND_ORDER.map((kind) => ({
-      kind,
-      items: displayHits.filter((hit) => hit.kind === kind),
-    })).filter((group) => group.items.length > 0)
-  }, [displayHits])
+  const mergedHits = useMemo(
+    () => mergeSearchHits(localHits, remoteHits),
+    [localHits, remoteHits],
+  )
+
+  const groupedHits = useMemo(
+    () =>
+      KIND_ORDER.map((kind) => ({
+        kind,
+        items: mergedHits.filter((hit) => hit.kind === kind),
+      })).filter((group) => group.items.length > 0),
+    [mergedHits],
+  )
 
   const visibleHits = useMemo(
-    () => groupedHits.flatMap((group) => group.items.slice(0, 6)),
+    () => groupedHits.flatMap((group) => group.items),
     [groupedHits],
   )
 
   const flatIndexByKey = useMemo(() => {
     const map = new Map<string, number>()
     visibleHits.forEach((hit, index) => {
-      map.set(`${hit.kind}-${hit.id}`, index)
+      map.set(hitKey(hit), index)
     })
     return map
   }, [visibleHits])
+
+  useEffect(() => {
+    if (hitIndex >= visibleHits.length) setHitIndex(-1)
+  }, [visibleHits.length, hitIndex])
+
+  const hasMoreLocal = localHits.length >= localLimit && localLimit < LOCAL_MAX
+  const canLoadMore =
+    canRemoteSearch && (hasMoreLocal || remoteHasMore || !remoteLoaded)
+  const waitingForRemote =
+    canRemoteSearch && localHits.length === 0 && !remoteLoaded && !remoteError
 
   const recordSearchQuery = (value: string) => {
     const next = value.trim()
@@ -297,17 +551,77 @@ function SearchPanelContent({
   const openHit = (hit: QuickHit) => {
     recordSearchQuery(trimmed)
     api.close()
+    if (hit.kind === 'user') {
+      if (hit.username) {
+        void navigate({ to: '/u/$username', params: { username: hit.username } })
+      } else if (hit.isSelf) {
+        void navigate({ to: '/settings' })
+      }
+      return
+    }
     openDetail(hit.kind === 'agent_session' ? 'agent' : hit.kind, hit.id)
   }
 
-  const seeAll = () => {
-    if (trimmed.length < 1) return
+  const scrollToHit = (hit: QuickHit) => {
     recordSearchQuery(trimmed)
+    const key = hitKey(hit)
     api.close()
-    void navigate({ to: '/search', search: { q: trimmed } })
+    window.setTimeout(() => {
+      const target = Array.from(
+        document.querySelectorAll<HTMLElement>('[data-search-hit]'),
+      ).find((element) => element.dataset.searchHit === key)
+      if (!target) return
+      target.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' })
+      const previousOutline = target.style.outline
+      const previousOutlineOffset = target.style.outlineOffset
+      target.style.outline = '2px solid #6366F1'
+      target.style.outlineOffset = '4px'
+      target.style.boxShadow = '0 0 0 6px rgba(99,102,241,0.25)'
+      try {
+        target.animate(
+          [
+            { boxShadow: '0 0 0 0 rgba(99,102,241,0.6)' },
+            { boxShadow: '0 0 0 16px rgba(99,102,241,0)' },
+          ],
+          { duration: 1200, easing: 'ease-out' },
+        )
+      } catch {
+        /* animation unavailable */
+      }
+      window.setTimeout(() => {
+        target.style.outline = previousOutline
+        target.style.outlineOffset = previousOutlineOffset
+        target.style.boxShadow = ''
+      }, 1600)
+    }, 220)
   }
 
-  const go = (to: NonNullable<FallbackTarget['to']>) => {
+  const requestMore = () => {
+    if (!canRemoteSearch) return
+    if (hasMoreLocal) {
+      setLocalLimit((value) => Math.min(LOCAL_MAX, value + LOCAL_PAGE_SIZE))
+      return
+    }
+    if (remoteLoadingRef.current) return
+    if (remoteHasMore || !remoteLoaded) {
+      const offset = remoteLoaded ? remoteOffsetRef.current : 0
+      void loadRemotePage(offset, true)
+    }
+  }
+
+  const retryRemote = () => {
+    if (!canRemoteSearch || remoteLoadingRef.current) return
+    const offset = remoteLoaded && remoteHits.length > 0 ? remoteOffsetRef.current : 0
+    void loadRemotePage(offset, remoteHits.length > 0)
+  }
+
+  const handleScroll = (event: UIEvent<HTMLDivElement>) => {
+    const element = event.currentTarget
+    if (element.scrollHeight - element.scrollTop - element.clientHeight > 160) return
+    if (canLoadMore) requestMore()
+  }
+
+  const go = (to: AppTarget['to']) => {
     api.close()
     void navigate({ to })
   }
@@ -318,8 +632,37 @@ function SearchPanelContent({
     onOpenAgent()
   }
 
+  const handleInputKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      api.close()
+      return
+    }
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      if (hitIndex >= 0 && hitIndex < visibleHits.length) {
+        openHit(visibleHits[hitIndex])
+      } else if (visibleHits.length > 0) {
+        openHit(visibleHits[0])
+      } else if (canRemoteSearch && (remoteHasMore || !remoteLoaded)) {
+        void loadRemotePage(remoteLoaded ? remoteOffsetRef.current : 0, true)
+      }
+      return
+    }
+    if (event.key === 'ArrowDown' && visibleHits.length > 0) {
+      event.preventDefault()
+      setHitIndex((index) => (index + 1) % visibleHits.length)
+      return
+    }
+    if (event.key === 'ArrowUp' && visibleHits.length > 0) {
+      event.preventDefault()
+      setHitIndex((index) => (index <= 0 ? visibleHits.length - 1 : index - 1))
+    }
+  }
+
   const labelClass =
     'px-0.5 text-[0.66rem] font-extrabold uppercase tracking-[0.12em] text-white/45'
+  const hasQuery = trimmed.length >= 1
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-[var(--ob-surface)] text-white select-none">
@@ -329,10 +672,10 @@ function SearchPanelContent({
             <LogoMark size={20} />
             <div className="min-w-0">
               <h2 className="m-0 truncate text-[1.05rem] font-black leading-[1.15] tracking-[-0.02em] text-white [font-family:var(--font-display)]">
-                {query.trim() ? 'Search results' : 'Find anything'}
+                {hasQuery ? 'Search results' : 'Find anything'}
               </h2>
               <p className="m-0 truncate text-[0.62rem] font-extrabold uppercase leading-tight tracking-[0.14em] text-white/[0.42]">
-                {active?.name || 'All workspaces'}
+                {scopeMode === 'workspace' && active ? active.name : 'Entire account'}
               </p>
             </div>
           </div>
@@ -366,26 +709,8 @@ function SearchPanelContent({
             ref={inputRef}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Escape') {
-                event.preventDefault()
-                api.close()
-              } else if (event.key === 'Enter') {
-                event.preventDefault()
-                if (hitIndex >= 0 && hitIndex < visibleHits.length) {
-                  openHit(visibleHits[hitIndex])
-                } else {
-                  seeAll()
-                }
-              } else if (event.key === 'ArrowDown' && visibleHits.length > 0) {
-                event.preventDefault()
-                setHitIndex((index) => (index + 1) % visibleHits.length)
-              } else if (event.key === 'ArrowUp' && visibleHits.length > 0) {
-                event.preventDefault()
-                setHitIndex((index) => (index <= 0 ? visibleHits.length - 1 : index - 1))
-              }
-            }}
-            placeholder="Search ideas, goals, events, vault, and more..."
+            onKeyDown={handleInputKeyDown}
+            placeholder="Search everything — ideas, goals, people, pages..."
             aria-label="Search your workspace"
             className="min-w-0 flex-1 border-0 bg-transparent p-0 text-[0.88rem] font-semibold text-white outline-none placeholder:text-white/35"
           />
@@ -407,9 +732,41 @@ function SearchPanelContent({
             </span>
           )}
         </div>
+
+        {active && (
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setScopeMode('account')}
+              className={`rounded-full border px-3 py-1.5 text-[0.68rem] font-extrabold transition-all ${
+                scopeMode === 'account'
+                  ? 'border-[#6366F1]/55 bg-[#6366F1]/15 text-[#C7D2FE]'
+                  : 'border-white/[0.12] bg-[#161412] text-white/70 hover:border-white/25 hover:text-white'
+              }`}
+            >
+              All workspaces
+            </button>
+            <button
+              type="button"
+              onClick={() => setScopeMode('workspace')}
+              className={`max-w-full truncate rounded-full border px-3 py-1.5 text-[0.68rem] font-extrabold transition-all ${
+                scopeMode === 'workspace'
+                  ? 'border-[#6366F1]/55 bg-[#6366F1]/15 text-[#C7D2FE]'
+                  : 'border-white/[0.12] bg-[#161412] text-white/70 hover:border-white/25 hover:text-white'
+              }`}
+              title={active.name}
+            >
+              This workspace · {active.name}
+            </button>
+          </div>
+        )}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+      <div
+        ref={scrollRef}
+        onScroll={handleScroll}
+        className="min-h-0 flex-1 overflow-y-auto px-6 py-5"
+      >
         <div className="flex flex-col gap-[18px]">
           {shortcutsView ? (
             <div className="grid gap-3">
@@ -541,34 +898,6 @@ function SearchPanelContent({
             </>
           ) : (
             <div className="grid gap-5">
-              {hits.length > 0 && active && (
-                <button
-                  type="button"
-                  onClick={() => setWorkspaceOnly((value) => !value)}
-                  className="flex w-fit items-center gap-2 rounded-[10px] border px-2.5 py-1.5 text-[0.7rem] font-extrabold transition-all"
-                  style={{
-                    borderColor: workspaceOnly
-                      ? 'rgba(99,102,241,0.5)'
-                      : 'rgba(var(--ob-ink-rgb), 0.14)',
-                    backgroundColor: workspaceOnly
-                      ? 'rgba(99,102,241,0.12)'
-                      : 'rgba(var(--ob-ink-rgb), 0.04)',
-                    color: workspaceOnly ? 'var(--ob-tone-indigo-soft)' : 'rgba(var(--ob-ink-rgb), 0.7)',
-                  }}
-                >
-                  <span
-                    className="grid h-3 w-3 place-items-center rounded-[4px] border-[1.5px] text-[9px] leading-none text-[var(--ob-on-primary)]"
-                    style={{
-                      borderColor: workspaceOnly ? '#6366F1' : 'rgba(var(--ob-ink-rgb), 0.35)',
-                      backgroundColor: workspaceOnly ? '#6366F1' : 'transparent',
-                    }}
-                  >
-                    {workspaceOnly ? '✓' : ''}
-                  </span>
-                  <span>This workspace only</span>
-                </button>
-              )}
-
               {groupedHits.length > 0 && (
                 <div className="grid gap-3">
                   {groupedHits.map((group) => {
@@ -578,37 +907,78 @@ function SearchPanelContent({
                         <p className={`m-0 ${labelClass}`}>
                           {meta.plural} · {group.items.length}
                         </p>
-                        <div className="grid grid-cols-2 gap-2">
-                          {group.items.slice(0, 6).map((hit) => {
+                        <div className="grid grid-cols-1 gap-2">
+                          {group.items.map((hit) => {
                             const Icon = meta.icon
-                            const flatIndex = flatIndexByKey.get(`${hit.kind}-${hit.id}`) ?? -1
+                            const key = hitKey(hit)
+                            const flatIndex = flatIndexByKey.get(key) ?? -1
                             const selected = flatIndex === hitIndex
+                            const onPage = onPageKeys.has(key)
                             return (
-                              <button
-                                key={`${hit.kind}-${hit.id}`}
-                                type="button"
-                                onClick={() => openHit(hit)}
+                              <div
+                                key={key}
                                 onMouseEnter={() => setHitIndex(flatIndex)}
-                                className={`flex w-full min-w-0 items-center gap-2.5 rounded-2xl border bg-[#161412] px-3.5 py-3 text-left text-white transition-all hover:-translate-y-px hover:bg-[#1C1917] ${
-                                  selected ? 'border-[#6366F1]/60' : 'border-white/[0.08]'
+                                className={`flex w-full min-w-0 items-center gap-2 rounded-2xl border bg-[#161412] px-3.5 py-3 text-white transition-all hover:bg-[#1C1917] ${
+                                  selected
+                                    ? 'border-[#6366F1]/60'
+                                    : onPage
+                                      ? 'border-[#10B981]/35'
+                                      : 'border-white/[0.08]'
                                 }`}
                               >
-                                <span className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[10px] border border-white/[0.06] bg-white/5">
-                                  <Icon size={17} strokeWidth={2} style={{ color: meta.accent }} />
-                                </span>
-                                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                                  <span className="font-display truncate text-[0.84rem] font-extrabold leading-tight text-white">
-                                    {hit.title}
+                                <button
+                                  type="button"
+                                  onClick={() => openHit(hit)}
+                                  className="flex min-w-0 flex-1 items-center gap-2.5 text-left text-white"
+                                >
+                                  {hit.kind === 'user' && hit.image ? (
+                                    <img
+                                      src={hit.image}
+                                      alt=""
+                                      className="h-[34px] w-[34px] shrink-0 rounded-[10px] border border-white/[0.06] object-cover"
+                                    />
+                                  ) : (
+                                    <span className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[10px] border border-white/[0.06] bg-white/5">
+                                      <Icon size={17} strokeWidth={2} style={{ color: meta.accent }} />
+                                    </span>
+                                  )}
+                                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                                    <span className="flex min-w-0 items-center gap-1.5">
+                                      <span className="font-display truncate text-[0.84rem] font-extrabold leading-tight text-white">
+                                        {hit.title}
+                                      </span>
+                                      {hit.isSelf && (
+                                        <span className="shrink-0 rounded-md border border-white/15 bg-white/10 px-1.5 py-0.5 text-[0.56rem] font-extrabold uppercase tracking-[0.08em] text-white">
+                                          You
+                                        </span>
+                                      )}
+                                    </span>
+                                    <span className="truncate text-[0.72rem] font-medium leading-tight text-white/50">
+                                      {hit.snippet || meta.label}
+                                    </span>
                                   </span>
-                                  <span className="truncate text-[0.72rem] font-medium leading-tight text-white/50">
-                                    {hit.snippet || meta.label}
-                                  </span>
-                                </span>
-                                <ChevronRight
-                                  size={15}
-                                  className="shrink-0 text-white opacity-25"
-                                />
-                              </button>
+                                </button>
+                                {onPage ? (
+                                  <div className="flex shrink-0 flex-col items-end gap-1">
+                                    <span className="rounded-full border border-[#10B981]/35 bg-[#10B981]/10 px-2 py-0.5 text-[0.56rem] font-extrabold uppercase tracking-[0.08em] text-[#6EE7B7]">
+                                      On page
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => scrollToHit(hit)}
+                                      className="flex items-center gap-1 rounded-lg border border-white/[0.12] bg-[#000000] px-2 py-1 text-[0.62rem] font-extrabold text-white transition-colors hover:border-white/30 hover:bg-white/[0.06]"
+                                    >
+                                      <ArrowDown size={11} />
+                                      Scroll to item
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <ChevronRight
+                                    size={15}
+                                    className="shrink-0 text-white opacity-25"
+                                  />
+                                )}
+                              </div>
                             )
                           })}
                         </div>
@@ -618,56 +988,117 @@ function SearchPanelContent({
                 </div>
               )}
 
-              {displayHits.length === 0 && (
+              {(remoteError || (mergedHits.length > 0 && (remoteLoading || canLoadMore || remoteLoaded))) && (
+                <div className="grid gap-2">
+                  {remoteError && (
+                    <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#EF4444]/30 bg-[#EF4444]/10 px-3.5 py-3">
+                      <span className="min-w-0 text-[0.78rem] font-bold text-white">
+                        {remoteError}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={retryRemote}
+                        disabled={remoteLoading}
+                        className="shrink-0 rounded-lg border border-white/20 bg-[#000000] px-2.5 py-1.5 text-[0.68rem] font-extrabold text-white transition-colors hover:border-white/40 disabled:opacity-40"
+                      >
+                        Retry
+                      </button>
+                    </div>
+                  )}
+                  {mergedHits.length > 0 && canLoadMore && (
+                    <button
+                      type="button"
+                      onClick={requestMore}
+                      disabled={remoteLoading}
+                      className="flex w-full items-center justify-center gap-2 rounded-2xl border border-white/[0.12] bg-[#161412] px-4 py-2.5 text-[0.78rem] font-extrabold text-white transition-all hover:border-white/25 hover:bg-[#1C1917] disabled:opacity-50"
+                    >
+                      {remoteLoading && <Loader2 size={14} className="animate-spin" />}
+                      {remoteLoading
+                        ? 'Searching server…'
+                        : hasMoreLocal
+                          ? 'Load more local results'
+                          : remoteLoaded
+                            ? 'Load more from server'
+                            : 'Search server for more'}
+                    </button>
+                  )}
+                  {mergedHits.length > 0 &&
+                    !canLoadMore &&
+                    !remoteLoading &&
+                    remoteLoaded &&
+                    !remoteError && (
+                      <p className="m-0 text-center text-[0.68rem] font-semibold text-white/40">
+                        End of results
+                      </p>
+                    )}
+                </div>
+              )}
+
+              {mergedHits.length === 0 && (
                 <div className="flex items-center gap-2.5 rounded-2xl border border-dashed border-white/[0.12] bg-white/[0.02] px-3.5 py-3">
                   <span className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[10px] bg-white/5">
-                    <Search size={17} className="text-white/50" />
+                    {waitingForRemote || remoteLoading ? (
+                      <Loader2 size={17} className="animate-spin text-white/50" />
+                    ) : (
+                      <Search size={17} className="text-white/50" />
+                    )}
                   </span>
                   <div className="min-w-0">
                     <p className="font-display m-0 text-[0.84rem] font-extrabold leading-tight text-white">
-                      No matches yet
+                      {waitingForRemote || remoteLoading
+                        ? 'Searching server…'
+                        : remoteError
+                          ? 'Server search failed'
+                          : 'No matches found'}
                     </p>
                     <p className="m-0 mt-0.5 text-[0.72rem] font-medium leading-[1.3] text-white/45">
-                      {workspaceOnly && hits.length > 0
-                        ? 'No matches in this workspace. Turn off the workspace filter to see all.'
-                        : 'Try a different word or check the spelling.'}
+                      {waitingForRemote || remoteLoading
+                        ? 'No local matches — checking your synced account.'
+                        : !user
+                          ? 'Sign in to search items saved on the server.'
+                          : !online
+                            ? 'You are offline — only local results are available.'
+                            : trimmed.length < 2
+                              ? 'Keep typing to search the entire server as well.'
+                              : remoteError
+                                ? 'Showing local matches only. Try again when the connection recovers.'
+                                : 'Try a different word or check the spelling.'}
                     </p>
                   </div>
                 </div>
               )}
 
-              <div className="grid gap-2">
-                <p className={`m-0 ${labelClass}`}>Ecosystem Search</p>
+              {mergedHits.length === 0 && (
                 <div className="grid gap-2">
-                  {SEARCH_TARGETS.map((target) => {
-                    const Icon = target.icon
-                    return (
-                      <button
-                        key={target.title}
-                        type="button"
-                        onClick={() => {
-                          if (target.action === 'all') seeAll()
-                          else if (target.to) go(target.to)
-                        }}
-                        className="flex w-full min-w-0 items-center gap-2.5 rounded-2xl border border-white/[0.08] bg-[#161412] px-3.5 py-3 text-left text-white transition-all hover:-translate-y-px hover:bg-[#1C1917]"
-                      >
-                        <span className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[10px] border border-white/[0.06] bg-white/5">
-                          <Icon size={17} strokeWidth={2} style={{ color: target.color }} />
-                        </span>
-                        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                          <span className="font-display truncate text-[0.86rem] font-extrabold leading-tight text-white">
-                            {target.title}
+                  <p className={`m-0 ${labelClass}`}>Browse</p>
+                  <div className="grid gap-2">
+                    {BROWSE_TARGETS.map((target) => {
+                      const Icon = target.icon
+                      return (
+                        <button
+                          key={target.title}
+                          type="button"
+                          onClick={() => go(target.to)}
+                          className="flex w-full min-w-0 items-center gap-2.5 rounded-2xl border border-white/[0.08] bg-[#161412] px-3.5 py-3 text-left text-white transition-all hover:-translate-y-px hover:bg-[#1C1917]"
+                        >
+                          <span className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[10px] border border-white/[0.06] bg-white/5">
+                            <Icon size={17} strokeWidth={2} style={{ color: target.color }} />
                           </span>
-                          <span className="truncate text-[0.72rem] font-medium leading-[1.3] text-white/50">
-                            {target.description}
+                          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                            <span className="font-display truncate text-[0.86rem] font-extrabold leading-tight text-white">
+                              {target.title}
+                            </span>
+                            <span className="truncate text-[0.72rem] font-medium leading-[1.3] text-white/50">
+                              {target.description}
+                            </span>
                           </span>
-                        </span>
-                        <ChevronRight size={15} className="shrink-0 text-white opacity-25" />
-                      </button>
-                    )
-                  })}
+                          <ChevronRight size={15} className="shrink-0 text-white opacity-25" />
+                        </button>
+                      )
+                    })}
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
           )}
         </div>
@@ -681,12 +1112,14 @@ export function SearchPanel({
   onClose,
   user,
   online,
+  preset,
   onOpenAgent,
 }: {
   open: boolean
   onClose: () => void
   user: SessionUser | null
   online: boolean
+  preset?: SearchPreset | null
   onOpenAgent?: () => void
 }) {
   useSidebarPanel(open, {
@@ -706,6 +1139,7 @@ export function SearchPanel({
         }}
         user={user}
         online={online}
+        preset={preset ?? null}
         onOpenAgent={onOpenAgent}
       />
     ),

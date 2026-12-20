@@ -10,6 +10,7 @@ import {
 import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useRouter, useRouterState } from '@tanstack/react-router'
+import { openSearch } from '../../lib/search/open-search'
 import {
   Bot,
   CalendarDays,
@@ -287,7 +288,7 @@ export function ContextMenuProvider({ children }: { children: ReactNode }) {
               label: 'Search Selection',
               icon: <Search size={16} />,
               onClick: () => {
-                void router.navigate({ to: '/search', search: { q: selectionText.slice(0, 80) } })
+                openSearch(selectionText.slice(0, 80))
               },
             },
           ],
@@ -341,7 +342,7 @@ export function ContextMenuProvider({ children }: { children: ReactNode }) {
         openMenu({
           title: 'Topbar Actions',
           items: [
-            { label: 'Universal Search', icon: <Search size={16} />, onClick: () => void router.navigate({ to: '/search', search: { q: '' } }) },
+            { label: 'Universal Search', icon: <Search size={16} />, onClick: () => openSearch('') },
             { label: 'Quick Capture Idea', icon: <Plus size={16} />, onClick: () => void router.navigate({ to: '/ideas', search: { new: true } }) },
             { label: 'Home', icon: <Layers size={16} />, onClick: () => void router.navigate({ to: '/app' }) },
           ],
@@ -356,7 +357,7 @@ export function ContextMenuProvider({ children }: { children: ReactNode }) {
         title = 'Ideas'
         items.push(
           { label: 'New Scratch Idea', icon: <Plus size={16} />, onClick: () => void router.navigate({ to: '/ideas', search: { new: true } }) },
-          { label: 'Search Ideas', icon: <Search size={16} />, onClick: () => void router.navigate({ to: '/search', search: { q: '' } }) },
+          { label: 'Search Ideas', icon: <Search size={16} />, onClick: () => openSearch('') },
           { label: 'Home', icon: <Layers size={16} />, onClick: () => void router.navigate({ to: '/app' }) },
           { label: 'Settings', icon: <Settings size={16} />, onClick: () => void router.navigate({ to: '/settings' }) },
         )
@@ -379,7 +380,7 @@ export function ContextMenuProvider({ children }: { children: ReactNode }) {
         title = 'Forms'
         items.push(
           { label: 'New Form', icon: <Plus size={16} />, onClick: () => void router.navigate({ to: '/forms', search: { new: true } }) },
-          { label: 'Search Forms', icon: <Search size={16} />, onClick: () => void router.navigate({ to: '/search', search: { q: '' } }) },
+          { label: 'Search Forms', icon: <Search size={16} />, onClick: () => openSearch('') },
           { label: 'Ideas', icon: <FileText size={16} />, onClick: () => void router.navigate({ to: '/ideas' }) },
         )
       } else if (pathname.startsWith('/agents') || pathname.startsWith('/connect')) {
@@ -387,7 +388,7 @@ export function ContextMenuProvider({ children }: { children: ReactNode }) {
         items.push(
           { label: 'Agents', icon: <Bot size={16} />, onClick: () => void router.navigate({ to: '/agents' }) },
           { label: 'Ideas', icon: <FileText size={16} />, onClick: () => void router.navigate({ to: '/ideas' }) },
-          { label: 'Search', icon: <Search size={16} />, onClick: () => void router.navigate({ to: '/search', search: { q: '' } }) },
+          { label: 'Search', icon: <Search size={16} />, onClick: () => openSearch('') },
           { label: 'Home', icon: <Layers size={16} />, onClick: () => void router.navigate({ to: '/app' }) },
         )
       } else if (pathname.startsWith('/settings') || pathname.startsWith('/workspaces')) {
@@ -400,7 +401,7 @@ export function ContextMenuProvider({ children }: { children: ReactNode }) {
       } else {
         items.push(
           { label: 'Quick Capture Idea', icon: <Plus size={16} />, onClick: () => void router.navigate({ to: '/ideas', search: { new: true } }) },
-          { label: 'Universal Search', icon: <Search size={16} />, onClick: () => void router.navigate({ to: '/search', search: { q: '' } }) },
+          { label: 'Universal Search', icon: <Search size={16} />, onClick: () => openSearch('') },
           { label: 'Ideas', icon: <FileText size={16} />, onClick: () => void router.navigate({ to: '/ideas' }) },
           { label: 'Settings', icon: <Settings size={16} />, onClick: () => void router.navigate({ to: '/settings' }) },
         )

@@ -243,6 +243,7 @@ function EventsPage() {
             return (
               <ContextMenuTarget
                 key={event.id}
+                data-search-hit={`event:${event.id}`}
                 role="button"
                 tabIndex={0}
                 onMenu={() => showEventMenu(event)}

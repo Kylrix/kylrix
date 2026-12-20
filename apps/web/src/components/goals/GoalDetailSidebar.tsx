@@ -390,6 +390,7 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
 
   return (
     <SidebarFrame
+      dataSearchHit={`goal:${id}`}
       icon={<Target size={15} />}
       accent="#A855F7"
       title={goal?.title || 'Goal'}

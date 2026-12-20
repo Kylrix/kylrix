@@ -1,6 +1,6 @@
 import { staticPageHead } from '../lib/site-meta'
 import { useMemo } from 'react'
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { Copy, Search, Tag } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
@@ -18,6 +18,7 @@ import { useShellSession } from '../components/shell/ShellSessionProvider'
 import { getShellState } from '../lib/local-first/shell-store'
 import { listTags } from '../server/tags'
 import type { TagSummary } from '../server/tags'
+import { openSearch } from '../lib/search/open-search'
 
 export const Route = createFileRoute('/_app/tags')({
   head: () => staticPageHead('tags'),
@@ -53,7 +54,6 @@ function TagsPage() {
     enabled: signedIn,
     fetchRemote: () => listTags(),
   })
-  const navigate = useNavigate()
   const { openMenu } = useContextMenu()
   const { rows: localIdeas } = useLocalRows<LocalIdea>('idea')
   const { rows: localGoals } = useLocalRows<LocalGoal>('goal')
@@ -135,7 +135,7 @@ function TagsPage() {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {source.map((tag) => {
             const color = colorForTag(tag.tag)
-            const openTag = () => void navigate({ to: '/search', search: { q: tag.tag } })
+            const openTag = () => openSearch(tag.tag)
             const showMenu = () =>
               openMenu({
                 title: `Tag: #${tag.tag}`,

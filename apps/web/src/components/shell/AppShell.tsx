@@ -17,6 +17,8 @@ import { Topbar } from './Topbar'
 import { NotificationsPanel } from './NotificationsPanel'
 import { ProfilePanel } from './ProfilePanel'
 import { SearchPanel } from './SearchPanel'
+import { OPEN_SEARCH_EVENT } from '../../lib/search/open-search'
+import type { OpenSearchDetail } from '../../lib/search/open-search'
 import { SponsorPanel } from './SponsorPanel'
 import { WorkspacesPanel } from './WorkspacesPanel'
 import { EcosystemPanel } from './EcosystemPanel'
@@ -393,6 +395,7 @@ export function AppShell({
 }) {
   const { collapsed, toggle } = useSidebarCollapsed()
   const [panel, setPanel] = useState<PanelKey>(null)
+  const [searchPreset, setSearchPreset] = useState<OpenSearchDetail | null>(null)
   const [online, setOnline] = useState(true)
   const { open: openLogin } = useLoginDrawer()
   const { width: railWidth, dismissNonSticky } = useNativeSidebar()
@@ -521,15 +524,34 @@ export function AppShell({
       const key = event.key.toLowerCase()
       if ((event.metaKey || event.ctrlKey) && (key === 'k' || key === 'f')) {
         event.preventDefault()
+        setSearchPreset(null)
         setPanel('search')
       }
     }
+    const onOpenSearch = (event: Event) => {
+      const detail = (event as CustomEvent<OpenSearchDetail>).detail
+      setSearchPreset({
+        query: typeof detail?.query === 'string' ? detail.query : '',
+        nonce: typeof detail?.nonce === 'number' ? detail.nonce : Date.now(),
+      })
+      setPanel('search')
+    }
     window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
+    window.addEventListener(OPEN_SEARCH_EVENT, onOpenSearch)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener(OPEN_SEARCH_EVENT, onOpenSearch)
+    }
   }, [])
 
   const openPanel = (key: PanelKey) => {
+    if (key === 'search') setSearchPreset(null)
     setPanel(key)
+  }
+
+  const closePanel = () => {
+    setSearchPreset(null)
+    setPanel(null)
   }
 
   const onLogoClick = () => {
@@ -636,9 +658,10 @@ export function AppShell({
 
       <SearchPanel
         open={panel === 'search'}
-        onClose={() => setPanel(null)}
+        onClose={closePanel}
         user={user}
         online={online}
+        preset={searchPreset}
         onOpenAgent={() => openPanel('agent')}
       />
       <NotificationsPanel

@@ -2,6 +2,7 @@ import type { HTMLAttributes, ReactNode } from 'react'
 import { useLongPress } from './useLongPress'
 
 type ContextMenuTargetProps = Omit<HTMLAttributes<HTMLDivElement>, 'onContextMenu'> & {
+  'data-search-hit'?: string
   onMenu: () => void
   onContextMenu?: HTMLAttributes<HTMLDivElement>['onContextMenu']
   children: ReactNode

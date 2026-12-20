@@ -434,6 +434,7 @@ function IdeaCard({
       titleClassName={sealed ? 'flex min-w-0 items-center gap-1.5' : undefined}
       syncKind="idea"
       syncId={idea.id}
+      dataSearchHit={`idea:${idea.id}`}
       subtitle={subtitleNode}
       trailing={
         <>

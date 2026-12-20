@@ -350,6 +350,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
 
   return (
     <SidebarFrame
+      dataSearchHit={`form:${id}`}
       icon={<FileSpreadsheet size={15} />}
       accent="#6366F1"
       title={form?.title || 'Form'}

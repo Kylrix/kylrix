@@ -477,6 +477,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
   if (!mek) {
     return (
       <SidebarFrame
+        dataSearchHit={`vault:${id}`}
         icon={<Lock size={15} />}
         accent="#10B981"
         title="Vault item"
@@ -491,6 +492,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
   if (loading) {
     return (
       <SidebarFrame
+        dataSearchHit={`vault:${id}`}
         icon={<Lock size={15} />}
         accent="#10B981"
         title="Vault item"
@@ -504,6 +506,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
   if (!row) {
     return (
       <SidebarFrame
+        dataSearchHit={`vault:${id}`}
         icon={<Lock size={15} />}
         accent="#10B981"
         title="Vault item"
@@ -589,6 +592,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
   if (editing) {
     return (
       <SidebarFrame
+        dataSearchHit={`vault:${id}`}
         icon={<Lock size={15} />}
         accent="#10B981"
         title={`Edit ${title}`}
@@ -768,6 +772,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
 
   return (
     <SidebarFrame
+      dataSearchHit={`vault:${id}`}
       icon={<Lock size={15} />}
       accent="#10B981"
       title={title}

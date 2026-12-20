@@ -324,6 +324,7 @@ function GoalsPage() {
                   }
                   syncKind="goal"
                   syncId={goal.id}
+                  dataSearchHit={`goal:${goal.id}`}
                   subtitle={description || undefined}
                   trailing={
                     <ShareStatusButton

@@ -54,6 +54,7 @@ export function SidebarFrame({
   footer,
   children,
   bodyClassName = 'p-4',
+  dataSearchHit,
 }: {
   icon?: ReactNode
   accent?: string
@@ -66,9 +67,13 @@ export function SidebarFrame({
   footer?: ReactNode
   children: ReactNode
   bodyClassName?: string
+  dataSearchHit?: string
 }) {
   return (
-    <div className="flex h-full min-h-0 w-full flex-col bg-[var(--ob-panel)] text-white select-none">
+    <div
+      data-search-hit={dataSearchHit}
+      className="flex h-full min-h-0 w-full flex-col bg-[var(--ob-panel)] text-white select-none"
+    >
       <header className="flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.08] bg-[var(--ob-panel)] px-3 py-2.5 shadow-[0_1px_0_rgba(0,0,0,0.5)]">
         <div className="flex min-w-0 items-center gap-2">
           {onBack && (

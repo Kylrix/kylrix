@@ -214,6 +214,7 @@ function TotpCard({
 
   return (
     <li
+      data-search-hit={`totp:${item.id}`}
       {...longPressHandlers}
       onClick={() => {
         if (consumeClick()) return

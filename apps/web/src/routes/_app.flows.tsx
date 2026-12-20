@@ -310,6 +310,7 @@ function FlowsPage() {
             return (
               <ContextMenuTarget
                 key={flow.id}
+                data-search-hit={`flow:${flow.id}`}
                 role="button"
                 tabIndex={0}
                 onMenu={() => showFlowMenu(flow)}

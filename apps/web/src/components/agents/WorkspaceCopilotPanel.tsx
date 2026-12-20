@@ -33,6 +33,7 @@ import {
 } from '../../lib/offline/agent-store'
 import type { LocalAgentMessage, LocalAgentSession } from '../../lib/offline/agent-store'
 import { readCache, writeCache } from '../../lib/offline/store'
+import { openSearch } from '../../lib/search/open-search'
 import {
   createAgentSession,
   listAgentMessages,
@@ -67,7 +68,7 @@ const WORKSPACE_SLASH_COMMANDS = [
     command: '/event ',
     description: 'Create an event: /event Title | tomorrow | details',
   },
-  { label: '/search', command: '/search ', description: 'Search ideas, goals, and events' },
+  { label: '/search', command: '/search ', description: 'Open the search drawer' },
   {
     label: '/list',
     command: '/list ',
@@ -456,6 +457,14 @@ function WorkspaceCopilotPanelContent({
   const handleSend = async (overridePrompt?: string) => {
     const text = (overridePrompt ?? input).trim()
     if (!text || sendingRef.current) return
+    if (/^\/search(?:\s|$)/i.test(text)) {
+      const query = text.replace(/^\/search\s*/i, '').trim()
+      setInput('')
+      setError(null)
+      api.close()
+      openSearch(query)
+      return
+    }
     if (!signedIn) {
       setError('Sign in to send a message to your workspace agent.')
       return

@@ -438,6 +438,7 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   if (!mek) {
     return (
       <SidebarFrame
+        dataSearchHit={`totp:${id}`}
         icon={<ShieldCheck size={15} />}
         accent="#10B981"
         title="Smart Code"
@@ -452,6 +453,7 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   if (loading) {
     return (
       <SidebarFrame
+        dataSearchHit={`totp:${id}`}
         icon={<ShieldCheck size={15} />}
         accent="#10B981"
         title="Smart Code"
@@ -465,6 +467,7 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   if (!row) {
     return (
       <SidebarFrame
+        dataSearchHit={`totp:${id}`}
         icon={<ShieldCheck size={15} />}
         accent="#10B981"
         title="Smart Code"
@@ -513,6 +516,7 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   if (editing) {
     return (
       <SidebarFrame
+        dataSearchHit={`totp:${id}`}
         icon={<ShieldCheck size={15} />}
         accent="#10B981"
         title="Edit Smart Code"
@@ -645,6 +649,7 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
 
   return (
     <SidebarFrame
+      dataSearchHit={`totp:${id}`}
       icon={<ShieldCheck size={15} />}
       accent="#10B981"
       title={title}

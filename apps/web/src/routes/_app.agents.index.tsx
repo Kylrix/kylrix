@@ -245,6 +245,7 @@ function AgentSessionsPage() {
             return (
               <li key={session.id}>
                 <ContextMenuTarget
+                  data-search-hit={`agent_session:${session.id}`}
                   onMenu={() => showSessionMenu(session)}
                   className={`${cardClass} group`}
                 >

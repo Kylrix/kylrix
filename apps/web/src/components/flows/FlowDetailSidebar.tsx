@@ -398,6 +398,7 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
 
   return (
     <SidebarFrame
+      dataSearchHit={`flow:${id}`}
       icon={<Workflow size={15} />}
       accent="#A855F7"
       title={flow?.name || 'Flow'}
