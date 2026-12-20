@@ -6,7 +6,6 @@ type AvatarAccountRow = {
   userId: string
   providerId: string
   accountId: string
-  accessToken: string | null
   idToken: string | null
   accessTokenExpiresAt: Date | null
   fallbackImage: string | null
@@ -101,39 +100,32 @@ async function fetchGitHubAccountAvatar(row: AvatarAccountRow): Promise<string |
   }
 
   const fallback = githubFallbackAvatar(row.fallbackImage)
-  if (!row.accessToken) return fallback
+  if (!accountId) return fallback
 
   const cacheKey = `${row.userId}:${accountId}`
   const cached = cachedLookup(githubAvatarCache, cacheKey)
   if (cached.hit) return cached.url ?? fallback
 
-  const endpoints = ['https://api.github.com/user']
-  if (accountId) {
-    endpoints.push(`https://api.github.com/user/${encodeURIComponent(accountId)}`)
-  }
-
-  for (const endpoint of endpoints) {
-    try {
-      const response = await fetch(endpoint, {
-        headers: {
-          Accept: 'application/vnd.github+json',
-          Authorization: `Bearer ${row.accessToken}`,
-          'User-Agent': 'Kylrix-Avatar-Resolver',
-          'X-GitHub-Api-Version': '2022-11-28',
-        },
-        cache: 'no-store',
-        signal: AbortSignal.timeout(PROVIDER_AVATAR_TIMEOUT_MS),
-      })
-      if (!response.ok) continue
+  try {
+    const response = await fetch(`https://api.github.com/users/${encodeURIComponent(accountId)}`, {
+      headers: {
+        Accept: 'application/vnd.github+json',
+        'User-Agent': 'Kylrix-Avatar-Resolver',
+        'X-GitHub-Api-Version': '2022-11-28',
+      },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(PROVIDER_AVATAR_TIMEOUT_MS),
+    })
+    if (response.ok) {
       const payload = (await response.json()) as { avatar_url?: unknown }
       const avatar = sanitizeAvatarUrl(payload.avatar_url)
       if (avatar) {
         cacheStore(githubAvatarCache, cacheKey, avatar)
         return avatar
       }
-    } catch {
-      /* try the next lookup or the stored fallback */
     }
+  } catch {
+    /* fall back to the stored provider image */
   }
 
   cacheStore(githubAvatarCache, cacheKey, null)
@@ -217,7 +209,6 @@ export async function resolveUserAvatars(
           userId: account.userId,
           providerId: account.providerId,
           accountId: account.accountId,
-          accessToken: account.accessToken,
           idToken: account.idToken,
           accessTokenExpiresAt: account.accessTokenExpiresAt,
           fallbackImage: user.image,
@@ -238,7 +229,6 @@ export async function resolveUserAvatars(
           userId: row.userId,
           providerId: row.providerId,
           accountId: row.accountId,
-          accessToken: row.accessToken,
           idToken: row.idToken,
           accessTokenExpiresAt: row.accessTokenExpiresAt,
           fallbackImage: row.fallbackImage,

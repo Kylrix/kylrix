@@ -47,61 +47,34 @@ function parseMetadata(raw: string | null): Record<string, unknown> {
   }
 }
 
-function githubHeaders(accessToken: string | null): Record<string, string> {
-  const headers: Record<string, string> = {
-    Accept: 'application/vnd.github+json',
-    'User-Agent': 'Kylrix-Contributor-Overview',
-    'X-GitHub-Api-Version': '2022-11-28',
-  }
-  const token = accessToken || process.env.GITHUB_TOKEN || process.env.GH_TOKEN
-  if (token) headers.Authorization = `Bearer ${token}`
-  return headers
+const GITHUB_PUBLIC_HEADERS: Record<string, string> = {
+  Accept: 'application/vnd.github+json',
+  'User-Agent': 'Kylrix-Contributor-Overview',
+  'X-GitHub-Api-Version': '2022-11-28',
 }
 
-async function fetchGitHubJson(
-  url: string,
-  headers: Record<string, string>,
-): Promise<unknown | null> {
-  const attempts = [headers]
-  if (headers.Authorization) {
-    const publicHeaders = { ...headers }
-    delete publicHeaders.Authorization
-    attempts.push(publicHeaders)
+async function fetchGitHubJson(url: string): Promise<unknown | null> {
+  try {
+    const response = await fetch(url, {
+      headers: GITHUB_PUBLIC_HEADERS,
+      cache: 'no-store',
+      signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
+    })
+    if (!response.ok) return null
+    return await response.json()
+  } catch {
+    return null
   }
-  for (const attempt of attempts) {
-    try {
-      const response = await fetch(url, {
-        headers: attempt,
-        cache: 'no-store',
-        signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
-      })
-      if (!response.ok) continue
-      return await response.json()
-    } catch {
-      /* retry without auth when the stored token is stale or lacks access */
-    }
-  }
-  return null
 }
 
 async function resolveGitHubUsername(params: {
   accountId: string | null
-  accessToken: string | null
   metadataUsername: string | null
-  headers: Record<string, string>
 }): Promise<string | null> {
-  if (params.accessToken) {
-    const data = (await fetchGitHubJson('https://api.github.com/user', params.headers)) as {
-      login?: string
-    } | null
-    if (data?.login) return String(data.login)
-  }
-
   const accountId = params.accountId?.trim()
   if (accountId) {
     const data = (await fetchGitHubJson(
       `https://api.github.com/user/${encodeURIComponent(accountId)}`,
-      params.headers,
     )) as { login?: string } | null
     if (data?.login) return String(data.login)
   }
@@ -109,10 +82,7 @@ async function resolveGitHubUsername(params: {
   return params.metadataUsername
 }
 
-async function fetchRecentCommits(
-  username: string,
-  headers: Record<string, string>,
-): Promise<ContributorCommit[]> {
+async function fetchRecentCommits(username: string): Promise<ContributorCommit[]> {
   const query = new URLSearchParams({
     sha: BRANCH,
     author: username,
@@ -120,7 +90,6 @@ async function fetchRecentCommits(
   })
   const payload = await fetchGitHubJson(
     `https://api.github.com/repos/${REPO}/commits?${query.toString()}`,
-    headers,
   )
   if (!Array.isArray(payload)) return []
   return (payload as GithubCommit[])
@@ -154,10 +123,7 @@ export async function getContributorOverviewForUser(
         .where(eq(schema.user.id, userId))
         .limit(1),
       db
-        .select({
-          accountId: schema.account.accountId,
-          accessToken: schema.account.accessToken,
-        })
+        .select({ accountId: schema.account.accountId })
         .from(schema.account)
         .where(
           and(
@@ -195,16 +161,13 @@ export async function getContributorOverviewForUser(
     }
 
     const account = accountRows.at(0) ?? null
-    const headers = githubHeaders(account?.accessToken ?? null)
     githubUsername = await resolveGitHubUsername({
       accountId: account?.accountId ?? null,
-      accessToken: account?.accessToken ?? null,
       metadataUsername: githubUsername,
-      headers,
     })
 
     const recentCommits = githubUsername
-      ? await fetchRecentCommits(githubUsername, headers)
+      ? await fetchRecentCommits(githubUsername)
       : []
 
     const data: ContributorOverview = {
