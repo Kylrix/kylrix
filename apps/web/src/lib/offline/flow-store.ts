@@ -1,5 +1,6 @@
 import type { Flow, FlowDetail, FlowStep } from '../../server/flows'
 import { createLocalStore } from './store'
+import { capturePendingPatch, pendingBaseOf } from './pending-patch'
 
 export type LocalFlow = Flow & {
   localOnly?: boolean
@@ -8,6 +9,8 @@ export type LocalFlow = Flow & {
   shareChanged?: boolean
   detailSteps?: FlowStep[]
   detailTriggers?: FlowStep[]
+  pendingBaseUpdatedAt?: string | null
+  pendingPatch?: Record<string, unknown> | null
 }
 
 const store = createLocalStore<LocalFlow>('flows')
@@ -79,6 +82,7 @@ export function buildPendingFlowUpdate(
   return {
     ...flow,
     ...patch,
+    ...capturePendingPatch(flow as unknown as Record<string, unknown>, patch),
     stepCount: steps.length,
     triggerCount: triggers.length,
     detailSteps: steps,
@@ -93,6 +97,7 @@ export function buildPendingFlowUpdate(
 export function buildPendingFlowDelete(flow: FlowDetail): LocalFlow {
   return {
     ...flow,
+    pendingBaseUpdatedAt: pendingBaseOf(flow as unknown as Record<string, unknown>),
     updatedAt: new Date().toISOString(),
     localOnly: true,
     pendingDelete: true,

@@ -1,10 +1,13 @@
 import type { Idea } from '../../server/ideas'
 import { createLocalStore } from './store'
+import { capturePendingPatch, pendingBaseOf } from './pending-patch'
 
 export type LocalIdea = Idea & {
   localOnly: true
   pendingAction?: 'create' | 'update'
   pendingDelete?: boolean
+  pendingBaseUpdatedAt?: string | null
+  pendingPatch?: Record<string, unknown> | null
 }
 
 const store = createLocalStore<LocalIdea>('ideas')
@@ -69,6 +72,7 @@ export function buildPendingIdeaUpdate(
   return {
     ...idea,
     ...patch,
+    ...capturePendingPatch(idea as unknown as Record<string, unknown>, patch),
     updatedAt: new Date().toISOString(),
     localOnly: true,
     pendingAction: idea.localOnly && idea.pendingAction === 'create' ? 'create' : 'update',
@@ -78,6 +82,7 @@ export function buildPendingIdeaUpdate(
 export function buildPendingIdeaDelete(idea: Idea): LocalIdea {
   return {
     ...idea,
+    pendingBaseUpdatedAt: pendingBaseOf(idea as unknown as Record<string, unknown>),
     updatedAt: new Date().toISOString(),
     localOnly: true,
     pendingDelete: true,

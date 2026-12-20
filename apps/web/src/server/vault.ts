@@ -15,6 +15,7 @@ import {
 } from '../lib/vault-crypto'
 import { parsePasskeyMeta } from '../lib/passkey-webauthn-options'
 import { broadcastRealtimeEvent } from './realtime'
+import { conflictResult, isStaleExpected, parseExpectedUpdatedAt } from './sync-guard'
 import {
   clearPublicVaultSuspension,
   getPublicVaultSuspensionState,
@@ -96,16 +97,35 @@ function metadataIsShared(meta: Record<string, unknown>): boolean {
   return meta.isPublic === true || meta.isGuest === true || meta.isShared === true
 }
 
-async function loadAccessibleVaultRow(
+async function loadAccessibleVaultRowIncludingTrash(
   userId: string,
   id: string,
 ): Promise<typeof vaultItems.$inferSelect | null> {
   const rows = await db.select().from(vaultItems).where(eq(vaultItems.id, id)).limit(1)
   const row = rows.at(0)
   if (!row) return null
-  if (row.isTrashed) return null
   if (row.userId === userId) return row
   if (row.workspaceId && (await canWriteToWorkspace(userId, row.workspaceId))) return row
+  return null
+}
+
+async function loadAccessibleVaultRow(
+  userId: string,
+  id: string,
+): Promise<typeof vaultItems.$inferSelect | null> {
+  const row = await loadAccessibleVaultRowIncludingTrash(userId, id)
+  if (!row || row.isTrashed) return null
+  return row
+}
+
+async function loadAccessibleTotpRowIncludingTrash(
+  userId: string,
+  id: string,
+): Promise<typeof totpSecrets.$inferSelect | null> {
+  const rows = await db.select().from(totpSecrets).where(eq(totpSecrets.id, id)).limit(1)
+  const row = rows.at(0)
+  if (!row) return null
+  if (row.userId === userId) return row
   return null
 }
 
@@ -113,12 +133,14 @@ async function loadAccessibleTotpRow(
   userId: string,
   id: string,
 ): Promise<typeof totpSecrets.$inferSelect | null> {
-  const rows = await db.select().from(totpSecrets).where(eq(totpSecrets.id, id)).limit(1)
-  const row = rows.at(0)
-  if (!row) return null
-  if (row.isTrashed) return null
-  if (row.userId === userId) return row
-  return null
+  const row = await loadAccessibleTotpRowIncludingTrash(userId, id)
+  if (!row || row.isTrashed) return null
+  return row
+}
+
+function totpRowVersion(row: typeof totpSecrets.$inferSelect): string {
+  const meta = parseMetadata(row.metadata)
+  return typeof meta.updatedAt === 'string' && meta.updatedAt ? meta.updatedAt : row.createdAt
 }
 
 async function attachWorkspaceObject(
@@ -588,6 +610,9 @@ export const createVaultSecret = createServerFn({ method: 'POST' })
         }
       }
       if (existing) {
+        if (existing.isTrashed) {
+          return conflictResult(id, 'trashed', existing.updatedAt ?? existing.deletedAt)
+        }
         const previousMeta = parseMetadata(existing.metadata)
         const incomingMeta = data.metadata ? parseMetadata(data.metadata) : {}
         let mergedMeta = { ...previousMeta, ...incomingMeta }
@@ -637,7 +662,7 @@ export const createVaultSecret = createServerFn({ method: 'POST' })
           tableId: 'vault_items',
           payload: { id, ...patch },
         })
-        return { id }
+        return { id, updatedAt: now }
       }
     }
 
@@ -695,7 +720,7 @@ export const createVaultSecret = createServerFn({ method: 'POST' })
       },
     })
 
-    return { id }
+    return { id, updatedAt: now }
   })
 
 export const updateVaultSecret = createServerFn({ method: 'POST' })
@@ -707,8 +732,10 @@ export const updateVaultSecret = createServerFn({ method: 'POST' })
       metadata?: string | Record<string, unknown> | null
       fields?: Record<string, string | null>
       workspaceId?: string | null
+      expectedUpdatedAt?: string | null
     }) => ({
       id: String(input.id),
+      expectedUpdatedAt: parseExpectedUpdatedAt(input.expectedUpdatedAt),
       title:
         input.title !== undefined && String(input.title).trim()
           ? String(input.title).trim().slice(0, 200)
@@ -726,8 +753,14 @@ export const updateVaultSecret = createServerFn({ method: 'POST' })
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to update a vault item')
 
-    const row = await loadAccessibleVaultRow(userId, data.id)
+    const row = await loadAccessibleVaultRowIncludingTrash(userId, data.id)
     if (!row) throw new Error('Vault item not found')
+    if (row.isTrashed) {
+      return conflictResult(data.id, 'trashed', row.updatedAt ?? row.deletedAt)
+    }
+    if (isStaleExpected(data.expectedUpdatedAt, row.updatedAt)) {
+      return conflictResult(data.id, 'stale', row.updatedAt)
+    }
 
     if (data.workspaceId && !(await canWriteToWorkspace(userId, data.workspaceId))) {
       throw new Error('You cannot write to this workspace')
@@ -752,7 +785,8 @@ export const updateVaultSecret = createServerFn({ method: 'POST' })
     const migrateToV2 = !wasV2 && hasIncomingFields
     const effective = migrateToV2 ? vaultRowToSecret(row) : null
 
-    const patch: Record<string, unknown> = { updatedAt: new Date().toISOString() }
+    const now = new Date().toISOString()
+    const patch: Record<string, unknown> = { updatedAt: now }
     if (data.title) patch.title = data.title
     else if (migrateToV2 && effective?.name) patch.title = effective.name
     if (data.type) patch.type = data.type
@@ -791,17 +825,26 @@ export const updateVaultSecret = createServerFn({ method: 'POST' })
       tableId: 'vault_items',
       payload: { id: data.id, ...patch },
     })
-    return { id: data.id }
+    return { id: data.id, updatedAt: now }
   })
 
 export const deleteVaultSecret = createServerFn({ method: 'POST' })
-  .validator((input: { id: string }) => ({ id: String(input.id) }))
+  .validator((input: { id: string; expectedUpdatedAt?: string | null }) => ({
+    id: String(input.id),
+    expectedUpdatedAt: parseExpectedUpdatedAt(input.expectedUpdatedAt),
+  }))
   .handler(async ({ data }) => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to delete a vault item')
 
-    const row = await loadAccessibleVaultRow(userId, data.id)
+    const row = await loadAccessibleVaultRowIncludingTrash(userId, data.id)
     if (!row) throw new Error('Vault item not found')
+    if (row.isTrashed) {
+      return { id: data.id, updatedAt: row.updatedAt ?? row.deletedAt }
+    }
+    if (isStaleExpected(data.expectedUpdatedAt, row.updatedAt)) {
+      return conflictResult(data.id, 'stale', row.updatedAt)
+    }
 
     const now = new Date().toISOString()
     await db
@@ -826,7 +869,7 @@ export const deleteVaultSecret = createServerFn({ method: 'POST' })
       },
     })
 
-    return { id: data.id }
+    return { id: data.id, updatedAt: now }
   })
 
 function mergeShareFlags(metadata: string | null, isPublic: boolean): string {
@@ -840,16 +883,23 @@ function mergeShareFlags(metadata: string | null, isPublic: boolean): string {
 }
 
 export const setVaultSecretPublic = createServerFn({ method: 'POST' })
-  .validator((input: { id: string; isPublic: boolean }) => ({
+  .validator((input: { id: string; isPublic: boolean; expectedUpdatedAt?: string | null }) => ({
     id: String(input.id),
     isPublic: input.isPublic === true,
+    expectedUpdatedAt: parseExpectedUpdatedAt(input.expectedUpdatedAt),
   }))
   .handler(async ({ data }) => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to share a vault item')
 
-    const row = await loadAccessibleVaultRow(userId, data.id)
+    const row = await loadAccessibleVaultRowIncludingTrash(userId, data.id)
     if (!row) throw new Error('Vault item not found')
+    if (row.isTrashed) {
+      return conflictResult(data.id, 'trashed', row.updatedAt ?? row.deletedAt)
+    }
+    if (isStaleExpected(data.expectedUpdatedAt, row.updatedAt)) {
+      return conflictResult(data.id, 'stale', row.updatedAt)
+    }
 
     const metadata = mergeShareFlags(row.metadata, data.isPublic)
     const now = new Date().toISOString()
@@ -875,7 +925,7 @@ export const setVaultSecretPublic = createServerFn({ method: 'POST' })
       payload: { id: data.id, isPublic: data.isPublic, metadata, updatedAt: now },
     })
 
-    return { id: data.id, isPublic: data.isPublic }
+    return { id: data.id, isPublic: data.isPublic, updatedAt: now }
   })
 
 export type PublicVaultShareView =
@@ -1013,6 +1063,9 @@ export const createTotpSecret = createServerFn({ method: 'POST' })
         throw new Error('Authenticator not found')
       }
       if (existing) {
+        if (existing.isTrashed) {
+          return conflictResult(id, 'trashed', totpRowVersion(existing))
+        }
         const previousMeta = parseMetadata(existing.metadata)
         const incomingMeta = data.metadata ? parseMetadata(data.metadata) : {}
         const mergedMeta = { ...previousMeta, ...incomingMeta, updatedAt: now }
@@ -1037,7 +1090,7 @@ export const createTotpSecret = createServerFn({ method: 'POST' })
           tableId: 'totp_secrets',
           payload: { id, account: data.account, updatedAt: now },
         })
-        return { id }
+        return { id, updatedAt: now }
       }
     }
     const incomingMeta = data.metadata ? parseMetadata(data.metadata) : {}
@@ -1066,7 +1119,7 @@ export const createTotpSecret = createServerFn({ method: 'POST' })
       payload: { id, account: data.account, createdAt: now, updatedAt: now },
     })
 
-    return { id }
+    return { id, updatedAt: now }
   })
 
 export const updateTotpSecret = createServerFn({ method: 'POST' })
@@ -1077,8 +1130,10 @@ export const updateTotpSecret = createServerFn({ method: 'POST' })
       encryptedSecret?: string
       metadata?: string | Record<string, unknown> | null
       workspaceId?: string | null
+      expectedUpdatedAt?: string | null
     }) => ({
       id: String(input.id),
+      expectedUpdatedAt: parseExpectedUpdatedAt(input.expectedUpdatedAt),
       account:
         input.account !== undefined ? String(input.account).trim().slice(0, 200) : undefined,
       encryptedSecret:
@@ -1094,8 +1149,15 @@ export const updateTotpSecret = createServerFn({ method: 'POST' })
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to update an authenticator')
 
-    const existing = await loadAccessibleTotpRow(userId, data.id)
+    const existing = await loadAccessibleTotpRowIncludingTrash(userId, data.id)
     if (!existing) throw new Error('Authenticator not found')
+    const currentVersion = totpRowVersion(existing)
+    if (existing.isTrashed) {
+      return conflictResult(data.id, 'trashed', existing.deletedAt ?? currentVersion)
+    }
+    if (isStaleExpected(data.expectedUpdatedAt, currentVersion)) {
+      return conflictResult(data.id, 'stale', currentVersion)
+    }
     if (data.account !== undefined && !data.account) {
       throw new Error('Give the authenticator an account name')
     }
@@ -1132,24 +1194,35 @@ export const updateTotpSecret = createServerFn({ method: 'POST' })
       action: 'update',
       workspaceId: data.workspaceId ?? null,
       tableId: 'totp_secrets',
-      payload: { id: data.id, ...patch },
+      payload: { id: data.id, ...patch, updatedAt: now },
     })
-    return { id: data.id }
+    return { id: data.id, updatedAt: now }
   })
 
 export const deleteTotpSecret = createServerFn({ method: 'POST' })
-  .validator((input: { id: string }) => ({ id: String(input.id) }))
+  .validator((input: { id: string; expectedUpdatedAt?: string | null }) => ({
+    id: String(input.id),
+    expectedUpdatedAt: parseExpectedUpdatedAt(input.expectedUpdatedAt),
+  }))
   .handler(async ({ data }) => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to delete an authenticator')
 
-    const row = await loadAccessibleTotpRow(userId, data.id)
+    const row = await loadAccessibleTotpRowIncludingTrash(userId, data.id)
     if (!row) throw new Error('Authenticator not found')
+    const currentVersion = totpRowVersion(row)
+    if (row.isTrashed) {
+      return { id: data.id, updatedAt: row.deletedAt ?? currentVersion }
+    }
+    if (isStaleExpected(data.expectedUpdatedAt, currentVersion)) {
+      return conflictResult(data.id, 'stale', currentVersion)
+    }
 
     const now = new Date().toISOString()
+    const metadata = { ...parseMetadata(row.metadata), updatedAt: now }
     await db
       .update(totpSecrets)
-      .set({ isTrashed: true, deletedAt: now })
+      .set({ isTrashed: true, deletedAt: now, metadata: metadataStringify(metadata) })
       .where(eq(totpSecrets.id, data.id))
 
     await broadcastRealtimeEvent({
@@ -1164,25 +1237,35 @@ export const deleteTotpSecret = createServerFn({ method: 'POST' })
         account: row.account,
         isTrashed: true,
         deletedAt: now,
+        updatedAt: now,
       },
     })
 
-    return { id: data.id }
+    return { id: data.id, updatedAt: now }
   })
 
 export const setTotpSecretPublic = createServerFn({ method: 'POST' })
-  .validator((input: { id: string; isPublic: boolean }) => ({
+  .validator((input: { id: string; isPublic: boolean; expectedUpdatedAt?: string | null }) => ({
     id: String(input.id),
     isPublic: input.isPublic === true,
+    expectedUpdatedAt: parseExpectedUpdatedAt(input.expectedUpdatedAt),
   }))
   .handler(async ({ data }) => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to share an authenticator')
 
-    const row = await loadAccessibleTotpRow(userId, data.id)
+    const row = await loadAccessibleTotpRowIncludingTrash(userId, data.id)
     if (!row) throw new Error('Authenticator not found')
+    const currentVersion = totpRowVersion(row)
+    if (row.isTrashed) {
+      return conflictResult(data.id, 'trashed', row.deletedAt ?? currentVersion)
+    }
+    if (isStaleExpected(data.expectedUpdatedAt, currentVersion)) {
+      return conflictResult(data.id, 'stale', currentVersion)
+    }
 
-    const metadata = mergeShareFlags(row.metadata, data.isPublic)
+    const now = new Date().toISOString()
+    const metadata = metadataStringify({ ...parseMetadata(mergeShareFlags(row.metadata, data.isPublic)), updatedAt: now })
     await db
       .update(totpSecrets)
       .set({ metadata })
@@ -1195,10 +1278,10 @@ export const setTotpSecretPublic = createServerFn({ method: 'POST' })
       action: 'update',
       workspaceId: null,
       tableId: 'totp_secrets',
-      payload: { id: data.id, isPublic: data.isPublic, metadata },
+      payload: { id: data.id, isPublic: data.isPublic, metadata, updatedAt: now },
     })
 
-    return { id: data.id, isPublic: data.isPublic }
+    return { id: data.id, isPublic: data.isPublic, updatedAt: now }
   })
 
 export type PublicTotpSecret = {

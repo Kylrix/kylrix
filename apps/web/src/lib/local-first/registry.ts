@@ -213,6 +213,8 @@ export function stripLocalMarkers<T extends object>(row: T): T {
   delete copy.pendingType
   delete copy.pendingMetadata
   delete copy.pendingAccount
+  delete copy.pendingBaseUpdatedAt
+  delete copy.pendingPatch
   delete copy.pendingSend
   delete copy.shareChanged
   delete copy.pendingMove

@@ -1,5 +1,6 @@
 import type { Form, FormDetail, FormField } from '../../server/forms'
 import { createLocalStore } from './store'
+import { capturePendingPatch, pendingBaseOf } from './pending-patch'
 
 export type LocalForm = Omit<Form, 'fields'> & {
   localOnly: true
@@ -8,6 +9,8 @@ export type LocalForm = Omit<Form, 'fields'> & {
   pendingAction?: 'create' | 'update'
   pendingDelete?: boolean
   shareChanged?: boolean
+  pendingBaseUpdatedAt?: string | null
+  pendingPatch?: Record<string, unknown> | null
 }
 
 const store = createLocalStore<LocalForm>('forms')
@@ -75,6 +78,7 @@ export function buildPendingFormUpdate(
   return {
     ...form,
     ...patch,
+    ...capturePendingPatch(form as unknown as Record<string, unknown>, patch),
     fields: detailFields.map((field) => field.label),
     detailFields,
     fieldCount: detailFields.length,
@@ -93,6 +97,7 @@ export function buildPendingFormDelete(
 ): LocalForm {
   return {
     ...form,
+    pendingBaseUpdatedAt: pendingBaseOf(form as unknown as Record<string, unknown>),
     updatedAt: new Date().toISOString(),
     localOnly: true,
     pendingDelete: true,

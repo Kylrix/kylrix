@@ -7,6 +7,7 @@ import { ideas, workspaceObjects } from './db/schema'
 import { canWriteToWorkspace, myWorkspaceIds } from './workspaces'
 import { emitFlowEvent } from './flow-runtime'
 import { broadcastRealtimeEvent } from './realtime'
+import { conflictResult, isStaleExpected, parseExpectedUpdatedAt } from './sync-guard'
 
 export type Idea = {
   id: string
@@ -292,8 +293,10 @@ export const updateIdea = createServerFn({ method: 'POST' })
       isPinned?: boolean
       isPublic?: boolean
       tags?: string[]
+      expectedUpdatedAt?: string | null
     }) => ({
       id: String(input.id),
+      expectedUpdatedAt: parseExpectedUpdatedAt(input.expectedUpdatedAt),
       title: input.title === undefined ? undefined : String(input.title).trim().slice(0, 206),
       content: input.content === undefined ? undefined : String(input.content).slice(0, 200_000),
       isPinned: input.isPinned,
@@ -317,6 +320,9 @@ export const updateIdea = createServerFn({ method: 'POST' })
         isEncrypted: ideas.isEncrypted,
         isLocked: ideas.isLocked,
         workspaceId: ideas.workspaceId,
+        isTrashed: ideas.isTrashed,
+        deletedAt: ideas.deletedAt,
+        updatedAt: ideas.updatedAt,
       })
       .from(ideas)
       .where(eq(ideas.id, data.id))
@@ -327,8 +333,15 @@ export const updateIdea = createServerFn({ method: 'POST' })
       existing.userId === userId ||
       (existing.workspaceId ? await canWriteToWorkspace(userId, existing.workspaceId) : false)
     if (!allowed) throw new Error('You do not have access to this idea')
+    if (existing.isTrashed || existing.deletedAt) {
+      return conflictResult(data.id, 'trashed', existing.updatedAt ?? existing.deletedAt)
+    }
+    if (isStaleExpected(data.expectedUpdatedAt, existing.updatedAt)) {
+      return conflictResult(data.id, 'stale', existing.updatedAt)
+    }
 
-    const patch: Partial<typeof ideas.$inferInsert> = { updatedAt: new Date().toISOString() }
+    const now = new Date().toISOString()
+    const patch: Partial<typeof ideas.$inferInsert> = { updatedAt: now }
     if (data.isPinned !== undefined) patch.isPinned = data.isPinned
     if (data.tags !== undefined) patch.tags = JSON.stringify(data.tags)
     if (data.isPublic !== undefined) {
@@ -365,18 +378,28 @@ export const updateIdea = createServerFn({ method: 'POST' })
       tableId: 'ideas',
       payload: { id: data.id, ...patch },
     })
-    return { id: data.id }
+    return { id: data.id, updatedAt: now }
   })
 
 export const deleteIdea = createServerFn({ method: 'POST' })
-  .validator((input: { id: string }) => ({ id: String(input.id) }))
+  .validator((input: { id: string; expectedUpdatedAt?: string | null }) => ({
+    id: String(input.id),
+    expectedUpdatedAt: parseExpectedUpdatedAt(input.expectedUpdatedAt),
+  }))
   .handler(async ({ data }) => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to delete an idea')
     if (!data.id) throw new Error('Missing idea id')
 
     const rows = await db
-      .select({ userId: ideas.userId, workspaceId: ideas.workspaceId, title: ideas.title })
+      .select({
+        userId: ideas.userId,
+        workspaceId: ideas.workspaceId,
+        title: ideas.title,
+        isTrashed: ideas.isTrashed,
+        deletedAt: ideas.deletedAt,
+        updatedAt: ideas.updatedAt,
+      })
       .from(ideas)
       .where(eq(ideas.id, data.id))
       .limit(1)
@@ -386,6 +409,12 @@ export const deleteIdea = createServerFn({ method: 'POST' })
       existing.userId === userId ||
       (existing.workspaceId ? await canWriteToWorkspace(userId, existing.workspaceId) : false)
     if (!allowed) throw new Error('You do not have access to this idea')
+    if (existing.isTrashed || existing.deletedAt) {
+      return { id: data.id, updatedAt: existing.updatedAt ?? existing.deletedAt }
+    }
+    if (isStaleExpected(data.expectedUpdatedAt, existing.updatedAt)) {
+      return conflictResult(data.id, 'stale', existing.updatedAt)
+    }
 
     const now = new Date().toISOString()
     await db
@@ -417,5 +446,5 @@ export const deleteIdea = createServerFn({ method: 'POST' })
         deletedAt: now,
       },
     })
-    return { id: data.id }
+    return { id: data.id, updatedAt: now }
   })

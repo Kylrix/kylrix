@@ -1,5 +1,6 @@
 import type { EventItem } from '../../server/events'
 import { createLocalStore } from './store'
+import { capturePendingPatch, pendingBaseOf } from './pending-patch'
 
 export type LocalEvent = EventItem & {
   localOnly: true
@@ -7,6 +8,8 @@ export type LocalEvent = EventItem & {
   pendingDelete?: boolean
   shareChanged?: boolean
   reminderChanged?: boolean
+  pendingBaseUpdatedAt?: string | null
+  pendingPatch?: Record<string, unknown> | null
 }
 
 const store = createLocalStore<LocalEvent>('events')
@@ -95,6 +98,7 @@ export function buildPendingEventUpdate(
   return {
     ...event,
     ...patch,
+    ...capturePendingPatch(event as unknown as Record<string, unknown>, patch),
     updatedAt: new Date().toISOString(),
     localOnly: true,
     pendingAction: event.localOnly && event.pendingAction === 'create' ? 'create' : 'update',
@@ -106,6 +110,7 @@ export function buildPendingEventUpdate(
 export function buildPendingEventDelete(event: EventItem): LocalEvent {
   return {
     ...event,
+    pendingBaseUpdatedAt: pendingBaseOf(event as unknown as Record<string, unknown>),
     updatedAt: new Date().toISOString(),
     localOnly: true,
     pendingDelete: true,

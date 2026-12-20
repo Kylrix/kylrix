@@ -1,5 +1,6 @@
 import type { VaultSecretRow } from '../../server/vault'
 import { createLocalStore } from './store'
+import { capturePendingPatch, pendingBaseOf } from './pending-patch'
 
 export type LocalVaultItem = VaultSecretRow & {
   localOnly?: boolean
@@ -7,6 +8,8 @@ export type LocalVaultItem = VaultSecretRow & {
   pendingType?: string
   pendingMetadata?: string | null
   shareChanged?: boolean
+  pendingBaseUpdatedAt?: string | null
+  pendingPatch?: Record<string, unknown> | null
 }
 
 const store = createLocalStore<LocalVaultItem>('vault')
@@ -109,6 +112,7 @@ export function buildPendingVaultUpdate(
   return {
     ...item,
     ...patch,
+    ...capturePendingPatch(item as unknown as Record<string, unknown>, patch),
     updatedAt: new Date().toISOString(),
     localOnly: true,
     pendingKind:
@@ -127,6 +131,7 @@ export function buildPendingVaultDelete(
 ): LocalVaultItem {
   return {
     ...item,
+    pendingBaseUpdatedAt: pendingBaseOf(item as unknown as Record<string, unknown>),
     updatedAt: new Date().toISOString(),
     localOnly: true,
     pendingKind: 'delete',

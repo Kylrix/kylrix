@@ -15,6 +15,7 @@ import {
 import type { CheckpointRow, SessionBrief } from './agent-checkpoints'
 import { canWriteToWorkspace } from './workspaces'
 import { broadcastRealtimeEvent } from './realtime'
+import { conflictResult, isStaleExpected, parseExpectedUpdatedAt } from './sync-guard'
 import { sanitizeToolCalls } from './agent-tool-types'
 import type { AgentToolCall, AgentTurnMetadata } from './agent-tool-types'
 
@@ -92,24 +93,32 @@ async function currentUserId(): Promise<string | null> {
   return session?.user.id ?? null
 }
 
-async function ownSession(userId: string, sessionId: string) {
+async function ownSessionIncludingTrash(userId: string, sessionId: string) {
   const rows = await db
     .select({
       id: agenticSessions.id,
       chatHistory: agenticSessions.chatHistory,
       workspaceId: agenticSessions.workspaceId,
       projectId: agenticSessions.projectId,
+      isTrash: agenticSessions.isTrash,
+      deletedAt: agenticSessions.deletedAt,
+      updatedAt: agenticSessions.updatedAt,
     })
     .from(agenticSessions)
     .where(
       and(
         eq(agenticSessions.id, sessionId),
         eq(agenticSessions.userId, userId),
-        eq(agenticSessions.isTrash, false),
       ),
     )
     .limit(1)
   return rows.at(0) ?? null
+}
+
+async function ownSession(userId: string, sessionId: string) {
+  const row = await ownSessionIncludingTrash(userId, sessionId)
+  if (!row || row.isTrash) return null
+  return row
 }
 
 function parseHistory(raw: string | null): HistoryEntry[] {
@@ -441,7 +450,7 @@ export const createAgentSession = createServerFn({ method: 'POST' })
         ? input.workspaceId.trim()
         : null,
   }))
-  .handler(async ({ data }): Promise<{ id: string }> => {
+  .handler(async ({ data }): Promise<{ id: string; updatedAt?: string | null; conflict?: 'stale' | 'trashed'; currentUpdatedAt?: string | null }> => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to start a session')
     if (data.workspaceId && !(await canWriteToWorkspace(userId, data.workspaceId))) {
@@ -450,12 +459,20 @@ export const createAgentSession = createServerFn({ method: 'POST' })
     const now = new Date().toISOString()
     const id = data.id ?? crypto.randomUUID()
     const existing = await db
-      .select({ userId: agenticSessions.userId })
+      .select({
+        userId: agenticSessions.userId,
+        isTrash: agenticSessions.isTrash,
+        deletedAt: agenticSessions.deletedAt,
+        updatedAt: agenticSessions.updatedAt,
+      })
       .from(agenticSessions)
       .where(eq(agenticSessions.id, id))
       .limit(1)
     if (existing[0] && existing[0].userId !== userId) {
       throw new Error('That session id already belongs to another account')
+    }
+    if (existing[0]?.isTrash) {
+      return conflictResult(id, 'trashed', existing[0].updatedAt ?? existing[0].deletedAt)
     }
     await db
       .insert(agenticSessions)
@@ -489,49 +506,65 @@ export const createAgentSession = createServerFn({ method: 'POST' })
         })
         .onConflictDoNothing()
     }
-    return { id }
+    return { id, updatedAt: existing[0]?.updatedAt ?? now }
   })
 
 export const updateAgentSession = createServerFn({ method: 'POST' })
-  .validator((input: { id: string; title?: string; isPinned?: boolean }) => ({
+  .validator((input: { id: string; title?: string; isPinned?: boolean; expectedUpdatedAt?: string | null }) => ({
     id: String(input.id),
     title: input.title === undefined ? null : String(input.title).trim().slice(0, 120),
     isPinned: typeof input.isPinned === 'boolean' ? input.isPinned : null,
+    expectedUpdatedAt: parseExpectedUpdatedAt(input.expectedUpdatedAt),
   }))
   .handler(async ({ data }) => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to update a session')
-    const session = await ownSession(userId, data.id)
+    const session = await ownSessionIncludingTrash(userId, data.id)
     if (!session) throw new Error('Session not found')
-    const patch: Record<string, unknown> = { updatedAt: new Date().toISOString() }
+    if (session.isTrash) {
+      return conflictResult(data.id, 'trashed', session.updatedAt ?? session.deletedAt)
+    }
+    if (isStaleExpected(data.expectedUpdatedAt, session.updatedAt)) {
+      return conflictResult(data.id, 'stale', session.updatedAt)
+    }
+    const now = new Date().toISOString()
+    const patch: Record<string, unknown> = { updatedAt: now }
     if (data.title) patch.sessionTitle = data.title
     if (data.isPinned !== null) patch.isPinned = data.isPinned
     await db
       .update(agenticSessions)
       .set(patch)
       .where(and(eq(agenticSessions.id, data.id), eq(agenticSessions.userId, userId), eq(agenticSessions.isTrash, false)))
-    return { id: data.id }
+    return { id: data.id, updatedAt: now }
   })
 
 export const setAgentSessionPublic = createServerFn({ method: 'POST' })
-  .validator((input: { id: string; isPublic: boolean }) => ({
+  .validator((input: { id: string; isPublic: boolean; expectedUpdatedAt?: string | null }) => ({
     id: String(input.id),
     isPublic: input.isPublic === true,
+    expectedUpdatedAt: parseExpectedUpdatedAt(input.expectedUpdatedAt),
   }))
   .handler(async ({ data }) => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to share a session')
-    const session = await ownSession(userId, data.id)
+    const session = await ownSessionIncludingTrash(userId, data.id)
     if (!session) throw new Error('Session not found')
+    if (session.isTrash) {
+      return conflictResult(data.id, 'trashed', session.updatedAt ?? session.deletedAt)
+    }
+    if (isStaleExpected(data.expectedUpdatedAt, session.updatedAt)) {
+      return conflictResult(data.id, 'stale', session.updatedAt)
+    }
+    const now = new Date().toISOString()
     await db
       .update(agenticSessions)
       .set({
         isPublic: data.isPublic,
         isGuest: data.isPublic,
-        updatedAt: new Date().toISOString(),
+        updatedAt: now,
       })
       .where(and(eq(agenticSessions.id, data.id), eq(agenticSessions.userId, userId), eq(agenticSessions.isTrash, false)))
-    return { id: data.id, isPublic: data.isPublic }
+    return { id: data.id, isPublic: data.isPublic, updatedAt: now }
   })
 
 export type PublicAgentSession = {
@@ -733,12 +766,21 @@ export const getPublicAgentMessage = createServerFn({ method: 'GET' })
   })
 
 export const deleteAgentSession = createServerFn({ method: 'POST' })
-  .validator((input: { id: string }) => ({ id: String(input.id) }))
+  .validator((input: { id: string; expectedUpdatedAt?: string | null }) => ({
+    id: String(input.id),
+    expectedUpdatedAt: parseExpectedUpdatedAt(input.expectedUpdatedAt),
+  }))
   .handler(async ({ data }) => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to delete a session')
-    const session = await ownSession(userId, data.id)
+    const session = await ownSessionIncludingTrash(userId, data.id)
     if (!session) throw new Error('Session not found')
+    if (session.isTrash) {
+      return { id: data.id, updatedAt: session.updatedAt ?? session.deletedAt }
+    }
+    if (isStaleExpected(data.expectedUpdatedAt, session.updatedAt)) {
+      return conflictResult(data.id, 'stale', session.updatedAt)
+    }
     const now = new Date().toISOString()
     await db
       .update(agenticSessions)
@@ -752,7 +794,7 @@ export const deleteAgentSession = createServerFn({ method: 'POST' })
       tableId: 'agentic_sessions',
       payload: { id: data.id, isTrash: true, deletedAt: now, updatedAt: now },
     })
-    return { id: data.id }
+    return { id: data.id, updatedAt: now }
   })
 
 export type AgentSessionHandoff = {

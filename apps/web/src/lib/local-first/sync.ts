@@ -14,6 +14,7 @@ import {
   isPendingRow,
   listLocalRows,
   removeLocalRow,
+  saveLocalRow,
   stripLocalMarkers,
 } from './registry'
 import type { LocalRow } from './registry'
@@ -137,6 +138,15 @@ function dispatchSyncError(entry: PendingEntry, error: unknown): void {
   )
 }
 
+function dispatchConflict(entry: PendingEntry, conflict: SyncConflict): void {
+  if (typeof window === 'undefined') return
+  window.dispatchEvent(
+    new CustomEvent('kylrix-local-sync-conflict', {
+      detail: { kind: entry.kind, id: entry.id, conflict },
+    }),
+  )
+}
+
 function sortCache(kind: ObjectKind, rows: Record<string, unknown>[]) {
   const tieBreak = (a: Record<string, unknown>, b: Record<string, unknown>) =>
     String(a.id ?? '').localeCompare(String(b.id ?? ''))
@@ -205,154 +215,338 @@ function isUnsyncedCreate(kind: ObjectKind, row: LocalRow | null): boolean {
   return record.pendingAction === 'create'
 }
 
-async function syncGoal(entry: PendingEntry, row: LocalGoal | null): Promise<void> {
-  if (entry.action === 'delete') {
-    if (isUnsyncedCreate('goal', row)) return
-    await deleteGoal({ data: { id: entry.id } })
-    return
+type SyncConflict = 'stale' | 'trashed'
+
+type SyncResult = {
+  updatedAt?: string | null
+  conflict?: SyncConflict
+  currentUpdatedAt?: string | null
+}
+
+type LocalPatch = Record<string, unknown> | null
+
+function pendingPatchOf(row: LocalRow | null): LocalPatch {
+  if (!row) return null
+  const patch = (row as Record<string, unknown>).pendingPatch
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return null
+  return patch as Record<string, unknown>
+}
+
+function expectedBaseOf(row: LocalRow | null): string | null | undefined {
+  if (!row) return undefined
+  const record = row as Record<string, unknown>
+  if (!Object.prototype.hasOwnProperty.call(record, 'pendingBaseUpdatedAt')) return undefined
+  const value = record.pendingBaseUpdatedAt
+  return typeof value === 'string' && value ? value : null
+}
+
+function patchHas(patch: LocalPatch, key: string): boolean {
+  return patch ? Object.prototype.hasOwnProperty.call(patch, key) : true
+}
+
+function patchAny(patch: LocalPatch, ...keys: string[]): boolean {
+  return !patch || keys.some((key) => Object.prototype.hasOwnProperty.call(patch, key))
+}
+
+function patchTouches(patch: LocalPatch, ...keys: string[]): boolean {
+  return patch
+    ? keys.some((key) => Object.prototype.hasOwnProperty.call(patch, key))
+    : false
+}
+
+function resultOf(value: unknown): SyncResult {
+  const record = value && typeof value === 'object' ? (value as Record<string, unknown>) : {}
+  const conflict =
+    record.conflict === 'stale' || record.conflict === 'trashed' ? record.conflict : undefined
+  return {
+    ...(typeof record.updatedAt === 'string' ? { updatedAt: record.updatedAt } : {}),
+    ...(conflict ? { conflict } : {}),
+    ...(conflict && typeof record.currentUpdatedAt === 'string'
+      ? { currentUpdatedAt: record.currentUpdatedAt }
+      : conflict
+        ? { currentUpdatedAt: null }
+        : {}),
   }
-  if (!row) return
-  const share = Boolean(row.shareChanged)
-  const reminder = Boolean(row.reminderChanged)
+}
+
+function conflictFrom(result: SyncResult): SyncResult | null {
+  return result.conflict ? result : null
+}
+
+function advanceVersion(version: string | null | undefined, result: SyncResult): string | null | undefined {
+  return result.updatedAt ?? version
+}
+
+async function syncGoal(entry: PendingEntry, row: LocalGoal | null): Promise<SyncResult> {
+  const expected = expectedBaseOf(row)
+  if (entry.action === 'delete') {
+    if (isUnsyncedCreate('goal', row)) return {}
+    return resultOf(
+      await deleteGoal({ data: { id: entry.id, expectedUpdatedAt: expected ?? null } }),
+    )
+  }
+  if (!row) return {}
+  const patch = pendingPatchOf(row)
+  const share = Boolean(row.shareChanged) || patchTouches(patch, 'isPublic')
+  const reminder = Boolean(row.reminderChanged) || patchTouches(patch, 'reminderEnabled')
   if (isUnsyncedCreate('goal', row)) {
-    await createGoal({
-      data: {
-        id: row.id,
-        title: row.title,
-        description: row.description,
-        status: row.status,
-        priority: row.priority,
-        dueDate: row.dueDate || null,
-        tags: row.tags,
-        workspaceId: row.workspaceId,
-      },
-    })
+    let version = advanceVersion(
+      expected,
+      resultOf(
+        await createGoal({
+          data: {
+            id: row.id,
+            title: row.title,
+            description: row.description,
+            status: row.status,
+            priority: row.priority,
+            dueDate: row.dueDate || null,
+            tags: row.tags,
+            workspaceId: row.workspaceId,
+          },
+        }),
+      ),
+    )
     if (share || row.isPublic) {
-      await setGoalPublic({ data: { id: row.id, isPublic: Boolean(row.isPublic) } })
+      const result = resultOf(
+        await setGoalPublic({
+          data: { id: row.id, isPublic: Boolean(row.isPublic), expectedUpdatedAt: version ?? null },
+        }),
+      )
+      if (conflictFrom(result)) return result
+      version = advanceVersion(version, result)
     }
     if (reminder || row.reminderEnabled === false) {
+      const result = resultOf(
+        await setGoalReminderEnabled({
+          data: {
+            id: row.id,
+            enabled: row.reminderEnabled !== false,
+            expectedUpdatedAt: version ?? null,
+          },
+        }),
+      )
+      if (conflictFrom(result)) return result
+      version = advanceVersion(version, result)
+    }
+    return { updatedAt: version ?? null }
+  }
+
+  let version: string | null | undefined = expected
+  const hasPrimary = patchAny(patch, 'title', 'description', 'priority', 'dueDate', 'status', 'tags')
+  if (hasPrimary) {
+    const payload: {
+      id: string
+      expectedUpdatedAt?: string | null
+      title?: string
+      description?: string
+      priority?: string
+      dueDate?: string | null
+      status?: string
+      tags?: string[]
+    } = { id: row.id, expectedUpdatedAt: expected ?? null }
+    if (patchHas(patch, 'title')) payload.title = row.title
+    if (patchHas(patch, 'description')) payload.description = row.description
+    if (patchHas(patch, 'priority')) payload.priority = row.priority
+    if (patchHas(patch, 'dueDate')) payload.dueDate = row.dueDate || null
+    if (patchHas(patch, 'status')) payload.status = row.status
+    if (patchHas(patch, 'tags')) payload.tags = row.tags
+    const result = resultOf(await updateGoal({ data: payload }))
+    if (conflictFrom(result)) return result
+    version = advanceVersion(version, result)
+  }
+  if (share) {
+    const result = resultOf(
+      await setGoalPublic({
+        data: { id: row.id, isPublic: Boolean(row.isPublic), expectedUpdatedAt: version ?? null },
+      }),
+    )
+    if (conflictFrom(result)) return result
+    version = advanceVersion(version, result)
+  }
+  if (reminder) {
+    const result = resultOf(
       await setGoalReminderEnabled({
-        data: { id: row.id, enabled: row.reminderEnabled !== false },
-      })
-    }
-    return
+        data: {
+          id: row.id,
+          enabled: row.reminderEnabled !== false,
+          expectedUpdatedAt: version ?? null,
+        },
+      }),
+    )
+    if (conflictFrom(result)) return result
+    version = advanceVersion(version, result)
   }
-  await updateGoal({
-    data: {
-      id: row.id,
-      title: row.title,
-      description: row.description,
-      priority: row.priority,
-      dueDate: row.dueDate || null,
-      status: row.status,
-      tags: row.tags,
-    },
-  })
-  if (share) {
-    await setGoalPublic({ data: { id: row.id, isPublic: Boolean(row.isPublic) } })
-  }
-  if (reminder) {
-    await setGoalReminderEnabled({
-      data: { id: row.id, enabled: row.reminderEnabled !== false },
-    })
-  }
+  return { updatedAt: version ?? null }
 }
 
-async function syncIdea(entry: PendingEntry, row: LocalIdea | null): Promise<void> {
+async function syncIdea(entry: PendingEntry, row: LocalIdea | null): Promise<SyncResult> {
+  const expected = expectedBaseOf(row)
   if (entry.action === 'delete') {
-    if (isUnsyncedCreate('idea', row)) return
-    await deleteIdea({ data: { id: entry.id } })
-    return
+    if (isUnsyncedCreate('idea', row)) return {}
+    return resultOf(
+      await deleteIdea({ data: { id: entry.id, expectedUpdatedAt: expected ?? null } }),
+    )
   }
-  if (!row) return
+  if (!row) return {}
   if (isUnsyncedCreate('idea', row)) {
-    await createIdea({
-      data: {
-        id: row.id,
-        title: row.title,
-        content: row.content,
-        tags: row.tags,
-        isPinned: row.isPinned,
-        isPublic: row.isPublic,
-        workspaceId: row.workspaceId,
-      },
-    })
-    return
+    return resultOf(
+      await createIdea({
+        data: {
+          id: row.id,
+          title: row.title,
+          content: row.content,
+          tags: row.tags,
+          isPinned: row.isPinned,
+          isPublic: row.isPublic,
+          workspaceId: row.workspaceId,
+        },
+      }),
+    )
   }
-  await updateIdea({
-    data: {
-      id: row.id,
-      title: row.title,
-      content: row.content,
-      isPinned: row.isPinned,
-      isPublic: row.isPublic,
-      tags: row.tags,
-    },
-  })
+  const patch = pendingPatchOf(row)
+  const payload: {
+    id: string
+    expectedUpdatedAt?: string | null
+    title?: string
+    content?: string
+    isPinned?: boolean
+    isPublic?: boolean
+    tags?: string[]
+  } = { id: row.id, expectedUpdatedAt: expected ?? null }
+  if (patchHas(patch, 'title')) payload.title = row.title
+  if (patchHas(patch, 'content')) payload.content = row.content
+  if (patchHas(patch, 'isPinned')) payload.isPinned = row.isPinned
+  if (patchHas(patch, 'isPublic')) payload.isPublic = row.isPublic
+  if (patchHas(patch, 'tags')) payload.tags = row.tags
+  return resultOf(await updateIdea({ data: payload }))
 }
 
-async function syncEvent(entry: PendingEntry, row: LocalEvent | null): Promise<void> {
+async function syncEvent(entry: PendingEntry, row: LocalEvent | null): Promise<SyncResult> {
+  const expected = expectedBaseOf(row)
   if (entry.action === 'delete') {
-    if (isUnsyncedCreate('event', row)) return
-    await deleteEvent({ data: { id: entry.id } })
-    return
+    if (isUnsyncedCreate('event', row)) return {}
+    return resultOf(
+      await deleteEvent({ data: { id: entry.id, expectedUpdatedAt: expected ?? null } }),
+    )
   }
-  if (!row) return
-  const share = Boolean(row.shareChanged)
-  const reminder = Boolean(row.reminderChanged)
+  if (!row) return {}
+  const patch = pendingPatchOf(row)
+  const share = Boolean(row.shareChanged) || patchTouches(patch, 'isPublic')
+  const reminder = Boolean(row.reminderChanged) || patchTouches(patch, 'reminderEnabled')
   if (isUnsyncedCreate('event', row)) {
-    await createEvent({
-      data: {
-        id: row.id,
-        title: row.title,
-        description: row.description,
-        startTime: row.startTime,
-        endTime: row.endTime,
-        location: row.location ?? '',
-        meetingUrl: row.meetingUrl ?? '',
-        isAllDay: row.isAllDay,
-        workspaceId: row.workspaceId,
-      },
-    })
+    let version = advanceVersion(
+      expected,
+      resultOf(
+        await createEvent({
+          data: {
+            id: row.id,
+            title: row.title,
+            description: row.description,
+            startTime: row.startTime,
+            endTime: row.endTime,
+            location: row.location ?? '',
+            meetingUrl: row.meetingUrl ?? '',
+            isAllDay: row.isAllDay,
+            workspaceId: row.workspaceId,
+          },
+        }),
+      ),
+    )
     if (share || row.isPublic) {
-      await setEventPublic({ data: { id: row.id, isPublic: Boolean(row.isPublic) } })
+      const result = resultOf(
+        await setEventPublic({
+          data: { id: row.id, isPublic: Boolean(row.isPublic), expectedUpdatedAt: version ?? null },
+        }),
+      )
+      if (conflictFrom(result)) return result
+      version = advanceVersion(version, result)
     }
     if (reminder || row.reminderEnabled === false) {
-      await setEventReminderEnabled({
-        data: { id: row.id, enabled: row.reminderEnabled !== false },
-      })
+      const result = resultOf(
+        await setEventReminderEnabled({
+          data: {
+            id: row.id,
+            enabled: row.reminderEnabled !== false,
+            expectedUpdatedAt: version ?? null,
+          },
+        }),
+      )
+      if (conflictFrom(result)) return result
+      version = advanceVersion(version, result)
     }
-    return
+    return { updatedAt: version ?? null }
   }
-  await updateEvent({
-    data: {
-      id: row.id,
-      title: row.title,
-      description: row.description,
-      startTime: row.startTime,
-      endTime: row.endTime,
-      location: row.location || null,
-      meetingUrl: row.meetingUrl || null,
-      isAllDay: row.isAllDay,
-    },
-  })
+
+  let version: string | null | undefined = expected
+  const hasPrimary = patchAny(
+    patch,
+    'title',
+    'description',
+    'startTime',
+    'endTime',
+    'location',
+    'meetingUrl',
+    'isAllDay',
+  )
+  if (hasPrimary) {
+    const payload: {
+      id: string
+      expectedUpdatedAt?: string | null
+      title?: string
+      description?: string
+      startTime?: string
+      endTime?: string
+      location?: string | null
+      meetingUrl?: string | null
+      isAllDay?: boolean
+    } = { id: row.id, expectedUpdatedAt: expected ?? null }
+    if (patchHas(patch, 'title')) payload.title = row.title
+    if (patchHas(patch, 'description')) payload.description = row.description
+    if (patchHas(patch, 'startTime')) payload.startTime = row.startTime
+    if (patchHas(patch, 'endTime')) payload.endTime = row.endTime
+    if (patchHas(patch, 'location')) payload.location = row.location || null
+    if (patchHas(patch, 'meetingUrl')) payload.meetingUrl = row.meetingUrl || null
+    if (patchHas(patch, 'isAllDay')) payload.isAllDay = row.isAllDay
+    const result = resultOf(await updateEvent({ data: payload }))
+    if (conflictFrom(result)) return result
+    version = advanceVersion(version, result)
+  }
   if (share) {
-    await setEventPublic({ data: { id: row.id, isPublic: Boolean(row.isPublic) } })
+    const result = resultOf(
+      await setEventPublic({
+        data: { id: row.id, isPublic: Boolean(row.isPublic), expectedUpdatedAt: version ?? null },
+      }),
+    )
+    if (conflictFrom(result)) return result
+    version = advanceVersion(version, result)
   }
   if (reminder) {
-    await setEventReminderEnabled({
-      data: { id: row.id, enabled: row.reminderEnabled !== false },
-    })
+    const result = resultOf(
+      await setEventReminderEnabled({
+        data: {
+          id: row.id,
+          enabled: row.reminderEnabled !== false,
+          expectedUpdatedAt: version ?? null,
+        },
+      }),
+    )
+    if (conflictFrom(result)) return result
+    version = advanceVersion(version, result)
   }
+  return { updatedAt: version ?? null }
 }
 
-async function syncForm(entry: PendingEntry, row: LocalForm | null): Promise<void> {
+async function syncForm(entry: PendingEntry, row: LocalForm | null): Promise<SyncResult> {
+  const expected = expectedBaseOf(row)
   if (entry.action === 'delete') {
-    if (isUnsyncedCreate('form', row)) return
-    await deleteForm({ data: { id: entry.id } })
-    return
+    if (isUnsyncedCreate('form', row)) return {}
+    return resultOf(
+      await deleteForm({ data: { id: entry.id, expectedUpdatedAt: expected ?? null } }),
+    )
   }
-  if (!row) return
+  if (!row) return {}
+  const patch = pendingPatchOf(row)
   const detailFields =
     row.detailFields && row.detailFields.length > 0
       ? row.detailFields
@@ -364,95 +558,199 @@ async function syncForm(entry: PendingEntry, row: LocalForm | null): Promise<voi
     required: field.required,
     options: field.options,
   }))
+  const share =
+    Boolean(row.shareChanged) || patchTouches(patch, 'isPublished', 'isClosed')
+
   if (isUnsyncedCreate('form', row)) {
-    await createForm({
-      data: {
-        id: row.id,
-        title: row.title,
-        description: row.description,
-        fields: detailFields.map((field) => field.label),
-        workspaceId: row.workspaceId,
-      },
-    })
+    let version = advanceVersion(
+      expected,
+      resultOf(
+        await createForm({
+          data: {
+            id: row.id,
+            title: row.title,
+            description: row.description,
+            fields: detailFields.map((field) => field.label),
+            workspaceId: row.workspaceId,
+          },
+        }),
+      ),
+    )
     if (row.detailFields && row.detailFields.length > 0) {
-      await updateForm({
-        data: { id: row.id, title: row.title, description: row.description, fields },
-      })
+      const result = resultOf(
+        await updateForm({
+          data: {
+            id: row.id,
+            title: row.title,
+            description: row.description,
+            fields,
+            expectedUpdatedAt: version ?? null,
+          },
+        }),
+      )
+      if (conflictFrom(result)) return result
+      version = advanceVersion(version, result)
     }
     if (row.isPublished) {
-      await setFormPublished({ data: { id: row.id, published: true } })
+      const result = resultOf(
+        await setFormPublished({
+          data: { id: row.id, published: true, expectedUpdatedAt: version ?? null },
+        }),
+      )
+      if (conflictFrom(result)) return result
+      version = advanceVersion(version, result)
     }
     if (row.isClosed) {
-      await setFormClosed({ data: { id: row.id, closed: true } })
+      const result = resultOf(
+        await setFormClosed({
+          data: { id: row.id, closed: true, expectedUpdatedAt: version ?? null },
+        }),
+      )
+      if (conflictFrom(result)) return result
+      version = advanceVersion(version, result)
     }
-    return
+    return { updatedAt: version ?? null }
   }
-  if (fields.length > 0) {
-    await updateForm({
-      data: { id: row.id, title: row.title, description: row.description, fields },
-    })
+
+  let version: string | null | undefined = expected
+  const sendFields = patch
+    ? patchHas(patch, 'detailFields') && fields.length > 0
+    : fields.length > 0
+  const hasPrimary =
+    !patch || patchHas(patch, 'title') || patchHas(patch, 'description') || sendFields
+  if (hasPrimary) {
+    const payload: {
+      id: string
+      expectedUpdatedAt?: string | null
+      title?: string
+      description?: string
+      fields?: typeof fields
+    } = { id: row.id, expectedUpdatedAt: expected ?? null }
+    if (patchHas(patch, 'title')) payload.title = row.title
+    if (patchHas(patch, 'description')) payload.description = row.description
+    if (sendFields) payload.fields = fields
+    const result = resultOf(await updateForm({ data: payload }))
+    if (conflictFrom(result)) return result
+    version = advanceVersion(version, result)
   }
-  if (row.shareChanged) {
-    await setFormPublished({ data: { id: row.id, published: Boolean(row.isPublished) } })
-    await setFormClosed({ data: { id: row.id, closed: Boolean(row.isClosed) } })
+  if (share) {
+    const published = resultOf(
+      await setFormPublished({
+        data: {
+          id: row.id,
+          published: Boolean(row.isPublished),
+          expectedUpdatedAt: version ?? null,
+        },
+      }),
+    )
+    if (conflictFrom(published)) return published
+    version = advanceVersion(version, published)
+    const closed = resultOf(
+      await setFormClosed({
+        data: {
+          id: row.id,
+          closed: Boolean(row.isClosed),
+          expectedUpdatedAt: version ?? null,
+        },
+      }),
+    )
+    if (conflictFrom(closed)) return closed
+    version = advanceVersion(version, closed)
   }
+  return { updatedAt: version ?? null }
 }
 
-async function syncFlow(entry: PendingEntry, row: LocalFlow | null): Promise<void> {
+function mapFlowSteps(
+  steps: { title?: string; name?: string; detail?: string; description?: string }[] | undefined,
+) {
+  return steps?.map((step) => ({
+    title: step.title ?? step.name ?? '',
+    detail: step.detail ?? step.description ?? '',
+  }))
+}
+
+async function syncFlow(entry: PendingEntry, row: LocalFlow | null): Promise<SyncResult> {
+  const expected = expectedBaseOf(row)
   if (entry.action === 'delete') {
-    if (isUnsyncedCreate('flow', row)) return
-    await deleteFlow({ data: { id: entry.id } })
-    return
+    if (isUnsyncedCreate('flow', row)) return {}
+    return resultOf(
+      await deleteFlow({ data: { id: entry.id, expectedUpdatedAt: expected ?? null } }),
+    )
   }
-  if (!row) return
+  if (!row) return {}
+  const patch = pendingPatchOf(row)
+  const share = Boolean(row.shareChanged) || patchTouches(patch, 'isPublic')
   if (isUnsyncedCreate('flow', row)) {
-    await createFlow({
-      data: {
-        id: row.id,
-        name: row.name,
-        description: row.description,
-        kind: row.kind,
-        workspaceId: row.workspaceId ?? null,
-      },
-    })
-    if (row.detailSteps || row.detailTriggers) {
-      await updateFlow({
+    const created = resultOf(
+      await createFlow({
         data: {
           id: row.id,
           name: row.name,
           description: row.description,
-          steps: (row.detailSteps ?? []).map((step) => ({
-            title: step.title,
-            detail: step.detail,
-          })),
-          triggers: (row.detailTriggers ?? []).map((step) => ({
-            title: step.title,
-            detail: step.detail,
-          })),
+          kind: row.kind,
+          workspaceId: row.workspaceId ?? null,
         },
-      })
+      }),
+    )
+    if (conflictFrom(created)) return created
+    let version = advanceVersion(expected, created)
+    if (row.detailSteps || row.detailTriggers) {
+      const result = resultOf(
+        await updateFlow({
+          data: {
+            id: row.id,
+            name: row.name,
+            description: row.description,
+            steps: mapFlowSteps(row.detailSteps),
+            triggers: mapFlowSteps(row.detailTriggers),
+            expectedUpdatedAt: version ?? null,
+          },
+        }),
+      )
+      if (conflictFrom(result)) return result
+      version = advanceVersion(version, result)
     }
-    if (row.shareChanged || row.isPublic) {
-      await setFlowPublic({ data: { id: row.id, isPublic: Boolean(row.isPublic) } })
+    if (share || row.isPublic) {
+      const result = resultOf(
+        await setFlowPublic({
+          data: { id: row.id, isPublic: Boolean(row.isPublic), expectedUpdatedAt: version ?? null },
+        }),
+      )
+      if (conflictFrom(result)) return result
+      version = advanceVersion(version, result)
     }
-    return
+    return { updatedAt: version ?? null }
   }
-  await updateFlow({
-    data: {
-      id: row.id,
-      name: row.name,
-      description: row.description,
-      steps: row.detailSteps
-        ? row.detailSteps.map((step) => ({ title: step.title, detail: step.detail }))
-        : undefined,
-      triggers: row.detailTriggers
-        ? row.detailTriggers.map((step) => ({ title: step.title, detail: step.detail }))
-        : undefined,
-    },
-  })
-  if (row.shareChanged) {
-    await setFlowPublic({ data: { id: row.id, isPublic: Boolean(row.isPublic) } })
+
+  let version: string | null | undefined = expected
+  const hasPrimary = patchAny(patch, 'name', 'description', 'steps', 'triggers')
+  if (hasPrimary) {
+    const payload: {
+      id: string
+      expectedUpdatedAt?: string | null
+      name?: string
+      description?: string
+      steps?: ReturnType<typeof mapFlowSteps>
+      triggers?: ReturnType<typeof mapFlowSteps>
+    } = { id: row.id, expectedUpdatedAt: expected ?? null }
+    if (patchHas(patch, 'name')) payload.name = row.name
+    if (patchHas(patch, 'description')) payload.description = row.description
+    if (patchHas(patch, 'steps')) payload.steps = mapFlowSteps(row.detailSteps)
+    if (patchHas(patch, 'triggers')) payload.triggers = mapFlowSteps(row.detailTriggers)
+    const result = resultOf(await updateFlow({ data: payload }))
+    if (conflictFrom(result)) return result
+    version = advanceVersion(version, result)
   }
+  if (share) {
+    const result = resultOf(
+      await setFlowPublic({
+        data: { id: row.id, isPublic: Boolean(row.isPublic), expectedUpdatedAt: version ?? null },
+      }),
+    )
+    if (conflictFrom(result)) return result
+    version = advanceVersion(version, result)
+  }
+  return { updatedAt: version ?? null }
 }
 
 function parseMetadataObject(raw: string | null | undefined): Record<string, unknown> {
@@ -497,44 +795,115 @@ function vaultSyncMetadata(row: LocalVaultItem): string {
   })
 }
 
-async function syncVault(entry: PendingEntry, row: LocalVaultItem | null): Promise<void> {
+const VAULT_FIELD_KEYS = [
+  'username',
+  'password',
+  'url',
+  'notes',
+  'customFields',
+  'cardNumber',
+  'cardholderName',
+  'cardExpiry',
+  'cardCVV',
+  'cardPIN',
+] as const
+
+async function syncVault(entry: PendingEntry, row: LocalVaultItem | null): Promise<SyncResult> {
+  const expected = expectedBaseOf(row)
   if (entry.action === 'delete' || row?.pendingKind === 'delete') {
-    if (isUnsyncedCreate('vault', row)) return
-    await deleteVaultSecret({ data: { id: entry.id } })
-    return
+    if (isUnsyncedCreate('vault', row)) return {}
+    return resultOf(
+      await deleteVaultSecret({ data: { id: entry.id, expectedUpdatedAt: expected ?? null } }),
+    )
   }
-  if (!row) return
-  const fields = vaultFieldsFromRow(row)
-  const metadata = vaultSyncMetadata(row)
+  if (!row) return {}
+  const patch = pendingPatchOf(row)
+  const share =
+    Boolean(row.shareChanged) ||
+    patchTouches(patch, 'isPublic', 'isGuest', 'isShared')
   if (isUnsyncedCreate('vault', row)) {
-    await createVaultSecret({
-      data: {
-        id: row.id,
-        type: row.pendingType || row.itemType || row.type || 'login',
-        title: row.name,
-        metadata,
-        fields,
-        workspaceId: row.workspaceId ?? null,
-      },
-    })
-    if (row.shareChanged || row.isPublic) {
-      await setVaultSecretPublic({ data: { id: row.id, isPublic: Boolean(row.isPublic) } })
+    const created = resultOf(
+      await createVaultSecret({
+        data: {
+          id: row.id,
+          type: row.pendingType || row.itemType || row.type || 'login',
+          title: row.name,
+          metadata: vaultSyncMetadata(row),
+          fields: vaultFieldsFromRow(row),
+          workspaceId: row.workspaceId ?? null,
+        },
+      }),
+    )
+    if (conflictFrom(created)) return created
+    let version = advanceVersion(expected, created)
+    if (share || row.isPublic) {
+      const result = resultOf(
+        await setVaultSecretPublic({
+          data: {
+            id: row.id,
+            isPublic: Boolean(row.isPublic),
+            expectedUpdatedAt: version ?? null,
+          },
+        }),
+      )
+      if (conflictFrom(result)) return result
+      version = advanceVersion(version, result)
     }
-    return
+    return { updatedAt: version ?? null }
   }
-  await updateVaultSecret({
-    data: {
-      id: row.id,
-      title: row.name,
-      type: row.pendingType || row.itemType || row.type || undefined,
-      metadata,
-      fields,
-      ...(row.workspaceId ? { workspaceId: row.workspaceId } : {}),
-    },
-  })
-  if (row.shareChanged) {
-    await setVaultSecretPublic({ data: { id: row.id, isPublic: Boolean(row.isPublic) } })
+
+  let version: string | null | undefined = expected
+  const fieldsAll = vaultFieldsFromRow(row)
+  const fields: Record<string, string | null> = patch
+    ? Object.fromEntries(
+        Object.entries(fieldsAll).filter(([key]) => patchHas(patch, key)),
+      )
+    : fieldsAll
+  const metadataChanged =
+    patchAny(patch, 'pendingMetadata', 'dek', 'type', 'itemType', 'pendingType')
+  const titleChanged = patchHas(patch, 'name')
+  const typeChanged = patchAny(patch, 'type', 'itemType', 'pendingType')
+  const workspaceChanged = patch ? patchHas(patch, 'workspaceId') : Boolean(row.workspaceId)
+  const hasPrimary =
+    !patch ||
+    titleChanged ||
+    typeChanged ||
+    Object.keys(fields).length > 0 ||
+    metadataChanged ||
+    workspaceChanged
+  if (hasPrimary) {
+    const payload: {
+      id: string
+      expectedUpdatedAt?: string | null
+      title?: string
+      type?: string
+      metadata?: string
+      fields?: Record<string, string | null>
+      workspaceId?: string | null
+    } = { id: row.id, expectedUpdatedAt: expected ?? null }
+    if (titleChanged) payload.title = row.name
+    if (typeChanged) payload.type = row.pendingType || row.itemType || row.type || 'login'
+    if (Object.keys(fields).length > 0) payload.fields = fields
+    if (metadataChanged) payload.metadata = vaultSyncMetadata(row)
+    if (workspaceChanged) payload.workspaceId = row.workspaceId ?? null
+    const result = resultOf(await updateVaultSecret({ data: payload }))
+    if (conflictFrom(result)) return result
+    version = advanceVersion(version, result)
   }
+  if (share) {
+    const result = resultOf(
+      await setVaultSecretPublic({
+        data: {
+          id: row.id,
+          isPublic: Boolean(row.isPublic),
+          expectedUpdatedAt: version ?? null,
+        },
+      }),
+    )
+    if (conflictFrom(result)) return result
+    version = advanceVersion(version, result)
+  }
+  return { updatedAt: version ?? null }
 }
 
 function totpMetadataFallback(row: LocalTotpItem): string {
@@ -553,69 +922,173 @@ function totpMetadataFallback(row: LocalTotpItem): string {
   })
 }
 
-async function syncTotp(entry: PendingEntry, row: LocalTotpItem | null): Promise<void> {
+async function syncTotp(entry: PendingEntry, row: LocalTotpItem | null): Promise<SyncResult> {
+  const expected = expectedBaseOf(row)
   if (entry.action === 'delete' || row?.pendingKind === 'delete') {
-    if (isUnsyncedCreate('totp', row)) return
-    await deleteTotpSecret({ data: { id: entry.id } })
-    return
+    if (isUnsyncedCreate('totp', row)) return {}
+    return resultOf(
+      await deleteTotpSecret({ data: { id: entry.id, expectedUpdatedAt: expected ?? null } }),
+    )
   }
-  if (!row) return
+  if (!row) return {}
+  const patch = pendingPatchOf(row)
   const account =
     [row.pendingAccount, row.issuer, row.accountName, row.account].find(
       (value): value is string => typeof value === 'string' && value.trim().length > 0,
     ) ?? 'Authenticator'
-  const metadata = row.pendingMetadata ?? totpMetadataFallback(row)
+  const share =
+    Boolean(row.shareChanged) ||
+    patchTouches(patch, 'isPublic', 'isGuest', 'isShared')
   if (isUnsyncedCreate('totp', row)) {
-    await createTotpSecret({
-      data: {
-        id: row.id,
-        account,
-        encryptedSecret: row.encryptedSecret,
-        metadata,
-        workspaceId: row.workspaceId ?? null,
-      },
-    })
-    if (row.shareChanged || row.isPublic) {
-      await setTotpSecretPublic({ data: { id: row.id, isPublic: Boolean(row.isPublic) } })
+    const created = resultOf(
+      await createTotpSecret({
+        data: {
+          id: row.id,
+          account,
+          encryptedSecret: row.encryptedSecret,
+          metadata: row.pendingMetadata ?? totpMetadataFallback(row),
+          workspaceId: row.workspaceId ?? null,
+        },
+      }),
+    )
+    if (conflictFrom(created)) return created
+    let version = advanceVersion(expected, created)
+    if (share || row.isPublic) {
+      const result = resultOf(
+        await setTotpSecretPublic({
+          data: {
+            id: row.id,
+            isPublic: Boolean(row.isPublic),
+            expectedUpdatedAt: version ?? null,
+          },
+        }),
+      )
+      if (conflictFrom(result)) return result
+      version = advanceVersion(version, result)
     }
-    return
+    return { updatedAt: version ?? null }
   }
-  await updateTotpSecret({
-    data: {
-      id: row.id,
-      account,
-      encryptedSecret: row.encryptedSecret,
-      metadata,
-      ...(row.workspaceId ? { workspaceId: row.workspaceId } : {}),
-    },
-  })
-  if (row.shareChanged) {
-    await setTotpSecretPublic({ data: { id: row.id, isPublic: Boolean(row.isPublic) } })
+
+  let version: string | null | undefined = expected
+  const accountChanged = patchAny(
+    patch,
+    'account',
+    'accountName',
+    'issuer',
+    'url',
+    'pendingAccount',
+  )
+  const secretChanged = patchAny(patch, 'encryptedSecret')
+  const metadataChanged = patchAny(
+    patch,
+    'pendingMetadata',
+    'issuer',
+    'accountName',
+    'url',
+    'algorithm',
+    'digits',
+    'period',
+    'dek',
+  )
+  const workspaceChanged = patch ? patchHas(patch, 'workspaceId') : Boolean(row.workspaceId)
+  const hasPrimary = !patch || accountChanged || secretChanged || metadataChanged || workspaceChanged
+  if (hasPrimary) {
+    const payload: {
+      id: string
+      expectedUpdatedAt?: string | null
+      account?: string
+      encryptedSecret?: string
+      metadata?: string
+      workspaceId?: string | null
+    } = { id: row.id, expectedUpdatedAt: expected ?? null }
+    if (accountChanged) payload.account = account
+    if (secretChanged) payload.encryptedSecret = row.encryptedSecret
+    if (metadataChanged) payload.metadata = row.pendingMetadata ?? totpMetadataFallback(row)
+    if (workspaceChanged) payload.workspaceId = row.workspaceId ?? null
+    const result = resultOf(await updateTotpSecret({ data: payload }))
+    if (conflictFrom(result)) return result
+    version = advanceVersion(version, result)
   }
+  if (share) {
+    const result = resultOf(
+      await setTotpSecretPublic({
+        data: {
+          id: row.id,
+          isPublic: Boolean(row.isPublic),
+          expectedUpdatedAt: version ?? null,
+        },
+      }),
+    )
+    if (conflictFrom(result)) return result
+    version = advanceVersion(version, result)
+  }
+  return { updatedAt: version ?? null }
 }
 
-async function syncAgent(entry: PendingEntry, row: LocalAgentSession | null): Promise<void> {
+async function syncAgent(entry: PendingEntry, row: LocalAgentSession | null): Promise<SyncResult> {
+  const expected = expectedBaseOf(row)
   if (entry.action === 'delete') {
-    if (isUnsyncedCreate('agent', row)) return
-    await deleteAgentSession({ data: { id: entry.id } })
-    return
+    if (isUnsyncedCreate('agent', row)) return {}
+    return resultOf(
+      await deleteAgentSession({ data: { id: entry.id, expectedUpdatedAt: expected ?? null } }),
+    )
   }
-  if (!row) return
+  if (!row) return {}
+  const patch = pendingPatchOf(row)
+  const share = Boolean(row.shareChanged) || patchTouches(patch, 'isPublic')
   if (isUnsyncedCreate('agent', row)) {
-    await createAgentSession({
-      data: { id: row.id, title: row.title, workspaceId: row.workspaceId },
-    })
-    if (row.shareChanged || row.isPublic) {
-      await setAgentSessionPublic({ data: { id: row.id, isPublic: Boolean(row.isPublic) } })
+    const created = resultOf(
+      await createAgentSession({
+        data: { id: row.id, title: row.title, workspaceId: row.workspaceId },
+      }),
+    )
+    if (conflictFrom(created)) return created
+    let version = advanceVersion(expected, created)
+    if (share || row.isPublic) {
+      const result = resultOf(
+        await setAgentSessionPublic({
+          data: {
+            id: row.id,
+            isPublic: Boolean(row.isPublic),
+            expectedUpdatedAt: version ?? null,
+          },
+        }),
+      )
+      if (conflictFrom(result)) return result
+      version = advanceVersion(version, result)
     }
-    return
+    return { updatedAt: version ?? null }
   }
-  await updateAgentSession({
-    data: { id: row.id, title: row.title, isPinned: row.isPinned },
-  })
-  if (row.shareChanged) {
-    await setAgentSessionPublic({ data: { id: row.id, isPublic: Boolean(row.isPublic) } })
+
+  let version: string | null | undefined = expected
+  const hasPrimary = patchAny(patch, 'title', 'isPinned')
+  if (hasPrimary) {
+    const payload: {
+      id: string
+      expectedUpdatedAt?: string | null
+      title?: string
+      isPinned?: boolean
+    } = { id: row.id, expectedUpdatedAt: expected ?? null }
+    if (patchHas(patch, 'title')) payload.title = row.title
+    if (patchHas(patch, 'isPinned')) payload.isPinned = row.isPinned
+    const result = resultOf(await updateAgentSession({ data: payload }))
+    if (conflictFrom(result)) return result
+    version = advanceVersion(version, result)
   }
+  if (share) {
+    const result = resultOf(
+      await setAgentSessionPublic({
+        data: {
+          id: row.id,
+          isPublic: Boolean(row.isPublic),
+          expectedUpdatedAt: version ?? null,
+        },
+      }),
+    )
+    if (conflictFrom(result)) return result
+    version = advanceVersion(version, result)
+  }
+  return { updatedAt: version ?? null }
 }
 
 const SERVER_MOVE_KIND: Record<ObjectKind, string> = {
@@ -683,44 +1156,97 @@ async function finalizeMoveSuccess(
   dispatchSynced(entry)
 }
 
-async function syncEntry(entry: PendingEntry): Promise<LocalRow | null> {
-  const row = await getLocalRow(entry.kind, entry.id)
-  switch (entry.kind) {
-    case 'goal':
-      await syncGoal(entry, row as LocalGoal | null)
-      break
-    case 'idea':
-      await syncIdea(entry, row as LocalIdea | null)
-      break
-    case 'event':
-      await syncEvent(entry, row as LocalEvent | null)
-      break
-    case 'form':
-      await syncForm(entry, row as LocalForm | null)
-      break
-    case 'flow':
-      await syncFlow(entry, row as LocalFlow | null)
-      break
-    case 'vault':
-      await syncVault(entry, row as LocalVaultItem | null)
-      break
-    case 'totp':
-      await syncTotp(entry, row as LocalTotpItem | null)
-      break
-    case 'agent':
-      await syncAgent(entry, row as LocalAgentSession | null)
-      break
-  }
-  return row
+type SyncEntryOutcome = {
+  snapshot: LocalRow | null
+  result: SyncResult
 }
 
-async function finalizeSuccess(entry: PendingEntry, snapshot: LocalRow | null): Promise<void> {
+const MAX_STALE_REBASES = 3
+
+async function syncEntry(entry: PendingEntry): Promise<SyncEntryOutcome> {
+  for (let attempt = 0; ; attempt += 1) {
+    const snapshot = await getLocalRow(entry.kind, entry.id)
+    let result: SyncResult = {}
+    switch (entry.kind) {
+      case 'goal':
+        result = await syncGoal(entry, snapshot as LocalGoal | null)
+        break
+      case 'idea':
+        result = await syncIdea(entry, snapshot as LocalIdea | null)
+        break
+      case 'event':
+        result = await syncEvent(entry, snapshot as LocalEvent | null)
+        break
+      case 'form':
+        result = await syncForm(entry, snapshot as LocalForm | null)
+        break
+      case 'flow':
+        result = await syncFlow(entry, snapshot as LocalFlow | null)
+        break
+      case 'vault':
+        result = await syncVault(entry, snapshot as LocalVaultItem | null)
+        break
+      case 'totp':
+        result = await syncTotp(entry, snapshot as LocalTotpItem | null)
+        break
+      case 'agent':
+        result = await syncAgent(entry, snapshot as LocalAgentSession | null)
+        break
+    }
+    if (
+      result.conflict === 'stale' &&
+      entry.action !== 'delete' &&
+      !isUnsyncedCreate(entry.kind, snapshot)
+    ) {
+      if (attempt < MAX_STALE_REBASES) {
+        const latest = await getLocalRow(entry.kind, entry.id).catch(() => null)
+        if (latest && !isUnsyncedCreate(entry.kind, latest)) {
+          await saveLocalRow(entry.kind, {
+            ...latest,
+            pendingBaseUpdatedAt: result.currentUpdatedAt ?? null,
+          } as LocalRow)
+          continue
+        }
+      }
+      throw new Error('Sync version conflict')
+    }
+    return { snapshot, result }
+  }
+}
+
+async function finalizeConflict(
+  entry: PendingEntry,
+  snapshot: LocalRow | null,
+  conflict: SyncConflict,
+): Promise<void> {
   const acked = await ackPending(entry.key, entry.revision)
   if (!acked) return
+  const current = await getLocalRow(entry.kind, entry.id).catch(() => null)
+  if (!current || !snapshot || current.updatedAt === snapshot.updatedAt) {
+    await removeLocalRow(entry.kind, entry.id).catch(() => {})
+  }
+  await removeCacheRow(entry.kind, entry.id).catch(() => {})
+  dispatchConflict(entry, conflict)
+  dispatchSynced(entry)
+}
+
+async function finalizeSuccess(
+  entry: PendingEntry,
+  snapshot: LocalRow | null,
+  result: SyncResult,
+): Promise<void> {
+  const acked = await ackPending(entry.key, entry.revision)
+  if (!acked) return
+  const serverUpdatedAt = result.updatedAt ?? null
   if (entry.action === 'delete') {
     const current = await getLocalRow(entry.kind, entry.id)
     if (snapshot) {
-      const trashItem = trashItemFromLocalRow(entry.kind, snapshot)
+      const trashSnapshot = stripLocalMarkers(
+        serverUpdatedAt
+          ? { ...snapshot, updatedAt: serverUpdatedAt, deletedAt: serverUpdatedAt }
+          : snapshot,
+      )
+      const trashItem = trashItemFromLocalRow(entry.kind, trashSnapshot as Record<string, unknown>)
       if (trashItem) await upsertTrashCacheItem(trashItem)
     }
     if (current && current.updatedAt === snapshot?.updatedAt) {
@@ -738,14 +1264,16 @@ async function finalizeSuccess(entry: PendingEntry, snapshot: LocalRow | null): 
     dispatchSynced(entry)
     return
   }
+  const finalSnapshot = serverUpdatedAt
+    ? { ...snapshot, updatedAt: serverUpdatedAt }
+    : snapshot
   const current = await getLocalRow(entry.kind, entry.id)
   if (!current || current.updatedAt === snapshot.updatedAt) {
-    await putCacheRow(entry.kind, snapshot)
+    await putCacheRow(entry.kind, finalSnapshot)
     await removeLocalRow(entry.kind, entry.id)
     dispatchSynced(entry)
   }
 }
-
 
 async function flushAgentExtras(): Promise<void> {
   const messages = await listPendingAgentMessages().catch(() => [])
@@ -862,8 +1390,12 @@ async function flushQueue(force = false): Promise<void> {
           const moved = await syncMove(entry)
           await finalizeMoveSuccess(entry, moved.row, moved.previousWorkspaceId)
         } else {
-          const snapshot = await syncEntry(entry)
-          await finalizeSuccess(entry, snapshot)
+          const { snapshot, result } = await syncEntry(entry)
+          if (result.conflict) {
+            await finalizeConflict(entry, snapshot, result.conflict)
+          } else {
+            await finalizeSuccess(entry, snapshot, result)
+          }
         }
       } catch (error) {
         dispatchSyncError(entry, error)

@@ -20,6 +20,7 @@ import {
 import { ensureTrashSchema } from './db/migrate-trash'
 import { canWriteToWorkspace, myWorkspaceIds } from './workspaces'
 import { broadcastRealtimeEvent } from './realtime'
+import { conflictResult, isStaleExpected, parseExpectedUpdatedAt } from './sync-guard'
 
 export type TrashKind = 'idea' | 'goal' | 'event' | 'form' | 'flow' | 'vault' | 'totp' | 'agent'
 
@@ -123,6 +124,25 @@ function vaultPayload(row: typeof vaultItems.$inferSelect): Record<string, unkno
   }
 }
 
+function parseTotpMetadata(raw: string | null): Record<string, unknown> {
+  if (!raw) return {}
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : {}
+  } catch {
+    return {}
+  }
+}
+
+function totpVersion(row: { metadata: string | null; createdAt: string | null }): string | null {
+  const meta = parseTotpMetadata(row.metadata)
+  return typeof meta.updatedAt === 'string' && meta.updatedAt
+    ? meta.updatedAt
+    : row.createdAt
+}
+
 function totpPayload(row: typeof totpSecrets.$inferSelect): Record<string, unknown> {
   return {
     id: row.id,
@@ -130,6 +150,7 @@ function totpPayload(row: typeof totpSecrets.$inferSelect): Record<string, unkno
     encryptedSecret: row.encryptedSecret,
     metadata: row.metadata,
     createdAt: row.createdAt,
+    updatedAt: totpVersion(row),
     isTrashed: true,
   }
 }
@@ -366,6 +387,7 @@ async function broadcastTrashRestore(
   kind: TrashKind,
   id: string,
   workspaceId: string | null,
+  updatedAt: string,
 ) {
   await broadcastRealtimeEvent({
     userId,
@@ -381,7 +403,7 @@ async function broadcastTrashRestore(
       isTrash: false,
       isDeleted: false,
       deletedAt: null,
-      updatedAt: currentTimestamp(),
+      updatedAt,
     },
   })
 }
@@ -403,15 +425,40 @@ async function broadcastTrashPurge(
   })
 }
 
-export async function restoreTrashItemForUser(userId: string, kind: TrashKind, id: string) {
+export type RestoreTrashResult = {
+  kind: TrashKind
+  id: string
+  restored: true
+  updatedAt?: string | null
+  conflict?: 'stale' | 'trashed'
+  currentUpdatedAt?: string | null
+}
+
+export async function restoreTrashItemForUser(
+  userId: string,
+  kind: TrashKind,
+  id: string,
+  expectedUpdatedAt?: string | null,
+): Promise<RestoreTrashResult> {
   await ensureTrashSchema().catch(() => undefined)
   const now = currentTimestamp()
   let workspaceId: string | null = null
 
+  const conflict = (currentUpdatedAt: string | null): RestoreTrashResult => ({
+    ...conflictResult(id, 'stale', currentUpdatedAt),
+    kind,
+    restored: true,
+  })
+
   switch (kind) {
     case 'idea': {
       const rows = await db
-        .select({ userId: ideas.userId, workspaceId: ideas.workspaceId })
+        .select({
+          userId: ideas.userId,
+          workspaceId: ideas.workspaceId,
+          isTrashed: ideas.isTrashed,
+          updatedAt: ideas.updatedAt,
+        })
         .from(ideas)
         .where(eq(ideas.id, id))
         .limit(1)
@@ -421,6 +468,8 @@ export async function restoreTrashItemForUser(userId: string, kind: TrashKind, i
         throw new Error('You do not have access to this item')
       }
       workspaceId = row.workspaceId
+      if (!row.isTrashed) return { kind, id, restored: true, updatedAt: row.updatedAt ?? now }
+      if (isStaleExpected(expectedUpdatedAt, row.updatedAt)) return conflict(row.updatedAt)
       await db
         .update(ideas)
         .set({ isTrashed: false, deletedAt: null, updatedAt: now })
@@ -429,7 +478,12 @@ export async function restoreTrashItemForUser(userId: string, kind: TrashKind, i
     }
     case 'goal': {
       const rows = await db
-        .select({ userId: goals.userId, workspaceId: goals.workspaceId })
+        .select({
+          userId: goals.userId,
+          workspaceId: goals.workspaceId,
+          isTrashed: goals.isTrashed,
+          updatedAt: goals.updatedAt,
+        })
         .from(goals)
         .where(eq(goals.id, id))
         .limit(1)
@@ -439,6 +493,8 @@ export async function restoreTrashItemForUser(userId: string, kind: TrashKind, i
         throw new Error('You do not have access to this item')
       }
       workspaceId = row.workspaceId
+      if (!row.isTrashed) return { kind, id, restored: true, updatedAt: row.updatedAt ?? now }
+      if (isStaleExpected(expectedUpdatedAt, row.updatedAt)) return conflict(row.updatedAt)
       await db
         .update(goals)
         .set({ isTrashed: false, deletedAt: null, updatedAt: now })
@@ -447,7 +503,13 @@ export async function restoreTrashItemForUser(userId: string, kind: TrashKind, i
     }
     case 'event': {
       const rows = await db
-        .select({ creatorId: events.creatorId, workspaceId: events.workspaceId })
+        .select({
+          creatorId: events.creatorId,
+          workspaceId: events.workspaceId,
+          isTrash: events.isTrash,
+          isDeleted: events.isDeleted,
+          updatedAt: events.updatedAt,
+        })
         .from(events)
         .where(eq(events.id, id))
         .limit(1)
@@ -457,6 +519,10 @@ export async function restoreTrashItemForUser(userId: string, kind: TrashKind, i
         throw new Error('You do not have access to this item')
       }
       workspaceId = row.workspaceId
+      if (!row.isTrash && !row.isDeleted) {
+        return { kind, id, restored: true, updatedAt: row.updatedAt ?? now }
+      }
+      if (isStaleExpected(expectedUpdatedAt, row.updatedAt)) return conflict(row.updatedAt)
       await db
         .update(events)
         .set({ isTrash: false, isDeleted: false, deletedAt: null, updatedAt: now })
@@ -465,7 +531,12 @@ export async function restoreTrashItemForUser(userId: string, kind: TrashKind, i
     }
     case 'form': {
       const rows = await db
-        .select({ userId: forms.userId, workspaceId: forms.workspaceId })
+        .select({
+          userId: forms.userId,
+          workspaceId: forms.workspaceId,
+          isTrash: forms.isTrash,
+          updatedAt: forms.updatedAt,
+        })
         .from(forms)
         .where(eq(forms.id, id))
         .limit(1)
@@ -475,6 +546,8 @@ export async function restoreTrashItemForUser(userId: string, kind: TrashKind, i
         throw new Error('You do not have access to this item')
       }
       workspaceId = row.workspaceId
+      if (!row.isTrash) return { kind, id, restored: true, updatedAt: row.updatedAt ?? now }
+      if (isStaleExpected(expectedUpdatedAt, row.updatedAt)) return conflict(row.updatedAt)
       await db
         .update(forms)
         .set({ isTrash: false, deletedAt: null, updatedAt: now })
@@ -483,7 +556,12 @@ export async function restoreTrashItemForUser(userId: string, kind: TrashKind, i
     }
     case 'flow': {
       const rows = await db
-        .select({ ownerId: workflows.ownerId })
+        .select({
+          ownerId: workflows.ownerId,
+          isTrash: workflows.isTrash,
+          updatedAt: workflows.updatedAt,
+          createdAt: workflows.createdAt,
+        })
         .from(workflows)
         .where(eq(workflows.id, id))
         .limit(1)
@@ -491,6 +569,12 @@ export async function restoreTrashItemForUser(userId: string, kind: TrashKind, i
       if (!row) throw new Error('Item not found')
       if (!(await canManageEntity(userId, row.ownerId ?? '', null))) {
         throw new Error('You do not have access to this item')
+      }
+      if (!row.isTrash) {
+        return { kind, id, restored: true, updatedAt: row.updatedAt ?? row.createdAt ?? now }
+      }
+      if (isStaleExpected(expectedUpdatedAt, row.updatedAt)) {
+        return conflict(row.updatedAt ?? row.createdAt)
       }
       await db
         .update(workflows)
@@ -500,7 +584,12 @@ export async function restoreTrashItemForUser(userId: string, kind: TrashKind, i
     }
     case 'vault': {
       const rows = await db
-        .select({ userId: vaultItems.userId, workspaceId: vaultItems.workspaceId })
+        .select({
+          userId: vaultItems.userId,
+          workspaceId: vaultItems.workspaceId,
+          isTrashed: vaultItems.isTrashed,
+          updatedAt: vaultItems.updatedAt,
+        })
         .from(vaultItems)
         .where(eq(vaultItems.id, id))
         .limit(1)
@@ -510,6 +599,8 @@ export async function restoreTrashItemForUser(userId: string, kind: TrashKind, i
         throw new Error('You do not have access to this item')
       }
       workspaceId = row.workspaceId
+      if (!row.isTrashed) return { kind, id, restored: true, updatedAt: row.updatedAt ?? now }
+      if (isStaleExpected(expectedUpdatedAt, row.updatedAt)) return conflict(row.updatedAt)
       await db
         .update(vaultItems)
         .set({ isTrashed: false, deletedAt: null, updatedAt: now })
@@ -518,7 +609,12 @@ export async function restoreTrashItemForUser(userId: string, kind: TrashKind, i
     }
     case 'totp': {
       const rows = await db
-        .select({ userId: totpSecrets.userId })
+        .select({
+          userId: totpSecrets.userId,
+          isTrashed: totpSecrets.isTrashed,
+          metadata: totpSecrets.metadata,
+          createdAt: totpSecrets.createdAt,
+        })
         .from(totpSecrets)
         .where(eq(totpSecrets.id, id))
         .limit(1)
@@ -527,15 +623,24 @@ export async function restoreTrashItemForUser(userId: string, kind: TrashKind, i
       if (!(await canManageEntity(userId, row.userId, null))) {
         throw new Error('You do not have access to this item')
       }
+      const currentVersion = totpVersion(row)
+      if (!row.isTrashed) return { kind, id, restored: true, updatedAt: currentVersion ?? now }
+      if (isStaleExpected(expectedUpdatedAt, currentVersion)) return conflict(currentVersion)
+      const metadata = JSON.stringify({ ...parseTotpMetadata(row.metadata), updatedAt: now })
       await db
         .update(totpSecrets)
-        .set({ isTrashed: false, deletedAt: null })
+        .set({ isTrashed: false, deletedAt: null, metadata })
         .where(eq(totpSecrets.id, id))
       break
     }
     case 'agent': {
       const rows = await db
-        .select({ userId: agenticSessions.userId, workspaceId: agenticSessions.workspaceId })
+        .select({
+          userId: agenticSessions.userId,
+          workspaceId: agenticSessions.workspaceId,
+          isTrash: agenticSessions.isTrash,
+          updatedAt: agenticSessions.updatedAt,
+        })
         .from(agenticSessions)
         .where(eq(agenticSessions.id, id))
         .limit(1)
@@ -545,6 +650,8 @@ export async function restoreTrashItemForUser(userId: string, kind: TrashKind, i
         throw new Error('You do not have access to this item')
       }
       workspaceId = row.workspaceId
+      if (!row.isTrash) return { kind, id, restored: true, updatedAt: row.updatedAt ?? now }
+      if (isStaleExpected(expectedUpdatedAt, row.updatedAt)) return conflict(row.updatedAt)
       await db
         .update(agenticSessions)
         .set({ isTrash: false, deletedAt: null, updatedAt: now })
@@ -553,19 +660,23 @@ export async function restoreTrashItemForUser(userId: string, kind: TrashKind, i
     }
   }
 
-  await broadcastTrashRestore(userId, kind, id, workspaceId)
-  return { kind, id, restored: true }
+  await broadcastTrashRestore(userId, kind, id, workspaceId, now)
+  return { kind, id, restored: true, updatedAt: now }
 }
 
 export const restoreTrashItem = createServerFn({ method: 'POST' })
-  .validator((input: { kind: string; id: string }) => {
+  .validator((input: { kind: string; id: string; expectedUpdatedAt?: string | null }) => {
     if (!isTrashKind(input.kind)) throw new Error('Unknown trash item kind')
-    return { kind: input.kind, id: String(input.id) }
+    return {
+      kind: input.kind,
+      id: String(input.id),
+      expectedUpdatedAt: parseExpectedUpdatedAt(input.expectedUpdatedAt),
+    }
   })
   .handler(async ({ data }) => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to restore items')
-    return restoreTrashItemForUser(userId, data.kind, data.id)
+    return restoreTrashItemForUser(userId, data.kind, data.id, data.expectedUpdatedAt)
   })
 
 async function cleanupRelatedRows(kind: TrashKind, id: string) {

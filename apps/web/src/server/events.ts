@@ -8,6 +8,7 @@ import { canWriteToWorkspace, myWorkspaceIds } from './workspaces'
 import { isReminderEnabled, syncEventReminder, setEventReminderEnabled as applyEventReminderToggle } from './reminders'
 import { emitFlowEvent } from './flow-runtime'
 import { broadcastRealtimeEvent } from './realtime'
+import { conflictResult, isStaleExpected, parseExpectedUpdatedAt } from './sync-guard'
 
 export type EventItem = {
   id: string
@@ -280,19 +281,36 @@ export const createEvent = createServerFn({ method: 'POST' })
   })
 
 export const deleteEvent = createServerFn({ method: 'POST' })
-  .validator((input: { id: string }) => ({ id: String(input.id) }))
+  .validator((input: { id: string; expectedUpdatedAt?: string | null }) => ({
+    id: String(input.id),
+    expectedUpdatedAt: parseExpectedUpdatedAt(input.expectedUpdatedAt),
+  }))
   .handler(async ({ data }) => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to delete an event')
 
     const rows = await db
-      .select({ creatorId: events.creatorId, workspaceId: events.workspaceId, title: events.title })
+      .select({
+        creatorId: events.creatorId,
+        workspaceId: events.workspaceId,
+        title: events.title,
+        isTrash: events.isTrash,
+        isDeleted: events.isDeleted,
+        deletedAt: events.deletedAt,
+        updatedAt: events.updatedAt,
+      })
       .from(events)
       .where(eq(events.id, data.id))
       .limit(1)
     if (rows.length === 0) throw new Error('Event not found')
     if (rows[0].creatorId !== userId && !(await canEditEvent(userId, data.id))) {
       throw new Error('You do not have access to this event')
+    }
+    if (rows[0].isTrash || rows[0].isDeleted || rows[0].deletedAt) {
+      return { id: data.id, updatedAt: rows[0].updatedAt ?? rows[0].deletedAt }
+    }
+    if (isStaleExpected(data.expectedUpdatedAt, rows[0].updatedAt)) {
+      return conflictResult(data.id, 'stale', rows[0].updatedAt)
     }
 
     const now = new Date().toISOString()
@@ -330,7 +348,7 @@ export const deleteEvent = createServerFn({ method: 'POST' })
       },
     })
 
-    return { id: data.id }
+    return { id: data.id, updatedAt: now }
   })
 
 export const getEvent = createServerFn({ method: 'GET' })
@@ -405,8 +423,10 @@ export const updateEvent = createServerFn({ method: 'POST' })
       location?: string | null
       meetingUrl?: string | null
       isAllDay?: boolean
+      expectedUpdatedAt?: string | null
     }) => ({
       id: String(input.id),
+      expectedUpdatedAt: parseExpectedUpdatedAt(input.expectedUpdatedAt),
       title: input.title === undefined ? undefined : String(input.title).trim().slice(0, 206),
       description: input.description === undefined ? undefined : String(input.description).slice(0, 20_000),
       startTime: input.startTime === undefined ? undefined : String(input.startTime),
@@ -422,7 +442,14 @@ export const updateEvent = createServerFn({ method: 'POST' })
     if (!userId) throw new Error('Sign in to update an event')
 
     const rows = await db
-      .select({ creatorId: events.creatorId, workspaceId: events.workspaceId })
+      .select({
+        creatorId: events.creatorId,
+        workspaceId: events.workspaceId,
+        isTrash: events.isTrash,
+        isDeleted: events.isDeleted,
+        deletedAt: events.deletedAt,
+        updatedAt: events.updatedAt,
+      })
       .from(events)
       .where(eq(events.id, data.id))
       .limit(1)
@@ -430,8 +457,15 @@ export const updateEvent = createServerFn({ method: 'POST' })
     if (rows[0].creatorId !== userId && !(await canEditEvent(userId, data.id))) {
       throw new Error('You do not have access to this event')
     }
+    if (rows[0].isTrash || rows[0].isDeleted || rows[0].deletedAt) {
+      return conflictResult(data.id, 'trashed', rows[0].updatedAt)
+    }
+    if (isStaleExpected(data.expectedUpdatedAt, rows[0].updatedAt)) {
+      return conflictResult(data.id, 'stale', rows[0].updatedAt)
+    }
 
-    const patch: Partial<typeof events.$inferInsert> = { updatedAt: new Date().toISOString() }
+    const now = new Date().toISOString()
+    const patch: Partial<typeof events.$inferInsert> = { updatedAt: now }
     if (data.title !== undefined && data.title) patch.title = data.title
     if (data.description !== undefined) patch.description = data.description
     if (data.startTime !== undefined) {
@@ -470,26 +504,40 @@ export const updateEvent = createServerFn({ method: 'POST' })
       payload: { id: data.id, ...patch },
     })
 
-    return { id: data.id }
+    return { id: data.id, updatedAt: now }
   })
 
 export const setEventPublic = createServerFn({ method: 'POST' })
-  .validator((input: { id: string; isPublic: boolean }) => ({
+  .validator((input: { id: string; isPublic: boolean; expectedUpdatedAt?: string | null }) => ({
     id: String(input.id),
     isPublic: Boolean(input.isPublic),
+    expectedUpdatedAt: parseExpectedUpdatedAt(input.expectedUpdatedAt),
   }))
   .handler(async ({ data }) => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to share an event')
 
     const rows = await db
-      .select({ creatorId: events.creatorId, workspaceId: events.workspaceId })
+      .select({
+        creatorId: events.creatorId,
+        workspaceId: events.workspaceId,
+        isTrash: events.isTrash,
+        isDeleted: events.isDeleted,
+        deletedAt: events.deletedAt,
+        updatedAt: events.updatedAt,
+      })
       .from(events)
       .where(eq(events.id, data.id))
       .limit(1)
     if (rows.length === 0) throw new Error('Event not found')
     if (rows[0].creatorId !== userId && !(await canEditEvent(userId, data.id))) {
       throw new Error('You do not have access to this event')
+    }
+    if (rows[0].isTrash || rows[0].isDeleted || rows[0].deletedAt) {
+      return conflictResult(data.id, 'trashed', rows[0].updatedAt)
+    }
+    if (isStaleExpected(data.expectedUpdatedAt, rows[0].updatedAt)) {
+      return conflictResult(data.id, 'stale', rows[0].updatedAt)
     }
 
     const now = new Date().toISOString()
@@ -508,7 +556,7 @@ export const setEventPublic = createServerFn({ method: 'POST' })
       payload: { id: data.id, isPublic: data.isPublic, updatedAt: now },
     })
 
-    return { id: data.id, isPublic: data.isPublic }
+    return { id: data.id, isPublic: data.isPublic, updatedAt: now }
   })
 
 export type PublicEvent = {
@@ -558,16 +606,24 @@ export const getPublicEvent = createServerFn({ method: 'GET' })
   })
 
 export const setEventReminderEnabled = createServerFn({ method: 'POST' })
-  .validator((input: { id: string; enabled: boolean }) => ({
+  .validator((input: { id: string; enabled: boolean; expectedUpdatedAt?: string | null }) => ({
     id: String(input.id),
     enabled: input.enabled === true,
+    expectedUpdatedAt: parseExpectedUpdatedAt(input.expectedUpdatedAt),
   }))
   .handler(async ({ data }) => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to change this event reminder')
 
     const rows = await db
-      .select({ creatorId: events.creatorId, workspaceId: events.workspaceId })
+      .select({
+        creatorId: events.creatorId,
+        workspaceId: events.workspaceId,
+        isTrash: events.isTrash,
+        isDeleted: events.isDeleted,
+        deletedAt: events.deletedAt,
+        updatedAt: events.updatedAt,
+      })
       .from(events)
       .where(eq(events.id, data.id))
       .limit(1)
@@ -575,8 +631,16 @@ export const setEventReminderEnabled = createServerFn({ method: 'POST' })
     if (rows[0].creatorId !== userId && !(await canEditEvent(userId, data.id))) {
       throw new Error('You do not have access to this event')
     }
+    if (rows[0].isTrash || rows[0].isDeleted || rows[0].deletedAt) {
+      return conflictResult(data.id, 'trashed', rows[0].updatedAt)
+    }
+    if (isStaleExpected(data.expectedUpdatedAt, rows[0].updatedAt)) {
+      return conflictResult(data.id, 'stale', rows[0].updatedAt)
+    }
 
     await applyEventReminderToggle(userId, data.id, data.enabled)
+    const now = new Date().toISOString()
+    await db.update(events).set({ updatedAt: now }).where(eq(events.id, data.id))
     await broadcastRealtimeEvent({
       userId,
       kind: 'event',
@@ -584,7 +648,7 @@ export const setEventReminderEnabled = createServerFn({ method: 'POST' })
       action: 'update',
       workspaceId: rows[0].workspaceId,
       tableId: 'events',
-      payload: { id: data.id, reminderEnabled: data.enabled },
+      payload: { id: data.id, reminderEnabled: data.enabled, updatedAt: now },
     })
-    return { id: data.id, reminderEnabled: data.enabled }
+    return { id: data.id, reminderEnabled: data.enabled, updatedAt: now }
   })

@@ -1,5 +1,6 @@
 import type { Goal } from '../../server/goals'
 import { createLocalStore } from './store'
+import { capturePendingPatch, pendingBaseOf } from './pending-patch'
 
 export type LocalGoal = Goal & {
   localOnly: true
@@ -7,6 +8,8 @@ export type LocalGoal = Goal & {
   pendingDelete?: boolean
   shareChanged?: boolean
   reminderChanged?: boolean
+  pendingBaseUpdatedAt?: string | null
+  pendingPatch?: Record<string, unknown> | null
 }
 
 const store = createLocalStore<LocalGoal>('goals')
@@ -85,6 +88,7 @@ export function buildPendingGoalUpdate(
   return {
     ...goal,
     ...patch,
+    ...capturePendingPatch(goal as unknown as Record<string, unknown>, patch),
     updatedAt: new Date().toISOString(),
     localOnly: true,
     pendingAction: goal.localOnly && goal.pendingAction === 'create' ? 'create' : 'update',
@@ -96,6 +100,7 @@ export function buildPendingGoalUpdate(
 export function buildPendingGoalDelete(goal: Goal): LocalGoal {
   return {
     ...goal,
+    pendingBaseUpdatedAt: pendingBaseOf(goal as unknown as Record<string, unknown>),
     updatedAt: new Date().toISOString(),
     localOnly: true,
     pendingDelete: true,

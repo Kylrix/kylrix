@@ -7,6 +7,7 @@ import { goals, workspaceObjects } from './db/schema'
 import { canWriteToWorkspace, myWorkspaceIds } from './workspaces'
 import { emitFlowEvent } from './flow-runtime'
 import { broadcastRealtimeEvent } from './realtime'
+import { conflictResult, isStaleExpected, parseExpectedUpdatedAt } from './sync-guard'
 import {
   isReminderEnabled,
   setGoalReminderEnabled as applyGoalReminderToggle,
@@ -287,22 +288,35 @@ async function canEditGoal(userId: string, goalId: string): Promise<boolean> {
 }
 
 export const updateGoalStatus = createServerFn({ method: 'POST' })
-  .validator((input: { id: string; status: string }) => ({
+  .validator((input: { id: string; status: string; expectedUpdatedAt?: string | null }) => ({
     id: String(input.id),
     status: normalizeStatus(String(input.status)),
+    expectedUpdatedAt: parseExpectedUpdatedAt(input.expectedUpdatedAt),
   }))
   .handler(async ({ data }) => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to update a goal')
 
     const rows = await db
-      .select({ userId: goals.userId, workspaceId: goals.workspaceId })
+      .select({
+        userId: goals.userId,
+        workspaceId: goals.workspaceId,
+        isTrashed: goals.isTrashed,
+        deletedAt: goals.deletedAt,
+        updatedAt: goals.updatedAt,
+      })
       .from(goals)
       .where(eq(goals.id, data.id))
       .limit(1)
     if (rows.length === 0) throw new Error('Goal not found')
     if (rows[0].userId !== userId && !(await canEditGoal(userId, data.id))) {
       throw new Error('You do not have access to this goal')
+    }
+    if (rows[0].isTrashed || rows[0].deletedAt) {
+      return conflictResult(data.id, 'trashed', rows[0].updatedAt)
+    }
+    if (isStaleExpected(data.expectedUpdatedAt, rows[0].updatedAt)) {
+      return conflictResult(data.id, 'stale', rows[0].updatedAt)
     }
 
     const now = new Date().toISOString()
@@ -342,23 +356,39 @@ export const updateGoalStatus = createServerFn({ method: 'POST' })
       },
     })
 
-    return { id: data.id, status: data.status }
+    return { id: data.id, status: data.status, updatedAt: now }
   })
 
 export const deleteGoal = createServerFn({ method: 'POST' })
-  .validator((input: { id: string }) => ({ id: String(input.id) }))
+  .validator((input: { id: string; expectedUpdatedAt?: string | null }) => ({
+    id: String(input.id),
+    expectedUpdatedAt: parseExpectedUpdatedAt(input.expectedUpdatedAt),
+  }))
   .handler(async ({ data }) => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to delete a goal')
 
     const rows = await db
-      .select({ userId: goals.userId, workspaceId: goals.workspaceId, title: goals.title })
+      .select({
+        userId: goals.userId,
+        workspaceId: goals.workspaceId,
+        title: goals.title,
+        isTrashed: goals.isTrashed,
+        deletedAt: goals.deletedAt,
+        updatedAt: goals.updatedAt,
+      })
       .from(goals)
       .where(eq(goals.id, data.id))
       .limit(1)
     if (rows.length === 0) throw new Error('Goal not found')
     if (rows[0].userId !== userId && !(await canEditGoal(userId, data.id))) {
       throw new Error('You do not have access to this goal')
+    }
+    if (rows[0].isTrashed || rows[0].deletedAt) {
+      return { id: data.id, updatedAt: rows[0].updatedAt ?? rows[0].deletedAt }
+    }
+    if (isStaleExpected(data.expectedUpdatedAt, rows[0].updatedAt)) {
+      return conflictResult(data.id, 'stale', rows[0].updatedAt)
     }
 
     const now = new Date().toISOString()
@@ -395,7 +425,7 @@ export const deleteGoal = createServerFn({ method: 'POST' })
       },
     })
 
-    return { id: data.id }
+    return { id: data.id, updatedAt: now }
   })
 
 export const getGoal = createServerFn({ method: 'GET' })
@@ -459,8 +489,10 @@ export const updateGoal = createServerFn({ method: 'POST' })
       dueDate?: string | null
       status?: string
       tags?: string[]
+      expectedUpdatedAt?: string | null
     }) => ({
       id: String(input.id),
+      expectedUpdatedAt: parseExpectedUpdatedAt(input.expectedUpdatedAt),
       title: input.title === undefined ? undefined : String(input.title).trim().slice(0, 206),
       description: input.description === undefined ? undefined : String(input.description).slice(0, 20_000),
       priority:
@@ -485,13 +517,25 @@ export const updateGoal = createServerFn({ method: 'POST' })
     if (!userId) throw new Error('Sign in to update a goal')
 
     const rows = await db
-      .select({ userId: goals.userId, workspaceId: goals.workspaceId })
+      .select({
+        userId: goals.userId,
+        workspaceId: goals.workspaceId,
+        isTrashed: goals.isTrashed,
+        deletedAt: goals.deletedAt,
+        updatedAt: goals.updatedAt,
+      })
       .from(goals)
       .where(eq(goals.id, data.id))
       .limit(1)
     if (rows.length === 0) throw new Error('Goal not found')
     if (rows[0].userId !== userId && !(await canEditGoal(userId, data.id))) {
       throw new Error('You do not have access to this goal')
+    }
+    if (rows[0].isTrashed || rows[0].deletedAt) {
+      return conflictResult(data.id, 'trashed', rows[0].updatedAt)
+    }
+    if (isStaleExpected(data.expectedUpdatedAt, rows[0].updatedAt)) {
+      return conflictResult(data.id, 'stale', rows[0].updatedAt)
     }
 
     const now = new Date().toISOString()
@@ -525,26 +569,40 @@ export const updateGoal = createServerFn({ method: 'POST' })
       payload: { id: data.id, ...patch },
     })
 
-    return { id: data.id }
+    return { id: data.id, updatedAt: now }
   })
 
 export const setGoalPublic = createServerFn({ method: 'POST' })
-  .validator((input: { id: string; isPublic: boolean }) => ({
+  .validator((input: { id: string; isPublic: boolean; expectedUpdatedAt?: string | null }) => ({
     id: String(input.id),
     isPublic: Boolean(input.isPublic),
+    expectedUpdatedAt: parseExpectedUpdatedAt(input.expectedUpdatedAt),
   }))
   .handler(async ({ data }) => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to share a goal')
 
     const rows = await db
-      .select({ metadata: goals.metadata, userId: goals.userId, workspaceId: goals.workspaceId })
+      .select({
+        metadata: goals.metadata,
+        userId: goals.userId,
+        workspaceId: goals.workspaceId,
+        isTrashed: goals.isTrashed,
+        deletedAt: goals.deletedAt,
+        updatedAt: goals.updatedAt,
+      })
       .from(goals)
       .where(eq(goals.id, data.id))
       .limit(1)
     if (rows.length === 0) throw new Error('Goal not found')
     if (rows[0].userId !== userId && !(await canEditGoal(userId, data.id))) {
       throw new Error('You do not have access to this goal')
+    }
+    if (rows[0].isTrashed || rows[0].deletedAt) {
+      return conflictResult(data.id, 'trashed', rows[0].updatedAt)
+    }
+    if (isStaleExpected(data.expectedUpdatedAt, rows[0].updatedAt)) {
+      return conflictResult(data.id, 'stale', rows[0].updatedAt)
     }
 
     let metadata: Record<string, unknown> = {}
@@ -579,7 +637,7 @@ export const setGoalPublic = createServerFn({ method: 'POST' })
       },
     })
 
-    return { id: data.id, isPublic: data.isPublic }
+    return { id: data.id, isPublic: data.isPublic, updatedAt: now }
   })
 
 export type PublicGoal = {
@@ -624,16 +682,23 @@ export const getPublicGoal = createServerFn({ method: 'GET' })
   })
 
 export const setGoalReminderEnabled = createServerFn({ method: 'POST' })
-  .validator((input: { id: string; enabled: boolean }) => ({
+  .validator((input: { id: string; enabled: boolean; expectedUpdatedAt?: string | null }) => ({
     id: String(input.id),
     enabled: input.enabled === true,
+    expectedUpdatedAt: parseExpectedUpdatedAt(input.expectedUpdatedAt),
   }))
   .handler(async ({ data }) => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to change this goal reminder')
 
     const rows = await db
-      .select({ userId: goals.userId, workspaceId: goals.workspaceId })
+      .select({
+        userId: goals.userId,
+        workspaceId: goals.workspaceId,
+        isTrashed: goals.isTrashed,
+        deletedAt: goals.deletedAt,
+        updatedAt: goals.updatedAt,
+      })
       .from(goals)
       .where(eq(goals.id, data.id))
       .limit(1)
@@ -641,8 +706,16 @@ export const setGoalReminderEnabled = createServerFn({ method: 'POST' })
     if (rows[0].userId !== userId && !(await canEditGoal(userId, data.id))) {
       throw new Error('You do not have access to this goal')
     }
+    if (rows[0].isTrashed || rows[0].deletedAt) {
+      return conflictResult(data.id, 'trashed', rows[0].updatedAt)
+    }
+    if (isStaleExpected(data.expectedUpdatedAt, rows[0].updatedAt)) {
+      return conflictResult(data.id, 'stale', rows[0].updatedAt)
+    }
 
     await applyGoalReminderToggle(userId, data.id, data.enabled)
+    const now = new Date().toISOString()
+    await db.update(goals).set({ updatedAt: now }).where(eq(goals.id, data.id))
     await broadcastRealtimeEvent({
       userId,
       kind: 'goal',
@@ -650,7 +723,7 @@ export const setGoalReminderEnabled = createServerFn({ method: 'POST' })
       action: 'update',
       workspaceId: rows[0].workspaceId,
       tableId: 'goals',
-      payload: { id: data.id, reminderEnabled: data.enabled },
+      payload: { id: data.id, reminderEnabled: data.enabled, updatedAt: now },
     })
-    return { id: data.id, reminderEnabled: data.enabled }
+    return { id: data.id, reminderEnabled: data.enabled, updatedAt: now }
   })

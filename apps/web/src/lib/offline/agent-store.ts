@@ -1,11 +1,14 @@
 import type { AgentMessage, AgentSession } from '../../server/agents'
 import { createLocalStore } from './store'
+import { capturePendingPatch, pendingBaseOf } from './pending-patch'
 
 export type LocalAgentSession = AgentSession & {
   localOnly?: boolean
   pendingAction?: 'create' | 'update'
   pendingDelete?: boolean
   shareChanged?: boolean
+  pendingBaseUpdatedAt?: string | null
+  pendingPatch?: Record<string, unknown> | null
 }
 
 export type LocalAgentMessage = AgentMessage & {
@@ -84,6 +87,7 @@ export function buildPendingAgentUpdate(
   return {
     ...session,
     ...patch,
+    ...capturePendingPatch(existing as unknown as Record<string, unknown>, patch),
     updatedAt: new Date().toISOString(),
     localOnly: true,
     pendingAction: existing.pendingAction === 'create' ? 'create' : 'update',
@@ -94,6 +98,7 @@ export function buildPendingAgentUpdate(
 export function buildPendingAgentDelete(session: AgentSession): LocalAgentSession {
   return {
     ...session,
+    pendingBaseUpdatedAt: pendingBaseOf(session as unknown as Record<string, unknown>),
     updatedAt: new Date().toISOString(),
     localOnly: true,
     pendingDelete: true,

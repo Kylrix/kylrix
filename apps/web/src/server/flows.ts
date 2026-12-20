@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
-import { and, desc, eq, inArray, ne, or } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull, ne, or } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
 import { workflows, flowRuns, workspaceObjects } from './db/schema'
@@ -9,6 +9,8 @@ import { FlowBindingService, resolveFlowBinding, objectScopeKey } from './flow-b
 import type { FlowSurface } from './flow-bindings'
 import { runServerFlow } from './flow-runtime'
 import { broadcastRealtimeEvent } from './realtime'
+import { conflictResult, isStaleExpected, parseExpectedUpdatedAt } from './sync-guard'
+import type { SyncMutationResult } from './sync-guard'
 import { assertProFeature, resolveUserPlanContext } from './billing/entitlements'
 import { canWriteToWorkspace } from './workspaces'
 
@@ -219,6 +221,7 @@ async function loadFlowRow(id: string, userId: string) {
         or(eq(workflows.id, id), eq(workflows.workflowId, id)),
         eq(workflows.ownerId, userId),
         eq(workflows.isTrash, false),
+        isNull(workflows.deletedAt),
       ),
     )
     .limit(1)
@@ -229,7 +232,13 @@ async function loadAnyFlowRow(id: string) {
   const rows = await db
     .select()
     .from(workflows)
-    .where(and(or(eq(workflows.id, id), eq(workflows.workflowId, id)), eq(workflows.isTrash, false)))
+    .where(
+      and(
+        or(eq(workflows.id, id), eq(workflows.workflowId, id)),
+        eq(workflows.isTrash, false),
+        isNull(workflows.deletedAt),
+      ),
+    )
     .limit(1)
   return rows.at(0) ?? null
 }
@@ -344,7 +353,7 @@ export const createFlow = createServerFn({ method: 'POST' })
           ? input.workspaceId.trim()
           : null,
   }))
-  .handler(async ({ data }): Promise<{ id: string }> => {
+  .handler(async ({ data }): Promise<SyncMutationResult> => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to create a flow')
     assertProFeature(await resolveUserPlanContext(userId), 'Background flows')
@@ -355,7 +364,13 @@ export const createFlow = createServerFn({ method: 'POST' })
 
     const existingRows = data.id
       ? await db
-          .select({ ownerId: workflows.ownerId, metadata: workflows.metadata })
+          .select({
+            ownerId: workflows.ownerId,
+            metadata: workflows.metadata,
+            isTrash: workflows.isTrash,
+            deletedAt: workflows.deletedAt,
+            updatedAt: workflows.updatedAt,
+          })
           .from(workflows)
           .where(eq(workflows.id, data.id))
           .limit(1)
@@ -363,6 +378,9 @@ export const createFlow = createServerFn({ method: 'POST' })
     const existing = existingRows.at(0)
     if (existing && existing.ownerId !== userId) {
       throw new Error('Flow not found')
+    }
+    if (existing?.isTrash) {
+      return conflictResult(data.id as string, 'trashed', existing.updatedAt ?? existing.deletedAt)
     }
 
     if (existing) {
@@ -405,7 +423,7 @@ export const createFlow = createServerFn({ method: 'POST' })
           updatedAt: now,
         },
       })
-      return { id: data.id as string }
+      return { id: data.id as string, updatedAt: now }
     }
 
     const id = data.id ?? crypto.randomUUID()
@@ -451,7 +469,7 @@ export const createFlow = createServerFn({ method: 'POST' })
         updatedAt: now,
       },
     })
-    return { id }
+    return { id, updatedAt: now }
   })
 
 export type FlowPatch = {
@@ -461,30 +479,65 @@ export type FlowPatch = {
   triggers?: { title?: string; name?: string; detail?: string; description?: string }[]
 }
 
-export async function updateFlowForUser(userId: string, id: string, patch: FlowPatch) {
+async function loadFlowTrashState(userId: string, id: string) {
+  const rows = await db
+    .select({
+      id: workflows.id,
+      isTrash: workflows.isTrash,
+      deletedAt: workflows.deletedAt,
+      updatedAt: workflows.updatedAt,
+    })
+    .from(workflows)
+    .where(
+      and(
+        or(eq(workflows.id, id), eq(workflows.workflowId, id)),
+        eq(workflows.ownerId, userId),
+      ),
+    )
+    .limit(1)
+  return rows.at(0) ?? null
+}
+
+export async function updateFlowForUser(
+  userId: string,
+  id: string,
+  patch: FlowPatch,
+  expectedUpdatedAt?: string | null,
+): Promise<SyncMutationResult> {
   const row = await loadFlowRow(id, userId)
-  if (!row) throw new Error('Flow not found')
-  await applyFlowPatch(row.id, patch)
+  if (!row) {
+    const state = await loadFlowTrashState(userId, id)
+    if (state && (state.isTrash || state.deletedAt)) {
+      return conflictResult(state.id, 'trashed', state.updatedAt ?? state.deletedAt)
+    }
+    throw new Error('Flow not found')
+  }
+  if (isStaleExpected(expectedUpdatedAt, row.updatedAt)) {
+    return conflictResult(row.id, 'stale', row.updatedAt)
+  }
+  const now = new Date().toISOString()
+  await applyFlowPatch(row.id, patch, now)
   await broadcastRealtimeEvent({
     userId,
     kind: 'flow',
     rowId: row.id,
     action: 'update',
     tableId: 'workflows',
-    payload: { id: row.id, ...patch, updatedAt: new Date().toISOString() },
+    payload: { id: row.id, ...patch, updatedAt: now },
   })
-  return row.id
+  return { id: row.id, updatedAt: now }
 }
 
 export async function updateFlowById(id: string, patch: FlowPatch) {
   const row = await loadAnyFlowRow(id)
   if (!row) throw new Error('Flow not found')
-  await applyFlowPatch(row.id, patch)
-  return row.id
+  const now = new Date().toISOString()
+  await applyFlowPatch(row.id, patch, now)
+  return { id: row.id, updatedAt: now }
 }
 
-async function applyFlowPatch(rowId: string, patch: FlowPatch) {
-  const set: Partial<typeof workflows.$inferInsert> = { updatedAt: new Date().toISOString() }
+async function applyFlowPatch(rowId: string, patch: FlowPatch, now: string) {
+  const set: Partial<typeof workflows.$inferInsert> = { updatedAt: now }
   if (patch.name !== undefined) set.name = patch.name.trim().slice(0, 200) || 'Untitled flow'
   if (patch.description !== undefined) {
     set.description = patch.description.trim().slice(0, 20_000)
@@ -504,33 +557,51 @@ export const updateFlow = createServerFn({ method: 'POST' })
       description?: string
       steps?: { title?: string; detail?: string }[]
       triggers?: { title?: string; detail?: string }[]
+      expectedUpdatedAt?: string | null
     }) => ({
       id: String(input.id),
       name: input.name,
       description: input.description,
       steps: input.steps,
       triggers: input.triggers,
+      expectedUpdatedAt: parseExpectedUpdatedAt(input.expectedUpdatedAt),
     }),
   )
-  .handler(async ({ data }): Promise<{ id: string }> => {
+  .handler(async ({ data }): Promise<SyncMutationResult> => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to edit this flow')
-    const id = await updateFlowForUser(userId, data.id, {
-      name: data.name,
-      description: data.description,
-      steps: data.steps,
-      triggers: data.triggers,
-    })
-    return { id }
+    return updateFlowForUser(
+      userId,
+      data.id,
+      {
+        name: data.name,
+        description: data.description,
+        steps: data.steps,
+        triggers: data.triggers,
+      },
+      data.expectedUpdatedAt,
+    )
   })
 
 export const deleteFlow = createServerFn({ method: 'POST' })
-  .validator((input: { id: string }) => ({ id: String(input.id) }))
-  .handler(async ({ data }): Promise<{ deleted: true }> => {
+  .validator((input: { id: string; expectedUpdatedAt?: string | null }) => ({
+    id: String(input.id),
+    expectedUpdatedAt: parseExpectedUpdatedAt(input.expectedUpdatedAt),
+  }))
+  .handler(async ({ data }): Promise<SyncMutationResult & { deleted?: true }> => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to delete this flow')
     const row = await loadFlowRow(data.id, userId)
-    if (!row) throw new Error('Flow not found')
+    if (!row) {
+      const state = await loadFlowTrashState(userId, data.id)
+      if (state && (state.isTrash || state.deletedAt)) {
+        return { id: state.id, updatedAt: state.updatedAt ?? state.deletedAt, deleted: true }
+      }
+      throw new Error('Flow not found')
+    }
+    if (isStaleExpected(data.expectedUpdatedAt, row.updatedAt)) {
+      return conflictResult(row.id, 'stale', row.updatedAt)
+    }
     const now = new Date().toISOString()
     await db
       .update(workflows)
@@ -544,19 +615,29 @@ export const deleteFlow = createServerFn({ method: 'POST' })
       tableId: 'workflows',
       payload: { id: row.id, isTrash: true, deletedAt: now, updatedAt: now },
     })
-    return { deleted: true }
+    return { id: row.id, updatedAt: now, deleted: true }
   })
 
 export const setFlowPublic = createServerFn({ method: 'POST' })
-  .validator((input: { id: string; isPublic: boolean }) => ({
+  .validator((input: { id: string; isPublic: boolean; expectedUpdatedAt?: string | null }) => ({
     id: String(input.id),
     isPublic: input.isPublic === true,
+    expectedUpdatedAt: parseExpectedUpdatedAt(input.expectedUpdatedAt),
   }))
   .handler(async ({ data }) => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to share a flow')
     const row = await loadFlowRow(data.id, userId)
-    if (!row) throw new Error('Flow not found')
+    if (!row) {
+      const state = await loadFlowTrashState(userId, data.id)
+      if (state && (state.isTrash || state.deletedAt)) {
+        return conflictResult(state.id, 'trashed', state.updatedAt ?? state.deletedAt)
+      }
+      throw new Error('Flow not found')
+    }
+    if (isStaleExpected(data.expectedUpdatedAt, row.updatedAt)) {
+      return conflictResult(row.id, 'stale', row.updatedAt)
+    }
     const now = new Date().toISOString()
     await db
       .update(workflows)
@@ -570,7 +651,7 @@ export const setFlowPublic = createServerFn({ method: 'POST' })
       tableId: 'workflows',
       payload: { id: row.id, isPublic: data.isPublic, updatedAt: now },
     })
-    return { id: row.id, isPublic: data.isPublic }
+    return { id: row.id, isPublic: data.isPublic, updatedAt: now }
   })
 
 const ALL_SURFACES: FlowSurface[] = ['web', 'mcp', 'api']
