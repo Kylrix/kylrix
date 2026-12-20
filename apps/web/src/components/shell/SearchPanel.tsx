@@ -47,8 +47,10 @@ import {
   subscribeLocalChanges,
   writeCache,
 } from '../../lib/offline/store'
+import { useLiveUserSearch } from '../../lib/local-first/user-search'
 import { listSearchUsers, searchAll } from '../../server/search'
 import type { SearchHit } from '../../server/search'
+import type { UserSearchResult } from '../../server/user-search'
 import type { SessionUser } from '../../server/session'
 
 const KIND_META: Record<
@@ -192,6 +194,24 @@ function remoteToHit(hit: SearchHit): QuickHit {
   }
 }
 
+function liveUserToHit(user: UserSearchResult): QuickHit {
+  const username = user.username ? user.username.replace(/^@+/, '').trim() : null
+  return {
+    id: user.id,
+    kind: 'user',
+    title: user.name || (username ? `@${username}` : 'Kylrix user'),
+    snippet:
+      [username ? `@${username}` : '', user.isSelf ? 'You' : ''].filter(Boolean).join(' · ') ||
+      'Kylrix user',
+    updatedAt: user.updatedAt,
+    workspaceId: null,
+    ownerId: user.id,
+    username,
+    image: user.image,
+    isSelf: user.isSelf,
+  }
+}
+
 function appendRemoteHits(prev: QuickHit[], next: QuickHit[]): QuickHit[] {
   const seen = new Set(prev.map(hitKey))
   const merged = [...prev]
@@ -300,6 +320,18 @@ function SearchPanelContent({
           }
         : null,
     [user?.id, user?.name, user?.username, user?.email, user?.image],
+  )
+
+  const { results: liveUserResults, loading: liveUsersLoading } = useLiveUserSearch(
+    trimmed,
+    {
+      limit: 12,
+      enabled: Boolean(user && online && !requestedWorkspaceId),
+    },
+  )
+  const liveUserHits = useMemo(
+    () => liveUserResults.map(liveUserToHit),
+    [liveUserResults],
   )
 
   useEffect(() => {
@@ -496,8 +528,8 @@ function SearchPanelContent({
   }, [trimmed, localRevision, remoteHits.length, scopeMode, activeWorkspaceId])
 
   const mergedHits = useMemo(
-    () => mergeSearchHits(localHits, remoteHits),
-    [localHits, remoteHits],
+    () => mergeSearchHits(mergeSearchHits(localHits, remoteHits), liveUserHits),
+    [localHits, remoteHits, liveUserHits],
   )
 
   const groupedHits = useMemo(
@@ -530,7 +562,10 @@ function SearchPanelContent({
   const canLoadMore =
     canRemoteSearch && (hasMoreLocal || remoteHasMore || !remoteLoaded)
   const waitingForRemote =
-    canRemoteSearch && localHits.length === 0 && !remoteLoaded && !remoteError
+    canRemoteSearch &&
+    mergedHits.length === 0 &&
+    (liveUsersLoading || !remoteLoaded) &&
+    !remoteError
 
   const recordSearchQuery = (value: string) => {
     const next = value.trim()

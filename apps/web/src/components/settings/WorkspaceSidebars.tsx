@@ -22,6 +22,7 @@ import {
   SidebarPrimaryButton,
 } from '../sidebar/SidebarChrome'
 import type { Workspace, WorkspaceInvite } from '../../server/workspaces'
+import { LiveUserSearchInput } from '../common/LiveUserSearchInput'
 import {
   addWorkspaceMember,
   createWorkspaceScopedInvite,
@@ -255,26 +256,34 @@ function AddCollaboratorContent({
         }}
         className="flex flex-col gap-4"
       >
-        <label className="flex flex-col gap-1.5">
-          <SidebarLabel>Email or username</SidebarLabel>
-          <input
+        <div className="flex flex-col gap-2 rounded-[18px] border border-white/[0.14] bg-[#000000] p-3.5">
+          <label
+            htmlFor="workspace-collaborator-search"
+            className="font-mono text-[10px] font-bold tracking-[0.16em] text-white uppercase"
+          >
+            Email or username
+          </label>
+          <LiveUserSearchInput
+            id="workspace-collaborator-search"
             value={identifier}
-            onChange={(event) => {
-              setIdentifier(event.target.value)
+            onChange={(value) => {
+              setIdentifier(value)
               setError(null)
             }}
-            placeholder="name@example.com or @handle"
-            autoCapitalize="none"
-            autoComplete="off"
-            spellCheck={false}
+            onSelect={(selected) => {
+              setIdentifier(selected.username ? `@${selected.username}` : selected.id)
+              setError(null)
+            }}
+            placeholder="Search name or @username"
             autoFocus
-            className={SIDEBAR_INPUT}
+            disabled={busy}
+            maxResults={6}
           />
-        </label>
-        <p className="text-xs leading-5 font-medium text-white/45">
-          The person must already have a Kylrix account. They will gain access to this workspace
-          and its shared items right away.
-        </p>
+          <p className="m-0 text-xs leading-5 font-medium text-[var(--ob-text-muted)]">
+            Pick a live account or enter an exact email/username. They must already have a Kylrix
+            account and gain access right away.
+          </p>
+        </div>
 
         {error && (
           <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs leading-5 font-medium text-red-300">

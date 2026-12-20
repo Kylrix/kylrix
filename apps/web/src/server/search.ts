@@ -21,6 +21,7 @@ import {
 } from './db/schema'
 import { getPersonalWorkspaceGrants, getWorkspaceCapabilities } from './workspaces'
 import { ensureGoalEncryptionSchema } from './db/migrate-workspaces'
+import { normalizeUserQueryTokens, queryUserDirectory } from './user-search'
 
 export type SearchHitKind =
   | 'idea'
@@ -236,9 +237,10 @@ async function loadSearchUsers(
         : options.workspaceIds,
     ),
   )
-  if (accessibleIds.length === 0) return []
+  const userTokens = normalizeUserQueryTokens(options.tokens.join(' '))
+  if (options.tokens.length > 0 && userTokens.length === 0) return []
 
-  const tokenConditions = options.tokens.map((token) => {
+  const tokenConditions = userTokens.map((token) => {
     const pattern = `%${token}%`
     return or(
       like(user.name, pattern),
@@ -247,30 +249,39 @@ async function loadSearchUsers(
     )
   })
 
-  const [workspaceRows, memberRows, selfRow] = await Promise.all([
-    db
-      .select({ id: workspaces.id, name: workspaces.name })
-      .from(workspaces)
-      .where(inArray(workspaces.id, accessibleIds))
-      .limit(500),
-    db
-      .select({
-        userId: workspaceMembers.userId,
-        workspaceId: workspaceMembers.workspaceId,
-        name: user.name,
-        username: user.username,
-        image: user.image,
-        updatedAt: user.updatedAt,
-      })
-      .from(workspaceMembers)
-      .innerJoin(user, eq(user.id, workspaceMembers.userId))
-      .where(
-        and(
-          inArray(workspaceMembers.workspaceId, accessibleIds),
-          ...tokenConditions,
-        ),
-      )
-      .limit(USER_DIRECTORY_LIMIT),
+  const directoryPromise =
+    options.tokens.length > 0 && !options.requestedWorkspaceId
+      ? queryUserDirectory({ tokens: userTokens, fetchLimit: MAX_FETCH_PER_KIND })
+      : Promise.resolve([])
+
+  const [workspaceRows, memberRows, selfRow, directoryRows] = await Promise.all([
+    accessibleIds.length > 0
+      ? db
+          .select({ id: workspaces.id, name: workspaces.name })
+          .from(workspaces)
+          .where(inArray(workspaces.id, accessibleIds))
+          .limit(500)
+      : Promise.resolve([]),
+    accessibleIds.length > 0
+      ? db
+          .select({
+            userId: workspaceMembers.userId,
+            workspaceId: workspaceMembers.workspaceId,
+            name: user.name,
+            username: user.username,
+            image: user.image,
+            updatedAt: user.updatedAt,
+          })
+          .from(workspaceMembers)
+          .innerJoin(user, eq(user.id, workspaceMembers.userId))
+          .where(
+            and(
+              inArray(workspaceMembers.workspaceId, accessibleIds),
+              ...tokenConditions,
+            ),
+          )
+          .limit(USER_DIRECTORY_LIMIT)
+      : Promise.resolve([]),
     db
       .select({
         id: user.id,
@@ -282,6 +293,7 @@ async function loadSearchUsers(
       .from(user)
       .where(eq(user.id, userId))
       .limit(1),
+    directoryPromise,
   ])
 
   const workspaceNameById = new Map(workspaceRows.map((row) => [row.id, row.name]))
@@ -319,6 +331,16 @@ async function loadSearchUsers(
     }
   }
 
+  for (const row of directoryRows) {
+    upsert({
+      id: row.id,
+      name: row.name,
+      username: row.username ?? row.profileUsername ?? row.displayUsername ?? null,
+      image: row.image ?? row.profileAvatar ?? null,
+      updatedAt: toIsoString(row.updatedAt),
+    })
+  }
+
   for (const row of memberRows) {
     upsert({
       id: row.userId,
@@ -334,7 +356,7 @@ async function loadSearchUsers(
   if (
     self &&
     !usersById.has(self.id) &&
-    tokensMatchValues(options.tokens, [self.name, self.username])
+    tokensMatchValues(userTokens, [self.name, self.username])
   ) {
     for (const workspaceId of accessibleIds) {
       upsert({
@@ -350,7 +372,7 @@ async function loadSearchUsers(
 
   const avatars = await resolveUserAvatars(Array.from(usersById.keys()))
   for (const entry of usersById.values()) {
-    entry.image = avatars.get(entry.id) ?? null
+    entry.image = avatars.get(entry.id) ?? entry.image ?? null
   }
 
   return Array.from(usersById.values()).sort((a, b) => {

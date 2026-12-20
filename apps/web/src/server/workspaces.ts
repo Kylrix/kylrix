@@ -6,6 +6,7 @@ import { resolveUserAvatar, resolveUserAvatars } from './avatars'
 import { db } from './db/client'
 import {
   collaborators,
+  profiles,
   user,
   workspaceMembers,
   workspaceObjects,
@@ -563,14 +564,26 @@ export const addWorkspaceMember = createServerFn({ method: 'POST' })
     }
 
     const identifier = data.identifier
+    const handle = identifier.replace(/^@+/, '').trim()
     const candidates = await db
-      .select({ id: user.id, name: user.name, email: user.email, username: user.username })
+      .select({
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        username: user.username,
+        profileUsername: profiles.username,
+      })
       .from(user)
+      .leftJoin(profiles, eq(profiles.userId, user.id))
       .where(
         or(
+          eq(user.id, identifier),
           eq(user.email, identifier),
-          eq(user.username, identifier),
-          eq(user.username, identifier.toLowerCase()),
+          eq(user.email, identifier.toLowerCase()),
+          eq(user.username, handle),
+          eq(user.username, handle.toLowerCase()),
+          eq(profiles.username, handle),
+          eq(profiles.username, handle.toLowerCase()),
         ),
       )
       .limit(1)
@@ -628,7 +641,7 @@ export const addWorkspaceMember = createServerFn({ method: 'POST' })
       userId: found.id,
       name: found.name,
       email: found.email,
-      username: found.username ?? null,
+      username: found.username ?? found.profileUsername ?? null,
       image: await resolveUserAvatar(found.id),
       role: 'member',
       scope: 'write',
