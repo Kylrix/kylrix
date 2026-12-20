@@ -22,8 +22,9 @@ src/lib/        Local-first stores, sync helpers, utilities
 scripts/        Dev bootstrap (injects env through the Kylrix CLI)
 ```
 
-The dev script expects `apps/web/.env.local` to contain `SECRETS_ID`, which points at an encrypted
-environment bundle created with `kylrix env push`. Plain environment variables also work; see the
+The dev script resolves secrets through `kylrix exec`: it reads the `development` environment from the
+root `kylrix.json` (create it with `kylrix init`), then falls back to `SECRETS_ID` in
+`apps/web/.env.local`/`.env` or the repo's env bundle. Plain environment variables also work; see the
 root README and [SELFHOST.md](../../SELFHOST.md).
 
 Documentation for the product, API, MCP server, and architecture lives in [`docs/`](../../docs/README.md).

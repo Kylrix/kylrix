@@ -29,7 +29,7 @@ Official CLI, MCP stdio bridge, and local-first client for Kylrix.
 
 ## Running with secrets
 
-- Load values **only** through the wrapper: `kylrix env run -- pnpm dev` or `kylrix exec -- pnpm dev`. Both resolve the target from the positional id, else `SECRETS_ID` in the process env, else `.env.local`, else `.env`, decrypt in CLI memory, inject into the child environment, and drop references on exit.
+- Load values **only** through the wrapper: `kylrix env run -- pnpm dev` or `kylrix exec -- pnpm dev`. Both resolve the target from the positional id, else the nearest `kylrix.json` environment (created by `kylrix init`, default `development`, override with `--env`/`KYLRIX_ENV`), else `SECRETS_ID` in the process env, else `.env.local`, else `.env`, else the repo's vault bundle; they decrypt in CLI memory, inject into the child environment, and drop references on exit.
 - `kylrix env run` and `kylrix exec` are the only sanctioned agent paths for running an app with secrets. Never `env pull` into a file during agent work, never echo secret values, and never run `vault get --decrypt` to inspect them.
 - `env run`/`exec` spawn the child without a POSIX shell on Linux/macOS (a shell is used only on Windows for `.cmd` shims).
 - Vault-session mode routes plaintext through the server for the managed keychain. The agent-enclave path (`KYLRIX_AGENT_KEY` with `kylrix exec`) decrypts per-granted-row client-side and is the strictly zero-exposure agent transport; the underlying vault is only server-blind once the user configures a personal master password or passkey (managed accounts stay server-unwrappable until then).
