@@ -141,6 +141,29 @@ export const accountLockdowns = sqliteTable('account_lockdowns', {
   updatedAt: text('updated_at').notNull(),
 })
 
+export const authorizeGateVerifications = sqliteTable(
+  'authorize_gate_verifications',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').notNull(),
+    sessionId: text('session_id').notNull(),
+    verifiedAt: text('verified_at'),
+    expiresAt: text('expires_at'),
+    method: text('method'),
+    failedAttempts: integer('failed_attempts').notNull().default(0),
+    attemptWindowStartedAt: text('attempt_window_started_at'),
+    lockedUntil: text('locked_until'),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [
+    uniqueIndex('authorize_gate_verifications_user_session_uidx').on(
+      table.userId,
+      table.sessionId,
+    ),
+    index('authorize_gate_verifications_user_expires_idx').on(table.userId, table.expiresAt),
+  ],
+)
+
 export const publicVaultReports = sqliteTable(
   'public_vault_reports',
   {

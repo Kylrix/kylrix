@@ -705,7 +705,20 @@ async function handle(request: Request, method: string, splat: string): Promise<
           userId,
           action,
           grantedScopes: body.grantedScopes,
+          sessionId: session?.session.id ?? null,
         })
+        if (!result.ok) {
+          return json(
+            {
+              ok: false,
+              error: {
+                code: result.code ?? 'pairing_failed',
+                message: result.error ?? 'Pairing failed',
+              },
+            },
+            result.code === 'authorize_gate_required' ? 403 : 400,
+          )
+        }
         return json({ ok: true, data: result })
       } catch (error) {
         return errorResponse(error)

@@ -4,7 +4,9 @@ import { createFileRoute } from '@tanstack/react-router'
 import { ChevronDown, ChevronUp, Loader2, ShieldCheck, ShieldX, UserCheck } from 'lucide-react'
 import { Logo } from '../../components/brand/Logo'
 import { SignInButton } from '../../components/auth/SignInButton'
+import { AuthorizeGate } from '../../components/auth/AuthorizeGate'
 import { authClient } from '../../lib/auth-client'
+import { getAuthorizeGateStatus } from '../../server/authorize-gate'
 
 type ConsentSearch = {
   client_id?: string
@@ -106,11 +108,33 @@ function ConsentPage() {
   const [selected, setSelected] = useState<string[]>(scopes)
   const [showAllScopes, setShowAllScopes] = useState(false)
   const [app, setApp] = useState<{ name: string; tagline: string; logoUri: string } | null>(null)
+  const [gateOpen, setGateOpen] = useState(false)
+  const [pendingAction, setPendingAction] = useState<'continue' | 'consent' | null>(null)
+  const [pendingConsentScope, setPendingConsentScope] = useState<string | undefined>(undefined)
 
   useEffect(() => {
     if (sessionPending) return
     setSelected(scopes)
   }, [scopes, sessionPending])
+
+  useEffect(() => {
+    if (sessionPending || !session?.user?.id) return
+    let active = true
+    void getAuthorizeGateStatus()
+      .then((status) => {
+        if (!active) return
+        if (status.authenticated && !status.fresh) {
+          setPendingAction('continue')
+          setGateOpen(true)
+        }
+      })
+      .catch(() => {
+        // The consent endpoint enforces freshness if this check cannot run.
+      })
+    return () => {
+      active = false
+    }
+  }, [sessionPending, session?.user?.id])
 
   useEffect(() => {
     if (sessionPending) return
@@ -178,7 +202,11 @@ function ConsentPage() {
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) {
-        throw new Error(data?.message || data?.error_description || 'Consent processing failed')
+        const failure = new Error(
+          data?.message || data?.error_description || 'Consent processing failed',
+        ) as Error & { code?: string }
+        failure.code = typeof data?.error === 'string' ? data.error : undefined
+        throw failure
       }
       const redirect = data?.redirect_uri || data?.redirectUrl || data?.url
       if (redirect) {
@@ -187,15 +215,95 @@ function ConsentPage() {
       }
       throw new Error(data?.message || data?.error_description || 'Consent processing failed')
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not process this request')
+      const failure = caught as Error & { code?: string }
+      if (failure?.code === 'authorize_gate_required' && accept) {
+        setPendingAction('consent')
+        setPendingConsentScope(scope)
+        setGateOpen(true)
+        setActing(false)
+        return
+      }
+      setError(failure instanceof Error ? failure.message : 'Could not process this request')
+      setActing(false)
+    }
+  }
+
+  const continueOAuth = async () => {
+    setActing(true)
+    setError(null)
+    try {
+      const res = await fetch('/api/auth/oauth2/continue', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          postLogin: true,
+          oauth_query: window.location.search,
+        }),
+      })
+      const data = (await res.json().catch(() => null)) as
+        | { url?: string; redirect_uri?: string; redirectUrl?: string; message?: string; error_description?: string }
+        | null
+      const redirect = data?.url || data?.redirect_uri || data?.redirectUrl
+      if (res.ok && redirect) {
+        window.location.assign(redirect)
+        return
+      }
+      throw new Error(
+        data?.message || data?.error_description || 'Could not continue authorization.',
+      )
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not continue authorization.')
       setActing(false)
     }
   }
 
   const approve = async () => {
+    if (acting) return
     const locked = scopes.filter((scope) => LOCKED_SCOPES.has(scope))
     const optional = selected.filter((scope) => !LOCKED_SCOPES.has(scope))
-    await submitConsent(true, Array.from(new Set([...locked, ...optional])).join(' '))
+    const fullScope = Array.from(new Set([...locked, ...optional])).join(' ')
+    setActing(true)
+    setError(null)
+    try {
+      const gate = await getAuthorizeGateStatus()
+      if (!gate.authenticated) {
+        setError('Sign in to continue.')
+        setActing(false)
+        return
+      }
+      if (!gate.fresh) {
+        setActing(false)
+        setPendingAction('consent')
+        setPendingConsentScope(fullScope)
+        setGateOpen(true)
+        return
+      }
+    } catch {
+      // Let the consent endpoint enforce freshness if this check fails.
+    }
+    setActing(false)
+    await submitConsent(true, fullScope)
+  }
+
+  const handleGateVerified = () => {
+    const action = pendingAction
+    const scope = pendingConsentScope
+    setGateOpen(false)
+    setPendingAction(null)
+    setPendingConsentScope(undefined)
+    if (action === 'consent') {
+      if (scope) void submitConsent(true, scope)
+      else void approve()
+      return
+    }
+    void continueOAuth()
+  }
+
+  const cancelGate = () => {
+    setGateOpen(false)
+    setPendingAction(null)
+    setPendingConsentScope(undefined)
   }
 
   const appName = app?.name.trim() || 'this app'
@@ -342,7 +450,7 @@ function ConsentPage() {
               </button>
               <button
                 type="button"
-                disabled={acting || selected.length === 0}
+                disabled={acting || gateOpen || selected.length === 0}
                 onClick={() => void approve()}
                 className="inline-flex min-w-0 items-center justify-center gap-2 rounded-xl bg-[var(--ob-primary)] py-2.5 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 disabled:opacity-40"
               >
@@ -355,6 +463,12 @@ function ConsentPage() {
           <p className="mt-6 text-center text-sm text-[var(--ob-text-muted)]">Nothing to review.</p>
         )}
       </div>
+      <AuthorizeGate
+        open={gateOpen}
+        clientName={app?.name}
+        onClose={cancelGate}
+        onVerified={handleGateVerified}
+      />
     </main>
   )
 }

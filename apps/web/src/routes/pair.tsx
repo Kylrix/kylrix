@@ -3,7 +3,9 @@ import { useEffect, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { CheckCircle2, KeyRound, Loader2, Laptop, ShieldAlert, ShieldCheck } from 'lucide-react'
 import { SignInButton } from '../components/auth/SignInButton'
+import { AuthorizeGate } from '../components/auth/AuthorizeGate'
 import { approvePairing, verifyPairing } from '../server/pairing'
+import { getAuthorizeGateStatus } from '../server/authorize-gate'
 import type { PairingLookupView } from '../server/pairing'
 import { getCurrentSession } from '../server/session'
 
@@ -27,6 +29,7 @@ function PairPage() {
   const [deciding, setDeciding] = useState(false)
   const [done, setDone] = useState<'approved' | 'denied' | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [gateOpen, setGateOpen] = useState(false)
 
   const lookup = async (raw: string) => {
     const clean = raw.trim().toUpperCase()
@@ -69,19 +72,66 @@ function PairPage() {
     }
   }, [initialCode])
 
+  const submitApprove = async () => {
+    if (deciding) return
+    setDeciding(true)
+    setError(null)
+    try {
+      await approvePairing({ data: { code, action: 'approve' } })
+      setDone('approved')
+      setGateOpen(false)
+    } catch (caught) {
+      const message = caught instanceof Error ? caught.message : 'Authorization failed.'
+      if (/confirm your identity/i.test(message)) {
+        setGateOpen(true)
+      } else {
+        setError(message)
+      }
+    } finally {
+      setDeciding(false)
+    }
+  }
+
   const decide = async (action: 'approve' | 'deny') => {
     if (deciding) return
-    if (action === 'approve' && !signedIn) {
+    if (action === 'deny') {
+      setDeciding(true)
+      setError(null)
+      try {
+        await approvePairing({ data: { code, action: 'deny' } })
+        setDone('denied')
+      } catch (caught) {
+        setError(caught instanceof Error ? caught.message : 'Authorization failed.')
+      } finally {
+        setDeciding(false)
+      }
+      return
+    }
+    if (!signedIn) {
       setError('Sign in on this browser first, then approve again.')
       return
     }
     setDeciding(true)
     setError(null)
     try {
-      await approvePairing({ data: { code, action } })
-      setDone(action === 'approve' ? 'approved' : 'denied')
+      const status = await getAuthorizeGateStatus()
+      if (!status.authenticated) {
+        setError('Sign in on this browser first, then approve again.')
+        return
+      }
+      if (!status.fresh) {
+        setGateOpen(true)
+        return
+      }
+      await approvePairing({ data: { code, action: 'approve' } })
+      setDone('approved')
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Authorization failed.')
+      const message = caught instanceof Error ? caught.message : 'Authorization failed.'
+      if (/confirm your identity/i.test(message)) {
+        setGateOpen(true)
+      } else {
+        setError(message)
+      }
     } finally {
       setDeciding(false)
     }
@@ -248,6 +298,15 @@ function PairPage() {
 
         {error && <p className="mt-3 text-center text-xs text-[var(--ob-danger)]">{error}</p>}
       </div>
+      <AuthorizeGate
+        open={gateOpen}
+        clientName={session?.clientName}
+        onClose={() => setGateOpen(false)}
+        onVerified={() => {
+          setGateOpen(false)
+          void submitApprove()
+        }}
+      />
     </main>
   )
 }

@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { rawAuth } from '../../../server/auth'
 import { isUserLocked } from '../../../server/account-lock-store'
+import { isAuthorizeGateFresh } from '../../../server/authorize-gate-store'
 import { auditRequestMetaFromRequest, recordAuditEvent } from '../../../server/audit'
 import { cloudOriginsForDeployment, configuredPublicOrigin } from '../../../lib/deployment-mode'
 
@@ -111,6 +112,54 @@ async function lockedAuthRejection(request: Request, path: string): Promise<Resp
   }
 }
 
+async function consentBodyAccepts(request: Request): Promise<boolean | null> {
+  const contentType = (request.headers.get('content-type') || '').toLowerCase()
+  try {
+    if (
+      contentType.includes('application/x-www-form-urlencoded') ||
+      contentType.includes('multipart/form-data')
+    ) {
+      const form = await request.clone().formData()
+      const raw = form.get('accept')
+      const value = raw == null ? '' : String(raw).trim().toLowerCase()
+      if (value === 'false' || value === '0') return false
+      return value === 'true' || value === '1'
+    }
+    const body = (await request.clone().json()) as { accept?: unknown } | null
+    const value = body?.accept
+    if (value === false || value === 'false' || value === 0 || value === '0') return false
+    return value === true || value === 'true' || value === 1 || value === '1'
+  } catch {
+    return null
+  }
+}
+
+async function authorizeGateRejection(request: Request, path: string): Promise<Response | null> {
+  if (request.method !== 'POST' || path.toLowerCase() !== 'oauth2/consent') return null
+  if (!request.headers.get('cookie')) return null
+  try {
+    const session = (await rawAuth!.api.getSession({ headers: request.headers })) as unknown as {
+      user?: { id?: string | null }
+      session?: { id?: string | null }
+    } | null
+    const userId = session?.user?.id ?? null
+    const sessionId = session?.session?.id ?? null
+    if (!userId || !sessionId) return null
+    if (await isAuthorizeGateFresh(userId, sessionId)) return null
+    const accepts = await consentBodyAccepts(request)
+    if (accepts === false) return null
+    return new Response(
+      JSON.stringify({
+        error: 'authorize_gate_required',
+        message: 'Confirm your identity before authorizing this client.',
+      }),
+      { status: 403, headers: { 'content-type': 'application/json' } },
+    )
+  } catch {
+    return null
+  }
+}
+
 async function auditedAuthHandler(request: Request): Promise<Response> {
   const startedAt = Date.now()
   let path = ''
@@ -121,6 +170,8 @@ async function auditedAuthHandler(request: Request): Promise<Response> {
   }
   const rejection = await lockedAuthRejection(request, path)
   if (rejection) return rejection
+  const gateRejection = await authorizeGateRejection(request, path)
+  if (gateRejection) return gateRejection
 
   const shouldAudit =
     request.method !== 'GET' || path.includes('callback') || path.includes('verify')

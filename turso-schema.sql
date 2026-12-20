@@ -1707,6 +1707,22 @@ CREATE TABLE IF NOT EXISTS account_lockdowns (
   updated_at TEXT NOT NULL
 );
 
+-- Recent authorization verification (sudo gate) per browser session.
+CREATE TABLE IF NOT EXISTS authorize_gate_verifications (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  session_id TEXT NOT NULL,
+  verified_at TEXT,
+  expires_at TEXT,
+  method TEXT,
+  failed_attempts INTEGER NOT NULL DEFAULT 0,
+  attempt_window_started_at TEXT,
+  locked_until TEXT,
+  updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS authorize_gate_verifications_user_session_uidx ON authorize_gate_verifications(user_id, session_id);
+CREATE INDEX IF NOT EXISTS authorize_gate_verifications_user_expires_idx ON authorize_gate_verifications(user_id, expires_at);
+
 -- Reports submitted by unrelated visitors on a publicly shared vault item.
 -- Repeats from the same reporter key collapse via the unique index so only
 -- distinct clients count toward suspension.

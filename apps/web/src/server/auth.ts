@@ -26,6 +26,7 @@ import {
   isSelfHostedDeployment,
 } from '../lib/deployment-mode'
 import { isUserLocked } from './account-lock-store'
+import { isAuthorizeGateFresh } from './authorize-gate-store'
 import { assignUsernameForNewUser, ensureUsernameSchema } from './usernames'
 
 // This module leaks into the browser graph through server modules that also
@@ -557,6 +558,16 @@ function createAuth() {
         clientRegistrationRequirePKCE: true,
         clientRegistrationDefaultApplicationType: 'infer',
         refreshTokenReuseInterval: 30,
+        postLogin: {
+          page: '/oauth/consent',
+          consentReferenceId: () => undefined,
+          shouldRedirect: async ({ user, session }) => {
+            const userId = typeof user?.id === 'string' ? user.id : ''
+            const sessionId = typeof session?.id === 'string' ? session.id : ''
+            if (!userId || !sessionId) return false
+            return !(await isAuthorizeGateFresh(userId, sessionId))
+          },
+        },
       }),
     ],
   })

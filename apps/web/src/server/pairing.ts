@@ -8,6 +8,7 @@ import { verification } from './db/schema'
 import { createTokenForUser, normalizeScopes } from './pats'
 import type { PatScope } from './pats'
 import { isUserLocked } from './account-lock-store'
+import { isAuthorizeGateFresh, isAuthorizeGateFreshForUser } from './authorize-gate-store'
 
 const PAIRING_EXPIRY_SECONDS = 900
 const POLLING_INTERVAL_SECONDS = 5
@@ -254,7 +255,8 @@ export async function decidePairing(params: {
   userId: string
   action: 'approve' | 'deny'
   grantedScopes?: unknown
-}): Promise<{ ok: boolean; error?: string }> {
+  sessionId?: string | null
+}): Promise<{ ok: boolean; error?: string; code?: 'authorize_gate_required' }> {
   const normalized = normalizeUserCode(params.userCode)
   const record = (await readRecord(userIdentifier(normalized))) ?? findRecord(normalized)
   if (!record) return { ok: false, error: 'Pairing session not found or expired.' }
@@ -272,6 +274,19 @@ export async function decidePairing(params: {
     record.decidedAt = new Date().toISOString()
     await persistRecord(record)
     return { ok: true }
+  }
+
+  if (params.action === 'approve') {
+    const fresh = params.sessionId
+      ? await isAuthorizeGateFresh(params.userId, params.sessionId)
+      : await isAuthorizeGateFreshForUser(params.userId)
+    if (!fresh) {
+      return {
+        ok: false,
+        code: 'authorize_gate_required',
+        error: 'Confirm your identity to authorize this client.',
+      }
+    }
   }
 
   if (record.clientType === 'self_hosted_sync') {
@@ -405,6 +420,7 @@ export const approvePairing = createServerFn({ method: 'POST' })
       userId: session.user.id,
       action: data.action,
       grantedScopes: data.grantedScopes,
+      sessionId: session.session.id,
     })
     if (!result.ok) throw new Error(result.error ?? 'Pairing failed')
     return { ok: true, action: data.action }
