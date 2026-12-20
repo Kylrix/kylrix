@@ -2,6 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
 import { rawAuth } from './auth'
 import { isUserLocked } from './account-lock-store'
+import { ensureUsernameForUser, ensureUsernameSchema } from './usernames'
 
 export type SessionUser = {
   id: string
@@ -16,10 +17,31 @@ export const getCurrentSession = createServerFn({ method: 'GET' }).handler(
   async (): Promise<SessionUser | null> => {
     const session = await rawAuth!.api.getSession({ headers: getRequestHeaders() })
     if (!session) return null
-    const username =
-      'username' in session.user && typeof session.user.username === 'string'
-        ? session.user.username
+    await ensureUsernameSchema().catch((error) => {
+      console.warn(
+        '[session] Failed to ensure username schema:',
+        error instanceof Error ? error.message : error,
+      )
+    })
+    let username =
+      'username' in session.user &&
+      typeof session.user.username === 'string' &&
+      session.user.username.trim()
+        ? session.user.username.trim()
         : null
+    if (!username) {
+      username = await ensureUsernameForUser({
+        id: session.user.id,
+        email: session.user.email,
+        name: session.user.name,
+      }).catch((error) => {
+        console.warn(
+          '[session] Failed to assign username:',
+          error instanceof Error ? error.message : error,
+        )
+        return null
+      })
+    }
     return {
       id: session.user.id,
       name: session.user.name,

@@ -7,6 +7,7 @@ import { profiles, user } from './db/schema'
 import type { ProfileBannerStyle } from '../lib/profile-banner'
 import { sanitizeProfileBanner } from '../lib/profile-banner'
 import type { SessionUser } from './session'
+import { ensureUsernameForUser } from './usernames'
 
 export type PublicProfile = {
   userId: string
@@ -98,7 +99,9 @@ export async function ensureProfileForUser(userId: string): Promise<string | nul
         .where(eq(user.id, userId))
         .limit(1)
     ).at(0)
-    const next = sanitizeHandle(account?.username ?? '')
+    const accountUsername =
+      account?.username?.trim() || (await ensureUsernameForUser({ id: userId })) || ''
+    const next = sanitizeHandle(accountUsername)
     if (next && next !== existing.username && !(await handleTaken(next, userId))) {
       await db
         .update(profiles)
@@ -123,8 +126,12 @@ export async function ensureProfileForUser(userId: string): Promise<string | nul
   ).at(0)
   if (!account) return null
 
+  const accountUsername =
+    account.username?.trim() ||
+    (await ensureUsernameForUser({ id: userId, email: account.email, name: account.name })) ||
+    ''
   const base =
-    sanitizeHandle(account.username || account.email.split('@')[0] || '') ||
+    sanitizeHandle(accountUsername || account.email.split('@')[0] || '') ||
     `u${userId.replace(/[^a-z0-9]/gi, '').slice(-8).toLowerCase()}`
   const candidate = (await handleTaken(base, userId))
     ? `${base.slice(0, 24)}_${userId.replace(/[^a-z0-9]/gi, '').slice(-6).toLowerCase()}`
@@ -137,7 +144,7 @@ export async function ensureProfileForUser(userId: string): Promise<string | nul
       id: crypto.randomUUID(),
       userId,
       username: candidate,
-      displayName: account.username || account.name,
+      displayName: accountUsername || account.name,
       avatar: account.image,
       status: 'active',
       isPublic: true,
@@ -350,15 +357,28 @@ export const getPublicProfileForUsername = createServerFn({ method: 'GET' })
       const session = await auth.api.getSession({ headers: getRequestHeaders() })
       if (session) await ensureProfileForUser(session.user.id)
       const profile = await getPublicProfile(data.username, session?.user.id ?? null)
+      let viewerUsername: string | null = null
+      if (session) {
+        viewerUsername =
+          'username' in session.user &&
+          typeof session.user.username === 'string' &&
+          session.user.username.trim()
+            ? session.user.username.trim()
+            : null
+        if (!viewerUsername) {
+          viewerUsername = await ensureUsernameForUser({
+            id: session.user.id,
+            email: session.user.email,
+            name: session.user.name,
+          }).catch(() => null)
+        }
+      }
       const viewer: SessionUser | null = session
         ? {
             id: session.user.id,
             name: session.user.name,
             email: session.user.email,
-            username:
-              'username' in session.user && typeof session.user.username === 'string'
-                ? session.user.username
-                : null,
+            username: viewerUsername,
             image: session.user.image ?? null,
           }
         : null

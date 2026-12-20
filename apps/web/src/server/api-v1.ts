@@ -29,6 +29,7 @@ import {
   workflows,
   workspaces,
 } from './db/schema'
+import { ensureUsernameForUser, ensureUsernameSchema } from './usernames'
 import { appendAgentMessage } from './agents'
 import {
   buildHandoffMarkdown,
@@ -268,6 +269,10 @@ export async function apiProfile(
     .limit(1)
   const row = rows.at(0)
   if (!row) throw new ApiError(404, 'Account not found')
+  await ensureUsernameSchema()
+  const username =
+    row.username?.trim() ||
+    (await ensureUsernameForUser({ id: row.id, email: row.email, name: row.name }))
   const billing = await apiBillingStatus(userId)
   return {
     id: row.id,
@@ -277,8 +282,8 @@ export async function apiProfile(
     tier: billing.tier,
     name: row.name,
     email: row.email,
-    username: row.username,
-    displayUsername: row.displayUsername ?? row.username,
+    username,
+    displayUsername: row.displayUsername ?? username,
   }
 }
 
@@ -866,13 +871,17 @@ export async function apiSignUp(body: Record<string, unknown>) {
   const userId = created.user.id
   if (!userId) throw new ApiError(500, 'Account creation did not return a user')
 
+  await ensureUsernameSchema()
+  const username =
+    (await ensureUsernameForUser({ id: userId, email, name })) ??
+    (typeof created.user.username === 'string' ? created.user.username : null)
   const pat = await createTokenForUser(userId, {
     name: 'CLI Key',
     scopes: [...PAT_SCOPES],
     expiresInDays: 0,
   })
   return {
-    user: { id: userId, email, name },
+    user: { id: userId, email, name, username },
     token: pat.token,
     pat,
     hint: 'Use Authorization: Bearer <token> or x-api-key: <token> for subsequent API/MCP calls.',
@@ -897,13 +906,17 @@ export async function apiSignIn(body: Record<string, unknown>) {
   if (!userId) throw new ApiError(401, 'Invalid email or password.')
 
   const name = signedIn.user.name || email
+  await ensureUsernameSchema()
+  const username =
+    (await ensureUsernameForUser({ id: userId, email: signedIn.user.email || email, name })) ??
+    (typeof signedIn.user.username === 'string' ? signedIn.user.username : null)
   const pat = await createTokenForUser(userId, {
     name: 'CLI Session',
     scopes: [...PAT_SCOPES],
     expiresInDays: 0,
   })
   return {
-    user: { id: userId, email: signedIn.user.email || email, name },
+    user: { id: userId, email: signedIn.user.email || email, name, username },
     token: pat.token,
     pat,
     hint: 'Use Authorization: Bearer <token> for subsequent API/MCP calls.',

@@ -26,6 +26,7 @@ import {
   isSelfHostedDeployment,
 } from '../lib/deployment-mode'
 import { isUserLocked } from './account-lock-store'
+import { assignUsernameForNewUser, ensureUsernameSchema } from './usernames'
 
 // This module leaks into the browser graph through server modules that also
 // export plain helpers. Nothing in it may touch `process` during a client
@@ -301,6 +302,39 @@ function createAuth() {
             },
           }
         : {}),
+    },
+    databaseHooks: {
+      user: {
+        create: {
+          async before(user) {
+            const data = user as Record<string, unknown>
+            const existingUsername =
+              typeof data.username === 'string' ? data.username.trim() : ''
+            if (existingUsername) {
+              await ensureUsernameSchema()
+              const existingDisplay =
+                typeof data.displayUsername === 'string' && data.displayUsername.trim()
+                  ? data.displayUsername
+                  : existingUsername
+              return {
+                data: {
+                  ...data,
+                  username: existingUsername,
+                  displayUsername: existingDisplay,
+                },
+              }
+            }
+            const assigned = await assignUsernameForNewUser(data)
+            return {
+              data: {
+                ...data,
+                username: assigned.username,
+                displayUsername: assigned.displayUsername,
+              },
+            }
+          },
+        },
+      },
     },
     database: drizzleAdapter(db, {
       provider: 'sqlite',

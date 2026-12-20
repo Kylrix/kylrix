@@ -1263,6 +1263,7 @@ CREATE INDEX oauthRefreshToken_sessionId_idx ON oauth_refresh_token(session_id);
 CREATE INDEX oauthRefreshToken_userId_idx ON oauth_refresh_token(user_id);
 
 CREATE UNIQUE INDEX `user_email_unique` ON `user` (`email`);
+CREATE UNIQUE INDEX IF NOT EXISTS `user_username_unique` ON `user` (`username`);
 
 -- ========================================================
 -- Late additive tables (were declared in Drizzle but missing live)
