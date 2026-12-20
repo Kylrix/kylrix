@@ -426,7 +426,7 @@ CREATE TABLE goals (
     tags TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
-  , project_id TEXT, metadata TEXT, is_trashed INTEGER DEFAULT 0, comments_enabled INTEGER DEFAULT 1, deleted_at TEXT);
+  , project_id TEXT, metadata TEXT, is_trashed INTEGER DEFAULT 0, comments_enabled INTEGER DEFAULT 1, deleted_at TEXT, is_encrypted INTEGER DEFAULT 0);
 
 CREATE TABLE ideas (
     id TEXT PRIMARY KEY,
@@ -1033,7 +1033,22 @@ CREATE TABLE workspace_members (
     workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
     user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
     role TEXT NOT NULL DEFAULT 'member',
+    access_scope TEXT NOT NULL DEFAULT 'write',
+    keychain_scope INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL
+  );
+
+CREATE TABLE workspace_scoped_invites (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    code TEXT NOT NULL,
+    label TEXT,
+    access_scope TEXT NOT NULL DEFAULT 'read',
+    keychain_scope INTEGER NOT NULL DEFAULT 0,
+    created_by TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+    revoked_at TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
   );
 
 CREATE TABLE workspace_objects (
@@ -1225,6 +1240,10 @@ CREATE INDEX IF NOT EXISTS idx_wo_workspace_kind ON workspace_objects(workspace_
 CREATE UNIQUE INDEX idx_workspace_members_pair ON workspace_members(workspace_id, user_id);
 
 CREATE INDEX idx_workspace_members_user ON workspace_members(user_id);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_workspace_scoped_invites_code ON workspace_scoped_invites(code);
+
+CREATE INDEX IF NOT EXISTS idx_workspace_scoped_invites_workspace ON workspace_scoped_invites(workspace_id);
 
 CREATE INDEX idx_workspaces_agentic ON workspaces(is_agentic);
 

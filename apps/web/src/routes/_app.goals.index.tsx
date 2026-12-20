@@ -116,14 +116,27 @@ function GoalsPage() {
     [goals, cachedGoals, localGoals],
   )
 
+  const viewerId = shell.user?.id ?? null
   const scoped = useMemo(
     () =>
       allGoals
-        .filter((goal) =>
-          activeWorkspaceId ? goal.workspaceId === activeWorkspaceId : !goal.workspaceId,
-        )
+        .filter((goal) => {
+          const inScope = activeWorkspaceId
+            ? goal.workspaceId === activeWorkspaceId
+            : !goal.workspaceId
+          if (!inScope) return false
+          if (
+            activeWorkspaceId &&
+            active?.keychainScope === false &&
+            goal.isEncrypted &&
+            goal.userId !== viewerId
+          ) {
+            return false
+          }
+          return true
+        })
         .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))),
-    [allGoals, activeWorkspaceId],
+    [allGoals, activeWorkspaceId, active?.keychainScope, viewerId],
   )
 
   const visible = useMemo(

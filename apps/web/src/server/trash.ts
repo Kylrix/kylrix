@@ -18,7 +18,8 @@ import {
   workspaceObjects,
 } from './db/schema'
 import { ensureTrashSchema } from './db/migrate-trash'
-import { canWriteToWorkspace, myWorkspaceIds } from './workspaces'
+import { ensureGoalEncryptionSchema } from './db/migrate-workspaces'
+import { canUseWorkspaceKeychain, canWriteToWorkspace, getWorkspaceCapabilities } from './workspaces'
 import { broadcastRealtimeEvent } from './realtime'
 import { conflictResult, isStaleExpected, parseExpectedUpdatedAt } from './sync-guard'
 
@@ -85,9 +86,11 @@ async function canManageEntity(
   userId: string,
   ownerId: string,
   workspaceId: string | null,
+  encrypted = false,
 ): Promise<boolean> {
   if (ownerId === userId) return true
   if (!workspaceId) return false
+  if (encrypted && !(await canUseWorkspaceKeychain(userId, workspaceId))) return false
   return canWriteToWorkspace(userId, workspaceId)
 }
 
@@ -158,7 +161,10 @@ function totpPayload(row: typeof totpSecrets.$inferSelect): Record<string, unkno
 export async function listTrashForUser(userId: string, limit = 200): Promise<TrashItem[]> {
   await ensureTrashSchema().catch(() => undefined)
   const perKind = Math.min(200, Math.max(1, limit))
-  const wsIds = await myWorkspaceIds(userId)
+  await ensureGoalEncryptionSchema()
+  const capabilities = await getWorkspaceCapabilities(userId)
+  const wsIds = capabilities.readIds
+  const keychainIds = new Set(capabilities.keychainIds)
   const items: TrashItem[] = []
 
   const push = (item: TrashItem) => items.push(item)
@@ -171,7 +177,10 @@ export async function listTrashForUser(userId: string, limit = 200): Promise<Tra
     const rows = await db
       .select({
         id: ideas.id,
+        userId: ideas.userId,
+        workspaceId: ideas.workspaceId,
         title: ideas.title,
+        isEncrypted: ideas.isEncrypted,
         updatedAt: ideas.updatedAt,
         deletedAt: ideas.deletedAt,
       })
@@ -180,6 +189,13 @@ export async function listTrashForUser(userId: string, limit = 200): Promise<Tra
       .orderBy(desc(ideas.updatedAt))
       .limit(perKind)
     for (const row of rows) {
+      if (
+        row.userId !== userId &&
+        row.isEncrypted &&
+        !(row.workspaceId && keychainIds.has(row.workspaceId))
+      ) {
+        continue
+      }
       push({
         kind: 'idea',
         id: row.id,
@@ -199,7 +215,10 @@ export async function listTrashForUser(userId: string, limit = 200): Promise<Tra
     const rows = await db
       .select({
         id: goals.id,
+        userId: goals.userId,
+        workspaceId: goals.workspaceId,
         title: goals.title,
+        isEncrypted: goals.isEncrypted,
         updatedAt: goals.updatedAt,
         deletedAt: goals.deletedAt,
       })
@@ -208,6 +227,13 @@ export async function listTrashForUser(userId: string, limit = 200): Promise<Tra
       .orderBy(desc(goals.updatedAt))
       .limit(perKind)
     for (const row of rows) {
+      if (
+        row.userId !== userId &&
+        row.isEncrypted &&
+        !(row.workspaceId && keychainIds.has(row.workspaceId))
+      ) {
+        continue
+      }
       push({
         kind: 'goal',
         id: row.id,
@@ -312,6 +338,12 @@ export async function listTrashForUser(userId: string, limit = 200): Promise<Tra
       .orderBy(desc(vaultItems.updatedAt))
       .limit(perKind)
     for (const row of rows) {
+      if (
+        row.userId !== userId &&
+        !(row.workspaceId && keychainIds.has(row.workspaceId))
+      ) {
+        continue
+      }
       push({
         kind: 'vault',
         id: row.id,
@@ -456,6 +488,7 @@ export async function restoreTrashItemForUser(
         .select({
           userId: ideas.userId,
           workspaceId: ideas.workspaceId,
+          isEncrypted: ideas.isEncrypted,
           isTrashed: ideas.isTrashed,
           updatedAt: ideas.updatedAt,
         })
@@ -464,7 +497,7 @@ export async function restoreTrashItemForUser(
         .limit(1)
       const row = rows.at(0)
       if (!row) throw new Error('Item not found')
-      if (!(await canManageEntity(userId, row.userId, row.workspaceId))) {
+      if (!(await canManageEntity(userId, row.userId, row.workspaceId, Boolean(row.isEncrypted)))) {
         throw new Error('You do not have access to this item')
       }
       workspaceId = row.workspaceId
@@ -481,6 +514,7 @@ export async function restoreTrashItemForUser(
         .select({
           userId: goals.userId,
           workspaceId: goals.workspaceId,
+          isEncrypted: goals.isEncrypted,
           isTrashed: goals.isTrashed,
           updatedAt: goals.updatedAt,
         })
@@ -489,7 +523,7 @@ export async function restoreTrashItemForUser(
         .limit(1)
       const row = rows.at(0)
       if (!row) throw new Error('Item not found')
-      if (!(await canManageEntity(userId, row.userId, row.workspaceId))) {
+      if (!(await canManageEntity(userId, row.userId, row.workspaceId, Boolean(row.isEncrypted)))) {
         throw new Error('You do not have access to this item')
       }
       workspaceId = row.workspaceId
@@ -595,7 +629,7 @@ export async function restoreTrashItemForUser(
         .limit(1)
       const row = rows.at(0)
       if (!row) throw new Error('Item not found')
-      if (!(await canManageEntity(userId, row.userId, row.workspaceId))) {
+      if (!(await canManageEntity(userId, row.userId, row.workspaceId, true))) {
         throw new Error('You do not have access to this item')
       }
       workspaceId = row.workspaceId
@@ -720,13 +754,13 @@ export async function purgeTrashItemForUser(userId: string, kind: TrashKind, id:
   switch (kind) {
     case 'idea': {
       const rows = await db
-        .select({ userId: ideas.userId, workspaceId: ideas.workspaceId })
+        .select({ userId: ideas.userId, workspaceId: ideas.workspaceId, isEncrypted: ideas.isEncrypted })
         .from(ideas)
         .where(eq(ideas.id, id))
         .limit(1)
       const row = rows.at(0)
       if (!row) throw new Error('Item not found')
-      if (!(await canManageEntity(userId, row.userId, row.workspaceId))) {
+      if (!(await canManageEntity(userId, row.userId, row.workspaceId, Boolean(row.isEncrypted)))) {
         throw new Error('You do not have access to this item')
       }
       workspaceId = row.workspaceId
@@ -735,13 +769,13 @@ export async function purgeTrashItemForUser(userId: string, kind: TrashKind, id:
     }
     case 'goal': {
       const rows = await db
-        .select({ userId: goals.userId, workspaceId: goals.workspaceId })
+        .select({ userId: goals.userId, workspaceId: goals.workspaceId, isEncrypted: goals.isEncrypted })
         .from(goals)
         .where(eq(goals.id, id))
         .limit(1)
       const row = rows.at(0)
       if (!row) throw new Error('Item not found')
-      if (!(await canManageEntity(userId, row.userId, row.workspaceId))) {
+      if (!(await canManageEntity(userId, row.userId, row.workspaceId, Boolean(row.isEncrypted)))) {
         throw new Error('You do not have access to this item')
       }
       workspaceId = row.workspaceId
@@ -800,7 +834,7 @@ export async function purgeTrashItemForUser(userId: string, kind: TrashKind, id:
         .limit(1)
       const row = rows.at(0)
       if (!row) throw new Error('Item not found')
-      if (!(await canManageEntity(userId, row.userId, row.workspaceId))) {
+      if (!(await canManageEntity(userId, row.userId, row.workspaceId, true))) {
         throw new Error('You do not have access to this item')
       }
       workspaceId = row.workspaceId

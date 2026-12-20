@@ -26,7 +26,11 @@ import {
   listWorkspaceMembers,
   removeWorkspaceMember,
 } from '../../server/workspaces'
-import { AddCollaboratorSidebar, WorkspaceDetailsSidebar } from './WorkspaceSidebars'
+import {
+  AddCollaboratorSidebar,
+  ScopedInvitesSidebar,
+  WorkspaceDetailsSidebar,
+} from './WorkspaceSidebars'
 
 const WORKSPACE_SURFACES = {
   surface: 'rounded-[26px] border-2 border-[var(--ob-border)] bg-[var(--ob-surface)] shadow-[0_18px_48px_-28px_rgba(0,0,0,0.85)]',
@@ -211,9 +215,11 @@ function WorkspaceDetailsCard({ workspace }: { workspace: Workspace }) {
 
 function WorkspaceCollaboratorsCard({
   workspaceId,
+  workspaceName,
   canManage,
 }: {
   workspaceId: string
+  workspaceName: string
   canManage: boolean
 }) {
   const [members, setMembers] = useState<WorkspaceMemberView[] | null>(null)
@@ -228,6 +234,7 @@ function WorkspaceCollaboratorsCard({
   const [inviteLoading, setInviteLoading] = useState(canManage)
   const [inviteError, setInviteError] = useState<string | null>(null)
   const [copiedInvite, setCopiedInvite] = useState(false)
+  const [scopedOpen, setScopedOpen] = useState(false)
   const [origin, setOrigin] = useState('')
 
   useEffect(() => {
@@ -301,7 +308,7 @@ function WorkspaceCollaboratorsCard({
 
   const copyInvite = async () => {
     if (!inviteCode) return
-    const link = `${origin}/join/${inviteCode}`
+    const link = `${origin}/workspace/${workspaceId}/${inviteCode}`
     try {
       await navigator.clipboard.writeText(link)
       setCopiedInvite(true)
@@ -381,8 +388,13 @@ function WorkspaceCollaboratorsCard({
                       </p>
                     </div>
                     <span className="shrink-0 rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-bold tracking-wide text-[var(--ob-text-subtle)] uppercase">
-                      {member.role}
+                      {member.role === 'owner' ? 'owner' : member.scope}
                     </span>
+                    {member.keychainScope && (
+                      <span className="shrink-0 rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-bold tracking-wide text-[var(--ob-text-subtle)] uppercase">
+                        keychain
+                      </span>
+                    )}
                     {canRemove && !confirming && (
                       <button
                         type="button"
@@ -466,11 +478,12 @@ function WorkspaceCollaboratorsCard({
             ) : inviteCode ? (
               <>
                 <p className="mt-1 text-[11px] leading-5 text-[var(--ob-text-muted)]">
-                  Anyone with this link can join this workspace.
+                  Default invite link. Anyone with this link joins with read-only access. Encrypted
+                  items — Secrets, Auth codes, and encrypted Ideas and Goals — are excluded.
                 </p>
                 <div className="mt-2 flex items-center gap-2 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2">
                   <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-[var(--ob-text-muted)]">
-                    {origin}/join/{inviteCode}
+                    {origin}/workspace/{workspaceId}/{inviteCode}
                   </span>
                   <button
                     type="button"
@@ -492,10 +505,41 @@ function WorkspaceCollaboratorsCard({
               </p>
             )}
           </div>
+
+          <div className="mt-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-3">
+            <div className="flex items-center gap-2">
+              <ShieldAlert size={14} className="text-[var(--ob-text-muted)]" />
+              <p className="text-xs font-semibold text-[var(--ob-text-strong)]">Scoped invite</p>
+            </div>
+            <p className="mt-1 text-[11px] leading-5 text-[var(--ob-text-muted)]">
+              The real invite link. Choose read, write, or admin scope plus optional keychain scope
+              so the recipient can decrypt encrypted items with your managed keychain.
+            </p>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setScopedOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--ob-text-strong)] transition-colors hover:bg-[var(--ob-hover)]"
+              >
+                <Copy size={12} />
+                Copy
+              </button>
+              <span className="text-[11px] text-[var(--ob-text-muted)]">
+                Opens scoped invites to manage and copy links.
+              </span>
+            </div>
+          </div>
+
+          <ScopedInvitesSidebar
+            open={scopedOpen}
+            workspaceId={workspaceId}
+            workspaceName={workspaceName}
+            onClose={() => setScopedOpen(false)}
+          />
         </>
       ) : (
         <p className="mt-4 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-3 text-xs leading-5 text-[var(--ob-text-muted)]">
-          Only workspace owners can add or remove collaborators and share invite links.
+          Only workspace owners and admins can add or remove collaborators and share invite links.
         </p>
       )}
 
@@ -638,7 +682,8 @@ export function WorkspaceSettings() {
       <WorkspaceCollaboratorsCard
         key={`collaborators:${active.id}`}
         workspaceId={active.id}
-        canManage={active.role === 'owner'}
+        workspaceName={active.name}
+        canManage={active.role === 'owner' || active.scope === 'admin'}
       />
       <WorkspaceDangerCard key={`danger:${active.id}`} workspace={active} />
     </div>

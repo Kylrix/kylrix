@@ -59,6 +59,7 @@ export function buildLocalGoal(input: {
     workspaceId: input.workspaceId ?? null,
     tags: input.tags ?? [],
     isPublic: false,
+    isEncrypted: false,
     reminderEnabled: true,
     createdAt: now,
     updatedAt: now,

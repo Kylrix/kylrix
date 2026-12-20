@@ -4,7 +4,8 @@ import { and, desc, eq, inArray, or } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
 import { goals, workspaceObjects } from './db/schema'
-import { canWriteToWorkspace, myWorkspaceIds } from './workspaces'
+import { canUseWorkspaceKeychain, canWriteToWorkspace, getWorkspaceCapabilities } from './workspaces'
+import { ensureGoalEncryptionSchema } from './db/migrate-workspaces'
 import { emitFlowEvent } from './flow-runtime'
 import { broadcastRealtimeEvent } from './realtime'
 import { conflictResult, isStaleExpected, parseExpectedUpdatedAt } from './sync-guard'
@@ -19,6 +20,7 @@ export type GoalStatus = 'todo' | 'in_progress' | 'done' | 'blocked'
 
 export type Goal = {
   id: string
+  userId?: string
   title: string
   description: string
   status: GoalStatus
@@ -28,6 +30,7 @@ export type Goal = {
   workspaceId: string | null
   tags: string[]
   isPublic: boolean
+  isEncrypted: boolean
   reminderEnabled: boolean
   createdAt: string
   updatedAt: string
@@ -69,7 +72,10 @@ export const listGoals = createServerFn({ method: 'GET' }).handler(async (): Pro
   const userId = await currentUserId()
   if (!userId) return []
 
-  const wsIds = await myWorkspaceIds(userId)
+  await ensureGoalEncryptionSchema()
+  const capabilities = await getWorkspaceCapabilities(userId)
+  const wsIds = capabilities.readIds
+  const keychainIds = new Set(capabilities.keychainIds)
   const scope =
     wsIds.length > 0
       ? or(eq(goals.userId, userId), inArray(goals.workspaceId, wsIds))
@@ -78,6 +84,7 @@ export const listGoals = createServerFn({ method: 'GET' }).handler(async (): Pro
   const rows = await db
     .select({
       id: goals.id,
+      userId: goals.userId,
       title: goals.title,
       description: goals.description,
       status: goals.status,
@@ -87,6 +94,7 @@ export const listGoals = createServerFn({ method: 'GET' }).handler(async (): Pro
       workspaceId: goals.workspaceId,
       tags: goals.tags,
       metadata: goals.metadata,
+      isEncrypted: goals.isEncrypted,
       createdAt: goals.createdAt,
       updatedAt: goals.updatedAt,
     })
@@ -95,21 +103,30 @@ export const listGoals = createServerFn({ method: 'GET' }).handler(async (): Pro
     .orderBy(desc(goals.updatedAt))
     .limit(LIST_LIMIT)
 
-  return rows.map((row) => ({
-    id: row.id,
-    title: row.title,
-    description: row.description ?? '',
-    status: normalizeStatus(row.status),
-    priority: row.priority ?? 'medium',
-    dueDate: row.dueDate,
-    completedAt: row.completedAt,
-    workspaceId: row.workspaceId,
-    tags: parseTags(row.tags),
-    isPublic: parseIsPublic(row.metadata),
-    reminderEnabled: isReminderEnabled(row.metadata),
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
-  }))
+  return rows
+    .filter((row) => {
+      if (row.userId === userId) return true
+      if (!row.workspaceId) return false
+      if (row.isEncrypted && !keychainIds.has(row.workspaceId)) return false
+      return true
+    })
+    .map((row) => ({
+      id: row.id,
+      userId: row.userId,
+      title: row.title,
+      description: row.description ?? '',
+      status: normalizeStatus(row.status),
+      priority: row.priority ?? 'medium',
+      dueDate: row.dueDate,
+      completedAt: row.completedAt,
+      workspaceId: row.workspaceId,
+      tags: parseTags(row.tags),
+      isPublic: parseIsPublic(row.metadata),
+      isEncrypted: Boolean(row.isEncrypted),
+      reminderEnabled: isReminderEnabled(row.metadata),
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+    }))
 })
 
 export const createGoal = createServerFn({ method: 'POST' })
@@ -146,6 +163,7 @@ export const createGoal = createServerFn({ method: 'POST' })
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to create a goal')
     if (!data.title) throw new Error('Give the goal a title')
+    await ensureGoalEncryptionSchema()
 
     if (data.workspaceId && !(await canWriteToWorkspace(userId, data.workspaceId))) {
       throw new Error('You do not have access to that workspace')
@@ -161,6 +179,7 @@ export const createGoal = createServerFn({ method: 'POST' })
             updatedAt: goals.updatedAt,
             isTrashed: goals.isTrashed,
             deletedAt: goals.deletedAt,
+            isEncrypted: goals.isEncrypted,
           })
           .from(goals)
           .where(eq(goals.id, data.id))
@@ -284,6 +303,7 @@ export const createGoal = createServerFn({ method: 'POST' })
       workspaceId: data.workspaceId,
       tags: data.tags,
       isPublic: false,
+      isEncrypted: Boolean(existing?.isEncrypted),
       reminderEnabled: true,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
@@ -311,11 +331,13 @@ export const updateGoalStatus = createServerFn({ method: 'POST' })
   .handler(async ({ data }) => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to update a goal')
+    await ensureGoalEncryptionSchema()
 
     const rows = await db
       .select({
         userId: goals.userId,
         workspaceId: goals.workspaceId,
+        isEncrypted: goals.isEncrypted,
         isTrashed: goals.isTrashed,
         deletedAt: goals.deletedAt,
         updatedAt: goals.updatedAt,
@@ -324,8 +346,12 @@ export const updateGoalStatus = createServerFn({ method: 'POST' })
       .where(eq(goals.id, data.id))
       .limit(1)
     if (rows.length === 0) throw new Error('Goal not found')
-    if (rows[0].userId !== userId && !(await canEditGoal(userId, data.id))) {
-      throw new Error('You do not have access to this goal')
+    if (rows[0].userId !== userId) {
+      const editable = await canEditGoal(userId, data.id)
+      const keychainAllowed =
+        !rows[0].isEncrypted ||
+        (rows[0].workspaceId ? await canUseWorkspaceKeychain(userId, rows[0].workspaceId) : false)
+      if (!editable || !keychainAllowed) throw new Error('You do not have access to this goal')
     }
     if (rows[0].isTrashed || rows[0].deletedAt) {
       return conflictResult(data.id, 'trashed', rows[0].updatedAt)
@@ -382,6 +408,7 @@ export const deleteGoal = createServerFn({ method: 'POST' })
   .handler(async ({ data }) => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to delete a goal')
+    await ensureGoalEncryptionSchema()
 
     const rows = await db
       .select({
@@ -396,8 +423,12 @@ export const deleteGoal = createServerFn({ method: 'POST' })
       .where(eq(goals.id, data.id))
       .limit(1)
     if (rows.length === 0) throw new Error('Goal not found')
-    if (rows[0].userId !== userId && !(await canEditGoal(userId, data.id))) {
-      throw new Error('You do not have access to this goal')
+    if (rows[0].userId !== userId) {
+      const editable = await canEditGoal(userId, data.id)
+      const keychainAllowed =
+        !rows[0].isEncrypted ||
+        (rows[0].workspaceId ? await canUseWorkspaceKeychain(userId, rows[0].workspaceId) : false)
+      if (!editable || !keychainAllowed) throw new Error('You do not have access to this goal')
     }
     if (rows[0].isTrashed || rows[0].deletedAt) {
       return { id: data.id, updatedAt: rows[0].updatedAt }
@@ -449,7 +480,10 @@ export const getGoal = createServerFn({ method: 'GET' })
     const userId = await currentUserId()
     if (!userId) return null
 
-    const wsIds = await myWorkspaceIds(userId)
+    await ensureGoalEncryptionSchema()
+    const capabilities = await getWorkspaceCapabilities(userId)
+    const wsIds = capabilities.readIds
+    const keychainIds = new Set(capabilities.keychainIds)
     const scope =
       wsIds.length > 0
         ? or(eq(goals.userId, userId), inArray(goals.workspaceId, wsIds))
@@ -458,6 +492,7 @@ export const getGoal = createServerFn({ method: 'GET' })
     const rows = await db
       .select({
         id: goals.id,
+        userId: goals.userId,
         title: goals.title,
         description: goals.description,
         status: goals.status,
@@ -467,6 +502,7 @@ export const getGoal = createServerFn({ method: 'GET' })
         workspaceId: goals.workspaceId,
         tags: goals.tags,
         metadata: goals.metadata,
+        isEncrypted: goals.isEncrypted,
         createdAt: goals.createdAt,
         updatedAt: goals.updatedAt,
       })
@@ -476,9 +512,16 @@ export const getGoal = createServerFn({ method: 'GET' })
 
     const row = rows.at(0)
     if (!row) return null
+    if (
+      row.userId !== userId &&
+      (!row.workspaceId || (row.isEncrypted && !keychainIds.has(row.workspaceId)))
+    ) {
+      return null
+    }
 
     return {
       id: row.id,
+      userId: row.userId,
       title: row.title,
       description: row.description ?? '',
       status: normalizeStatus(row.status),
@@ -488,6 +531,7 @@ export const getGoal = createServerFn({ method: 'GET' })
       workspaceId: row.workspaceId,
       tags: parseTags(row.tags),
       isPublic: row.metadata ? JSON.parse(row.metadata).isPublic === true : false,
+      isEncrypted: Boolean(row.isEncrypted),
       reminderEnabled: isReminderEnabled(row.metadata),
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
@@ -530,11 +574,13 @@ export const updateGoal = createServerFn({ method: 'POST' })
   .handler(async ({ data }) => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to update a goal')
+    await ensureGoalEncryptionSchema()
 
     const rows = await db
       .select({
         userId: goals.userId,
         workspaceId: goals.workspaceId,
+        isEncrypted: goals.isEncrypted,
         isTrashed: goals.isTrashed,
         deletedAt: goals.deletedAt,
         updatedAt: goals.updatedAt,
@@ -543,8 +589,12 @@ export const updateGoal = createServerFn({ method: 'POST' })
       .where(eq(goals.id, data.id))
       .limit(1)
     if (rows.length === 0) throw new Error('Goal not found')
-    if (rows[0].userId !== userId && !(await canEditGoal(userId, data.id))) {
-      throw new Error('You do not have access to this goal')
+    if (rows[0].userId !== userId) {
+      const editable = await canEditGoal(userId, data.id)
+      const keychainAllowed =
+        !rows[0].isEncrypted ||
+        (rows[0].workspaceId ? await canUseWorkspaceKeychain(userId, rows[0].workspaceId) : false)
+      if (!editable || !keychainAllowed) throw new Error('You do not have access to this goal')
     }
     if (rows[0].isTrashed || rows[0].deletedAt) {
       return conflictResult(data.id, 'trashed', rows[0].updatedAt)
@@ -596,12 +646,14 @@ export const setGoalPublic = createServerFn({ method: 'POST' })
   .handler(async ({ data }) => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to share a goal')
+    await ensureGoalEncryptionSchema()
 
     const rows = await db
       .select({
         metadata: goals.metadata,
         userId: goals.userId,
         workspaceId: goals.workspaceId,
+        isEncrypted: goals.isEncrypted,
         isTrashed: goals.isTrashed,
         deletedAt: goals.deletedAt,
         updatedAt: goals.updatedAt,
@@ -610,8 +662,12 @@ export const setGoalPublic = createServerFn({ method: 'POST' })
       .where(eq(goals.id, data.id))
       .limit(1)
     if (rows.length === 0) throw new Error('Goal not found')
-    if (rows[0].userId !== userId && !(await canEditGoal(userId, data.id))) {
-      throw new Error('You do not have access to this goal')
+    if (rows[0].userId !== userId) {
+      const editable = await canEditGoal(userId, data.id)
+      const keychainAllowed =
+        !rows[0].isEncrypted ||
+        (rows[0].workspaceId ? await canUseWorkspaceKeychain(userId, rows[0].workspaceId) : false)
+      if (!editable || !keychainAllowed) throw new Error('You do not have access to this goal')
     }
     if (rows[0].isTrashed || rows[0].deletedAt) {
       return conflictResult(data.id, 'trashed', rows[0].updatedAt)
@@ -705,11 +761,13 @@ export const setGoalReminderEnabled = createServerFn({ method: 'POST' })
   .handler(async ({ data }) => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to change this goal reminder')
+    await ensureGoalEncryptionSchema()
 
     const rows = await db
       .select({
         userId: goals.userId,
         workspaceId: goals.workspaceId,
+        isEncrypted: goals.isEncrypted,
         isTrashed: goals.isTrashed,
         deletedAt: goals.deletedAt,
         updatedAt: goals.updatedAt,
@@ -718,8 +776,12 @@ export const setGoalReminderEnabled = createServerFn({ method: 'POST' })
       .where(eq(goals.id, data.id))
       .limit(1)
     if (rows.length === 0) throw new Error('Goal not found')
-    if (rows[0].userId !== userId && !(await canEditGoal(userId, data.id))) {
-      throw new Error('You do not have access to this goal')
+    if (rows[0].userId !== userId) {
+      const editable = await canEditGoal(userId, data.id)
+      const keychainAllowed =
+        !rows[0].isEncrypted ||
+        (rows[0].workspaceId ? await canUseWorkspaceKeychain(userId, rows[0].workspaceId) : false)
+      if (!editable || !keychainAllowed) throw new Error('You do not have access to this goal')
     }
     if (rows[0].isTrashed || rows[0].deletedAt) {
       return conflictResult(data.id, 'trashed', rows[0].updatedAt)

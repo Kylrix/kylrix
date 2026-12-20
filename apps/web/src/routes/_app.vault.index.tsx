@@ -204,9 +204,10 @@ function VaultPage() {
   const allSecrets = useMemo<VaultView[]>(() => {
     return mergeLocalRows<VaultSecretRow>(secrets, cachedSecrets, localItems)
   }, [cachedSecrets, secrets, localItems])
+  const keychainAllowed = active?.keychainScope !== false
 
   useEffect(() => {
-    if (!mek) {
+    if (!mek || !keychainAllowed) {
       setUnsealed({})
       return
     }
@@ -227,11 +228,14 @@ function VaultPage() {
     return () => {
       state.cancelled = true
     }
-  }, [mek, allSecrets])
+  }, [mek, allSecrets, keychainAllowed])
 
   const scoped = useMemo(
-    () => allSecrets.filter((item) => vaultItemMatchesScope(item, activeScope)),
-    [allSecrets, activeScope],
+    () =>
+      keychainAllowed
+        ? allSecrets.filter((item) => vaultItemMatchesScope(item, activeScope))
+        : [],
+    [allSecrets, activeScope, keychainAllowed],
   )
 
   const types = useMemo(() => {

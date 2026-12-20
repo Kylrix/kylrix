@@ -4,7 +4,8 @@ import { and, desc, eq, inArray, like, or } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
 import { agenticSessions, events, forms, goals, ideas, workflows } from './db/schema'
-import { myWorkspaceIds } from './workspaces'
+import { getWorkspaceCapabilities } from './workspaces'
+import { ensureGoalEncryptionSchema } from './db/migrate-workspaces'
 
 export type SearchHitKind = 'idea' | 'goal' | 'event' | 'form' | 'flow' | 'agent_session'
 
@@ -77,7 +78,10 @@ export const searchAll = createServerFn({ method: 'GET' })
     const tokens = queryTokens(data.query)
     if (tokens.length === 0) return []
     const patterns = tokens.map((token) => `%${token}%`)
-    const workspaceIds = await myWorkspaceIds(userId)
+    await ensureGoalEncryptionSchema()
+    const capabilities = await getWorkspaceCapabilities(userId)
+    const workspaceIds = capabilities.readIds
+    const keychainIds = new Set(capabilities.keychainIds)
     const hits: SearchHit[] = []
 
     const ideaScope =
@@ -92,6 +96,7 @@ export const searchAll = createServerFn({ method: 'GET' })
         id: ideas.id,
         title: ideas.title,
         content: ideas.content,
+        userId: ideas.userId,
         isEncrypted: ideas.isEncrypted,
         updatedAt: ideas.updatedAt,
         workspaceId: ideas.workspaceId,
@@ -108,6 +113,14 @@ export const searchAll = createServerFn({ method: 'GET' })
       .limit(PER_KIND_LIMIT)
 
     for (const row of ideaRows) {
+      if (
+        row.userId !== userId &&
+        row.workspaceId &&
+        row.isEncrypted &&
+        !keychainIds.has(row.workspaceId)
+      ) {
+        continue
+      }
       hits.push({
         kind: 'idea',
         id: row.id,
@@ -133,6 +146,8 @@ export const searchAll = createServerFn({ method: 'GET' })
         title: goals.title,
         description: goals.description,
         status: goals.status,
+        userId: goals.userId,
+        isEncrypted: goals.isEncrypted,
         updatedAt: goals.updatedAt,
         workspaceId: goals.workspaceId,
       })
@@ -148,13 +163,22 @@ export const searchAll = createServerFn({ method: 'GET' })
       .limit(PER_KIND_LIMIT)
 
     for (const row of goalRows) {
+      if (
+        row.userId !== userId &&
+        row.workspaceId &&
+        row.isEncrypted &&
+        !keychainIds.has(row.workspaceId)
+      ) {
+        continue
+      }
       const snippet = snippetOf(row.description, tokens)
       hits.push({
         kind: 'goal',
         id: row.id,
-        title: row.title || 'Untitled goal',
-        snippet:
-          snippet || (row.status ? `Status: ${row.status.replace('_', ' ')}` : ''),
+        title: row.isEncrypted ? 'Encrypted goal' : row.title || 'Untitled goal',
+        snippet: row.isEncrypted
+          ? 'Unlock in a Kylrix app to read this goal.'
+          : snippet || (row.status ? `Status: ${row.status.replace('_', ' ')}` : ''),
         updatedAt: row.updatedAt,
         workspaceId: row.workspaceId,
       })

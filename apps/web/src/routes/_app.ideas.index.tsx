@@ -104,14 +104,27 @@ function IdeasPage() {
     [ideas, cachedIdeas, localIdeas],
   )
 
+  const viewerId = shell.user?.id ?? null
   const scoped = useMemo(
     () =>
       allIdeas
-        .filter((idea) =>
-          activeWorkspaceId ? idea.workspaceId === activeWorkspaceId : !idea.workspaceId,
-        )
+        .filter((idea) => {
+          const inScope = activeWorkspaceId
+            ? idea.workspaceId === activeWorkspaceId
+            : !idea.workspaceId
+          if (!inScope) return false
+          if (
+            activeWorkspaceId &&
+            active?.keychainScope === false &&
+            idea.isEncrypted &&
+            idea.userId !== viewerId
+          ) {
+            return false
+          }
+          return true
+        })
         .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))),
-    [allIdeas, activeWorkspaceId],
+    [allIdeas, activeWorkspaceId, active?.keychainScope, viewerId],
   )
 
   const tags = useMemo(() => {

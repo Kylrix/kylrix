@@ -4,7 +4,13 @@ import { and, desc, eq, inArray, or } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
 import { totpSecrets, keychain, vaultItems, workspaceObjects } from './db/schema'
-import { canWriteToWorkspace, myWorkspaceIds } from './workspaces'
+import {
+  canUseWorkspaceKeychain,
+  canWriteWithWorkspaceKeychain,
+  getWorkspaceCapabilities,
+  myWorkspaceIds,
+  workspaceKeychainIds,
+} from './workspaces'
 import {
   looksEncrypted,
   parseKeyToBytes,
@@ -105,7 +111,7 @@ async function loadAccessibleVaultRowIncludingTrash(
   const row = rows.at(0)
   if (!row) return null
   if (row.userId === userId) return row
-  if (row.workspaceId && (await canWriteToWorkspace(userId, row.workspaceId))) return row
+  if (row.workspaceId && (await canUseWorkspaceKeychain(userId, row.workspaceId))) return row
   return null
 }
 
@@ -118,6 +124,33 @@ async function loadAccessibleVaultRow(
   return row
 }
 
+async function linkedTotpWorkspaceId(
+  userId: string,
+  id: string,
+  mode: 'read' | 'write',
+): Promise<string | null> {
+  const links = await db
+    .select({ workspaceId: workspaceObjects.workspaceId })
+    .from(workspaceObjects)
+    .where(
+      and(
+        eq(workspaceObjects.entityKind, 'totp'),
+        eq(workspaceObjects.entityId, id),
+      ),
+    )
+    .limit(20)
+  if (links.length === 0) return null
+  const capabilities = await getWorkspaceCapabilities(userId)
+  const keychainIds = new Set(capabilities.keychainIds)
+  const writeIds = new Set(capabilities.writeIds)
+  for (const link of links) {
+    if (!keychainIds.has(link.workspaceId)) continue
+    if (mode === 'write' && !writeIds.has(link.workspaceId)) continue
+    return link.workspaceId
+  }
+  return null
+}
+
 async function loadAccessibleTotpRowIncludingTrash(
   userId: string,
   id: string,
@@ -126,7 +159,8 @@ async function loadAccessibleTotpRowIncludingTrash(
   const row = rows.at(0)
   if (!row) return null
   if (row.userId === userId) return row
-  return null
+  const workspaceId = await linkedTotpWorkspaceId(userId, row.id, 'read')
+  return workspaceId ? row : null
 }
 
 async function loadAccessibleTotpRow(
@@ -177,6 +211,7 @@ export const getTotpSecrets = createServerFn({ method: 'GET' }).handler(
     if (!userId) return []
 
     const wsIds = await myWorkspaceIds(userId)
+    const keychainWsIds = await workspaceKeychainIds(userId)
     const joinedRows =
       wsIds.length > 0
         ? await db
@@ -198,11 +233,21 @@ export const getTotpSecrets = createServerFn({ method: 'GET' }).handler(
       set.add(link.workspaceId)
       membership.set(link.entityId, set)
     }
+    const sharedIds = Array.from(
+      new Set(
+        joinedRows
+          .filter((link) => keychainWsIds.includes(link.workspaceId))
+          .map((link) => link.entityId),
+      ),
+    )
+    const scopeParts = [eq(totpSecrets.userId, userId)]
+    if (sharedIds.length > 0) scopeParts.push(inArray(totpSecrets.id, sharedIds))
+    const scope = scopeParts.length > 1 ? or(...scopeParts) : scopeParts[0]
 
     const rows = await db
       .select()
       .from(totpSecrets)
-      .where(and(eq(totpSecrets.userId, userId), eq(totpSecrets.isTrashed, false)))
+      .where(and(scope, eq(totpSecrets.isTrashed, false)))
       .orderBy(desc(totpSecrets.createdAt))
       .limit(LIST_LIMIT)
 
@@ -466,7 +511,7 @@ export const getVaultSecrets = createServerFn({ method: 'GET' }).handler(
     const userId = await currentUserId()
     if (!userId) return []
 
-    const wsIds = await myWorkspaceIds(userId)
+    const wsIds = await workspaceKeychainIds(userId)
     const joinedRows =
       wsIds.length > 0
         ? await db
@@ -587,8 +632,8 @@ export const createVaultSecret = createServerFn({ method: 'POST' })
     if (!data.title) throw new Error('Give the item a name')
 
     const workspaceId = data.workspaceId
-    if (workspaceId && !(await canWriteToWorkspace(userId, workspaceId))) {
-      throw new Error('You cannot write to this workspace')
+    if (workspaceId && !(await canWriteWithWorkspaceKeychain(userId, workspaceId))) {
+      throw new Error('You cannot write encrypted items in this workspace')
     }
 
     const now = new Date().toISOString()
@@ -602,8 +647,9 @@ export const createVaultSecret = createServerFn({ method: 'POST' })
         .limit(1)
       const existing = existingRows.at(0)
       if (existing && existing.userId !== userId) {
-        const writable =
-          existing.workspaceId ? await canWriteToWorkspace(userId, existing.workspaceId) : false
+        const writable = existing.workspaceId
+          ? await canWriteWithWorkspaceKeychain(userId, existing.workspaceId)
+          : false
         if (!writable) throw new Error('Vault item not found')
         if (data.workspaceId !== undefined && data.workspaceId !== existing.workspaceId) {
           throw new Error('Only the owner can move a workspace item')
@@ -755,6 +801,12 @@ export const updateVaultSecret = createServerFn({ method: 'POST' })
 
     const row = await loadAccessibleVaultRowIncludingTrash(userId, data.id)
     if (!row) throw new Error('Vault item not found')
+    if (
+      row.userId !== userId &&
+      !(row.workspaceId && (await canWriteWithWorkspaceKeychain(userId, row.workspaceId)))
+    ) {
+      throw new Error('You do not have write access to this vault item')
+    }
     if (row.isTrashed) {
       return conflictResult(data.id, 'trashed', row.updatedAt)
     }
@@ -762,8 +814,8 @@ export const updateVaultSecret = createServerFn({ method: 'POST' })
       return conflictResult(data.id, 'stale', row.updatedAt)
     }
 
-    if (data.workspaceId && !(await canWriteToWorkspace(userId, data.workspaceId))) {
-      throw new Error('You cannot write to this workspace')
+    if (data.workspaceId && !(await canWriteWithWorkspaceKeychain(userId, data.workspaceId))) {
+      throw new Error('You cannot write encrypted items in this workspace')
     }
     if (
       row.userId !== userId &&
@@ -839,6 +891,12 @@ export const deleteVaultSecret = createServerFn({ method: 'POST' })
 
     const row = await loadAccessibleVaultRowIncludingTrash(userId, data.id)
     if (!row) throw new Error('Vault item not found')
+    if (
+      row.userId !== userId &&
+      !(row.workspaceId && (await canWriteWithWorkspaceKeychain(userId, row.workspaceId)))
+    ) {
+      throw new Error('You do not have write access to this vault item')
+    }
     if (row.isTrashed) {
       return { id: data.id, updatedAt: row.updatedAt }
     }
@@ -894,6 +952,12 @@ export const setVaultSecretPublic = createServerFn({ method: 'POST' })
 
     const row = await loadAccessibleVaultRowIncludingTrash(userId, data.id)
     if (!row) throw new Error('Vault item not found')
+    if (
+      row.userId !== userId &&
+      !(row.workspaceId && (await canWriteWithWorkspaceKeychain(userId, row.workspaceId)))
+    ) {
+      throw new Error('You do not have write access to this vault item')
+    }
     if (row.isTrashed) {
       return conflictResult(data.id, 'trashed', row.updatedAt)
     }
@@ -1046,8 +1110,8 @@ export const createTotpSecret = createServerFn({ method: 'POST' })
     if (!data.account) throw new Error('Give the authenticator an account name')
     if (!data.encryptedSecret) throw new Error('Missing encrypted secret')
     const workspaceId = data.workspaceId
-    if (workspaceId && !(await canWriteToWorkspace(userId, workspaceId))) {
-      throw new Error('You cannot write to this workspace')
+    if (workspaceId && !(await canWriteWithWorkspaceKeychain(userId, workspaceId))) {
+      throw new Error('You cannot write encrypted items in this workspace')
     }
 
     const now = new Date().toISOString()
@@ -1060,7 +1124,8 @@ export const createTotpSecret = createServerFn({ method: 'POST' })
         .limit(1)
       const existing = existingRows.at(0)
       if (existing && existing.userId !== userId) {
-        throw new Error('Authenticator not found')
+        const sharedWorkspace = await linkedTotpWorkspaceId(userId, existing.id, 'write')
+        if (!sharedWorkspace) throw new Error('Authenticator not found')
       }
       if (existing) {
         if (existing.isTrashed) {
@@ -1151,6 +1216,9 @@ export const updateTotpSecret = createServerFn({ method: 'POST' })
 
     const existing = await loadAccessibleTotpRowIncludingTrash(userId, data.id)
     if (!existing) throw new Error('Authenticator not found')
+    if (existing.userId !== userId && !(await linkedTotpWorkspaceId(userId, existing.id, 'write'))) {
+      throw new Error('You do not have write access to this authenticator')
+    }
     const currentVersion = totpRowVersion(existing)
     if (existing.isTrashed) {
       return conflictResult(data.id, 'trashed', existing.deletedAt ?? currentVersion)
@@ -1164,8 +1232,8 @@ export const updateTotpSecret = createServerFn({ method: 'POST' })
     if (data.encryptedSecret !== undefined && !data.encryptedSecret) {
       throw new Error('Missing encrypted secret')
     }
-    if (data.workspaceId && !(await canWriteToWorkspace(userId, data.workspaceId))) {
-      throw new Error('You cannot write to this workspace')
+    if (data.workspaceId && !(await canWriteWithWorkspaceKeychain(userId, data.workspaceId))) {
+      throw new Error('You cannot write encrypted items in this workspace')
     }
 
     const now = new Date().toISOString()
@@ -1210,6 +1278,9 @@ export const deleteTotpSecret = createServerFn({ method: 'POST' })
 
     const row = await loadAccessibleTotpRowIncludingTrash(userId, data.id)
     if (!row) throw new Error('Authenticator not found')
+    if (row.userId !== userId && !(await linkedTotpWorkspaceId(userId, row.id, 'write'))) {
+      throw new Error('You do not have write access to this authenticator')
+    }
     const currentVersion = totpRowVersion(row)
     if (row.isTrashed) {
       return { id: data.id, updatedAt: row.deletedAt ?? currentVersion }
@@ -1256,6 +1327,9 @@ export const setTotpSecretPublic = createServerFn({ method: 'POST' })
 
     const row = await loadAccessibleTotpRowIncludingTrash(userId, data.id)
     if (!row) throw new Error('Authenticator not found')
+    if (row.userId !== userId && !(await linkedTotpWorkspaceId(userId, row.id, 'write'))) {
+      throw new Error('You do not have write access to this authenticator')
+    }
     const currentVersion = totpRowVersion(row)
     if (row.isTrashed) {
       return conflictResult(data.id, 'trashed', row.deletedAt ?? currentVersion)

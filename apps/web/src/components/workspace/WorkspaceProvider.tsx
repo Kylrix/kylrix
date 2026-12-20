@@ -10,6 +10,7 @@ import type { PreferencesSyncEventDetail } from '../../lib/preferences'
 import { queuePreferencePatch } from '../../lib/preference-sync'
 
 const STORAGE_KEY = 'kylrix_active_workspace'
+export const ACTIVE_WORKSPACE_CHANGE_EVENT = 'kylrix:active-workspace-changed'
 
 function readStoredActiveWorkspaceId(): string | null {
   if (typeof window === 'undefined') return null
@@ -29,6 +30,11 @@ function writeStoredActiveWorkspaceId(id: string | null): void {
   } catch {
     // Ignore storage failures (private mode, quota)
   }
+}
+
+function dispatchActiveWorkspaceChange(): void {
+  if (typeof window === 'undefined') return
+  window.dispatchEvent(new CustomEvent(ACTIVE_WORKSPACE_CHANGE_EVENT))
 }
 
 export function getStoredActiveWorkspaceId(): string | null {
@@ -79,6 +85,7 @@ function getExternalSnapshot() {
 
 function setActiveEverywhere(id: string | null) {
   writeStoredActiveWorkspaceId(id)
+  dispatchActiveWorkspaceChange()
   externalActiveId = id
   externalSetActive?.(id)
   emitExternal()
@@ -107,6 +114,7 @@ export function WorkspaceProvider({
     } else {
       writeStoredActiveWorkspaceId(null)
       setActiveId(null)
+      dispatchActiveWorkspaceChange()
     }
   }, [workspaces])
 
@@ -136,6 +144,7 @@ export function WorkspaceProvider({
       }
       writeStoredActiveWorkspaceId(next.id)
       setActiveId(next.id)
+      dispatchActiveWorkspaceChange()
     }
     window.addEventListener(PREFERENCES_SYNC_EVENT, onSynced)
     return () => window.removeEventListener(PREFERENCES_SYNC_EVENT, onSynced)
@@ -153,6 +162,7 @@ export function WorkspaceProvider({
   const setActive = useCallback(
     (id: string | null) => {
       writeStoredActiveWorkspaceId(id)
+      dispatchActiveWorkspaceChange()
       setActiveId(id)
       externalActiveId = id
       emitExternal()

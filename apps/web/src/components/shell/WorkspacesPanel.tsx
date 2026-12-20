@@ -10,7 +10,9 @@ import { useWorkspace } from '../workspace/WorkspaceProvider'
 
 function workspaceSubtitle(workspace: Workspace): string {
   if (workspace.isAgentic) return 'Agent workspace'
-  if (workspace.role === 'member') return 'Shared (member)'
+  if (workspace.role === 'member') {
+    return `Shared · ${workspace.scope ?? 'write'}${workspace.keychainScope === false ? ' · no keychain' : ''}`
+  }
   return 'Workspace'
 }
 
@@ -50,7 +52,7 @@ function WorkspacesPanelContent({
     setShareError(null)
     try {
       const invite = await getWorkspaceInvite({ data: { workspaceId: workspace.id } })
-      const link = `${window.location.origin}/join/${invite.code}`
+      const link = `${window.location.origin}/workspace/${workspace.id}/${invite.code}`
       await navigator.clipboard.writeText(link)
       setSharedIds((prev) => new Set(prev).add(workspace.id))
       setCopiedId(workspace.id)

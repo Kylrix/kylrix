@@ -4,7 +4,11 @@ import { and, desc, eq, inArray, or } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
 import { ideas, workspaceObjects } from './db/schema'
-import { canWriteToWorkspace, myWorkspaceIds } from './workspaces'
+import {
+  canUseWorkspaceKeychain,
+  canWriteToWorkspace,
+  getWorkspaceCapabilities,
+} from './workspaces'
 import { emitFlowEvent } from './flow-runtime'
 import { broadcastRealtimeEvent } from './realtime'
 import { conflictResult, isStaleExpected, parseExpectedUpdatedAt } from './sync-guard'
@@ -12,6 +16,7 @@ import type { SyncMutationResult } from './sync-guard'
 
 export type Idea = {
   id: string
+  userId?: string
   title: string
   content: string
   summary: string | null
@@ -46,7 +51,9 @@ export const listIdeas = createServerFn({ method: 'GET' }).handler(async (): Pro
   const userId = await currentUserId()
   if (!userId) return []
 
-  const wsIds = await myWorkspaceIds(userId)
+  const capabilities = await getWorkspaceCapabilities(userId)
+  const wsIds = capabilities.readIds
+  const keychainIds = new Set(capabilities.keychainIds)
   const scope =
     wsIds.length > 0
       ? or(eq(ideas.userId, userId), inArray(ideas.workspaceId, wsIds))
@@ -55,6 +62,7 @@ export const listIdeas = createServerFn({ method: 'GET' }).handler(async (): Pro
   const rows = await db
     .select({
       id: ideas.id,
+      userId: ideas.userId,
       title: ideas.title,
       content: ideas.content,
       summary: ideas.summary,
@@ -72,20 +80,28 @@ export const listIdeas = createServerFn({ method: 'GET' }).handler(async (): Pro
     .orderBy(desc(ideas.isPinned), desc(ideas.updatedAt))
     .limit(LIST_LIMIT)
 
-  return rows.map((row) => ({
-    id: row.id,
-    title: row.title,
-    content: row.content,
-    summary: row.summary,
-    tags: parseTags(row.tags),
-    isPinned: Boolean(row.isPinned),
-    isLocked: Boolean(row.isLocked),
-    isEncrypted: Boolean(row.isEncrypted),
-    isPublic: Boolean(row.isPublished),
-    workspaceId: row.workspaceId,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
-  }))
+  return rows
+    .filter((row) => {
+      if (row.userId === userId) return true
+      if (!row.workspaceId) return false
+      if (row.isEncrypted && !keychainIds.has(row.workspaceId)) return false
+      return true
+    })
+    .map((row) => ({
+      id: row.id,
+      userId: row.userId,
+      title: row.title,
+      content: row.content,
+      summary: row.summary,
+      tags: parseTags(row.tags),
+      isPinned: Boolean(row.isPinned),
+      isLocked: Boolean(row.isLocked),
+      isEncrypted: Boolean(row.isEncrypted),
+      isPublic: Boolean(row.isPublished),
+      workspaceId: row.workspaceId,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+    }))
 })
 
 export const createIdea = createServerFn({ method: 'POST' })
@@ -254,7 +270,9 @@ export const getIdea = createServerFn({ method: 'GET' })
     const userId = await currentUserId()
     if (!userId) return null
 
-    const wsIds = await myWorkspaceIds(userId)
+    const capabilities = await getWorkspaceCapabilities(userId)
+    const wsIds = capabilities.readIds
+    const keychainIds = new Set(capabilities.keychainIds)
     const scope =
       wsIds.length > 0
         ? or(eq(ideas.userId, userId), inArray(ideas.workspaceId, wsIds))
@@ -263,6 +281,7 @@ export const getIdea = createServerFn({ method: 'GET' })
     const rows = await db
       .select({
         id: ideas.id,
+        userId: ideas.userId,
         title: ideas.title,
         content: ideas.content,
         summary: ideas.summary,
@@ -281,9 +300,16 @@ export const getIdea = createServerFn({ method: 'GET' })
 
     const row = rows.at(0)
     if (!row) return null
+    if (
+      row.userId !== userId &&
+      (!row.workspaceId || (row.isEncrypted && !keychainIds.has(row.workspaceId)))
+    ) {
+      return null
+    }
 
     return {
       id: row.id,
+      userId: row.userId,
       title: row.title,
       content: row.content,
       summary: row.summary,
@@ -343,10 +369,15 @@ export const updateIdea = createServerFn({ method: 'POST' })
       .limit(1)
     const existing = rows.at(0)
     if (!existing) throw new Error('Idea not found')
-    const allowed =
-      existing.userId === userId ||
-      (existing.workspaceId ? await canWriteToWorkspace(userId, existing.workspaceId) : false)
-    if (!allowed) throw new Error('You do not have access to this idea')
+    if (existing.userId !== userId) {
+      const writable = existing.workspaceId
+        ? await canWriteToWorkspace(userId, existing.workspaceId)
+        : false
+      const keychainAllowed =
+        !existing.isEncrypted ||
+        (existing.workspaceId ? await canUseWorkspaceKeychain(userId, existing.workspaceId) : false)
+      if (!writable || !keychainAllowed) throw new Error('You do not have access to this idea')
+    }
     if (existing.isTrashed || existing.deletedAt) {
       return conflictResult(data.id, 'trashed', existing.updatedAt)
     }
@@ -410,6 +441,7 @@ export const deleteIdea = createServerFn({ method: 'POST' })
         userId: ideas.userId,
         workspaceId: ideas.workspaceId,
         title: ideas.title,
+        isEncrypted: ideas.isEncrypted,
         isTrashed: ideas.isTrashed,
         deletedAt: ideas.deletedAt,
         updatedAt: ideas.updatedAt,
@@ -419,10 +451,15 @@ export const deleteIdea = createServerFn({ method: 'POST' })
       .limit(1)
     const existing = rows.at(0)
     if (!existing) throw new Error('Idea not found')
-    const allowed =
-      existing.userId === userId ||
-      (existing.workspaceId ? await canWriteToWorkspace(userId, existing.workspaceId) : false)
-    if (!allowed) throw new Error('You do not have access to this idea')
+    if (existing.userId !== userId) {
+      const writable = existing.workspaceId
+        ? await canWriteToWorkspace(userId, existing.workspaceId)
+        : false
+      const keychainAllowed =
+        !existing.isEncrypted ||
+        (existing.workspaceId ? await canUseWorkspaceKeychain(userId, existing.workspaceId) : false)
+      if (!writable || !keychainAllowed) throw new Error('You do not have access to this idea')
+    }
     if (existing.isTrashed || existing.deletedAt) {
       return { id: data.id, updatedAt: existing.updatedAt }
     }

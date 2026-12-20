@@ -46,8 +46,12 @@ function JoinWorkspacePage() {
     setBusy(true)
     setError(null)
     try {
-      await joinWorkspaceByCode({ data: { code: params.code } })
+      const result = await joinWorkspaceByCode({ data: { code: params.code } })
       setJoined(true)
+      if (typeof window !== 'undefined' && result?.workspaceId) {
+        localStorage.setItem('kylrix_active_workspace', result.workspaceId)
+        window.dispatchEvent(new CustomEvent('kylrix:active-workspace-changed'))
+      }
       await router.invalidate()
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not join this workspace')
@@ -99,6 +103,24 @@ function JoinWorkspacePage() {
                 {preview.description}
               </p>
             )}
+            <div className="mt-4 flex flex-wrap gap-2 text-[11px] font-semibold">
+              <span className="rounded-full border border-[var(--ob-border)] px-2.5 py-1 text-[var(--ob-text-muted)] capitalize">
+                {preview.scope} access
+              </span>
+              <span className="rounded-full border border-[var(--ob-border)] px-2.5 py-1 text-[var(--ob-text-muted)]">
+                {preview.keychainScope ? 'Keychain access enabled' : 'No keychain access'}
+              </span>
+              {preview.scoped && preview.label && (
+                <span className="rounded-full border border-[var(--ob-border)] px-2.5 py-1 text-[var(--ob-text-muted)]">
+                  {preview.label}
+                </span>
+              )}
+            </div>
+            <p className="mt-2 text-xs leading-5 text-[var(--ob-text-muted)]">
+              {preview.keychainScope
+                ? 'You will be able to view encrypted items pinned to this workspace through the owner’s managed keychain.'
+                : 'Encrypted items such as Secrets, Auth codes, and encrypted Ideas and Goals stay hidden without keychain access.'}
+            </p>
 
             {error && (
               <p className="mt-4 rounded-xl border border-[var(--ob-danger)]/40 bg-[var(--ob-danger-soft)] px-3 py-2 text-sm text-[var(--ob-danger)]">

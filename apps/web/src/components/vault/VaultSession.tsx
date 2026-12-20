@@ -20,6 +20,7 @@ import {
   ensureVaultProvisioned,
   getVaultSecurityStatus,
   resolveConvenienceMek,
+  resolveWorkspaceKeychainMek,
 } from '../../server/vault-security'
 import type { VaultSecurityStatus } from '../../server/vault-security'
 import {
@@ -85,6 +86,17 @@ const PASSKEY_PREF_CACHE = 'vault:passkey-preference'
 const PASSKEY_PREF_NAME = 'passkey-preference'
 const VAULT_USER_CACHE = 'vault:session-user'
 const VAULT_USER_NAME = 'session-user'
+const ACTIVE_WORKSPACE_STORAGE_KEY = 'kylrix_active_workspace'
+
+function readActiveWorkspaceId(): string | null {
+  if (typeof window === 'undefined') return null
+  try {
+    const stored = window.localStorage.getItem(ACTIVE_WORKSPACE_STORAGE_KEY)
+    return stored && stored.trim() ? stored : null
+  } catch {
+    return null
+  }
+}
 
 const VaultSessionContext = createContext<VaultSessionValue | null>(null)
 
@@ -127,6 +139,7 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
   const sudoKeyRef = useRef<string | null>(null)
   const pendingSudoRef = useRef<{ settled: boolean; request: SudoRequest } | null>(null)
   const vaultReadyInflightRef = useRef<Promise<Uint8Array<ArrayBuffer> | null> | null>(null)
+  const initialWorkspaceRef = useRef<string | null>(readActiveWorkspaceId())
 
   const applyMek = useCallback((next: Uint8Array<ArrayBuffer> | null) => {
     const previous = mekRef.current
@@ -230,6 +243,33 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
     if (mekRef.current) return mekRef.current
     if (vaultReadyInflightRef.current) return vaultReadyInflightRef.current
     const run = (async (): Promise<Uint8Array<ArrayBuffer> | null> => {
+      const activeWorkspaceId = readActiveWorkspaceId()
+      if (activeWorkspaceId) {
+        try {
+          const workspaceKey = await resolveWorkspaceKeychainMek({
+            data: { workspaceId: activeWorkspaceId },
+          })
+          if (workspaceKey.active) {
+            const bytes = bytesFromBase64(workspaceKey.rawUserMekBase64)
+            if (bytes.length === 32) {
+              if (mekRef.current) {
+                bytes.fill(0)
+                return mekRef.current
+              }
+              applyMek(bytes)
+              return bytes
+            }
+            return null
+          }
+          if (workspaceKey.reason !== 'owner_use_personal') {
+            applyMek(null)
+            return null
+          }
+        } catch {
+          applyMek(null)
+          return null
+        }
+      }
       try {
         const provisioned = await ensureVaultProvisioned({ data: { replaceBroken: false } })
         if (provisioned.active) {
@@ -273,6 +313,27 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
       if (vaultReadyInflightRef.current === run) vaultReadyInflightRef.current = null
     }
   }, [applyMek, refreshStatus])
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const syncWorkspaceKey = () => {
+      const next = readActiveWorkspaceId()
+      if (next === initialWorkspaceRef.current) return
+      initialWorkspaceRef.current = next
+      vaultReadyInflightRef.current = null
+      applyMek(null)
+      void ensureVaultReadyForUse()
+    }
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === ACTIVE_WORKSPACE_STORAGE_KEY) syncWorkspaceKey()
+    }
+    window.addEventListener('kylrix:active-workspace-changed', syncWorkspaceKey)
+    window.addEventListener('storage', onStorage)
+    return () => {
+      window.removeEventListener('kylrix:active-workspace-changed', syncWorkspaceKey)
+      window.removeEventListener('storage', onStorage)
+    }
+  }, [applyMek, ensureVaultReadyForUse])
 
   const closeSudo = useCallback(() => {
     const key = sudoKeyRef.current

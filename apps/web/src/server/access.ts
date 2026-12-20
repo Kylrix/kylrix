@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
-import { and, eq, or } from 'drizzle-orm'
+import { and, eq, inArray, or } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
 import {
@@ -14,8 +14,10 @@ import {
   vaultItems,
   workflows,
   workspaceMembers,
+  workspaceObjects,
   workspaces,
 } from './db/schema'
+import { ensureWorkspaceInviteSchema } from './db/migrate-workspaces'
 import {
   getOwnedToken,
   isGrantActive,
@@ -85,6 +87,7 @@ export type CollabResource = {
   ownerId: string
   title: string
   canonicalId?: string
+  workspaceIds?: string[]
 }
 
 export async function loadCollabResource(
@@ -98,52 +101,91 @@ export async function loadCollabResource(
       case 'note': {
         const row = (
           await db
-            .select({ ownerId: ideas.userId, title: ideas.title })
+            .select({ ownerId: ideas.userId, title: ideas.title, workspaceId: ideas.workspaceId })
             .from(ideas)
             .where(eq(ideas.id, resourceId))
             .limit(1)
         ).at(0)
-        return row ? { type, ownerId: row.ownerId, title: row.title } : null
+        return row
+          ? {
+              type,
+              ownerId: row.ownerId,
+              title: row.title,
+              workspaceIds: row.workspaceId ? [row.workspaceId] : undefined,
+            }
+          : null
       }
       case 'goal': {
         const row = (
           await db
-            .select({ ownerId: goals.userId, title: goals.title })
+            .select({ ownerId: goals.userId, title: goals.title, workspaceId: goals.workspaceId })
             .from(goals)
             .where(eq(goals.id, resourceId))
             .limit(1)
         ).at(0)
-        return row ? { type, ownerId: row.ownerId, title: row.title } : null
+        return row
+          ? {
+              type,
+              ownerId: row.ownerId,
+              title: row.title,
+              workspaceIds: row.workspaceId ? [row.workspaceId] : undefined,
+            }
+          : null
       }
       case 'event': {
         const row = (
           await db
-            .select({ ownerId: events.creatorId, title: events.title })
+            .select({ ownerId: events.creatorId, title: events.title, workspaceId: events.workspaceId })
             .from(events)
             .where(eq(events.id, resourceId))
             .limit(1)
         ).at(0)
-        return row ? { type, ownerId: row.ownerId, title: row.title } : null
+        return row
+          ? {
+              type,
+              ownerId: row.ownerId,
+              title: row.title,
+              workspaceIds: row.workspaceId ? [row.workspaceId] : undefined,
+            }
+          : null
       }
       case 'form': {
         const row = (
           await db
-            .select({ ownerId: forms.userId, title: forms.title })
+            .select({ ownerId: forms.userId, title: forms.title, workspaceId: forms.workspaceId })
             .from(forms)
             .where(eq(forms.id, resourceId))
             .limit(1)
         ).at(0)
-        return row ? { type, ownerId: row.ownerId, title: row.title } : null
+        return row
+          ? {
+              type,
+              ownerId: row.ownerId,
+              title: row.title,
+              workspaceIds: row.workspaceId ? [row.workspaceId] : undefined,
+            }
+          : null
       }
       case 'vault': {
         const row = (
           await db
-            .select({ ownerId: vaultItems.userId, title: vaultItems.title })
+            .select({
+              ownerId: vaultItems.userId,
+              title: vaultItems.title,
+              workspaceId: vaultItems.workspaceId,
+            })
             .from(vaultItems)
             .where(eq(vaultItems.id, resourceId))
             .limit(1)
         ).at(0)
-        return row ? { type, ownerId: row.ownerId, title: row.title } : null
+        return row
+          ? {
+              type,
+              ownerId: row.ownerId,
+              title: row.title,
+              workspaceIds: row.workspaceId ? [row.workspaceId] : undefined,
+            }
+          : null
       }
       case 'totp': {
         const row = (
@@ -153,7 +195,23 @@ export async function loadCollabResource(
             .where(eq(totpSecrets.id, resourceId))
             .limit(1)
         ).at(0)
-        return row ? { type, ownerId: row.ownerId, title: row.title } : null
+        if (!row) return null
+        const links = await db
+          .select({ workspaceId: workspaceObjects.workspaceId })
+          .from(workspaceObjects)
+          .where(
+            and(
+              eq(workspaceObjects.entityKind, 'totp'),
+              eq(workspaceObjects.entityId, resourceId),
+            ),
+          )
+          .limit(20)
+        return {
+          type,
+          ownerId: row.ownerId,
+          title: row.title,
+          workspaceIds: links.map((link) => link.workspaceId),
+        }
       }
       case 'workspace': {
         const row = (
@@ -195,12 +253,23 @@ export async function loadCollabResource(
       case 'agent_session': {
         const row = (
           await db
-            .select({ ownerId: agenticSessions.userId, title: agenticSessions.sessionTitle })
+            .select({
+              ownerId: agenticSessions.userId,
+              title: agenticSessions.sessionTitle,
+              workspaceId: agenticSessions.workspaceId,
+            })
             .from(agenticSessions)
             .where(eq(agenticSessions.id, resourceId))
             .limit(1)
         ).at(0)
-        return row ? { type, ownerId: row.ownerId, title: row.title ?? '' } : null
+        return row
+          ? {
+              type,
+              ownerId: row.ownerId,
+              title: row.title ?? '',
+              workspaceIds: row.workspaceId ? [row.workspaceId] : undefined,
+            }
+          : null
       }
       default:
         return null
@@ -218,6 +287,33 @@ function collaboratorRowActive(row: typeof collaborators.$inferSelect): boolean 
   return Boolean(row.accepted) || status === 'accepted' || status === 'active' || status === ''
 }
 
+function workspaceRolePermission(role: string, accessScope: string | null | undefined): CollaboratorPermission {
+  if (role === 'owner' || role === 'admin' || accessScope === 'admin') return 'admin'
+  if (accessScope === 'read') return 'viewer'
+  if (accessScope === 'write') return 'editor'
+  return 'editor'
+}
+
+async function workspaceMembershipPermission(
+  userId: string,
+  workspaceIds: readonly string[] | undefined,
+): Promise<CollaboratorPermission | null> {
+  const ids = Array.from(new Set((workspaceIds ?? []).filter(Boolean)))
+  if (ids.length === 0) return null
+  await ensureWorkspaceInviteSchema()
+  const rows = await db
+    .select({ role: workspaceMembers.role, accessScope: workspaceMembers.accessScope })
+    .from(workspaceMembers)
+    .where(and(eq(workspaceMembers.userId, userId), inArray(workspaceMembers.workspaceId, ids)))
+    .limit(ids.length)
+  let best: CollaboratorPermission | null = null
+  for (const row of rows) {
+    const next = workspaceRolePermission(row.role, row.accessScope)
+    if (!best || PERMISSION_RANK[next] > PERMISSION_RANK[best]) best = next
+  }
+  return best
+}
+
 export async function userResourcePermission(
   userId: string,
   resource: CollabResource,
@@ -226,9 +322,10 @@ export async function userResourcePermission(
   if (!userId) return null
   if (resource.ownerId === userId) return 'admin'
   if (resource.type === 'workspace') {
+    await ensureWorkspaceInviteSchema()
     const member = (
       await db
-        .select({ role: workspaceMembers.role })
+        .select({ role: workspaceMembers.role, accessScope: workspaceMembers.accessScope })
         .from(workspaceMembers)
         .where(
           and(eq(workspaceMembers.workspaceId, resourceId), eq(workspaceMembers.userId, userId)),
@@ -236,8 +333,12 @@ export async function userResourcePermission(
         .limit(1)
     ).at(0)
     if (member) {
-      return member.role === 'owner' || member.role === 'admin' ? 'admin' : 'editor'
+      return workspaceRolePermission(member.role, member.accessScope)
     }
+  }
+  if (resource.type !== 'workspace') {
+    const workspacePermission = await workspaceMembershipPermission(userId, resource.workspaceIds)
+    if (workspacePermission) return workspacePermission
   }
   const selfRows = await db
     .select()

@@ -44,6 +44,7 @@ function defaultsFor(kind: string, id: string, now: string): Record<string, unkn
         completedAt: null,
         tags: [],
         isPublic: false,
+        isEncrypted: false,
         reminderEnabled: true,
         workspaceId: null,
         createdAt: now,

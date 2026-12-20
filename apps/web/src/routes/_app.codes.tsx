@@ -480,21 +480,25 @@ function TotpPage() {
   const allItems = useMemo<TotpView[]>(() => {
     return mergeLocalRows<TotpSecretRow>(items, cachedItems, localItems)
   }, [cachedItems, items, localItems])
+  const keychainAllowed = active?.keychainScope !== false
 
   const scopedItems = useMemo(
-    () => allItems.filter((item) => vaultItemMatchesScope(item, activeScope)),
-    [allItems, activeScope],
+    () =>
+      keychainAllowed
+        ? allItems.filter((item) => vaultItemMatchesScope(item, activeScope))
+        : [],
+    [allItems, activeScope, keychainAllowed],
   )
 
   useEffect(() => {
-    if (!mek) {
+    if (!mek || !keychainAllowed) {
       setUnsealed({})
       return
     }
     const state = { cancelled: false }
     const run = async () => {
       const entries = await Promise.all(
-        allItems.map(async (item) => {
+        scopedItems.map(async (item) => {
           const fields = await unsealFields(
             {
               ...item,
@@ -513,7 +517,7 @@ function TotpPage() {
     return () => {
       state.cancelled = true
     }
-  }, [mek, allItems])
+  }, [mek, scopedItems, keychainAllowed])
 
   useEffect(() => {
     if (!mek) return

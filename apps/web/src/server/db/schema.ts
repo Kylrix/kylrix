@@ -512,6 +512,7 @@ export const goals = sqliteTable(
     projectId: text('project_id'),
     tags: text('tags'),
     metadata: text('metadata'),
+    isEncrypted: integer('is_encrypted', { mode: 'boolean' }).default(false),
     isTrashed: integer('is_trashed', { mode: 'boolean' }).default(false),
     deletedAt: text('deleted_at'),
     createdAt: text('created_at').notNull(),
@@ -571,9 +572,31 @@ export const workspaceMembers = sqliteTable(
     workspaceId: text('workspace_id').notNull(),
     userId: text('user_id').notNull(),
     role: text('role').notNull().default('member'),
+    accessScope: text('access_scope').notNull().default('write'),
+    keychainScope: integer('keychain_scope', { mode: 'boolean' }).notNull().default(true),
     createdAt: text('created_at').notNull(),
   },
   (table) => [index('workspace_members_user_idx').on(table.userId)],
+)
+
+export const workspaceScopedInvites = sqliteTable(
+  'workspace_scoped_invites',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id').notNull(),
+    code: text('code').notNull(),
+    label: text('label'),
+    accessScope: text('access_scope').notNull().default('read'),
+    keychainScope: integer('keychain_scope', { mode: 'boolean' }).notNull().default(false),
+    createdBy: text('created_by').notNull(),
+    revokedAt: text('revoked_at'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [
+    index('workspace_scoped_invites_code_idx').on(table.code),
+    index('workspace_scoped_invites_workspace_idx').on(table.workspaceId),
+  ],
 )
 
 export const workspaceObjects = sqliteTable(
