@@ -99,7 +99,9 @@ import {
   pushEnvCommand,
   listEnvsCommand,
   pruneEnvCommand,
+  resolveEnvRunArgs,
 } from './commands/envs';
+import { initCommand } from './commands/init';
 import { execCommand, resolveExecArgs } from './commands/exec';
 import {
   listTotpCommand,
@@ -138,6 +140,10 @@ import { CURRENT_VERSION, scheduleBackgroundUpdateCheck } from './updater';
 
 // Run non-blocking background update check
 scheduleBackgroundUpdateCheck();
+
+function collectRepeatable(value: string, previous: string[] = []): string[] {
+  return [...previous, value];
+}
 
 const program = new Command();
 
@@ -405,6 +411,21 @@ setup
   .option('--no-block', 'Skip the managed AGENTS.md/CLAUDE.md/GEMINI.md instruction block')
   .action((tool, cmdOpts) => setupAgentCommand(tool, { ...program.opts(), ...cmdOpts }));
 
+// ── Project Manifest (kylrix.json) ──
+program
+  .command('init [workspaceName]')
+  .description('Initialize kylrix.json for this project, linking or creating its workspace and environment secrets')
+  .option('-w, --workspace <idOrName>', 'Use or create a specific workspace instead of matching the project')
+  .option('-e, --env <name>', 'Environment name to configure (default: development)')
+  .option('-s, --secret <id>', 'Secret ID to load for the environment (repeatable)', collectRepeatable, [])
+  .option('--secret-id <id>', 'Alias for --secret (repeatable)', collectRepeatable, [])
+  .option('--secrets <ids>', 'Comma-separated secret IDs to load for the environment')
+  .option('-d, --directory <dir>', 'Project directory (defaults to the current directory)')
+  .option('--force', 'Replace an invalid existing kylrix.json')
+  .action((workspaceName, cmdOpts) =>
+    initCommand(workspaceName, { ...program.opts(), ...cmdOpts }),
+  );
+
 // ── 3. Ideas ──
 const ideas = program.command('ideas').aliases(['idea']).description('Manage your ideas');
 
@@ -588,22 +609,16 @@ envCmd
 
 envCmd
   .command('run [idOrUrl] [command...]')
-  .description('Inject environment variables from a secret or public link and execute a command (defaults to SECRETS_ID from .env.local/.env)')
+  .description('Inject environment variables from kylrix.json, a secret, or a public link and execute a command')
+  .option('-e, --env <name>', 'Environment name from kylrix.json (default: development)')
   .option('--share-key <key>', 'Decryption share key for public link')
   .allowUnknownOption()
   .action((idOrUrl, commandArgs, cmdOpts) => {
     // Include the token after `run` verbatim: when it is `--`, the separator
     // must survive so argv resolution can tell the secret from the command.
     const rawArgs = process.argv.slice(process.argv.indexOf('run') + 1);
-    const sep = rawArgs.indexOf('--');
-    const resolvedId =
-      sep >= 0 ? rawArgs.slice(0, sep).filter((a) => !a.startsWith('-'))[0] : idOrUrl;
-    const argsToRun = rawArgs.includes('--')
-      ? rawArgs.slice(rawArgs.indexOf('--') + 1)
-      : commandArgs && commandArgs.length > 0
-      ? commandArgs
-      : rawArgs.filter((a) => !a.startsWith('-') && a !== idOrUrl);
-    return runEnvCommand(resolvedId, argsToRun, { ...program.opts(), ...cmdOpts });
+    const resolved = resolveEnvRunArgs(idOrUrl, commandArgs, rawArgs);
+    return runEnvCommand(resolved.idOrUrl, resolved.command, { ...program.opts(), ...cmdOpts });
   });
 
 envCmd
@@ -627,7 +642,8 @@ envCmd
 // ── POSIX Process Wrapper (kylrix exec) ──
 program
   .command('exec [idOrUrl] [command...]')
-  .description('Zero-leak POSIX process wrapper: inject secrets into transient child env and purge RAM on exit (defaults to SECRETS_ID)')
+  .description('Zero-leak POSIX process wrapper: inject secrets from kylrix.json or a secret ID into transient child env and purge RAM on exit')
+  .option('-e, --env <name>', 'Environment name from kylrix.json (default: development)')
   .option('--share-key <key>', 'Decryption share key for public vault link')
   .option('--token <token>', 'Agent key (KYLRIX_AGENT_KEY) for agent-key unlock mode')
   .option('--json', 'Print loaded item names as JSON')

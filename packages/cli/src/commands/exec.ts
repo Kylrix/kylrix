@@ -8,11 +8,23 @@ import {
 } from '@/lib/security/zero-exposure';
 import { openEnclave, type OpenEnclave } from '../enclave';
 import { getClient } from '../client';
-import { resolveEnvSource, resolveSecretsId } from './envs';
+import { resolveEnvInvocationTargets, resolveEnvSources } from './envs';
 import { printError, printJson } from '../formatter';
+import { stripCliOptions } from '../lib/utils/args';
 
 const MAX_SEALED_ROWS = 500;
 const ENV_FIELDS = ['name', 'username', 'password', 'url', 'notes', 'customFields'] as const;
+const EXEC_VALUE_OPTIONS = [
+  '-e',
+  '--env',
+  '--share-key',
+  '-u',
+  '--url',
+  '-t',
+  '--token',
+  '-w',
+  '--workspace',
+] as const;
 
 /**
  * Pure argv resolution for `kylrix exec`. Non-AET behavior is unchanged:
@@ -26,7 +38,7 @@ export function resolveExecArgs(
 ): { idOrUrl?: string; command: string[] } {
   const sep = rawArgs.indexOf('--');
   if (sep >= 0) {
-    const before = rawArgs.slice(0, sep).filter((a) => !a.startsWith('-'));
+    const before = stripCliOptions(rawArgs.slice(0, sep), EXEC_VALUE_OPTIONS);
     // With `--`, only operands before it can be the secret. Commander otherwise
     // captures the first command token after `--` as idOrUrl, which broke
     // `kylrix exec -- <cmd>` (the SECRETS_ID default never applied).
@@ -36,7 +48,16 @@ export function resolveExecArgs(
     return { idOrUrl, command: commandArgs };
   }
   if (!aetMode) {
-    return { idOrUrl, command: rawArgs.filter((a) => !a.startsWith('-') && a !== idOrUrl) };
+    const operands = stripCliOptions(rawArgs, EXEC_VALUE_OPTIONS);
+    let skippedId = false;
+    const command = operands.filter((token) => {
+      if (!skippedId && idOrUrl && token === idOrUrl) {
+        skippedId = true;
+        return false;
+      }
+      return true;
+    });
+    return { idOrUrl, command };
   }
   return { idOrUrl, command: [] };
 }
@@ -222,6 +243,8 @@ export async function execCommand(
     url?: string;
     token?: string;
     shareKey?: string;
+    workspace?: string;
+    env?: string;
     json?: boolean;
     aetMode?: boolean;
   }
@@ -231,21 +254,28 @@ export async function execCommand(
   if (aetMode) {
     return execAetMode(idOrUrl, commandArgs, opts);
   }
-  const target = (idOrUrl || '').trim() || resolveSecretsId();
-  if (!target) {
-    printError('Missing secret id. Pass one, or set SECRETS_ID (e.g. via `kylrix env push --names-only`).');
-    process.exit(1);
-  }
   try {
     if (!commandArgs || commandArgs.length === 0) {
       printError('Missing command to execute. Usage: `kylrix exec [id-or-url] -- <command...>`');
       process.exit(1);
     }
 
-    const resolved = await resolveEnvSource(target, opts);
-    const varCount = Object.keys(resolved.variables).length;
+    const targetInfo = await resolveEnvInvocationTargets(idOrUrl, opts);
+    if (targetInfo.targets.length === 0) {
+      printError(
+        'Missing secret id. Pass one, configure kylrix.json with `kylrix init`, or set SECRETS_ID (e.g. via `kylrix env push --names-only`).',
+      );
+      process.exit(1);
+    }
 
-    console.log(pc.dim(`⚡ [kylrix exec] Injected ${varCount} zero-leak variable(s) from "${resolved.name || target}" into process RAM`));
+    const resolved = await resolveEnvSources(targetInfo.targets, opts);
+    const varCount = Object.keys(resolved.variables).length;
+    const sourceLabel =
+      targetInfo.targets.length === 1
+        ? `"${resolved.name || targetInfo.targets[0]}"`
+        : `${targetInfo.targets.length} secrets from kylrix.json (${resolved.name})`;
+
+    console.log(pc.dim(`⚡ [kylrix exec] Injected ${varCount} zero-leak variable(s) from ${sourceLabel} into process RAM`));
 
     // Transient memory allocation for child process env
     const childEnv = { ...process.env, ...resolved.variables };
@@ -273,7 +303,7 @@ export async function execCommand(
       }
     });
   } catch (err: any) {
-    printError(`Failed to execute process wrapper with secret "${target}"`, err);
+    printError(`Failed to execute process wrapper with secret "${idOrUrl || opts.env || 'kylrix.json'}"`, err);
     process.exit(1);
   }
 }

@@ -10,9 +10,9 @@ describe('resolveExecArgs', () => {
     expect(resolveExecArgs('sec1', ['node', 'x.js'], ['sec1', 'node', 'x.js'], false))
       .toEqual({ idOrUrl: 'sec1', command: ['node', 'x.js'] });
   });
-  it('classic: strips flag tokens only (unchanged legacy behavior)', () => {
+  it('classic: strips option tokens and their values', () => {
     expect(resolveExecArgs('sec1', [], ['sec1', '--share-key', 'k', 'npm', 'start'], false).command)
-      .toEqual(['k', 'npm', 'start']);
+      .toEqual(['npm', 'start']);
   });
   it('aet: idOrUrl optional, still needs a command', () => {
     expect(resolveExecArgs(undefined, ['env'], [], true))

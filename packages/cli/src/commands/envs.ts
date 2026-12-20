@@ -7,6 +7,11 @@ import { resolveEnvironment } from '../config';
 import { printError, printInfo, printJson, printSuccess, printTable, printWarning } from '../formatter';
 import { getVaultSession } from '../crypto/session';
 import { LocalStore } from '../local/store';
+import { stripCliOptions } from '../lib/utils/args';
+import {
+  resolveManifestEnvironmentTargets,
+  type ResolvedManifestEnvironment,
+} from '../project';
 import {
   diffEnvMaps,
   envTextOf,
@@ -381,6 +386,124 @@ export async function resolveEnvSource(
   throw new Error(`Could not resolve environment secret "${idOrUrl}". Verify the secret ID, public link, or run \`kylrix vault unlock\`.`);
 }
 
+export interface ResolvedEnvBundle {
+  variables: Record<string, string>;
+  name: string;
+  items: ResolvedEnvResult[];
+}
+
+export async function resolveEnvSources(
+  targets: string[],
+  opts: { url?: string; token?: string; shareKey?: string; decrypt?: boolean; namesOnly?: boolean } = {},
+): Promise<ResolvedEnvBundle> {
+  if (targets.length === 0) {
+    throw new Error('No environment secret IDs to load.');
+  }
+  const items: ResolvedEnvResult[] = [];
+  for (const target of targets) {
+    items.push(await resolveEnvSource(target, opts));
+  }
+  const variables: Record<string, string> = {};
+  for (const item of items) {
+    Object.assign(variables, item.variables);
+  }
+  const names = Array.from(
+    new Set(items.map((item) => String(item.name || item.id || 'secret'))),
+  );
+  return {
+    variables,
+    items,
+    name: names.length === 1 ? names[0] : names.join(', '),
+  };
+}
+
+export async function resolveEnvInvocationTargets(
+  explicitId: string | undefined,
+  opts: { env?: string; url?: string; token?: string; workspace?: string },
+  cwd: string = process.cwd(),
+): Promise<{ targets: string[]; manifestEnv?: string; manifestPath?: string }> {
+  const explicit = (explicitId || '').trim();
+  if (explicit) return { targets: [explicit] };
+
+  const requestedEnv = (opts.env || '').trim();
+  let manifestTarget: ResolvedManifestEnvironment | null = null;
+  manifestTarget = resolveManifestEnvironmentTargets(cwd, opts.env);
+
+  if (manifestTarget && manifestTarget.secretIds.length > 0) {
+    return {
+      targets: manifestTarget.secretIds,
+      manifestEnv: manifestTarget.env,
+      manifestPath: manifestTarget.manifestPath,
+    };
+  }
+
+  if (requestedEnv) {
+    if (!manifestTarget) {
+      throw new Error(
+        `No kylrix.json found for --env ${requestedEnv}. Run \`kylrix init --env ${requestedEnv} --secret <id>\`.`,
+      );
+    }
+    throw new Error(
+      `Environment "${manifestTarget.env}" in ${manifestTarget.manifestPath} has no secret IDs. Run \`kylrix init --env ${manifestTarget.env} --secret <id>\`.`,
+    );
+  }
+
+  const legacy = resolveSecretsId(cwd);
+  if (legacy) return { targets: [legacy] };
+
+  const identity = resolveRepoIdentity(cwd);
+  if (identity.repoUri) {
+    const session = getVaultSession();
+    const items = hasAuth(opts)
+      ? await getClient(opts)
+          .vault.list({ limit: 100, workspaceId: opts.workspace, mek: session?.mekHex })
+          .then((listed: any) => listed?.items || (Array.isArray(listed) ? listed : []))
+          .catch(() => [])
+      : LocalStore.listVault();
+    const match = matchEnvSyncTarget(items, identity);
+    if (match) return { targets: [match.item.id] };
+  }
+
+  return { targets: [] };
+}
+
+const ENV_RUN_VALUE_OPTIONS = [
+  '-e',
+  '--env',
+  '--share-key',
+  '-u',
+  '--url',
+  '-t',
+  '--token',
+  '-w',
+  '--workspace',
+] as const;
+
+export function resolveEnvRunArgs(
+  idOrUrl: string | undefined,
+  commandArgs: string[] | undefined,
+  rawArgs: string[],
+): { idOrUrl?: string; command: string[] } {
+  const sep = rawArgs.indexOf('--');
+  if (sep >= 0) {
+    const before = stripCliOptions(rawArgs.slice(0, sep), ENV_RUN_VALUE_OPTIONS);
+    return { idOrUrl: before[0], command: rawArgs.slice(sep + 1) };
+  }
+  if (commandArgs && commandArgs.length > 0) {
+    return { idOrUrl, command: commandArgs };
+  }
+  const operands = stripCliOptions(rawArgs, ENV_RUN_VALUE_OPTIONS);
+  let skippedId = false;
+  const command = operands.filter((token) => {
+    if (!skippedId && idOrUrl && token === idOrUrl) {
+      skippedId = true;
+      return false;
+    }
+    return true;
+  });
+  return { idOrUrl, command };
+}
+
 export async function getEnvCommand(
   idOrUrl: string,
   opts: {
@@ -564,38 +687,31 @@ export async function runEnvCommand(
     token?: string;
     workspace?: string;
     shareKey?: string;
+    env?: string;
   }
 ) {
-  let target = (idOrUrl || '').trim() || resolveSecretsId();
   try {
     if (!commandArgs || commandArgs.length === 0) {
       printError('Missing command to execute. Usage: `kylrix env run [id-or-url] -- <command...>`');
       process.exit(1);
     }
-    if (!target) {
-      // No SECRETS_ID in the file: fall back to the bundle tracking this repo.
-      const identity = resolveRepoIdentity();
-      if (identity.repoUri) {
-        const session = getVaultSession();
-        const items = hasAuth(opts)
-          ? await getClient(opts)
-              .vault.list({ limit: 100, workspaceId: opts.workspace, mek: session?.mekHex })
-              .then((listed: any) => listed?.items || (Array.isArray(listed) ? listed : []))
-              .catch(() => [])
-          : LocalStore.listVault();
-        const match = matchEnvSyncTarget(items, identity);
-        if (match) target = match.item.id;
-      }
-    }
-    if (!target) {
-      printError('No secret specified. Pass an id or public link, or keep SECRETS_ID in .env.local (set by `kylrix env push --names-only`).');
+
+    const targetInfo = await resolveEnvInvocationTargets(idOrUrl, opts);
+    if (targetInfo.targets.length === 0) {
+      printError(
+        'No secret specified. Pass an id or public link, configure kylrix.json with `kylrix init`, or keep SECRETS_ID in .env.local (set by `kylrix env push --names-only`).',
+      );
       process.exit(1);
     }
 
-    const resolved = await resolveEnvSource(target, opts);
+    const resolved = await resolveEnvSources(targetInfo.targets, opts);
     const varCount = Object.keys(resolved.variables).length;
+    const sourceLabel =
+      targetInfo.targets.length === 1
+        ? `"${resolved.name || targetInfo.targets[0]}"`
+        : `${targetInfo.targets.length} secrets from kylrix.json (${resolved.name})`;
 
-    console.log(pc.dim(`⚡ Loaded ${varCount} environment variable(s) from "${resolved.name || target}" into process memory`));
+    console.log(pc.dim(`⚡ Loaded ${varCount} environment variable(s) from ${sourceLabel} into process memory`));
 
     const childEnv = { ...process.env, ...resolved.variables };
     const [bin, ...args] = commandArgs;
@@ -616,7 +732,7 @@ export async function runEnvCommand(
       }
     });
   } catch (err: any) {
-    printError(`Failed to run command with env "${idOrUrl || 'SECRETS_ID'}"`, err);
+    printError(`Failed to run command with env "${idOrUrl || opts.env || 'kylrix.json'}"`, err);
     process.exit(1);
   }
 }

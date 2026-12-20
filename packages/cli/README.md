@@ -93,6 +93,34 @@ kylrix goals list
 kylrix goals update <goal-id> --progress 75
 ```
 
+#### Project Manifest (`kylrix.json`)
+```bash
+# Link this project to an existing workspace and development secret
+kylrix init --secret <secret-id>
+
+# Add another environment, with one or more secret bundles
+kylrix init --env prod --secret <prod-secret-id> --secret <shared-secret-id>
+
+# Run a command using the manifest (defaults to `development`)
+kylrix env run --env prod -- pnpm start
+kylrix exec --env development -- pnpm dev
+```
+
+`kylrix init` creates or updates `kylrix.json` in the project root. It reuses an existing workspace when the manifest, project name, or active workspace matches, and creates one when needed. All configured environments and extra metadata are preserved across re-runs.
+
+```json
+{
+  "workspaceId": "<workspace-id>",
+  "workspaceName": "kylrix",
+  "env": {
+    "development": { "secretId": "<secret-id>" },
+    "prod": { "secretIds": ["<prod-secret-id>", "<shared-secret-id>"] }
+  }
+}
+```
+
+For multiple bundles, variables merge in order (later bundles override earlier keys). Set `KYLRIX_ENV` or pass `--env <name>` when a project has more than one environment.
+
 #### Encrypted Vault & Project `.env` (Bitwarden-Style)
 ```bash
 # Unlock vault Master Encryption Key (MEK) for 60 mins
@@ -191,6 +219,7 @@ Plug your sovereign Kylrix workspace into Cursor, Windsurf, Claude Code, or Anti
 | **Auth** | `login`, `pair`, `whoami`, `logout` | 1-Click web pairing (`--url <url>`), token check, logout |
 | **Accounts** | `accounts list`, `switch`, `current`, `remove` | Multi-account profiles and switching under base URI silos |
 | **Servers** | `server list`, `switch`, `current`, `add`, `remove` | Backend base URIs, partitions, and self-hosted instances |
+| **Project Manifest** | `init`, `env run --env <name>`, `exec --env <name>` | Create/read `kylrix.json`, link workspaces, and load single or multiple secret bundles per environment |
 | **Workspaces** | `workspaces list`, `get`, `create`, `delete`, `switch`, `current`, `clear` | Multi-workspace management & active scope switching |
 | **Ideas & Articles** | `ideas list`, `get`, `create`, `update`, `delete`, `articles` | Your ideas, brainstorms, and long-form articles |
 | **Goals** | `goals list`, `get`, `create`, `update`, `delete` | Objective and habit milestone tracking |

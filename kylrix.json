@@ -1,0 +1,9 @@
+{
+  "workspaceId": "6a56931700162d00af2f",
+  "workspaceName": "kylrix",
+  "env": {
+    "development": {
+      "secretId": "01M9QND84T3GPY7WAW1F91VXKZ"
+    }
+  }
+}
