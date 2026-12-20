@@ -189,6 +189,8 @@ kylrix mcp
 3. **`kylrix vault lock`**: Immediately wipes all in-memory keys and session tokens.
 4. **`kylrix vault status`**: Shows whether the vault is locked/unlocked and remaining session minutes.
 
+Personal keychain unlocks are zero-exposure: your MEK never leaves the device. Accounts relying on the default managed keychain can be unwrapped by Kylrix until you set a personal master password or passkey, which adopts the existing vault; see [`SECURITY.md`](../../SECURITY.md).
+
 ---
 
 ## 🤖 Model Context Protocol (MCP) Integration
@@ -235,7 +237,7 @@ Plug your sovereign Kylrix workspace into Cursor, Windsurf, Claude Code, or Anti
 | **Workspaces** | `workspaces list`, `get`, `create`, `delete`, `switch`, `current`, `clear` | Multi-workspace management & active scope switching |
 | **Ideas & Articles** | `ideas list`, `get`, `create`, `update`, `delete`, `articles` | Your ideas, brainstorms, and long-form articles |
 | **Goals** | `goals list`, `get`, `create`, `update`, `delete` | Objective and habit milestone tracking |
-| **Vault & Secrets** | `vault unlock`, `lock`, `status`, `list`, `get`, `create`, `delete` | End-to-end encrypted credentials and project `.env` files |
+| **Vault & Secrets** | `vault unlock`, `lock`, `status`, `list`, `get`, `create`, `delete` | Client-encrypted credentials and project `.env` files |
 | **2FA TOTP** | `totp list`, `code`, `create`, `delete` | Real-time 6-digit TOTP verification code generation |
 | **AI Agents** | `agents list`, `get`, `start`, `delete` | Autonomous agent execution sessions and logs |
 | **Search** | `search <query>` | Global search across ideas, goals, events, forms, flows, secrets |
