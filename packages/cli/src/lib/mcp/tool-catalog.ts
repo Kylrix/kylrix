@@ -100,6 +100,13 @@ import {
   MCP_WORKSPACE_LIST_INPUT,
   MCP_WORKSPACE_LIST_OUTPUT,
   MCP_WORKSPACE_UPDATE_INPUT,
+  MCP_WORKSPACE_INVITE_LIST_INPUT,
+  MCP_WORKSPACE_INVITE_LIST_OUTPUT,
+  MCP_WORKSPACE_INVITE_CREATE_INPUT,
+  MCP_WORKSPACE_INVITE_CREATE_OUTPUT,
+  MCP_WORKSPACE_INVITE_UPDATE_INPUT,
+  MCP_WORKSPACE_INVITE_REVOKE_INPUT,
+  WORKSPACE_INVITE_LINK_JSON_SCHEMA,
   MCP_VAULT_LIST_INPUT,
   MCP_VAULT_LIST_OUTPUT,
   MCP_VAULT_GET_INPUT,
@@ -212,6 +219,37 @@ export const MCP_TOOL_ENTRIES: McpTool[] = [
     inputSchema: MCP_WORKSPACE_COLLABORATOR_ADD_INPUT,
     outputSchema: MCP_SUCCESS_OUTPUT,
     annotations: { audience: ['user', 'assistant'], readOnly: false, destructive: false, priority: 0.6 },
+  },
+  {
+    name: 'list_workspace_invites',
+    description:
+      'List a workspace default invite link and scoped invite links, including expiry state and tracked viewers/joins for each link.',
+    inputSchema: MCP_WORKSPACE_INVITE_LIST_INPUT,
+    outputSchema: MCP_WORKSPACE_INVITE_LIST_OUTPUT,
+    annotations: { audience: ['user', 'assistant'], readOnly: true, idempotent: true, priority: 0.6 },
+  },
+  {
+    name: 'create_workspace_invite',
+    description:
+      'Return a workspace invite link for a permission and keychain combination. By default this reuses an existing active link with the exact same scope and keychainScope instead of minting another one. Set noReuse: true explicitly to force a brand-new link even if a match exists. Links are valid forever unless expiresAt or expiresInDays is supplied.',
+    inputSchema: MCP_WORKSPACE_INVITE_CREATE_INPUT,
+    outputSchema: MCP_WORKSPACE_INVITE_CREATE_OUTPUT,
+    annotations: { audience: ['user', 'assistant'], readOnly: false, destructive: false, priority: 0.7 },
+  },
+  {
+    name: 'update_workspace_invite',
+    description:
+      'Update a workspace invite link by id (or "default") — permissions, label, or validity. Use expiresAt: null for forever.',
+    inputSchema: MCP_WORKSPACE_INVITE_UPDATE_INPUT,
+    outputSchema: WORKSPACE_INVITE_LINK_JSON_SCHEMA,
+    annotations: { audience: ['user', 'assistant'], readOnly: false, destructive: false, priority: 0.65 },
+  },
+  {
+    name: 'revoke_workspace_invite',
+    description: 'Revoke a scoped workspace invite link immediately.',
+    inputSchema: MCP_WORKSPACE_INVITE_REVOKE_INPUT,
+    outputSchema: MCP_SUCCESS_OUTPUT,
+    annotations: { audience: ['user', 'assistant'], readOnly: false, destructive: true, priority: 0.5 },
   },
 
 

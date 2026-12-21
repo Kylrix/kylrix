@@ -40,6 +40,10 @@ import {
   clearWorkspaceCommand,
   listWorkspaceCollaboratorsCommand,
   addWorkspaceCollaboratorCommand,
+  listWorkspaceInvitesCommand,
+  createWorkspaceInviteCommand,
+  updateWorkspaceInviteCommand,
+  revokeWorkspaceInviteCommand,
 } from './commands/workspaces';
 import { connectCommand, connectStatusCommand } from './commands/connect';
 import { setupAgentCommand } from './commands/setup';
@@ -341,6 +345,57 @@ workspaces
   .option('-r, --role <role>', 'Alias for --permission (editor, viewer, admin)')
   .action((id, userId, cmdOpts) =>
     addWorkspaceCollaboratorCommand(id, userId, { ...program.opts(), ...cmdOpts })
+  );
+
+const workspaceInvites = workspaces
+  .command('invites')
+  .aliases(['invite-links', 'invite-link', 'links'])
+  .description('Manage workspace invite links, validity, and tracked viewers/joins');
+
+workspaceInvites
+  .command('list <id>')
+  .alias('ls')
+  .description('List the default and scoped invite links for a workspace with their uses')
+  .action((id, cmdOpts) =>
+    listWorkspaceInvitesCommand(id, { ...program.opts(), ...cmdOpts })
+  );
+
+workspaceInvites
+  .command('create <id>')
+  .alias('new')
+  .description('Get an invite link for a permission/keychain combo (reuses an exact active match unless --no-reuse)')
+  .option('-s, --scope <scope>', 'Access scope (read, write, admin)')
+  .option('--keychain', 'Include managed keychain access')
+  .option('--no-keychain', 'Exclude managed keychain access')
+  .option('-l, --label <label>', 'Optional label for a scoped link')
+  .option('--expires-at <iso>', 'Expiry timestamp (ISO-8601, or "never" for forever)')
+  .option('--expires-in-days <days>', 'Validity in days from now')
+  .option('--forever', 'Valid forever until revoked (default)')
+  .option('--no-reuse', 'Force a new link even if a matching active link exists')
+  .action((id, cmdOpts) =>
+    createWorkspaceInviteCommand(id, { ...program.opts(), ...cmdOpts })
+  );
+
+workspaceInvites
+  .command('update <id> <inviteId>')
+  .description('Update an invite link by id (or "default") — scope, keychain, label, or validity')
+  .option('-s, --scope <scope>', 'Access scope (read, write, admin)')
+  .option('--keychain', 'Include managed keychain access')
+  .option('--no-keychain', 'Exclude managed keychain access')
+  .option('-l, --label <label>', 'Label for a scoped link (empty clears it)')
+  .option('--expires-at <iso>', 'Expiry timestamp (ISO-8601, or "never" for forever)')
+  .option('--expires-in-days <days>', 'Validity in days from now')
+  .option('--forever', 'Valid forever (clears expiry)')
+  .action((id, inviteId, cmdOpts) =>
+    updateWorkspaceInviteCommand(id, inviteId, { ...program.opts(), ...cmdOpts })
+  );
+
+workspaceInvites
+  .command('revoke <id> <inviteId>')
+  .aliases(['delete', 'rm', 'remove'])
+  .description('Revoke a scoped invite link immediately')
+  .action((id, inviteId, cmdOpts) =>
+    revokeWorkspaceInviteCommand(id, inviteId, { ...program.opts(), ...cmdOpts })
   );
 
 workspaces

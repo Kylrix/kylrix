@@ -111,6 +111,208 @@ export function shapeWorkspaceCollaborator(row: Record<string, unknown>) {
   };
 }
 
+
+export const WORKSPACE_INVITE_SCOPES = ['read', 'write', 'admin'] as const;
+export type WorkspaceInviteAccessScope = (typeof WORKSPACE_INVITE_SCOPES)[number];
+
+export interface WorkspaceInviteUseView {
+  id: string;
+  userId: string | null;
+  name: string | null;
+  username: string | null;
+  email: string | null;
+  anonymous: boolean;
+  firstViewedAt: string | null;
+  lastViewedAt: string | null;
+  joinedAt: string | null;
+  viewCount: number;
+}
+
+export interface WorkspaceInvite {
+  kind: 'default';
+  id: 'default';
+  workspaceId: string;
+  name: string;
+  code: string;
+  label: null;
+  scope: WorkspaceInviteAccessScope;
+  keychainScope: boolean;
+  expiresAt: string | null;
+  expired: boolean;
+  createdAt: string | null;
+  createdByYou: boolean;
+  uses: WorkspaceInviteUseView[];
+}
+
+export interface WorkspaceScopedInviteView {
+  kind: 'scoped';
+  id: string;
+  workspaceId: string;
+  code: string;
+  label: string | null;
+  scope: WorkspaceInviteAccessScope;
+  keychainScope: boolean;
+  expiresAt: string | null;
+  expired: boolean;
+  createdAt: string | null;
+  createdByYou: boolean;
+  uses: WorkspaceInviteUseView[];
+}
+
+export type WorkspaceInviteLink = WorkspaceInvite | WorkspaceScopedInviteView;
+
+export interface WorkspaceInviteListResult {
+  defaultInvite: WorkspaceInvite;
+  invites: WorkspaceScopedInviteView[];
+}
+
+export interface EnsureWorkspaceInviteResult {
+  invite: WorkspaceInviteLink;
+  reused: boolean;
+}
+
+export interface WorkspaceInviteCreateInput {
+  scope?: WorkspaceInviteAccessScope;
+  keychainScope?: boolean;
+  label?: string;
+  expiresAt?: string | null;
+  expiresInDays?: number;
+  noReuse?: boolean;
+}
+
+export interface WorkspaceInviteUpdateInput {
+  scope?: WorkspaceInviteAccessScope;
+  keychainScope?: boolean;
+  label?: string;
+  expiresAt?: string | null;
+  expiresInDays?: number;
+}
+
+export const workspaceInviteCreateInputZod = z.object({
+  scope: z.enum(WORKSPACE_INVITE_SCOPES).optional(),
+  keychainScope: z.boolean().optional(),
+  label: z.string().max(80).optional(),
+  expiresAt: z.string().min(1).nullable().optional(),
+  expiresInDays: z.number().int().positive().optional(),
+  noReuse: z.boolean().optional(),
+});
+
+export const workspaceInviteUpdateInputZod = z.object({
+  scope: z.enum(WORKSPACE_INVITE_SCOPES).optional(),
+  keychainScope: z.boolean().optional(),
+  label: z.string().max(80).optional(),
+  expiresAt: z.string().min(1).nullable().optional(),
+  expiresInDays: z.number().int().positive().optional(),
+});
+
+export type WorkspaceInviteCreateInputSchema = z.infer<typeof workspaceInviteCreateInputZod>;
+export type WorkspaceInviteUpdateInputSchema = z.infer<typeof workspaceInviteUpdateInputZod>;
+
+export const WORKSPACE_INVITE_USE_JSON_SCHEMA = {
+  type: 'object',
+  properties: {
+    id: { type: 'string' },
+    userId: { type: ['string', 'null'] },
+    name: { type: ['string', 'null'] },
+    username: { type: ['string', 'null'] },
+    email: { type: ['string', 'null'] },
+    anonymous: { type: 'boolean' },
+    firstViewedAt: { type: ['string', 'null'] },
+    lastViewedAt: { type: ['string', 'null'] },
+    joinedAt: { type: ['string', 'null'] },
+    viewCount: { type: 'number' },
+  },
+} as const;
+
+export const WORKSPACE_INVITE_LINK_JSON_SCHEMA = {
+  type: 'object',
+  properties: {
+    kind: { type: 'string', enum: ['default', 'scoped'] },
+    id: { type: 'string' },
+    workspaceId: { type: 'string' },
+    name: { type: 'string' },
+    code: { type: 'string' },
+    label: { type: ['string', 'null'] },
+    scope: { type: 'string', enum: [...WORKSPACE_INVITE_SCOPES] },
+    keychainScope: { type: 'boolean' },
+    expiresAt: { type: ['string', 'null'] },
+    expired: { type: 'boolean' },
+    createdAt: { type: ['string', 'null'] },
+    createdByYou: { type: 'boolean' },
+    uses: { type: 'array', items: WORKSPACE_INVITE_USE_JSON_SCHEMA },
+  },
+} as const;
+
+export const MCP_WORKSPACE_INVITE_LIST_INPUT = {
+  type: 'object',
+  properties: {
+    id: { type: 'string', description: 'Workspace id' },
+  },
+  required: ['id'],
+} as const;
+
+export const MCP_WORKSPACE_INVITE_LIST_OUTPUT = {
+  type: 'object',
+  properties: {
+    defaultInvite: WORKSPACE_INVITE_LINK_JSON_SCHEMA,
+    invites: { type: 'array', items: WORKSPACE_INVITE_LINK_JSON_SCHEMA },
+  },
+} as const;
+
+export const MCP_WORKSPACE_INVITE_CREATE_INPUT = {
+  type: 'object',
+  properties: {
+    id: { type: 'string', description: 'Workspace id' },
+    scope: { type: 'string', description: 'Access scope: read, write, or admin (default read)' },
+    keychainScope: {
+      type: 'boolean',
+      description: 'Whether recipients can decrypt managed-keychain items',
+    },
+    label: { type: 'string', description: 'Optional label for a scoped link' },
+    expiresAt: {
+      type: ['string', 'null'],
+      description: 'Optional ISO timestamp when the link expires; omit or null for forever',
+    },
+    expiresInDays: { type: 'number', description: 'Optional validity in days from now' },
+    noReuse: {
+      type: 'boolean',
+      description: 'Explicitly force a new link even if a matching active link exists',
+    },
+  },
+  required: ['id'],
+} as const;
+
+export const MCP_WORKSPACE_INVITE_CREATE_OUTPUT = {
+  type: 'object',
+  properties: {
+    invite: WORKSPACE_INVITE_LINK_JSON_SCHEMA,
+    reused: { type: 'boolean' },
+  },
+} as const;
+
+export const MCP_WORKSPACE_INVITE_UPDATE_INPUT = {
+  type: 'object',
+  properties: {
+    id: { type: 'string', description: 'Workspace id' },
+    inviteId: { type: 'string', description: 'Invite id, or "default" for the workspace default invite' },
+    scope: { type: 'string', description: 'Access scope: read, write, or admin' },
+    keychainScope: { type: 'boolean', description: 'Whether keychain access is included' },
+    label: { type: 'string', description: 'Label for a scoped link (empty clears it)' },
+    expiresAt: { type: ['string', 'null'], description: 'ISO expiry timestamp, or null for forever' },
+    expiresInDays: { type: 'number', description: 'Validity in days from now' },
+  },
+  required: ['id', 'inviteId'],
+} as const;
+
+export const MCP_WORKSPACE_INVITE_REVOKE_INPUT = {
+  type: 'object',
+  properties: {
+    id: { type: 'string', description: 'Workspace id' },
+    inviteId: { type: 'string', description: 'Scoped invite id' },
+  },
+  required: ['id', 'inviteId'],
+} as const;
+
 export const WORKSPACE_RECORD_JSON_SCHEMA = {
   type: 'object',
   properties: {

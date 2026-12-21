@@ -327,3 +327,184 @@ export function clearWorkspaceCommand(opts: { json?: boolean } = {}) {
   }
   printSuccess('Reset active workspace to Personal Virtual Workspace.');
 }
+
+
+type InviteCliOptions = {
+  url?: string;
+  token?: string;
+  json?: boolean;
+  scope?: string;
+  keychain?: boolean;
+  keychainScope?: boolean;
+  label?: string;
+  expiresAt?: string;
+  expiresInDays?: string;
+  forever?: boolean;
+  noReuse?: boolean;
+  reuse?: boolean;
+};
+
+function inviteKeychainInput(opts: InviteCliOptions): { keychainScope?: boolean } {
+  if (typeof opts.keychainScope === 'boolean') return { keychainScope: opts.keychainScope };
+  if (typeof opts.keychain === 'boolean') return { keychainScope: opts.keychain };
+  return {};
+}
+
+function inviteExpiryInput(opts: InviteCliOptions): {
+  expiresAt?: string | null;
+  expiresInDays?: number;
+} {
+  if (opts.forever) return { expiresAt: null };
+  if (opts.expiresAt !== undefined) {
+    return { expiresAt: opts.expiresAt === 'never' ? null : opts.expiresAt };
+  }
+  if (opts.expiresInDays !== undefined) {
+    const days = Number(opts.expiresInDays);
+    if (!Number.isFinite(days) || days <= 0) {
+      throw new Error('--expires-in-days must be a positive number');
+    }
+    return { expiresInDays: days };
+  }
+  return {};
+}
+
+function inviteScopeInput(opts: InviteCliOptions): { scope?: 'read' | 'write' | 'admin' } {
+  if (opts.scope === undefined) return {};
+  const scope = opts.scope.trim().toLowerCase();
+  if (scope !== 'read' && scope !== 'write' && scope !== 'admin') {
+    throw new Error('Scope must be read, write, or admin');
+  }
+  return { scope };
+}
+
+function inviteLinkUrl(workspaceId: string, code: string, opts: { url?: string }): string {
+  const env = resolveEnvironment(opts);
+  const base = env.apiUrl.replace(/\/api\/v1\/?$/, '').replace(/\/+$/, '');
+  return `${base}/workspace/${encodeURIComponent(workspaceId)}/${code}`;
+}
+
+function formatInviteExpiry(link: { expiresAt: string | null; expired: boolean }): string {
+  if (!link.expiresAt) return 'never';
+  return `${link.expiresAt}${link.expired ? ' (expired)' : ''}`;
+}
+
+function printInviteLine(link: any, workspaceId: string, opts: { url?: string }) {
+  const label = link.kind === 'default' ? 'default' : link.id;
+  const visibility = `${link.scope}${link.keychainScope ? ' + keychain' : ''}`;
+  console.log(
+    `${pc.bold(label)} ${pc.dim(`(${link.kind})`)} · ${pc.cyan(visibility)} · expires ${formatInviteExpiry(link)}`
+  );
+  if (link.label) console.log(`  Label: ${link.label}`);
+  console.log(`  Link:  ${inviteLinkUrl(workspaceId, link.code, opts)}`);
+  const uses = Array.isArray(link.uses) ? link.uses : [];
+  if (uses.length === 0) {
+    console.log(pc.dim('  No views or joins yet.'));
+    return;
+  }
+  const rows = uses.map((use: any) => ({
+    who: use.anonymous ? 'anonymous' : use.name || use.email || use.username || use.userId || 'unknown',
+    username: use.username || '',
+    email: use.email || '',
+    views: String(use.viewCount ?? 1),
+    firstViewed: (use.firstViewedAt || '').substring(0, 19),
+    lastViewed: (use.lastViewedAt || '').substring(0, 19),
+    joined: use.joinedAt ? use.joinedAt.substring(0, 19) : '',
+  }));
+  printTable(rows, ['who', 'username', 'email', 'views', 'firstViewed', 'lastViewed', 'joined']);
+}
+
+export async function listWorkspaceInvitesCommand(
+  id: string,
+  opts: InviteCliOptions,
+) {
+  try {
+    const client = requireAuthClient(opts);
+    const res = await client.workspaces.listInvites(id);
+    if (opts.json) {
+      printJson(res);
+      return;
+    }
+    console.log('\n' + pc.bold(`Workspace invite links (${id})`));
+    printInviteLine(res.defaultInvite, id, opts);
+    for (const invite of res.invites || []) {
+      console.log();
+      printInviteLine(invite, id, opts);
+    }
+    console.log();
+  } catch (err: any) {
+    printError(`Failed to list invite links for workspace "${id}"`, err);
+    process.exit(1);
+  }
+}
+
+export async function createWorkspaceInviteCommand(
+  id: string,
+  opts: InviteCliOptions,
+) {
+  try {
+    const client = requireAuthClient(opts);
+    const payload = {
+      ...inviteScopeInput(opts),
+      ...inviteKeychainInput(opts),
+      ...(opts.label !== undefined ? { label: opts.label } : {}),
+      ...inviteExpiryInput(opts),
+      ...(opts.noReuse || opts.reuse === false ? { noReuse: true } : {}),
+    };
+    const res = await client.workspaces.createInvite(id, payload);
+    if (opts.json) {
+      printJson(res);
+      return;
+    }
+    const invite = res.invite;
+    printSuccess(`${res.reused ? 'Reused existing' : 'Created'} invite link for workspace "${id}"`);
+    printInviteLine(invite, id, opts);
+  } catch (err: any) {
+    printError(`Failed to create invite link for workspace "${id}"`, err);
+    process.exit(1);
+  }
+}
+
+export async function updateWorkspaceInviteCommand(
+  id: string,
+  inviteId: string,
+  opts: InviteCliOptions,
+) {
+  try {
+    const client = requireAuthClient(opts);
+    const payload = {
+      ...inviteScopeInput(opts),
+      ...inviteKeychainInput(opts),
+      ...(opts.label !== undefined ? { label: opts.label } : {}),
+      ...inviteExpiryInput(opts),
+    };
+    const invite = await client.workspaces.updateInvite(id, inviteId, payload);
+    if (opts.json) {
+      printJson(invite);
+      return;
+    }
+    printSuccess(`Updated invite link "${inviteId}" for workspace "${id}"`);
+    printInviteLine(invite, id, opts);
+  } catch (err: any) {
+    printError(`Failed to update invite link "${inviteId}" for workspace "${id}"`, err);
+    process.exit(1);
+  }
+}
+
+export async function revokeWorkspaceInviteCommand(
+  id: string,
+  inviteId: string,
+  opts: InviteCliOptions,
+) {
+  try {
+    const client = requireAuthClient(opts);
+    const res = await client.workspaces.revokeInvite(id, inviteId);
+    if (opts.json) {
+      printJson(res);
+      return;
+    }
+    printSuccess(`Revoked invite link "${inviteId}" for workspace "${id}"`);
+  } catch (err: any) {
+    printError(`Failed to revoke invite link "${inviteId}" for workspace "${id}"`, err);
+    process.exit(1);
+  }
+}

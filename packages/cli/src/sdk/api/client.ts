@@ -14,6 +14,11 @@ import type {
   WorkspaceRecord,
   WorkspaceCreateInput,
   WorkspaceUpdateInput,
+  WorkspaceInviteListResult,
+  WorkspaceInviteCreateInput,
+  WorkspaceInviteUpdateInput,
+  WorkspaceInviteLink,
+  EnsureWorkspaceInviteResult,
   EventRecord,
   EventCreateInput,
   EventUpdateInput,
@@ -243,6 +248,31 @@ export class KylrixClient {
           permission: normalizeWorkspacePermission(data.permission || data.role),
         },
       }),
+    listInvites: (workspaceId: string): Promise<WorkspaceInviteListResult> =>
+      this.request('GET', `/workspaces/${encodeURIComponent(workspaceId)}/invites`),
+    createInvite: (
+      workspaceId: string,
+      data: WorkspaceInviteCreateInput = {},
+    ): Promise<EnsureWorkspaceInviteResult> =>
+      this.request('POST', `/workspaces/${encodeURIComponent(workspaceId)}/invites`, { body: data }),
+    updateInvite: (
+      workspaceId: string,
+      inviteId: string,
+      data: WorkspaceInviteUpdateInput = {},
+    ): Promise<WorkspaceInviteLink> =>
+      this.request(
+        'PATCH',
+        `/workspaces/${encodeURIComponent(workspaceId)}/invites/${encodeURIComponent(inviteId)}`,
+        { body: data },
+      ),
+    revokeInvite: (
+      workspaceId: string,
+      inviteId: string,
+    ): Promise<{ id: string; revoked: boolean; success: boolean }> =>
+      this.request(
+        'DELETE',
+        `/workspaces/${encodeURIComponent(workspaceId)}/invites/${encodeURIComponent(inviteId)}`,
+      ),
   };
 
   // ── 3. Ideas (aliased to notes) ──
