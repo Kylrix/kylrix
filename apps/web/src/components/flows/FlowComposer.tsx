@@ -9,8 +9,10 @@ import {
   SidebarFrame,
   SidebarGhostButton,
   SidebarLabel,
+  SidebarTitleField,
   SIDEBAR_INPUT,
 } from '../sidebar/SidebarChrome'
+import { TITLE_LIMITS, useAutoTitle } from '../sidebar/useAutoTitle'
 import type { FlowStep } from '../../server/flows'
 import {
   buildLocalFlow,
@@ -71,13 +73,23 @@ function FlowComposerContent({
 }) {
   const { active } = useWorkspace()
   const activeWorkspaceId = active ? workspaceScopeId(active) : getStoredActiveWorkspaceId()
-  const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [kind, setKind] = useState<(typeof FLOW_KINDS)[number]>('automation')
   const [triggers, setTriggers] = useState<DraftStep[]>([emptyRow()])
   const [steps, setSteps] = useState<DraftStep[]>([emptyRow()])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const firstTrigger =
+    triggers.map((row) => row.title.trim() || row.detail.trim()).find(Boolean) ?? ''
+  const firstStep = steps.map((row) => row.title.trim() || row.detail.trim()).find(Boolean) ?? ''
+  const autoSource = description.trim() ? description : firstTrigger || firstStep
+  const {
+    title: name,
+    visible: titleVisible,
+    isManual,
+    setTitle: setName,
+    resetTitle,
+  } = useAutoTitle(autoSource, TITLE_LIMITS.flow)
 
   const close = () => {
     onClose()
@@ -85,7 +97,7 @@ function FlowComposerContent({
   }
 
   const reset = () => {
-    setName('')
+    resetTitle()
     setDescription('')
     setKind('automation')
     setTriggers([emptyRow()])
@@ -113,7 +125,7 @@ function FlowComposerContent({
   const submit = async () => {
     if (busy) return
     if (!name.trim()) {
-      setError('Give your flow a name first.')
+      setError('Write a description or add a trigger to start this flow.')
       return
     }
     const nextTriggers = cleanRows(triggers)
@@ -221,21 +233,24 @@ function FlowComposerContent({
       }
     >
       <div className="flex flex-col gap-4">
-        <div className="flex flex-col gap-2 rounded-[22px] border-2 border-white/20 bg-[var(--ob-canvas)] p-4">
-          <input
+        {titleVisible && (
+          <SidebarTitleField
             value={name}
-            onChange={(event) => setName(event.target.value)}
+            onChange={setName}
+            maxLength={TITLE_LIMITS.flow}
             placeholder="Untitled flow"
-            maxLength={200}
-            autoFocus
-            className="w-full border-b border-white/10 bg-transparent pb-2 text-xl font-black tracking-tight text-white outline-none placeholder:text-[var(--ob-text-strong)] focus:border-white/30 [font-family:var(--font-display)]"
+            auto={!isManual}
           />
+        )}
+
+        <div className="flex flex-col gap-2 rounded-[22px] border border-white/10 bg-[var(--ob-canvas)] p-4">
           <div className="rounded-xl border border-white/10 bg-[var(--ob-surface)] px-3 py-1">
             <MarkdownEditor
               value={description}
               onChange={setDescription}
               placeholder="What does this flow take care of?"
               minHeight={90}
+              autoFocus
             />
           </div>
         </div>

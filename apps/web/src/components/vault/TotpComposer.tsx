@@ -9,7 +9,9 @@ import {
   SidebarGhostButton,
   SidebarLabel,
   SidebarPrimaryButton,
+  SidebarTitleField,
 } from '../sidebar/SidebarChrome'
+import { TITLE_LIMITS, useAutoTitle } from '../sidebar/useAutoTitle'
 const SIDEBAR_INPUT_NESTED = SIDEBAR_INPUT.replace('bg-[var(--ob-surface)]', 'bg-[var(--ob-canvas)]')
 import { sealFields, TOTP_FIELDS } from '../../lib/vault-crypto'
 import { buildLocalTotpItem, saveLocalTotpItem } from '../../lib/offline/totp-store'
@@ -27,9 +29,15 @@ function TotpComposerContent({
 }) {
   const { mek, ensureVaultReadyForUse, requireVaultUnlocked } = useVaultSession()
   const { active } = useWorkspace()
-  const [issuer, setIssuer] = useState('')
   const [accountName, setAccountName] = useState('')
   const [secret, setSecret] = useState('')
+  const {
+    title: issuer,
+    visible: issuerVisible,
+    isManual,
+    setTitle: setIssuer,
+    resetTitle,
+  } = useAutoTitle(accountName, TITLE_LIMITS.totp)
   const [url, setUrl] = useState('')
   const [algorithm, setAlgorithm] = useState('SHA1')
   const [digits, setDigits] = useState('6')
@@ -43,7 +51,7 @@ function TotpComposerContent({
   }, [mek, ensureVaultReadyForUse])
 
   const clearAll = () => {
-    setIssuer('')
+    resetTitle()
     setAccountName('')
     setSecret('')
     setUrl('')
@@ -166,17 +174,16 @@ function TotpComposerContent({
         }}
         className="flex flex-col gap-4"
       >
-        <label className="flex flex-col gap-1.5">
-          <SidebarLabel>Issuer</SidebarLabel>
-          <input
+        {issuerVisible && (
+          <SidebarTitleField
             value={issuer}
-            onChange={(event) => setIssuer(event.target.value)}
+            onChange={setIssuer}
+            maxLength={TITLE_LIMITS.totp}
             placeholder="e.g. GitHub, Google"
-            autoFocus
-            maxLength={120}
-            className={SIDEBAR_INPUT_NESTED}
+            label="Service name"
+            auto={!isManual}
           />
-        </label>
+        )}
         <label className="flex flex-col gap-1.5">
           <SidebarLabel>Account name</SidebarLabel>
           <input
@@ -184,6 +191,7 @@ function TotpComposerContent({
             onChange={(event) => setAccountName(event.target.value)}
             placeholder="you@example.com"
             autoComplete="off"
+            autoFocus
             maxLength={200}
             className={SIDEBAR_INPUT_NESTED}
           />

@@ -8,7 +8,9 @@ import {
   SidebarFrame,
   SidebarGhostButton,
   SidebarLabel,
+  SidebarTitleField,
 } from '../sidebar/SidebarChrome'
+import { TITLE_LIMITS, useAutoTitle } from '../sidebar/useAutoTitle'
 const SIDEBAR_INPUT_NESTED = SIDEBAR_INPUT.replace('bg-[var(--ob-surface)]', 'bg-[var(--ob-canvas)]')
 import { sealFields, VAULT_ENCRYPTED_FIELDS } from '../../lib/vault-crypto'
 import { buildLocalVaultItem, saveLocalVaultItem } from '../../lib/offline/vault-store'
@@ -18,7 +20,7 @@ import { vaultTypeLabel } from '../../lib/vault-display'
 import { useWorkspace, workspaceScopeId } from '../workspace/WorkspaceProvider'
 import { useVaultSession } from './VaultSession'
 
-const VAULT_TYPES = ['login', 'password', 'card', 'note', 'api_key'] as const
+const VAULT_TYPES = ['login', 'password', 'api_key', 'card', 'note', 'env'] as const
 type VaultType = (typeof VAULT_TYPES)[number]
 
 type DraftCustomField = { id: string; label: string; value: string }
@@ -33,7 +35,6 @@ function VaultComposerContent({
   const { mek, ensureVaultReadyForUse, requireVaultUnlocked } = useVaultSession()
   const { active } = useWorkspace()
   const [type, setType] = useState<VaultType>('login')
-  const [name, setName] = useState('')
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [url, setUrl] = useState('')
@@ -47,6 +48,24 @@ function VaultComposerContent({
   const [showPassword, setShowPassword] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const firstEnvKey =
+    customFields.map((field) => field.label.trim()).find(Boolean) ??
+    notes.match(/(?:^|\n)\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/)?.[1] ??
+    ''
+  const autoSource =
+    type === 'env'
+      ? firstEnvKey
+      : username.trim() ||
+        (type === 'card' ? cardholderName.trim() : '') ||
+        url.trim() ||
+        notes.trim()
+  const {
+    title: name,
+    visible: titleVisible,
+    isManual,
+    setTitle: setName,
+    resetTitle,
+  } = useAutoTitle(autoSource, TITLE_LIMITS.vault)
 
   useEffect(() => {
     if (!mek) void ensureVaultReadyForUse().catch(() => undefined)
@@ -54,7 +73,7 @@ function VaultComposerContent({
 
   const clearAll = () => {
     setType('login')
-    setName('')
+    resetTitle()
     setUsername('')
     setPassword('')
     setUrl('')
@@ -66,6 +85,13 @@ function VaultComposerContent({
     setCardCVV('')
     setCardPIN('')
     setError(null)
+  }
+
+  const selectType = (next: VaultType) => {
+    setType(next)
+    if (next === 'env' && customFields.length === 0) {
+      setCustomFields([{ id: crypto.randomUUID(), label: '', value: '' }])
+    }
   }
 
   const addCustomField = () => {
@@ -192,18 +218,18 @@ function VaultComposerContent({
         }}
         className="flex flex-col gap-4"
       >
+        {titleVisible && (
+          <SidebarTitleField
+            value={name}
+            onChange={setName}
+            maxLength={TITLE_LIMITS.vault}
+            placeholder="e.g. GitHub, Company card"
+            label="Item name"
+            auto={!isManual}
+          />
+        )}
+
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className="flex flex-col gap-1.5 sm:col-span-2">
-            <SidebarLabel>Item name</SidebarLabel>
-            <input
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              placeholder="e.g. GitHub, Company card"
-              autoFocus
-              maxLength={200}
-              className={SIDEBAR_INPUT_NESTED}
-            />
-          </label>
           <div className="flex flex-col gap-1.5 sm:col-span-2">
             <SidebarLabel>Type</SidebarLabel>
             <div className="flex flex-wrap gap-1.5">
@@ -213,7 +239,7 @@ function VaultComposerContent({
                   <button
                     key={value}
                     type="button"
-                    onClick={() => setType(value)}
+                    onClick={() => selectType(value)}
                     className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition-colors ${
                       isActive
                         ? 'border-[#10B981]/45 bg-[#10B981]/15 text-white'
@@ -233,6 +259,7 @@ function VaultComposerContent({
               onChange={(event) => setUsername(event.target.value)}
               placeholder="username@example.com"
               autoComplete="off"
+              autoFocus={type !== 'card' && type !== 'note' && type !== 'env'}
               className={SIDEBAR_INPUT_NESTED}
             />
           </label>
@@ -336,7 +363,7 @@ function VaultComposerContent({
 
         <div className="flex flex-col gap-2 rounded-2xl border border-white/[0.06] bg-[var(--ob-canvas)] p-3.5">
           <div className="flex items-center justify-between">
-            <SidebarLabel>Custom fields</SidebarLabel>
+            <SidebarLabel>{type === 'env' ? 'Environment variables' : 'Custom fields'}</SidebarLabel>
             <button
               type="button"
               onClick={addCustomField}
@@ -355,7 +382,8 @@ function VaultComposerContent({
                     onChange={(event) =>
                       updateCustomField(field.id, { label: event.target.value })
                     }
-                    placeholder="Label"
+                    placeholder={type === 'env' ? 'KEY' : 'Label'}
+                    autoFocus={type === 'env' && field.id === customFields[0]?.id}
                     className={`${SIDEBAR_INPUT} flex-1 py-1.5 text-xs`}
                   />
                   <input
@@ -379,7 +407,9 @@ function VaultComposerContent({
             </div>
           ) : (
             <p className="text-xs text-white">
-              Add extra fields for recovery codes, API keys, or anything else.
+              {type === 'env'
+                ? 'Add each environment variable as a key and value, such as DATABASE_URL.'
+                : 'Add extra fields for recovery codes, API keys, or anything else.'}
             </p>
           )}
         </div>

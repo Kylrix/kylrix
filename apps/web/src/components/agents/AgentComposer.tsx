@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from '@tanstack/react-router'
-import { Bot, Pin, Plus } from 'lucide-react'
+import { Bot, Pin } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { MarkdownEditor } from '../markdown/MarkdownEditor'
 import { useSidebarPanel } from '../sidebar/NativeSidebar'
@@ -9,8 +9,10 @@ import {
   SidebarFrame,
   SidebarGhostButton,
   SidebarLabel,
+  SidebarTitleField,
   SIDEBAR_INPUT,
 } from '../sidebar/SidebarChrome'
+import { TITLE_LIMITS, useAutoTitle } from '../sidebar/useAutoTitle'
 import type { AgentSession } from '../../server/agents'
 import {
   buildLocalAgentMessage,
@@ -69,10 +71,16 @@ function AgentComposerContent({
   const router = useRouter()
   const { rows: localSessions, ready } = useLocalRows<LocalAgentSession>('agent')
   const [cachedSessions, setCachedSessions] = useState<AgentSession[]>([])
-  const [name, setName] = useState('')
   const [goal, setGoal] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const {
+    title: name,
+    visible: titleVisible,
+    isManual,
+    setTitle: setName,
+    resetTitle,
+  } = useAutoTitle(goal, TITLE_LIMITS.agent)
 
   useEffect(() => {
     void readCache<AgentSession>('agent-sessions')
@@ -107,9 +115,11 @@ function AgentComposerContent({
         await saveLocalAgentMessage(buildLocalAgentMessage(local.id, goal.trim()))
       }
       nudgeSync()
-      setName('')
+      resetTitle()
       setGoal('')
       pick(local.id)
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not create the agent')
     } finally {
       setBusy(false)
     }
@@ -145,31 +155,26 @@ function AgentComposerContent({
       }
     >
       <div className="flex flex-col gap-4">
-        <div className="flex flex-col gap-2 rounded-[22px] border-2 border-white/20 bg-[var(--ob-canvas)] p-4">
-          <input
+        {titleVisible && (
+          <SidebarTitleField
             value={name}
-            onChange={(event) => setName(event.target.value)}
+            onChange={setName}
+            maxLength={TITLE_LIMITS.agent}
             placeholder="New agent name"
-            maxLength={120}
-            autoFocus
-            className="w-full border-b border-white/10 bg-transparent pb-2 text-lg font-black tracking-tight text-white outline-none placeholder:text-[var(--ob-text-strong)] focus:border-white/30 [font-family:var(--font-display)]"
+            auto={!isManual}
           />
-          <MarkdownEditor
-            value={goal}
-            onChange={setGoal}
-            placeholder="Optional: what this agent should focus on"
-            minHeight={64}
-          />
-          <div className="flex justify-end">
-            <button
-              type="button"
-              onClick={() => void create()}
-              disabled={busy}
-              className="flex items-center gap-1.5 rounded-xl bg-[#F59E0B] px-3.5 py-2 text-xs font-extrabold text-black transition-all hover:brightness-110 disabled:opacity-45"
-            >
-              <Plus size={14} />
-              {busy ? 'Creating...' : 'Create Agent'}
-            </button>
+        )}
+
+        <div className="flex flex-col gap-3 rounded-[22px] border border-white/10 bg-[var(--ob-canvas)] p-4">
+          <SidebarLabel>Focus</SidebarLabel>
+          <div className="rounded-xl border border-white/10 bg-[var(--ob-surface)] px-3 py-1">
+            <MarkdownEditor
+              value={goal}
+              onChange={setGoal}
+              placeholder="What should this agent focus on?"
+              minHeight={72}
+              autoFocus
+            />
           </div>
         </div>
 

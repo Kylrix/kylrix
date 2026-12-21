@@ -142,6 +142,40 @@ export function SidebarLabel({ children }: { children: ReactNode }) {
   )
 }
 
+export function SidebarTitleField({
+  value,
+  onChange,
+  maxLength,
+  placeholder = 'Title',
+  label = 'Title',
+  auto = false,
+}: {
+  value: string
+  onChange: (value: string) => void
+  maxLength: number
+  placeholder?: string
+  label?: string
+  auto?: boolean
+}) {
+  return (
+    <label className="flex flex-col gap-2">
+      <span className="flex items-center justify-between gap-2">
+        <SidebarLabel>{label}</SidebarLabel>
+        <span className="rounded-md border border-[var(--ob-border)] bg-[var(--ob-surface)] px-1.5 py-0.5 font-mono text-[9px] font-bold tracking-wider text-white uppercase">
+          {auto ? 'Auto' : 'Edited'}
+        </span>
+      </span>
+      <input
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder={placeholder}
+        maxLength={maxLength}
+        className="w-full rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2.5 text-lg leading-tight font-black tracking-tight text-white outline-none transition-colors placeholder:text-[var(--ob-text-strong)] focus:border-[var(--ob-border-strong)] [font-family:var(--font-display)]"
+      />
+    </label>
+  )
+}
+
 export function SidebarCard({
   children,
   className = '',

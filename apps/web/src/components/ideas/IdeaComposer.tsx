@@ -5,7 +5,9 @@ import { useNativeSidebar, useSidebarPanel } from '../sidebar/NativeSidebar'
 import {
   SidebarFrame,
   SidebarLabel,
+  SidebarTitleField,
 } from '../sidebar/SidebarChrome'
+import { TITLE_LIMITS, useAutoTitle } from '../sidebar/useAutoTitle'
 import { MarkdownEditor } from '../markdown/MarkdownEditor'
 import { TagPickerLayer } from '../sidebar/SidebarPickers'
 import type { TagPickerMessage } from '../sidebar/SidebarPickers'
@@ -30,8 +32,11 @@ function IdeaComposerContent({
   onLocalSaved?: (idea: Idea) => void
 }) {
   const sidebar = useNativeSidebar()
-  const [title, setTitle] = useState('')
   const [content, setContent] = useState('')
+  const { title, visible: titleVisible, isManual, setTitle, resetTitle } = useAutoTitle(
+    content,
+    TITLE_LIMITS.idea,
+  )
   const [tags, setTags] = useState<string[]>([])
   const [isPublic, setIsPublic] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -45,7 +50,9 @@ function IdeaComposerContent({
   useEffect(
     () =>
       api.subscribe((payload) => {
-        const message = payload as TagPickerMessage
+        if (!payload || typeof payload !== 'object') return
+        const message = payload as Partial<TagPickerMessage>
+        if (message.type !== 'tags-picked' || !Array.isArray(message.tags)) return
         setTags(message.tags)
       }),
     [api],
@@ -57,15 +64,13 @@ function IdeaComposerContent({
       if (!prefill) return
       window.localStorage.removeItem('kylrix:draft:prefill')
       setContent(prefill)
-      const firstLine = prefill.split('\n')[0]?.trim().slice(0, 80)
-      if (firstLine) setTitle(firstLine)
     } catch {
       /* storage unavailable */
     }
   }, [])
 
   const resetFields = () => {
-    setTitle('')
+    resetTitle()
     setContent('')
     setTags([])
     setIsPublic(false)
@@ -106,9 +111,7 @@ function IdeaComposerContent({
     const base =
       existing ?? buildLocalIdea({ title: v.title, content: v.content, workspaceId: v.workspaceId })
     const titleValue =
-      v.title.trim().slice(0, 206) ||
-      v.content.trim().split('\n')[0]?.trim().slice(0, 206) ||
-      'Untitled'
+      v.title.trim().slice(0, TITLE_LIMITS.idea) || 'Untitled'
     const draft: LocalIdea = {
       ...base,
       title: titleValue,
@@ -240,17 +243,15 @@ function IdeaComposerContent({
         }}
         className="flex flex-col gap-4"
       >
-        <div className="flex flex-col gap-1">
-          <SidebarLabel>Title</SidebarLabel>
-          <input
+        {titleVisible && (
+          <SidebarTitleField
             value={title}
-            onChange={(event) => setTitle(event.target.value)}
+            onChange={setTitle}
+            maxLength={TITLE_LIMITS.idea}
             placeholder="Give it a short, clear title..."
-            autoFocus
-            maxLength={206}
-            className="w-full border-0 border-b border-white/10 bg-transparent px-0 py-1.5 text-lg font-bold text-white placeholder:text-[var(--ob-text-strong)] outline-none transition-colors focus:border-[#EC4899] [font-family:var(--font-display)]"
+            auto={!isManual}
           />
-        </div>
+        )}
 
         <div className="flex flex-col gap-1">
           <SidebarLabel>Content</SidebarLabel>
@@ -260,6 +261,7 @@ function IdeaComposerContent({
               onChange={setContent}
               placeholder="Write it down before it disappears..."
               minHeight={220}
+              autoFocus
             />
           </div>
         </div>

@@ -9,7 +9,8 @@ import {
 } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { useNativeSidebar, useSidebarPanel } from '../sidebar/NativeSidebar'
-import { SidebarFrame, SidebarLabel } from '../sidebar/SidebarChrome'
+import { SidebarFrame, SidebarLabel, SidebarTitleField } from '../sidebar/SidebarChrome'
+import { TITLE_LIMITS, useAutoTitle } from '../sidebar/useAutoTitle'
 import { MarkdownEditor } from '../markdown/MarkdownEditor'
 import {
   DateTimePickerLayer,
@@ -54,10 +55,14 @@ function EventComposerContent({
   onLocalSaved?: (event: EventItem) => void
 }) {
   const sidebar = useNativeSidebar()
-  const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [location, setLocation] = useState('')
   const [meetingUrl, setMeetingUrl] = useState('')
+  const autoSource = description.trim() ? description : location.trim() ? location : meetingUrl
+  const { title, visible: titleVisible, isManual, setTitle, resetTitle } = useAutoTitle(
+    autoSource,
+    TITLE_LIMITS.event,
+  )
   const [startTime, setStartTime] = useState(defaultStart)
   const [endTime, setEndTime] = useState(defaultEnd)
   const [isPublic, setIsPublic] = useState(false)
@@ -90,20 +95,23 @@ function EventComposerContent({
   useEffect(
     () =>
       api.subscribe((payload) => {
-        const message = payload as DateTimePickerMessage | LocationPickerMessage
+        if (!payload || typeof payload !== 'object') return
+        const message = payload as Partial<DateTimePickerMessage & LocationPickerMessage>
         if (message.type === 'datetime-picked') {
           if (message.start) setStartTime(message.start)
           if (message.end) setEndTime(message.end)
-        } else {
-          setLocation(message.location)
-          setMeetingUrl(message.meetingUrl)
+          return
+        }
+        if (message.type === 'location-picked') {
+          setLocation(message.location ?? '')
+          setMeetingUrl(message.meetingUrl ?? '')
         }
       }),
     [api],
   )
 
   const resetFields = () => {
-    setTitle('')
+    resetTitle()
     setDescription('')
     setLocation('')
     setMeetingUrl('')
@@ -169,7 +177,7 @@ function EventComposerContent({
       })
     const draft: LocalEvent = {
       ...base,
-      title: v.title.trim().slice(0, 206),
+      title: v.title.trim().slice(0, TITLE_LIMITS.event),
       description: String(v.description).slice(0, 20_000),
       location: v.location.trim() || null,
       meetingUrl: v.meetingUrl.trim() || null,
@@ -369,14 +377,15 @@ function EventComposerContent({
         }}
         className="flex flex-col gap-2.5"
       >
-        <input
-          value={title}
-          onChange={(event) => setTitle(event.target.value)}
-          placeholder="Give your event a name..."
-          autoFocus
-          maxLength={206}
-          className="w-full shrink-0 rounded-xl border border-white/5 bg-[var(--ob-canvas)] px-3 py-2 text-xl font-black text-white placeholder:text-[var(--ob-text-strong)] outline-none transition-all focus:border-[#22C55E]/30 [font-family:var(--font-display)]"
-        />
+        {titleVisible && (
+          <SidebarTitleField
+            value={title}
+            onChange={setTitle}
+            maxLength={TITLE_LIMITS.event}
+            placeholder="Give your event a name..."
+            auto={!isManual}
+          />
+        )}
 
         <div className="rounded-xl border border-white/[0.06] bg-[var(--ob-canvas)] px-3 py-2 transition-all hover:border-white/10 focus-within:border-[#22C55E]/30">
           <MarkdownEditor
@@ -384,6 +393,7 @@ function EventComposerContent({
             onChange={setDescription}
             placeholder="Write your event..."
             minHeight={180}
+            autoFocus
           />
         </div>
 

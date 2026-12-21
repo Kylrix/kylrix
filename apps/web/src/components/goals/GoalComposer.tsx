@@ -5,8 +5,10 @@ import { useNativeSidebar, useSidebarPanel } from '../sidebar/NativeSidebar'
 import {
   SidebarFrame,
   SidebarLabel,
+  SidebarTitleField,
   toDateInputValue,
 } from '../sidebar/SidebarChrome'
+import { TITLE_LIMITS, useAutoTitle } from '../sidebar/useAutoTitle'
 import { MarkdownEditor } from '../markdown/MarkdownEditor'
 import {
   DatePickerLayer,
@@ -43,11 +45,15 @@ function GoalComposerContent({
   onLocalSaved?: (goal: Goal) => void
 }) {
   const sidebar = useNativeSidebar()
-  const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [priority, setPriority] = useState('medium')
   const [dueDate, setDueDate] = useState('')
   const [tags, setTags] = useState<string[]>([])
+  const autoSource = description.trim() ? description : tags.join(' ')
+  const { title, visible: titleVisible, isManual, setTitle, resetTitle } = useAutoTitle(
+    autoSource,
+    TITLE_LIMITS.goal,
+  )
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const draftRef = useRef<LocalGoal | null>(null)
@@ -59,11 +65,14 @@ function GoalComposerContent({
   useEffect(
     () =>
       api.subscribe((payload) => {
-        const message = payload as DatePickerMessage | TagPickerMessage
+        if (!payload || typeof payload !== 'object') return
+        const message = payload as Partial<DatePickerMessage & TagPickerMessage>
         if (message.type === 'date-picked') {
           const value = message.value
           setDueDate(value ? new Date(`${value}T12:00:00`).toISOString() : '')
-        } else {
+          return
+        }
+        if (message.type === 'tags-picked' && Array.isArray(message.tags)) {
           setTags(message.tags)
         }
       }),
@@ -71,7 +80,7 @@ function GoalComposerContent({
   )
 
   const resetFields = () => {
-    setTitle('')
+    resetTitle()
     setDescription('')
     setPriority('medium')
     setDueDate('')
@@ -120,7 +129,7 @@ function GoalComposerContent({
         workspaceId: v.workspaceId,
         tags: v.tags,
       })
-    const titleValue = v.title.trim().slice(0, 206)
+    const titleValue = v.title.trim().slice(0, TITLE_LIMITS.goal)
     const draft: LocalGoal = {
       ...base,
       title: titleValue,
@@ -267,17 +276,15 @@ function GoalComposerContent({
         }}
         className="flex flex-col gap-4"
       >
-        <div className="flex flex-col gap-1">
-          <SidebarLabel>Goal Title</SidebarLabel>
-          <input
+        {titleVisible && (
+          <SidebarTitleField
             value={title}
-            onChange={(event) => setTitle(event.target.value)}
+            onChange={setTitle}
+            maxLength={TITLE_LIMITS.goal}
             placeholder="What do you want to accomplish?"
-            autoFocus
-            maxLength={206}
-            className="w-full border-0 border-b border-white/10 bg-transparent px-0 py-1.5 text-lg font-bold text-white placeholder:text-[var(--ob-text-strong)] outline-none transition-colors focus:border-[#A855F7] [font-family:var(--font-display)]"
+            auto={!isManual}
           />
-        </div>
+        )}
 
         <div className="flex flex-col gap-1">
           <SidebarLabel>Description &amp; Milestones</SidebarLabel>
@@ -287,6 +294,7 @@ function GoalComposerContent({
               onChange={setDescription}
               placeholder="Break down your goal, steps, or notes..."
               minHeight={140}
+              autoFocus
             />
           </div>
         </div>

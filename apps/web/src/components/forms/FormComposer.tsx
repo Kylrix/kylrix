@@ -6,7 +6,9 @@ import {
   SIDEBAR_TEXTAREA,
   SidebarFrame,
   SidebarLabel,
+  SidebarTitleField,
 } from '../sidebar/SidebarChrome'
+import { TITLE_LIMITS, useAutoTitle } from '../sidebar/useAutoTitle'
 import { MarkdownEditor } from '../markdown/MarkdownEditor'
 import {
   buildLocalForm,
@@ -28,9 +30,13 @@ function FormComposerContent({
   workspaceId: string | null
   onLocalSaved?: (form: LocalForm) => void
 }) {
-  const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [questions, setQuestions] = useState('')
+  const autoSource = description.trim() ? description : questions
+  const { title, visible: titleVisible, isManual, setTitle, resetTitle } = useAutoTitle(
+    autoSource,
+    TITLE_LIMITS.form,
+  )
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const draftRef = useRef<LocalForm | null>(null)
@@ -45,7 +51,7 @@ function FormComposerContent({
     .filter(Boolean)
 
   const resetFields = () => {
-    setTitle('')
+    resetTitle()
     setDescription('')
     setQuestions('')
     setError(null)
@@ -96,7 +102,7 @@ function FormComposerContent({
       })
     const draft: LocalForm = {
       ...base,
-      title: v.title.trim().slice(0, 200),
+      title: v.title.trim().slice(0, TITLE_LIMITS.form),
       description: String(v.description).slice(0, 20_000),
       fields: nextFields,
       fieldCount: nextFields.length,
@@ -212,17 +218,15 @@ function FormComposerContent({
         }}
         className="flex flex-col gap-4"
       >
-        <div className="flex flex-col gap-1">
-          <SidebarLabel>Form Title</SidebarLabel>
-          <input
+        {titleVisible && (
+          <SidebarTitleField
             value={title}
-            onChange={(event) => setTitle(event.target.value)}
+            onChange={setTitle}
+            maxLength={TITLE_LIMITS.form}
             placeholder="Untitled form"
-            autoFocus
-            maxLength={200}
-            className="w-full border-0 border-b border-white/10 bg-transparent px-0 py-1.5 text-lg font-bold text-white placeholder:text-[var(--ob-text-strong)] outline-none transition-colors focus:border-[#6366F1] [font-family:var(--font-display)]"
+            auto={!isManual}
           />
-        </div>
+        )}
 
         <div className="flex flex-col gap-1">
           <SidebarLabel>Description</SidebarLabel>
@@ -243,6 +247,7 @@ function FormComposerContent({
             onChange={(event) => setQuestions(event.target.value)}
             placeholder={'One question per line\nYour name\nWhat are you building?\nHow can we help?'}
             rows={7}
+            autoFocus
             className={`${SIDEBAR_TEXTAREA_NESTED} min-h-[160px] font-mono text-xs`}
           />
           <span className="font-mono text-[10px] text-white">
