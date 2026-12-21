@@ -21,6 +21,7 @@ export async function createFormCommand(refreshCb?: () => void) {
     if (isAuthed) {
       try {
         const cloud = await getClient().forms.create({
+          id: local.id,
           title,
           description: description || undefined,
           schema: [],
@@ -83,6 +84,7 @@ export async function createFlowCommand(refreshCb?: () => void) {
     if (isAuthed) {
       try {
         const cloud = await getClient().flows.create({
+          id: local.id,
           title,
           description: description || undefined,
           steps: [],

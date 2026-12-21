@@ -50,6 +50,7 @@ export async function createEventCommand(refreshCb?: () => void) {
     if (isAuthed) {
       try {
         const cloud = await getClient().events.create({
+          id: local.id,
           title,
           description: description || undefined,
           startTime: startDate.toISOString(),

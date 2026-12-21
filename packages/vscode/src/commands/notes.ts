@@ -33,6 +33,7 @@ export async function createNoteCommand(refreshCb?: () => void) {
     if (isAuthed) {
       try {
         const cloudItem = await getClient().ideas.create({
+          id: item.id,
           title,
           content: content || '',
           category: category || 'general',

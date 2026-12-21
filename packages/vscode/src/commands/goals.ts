@@ -34,6 +34,7 @@ export async function createGoalCommand(refreshCb?: () => void) {
     if (isAuthed) {
       try {
         const cloudGoal = await getClient().goals.create({
+          id: item.id,
           title,
           status: 'in_progress',
         });
