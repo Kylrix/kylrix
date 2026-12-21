@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
 import { desc, eq, inArray } from 'drizzle-orm'
@@ -831,7 +832,7 @@ export const createAdminCoupon = createServerFn({ method: 'POST' })
     const created: AdminCouponRow[] = []
 
     for (const targetUserId of targets) {
-      const id = crypto.randomUUID()
+      const id = ulid()
       const discount = Math.min(Math.max(Number(data.discountPercent) || 0, 0), 100)
       const redemptionLimit = targetUserId
         ? 1

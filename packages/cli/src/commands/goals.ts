@@ -214,6 +214,7 @@ export async function createGoalCommand(
       try {
         const client = getClient(opts);
         const cloudItem = await client.goals.create({
+          id: item.id,
           title,
           description,
           summary: opts.summary,

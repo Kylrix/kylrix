@@ -29,7 +29,8 @@
   "dependencies": {
     "@clack/prompts": "^0.9.1",
     "commander": "^13.1.0",
-    "picocolors": "^1.1.1"
+    "picocolors": "^1.1.1",
+    "@kylrix/protocol": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^25.3.0",

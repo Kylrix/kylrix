@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
 import { and, desc, eq } from 'drizzle-orm'
@@ -212,7 +213,7 @@ export async function awardBadgeToUser(input: {
     }
 
     await db.insert(schema.userBadges).values({
-      id: crypto.randomUUID(),
+      id: ulid(),
       userId: input.userId,
       badgeId: badgeDef.id,
       badgeType: 'sponsor',
@@ -247,7 +248,7 @@ export async function recordCompletedSponsorship(input: {
   const resolvedTier =
     resolveBadgeForAmount(input.amount)?.tier ?? (input.tier || 'supporter')
   const now = new Date().toISOString()
-  const id = crypto.randomUUID()
+  const id = ulid()
 
   await db.insert(schema.sponsorships).values({
     id,

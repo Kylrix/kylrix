@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import type { VaultSecretRow } from '../../server/vault'
 import { createLocalStore } from './store'
 import { capturePendingPatch, pendingBaseOf } from './pending-patch'
@@ -55,7 +56,7 @@ export function buildLocalVaultItem(input: {
   const now = new Date().toISOString()
   const fields = input.fields
   return {
-    id: input.id ?? crypto.randomUUID(),
+    id: input.id ?? ulid(),
     type: input.type,
     itemType: input.type,
     storageVersion: 2,

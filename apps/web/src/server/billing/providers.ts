@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import { PaymentMethod } from './types'
 import type {
   BillingProviderAdapter,
@@ -223,7 +224,7 @@ class StubBillingAdapter implements BillingProviderAdapter {
   }
 
   async createCheckoutSession(input: CreateCheckoutInput): Promise<CheckoutSession> {
-    const paymentId = `stub_${input.userId}_${Date.now()}`
+    const paymentId = ulid()
     const url = new URL(input.redirectUrl)
     url.searchParams.set('stub_checkout', '1')
     url.searchParams.set('payment_id', paymentId)

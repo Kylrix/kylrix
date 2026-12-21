@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import type { AgentMessage, AgentSession } from '../../server/agents'
 import { createLocalStore } from './store'
 import { capturePendingPatch, pendingBaseOf } from './pending-patch'
@@ -61,7 +62,7 @@ export function buildLocalAgentSession(input: {
 }): LocalAgentSession {
   const now = new Date().toISOString()
   return {
-    id: crypto.randomUUID(),
+    id: ulid(),
     title: input.title?.trim().slice(0, 120) || 'New session',
     harness: 'kylrix',
     status: 'active',
@@ -127,7 +128,7 @@ export async function deleteLocalAgentMessage(id: string): Promise<void> {
 
 export function buildLocalAgentMessage(sessionId: string, content: string): LocalAgentMessage {
   return {
-    id: `local_${crypto.randomUUID()}`,
+    id: ulid(),
     sessionId,
     role: 'user',
     content,
@@ -161,7 +162,7 @@ export function buildLocalAgentCheckpoint(
   input: { summary: string; next?: string; kind: string },
 ): LocalAgentCheckpoint {
   return {
-    id: `local_${crypto.randomUUID()}`,
+    id: ulid(),
     sessionId,
     summary: input.summary.trim().slice(0, 8_000),
     next: input.next?.trim().slice(0, 2_000) || undefined,

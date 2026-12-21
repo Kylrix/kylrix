@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders, setCookie } from '@tanstack/react-start/server'
 import { and, eq, inArray, sql } from 'drizzle-orm'
@@ -86,7 +87,7 @@ async function mirrorPasskeyIntoBetterAuth(
     return existing[0].id
   }
 
-  const id = crypto.randomUUID()
+  const id = ulid()
   await db
     .insert(passkey)
     .values({
@@ -328,7 +329,7 @@ export const registerPasskey = createServerFn({ method: 'POST' })
       }
 
       const now = new Date().toISOString()
-      const keychainId = crypto.randomUUID()
+      const keychainId = ulid()
       const useForLogin = data.useForLogin
       const paramsJson = JSON.stringify({
         name: data.name,

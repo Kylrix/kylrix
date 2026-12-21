@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import { useEffect, useRef, useState } from 'react'
 import { FileSpreadsheet } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
@@ -103,11 +104,24 @@ function FormComposerContent({
         fields: nextFields,
         workspaceId: v.workspaceId,
       })
+    const existingFields = base.detailFields ?? []
+    const detailFields = nextFields.map((label, index) => {
+      const previous =
+        existingFields.find((field) => field.label === label) ?? existingFields.at(index)
+      return {
+        id: previous?.id ?? ulid(),
+        label,
+        type: previous?.type ?? 'text',
+        required: previous?.required ?? false,
+        options: previous?.options ?? [],
+      }
+    })
     const draft: LocalForm = {
       ...base,
       title: v.title.trim().slice(0, TITLE_LIMITS.form),
       description: String(v.description).slice(0, 20_000),
       fields: nextFields,
+      detailFields,
       fieldCount: nextFields.length,
       workspaceId: v.workspaceId,
       updatedAt: new Date().toISOString(),

@@ -443,6 +443,7 @@ export async function pushLocalItemsToCloud(opts: { url?: string; token?: string
             tags.push(`category:${item.category}`);
           }
           const created = await client.ideas.create({
+            id: item.id,
             title: item.title,
             content: item.content,
             category: item.category || undefined,
@@ -465,6 +466,7 @@ export async function pushLocalItemsToCloud(opts: { url?: string; token?: string
       for (const item of goals) {
         try {
           const created = await client.goals.create({
+            id: item.id,
             title: item.title,
             description: item.description,
             status: item.status === 'not_started' ? 'todo' : item.status === 'completed' ? 'done' : item.status || 'todo',
@@ -486,6 +488,7 @@ export async function pushLocalItemsToCloud(opts: { url?: string; token?: string
       for (const item of events) {
         try {
           const created = await client.events.create({
+            id: item.id,
             title: item.title,
             startTime: item.start_time,
             endTime: item.end_time,
@@ -512,6 +515,7 @@ export async function pushLocalItemsToCloud(opts: { url?: string; token?: string
             schemaObj = typeof item.schema === 'string' ? JSON.parse(item.schema) : (item.schema || []);
           } catch {}
           const created = await client.forms.create({
+            id: item.id,
             title: item.title,
             description: item.description,
             schema: schemaObj,
@@ -533,6 +537,7 @@ export async function pushLocalItemsToCloud(opts: { url?: string; token?: string
       for (const item of flows) {
         try {
           const created = await client.flows.create({
+            id: item.id,
             title: item.title,
             description: item.description,
             status: item.status || 'draft',
@@ -556,6 +561,7 @@ export async function pushLocalItemsToCloud(opts: { url?: string; token?: string
             if ((item.syncStatus === 'unsynced' || item.syncStatus === 'local' || !item.syncStatus) && !item.cloudId) {
               try {
                 const created = await client.ideas.create({
+                  id: item.id,
                   title: item.title,
                   content: item.content,
                   category: item.category || undefined,
@@ -577,6 +583,7 @@ export async function pushLocalItemsToCloud(opts: { url?: string; token?: string
             if ((item.syncStatus === 'unsynced' || item.syncStatus === 'local' || !item.syncStatus) && !item.cloudId) {
               try {
                 const created = await client.goals.create({
+                  id: item.id,
                   title: item.title,
                   description: item.description,
                   status: item.status === 'not_started' ? 'todo' : item.status === 'completed' ? 'done' : item.status || 'todo',
@@ -597,6 +604,7 @@ export async function pushLocalItemsToCloud(opts: { url?: string; token?: string
             if ((item.syncStatus === 'unsynced' || item.syncStatus === 'local' || !item.syncStatus) && !item.cloudId) {
               try {
                 const created = await client.events.create({
+                  id: item.id,
                   title: item.title,
                   startTime: item.startTime,
                   endTime: item.endTime,
@@ -618,6 +626,7 @@ export async function pushLocalItemsToCloud(opts: { url?: string; token?: string
             if ((item.syncStatus === 'unsynced' || item.syncStatus === 'local' || !item.syncStatus) && !item.cloudId) {
               try {
                 const created = await client.forms.create({
+                  id: item.id,
                   title: item.title,
                   description: item.description,
                   schema: Array.isArray(item.schema) ? item.schema : [],
@@ -638,6 +647,7 @@ export async function pushLocalItemsToCloud(opts: { url?: string; token?: string
             if ((item.syncStatus === 'unsynced' || item.syncStatus === 'local' || !item.syncStatus) && !item.cloudId) {
               try {
                 const created = await client.flows.create({
+                  id: item.id,
                   title: item.title,
                   description: item.description,
                   status: item.status || 'draft',

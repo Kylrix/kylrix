@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
 import { desc, eq } from 'drizzle-orm'
@@ -302,7 +303,7 @@ export async function claimCouponForUser(userId: string, couponId: string): Prom
   }
 
   const result = await activatePaidSubscription({
-    paymentId: `coupon_claim_${value.offer.couponId}_${userId}_${Date.now()}`,
+    paymentId: ulid(),
     payerUserId: userId,
     planId: value.offer.planId,
     months: value.offer.months,

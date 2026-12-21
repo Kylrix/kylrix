@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
 import { and, desc, eq, inArray, isNull, or } from 'drizzle-orm'
@@ -203,7 +204,7 @@ async function attachWorkspaceObject(
     .limit(1)
   if (existing.length > 0) return
   await db.insert(workspaceObjects).values({
-    id: crypto.randomUUID(),
+    id: ulid(),
     workspaceId,
     entityKind,
     entityId,
@@ -697,7 +698,7 @@ export const createVaultSecret = createServerFn({ method: 'POST' })
     }
 
     const now = new Date().toISOString()
-    const id = data.id ?? crypto.randomUUID()
+    const id = data.id ?? ulid()
 
     if (data.id) {
       const existingRows = await db
@@ -1181,7 +1182,7 @@ export const createTotpSecret = createServerFn({ method: 'POST' })
     }
 
     const now = new Date().toISOString()
-    const id = data.id ?? crypto.randomUUID()
+    const id = data.id ?? ulid()
     if (data.id) {
       const existingRows = await db
         .select()

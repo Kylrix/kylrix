@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import type { TotpSecretRow } from '../../server/vault'
 import { createLocalStore } from './store'
 import { capturePendingPatch, pendingBaseOf } from './pending-patch'
@@ -49,7 +50,7 @@ export function buildLocalTotpItem(input: {
 }): LocalTotpItem {
   const now = new Date().toISOString()
   return {
-    id: input.id ?? crypto.randomUUID(),
+    id: input.id ?? ulid(),
     createdAt: now,
     updatedAt: now,
     account: input.pendingAccount ?? input.issuer ?? input.accountName ?? 'Authenticator',

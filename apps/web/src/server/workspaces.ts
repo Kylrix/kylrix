@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
 import { and, asc, desc, eq, inArray, isNull, or } from 'drizzle-orm'
@@ -57,7 +58,7 @@ async function currentUserId(): Promise<string | null> {
 }
 
 function mintInviteCode(): string {
-  return crypto.randomUUID().replace(/-/g, '')
+  return ulid()
 }
 
 async function personalWorkspaceName(userId: string): Promise<string> {
@@ -127,7 +128,7 @@ export async function ensurePersonalWorkspace(userId: string): Promise<void> {
   ).at(0)
   if (!member) {
     await db.insert(workspaceMembers).values({
-      id: crypto.randomUUID(),
+      id: ulid(),
       workspaceId: userId,
       userId,
       role: 'owner',
@@ -464,7 +465,7 @@ export const createWorkspace = createServerFn({ method: 'POST' })
     await ensureWorkspaceInviteSchema()
 
     const now = new Date().toISOString()
-    const id = crypto.randomUUID()
+    const id = ulid()
 
     await db.insert(workspaces).values({
       id,
@@ -482,7 +483,7 @@ export const createWorkspace = createServerFn({ method: 'POST' })
     })
 
     await db.insert(workspaceMembers).values({
-      id: crypto.randomUUID(),
+      id: ulid(),
       workspaceId: id,
       userId,
       role: 'owner',
@@ -628,7 +629,7 @@ export const addWorkspaceMember = createServerFn({ method: 'POST' })
     }
 
     await db.insert(workspaceMembers).values({
-      id: crypto.randomUUID(),
+      id: ulid(),
       workspaceId: data.workspaceId,
       userId: found.id,
       role: 'member',
@@ -815,7 +816,7 @@ export const createWorkspaceScopedInvite = createServerFn({ method: 'POST' })
     }
 
     const now = new Date().toISOString()
-    const id = crypto.randomUUID()
+    const id = ulid()
     let code = mintInviteCode()
     for (let attempt = 0; attempt < 4; attempt += 1) {
       const collision = await db
@@ -1134,7 +1135,7 @@ export const joinWorkspaceByCode = createServerFn({ method: 'POST' })
 
     const now = new Date().toISOString()
     await db.insert(workspaceMembers).values({
-      id: crypto.randomUUID(),
+      id: ulid(),
       workspaceId: invite.workspaceId,
       userId,
       role: invite.scope === 'admin' ? 'admin' : 'member',

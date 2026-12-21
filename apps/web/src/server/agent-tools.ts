@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import { recordAuditEvent, extractResourceId } from './audit'
 import { getAgentToolDescriptor, listAgentToolDescriptors, executeAgentToolAsUser } from './mcp'
 import type { AgentToolCall, AgentToolDescriptor } from './agent-tool-types'
@@ -224,7 +225,7 @@ export async function runAgentToolCall(
     return {
       ok: false,
       record: {
-        id: `tool_${started.toString(36)}`,
+        id: ulid(),
         name,
         arguments: sanitizeAgentToolArguments(args),
         status: 'error',
@@ -250,7 +251,7 @@ export async function runAgentToolCall(
     const result = await executeAgentToolAsUser(userId, name, finalArgs)
     const durationMs = Math.max(0, Date.now() - started)
     const record: AgentToolCall = {
-      id: `tool_${started.toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
+      id: ulid(),
       name,
       arguments: sanitizeAgentToolArguments(finalArgs),
       status: 'ok',
@@ -284,7 +285,7 @@ export async function runAgentToolCall(
     const durationMs = Math.max(0, Date.now() - started)
     const message = error instanceof Error ? error.message : String(error)
     const record: AgentToolCall = {
-      id: `tool_${started.toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
+      id: ulid(),
       name,
       arguments: sanitizeAgentToolArguments(finalArgs),
       status: 'error',

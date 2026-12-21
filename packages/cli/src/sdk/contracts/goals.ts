@@ -16,6 +16,7 @@ export const goalPriorityZod = z.enum(GOAL_PRIORITIES);
 
 /** Shared create/update input — used by REST bodies, MCP args, and AI SDK tools. */
 export const goalCreateInputZod = z.object({
+  id: z.string().min(1).optional(),
   title: z.string().min(1),
   description: z.string().optional(),
   summary: z.string().optional(),
@@ -100,6 +101,7 @@ export function buildGoalCreateRow(
   const wsId = resolveWorkspaceId(body);
 
   return {
+    ...(parsed.id ? { id: parsed.id } : {}),
     title,
     description: parsed.description ?? parsed.summary ?? '',
     status: parsed.status || 'todo',

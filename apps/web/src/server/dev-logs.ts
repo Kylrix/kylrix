@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 /**
  * In-memory log ring buffer for local development. Hooks console.error/warn and
  * unhandled rejections so the agent-facing `/api/dev/logs` endpoint can tail
@@ -57,7 +58,7 @@ class DevLogStreamer {
         const message = reason instanceof Error ? reason.message : String(reason)
         const stack = reason instanceof Error ? reason.stack : undefined
         this.addEntry({
-          id: crypto.randomUUID(),
+          id: ulid(),
           timestamp: new Date().toISOString(),
           level: 'error',
           message: `UnhandledRejection: ${message}`,
@@ -69,7 +70,7 @@ class DevLogStreamer {
       proc.on('uncaughtException', (payload: unknown) => {
         const error = payload instanceof Error ? payload : new Error(String(payload))
         this.addEntry({
-          id: crypto.randomUUID(),
+          id: ulid(),
           timestamp: new Date().toISOString(),
           level: 'error',
           message: `UncaughtException: ${error.message}`,
@@ -100,7 +101,7 @@ class DevLogStreamer {
       const firstError = args.find((arg): arg is Error => arg instanceof Error)
 
       this.addEntry({
-        id: crypto.randomUUID(),
+        id: ulid(),
         timestamp: new Date().toISOString(),
         level,
         message,

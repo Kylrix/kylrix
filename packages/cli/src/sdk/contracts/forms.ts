@@ -22,6 +22,7 @@ export interface FormRecord {
 }
 
 export interface FormCreateInput {
+  id?: string;
   title: string;
   description?: string;
   schema?: any;

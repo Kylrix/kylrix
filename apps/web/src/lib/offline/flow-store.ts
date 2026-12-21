@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import type { Flow, FlowDetail, FlowStep } from '../../server/flows'
 import { createLocalStore } from './store'
 import { capturePendingPatch, pendingBaseOf } from './pending-patch'
@@ -46,9 +47,10 @@ export function buildLocalFlow(input: {
   workspaceId?: string | null
 }): LocalFlow {
   const now = new Date().toISOString()
+  const id = ulid()
   return {
-    id: crypto.randomUUID(),
-    workflowId: `local_${crypto.randomUUID()}`,
+    id,
+    workflowId: id,
     name: input.name.trim().slice(0, 200) || 'Untitled flow',
     description: String(input.description ?? '').slice(0, 20_000),
     kind: input.kind,

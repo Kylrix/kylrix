@@ -152,7 +152,7 @@ export async function createEventCommand(
       // 2. If authed, push to cloud immediately
       if (client) {
         try {
-          const cloudItem = await client.events.create(payload);
+          const cloudItem = await client.events.create({ ...payload, id: item.id });
           LocalStore.markEventSynced(item.id, cloudItem.id);
           item.syncStatus = 'synced';
           item.cloudId = cloudItem.id;

@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import { useEffect, useState } from 'react'
 import { ObjectOverflowButton } from '../context-menu/ObjectOverflowButton'
 import {
@@ -151,7 +152,7 @@ function draftFrom(fields: UnsealedVaultItem | null): VaultDraft {
     cardCVV: fields?.cardCVV ?? '',
     cardPIN: fields?.cardPIN ?? '',
     customFields: normalizeCustomFields(fields?.customFields).map((field) => ({
-      id: field.id || crypto.randomUUID(),
+      id: field.id || ulid(),
       label: field.label,
       value: field.value,
     })),
@@ -277,7 +278,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
   const addCustomField = () => {
     setDraft((current) => ({
       ...current,
-      customFields: [...current.customFields, { id: crypto.randomUUID(), label: '', value: '' }],
+      customFields: [...current.customFields, { id: ulid(), label: '', value: '' }],
     }))
   }
 

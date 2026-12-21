@@ -1,3 +1,5 @@
+import { ulid } from '@kylrix/protocol'
+
 export interface LoopsEmailParagraph {
   text: string
 }
@@ -254,11 +256,7 @@ export function appUrl(path = '/app'): string {
 }
 
 function createIdempotencyKey(): string {
-  const cryptoApi = globalThis.crypto
-  if (typeof cryptoApi.randomUUID === 'function') {
-    return cryptoApi.randomUUID()
-  }
-  return `loops-${Date.now()}-${Math.random().toString(36).slice(2)}`
+  return ulid()
 }
 
 async function waitBeforeRetry(attempt: number, response?: Response): Promise<boolean> {

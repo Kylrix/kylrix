@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import { useState } from 'react'
 import { Plus, Workflow, X } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
@@ -32,7 +33,7 @@ const FLOW_KINDS = ['automation', 'agent', 'template'] as const
 type DraftStep = { id: string; title: string; detail: string }
 
 function emptyRow(): DraftStep {
-  return { id: crypto.randomUUID(), title: '', detail: '' }
+  return { id: ulid(), title: '', detail: '' }
 }
 
 function cleanRows(rows: DraftStep[]): FlowStep[] {

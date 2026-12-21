@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import { eq } from 'drizzle-orm'
 import { db, schema } from '../db/client'
 import { resolveAdapterForMethod } from './providers'
@@ -128,7 +129,7 @@ export async function startCheckoutForUser(
 
   if (coupon && amountUsd <= 0.00001) {
     const activation = await activatePaidSubscription({
-      paymentId: `coupon_checkout_${coupon.offer.couponId}_${user.id}_${Date.now()}`,
+      paymentId: ulid(),
       payerUserId: user.id,
       planId: plan.planId,
       months,
@@ -201,7 +202,7 @@ export async function startCheckoutForUser(
     await db
       .insert(schema.billingTransactions)
       .values({
-        id: `tx_${crypto.randomUUID()}`,
+        id: ulid(),
         paymentId: checkout.id,
         userId: user.id,
         plan: plan.planId,

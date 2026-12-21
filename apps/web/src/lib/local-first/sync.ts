@@ -569,7 +569,7 @@ async function syncForm(entry: PendingEntry, row: LocalForm | null): Promise<Syn
           id: row.id,
           title: row.title,
           description: row.description,
-          fields: detailFields.map((field) => field.label),
+          fields,
           workspaceId: row.workspaceId,
         },
       }),

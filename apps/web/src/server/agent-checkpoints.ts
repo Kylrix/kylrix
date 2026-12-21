@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import { and, asc, desc, eq, gt, sql } from 'drizzle-orm'
 import { db } from './db/client'
 import { agenticSessionCheckpoints, agenticSessions, workspaces } from './db/schema'
@@ -243,7 +244,7 @@ export async function createCheckpoint(
 
     const now = new Date().toISOString()
     const row: typeof agenticSessionCheckpoints.$inferInsert = {
-      id: crypto.randomUUID(),
+      id: ulid(),
       sessionId: input.sessionId,
       userId: input.userId,
       workspaceId: input.workspaceId ?? null,

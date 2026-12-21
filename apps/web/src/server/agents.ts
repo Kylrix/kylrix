@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
 import { and, asc, desc, eq } from 'drizzle-orm'
@@ -221,7 +222,7 @@ async function appendAgentRow(input: {
   if (!session) throw new Error('Session not found')
 
   const now = new Date().toISOString()
-  const id = crypto.randomUUID()
+  const id = ulid()
   const metadataJson =
     input.metadata && Object.keys(input.metadata).length > 0
       ? JSON.stringify(input.metadata)
@@ -457,7 +458,7 @@ export const createAgentSession = createServerFn({ method: 'POST' })
       throw new Error('You do not have access to that workspace')
     }
     const now = new Date().toISOString()
-    const id = data.id ?? crypto.randomUUID()
+    const id = data.id ?? ulid()
     const existing = await db
       .select({
         userId: agenticSessions.userId,
@@ -497,7 +498,7 @@ export const createAgentSession = createServerFn({ method: 'POST' })
       await db
         .insert(workspaceObjects)
         .values({
-          id: crypto.randomUUID(),
+          id: ulid(),
           workspaceId: data.workspaceId,
           entityKind: 'agent_session',
           entityId: id,

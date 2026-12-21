@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import type { Goal } from '../../server/goals'
 import { createLocalStore } from './store'
 import { capturePendingPatch, pendingBaseOf } from './pending-patch'
@@ -49,7 +50,7 @@ export function buildLocalGoal(input: {
 }): LocalGoal {
   const now = new Date().toISOString()
   return {
-    id: crypto.randomUUID(),
+    id: ulid(),
     title: input.title.trim().slice(0, 206),
     description: String(input.description ?? '').slice(0, 20_000),
     status: input.status ?? 'todo',

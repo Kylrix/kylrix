@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
 import { and, desc, eq, inArray, or, sql } from 'drizzle-orm'
@@ -381,7 +382,7 @@ async function insertEvent(input: {
   metadata?: Record<string, unknown> | null
 }): Promise<SecurityEvent> {
   const event = {
-    id: crypto.randomUUID(),
+    id: ulid(),
     ownerId: input.ownerId,
     tokenId: input.tokenId ?? null,
     tokenName: input.tokenName ?? null,

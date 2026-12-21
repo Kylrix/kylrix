@@ -202,6 +202,7 @@ export async function createIdeaCommand(
       try {
         const client = getClient(opts);
         const cloudItem = await client.ideas.create({
+          id: item.id,
           title: ideaTitle,
           content: content || '',
           workspaceId: opts.workspace,

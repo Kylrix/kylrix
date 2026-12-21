@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import { createFileRoute } from '@tanstack/react-router'
 import { devLogStreamer } from '../../../server/dev-logs'
 import type { DevLogEntry } from '../../../server/dev-logs'
@@ -67,7 +68,7 @@ export const Route = createFileRoute('/api/dev/logs')({
         if (!message) return Response.json({ error: 'Message is required' }, { status: 400 })
 
         const entry: DevLogEntry = {
-          id: crypto.randomUUID(),
+          id: ulid(),
           timestamp: new Date().toISOString(),
           level: body.level === 'warn' ? 'warn' : body.level === 'info' ? 'info' : 'error',
           message,

@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
 import { and, asc, desc, eq, inArray, isNull, or } from 'drizzle-orm'
@@ -218,7 +219,7 @@ export const createChatChannel = createServerFn({ method: 'POST' })
     if (siblings.some((row) => row.slug === slug)) throw new Error('Channel already exists')
 
     const now = new Date().toISOString()
-    const id = crypto.randomUUID()
+    const id = ulid()
     await db.insert(inboxChannels).values({
       id,
       conversationId: data.conversationId,
@@ -428,7 +429,7 @@ export const createConversation = createServerFn({ method: 'POST' })
     }
 
     const now = new Date().toISOString()
-    const id = crypto.randomUUID()
+    const id = ulid()
     const name =
       data.name ||
       partner?.name ||
@@ -448,7 +449,7 @@ export const createConversation = createServerFn({ method: 'POST' })
     })
 
     await db.insert(conversationMembers).values({
-      id: crypto.randomUUID(),
+      id: ulid(),
       conversationId: id,
       userId,
       role: 'owner',
@@ -457,7 +458,7 @@ export const createConversation = createServerFn({ method: 'POST' })
 
     for (const participant of participants) {
       await db.insert(conversationMembers).values({
-        id: crypto.randomUUID(),
+        id: ulid(),
         conversationId: id,
         userId: participant.id,
         role: 'member',
@@ -490,7 +491,7 @@ export async function sendChatMessageCore(
   }
 
   const now = new Date().toISOString()
-  const id = crypto.randomUUID()
+  const id = ulid()
 
   await db.insert(messages).values({
     id,

@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import { db } from './db/client'
 import { notifications } from './db/schema'
 
@@ -17,7 +18,7 @@ export async function createNotification(input: {
   if (input.userId === input.originatorId) return
   const now = new Date().toISOString()
   await db.insert(notifications).values({
-    id: crypto.randomUUID(),
+    id: ulid(),
     originatorId: input.originatorId,
     targets: JSON.stringify([input.userId]),
     targetPointer: input.pointer ?? null,

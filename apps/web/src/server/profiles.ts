@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
 import { eq } from 'drizzle-orm'
@@ -142,7 +143,7 @@ export async function ensureProfileForUser(userId: string): Promise<string | nul
   await db
     .insert(profiles)
     .values({
-      id: crypto.randomUUID(),
+      id: ulid(),
       userId,
       username: candidate,
       displayName: accountUsername || account.name,

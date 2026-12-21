@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import { db } from './db/client'
 import { resolveUserPlanContext, selfHostedUnlockEnabled } from './billing/entitlements'
 import type { EntitlementTier } from './billing/entitlements'
@@ -74,7 +75,7 @@ async function incrementPatCounters(
         hour_key = excluded.hour_key,
         updated_at = excluded.updated_at
       RETURNING minute_count, hour_count`,
-    args: [crypto.randomUUID(), patId, userId, minuteKey, dayKey, nowIso],
+    args: [ulid(), patId, userId, minuteKey, dayKey, nowIso],
   })
   const row = result.rows.at(0)
   return {
@@ -100,7 +101,7 @@ async function incrementUserCounters(
         hour_key = excluded.hour_key,
         updated_at = excluded.updated_at
       RETURNING minute_count, hour_count`,
-    args: [crypto.randomUUID(), userId, minuteKey, dayKey, nowIso],
+    args: [ulid(), userId, minuteKey, dayKey, nowIso],
   })
   const row = result.rows.at(0)
   return {

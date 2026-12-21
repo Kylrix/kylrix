@@ -3,6 +3,7 @@
  * Zero-dependency, isomorphic TypeScript SDK for interacting with Kylrix REST API and MCP endpoints.
  */
 
+import { ulid } from '../../lib/utils/ulid';
 import type {
   GoalRecord,
   GoalCreateInput,
@@ -741,7 +742,7 @@ export class KylrixClient {
       this.request('POST', '/mcp', {
         body: {
           jsonrpc: '2.0',
-          id: String(Date.now()),
+          id: ulid(),
           method: 'tools/call',
           params: { name, arguments: args },
         },

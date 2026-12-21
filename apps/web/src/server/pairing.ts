@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
 import { eq, inArray, like } from 'drizzle-orm'
@@ -187,7 +188,7 @@ export async function requestPairing(input: PairingRequestInput, baseUrl: string
   const expiresAt = new Date(now.getTime() + PAIRING_EXPIRY_SECONDS * 1000)
   const userCode = generateHumanUserCode()
   const record: PairingRecord = {
-    id: crypto.randomUUID(),
+    id: ulid(),
     deviceCode: `dev_${base64url(randomBytes(24))}`,
     userCode,
     requestedScopes: sanitizeScopes(input.requestedScopes),

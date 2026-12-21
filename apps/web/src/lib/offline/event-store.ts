@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import type { EventItem } from '../../server/events'
 import { createLocalStore } from './store'
 import { capturePendingPatch, pendingBaseOf } from './pending-patch'
@@ -50,7 +51,7 @@ export function buildLocalEvent(input: {
   workspaceId?: string | null
 }): LocalEvent {
   return {
-    id: crypto.randomUUID(),
+    id: ulid(),
     title: input.title.trim().slice(0, 206),
     description: String(input.description ?? '').slice(0, 20_000),
     startTime: input.startTime,

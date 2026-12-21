@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import { ogImageUrl, pageHead, plainExcerpt } from '../lib/site-meta'
 import { useEffect, useMemo, useState } from 'react'
 import { ObjectOverflowButton } from '../components/context-menu/ObjectOverflowButton'
@@ -154,8 +155,8 @@ function FormDetailPage() {
         const detailFields =
           local.detailFields && local.detailFields.length > 0
             ? local.detailFields
-            : local.fields.map((label, index) => ({
-                id: `local-${index}`,
+            : local.fields.map((label) => ({
+                id: ulid(),
                 label,
                 type: 'text',
                 required: false,
@@ -375,7 +376,7 @@ function FormDetailPage() {
     setDescription(current.description)
     setDraftFields(
       current.fields.map((field) => ({
-        key: field.id || crypto.randomUUID(),
+        key: field.id || ulid(),
         id: field.id,
         label: field.label,
         type: field.type,
@@ -494,7 +495,7 @@ function FormDetailPage() {
                   setDraftFields((prev) => [
                     ...prev,
                     {
-                      key: crypto.randomUUID(),
+                      key: ulid(),
                       id: '',
                       label: '',
                       type: 'text',

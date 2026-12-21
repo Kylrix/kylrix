@@ -4,6 +4,7 @@
 import { z } from 'zod';
 
 export const noteCreateInputZod = z.object({
+  id: z.string().min(1).optional(),
   title: z.string().min(1),
   content: z.string().optional(),
   workspaceId: z.string().optional(),

@@ -1,3 +1,4 @@
+import { resolveId, ulid } from '@kylrix/protocol'
 import { and, asc, count, desc, eq, inArray, isNull, like, or, sql } from 'drizzle-orm'
 import { db } from './db/client'
 import {
@@ -410,7 +411,7 @@ export async function apiSubmitFeedback(
   if (modules.length > 0) payload.f_module = modules
 
   const formId = process.env.FEEDBACK_FORM_ID ?? DEFAULT_FEEDBACK_FORM_ID
-  const id = crypto.randomUUID()
+  const id = ulid()
   await db.insert(formResponses).values({
     id,
     formId,
@@ -805,7 +806,7 @@ export async function apiInviteCollaborator(userId: string, body: Record<string,
   }
 
   const now = new Date().toISOString()
-  const id = crypto.randomUUID()
+  const id = ulid()
   await db.insert(collaborators).values({
     id,
     resourceType,
@@ -1144,7 +1145,7 @@ export async function apiCreateIdea(
   const tags = Array.isArray(body.tags) ? body.tags.filter((t): t is string => typeof t === 'string') : []
 
   const now = new Date().toISOString()
-  const id = crypto.randomUUID()
+  const id = resolveId(body.id)
   const resolvedTitle = title || content.trim().split('\n')[0]
   await db.insert(ideas).values({
     id,
@@ -1159,7 +1160,7 @@ export async function apiCreateIdea(
   })
   if (workspaceId) {
     await db.insert(workspaceObjects).values({
-      id: crypto.randomUUID(),
+      id: ulid(),
       workspaceId,
       entityKind: 'note',
       entityId: id,
@@ -1398,7 +1399,7 @@ export async function apiCreateGoal(
   const tags = Array.isArray(body.tags) ? body.tags.filter((t): t is string => typeof t === 'string') : []
 
   const now = new Date().toISOString()
-  const id = crypto.randomUUID()
+  const id = resolveId(body.id)
   await db.insert(goals).values({
     id,
     userId,
@@ -1415,7 +1416,7 @@ export async function apiCreateGoal(
   })
   if (workspaceId) {
     await db.insert(workspaceObjects).values({
-      id: crypto.randomUUID(),
+      id: ulid(),
       workspaceId,
       entityKind: 'goal',
       entityId: id,
@@ -1649,7 +1650,7 @@ export async function apiCreateEvent(
     throw new ApiError(403, 'You do not have access to that workspace')
   }
   const now = new Date().toISOString()
-  const id = crypto.randomUUID()
+  const id = resolveId(body.id)
   await db.insert(events).values({
     id,
     creatorId: userId,
@@ -1669,7 +1670,7 @@ export async function apiCreateEvent(
   })
   if (workspaceId) {
     await db.insert(workspaceObjects).values({
-      id: crypto.randomUUID(),
+      id: ulid(),
       workspaceId,
       entityKind: 'event',
       entityId: id,
@@ -1896,7 +1897,7 @@ export async function apiCreateTag(userId: string, body: Record<string, unknown>
   const color = optionalStr(body.color, 32) ?? '#A855F7'
   const description = optionalStr(body.description, 500) ?? ''
   const now = new Date().toISOString()
-  const id = crypto.randomUUID()
+  const id = resolveId(body.id)
   await db.insert(tagsTable).values({
     id,
     name,
@@ -2134,7 +2135,7 @@ export async function apiEnsureThread(userId: string, body: Record<string, unkno
   }
 
   const now = new Date().toISOString()
-  const id = crypto.randomUUID()
+  const id = ulid()
   const title =
     optionalStr(body.title, 255)?.trim() ||
     `${parentKind} ${channel === 'discuss' ? 'discussion' : 'thread'}`
@@ -2181,7 +2182,7 @@ export async function apiSendThreadMessage(
   const content = str(body.content, 20_000) || str(body.text, 20_000)
   if (!content.trim()) throw new ApiError(400, 'content required')
   const now = new Date().toISOString()
-  const id = crypto.randomUUID()
+  const id = ulid()
   await db.insert(threadMessages).values({
     id,
     threadId,
@@ -2312,7 +2313,7 @@ export async function apiListAgentSessions(
 export async function apiCreateAgentSession(userId: string, body: Record<string, unknown>) {
   const title = str(body.title, 120).trim() || 'New session'
   const now = new Date().toISOString()
-  const id = crypto.randomUUID()
+  const id = resolveId(body.id)
   await db.insert(agenticSessions).values({
     id,
     userId,
@@ -2489,7 +2490,7 @@ export async function apiCreateHarnessSession(userId: string, body: Record<strin
   }
   const title = str(body.title, 200).trim() || `[${harness}] mirror`
   const now = new Date().toISOString()
-  const id = crypto.randomUUID()
+  const id = resolveId(body.id)
   const seed: Record<string, unknown>[] = [
     {
       role: 'system',
@@ -2516,7 +2517,7 @@ export async function apiCreateHarnessSession(userId: string, body: Record<strin
   })
   if (workspaceId) {
     await db.insert(workspaceObjects).values({
-      id: crypto.randomUUID(),
+      id: ulid(),
       workspaceId,
       entityKind: 'agent_session',
       entityId: id,
@@ -2583,7 +2584,7 @@ export async function apiAppendHarnessMirror(
   const allowedRoles = new Set(['user', 'assistant', 'system', 'tool', 'agent'])
   try {
     await db.insert(agenticSessionMessages).values({
-      id: crypto.randomUUID(),
+      id: ulid(),
       sessionId,
       userId,
       role: allowedRoles.has(role) ? role : 'assistant',
@@ -2806,7 +2807,7 @@ function normalizeFormFields(raw: unknown): ApiFormField[] {
     if (typeof entry === 'string') {
       const label = entry.trim().slice(0, 200)
       if (label) {
-        output.push({ id: crypto.randomUUID(), label, type: 'text', required: false, options: [] })
+        output.push({ id: ulid(), label, type: 'text', required: false, options: [] })
       }
       continue
     }
@@ -2822,7 +2823,7 @@ function normalizeFormFields(raw: unknown): ApiFormField[] {
           .slice(0, 20)
       : []
     output.push({
-      id: optionalStr(record.id, 120) ?? crypto.randomUUID(),
+      id: optionalStr(record.id, 120) ?? ulid(),
       label,
       type,
       required: bool(record.required),
@@ -2913,7 +2914,7 @@ export async function apiCreateForm(
     throw new ApiError(403, 'You do not have access to that workspace')
   }
   const now = new Date().toISOString()
-  const id = crypto.randomUUID()
+  const id = resolveId(body.id)
   await db.insert(forms).values({
     id,
     userId,
@@ -2933,7 +2934,7 @@ export async function apiCreateForm(
   })
   if (workspaceId) {
     await db.insert(workspaceObjects).values({
-      id: crypto.randomUUID(),
+      id: ulid(),
       workspaceId,
       entityKind: 'form',
       entityId: id,
@@ -3240,7 +3241,7 @@ export async function apiCreateChat(userId: string, body: Record<string, unknown
 
     const now = new Date().toISOString()
     if (!chatId) {
-      chatId = crypto.randomUUID()
+      chatId = resolveId(body.id)
       await db.insert(conversations).values({
         id: chatId,
         creatorId: userId,
@@ -3251,9 +3252,9 @@ export async function apiCreateChat(userId: string, body: Record<string, unknown
         updatedAt: now,
       })
       await db.insert(conversationMembers).values([
-        { id: crypto.randomUUID(), conversationId: chatId, userId, role: 'owner', joinedAt: Date.now() },
+        { id: ulid(), conversationId: chatId, userId, role: 'owner', joinedAt: Date.now() },
         {
-          id: crypto.randomUUID(),
+          id: ulid(),
           conversationId: chatId,
           userId: participantId,
           role: 'member',
@@ -3276,7 +3277,7 @@ export async function apiCreateChat(userId: string, body: Record<string, unknown
     throw new ApiError(403, 'You cannot write to this workspace')
   }
   const now = new Date().toISOString()
-  const id = crypto.randomUUID()
+  const id = resolveId(body.id)
   await db.insert(conversations).values({
     id,
     creatorId: userId,
@@ -3289,7 +3290,7 @@ export async function apiCreateChat(userId: string, body: Record<string, unknown
     updatedAt: now,
   })
   await db.insert(conversationMembers).values({
-    id: crypto.randomUUID(),
+    id: ulid(),
     conversationId: id,
     userId,
     role: 'owner',
@@ -3297,7 +3298,7 @@ export async function apiCreateChat(userId: string, body: Record<string, unknown
   })
   if (workspaceId) {
     await db.insert(workspaceObjects).values({
-      id: crypto.randomUUID(),
+      id: ulid(),
       workspaceId,
       entityKind: 'chat',
       entityId: id,
@@ -3382,7 +3383,7 @@ export async function apiCreateChatChannel(
   }
 
   const now = new Date().toISOString()
-  const id = crypto.randomUUID()
+  const id = resolveId(body.id)
   await db.insert(inboxChannels).values({
     id,
     conversationId,
@@ -3550,8 +3551,8 @@ export async function apiCreateFlow(userId: string, body: Record<string, unknown
   const steps = normalizeFlowSteps(body.steps)
   const triggers = normalizeFlowSteps(body.triggers)
   const now = new Date().toISOString()
-  const id = crypto.randomUUID()
-  const workflowId = `wf_${crypto.randomUUID()}`
+  const id = resolveId(body.id)
+  const workflowId = id
   await db.insert(workflows).values({
     id,
     workflowId,
@@ -4166,7 +4167,7 @@ export async function apiCreateTotp(
     accountName ||
     'Authenticator'
   ).trim()
-  const id = crypto.randomUUID()
+  const id = resolveId(body.id)
   const now = new Date().toISOString()
   const workspaceId = optionalStr(opts?.workspaceId ?? body.workspaceId, 100)
   const mek = await resolveMekForActor(userId, opts?.actor, {
@@ -4220,7 +4221,7 @@ export async function apiCreateTotp(
 
   if (workspaceId) {
     await db.insert(workspaceObjects).values({
-      id: crypto.randomUUID(),
+      id: ulid(),
       workspaceId,
       entityKind: 'totp',
       entityId: id,
@@ -5178,7 +5179,7 @@ export async function apiCreateVaultItem(
   }
 
   const { encryptedFields, wrappedDek } = await sealFields(payload, VAULT_ENCRYPTED_FIELDS, mek)
-  const id = crypto.randomUUID()
+  const id = resolveId(body.id)
   const now = new Date().toISOString()
   const metadata = JSON.stringify({
     itemType,
@@ -5221,7 +5222,7 @@ export async function apiCreateVaultItem(
 
   if (workspaceId) {
     await db.insert(workspaceObjects).values({
-      id: crypto.randomUUID(),
+      id: ulid(),
       workspaceId,
       entityKind: 'credential',
       entityId: id,
@@ -5842,7 +5843,7 @@ export async function apiAttachWorkspaceObject(
   if (attached) {
     return { id: attached.id, workspaceId, entityKind, entityId, attached: true, alreadyAttached: true }
   }
-  const id = crypto.randomUUID()
+  const id = ulid()
   await db.insert(workspaceObjects).values({
     id,
     workspaceId,
@@ -5940,7 +5941,7 @@ export async function apiAddWorkspaceCollaborator(
   const keychainScope =
     body.keychainScope === undefined ? true : bool(body.keychainScope)
   await db.insert(workspaceMembers).values({
-    id: crypto.randomUUID(),
+    id: ulid(),
     workspaceId: id,
     userId: found.id,
     role: accessScope === 'admin' ? 'admin' : 'member',
@@ -5994,14 +5995,14 @@ export async function apiCreateWorkspace(userId: string, body: Record<string, un
     throw new ApiError(400, 'Visibility must be private, public, or team')
   }
   const now = new Date().toISOString()
-  const id = crypto.randomUUID()
+  const id = resolveId(body.id)
   await db.insert(workspaces).values({
     id,
     creatorId: userId,
     ownerId: userId,
     name,
     description: (str(body.description, 500) || str(body.summary, 500)).trim(),
-    inviteCode: crypto.randomUUID().replace(/-/g, ''),
+    inviteCode: ulid().replace(/-/g, ''),
     isPublic: visibility === 'public',
     isAgentic: bool(body.isAgentic),
     isLocked: false,
@@ -6009,7 +6010,7 @@ export async function apiCreateWorkspace(userId: string, body: Record<string, un
     updatedAt: now,
   })
   await db.insert(workspaceMembers).values({
-    id: crypto.randomUUID(),
+    id: ulid(),
     workspaceId: id,
     userId,
     role: 'owner',

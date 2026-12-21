@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import { and, eq, notLike } from 'drizzle-orm'
 import { db, schema } from '../db/client'
 import { markPendingCheckoutConsumed } from './pending'
@@ -72,7 +73,7 @@ async function completeLedgerRow(params: ActivationParams & { subscriptionId: st
 
     if (updated.length === 0) {
       await db.insert(schema.billingTransactions).values({
-        id: `tx_${crypto.randomUUID()}`,
+        id: ulid(),
         paymentId: params.paymentId,
         userId: params.payerUserId,
         plan: params.planId,
@@ -164,7 +165,7 @@ export async function activatePaidSubscription(params: ActivationParams): Promis
   }
 
   const now = new Date().toISOString()
-  const subscriptionId = crypto.randomUUID()
+  const subscriptionId = ulid()
 
   await db.insert(schema.subscriptions).values({
     id: subscriptionId,
@@ -220,7 +221,7 @@ export async function logBillingWebhook(input: {
 }): Promise<void> {
   try {
     await db.insert(schema.billingWebhookLogs).values({
-      id: crypto.randomUUID(),
+      id: ulid(),
       paymentId: input.paymentId ?? null,
       provider: input.provider,
       payload: input.payload.slice(0, 65_000),

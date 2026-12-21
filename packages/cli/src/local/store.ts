@@ -605,7 +605,7 @@ export const LocalStore = {
   },
 
   createVault(data: any): any {
-    const id = generateLocalId('sec');
+    const id = data.id || generateLocalId('sec');
     const now = new Date().toISOString();
     const customFieldsStr = typeof data.customFields === 'object' ? JSON.stringify(data.customFields) : data.customFields || '';
     const db = getDatabase();
@@ -730,7 +730,7 @@ export const LocalStore = {
   },
 
   createTotp(data: any): any {
-    const id = generateLocalId('totp');
+    const id = data.id || generateLocalId('totp');
     const now = new Date().toISOString();
     const db = getDatabase();
     if (db) {
@@ -1152,7 +1152,7 @@ export const LocalStore = {
   },
 
   createTag(data: any): any {
-    const id = generateLocalId('tag');
+    const id = data.id || generateLocalId('tag');
     const db = getDatabase();
     if (db) {
       db.prepare(`

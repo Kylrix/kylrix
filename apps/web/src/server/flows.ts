@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
 import { and, desc, eq, inArray, isNull, ne, or } from 'drizzle-orm'
@@ -97,7 +98,7 @@ async function attachFlowWorkspaceObject(
     .limit(1)
   if (existing.at(0)) return
   await db.insert(workspaceObjects).values({
-    id: crypto.randomUUID(),
+    id: ulid(),
     workspaceId,
     entityKind: 'flow',
     entityId: flowId,
@@ -429,12 +430,12 @@ export const createFlow = createServerFn({ method: 'POST' })
       return { id: data.id as string, updatedAt: now }
     }
 
-    const id = data.id ?? crypto.randomUUID()
+    const id = data.id ?? ulid()
     const workspaceId = data.workspaceId ?? null
     const metadata = flowMetadataWithWorkspace(null, workspaceId, now)
     const inserted = {
       id,
-      workflowId: `wf_${crypto.randomUUID()}`,
+      workflowId: id,
       name: data.name || 'Untitled flow',
       description: data.description,
       niche: 'general',

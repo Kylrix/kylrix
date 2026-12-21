@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import { and, asc, desc, eq, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm'
 import { db } from './db/client'
 import { notifications, scheduledJobs, user as userTable } from './db/schema'
@@ -170,7 +171,7 @@ export async function createScheduledJob(input: CreateScheduledJobInput): Promis
   const now = Date.now()
 
   const job: ScheduledJob = {
-    id: crypto.randomUUID(),
+    id: ulid(),
     userId,
     toolId,
     params,
@@ -288,7 +289,7 @@ async function deliverUserNotification(
   ctaUrl: string | null,
 ): Promise<void> {
   await db.insert(notifications).values({
-    id: crypto.randomUUID(),
+    id: ulid(),
     originatorId: userId,
     targets: JSON.stringify([userId]),
     targetPointer: ctaUrl,

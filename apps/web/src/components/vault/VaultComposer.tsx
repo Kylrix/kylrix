@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import { useEffect, useState } from 'react'
 import { Eye, EyeOff, Lock, Plus, X } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
@@ -92,14 +93,14 @@ function VaultComposerContent({
   const selectType = (next: VaultType) => {
     setType(next)
     if (next === 'env' && customFields.length === 0) {
-      setCustomFields([{ id: crypto.randomUUID(), label: '', value: '' }])
+      setCustomFields([{ id: ulid(), label: '', value: '' }])
     }
   }
 
   const addCustomField = () => {
     setCustomFields((rows) => [
       ...rows,
-      { id: crypto.randomUUID(), label: '', value: '' },
+      { id: ulid(), label: '', value: '' },
     ])
   }
 

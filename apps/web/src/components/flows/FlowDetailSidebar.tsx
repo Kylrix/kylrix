@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import { useEffect, useState } from 'react'
 import { ObjectOverflowButton } from '../context-menu/ObjectOverflowButton'
 import {
@@ -48,7 +49,7 @@ type DraftStep = { id: string; title: string; detail: string }
 
 function draftFrom(steps: FlowStep[]): DraftStep[] {
   return steps.map((step) => ({
-    id: crypto.randomUUID(),
+    id: ulid(),
     title: step.title,
     detail: step.detail,
   }))
@@ -328,7 +329,7 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   }
 
   const addRow = (target: 'steps' | 'triggers') => {
-    const row: DraftStep = { id: crypto.randomUUID(), title: '', detail: '' }
+    const row: DraftStep = { id: ulid(), title: '', detail: '' }
     if (target === 'steps') setSteps((prev) => [...prev, row])
     else setTriggers((prev) => [...prev, row])
   }

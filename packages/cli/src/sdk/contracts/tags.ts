@@ -9,6 +9,7 @@ export interface TagRecord {
 }
 
 export interface TagCreateInput {
+  id?: string;
   name: string;
   color?: string;
 }

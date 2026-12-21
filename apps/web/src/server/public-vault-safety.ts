@@ -1,5 +1,6 @@
 // Namespace import avoids Vite's browser-external top-level property access
 // when this server module is reachable from a client module graph.
+import { ulid } from '@kylrix/protocol'
 import * as nodeCrypto from 'node:crypto'
 import { and, count, eq } from 'drizzle-orm'
 import { db } from './db/client'
@@ -192,7 +193,7 @@ export async function reportPublicVaultItem(input: {
   const inserted = await db
     .insert(publicVaultReports)
     .values({
-      id: crypto.randomUUID(),
+      id: ulid(),
       itemId,
       reporterKey,
       reason,

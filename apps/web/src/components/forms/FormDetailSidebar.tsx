@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import { useEffect, useMemo, useState } from 'react'
 import { ObjectOverflowButton } from '../context-menu/ObjectOverflowButton'
 import {
@@ -73,8 +74,8 @@ type FormView = FormDetail & { localOnly?: boolean; pendingAction?: 'create' | '
 
 function fieldsFromLocal(form: LocalForm): FormField[] {
   if (form.detailFields?.length) return form.detailFields
-  return form.fields.map((label, index) => ({
-    id: `local-${index}`,
+  return form.fields.map((label) => ({
+    id: ulid(),
     label,
     type: 'text',
     required: false,
@@ -232,7 +233,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     setDescription(form.description)
     setDraftFields(
       form.fields.map((field) => ({
-        key: field.id || crypto.randomUUID(),
+        key: field.id || ulid(),
         id: field.id,
         label: field.label,
         type: field.type || 'text',
@@ -274,8 +275,8 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     if (!form || busy) return
     const nextFields: FormField[] = draftFields
       .filter((field) => field.label.trim())
-      .map((field, index) => ({
-        id: field.id || `field-${index + 1}`,
+      .map((field) => ({
+        id: field.id || ulid(),
         label: field.label.trim(),
         type: field.type,
         required: field.required,
@@ -466,7 +467,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                   setDraftFields((prev) => [
                     ...prev,
                     {
-                      key: crypto.randomUUID(),
+                      key: ulid(),
                       id: '',
                       label: '',
                       type: 'text',

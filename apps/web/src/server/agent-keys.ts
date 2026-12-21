@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import { and, eq, sql } from 'drizzle-orm'
 import { db } from './db/client'
 import { agents, apiKeys, profiles, workspaces } from './db/schema'
@@ -310,7 +311,7 @@ export async function apiProvisionAgent(
 ): Promise<ProvisionedAgent> {
   requireProvisionScope(actorScopes)
   await assertFreeAgentKeyCapacity(userId, 'agentic_pat')
-  const targetAgentId = body.agentId ? String(body.agentId).trim() : crypto.randomUUID()
+  const targetAgentId = body.agentId ? String(body.agentId).trim() : ulid()
   const identity = await apiInitAgentIdentity(userId, actorScopes, targetAgentId, body)
 
   const requestedScopes =

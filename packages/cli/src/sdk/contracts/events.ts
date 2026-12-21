@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { MCP_ID_INPUT, MCP_WORKSPACE_LIMIT_INPUT, mcpItemsOutput } from './common';
 
 export const eventCreateInputZod = z.object({
+  id: z.string().min(1).optional(),
   title: z.string().min(1),
   description: z.string().optional(),
   startTime: z.string().min(1),

@@ -107,7 +107,7 @@ export async function createFormCommand(
     if (isAuthed) {
       try {
         const client = getClient(opts);
-        const cloudItem = await client.forms.create(payload);
+        const cloudItem = await client.forms.create({ ...payload, id: item.id });
         LocalStore.markFormSynced(item.id, cloudItem.id);
         item.syncStatus = 'synced';
         item.cloudId = cloudItem.id;

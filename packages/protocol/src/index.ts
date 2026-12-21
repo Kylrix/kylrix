@@ -8,6 +8,9 @@
 
 export const PROTOCOL_VERSION = '0.0.0';
 
+export { ulid, isUlid, resolveId, setUlidRandomizer } from './ulid';
+export type { UlidRandomizer } from './ulid';
+
 export const ENTITY_KINDS = [
   'note',
   'goal',

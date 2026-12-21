@@ -99,7 +99,7 @@ export async function createFlowCommand(
     if (isAuthed) {
       try {
         const client = getClient(opts);
-        const cloudItem = await client.flows.create(payload);
+        const cloudItem = await client.flows.create({ ...payload, id: item.id });
         LocalStore.markFlowSynced(item.id, cloudItem.id);
         item.syncStatus = 'synced';
         item.cloudId = cloudItem.id;

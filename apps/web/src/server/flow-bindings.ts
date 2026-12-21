@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import { and, eq } from 'drizzle-orm'
 import { db } from './db/client'
 import { flowBindings } from './db/schema'
@@ -170,7 +171,7 @@ export const FlowBindingService = {
     }
 
     const created: typeof flowBindings.$inferSelect = {
-      id: crypto.randomUUID(),
+      id: ulid(),
       userId: params.userId,
       flowId: params.flowId,
       scopeType: params.scopeType,

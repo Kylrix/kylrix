@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
 import { eq } from 'drizzle-orm'
@@ -138,10 +139,10 @@ export const importAccountData = createServerFn({ method: 'POST' })
     }
 
     const nextId = async (kindName: Kind, original: string) => {
-      if (!original) return crypto.randomUUID()
+      if (!original) return ulid()
       const trimmed = original.slice(0, 128)
       const existing = await findById(kindName, trimmed)
-      return existing.length > 0 ? crypto.randomUUID() : trimmed
+      return existing.length > 0 ? ulid() : trimmed
     }
 
     for (const kind of STRING_KINDS) {
@@ -247,7 +248,7 @@ export const importAccountData = createServerFn({ method: 'POST' })
             const id = await nextId('workflows', str(row.id))
             await db.insert(workflows).values({
               id,
-              workflowId: crypto.randomUUID(),
+              workflowId: id,
               name: str(row.name, 'Untitled flow'),
               description: str(row.description) || '',
               niche: str(row.niche, 'general'),

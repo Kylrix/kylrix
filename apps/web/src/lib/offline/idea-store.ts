@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import type { Idea } from '../../server/ideas'
 import { createLocalStore } from './store'
 import { capturePendingPatch, pendingBaseOf } from './pending-patch'
@@ -44,7 +45,7 @@ export function buildLocalIdea(input: { title?: string; content?: string; worksp
     content.trim().split('\n')[0]?.slice(0, 206) ||
     'Untitled'
   return {
-    id: crypto.randomUUID(),
+    id: ulid(),
     title,
     content,
     summary: null,

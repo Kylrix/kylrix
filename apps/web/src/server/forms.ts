@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
 import { and, count, desc, eq, inArray, isNull, or } from 'drizzle-orm'
@@ -174,7 +175,7 @@ export const createForm = createServerFn({ method: 'POST' })
       id?: string
       title?: string
       description?: string
-      fields?: string[]
+      fields?: Array<string | { id?: string; label?: string; title?: string; type?: string; required?: boolean; options?: string[] }>
       workspaceId?: string | null
     }) => ({
       id: input.id ? String(input.id).slice(0, 64) : undefined,
@@ -182,8 +183,26 @@ export const createForm = createServerFn({ method: 'POST' })
       description: String(input.description ?? '').trim().slice(0, 2_000),
       fields: Array.isArray(input.fields)
         ? input.fields
-            .map((label) => String(label).trim().slice(0, 200))
-            .filter(Boolean)
+            .map((field) => {
+              if (typeof field === 'string') {
+                const label = field.trim().slice(0, 200)
+                return label ? { id: undefined, label, type: 'text', required: false, options: [] as string[] } : null
+              }
+              if (typeof field !== 'object') return null
+              const label = String(field.label ?? field.title ?? '').trim().slice(0, 200)
+              if (!label) return null
+              const options = Array.isArray(field.options)
+                ? field.options.map((option) => String(option).trim().slice(0, 200)).filter(Boolean).slice(0, 20)
+                : []
+              return {
+                id: field.id ? String(field.id).trim().slice(0, 64) || undefined : undefined,
+                label,
+                type: String(field.type ?? 'text').slice(0, 40) || 'text',
+                required: Boolean(field.required),
+                options,
+              }
+            })
+            .filter((field): field is { id: string | undefined; label: string; type: string; required: boolean; options: string[] } => Boolean(field))
             .slice(0, 50)
         : [],
       workspaceId: input.workspaceId ? String(input.workspaceId) : null,
@@ -232,12 +251,13 @@ export const createForm = createServerFn({ method: 'POST' })
       )
     }
 
-    const id = data.id ?? crypto.randomUUID()
-    const fields = data.fields.map((label) => ({
-      id: crypto.randomUUID(),
-      label,
-      type: 'text',
-      required: false,
+    const id = data.id ?? ulid()
+    const fields = data.fields.map((field) => ({
+      id: field.id ?? ulid(),
+      label: field.label,
+      type: field.type,
+      required: field.required,
+      ...(field.options.length > 0 ? { options: field.options } : {}),
     }))
 
     if (existing) {
@@ -285,7 +305,7 @@ export const createForm = createServerFn({ method: 'POST' })
         .limit(1)
       if (!joins.at(0)) {
         await db.insert(workspaceObjects).values({
-          id: crypto.randomUUID(),
+          id: ulid(),
           workspaceId: data.workspaceId,
           entityKind: 'form',
           entityId: id,
@@ -689,7 +709,7 @@ export const updateForm = createServerFn({ method: 'POST' })
 
     const fields = data.fields?.map((field) => ({
       ...field,
-      id: field.id || crypto.randomUUID(),
+      id: field.id || ulid(),
     }))
 
     const now = new Date().toISOString()
@@ -861,7 +881,7 @@ export const submitFormResponse = createServerFn({ method: 'POST' })
     const now = new Date().toISOString()
 
     await db.insert(formResponses).values({
-      id: crypto.randomUUID(),
+      id: ulid(),
       formId: data.formId,
       respondentId: userId,
       dataJson: JSON.stringify(data.answers),

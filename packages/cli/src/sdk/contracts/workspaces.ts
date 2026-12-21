@@ -9,6 +9,7 @@ export type WorkspaceVisibility = (typeof WORKSPACE_VISIBILITIES)[number];
 export const WORKSPACE_COLLABORATOR_ROLES = ['read', 'write', 'admin', 'editor', 'viewer'] as const;
 
 export const workspaceCreateInputZod = z.object({
+  id: z.string().min(1).optional(),
   title: z.string().min(1),
   summary: z.string().optional(),
   visibility: z.enum(WORKSPACE_VISIBILITIES).optional(),

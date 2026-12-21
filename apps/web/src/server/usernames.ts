@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import { and, eq, isNull, or, sql } from 'drizzle-orm'
 import { db } from './db/client'
 import { profiles, user } from './db/schema'
@@ -72,11 +73,7 @@ function fallbackBase(seed: UsernameSeed): string {
 }
 
 function randomToken(length = 8): string {
-  return crypto
-    .randomUUID()
-    .replace(/[^a-z0-9]/gi, '')
-    .toLowerCase()
-    .slice(0, length)
+  return ulid().toLowerCase().slice(0, length)
 }
 
 export function buildUsernameCandidates(seed: UsernameSeed): string[] {

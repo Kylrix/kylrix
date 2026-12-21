@@ -319,6 +319,9 @@ importers:
       '@clack/prompts':
         specifier: ^0.9.1
         version: 0.9.1
+      '@kylrix/protocol':
+        specifier: workspace:*
+        version: link:../protocol
       commander:
         specifier: ^13.1.0
         version: 13.1.0

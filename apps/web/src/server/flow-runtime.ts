@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import { and, desc, eq, inArray } from 'drizzle-orm'
 import { db } from './db/client'
 import {
@@ -465,7 +466,7 @@ async function sendInboxMessage(
     if (shared.length === 0) {
       throw new Error('inbox.send: you can only message people who share a workspace with you')
     }
-    conversationId = crypto.randomUUID()
+    conversationId = ulid()
     const now = new Date().toISOString()
     await db.insert(conversations).values({
       id: conversationId,
@@ -478,14 +479,14 @@ async function sendInboxMessage(
     })
     await db.insert(conversationMembers).values([
       {
-        id: crypto.randomUUID(),
+        id: ulid(),
         conversationId,
         userId: scope.userId,
         role: 'owner',
         joinedAt: Date.now(),
       },
       {
-        id: crypto.randomUUID(),
+        id: ulid(),
         conversationId,
         userId: recipientId,
         role: 'member',
@@ -547,7 +548,7 @@ async function notifySelf(
   const body = asString(params.body ?? params.message).slice(0, 8_000)
   const type = asString(params.type || 'flow').slice(0, 64)
   await db.insert(notifications).values({
-    id: crypto.randomUUID(),
+    id: ulid(),
     originatorId: scope.userId,
     targets: JSON.stringify([scope.userId]),
     targetPointer: safeLinkUrl(params.ctaUrl, { allowRelative: true }),
@@ -605,7 +606,7 @@ async function createIdeaFromFlow(
   scope: FlowRunScope,
 ): Promise<Record<string, unknown>> {
   const now = new Date().toISOString()
-  const id = params.id ? String(params.id) : crypto.randomUUID()
+  const id = params.id ? String(params.id) : ulid()
   await db.insert(ideas).values({
     id,
     userId: scope.userId,
@@ -647,7 +648,7 @@ async function createGoalFromFlow(
   scope: FlowRunScope,
 ): Promise<Record<string, unknown>> {
   const now = new Date().toISOString()
-  const id = params.id ? String(params.id) : crypto.randomUUID()
+  const id = params.id ? String(params.id) : ulid()
   await db.insert(goals).values({
     id,
     userId: scope.userId,
@@ -690,7 +691,7 @@ async function createFormFromFlow(
   scope: FlowRunScope,
 ): Promise<Record<string, unknown>> {
   const now = new Date().toISOString()
-  const id = params.id ? String(params.id) : crypto.randomUUID()
+  const id = params.id ? String(params.id) : ulid()
   await db.insert(forms).values({
     id,
     userId: scope.userId,
@@ -717,7 +718,7 @@ async function createEventFromFlow(
     throw new Error('objects.event.create: startTime and endTime required')
   }
   const now = new Date().toISOString()
-  const id = params.id ? String(params.id) : crypto.randomUUID()
+  const id = params.id ? String(params.id) : ulid()
   await db.insert(events).values({
     id,
     creatorId: scope.userId,
@@ -810,7 +811,7 @@ async function executeFlow(
   if (depth > MAX_DEPTH) return
   if (await isUserLocked(userId)) return
 
-  const runId = crypto.randomUUID()
+  const runId = ulid()
   const started = Date.now()
   const stepResults: unknown[] = []
   const scopeData: ScopeData = {

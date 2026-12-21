@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
 import { and, asc, eq, inArray, isNull, or } from 'drizzle-orm'
@@ -202,7 +203,7 @@ export const createEvent = createServerFn({ method: 'POST' })
       )
     }
 
-    const id = data.id ?? crypto.randomUUID()
+    const id = data.id ?? ulid()
 
     if (existing) {
       await db
@@ -252,7 +253,7 @@ export const createEvent = createServerFn({ method: 'POST' })
         .limit(1)
       if (!joins.at(0)) {
         await db.insert(workspaceObjects).values({
-          id: crypto.randomUUID(),
+          id: ulid(),
           workspaceId: data.workspaceId,
           entityKind: 'event',
           entityId: id,

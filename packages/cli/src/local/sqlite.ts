@@ -2,40 +2,14 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { createRequire } from 'node:module';
 import { resolveEnvironment } from '../config';
-
-const ENCODING = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+import { ulid } from '../lib/utils/ulid';
 
 /**
  * Universally Unique Lexicographically Sortable Identifier (ULID).
- * Generates standard 26-character Crockford Base32 ULID.
+ * Delegates to the shared protocol generator.
  */
 export function generateLocalId(_prefix?: string): string {
-  const now = Date.now();
-  let timeStr = '';
-  let n = now;
-  for (let i = 9; i >= 0; i--) {
-    const mod = n % 32;
-    timeStr = ENCODING[mod] + timeStr;
-    n = Math.floor(n / 32);
-  }
-  const bytes = new Uint8Array(16);
-  if (typeof globalThis !== 'undefined' && globalThis.crypto?.getRandomValues) {
-    globalThis.crypto.getRandomValues(bytes);
-  } else {
-    try {
-      const requireFunc = createRequire(import.meta.url);
-      const cryptoModule = requireFunc('node:crypto');
-      const buf = cryptoModule.randomBytes(16);
-      bytes.set(buf);
-    } catch {
-      for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
-    }
-  }
-  let randStr = '';
-  for (let i = 0; i < 16; i++) {
-    randStr += ENCODING[bytes[i] & 31];
-  }
-  return timeStr + randStr;
+  return ulid();
 }
 
 const dbInstances = new Map<string, any>();

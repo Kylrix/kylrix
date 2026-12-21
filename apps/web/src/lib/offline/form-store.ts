@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import type { Form, FormDetail, FormField } from '../../server/forms'
 import { createLocalStore } from './store'
 import { capturePendingPatch, pendingBaseOf } from './pending-patch'
@@ -46,8 +47,15 @@ export function buildLocalForm(input: {
   workspaceId?: string | null
 }): LocalForm {
   const now = new Date().toISOString()
+  const detailFields: FormField[] = input.fields.map((label) => ({
+    id: ulid(),
+    label,
+    type: 'text',
+    required: false,
+    options: [],
+  }))
   return {
-    id: crypto.randomUUID(),
+    id: ulid(),
     title: input.title.trim().slice(0, 200),
     description: String(input.description ?? '').slice(0, 20_000),
     isPublished: false,
@@ -60,6 +68,7 @@ export function buildLocalForm(input: {
     updatedAt: now,
     localOnly: true,
     fields: input.fields,
+    detailFields,
     pendingAction: 'create',
   }
 }

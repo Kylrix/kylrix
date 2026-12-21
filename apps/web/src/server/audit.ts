@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import { db } from './db/client'
 import type { BearerAuth } from './pats'
 
@@ -177,11 +178,7 @@ export function ensureAuditSchema(): Promise<void> {
 }
 
 function newAuditId(): string {
-  try {
-    return `aud_${crypto.randomUUID().replace(/-/g, '')}`
-  } catch {
-    return `aud_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`
-  }
+  return ulid()
 }
 
 async function writeAuditRow(input: AuditEventInput): Promise<void> {

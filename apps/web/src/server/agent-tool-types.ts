@@ -1,3 +1,5 @@
+import { ulid } from '@kylrix/protocol'
+
 export type AgentToolField = 'read' | 'write'
 
 export type AgentToolDescriptor = {
@@ -38,7 +40,7 @@ export function sanitizeToolCalls(value: unknown): AgentToolCall[] {
         ? (row.arguments as Record<string, unknown>)
         : {}
     calls.push({
-      id: typeof row.id === 'string' && row.id ? row.id : `tool_${calls.length}`,
+      id: typeof row.id === 'string' && row.id ? row.id : ulid(),
       name,
       arguments: args,
       status: row.status === 'error' ? 'error' : 'ok',

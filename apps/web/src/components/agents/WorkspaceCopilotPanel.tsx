@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ObjectOverflowButton } from '../context-menu/ObjectOverflowButton'
 import {
@@ -555,7 +556,7 @@ function WorkspaceCopilotPanelContent({
       }
 
       const optimisticMessage: DisplayMessage = {
-        id: `optimistic_${Date.now()}`,
+        id: ulid(),
         role: 'user',
         content: text,
         source: 'kylrix-web',

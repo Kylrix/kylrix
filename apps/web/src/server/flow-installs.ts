@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import { and, eq, or, sql } from 'drizzle-orm'
 import { db } from './db/client'
 import { flowInstalls, workflows } from './db/schema'
@@ -158,7 +159,7 @@ export const FlowInstallService = {
     }
 
     const now = new Date().toISOString()
-    const installId = crypto.randomUUID()
+    const installId = ulid()
     await db.insert(flowInstalls).values({
       id: installId,
       flowId: flow.id,

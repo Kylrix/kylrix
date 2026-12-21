@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
 import { and, count, eq, inArray } from 'drizzle-orm'
@@ -573,7 +574,7 @@ export const moveObjectToWorkspace = createServerFn({ method: 'POST' })
 
     if (targetWorkspaceId) {
       await db.insert(workspaceObjects).values({
-        id: crypto.randomUUID(),
+        id: ulid(),
         workspaceId: targetWorkspaceId,
         entityKind: canonicalKind === 'credential' ? 'credential' : canonicalKind,
         entityId,

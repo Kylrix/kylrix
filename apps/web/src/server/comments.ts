@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
 import { and, asc, eq, isNull, or } from 'drizzle-orm'
@@ -200,7 +201,7 @@ export const addNoteComment = createServerFn({ method: 'POST' })
     const userId = actor.id
 
     const now = new Date().toISOString()
-    const id = crypto.randomUUID()
+    const id = ulid()
 
     await db.insert(comments).values({
       id,
@@ -414,7 +415,7 @@ export const addObjectComment = createServerFn({ method: 'POST' })
     const userId = actor.id
 
     const now = new Date().toISOString()
-    const id = crypto.randomUUID()
+    const id = ulid()
     await db.insert(comments).values({
       id,
       targetId: data.targetId,

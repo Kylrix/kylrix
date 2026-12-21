@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
 import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm'
@@ -858,7 +859,7 @@ export async function mintScopedTokenForUser(
 
   let grant: TokenGrantView | null = null
   if (grantBinding) {
-    const grantId = crypto.randomUUID()
+    const grantId = ulid()
     const primary = grantResources[0]
     const grantRow = {
       id: grantId,
@@ -886,7 +887,7 @@ export async function mintScopedTokenForUser(
 
   if (workspaceId) {
     await db.insert(workspaceObjects).values({
-      id: crypto.randomUUID(),
+      id: ulid(),
       workspaceId,
       entityKind: 'pat',
       entityId: created.id,
