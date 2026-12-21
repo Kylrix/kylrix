@@ -27,7 +27,7 @@ import {
   ADMIN_BTN_GHOST,
   ADMIN_BTN_PRIMARY,
   ADMIN_CARD,
-  ADMIN_CARD_TIGHT,
+  ADMIN_STAT_CARD,
   ErrorNotice,
   StatusPill,
   downloadTextFile,
@@ -142,6 +142,15 @@ export const ADMIN_SECTIONS: Array<{
 
 const NAV_GROUPS = ['Overview', 'Revenue & Data', 'Audience & Operations', 'Trust & Security']
 
+const SIDEBAR_GHOST_BTN = ADMIN_BTN_GHOST.replace(
+  'bg-[var(--ob-canvas)]',
+  'bg-[var(--ob-surface)]',
+)
+const SIDEBAR_DANGER_BTN = ADMIN_BTN_DANGER.replace(
+  'bg-[var(--ob-canvas)]',
+  'bg-[var(--ob-surface)]',
+)
+
 export function isAdminSection(value: unknown): value is AdminSection {
   return (
     typeof value === 'string' && ADMIN_SECTIONS.some((entry) => entry.key === value)
@@ -170,7 +179,7 @@ export function AdminConsole({
   return (
     <div className="min-h-dvh bg-[var(--ob-canvas)] text-[var(--ob-text)]">
       <div className="mx-auto flex w-full max-w-[1680px]">
-        <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r border-[var(--ob-border)] bg-[var(--ob-panel)] lg:flex">
+        <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r border-[var(--ob-border)] bg-[var(--ob-surface)] lg:flex">
           <div className="flex items-center gap-3 border-b border-[var(--ob-border)] px-4 py-4">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--ob-primary)] text-[var(--ob-on-primary)]">
               <ShieldCheck size={18} />
@@ -205,17 +214,13 @@ export function AdminConsole({
                           aria-current={active ? 'page' : undefined}
                           className={`flex w-full cursor-pointer items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left text-xs font-bold transition-colors ${
                             active
-                              ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)] text-[var(--ob-text-strong)]'
-                              : 'border-transparent text-white hover:border-[var(--ob-border)] hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]'
+                              ? 'border-[var(--ob-primary)] bg-[var(--ob-primary)] text-[var(--ob-on-primary)]'
+                              : 'border-[var(--ob-border-soft)] bg-[var(--ob-canvas)] text-white hover:border-[var(--ob-border-strong)] hover:text-white'
                           }`}
                         >
                           <Icon
                             size={14}
-                            className={
-                              active
-                                ? 'shrink-0 text-white'
-                                : 'shrink-0 text-white'
-                            }
+                            className="shrink-0"
                           />
                           <span className="truncate">{label}</span>
                         </button>
@@ -228,7 +233,7 @@ export function AdminConsole({
           </nav>
 
           <div className="border-t border-[var(--ob-border)] p-3">
-            <div className="mb-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] p-3">
+            <div className="mb-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-3">
               <p className="m-0 truncate text-xs font-black text-[var(--ob-text-strong)]">
                 {admin.name}
               </p>
@@ -242,12 +247,12 @@ export function AdminConsole({
             <div className="flex flex-col gap-2">
               <Link
                 to="/app"
-                className={`${ADMIN_BTN_GHOST} w-full no-underline`}
+                className={`${SIDEBAR_GHOST_BTN} w-full no-underline`}
               >
                 <ArrowLeft size={13} />
                 Back to app
               </Link>
-              <button type="button" onClick={() => void signOut()} className={`${ADMIN_BTN_DANGER} w-full`}>
+              <button type="button" onClick={() => void signOut()} className={`${SIDEBAR_DANGER_BTN} w-full`}>
                 <LogOut size={13} />
                 Sign out
               </button>
@@ -256,7 +261,7 @@ export function AdminConsole({
         </aside>
 
         <div className="min-w-0 flex-1">
-          <header className="sticky top-0 z-20 border-b border-[var(--ob-border)] bg-[var(--ob-canvas)]">
+          <header className="sticky top-0 z-20 border-b border-[var(--ob-border)] bg-[var(--ob-surface)]">
             <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
               <div className="flex min-w-0 items-center gap-3">
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--ob-primary)] text-[var(--ob-on-primary)] lg:hidden">
@@ -272,13 +277,13 @@ export function AdminConsole({
                 </div>
               </div>
               <div className="flex shrink-0 items-center gap-2">
-                <span className="hidden items-center gap-1.5 rounded-full border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] px-2.5 py-1 text-[10px] font-bold text-white md:inline-flex">
+                <span className="hidden items-center gap-1.5 rounded-full border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-1 text-[10px] font-bold text-white md:inline-flex">
                   <span className="h-1.5 w-1.5 rounded-full bg-[var(--ob-success)]" />
                   Session-gated
                 </span>
                 <Link
                   to="/app"
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] px-2.5 py-1.5 text-[11px] font-bold text-[var(--ob-text)] no-underline hover:bg-[var(--ob-hover)] lg:hidden"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-1.5 text-[11px] font-bold text-[var(--ob-text)] no-underline hover:border-[var(--ob-border-strong)] lg:hidden"
                 >
                   <ArrowLeft size={12} />
                   App
@@ -286,7 +291,7 @@ export function AdminConsole({
                 <button
                   type="button"
                   onClick={() => void signOut()}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-[var(--ob-hover)] lg:hidden"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-1.5 text-[11px] font-bold text-white hover:border-[var(--ob-border-strong)] lg:hidden"
                 >
                   <LogOut size={12} />
                   Sign out
@@ -305,8 +310,8 @@ export function AdminConsole({
                       aria-current={active ? 'page' : undefined}
                       className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold ${
                         active
-                          ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)] text-[var(--ob-text-strong)]'
-                          : 'border-[var(--ob-border)] bg-[var(--ob-surface-raised)] text-white'
+                          ? 'border-[var(--ob-primary)] bg-[var(--ob-primary)] text-[var(--ob-on-primary)]'
+                          : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white'
                       }`}
                     >
                       <Icon size={12} />
@@ -354,7 +359,7 @@ function MetricCard({
   accent?: string
 }) {
   return (
-    <div className={ADMIN_CARD_TIGHT}>
+    <div className={ADMIN_STAT_CARD}>
       <div className="flex items-start justify-between gap-2">
         <p className="m-0 text-[10px] font-bold tracking-[0.1em] text-white uppercase">
           {label}
@@ -682,7 +687,7 @@ function AdminDashboard() {
                     {row.value}
                   </span>
                 </div>
-                <div className="h-2 overflow-hidden rounded-full bg-[var(--ob-surface-alt)]">
+                <div className="h-2 overflow-hidden rounded-full bg-[var(--ob-canvas)]">
                   <div
                     className={`h-full rounded-full ${row.color}`}
                     style={{ width: `${Math.max(2, (row.value / completedBase) * 100)}%` }}
@@ -692,7 +697,7 @@ function AdminDashboard() {
             ))}
           </div>
           <div className="mt-4 grid grid-cols-2 gap-2">
-            <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] p-3">
+            <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3">
               <p className="m-0 text-[10px] font-bold tracking-wider text-white uppercase">
                 Webhooks (24h)
               </p>
@@ -703,7 +708,7 @@ function AdminDashboard() {
                 {stats.webhookFailures24h} failed · {stats.webhookFailures7d} in 7d
               </p>
             </div>
-            <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] p-3">
+            <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3">
               <p className="m-0 text-[10px] font-bold tracking-wider text-white uppercase">
                 Last webhook
               </p>
@@ -731,7 +736,7 @@ function AdminDashboard() {
               {stats.transactionsTotal} total
             </span>
           </div>
-          <div className="mt-3 overflow-x-auto rounded-xl border border-[var(--ob-border)]">
+          <div className="mt-3 overflow-x-auto rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)]">
             <table className="w-full min-w-[620px] border-collapse text-left text-xs">
               <thead className="bg-[var(--ob-surface)] text-[10px] font-bold tracking-wider text-white uppercase">
                 <tr>
@@ -752,7 +757,7 @@ function AdminDashboard() {
                   </tr>
                 )}
                 {stats.recentTransactions.map((tx) => (
-                  <tr key={`${tx.id}-${tx.paymentId}`} className="hover:bg-[var(--ob-hover)]">
+                  <tr key={`${tx.id}-${tx.paymentId}`} className="hover:bg-[var(--ob-surface)]">
                     <td className="max-w-[180px] truncate px-3 py-2.5 text-white">
                       {tx.userEmail || '—'}
                     </td>
@@ -766,7 +771,7 @@ function AdminDashboard() {
                       {tx.provider || '—'}
                     </td>
                     <td className="px-3 py-2.5">
-                      <StatusPill tone={statusTone(tx.status)}>{tx.status}</StatusPill>
+                      <StatusPill tone={statusTone(tx.status)} className="bg-[var(--ob-surface)]">{tx.status}</StatusPill>
                     </td>
                     <td className="px-3 py-2.5 whitespace-nowrap text-[10px] text-white">
                       {formatDate(tx.date)}
@@ -788,7 +793,7 @@ function AdminDashboard() {
             {contentFootprint.map((item) => (
               <div
                 key={item.label}
-                className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] px-3 py-2.5"
+                className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2.5"
               >
                 <p className="m-0 text-[10px] font-bold tracking-wider text-white uppercase">
                   {item.label}
@@ -800,7 +805,7 @@ function AdminDashboard() {
             ))}
           </div>
           <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-            <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] px-3 py-2.5">
+            <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2.5">
               <p className="m-0 text-[10px] font-bold tracking-wider text-white uppercase">
                 Workspaces
               </p>
@@ -808,7 +813,7 @@ function AdminDashboard() {
                 {formatNumber(stats.workspaces)}
               </p>
             </div>
-            <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] px-3 py-2.5">
+            <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2.5">
               <p className="m-0 text-[10px] font-bold tracking-wider text-white uppercase">
                 Members
               </p>
@@ -816,7 +821,7 @@ function AdminDashboard() {
                 {formatNumber(stats.workspaceMembers)}
               </p>
             </div>
-            <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] px-3 py-2.5">
+            <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2.5">
               <p className="m-0 text-[10px] font-bold tracking-wider text-white uppercase">
                 Audit (24h)
               </p>
@@ -824,7 +829,7 @@ function AdminDashboard() {
                 {formatNumber(stats.auditEvents24h)}
               </p>
             </div>
-            <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] px-3 py-2.5">
+            <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2.5">
               <p className="m-0 text-[10px] font-bold tracking-wider text-white uppercase">
                 Security (24h)
               </p>

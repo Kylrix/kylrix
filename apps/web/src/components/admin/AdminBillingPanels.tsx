@@ -32,10 +32,13 @@ import type {
 import { SettingsSwitch } from '../settings/SidebarChoiceField'
 import {
   ADMIN_BTN_GHOST,
+  ADMIN_BTN_GHOST_NESTED,
   ADMIN_BTN_PRIMARY,
   ADMIN_CARD,
   ADMIN_CARD_TIGHT,
   ADMIN_INPUT,
+  ADMIN_INPUT_NESTED,
+  ADMIN_STAT_CARD,
   ADMIN_LABEL,
   CopyButton,
   ErrorNotice,
@@ -175,7 +178,7 @@ export function AdminUsersPanel() {
           )}
         </div>
 
-        <div className="mt-3 overflow-x-auto rounded-xl border border-[var(--ob-border)]">
+        <div className="mt-3 overflow-x-auto rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)]">
           <table className="w-full min-w-[680px] border-collapse text-left text-xs">
             <thead className="bg-[var(--ob-surface)] text-[10px] font-bold tracking-wider text-white uppercase">
               <tr>
@@ -195,7 +198,7 @@ export function AdminUsersPanel() {
                 </tr>
               )}
               {users.map((user) => (
-                <tr key={user.id} className="hover:bg-[var(--ob-hover)]">
+                <tr key={user.id} className="hover:bg-[var(--ob-surface)]">
                   <td className="px-3 py-2.5">
                     <div className="flex items-center gap-2.5">
                       <SettingsSwitch
@@ -224,7 +227,10 @@ export function AdminUsersPanel() {
                     </div>
                   </td>
                   <td className="px-3 py-2.5">
-                    <StatusPill tone={user.role === 'admin' ? 'info' : 'neutral'}>
+                    <StatusPill
+                      tone={user.role === 'admin' ? 'info' : 'neutral'}
+                      className="bg-[var(--ob-surface)]"
+                    >
                       {user.role}
                     </StatusPill>
                   </td>
@@ -335,7 +341,7 @@ export function AdminBillingPanel() {
               hint: `${summary.webhooks24h} in 24h · ${summary.webhookFailures7d} in 7d · ${summary.webhooksTotal} total`,
             },
           ].map((card) => (
-            <div key={card.label} className={ADMIN_CARD_TIGHT}>
+            <div key={card.label} className={ADMIN_STAT_CARD}>
               <p className="m-0 text-[10px] font-bold tracking-[0.1em] text-white uppercase">
                 {card.label}
               </p>
@@ -456,7 +462,7 @@ export function AdminBillingPanel() {
           </div>
         </div>
 
-        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] p-2.5">
+        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-2.5">
           <FileCheck2 size={14} className="text-white" />
           <span className="text-[11px] font-bold text-white">
             Generate dossier for transaction/payment ID:
@@ -468,13 +474,13 @@ export function AdminBillingPanel() {
               if (event.key === 'Enter') generateDossier(dossierQuery)
             }}
             placeholder="tx_… or pay_…"
-            className={`${ADMIN_INPUT} max-w-xs`}
+            className={`${ADMIN_INPUT_NESTED} max-w-xs`}
           />
           <button
             type="button"
             onClick={() => generateDossier(dossierQuery)}
             disabled={!dossierQuery.trim() || busyKey !== null}
-            className={ADMIN_BTN_GHOST}
+            className={ADMIN_BTN_GHOST_NESTED}
           >
             <FileCheck2 size={13} />
             Dossier
@@ -496,7 +502,7 @@ export function AdminBillingPanel() {
           )}
         </div>
 
-        <div className="mt-3 overflow-x-auto rounded-xl border border-[var(--ob-border)]">
+        <div className="mt-3 overflow-x-auto rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)]">
           <table className="w-full min-w-[900px] border-collapse text-left text-xs">
             <thead className="bg-[var(--ob-surface)] text-[10px] font-bold tracking-wider text-white uppercase">
               <tr>
@@ -526,7 +532,7 @@ export function AdminBillingPanel() {
                 </tr>
               )}
               {overview?.transactions.map((tx) => (
-                <tr key={tx.id} className="hover:bg-[var(--ob-hover)]">
+                <tr key={tx.id} className="hover:bg-[var(--ob-surface)]">
                   <td className="px-3 py-2.5 whitespace-nowrap text-[10px] text-white">
                     {formatDate(tx.createdAt)}
                   </td>
@@ -556,14 +562,14 @@ export function AdminBillingPanel() {
                     {tx.provider || '—'}
                   </td>
                   <td className="px-3 py-2.5">
-                    <StatusPill tone={billingStatusTone(tx.status)}>{tx.status}</StatusPill>
+                    <StatusPill tone={billingStatusTone(tx.status)} className="bg-[var(--ob-surface)]">{tx.status}</StatusPill>
                   </td>
                   <td className="px-3 py-2.5">
                     <button
                       type="button"
                       onClick={() => generateDossier(tx.paymentId || tx.id)}
                       disabled={busyKey !== null}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] px-2 py-1 text-[10px] font-bold text-white hover:text-[var(--ob-text-strong)] disabled:opacity-50"
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2 py-1 text-[10px] font-bold text-white hover:border-[var(--ob-border-strong)] hover:text-[var(--ob-text-strong)] disabled:opacity-50"
                       title="Generate fulfillment & chargeback dossier"
                     >
                       {busyKey === `dossier:${tx.paymentId || tx.id}` ? (
@@ -608,7 +614,7 @@ export function AdminBillingPanel() {
             Export webhooks CSV
           </button>
         </div>
-        <div className="mt-3 overflow-x-auto rounded-xl border border-[var(--ob-border)]">
+        <div className="mt-3 overflow-x-auto rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)]">
           <table className="w-full min-w-[760px] border-collapse text-left text-xs">
             <thead className="bg-[var(--ob-surface)] text-[10px] font-bold tracking-wider text-white uppercase">
               <tr>
@@ -629,7 +635,7 @@ export function AdminBillingPanel() {
                 </tr>
               )}
               {overview?.webhooks.map((hook) => (
-                <tr key={hook.id} className="hover:bg-[var(--ob-hover)]">
+                <tr key={hook.id} className="hover:bg-[var(--ob-surface)]">
                   <td className="px-3 py-2.5 whitespace-nowrap text-[10px] text-white">
                     {formatDate(hook.createdAt)}
                   </td>
@@ -642,7 +648,7 @@ export function AdminBillingPanel() {
                   </td>
                   <td className="px-3 py-2.5 text-white">{hook.provider}</td>
                   <td className="px-3 py-2.5">
-                    <StatusPill tone={webhookTone(hook.status)}>{hook.status}</StatusPill>
+                    <StatusPill tone={webhookTone(hook.status)} className="bg-[var(--ob-surface)]">{hook.status}</StatusPill>
                   </td>
                   <td className="max-w-[160px] truncate px-3 py-2.5 text-white">
                     {hook.errorMessage || '—'}
@@ -812,7 +818,7 @@ export function AdminCompliancePanel() {
         </div>
       </div>
 
-      <ErrorNotice message={error} />
+      <ErrorNotice message={error} className="bg-[var(--ob-surface)]" />
 
       <div className={ADMIN_CARD}>
         <h3 className="m-0 text-sm font-black text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
@@ -851,7 +857,7 @@ export function AdminCompliancePanel() {
               href={policy.href}
               target={policy.href.startsWith('http') ? '_blank' : undefined}
               rel={policy.href.startsWith('http') ? 'noreferrer' : undefined}
-              className="flex items-center justify-between gap-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] px-3 py-2.5 no-underline transition-colors hover:border-[var(--ob-border-strong)] hover:bg-[var(--ob-hover)]"
+              className="flex items-center justify-between gap-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2.5 no-underline transition-colors hover:border-[var(--ob-border-strong)]"
             >
               <span>
                 <span className="block text-xs font-bold text-[var(--ob-text-strong)]">
@@ -865,7 +871,7 @@ export function AdminCompliancePanel() {
             </a>
           ))}
         </div>
-        <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] p-3">
+        <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3">
           <AlertTriangle size={14} className="mt-0.5 shrink-0 text-white" />
           <p className="m-0 text-[11px] leading-relaxed text-white">
             Generated documents are confidential internal records. Do not include vault secrets,
@@ -989,9 +995,9 @@ export function AdminExportsPanel() {
             </p>
           </div>
         </div>
-        <ErrorNotice message={error} />
+        <ErrorNotice message={error} className="bg-[var(--ob-canvas)]" />
         {lastResult && (
-          <div className="mt-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] px-3 py-2 text-[11px] font-semibold text-white">
+          <div className="mt-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-[11px] font-semibold text-white">
             Last export: {lastResult.filename} · {formatNumber(lastResult.recordCount)} record
             {lastResult.recordCount === 1 ? '' : 's'} ({lastResult.format.toUpperCase()})
           </div>
@@ -1004,9 +1010,9 @@ export function AdminExportsPanel() {
           const csvBusy = busyKey === `${option.kind}:csv`
           const jsonBusy = busyKey === `${option.kind}:json`
           return (
-            <div key={option.kind} className={ADMIN_CARD_TIGHT}>
+            <div key={option.kind} className={ADMIN_STAT_CARD}>
               <div className="flex items-start gap-2.5">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white">
                   <Icon size={14} />
                 </span>
                 <div>
@@ -1118,7 +1124,7 @@ export function AdminAiPanel() {
               type="button"
               onClick={() => setQuestion(prompt)}
               disabled={loading}
-              className="cursor-pointer rounded-full border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] px-2.5 py-1 text-[10px] font-semibold text-white transition-colors hover:border-[var(--ob-border-strong)] hover:text-[var(--ob-text-strong)] disabled:opacity-50"
+              className="cursor-pointer rounded-full border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-1 text-[10px] font-semibold text-white transition-colors hover:border-[var(--ob-border-strong)] hover:text-[var(--ob-text-strong)] disabled:opacity-50"
             >
               {prompt}
             </button>
@@ -1169,7 +1175,7 @@ export function AdminAiPanel() {
             </div>
             <CopyButton value={result.analysis} label="Copy briefing" />
           </div>
-          <div className="mt-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] p-4">
+          <div className="mt-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4">
             <p className="m-0 whitespace-pre-wrap text-xs leading-relaxed text-[var(--ob-text)]">
               {result.analysis}
             </p>

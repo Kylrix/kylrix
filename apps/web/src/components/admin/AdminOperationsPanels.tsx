@@ -147,7 +147,7 @@ export function AdminEmailPanel() {
             Find
           </button>
         </div>
-        <div className="mt-3 max-h-60 overflow-y-auto rounded-xl border border-[var(--ob-border)]">
+        <div className="mt-3 max-h-60 overflow-y-auto rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)]">
           {users.length === 0 ? (
             <p className="m-0 px-3 py-4 text-xs text-white">
               No verified users found.
@@ -156,7 +156,7 @@ export function AdminEmailPanel() {
             <ul className="m-0 list-none divide-y divide-[var(--ob-border)] p-0">
               {users.map((user) => (
                 <li key={user.id}>
-                  <div className="flex items-center gap-2.5 px-3 py-2 hover:bg-[var(--ob-hover)]">
+                  <div className="flex items-center gap-2.5 px-3 py-2 hover:border-[var(--ob-border-strong)]">
                     <SettingsSwitch
                       checked={Boolean(recipientIds[user.id])}
                       label={`Send to ${user.email}`}
@@ -225,7 +225,7 @@ export function AdminEmailPanel() {
             )}
           </div>
           {results.length > 0 && (
-            <ul className="m-0 list-none divide-y divide-[var(--ob-border)] rounded-xl border border-[var(--ob-border)] p-0">
+            <ul className="m-0 list-none divide-y divide-[var(--ob-border)] rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-0">
               {results.map((entry) => (
                 <li
                   key={entry.email}
@@ -254,9 +254,9 @@ export function AdminEmailPanel() {
 const COUPON_CARD =
   'rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5 shadow-sm'
 const COUPON_ACTION_BTN =
-  'inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-chip)] px-2.5 py-1.5 text-[10px] font-bold text-[var(--ob-text)] transition-colors hover:border-[var(--ob-border-strong)] hover:bg-[var(--ob-hover)] disabled:cursor-not-allowed disabled:opacity-45'
+  'inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-1.5 text-[10px] font-bold text-[var(--ob-text)] transition-colors hover:border-[var(--ob-border-strong)] disabled:cursor-not-allowed disabled:opacity-45'
 const COUPON_DANGER_BTN =
-  'inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-chip)] px-2.5 py-1.5 text-[10px] font-bold text-white transition-colors hover:border-[var(--ob-danger)] hover:bg-[var(--ob-hover)] disabled:cursor-not-allowed disabled:opacity-45'
+  'inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-1.5 text-[10px] font-bold text-white transition-colors hover:border-[var(--ob-danger)] disabled:cursor-not-allowed disabled:opacity-45'
 
 const COUPON_STATUS_FILTERS = [
   { value: 'all', label: 'All' },
@@ -351,6 +351,7 @@ function CouponCopyButton({
   absolute?: boolean
   size?: 'sm' | 'md'
   title?: string
+  nested?: boolean
 }) {
   const [copied, setCopied] = useState(false)
   const timeoutRef = useRef<number | null>(null)
@@ -377,15 +378,16 @@ function CouponCopyButton({
 
   const copiedClass = copied
     ? 'border-[var(--ob-success)] text-white'
-    : 'border-[var(--ob-border)] text-[var(--ob-text)] hover:border-[var(--ob-border-strong)] hover:bg-[var(--ob-hover)]'
+    : 'border-[var(--ob-border)] text-[var(--ob-text)] hover:border-[var(--ob-border-strong)]'
   const sizeClass = size === 'sm' ? 'px-2.5 py-1.5 text-[10px]' : 'px-3 py-2 text-[11px]'
+  const surfaceClass = nested ? 'bg-[var(--ob-surface)]' : 'bg-[var(--ob-canvas)]'
 
   return (
     <button
       type="button"
       onClick={() => void copy()}
       title={title ?? value}
-      className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border bg-[var(--ob-chip)] font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${copiedClass} ${sizeClass}`}
+      className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${surfaceClass} ${copiedClass} ${sizeClass}`}
     >
       {copied ? <Check size={size === 'sm' ? 12 : 13} /> : <Copy size={size === 'sm' ? 12 : 13} />}
       {label ? <span>{copied ? 'Copied' : label}</span> : null}
@@ -458,7 +460,7 @@ function CouponCard({
     >
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2.5">
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] text-white">
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white">
             <Ticket size={16} />
           </span>
           <div className="min-w-0">
@@ -477,7 +479,7 @@ function CouponCard({
         <div className="flex shrink-0 flex-col items-end gap-1.5">
           <StatusPill tone={couponStatusTone(status)}>{status}</StatusPill>
           {isNew && (
-            <span className="rounded-full border border-[var(--ob-primary)] px-2 py-0.5 text-[9px] font-bold tracking-wider text-white uppercase">
+            <span className="rounded-full border border-[var(--ob-primary)] bg-[var(--ob-canvas)] px-2 py-0.5 text-[9px] font-bold tracking-wider text-white uppercase">
               New
             </span>
           )}
@@ -490,7 +492,7 @@ function CouponCard({
         </p>
       ) : null}
 
-      <div className="mt-4 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] p-3">
+      <div className="mt-4 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3">
         <div className="flex items-center justify-between gap-2">
           <span className="text-[10px] font-bold tracking-[0.12em] text-white uppercase">
             Coupon URI
@@ -501,6 +503,7 @@ function CouponCard({
             absolute
             size="sm"
             title="Copy full coupon URI"
+            nested
           />
         </div>
         <div className="mt-2 flex items-center gap-2">
@@ -517,7 +520,7 @@ function CouponCard({
             rel="noreferrer"
             title="Open coupon page"
             aria-label="Open coupon page"
-            className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-chip)] text-white transition-colors hover:border-[var(--ob-border-strong)] hover:text-[var(--ob-text)]"
+            className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white transition-colors hover:border-[var(--ob-border-strong)] hover:text-[var(--ob-text)]"
           >
             <ExternalLink size={12} />
           </a>
@@ -529,11 +532,11 @@ function CouponCard({
           >
             Code: {coupon.id.slice(0, 12)}…
           </span>
-          <CouponCopyButton value={coupon.id} label="Copy code" size="sm" title="Copy coupon code" />
+          <CouponCopyButton value={coupon.id} label="Copy code" size="sm" title="Copy coupon code" nested />
         </div>
       </div>
 
-      <div className="mt-4 flex items-center justify-between gap-4 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] p-3.5">
+      <div className="mt-4 flex items-center justify-between gap-4 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3.5">
         <div className="min-w-0">
           <p className="m-0 text-[10px] font-bold tracking-[0.12em] text-white uppercase">
             Offer
@@ -552,7 +555,7 @@ function CouponCard({
           <p className="m-0 mt-1 text-sm font-black text-[var(--ob-text-strong)]">
             {formatNumber(coupon.redemptionCount)} / {formatNumber(coupon.redemptionLimit)}
           </p>
-          <div className="mt-2 h-1.5 w-24 overflow-hidden rounded-full bg-[var(--ob-surface-alt)] sm:w-32">
+          <div className="mt-2 h-1.5 w-24 overflow-hidden rounded-full bg-[var(--ob-surface)] sm:w-32">
             <div
               className="h-full rounded-full bg-[var(--ob-primary)]"
               style={{ width: `${usedPercent}%` }}
@@ -581,7 +584,7 @@ function CouponCard({
         <div className="flex flex-wrap items-center gap-2">
           {active ? (
             confirm === 'revoke' ? (
-              <div className="flex items-center gap-1.5 rounded-xl border border-[var(--ob-danger)] bg-[var(--ob-surface-raised)] px-2 py-1">
+              <div className="flex items-center gap-1.5 rounded-xl border border-[var(--ob-danger)] bg-[var(--ob-canvas)] px-2 py-1">
                 <span className="text-[10px] font-bold text-[var(--ob-text)]">Revoke?</span>
                 <button
                   type="button"
@@ -590,7 +593,7 @@ function CouponCard({
                     setConfirm(null)
                     onRevoke(coupon.id)
                   }}
-                  className="cursor-pointer rounded-lg border border-[var(--ob-danger)] px-2 py-1 text-[10px] font-bold text-white hover:bg-[var(--ob-danger)]/10 disabled:opacity-45"
+                  className="cursor-pointer rounded-lg border border-[var(--ob-danger)] bg-[var(--ob-surface)] px-2 py-1 text-[10px] font-bold text-white hover:border-[var(--ob-danger)] disabled:opacity-45"
                 >
                   {busy ? '…' : 'Revoke'}
                 </button>
@@ -598,7 +601,7 @@ function CouponCard({
                   type="button"
                   disabled={busy}
                   onClick={() => setConfirm(null)}
-                  className="cursor-pointer rounded-lg px-2 py-1 text-[10px] font-bold text-white hover:text-[var(--ob-text)] disabled:opacity-45"
+                  className="cursor-pointer rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2 py-1 text-[10px] font-bold text-white hover:border-[var(--ob-border-strong)] disabled:opacity-45"
                 >
                   Cancel
                 </button>
@@ -618,7 +621,7 @@ function CouponCard({
         </div>
 
         {confirm === 'delete' ? (
-          <div className="flex items-center gap-1.5 rounded-xl border border-[var(--ob-danger)] bg-[var(--ob-surface-raised)] px-2 py-1">
+          <div className="flex items-center gap-1.5 rounded-xl border border-[var(--ob-danger)] bg-[var(--ob-canvas)] px-2 py-1">
             <span className="text-[10px] font-bold text-[var(--ob-text)]">Delete?</span>
             <button
               type="button"
@@ -627,7 +630,7 @@ function CouponCard({
                 setConfirm(null)
                 onDelete(coupon.id)
               }}
-              className="cursor-pointer rounded-lg border border-[var(--ob-danger)] px-2 py-1 text-[10px] font-bold text-white hover:bg-[var(--ob-danger)]/10 disabled:opacity-45"
+              className="cursor-pointer rounded-lg border border-[var(--ob-danger)] bg-[var(--ob-surface)] px-2 py-1 text-[10px] font-bold text-white hover:border-[var(--ob-danger)] disabled:opacity-45"
             >
               {busy ? '…' : 'Delete'}
             </button>
@@ -635,7 +638,7 @@ function CouponCard({
               type="button"
               disabled={busy}
               onClick={() => setConfirm(null)}
-              className="cursor-pointer rounded-lg px-2 py-1 text-[10px] font-bold text-white hover:text-[var(--ob-text)] disabled:opacity-45"
+              className="cursor-pointer rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2 py-1 text-[10px] font-bold text-white hover:border-[var(--ob-border-strong)] disabled:opacity-45"
             >
               Cancel
             </button>
@@ -860,7 +863,7 @@ export function AdminCouponsPanel() {
       <section className={COUPON_CARD}>
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-start gap-2.5">
-            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] text-white">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white">
               <Ticket size={16} />
             </span>
             <div>
@@ -912,7 +915,7 @@ export function AdminCouponsPanel() {
                   },
                 })
               }
-              className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] px-3 py-2 text-left text-xs font-semibold text-[var(--ob-text-strong)] transition-colors hover:border-[var(--ob-primary)] hover:bg-[var(--ob-hover)]"
+              className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-left text-xs font-semibold text-[var(--ob-text-strong)] transition-colors hover:border-[var(--ob-primary)]"
             >
               <span className="truncate">{planText}</span>
               <ChevronRight size={14} className="shrink-0 text-white" />
@@ -968,7 +971,7 @@ export function AdminCouponsPanel() {
           </label>
         </div>
 
-        <div className="mt-4 flex flex-col gap-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] p-3.5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-4 flex flex-col gap-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3.5 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
             <p className="m-0 text-[10px] font-bold tracking-[0.12em] text-white uppercase">
               Preview
@@ -993,12 +996,12 @@ export function AdminCouponsPanel() {
         </div>
       </section>
 
-      <ErrorNotice message={error} />
+      <ErrorNotice message={error} className="bg-[var(--ob-surface)]" />
 
       {lastCreated && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--ob-success)] bg-[var(--ob-surface-raised)] p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--ob-success)] bg-[var(--ob-surface)] p-4">
           <div className="flex min-w-0 items-start gap-2.5">
-            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl border border-[var(--ob-success)] text-white">
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl border border-[var(--ob-success)] bg-[var(--ob-canvas)] text-white">
               <Check size={15} />
             </span>
             <div className="min-w-0">
@@ -1066,12 +1069,12 @@ export function AdminCouponsPanel() {
                 onClick={() => setStatusFilter(filter.value)}
                 className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[10px] font-bold transition-colors ${
                   active
-                    ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)] text-[var(--ob-text-strong)]'
+                    ? 'border-[var(--ob-primary)] bg-[var(--ob-primary)] text-[var(--ob-on-primary)]'
                     : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-[var(--ob-border-strong)] hover:text-[var(--ob-text)]'
                 }`}
               >
                 {filter.label}
-                <span className="font-mono text-[9px] opacity-70">{statusCounts[filter.value]}</span>
+                <span className="font-mono text-[9px]">{statusCounts[filter.value]}</span>
               </button>
             )
           })}
@@ -1084,7 +1087,7 @@ export function AdminCouponsPanel() {
           </div>
         ) : filteredCoupons.length === 0 ? (
           <div className={`${COUPON_CARD} flex flex-col items-center gap-2 py-10 text-center`}>
-            <span className="grid h-11 w-11 place-items-center rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] text-white">
+            <span className="grid h-11 w-11 place-items-center rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white">
               <Ticket size={18} />
             </span>
             <p className="m-0 text-sm font-black text-[var(--ob-text-strong)]">
