@@ -301,8 +301,9 @@ function parseCouponMeta(raw: string | null, targetUserId: string | null): Coupo
       : {}
   const planId = String(record.planId ?? gift.planId ?? 'PRO_MONTH').trim().toUpperCase()
   const monthsRaw = Number(record.months ?? gift.months)
-  const months = Number.isFinite(monthsRaw) && monthsRaw > 0 ? Math.floor(monthsRaw) : 1
+  const rawMonths = Number.isFinite(monthsRaw) && monthsRaw > 0 ? Math.floor(monthsRaw) : 1
   const isLifetime = Boolean(record.isLifetime) || planId.includes('LIFETIME')
+  const months = planId.includes('_YEAR') ? 12 : rawMonths
   const scope = record.scope === 'targeted' || targetUserId ? 'targeted' : 'open'
   return { planId, months, isLifetime, scope }
 }
@@ -688,7 +689,9 @@ export function AdminCouponsPanel() {
     void loadCoupons()
   }, [])
 
-  const isLifetime = planId === 'LIFETIME'
+  const normalizedPlanId = planId.toUpperCase()
+  const isLifetime = normalizedPlanId.includes('LIFETIME')
+  const planIsYearly = normalizedPlanId.includes('_YEAR')
   const planText =
     COUPON_PLAN_OPTIONS.find((option) => option.value === planId)?.label ?? 'Pro monthly'
 
@@ -756,8 +759,8 @@ export function AdminCouponsPanel() {
       setError('Redemption limit must be at least 1.')
       return
     }
-    const monthsValue = isLifetime ? 1 : Number(months)
-    if (!isLifetime && (!Number.isFinite(monthsValue) || monthsValue < 1)) {
+    const monthsValue = isLifetime ? 1 : planIsYearly ? 12 : Number(months)
+    if (!isLifetime && !planIsYearly && (!Number.isFinite(monthsValue) || monthsValue < 1)) {
       setError('Months must be at least 1.')
       return
     }
@@ -768,7 +771,7 @@ export function AdminCouponsPanel() {
         data: {
           discountPercent: Math.floor(discountValue),
           planId,
-          months: isLifetime ? 1 : Math.floor(monthsValue),
+          months: isLifetime ? 1 : planIsYearly ? 12 : Math.floor(monthsValue),
           title: title.trim() || undefined,
           note: note.trim() || undefined,
           redemptionLimit: Math.floor(limitValue),
@@ -815,8 +818,9 @@ export function AdminCouponsPanel() {
     Number.isFinite(Number(discount)) ? Math.min(100, Math.max(0, Math.floor(Number(discount)))) : 0
   const previewLimit =
     Number.isFinite(Number(limit)) && Number(limit) >= 1 ? Math.floor(Number(limit)) : 1
-  const previewMonths =
-    !isLifetime && Number.isFinite(Number(months)) && Number(months) >= 1
+  const previewMonths = planIsYearly
+    ? 12
+    : Number.isFinite(Number(months)) && Number(months) >= 1
       ? Math.floor(Number(months))
       : 1
   const previewDuration = isLifetime
@@ -899,7 +903,13 @@ export function AdminCouponsPanel() {
                   options: COUPON_PLAN_OPTIONS,
                   value: planId,
                   accent: '#6366F1',
-                  onSelect: setPlanId,
+                  onSelect: (nextPlanId) => {
+                    setPlanId(nextPlanId)
+                    const normalized = nextPlanId.toUpperCase()
+                    if (!normalized.includes('LIFETIME')) {
+                      setMonths(normalized.includes('_YEAR') ? '12' : '1')
+                    }
+                  },
                 })
               }
               className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] px-3 py-2 text-left text-xs font-semibold text-[var(--ob-text-strong)] transition-colors hover:border-[var(--ob-primary)] hover:bg-[var(--ob-hover)]"
@@ -913,16 +923,20 @@ export function AdminCouponsPanel() {
             <input
               type="number"
               min={1}
-              value={isLifetime ? '1' : months}
-              disabled={isLifetime}
+              value={isLifetime ? '1' : planIsYearly ? '12' : months}
+              disabled={isLifetime || planIsYearly}
               onChange={(event) => setMonths(event.target.value)}
               className={`${ADMIN_INPUT} disabled:cursor-not-allowed disabled:opacity-45`}
             />
-            {isLifetime && (
+            {isLifetime ? (
               <span className="text-[10px] font-medium text-[var(--ob-text-muted)]">
                 Lifetime access has no duration.
               </span>
-            )}
+            ) : planIsYearly ? (
+              <span className="text-[10px] font-medium text-[var(--ob-text-muted)]">
+                Yearly plans include 12 months.
+              </span>
+            ) : null}
           </label>
           <label className="flex flex-col gap-1">
             <span className={ADMIN_LABEL}>Redemption limit</span>

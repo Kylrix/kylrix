@@ -14,6 +14,7 @@ import { normalizeTeamSeats } from './pricing-math'
 import { recordCouponRedemption, validateCouponForUser } from './coupons'
 import type { ValidatedCoupon } from './coupons'
 import { activatePaidSubscription } from './fulfillment'
+import { normalizePlanMonths } from './period'
 
 export type StartCheckoutInput = {
   planId: string
@@ -98,11 +99,15 @@ export async function startCheckoutForUser(
   const isTeamsPlan = plan.ledgerKey === 'TEAMS'
   const teamSeats = isTeamsPlan ? normalizeTeamSeats(data.seats) : 1
 
-  const requestedMonths = coupon
-    ? Math.min(coupon.offer.months, 36)
+  const rawRequestedMonths = coupon
+    ? coupon.offer.months
     : data.months && data.months > 0
       ? Math.min(data.months, 36)
       : monthsFromPlanId(plan.planId)
+  const requestedMonths = Math.min(
+    normalizePlanMonths(coupon ? coupon.offer.planId : plan.planId, rawRequestedMonths),
+    36,
+  )
   // Card processors bill monthly or yearly only; multi-month prepay stays crypto.
   const months = method === PaymentMethod.CARD ? (requestedMonths >= 12 ? 12 : 1) : requestedMonths
 

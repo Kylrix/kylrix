@@ -86,7 +86,10 @@ function BillingCheckoutPage() {
       : availableMethods[0] ?? null
 
   const couponMonths = appliedCoupon ? Math.min(appliedCoupon.months, 36) : null
-  const requestedMonths = couponMonths ?? Number.parseInt(search.months ?? '', 10)
+  const planIdIsYearly = (search.planId ?? '').toUpperCase().includes('_YEAR')
+  const requestedMonths =
+    couponMonths ??
+    (planIdIsYearly ? 12 : Number.parseInt(search.months ?? '', 10))
   const [months, setMonths] = useState<number>(
     couponMonths ?? (requestedMonths >= 12 ? 12 : 1),
   )

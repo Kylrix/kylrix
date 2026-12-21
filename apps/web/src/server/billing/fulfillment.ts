@@ -5,6 +5,7 @@ import { applyProSubscriptionWindowToPrefs } from './prefs'
 import { calculateStackedSubscriptionCredit, planTierFromPlanId } from './stack'
 import { normalizeTeamSeats } from './pricing-math'
 import { invalidateUserPlanContext } from './entitlements'
+import { normalizePlanMonths } from './period'
 
 const ONE_HOUR_MS = 60 * 60 * 1000
 
@@ -147,9 +148,12 @@ export async function activatePaidSubscription(params: ActivationParams): Promis
     ? 'LIFETIME'
     : planTierFromPlanId(params.planId)
 
+  const effectiveMonths = params.lifetime
+    ? 1
+    : normalizePlanMonths(params.planId, params.months)
   const stacked = await calculateStackedSubscriptionCredit(
     targetUserId,
-    params.months,
+    effectiveMonths,
     params.effectiveRatio,
   )
   const currentPeriodStart = stacked.currentPeriodStart
@@ -171,6 +175,12 @@ export async function activatePaidSubscription(params: ActivationParams): Promis
     currentPeriodStart: currentPeriodStart.toISOString(),
     currentPeriodEnd: currentPeriodEnd.toISOString(),
     seats: tier === 'TEAMS' ? normalizeTeamSeats(params.seats) : 1,
+    metadata: JSON.stringify({
+      ...(params.metadata ?? {}),
+      planId: String(params.planId || '').trim().toUpperCase(),
+      months: params.lifetime ? null : effectiveMonths,
+      isLifetime: Boolean(params.lifetime),
+    }),
     createdAt: now,
     updatedAt: now,
   })

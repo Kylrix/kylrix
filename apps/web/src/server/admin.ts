@@ -7,6 +7,7 @@ import { appBaseUrl, appUrl, sendLoopsEmail } from './email'
 import { auditRequestMetaFromHeaders, queryAuditLogs, recordAuditEvent } from './audit'
 import type { AuditLogEntry, AuditQueryResult } from './audit'
 import { runAgentCompletion } from './agent-runner'
+import { normalizePlanMonths } from './billing/period'
 
 type AdminSession = {
   id: string
@@ -822,7 +823,11 @@ export const createAdminCoupon = createServerFn({ method: 'POST' })
     const targets = data.userIds && data.userIds.length > 0 ? data.userIds : [null]
     const scope = data.userIds && data.userIds.length > 0 ? 'targeted' : 'open'
     const now = new Date().toISOString()
-    const isLifetime = String(data.planId || '').toUpperCase().includes('LIFETIME')
+    const planId = String(data.planId || 'PRO_MONTH').trim().toUpperCase()
+    const isLifetime = planId.includes('LIFETIME')
+    const effectiveMonths = isLifetime
+      ? null
+      : normalizePlanMonths(planId, Number(data.months) || 1)
     const created: AdminCouponRow[] = []
 
     for (const targetUserId of targets) {
@@ -834,8 +839,8 @@ export const createAdminCoupon = createServerFn({ method: 'POST' })
       const metadata = JSON.stringify({
         scope,
         source: 'admin.coupons',
-        months: isLifetime ? null : Number(data.months) || 1,
-        planId: String(data.planId || 'PRO_MONTH').toUpperCase(),
+        months: effectiveMonths,
+        planId,
         isLifetime,
       })
       const row: typeof schema.coupons.$inferInsert = {
@@ -882,8 +887,8 @@ export const createAdminCoupon = createServerFn({ method: 'POST' })
         count: created.length,
         scope,
         discountPercent: data.discountPercent,
-        planId: data.planId,
-        months: data.months,
+        planId,
+        months: effectiveMonths,
       },
     })
 

@@ -4,6 +4,7 @@ import { desc, eq } from 'drizzle-orm'
 import { auth } from '../auth'
 import { db, schema } from '../db/client'
 import { activatePaidSubscription } from './fulfillment'
+import { normalizePlanMonths } from './period'
 
 type CouponRow = typeof schema.coupons.$inferSelect
 
@@ -116,7 +117,10 @@ export async function validateCouponForUser(
   const planId = String(metadata.planId ?? gift.planId ?? 'PRO_MONTH')
     .trim()
     .toUpperCase()
-  const months = positiveInt(metadata.months ?? gift.months, 1)
+  const isLifetime = planId.includes('LIFETIME')
+  const months = isLifetime
+    ? 1
+    : normalizePlanMonths(planId, positiveInt(metadata.months ?? gift.months, 1))
 
   return {
     ok: true,
@@ -131,7 +135,7 @@ export async function validateCouponForUser(
         discountPercent,
         planId,
         months,
-        isLifetime: planId.includes('LIFETIME'),
+        isLifetime,
         targetUserId,
       },
     },
@@ -231,13 +235,16 @@ export const listMyCoupons = createServerFn({ method: 'GET' }).handler(
         const planId = String(metadata.planId ?? gift.planId ?? 'PRO_MONTH')
           .trim()
           .toUpperCase()
+        const isLifetime = planId.includes('LIFETIME')
         return {
           couponId: row.id,
           title: row.title ?? null,
           discountPercent: Number(row.discountPercent ?? row.discountPercentage ?? 0),
-          months: positiveInt(metadata.months ?? gift.months, 1),
+          months: isLifetime
+            ? 1
+            : normalizePlanMonths(planId, positiveInt(metadata.months ?? gift.months, 1)),
           planId,
-          isLifetime: planId.includes('LIFETIME'),
+          isLifetime,
           createdAt: row.createdAt ?? null,
           expiresAt: row.expiresAt ?? null,
         }

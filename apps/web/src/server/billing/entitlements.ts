@@ -6,6 +6,12 @@ import {
   TEAM_INCLUDED_SEATS,
   normalizeTeamSeats,
 } from './pricing-math'
+import {
+  correctedPeriodEnd,
+  loadSubscriptionPlanHints,
+  readPlanHint,
+} from './period'
+import type { SubscriptionPlanHint } from './period'
 
 export const FREE_WORKSPACE_LIMIT = 3
 export const FREE_WORKSPACE_MEMBER_LIMIT = 2
@@ -47,7 +53,10 @@ function billingMeta(raw: string | null): Record<string, unknown> {
   }
 }
 
-function subscriptionExpiry(row: typeof subscriptions.$inferSelect): string | null {
+function subscriptionExpiry(
+  row: typeof subscriptions.$inferSelect,
+  hint?: SubscriptionPlanHint,
+): string | null {
   const meta = billingMeta(row.metadata)
   const candidates = [row.currentPeriodEnd, meta.expiresAt, meta.currentPeriodEnd]
   let latest = Number.NEGATIVE_INFINITY
@@ -56,12 +65,20 @@ function subscriptionExpiry(row: typeof subscriptions.$inferSelect): string | nu
     const ms = new Date(candidate).getTime()
     if (Number.isFinite(ms) && ms > latest) latest = ms
   }
-  return Number.isFinite(latest) ? new Date(latest).toISOString() : null
+  const currentPeriodEnd = Number.isFinite(latest) ? new Date(latest).toISOString() : null
+  const metaHint = readPlanHint(row.metadata)
+  const planId = metaHint?.planId || hint?.planId || null
+  const months = metaHint?.months ?? hint?.months ?? null
+  const currentPeriodStart =
+    row.currentPeriodStart ??
+    (typeof meta.currentPeriodStart === 'string' ? meta.currentPeriodStart : null)
+  return correctedPeriodEnd({ currentPeriodEnd, currentPeriodStart, planId, months })
 }
 
 function subscriptionTier(
   row: typeof subscriptions.$inferSelect,
   now = Date.now(),
+  hint?: SubscriptionPlanHint,
 ): EntitlementTier {
   if (String(row.status).trim().toLowerCase() !== 'active') return 'FREE'
   const meta = billingMeta(row.metadata)
@@ -71,7 +88,7 @@ function subscriptionTier(
   if (meta.contributorGrant === true) tier = 'CONTRIBUTOR'
   if (tier === 'FREE') return 'FREE'
   if (tier === 'LIFETIME') return 'LIFETIME'
-  const expiry = subscriptionExpiry(row)
+  const expiry = subscriptionExpiry(row, hint)
   if (expiry && new Date(expiry).getTime() <= now) return 'FREE'
   return tier
 }
@@ -117,10 +134,19 @@ async function resolveUserBillingState(userId: string): Promise<BillingState> {
     .from(subscriptions)
     .where(eq(subscriptions.userId, userId))
     .limit(10)
+  const needsPlanHints = subs.some((sub) => {
+    if (String(sub.status).trim().toLowerCase() !== 'active') return false
+    const metaHint = readPlanHint(sub.metadata)
+    return !metaHint?.planId
+  })
+  const planHints: Map<string, SubscriptionPlanHint> = needsPlanHints
+    ? await loadSubscriptionPlanHints(userId)
+    : new Map()
   for (const sub of subs) {
-    const subTier = subscriptionTier(sub, now)
+    const hint = planHints.get(sub.id)
+    const subTier = subscriptionTier(sub, now, hint)
     if (subTier === 'FREE') continue
-    const subExpiry = subTier === 'LIFETIME' ? null : subscriptionExpiry(sub)
+    const subExpiry = subTier === 'LIFETIME' ? null : subscriptionExpiry(sub, hint)
     if (subTier === 'TEAMS') {
       const rawSeats = Number(sub.seats ?? 1)
       if (!Number.isFinite(rawSeats) || rawSeats < LEGACY_TEAM_SEATS_THRESHOLD) {

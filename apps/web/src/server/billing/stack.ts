@@ -1,23 +1,40 @@
 import { desc, eq } from 'drizzle-orm'
 import { db, schema } from '../db/client'
-
-const DAY_MS = 24 * 60 * 60 * 1000
+import {
+  correctedPeriodEnd,
+  loadSubscriptionPlanHints,
+  monthsDurationMs,
+  readPlanHint,
+} from './period'
 
 async function latestActivePeriodEnd(userId: string, now: Date): Promise<Date | null> {
   const rows = await db
     .select({
+      id: schema.subscriptions.id,
       status: schema.subscriptions.status,
+      currentPeriodStart: schema.subscriptions.currentPeriodStart,
       currentPeriodEnd: schema.subscriptions.currentPeriodEnd,
+      metadata: schema.subscriptions.metadata,
     })
     .from(schema.subscriptions)
     .where(eq(schema.subscriptions.userId, userId))
     .orderBy(desc(schema.subscriptions.createdAt))
     .limit(100)
+  const hints = await loadSubscriptionPlanHints(userId)
 
   let latest: number | null = null
   for (const row of rows) {
     if (String(row.status).toLowerCase() !== 'active' || !row.currentPeriodEnd) continue
-    const end = new Date(row.currentPeriodEnd).getTime()
+    const metaHint = readPlanHint(row.metadata)
+    const ledgerHint = hints.get(row.id)
+    const endIso = correctedPeriodEnd({
+      currentPeriodEnd: row.currentPeriodEnd,
+      currentPeriodStart: row.currentPeriodStart,
+      planId: metaHint?.planId || ledgerHint?.planId || null,
+      months: metaHint?.months ?? ledgerHint?.months ?? null,
+    })
+    if (!endIso) continue
+    const end = new Date(endIso).getTime()
     if (!Number.isFinite(end) || end <= now.getTime()) continue
     if (latest === null || end > latest) latest = end
   }
@@ -39,9 +56,7 @@ export async function calculateStackedSubscriptionCredit(
   const currentPeriodStart = existingEnd ?? now
 
   const safeMonths = Math.max(1, Math.floor(months))
-  const years = Math.floor(safeMonths / 12)
-  const remainder = safeMonths % 12
-  const intendedDurationMs = (years * 365 + remainder * 30) * DAY_MS
+  const intendedDurationMs = monthsDurationMs(safeMonths)
   const creditMs = Math.floor(intendedDurationMs * Math.max(0, effectiveRatio))
 
   return {
