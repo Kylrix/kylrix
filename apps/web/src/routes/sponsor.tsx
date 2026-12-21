@@ -99,7 +99,7 @@ function TierChip({ tier, name }: { tier?: string | null; name?: string }) {
     <span
       className="inline-flex select-none items-center gap-1.5 rounded-lg border px-2.5 py-1 font-mono text-xs"
       style={{
-        color: definition.color,
+        color: 'var(--ob-text-strong)',
         borderColor: `${definition.color}55`,
         backgroundColor: `${definition.color}14`,
       }}

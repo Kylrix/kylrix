@@ -114,148 +114,6 @@ html[data-theme='light'] img[src='/brand/agentid-white.svg'] {
   html[data-theme='light'] .text-white {
     color: var(--ob-text-strong);
   }
-  html[data-theme='light'] .text-white\/\[0\.38\] {
-    color: rgba(var(--ob-ink-rgb), 0.65);
-  }
-  html[data-theme='light'] .text-white\/\[0\.42\] {
-    color: rgba(var(--ob-ink-rgb), 0.67);
-  }
-  html[data-theme='light'] .text-white\/20 {
-    color: rgba(var(--ob-ink-rgb), 0.58);
-  }
-  html[data-theme='light'] .text-white\/25 {
-    color: rgba(var(--ob-ink-rgb), 0.6);
-  }
-  html[data-theme='light'] .text-white\/30 {
-    color: rgba(var(--ob-ink-rgb), 0.62);
-  }
-  html[data-theme='light'] .text-white\/35 {
-    color: rgba(var(--ob-ink-rgb), 0.64);
-  }
-  html[data-theme='light'] .text-white\/40 {
-    color: rgba(var(--ob-ink-rgb), 0.66);
-  }
-  html[data-theme='light'] .text-white\/45 {
-    color: rgba(var(--ob-ink-rgb), 0.68);
-  }
-  html[data-theme='light'] .text-white\/50 {
-    color: rgba(var(--ob-ink-rgb), 0.7);
-  }
-  html[data-theme='light'] .text-white\/55 {
-    color: rgba(var(--ob-ink-rgb), 0.72);
-  }
-  html[data-theme='light'] .text-white\/60 {
-    color: rgba(var(--ob-ink-rgb), 0.74);
-  }
-  html[data-theme='light'] .text-white\/65 {
-    color: rgba(var(--ob-ink-rgb), 0.77);
-  }
-  html[data-theme='light'] .text-white\/70 {
-    color: rgba(var(--ob-ink-rgb), 0.8);
-  }
-  html[data-theme='light'] .text-white\/75 {
-    color: rgba(var(--ob-ink-rgb), 0.83);
-  }
-  html[data-theme='light'] .text-white\/80 {
-    color: rgba(var(--ob-ink-rgb), 0.86);
-  }
-  html[data-theme='light'] .text-white\/85 {
-    color: rgba(var(--ob-ink-rgb), 0.89);
-  }
-  html[data-theme='light'] .text-white\/90 {
-    color: rgba(var(--ob-ink-rgb), 0.92);
-  }
-
-  html[data-theme='light'] .text-\[\#F5F2ED\],
-  html[data-theme='light'] .text-\[\#E7E5E4\] {
-    color: var(--ob-text-strong);
-  }
-  html[data-theme='light'] .text-\[\#D6D3D1\] {
-    color: #3b352f;
-  }
-  html[data-theme='light'] .text-\[\#A8A29E\],
-  html[data-theme='light'] .text-\[\#9B9691\],
-  html[data-theme='light'] .text-\[\#8E8A86\] {
-    color: var(--ob-text-muted);
-  }
-
-  html[data-theme='light'] .text-\[\#6366F1\],
-  html[data-theme='light'] .text-\[\#818CF8\] {
-    color: #4f46e5;
-  }
-  html[data-theme='light'] .text-\[\#818CF8\]\/60 {
-    color: rgba(79, 70, 229, 0.72);
-  }
-  html[data-theme='light'] .text-\[\#C7D2FE\],
-  html[data-theme='light'] .text-\[\#A5B4FC\] {
-    color: #4338ca;
-  }
-  html[data-theme='light'] .text-\[\#A7F3D0\] {
-    color: #047857;
-  }
-  html[data-theme='light'] .text-\[\#DDD6FE\] {
-    color: #5b21b6;
-  }
-  html[data-theme='light'] .text-\[\#FDE68A\] {
-    color: #92400e;
-  }
-  html[data-theme='light'] .text-\[\#A855F7\],
-  html[data-theme='light'] .text-\[\#C084FC\] {
-    color: #7e22ce;
-  }
-  html[data-theme='light'] .text-\[\#D8B4FE\] {
-    color: #6b21a8;
-  }
-  html[data-theme='light'] .text-\[\#A855F7\]\/60 {
-    color: rgba(126, 34, 206, 0.72);
-  }
-  html[data-theme='light'] .text-\[\#10B981\],
-  html[data-theme='light'] .text-\[\#34D399\] {
-    color: #047857;
-  }
-  html[data-theme='light'] .text-\[\#4ADE80\],
-  html[data-theme='light'] .text-\[\#22C55E\] {
-    color: #15803d;
-  }
-  html[data-theme='light'] .text-\[\#F59E0B\],
-  html[data-theme='light'] .text-\[\#FBBF24\] {
-    color: #b45309;
-  }
-  html[data-theme='light'] .text-\[\#EC4899\],
-  html[data-theme='light'] .text-\[\#F472B6\] {
-    color: #be185d;
-  }
-  html[data-theme='light'] .text-\[\#EC4899\]\/60 {
-    color: rgba(190, 24, 93, 0.72);
-  }
-  html[data-theme='light'] .text-\[\#EF4444\],
-  html[data-theme='light'] .text-\[\#FF453A\],
-  html[data-theme='light'] .text-\[\#FF4D4D\] {
-    color: #dc2626;
-  }
-  html[data-theme='light'] .text-\[\#0088cc\] {
-    color: #0369a1;
-  }
-  html[data-theme='light'] .text-\[\#5865F2\] {
-    color: #4338ca;
-  }
-
-  html[data-theme='light'] .text-amber-300,
-  html[data-theme='light'] .text-amber-400 {
-    color: #92400e;
-  }
-  html[data-theme='light'] .text-emerald-400,
-  html[data-theme='light'] .text-emerald-500 {
-    color: #047857;
-  }
-  html[data-theme='light'] .text-red-200,
-  html[data-theme='light'] .text-red-300,
-  html[data-theme='light'] .text-red-400 {
-    color: #b91c1c;
-  }
-  html[data-theme='light'] .text-red-500 {
-    color: #dc2626;
-  }
 
   /* Solid brand fills keep white labels in light mode. */
   html[data-theme='light']
@@ -286,73 +144,7 @@ html[data-theme='light'] img[src='/brand/agentid-white.svg'] {
       .bg-\[var\(--ob-primary\)\],
       .bg-\[var\(--ob-success\)\],
       .bg-\[var\(--ob-danger\)\]
-    ):is(
-      .text-white,
-      .text-white\/\[0\.38\],
-      .text-white\/\[0\.42\],
-      .text-white\/25,
-      .text-white\/30,
-      .text-white\/35,
-      .text-white\/40,
-      .text-white\/45,
-      .text-white\/50,
-      .text-white\/55,
-      .text-white\/60,
-      .text-white\/65,
-      .text-white\/70,
-      .text-white\/75,
-      .text-white\/80,
-      .text-white\/85,
-      .text-white\/90
-    ),
-  html[data-theme='light']
-    :is(
-      .bg-\[\#6366F1\],
-      .bg-\[\#4F46E5\],
-      .bg-\[\#5254E8\],
-      .bg-\[\#5254D8\],
-      .bg-\[\#5558E6\],
-      .bg-\[\#575CF0\],
-      .bg-\[\#5458E8\],
-      .bg-\[\#A855F7\],
-      .bg-\[\#9333EA\],
-      .bg-\[\#EC4899\],
-      .bg-\[\#F59E0B\],
-      .bg-\[\#D97706\],
-      .bg-\[\#EF4444\],
-      .bg-\[\#DC2626\],
-      .bg-\[\#FF4D4D\],
-      .bg-\[\#FF453A\],
-      .bg-\[\#22C55E\],
-      .bg-\[\#10B981\],
-      .bg-\[\#059669\],
-      .bg-\[\#0088cc\],
-      .bg-\[\#0077b5\],
-      .bg-\[\#5865F2\],
-      .bg-\[\#3B82F6\],
-      .bg-\[var\(--ob-primary\)\],
-      .bg-\[var\(--ob-success\)\],
-      .bg-\[var\(--ob-danger\)\]
-    )
-    :is(
-      .text-white,
-      .text-white\/\[0\.38\],
-      .text-white\/\[0\.42\],
-      .text-white\/25,
-      .text-white\/30,
-      .text-white\/35,
-      .text-white\/40,
-      .text-white\/45,
-      .text-white\/50,
-      .text-white\/55,
-      .text-white\/60,
-      .text-white\/65,
-      .text-white\/70,
-      .text-white\/75,
-      .text-white\/80,
-      .text-white\/85,
-      .text-white\/90
-    ) {
+    ).text-white {
     color: var(--ob-on-primary);
   }
 
@@ -527,16 +319,16 @@ html[data-theme='light'] img[src='/brand/agentid-white.svg'] {
   }
 
   /* ---------- Placeholders & state variants ---------- */
-  html[data-theme='light'] .placeholder\:text-white\/25::placeholder,
-  html[data-theme='light'] .placeholder\:text-white\/30::placeholder,
-  html[data-theme='light'] .placeholder\:text-white\/35::placeholder,
-  html[data-theme='light'] .placeholder\:text-white\/40::placeholder,
-  html[data-theme='light'] .placeholder-white\/20::placeholder,
-  html[data-theme='light'] .placeholder-white\/25::placeholder {
-    color: rgba(var(--ob-ink-rgb), 0.55);
-  }
-  html[data-theme='light'] .placeholder\:text-\[\#A8A29E\]::placeholder {
-    color: rgba(var(--ob-ink-rgb), 0.58);
+  html[data-theme='light'] :is(
+    .placeholder\:text-white\/25::placeholder,
+    .placeholder\:text-white\/30::placeholder,
+    .placeholder\:text-white\/35::placeholder,
+    .placeholder\:text-white\/40::placeholder,
+    .placeholder-white\/20::placeholder,
+    .placeholder-white\/25::placeholder,
+    .placeholder\:text-\[\#A8A29E\]::placeholder
+  ) {
+    color: var(--ob-text-strong);
   }
 
   html[data-theme='light'] .focus\:border-white\/30:focus {

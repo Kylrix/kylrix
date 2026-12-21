@@ -1931,40 +1931,40 @@ function buildAdminDocumentHtml(input: {
 <style>
   :root { color-scheme: light; }
   * { box-sizing: border-box; }
-  body { margin: 0; background: #F6F3EF; color: #000000; font-family: 'Satoshi', sans-serif; line-height: 1.5; }
+  body { margin: 0; background: #ffffff; color: #000000; font-family: 'Satoshi', sans-serif; line-height: 1.5; }
   h1, h2, h3 { font-family: 'Clash Display', 'Satoshi', sans-serif; }
   pre, code { font-family: 'JetBrains Mono', monospace; }
   .page { max-width: 980px; margin: 0 auto; padding: 32px 20px 64px; }
   .toolbar { display: flex; justify-content: flex-end; margin-bottom: 16px; }
-  button { border: 1px solid #1a1714; background: #ffffff; color: #1a1714; border-radius: 10px; padding: 9px 14px; font-size: 12px; font-weight: 700; cursor: pointer; }
-  header { border: 1px solid #d7d0c5; background: #ffffff; border-radius: 18px; padding: 24px; margin-bottom: 18px; }
-  .eyebrow { font-size: 10px; letter-spacing: 0.18em; text-transform: uppercase; font-weight: 800; color: #4f46e5; margin: 0 0 8px; }
+  button { border: 1px solid #b7aea1; background: #f6f3ef; color: #000000; border-radius: 10px; padding: 9px 14px; font-size: 12px; font-weight: 700; cursor: pointer; }
+  header { border: 1px solid #b7aea1; background: #f6f3ef; border-radius: 18px; padding: 24px; margin-bottom: 18px; }
+  .eyebrow { font-size: 10px; letter-spacing: 0.18em; text-transform: uppercase; font-weight: 800; color: #000000; margin: 0 0 8px; }
   h1 { margin: 0; font-size: 26px; line-height: 1.15; }
-  .subtitle { margin: 8px 0 0; color: #5b554e; font-size: 13px; }
-  .meta { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 16px; padding-top: 16px; border-top: 1px solid #e8e2d9; font-size: 11px; color: #5b554e; }
-  section { border: 1px solid #d7d0c5; background: #ffffff; border-radius: 16px; padding: 20px; margin-bottom: 16px; }
+  .subtitle { margin: 8px 0 0; color: #000000; font-size: 13px; }
+  .meta { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 16px; padding-top: 16px; border-top: 1px solid #c9c0b3; font-size: 11px; color: #000000; }
+  section { border: 1px solid #b7aea1; background: #f6f3ef; border-radius: 16px; padding: 20px; margin-bottom: 16px; }
   h2 { margin: 0 0 12px; font-size: 15px; }
-  h3 { margin: 16px 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: #5b554e; }
+  h3 { margin: 16px 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: #000000; }
   dl { display: grid; grid-template-columns: minmax(140px, 220px) minmax(0, 1fr); gap: 8px 16px; margin: 0; font-size: 12px; }
-  dt { color: #6b655e; }
+  dt { color: #000000; }
   dd { margin: 0; font-weight: 600; word-break: break-word; }
-  .table-wrap { overflow-x: auto; border: 1px solid #e0dad0; border-radius: 12px; }
+  .table-wrap { overflow-x: auto; border: 1px solid #c9c0b3; border-radius: 12px; background: #ffffff; }
   table { width: 100%; border-collapse: collapse; font-size: 11px; }
-  th { background: #f6f3ee; text-align: left; padding: 8px 10px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: #5b554e; white-space: nowrap; }
-  td { padding: 8px 10px; border-top: 1px solid #ece6dd; vertical-align: top; word-break: break-word; }
-  pre { margin: 0; padding: 12px; border-radius: 12px; background: #f6f3ee; border: 1px solid #e0dad0; font-size: 10.5px; white-space: pre-wrap; word-break: break-word; }
-  .muted { color: #6b655e; font-size: 12px; }
-  .notice { border-left: 3px solid #6366f1; padding: 10px 12px; background: #f2f0ff; border-radius: 8px; font-size: 12px; color: #2e2a55; margin: 12px 0 0; }
-  .pill { display: inline-block; border: 1px solid #d7d0c5; border-radius: 999px; padding: 2px 8px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
-  .ok { color: #047857; border-color: #a7f3d0; background: #ecfdf5; }
-  .warn { color: #b45309; border-color: #fde68a; background: #fffbeb; }
-  .bad { color: #b91c1c; border-color: #fecaca; background: #fef2f2; }
+  th { background: #f6f3ef; text-align: left; padding: 8px 10px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: #000000; white-space: nowrap; }
+  td { padding: 8px 10px; border-top: 1px solid #c9c0b3; vertical-align: top; word-break: break-word; }
+  pre { margin: 0; padding: 12px; border-radius: 12px; background: #ffffff; border: 1px solid #c9c0b3; font-size: 10.5px; white-space: pre-wrap; word-break: break-word; }
+  .muted { color: #000000; font-size: 12px; }
+  .notice { border-left: 3px solid #6366f1; padding: 10px 12px; background: #ffffff; border-radius: 8px; font-size: 12px; color: #000000; margin: 12px 0 0; }
+  .pill { display: inline-block; border: 1px solid #b7aea1; border-radius: 999px; padding: 2px 8px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; background: #ffffff; color: #000000; }
+  .ok { color: #ffffff; border-color: #047857; background: #047857; }
+  .warn { color: #ffffff; border-color: #b45309; background: #b45309; }
+  .bad { color: #ffffff; border-color: #b91c1c; background: #b91c1c; }
   .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
-  .metric { border: 1px solid #e0dad0; border-radius: 12px; padding: 12px; background: #faf8f5; }
+  .metric { border: 1px solid #c9c0b3; border-radius: 12px; padding: 12px; background: #ffffff; }
   .metric strong { display: block; font-size: 19px; margin-top: 2px; }
-  .metric span { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: #6b655e; }
-  a { color: #4f46e5; }
-  footer { font-size: 10.5px; color: #6b655e; margin-top: 18px; text-align: center; }
+  .metric span { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: #000000; }
+  a { color: #000000; text-decoration: underline; }
+  footer { font-size: 10.5px; color: #000000; margin-top: 18px; text-align: center; }
   @media print { body { background: #ffffff; } .page { max-width: none; padding: 0; } .toolbar { display: none; } section, header { break-inside: avoid; } }
 </style>
 </head>

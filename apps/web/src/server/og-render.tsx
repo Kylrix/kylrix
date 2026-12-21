@@ -63,44 +63,11 @@ function uppercase(value: string): string {
   return value.toUpperCase()
 }
 
-function Grid({ accentA, accentB }: { accentA: string; accentB: string }) {
+function Grid() {
   const verticals = Array.from({ length: 15 }, (_, index) => 60 + index * 78)
   const horizontals = Array.from({ length: 8 }, (_, index) => 40 + index * 78)
   return (
     <div style={{ position: 'absolute', top: 0, left: 0, width: WIDTH, height: HEIGHT, display: 'flex' }}>
-      <div
-        style={{
-          position: 'absolute',
-          top: -220,
-          left: -140,
-          width: 760,
-          height: 760,
-          borderRadius: 999,
-          background: `radial-gradient(circle, ${rgba(accentA, 0.34)} 0%, ${rgba(accentA, 0.1)} 42%, transparent 70%)`,
-        }}
-      />
-      <div
-        style={{
-          position: 'absolute',
-          bottom: -300,
-          right: -180,
-          width: 820,
-          height: 820,
-          borderRadius: 999,
-          background: `radial-gradient(circle, ${rgba(accentB, 0.3)} 0%, ${rgba(accentB, 0.08)} 45%, transparent 72%)`,
-        }}
-      />
-      <div
-        style={{
-          position: 'absolute',
-          top: 200,
-          left: 500,
-          width: 420,
-          height: 420,
-          borderRadius: 999,
-          background: `radial-gradient(circle, ${rgba('#FFFFFF', 0.05)} 0%, transparent 68%)`,
-        }}
-      />
       {verticals.map((left) => (
         <div
           key={`v${left}`}
@@ -110,7 +77,7 @@ function Grid({ accentA, accentB }: { accentA: string; accentB: string }) {
             left,
             width: 1,
             height: HEIGHT,
-            backgroundColor: 'rgba(255,255,255,0.028)',
+            backgroundColor: '#2C2A28',
           }}
         />
       ))}
@@ -123,7 +90,7 @@ function Grid({ accentA, accentB }: { accentA: string; accentB: string }) {
             left: 0,
             width: WIDTH,
             height: 1,
-            backgroundColor: 'rgba(255,255,255,0.028)',
+            backgroundColor: '#2C2A28',
           }}
         />
       ))}
@@ -131,7 +98,7 @@ function Grid({ accentA, accentB }: { accentA: string; accentB: string }) {
   )
 }
 
-function BrandMark({ accentA, accentB }: { accentA: string; accentB: string }) {
+function BrandMark({ accentA }: { accentA: string }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 13 }}>
       <div
@@ -142,7 +109,7 @@ function BrandMark({ accentA, accentB }: { accentA: string; accentB: string }) {
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          background: `linear-gradient(135deg, ${accentA} 0%, ${accentB} 100%)`,
+          background: accentA,
           border: '1px solid rgba(255,255,255,0.22)',
           color: WHITE,
           fontFamily: 'Clash Display',
@@ -164,7 +131,7 @@ function BrandMark({ accentA, accentB }: { accentA: string; accentB: string }) {
         >
           Kylrix
         </div>
-        <div style={{ color: 'rgba(255,255,255,0.42)', fontSize: 13, letterSpacing: 0.2 }}>
+        <div style={{ color: WHITE, fontSize: 13, letterSpacing: 0.2 }}>
           kylrix.tech
         </div>
       </div>
@@ -196,7 +163,7 @@ function Pill({
       <div style={{ width: 7, height: 7, borderRadius: 999, background: accentB }} />
       <div
         style={{
-          color: '#F4F1EE',
+          color: WHITE,
           fontSize: 12,
           fontWeight: 700,
           letterSpacing: 1.5,
@@ -228,8 +195,8 @@ function Chip({
         padding: '8px 14px',
         borderRadius: 999,
         border: highlight ? `1px solid ${rgba(accentB, 0.45)}` : '1px solid rgba(255,255,255,0.14)',
-        background: highlight ? rgba(accentA, 0.16) : 'rgba(255,255,255,0.045)',
-        color: highlight ? '#FFFFFF' : '#E7E3DF',
+        background: highlight ? rgba(accentA, 0.16) : '#000000',
+        color: WHITE,
         fontSize: 13,
         fontWeight: 500,
         fontFamily: 'Satoshi',
@@ -262,7 +229,7 @@ function PanelShell({
         flexDirection: 'column',
         borderRadius: 26,
         border: '1px solid rgba(255,255,255,0.14)',
-        background: 'linear-gradient(158deg, #1B1917 0%, #0C0B0A 100%)',
+        background: '#000000',
         padding: 18,
       }}
     >
@@ -278,7 +245,7 @@ function PanelShell({
           <div style={{ width: 8, height: 8, borderRadius: 999, background: accentB }} />
           <div
             style={{
-              color: 'rgba(255,255,255,0.5)',
+              color: WHITE,
               fontSize: 11,
               fontWeight: 700,
               letterSpacing: 1.4,
@@ -294,9 +261,9 @@ function PanelShell({
             alignItems: 'center',
             padding: '5px 10px',
             borderRadius: 999,
-            border: '1px solid rgba(255,255,255,0.12)',
-            background: 'rgba(255,255,255,0.04)',
-            color: 'rgba(255,255,255,0.62)',
+            border: `1px solid ${rgba(accentA, 0.35)}`,
+            background: '#161412',
+            color: WHITE,
             fontSize: 10,
             fontWeight: 700,
             letterSpacing: 1.1,
@@ -313,7 +280,7 @@ function PanelShell({
           flexDirection: 'column',
           borderRadius: 18,
           border: '1px solid rgba(255,255,255,0.1)',
-          background: 'rgba(0,0,0,0.46)',
+          background: '#161412',
           padding: 18,
           overflow: 'hidden',
         }}
@@ -327,11 +294,9 @@ function PanelShell({
 function PanelFooter({
   text,
   accentA,
-  accentB,
 }: {
   text: string
   accentA: string
-  accentB: string
 }) {
   return (
     <div
@@ -350,16 +315,16 @@ function PanelFooter({
             width: 6,
             height: 6,
             borderRadius: 999,
-            background: `linear-gradient(135deg, ${accentA}, ${accentB})`,
+            background: accentA,
           }}
         />
-        <div style={{ color: 'rgba(255,255,255,0.46)', fontSize: 11, fontFamily: 'Satoshi' }}>
+        <div style={{ color: WHITE, fontSize: 11, fontFamily: 'Satoshi' }}>
           {text}
         </div>
       </div>
       <div
         style={{
-          color: 'rgba(255,255,255,0.28)',
+          color: WHITE,
           fontSize: 10,
           fontWeight: 700,
           letterSpacing: 1.2,
@@ -372,11 +337,11 @@ function PanelFooter({
   )
 }
 
-function SectionLabel({ children, color }: { children: ReactNode; color: string }) {
+function SectionLabel({ children }: { children: ReactNode }) {
   return (
     <div
       style={{
-        color,
+        color: WHITE,
         fontSize: 10,
         fontWeight: 700,
         letterSpacing: 1.3,
@@ -423,7 +388,7 @@ function unavailablePanel(data: OgVisualData | undefined, accentA: string, accen
       </div>
       <div
         style={{
-          color: 'rgba(255,255,255,0.5)',
+          color: WHITE,
           fontSize: 13,
           textAlign: 'center',
           maxWidth: 260,
@@ -448,7 +413,7 @@ function IdeaPanel({ model }: { model: OgCardModel }) {
             width: 36,
             height: 36,
             borderRadius: 10,
-            background: `linear-gradient(135deg, ${accent[0]}, ${accent[1]})`,
+            background: accent[0],
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -459,7 +424,7 @@ function IdeaPanel({ model }: { model: OgCardModel }) {
         >
           I
         </div>
-        <SectionLabel color={rgba(accent[1], 0.95)}>IDEA</SectionLabel>
+        <SectionLabel>IDEA</SectionLabel>
       </div>
       <div
         style={{
@@ -476,7 +441,7 @@ function IdeaPanel({ model }: { model: OgCardModel }) {
       <div
         style={{
           marginTop: 12,
-          color: 'rgba(255,255,255,0.58)',
+          color: WHITE,
           fontSize: 14,
           lineHeight: 1.5,
           fontFamily: 'Satoshi',
@@ -492,8 +457,8 @@ function IdeaPanel({ model }: { model: OgCardModel }) {
               padding: '6px 11px',
               borderRadius: 999,
               border: '1px solid rgba(255,255,255,0.12)',
-              background: 'rgba(255,255,255,0.05)',
-              color: '#E9E5E1',
+              background: '#000000',
+              color: WHITE,
               fontSize: 12,
               fontFamily: 'Satoshi',
             }}
@@ -503,12 +468,12 @@ function IdeaPanel({ model }: { model: OgCardModel }) {
         ))}
       </div>
       <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <div style={{ height: 1, background: 'rgba(255,255,255,0.08)' }} />
+        <div style={{ height: 1, background: '#2C2A28' }} />
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <div style={{ color: 'rgba(255,255,255,0.42)', fontSize: 11, fontFamily: 'Satoshi' }}>
+          <div style={{ color: WHITE, fontSize: 11, fontFamily: 'Satoshi' }}>
             Captured in Kylrix
           </div>
-          <div style={{ color: rgba(accent[1], 0.9), fontSize: 11, fontWeight: 700, fontFamily: 'Satoshi' }}>
+          <div style={{ color: WHITE, fontSize: 11, fontWeight: 700, fontFamily: 'Satoshi' }}>
             Read the idea
           </div>
         </div>
@@ -531,14 +496,14 @@ function GoalPanel({ model }: { model: OgCardModel }) {
   return (
     <PanelShell label="GOAL · TRACKER" badge={uppercase(statusLabel)} accentA={accent[0]} accentB={accent[1]}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <SectionLabel color={rgba(accent[1], 0.95)}>GOAL</SectionLabel>
+        <SectionLabel>GOAL</SectionLabel>
         <div
           style={{
             padding: '5px 10px',
             borderRadius: 999,
             background: rgba(accent[0], 0.16),
             border: `1px solid ${rgba(accent[1], 0.34)}`,
-            color: '#F6F4F1',
+            color: WHITE,
             fontSize: 11,
             fontWeight: 700,
             fontFamily: 'Satoshi',
@@ -562,7 +527,7 @@ function GoalPanel({ model }: { model: OgCardModel }) {
       <div
         style={{
           marginTop: 10,
-          color: 'rgba(255,255,255,0.54)',
+          color: WHITE,
           fontSize: 13,
           lineHeight: 1.45,
           fontFamily: 'Satoshi',
@@ -572,18 +537,18 @@ function GoalPanel({ model }: { model: OgCardModel }) {
       </div>
       <div style={{ marginTop: 20, display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-          <SectionLabel color="rgba(255,255,255,0.45)">PROGRESS</SectionLabel>
-          <div style={{ color: '#E9E5E1', fontSize: 11, fontWeight: 700, fontFamily: 'Satoshi' }}>
+          <SectionLabel>PROGRESS</SectionLabel>
+          <div style={{ color: WHITE, fontSize: 11, fontWeight: 700, fontFamily: 'Satoshi' }}>
             {progress}%
           </div>
         </div>
-        <div style={{ height: 9, borderRadius: 999, background: 'rgba(255,255,255,0.08)', display: 'flex' }}>
+        <div style={{ height: 9, borderRadius: 999, background: '#000000', display: 'flex' }}>
           <div
             style={{
               width: `${Math.round((progress / 100) * 360)}px`,
               height: 9,
               borderRadius: 999,
-              background: `linear-gradient(90deg, ${accent[0]}, ${accent[1]})`,
+              background: accent[0],
             }}
           />
         </div>
@@ -600,8 +565,8 @@ function GoalPanel({ model }: { model: OgCardModel }) {
               padding: '10px 11px',
               borderRadius: 12,
               border: '1px solid rgba(255,255,255,0.09)',
-              background: 'rgba(255,255,255,0.035)',
-              color: '#E6E2DE',
+              background: '#000000',
+              color: WHITE,
               fontSize: 11,
               fontFamily: 'Satoshi',
             }}
@@ -625,8 +590,8 @@ function FormPanel({ model }: { model: OgCardModel }) {
   return (
     <PanelShell label="FORM · PUBLIC" badge="OPEN" accentA={accent[0]} accentB={accent[1]}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <SectionLabel color={rgba(accent[1], 0.95)}>RESPONSE FORM</SectionLabel>
-        <div style={{ color: 'rgba(255,255,255,0.42)', fontSize: 11, fontFamily: 'Satoshi' }}>
+        <SectionLabel>RESPONSE FORM</SectionLabel>
+        <div style={{ color: WHITE, fontSize: 11, fontFamily: 'Satoshi' }}>
           {fields.length} {fields.length === 1 ? 'field' : 'fields'}
         </div>
       </div>
@@ -653,7 +618,7 @@ function FormPanel({ model }: { model: OgCardModel }) {
               padding: '10px 12px',
               borderRadius: 11,
               border: '1px solid rgba(255,255,255,0.09)',
-              background: 'rgba(255,255,255,0.035)',
+              background: '#000000',
             }}
           >
             <div
@@ -665,11 +630,11 @@ function FormPanel({ model }: { model: OgCardModel }) {
                 background: rgba(accent[0], 0.12),
               }}
             />
-            <div style={{ flex: 1, color: '#F0ECEA', fontSize: 12, fontFamily: 'Satoshi' }}>
+            <div style={{ flex: 1, color: WHITE, fontSize: 12, fontFamily: 'Satoshi' }}>
               {fit(field.label, 34)}
             </div>
             {field.required ? (
-              <div style={{ color: rgba(accent[1], 0.9), fontSize: 10, fontWeight: 700, fontFamily: 'Satoshi' }}>
+              <div style={{ color: WHITE, fontSize: 10, fontWeight: 700, fontFamily: 'Satoshi' }}>
                 REQUIRED
               </div>
             ) : null}
@@ -681,7 +646,7 @@ function FormPanel({ model }: { model: OgCardModel }) {
           marginTop: 'auto',
           padding: '11px 16px',
           borderRadius: 12,
-          background: `linear-gradient(90deg, ${accent[0]}, ${accent[1]})`,
+          background: accent[0],
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
@@ -702,7 +667,7 @@ function FlowPanel({ model }: { model: OgCardModel }) {
   const steps = data?.steps?.length ? data.steps : ['Trigger', 'Enrich & summarize', 'Deliver result']
   return (
     <PanelShell label="FLOW · AUTOMATION" badge={`${steps.length} STEPS`} accentA={accent[0]} accentB={accent[1]}>
-      <SectionLabel color={rgba(accent[1], 0.95)}>WORKFLOW</SectionLabel>
+      <SectionLabel>WORKFLOW</SectionLabel>
       <div
         style={{
           marginTop: 10,
@@ -742,8 +707,8 @@ function FlowPanel({ model }: { model: OgCardModel }) {
                 padding: '10px 12px',
                 borderRadius: 11,
                 border: '1px solid rgba(255,255,255,0.09)',
-                background: 'rgba(255,255,255,0.035)',
-                color: '#F0ECEA',
+                background: '#000000',
+                color: WHITE,
                 fontSize: 12,
                 fontFamily: 'Satoshi',
               }}
@@ -763,7 +728,7 @@ function FlowPanel({ model }: { model: OgCardModel }) {
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
           <div style={{ width: 7, height: 7, borderRadius: 999, background: '#22C55E' }} />
-          <div style={{ color: 'rgba(255,255,255,0.5)', fontSize: 11, fontFamily: 'Satoshi' }}>
+          <div style={{ color: WHITE, fontSize: 11, fontFamily: 'Satoshi' }}>
             Ready to install
           </div>
         </div>
@@ -772,7 +737,7 @@ function FlowPanel({ model }: { model: OgCardModel }) {
             padding: '6px 11px',
             borderRadius: 999,
             border: '1px solid rgba(255,255,255,0.12)',
-            color: '#EDE9E6',
+            color: WHITE,
             fontSize: 11,
             fontFamily: 'Satoshi',
           }}
@@ -795,7 +760,7 @@ function EventPanel({ model }: { model: OgCardModel }) {
             height: 112,
             borderRadius: 18,
             border: `1px solid ${rgba(accent[1], 0.38)}`,
-            background: `linear-gradient(160deg, ${rgba(accent[0], 0.26)}, ${rgba(accent[1], 0.08)})`,
+            background: '#000000',
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
@@ -804,7 +769,7 @@ function EventPanel({ model }: { model: OgCardModel }) {
         >
           <div
             style={{
-              color: rgba(accent[1], 0.95),
+              color: WHITE,
               fontSize: 12,
               fontWeight: 700,
               letterSpacing: 1.8,
@@ -825,7 +790,7 @@ function EventPanel({ model }: { model: OgCardModel }) {
           </div>
         </div>
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-          <SectionLabel color={rgba(accent[1], 0.95)}>UPCOMING</SectionLabel>
+          <SectionLabel>UPCOMING</SectionLabel>
           <div
             style={{
               marginTop: 9,
@@ -838,7 +803,7 @@ function EventPanel({ model }: { model: OgCardModel }) {
           >
             {fit(model.title, 40)}
           </div>
-          <div style={{ marginTop: 9, color: 'rgba(255,255,255,0.56)', fontSize: 13, fontFamily: 'Satoshi' }}>
+          <div style={{ marginTop: 9, color: WHITE, fontSize: 13, fontFamily: 'Satoshi' }}>
             {data?.dateTime || 'Save the date'}
           </div>
         </div>
@@ -846,7 +811,7 @@ function EventPanel({ model }: { model: OgCardModel }) {
       <div
         style={{
           marginTop: 20,
-          color: 'rgba(255,255,255,0.58)',
+          color: WHITE,
           fontSize: 13,
           lineHeight: 1.5,
           fontFamily: 'Satoshi',
@@ -863,13 +828,13 @@ function EventPanel({ model }: { model: OgCardModel }) {
           padding: '11px 13px',
           borderRadius: 12,
           border: '1px solid rgba(255,255,255,0.09)',
-          background: 'rgba(255,255,255,0.035)',
+          background: '#000000',
         }}
       >
-        <div style={{ color: '#E8E4E0', fontSize: 12, fontFamily: 'Satoshi' }}>
+        <div style={{ color: WHITE, fontSize: 12, fontFamily: 'Satoshi' }}>
           {data?.location ? fit(data.location, 38) : 'Event details on Kylrix'}
         </div>
-        <div style={{ color: rgba(accent[1], 0.92), fontSize: 11, fontWeight: 700, fontFamily: 'Satoshi' }}>
+        <div style={{ color: WHITE, fontSize: 11, fontWeight: 700, fontFamily: 'Satoshi' }}>
           View event
         </div>
       </div>
@@ -887,10 +852,10 @@ function CodePanel({ model }: { model: OgCardModel }) {
   return (
     <PanelShell label="AUTH CODE · TOTP" badge={`${period}s`} accentA={accent[0]} accentB={accent[1]}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <SectionLabel color={rgba(accent[1], 0.95)}>LIVE ONE-TIME CODE</SectionLabel>
+        <SectionLabel>LIVE ONE-TIME CODE</SectionLabel>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <div style={{ width: 6, height: 6, borderRadius: 999, background: '#22C55E' }} />
-          <div style={{ color: 'rgba(255,255,255,0.48)', fontSize: 10, fontFamily: 'Satoshi' }}>
+          <div style={{ color: WHITE, fontSize: 10, fontFamily: 'Satoshi' }}>
             LIVE
           </div>
         </div>
@@ -917,7 +882,7 @@ function CodePanel({ model }: { model: OgCardModel }) {
           padding: '22px 14px',
           borderRadius: 18,
           border: `1px solid ${rgba(accent[1], 0.36)}`,
-          background: `linear-gradient(150deg, ${rgba(accent[0], 0.16)}, rgba(0,0,0,0.2))`,
+          background: '#000000',
         }}
       >
         {groups.map((count, index) => (
@@ -940,7 +905,7 @@ function CodePanel({ model }: { model: OgCardModel }) {
                   width: 14,
                   height: 36,
                   borderRadius: 6,
-                  background: index === 0 ? rgba(accent[1], 0.85) : 'rgba(255,255,255,0.82)',
+                  background: index === 0 ? accent[1] : WHITE,
                 }}
               />
             ))}
@@ -949,18 +914,18 @@ function CodePanel({ model }: { model: OgCardModel }) {
       </div>
       <div style={{ marginTop: 18, display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-          <SectionLabel color="rgba(255,255,255,0.45)">REFRESHES</SectionLabel>
-          <div style={{ color: '#E9E5E1', fontSize: 11, fontFamily: 'Satoshi' }}>
+          <SectionLabel>REFRESHES</SectionLabel>
+          <div style={{ color: WHITE, fontSize: 11, fontFamily: 'Satoshi' }}>
             every {period} seconds
           </div>
         </div>
-        <div style={{ height: 8, borderRadius: 999, background: 'rgba(255,255,255,0.08)', display: 'flex' }}>
+        <div style={{ height: 8, borderRadius: 999, background: '#000000', display: 'flex' }}>
           <div
             style={{
               width: 220,
               height: 8,
               borderRadius: 999,
-              background: `linear-gradient(90deg, ${accent[0]}, ${accent[1]})`,
+              background: accent[0],
             }}
           />
         </div>
@@ -968,7 +933,7 @@ function CodePanel({ model }: { model: OgCardModel }) {
       <div
         style={{
           marginTop: 'auto',
-          color: 'rgba(255,255,255,0.42)',
+          color: WHITE,
           fontSize: 11,
           fontFamily: 'Satoshi',
         }}
@@ -985,13 +950,13 @@ function VaultPanel({ model }: { model: OgCardModel }) {
   return (
     <PanelShell label="VAULT · ENCRYPTED" badge="CLIENT-ENCRYPTED" accentA={accent[0]} accentB={accent[1]}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <SectionLabel color={rgba(accent[1], 0.95)}>SECRET ITEM</SectionLabel>
+        <SectionLabel>SECRET ITEM</SectionLabel>
         <div
           style={{
             padding: '4px 9px',
             borderRadius: 999,
             border: '1px solid rgba(255,255,255,0.12)',
-            color: 'rgba(255,255,255,0.62)',
+            color: WHITE,
             fontSize: 10,
             fontWeight: 700,
             fontFamily: 'Satoshi',
@@ -1023,10 +988,10 @@ function VaultPanel({ model }: { model: OgCardModel }) {
               padding: '13px 13px',
               borderRadius: 12,
               border: '1px solid rgba(255,255,255,0.09)',
-              background: 'rgba(255,255,255,0.03)',
+              background: '#000000',
             }}
           >
-            <div style={{ color: 'rgba(255,255,255,0.5)', fontSize: 11, fontFamily: 'Satoshi' }}>
+            <div style={{ color: WHITE, fontSize: 11, fontFamily: 'Satoshi' }}>
               {field}
             </div>
             <div style={{ display: 'flex', gap: 5, alignItems: 'center' }}>
@@ -1037,7 +1002,7 @@ function VaultPanel({ model }: { model: OgCardModel }) {
                     width: 7,
                     height: 7,
                     borderRadius: 999,
-                    background: index === 1 ? rgba(accent[1], 0.86) : 'rgba(255,255,255,0.24)',
+                    background: index === 1 ? accent[1] : '#2C2A28',
                   }}
                 />
               ))}
@@ -1074,7 +1039,7 @@ function VaultPanel({ model }: { model: OgCardModel }) {
         >
           L
         </div>
-        <div style={{ color: '#EFEBE7', fontSize: 11, fontFamily: 'Satoshi' }}>
+        <div style={{ color: WHITE, fontSize: 11, fontFamily: 'Satoshi' }}>
           Decrypts in memory only
         </div>
       </div>
@@ -1093,7 +1058,7 @@ function ProfilePanel({ model }: { model: OgCardModel }) {
             width: 74,
             height: 74,
             borderRadius: 999,
-            background: `linear-gradient(135deg, ${accent[0]}, ${accent[1]})`,
+            background: accent[0],
             border: '2px solid rgba(255,255,255,0.18)',
             display: 'flex',
             alignItems: 'center',
@@ -1117,7 +1082,7 @@ function ProfilePanel({ model }: { model: OgCardModel }) {
           >
             {fit(data?.displayName || model.title, 28)}
           </div>
-          <div style={{ color: rgba(accent[1], 0.95), fontSize: 13, fontWeight: 700, fontFamily: 'Satoshi' }}>
+          <div style={{ color: WHITE, fontSize: 13, fontWeight: 700, fontFamily: 'Satoshi' }}>
             @{fit(data?.username || 'kylrix', 26)}
           </div>
         </div>
@@ -1125,7 +1090,7 @@ function ProfilePanel({ model }: { model: OgCardModel }) {
       <div
         style={{
           marginTop: 20,
-          color: 'rgba(255,255,255,0.6)',
+          color: WHITE,
           fontSize: 13,
           lineHeight: 1.55,
           fontFamily: 'Satoshi',
@@ -1141,8 +1106,8 @@ function ProfilePanel({ model }: { model: OgCardModel }) {
               padding: '7px 12px',
               borderRadius: 999,
               border: index === 0 ? `1px solid ${rgba(accent[1], 0.4)}` : '1px solid rgba(255,255,255,0.12)',
-              background: index === 0 ? rgba(accent[0], 0.14) : 'rgba(255,255,255,0.04)',
-              color: '#ECE8E4',
+              background: index === 0 ? rgba(accent[0], 0.14) : '#000000',
+              color: WHITE,
               fontSize: 11,
               fontFamily: 'Satoshi',
             }}
@@ -1152,10 +1117,10 @@ function ProfilePanel({ model }: { model: OgCardModel }) {
         ))}
       </div>
       <div style={{ marginTop: 'auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <div style={{ color: 'rgba(255,255,255,0.42)', fontSize: 11, fontFamily: 'Satoshi' }}>
+        <div style={{ color: WHITE, fontSize: 11, fontFamily: 'Satoshi' }}>
           Public profile on Kylrix
         </div>
-        <div style={{ color: rgba(accent[1], 0.9), fontSize: 11, fontWeight: 700, fontFamily: 'Satoshi' }}>
+        <div style={{ color: WHITE, fontSize: 11, fontWeight: 700, fontFamily: 'Satoshi' }}>
           View profile
         </div>
       </div>
@@ -1175,7 +1140,7 @@ function WorkspacePanel({ model }: { model: OgCardModel }) {
             width: 48,
             height: 48,
             borderRadius: 14,
-            background: `linear-gradient(135deg, ${accent[0]}, ${accent[1]})`,
+            background: accent[0],
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -1200,7 +1165,7 @@ function WorkspacePanel({ model }: { model: OgCardModel }) {
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <div style={{ width: 6, height: 6, borderRadius: 999, background: '#22C55E' }} />
-            <div style={{ color: 'rgba(255,255,255,0.48)', fontSize: 11, fontFamily: 'Satoshi' }}>
+            <div style={{ color: WHITE, fontSize: 11, fontFamily: 'Satoshi' }}>
               Shared workspace
             </div>
           </div>
@@ -1209,7 +1174,7 @@ function WorkspacePanel({ model }: { model: OgCardModel }) {
       <div
         style={{
           marginTop: 18,
-          color: 'rgba(255,255,255,0.58)',
+          color: WHITE,
           fontSize: 13,
           lineHeight: 1.5,
           fontFamily: 'Satoshi',
@@ -1226,7 +1191,7 @@ function WorkspacePanel({ model }: { model: OgCardModel }) {
               padding: '13px 10px',
               borderRadius: 12,
               border: '1px solid rgba(255,255,255,0.09)',
-              background: 'rgba(255,255,255,0.035)',
+              background: '#000000',
               display: 'flex',
               flexDirection: 'column',
               gap: 7,
@@ -1241,7 +1206,7 @@ function WorkspacePanel({ model }: { model: OgCardModel }) {
                 border: `1px solid ${rgba(accent[index % 2 === 0 ? 0 : 1], 0.5)}`,
               }}
             />
-            <div style={{ color: '#EBE7E3', fontSize: 11, fontFamily: 'Satoshi' }}>
+            <div style={{ color: WHITE, fontSize: 11, fontFamily: 'Satoshi' }}>
               {fit(item, 16)}
             </div>
           </div>
@@ -1257,8 +1222,8 @@ function WorkspacePanel({ model }: { model: OgCardModel }) {
                 height: 24,
                 borderRadius: 999,
                 marginLeft: index === 0 ? 0 : -6,
-                border: '2px solid #0C0B0A',
-                background: `linear-gradient(135deg, ${rgba(accent[0], 0.8)}, ${rgba(accent[1], 0.8)})`,
+                border: '2px solid #161412',
+                background: accent[0],
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -1272,7 +1237,7 @@ function WorkspacePanel({ model }: { model: OgCardModel }) {
             </div>
           ))}
         </div>
-        <div style={{ color: rgba(accent[1], 0.9), fontSize: 11, fontWeight: 700, fontFamily: 'Satoshi' }}>
+        <div style={{ color: WHITE, fontSize: 11, fontWeight: 700, fontFamily: 'Satoshi' }}>
           Open workspace
         </div>
       </div>
@@ -1284,7 +1249,7 @@ function AgentPanel({ model }: { model: OgCardModel }) {
   const { accent, data } = model
   return (
     <PanelShell label="AGENT INBOX · CHAT" badge="SHARED" accentA={accent[0]} accentB={accent[1]}>
-      <SectionLabel color={rgba(accent[1], 0.95)}>CONVERSATION</SectionLabel>
+      <SectionLabel>CONVERSATION</SectionLabel>
       <div
         style={{
           marginTop: 10,
@@ -1305,8 +1270,8 @@ function AgentPanel({ model }: { model: OgCardModel }) {
             padding: '11px 13px',
             borderRadius: 14,
             border: '1px solid rgba(255,255,255,0.1)',
-            background: 'rgba(255,255,255,0.06)',
-            color: '#F2EEEA',
+            background: '#000000',
+            color: WHITE,
             fontSize: 12,
             lineHeight: 1.45,
             fontFamily: 'Satoshi',
@@ -1322,7 +1287,7 @@ function AgentPanel({ model }: { model: OgCardModel }) {
             borderRadius: 14,
             border: `1px solid ${rgba(accent[1], 0.32)}`,
             background: rgba(accent[0], 0.12),
-            color: '#F4F1EE',
+            color: WHITE,
             fontSize: 12,
             lineHeight: 1.45,
             fontFamily: 'Satoshi',
@@ -1338,7 +1303,7 @@ function AgentPanel({ model }: { model: OgCardModel }) {
           alignItems: 'center',
           justifyContent: 'space-between',
           paddingTop: 12,
-          borderTop: '1px solid rgba(255,255,255,0.08)',
+          borderTop: '1px solid #2C2A28',
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
@@ -1347,7 +1312,7 @@ function AgentPanel({ model }: { model: OgCardModel }) {
               width: 22,
               height: 22,
               borderRadius: 7,
-              background: `linear-gradient(135deg, ${accent[0]}, ${accent[1]})`,
+              background: accent[0],
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -1358,11 +1323,11 @@ function AgentPanel({ model }: { model: OgCardModel }) {
           >
             K
           </div>
-          <div style={{ color: 'rgba(255,255,255,0.52)', fontSize: 11, fontFamily: 'Satoshi' }}>
+          <div style={{ color: WHITE, fontSize: 11, fontFamily: 'Satoshi' }}>
             Kylie · {data?.messageCount ?? 0} messages
           </div>
         </div>
-        <div style={{ color: rgba(accent[1], 0.9), fontSize: 11, fontWeight: 700, fontFamily: 'Satoshi' }}>
+        <div style={{ color: WHITE, fontSize: 11, fontWeight: 700, fontFamily: 'Satoshi' }}>
           Read chat
         </div>
       </div>
@@ -1375,7 +1340,7 @@ function SettingsPanel({ model }: { model: OgCardModel }) {
   const rows = data?.counts?.length ? data.counts : ['Profile', 'Agent keys', 'Billing']
   return (
     <PanelShell label="SETTINGS" badge="ACCOUNT" accentA={accent[0]} accentB={accent[1]}>
-      <SectionLabel color={rgba(accent[1], 0.95)}>PREFERENCES</SectionLabel>
+      <SectionLabel>PREFERENCES</SectionLabel>
       <div style={{ marginTop: 14, display: 'flex', flexDirection: 'column', gap: 9 }}>
         {rows.slice(0, 4).map((row, index) => (
           <div
@@ -1387,10 +1352,10 @@ function SettingsPanel({ model }: { model: OgCardModel }) {
               padding: '13px 13px',
               borderRadius: 12,
               border: '1px solid rgba(255,255,255,0.09)',
-              background: 'rgba(255,255,255,0.035)',
+              background: '#000000',
             }}
           >
-            <div style={{ color: '#EFEBE7', fontSize: 12, fontFamily: 'Satoshi' }}>
+            <div style={{ color: WHITE, fontSize: 12, fontFamily: 'Satoshi' }}>
               {fit(row, 28)}
             </div>
             <div
@@ -1398,7 +1363,7 @@ function SettingsPanel({ model }: { model: OgCardModel }) {
                 width: 34,
                 height: 18,
                 borderRadius: 999,
-                background: index < 2 ? rgba(accent[0], 0.5) : 'rgba(255,255,255,0.14)',
+                background: index < 2 ? accent[0] : '#2C2A28',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: index < 2 ? 'flex-end' : 'flex-start',
@@ -1413,7 +1378,7 @@ function SettingsPanel({ model }: { model: OgCardModel }) {
       <div
         style={{
           marginTop: 'auto',
-          color: 'rgba(255,255,255,0.44)',
+          color: WHITE,
           fontSize: 11,
           lineHeight: 1.5,
           fontFamily: 'Satoshi',
@@ -1430,7 +1395,7 @@ function TagsPanel({ model }: { model: OgCardModel }) {
   const tags = data?.tags?.length ? data.tags : ['product', 'design', 'engineering', 'docs', 'launch']
   return (
     <PanelShell label="TAGS" badge="ORGANIZE" accentA={accent[0]} accentB={accent[1]}>
-      <SectionLabel color={rgba(accent[1], 0.95)}>BROWSE BY TAG</SectionLabel>
+      <SectionLabel>BROWSE BY TAG</SectionLabel>
       <div style={{ marginTop: 16, display: 'flex', flexWrap: 'wrap', gap: 9 }}>
         {tags.slice(0, 9).map((tag, index) => (
           <div
@@ -1439,8 +1404,8 @@ function TagsPanel({ model }: { model: OgCardModel }) {
               padding: '9px 13px',
               borderRadius: 999,
               border: index % 3 === 0 ? `1px solid ${rgba(accent[1], 0.4)}` : '1px solid rgba(255,255,255,0.12)',
-              background: index % 3 === 0 ? rgba(accent[0], 0.14) : 'rgba(255,255,255,0.04)',
-              color: '#EFEBE7',
+              background: index % 3 === 0 ? rgba(accent[0], 0.14) : '#000000',
+              color: WHITE,
               fontSize: 13,
               fontFamily: 'Satoshi',
             }}
@@ -1458,8 +1423,8 @@ function TagsPanel({ model }: { model: OgCardModel }) {
               padding: '11px 10px',
               borderRadius: 11,
               border: '1px solid rgba(255,255,255,0.09)',
-              background: 'rgba(255,255,255,0.035)',
-              color: '#E7E3DF',
+              background: '#000000',
+              color: WHITE,
               fontSize: 11,
               textAlign: 'center',
               fontFamily: 'Satoshi',
@@ -1497,7 +1462,7 @@ function SearchPanel({ model }: { model: OgCardModel }) {
             border: `2px solid ${rgba(accent[1], 0.9)}`,
           }}
         />
-        <div style={{ color: 'rgba(255,255,255,0.62)', fontSize: 13, fontFamily: 'Satoshi' }}>
+        <div style={{ color: WHITE, fontSize: 13, fontFamily: 'Satoshi' }}>
           Search your workspace…
         </div>
       </div>
@@ -1512,19 +1477,19 @@ function SearchPanel({ model }: { model: OgCardModel }) {
               padding: '12px 13px',
               borderRadius: 12,
               border: '1px solid rgba(255,255,255,0.09)',
-              background: 'rgba(255,255,255,0.035)',
+              background: '#000000',
             }}
           >
-            <div style={{ color: '#EFEBE7', fontSize: 12, fontFamily: 'Satoshi' }}>
+            <div style={{ color: WHITE, fontSize: 12, fontFamily: 'Satoshi' }}>
               {fit(item, 30)}
             </div>
-            <div style={{ color: 'rgba(255,255,255,0.35)', fontSize: 11, fontFamily: 'Satoshi' }}>
+            <div style={{ color: WHITE, fontSize: 11, fontFamily: 'Satoshi' }}>
               Open
             </div>
           </div>
         ))}
       </div>
-      <div style={{ marginTop: 'auto', color: 'rgba(255,255,255,0.44)', fontSize: 11, fontFamily: 'Satoshi' }}>
+      <div style={{ marginTop: 'auto', color: WHITE, fontSize: 11, fontFamily: 'Satoshi' }}>
         {fit(model.description, 100)}
       </div>
     </PanelShell>
@@ -1536,7 +1501,7 @@ function TrashPanel({ model }: { model: OgCardModel }) {
   const rows = data?.counts?.length ? data.counts : ['Recoverable', 'Restore', 'Purge']
   return (
     <PanelShell label="TRASH" badge="RECOVERY" accentA={accent[0]} accentB={accent[1]}>
-      <SectionLabel color={rgba(accent[1], 0.95)}>RECENTLY DELETED</SectionLabel>
+      <SectionLabel>RECENTLY DELETED</SectionLabel>
       <div style={{ marginTop: 14, display: 'flex', flexDirection: 'column', gap: 9 }}>
         {rows.slice(0, 3).map((row, index) => (
           <div
@@ -1548,10 +1513,10 @@ function TrashPanel({ model }: { model: OgCardModel }) {
               padding: '13px 13px',
               borderRadius: 12,
               border: '1px solid rgba(255,255,255,0.09)',
-              background: 'rgba(255,255,255,0.035)',
+              background: '#000000',
             }}
           >
-            <div style={{ color: '#EFEBE7', fontSize: 12, fontFamily: 'Satoshi' }}>
+            <div style={{ color: WHITE, fontSize: 12, fontFamily: 'Satoshi' }}>
               {fit(row, 24)}
             </div>
             <div
@@ -1559,7 +1524,7 @@ function TrashPanel({ model }: { model: OgCardModel }) {
                 padding: '5px 10px',
                 borderRadius: 999,
                 border: `1px solid ${rgba(accent[1], 0.35)}`,
-                color: '#F1EDE9',
+                color: WHITE,
                 fontSize: 10,
                 fontWeight: 700,
                 fontFamily: 'Satoshi',
@@ -1570,7 +1535,7 @@ function TrashPanel({ model }: { model: OgCardModel }) {
           </div>
         ))}
       </div>
-      <div style={{ marginTop: 'auto', color: 'rgba(255,255,255,0.44)', fontSize: 11, fontFamily: 'Satoshi' }}>
+      <div style={{ marginTop: 'auto', color: WHITE, fontSize: 11, fontFamily: 'Satoshi' }}>
         {fit(model.description, 100)}
       </div>
     </PanelShell>
@@ -1586,7 +1551,7 @@ function PlanPanel({ model }: { model: OgCardModel }) {
   ]
   return (
     <PanelShell label="PRICING" badge="PLANS" accentA={accent[0]} accentB={accent[1]}>
-      <SectionLabel color={rgba(accent[1], 0.95)}>CHOOSE YOUR PLAN</SectionLabel>
+      <SectionLabel>CHOOSE YOUR PLAN</SectionLabel>
       <div style={{ marginTop: 14, display: 'flex', flexDirection: 'column', gap: 9 }}>
         {plans.map((plan) => (
           <div
@@ -1600,20 +1565,20 @@ function PlanPanel({ model }: { model: OgCardModel }) {
               border: plan.featured
                 ? `1px solid ${rgba(accent[1], 0.48)}`
                 : '1px solid rgba(255,255,255,0.09)',
-              background: plan.featured ? rgba(accent[0], 0.13) : 'rgba(255,255,255,0.035)',
+              background: plan.featured ? rgba(accent[0], 0.13) : '#000000',
             }}
           >
             <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
               <div style={{ color: WHITE, fontSize: 13, fontWeight: 700, fontFamily: 'Satoshi' }}>
                 {plan.name}
               </div>
-              <div style={{ color: 'rgba(255,255,255,0.46)', fontSize: 10, fontFamily: 'Satoshi' }}>
+              <div style={{ color: WHITE, fontSize: 10, fontFamily: 'Satoshi' }}>
                 {plan.note}
               </div>
             </div>
             <div
               style={{
-                color: plan.featured ? WHITE : '#E8E4E0',
+                color: WHITE,
                 fontFamily: 'Clash Display',
                 fontSize: 21,
               }}
@@ -1624,7 +1589,7 @@ function PlanPanel({ model }: { model: OgCardModel }) {
           </div>
         ))}
       </div>
-      <div style={{ marginTop: 'auto', color: 'rgba(255,255,255,0.44)', fontSize: 11, fontFamily: 'Satoshi' }}>
+      <div style={{ marginTop: 'auto', color: WHITE, fontSize: 11, fontFamily: 'Satoshi' }}>
         {fit(model.description, 110)}
       </div>
     </PanelShell>
@@ -1640,14 +1605,14 @@ function DocsPanel({ model }: { model: OgCardModel }) {
   ]
   return (
     <PanelShell label="DEVELOPERS · DOCS" badge="API" accentA={accent[0]} accentB={accent[1]}>
-      <SectionLabel color={rgba(accent[1], 0.95)}>BUILD WITH KYLRIX</SectionLabel>
+      <SectionLabel>BUILD WITH KYLRIX</SectionLabel>
       <div
         style={{
           marginTop: 14,
           padding: 14,
           borderRadius: 14,
           border: '1px solid rgba(255,255,255,0.1)',
-          background: 'rgba(255,255,255,0.03)',
+          background: '#000000',
           display: 'flex',
           flexDirection: 'column',
           gap: 10,
@@ -1662,7 +1627,7 @@ function DocsPanel({ model }: { model: OgCardModel }) {
                 borderRadius: 7,
                 background: rgba(line.color, 0.16),
                 border: `1px solid ${rgba(line.color, 0.36)}`,
-                color: line.color,
+                color: WHITE,
                 fontSize: 9,
                 fontWeight: 700,
                 textAlign: 'center',
@@ -1671,7 +1636,7 @@ function DocsPanel({ model }: { model: OgCardModel }) {
             >
               {line.label}
             </div>
-            <div style={{ color: '#E8E4E0', fontSize: 12, fontFamily: 'JetBrains Mono, monospace' }}>
+            <div style={{ color: WHITE, fontSize: 12, fontFamily: 'JetBrains Mono, monospace' }}>
               {line.value}
             </div>
           </div>
@@ -1685,8 +1650,8 @@ function DocsPanel({ model }: { model: OgCardModel }) {
               padding: '7px 11px',
               borderRadius: 999,
               border: '1px solid rgba(255,255,255,0.12)',
-              background: 'rgba(255,255,255,0.04)',
-              color: '#E9E5E1',
+              background: '#000000',
+              color: WHITE,
               fontSize: 11,
               fontFamily: 'Satoshi',
             }}
@@ -1695,7 +1660,7 @@ function DocsPanel({ model }: { model: OgCardModel }) {
           </div>
         ))}
       </div>
-      <div style={{ marginTop: 'auto', color: 'rgba(255,255,255,0.42)', fontSize: 11, fontFamily: 'Satoshi' }}>
+      <div style={{ marginTop: 'auto', color: WHITE, fontSize: 11, fontFamily: 'Satoshi' }}>
         {fit(model.description, 100)}
       </div>
     </PanelShell>
@@ -1707,7 +1672,7 @@ function SponsorPanel({ model }: { model: OgCardModel }) {
   const tiers = data?.counts?.length ? data.counts : ['Supporter', 'Patron', 'Maintainer']
   return (
     <PanelShell label="SPONSOR" badge="OPEN SOURCE" accentA={accent[0]} accentB={accent[1]}>
-      <SectionLabel color={rgba(accent[1], 0.95)}>SUPPORT KYLRIX</SectionLabel>
+      <SectionLabel>SUPPORT KYLRIX</SectionLabel>
       <div style={{ marginTop: 16, display: 'flex', flexDirection: 'column', gap: 9 }}>
         {tiers.slice(0, 3).map((tier, index) => (
           <div
@@ -1719,7 +1684,7 @@ function SponsorPanel({ model }: { model: OgCardModel }) {
               padding: '13px 14px',
               borderRadius: 12,
               border: '1px solid rgba(255,255,255,0.1)',
-              background: index === 1 ? rgba(accent[0], 0.12) : 'rgba(255,255,255,0.035)',
+              background: index === 1 ? rgba(accent[0], 0.12) : '#000000',
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -1732,17 +1697,17 @@ function SponsorPanel({ model }: { model: OgCardModel }) {
                   border: `1px solid ${rgba(accent[index % 2], 0.45)}`,
                 }}
               />
-              <div style={{ color: '#F0ECEA', fontSize: 12, fontFamily: 'Satoshi' }}>
+              <div style={{ color: WHITE, fontSize: 12, fontFamily: 'Satoshi' }}>
                 {fit(tier, 26)}
               </div>
             </div>
-            <div style={{ color: 'rgba(255,255,255,0.4)', fontSize: 10, fontFamily: 'Satoshi' }}>
+            <div style={{ color: WHITE, fontSize: 10, fontFamily: 'Satoshi' }}>
               Tier 0{index + 1}
             </div>
           </div>
         ))}
       </div>
-      <div style={{ marginTop: 'auto', color: 'rgba(255,255,255,0.44)', fontSize: 11, fontFamily: 'Satoshi' }}>
+      <div style={{ marginTop: 'auto', color: WHITE, fontSize: 11, fontFamily: 'Satoshi' }}>
         {fit(model.description, 106)}
       </div>
     </PanelShell>
@@ -1753,7 +1718,7 @@ function LegalPanel({ model }: { model: OgCardModel }) {
   const { accent } = model
   return (
     <PanelShell label="LEGAL · PLAIN LANGUAGE" badge="READ" accentA={accent[0]} accentB={accent[1]}>
-      <SectionLabel color={rgba(accent[1], 0.95)}>KYLRIX POLICY</SectionLabel>
+      <SectionLabel>KYLRIX POLICY</SectionLabel>
       <div style={{ marginTop: 12, color: WHITE, fontFamily: 'Clash Display', fontSize: 22, lineHeight: 1.16 }}>
         {fit(model.title, 40)}
       </div>
@@ -1775,7 +1740,7 @@ function LegalPanel({ model }: { model: OgCardModel }) {
                 width: `${width}%`,
                 height: 7,
                 borderRadius: 999,
-                background: 'rgba(255,255,255,0.12)',
+                background: '#2C2A28',
               }}
             />
           </div>
@@ -1789,8 +1754,8 @@ function LegalPanel({ model }: { model: OgCardModel }) {
               padding: '6px 11px',
               borderRadius: 999,
               border: '1px solid rgba(255,255,255,0.11)',
-              background: 'rgba(255,255,255,0.035)',
-              color: '#E7E3DF',
+              background: '#000000',
+              color: WHITE,
               fontSize: 10,
               fontFamily: 'Satoshi',
             }}
@@ -1813,7 +1778,7 @@ function AuthPanel({ model }: { model: OgCardModel }) {
             width: 44,
             height: 44,
             borderRadius: 13,
-            background: `linear-gradient(135deg, ${accent[0]}, ${accent[1]})`,
+            background: accent[0],
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -1828,7 +1793,7 @@ function AuthPanel({ model }: { model: OgCardModel }) {
           <div style={{ color: WHITE, fontSize: 15, fontWeight: 700, fontFamily: 'Satoshi' }}>
             Continue to Kylrix
           </div>
-          <div style={{ color: 'rgba(255,255,255,0.46)', fontSize: 11, fontFamily: 'Satoshi' }}>
+          <div style={{ color: WHITE, fontSize: 11, fontFamily: 'Satoshi' }}>
             Local-first · Encrypted vault
           </div>
         </div>
@@ -1841,7 +1806,7 @@ function AuthPanel({ model }: { model: OgCardModel }) {
               padding: '12px 14px',
               borderRadius: 12,
               border: index === 0 ? `1px solid ${rgba(accent[1], 0.45)}` : '1px solid rgba(255,255,255,0.1)',
-              background: index === 0 ? rgba(accent[0], 0.14) : 'rgba(255,255,255,0.035)',
+              background: index === 0 ? rgba(accent[0], 0.14) : '#000000',
               display: 'flex',
               alignItems: 'center',
               gap: 10,
@@ -1856,11 +1821,11 @@ function AuthPanel({ model }: { model: OgCardModel }) {
                 background: rgba(accent[0], 0.16),
               }}
             />
-            <div style={{ color: '#F0ECEA', fontSize: 12, fontFamily: 'Satoshi' }}>{label}</div>
+            <div style={{ color: WHITE, fontSize: 12, fontFamily: 'Satoshi' }}>{label}</div>
           </div>
         ))}
       </div>
-      <div style={{ marginTop: 'auto', color: 'rgba(255,255,255,0.42)', fontSize: 11, fontFamily: 'Satoshi' }}>
+      <div style={{ marginTop: 'auto', color: WHITE, fontSize: 11, fontFamily: 'Satoshi' }}>
         {fit(model.description, 108)}
       </div>
     </PanelShell>
@@ -1935,7 +1900,7 @@ function Card({ model }: { model: OgCardModel }): ReactElement {
     height: HEIGHT,
     position: 'relative',
     display: 'flex',
-    backgroundColor: '#090807',
+    backgroundColor: '#161412',
     color: WHITE,
     fontFamily: 'Satoshi',
     overflow: 'hidden',
@@ -1969,13 +1934,13 @@ function Card({ model }: { model: OgCardModel }): ReactElement {
           left: 0,
           right: 0,
           height: 4,
-          background: `linear-gradient(90deg, ${accentA} 0%, ${accentB} 42%, #10B981 72%, #F59E0B 100%)`,
+          background: accentA,
         }}
       />
-      <Grid accentA={accentA} accentB={accentB} />
+      <Grid />
       <div style={contentStyle}>
         <div style={leftStyle}>
-          <BrandMark accentA={accentA} accentB={accentB} />
+          <BrandMark accentA={accentA} />
           <div style={{ marginTop: 22, display: 'flex' }}>
             <Pill accentA={accentA} accentB={accentB}>
               {fit(model.eyebrow, 38)}
@@ -1997,7 +1962,7 @@ function Card({ model }: { model: OgCardModel }): ReactElement {
           <div
             style={{
               marginTop: 14,
-              color: 'rgba(255,255,255,0.66)',
+              color: WHITE,
               fontSize: 19,
               lineHeight: 1.44,
               maxWidth: 560,
@@ -2036,13 +2001,13 @@ function Card({ model }: { model: OgCardModel }): ReactElement {
                   background: accentB,
                 }}
               />
-              <div style={{ color: 'rgba(255,255,255,0.45)', fontSize: 12, fontFamily: 'Satoshi' }}>
+              <div style={{ color: WHITE, fontSize: 12, fontFamily: 'Satoshi' }}>
                 kylrix.tech · Local-first workspace
               </div>
             </div>
             <div
               style={{
-                color: 'rgba(255,255,255,0.3)',
+                color: WHITE,
                 fontSize: 10,
                 fontWeight: 700,
                 letterSpacing: 1.2,
