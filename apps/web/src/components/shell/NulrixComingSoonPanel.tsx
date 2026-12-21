@@ -50,7 +50,7 @@ function ComingSoonContent({
       onClose={() => api.close()}
     >
       <div className="flex flex-col gap-3">
-        <div className="rounded-2xl border border-white/[0.08] bg-white/[0.02] p-4">
+        <div className="rounded-2xl border border-white/[0.08] bg-[var(--ob-canvas)] p-4">
           <span
             className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-extrabold tracking-widest uppercase"
             style={sidebarAccentStyle(meta.accent)}
@@ -64,7 +64,7 @@ function ComingSoonContent({
           <p className="mt-2 text-sm leading-6 font-medium text-white">{meta.body}</p>
         </div>
 
-        <div className="flex items-center gap-3 rounded-2xl border border-white/[0.08] bg-[#0A0908] p-3.5">
+        <div className="flex items-center gap-3 rounded-2xl border border-white/[0.08] bg-[var(--ob-canvas)] p-3.5">
           <span
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border"
             style={sidebarAccentStyle(meta.accent)}

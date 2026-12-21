@@ -243,7 +243,7 @@ function GoalComposerContent({
           <button
             type="button"
             onClick={clearAll}
-            className="flex shrink-0 items-center gap-1.5 rounded-xl border border-red-500/20 px-2.5 py-1.5 text-xs font-bold text-white transition-all hover:bg-white/5 hover:text-white"
+            className="flex shrink-0 items-center gap-1.5 rounded-xl border border-red-500/20 bg-[var(--ob-surface)] px-2.5 py-1.5 text-xs font-bold text-white transition-all hover:border-red-500/50 hover:text-white"
           >
             <RotateCcw size={13} />
             <span>Clear</span>
@@ -281,7 +281,7 @@ function GoalComposerContent({
 
         <div className="flex flex-col gap-1">
           <SidebarLabel>Description &amp; Milestones</SidebarLabel>
-          <div className="rounded-2xl border border-white/10 bg-[#100F0E] px-3.5 py-1 transition-colors focus-within:border-[#A855F7]/40">
+          <div className="rounded-2xl border border-white/10 bg-[var(--ob-canvas)] px-3.5 py-1 transition-colors focus-within:border-[#A855F7]/40">
             <MarkdownEditor
               value={description}
               onChange={setDescription}
@@ -291,7 +291,7 @@ function GoalComposerContent({
           </div>
         </div>
 
-        <div className="flex flex-col gap-3.5 rounded-2xl border border-white/5 bg-[#1C1A18] p-3.5">
+        <div className="flex flex-col gap-3.5 rounded-2xl border border-white/5 bg-[var(--ob-canvas)] p-3.5">
           <div className="flex flex-col gap-2">
             <SidebarLabel>Priority Level</SidebarLabel>
             <div className="grid grid-cols-3 gap-1.5">
@@ -338,7 +338,7 @@ function GoalComposerContent({
               <button
                 type="button"
                 onClick={openDatePicker}
-                className="flex flex-1 items-center gap-2 rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-left text-xs font-bold text-white transition-all hover:border-[#A855F7]/40 hover:bg-white/[0.03]"
+                className="flex flex-1 items-center gap-2 rounded-xl border border-white/10 bg-[var(--ob-surface)] px-3 py-2 text-left text-xs font-bold text-white transition-all hover:border-[#A855F7]/40"
               >
                 <Calendar size={14} className="shrink-0 text-white" />
                 <span className={dueDate ? 'text-white' : 'text-white'}>
@@ -388,7 +388,7 @@ function GoalComposerContent({
                     onClick={() =>
                       setTags((current) => current.filter((entry) => entry !== tag))
                     }
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#A855F7]/40 bg-[#100F0E] px-2.5 py-1 font-mono text-[10px] font-extrabold text-white uppercase transition-colors hover:bg-[#1C1A18]"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#A855F7]/40 bg-[var(--ob-surface)] px-2.5 py-1 font-mono text-[10px] font-extrabold text-white uppercase transition-colors"
                   >
                     {tag}
                     <X size={10} />

@@ -579,8 +579,8 @@ function GoalDetailPage() {
             aria-label={reminderEnabled ? 'Turn off the due-date reminder' : 'Remind me before the due date'}
             className={`flex h-8 w-8 items-center justify-center rounded-lg border transition-colors disabled:opacity-50 ${
               reminderEnabled
-                ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)] text-[var(--ob-text-strong)]'
-                : 'border-[var(--ob-border)] text-white hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]'
+                ? 'border-[var(--ob-primary)] bg-[var(--ob-primary)] text-[var(--ob-on-primary)]'
+                : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-white/35'
             }`}
           >
             {reminderEnabled ? <Bell size={14} /> : <BellOff size={14} />}
@@ -593,8 +593,8 @@ function GoalDetailPage() {
             aria-label={isPublic ? 'Manage sharing' : 'Share publicly'}
             className={`flex h-8 w-8 items-center justify-center rounded-lg border transition-colors disabled:opacity-50 ${
               isPublic
-                ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)] text-[var(--ob-text-strong)]'
-                : 'border-[var(--ob-border)] text-white hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]'
+                ? 'border-[var(--ob-primary)] bg-[var(--ob-primary)] text-[var(--ob-on-primary)]'
+                : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-white/35'
             }`}
           >
             {isPublic ? <GlobeLock size={14} /> : <Globe size={14} />}
@@ -607,7 +607,7 @@ function GoalDetailPage() {
             row={goal}
             onDelete={remove}
             disabled={busy}
-            className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--ob-border)] text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)] disabled:opacity-50"
+            className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white transition-colors hover:border-white/35 disabled:opacity-50"
           />
         </div>
       </div>

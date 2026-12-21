@@ -242,7 +242,7 @@ function NotificationsPanelContent({
               disabled={syncing}
               title="Sync activity"
               aria-label="Sync activity"
-              className="grid h-8 w-8 place-items-center rounded-[10px] border border-white/10 text-white transition-colors hover:bg-white/[0.06] hover:text-white disabled:opacity-60"
+              className="grid h-8 w-8 place-items-center rounded-[10px] border border-white/10 bg-[var(--ob-canvas)] text-white transition-colors hover:border-white/25 hover:text-white disabled:opacity-60"
             >
               <RotateCw
                 size={14}
@@ -253,7 +253,7 @@ function NotificationsPanelContent({
               type="button"
               onClick={() => api.close()}
               aria-label="Close notifications"
-              className="grid h-8 w-8 place-items-center rounded-[10px] border border-white/10 text-white transition-colors hover:border-white/25 hover:bg-white/[0.06] hover:text-white"
+              className="grid h-8 w-8 place-items-center rounded-[10px] border border-white/10 bg-[var(--ob-canvas)] text-white transition-colors hover:border-white/25 hover:text-white"
             >
               <X size={14} />
             </button>
@@ -272,7 +272,7 @@ function NotificationsPanelContent({
                 className={`flex shrink-0 items-center gap-[6px] whitespace-nowrap rounded-full border px-[11px] py-[6px] text-[11.5px] leading-none transition-all ${
                   isActive
                     ? 'font-extrabold text-white'
-                    : 'bg-[#161412] font-semibold text-white'
+                    : 'bg-[var(--ob-canvas)] font-semibold text-white'
                 }`}
                 style={
                   isActive
@@ -291,7 +291,7 @@ function NotificationsPanelContent({
                   <span
                     className="rounded-full px-[6px] py-px text-[9px] font-black"
                     style={{
-                      backgroundColor: isActive ? ACCENT : 'rgba(var(--ob-ink-rgb), 0.14)',
+                      backgroundColor: isActive ? ACCENT : 'var(--ob-surface)',
                       color: isActive ? 'var(--ob-on-primary)' : 'var(--ob-text-strong)',
                     }}
                   >
@@ -310,9 +310,9 @@ function NotificationsPanelContent({
           return (
             <div
               key={row.id}
-              className="flex w-full items-start gap-[10px] rounded-[14px] border px-[14px] py-3 transition-all hover:-translate-y-px hover:bg-[#1C1917]"
+              className="flex w-full items-start gap-[10px] rounded-[14px] border px-[14px] py-3 transition-all hover:-translate-y-px"
               style={{
-                backgroundColor: row.isRead ? 'var(--ob-canvas)' : 'var(--ob-chip)',
+                backgroundColor: 'var(--ob-canvas)',
                 borderColor: row.isRead
                   ? 'rgba(var(--ob-ink-rgb), 0.12)'
                   : `color-mix(in srgb, ${accent} 35%, transparent)`,
@@ -381,8 +381,8 @@ function NotificationsPanelContent({
         })}
 
         {filteredRows.length === 0 && (
-          <div className="grid place-items-center rounded-[16px] border border-white/[0.08] bg-[#161412] px-3 py-6 text-center">
-            <div className="mb-3 grid h-12 w-12 place-items-center rounded-[16px] bg-white/[0.06] text-white">
+          <div className="grid place-items-center rounded-[16px] border border-white/[0.08] bg-[var(--ob-canvas)] px-3 py-6 text-center">
+            <div className="mb-3 grid h-12 w-12 place-items-center rounded-[16px] bg-[var(--ob-surface)] text-white">
               <Bell size={22} strokeWidth={2} />
             </div>
             <p className="font-display m-0 mb-1 text-[0.92rem] font-extrabold text-white">No Notifications</p>
@@ -398,7 +398,7 @@ function NotificationsPanelContent({
           type="button"
           onClick={markAllRead}
           disabled={visibleRows.length === 0}
-          className="flex min-h-[40px] min-w-0 items-center justify-center gap-1.5 overflow-hidden rounded-xl border border-white/[0.12] bg-[#161412] px-4 py-2 text-[0.82rem] font-extrabold text-white transition-colors hover:border-white/20 hover:bg-[#1C1917] disabled:opacity-35"
+          className="flex min-h-[40px] min-w-0 items-center justify-center gap-1.5 overflow-hidden rounded-xl border border-white/[0.12] bg-[var(--ob-canvas)] px-4 py-2 text-[0.82rem] font-extrabold text-white transition-colors hover:border-white/20 disabled:opacity-35"
         >
           <CheckCheck size={14} className="shrink-0" />
           <span className="min-w-0 truncate leading-[1.3]">Mark all read</span>
@@ -407,7 +407,7 @@ function NotificationsPanelContent({
           type="button"
           onClick={clearAll}
           disabled={visibleRows.length === 0}
-          className="flex min-h-[40px] min-w-0 items-center justify-center gap-1.5 overflow-hidden rounded-xl border border-[#FF4D4D]/25 bg-[#161412] px-4 py-2 text-[0.82rem] font-extrabold text-white transition-colors hover:bg-[#FF4D4D]/15 disabled:opacity-35"
+          className="flex min-h-[40px] min-w-0 items-center justify-center gap-1.5 overflow-hidden rounded-xl border border-[#FF4D4D]/25 bg-[var(--ob-canvas)] px-4 py-2 text-[0.82rem] font-extrabold text-white transition-colors hover:bg-[#FF4D4D]/15 disabled:opacity-35"
         >
           <Trash2 size={14} className="shrink-0" />
           <span className="min-w-0 truncate leading-[1.3]">Clear all</span>

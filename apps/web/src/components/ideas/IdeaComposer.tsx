@@ -216,7 +216,7 @@ function IdeaComposerContent({
           <button
             type="button"
             onClick={clearAll}
-            className="flex shrink-0 items-center gap-1.5 rounded-xl border border-red-500/20 px-2.5 py-1.5 text-xs font-bold text-white transition-all hover:bg-white/5 hover:text-white"
+            className="flex shrink-0 items-center gap-1.5 rounded-xl border border-red-500/20 bg-[var(--ob-surface)] px-2.5 py-1.5 text-xs font-bold text-white transition-all hover:border-red-500/50 hover:text-white"
           >
             <RotateCcw size={13} />
             <span>Clear</span>
@@ -254,7 +254,7 @@ function IdeaComposerContent({
 
         <div className="flex flex-col gap-1">
           <SidebarLabel>Content</SidebarLabel>
-          <div className="rounded-2xl border border-white/10 bg-[#100F0E] px-3.5 py-1 transition-colors focus-within:border-[#EC4899]/40">
+          <div className="rounded-2xl border border-white/10 bg-[var(--ob-canvas)] px-3.5 py-1 transition-colors focus-within:border-[#EC4899]/40">
             <MarkdownEditor
               value={content}
               onChange={setContent}
@@ -264,7 +264,7 @@ function IdeaComposerContent({
           </div>
         </div>
 
-        <div className="flex flex-col gap-2 rounded-2xl border border-white/5 bg-[#1C1A18] p-3.5">
+        <div className="flex flex-col gap-2 rounded-2xl border border-white/5 bg-[var(--ob-canvas)] p-3.5">
           <div className="flex items-center justify-between">
             <SidebarLabel>Tags</SidebarLabel>
             <button
@@ -283,7 +283,7 @@ function IdeaComposerContent({
                   key={tag}
                   type="button"
                   onClick={() => removeTag(tag)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#EC4899]/40 bg-[#100F0E] px-2.5 py-1 font-mono text-[10px] font-extrabold text-white uppercase transition-colors hover:bg-[#1C1A18]"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#EC4899]/40 bg-[var(--ob-surface)] px-2.5 py-1 font-mono text-[10px] font-extrabold text-white uppercase transition-colors"
                 >
                   {tag}
                   <X size={10} />
@@ -314,7 +314,7 @@ function IdeaComposerContent({
                     className={`rounded-lg border px-2.5 py-1 font-mono text-[10px] font-black tracking-wider uppercase transition-colors ${
                       active
                         ? 'border-[#EC4899]/40 bg-[#EC4899]/15 text-white'
-                        : 'border-white/10 bg-white/[0.03] text-white'
+                        : 'border-white/10 bg-[var(--ob-surface)] text-white'
                     }`}
                   >
                     {value}

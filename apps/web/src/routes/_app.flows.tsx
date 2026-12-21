@@ -321,11 +321,11 @@ function FlowsPage() {
                     openDetail('flow', flow.id)
                   }
                 }}
-                className="ob-depth-card group flex h-full cursor-pointer flex-col rounded-2xl border border-white/12 bg-[#000000] p-4 text-left transition hover:-translate-y-0.5 hover:border-white/25"
+                className="ob-depth-card group flex h-full cursor-pointer flex-col rounded-2xl border border-white/12 bg-[var(--ob-surface)] p-4 text-left transition hover:-translate-y-0.5 hover:border-white/25"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-2">
-                    <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-white/15 bg-[#161412] text-white">
+                    <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-white/15 bg-[var(--ob-canvas)] text-white">
                       <Zap size={15} />
                     </div>
                     <div className="min-w-0">
@@ -351,7 +351,7 @@ function FlowsPage() {
                       className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
                         flow.isPublic
                           ? 'border-emerald-500/25 bg-emerald-500/10 text-white'
-                          : 'border-white/15 bg-white/5 text-white'
+                          : 'border-white/15 bg-[var(--ob-canvas)] text-white'
                       }`}
                     >
                       {flow.isPublic ? 'Public' : 'Private'}
@@ -364,7 +364,7 @@ function FlowsPage() {
                   </p>
                 )}
                 <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                  <span className="rounded-full border border-white/15 bg-white/5 px-2 py-0.5 text-[10px] font-bold text-white">
+                  <span className="rounded-full border border-white/15 bg-[var(--ob-canvas)] px-2 py-0.5 text-[10px] font-bold text-white">
                     {flow.kind || 'automation'}
                   </span>
                   <span className="text-[10px] text-white">
@@ -407,11 +407,11 @@ function FlowsPage() {
               return (
                 <div
                   key={flow.id}
-                  className="group flex h-full flex-col rounded-2xl border border-white/12 bg-[#000000] p-4 transition hover:border-white/25"
+                  className="group flex h-full flex-col rounded-2xl border border-white/12 bg-[var(--ob-surface)] p-4 transition hover:border-white/25"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2">
-                      <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-white/15 bg-[#161412] text-white">
+                      <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-white/15 bg-[var(--ob-canvas)] text-white">
                         <Zap size={15} />
                       </div>
                       <div className="min-w-0">
@@ -435,7 +435,7 @@ function FlowsPage() {
                     </p>
                   )}
                   <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                    <span className="rounded-full border border-white/15 bg-white/5 px-2 py-0.5 text-[10px] font-bold text-white">
+                    <span className="rounded-full border border-white/15 bg-[var(--ob-canvas)] px-2 py-0.5 text-[10px] font-bold text-white">
                       {flow.kind || 'automation'}
                     </span>
                     <span className="text-[10px] text-white">
@@ -452,7 +452,7 @@ function FlowsPage() {
                       onClick={() => void toggleShared(flow.id)}
                       className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition disabled:opacity-50 ${
                         installed
-                          ? 'border-white/15 bg-white/5 text-white hover:bg-white/10'
+                          ? 'border-white/15 bg-[var(--ob-canvas)] text-white hover:border-white/35'
                           : 'border-emerald-500/30 bg-emerald-500/10 text-white hover:bg-emerald-500/20'
                       }`}
                     >

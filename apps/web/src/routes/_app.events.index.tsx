@@ -254,7 +254,7 @@ function EventsPage() {
                     openDetail('event', event.id)
                   }
                 }}
-                className="ob-depth-card group flex h-full min-w-[260px] cursor-pointer flex-col overflow-hidden rounded-[28px] border border-white/[0.12] bg-[#000000] text-left transition-all duration-300 hover:-translate-y-0.5 hover:border-[#22C55E]/55 hover:bg-[#080808] sm:min-w-[280px]"
+                className="ob-depth-card group flex h-full min-w-[260px] cursor-pointer flex-col overflow-hidden rounded-[28px] border border-white/[0.12] bg-[var(--ob-surface)] text-left transition-all duration-300 hover:-translate-y-0.5 hover:border-[#22C55E]/55 sm:min-w-[280px]"
               >
                 <div className="relative aspect-[16/9] w-full shrink-0 overflow-hidden">
                   <div

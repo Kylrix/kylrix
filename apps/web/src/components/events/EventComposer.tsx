@@ -301,7 +301,7 @@ function EventComposerContent({
           <button
             type="button"
             onClick={clearAll}
-            className="flex shrink-0 items-center gap-1.5 rounded-xl border border-red-500/20 px-2.5 py-1 text-xs font-bold text-white transition-all hover:bg-white/5 hover:text-white"
+            className="flex shrink-0 items-center gap-1.5 rounded-xl border border-red-500/20 bg-[var(--ob-surface)] px-2.5 py-1 text-xs font-bold text-white transition-all hover:border-red-500/50 hover:text-white"
           >
             <RotateCcw size={13} />
             <span>Clear</span>
@@ -330,7 +330,7 @@ function EventComposerContent({
                   className={`rounded-lg border px-2.5 py-1 font-mono text-[10px] font-black tracking-wider uppercase transition-colors ${
                     active
                       ? 'border-[#22C55E]/40 bg-[#22C55E]/15 text-white'
-                      : 'border-white/10 bg-white/[0.03] text-white'
+                      : 'border-white/10 bg-[var(--ob-surface)] text-white'
                   }`}
                 >
                   {value}
@@ -343,7 +343,7 @@ function EventComposerContent({
               className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 font-mono text-[10px] font-black tracking-wider uppercase transition-colors ${
                 meetingUrl
                   ? 'border-[#6366F1]/40 bg-[#6366F1]/15 text-white'
-                  : 'border-white/10 bg-white/[0.03] text-white'
+                  : 'border-white/10 bg-[var(--ob-surface)] text-white'
               }`}
             >
               <Video size={11} />
@@ -375,10 +375,10 @@ function EventComposerContent({
           placeholder="Give your event a name..."
           autoFocus
           maxLength={206}
-          className="w-full shrink-0 rounded-xl border border-white/5 bg-white/[0.02] px-3 py-2 text-xl font-black text-white placeholder:text-[var(--ob-text-strong)] outline-none transition-all focus:border-[#22C55E]/30 [font-family:var(--font-display)]"
+          className="w-full shrink-0 rounded-xl border border-white/5 bg-[var(--ob-canvas)] px-3 py-2 text-xl font-black text-white placeholder:text-[var(--ob-text-strong)] outline-none transition-all focus:border-[#22C55E]/30 [font-family:var(--font-display)]"
         />
 
-        <div className="rounded-xl border border-white/[0.06] px-3 py-2 transition-all hover:border-white/10 focus-within:border-[#22C55E]/30">
+        <div className="rounded-xl border border-white/[0.06] bg-[var(--ob-canvas)] px-3 py-2 transition-all hover:border-white/10 focus-within:border-[#22C55E]/30">
           <MarkdownEditor
             value={description}
             onChange={setDescription}
@@ -390,7 +390,7 @@ function EventComposerContent({
         <button
           type="button"
           onClick={openDateTimePicker}
-          className="group flex w-full items-center justify-between rounded-xl border border-white/10 bg-black/40 p-2.5 text-left transition-all hover:bg-black/60"
+          className="group flex w-full items-center justify-between rounded-xl border border-white/10 bg-[var(--ob-canvas)] p-2.5 text-left transition-all"
         >
           <div className="flex items-center gap-2.5">
             <div className="rounded-lg bg-[#6366F1]/15 p-1.5 text-white">
@@ -420,7 +420,7 @@ function EventComposerContent({
             value={location}
             onChange={(event) => setLocation(event.target.value)}
             placeholder="Location (optional)"
-            className="flex-1 rounded-lg border border-white/5 bg-black/40 px-2 py-1.5 text-xs tracking-normal text-white normal-case placeholder:text-[var(--ob-text-strong)]"
+            className="flex-1 rounded-lg border border-white/5 bg-[var(--ob-canvas)] px-2 py-1.5 text-xs tracking-normal text-white normal-case placeholder:text-[var(--ob-text-strong)]"
           />
         </label>
 

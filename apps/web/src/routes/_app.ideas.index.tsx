@@ -267,7 +267,7 @@ function IdeasPage() {
                 className={`shrink-0 whitespace-nowrap rounded-xl border px-4 py-2 text-xs font-bold transition-all ${
                   isActive
                     ? 'border-2 border-white bg-[var(--ob-primary)] text-white shadow-[0_4px_12px_rgba(99,102,241,0.2)]'
-                    : 'border-white/25 bg-[var(--ob-canvas)] text-white hover:border-white/60 hover:bg-[var(--ob-hover)]'
+                    : 'border-white/25 bg-[var(--ob-canvas)] text-white hover:border-white/60'
                 }`}
               >
                 {tag}
@@ -396,7 +396,7 @@ function IdeaCard({
   )
 
   const subtitleNode = locked ? (
-    <div className="my-0.5 flex items-center gap-2 rounded-xl border border-[#10B981]/30 bg-[#000000] p-2">
+    <div className="my-0.5 flex items-center gap-2 rounded-xl border border-[#10B981]/30 bg-[var(--ob-canvas)] p-2">
       <span className="grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-[#10B981]/20">
         <Lock size={13} className="text-white" />
       </span>
@@ -405,7 +405,7 @@ function IdeaCard({
       </span>
     </div>
   ) : encrypted ? (
-    <div className="my-0.5 flex items-center gap-2 rounded-xl border border-[#6366F1]/30 bg-[#000000] p-2">
+    <div className="my-0.5 flex items-center gap-2 rounded-xl border border-[#6366F1]/30 bg-[var(--ob-canvas)] p-2">
       <span className="grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-[#6366F1]/20">
         <KeyRound size={13} className="text-white" />
       </span>

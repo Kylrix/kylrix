@@ -137,7 +137,7 @@ function PublicFormPage() {
 
   return (
     <SharedPageShell signedIn={signedIn}>
-      <div className="fixed inset-x-0 top-0 z-50 h-[3px] bg-white/[0.06]">
+      <div className="fixed inset-x-0 top-0 z-50 h-[3px] bg-[var(--ob-surface)]">
         <div
           className="h-full bg-[#6366F1] transition-[width] duration-300 ease-out"
           style={{ width: `${progress}%` }}
@@ -161,8 +161,8 @@ function PublicFormPage() {
         />
 
         {form.isClosed ? (
-          <div className="rounded-[28px] border border-white/[0.08] bg-[#161412] p-8 text-center sm:p-10">
-            <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border-2 border-white/20 bg-black text-white">
+          <div className="rounded-[28px] border border-white/[0.08] bg-[var(--ob-surface)] p-8 text-center sm:p-10">
+            <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border-2 border-white/20 bg-[var(--ob-canvas)] text-white">
               <FileSpreadsheet size={22} />
             </span>
             <h1 className="mt-4 text-2xl font-extrabold tracking-tight text-white [font-family:var(--font-display)]">
@@ -173,7 +173,7 @@ function PublicFormPage() {
             </p>
           </div>
         ) : done ? (
-          <div className="rounded-[28px] border border-white/[0.08] bg-[#161412] p-8 text-center sm:p-10">
+          <div className="rounded-[28px] border border-white/[0.08] bg-[var(--ob-surface)] p-8 text-center sm:p-10">
             <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full border-2 border-emerald-500/40 bg-emerald-500/10 text-white">
               <CheckCircle2 size={30} />
             </span>
@@ -200,7 +200,7 @@ function PublicFormPage() {
             </div>
           </div>
         ) : total === 0 ? (
-          <div className="rounded-[28px] border border-white/[0.08] bg-[#161412] p-8 text-center sm:p-10">
+          <div className="rounded-[28px] border border-white/[0.08] bg-[var(--ob-surface)] p-8 text-center sm:p-10">
             <h1 className="text-3xl font-extrabold tracking-tight text-white [font-family:var(--font-display)]">
               {form.title}
             </h1>
@@ -219,7 +219,7 @@ function PublicFormPage() {
                 type="button"
                 onClick={goBack}
                 disabled={step === 0}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-black px-3 py-2 text-xs font-semibold text-white transition-colors hover:border-white/40 disabled:invisible"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-[var(--ob-surface)] px-3 py-2 text-xs font-semibold text-white transition-colors hover:border-white/40 disabled:invisible"
               >
                 <ArrowLeft size={14} />
                 Back
@@ -230,7 +230,7 @@ function PublicFormPage() {
               <span className="w-[70px]" aria-hidden="true" />
             </div>
 
-            <div className="rounded-[28px] border border-white/[0.08] bg-[#161412] p-5 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.9)] sm:p-8">
+            <div className="rounded-[28px] border border-white/[0.08] bg-[var(--ob-surface)] p-5 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.9)] sm:p-8">
               {step === 0 && (
                 <div className="mb-6 border-b border-white/[0.08] pb-5">
                   <h1 className="break-words text-3xl font-extrabold leading-tight tracking-tight text-white [font-family:var(--font-display)] sm:text-[2.6rem]">
@@ -314,7 +314,7 @@ function FieldBlock({
   onChoose: (value: string) => void
 }) {
   const inputClass =
-    'w-full rounded-2xl border border-white/[0.08] bg-[#0B0A09] px-4 py-3 text-[15px] text-white outline-none placeholder:text-[var(--ob-text-strong)] transition-colors focus:border-[#6366F1]'
+    'w-full rounded-2xl border border-white/[0.08] bg-[var(--ob-canvas)] px-4 py-3 text-[15px] text-white outline-none placeholder:text-[var(--ob-text-strong)] transition-colors focus:border-[#6366F1]'
 
   const selectedValues = isMultiField(field)
     ? value
@@ -342,7 +342,7 @@ function FieldBlock({
                 className={`flex items-center gap-3 rounded-2xl border px-4 py-3.5 text-left text-sm font-semibold transition-all ${
                   active
                     ? 'border-[#6366F1] bg-[#6366F1]/10 text-white'
-                    : 'border-white/[0.08] bg-[#0B0A09] text-white hover:border-white/25'
+                    : 'border-white/[0.08] bg-[var(--ob-canvas)] text-white hover:border-white/25'
                 }`}
               >
                 <span
@@ -374,7 +374,7 @@ function FieldBlock({
                 className={`flex items-center gap-3 rounded-2xl border px-4 py-3.5 text-left text-sm font-semibold transition-all ${
                   active
                     ? 'border-[#6366F1] bg-[#6366F1]/10 text-white'
-                    : 'border-white/[0.08] bg-[#0B0A09] text-white hover:border-white/25'
+                    : 'border-white/[0.08] bg-[var(--ob-canvas)] text-white hover:border-white/25'
                 }`}
               >
                 <span

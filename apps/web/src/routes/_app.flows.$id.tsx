@@ -129,7 +129,7 @@ function StepList({
         <button
           type="button"
           onClick={() => setAdding((value) => !value)}
-          className="inline-flex items-center gap-1 rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-[11px] font-medium text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+          className="inline-flex items-center gap-1 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-1 text-[11px] font-medium text-white transition-colors hover:border-white/35"
         >
           {adding ? <X size={11} /> : <Plus size={11} />}
           {adding ? 'Cancel' : 'Add'}
@@ -145,7 +145,7 @@ function StepList({
               key={`${title}-${index}-${step.title}`}
               className="flex gap-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2"
             >
-              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[var(--ob-chip)] text-[11px] font-semibold text-white">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[var(--ob-surface)] text-[11px] font-semibold text-white">
                 {index + 1}
               </span>
               <div className="min-w-0 flex-1">
@@ -162,7 +162,7 @@ function StepList({
                 aria-label={`Remove ${step.title}`}
                 disabled={busy}
                 onClick={() => onChange(steps.filter((_, i) => i !== index))}
-                className="flex h-6 w-6 shrink-0 items-center justify-center self-start rounded-lg text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-white disabled:opacity-40"
+                className="flex h-6 w-6 shrink-0 items-center justify-center self-start rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white transition-colors hover:border-white/35 disabled:opacity-40"
               >
                 <X size={13} />
               </button>
@@ -174,7 +174,7 @@ function StepList({
       {adding && (
         <form
           onSubmit={add}
-          className="mt-3 flex flex-col gap-1.5 rounded-xl border border-dashed border-[var(--ob-border)] p-2.5"
+          className="mt-3 flex flex-col gap-1.5 rounded-xl border border-dashed border-[var(--ob-border)] bg-[var(--ob-canvas)] p-2.5"
         >
           <input
             value={stepTitle}
@@ -182,9 +182,9 @@ function StepList({
             placeholder={title === 'Triggers' ? 'When this happens…' : 'What to do…'}
             autoFocus
             maxLength={140}
-            className="rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-1.5 text-sm text-[var(--ob-text-strong)] outline-none placeholder:text-[var(--ob-text-strong)] focus:border-[var(--ob-primary)]"
+            className="rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-1.5 text-sm text-[var(--ob-text-strong)] outline-none placeholder:text-[var(--ob-text-strong)] focus:border-[var(--ob-primary)]"
           />
-          <div className="rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-1">
+          <div className="rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-1">
             <MarkdownEditor
               value={stepDetail}
               onChange={setStepDetail}
@@ -570,7 +570,7 @@ function FlowDetailPage() {
               setDescriptionDraft(current.description)
               setEditing((value) => !value)
             }}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)] disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:border-white/35 disabled:opacity-50"
           >
             <Pencil size={13} />
             Edit
@@ -581,8 +581,8 @@ function FlowDetailPage() {
             onClick={openSharePanel}
             className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50 ${
               current.isPublic
-                ? 'border-[var(--ob-success)]/50 text-white'
-                : 'border-[var(--ob-border)] text-white hover:bg-[var(--ob-hover)]'
+                ? 'border-[var(--ob-success)]/50 bg-[var(--ob-surface)] text-white'
+                : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-white/35'
             }`}
           >
             {current.isPublic ? <Globe size={13} /> : <GlobeLock size={13} />}
@@ -596,7 +596,7 @@ function FlowDetailPage() {
             row={current}
             onDelete={remove}
             disabled={busy}
-            className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--ob-border)] text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)] disabled:opacity-40"
+            className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white transition-colors hover:border-white/35 disabled:opacity-40"
           />
         </div>
       </div>
@@ -643,8 +643,8 @@ function FlowDetailPage() {
                   onClick={() => void changeActivation({ enabled: !activation.enabled })}
                   className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50 ${
                     activation.enabled
-                      ? 'border-[var(--ob-success)]/50 text-white'
-                      : 'border-[var(--ob-border)] text-white hover:bg-[var(--ob-hover)]'
+                      ? 'border-[var(--ob-success)]/50 bg-[var(--ob-canvas)] text-white'
+                      : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white hover:border-white/35'
                   }`}
                 >
                   {activation.enabled ? 'Active' : 'Paused'}
@@ -653,7 +653,7 @@ function FlowDetailPage() {
                   type="button"
                   disabled={activationBusy || !activation.enabled}
                   onClick={() => void runNow()}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)] disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:border-white/35 disabled:opacity-50"
                 >
                   Run now
                 </button>
@@ -688,8 +688,8 @@ function FlowDetailPage() {
                         }
                         className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors disabled:opacity-40 ${
                           active
-                            ? 'border-[var(--ob-primary)]/50 text-white'
-                            : 'border-[var(--ob-border)] text-white hover:bg-[var(--ob-hover)]'
+                            ? 'border-[var(--ob-primary)]/50 bg-[var(--ob-canvas)] text-white'
+                            : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white hover:border-white/35'
                         }`}
                       >
                         {surface === 'web' ? 'App' : surface === 'mcp' ? 'MCP' : 'API'}

@@ -52,6 +52,8 @@ const FIELD_TYPE_OPTIONS = [
 ]
 const FIELD_CLASS =
   'rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-1.5 text-sm text-[var(--ob-text)] outline-none transition-colors focus:border-[var(--ob-primary)]'
+const FIELD_CLASS_NESTED =
+  'rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-1.5 text-sm text-[var(--ob-text)] outline-none transition-colors focus:border-[var(--ob-primary)]'
 
 type DraftField = {
   key: string
@@ -501,7 +503,7 @@ function FormDetailPage() {
                     },
                   ])
                 }
-                className="inline-flex items-center gap-1 rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+                className="inline-flex items-center gap-1 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-1 text-xs font-medium text-white transition-colors hover:border-white/35"
               >
                 <Plus size={13} />
                 Add question
@@ -518,13 +520,13 @@ function FormDetailPage() {
                     className="flex flex-col gap-2 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3"
                   >
                     <div className="flex items-center gap-2">
-                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--ob-chip)] text-[11px] font-semibold text-white">
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--ob-surface)] text-[11px] font-semibold text-white">
                         {index + 1}
                       </span>
                       <input
                         value={field.label}
                         onChange={(event) => updateDraft(index, { label: event.target.value })}
-                        className={`${FIELD_CLASS} min-w-0 flex-1`}
+                        className={`${FIELD_CLASS_NESTED} min-w-0 flex-1`}
                         placeholder="Question"
                       />
                       <button
@@ -533,7 +535,7 @@ function FormDetailPage() {
                         onClick={() =>
                           setDraftFields((prev) => prev.filter((_, i) => i !== index))
                         }
-                        className="rounded-lg p-1.5 text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-white"
+                        className="rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] p-1.5 text-white transition-colors hover:border-white/35"
                       >
                         <X size={14} />
                       </button>
@@ -542,7 +544,7 @@ function FormDetailPage() {
                       <select
                         value={field.type}
                         onChange={(event) => updateDraft(index, { type: event.target.value })}
-                        className={FIELD_CLASS}
+                        className={FIELD_CLASS_NESTED}
                       >
                         {FIELD_TYPE_OPTIONS.map((option) => (
                           <option key={option.value} value={option.value}>
@@ -568,7 +570,7 @@ function FormDetailPage() {
                           value={field.options}
                           onChange={(event) => updateDraft(index, { options: event.target.value })}
                           rows={3}
-                          className={`${FIELD_CLASS} resize-y leading-6`}
+                          className={`${FIELD_CLASS_NESTED} resize-y leading-6`}
                           placeholder={'First option\nSecond option'}
                         />
                       </label>
@@ -595,7 +597,7 @@ function FormDetailPage() {
               type="button"
               disabled={saving}
               onClick={() => setEditing(false)}
-              className="rounded-xl border border-[var(--ob-border)] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[var(--ob-hover)] disabled:opacity-50"
+              className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-2 text-sm font-medium text-white transition-colors hover:border-white/35 disabled:opacity-50"
             >
               Cancel
             </button>
@@ -632,7 +634,7 @@ function FormDetailPage() {
           <button
             type="button"
             onClick={startEdit}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:border-white/35"
           >
             <Pencil size={13} />
             Edit
@@ -642,8 +644,8 @@ function FormDetailPage() {
             onClick={openSharePanel}
             className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors ${
               current.isPublished
-                ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)] text-white'
-                : 'border-[var(--ob-border)] text-white hover:border-[var(--ob-primary)] hover:text-[var(--ob-text-strong)]'
+                ? 'border-[var(--ob-primary)] bg-[var(--ob-primary)] text-[var(--ob-on-primary)]'
+                : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-[var(--ob-primary)]'
             }`}
           >
             {current.isPublished ? <GlobeLock size={13} /> : <Globe size={13} />}
@@ -652,7 +654,7 @@ function FormDetailPage() {
           <button
             type="button"
             onClick={() => void toggleClosed()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:border-white/35"
           >
             {current.isClosed ? <Unlock size={13} /> : <Lock size={13} />}
             {current.isClosed ? 'Reopen' : 'Close'}
@@ -664,7 +666,7 @@ function FormDetailPage() {
             workspaceId={current.workspaceId ?? null}
             row={current}
             onDelete={remove}
-            className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--ob-border)] text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+            className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white transition-colors hover:border-white/35"
           />
         </div>
       </div>
@@ -673,18 +675,18 @@ function FormDetailPage() {
         <span
           className={`rounded-full border px-2.5 py-0.5 text-[10px] font-medium uppercase ${
             current.isClosed
-              ? 'border-[var(--ob-border)] text-white'
+              ? 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white'
               : current.isPublished
-                ? 'border-[var(--ob-success)] text-white'
-                : 'border-[var(--ob-border)] text-white'
+                ? 'border-[var(--ob-success)] bg-[var(--ob-surface)] text-white'
+                : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white'
           }`}
         >
           {current.isClosed ? 'Closed' : current.isPublished ? 'Live' : 'Draft'}
         </span>
-        <span className="rounded-full border border-[var(--ob-border)] px-2.5 py-0.5 text-[10px] font-medium text-white">
+        <span className="rounded-full border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-0.5 text-[10px] font-medium text-white">
           {current.fieldCount} {current.fieldCount === 1 ? 'field' : 'fields'}
         </span>
-        <span className="rounded-full border border-[var(--ob-border)] px-2.5 py-0.5 text-[10px] font-medium text-white">
+        <span className="rounded-full border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-0.5 text-[10px] font-medium text-white">
           {current.responseCount} {current.responseCount === 1 ? 'response' : 'responses'}
         </span>
         <span className="text-[11px] text-white">
@@ -693,7 +695,7 @@ function FormDetailPage() {
       </div>
 
       {current.isPublished && (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--ob-primary)]/30 bg-[var(--ob-chip)] px-4 py-3">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--ob-primary)]/30 bg-[var(--ob-surface)] px-4 py-3">
           <p className="flex items-center gap-1.5 text-xs text-white">
             <Globe size={13} className="text-white" />
             Anyone with this link can fill out the current.
@@ -720,7 +722,7 @@ function FormDetailPage() {
                 key={field.id || index}
                 className="flex items-center gap-3 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3"
               >
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--ob-chip)] text-[11px] font-semibold text-white">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--ob-surface)] text-[11px] font-semibold text-white">
                   {index + 1}
                 </span>
                 <div className="min-w-0 flex-1">

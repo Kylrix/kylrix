@@ -9,8 +9,8 @@ type EmptyStateProps = {
 
 export function EmptyState({ icon, title, description, action }: EmptyStateProps) {
   return (
-    <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-[var(--ob-border-mid)] bg-[var(--ob-surface)]/60 px-6 py-16 text-center">
-      <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--ob-chip)] text-white">
+    <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-[var(--ob-border-mid)] bg-[var(--ob-surface)] px-6 py-16 text-center">
+      <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--ob-canvas)] text-white">
         {icon}
       </span>
       <h2 className="text-base font-semibold text-[var(--ob-text-strong)]">{title}</h2>

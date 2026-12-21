@@ -29,7 +29,7 @@ export function EntitySwitchHeader({
       <h1 className="sr-only">{title}</h1>
       <nav
         aria-label="Switch section"
-        className="flex w-fit items-center gap-1.5 rounded-2xl border-2 border-white/20 bg-[#000000] p-1.5 shadow-md select-none sm:gap-2"
+        className="flex w-fit items-center gap-1.5 rounded-2xl border-2 border-white/20 bg-[var(--ob-surface)] p-1.5 shadow-md select-none sm:gap-2"
       >
         {SWITCHERS[group].map((tab) => {
           const Icon = tab.icon
@@ -43,7 +43,7 @@ export function EntitySwitchHeader({
               className={`flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-extrabold transition-all sm:px-5 sm:py-2.5 ${
                 isActive
                   ? 'border-[#6366F1] bg-[#6366F1] text-white shadow-[0_4px_12px_rgba(99,102,241,0.25)]'
-                  : 'border-white/10 text-white hover:border-white/30 hover:bg-white/[0.06]'
+                  : 'border-white/10 bg-[var(--ob-canvas)] text-white hover:border-white/30'
               }`}
             >
               <Icon size={15} className="shrink-0" />
@@ -57,7 +57,7 @@ export function EntitySwitchHeader({
           to="/flows"
           title="Automations & Flows"
           aria-label="Flows"
-          className="relative inline-flex items-center justify-center rounded-xl border border-white/25 bg-[#161412] p-2.5 text-white shadow-sm transition-all hover:border-white/60 hover:bg-[#201D1A] hover:text-white active:scale-95"
+          className="relative inline-flex items-center justify-center rounded-xl border border-white/25 bg-[var(--ob-surface)] p-2.5 text-white shadow-sm transition-all hover:border-white/60 hover:text-white active:scale-95"
         >
           <GitFork size={16} className="text-white" />
         </Link>

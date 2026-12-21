@@ -64,7 +64,7 @@ function ProfilePanelContent({
 
   if (!user) {
     return (
-      <div className="flex h-full min-h-0 w-full flex-col bg-[var(--ob-panel)] p-4 text-white">
+      <div className="flex h-full min-h-0 w-full flex-col bg-[var(--ob-surface)] p-4 text-white">
         <p className="px-4 py-10 text-center text-xs text-white">
           Sign in from the Sync button to load your account.
         </p>
@@ -114,9 +114,9 @@ function ProfilePanelContent({
     'flex min-h-[46px] w-full min-w-0 items-center gap-2 overflow-hidden rounded-2xl border px-4 py-2.5 text-[0.86rem] font-extrabold transition-colors'
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-col overflow-y-auto overflow-x-hidden bg-[var(--ob-panel)] p-4 text-white">
+    <div className="flex h-full min-h-0 w-full flex-col overflow-y-auto overflow-x-hidden bg-[var(--ob-surface)] p-4 text-white">
       <div className="flex w-full min-w-0 flex-col gap-4">
-        <div className="flex w-full min-w-0 items-center justify-between gap-4 rounded-[20px] border border-white/[0.08] bg-white/[0.03] px-[18px] py-[14px]">
+        <div className="flex w-full min-w-0 items-center justify-between gap-4 rounded-[20px] border border-white/[0.08] bg-[var(--ob-canvas)] px-[18px] py-[14px]">
           <span className="grid shrink-0 place-items-center">
             <IdentityAvatar
               src={user.image}
@@ -191,14 +191,14 @@ function ProfilePanelContent({
               type="button"
               onClick={() => api.close()}
               aria-label="Close profile"
-              className="grid h-[30px] w-[30px] shrink-0 place-items-center rounded-full border border-white/[0.06] bg-white/5 text-white transition-colors hover:bg-white/10 hover:text-white"
+              className="grid h-[30px] w-[30px] shrink-0 place-items-center rounded-full border border-white/[0.06] bg-[var(--ob-surface)] text-white transition-colors hover:border-white/25"
             >
               <X size={15} />
             </button>
           </div>
         </div>
 
-        <div className="flex w-full min-w-0 flex-col gap-3 rounded-[20px] border border-white/[0.08] bg-white/[0.03] px-[18px] py-4">
+        <div className="flex w-full min-w-0 flex-col gap-3 rounded-[20px] border border-white/[0.08] bg-[var(--ob-canvas)] px-[18px] py-4">
           <div className="flex min-w-0 items-center justify-between gap-2 px-0.5">
             <span className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden font-mono text-[11px] font-black uppercase leading-tight tracking-[0.08em] text-white">
               <Users size={13} color="var(--ob-tone-emerald)" className="shrink-0" />
@@ -209,7 +209,7 @@ function ProfilePanelContent({
             </span>
           </div>
 
-          <div className="flex min-w-0 max-w-full items-center gap-3 overflow-hidden rounded-[14px] border border-white/[0.06] bg-[var(--ob-inset)] px-3.5 py-2.5">
+          <div className="flex min-w-0 max-w-full items-center gap-3 overflow-hidden rounded-[14px] border border-white/[0.06] bg-[var(--ob-surface)] px-3.5 py-2.5">
             <span className="min-w-0 flex-1 select-all truncate font-mono text-[11.5px] leading-snug text-white">
               {referralDisplay}
             </span>
@@ -229,7 +229,7 @@ function ProfilePanelContent({
           </div>
         </div>
 
-        <div className="flex w-full min-w-0 flex-col gap-3 rounded-[20px] border border-white/[0.08] bg-white/[0.03] px-[18px] py-4">
+        <div className="flex w-full min-w-0 flex-col gap-3 rounded-[20px] border border-white/[0.08] bg-[var(--ob-canvas)] px-[18px] py-4">
           <span className="flex min-w-0 items-center gap-1.5 px-0.5 font-mono text-[11px] font-black uppercase leading-tight tracking-[0.08em] text-white">
             <Users size={13} className="shrink-0" />
             <span className="truncate">Accounts</span>
@@ -242,7 +242,7 @@ function ProfilePanelContent({
             <button
               type="button"
               onClick={onOpenWorkspaces}
-              className={`${actionClass} border-white/[0.08] bg-white/[0.03] text-white hover:bg-white/[0.07]`}
+              className={`${actionClass} border-white/[0.08] bg-[var(--ob-canvas)] text-white hover:border-white/25`}
             >
               <FolderKanban size={15} className="shrink-0" />
               <span className="min-w-0 truncate leading-tight">Switch workspace</span>
@@ -252,7 +252,7 @@ function ProfilePanelContent({
           <Link
             to="/settings"
             onClick={() => api.close()}
-            className={`${actionClass} border-white/[0.08] bg-white/[0.03] text-white hover:bg-white/[0.07]`}
+            className={`${actionClass} border-white/[0.08] bg-[var(--ob-canvas)] text-white hover:border-white/25`}
           >
             <Settings size={15} className="shrink-0" />
             <span className="min-w-0 truncate leading-tight">Settings</span>
@@ -262,7 +262,7 @@ function ProfilePanelContent({
             <Link
               to="/pricing"
               onClick={() => api.close()}
-              className={`${actionClass} min-h-[44px] border-[#6366F1]/22 bg-[#6366F1]/[0.08] text-white hover:bg-[#6366F1]/15`}
+              className={`${actionClass} min-h-[44px] border-[#6366F1]/22 bg-[var(--ob-canvas)] text-white hover:border-[#6366F1]/60`}
             >
               <Sparkles size={14} className="shrink-0" />
               <span className="min-w-0 truncate leading-tight">Sync</span>
@@ -272,7 +272,7 @@ function ProfilePanelContent({
           <button
             type="button"
             onClick={() => void signOut()}
-            className={`${actionClass} border-[#FF4D4D]/14 bg-[#FF4D4D]/[0.06] text-white hover:bg-[#FF4D4D]/12`}
+            className={`${actionClass} border-[#FF4D4D]/25 bg-[var(--ob-canvas)] text-white hover:border-[#FF4D4D]/60`}
           >
             <LogOut size={15} className="shrink-0" />
             <span className="min-w-0 truncate leading-tight">Sign out</span>

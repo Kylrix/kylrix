@@ -88,8 +88,8 @@ function EcosystemPanelContent({
   const rowClass = (isActive: boolean) =>
     `flex w-full min-w-0 cursor-pointer items-center justify-between gap-2 rounded-[14px] border px-3 py-2.5 text-left transition-colors ${
       isActive
-        ? 'border-[#6366F1]/30 bg-[#6366F1]/[0.12] hover:bg-[#6366F1]/[0.16]'
-        : 'border-white/[0.04] bg-white/[0.02] hover:bg-white/[0.04]'
+        ? 'border-[#6366F1]/30 bg-[#6366F1]/[0.12] '
+        : 'border-white/[0.04] bg-[var(--ob-surface)] hover:border-white/20'
     }`
 
   const actionClass =
@@ -161,7 +161,7 @@ function EcosystemPanelContent({
               ? 'cursor-not-allowed text-white'
               : copiedId === workspace?.id
                 ? 'bg-emerald-500/10 text-white'
-                : 'text-white hover:bg-[#6366F1]/15 hover:text-white'
+                : 'text-white hover:text-white'
           }`}
         >
           <Share2 size={14} />
@@ -174,7 +174,7 @@ function EcosystemPanelContent({
             event.stopPropagation()
             openSettings()
           }}
-          className={`${actionClass} text-white hover:bg-white/10 hover:text-white`}
+          className={`${actionClass} text-white hover:text-white`}
         >
           <MoreVertical size={14} />
         </button>
@@ -189,15 +189,15 @@ function EcosystemPanelContent({
   )
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-[var(--ob-panel)] text-white">
+    <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-[var(--ob-surface)] text-white">
       <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3.5 py-3 sm:px-4">
-        <div className="flex w-full min-w-0 flex-col gap-3 rounded-[26px] border border-[#6366F1]/[0.22] bg-[var(--ob-input)] p-3.5 sm:p-4">
+        <div className="flex w-full min-w-0 flex-col gap-3 rounded-[26px] border border-[#6366F1]/[0.22] bg-[var(--ob-canvas)] p-3.5 sm:p-4">
           <div className="flex items-center justify-end">
             <button
               type="button"
               onClick={() => api.close()}
               aria-label="Close ecosystem panel"
-              className="flex h-7 w-7 items-center justify-center rounded-full border border-white/[0.06] bg-white/5 text-white transition-colors hover:bg-white/10 hover:text-white"
+              className="flex h-7 w-7 items-center justify-center rounded-full border border-white/[0.06] bg-[var(--ob-surface)] text-white transition-colors hover:border-white/25 hover:text-white"
             >
               <X size={14} />
             </button>
@@ -209,7 +209,7 @@ function EcosystemPanelContent({
               target="_blank"
               rel="noopener noreferrer"
               onClick={() => api.close()}
-              className="flex min-w-0 flex-1 items-center justify-center gap-2 overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03] px-3 py-2.5 text-xs font-bold text-white transition-all hover:bg-white/[0.06] [font-family:var(--font-satoshi)]"
+              className="flex min-w-0 flex-1 items-center justify-center gap-2 overflow-hidden rounded-2xl border border-white/10 bg-[var(--ob-surface)] px-3 py-2.5 text-xs font-bold text-white transition-all hover:border-white/30 [font-family:var(--font-satoshi)]"
             >
               <svg className="h-4 w-4 shrink-0 fill-current" viewBox="0 0 24 24" aria-hidden="true">
                 <path
@@ -225,7 +225,7 @@ function EcosystemPanelContent({
               target="_blank"
               rel="noopener noreferrer"
               onClick={() => api.close()}
-              className="flex min-w-0 flex-1 items-center justify-center gap-2 overflow-hidden rounded-2xl border border-[#5865F2]/20 bg-[#5865F2]/5 px-3 py-2.5 text-xs font-bold text-white transition-all hover:bg-[#5865F2]/10 [font-family:var(--font-satoshi)]"
+              className="flex min-w-0 flex-1 items-center justify-center gap-2 overflow-hidden rounded-2xl border border-[#5865F2]/20 bg-[var(--ob-surface)] px-3 py-2.5 text-xs font-bold text-white transition-all hover:border-[#5865F2]/50 [font-family:var(--font-satoshi)]"
             >
               <svg className="h-4 w-4 shrink-0 fill-current" viewBox="0 0 127.14 96.36" aria-hidden="true">
                 <path d="M107.7,8.07A105.15,105.15,0,0,0,77.26,0a77.19,77.19,0,0,0-3.3,6.83A96.67,96.67,0,0,0,53.22,6.83,77.19,77.19,0,0,0,49.88,0,105.15,105.15,0,0,0,19.44,8.07C3.66,31.58-1.86,54.65,1,77.53A105.73,105.73,0,0,0,32,96.36c2.65-3.6,5-7.46,7-11.5a68.88,68.88,0,0,1-11-5.26c.92-.68,1.82-1.39,2.69-2.13A75.14,75.14,0,0,0,96.5,77.47c.87.74,1.77,1.45,2.69,2.13a68.88,68.88,0,0,1-11,5.26c2,4,4.35,7.9,7,11.5a105.73,105.73,0,0,0,31-18.83C129,54.65,122.68,31.58,107.7,8.07ZM42.45,65.69C36.18,65.69,31,60,31,53S36.18,40.36,42.45,40.36,53.9,46,53.9,53,48.72,65.69,42.45,65.69Zm42.24,0C78.41,65.69,73.24,60,73.24,53S78.41,40.36,84.69,40.36,96.14,46,96.14,53,91,65.69,84.69,65.69Z" />
@@ -254,7 +254,7 @@ function EcosystemPanelContent({
             {creating && (
               <form
                 onSubmit={submitCreate}
-                className="mb-1 flex flex-col gap-2 rounded-[14px] border border-white/[0.08] bg-black/30 p-2.5"
+                className="mb-1 flex flex-col gap-2 rounded-[14px] border border-white/[0.08] bg-[var(--ob-surface)] p-2.5"
               >
                 <input
                   value={name}
@@ -262,14 +262,14 @@ function EcosystemPanelContent({
                   placeholder="Workspace name"
                   autoFocus
                   maxLength={120}
-                  className="h-10 w-full rounded-xl border border-white/10 bg-[#0A0908] px-3 text-sm text-white outline-none placeholder:text-[var(--ob-text-strong)] focus:border-[#6366F1]"
+                  className="h-10 w-full rounded-xl border border-white/10 bg-[var(--ob-canvas)] px-3 text-sm text-white outline-none placeholder:text-[var(--ob-text-strong)] focus:border-[#6366F1]"
                 />
                 {error && <p className="text-[11px] text-white">{error}</p>}
                 <div className="flex justify-end gap-2">
                   <button
                     type="button"
                     onClick={() => setCreating(false)}
-                    className="rounded-lg px-3 py-1.5 text-xs font-bold text-white hover:bg-white/[0.06] hover:text-white"
+                    className="rounded-lg border border-white/[0.08] bg-[var(--ob-canvas)] px-3 py-1.5 text-xs font-bold text-white hover:border-white/25"
                   >
                     Cancel
                   </button>

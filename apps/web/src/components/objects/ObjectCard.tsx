@@ -41,10 +41,10 @@ export function ObjectCard({
   const isIdea = variant === 'idea'
   const rootClass = isIdea
     ? `ob-depth-card group relative w-full min-w-[260px] cursor-pointer select-none overflow-hidden text-left transition-all duration-200 hover:-translate-y-[2px] hover:border-white/50 sm:min-w-[280px] ${
-        selected ? 'border-[#10B981] bg-[#000000] ring-2 ring-[#10B981]' : 'border-white/20 bg-[#000000]'
+        selected ? 'border-[#10B981] bg-[var(--ob-surface)] ring-2 ring-[#10B981]' : 'border-white/20 bg-[var(--ob-surface)]'
       } rounded-[26px] border ${uniform ? 'flex h-full min-h-[152px] flex-col sm:min-h-[164px] lg:min-h-[176px] xl:min-h-[188px]' : ''}`
     : `ob-depth-card group relative w-full min-w-[260px] cursor-pointer select-none overflow-hidden text-left transition-all duration-200 hover:-translate-y-[2px] hover:border-white/50 sm:min-w-[280px] ${
-        selected ? 'border-[#10B981] bg-[#000000] ring-2 ring-[#10B981]' : 'border-white/20 bg-[#000000]'
+        selected ? 'border-[#10B981] bg-[var(--ob-surface)] ring-2 ring-[#10B981]' : 'border-white/20 bg-[var(--ob-surface)]'
       } rounded-2xl border ${uniform ? 'flex h-full min-h-[112px] flex-col sm:min-h-[120px] lg:min-h-[128px]' : ''}`
   const bodyClass = isIdea
     ? `flex flex-col gap-3 p-5 ${uniform ? 'h-full min-h-0 flex-1' : ''}`

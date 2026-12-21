@@ -45,11 +45,11 @@ const STATUS_LABEL: Partial<Record<string, string>> = {
 }
 
 const STATUS_STYLE: Partial<Record<string, string>> = {
-  todo: 'border-white/25 bg-white/[0.04] text-white',
+  todo: 'border-white/25 bg-[var(--ob-canvas)] text-white',
   in_progress: 'border-[#6366F1]/40 bg-[#6366F1]/10 text-white',
   done: 'border-emerald-500/40 bg-emerald-500/10 text-white',
   blocked: 'border-red-500/40 bg-red-500/10 text-white',
-  cancelled: 'border-white/20 bg-white/[0.04] text-white',
+  cancelled: 'border-white/20 bg-[var(--ob-canvas)] text-white',
 }
 
 const PRIORITY_COLOR: Partial<Record<string, string>> = {
@@ -93,7 +93,7 @@ function SharedGoalPage() {
           }}
         />
 
-        <article className="rounded-[22px] border border-white/[0.08] bg-black p-5 sm:p-8">
+        <article className="rounded-[22px] border border-white/[0.08] bg-[var(--ob-surface)] p-5 sm:p-8">
           <p className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-white">
             <Globe size={11} />
             Shared goal
@@ -110,7 +110,7 @@ function SharedGoalPage() {
             >
               {STATUS_LABEL[goal.status] ?? goal.status}
             </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#161412] px-2.5 py-1 text-[11px] font-semibold text-white">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[var(--ob-canvas)] px-2.5 py-1 text-[11px] font-semibold text-white">
               <span
                 className="h-1.5 w-1.5 rounded-full"
                 style={{ backgroundColor: priorityColor }}
@@ -118,7 +118,7 @@ function SharedGoalPage() {
               {goal.priority.charAt(0).toUpperCase() + goal.priority.slice(1)} priority
             </span>
             {goal.dueDate && (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#161412] px-2.5 py-1 text-[11px] font-semibold text-white">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[var(--ob-canvas)] px-2.5 py-1 text-[11px] font-semibold text-white">
                 <CalendarClock size={11} />
                 Due {formatDateLabel(goal.dueDate)}
               </span>
@@ -128,7 +128,7 @@ function SharedGoalPage() {
           {goal.description ? (
             <MarkdownContent
               content={goal.description}
-              className="mt-6 break-words rounded-2xl border border-white/[0.08] bg-[#141210] p-5 text-[15px] leading-7 text-white"
+              className="mt-6 break-words rounded-2xl border border-white/[0.08] bg-[var(--ob-canvas)] p-5 text-[15px] leading-7 text-white"
             />
           ) : (
             <p className="mt-6 text-sm text-white">No description was added to this goal.</p>

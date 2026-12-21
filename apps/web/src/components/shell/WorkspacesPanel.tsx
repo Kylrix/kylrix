@@ -97,8 +97,8 @@ function WorkspacesPanelContent({
         key={workspace.id}
         className={`rounded-xl border p-3 transition-colors ${
           isActive
-            ? 'border-[#F59E0B]/40 bg-[#F59E0B]/[0.07]'
-            : 'border-white/[0.06] bg-black hover:border-white/[0.14]'
+            ? 'border-[#F59E0B]/40 bg-[var(--ob-canvas)]'
+            : 'border-white/[0.06] bg-[var(--ob-canvas)] hover:border-white/[0.14]'
         }`}
       >
         <button
@@ -136,8 +136,8 @@ function WorkspacesPanelContent({
             }}
             className={`flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-bold transition-colors ${
               isShared
-                ? 'bg-emerald-500/10 text-white hover:bg-emerald-500/15'
-                : 'text-white hover:bg-white/[0.06] hover:text-white'
+                ? 'border border-emerald-500/30 bg-[var(--ob-surface)] text-white'
+                : 'border border-white/[0.08] bg-[var(--ob-surface)] text-white hover:border-white/25'
             }`}
           >
             <Share2 size={12} />
@@ -149,7 +149,7 @@ function WorkspacesPanelContent({
               event.stopPropagation()
               openSettings()
             }}
-            className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-bold text-white transition-colors hover:bg-white/[0.06] hover:text-white"
+            className="flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[var(--ob-surface)] px-2 py-1 text-[11px] font-bold text-white transition-colors hover:border-white/25"
           >
             <MoreVertical size={12} />
             Settings
@@ -160,7 +160,7 @@ function WorkspacesPanelContent({
   }
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-col bg-[var(--ob-panel)]">
+    <div className="flex h-full min-h-0 w-full flex-col bg-[var(--ob-surface)]">
       <div className="flex shrink-0 items-start justify-between gap-3 border-b border-white/[0.06] px-5 py-4">
         <div className="min-w-0">
           <h2 className="m-0 text-base font-black leading-tight text-white [font-family:var(--font-display)]">
@@ -173,7 +173,7 @@ function WorkspacesPanelContent({
         <button
           type="button"
           onClick={() => api.close()}
-          className="shrink-0 rounded-lg p-1.5 text-white transition-colors hover:bg-black hover:text-white"
+          className="shrink-0 rounded-lg border border-white/[0.08] bg-[var(--ob-canvas)] p-1.5 text-white transition-colors hover:border-white/25"
           aria-label="Close workspaces"
         >
           <X size={18} />
@@ -203,14 +203,14 @@ function WorkspacesPanelContent({
               placeholder="Workspace name"
               autoFocus
               maxLength={120}
-              className="h-10 w-full rounded-xl border border-white/10 bg-[#0A0908] px-3 text-sm text-white outline-none placeholder:text-[var(--ob-text-strong)] focus:border-[#6366F1]"
+              className="h-10 w-full rounded-xl border border-white/10 bg-[var(--ob-canvas)] px-3 text-sm text-white outline-none placeholder:text-[var(--ob-text-strong)] focus:border-[#6366F1]"
             />
             {error && <p className="text-[11px] text-white">{error}</p>}
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setCreating(false)}
-                className="rounded-lg px-3 py-1.5 text-xs font-bold text-white hover:bg-white/[0.06] hover:text-white"
+                className="rounded-lg border border-white/[0.08] bg-[var(--ob-canvas)] px-3 py-1.5 text-xs font-bold text-white hover:border-white/25"
               >
                 Cancel
               </button>

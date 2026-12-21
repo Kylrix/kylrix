@@ -262,12 +262,12 @@ function FormsPage() {
                 }}
                 role="button"
                 tabIndex={0}
-                className="ob-depth-card group relative flex h-full cursor-pointer select-none flex-col justify-between rounded-2xl border-2 border-white/20 bg-[#000000] p-5 transition-all hover:-translate-y-0.5 hover:border-white/40 hover:bg-[#080808]"
+                className="ob-depth-card group relative flex h-full cursor-pointer select-none flex-col justify-between rounded-2xl border-2 border-white/20 bg-[var(--ob-surface)] p-5 transition-all hover:-translate-y-0.5 hover:border-white/40"
               >
                 <div className="space-y-3">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex min-w-0 items-center gap-2.5">
-                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border-2 border-white/20 bg-[#161412] text-white transition-colors group-hover:border-[#6366F1]/60">
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border-2 border-white/20 bg-[var(--ob-canvas)] text-white transition-colors group-hover:border-[#6366F1]/60">
                         <FileSpreadsheet size={15} />
                       </div>
                       <h3 className="truncate text-base font-extrabold tracking-tight text-white transition-colors group-hover:text-white [font-family:var(--font-display)]">
@@ -298,7 +298,7 @@ function FormsPage() {
                     </div>
                   </div>
 
-                  <p className="line-clamp-2 min-h-[2.5rem] text-xs leading-relaxed text-white opacity-70">
+                  <p className="line-clamp-2 min-h-[2.5rem] text-xs leading-relaxed text-white">
                     {encrypted
                       ? 'Encrypted form.'
                       : form.description || 'No description provided.'}
@@ -306,7 +306,7 @@ function FormsPage() {
                 </div>
 
                 <div className="mt-4 flex items-center justify-between border-t-2 border-white/20 pt-4">
-                  <div className="flex items-center gap-2 font-mono text-[11px] text-white opacity-70">
+                  <div className="flex items-center gap-2 font-mono text-[11px] text-white">
                     <span>{updatedDate}</span>
                     <span>•</span>
                     <span>
@@ -321,11 +321,11 @@ function FormsPage() {
                         event.stopPropagation()
                         openDetail('form', form.id)
                       }}
-                      className="cursor-pointer rounded-lg border-2 border-white/20 bg-[#161412] px-2.5 py-1 text-[11px] font-bold text-white transition-colors hover:border-white/40 hover:bg-[#6366F1]/15"
+                      className="cursor-pointer rounded-lg border-2 border-white/20 bg-[var(--ob-canvas)] px-2.5 py-1 text-[11px] font-bold text-white transition-colors hover:border-white/40"
                     >
                       Edit
                     </button>
-                    <div className="text-white opacity-50 transition-opacity group-hover:opacity-100">
+                    <div className="text-white transition-opacity">
                       <ChevronRight size={14} />
                     </div>
                   </div>

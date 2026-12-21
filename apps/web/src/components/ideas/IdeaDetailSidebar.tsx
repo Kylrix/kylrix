@@ -316,7 +316,7 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all disabled:opacity-40 ${
                 idea.isPublic
                   ? 'border-[#EC4899]/40 bg-[#EC4899]/15 text-white'
-                  : 'border-white/10 bg-[#0A0908] text-white hover:border-white/20 hover:text-white'
+                  : 'border-white/10 bg-[var(--ob-surface)] text-white hover:border-white/20 hover:text-white'
               }`}
             >
               <Globe size={14} />
@@ -329,7 +329,7 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all disabled:opacity-40 ${
                 idea.isPinned
                   ? 'border-[#EC4899]/40 bg-[#EC4899]/15 text-white'
-                  : 'border-white/10 bg-[#0A0908] text-white hover:border-white/20 hover:text-white'
+                  : 'border-white/10 bg-[var(--ob-surface)] text-white hover:border-white/20 hover:text-white'
               }`}
             >
               <Pin size={14} />
@@ -378,7 +378,7 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
         </SidebarCard>
       ) : (
         <div className="flex flex-col gap-3">
-          <div className="rounded-[22px] border-2 border-white/20 bg-black p-4">
+          <div className="rounded-[22px] border-2 border-white/20 bg-[var(--ob-canvas)] p-4">
             <input
               value={title}
               onChange={(event) => {
@@ -402,7 +402,7 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
             </div>
           </div>
 
-          <div className="flex flex-col gap-2 rounded-2xl border border-white/5 bg-[#1C1A18] p-3.5">
+          <div className="flex flex-col gap-2 rounded-2xl border border-white/5 bg-[var(--ob-canvas)] p-3.5">
             <div className="flex items-center justify-between">
               <SidebarLabel>Tags</SidebarLabel>
               <button
@@ -421,7 +421,7 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                   onClick={() =>
                     void mutate({ tags: idea.tags.filter((entry) => entry !== tag) })
                   }
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#6366F1]/40 bg-[#100F0E] px-2.5 py-1 font-mono text-[10px] font-extrabold text-white uppercase transition-colors hover:bg-[#1C1A18]"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#6366F1]/40 bg-[var(--ob-surface)] px-2.5 py-1 font-mono text-[10px] font-extrabold text-white uppercase transition-colors"
                 >
                   {tag}
                   <X size={10} />

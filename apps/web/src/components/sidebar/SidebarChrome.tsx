@@ -72,7 +72,7 @@ export function SidebarFrame({
   return (
     <div
       data-search-hit={dataSearchHit}
-      className="flex h-full min-h-0 w-full flex-col bg-[var(--ob-panel)] text-white select-none"
+      className="flex h-full min-h-0 w-full flex-col bg-[var(--ob-surface)] text-white select-none"
     >
       <header className="flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.08] bg-[var(--ob-panel)] px-3 py-2.5 shadow-[0_1px_0_rgba(0,0,0,0.5)]">
         <div className="flex min-w-0 items-center gap-2">
@@ -151,7 +151,7 @@ export function SidebarCard({
 }) {
   return (
     <div
-      className={`ob-depth-card rounded-[18px] border border-white/[0.14] bg-[#000000] p-3.5 ${className}`}
+      className={`ob-depth-card rounded-[18px] border border-white/[0.14] bg-[var(--ob-canvas)] p-3.5 ${className}`}
     >
       {children}
     </div>

@@ -408,7 +408,7 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all disabled:opacity-40 ${
                 reminderEnabled
                   ? 'border-[#A855F7]/40 bg-[#A855F7]/15 text-white'
-                  : 'border-white/10 bg-[#0A0908] text-white hover:border-white/20 hover:text-white'
+                  : 'border-white/10 bg-[var(--ob-surface)] text-white hover:border-white/20 hover:text-white'
               }`}
             >
               {reminderEnabled ? <Bell size={14} /> : <BellOff size={14} />}
@@ -421,7 +421,7 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all disabled:opacity-40 ${
                 goal.isPublic
                   ? 'border-[#A855F7]/40 bg-[#A855F7]/15 text-white'
-                  : 'border-white/10 bg-[#0A0908] text-white hover:border-white/20 hover:text-white'
+                  : 'border-white/10 bg-[var(--ob-surface)] text-white hover:border-white/20 hover:text-white'
               }`}
             >
               {goal.isPublic ? <GlobeLock size={14} /> : <Globe size={14} />}
@@ -480,7 +480,7 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
 
           <div className="flex flex-col gap-1">
             <SidebarLabel>Description &amp; Milestones</SidebarLabel>
-            <div className="rounded-2xl border border-white/10 bg-[#100F0E] px-3.5 py-1 transition-colors focus-within:border-[#A855F7]/40">
+            <div className="rounded-2xl border border-white/10 bg-[var(--ob-canvas)] px-3.5 py-1 transition-colors focus-within:border-[#A855F7]/40">
               <MarkdownEditor
                 value={description}
                 onChange={(next) => {
@@ -493,7 +493,7 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
             </div>
           </div>
 
-          <div className="flex flex-col gap-3.5 rounded-2xl border border-white/5 bg-[#1C1A18] p-3.5">
+          <div className="flex flex-col gap-3.5 rounded-2xl border border-white/5 bg-[var(--ob-canvas)] p-3.5">
             <div className="flex flex-col gap-2">
               <SidebarLabel>Status</SidebarLabel>
               <div className="grid grid-cols-2 gap-1.5">
@@ -577,7 +577,7 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                 <button
                   type="button"
                   onClick={openDatePicker}
-                  className="flex flex-1 items-center gap-2 rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-left text-xs font-bold text-white transition-all hover:border-[#A855F7]/40 hover:bg-white/[0.03]"
+                  className="flex flex-1 items-center gap-2 rounded-xl border border-white/10 bg-[var(--ob-surface)] px-3 py-2 text-left text-xs font-bold text-white transition-all hover:border-[#A855F7]/40"
                 >
                   <Calendar size={14} className="shrink-0 text-white" />
                   <span className={dueDate ? 'text-white' : 'text-white'}>
@@ -623,7 +623,7 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                         setTags((current) => current.filter((entry) => entry !== tag))
                         setSaved(false)
                       }}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#A855F7]/40 bg-[#100F0E] px-2.5 py-1 font-mono text-[10px] font-extrabold text-white uppercase transition-colors hover:bg-[#1C1A18]"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#A855F7]/40 bg-[var(--ob-surface)] px-2.5 py-1 font-mono text-[10px] font-extrabold text-white uppercase transition-colors"
                     >
                       {tag}
                       <X size={10} />

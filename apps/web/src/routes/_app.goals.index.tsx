@@ -256,8 +256,8 @@ function GoalsPage() {
               onClick={() => setFilter(option.value)}
               className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
                 isActive
-                  ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)] text-[var(--ob-text-strong)]'
-                  : 'border-[var(--ob-border)] text-white hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]'
+                  ? 'border-[var(--ob-primary)] bg-[var(--ob-primary)] text-[var(--ob-on-primary)]'
+                  : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-white/40'
               }`}
             >
               {option.label}

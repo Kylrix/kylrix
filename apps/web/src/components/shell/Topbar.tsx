@@ -78,7 +78,7 @@ export function Topbar({
 
   return (
     <>
-      <header className="fixed inset-x-0 top-0 z-40 h-[88px] w-full rounded-b-[28px] border-b-2 border-white/25 bg-black shadow-[0_16px_42px_rgba(0,0,0,0.5)]">
+      <header className="fixed inset-x-0 top-0 z-40 h-[88px] w-full rounded-b-[28px] border-b-2 border-white/25 bg-[var(--ob-surface)] shadow-[0_16px_42px_rgba(0,0,0,0.5)]">
         <div className="mx-auto grid h-full w-full max-w-[1440px] grid-cols-[auto_1fr_auto] items-center gap-2 px-4 md:grid-cols-[1fr_auto_1fr] md:px-8">
           <div className="flex justify-start">
             {isApp ? (
@@ -128,7 +128,7 @@ export function Topbar({
                     type="button"
                     onClick={onOpenSearch}
                     aria-label="Search"
-                    className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full border border-white/10 bg-[#161412] text-white shadow-[0_8px_24px_rgba(0,0,0,0.4)] transition-all duration-200 hover:border-[#6366F1]/40 hover:bg-[#1C1917] hover:shadow-[0_0_20px_rgba(99,102,241,0.15)] md:w-[160px]"
+                    className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full border border-white/10 bg-[var(--ob-canvas)] text-white shadow-[0_8px_24px_rgba(0,0,0,0.4)] transition-all duration-200 hover:border-[#6366F1]/40 hover:shadow-[0_0_20px_rgba(99,102,241,0.15)] md:w-[160px]"
                   >
                     <Search size={18} strokeWidth={2.5} className="shrink-0" />
                     <span className="hidden text-[0.8rem] font-bold md:inline">Search</span>
@@ -140,7 +140,7 @@ export function Topbar({
                       unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'
                     }
                     aria-haspopup="dialog"
-                    className="relative flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/10 bg-[#161412] text-white transition-colors hover:border-white/[0.18] hover:bg-[#1C1917]"
+                    className="relative flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/10 bg-[var(--ob-canvas)] text-white transition-colors hover:border-white/[0.18]"
                   >
                     <Bell size={18} strokeWidth={2.2} />
                     {unreadCount > 0 && (
@@ -161,7 +161,7 @@ export function Topbar({
                 aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
                 aria-expanded={menuOpen}
                 onClick={() => setMenuOpen((value) => !value)}
-                className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/15 text-white transition-colors hover:bg-[#161412] md:hidden"
+                className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/15 text-white transition-colors hover:border-white/30 md:hidden"
               >
                 {menuOpen ? <X size={18} strokeWidth={2.2} /> : <Menu size={18} strokeWidth={2.2} />}
               </button>
@@ -176,7 +176,7 @@ export function Topbar({
                     aria-label="Workspace Copilot"
                     aria-haspopup="dialog"
                     title="Workspace Copilot"
-                    className="flex h-11 w-11 items-center justify-center rounded-full border border-[#6366F1]/35 bg-[#161412] text-white shadow-[0_4px_16px_rgba(99,102,241,0.2)] transition-all duration-200 hover:scale-105 hover:border-[#6366F1] hover:bg-[#201D1A] hover:shadow-[0_0_20px_rgba(99,102,241,0.4)]"
+                    className="flex h-11 w-11 items-center justify-center rounded-full border border-[#6366F1]/35 bg-[var(--ob-canvas)] text-white shadow-[0_4px_16px_rgba(99,102,241,0.2)] transition-all duration-200 hover:scale-105 hover:border-[#6366F1] hover:shadow-[0_0_20px_rgba(99,102,241,0.4)]"
                   >
                     <Bot size={18} />
                   </button>
@@ -185,7 +185,7 @@ export function Topbar({
                     onClick={onOpenProfile}
                     aria-label="Account"
                     aria-haspopup="dialog"
-                    className="flex h-[38px] w-[38px] items-center justify-center rounded-full border border-white/10 bg-[#161412] p-0 text-sm font-semibold text-white transition-transform duration-200 hover:scale-105"
+                    className="flex h-[38px] w-[38px] items-center justify-center rounded-full border border-white/10 bg-[var(--ob-canvas)] p-0 text-sm font-semibold text-white transition-transform duration-200 hover:scale-105"
                   >
                     {avatar ?? '?'}
                   </button>
@@ -208,7 +208,7 @@ export function Topbar({
                 to="/app"
                 aria-label="Open workspace"
                 title="Open workspace"
-                className="flex h-11 w-11 touch-manipulation items-center justify-center rounded-full border border-white/15 bg-[#161412] p-0 text-white transition-transform duration-200 hover:scale-105"
+                className="flex h-11 w-11 touch-manipulation items-center justify-center rounded-full border border-white/15 bg-[var(--ob-canvas)] p-0 text-white transition-transform duration-200 hover:scale-105"
               >
                 {avatar ?? <User size={18} />}
               </Link>
@@ -236,7 +236,7 @@ export function Topbar({
             onClick={closeMenu}
             aria-hidden="true"
           />
-          <div className="fixed inset-x-0 top-[88px] z-50 rounded-b-3xl border-b border-white/15 bg-black px-5 pb-2 shadow-[0_24px_60px_rgba(0,0,0,0.6)] md:hidden">
+          <div className="fixed inset-x-0 top-[88px] z-50 rounded-b-3xl border-b border-white/15 bg-[var(--ob-surface)] px-5 pb-2 shadow-[0_24px_60px_rgba(0,0,0,0.6)] md:hidden">
             {MARKETING_NAV.map((item, index) => {
               const rowClass = `flex w-full cursor-pointer items-center justify-between bg-transparent py-[1.9rem] text-left font-display text-[1.2rem] font-semibold tracking-[-0.01em] text-white active:opacity-60 ${
                 index === 0 ? '' : 'border-t border-white/10'

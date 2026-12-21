@@ -102,7 +102,7 @@ function PublicFlowPage() {
         <div className="flex items-center justify-between gap-3">
           <Link
             to="/flows"
-            className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-white/20 bg-black px-3.5 text-sm font-semibold text-white transition-colors hover:border-white/40"
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-white/20 bg-[var(--ob-surface)] px-3.5 text-sm font-semibold text-white transition-colors hover:border-white/40"
           >
             <ArrowLeft size={15} />
             Flows
@@ -112,9 +112,9 @@ function PublicFlowPage() {
           </span>
         </div>
 
-        <section className="space-y-4 rounded-[22px] border-2 border-white/20 bg-[#161412] p-5 shadow-[0_22px_50px_-24px_rgba(0,0,0,0.95)]">
+        <section className="space-y-4 rounded-[22px] border-2 border-white/20 bg-[var(--ob-surface)] p-5 shadow-[0_22px_50px_-24px_rgba(0,0,0,0.95)]">
           <div className="flex items-start gap-3.5">
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border-2 border-white/20 bg-black text-white">
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border-2 border-white/20 bg-[var(--ob-canvas)] text-white">
               <Layers size={22} />
             </span>
             <div className="min-w-0 flex-1">
@@ -164,7 +164,7 @@ function PublicFlowPage() {
             <button
               type="button"
               onClick={() => void copyShare()}
-              className="inline-flex h-10 items-center gap-2 rounded-xl border border-white/20 bg-black px-4 text-sm font-semibold text-white transition-colors hover:border-white/40"
+              className="inline-flex h-10 items-center gap-2 rounded-xl border border-white/20 bg-[var(--ob-canvas)] px-4 text-sm font-semibold text-white transition-colors hover:border-white/40"
             >
               {copied ? <Check size={15} /> : <Share2 size={15} />}
               {copied ? 'Link copied' : 'Share'}
@@ -173,7 +173,7 @@ function PublicFlowPage() {
               <Link
                 to="/flows/$id"
                 params={{ id: flow.id }}
-                className="inline-flex h-10 items-center gap-2 rounded-xl border border-white/20 bg-black px-4 text-sm font-semibold text-white transition-colors hover:border-white/40"
+                className="inline-flex h-10 items-center gap-2 rounded-xl border border-white/20 bg-[var(--ob-canvas)] px-4 text-sm font-semibold text-white transition-colors hover:border-white/40"
               >
                 <Settings2 size={15} />
                 Manage
@@ -183,7 +183,7 @@ function PublicFlowPage() {
         </section>
 
         {flow.triggers.length > 0 && (
-          <section className="space-y-3 rounded-[22px] border-2 border-white/20 bg-[#161412] p-5">
+          <section className="space-y-3 rounded-[22px] border-2 border-white/20 bg-[var(--ob-surface)] p-5">
             <h2 className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-white">
               Triggers
             </h2>
@@ -191,7 +191,7 @@ function PublicFlowPage() {
               {flow.triggers.map((step, index) => (
                 <li
                   key={`trigger-${index}-${step.title}`}
-                  className="rounded-xl border-2 border-white/20 bg-black px-3.5 py-3"
+                  className="rounded-xl border-2 border-white/20 bg-[var(--ob-canvas)] px-3.5 py-3"
                 >
                   <p className="text-sm font-semibold text-white">{step.title}</p>
                   {step.detail && (
@@ -207,7 +207,7 @@ function PublicFlowPage() {
         )}
 
         {flow.steps.length > 0 && (
-          <section className="space-y-3 rounded-[22px] border-2 border-white/20 bg-[#161412] p-5">
+          <section className="space-y-3 rounded-[22px] border-2 border-white/20 bg-[var(--ob-surface)] p-5">
             <h2 className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-white">
               Steps
             </h2>
@@ -215,9 +215,9 @@ function PublicFlowPage() {
               {flow.steps.map((step, index) => (
                 <li
                   key={`step-${index}-${step.title}`}
-                  className="flex items-start gap-3 rounded-xl border-2 border-white/20 bg-black px-3.5 py-3"
+                  className="flex items-start gap-3 rounded-xl border-2 border-white/20 bg-[var(--ob-canvas)] px-3.5 py-3"
                 >
-                  <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-white/20 bg-[#161412] font-mono text-[11px] font-bold text-white">
+                  <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-white/20 bg-[var(--ob-surface)] font-mono text-[11px] font-bold text-white">
                     {index + 1}
                   </span>
                   <div className="min-w-0 flex-1">

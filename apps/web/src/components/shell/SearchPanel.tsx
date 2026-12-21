@@ -722,7 +722,7 @@ function SearchPanelContent({
                 type="button"
                 onClick={openSidekick}
                 title="Open Search Sidekick"
-                className="flex h-8 items-center gap-1.5 rounded-full border border-[#6366F1]/40 bg-[#6366F1]/[0.12] px-3 text-[0.72rem] font-extrabold text-white transition-colors hover:border-[#6366F1]/65 hover:bg-[#6366F1]/20"
+                className="flex h-8 items-center gap-1.5 rounded-full border border-[#6366F1]/40 bg-[#6366F1]/[0.12] px-3 text-[0.72rem] font-extrabold text-white transition-colors hover:border-[#6366F1]/65 "
               >
                 <Sparkles size={13} />
                 <span>Sidekick</span>
@@ -732,14 +732,14 @@ function SearchPanelContent({
               type="button"
               onClick={() => api.close()}
               aria-label="Close search"
-              className="grid h-8 w-8 place-items-center rounded-[10px] border border-white/10 text-white transition-colors hover:border-white/25 hover:bg-white/[0.06] hover:text-white"
+              className="grid h-8 w-8 place-items-center rounded-[10px] border border-white/10 text-white transition-colors hover:border-white/25  hover:text-white"
             >
               <X size={14} />
             </button>
           </div>
         </div>
 
-        <div className="flex h-[46px] items-center gap-2 rounded-[14px] border border-white/[0.12] bg-[#161412] px-[14px] transition-[border-color,box-shadow] focus-within:border-[#6366F1]/80 focus-within:shadow-[0_0_0_3px_rgba(99,102,241,0.14)]">
+        <div className="flex h-[46px] items-center gap-2 rounded-[14px] border border-white/[0.12] bg-[var(--ob-canvas)] px-[14px] transition-[border-color,box-shadow] focus-within:border-[#6366F1]/80 focus-within:shadow-[0_0_0_3px_rgba(99,102,241,0.14)]">
           <Search size={17} className="shrink-0 text-white" />
           <input
             ref={inputRef}
@@ -777,7 +777,7 @@ function SearchPanelContent({
               className={`rounded-full border px-3 py-1.5 text-[0.68rem] font-extrabold transition-all ${
                 scopeMode === 'account'
                   ? 'border-[#6366F1]/55 bg-[#6366F1]/15 text-white'
-                  : 'border-white/[0.12] bg-[#161412] text-white hover:border-white/25 hover:text-white'
+                  : 'border-white/[0.12] bg-[var(--ob-canvas)] text-white hover:border-white/25 hover:text-white'
               }`}
             >
               All workspaces
@@ -788,7 +788,7 @@ function SearchPanelContent({
               className={`max-w-full truncate rounded-full border px-3 py-1.5 text-[0.68rem] font-extrabold transition-all ${
                 scopeMode === 'workspace'
                   ? 'border-[#6366F1]/55 bg-[#6366F1]/15 text-white'
-                  : 'border-white/[0.12] bg-[#161412] text-white hover:border-white/25 hover:text-white'
+                  : 'border-white/[0.12] bg-[var(--ob-canvas)] text-white hover:border-white/25 hover:text-white'
               }`}
               title={active.name}
             >
@@ -821,7 +821,7 @@ function SearchPanelContent({
                 <button
                   type="button"
                   onClick={() => setShortcutsView(false)}
-                  className="min-w-0 rounded-xl border border-white/[0.12] bg-[#161412] px-3 py-1.5 text-xs font-extrabold text-white transition-colors hover:bg-white/[0.06]"
+                  className="min-w-0 rounded-xl border border-white/[0.12] bg-[var(--ob-canvas)] px-3 py-1.5 text-xs font-extrabold text-white transition-colors "
                 >
                   Back to search
                 </button>
@@ -830,12 +830,12 @@ function SearchPanelContent({
                 {SYSTEM_SHORTCUTS.map((item) => (
                   <div
                     key={item.key}
-                    className="flex items-center justify-between gap-3 rounded-2xl border-2 border-white/[0.22] bg-[#161412] px-4 py-3 transition-all hover:border-white/40 hover:bg-white/[0.04]"
+                    className="flex items-center justify-between gap-3 rounded-2xl border-2 border-white/[0.22] bg-[var(--ob-canvas)] px-4 py-3 transition-all hover:border-white/40 "
                   >
                     <span className="min-w-0 text-[0.84rem] font-bold leading-[1.35] text-white">
                       {item.desc}
                     </span>
-                    <span className="shrink-0 whitespace-nowrap rounded-lg border border-white/25 bg-white/[0.12] px-2.5 py-1 font-mono text-[0.72rem] font-extrabold text-white">
+                    <span className="shrink-0 whitespace-nowrap rounded-lg border border-white/25 bg-[var(--ob-surface)] px-2.5 py-1 font-mono text-[0.72rem] font-extrabold text-white">
                       {item.key}
                     </span>
                   </div>
@@ -856,7 +856,7 @@ function SearchPanelContent({
                           setQuery(item)
                           inputRef.current?.focus()
                         }}
-                        className="max-w-full overflow-hidden text-ellipsis whitespace-nowrap rounded-full border border-white/10 bg-[#161412] px-3 py-1.5 text-xs font-bold text-white transition-colors hover:border-white/25 hover:bg-[#1C1917]"
+                        className="max-w-full overflow-hidden text-ellipsis whitespace-nowrap rounded-full border border-white/10 bg-[var(--ob-canvas)] px-3 py-1.5 text-xs font-bold text-white transition-colors hover:border-white/25 "
                       >
                         {item}
                       </button>
@@ -870,7 +870,7 @@ function SearchPanelContent({
                 <button
                   type="button"
                   onClick={() => setShortcutsView(true)}
-                  className="flex w-full items-center gap-2.5 rounded-2xl border border-white/[0.12] bg-[#161412] px-5 py-3 text-left text-white transition-all hover:translate-x-0.5 hover:border-white/30 hover:bg-[#1C1917]"
+                  className="flex w-full items-center gap-2.5 rounded-2xl border border-white/[0.12] bg-[var(--ob-canvas)] px-5 py-3 text-left text-white transition-all hover:translate-x-0.5 hover:border-white/30 "
                 >
                   <Keyboard size={18} className="shrink-0 text-white" />
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -894,7 +894,7 @@ function SearchPanelContent({
                         key={app.name}
                         type="button"
                         onClick={() => go(app.to)}
-                        className="flex min-w-0 items-center gap-2.5 rounded-2xl border border-white/[0.12] bg-[#161412] px-3 py-2.5 text-left transition-all hover:-translate-y-px hover:bg-[#1C1917]"
+                        className="flex min-w-0 items-center gap-2.5 rounded-2xl border border-white/[0.12] bg-[var(--ob-canvas)] px-3 py-2.5 text-left transition-all hover:-translate-y-px "
                         style={{ borderColor: 'rgba(var(--ob-ink-rgb), 0.12)' }}
                         onMouseEnter={(event) => {
                           event.currentTarget.style.borderColor = `color-mix(in srgb, ${app.color} 40%, transparent)`
@@ -918,7 +918,7 @@ function SearchPanelContent({
                 <button
                   type="button"
                   onClick={() => go('/flows')}
-                  className="flex w-full items-center gap-2.5 rounded-2xl border border-white/[0.12] bg-[#161412] px-5 py-3 text-left text-white transition-all hover:translate-x-0.5 hover:border-[#A855F7]/40 hover:bg-[#1C1917]"
+                  className="flex w-full items-center gap-2.5 rounded-2xl border border-white/[0.12] bg-[var(--ob-canvas)] px-5 py-3 text-left text-white transition-all hover:translate-x-0.5 hover:border-[#A855F7]/40 "
                 >
                   <GitFork size={18} strokeWidth={2} className="shrink-0 text-white" />
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -954,7 +954,7 @@ function SearchPanelContent({
                               <div
                                 key={key}
                                 onMouseEnter={() => setHitIndex(flatIndex)}
-                                className={`flex w-full min-w-0 items-center gap-2 rounded-2xl border bg-[#161412] px-3.5 py-3 text-white transition-all hover:bg-[#1C1917] ${
+                                className={`flex w-full min-w-0 items-center gap-2 rounded-2xl border bg-[var(--ob-canvas)] px-3.5 py-3 text-white transition-all  ${
                                   selected
                                     ? 'border-[#6366F1]/60'
                                     : onPage
@@ -977,7 +977,7 @@ function SearchPanelContent({
                                       borderRadius={10}
                                     />
                                   ) : (
-                                    <span className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[10px] border border-white/[0.06] bg-white/5">
+                                    <span className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[10px] border border-white/[0.06] bg-[var(--ob-surface)]">
                                       <Icon size={17} strokeWidth={2} style={{ color: meta.accent }} />
                                     </span>
                                   )}
@@ -987,7 +987,7 @@ function SearchPanelContent({
                                         {hit.title}
                                       </span>
                                       {hit.isSelf && (
-                                        <span className="shrink-0 rounded-md border border-white/15 bg-white/10 px-1.5 py-0.5 text-[0.56rem] font-extrabold uppercase tracking-[0.08em] text-white">
+                                        <span className="shrink-0 rounded-md border border-white/15 bg-[var(--ob-surface)] px-1.5 py-0.5 text-[0.56rem] font-extrabold uppercase tracking-[0.08em] text-white">
                                           You
                                         </span>
                                       )}
@@ -1005,7 +1005,7 @@ function SearchPanelContent({
                                     <button
                                       type="button"
                                       onClick={() => scrollToHit(hit)}
-                                      className="flex items-center gap-1 rounded-lg border border-white/[0.12] bg-[#000000] px-2 py-1 text-[0.62rem] font-extrabold text-white transition-colors hover:border-white/30 hover:bg-white/[0.06]"
+                                      className="flex items-center gap-1 rounded-lg border border-white/[0.12] bg-[var(--ob-surface)] px-2 py-1 text-[0.62rem] font-extrabold text-white transition-colors hover:border-white/30 "
                                     >
                                       <ArrowDown size={11} />
                                       Scroll to item
@@ -1038,7 +1038,7 @@ function SearchPanelContent({
                         type="button"
                         onClick={retryRemote}
                         disabled={remoteLoading}
-                        className="shrink-0 rounded-lg border border-white/20 bg-[#000000] px-2.5 py-1.5 text-[0.68rem] font-extrabold text-white transition-colors hover:border-white/40 disabled:opacity-40"
+                        className="shrink-0 rounded-lg border border-white/20 bg-[var(--ob-surface)] px-2.5 py-1.5 text-[0.68rem] font-extrabold text-white transition-colors hover:border-white/40 disabled:opacity-40"
                       >
                         Retry
                       </button>
@@ -1049,7 +1049,7 @@ function SearchPanelContent({
                       type="button"
                       onClick={requestMore}
                       disabled={remoteLoading}
-                      className="flex w-full items-center justify-center gap-2 rounded-2xl border border-white/[0.12] bg-[#161412] px-4 py-2.5 text-[0.78rem] font-extrabold text-white transition-all hover:border-white/25 hover:bg-[#1C1917] disabled:opacity-50"
+                      className="flex w-full items-center justify-center gap-2 rounded-2xl border border-white/[0.12] bg-[var(--ob-canvas)] px-4 py-2.5 text-[0.78rem] font-extrabold text-white transition-all hover:border-white/25  disabled:opacity-50"
                     >
                       {remoteLoading && <Loader2 size={14} className="animate-spin" />}
                       {remoteLoading
@@ -1074,8 +1074,8 @@ function SearchPanelContent({
               )}
 
               {mergedHits.length === 0 && (
-                <div className="flex items-center gap-2.5 rounded-2xl border border-dashed border-white/[0.12] bg-white/[0.02] px-3.5 py-3">
-                  <span className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[10px] bg-white/5">
+                <div className="flex items-center gap-2.5 rounded-2xl border border-dashed border-white/[0.12] bg-[var(--ob-canvas)] px-3.5 py-3">
+                  <span className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[10px] bg-[var(--ob-surface)]">
                     {waitingForRemote || remoteLoading ? (
                       <Loader2 size={17} className="animate-spin text-white" />
                     ) : (
@@ -1118,9 +1118,9 @@ function SearchPanelContent({
                           key={target.title}
                           type="button"
                           onClick={() => go(target.to)}
-                          className="flex w-full min-w-0 items-center gap-2.5 rounded-2xl border border-white/[0.08] bg-[#161412] px-3.5 py-3 text-left text-white transition-all hover:-translate-y-px hover:bg-[#1C1917]"
+                          className="flex w-full min-w-0 items-center gap-2.5 rounded-2xl border border-white/[0.08] bg-[var(--ob-canvas)] px-3.5 py-3 text-left text-white transition-all hover:-translate-y-px "
                         >
-                          <span className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[10px] border border-white/[0.06] bg-white/5">
+                          <span className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[10px] border border-white/[0.06] bg-[var(--ob-surface)]">
                             <Icon size={17} strokeWidth={2} style={{ color: target.color }} />
                           </span>
                           <span className="flex min-w-0 flex-1 flex-col gap-0.5">

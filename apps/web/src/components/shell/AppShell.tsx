@@ -85,10 +85,10 @@ function useSidebarCollapsed() {
 }
 
 function NavList({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () => void }) {
-  const base = `group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)] ${
+  const base = `group flex items-center gap-3 rounded-xl border border-transparent px-3 py-2.5 text-sm font-medium text-white transition-colors hover:border-white/15 hover:text-[var(--ob-text)] ${
     collapsed ? 'justify-center px-0' : ''
   }`
-  const active = `${base} bg-[var(--ob-chip)] text-[var(--ob-text-strong)] shadow-[inset_2px_0_0_var(--ob-primary),0_3px_10px_-4px_rgba(0,0,0,0.9)]`
+  const active = `${base} border-white/15 bg-[var(--ob-canvas)] text-[var(--ob-text-strong)] shadow-[inset_2px_0_0_var(--ob-primary),0_3px_10px_-4px_rgba(0,0,0,0.9)]`
 
   return (
     <nav className="flex flex-col gap-1">
@@ -165,20 +165,19 @@ function SidebarSupportLinks({
         style={{
           ...itemStyle,
           color: '#6366F1',
-          backgroundColor: 'rgba(99, 102, 241, 0.07)',
+          backgroundColor: 'var(--ob-canvas)',
           border: '1px solid rgba(99, 102, 241, 0.2)',
         }}
         onMouseEnter={(event) =>
           hover(event, {
             color: '#818CF8',
-            background: 'rgba(99, 102, 241, 0.14)',
             border: 'rgba(99, 102, 241, 0.4)',
           })
         }
         onMouseLeave={(event) =>
           hover(event, {
             color: '#6366F1',
-            background: 'rgba(99, 102, 241, 0.07)',
+            backgroundColor: 'var(--ob-canvas)',
             border: 'rgba(99, 102, 241, 0.2)',
           })
         }
@@ -196,13 +195,12 @@ function SidebarSupportLinks({
         style={{
           ...itemStyle,
           color: 'var(--ob-text-strong)',
-          backgroundColor: 'var(--ob-surface)',
+          backgroundColor: 'var(--ob-canvas)',
           border: '1px solid rgba(var(--ob-ink-rgb), 0.08)',
         }}
         onMouseEnter={(event) =>
           hover(event, {
             color: 'var(--ob-text-strong)',
-            background: 'var(--ob-surface-alt)',
             border: 'rgba(255, 255, 255, 0.18)',
           })
         }
@@ -238,13 +236,12 @@ function SidebarSupportLinks({
         style={{
           ...itemStyle,
           color: 'var(--ob-text-strong)',
-          backgroundColor: 'var(--ob-surface)',
+          backgroundColor: 'var(--ob-canvas)',
           border: '1px solid rgba(88, 101, 242, 0.3)',
         }}
         onMouseEnter={(event) =>
           hover(event, {
             color: 'var(--ob-text-strong)',
-            background: 'var(--ob-surface-alt)',
             border: 'rgba(88, 101, 242, 0.5)',
           })
         }
@@ -364,7 +361,7 @@ function MobileBottomBar({
       className="pointer-events-auto fixed inset-x-0 bottom-0 z-[1300] block select-none md:hidden"
       style={{ touchAction: 'manipulation' }}
     >
-      <div className="w-full rounded-t-[24px] border-t-2 border-white/30 bg-black px-2 pt-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-2xl">
+      <div className="w-full rounded-t-[24px] border-t-2 border-white/30 bg-[var(--ob-surface)] px-2 pt-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-2xl">
         <nav className="flex h-[64px] w-full items-center justify-around" aria-label="Bottom Navigation">
           {leftItems.map(item)}
           <div className="flex items-center justify-center px-1">

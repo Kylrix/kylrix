@@ -430,7 +430,7 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
               className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all disabled:opacity-40 ${
                 reminderEnabled
                   ? 'border-[#22C55E]/40 bg-[#22C55E]/15 text-white'
-                  : 'border-white/10 bg-[#0A0908] text-white hover:border-white/20 hover:text-white'
+                  : 'border-white/10 bg-[var(--ob-surface)] text-white hover:border-white/20 hover:text-white'
               }`}
             >
               {reminderEnabled ? <Bell size={14} /> : <BellOff size={14} />}
@@ -443,7 +443,7 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
               className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all disabled:opacity-40 ${
                 event.isPublic
                   ? 'border-[#22C55E]/40 bg-[#22C55E]/15 text-white'
-                  : 'border-white/10 bg-[#0A0908] text-white hover:border-white/20 hover:text-white'
+                  : 'border-white/10 bg-[var(--ob-surface)] text-white hover:border-white/20 hover:text-white'
               }`}
             >
               {event.isPublic ? <GlobeLock size={14} /> : <Globe size={14} />}
@@ -503,7 +503,7 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
           <button
             type="button"
             onClick={openDateTimePicker}
-            className="group flex w-full items-center gap-3 rounded-2xl border border-white/10 bg-black p-3.5 text-left transition-all hover:border-[#6366F1]/40 hover:bg-white/[0.02]"
+            className="group flex w-full items-center gap-3 rounded-2xl border border-white/10 bg-[var(--ob-canvas)] p-3.5 text-left transition-all hover:border-[#6366F1]/40"
           >
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#6366F1]/30 bg-[#6366F1]/15 text-white">
               <CalendarDays size={16} />
@@ -529,7 +529,7 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
           <button
             type="button"
             onClick={openLocationPicker}
-            className="group flex w-full items-center gap-3 rounded-2xl border border-white/10 bg-black p-3.5 text-left transition-all hover:border-[#10B981]/40 hover:bg-white/[0.02]"
+            className="group flex w-full items-center gap-3 rounded-2xl border border-white/10 bg-[var(--ob-canvas)] p-3.5 text-left transition-all hover:border-[#10B981]/40"
           >
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#10B981]/30 bg-[#10B981]/15 text-white">
               <MapPin size={16} />
@@ -552,7 +552,7 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
             </span>
           </button>
 
-          <div className="flex items-center justify-between rounded-2xl border border-white/5 bg-[#1C1A18] px-3.5 py-2.5">
+          <div className="flex items-center justify-between rounded-2xl border border-white/5 bg-[var(--ob-canvas)] px-3.5 py-2.5">
             <SidebarLabel>All day</SidebarLabel>
             <button
               type="button"
@@ -563,7 +563,7 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
               className={`rounded-lg border px-2.5 py-1 font-mono text-[10px] font-black tracking-wider uppercase transition-colors ${
                 isAllDay
                   ? 'border-[#22C55E]/40 bg-[#22C55E]/15 text-white'
-                  : 'border-white/10 bg-white/[0.03] text-white'
+                  : 'border-white/10 bg-[var(--ob-surface)] text-white'
               }`}
             >
               {isAllDay ? 'Yes' : 'No'}
@@ -572,7 +572,7 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
 
           <div className="flex flex-col gap-1">
             <SidebarLabel>About</SidebarLabel>
-            <div className="rounded-2xl border border-white/10 bg-[#0A0908] px-3.5 py-2 transition-colors focus-within:border-[#22C55E]/40">
+            <div className="rounded-2xl border border-white/10 bg-[var(--ob-canvas)] px-3.5 py-2 transition-colors focus-within:border-[#22C55E]/40">
               <MarkdownEditor
                 value={description}
                 onChange={(next) => {
