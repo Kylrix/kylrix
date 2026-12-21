@@ -85,12 +85,14 @@ export function GetStartedSidebar({
       }
       bodyClassName="space-y-4 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
     >
-      <div className="grid grid-cols-2 gap-1.5 rounded-[18px] border border-white/[0.14] bg-[#000000] p-1">
+      <div className="grid grid-cols-2 gap-1.5 rounded-[18px] border border-white/[0.14] bg-[var(--ob-canvas)] p-1">
         <button
           type="button"
           onClick={() => setMode('cloud')}
-          className={`min-h-[44px] cursor-pointer rounded-xl px-2 py-2 text-[11px] font-semibold leading-tight transition-colors ${
-            mode === 'cloud' ? 'bg-[#6366F1] text-white' : 'text-white hover:text-white'
+          className={`min-h-[44px] cursor-pointer rounded-xl border px-2 py-2 text-[11px] font-semibold leading-tight transition-colors ${
+            mode === 'cloud'
+              ? 'border-transparent bg-[#6366F1] text-[var(--ob-on-primary)]'
+              : 'border-white/[0.12] bg-[var(--ob-surface)] text-white hover:border-white/30'
           }`}
         >
           Cloud + MCP Quickstart
@@ -98,8 +100,10 @@ export function GetStartedSidebar({
         <button
           type="button"
           onClick={() => setMode('selfhost')}
-          className={`min-h-[44px] cursor-pointer rounded-xl px-2 py-2 text-[11px] font-semibold leading-tight transition-colors ${
-            mode === 'selfhost' ? 'bg-[#F59E0B] text-black' : 'text-white hover:text-white'
+          className={`min-h-[44px] cursor-pointer rounded-xl border px-2 py-2 text-[11px] font-semibold leading-tight transition-colors ${
+            mode === 'selfhost'
+              ? 'border-transparent bg-[#F59E0B] text-[var(--ob-on-tone-fill)]'
+              : 'border-white/[0.12] bg-[var(--ob-surface)] text-white hover:border-white/30'
           }`}
         >
           Self-Host on Docker
@@ -112,7 +116,7 @@ export function GetStartedSidebar({
             <div className="flex items-center justify-between gap-2">
               <SidebarLabel>Connect with MCP</SidebarLabel>
               <div className="flex shrink-0 items-center gap-1.5">
-                <span className="rounded-md border border-[#10B981]/40 px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-[0.1em] text-white">
+                <span className="rounded-md border border-[#10B981]/40 bg-[var(--ob-surface)] px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-[0.1em] text-white">
                   Recommended
                 </span>
                 <SidebarGhostButton
@@ -123,7 +127,7 @@ export function GetStartedSidebar({
                 </SidebarGhostButton>
               </div>
             </div>
-            <pre className="select-text overflow-x-auto whitespace-pre-wrap break-all rounded-lg border border-white/[0.08] bg-[#0A0908] p-2.5 font-mono text-[11px] leading-relaxed text-white">
+            <pre className="select-text overflow-x-auto whitespace-pre-wrap break-all rounded-lg border border-white/[0.08] bg-[var(--ob-surface)] p-2.5 font-mono text-[11px] leading-relaxed text-white">
               {mcpUri}
             </pre>
             <p className="text-[11px] leading-relaxed text-white">
@@ -142,7 +146,7 @@ export function GetStartedSidebar({
                 {copiedLabel('sidebar-cli')}
               </SidebarGhostButton>
             </div>
-            <pre className="select-text overflow-x-auto whitespace-pre-wrap break-words rounded-lg border border-white/[0.08] bg-[#0A0908] p-2.5 font-mono text-[11px] leading-relaxed text-white">
+            <pre className="select-text overflow-x-auto whitespace-pre-wrap break-words rounded-lg border border-white/[0.08] bg-[var(--ob-surface)] p-2.5 font-mono text-[11px] leading-relaxed text-white">
               {CLI_SNIPPET}
             </pre>
           </SidebarCard>
@@ -157,12 +161,12 @@ export function GetStartedSidebar({
                   onClick={() => setSelectedPlan(tier.id)}
                   className={`flex min-h-[48px] cursor-pointer flex-col items-center justify-center rounded-xl border px-2 py-2 text-center transition-colors ${
                     selectedPlan === tier.id
-                      ? 'border-[#6366F1] bg-[#1C1917] text-white'
-                      : 'border-white/[0.14] bg-[#000000] text-white hover:border-white/[0.24] hover:text-white'
+                      ? 'border-[#6366F1] bg-[var(--ob-surface)] text-white'
+                      : 'border-white/[0.14] bg-[var(--ob-surface)] text-white hover:border-white/[0.24]'
                   }`}
                 >
                   <span className="text-xs font-bold">{tier.label}</span>
-                  <span className="font-mono text-[9px] opacity-75">{tier.meta}</span>
+                  <span className="font-mono text-[9px] text-white">{tier.meta}</span>
                 </button>
               ))}
             </div>
@@ -180,7 +184,7 @@ export function GetStartedSidebar({
                 {copiedLabel('sidebar-docker')}
               </SidebarGhostButton>
             </div>
-            <pre className="select-text overflow-x-auto whitespace-pre-wrap break-words rounded-lg border border-white/[0.08] bg-[#0A0908] p-2.5 font-mono text-[11px] leading-relaxed text-white">
+            <pre className="select-text overflow-x-auto whitespace-pre-wrap break-words rounded-lg border border-white/[0.08] bg-[var(--ob-surface)] p-2.5 font-mono text-[11px] leading-relaxed text-white">
               {DOCKER_SNIPPET}
             </pre>
           </SidebarCard>

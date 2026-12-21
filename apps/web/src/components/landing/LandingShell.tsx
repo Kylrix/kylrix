@@ -57,7 +57,7 @@ export function LandingShell({ user, mcpUri }: { user: SessionUser | null; mcpUr
   return (
     <div
       style={{ '--landing-rail-w': `${railWidth}px` } as CSSProperties}
-      className="landing-shell relative min-h-dvh bg-[#161412] pt-[88px] text-white transition-[margin-right] duration-300 [transition-timing-function:cubic-bezier(0.16,1,0.3,1)] md:mr-[var(--landing-rail-w)]"
+      className="landing-shell relative min-h-dvh bg-[var(--ob-canvas)] pt-[88px] text-[var(--ob-text-strong)] transition-[margin-right] duration-300 [transition-timing-function:cubic-bezier(0.16,1,0.3,1)] md:mr-[var(--landing-rail-w)]"
     >
       <Topbar
         signedIn={Boolean(user)}

@@ -135,7 +135,6 @@ export function WorkflowExplorer({ mcpUri }: { mcpUri: string }) {
 
   return (
     <section id="agents" className="relative isolate overflow-hidden border-b border-white/[0.12]">
-      <div aria-hidden="true" className="landing-section-aura" />
       <div className="mx-auto max-w-[1280px] px-4 py-16 sm:px-6 sm:py-20 lg:py-24">
         <div className="mb-10 flex flex-col justify-between gap-6 sm:mb-12 sm:gap-8 lg:flex-row lg:items-end">
           <div className="max-w-2xl">
@@ -155,7 +154,7 @@ export function WorkflowExplorer({ mcpUri }: { mcpUri: string }) {
           <div
             role="tablist"
             aria-label="Target team workflows"
-            className="landing-card flex w-full flex-wrap items-center gap-1.5 rounded-xl border border-white/[0.14] bg-[#000000] p-1.5 sm:inline-flex sm:w-auto"
+            className="landing-card flex w-full flex-wrap items-center gap-1.5 rounded-xl border border-white/[0.14] bg-[var(--ob-surface)] p-1.5 sm:inline-flex sm:w-auto"
           >
             {(Object.keys(PERSONAS) as PersonaKey[]).map((key) => (
               <button
@@ -164,10 +163,10 @@ export function WorkflowExplorer({ mcpUri }: { mcpUri: string }) {
                 role="tab"
                 aria-selected={persona === key}
                 onClick={() => setPersona(key)}
-                className={`min-h-[40px] w-auto shrink-0 cursor-pointer whitespace-nowrap rounded-lg px-3 py-1.5 text-[11px] font-semibold transition-all sm:min-h-0 sm:px-3.5 sm:py-2 sm:text-xs ${
+                className={`min-h-[40px] w-auto shrink-0 cursor-pointer whitespace-nowrap rounded-lg border px-3 py-1.5 text-[11px] font-semibold transition-all sm:min-h-0 sm:px-3.5 sm:py-2 sm:text-xs ${
                   persona === key
-                    ? 'landing-cta text-white'
-                    : 'text-white hover:bg-white/[0.04] hover:text-white'
+                    ? 'landing-cta border-transparent text-[var(--ob-on-primary)]'
+                    : 'border-white/[0.12] bg-[var(--ob-canvas)] text-white hover:border-white/30'
                 }`}
               >
                 {PERSONAS[key].label}
@@ -176,7 +175,7 @@ export function WorkflowExplorer({ mcpUri }: { mcpUri: string }) {
           </div>
         </div>
 
-        <div className="landing-card-purple mb-8 rounded-3xl border border-white/[0.14] bg-[#000000] p-5 shadow-[0_40px_120px_-70px_rgba(168,85,247,0.55)] sm:mb-12 sm:p-10">
+        <div className="landing-card-purple mb-8 rounded-3xl border border-white/[0.14] bg-[var(--ob-surface)] p-5 sm:mb-12 sm:p-10">
           <div className="mb-6 max-w-3xl sm:mb-8">
             <h3 className="mb-3 font-display text-lg font-bold tracking-tight text-balance text-white sm:text-3xl">
               {currentPersona.headline}
@@ -190,7 +189,7 @@ export function WorkflowExplorer({ mcpUri }: { mcpUri: string }) {
             {currentPersona.outcomes.map((item) => (
               <div
                 key={item.metric}
-                className="landing-card-emerald rounded-2xl border border-white/[0.1] bg-white/[0.015] p-4 transition-transform hover:-translate-y-0.5"
+                className="landing-card-emerald rounded-2xl border border-white/[0.1] bg-[var(--ob-canvas)] p-4 transition-transform hover:-translate-y-0.5"
               >
                 <p className="mb-1.5 font-mono text-sm font-semibold tabular-nums text-white">
                   {item.metric}
@@ -205,7 +204,7 @@ export function WorkflowExplorer({ mcpUri }: { mcpUri: string }) {
           id="self-host"
           className="grid grid-cols-1 items-stretch gap-7 sm:gap-8 lg:grid-cols-12"
         >
-          <div className="landing-card-purple flex min-w-0 flex-col justify-between gap-6 rounded-3xl border border-white/[0.14] bg-[#000000] p-5 sm:p-8 lg:col-span-7">
+          <div className="landing-card-purple flex min-w-0 flex-col justify-between gap-6 rounded-3xl border border-white/[0.14] bg-[var(--ob-surface)] p-5 sm:p-8 lg:col-span-7">
             <div>
               <div className="mb-5 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
                 <div>
@@ -220,7 +219,7 @@ export function WorkflowExplorer({ mcpUri }: { mcpUri: string }) {
                 <button
                   type="button"
                   onClick={copyCommand}
-                  className="landing-secondary-btn inline-flex min-h-[40px] w-auto shrink-0 cursor-pointer items-center justify-center gap-1.5 self-start whitespace-nowrap rounded-lg px-3 py-2 text-[11px] font-semibold text-white transition-all hover:-translate-y-0.5 sm:min-h-0 sm:self-auto sm:px-3.5 sm:text-xs"
+                  className="landing-secondary-btn inline-flex min-h-[40px] w-auto shrink-0 cursor-pointer items-center justify-center gap-1.5 self-start whitespace-nowrap rounded-lg bg-[var(--ob-canvas)] px-3 py-2 text-[11px] font-semibold text-white transition-all hover:-translate-y-0.5 sm:min-h-0 sm:self-auto sm:px-3.5 sm:text-xs"
                 >
                   {copiedCmd ? (
                     <>
@@ -236,16 +235,16 @@ export function WorkflowExplorer({ mcpUri }: { mcpUri: string }) {
                 </button>
               </div>
 
-              <div className="landing-card mb-5 flex flex-wrap gap-1.5 rounded-xl border border-white/[0.12] bg-[#161412] p-1.5">
+              <div className="landing-card mb-5 flex flex-wrap gap-1.5 rounded-xl border border-white/[0.12] bg-[var(--ob-canvas)] p-1.5">
                 {DEPLOY_MODES.map((mode) => (
                   <button
                     key={mode.id}
                     type="button"
                     onClick={() => setDeployMode(mode.id)}
-                    className={`min-h-[40px] w-auto cursor-pointer rounded-lg px-2.5 py-1.5 text-[11px] font-semibold leading-tight transition-all sm:min-h-0 sm:whitespace-nowrap sm:px-3 sm:py-1.5 sm:text-xs ${
+                    className={`min-h-[40px] w-auto cursor-pointer rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold leading-tight transition-all sm:min-h-0 sm:whitespace-nowrap sm:px-3 sm:py-1.5 sm:text-xs ${
                       deployMode === mode.id
-                        ? 'landing-cta-purple text-white'
-                        : 'text-white hover:bg-white/[0.04] hover:text-white'
+                        ? 'landing-cta-purple border-transparent text-[var(--ob-on-tone-fill)]'
+                        : 'border-white/[0.12] bg-[var(--ob-surface)] text-white hover:border-white/30'
                     }`}
                   >
                     {mode.label}
@@ -271,7 +270,7 @@ export function WorkflowExplorer({ mcpUri }: { mcpUri: string }) {
                     value={customDomain}
                     onChange={(event) => setCustomDomain(event.target.value)}
                     placeholder="vault.yourdomain.com"
-                    className="min-h-[44px] w-full rounded-lg border border-white/[0.20] bg-[#161412] px-3.5 py-2 font-mono text-xs text-white focus:border-[#A855F7] focus:outline-none"
+                    className="min-h-[44px] w-full rounded-lg border border-white/[0.20] bg-[var(--ob-canvas)] px-3.5 py-2 font-mono text-xs text-white focus:border-[#A855F7] focus:outline-none"
                   />
                 </div>
               )}
@@ -293,7 +292,7 @@ export function WorkflowExplorer({ mcpUri }: { mcpUri: string }) {
             </p>
           </div>
 
-          <div className="landing-card flex min-w-0 flex-col justify-between gap-6 rounded-3xl border border-white/[0.14] bg-[#000000] p-5 sm:p-8 lg:col-span-5">
+          <div className="landing-card flex min-w-0 flex-col justify-between gap-6 rounded-3xl border border-white/[0.14] bg-[var(--ob-surface)] p-5 sm:p-8 lg:col-span-5">
             <div>
               <p className="landing-chip mb-2 inline-flex rounded-full px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-white">
                 One Unified Surface
@@ -306,7 +305,7 @@ export function WorkflowExplorer({ mcpUri }: { mcpUri: string }) {
                 {API_DOMAINS.map((item) => (
                   <div
                     key={item.domain}
-                    className="flex flex-col justify-between gap-1 py-3 transition-colors hover:bg-white/[0.025] sm:flex-row sm:items-center"
+                    className="flex flex-col justify-between gap-1 py-3 transition-colors hover:bg-[var(--ob-canvas)] sm:flex-row sm:items-center"
                   >
                     <code className="font-mono text-xs font-semibold text-white">
                       {item.domain}
@@ -319,8 +318,8 @@ export function WorkflowExplorer({ mcpUri }: { mcpUri: string }) {
 
             <div className="text-xs leading-relaxed text-white">
               Authenticated via Better Auth sessions, SHA-256 Personal Access Tokens (
-              <code className="font-mono text-white">kyl_pat_</code>), or short-lived Agent
-              Execution Tokens (<code className="font-mono text-white">kyl_aet_</code>).
+              <code className="rounded bg-[var(--ob-canvas)] px-1 py-0.5 font-mono text-white">kyl_pat_</code>), or short-lived Agent
+              Execution Tokens (<code className="rounded bg-[var(--ob-canvas)] px-1 py-0.5 font-mono text-white">kyl_aet_</code>).
             </div>
           </div>
         </div>

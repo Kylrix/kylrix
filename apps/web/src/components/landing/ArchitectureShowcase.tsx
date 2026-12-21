@@ -32,7 +32,6 @@ const DEPLOY_MODES = [
 export function ArchitectureShowcase() {
   return (
     <section id="architecture" className="relative isolate overflow-hidden border-b border-white/[0.12]">
-      <div aria-hidden="true" className="landing-section-aura" />
       <div className="mx-auto max-w-[1280px] px-4 py-16 sm:px-6 sm:py-20 lg:py-24">
         <div className="mb-10 max-w-3xl sm:mb-14">
           <p className="mb-3 inline-flex items-center gap-2.5 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-white">
@@ -55,7 +54,7 @@ export function ArchitectureShowcase() {
 
         <div
           id="vault"
-          className="landing-card mb-8 grid grid-cols-1 gap-8 rounded-3xl border border-white/[0.14] bg-[#000000] p-5 shadow-[0_40px_120px_-70px_rgba(16,185,129,0.5)] sm:p-10 lg:grid-cols-12 lg:items-end"
+          className="landing-card mb-8 grid grid-cols-1 gap-8 rounded-3xl border border-white/[0.14] bg-[var(--ob-surface)] p-5 sm:p-10 lg:grid-cols-12 lg:items-end"
         >
           <div className="min-w-0 lg:col-span-7">
             <p className="mb-3 font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-white">
@@ -94,13 +93,13 @@ export function ArchitectureShowcase() {
         </div>
 
         <div className="grid grid-cols-1 items-stretch gap-7 sm:gap-8 lg:grid-cols-2">
-          <article className="landing-card flex min-w-0 flex-col justify-between overflow-hidden rounded-3xl border border-white/[0.14] bg-[#000000]">
-            <div className="border-b border-white/[0.12] bg-white/[0.02] p-5 sm:p-6">
-              <div className="divide-y divide-white/[0.1] overflow-hidden rounded-xl border border-white/[0.12] bg-[#000000]">
+          <article className="landing-card flex min-w-0 flex-col justify-between overflow-hidden rounded-3xl border border-white/[0.14] bg-[var(--ob-surface)]">
+            <div className="border-b border-white/[0.12] bg-[var(--ob-canvas)] p-5 sm:p-6">
+              <div className="divide-y divide-white/[0.1] overflow-hidden rounded-xl border border-white/[0.12] bg-[var(--ob-surface)]">
                 {SYNC_LAYERS.map((item) => (
                   <div
                     key={item.layer}
-                    className="flex flex-col justify-between gap-1 px-4 py-3 text-xs transition-colors hover:bg-white/[0.025] sm:flex-row sm:items-center"
+                    className="flex flex-col justify-between gap-1 px-4 py-3 text-xs transition-colors hover:bg-[var(--ob-canvas)] sm:flex-row sm:items-center"
                   >
                     <div className="min-w-0">
                       <span className="mr-2 font-mono font-semibold text-white">
@@ -142,13 +141,13 @@ export function ArchitectureShowcase() {
             </div>
           </article>
 
-          <article className="landing-card-warm flex min-w-0 flex-col justify-between overflow-hidden rounded-3xl border border-white/[0.14] bg-[#000000]">
-            <div className="border-b border-white/[0.12] bg-white/[0.02] p-5 sm:p-6">
+          <article className="landing-card-warm flex min-w-0 flex-col justify-between overflow-hidden rounded-3xl border border-white/[0.14] bg-[var(--ob-surface)]">
+            <div className="border-b border-white/[0.12] bg-[var(--ob-canvas)] p-5 sm:p-6">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {DEPLOY_MODES.map((mode) => (
                   <div
                     key={mode.title}
-                    className="landing-card-warm flex flex-col justify-between gap-3 rounded-xl border border-white/[0.12] bg-[#000000] p-4 transition-transform hover:-translate-y-0.5"
+                    className="landing-card-warm flex flex-col justify-between gap-3 rounded-xl border border-white/[0.12] bg-[var(--ob-surface)] p-4 transition-transform hover:-translate-y-0.5"
                   >
                     <div>
                       <p className="mb-1 font-mono text-xs font-semibold text-white">
