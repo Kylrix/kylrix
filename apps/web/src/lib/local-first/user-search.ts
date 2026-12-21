@@ -12,9 +12,15 @@ function normalizedNeedle(raw: string): string {
   return raw.trim().replace(/^@+/, '').trim().toLowerCase()
 }
 
+function isCachedUserRow(value: unknown): value is SearchUserCacheRow {
+  if (!value || typeof value !== 'object') return false
+  const id = (value as { id?: unknown }).id
+  return typeof id === 'string' && id.length > 0
+}
+
 function readCachedUsers(): SearchUserCacheRow[] {
-  const entry = readCacheSync<SearchUserCacheRow>('search_users')
-  return Array.isArray(entry?.items) ? entry.items : []
+  const entry = readCacheSync<unknown>('search_users')
+  return Array.isArray(entry?.items) ? entry.items.filter(isCachedUserRow) : []
 }
 
 function cachedUserSearch(needle: string, limit: number): UserSearchResult[] {
@@ -22,7 +28,6 @@ function cachedUserSearch(needle: string, limit: number): UserSearchResult[] {
   const tokens = needle.split(/\s+/).filter(Boolean)
   const scored: Array<{ row: SearchUserCacheRow; score: number }> = []
   for (const row of readCachedUsers()) {
-    if (!row || typeof row.id !== 'string' || !row.id) continue
     const username = typeof row.username === 'string'
       ? row.username.replace(/^@+/, '').trim().toLowerCase()
       : ''

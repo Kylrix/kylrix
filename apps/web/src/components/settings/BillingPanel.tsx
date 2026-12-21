@@ -106,7 +106,7 @@ export function BillingPanel({
     ? profileOwnContributorCacheKey(billing.userId)
     : 'profile:contributor:own:anonymous'
   const cachedContributorRows = useCachedRows<ContributorOverview>(contributorCacheKey)
-  const cachedContributor = cachedContributorRows[0] ?? null
+  const cachedContributor = cachedContributorRows.at(0) ?? null
   const [contributorLoading, setContributorLoading] = useState(false)
   const [coupons, setCoupons] = useState<MyCoupon[]>([])
   const [couponsLoading, setCouponsLoading] = useState(false)

@@ -587,8 +587,8 @@ function createAuth() {
           page: '/oauth/consent',
           consentReferenceId: () => undefined,
           shouldRedirect: async ({ user, session }) => {
-            const userId = typeof user?.id === 'string' ? user.id : ''
-            const sessionId = typeof session?.id === 'string' ? session.id : ''
+            const userId = user.id
+            const sessionId = session.id
             if (!userId || !sessionId) return false
             return !(await isAuthorizeGateFresh(userId, sessionId))
           },

@@ -496,10 +496,12 @@ function buildDocs(currentUser?: SearchOptions['currentUser']): SearchDoc[] {
     )
   }
 
-  const cachedUsers = cacheRows<SearchUserCacheRow>('search_users')
+  const cachedUsers = cacheRows<unknown>('search_users')
   const userRows = new Map<string, { row: SearchUserCacheRow; fromLocal: boolean }>()
-  for (const row of cachedUsers) {
-    if (!row || typeof row.id !== 'string' || !row.id) continue
+  for (const value of cachedUsers) {
+    if (!value || typeof value !== 'object') continue
+    const row = value as SearchUserCacheRow
+    if (typeof row.id !== 'string' || !row.id) continue
     userRows.set(row.id, { row, fromLocal: false })
   }
   if (currentUser && typeof currentUser.id === 'string' && currentUser.id) {

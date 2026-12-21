@@ -1023,13 +1023,13 @@ async function linkedTotpAccess(
   }
   const capabilities = await getWorkspaceCapabilities(userId)
   const allowed = new Set(mode === 'write' ? capabilities.writeIds : capabilities.readIds)
-  const keychain = new Set(capabilities.keychainIds)
+  const keychainIds = new Set(capabilities.keychainIds)
   let allowedWorkspaceId: string | null = null
   let linkedMember = false
   for (const link of links) {
     if (!allowed.has(link.workspaceId)) continue
     linkedMember = true
-    if (keychain.has(link.workspaceId) && !allowedWorkspaceId) {
+    if (keychainIds.has(link.workspaceId) && !allowedWorkspaceId) {
       allowedWorkspaceId = link.workspaceId
     }
   }

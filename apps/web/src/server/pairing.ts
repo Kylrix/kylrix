@@ -276,16 +276,14 @@ export async function decidePairing(params: {
     return { ok: true }
   }
 
-  if (params.action === 'approve') {
-    const fresh = params.sessionId
-      ? await isAuthorizeGateFresh(params.userId, params.sessionId)
-      : await isAuthorizeGateFreshForUser(params.userId)
-    if (!fresh) {
-      return {
-        ok: false,
-        code: 'authorize_gate_required',
-        error: 'Confirm your identity to authorize this client.',
-      }
+  const fresh = params.sessionId
+    ? await isAuthorizeGateFresh(params.userId, params.sessionId)
+    : await isAuthorizeGateFreshForUser(params.userId)
+  if (!fresh) {
+    return {
+      ok: false,
+      code: 'authorize_gate_required',
+      error: 'Confirm your identity to authorize this client.',
     }
   }
 

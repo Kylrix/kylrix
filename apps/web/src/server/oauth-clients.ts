@@ -95,7 +95,7 @@ function toSummary(raw: RawOAuthClient): OAuthClientSummary {
 function normalizeMutationInput(input: OAuthClientMutationInput): OAuthClientMutationInput {
   const kind: OAuthClientKind =
     input.kind === 'native' ? 'native' : input.kind === 'spa' ? 'spa' : 'web'
-  const name = String(input.name ?? '').trim().slice(0, 120)
+  const name = String(input.name || '').trim().slice(0, 120)
   const homepageUrl = String(input.homepageUrl ?? '').trim().slice(0, 500)
   const redirectUris = Array.from(
     new Set(
@@ -116,14 +116,14 @@ function normalizeMutationInput(input: OAuthClientMutationInput): OAuthClientMut
 
 async function requireUserId(): Promise<void> {
   const session = await auth.api.getSession({ headers: getRequestHeaders() })
-  if (!session?.user?.id) throw new Error('Sign in to manage OAuth clients')
+  if (!session?.user.id) throw new Error('Sign in to manage OAuth clients')
 }
 
 export const listOAuthClients = createServerFn({ method: 'GET' }).handler(
   async (): Promise<OAuthClientSummary[]> => {
     const headers = getRequestHeaders()
     const session = await auth.api.getSession({ headers })
-    if (!session?.user?.id) return []
+    if (!session?.user.id) return []
     try {
       const clients = await auth.api.getOAuthClients({ headers })
       return (clients ?? []).map((client) => toSummary(client as unknown as RawOAuthClient))
@@ -170,7 +170,7 @@ export const createOAuthClient = createServerFn({ method: 'POST' })
 export const updateOAuthClient = createServerFn({ method: 'POST' })
   .validator((input: OAuthClientMutationInput & { clientId: string }) => {
     const normalized = normalizeMutationInput(input)
-    const clientId = String(input.clientId ?? '').trim()
+    const clientId = String(input.clientId || '').trim()
     if (!clientId) throw new Error('OAuth client is missing')
     return { ...normalized, clientId }
   })
@@ -201,7 +201,7 @@ export const updateOAuthClient = createServerFn({ method: 'POST' })
 
 export const rotateOAuthClientSecret = createServerFn({ method: 'POST' })
   .validator((input: { clientId: string }) => {
-    const clientId = String(input.clientId ?? '').trim()
+    const clientId = String(input.clientId || '').trim()
     if (!clientId) throw new Error('OAuth client is missing')
     return { clientId }
   })
@@ -224,7 +224,7 @@ export const rotateOAuthClientSecret = createServerFn({ method: 'POST' })
 
 export const deleteOAuthClient = createServerFn({ method: 'POST' })
   .validator((input: { clientId: string }) => {
-    const clientId = String(input.clientId ?? '').trim()
+    const clientId = String(input.clientId || '').trim()
     if (!clientId) throw new Error('OAuth client is missing')
     return { clientId }
   })

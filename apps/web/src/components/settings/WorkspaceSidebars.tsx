@@ -21,7 +21,7 @@ import {
   SidebarLabel,
   SidebarPrimaryButton,
 } from '../sidebar/SidebarChrome'
-import type { Workspace, WorkspaceInvite } from '../../server/workspaces'
+import type { Workspace, WorkspaceInvite, WorkspaceAccessScope, WorkspaceScopedInviteView } from '../../server/workspaces'
 import { LiveUserSearchInput } from '../common/LiveUserSearchInput'
 import {
   addWorkspaceMember,
@@ -33,7 +33,6 @@ import {
   updateWorkspaceDefaultInvite,
   updateWorkspaceScopedInvite,
 } from '../../server/workspaces'
-import type { WorkspaceAccessScope, WorkspaceScopedInviteView } from '../../server/workspaces'
 import {
   workspaceDefaultInviteCacheKey,
   workspaceScopedInvitesCacheKey,
@@ -448,7 +447,7 @@ function ScopedInvitesContent({
   const [activeError, setActiveError] = useState<string | null>(null)
   const [savingPermissions, setSavingPermissions] = useState(false)
   const desiredRef = useRef({
-    scope: 'read' as WorkspaceAccessScope,
+    scope: 'read',
     keychainScope: false,
     label: '',
   })
@@ -460,6 +459,7 @@ function ScopedInvitesContent({
     label: string | null
   } | null>(null)
   const updateRunningRef = useRef(false)
+  const hasPendingUpdate = () => pendingUpdateRef.current !== null
 
   const [editingKey, setEditingKey] = useState<string | null>(null)
   const [editScope, setEditScope] = useState<WorkspaceAccessScope>('read')
@@ -524,7 +524,7 @@ function ScopedInvitesContent({
     } finally {
       updateRunningRef.current = false
       setSavingPermissions(false)
-      if (pendingUpdateRef.current) void flushActiveUpdate()
+      if (hasPendingUpdate()) void flushActiveUpdate()
     }
   }
 

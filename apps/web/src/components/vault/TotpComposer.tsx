@@ -12,13 +12,14 @@ import {
   SidebarTitleField,
 } from '../sidebar/SidebarChrome'
 import { TITLE_LIMITS, useAutoTitle } from '../sidebar/useAutoTitle'
-const SIDEBAR_INPUT_NESTED = SIDEBAR_INPUT.replace('bg-[var(--ob-surface)]', 'bg-[var(--ob-canvas)]')
 import { sealFields, TOTP_FIELDS } from '../../lib/vault-crypto'
 import { buildLocalTotpItem, saveLocalTotpItem } from '../../lib/offline/totp-store'
 import { enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
 import { useWorkspace, workspaceScopeId } from '../workspace/WorkspaceProvider'
 import { useVaultSession } from './VaultSession'
+
+const SIDEBAR_INPUT_NESTED = SIDEBAR_INPUT.replace('bg-[var(--ob-surface)]', 'bg-[var(--ob-canvas)]')
 
 function TotpComposerContent({
   api,

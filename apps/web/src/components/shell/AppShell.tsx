@@ -528,8 +528,8 @@ export function AppShell({
     const onOpenSearch = (event: Event) => {
       const detail = (event as CustomEvent<OpenSearchDetail>).detail
       setSearchPreset({
-        query: typeof detail?.query === 'string' ? detail.query : '',
-        nonce: typeof detail?.nonce === 'number' ? detail.nonce : Date.now(),
+        query: typeof detail.query === 'string' ? detail.query : '',
+        nonce: typeof detail.nonce === 'number' ? detail.nonce : Date.now(),
       })
       setPanel('search')
     }

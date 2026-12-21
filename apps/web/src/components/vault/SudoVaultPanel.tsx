@@ -10,9 +10,10 @@ import {
   SidebarLabel,
   SidebarPrimaryButton,
 } from '../sidebar/SidebarChrome'
-const SIDEBAR_INPUT_NESTED = SIDEBAR_INPUT.replace('bg-[var(--ob-surface)]', 'bg-[var(--ob-canvas)]')
 import type { SudoIntent } from './VaultSession'
 import { VAULT_MIN_PASSWORD_LENGTH, useVaultSession } from './VaultSession'
+
+const SIDEBAR_INPUT_NESTED = SIDEBAR_INPUT.replace('bg-[var(--ob-surface)]', 'bg-[var(--ob-canvas)]')
 
 type Mode = 'checking' | 'unlock' | 'passkey' | 'setup' | 'change' | 'blocked'
 

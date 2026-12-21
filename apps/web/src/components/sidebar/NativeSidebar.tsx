@@ -164,7 +164,7 @@ export function NativeSidebarProvider({ children }: { children: ReactNode }) {
   const closeAt = useCallback(
     (index: number, result?: unknown) => {
       const current = layersRef.current
-      const target = current[index]
+      const target = current.at(index)
       if (!target) return
       if (result !== undefined) target.onResult?.(result)
       const next = current.slice(0, index)

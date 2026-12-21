@@ -118,7 +118,7 @@ function ConsentPage() {
   }, [scopes, sessionPending])
 
   useEffect(() => {
-    if (sessionPending || !session?.user?.id) return
+    if (sessionPending || !session?.user.id) return
     let active = true
     void getAuthorizeGateStatus()
       .then((status) => {
@@ -134,7 +134,7 @@ function ConsentPage() {
     return () => {
       active = false
     }
-  }, [sessionPending, session?.user?.id])
+  }, [sessionPending, session?.user.id])
 
   useEffect(() => {
     if (sessionPending) return
@@ -216,7 +216,7 @@ function ConsentPage() {
       throw new Error(data?.message || data?.error_description || 'Consent processing failed')
     } catch (caught) {
       const failure = caught as Error & { code?: string }
-      if (failure?.code === 'authorize_gate_required' && accept) {
+      if (failure.code === 'authorize_gate_required' && accept) {
         setPendingAction('consent')
         setPendingConsentScope(scope)
         setGateOpen(true)

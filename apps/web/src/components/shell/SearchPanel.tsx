@@ -3,10 +3,11 @@ import {
   useEffect,
   useMemo,
   useRef,
-  useState,
-  type KeyboardEvent,
-  type UIEvent,
+  useState
+  
+  
 } from 'react'
+import type {KeyboardEvent, UIEvent} from 'react';
 import { useNavigate } from '@tanstack/react-router'
 import {
   ArrowDown,
@@ -240,7 +241,7 @@ function mergeSearchHits(localHits: QuickHit[], remoteHits: QuickHit[]): QuickHi
       continue
     }
     const existing = merged[position]
-    if (existing && existing.cachedOnly && !existing.localOnly) {
+    if (existing.cachedOnly && !existing.localOnly) {
       merged[position] = {
         ...hit,
         workspaceId: hit.workspaceId ?? existing.workspaceId ?? null,
@@ -388,6 +389,7 @@ function SearchPanelContent({
   useEffect(() => {
     if (!user || !online) return
     let cancelled = false
+    const isCancelled = () => cancelled
     const refreshUsers = async (force: boolean) => {
       try {
         if (!force) {
@@ -396,9 +398,9 @@ function SearchPanelContent({
           if (entry && Date.now() - savedAt < USER_CACHE_TTL_MS) return
         }
         const rows = await listSearchUsers()
-        if (cancelled) return
+        if (isCancelled()) return
         await writeCache('search_users', rows)
-        if (cancelled) return
+        if (isCancelled()) return
         invalidateLocalSearchIndex()
         setLocalRevision((value) => value + 1)
       } catch {

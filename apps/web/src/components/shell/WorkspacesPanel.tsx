@@ -12,7 +12,7 @@ function workspaceSubtitle(workspace: Workspace): string {
   if (workspace.isAgentic) return 'Agent workspace'
   if (workspace.role === 'member') {
     const kind = workspace.isPersonal ? 'Personal · shared' : 'Shared'
-    return `${kind} · ${workspace.scope ?? 'write'}${workspace.keychainScope === false ? ' · no keychain' : ''}`
+    return `${kind} · ${workspace.scope}${workspace.keychainScope === false ? ' · no keychain' : ''}`
   }
   return workspace.isPersonal ? 'Personal workspace' : 'Workspace'
 }

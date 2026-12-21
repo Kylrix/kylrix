@@ -260,6 +260,19 @@ function settingsCacheKey(userId: string): string {
   return `settings_snapshot_${userId}`
 }
 
+function withSettingsDefaults(snapshot: Partial<SettingsData>): SettingsData {
+  return {
+    tokens: snapshot.tokens ?? EMPTY_SETTINGS.tokens,
+    mcpClients: snapshot.mcpClients ?? EMPTY_SETTINGS.mcpClients,
+    oauthClients: snapshot.oauthClients ?? [],
+    profile: snapshot.profile ?? null,
+    billing: snapshot.billing ?? null,
+    identities: snapshot.identities ?? EMPTY_SETTINGS.identities,
+    schedules: snapshot.schedules ?? EMPTY_SETTINGS.schedules,
+    agentSessions: snapshot.agentSessions ?? EMPTY_SETTINGS.agentSessions,
+  }
+}
+
 function settingsDataFrom(loader: SettingsLoaderData): SettingsData {
   return {
     tokens: loader.tokens,
@@ -450,13 +463,7 @@ function SettingsPage() {
     if (user) {
       const cached = readCacheSync<SettingsData>(settingsCacheKey(user.id))
       const snapshot = cached?.items[0]
-      if (snapshot) {
-        return {
-          ...EMPTY_SETTINGS,
-          ...snapshot,
-          oauthClients: snapshot.oauthClients ?? [],
-        }
-      }
+      if (snapshot) return withSettingsDefaults(snapshot)
     }
     return settingsDataFrom(loaderData)
   })
@@ -502,13 +509,7 @@ function SettingsPage() {
       const entry = await readCacheEntry<SettingsData>(cacheKey).catch(() => null)
       if (isCancelled()) return
       const rawCached = entry?.items[0] ?? null
-      const cached: SettingsData | null = rawCached
-        ? {
-            ...EMPTY_SETTINGS,
-            ...rawCached,
-            oauthClients: rawCached.oauthClients ?? [],
-          }
-        : null
+      const cached: SettingsData | null = rawCached ? withSettingsDefaults(rawCached) : null
       const fresh = Boolean(entry?.savedAt) && Date.now() - Date.parse(entry.savedAt) < LOCAL_FIRST_TTL_MS
       if (cached) {
         setSettingsData(cached)
@@ -555,7 +556,7 @@ function SettingsPage() {
         oauthClients:
           results[7].status === 'fulfilled'
             ? (results[7].value)
-            : base.oauthClients ?? [],
+            : base.oauthClients,
       }
       const allRejected = results.every((result) => result.status === 'rejected')
       const online = typeof navigator === 'undefined' || navigator.onLine !== false

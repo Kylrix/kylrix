@@ -48,7 +48,7 @@ function JoinWorkspacePage() {
     try {
       const result = await joinWorkspaceByCode({ data: { code: params.code } })
       setJoined(true)
-      if (typeof window !== 'undefined' && result?.workspaceId) {
+      if (typeof window !== 'undefined' && result.workspaceId) {
         localStorage.setItem('kylrix_active_workspace', result.workspaceId)
         window.dispatchEvent(new CustomEvent('kylrix:active-workspace-changed'))
       }

@@ -1018,7 +1018,7 @@ export const searchAll = createServerFn({ method: 'GET' })
           updatedAt: metadataString(meta, 'updatedAt') ?? row.createdAt,
           workspaceId:
             requestedWorkspaceId ??
-            workspaceIdsList[0] ??
+            workspaceIdsList.at(0) ??
             null,
           ownerId: row.userId,
           ...(workspaceIdsList.length > 0 ? { workspaceIds: workspaceIdsList } : {}),
@@ -1061,7 +1061,7 @@ export const searchAll = createServerFn({ method: 'GET' })
       }))
       .sort(
         (a, b) =>
-          (b.score ?? 0) - (a.score ?? 0) ||
+          b.score - a.score ||
           String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')),
       )
     const page = scored.slice(offset, offset + limit)

@@ -49,6 +49,7 @@ export function ShellSessionProvider({
   useEffect(() => {
     if (typeof window === 'undefined' || !currentUserId) return
     let cancelled = false
+    const isCancelled = () => cancelled
     void (async () => {
       await updateCachedProfileAvatar(currentUserId, currentUserImage, {
         username: currentUserUsername,
@@ -56,14 +57,15 @@ export function ShellSessionProvider({
       try {
         const entry = await readCacheEntry<{ id: string; image?: string | null }>('search_users')
         const rows = Array.isArray(entry?.items) ? entry.items : []
-        if (cancelled || rows.length === 0) return
-        let changed = false
-        const next = rows.map((row) => {
-          if (row.id !== currentUserId || (row.image ?? null) === currentUserImage) return row
-          changed = true
-          return { ...row, image: currentUserImage }
-        })
-        if (changed && !cancelled) await writeCache('search_users', next)
+        if (isCancelled() || rows.length === 0) return
+        const shouldUpdate = rows.some(
+          (row) => row.id === currentUserId && (row.image ?? null) !== currentUserImage,
+        )
+        if (!shouldUpdate || isCancelled()) return
+        const next = rows.map((row) =>
+          row.id === currentUserId ? { ...row, image: currentUserImage } : row,
+        )
+        await writeCache('search_users', next)
       } catch {
         /* keep cached people on the last known image */
       }

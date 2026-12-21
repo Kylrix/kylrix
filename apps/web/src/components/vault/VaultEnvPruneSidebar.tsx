@@ -8,7 +8,6 @@ import {
   SidebarLabel,
   SidebarPrimaryButton,
 } from '../sidebar/SidebarChrome'
-const SIDEBAR_TEXTAREA_NESTED = SIDEBAR_TEXTAREA.replace('bg-[var(--ob-surface)]', 'bg-[var(--ob-canvas)]')
 import { useVaultSession } from './VaultSession'
 import { LOCAL_FIRST_TTL_MS, findCachedVaultSecret } from '../../lib/local-first/vault-cache'
 import {
@@ -34,6 +33,8 @@ import {
 import type { VaultSecretRow } from '../../server/vault'
 import { enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
+
+const SIDEBAR_TEXTAREA_NESTED = SIDEBAR_TEXTAREA.replace('bg-[var(--ob-surface)]', 'bg-[var(--ob-canvas)]')
 
 type VaultView = VaultSecretRow & {
   localOnly?: boolean

@@ -741,7 +741,7 @@ export function AdminCouponsPanel() {
         coupon.id,
         coupon.title ?? '',
         coupon.note ?? '',
-        coupon.status ?? '',
+        coupon.status,
         couponPlanLabel(meta.planId),
       ]
         .join(' ')

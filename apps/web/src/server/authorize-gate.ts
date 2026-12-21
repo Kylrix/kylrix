@@ -66,13 +66,13 @@ type RawSession = {
 
 async function requireSession(headers: Headers): Promise<RawSession> {
   const session = await rawAuth!.api.getSession({ headers }).catch(() => null)
-  if (!session?.user?.id || !session?.session?.id) {
+  if (!session?.user.id || !session.session.id) {
     throw new Error('Sign in to confirm this authorization.')
   }
   if (await isUserLocked(session.user.id)) {
     throw new Error('This account is locked. Unlock it before continuing.')
   }
-  return session as RawSession
+  return session
 }
 
 function maskEmail(email: string | null): string | null {
@@ -202,7 +202,7 @@ export const getAuthorizeGateStatus = createServerFn({ method: 'GET' }).handler(
     const session = (await rawAuth!.api
       .getSession({ headers })
       .catch(() => null)) as unknown as RawSession | null
-    if (!session?.user?.id || !session?.session?.id) {
+    if (!session?.user.id || !session.session.id) {
       return {
         authenticated: false,
         fresh: false,

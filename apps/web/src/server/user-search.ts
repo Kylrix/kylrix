@@ -126,7 +126,7 @@ function scoreDirectoryUser(row: DirectoryUserRow, raw: string, tokens: string[]
   const rawLower = raw.toLowerCase()
   const handle = rawLower.replace(/^@+/, '')
   const username = (row.username ?? row.displayUsername ?? '').toLowerCase()
-  const name = (row.name ?? '').toLowerCase()
+  const name = row.name.toLowerCase()
   let score = 0
   if (row.id.toLowerCase() === rawLower) score += 1200
   if (username && handle) {

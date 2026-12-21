@@ -198,12 +198,13 @@ function PublicProfilePage() {
   useEffect(() => {
     if (!loaderData.fromCache) return
     let cancelled = false
+    const isCancelled = () => cancelled
     void (async () => {
       try {
         const fresh = await getPublicProfileForUsername({
           data: { username: params.username },
         })
-        if (cancelled) return
+        if (isCancelled()) return
         let effectiveProfile = fresh.profile
         if (fresh.profile) {
           effectiveProfile = await writeCachedPublicProfile(fresh.profile)
@@ -223,7 +224,7 @@ function PublicProfilePage() {
             await writeCachedContributor(fresh.profile.username, freshContributor)
           }
         }
-        if (cancelled) return
+        if (isCancelled()) return
         setSignedInState(fresh.signedIn)
         setViewerState(fresh.viewer)
         setOwnProfileState(effectiveOwn)

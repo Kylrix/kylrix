@@ -180,7 +180,7 @@ export async function updateCachedProfileAvatar(
   }
   for (const entry of listCacheSync<PublicProfile>()) {
     if (!entry.name.startsWith('profile:public:') || entry.name === primaryKey) continue
-    const current = entry.items[0]
+    const current = entry.items.at(0)
     if (!current || current.userId !== userId || (current.avatarUrl ?? null) === image) continue
     await writeCache(entry.name, [{ ...current, avatarUrl: image }])
   }
@@ -249,7 +249,7 @@ export async function saveProfilePatchLocally(
   }
   for (const entry of listCacheSync<PublicProfile>()) {
     if (!entry.name.startsWith('profile:public:') || updatedPublicKeys.has(entry.name)) continue
-    const current = entry.items[0]
+    const current = entry.items.at(0)
     if (!current || current.userId !== userId) continue
     await writeCache(entry.name, [applyProfilePatchToPublic(current, patch)])
   }

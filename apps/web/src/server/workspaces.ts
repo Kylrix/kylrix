@@ -366,7 +366,7 @@ export async function getWorkspaceOwnerId(workspaceId: string): Promise<string |
       .limit(1)
   ).at(0)
   if (!row) return null
-  return row.ownerId ?? row.creatorId ?? null
+  return row.ownerId ?? row.creatorId
 }
 
 export const listWorkspaces = createServerFn({ method: 'GET' }).handler(
