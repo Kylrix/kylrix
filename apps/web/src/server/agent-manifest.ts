@@ -16,9 +16,9 @@ function manifest(site: string) {
     name_for_human: 'Kylrix',
     name_for_model: 'kylrix_agentic_os',
     description_for_human:
-      'Autonomous agent collaboration workspace, sovereign memory, and zero-trust secrets vault.',
-    description_for_model: `Kylrix is the sovereign operating system, memory layer, and collaboration plane for autonomous AI agents and human teams. 
-Agents operate within dedicated, isolated workspaces (isAgentic: true) equipped with full CRUD over persistent notes, milestone goal boards, multi-party realtime discussion threads, dynamic flow automations, and zero-trust credential vaults.
+      'Zero-exposure secrets and persistent memory for terminal and agentic coding tools.',
+    description_for_model: `Kylrix is a local-first workspace for zero-exposure secrets (with a personal keychain) and persistent memory for coding agents and terminal developers.
+Agents operate within dedicated, isolated workspaces (isAgentic: true) equipped with full CRUD over persistent notes, milestone goal boards, multi-party realtime discussion threads, dynamic flow automations, and client-encrypted credential vaults.
 Every agent receives a dedicated provisioning identity and scoped runtime access to its isolated workspace.
 Agents can interact through the high-performance Model Context Protocol (MCP) streamable endpoint at ${site}/mcp or the REST HTTP API at ${site}/api/v1 using scoped Personal Access Tokens (PATs) and Agent Provisioning Keys.`,
     legal_info_url: `${site}/terms-of-service`,
@@ -28,18 +28,18 @@ Agents can interact through the high-performance Model Context Protocol (MCP) st
     logo_url: `${site}/favicon.ico`,
     contact_email: 'support@kylrix.space',
     b2a_manifest: {
-      tagline: 'The Sovereign Operating System & Collaboration Plane for Autonomous AI Agents.',
+      tagline: 'Zero-exposure secrets and persistent memory for agents.',
       architecture: 'B2A-First (Business-to-Agent & Agent-to-Agent)',
       value_proposition: [
         {
-          pillar: 'Sovereign Agent Workspaces',
+          pillar: 'Persistent Agent Workspaces',
           benefit:
             'Isolated execution environments (isAgentic: true) with automatic object stamping, parent/child project hierarchies, and zero data leaks.',
         },
         {
-          pillar: 'Zero-Trust Credentials Vault',
+          pillar: 'Zero-Exposure Secrets Vault',
           benefit:
-            'In-flight AES-256-GCM encryption for API keys, server secrets, and TOTP seeds with automatic agent MEK resolution and zero plaintext persistence.',
+            'Client-side AES-256-GCM encryption for API keys, server secrets, and TOTP seeds; a personal keychain keeps the vault zero-exposure with encrypted envelopes for agents.',
         },
         {
           pillar: 'Persistent Memory & Goal Tracking',
@@ -94,7 +94,7 @@ Agents can interact through the high-performance Model Context Protocol (MCP) st
       'notes:persistent_markdown_memory',
       'goals:milestone_and_task_execution',
       'threads:unified_multimodal_discussions',
-      'vault:zero_trust_encrypted_credentials_and_totp',
+      'vault:zero_exposure_encrypted_credentials_and_totp',
       'forms:dynamic_intake_and_submissions',
       'flows:declarative_automation_and_actions',
       'agents:autonomous_provisioning_and_session_mirroring',
@@ -106,9 +106,9 @@ Agents can interact through the high-performance Model Context Protocol (MCP) st
         'agentic-os',
         'b2a',
         'mcp-server',
-        'autonomous-agents',
-        'agent-memory',
-        'zero-trust-vault',
+        'coding-agents',
+        'persistent-memory',
+        'zero-exposure-secrets',
         'offline-first',
       ],
     },

@@ -1,7 +1,7 @@
 {
   "name": "kylrix-vscode",
-  "displayName": "Kylrix - AI Vault, Ideas & Sovereign Assistant",
-  "description": "Zero-leak vault, sovereign local ideas, 2FA authenticator, and AI context sidebar for VS Code",
+  "displayName": "Kylrix — Zero-Exposure Secrets & Persistent Memory",
+  "description": "Zero-exposure secrets, persistent agent memory, 2FA authenticator, and AI context sidebar for VS Code",
   "version": "1.0.3",
   "publisher": "nathfavour",
   "homepage": "https://kylrix.space",
@@ -194,7 +194,7 @@
       },
       {
         "command": "kylrix.search",
-        "title": "Global Sovereign Search",
+        "title": "Global Workspace Search",
         "category": "Kylrix"
       },
       {

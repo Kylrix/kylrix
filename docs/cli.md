@@ -1,6 +1,6 @@
 # Kylrix CLI (`@kylrix/cli`)
 
-The official command-line interface, local-first SQLite engine, Model Context Protocol (MCP) bridge, and isomorphic TypeScript SDK for **Kylrix**.
+The official command-line interface, local-first SQLite engine, native MCP bridge, and TypeScript SDK for **Kylrix** — zero-exposure secrets and persistent memory for terminal agents.
 
 ---
 
@@ -41,7 +41,7 @@ kylrix server list
 kylrix server switch http://localhost:3005
 ```
 
-**Create a sovereign idea:**
+**Create a persistent-memory idea:**
 ```bash
 kylrix ideas create "Launch Kylrix v1"
 ```
@@ -79,7 +79,7 @@ kylrix mcp
 * **`kylrix totp list` / `code <id>`**: Generates real-time 6-digit TOTP verification codes with countdowns.
 
 ### 4. Model Context Protocol (MCP) Stdio Server
-Bridge your sovereign Kylrix workspace into Cursor, Windsurf, or Claude Code:
+Bridge your persistent memory and zero-exposure secrets into Cursor, Windsurf, or Claude Code:
 ```json
 {
   "mcpServers": {
@@ -183,7 +183,7 @@ Bridge your sovereign Kylrix workspace into Cursor, Windsurf, or Claude Code:
 | `kylrix flows list/get/create/delete` | Workflow automation pipelines |
 | `kylrix hangouts list/messages/send` | Real-time discussions and messages |
 | `kylrix threads list/messages/send` | Discussion threads on workspace objects |
-| `kylrix tags list/create/delete` | Sovereign tagging system |
+| `kylrix tags list/create/delete` | Tagging system |
 | `kylrix trash list/restore/purge` | Soft-deleted item recovery |
 
 ### Sync & Self-Update

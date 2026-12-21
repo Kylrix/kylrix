@@ -1,8 +1,8 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.kylrix/cli",
-  "title": "Kylrix Sovereign Workspace",
-  "description": "Official CLI and MCP bridge for Kylrix sovereign agentic workspaces",
+  "title": "Kylrix — Zero-Exposure Secrets & Persistent Memory for Agents",
+  "description": "Official CLI and native MCP bridge for zero-exposure secrets and persistent memory for terminal agents",
   "version": "1.0.47",
   "websiteUrl": "https://kylrix.tech",
   "repository": {

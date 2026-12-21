@@ -15,31 +15,31 @@ const PERSONAS: Record<
 > = {
   solo: {
     label: 'For Solo Builders',
-    headline: 'Switch between Claude Code, Cursor, and VS Code with zero context loss.',
+    headline: 'One shared memory across Claude Code, Codex, Cursor, and VS Code.',
     summary:
-      'Your architecture decisions, active sprint goals, and API tokens follow you from laptop to terminal. Paste the hosted MCP endpoint into every local coding agent once and they all inherit the exact workspace rules you set.',
+      'Your architecture decisions, active goals, and encrypted API tokens follow you from terminal to laptop. Connect the hosted MCP endpoint once and every local agent inherits the same context while personal-key secrets stay out of prompts.',
     outcomes: [
       {
         metric: '1 MCP Endpoint',
         detail:
-          'Paste the hosted /mcp URL into Claude Code, Cursor, and VS Code — OAuth handles sign-in with no CLI install required.',
+          'Drop the hosted /mcp URL into Claude Code, Codex, Cursor, and VS Code — OAuth handles sign-in with no CLI install required.',
       },
       {
         metric: 'Offline First',
         detail:
-          'Local SQLite and IndexedDB keep notes and flows instantaneous on flights or flaky Wi-Fi.',
+          'Local SQLite and IndexedDB keep persistent memory and flows instantaneous on flights or flaky Wi-Fi.',
       },
       {
         metric: 'Zero .env Leaks',
-        detail: 'Stop copying production keys into project roots or terminal history.',
+        detail: 'Stop copying production keys into project roots, terminal history, or chat prompts.',
       },
     ],
   },
   teams: {
     label: 'For Engineering Teams',
-    headline: 'Share workspace memory and rotated secrets without slack-pasting credentials.',
+    headline: 'Share persistent agent memory and rotated secrets without slack-pasting credentials.',
     summary:
-      'Every workspace scopes notes, automated flows, chats, and vault metadata by human role. When someone leaves or rotates a token, every authorized agent sees the updated state on the next request.',
+      'Every workspace scopes memory, automated flows, chats, and vault metadata by human role. When someone leaves or rotates a token, every authorized agent sees the updated state on the next request.',
     outcomes: [
       {
         metric: 'Up to 3,000 req/min',
@@ -212,7 +212,7 @@ export function WorkflowExplorer({ mcpUri }: { mcpUri: string }) {
                     Deployment Generator
                   </p>
                   <h3 className="font-display text-xl font-bold text-white sm:text-2xl">
-                    Start with MCP or self-host on Docker.
+                    Wire it into your terminal or self-host on Docker.
                   </h3>
                 </div>
 

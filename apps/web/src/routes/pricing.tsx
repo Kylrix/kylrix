@@ -17,12 +17,12 @@ type Plan = {
 const PLANS: Plan[] = [
   {
     name: 'Free',
-    description: 'Universal cloud sync and the full private vault.',
+    description: 'Local-first persistent memory and a personal-key vault for solo terminal agents.',
     priceUsd: 0,
     ledgerKey: 'FREE',
     features: [
-      'Sync across web, CLI, VS Code, and agents',
-      'Full private vault, one-time codes, and persistent memory',
+      'Sync persistent memory and secrets across terminal agents, web, CLI, VS Code, and MCP',
+      'Personal-keychain vault (zero-exposure with a personal key), one-time codes, and persistent memory',
       'Basic MCP/API access: 30 requests/min · 500 requests/day',
       'Up to 3 workspaces, 2 people per workspace (owner + 1 member), unlimited share links, and 1 active agent key',
       'No limits on security features or exporting your data',
@@ -30,7 +30,7 @@ const PLANS: Plan[] = [
   },
   {
     name: 'Pro',
-    description: 'For daily power use with higher limits, automations, and managed AI.',
+    description: 'For daily terminal-agent work with higher limits, automations, and managed AI.',
     priceUsd: 12,
     ledgerKey: 'PRO',
     features: [
@@ -44,7 +44,7 @@ const PLANS: Plan[] = [
   },
   {
     name: 'Teams',
-    description: 'Shared workspaces and security controls for a team.',
+    description: 'Shared persistent memory, secrets, and security controls for teams shipping with agents.',
     priceUsd: 60,
     ledgerKey: 'TEAMS',
     features: [
@@ -123,17 +123,18 @@ function PricingPage() {
           Plans &amp; pricing
         </p>
         <h1 className="mt-3 max-w-2xl text-3xl font-semibold tracking-tight text-[var(--ob-text-strong)] sm:text-4xl">
-          Simple plans for private, local-first work
+          Simple plans for zero-exposure secrets and persistent memory
         </h1>
         <p className="mt-3 max-w-2xl text-sm leading-6 text-white sm:text-base sm:leading-7">
-          Kylrix is free to start with your full private vault, sync, persistent memory, unlimited
-          share links, and basic MCP/API access. Pro unlocks higher API limits, unlimited workspaces
-          and agent keys, background flows, managed AI agents, and scoped keys. Teams
-          adds shared vaults, roles, audit logs, Security Manager with automatic leak detection,
-          scope restriction, and instant remote revocation. Team pricing is $60/mo with 5 seats
-          total including the owner (owner + 4 members), plus $10/mo per extra seat. Yearly billing
-          charges 10.5 months for 12 months of access ($126/yr Pro, $630/yr Teams base, $105/yr per
-          extra seat).
+          Kylrix gives terminal and agentic developers a local-first home for zero-exposure
+          secrets, persistent memory, and shared context. Start free with your personal-key vault,
+          sync, persistent memory, unlimited share links, and basic MCP/API access. Pro unlocks
+          higher API limits, unlimited workspaces and agent keys, background flows, managed AI
+          agents, and scoped keys. Teams adds shared vaults, roles, audit logs, Security Manager
+          with automatic leak detection, scope restriction, and instant remote revocation. Team
+          pricing is $60/mo with 5 seats total including the owner (owner + 4 members), plus $10/mo
+          per extra seat. Yearly billing charges 10.5 months for 12 months of access ($126/yr Pro,
+          $630/yr Teams base, $105/yr per extra seat).
         </p>
 
         <section className="mt-10 grid gap-4 md:grid-cols-3" aria-label="Pricing plans">

@@ -204,7 +204,7 @@ function buildInstructionBlock(apiBase: string, mcpUrl: string): string {
     BLOCK_BEGIN,
     '## Kylrix — the human workspace you operate',
     '',
-    'Kylrix is a local-first workspace for notes/ideas, goals, events, forms, flows, chats/inbox, workspaces, tags, and vault items.',
+    'Kylrix is a local-first workspace for zero-exposure secrets (with a personal keychain) and persistent memory across notes/ideas, goals, events, forms, flows, chats/inbox, workspaces, tags, and vault items.',
     'Agents use it to capture plans, track work, talk to the human, and read/write shared project context.',
     'Everything you create belongs to the signed-in human account; inside a workspace it is also linked to that workspace through the `project_objects` join.',
     '',
@@ -274,7 +274,7 @@ description: Operate the human's Kylrix workspace through MCP — ideas/notes, g
 
 # Kylrix for agents
 
-Kylrix is the human's local-first workspace and memory. It holds notes/ideas, goals, events, forms,
+Kylrix is the human's local-first workspace for zero-exposure secrets and persistent memory. It holds notes/ideas, goals, events, forms,
 flows, chats/inbox, workspaces, tags, and vault items. You read and write it so plans, decisions, and
 context survive across sessions and across tools.
 
@@ -526,7 +526,7 @@ export async function setupAgentCommand(tool: string | undefined, opts: SetupAge
 
   console.log();
   console.log(pc.bold('What Kylrix is'));
-  console.log('  A local-first workspace for ideas/notes, goals, events, forms, flows, chats, workspaces, tags, and vault items.');
+  console.log('  A local-first workspace for zero-exposure secrets and persistent memory for terminal agents.');
   console.log('  Your agent uses it to capture plans, track work, talk to you, and share project context across sessions.');
   console.log();
   console.log(pc.bold('Use it right away'));

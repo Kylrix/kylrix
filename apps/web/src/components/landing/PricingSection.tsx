@@ -9,7 +9,7 @@ const PLANS = [
     price: '$0',
     cadence: 'forever',
     description:
-      'Personal local-first workspace with encrypted cloud sync, client-encrypted vault, and native MCP.',
+      'Local-first persistent memory for terminal agents, with encrypted cloud sync, client-encrypted vault, and native MCP.',
     highlight: false,
     cta: 'Start Free',
     specs: [
@@ -18,7 +18,7 @@ const PLANS = [
       { label: 'Kylie Sidekick', value: 'BYOK' },
     ],
     features: [
-      'Encrypted cloud sync across all your devices',
+      'Encrypted cloud sync across your terminals, editors, and devices',
       'Client-encrypted Vault (Argon2id + AES-256-GCM; zero-exposure with a personal keychain) and one-time codes',
       'Persistent memory plus basic MCP/API access (30/min, 500/day)',
       'Up to 3 workspaces, 2 people per workspace (owner + 1 member), unlimited share links, and 1 active agent key',
@@ -31,7 +31,7 @@ const PLANS = [
     price: '$12',
     cadence: 'per month · $126/yr',
     description:
-      'For daily power use with higher API limits, background flows, managed AI agents, and unlimited personal resources.',
+      'For daily terminal-agent work with higher API limits, background flows, managed AI agents, and unlimited personal resources.',
     highlight: false,
     cta: 'Choose Pro',
     specs: [
@@ -55,7 +55,7 @@ const PLANS = [
     price: '$60',
     cadence: 'per month base · 5 seats total (owner + 4)',
     description:
-      'Shared workspaces, vaults, roles, audit logs, and Security Manager leak protection for your team.',
+      'Shared persistent memory, workspaces, vaults, roles, audit logs, and Security Manager leak protection for your team.',
     highlight: true,
     cta: 'Choose Teams',
     specs: [
@@ -95,10 +95,10 @@ export function PricingSection({ onSelectPlan }: { onSelectPlan: (plan: LandingP
           </div>
 
           <p className="max-w-sm text-sm leading-relaxed text-white">
-            Cloud sync is included on every tier. Upgrade for higher API limits, unlimited
-            workspaces, background flows, managed AI agents, and team audit logs — Teams adds
-            Security Manager leak protection with 5 seats total including the owner and $10/mo per
-            extra seat.
+            Zero-exposure secrets and persistent memory for terminal agents on every tier. Upgrade
+            for higher API limits, unlimited workspaces, background flows, managed AI agents, and
+            team audit logs — Teams adds Security Manager leak protection with 5 seats total
+            including the owner and $10/mo per extra seat.
           </p>
         </div>
 
@@ -180,7 +180,7 @@ export function PricingSection({ onSelectPlan }: { onSelectPlan: (plan: LandingP
               Self-Hosted Open Source (AGPL-3.0) · $0
             </p>
             <h3 className="mb-2 font-display text-lg font-bold text-white sm:text-2xl">
-              Run Kylrix on your own server with the full feature suite unlocked.
+              Run zero-exposure secrets and persistent memory on your own server.
             </h3>
             <p className="text-sm leading-relaxed text-white">
               When <code className="font-mono text-white">SELFHOSTED=true</code>, Kylrix unlocks

@@ -46,9 +46,10 @@ export function ArchitectureShowcase() {
             <span className="landing-gradient-text">not another cloud silo.</span>
           </h2>
           <p className="text-sm leading-relaxed text-white sm:text-lg">
-            Most AI tools force an awkward trade-off: lock your project notes inside proprietary
-            chat histories and paste plaintext `.env` keys where agents can leak them. Kylrix
-            unifies notes, workflows, and vault secrets under one human-owned schema.
+            Most agent setups leak credentials through `.env` copies, terminal scrollback, and
+            pasted prompts—then forget every decision between sessions. Kylrix gives terminal and
+            agentic developers one local-first substrate: zero-exposure secrets with a personal
+            key, plus persistent memory shared by Claude Code, Codex, Cursor, VS Code, and MCP.
           </p>
         </div>
 
@@ -121,13 +122,13 @@ export function ArchitectureShowcase() {
                   02. Persistent Agent Memory
                 </p>
                 <h3 className="mb-3 font-display text-xl font-bold tracking-tight text-balance text-white sm:text-2xl">
-                  One schema across MCP, Web, CLI, and VS Code.
+                  Persistent memory your agents can share.
                 </h3>
                 <p className="text-sm leading-relaxed text-white sm:text-base">
-                  Notes, goals, forms, events, chats, and automated flows live in the same
-                  local-first SQLite and IndexedDB store. Every entity belongs to your human
-                  account—agents join workspaces with scoped permissions rather than ghost
-                  accounts.
+                  Ideas, goals, forms, events, chats, and automated flows live in the same
+                  local-first SQLite and IndexedDB store, so memory follows you across terminals
+                  and editors. Every entity belongs to your human account—agents join workspaces
+                  with scoped permissions rather than ghost accounts.
                 </p>
               </div>
 

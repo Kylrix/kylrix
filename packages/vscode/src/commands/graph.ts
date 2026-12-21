@@ -48,7 +48,7 @@ export async function listIdentitiesCommand() {
         description: i.accountId || i.handle || i.id,
         detail: i.connected === false ? 'Disconnected' : 'Connected',
       })),
-      { placeHolder: 'Sovereign identities' },
+      { placeHolder: 'Agent and account identities' },
     );
     if (selected) {
       vscode.window.showInformationMessage(`${selected.label}\n${selected.description}\n${selected.detail}`, { modal: true });

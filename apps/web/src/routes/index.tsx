@@ -16,21 +16,21 @@ export const Route = createFileRoute('/')({
   head: () => ({
     meta: [
       {
-        title: 'Kylrix — Encrypted Secrets & Persistent Memory for Agents',
+        title: 'Kylrix — Zero-Exposure Secrets & Persistent Memory for Agents',
       },
       {
         name: 'description',
         content:
-          'A sovereign, local-first workspace for notes, workflows, and client-encrypted vault items. Personal keychains stay zero-exposure; give Claude Code, Cursor, and VS Code persistent memory without pasting raw keys into prompts.',
+          'Zero-exposure secrets (with a personal keychain) and persistent memory for terminal agents. One local-first workspace for Claude Code, Codex, Cursor, and VS Code—keep API keys out of prompts and project context across sessions.',
       },
       {
         property: 'og:title',
-        content: 'Kylrix — Encrypted Secrets & Persistent Memory for Agents',
+        content: 'Kylrix — Zero-Exposure Secrets & Persistent Memory for Agents',
       },
       {
         property: 'og:description',
         content:
-          'Client-encrypted secrets and persistent memory for AI coding agents. Personal keychains stay zero-exposure; local-first SQLite workspace, native MCP bridge, and single-container self-hosting.',
+          'Zero-exposure secrets and persistent memory for coding agents. Connect Claude Code, Codex, Cursor, and VS Code through native MCP while a personal-key vault keeps raw keys out of prompts and terminal history.',
       },
       {
         property: 'og:url',
@@ -54,7 +54,7 @@ export const Route = createFileRoute('/')({
       },
       {
         property: 'og:image:alt',
-        content: 'Kylrix — encrypted secrets and persistent memory for agents',
+        content: 'Kylrix — zero-exposure secrets and persistent memory for agents',
       },
       {
         name: 'twitter:card',
@@ -62,12 +62,12 @@ export const Route = createFileRoute('/')({
       },
       {
         name: 'twitter:title',
-        content: 'Kylrix — Encrypted Secrets & Persistent Memory for Agents',
+        content: 'Kylrix — Zero-Exposure Secrets & Persistent Memory for Agents',
       },
       {
         name: 'twitter:description',
         content:
-          'Client-encrypted secrets and persistent memory for AI coding agents. Personal keychains stay zero-exposure; local-first SQLite workspace, native MCP bridge, and single-container self-hosting.',
+          'Zero-exposure secrets and persistent memory for coding agents. Connect Claude Code, Codex, Cursor, and VS Code through native MCP while a personal-key vault keeps raw keys out of prompts and terminal history.',
       },
       {
         name: 'twitter:image',

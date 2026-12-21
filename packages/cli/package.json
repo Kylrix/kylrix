@@ -2,7 +2,7 @@
   "name": "@kylrix/cli",
   "version": "1.0.55",
   "mcpName": "io.github.kylrix/cli",
-  "description": "Zero-leak vault, local ideas, and native MCP bridge for Cursor and Claude Code.",
+  "description": "Zero-exposure secrets, persistent memory for terminal agents, and native MCP for Cursor, Claude Code, Codex, and VS Code.",
   "homepage": "https://kylrix.tech",
   "repository": {
     "type": "git",

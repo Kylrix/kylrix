@@ -1794,7 +1794,7 @@ function AuthPanel({ model }: { model: OgCardModel }) {
             Continue to Kylrix
           </div>
           <div style={{ color: WHITE, fontSize: 11, fontFamily: 'Satoshi' }}>
-            Local-first · Encrypted vault
+            Zero-exposure secrets · Persistent memory
           </div>
         </div>
       </div>
@@ -2002,7 +2002,7 @@ function Card({ model }: { model: OgCardModel }): ReactElement {
                 }}
               />
               <div style={{ color: WHITE, fontSize: 12, fontFamily: 'Satoshi' }}>
-                kylrix.tech · Local-first workspace
+                kylrix.tech · Zero-exposure secrets &amp; persistent memory
               </div>
             </div>
             <div

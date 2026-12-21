@@ -172,7 +172,7 @@ export async function connectCommand(opts: {
           return;
         }
 
-        console.log(pc.dim('\nAuto-connecting detected tools to this local sovereign environment...\n'));
+        console.log(pc.dim('\nAuto-connecting detected tools to this local workspace...\n'));
         for (const tool of installedOnly) {
           await connectSingleClient(tool.client, targetDir, activeWs, opts);
         }

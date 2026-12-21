@@ -329,14 +329,17 @@ export function pageCard(slug: string): OgCardModel {
 export function brandCard(): OgCardModel {
   return {
     kind: 'brand',
-    eyebrow: 'LOCAL-FIRST · CLIENT-ENCRYPTED VAULT',
-    title: 'Encrypted secrets and persistent memory for agents.',
+    eyebrow: 'ZERO-EXPOSURE SECRETS · PERSISTENT MEMORY',
+    title: 'Zero-exposure secrets and persistent memory for agents.',
     description:
-      'One local-first workspace for ideas, workflows, and encrypted credentials — ready for Claude Code, Cursor & VS Code.',
-    chips: ['Argon2id + AES-256-GCM', 'Native MCP', 'Offline first', 'Self-hostable'],
+      'One local-first workspace for Claude Code, Codex, Cursor, VS Code, and terminal agents—personal-key secrets plus memory that persists across sessions.',
+    chips: ['Zero-exposure vault', 'Persistent memory', 'Native MCP', 'Self-hostable'],
     accent: ['#10B981', '#6366F1'],
     visual: 'vault',
-    data: { itemType: 'credential', counts: ['Local · Synced', 'Private by design'] },
+    data: {
+      itemType: 'credential',
+      counts: ['Personal key · Zero-exposure', 'Agent memory · Local + synced'],
+    },
   }
 }
 

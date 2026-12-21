@@ -62,11 +62,11 @@ export function HeroSection({ onGetStarted, mcpUri }: { onGetStarted: () => void
         <div className="landing-rise mx-auto max-w-4xl text-center">
           <p className="landing-pill mb-6 inline-flex max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-full px-3.5 py-1.5 text-[10px] font-medium tracking-[0.01em] text-white sm:mb-7 sm:gap-x-2.5 sm:px-4 sm:text-xs">
             <span className="landing-pulse-dot" aria-hidden="true" />
-            <span>Local-first workspace</span>
+            <span>Zero-exposure secrets</span>
             <span aria-hidden="true" className="hidden text-white sm:inline">
               /
             </span>
-            <span>Client-encrypted vault</span>
+            <span>Persistent memory</span>
             <span aria-hidden="true" className="hidden text-white sm:inline">
               /
             </span>
@@ -82,8 +82,9 @@ export function HeroSection({ onGetStarted, mcpUri }: { onGetStarted: () => void
           </h1>
 
           <p className="mx-auto mb-8 max-w-2xl text-sm leading-relaxed text-white sm:mb-9 sm:text-lg">
-            One local-first workspace for your notes, workflows, and encrypted credentials—ready
-            for Claude Code, Cursor, and VS Code without pasting plaintext keys into prompts.
+            A local-first memory and secret layer for Claude Code, Codex, Cursor, and VS Code—keep
+            API keys out of prompts and terminal history while your agents remember the project
+            across sessions.
           </p>
 
           <div className="mb-6 flex flex-wrap items-center justify-center gap-2.5 sm:mb-7 sm:gap-3">
@@ -125,7 +126,7 @@ export function HeroSection({ onGetStarted, mcpUri }: { onGetStarted: () => void
           <div className="mb-4 flex items-center justify-center gap-3">
             <span aria-hidden="true" className="landing-section-line hidden w-16 sm:block" />
             <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.22em] text-white">
-              Pick your connection
+              Wire it into your terminal
             </span>
             <span aria-hidden="true" className="landing-section-line hidden w-16 sm:block" />
           </div>
@@ -145,8 +146,8 @@ export function HeroSection({ onGetStarted, mcpUri }: { onGetStarted: () => void
                   </span>
                 </div>
                 <p className="mb-3 text-[13px] leading-relaxed text-white">
-                  Paste the endpoint into Claude Code, Codex, Cursor, or VS Code. OAuth opens in
-                  your browser on first connect — no install or token needed.
+                  Drop this endpoint into Claude Code, Codex, Cursor, or VS Code. OAuth opens in
+                  your browser on first connect—no raw tokens in project files or terminal history.
                 </p>
               </div>
 
@@ -196,8 +197,8 @@ export function HeroSection({ onGetStarted, mcpUri }: { onGetStarted: () => void
                   </span>
                 </div>
                 <p className="mb-3 text-[13px] leading-relaxed text-white">
-                  Prefer the terminal? Install the CLI to configure local agents or run the stdio
-                  bridge with{' '}
+                  Terminal-first? Install the CLI to wire up local agents or run the stdio bridge
+                  with{' '}
                   <code className="rounded bg-[var(--ob-canvas)] px-1 py-0.5 font-mono text-[11px] text-white">
                     kylrix setup --agent
                   </code>
@@ -327,7 +328,7 @@ export function HeroSection({ onGetStarted, mcpUri }: { onGetStarted: () => void
               <span className="font-mono font-semibold text-white">
                 Argon2id + AES-256-GCM
               </span>
-              <span className="text-white">Personal-key vault</span>
+              <span className="text-white">Personal-key zero-exposure</span>
             </div>
             <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-center sm:gap-2.5 sm:px-6 sm:py-4">
               <span className="font-mono font-semibold text-white">0 Raw Keys on Disk</span>

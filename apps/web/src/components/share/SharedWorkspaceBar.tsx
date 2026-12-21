@@ -81,7 +81,7 @@ function AgentPanelBody({
       }
       lines.push('')
     }
-    lines.push('---', `*Exported from Kylrix Sovereign Agent Memory* (${pageUrl})`)
+    lines.push('---', `*Exported from Kylrix — persistent agent memory* (${pageUrl})`)
     return lines.join('\n')
   }, [content, itemData, objectType, pageUrl, title])
 
@@ -104,7 +104,7 @@ URL: ${pageUrl}`
     }
     if (activeTab === 'codex') {
       return `/* OpenAI Codex / Custom Agent Instruction */
-SYSTEM: You are receiving sovereign context from Kylrix.
+SYSTEM: You are receiving persistent workspace context from Kylrix.
 RESOURCE_TYPE: ${objectType}
 RESOURCE_URL: ${pageUrl}
 
@@ -268,7 +268,7 @@ export function SharedWorkspaceBar({
       }
       lines.push('')
     }
-    lines.push('---', `*Exported from Kylrix Sovereign Agent Memory* (${url})`)
+    lines.push('---', `*Exported from Kylrix — persistent agent memory* (${url})`)
     return lines.join('\n')
   }, [itemData, objectType])
 

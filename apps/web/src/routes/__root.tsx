@@ -41,12 +41,12 @@ export const Route = createRootRoute({
         content: 'width=device-width, initial-scale=1, viewport-fit=cover',
       },
       {
-        title: 'Kylrix — Your private workspace that works offline',
+        title: 'Kylrix — Zero-Exposure Secrets & Persistent Memory for Agents',
       },
       {
         name: 'description',
         content:
-          'Capture ideas, goals, events, forms, and secrets on your device first. Sync when you are ready. Your data stays yours.',
+          'Zero-exposure secrets and persistent memory for agents in your terminal. A local-first workspace for Claude Code, Codex, Cursor, and VS Code with a personal-key vault and native MCP.',
       },
       {
         name: 'theme-color',
@@ -66,12 +66,12 @@ export const Route = createRootRoute({
       },
       {
         property: 'og:title',
-        content: 'Kylrix — Your private workspace that works offline',
+        content: 'Kylrix — Zero-Exposure Secrets & Persistent Memory for Agents',
       },
       {
         property: 'og:description',
         content:
-          'Capture ideas, goals, events, forms, and secrets on your device first. Sync when you are ready.',
+          'Zero-exposure secrets (with a personal keychain) and persistent memory for coding agents in your terminal.',
       },
       {
         property: 'og:url',
@@ -95,7 +95,7 @@ export const Route = createRootRoute({
       },
       {
         property: 'og:image:alt',
-        content: 'Kylrix — your private workspace that works offline',
+        content: 'Kylrix — zero-exposure secrets and persistent memory for agents',
       },
       {
         name: 'twitter:card',
@@ -103,12 +103,12 @@ export const Route = createRootRoute({
       },
       {
         name: 'twitter:title',
-        content: 'Kylrix — Your private workspace that works offline',
+        content: 'Kylrix — Zero-Exposure Secrets & Persistent Memory for Agents',
       },
       {
         name: 'twitter:description',
         content:
-          'Capture ideas, goals, events, forms, and secrets on your device first. Sync when you are ready.',
+          'Zero-exposure secrets (with a personal keychain) and persistent memory for coding agents in your terminal.',
       },
       {
         name: 'twitter:image',

@@ -149,7 +149,7 @@ const program = new Command();
 
 program
   .name('kylrix')
-  .description('Official CLI, Model Context Protocol (MCP) bridge, and sovereign client for Kylrix')
+  .description('Official CLI and native MCP bridge for zero-exposure secrets and persistent memory for agents')
   .version(CURRENT_VERSION);
 
 // Global flags
@@ -662,7 +662,7 @@ program
   });
 
 // ── 6. TOTP 2FA Authenticator ──
-const totp = program.command('totp').alias('2fa').description('Sovereign 2FA TOTP Authenticator');
+const totp = program.command('totp').alias('2fa').description('Client-encrypted 2FA authenticator for one-time codes');
 
 totp
   .command('list')
@@ -1085,7 +1085,7 @@ objects
   .option('-l, --limit <number>', 'Number of records', '50')
   .action((cmdOpts) => listObjectsCommand({ ...program.opts(), ...cmdOpts }));
 
-const identities = program.command('identities').alias('identity').description('Inspect sovereign identities');
+const identities = program.command('identities').alias('identity').description('Inspect account, workspace, and agent identities');
 
 identities
   .command('list')
@@ -1131,7 +1131,7 @@ program
   .action((cmdOpts) => adminStatusCommand({ ...program.opts(), ...cmdOpts }));
 
 // ── 17. Tags & Trash ──
-const tags = program.command('tags').description('Organize resources with sovereign tags');
+const tags = program.command('tags').description('Organize resources with tags');
 
 tags
   .command('list')
@@ -1177,7 +1177,7 @@ program
 // ── 18. Sync Local to Cloud ──
 program
   .command('sync')
-  .description('Synchronize sovereign local-first ideas and goals to your Kylrix cloud workspace')
+  .description('Synchronize local-first memory and workspace records to your Kylrix cloud workspace')
   .option('--verify', 'Verify the sync handshake with the cloud without pushing or pulling')
   .action((cmdOpts) =>
     cmdOpts.verify

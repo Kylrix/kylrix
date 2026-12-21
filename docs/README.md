@@ -1,6 +1,6 @@
 # Kylrix Ecosystem Documentation
 
-Comprehensive documentation for developers, integrators, and autonomous agents working with or extending the Kylrix platform.
+Documentation for terminal developers, integrators, and autonomous agents working with Kylrix — zero-exposure secrets and persistent memory for agents.
 
 **Start here:** [**Connect an agent over MCP in 60 seconds →**](./mcp.md)
 

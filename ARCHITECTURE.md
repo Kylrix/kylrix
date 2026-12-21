@@ -1,6 +1,6 @@
 # Kylrix Architecture
 
-Kylrix is a local-first workspace for notes, goals, events, forms, flows, chats, workspaces, tags, and client-encrypted vault items. The web app, REST API, MCP server, CLI, and VS Code extension are one product over one schema; agents are first-class clients rather than a side integration. Every entity belongs to the signed-in human account, and workspace membership is expressed as a join — there are no separate agent accounts.
+Kylrix gives terminal and agentic developers zero-exposure secrets and persistent memory for agents over a local-first workspace for notes, goals, events, forms, flows, chats, workspaces, tags, and client-encrypted vault items. The web app, REST API, MCP server, CLI, and VS Code extension are one product over one schema; agents are first-class clients rather than a side integration. Every entity belongs to the signed-in human account, and workspace membership is expressed as a join — there are no separate agent accounts.
 
 Appwrite, its `passwordManagerDb`, realtime service, and SDK are gone. The substrate is **Better Auth + libSQL/Turso**.
 

@@ -1,8 +1,8 @@
-# Autonomous Agents & Sovereign Identities
+# Autonomous Agents, Persistent Memory & Isolated Identities
 
 **→ [Wire any agent in 60 seconds](./integrations.md)**
 
-Kylrix supports autonomous AI agents operating with zero-trust isolation, sovereign opaque identities, and dual-access Master Encryption Key (MEK) wrappers.
+Kylrix gives autonomous AI agents persistent workspace memory, scoped isolation, opaque identities, and dual-access Master Encryption Key (MEK) wrappers.
 
 ---
 

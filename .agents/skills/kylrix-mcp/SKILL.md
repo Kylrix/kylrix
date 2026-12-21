@@ -5,7 +5,7 @@ description: Operate the human's Kylrix workspace through MCP — ideas/notes, g
 
 # Kylrix for agents
 
-Kylrix is the human's local-first workspace and memory. It holds ideas/notes, goals, events, forms,
+Kylrix is the human's local-first workspace for zero-exposure secrets and persistent memory. It holds notes/ideas, goals, events, forms,
 flows, chats/inbox, workspaces, tags, and vault items. You read and write it so plans, decisions, and
 context survive across sessions and across tools.
 

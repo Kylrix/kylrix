@@ -64,7 +64,7 @@ export function GetStartedSidebar({
     <SidebarFrame
       icon={<Sparkles size={15} />}
       title="Initialize Workspace"
-      subtitle="Cloud + MCP or self-host"
+      subtitle="Secrets + memory for terminal agents"
       onClose={onClose}
       footer={
         mode === 'cloud' ? (

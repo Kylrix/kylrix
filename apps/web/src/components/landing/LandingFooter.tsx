@@ -9,7 +9,7 @@ export function LandingFooter({ onGetStarted }: { onGetStarted: () => void }) {
           <div className="max-w-2xl">
             <p className="mb-3 inline-flex items-center gap-2 font-mono text-[10px] font-semibold uppercase tracking-[0.2em] text-white">
               <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#10B981] shadow-[0_0_14px_rgba(16,185,129,0.9)]" />
-              Your workspace, your keys
+              Zero-exposure · Persistent memory
             </p>
             <h2
               className="mb-3 font-display font-bold tracking-tight text-balance text-white"
@@ -19,8 +19,8 @@ export function LandingFooter({ onGetStarted }: { onGetStarted: () => void }) {
               <span className="landing-gradient-text">handing over your secrets.</span>
             </h2>
             <p className="text-sm leading-relaxed text-white sm:text-base">
-              Connect Claude Code, Codex, Cursor, or VS Code with one hosted MCP endpoint, or run
-              Kylrix in a single self-hosted container.
+              Connect Claude Code, Codex, Cursor, or VS Code to one hosted MCP endpoint for shared
+              memory and personal-key secrets—or run Kylrix in a single self-hosted container.
             </p>
           </div>
 
@@ -43,7 +43,7 @@ export function LandingFooter({ onGetStarted }: { onGetStarted: () => void }) {
           <span aria-hidden="true" className="hidden sm:inline">
             ·
           </span>
-          <span>Encrypted secrets and persistent memory for agents</span>
+          <span>Zero-exposure secrets and persistent memory for agents</span>
           <span aria-hidden="true" className="hidden sm:inline">
             ·
           </span>

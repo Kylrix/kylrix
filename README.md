@@ -5,8 +5,8 @@
 <h1 align="center">Kylrix</h1>
 
 <p align="center">
-  <strong>A private workspace your agents can actually remember.</strong><br>
-  <em>Give every AI assistant one shared memory and an encrypted vault. Secrets are encrypted on your device; personal-keychain accounts stay zero-exposure to the server, while default managed accounts can be unwrapped by the platform until you set a master password or passkey. The same conversation follows you across Claude Code, Codex, Cursor, MCP, and the web app.</em>
+  <strong>Zero-exposure secrets and persistent memory for agents.</strong><br>
+  <em>Give Claude Code, Codex, Cursor, VS Code, and terminal agents one shared memory and a vault that stays zero-exposure with a personal keychain. Secrets are encrypted on your device; default managed accounts can be unwrapped by the platform until you set a master password or passkey. The same conversation follows you across every tool.</em>
 </p>
 
 <p align="center">

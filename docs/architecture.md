@@ -6,7 +6,7 @@ This document provides a comprehensive overview of the Kylrix platform architect
 
 ## 🏗️ High-Level System Architecture
 
-Kylrix is designed as an agent-native, local-first workspace platform built with a Next.js 15 App Router server, distributed edge persistence (Turso SQLite / Drizzle ORM), real-time WebSocket orchestration (PartyKit), and multi-interface agent connectivity (MCP, REST API, WebMCP, CLI, VS Code Extension).
+Kylrix gives terminal and agentic developers zero-exposure secrets and persistent memory for agents over an agent-native, local-first workspace platform built with a Next.js 15 App Router server, distributed edge persistence (Turso SQLite / Drizzle ORM), real-time WebSocket orchestration (PartyKit), and multi-interface agent connectivity (MCP, REST API, WebMCP, CLI, VS Code Extension).
 
 ```
 +-----------------------------------------------------------------------------------+

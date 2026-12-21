@@ -2,7 +2,7 @@
 
 [![smithery badge](https://smithery.ai/badge/kylrix/kylrix)](https://smithery.ai/servers/kylrix/kylrix)
 
-Connect Cursor, Claude Desktop, Claude Code, and autonomous agents to your Kylrix workspace.
+Connect Cursor, Claude Desktop, Claude Code, and autonomous terminal agents to your persistent memory and zero-exposure secrets in Kylrix.
 
 **→ [Wire any agent in 60 seconds](./integrations.md)**
 

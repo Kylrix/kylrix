@@ -1,11 +1,11 @@
 # `@kylrix/cli`
 
 <p align="center">
-  <strong>The official command-line interface, embedded SQLite local-first engine, Model Context Protocol (MCP) bridge, and isomorphic SDK for Kylrix sovereign agentic workspaces.</strong>
+  <strong>The official command-line interface, embedded SQLite local-first engine, Model Context Protocol (MCP) bridge, and isomorphic SDK for zero-exposure secrets and persistent memory for agents.</strong>
 </p>
 
 <p align="center">
-  Open Source · Self-Hostable · Local-First · Optional Encryption · Multi-Account Silos
+  Open Source · Zero-Exposure Vault · Persistent Agent Memory · Local-First · Self-Hostable
 </p>
 
 <p align="center">
@@ -72,7 +72,7 @@ kylrix server switch http://localhost:3005
 
 ### 4. Essential Commands
 
-#### Sovereign Ideas
+#### Persistent Memory: Ideas
 ```bash
 # List ideas
 kylrix ideas list
@@ -148,7 +148,7 @@ kylrix vault get <secret-id> --format env --pure > .env
 kylrix vault lock
 ```
 
-#### Sovereign 2FA TOTP Authenticator
+#### Encrypted 2FA Authenticator
 ```bash
 # List TOTP accounts with live codes and countdown timers
 kylrix totp list
@@ -195,7 +195,7 @@ Personal keychain unlocks are zero-exposure: your MEK never leaves the device. A
 
 ## 🤖 Model Context Protocol (MCP) Integration
 
-Plug your sovereign Kylrix workspace into Cursor, Windsurf, Claude Code, or Antigravity via stdio:
+Plug your zero-exposure secrets and persistent agent memory into Cursor, Windsurf, Claude Code, or Antigravity via stdio:
 
 ### Cursor (`.cursor/mcp.json`)
 ```json
@@ -248,7 +248,7 @@ Plug your sovereign Kylrix workspace into Cursor, Windsurf, Claude Code, or Anti
 | **Billing** | `billing status`, `coins`, `checkout`, `coupon` | Pro upgrades, on-chain crypto checkout, promo coupons |
 | **Admin** | `admin` | Server status and admin privilege verification |
 | **Trash** | `trash list`, `restore`, `purge` | Soft-deleted item inspection, recovery, and purge |
-| **Sync** | `sync` | Push sovereign local-first records to active workspace |
+| **Sync** | `sync` | Push local-first records to active workspace |
 | **Update** | `update` (alias `upgrade`) | Automatically self-update CLI to the latest version |
 | **MCP** | `mcp` | Start Model Context Protocol stdio server bridge |
 
