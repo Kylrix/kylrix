@@ -170,7 +170,12 @@ function NotificationsPanelContent({
         }
       })()
     }
-    if (item.pointer) router.history.push(item.pointer)
+    if (item.pointer) {
+      const pointer = item.pointer.startsWith('workspace:')
+        ? `/workspace/${item.pointer.slice('workspace:'.length)}`
+        : item.pointer
+      router.history.push(pointer)
+    }
   }
 
   const markAllRead = () => {

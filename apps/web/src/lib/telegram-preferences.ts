@@ -181,7 +181,11 @@ export function shouldDeliverTelegramNotification(
   if (objectType && !prefs.objects[objectType]) return false
 
   const resourceId = String(context.resourceId || '').trim()
-  if (resourceId && prefs.watchedResourceIds.length > 0) {
+  if (
+    context.action !== 'invites' &&
+    resourceId &&
+    prefs.watchedResourceIds.length > 0
+  ) {
     return prefs.watchedResourceIds.includes(resourceId)
   }
 

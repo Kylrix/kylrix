@@ -1,7 +1,7 @@
 import { ulid } from '@kylrix/protocol'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
-import { and, asc, desc, eq, inArray, isNull, or } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm'
 import { auth } from './auth'
 import { resolveUserAvatar, resolveUserAvatars } from './avatars'
 import { db } from './db/client'
@@ -15,7 +15,7 @@ import {
   workspaces,
 } from './db/schema'
 import { ensureWorkspaceInviteSchema } from './db/migrate-workspaces'
-import { createNotification } from './notifications-send'
+import { createNotification, notifyWorkspaceCollaborator } from './notifications-send'
 import { assertCanCreateWorkspace, assertWorkspaceMemberCapacity } from './billing/entitlements'
 
 export type WorkspaceAccessScope = 'read' | 'write' | 'admin'
@@ -550,6 +550,54 @@ export const listWorkspaceMembers = createServerFn({ method: 'GET' })
     }))
   })
 
+export type WorkspaceCollaboratorCandidate = {
+  id: string
+  name: string
+  email: string
+  username: string | null
+  profileUsername: string | null
+}
+
+export async function findWorkspaceCollaboratorByIdentifier(
+  rawIdentifier: string,
+): Promise<WorkspaceCollaboratorCandidate | null> {
+  const identifier = rawIdentifier.trim().slice(0, 320)
+  if (!identifier) return null
+  const lowered = identifier.toLowerCase()
+  const handle = identifier.replace(/^@+/, '').trim().toLowerCase()
+  if (!handle) return null
+
+  const rows = await db
+    .select({
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      username: user.username,
+      profileUsername: profiles.username,
+    })
+    .from(user)
+    .leftJoin(profiles, eq(profiles.userId, user.id))
+    .where(
+      or(
+        eq(user.id, identifier),
+        sql`lower(trim(coalesce(${user.email}, ''))) = ${lowered}`,
+        sql`lower(trim(coalesce(${user.username}, ''))) = ${handle}`,
+        sql`lower(trim(coalesce(${user.displayUsername}, ''))) = ${handle}`,
+        sql`lower(trim(coalesce(${profiles.username}, ''))) = ${handle}`,
+      ),
+    )
+    .limit(1)
+  const found = rows.at(0)
+  if (!found) return null
+  return {
+    id: found.id,
+    name: found.name,
+    email: found.email,
+    username: found.username ?? found.profileUsername ?? null,
+    profileUsername: found.profileUsername ?? null,
+  }
+}
+
 export const addWorkspaceMember = createServerFn({ method: 'POST' })
   .validator((input: { workspaceId: string; identifier: string }) => ({
     workspaceId: String(input.workspaceId),
@@ -564,31 +612,7 @@ export const addWorkspaceMember = createServerFn({ method: 'POST' })
       throw new Error('Only workspace admins can add members')
     }
 
-    const identifier = data.identifier
-    const handle = identifier.replace(/^@+/, '').trim()
-    const candidates = await db
-      .select({
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        username: user.username,
-        profileUsername: profiles.username,
-      })
-      .from(user)
-      .leftJoin(profiles, eq(profiles.userId, user.id))
-      .where(
-        or(
-          eq(user.id, identifier),
-          eq(user.email, identifier),
-          eq(user.email, identifier.toLowerCase()),
-          eq(user.username, handle),
-          eq(user.username, handle.toLowerCase()),
-          eq(profiles.username, handle),
-          eq(profiles.username, handle.toLowerCase()),
-        ),
-      )
-      .limit(1)
-    const found = candidates.at(0)
+    const found = await findWorkspaceCollaboratorByIdentifier(data.identifier)
     if (!found) throw new Error('No Kylrix account matches that email or username')
     if (found.id === userId) throw new Error('You are already in this workspace')
 
@@ -615,19 +639,6 @@ export const addWorkspaceMember = createServerFn({ method: 'POST' })
       data.workspaceId,
     )
 
-    try {
-      await createNotification({
-        userId: found.id,
-        originatorId: userId,
-        title: 'Added to a workspace',
-        body: `You now have access to ${workspaceRow?.name ?? 'a workspace'}.`,
-        type: 'workspace',
-        pointer: `workspace:${data.workspaceId}`,
-      })
-    } catch {
-      // notifications are best-effort
-    }
-
     await db.insert(workspaceMembers).values({
       id: ulid(),
       workspaceId: data.workspaceId,
@@ -637,6 +648,29 @@ export const addWorkspaceMember = createServerFn({ method: 'POST' })
       keychainScope: true,
       createdAt: new Date().toISOString(),
     })
+
+    try {
+      const inviterRows = await db
+        .select({ name: user.name, username: user.username })
+        .from(user)
+        .where(eq(user.id, userId))
+        .limit(1)
+      const inviter = inviterRows.at(0)
+      await notifyWorkspaceCollaborator({
+        recipientId: found.id,
+        recipientName: found.name,
+        recipientEmail: found.email,
+        recipientUsername: found.username ?? found.profileUsername ?? null,
+        inviterId: userId,
+        inviterName: inviter?.name ?? inviter?.username ?? null,
+        workspaceId: data.workspaceId,
+        workspaceName: workspaceRow?.name ?? 'a workspace',
+        scope: 'write',
+        keychainScope: true,
+      })
+    } catch {
+      // notifications are best-effort and must not undo the membership
+    }
 
     return {
       userId: found.id,

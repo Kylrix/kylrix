@@ -91,6 +91,7 @@ import {
   canUseWorkspaceKeychain,
   canWriteToWorkspace,
   canWriteWithWorkspaceKeychain,
+  findWorkspaceCollaboratorByIdentifier,
   getPersonalWorkspaceGrants,
   getWorkspaceAccess,
   getWorkspaceCapabilities,
@@ -98,6 +99,7 @@ import {
   workspaceKeychainIds,
 } from './workspaces'
 import { ensureGoalEncryptionSchema, ensureWorkspaceInviteSchema } from './db/migrate-workspaces'
+import { notifyWorkspaceCollaborator } from './notifications-send'
 import {
   deriveMekFromMasterPassword,
   looksEncrypted,
@@ -5900,19 +5902,7 @@ export async function apiAddWorkspaceCollaborator(
   const identifier = (str(body.identifier, 320) || str(body.email, 320) || str(body.username, 320) || str(body.userId, 320)).trim()
   if (!identifier) throw new ApiError(400, 'Enter an email or username')
 
-  const candidates = await db
-    .select({ id: user.id, name: user.name, email: user.email, username: user.username })
-    .from(user)
-    .where(
-      or(
-        eq(user.id, identifier),
-        eq(user.email, identifier),
-        eq(user.username, identifier),
-        eq(user.username, identifier.toLowerCase()),
-      ),
-    )
-    .limit(1)
-  const found = candidates.at(0)
+  const found = await findWorkspaceCollaboratorByIdentifier(identifier)
   if (!found) throw new ApiError(404, 'No account matches that email or username')
   if (found.id === userId) throw new ApiError(400, 'You are already in this workspace')
 
@@ -5924,11 +5914,16 @@ export async function apiAddWorkspaceCollaborator(
   if (existing.length > 0) throw new ApiError(400, 'That person is already a member')
 
   const workspaceRows = await db
-    .select({ creatorId: workspaces.creatorId, ownerId: workspaces.ownerId })
+    .select({
+      name: workspaces.name,
+      creatorId: workspaces.creatorId,
+      ownerId: workspaces.ownerId,
+    })
     .from(workspaces)
     .where(eq(workspaces.id, id))
     .limit(1)
-  const workspaceOwnerId = workspaceRows.at(0)?.ownerId ?? workspaceRows.at(0)?.creatorId ?? userId
+  const workspaceRow = workspaceRows.at(0)
+  const workspaceOwnerId = workspaceRow?.ownerId ?? workspaceRow?.creatorId ?? userId
   await assertWorkspaceMemberCapacity(workspaceOwnerId, id)
 
   const rawScope = str(body.permission) || str(body.scope)
@@ -5949,11 +5944,33 @@ export async function apiAddWorkspaceCollaborator(
     keychainScope,
     createdAt: new Date().toISOString(),
   })
+  try {
+    const inviterRows = await db
+      .select({ name: user.name, username: user.username })
+      .from(user)
+      .where(eq(user.id, userId))
+      .limit(1)
+    const inviter = inviterRows.at(0)
+    await notifyWorkspaceCollaborator({
+      recipientId: found.id,
+      recipientName: found.name,
+      recipientEmail: found.email,
+      recipientUsername: found.username ?? found.profileUsername ?? null,
+      inviterId: userId,
+      inviterName: inviter?.name ?? inviter?.username ?? null,
+      workspaceId: id,
+      workspaceName: workspaceRow?.name ?? 'a workspace',
+      scope: accessScope,
+      keychainScope,
+    })
+  } catch {
+    // notifications are best-effort and must not undo the membership
+  }
   return {
     userId: found.id,
     name: found.name,
     email: found.email,
-    username: found.username ?? null,
+    username: found.username ?? found.profileUsername ?? null,
     role: accessScope === 'admin' ? 'admin' : 'member',
     scope: accessScope,
     keychainScope,

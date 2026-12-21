@@ -3,7 +3,6 @@ import { getRequestHeaders } from '@tanstack/react-start/server'
 import { and, eq, like, or, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import { auth } from './auth'
-import { resolveUserAvatars } from './avatars'
 import { db } from './db/client'
 import { profiles, user } from './db/schema'
 
@@ -125,7 +124,12 @@ export async function queryUserDirectory(input: {
 function scoreDirectoryUser(row: DirectoryUserRow, raw: string, tokens: string[]): number {
   const rawLower = raw.toLowerCase()
   const handle = rawLower.replace(/^@+/, '')
-  const username = (row.username ?? row.displayUsername ?? '').toLowerCase()
+  const username = (
+    row.username ??
+    row.profileUsername ??
+    row.displayUsername ??
+    ''
+  ).toLowerCase()
   const name = row.name.toLowerCase()
   let score = 0
   if (row.id.toLowerCase() === rawLower) score += 1200
@@ -177,52 +181,32 @@ export const searchUsers = createServerFn({ method: 'GET' })
     const rows = await queryUserDirectory({
       tokens,
       rawQuery: raw,
-      fetchLimit: Math.max(DEFAULT_FETCH_LIMIT, data.limit * 4),
+      fetchLimit: Math.min(MAX_FETCH_LIMIT, Math.max(30, data.limit * 4)),
     })
     if (rows.length === 0) return []
 
-    const avatars = await resolveUserAvatars(rows.map((row) => row.id))
-    const results = rows.map((row) => {
+    const ranked = rows
+      .map((row) => ({ row, score: scoreDirectoryUser(row, raw, tokens) }))
+      .sort(
+        (a, b) =>
+          b.score - a.score ||
+          (a.row.username ?? a.row.profileUsername ?? '').localeCompare(
+            b.row.username ?? b.row.profileUsername ?? '',
+          ) ||
+          a.row.name.localeCompare(b.row.name),
+      )
+      .slice(0, data.limit)
+      .map(({ row }) => row)
+
+    return ranked.map((row) => {
       const username = row.username ?? row.profileUsername ?? row.displayUsername ?? null
       return {
         id: row.id,
         name: (row.name || row.profileDisplayName || username || 'Kylrix user').trim(),
         username,
-        image: avatars.get(row.id) ?? row.image ?? row.profileAvatar ?? null,
+        image: row.image ?? row.profileAvatar ?? null,
         updatedAt: toIsoString(row.updatedAt),
         isSelf: row.id === session.user.id,
       }
     })
-
-    return results
-      .sort(
-        (a, b) =>
-          scoreDirectoryUser(
-            {
-              id: a.id,
-              name: a.name,
-              username: a.username,
-              displayUsername: null,
-              image: a.image,
-              updatedAt: a.updatedAt,
-            },
-            raw,
-            tokens,
-          ) -
-            scoreDirectoryUser(
-              {
-                id: b.id,
-                name: b.name,
-                username: b.username,
-                displayUsername: null,
-                image: b.image,
-                updatedAt: b.updatedAt,
-              },
-              raw,
-              tokens,
-            ) ||
-          (a.username ?? '').localeCompare(b.username ?? '') ||
-          a.name.localeCompare(b.name),
-      )
-      .slice(0, data.limit)
   })

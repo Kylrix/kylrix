@@ -1,6 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
 import { and, eq } from 'drizzle-orm'
+import { appUrl } from './email'
 import { auth } from './auth'
 import { runAgentTask } from './agent-runner'
 import type {
@@ -247,12 +248,11 @@ export async function dispatchTelegramNotification(
     const connection = rows.at(0)
     if (!connection?.isVerified || !connection.tgChatId) return false
 
-    const appUrl = (process.env.NEXT_PUBLIC_APP_URL || process.env.APP_URL || '').trim()
-    const cta = context?.ctaUrl ?? ''
+    const cta = String(context?.ctaUrl ?? '').trim()
     const buttonUrl = /^https?:\/\//i.test(cta)
       ? cta
-      : appUrl && cta.startsWith('/')
-        ? `${appUrl.replace(/\/+$/, '')}${cta}`
+      : cta.startsWith('/')
+        ? appUrl(cta)
         : ''
 
     const replyMarkup = buttonUrl
