@@ -188,7 +188,7 @@ function FormComposerContent({
           <button
             type="button"
             onClick={clearAll}
-            className="flex shrink-0 items-center gap-1.5 rounded-xl border border-red-500/20 px-2.5 py-1.5 text-xs font-bold text-white transition-all hover:bg-white/5 hover:text-white"
+            className="flex shrink-0 items-center gap-1.5 rounded-xl border border-red-500/20 bg-[var(--ob-surface)] px-2.5 py-1.5 text-xs font-bold text-white transition-all hover:border-red-500/50"
           >
             <RotateCcw size={13} />
             <span>Clear</span>
@@ -226,7 +226,7 @@ function FormComposerContent({
 
         <div className="flex flex-col gap-1">
           <SidebarLabel>Description</SidebarLabel>
-          <div className="rounded-xl border border-white/10 bg-[#100F0E] px-3 py-1 transition-colors focus-within:border-[#6366F1]/40">
+          <div className="rounded-xl border border-white/10 bg-[var(--ob-canvas)] px-3 py-1 transition-colors focus-within:border-[#6366F1]/40">
             <MarkdownEditor
               value={description}
               onChange={setDescription}
@@ -243,7 +243,7 @@ function FormComposerContent({
             onChange={(event) => setQuestions(event.target.value)}
             placeholder={'One question per line\nYour name\nWhat are you building?\nHow can we help?'}
             rows={7}
-            className={`${SIDEBAR_TEXTAREA} min-h-[160px] font-mono text-xs`}
+            className={`${SIDEBAR_TEXTAREA_NESTED} min-h-[160px] font-mono text-xs`}
           />
           <span className="font-mono text-[10px] text-white">
             {fields.length} {fields.length === 1 ? 'question' : 'questions'} - the form starts as a
@@ -261,6 +261,8 @@ function FormComposerContent({
     </SidebarFrame>
   )
 }
+
+const SIDEBAR_TEXTAREA_NESTED = SIDEBAR_TEXTAREA.replace('bg-[var(--ob-surface)]', 'bg-[var(--ob-canvas)]')
 
 export function FormComposer({
   open,

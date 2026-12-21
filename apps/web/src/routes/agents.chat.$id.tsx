@@ -41,7 +41,7 @@ function PublicAgentMessagePage() {
       <header className="border-b border-[var(--ob-border)] bg-[var(--ob-panel)]">
         <div className="mx-auto flex h-14 w-full max-w-3xl items-center justify-between px-4 sm:px-6">
           <Logo size={24} to="/" />
-          <SignInButton className="rounded-xl border border-[var(--ob-border)] px-3.5 py-1.5 text-sm font-medium text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]" />
+          <SignInButton className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3.5 py-1.5 text-sm font-medium text-white transition-colors hover:border-white/35" />
         </div>
       </header>
 
@@ -76,7 +76,7 @@ function PublicAgentMessagePage() {
                 <div
                   className={`max-w-[85%] rounded-2xl border px-3.5 py-2 text-sm leading-6 ${
                     payload.message.role === 'user'
-                      ? 'border-[var(--ob-primary)]/30 bg-[var(--ob-chip)] text-[var(--ob-text-strong)]'
+                      ? 'border-[var(--ob-primary)] bg-[var(--ob-primary)] text-[var(--ob-on-primary)]'
                       : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] text-[var(--ob-text)]'
                   }`}
                 >
@@ -97,7 +97,7 @@ function PublicAgentMessagePage() {
                 <Link
                   to="/agents/session/$id"
                   params={{ id: payload.sessionId }}
-                  className="mt-6 inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+                  className="mt-6 inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:border-white/35"
                 >
                   Open the full conversation
                   <ArrowUpRight size={12} />

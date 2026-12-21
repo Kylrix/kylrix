@@ -40,12 +40,12 @@ function ToolCallCard({
   const duration = formatDuration(call.durationMs)
   const dark = variant === 'dark'
   const shell = dark
-    ? 'border-white/10 bg-black/20 text-white'
-    : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-[var(--ob-text)]'
+    ? 'border-white/10 bg-[var(--ob-surface)] text-white'
+    : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] text-[var(--ob-text)]'
   const muted = dark ? 'text-white' : 'text-white'
   const detailBox = dark
-    ? 'border-white/10 bg-black/30 text-white'
-    : 'border-[var(--ob-border)] bg-[var(--ob-chip)] text-white'
+    ? 'border-white/10 bg-[var(--ob-canvas)] text-white'
+    : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white'
 
   return (
     <div className={`rounded-xl border ${shell}`}>

@@ -140,10 +140,10 @@ ${markdown}`
   }
 
   const tabClass = (tab: AgentTab) =>
-    `inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[11px] font-bold transition-colors ${
+    `inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg px-2.5 border border-white/10 text-[11px] font-bold transition-colors ${
       activeTab === tab
-        ? 'bg-[#6366F1] text-white'
-        : 'bg-white/[0.04] text-white hover:bg-white/[0.08]'
+        ? 'bg-[#6366F1] text-[var(--ob-on-tone-fill)]'
+        : 'bg-[var(--ob-canvas)] text-white hover:border-white/25'
     }`
 
   return (
@@ -151,11 +151,11 @@ ${markdown}`
       role="dialog"
       aria-modal="true"
       aria-labelledby="share-agent-panel-title"
-      className="flex min-h-0 flex-1 flex-col bg-[#161412]"
+      className="flex min-h-0 flex-1 flex-col bg-[var(--ob-surface)]"
     >
       <div className="flex shrink-0 items-start justify-between gap-3 border-b border-white/[0.08] px-4 py-3.5 sm:px-5">
         <div className="flex min-w-0 items-center gap-2.5">
-          <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-[#6366F1]/25 bg-[#6366F1]/10 text-white">
+          <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-[#6366F1]/25 bg-[#6366F1]/10 text-[var(--ob-on-tone-fill)]">
             <Sparkles className="h-4 w-4" />
           </div>
           <div className="min-w-0">
@@ -175,7 +175,7 @@ ${markdown}`
           onClick={onClose}
           aria-label="Close agent panel"
           title="Close"
-          className="rounded-lg p-1.5 text-white transition-colors hover:bg-white/10"
+          className="rounded-lg border border-transparent p-1.5 text-white transition-colors hover:border-white/25"
         >
           <X className="h-4 w-4" />
         </button>
@@ -205,7 +205,7 @@ ${markdown}`
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
-        <pre className="m-0 overflow-x-auto whitespace-pre-wrap break-words rounded-xl border border-white/[0.08] bg-[#0B0A09] p-4 font-mono text-[11px] leading-relaxed text-white">
+        <pre className="m-0 overflow-x-auto whitespace-pre-wrap break-words rounded-xl border border-white/[0.08] bg-[var(--ob-canvas)] p-4 font-mono text-[11px] leading-relaxed text-white">
           {snippet}
         </pre>
       </div>
@@ -217,7 +217,7 @@ ${markdown}`
         <button
           type="button"
           onClick={() => void copySnippet()}
-          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-[#6366F1] px-3 text-[11px] font-bold text-white transition-colors hover:bg-[#5254E8]"
+          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-[#6366F1] px-3 text-[11px] font-bold text-[var(--ob-on-tone-fill)] transition-colors hover:bg-[#5254E8]"
         >
           {copied ? <CheckCircle2 className="h-3.5 w-3.5" /> : <LinkIcon className="h-3.5 w-3.5" />}
           {copied ? 'Copied' : 'Copy prompt'}
@@ -304,7 +304,7 @@ export function SharedWorkspaceBar({
     }
     const current = sidebarRef.current
     const render = (api: SidebarLayerApi): ReactNode => (
-      <div className="flex h-full min-h-0 w-full flex-col bg-[#161412] text-white">
+      <div className="flex h-full min-h-0 w-full flex-col bg-[var(--ob-surface)] text-white">
         <AgentPanelBody
           objectType={objectType}
           itemData={itemData}
@@ -345,7 +345,7 @@ export function SharedWorkspaceBar({
       <div
         role="region"
         aria-label="Shared resource toolbar"
-        className="mb-4 flex h-11 items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-[#161412] pl-3 pr-1.5"
+        className="mb-4 flex h-11 items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-[var(--ob-surface)] pl-3 pr-1.5"
       >
         <span className="hidden min-w-0 truncate font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-white sm:block">
           Shared {objectType}
@@ -356,7 +356,7 @@ export function SharedWorkspaceBar({
             onClick={() => void copyMarkdown()}
             aria-label="Copy as Markdown"
             title="Copy as Markdown"
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#0B0A09] px-2 text-[11px] font-bold text-white transition-colors hover:border-white/25"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[var(--ob-canvas)] px-2 text-[11px] font-bold text-white transition-colors hover:border-white/25"
           >
             {copiedField === 'markdown' ? (
               <CheckCircle2 className="h-4 w-4 text-white" />
@@ -382,7 +382,7 @@ export function SharedWorkspaceBar({
             onClick={() => void copyLink()}
             aria-label="Copy share link"
             title="Copy share link"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.08] bg-[#0B0A09] text-white transition-colors hover:border-white/25"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.08] bg-[var(--ob-canvas)] text-white transition-colors hover:border-white/25"
           >
             {copiedField === 'link' ? (
               <CheckCircle2 className="h-4 w-4 text-white" />
@@ -395,7 +395,7 @@ export function SharedWorkspaceBar({
             (signedIn ? (
               <Link
                 to="/app"
-                className="inline-flex h-8 items-center justify-center rounded-lg border border-white/[0.08] bg-[#0B0A09] px-2.5 text-[11px] font-bold text-white transition-colors hover:border-white/25"
+                className="inline-flex h-8 items-center justify-center rounded-lg border border-white/[0.08] bg-[var(--ob-canvas)] px-2.5 text-[11px] font-bold text-white transition-colors hover:border-white/25"
               >
                 Workspace
               </Link>
@@ -418,7 +418,7 @@ export function SharedWorkspaceBar({
                 className="fixed inset-0 z-[10090] bg-black/60"
                 onClick={() => setMobileAgentOpen(false)}
               />
-              <div className="animate-slide-up fixed inset-x-0 bottom-0 z-[10100] mx-auto flex max-h-[60dvh] w-full max-w-lg flex-col rounded-t-[24px] border-t border-white/[0.12] bg-[var(--ob-panel)] text-white shadow-[0_-24px_48px_rgba(0,0,0,0.8)]">
+              <div className="animate-slide-up fixed inset-x-0 bottom-0 z-[10100] mx-auto flex max-h-[60dvh] w-full max-w-lg flex-col rounded-t-[24px] border-t border-white/[0.12] bg-[var(--ob-surface)] text-white shadow-[0_-24px_48px_rgba(0,0,0,0.8)]">
                 <div className="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-[#34322F]" />
                 <AgentPanelBody
                   objectType={objectType}

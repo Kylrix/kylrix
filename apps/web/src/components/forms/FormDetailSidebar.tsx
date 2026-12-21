@@ -81,6 +81,8 @@ function fieldsFromLocal(form: LocalForm): FormField[] {
   }))
 }
 
+const SIDEBAR_INPUT_NESTED = SIDEBAR_INPUT.replace('bg-[var(--ob-surface)]', 'bg-[var(--ob-canvas)]')
+
 export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: string }) {
   const { openShare } = useShareSidebar()
   const initialDetail =
@@ -368,7 +370,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all disabled:opacity-40 ${
                 form.isPublished
                   ? 'border-[#6366F1]/40 bg-[#6366F1]/15 text-white'
-                  : 'border-white/10 bg-[#0A0908] text-white hover:border-white/20 hover:text-white'
+                  : 'border-white/10 bg-[var(--ob-surface)] text-white hover:border-white/25'
               }`}
             >
               {form.isPublished ? <GlobeLock size={14} /> : <Globe size={14} />}
@@ -378,7 +380,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               onClick={() => void toggleClosed()}
               disabled={busy}
               title={form.isClosed ? 'Reopen form' : 'Close form'}
-              className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-[#0A0908] text-white transition-all hover:border-white/20 hover:text-white disabled:opacity-40"
+              className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-[var(--ob-surface)] text-white transition-all hover:border-white/25 disabled:opacity-40"
             >
               {form.isClosed ? <Unlock size={14} /> : <Lock size={14} />}
             </button>
@@ -386,7 +388,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               type="button"
               onClick={startEdit}
               title="Edit form"
-              className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-[#0A0908] text-white transition-all hover:border-white/20 hover:text-white"
+              className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-[var(--ob-surface)] text-white transition-all hover:border-white/25"
             >
               <Pencil size={14} />
             </button>
@@ -432,16 +434,16 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
         <p className="py-12 text-center text-xs text-white">This form could not be found.</p>
       ) : editing ? (
         <div className="flex flex-col gap-4">
-          <div className="flex flex-col gap-2 rounded-2xl border border-white/10 bg-black p-3.5">
+          <div className="flex flex-col gap-2 rounded-2xl border border-white/10 bg-[var(--ob-canvas)] p-3.5">
             <SidebarLabel>Title</SidebarLabel>
             <input
               value={title}
               onChange={(event) => setTitle(event.target.value)}
               placeholder="Form title"
-              className={SIDEBAR_INPUT}
+              className={SIDEBAR_INPUT_NESTED}
             />
             <SidebarLabel>Description</SidebarLabel>
-            <div className="rounded-xl border border-white/10 bg-[#0A0908] px-3 py-1 transition-colors focus-within:border-[#6366F1]/40">
+            <div className="rounded-xl border border-white/10 bg-[var(--ob-surface)] px-3 py-1 transition-colors focus-within:border-[#6366F1]/40">
               <MarkdownEditor
                 value={description}
                 onChange={setDescription}
@@ -451,7 +453,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
             </div>
           </div>
 
-          <div className="flex flex-col gap-3 rounded-2xl border border-white/10 bg-black p-3.5">
+          <div className="flex flex-col gap-3 rounded-2xl border border-white/10 bg-[var(--ob-canvas)] p-3.5">
             <div className="flex items-center justify-between">
               <SidebarLabel>Questions</SidebarLabel>
               <button
@@ -469,7 +471,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                     },
                   ])
                 }
-                className="flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-white/[0.06] hover:text-white"
+                className="flex items-center gap-1 rounded-lg border border-white/10 bg-[var(--ob-surface)] px-2.5 py-1 text-[11px] font-bold text-white hover:border-white/25"
               >
                 <Plus size={12} /> Add question
               </button>
@@ -477,7 +479,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
             {draftFields.map((field, index) => (
               <div
                 key={field.key}
-                className="flex flex-col gap-2 rounded-xl border border-white/10 bg-[#0A0908] p-3"
+                className="flex flex-col gap-2 rounded-xl border border-white/10 bg-[var(--ob-surface)] p-3"
               >
                 <div className="flex items-center gap-2">
                   <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[#6366F1]/30 bg-[#6366F1]/15 font-mono text-[10px] font-bold text-white">
@@ -487,12 +489,12 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                     value={field.label}
                     onChange={(event) => updateDraft(index, { label: event.target.value })}
                     placeholder="Question"
-                    className={`${SIDEBAR_INPUT} min-w-0 flex-1`}
+                    className={`${SIDEBAR_INPUT_NESTED} min-w-0 flex-1`}
                   />
                   <button
                     type="button"
                     onClick={() => setDraftFields((prev) => prev.filter((_, i) => i !== index))}
-                    className="rounded-lg p-1.5 text-white hover:bg-white/5 hover:text-white"
+                    className="rounded-lg border border-transparent p-1.5 text-white hover:border-white/25"
                   >
                     <X size={14} />
                   </button>
@@ -524,7 +526,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                     onChange={(event) => updateDraft(index, { options: event.target.value })}
                     rows={3}
                     placeholder={'First option\nSecond option'}
-                    className={`${SIDEBAR_INPUT} ml-8 resize-y font-mono text-xs leading-6`}
+                    className={`${SIDEBAR_INPUT_NESTED} ml-8 resize-y font-mono text-xs leading-6`}
                   />
                 )}
               </div>
@@ -539,7 +541,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
         </div>
       ) : (
         <div className="flex flex-col gap-4">
-          <div className="grid grid-cols-4 gap-1 rounded-2xl border border-white/10 bg-black p-1">
+          <div className="grid grid-cols-4 gap-1 rounded-2xl border border-white/10 bg-[var(--ob-canvas)] p-1">
             {(
               [
                 { key: 'responses', label: 'Responses', icon: Send },
@@ -556,8 +558,8 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                   onClick={() => setTab(key)}
                   className={`flex flex-col items-center gap-1 rounded-xl px-1 py-2 font-mono text-[9px] font-bold tracking-wider uppercase transition-colors ${
                     active
-                      ? 'bg-[#6366F1]/15 text-white'
-                      : 'text-white hover:bg-white/[0.04] hover:text-white'
+                      ? 'bg-[var(--ob-primary)] text-[var(--ob-on-primary)]'
+                      : 'bg-[var(--ob-surface)] text-white hover:border-white/25'
                   }`}
                 >
                   <Icon size={14} />
@@ -613,10 +615,10 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                   <span
                     className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase ${
                       form.isClosed
-                        ? 'border-white/15 text-white'
+                        ? 'border-white/15 bg-[var(--ob-surface)] text-white'
                         : form.isPublished
                           ? 'border-[#10B981]/40 bg-[#10B981]/10 text-white'
-                          : 'border-white/15 text-white'
+                          : 'border-white/15 bg-[var(--ob-surface)] text-white'
                     }`}
                   >
                     {statusLabel}
@@ -631,11 +633,11 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                   <p className="text-sm leading-6 text-white">No description yet.</p>
                 )}
                 <div className="grid grid-cols-2 gap-2">
-                  <div className="rounded-xl border border-white/5 bg-[#0A0908] px-3 py-2">
+                  <div className="rounded-xl border border-white/5 bg-[var(--ob-surface)] px-3 py-2">
                     <p className="font-mono text-[10px] tracking-wider text-white uppercase">Fields</p>
                     <p className="text-lg font-black text-white">{form.fieldCount}</p>
                   </div>
-                  <div className="rounded-xl border border-white/5 bg-[#0A0908] px-3 py-2">
+                  <div className="rounded-xl border border-white/5 bg-[var(--ob-surface)] px-3 py-2">
                     <p className="font-mono text-[10px] tracking-wider text-white uppercase">Responses</p>
                     <p className="text-lg font-black text-white">{form.responseCount}</p>
                   </div>
@@ -678,8 +680,8 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
           )}
 
           {tab === 'preview' && (
-            <div className="rounded-[18px] border border-white/10 bg-[#050505] p-4">
-              <div className="rounded-2xl border border-white/10 bg-[#0A0908] p-4">
+            <div className="rounded-[18px] border border-white/10 bg-[var(--ob-canvas)] p-4">
+              <div className="rounded-2xl border border-white/10 bg-[var(--ob-surface)] p-4">
                 <h3 className="text-lg font-black text-white [font-family:var(--font-display)]">
                   {form.title || 'Untitled form'}
                 </h3>
@@ -694,7 +696,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                         {field.required && <span className="ml-1 text-white">*</span>}
                       </span>
                       {CHOICE_TYPES.has(field.type) ? (
-                        <select disabled className={SIDEBAR_INPUT}>
+                        <select disabled className={SIDEBAR_INPUT_NESTED}>
                           {field.options.length === 0 ? (
                             <option>Choose an option</option>
                           ) : (
@@ -704,13 +706,13 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                           )}
                         </select>
                       ) : field.type === 'textarea' ? (
-                        <textarea disabled rows={3} placeholder="Your answer" className={SIDEBAR_INPUT} />
+                        <textarea disabled rows={3} placeholder="Your answer" className={SIDEBAR_INPUT_NESTED} />
                       ) : (
                         <input
                           disabled
                           type={field.type === 'email' ? 'email' : field.type === 'number' ? 'number' : 'text'}
                           placeholder="Your answer"
-                          className={SIDEBAR_INPUT}
+                          className={SIDEBAR_INPUT_NESTED}
                         />
                       )}
                     </label>
@@ -719,7 +721,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                 <button
                   type="button"
                   disabled
-                  className="mt-4 w-full rounded-xl bg-[#6366F1] px-4 py-2.5 text-sm font-extrabold text-white opacity-70"
+                  className="mt-4 w-full rounded-xl bg-[#6366F1] px-4 py-2.5 text-sm font-extrabold text-white"
                 >
                   Submit
                 </button>

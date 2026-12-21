@@ -290,7 +290,7 @@ function HandoffPanel({
               {recentCheckpoints.map((checkpoint) => (
                 <li
                   key={checkpoint.id}
-                  className="rounded-lg border border-[var(--ob-border)] px-2.5 py-1.5"
+                  className="rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-1.5"
                 >
                   <p className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wide text-white">
                     {checkpoint.seqLabel} · {checkpoint.kind}
@@ -313,7 +313,7 @@ function HandoffPanel({
             <button
               type="button"
               onClick={() => void copy()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ob-border)] px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:border-white/35"
             >
               {copied ? <Check size={12} /> : <Copy size={12} />}
               {copied ? 'Copied handoff' : 'Copy handoff for the next agent'}
@@ -321,7 +321,7 @@ function HandoffPanel({
             <button
               type="button"
               onClick={() => setAdding((value) => !value)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ob-border)] px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:border-white/35"
             >
               <Waypoints size={12} />
               Record checkpoint
@@ -338,8 +338,8 @@ function HandoffPanel({
                     onClick={() => setKind(option)}
                     className={`rounded-full border px-2.5 py-0.5 text-[10px] font-medium capitalize ${
                       kind === option
-                        ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)] text-[var(--ob-text-strong)]'
-                        : 'border-[var(--ob-border)] text-white'
+                        ? 'border-[var(--ob-primary)] bg-[var(--ob-primary)] text-[var(--ob-on-primary)]'
+                        : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white'
                     }`}
                   >
                     {option}
@@ -373,7 +373,7 @@ function HandoffPanel({
                 <button
                   type="button"
                   onClick={() => setAdding(false)}
-                  className="rounded-lg border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-white hover:bg-[var(--ob-hover)]"
+                  className="rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-1.5 text-xs font-medium text-white hover:border-white/35"
                 >
                   Cancel
                 </button>
@@ -957,7 +957,7 @@ function AgentSessionPage() {
             disabled={busy}
             onClick={() => void togglePin()}
             aria-label={current.isPinned ? 'Unpin session' : 'Pin session'}
-            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-[var(--ob-hover)] disabled:opacity-50 ${
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] transition-colors hover:border-white/35 disabled:opacity-50 ${
               current.isPinned
                 ? 'text-white'
                 : 'text-white hover:text-[var(--ob-text)]'
@@ -970,7 +970,7 @@ function AgentSessionPage() {
             disabled={busy}
             onClick={openSessionSharePanel}
             aria-label={current.isPublic ? 'Manage sharing' : 'Share session publicly'}
-            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-[var(--ob-hover)] disabled:opacity-50 ${
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] transition-colors hover:border-white/35 disabled:opacity-50 ${
               current.isPublic
                 ? 'text-white'
                 : 'text-white hover:text-[var(--ob-text)]'
@@ -986,7 +986,7 @@ function AgentSessionPage() {
             row={current}
             onDelete={remove}
             disabled={busy}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)] disabled:opacity-50"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white transition-colors hover:border-white/30 disabled:opacity-50"
           />
         </div>
       </div>
@@ -1020,7 +1020,7 @@ function AgentSessionPage() {
                   <div
                     className={`max-w-[85%] rounded-2xl border px-3.5 py-2 text-sm leading-6 ${
                       mine
-                        ? 'border-[var(--ob-primary)]/30 bg-[var(--ob-chip)] text-[var(--ob-text-strong)]'
+                        ? 'border-[var(--ob-primary)] bg-[var(--ob-primary)] text-[var(--ob-on-primary)]'
                         : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-[var(--ob-text)]'
                     }`}
                   >

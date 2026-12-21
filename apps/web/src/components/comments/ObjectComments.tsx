@@ -41,7 +41,7 @@ export function ObjectComments({
   }
 
   return (
-    <section className="mt-5 rounded-[22px] border border-white/[0.08] bg-black p-5 sm:p-6">
+    <section className="mt-5 rounded-[22px] border border-white/[0.08] bg-[var(--ob-surface)] p-5 sm:p-6">
       <h2 className="flex items-center gap-2 font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-white">
         <MessageCircle size={13} className="text-white" />
         Discussion
@@ -57,7 +57,7 @@ export function ObjectComments({
           {comments.map((comment) => (
             <li
               key={comment.id}
-              className="rounded-2xl border border-white/[0.08] bg-[#161412] px-4 py-3.5"
+              className="rounded-2xl border border-white/[0.08] bg-[var(--ob-canvas)] px-4 py-3.5"
             >
               <div className="flex items-center justify-between gap-2">
                 {comment.authorUsername ? (
@@ -83,7 +83,7 @@ export function ObjectComments({
 
       {signedIn ? (
         <form onSubmit={submit} className="mt-4 flex items-end gap-2">
-          <div className="min-h-[44px] flex-1 rounded-2xl border border-white/[0.08] bg-[#0B0A09] px-3.5 py-2 transition-colors focus-within:border-[#6366F1]">
+          <div className="min-h-[44px] flex-1 rounded-2xl border border-white/[0.08] bg-[var(--ob-canvas)] px-3.5 py-2 transition-colors focus-within:border-[#6366F1]">
             <MarkdownEditor
               value={draft}
               onChange={setDraft}
@@ -95,7 +95,7 @@ export function ObjectComments({
             type="submit"
             disabled={busy || !draft.trim()}
             aria-label="Post comment"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#6366F1] text-white transition-colors hover:bg-[#5254E8] disabled:opacity-40"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#6366F1] text-[var(--ob-on-tone-fill)] transition-colors hover:bg-[#5254E8] disabled:opacity-40"
           >
             <Send size={15} />
           </button>

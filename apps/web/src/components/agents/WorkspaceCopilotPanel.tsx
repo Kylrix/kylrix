@@ -685,8 +685,8 @@ function WorkspaceCopilotPanelContent({
 
   if (!signedIn) {
     return (
-      <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-[var(--ob-panel)] text-white">
-        <div className="flex shrink-0 items-center justify-between border-b border-white/[0.08] px-5 py-4">
+      <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-[var(--ob-surface)] text-white">
+        <div className="flex shrink-0 items-center justify-between border-b border-white/[0.08] bg-[var(--ob-canvas)] px-5 py-4">
           <div className="flex min-w-0 items-center gap-3">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#6366F1]/30 bg-[#6366F1]/15">
               <Bot size={18} className="text-white" />
@@ -704,7 +704,7 @@ function WorkspaceCopilotPanelContent({
             type="button"
             onClick={() => api.close()}
             aria-label="Close agent sessions"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/5 text-white transition-colors hover:bg-white/10 hover:text-white"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-[var(--ob-surface)] text-white transition-colors hover:text-white"
           >
             <X size={16} />
           </button>
@@ -736,7 +736,7 @@ function WorkspaceCopilotPanelContent({
         onKeyDown={(event) => {
           if (event.key === 'Enter' && !isRenaming) void openSession(session)
         }}
-        className="group flex w-full cursor-pointer items-start gap-3 rounded-2xl border border-white/[0.07] bg-[#121110] px-3.5 py-3 text-left transition-colors hover:border-white/20 hover:bg-[#181511]"
+        className="group flex w-full cursor-pointer items-start gap-3 rounded-2xl border border-white/[0.07] bg-[var(--ob-canvas)] px-3.5 py-3 text-left transition-colors hover:border-white/25"
       >
         <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#6366F1]/25 bg-[#6366F1]/12">
           <MessageSquare size={14} className="text-white" />
@@ -755,7 +755,7 @@ function WorkspaceCopilotPanelContent({
                   if (event.key === 'Enter') void renameSession(session.id, renameValue)
                   if (event.key === 'Escape') setRenamingId(null)
                 }}
-                className="min-w-0 flex-1 rounded-lg border border-[#6366F1]/50 bg-[#0A0908] px-2 py-1 text-xs text-white focus:outline-none"
+                className="min-w-0 flex-1 rounded-lg border border-[#6366F1]/50 bg-[var(--ob-surface)] px-2 py-1 text-xs text-white focus:outline-none"
               />
               <button
                 type="button"
@@ -815,7 +815,7 @@ function WorkspaceCopilotPanelContent({
               event.stopPropagation()
               void togglePin(session)
             }}
-            className="flex h-7 w-7 items-center justify-center rounded-lg text-white hover:bg-white/10 hover:text-white"
+            className="flex h-7 w-7 items-center justify-center rounded-lg border border-transparent text-white hover:border-white/25 hover:text-white"
           >
             {pinned ? <PinOff size={13} /> : <Pin size={13} />}
           </button>
@@ -827,7 +827,7 @@ function WorkspaceCopilotPanelContent({
               setRenamingId(session.id)
               setRenameValue(session.title)
             }}
-            className="flex h-7 w-7 items-center justify-center rounded-lg text-white hover:bg-white/10 hover:text-white"
+            className="flex h-7 w-7 items-center justify-center rounded-lg border border-transparent text-white hover:border-white/25 hover:text-white"
           >
             <Pencil size={13} />
           </button>
@@ -838,7 +838,7 @@ function WorkspaceCopilotPanelContent({
             workspaceId={(session as { workspaceId?: string | null }).workspaceId ?? null}
             row={session}
             onDelete={() => removeSession(session)}
-            className="flex h-7 w-7 items-center justify-center rounded-lg text-white hover:bg-white/10 hover:text-white"
+            className="flex h-7 w-7 items-center justify-center rounded-lg border border-transparent text-white hover:border-white/25 hover:text-white"
             iconSize={13}
           />
         </div>
@@ -847,7 +847,7 @@ function WorkspaceCopilotPanelContent({
   }
 
   const header = (
-    <div className="flex shrink-0 items-center justify-between border-b border-white/[0.08] bg-[#0A0908] px-5 py-4">
+    <div className="flex shrink-0 items-center justify-between border-b border-white/[0.08] bg-[var(--ob-canvas)] px-5 py-4">
       <div className="flex min-w-0 items-center gap-3">
         {view === 'chat' ? (
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#6366F1]/30 bg-[#6366F1]/15">
@@ -858,7 +858,7 @@ function WorkspaceCopilotPanelContent({
             type="button"
             onClick={backToChat}
             aria-label="Back to the conversation"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/5 text-white hover:bg-white/10 hover:text-white"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-[var(--ob-surface)] text-white hover:text-white"
           >
             <ChevronLeft size={16} />
           </button>
@@ -892,7 +892,7 @@ function WorkspaceCopilotPanelContent({
               onClick={openHistory}
               aria-label="Session history"
               title="Session history"
-              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl bg-white/5 text-white transition-colors hover:bg-white/10 hover:text-white"
+              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-white/10 bg-[var(--ob-surface)] text-white transition-colors hover:text-white"
             >
               <History size={15} />
             </button>
@@ -902,7 +902,7 @@ function WorkspaceCopilotPanelContent({
               disabled={sending}
               aria-label="New session"
               title="New session"
-              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl bg-white/5 text-white transition-colors hover:bg-white/10 hover:text-white disabled:opacity-40"
+              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-white/10 bg-[var(--ob-surface)] text-white transition-colors hover:text-white disabled:opacity-40"
             >
               <Plus size={15} />
             </button>
@@ -912,7 +912,7 @@ function WorkspaceCopilotPanelContent({
           type="button"
           onClick={view === 'sessions' ? backToChat : () => api.close()}
           aria-label={view === 'sessions' ? 'Close session history' : 'Close agent sessions'}
-          className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl bg-white/5 text-white transition-colors hover:bg-white/10 hover:text-white"
+          className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-white/10 bg-[var(--ob-surface)] text-white transition-colors hover:text-white"
         >
           <X size={16} />
         </button>
@@ -922,13 +922,13 @@ function WorkspaceCopilotPanelContent({
 
   const slashMenuNode =
     slashMenu.length > 0 ? (
-      <div className="mb-2 flex max-h-52 flex-col overflow-y-auto rounded-2xl border border-white/10 bg-[#161412] p-1.5">
+      <div className="mb-2 flex max-h-52 flex-col overflow-y-auto rounded-2xl border border-white/10 bg-[var(--ob-surface)] p-1.5">
         {slashMenu.map((chip) => (
           <button
             key={chip.label}
             type="button"
             onClick={() => setInput(chip.command)}
-            className="flex items-baseline gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors hover:bg-white/[0.06]"
+            className="flex items-baseline gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors hover:bg-[var(--ob-canvas)]"
           >
             <span className="shrink-0 font-mono text-[11px] font-bold text-white">
               {chip.label}
@@ -954,8 +954,8 @@ function WorkspaceCopilotPanelContent({
               aria-pressed={isActive}
               className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[11px] font-extrabold transition-colors ${
                 isActive
-                  ? 'border-[#6366F1]/50 bg-[#6366F1]/20 text-white'
-                  : 'border-white/10 bg-white/[0.03] text-white hover:border-white/25 hover:text-white'
+                  ? 'border-[#6366F1] bg-[#6366F1] text-white'
+                  : 'border-white/10 bg-[var(--ob-canvas)] text-white hover:border-white/25'
               }`}
             >
               <Icon size={12} />
@@ -989,7 +989,7 @@ function WorkspaceCopilotPanelContent({
             Loading sessions…
           </div>
         ) : visibleSessions.length === 0 ? (
-          <div className="mt-6 flex flex-col items-center gap-3 rounded-3xl border border-white/[0.07] bg-[#121110] p-6 text-center">
+          <div className="mt-6 flex flex-col items-center gap-3 rounded-3xl border border-white/[0.07] bg-[var(--ob-canvas)] p-6 text-center">
             <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-[#6366F1]/25 bg-[#6366F1]/12">
               <MessageSquare size={18} className="text-white" />
             </div>
@@ -1017,7 +1017,7 @@ function WorkspaceCopilotPanelContent({
         )}
       </div>
 
-      <div className="shrink-0 border-t border-white/[0.08] bg-[#0A0908] p-4">
+      <div className="shrink-0 border-t border-white/[0.08] bg-[var(--ob-canvas)] p-4">
         {slashMenuNode}
         <div className="flex items-center gap-2">
           <input
@@ -1030,7 +1030,7 @@ function WorkspaceCopilotPanelContent({
               }
             }}
             placeholder="Start a new session — ask Sidekick or type / for commands…"
-            className="min-w-0 flex-1 rounded-xl border border-white/[0.08] bg-[#161412] px-4 py-3 text-sm text-white placeholder:text-[var(--ob-text-strong)] focus:border-[#6366F1] focus:outline-none"
+            className="min-w-0 flex-1 rounded-xl border border-white/[0.08] bg-[var(--ob-surface)] px-4 py-3 text-sm text-white placeholder:text-[var(--ob-text-strong)] focus:border-[#6366F1] focus:outline-none"
           />
           <button
             type="button"
@@ -1067,7 +1067,7 @@ function WorkspaceCopilotPanelContent({
                 type="button"
                 onClick={() => void handleSend(pill.prompt)}
                 disabled={sending}
-                className="whitespace-nowrap rounded-full border border-white/[0.08] bg-white/[0.04] px-2.5 py-1.5 text-[11px] font-medium text-white transition-all hover:border-[#6366F1]/30 hover:bg-[#6366F1]/15 hover:text-white disabled:opacity-50"
+                className="whitespace-nowrap rounded-full border border-white/[0.08] bg-[var(--ob-canvas)] px-2.5 py-1.5 text-[11px] font-medium text-white transition-all hover:border-[#6366F1]/40 disabled:opacity-50"
               >
                 {pill.label}
               </button>
@@ -1115,7 +1115,7 @@ function WorkspaceCopilotPanelContent({
                   className={`rounded-2xl px-4 py-3 text-[13px] leading-relaxed ${
                     isUser
                       ? 'bg-[#6366F1] font-medium text-white shadow-sm'
-                      : 'border border-white/[0.08] bg-[#161412] text-white shadow-sm'
+                      : 'border border-white/[0.08] bg-[var(--ob-canvas)] text-white shadow-sm'
                   }`}
                 >
                   {!isUser && message.toolCalls && message.toolCalls.length > 0 && (
@@ -1137,7 +1137,7 @@ function WorkspaceCopilotPanelContent({
             )
           })}
           {sending && (
-            <div className="flex animate-pulse items-center gap-2 self-start rounded-2xl border border-white/[0.08] bg-[#161412] px-4 py-3 text-xs text-white">
+            <div className="flex animate-pulse items-center gap-2 self-start rounded-2xl border border-white/[0.08] bg-[var(--ob-canvas)] px-4 py-3 text-xs text-white">
               <Sparkles size={14} className="animate-spin text-white" />
               <span>Sidekick is running tools…</span>
             </div>
@@ -1145,7 +1145,7 @@ function WorkspaceCopilotPanelContent({
         </div>
       )}
 
-      <div className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-t border-white/[0.05] bg-[#121110] px-4 py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-t border-white/[0.05] bg-[var(--ob-canvas)] px-4 py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <span className="mr-1 font-mono text-[10px] uppercase tracking-wider text-white">
           Commands:
         </span>
@@ -1154,7 +1154,7 @@ function WorkspaceCopilotPanelContent({
             key={chip.label}
             type="button"
             onClick={() => setInput(chip.command)}
-            className="whitespace-nowrap rounded-md border border-white/[0.06] bg-white/[0.03] px-2 py-0.5 font-mono text-[10px] text-white transition-colors hover:bg-white/[0.08] hover:text-white"
+            className="whitespace-nowrap rounded-md border border-white/[0.06] bg-[var(--ob-surface)] px-2 py-0.5 font-mono text-[10px] text-white transition-colors hover:border-white/25"
             title={chip.description}
           >
             {chip.label}
@@ -1162,7 +1162,7 @@ function WorkspaceCopilotPanelContent({
         ))}
       </div>
 
-      <div className="shrink-0 border-t border-white/[0.08] bg-[#0A0908] p-4">
+      <div className="shrink-0 border-t border-white/[0.08] bg-[var(--ob-canvas)] p-4">
         {slashMenuNode}
         <div className="flex items-center gap-2">
           <input
@@ -1175,7 +1175,7 @@ function WorkspaceCopilotPanelContent({
               }
             }}
             placeholder="Ask Sidekick to do anything, or type / for commands…"
-            className="min-w-0 flex-1 rounded-xl border border-white/[0.08] bg-[#161412] px-4 py-3 text-sm text-white placeholder:text-[var(--ob-text-strong)] focus:border-[#6366F1] focus:outline-none"
+            className="min-w-0 flex-1 rounded-xl border border-white/[0.08] bg-[var(--ob-surface)] px-4 py-3 text-sm text-white placeholder:text-[var(--ob-text-strong)] focus:border-[#6366F1] focus:outline-none"
           />
           <button
             type="button"
@@ -1195,10 +1195,10 @@ function WorkspaceCopilotPanelContent({
   )
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-[#0A0908] text-white">
+    <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-[var(--ob-surface)] text-white">
       {header}
       {error && (
-        <div className="mx-4 mt-2 rounded-xl border border-red-500/40 bg-red-950/50 px-3 py-2 text-[11px] font-semibold text-white">
+        <div className="mx-4 mt-2 rounded-xl border border-red-500/40 bg-[var(--ob-canvas)] px-3 py-2 text-[11px] font-semibold text-white">
           {error}
         </div>
       )}

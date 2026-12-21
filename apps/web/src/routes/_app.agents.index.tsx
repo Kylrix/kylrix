@@ -173,8 +173,8 @@ function AgentSessionsPage() {
               onClick={() => setChosenScope(tab)}
               className={`rounded-lg px-3 py-1.5 text-xs font-medium capitalize transition-colors ${
                 scope === tab
-                  ? 'bg-[var(--ob-chip)] text-[var(--ob-text-strong)]'
-                  : 'text-white hover:text-[var(--ob-text)]'
+                  ? 'bg-[var(--ob-primary)] text-[var(--ob-on-primary)]'
+                  : 'bg-[var(--ob-canvas)] text-white'
               }`}
             >
               {tab === 'workspace' && active ? active.name : tab} ({counts[tab]})
@@ -206,7 +206,7 @@ function AgentSessionsPage() {
               <button
                 type="button"
                 onClick={() => setChosenScope('all')}
-                className="rounded-xl border border-[var(--ob-border)] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+                className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-2 text-sm font-medium text-white transition-colors hover:border-white/35"
               >
                 Show all sessions
               </button>
@@ -220,7 +220,7 @@ function AgentSessionsPage() {
               'flex items-center gap-3 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 transition-colors hover:border-[var(--ob-border-mid)]'
             const body = (
               <>
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--ob-chip)] text-white">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--ob-canvas)] text-white">
                   <Bot size={15} />
                 </span>
                 <div className="min-w-0 flex-1">
@@ -263,7 +263,7 @@ function AgentSessionsPage() {
                     workspaceId={session.workspaceId ?? null}
                     row={session}
                     onDelete={() => removeSession(session)}
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-transparent text-white transition-colors hover:border-[var(--ob-border)] hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-transparent text-white transition-colors hover:border-white/25"
                   />
                 </ContextMenuTarget>
               </li>

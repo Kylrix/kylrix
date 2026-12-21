@@ -90,11 +90,11 @@ export function ObjectFlowMenu({
         aria-haspopup="menu"
         aria-expanded={open}
         title="Flows on this item"
-        className="flex h-8 items-center gap-1.5 rounded-lg border border-[var(--ob-border)] px-2.5 text-xs font-medium text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+        className="flex h-8 items-center gap-1.5 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 text-xs font-medium text-white transition-colors hover:border-white/35"
       >
         <Layers size={13} />
         Flows
-        <span className="rounded-full bg-[var(--ob-chip)] px-1.5 text-[10px] font-semibold text-[var(--ob-text-strong)]">
+        <span className="rounded-full bg-[var(--ob-canvas)] px-1.5 text-[10px] font-semibold text-white">
           {activeCount}
         </span>
       </button>
@@ -112,7 +112,7 @@ export function ObjectFlowMenu({
                 onClick={() => void toggle(flow)}
                 disabled={busyId === flow.id}
                 aria-pressed={flow.enabled}
-                className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-[var(--ob-hover)] disabled:opacity-50"
+                className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-[var(--ob-canvas)] disabled:opacity-50"
               >
                 <span className="min-w-0">
                   <span className="block truncate text-xs font-medium text-[var(--ob-text-strong)]">
@@ -125,7 +125,7 @@ export function ObjectFlowMenu({
                 <span
                   className={`relative h-4 w-7 shrink-0 rounded-full border transition-colors ${
                     flow.enabled
-                      ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)]'
+                      ? 'border-[var(--ob-primary)] bg-[var(--ob-primary)]'
                       : 'border-[var(--ob-border)] bg-[var(--ob-canvas)]'
                   }`}
                 >

@@ -399,7 +399,7 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
               className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all disabled:opacity-40 ${
                 session.isPinned
                   ? 'border-[#F59E0B]/40 bg-[#F59E0B]/15 text-white'
-                  : 'border-white/10 bg-[#0A0908] text-white hover:border-white/20 hover:text-white'
+                  : 'border-white/10 bg-[var(--ob-surface)] text-white hover:border-white/25'
               }`}
             >
               {session.isPinned ? <PinOff size={14} /> : <Pin size={14} />}
@@ -412,7 +412,7 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
               className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all disabled:opacity-40 ${
                 session.isPublic
                   ? 'border-[#F59E0B]/40 bg-[#F59E0B]/15 text-white'
-                  : 'border-white/10 bg-[#0A0908] text-white hover:border-white/20 hover:text-white'
+                  : 'border-white/10 bg-[var(--ob-surface)] text-white hover:border-white/25'
               }`}
             >
               {session.isPublic ? <GlobeLock size={14} /> : <Globe size={14} />}
@@ -465,7 +465,7 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
         <p className="py-12 text-center text-xs text-white">This session could not be found.</p>
       ) : (
         <div className="flex flex-col gap-3">
-          <div className="flex flex-col gap-2 rounded-2xl border border-white/10 bg-black p-3.5">
+          <div className="flex flex-col gap-2 rounded-2xl border border-white/10 bg-[var(--ob-canvas)] p-3.5">
             <SidebarLabel>Session name</SidebarLabel>
             <input
               value={title}
@@ -507,7 +507,7 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
             updatedAt={session.updatedAt}
           />
 
-          <section className="rounded-[18px] border border-white/[0.05] bg-[#0A0908]">
+          <section className="rounded-[18px] border border-white/[0.05] bg-[var(--ob-canvas)]">
             <button
               type="button"
               onClick={() => setHandoffOpen((value) => !value)}
@@ -526,7 +526,7 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
             {handoffOpen && (
               <div className="border-t border-white/5 px-3.5 py-3">
                 {handoff?.brief?.next && (
-                  <div className="mb-2 rounded-xl border border-white/10 bg-[#161412] px-3 py-2">
+                  <div className="mb-2 rounded-xl border border-white/10 bg-[var(--ob-surface)] px-3 py-2">
                     <p className="font-mono text-[10px] tracking-widest text-white uppercase">
                       Start here
                     </p>
@@ -571,7 +571,7 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
                   <button
                     type="button"
                     onClick={() => void copyHandoff()}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-white/5 hover:text-white"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-[var(--ob-surface)] px-2.5 py-1.5 text-[11px] font-bold text-white hover:border-white/30"
                   >
                     {copiedHandoff ? <Check size={12} /> : <Copy size={12} />}
                     {copiedHandoff ? 'Copied handoff' : 'Copy handoff'}
@@ -579,7 +579,7 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
                   <button
                     type="button"
                     onClick={() => setAddingCheckpoint((value) => !value)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-white/5 hover:text-white"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-[var(--ob-surface)] px-2.5 py-1.5 text-[11px] font-bold text-white hover:border-white/30"
                   >
                     <Waypoints size={12} /> Checkpoint
                   </button>
@@ -596,14 +596,14 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
                           className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold capitalize ${
                             checkpointKind === option
                               ? 'border-[#F59E0B]/40 bg-[#F59E0B]/15 text-white'
-                              : 'border-white/10 text-white hover:text-white'
+                              : 'border-white/10 bg-[var(--ob-surface)] text-white hover:border-white/30'
                           }`}
                         >
                           {option}
                         </button>
                       ))}
                     </div>
-                    <div className="rounded-xl border border-white/10 bg-[#0A0908] px-3 py-1 transition-colors focus-within:border-[#F59E0B]/40">
+                    <div className="rounded-xl border border-white/10 bg-[var(--ob-surface)] px-3 py-1 transition-colors focus-within:border-[#F59E0B]/40">
                       <MarkdownEditor
                         value={checkpointSummary}
                         onChange={setCheckpointSummary}
@@ -655,8 +655,8 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
                       key={message.id}
                       className={`flex flex-col gap-1 rounded-2xl border px-3 py-2.5 ${
                         isUser
-                          ? 'border-[#F59E0B]/20 bg-[#F59E0B]/[0.06]'
-                          : 'border-white/[0.06] bg-[#0A0908]'
+                          ? 'border-[#F59E0B]/30 bg-[var(--ob-canvas)]'
+                          : 'border-white/[0.06] bg-[var(--ob-canvas)]'
                       }`}
                     >
                       <div className="flex items-center gap-1.5">

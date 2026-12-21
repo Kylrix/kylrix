@@ -87,6 +87,8 @@ function flowViewFromLocal(local: LocalFlow): FlowView {
   }
 }
 
+const SIDEBAR_INPUT_NESTED = SIDEBAR_INPUT.replace('bg-[var(--ob-surface)]', 'bg-[var(--ob-canvas)]')
+
 export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: string }) {
   const { openShare } = useShareSidebar()
   const initialDetail = readCacheSync<FlowDetail>(`flow:${id}`)?.items.find((row) => row.id === id) ?? null
@@ -360,7 +362,7 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
         rows.map((row, index) => (
           <div
             key={row.id}
-            className="flex flex-col gap-2 rounded-xl border border-white/10 bg-[#0A0908] p-2.5"
+            className="flex flex-col gap-2 rounded-xl border border-white/10 bg-[var(--ob-surface)] p-2.5"
           >
             <div className="flex items-center gap-2">
               <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[#A855F7]/30 bg-[#A855F7]/15 font-mono text-[10px] font-bold text-white">
@@ -370,18 +372,19 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                 value={row.title}
                 onChange={(event) => updateRow(target, row.id, { title: event.target.value })}
                 placeholder={placeholder}
-                className={`${SIDEBAR_INPUT} min-w-0 flex-1`}
+                className={`${SIDEBAR_INPUT_NESTED} min-w-0 flex-1`}
               />
               <button
                 type="button"
                 onClick={() => removeRow(target, row.id)}
-                className="rounded-lg p-1.5 text-white hover:bg-white/5 hover:text-white"
+                className="rounded-lg border border-transparent p-1.5 text-white hover:border-white/25"
                 aria-label={`Remove ${target} row`}
               >
                 <X size={14} />
               </button>
             </div>
             <div className="ml-8">
+              <div className="rounded-xl border border-white/10 bg-[var(--ob-canvas)] px-3 py-1">
               <MarkdownEditor
                 value={row.detail}
                 onChange={(next) => updateRow(target, row.id, { detail: next })}
@@ -389,6 +392,7 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                 minHeight={64}
                 className="text-xs leading-5"
               />
+              </div>
             </div>
           </div>
         ))
@@ -422,7 +426,7 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all disabled:opacity-40 ${
                 flow.isPublic
                   ? 'border-[#A855F7]/40 bg-[#A855F7]/15 text-white'
-                  : 'border-white/10 bg-[#0A0908] text-white hover:border-white/20 hover:text-white'
+                  : 'border-white/10 bg-[var(--ob-surface)] text-white hover:border-white/25'
               }`}
             >
               {flow.isPublic ? <GlobeLock size={14} /> : <Globe size={14} />}
@@ -432,7 +436,7 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               onClick={() => void runNow()}
               disabled={busy}
               title="Run now"
-              className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-[#0A0908] text-white transition-all hover:border-white/20 hover:text-white disabled:opacity-40"
+              className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-[var(--ob-surface)] text-white transition-all hover:border-white/25 disabled:opacity-40"
             >
               <Play size={14} />
             </button>
@@ -441,7 +445,7 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               onClick={startEdit}
               disabled={editing}
               title="Edit flow"
-              className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-[#0A0908] text-white transition-all hover:border-white/20 hover:text-white disabled:opacity-40"
+              className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-[var(--ob-surface)] text-white transition-all hover:border-white/25 disabled:opacity-40"
             >
               <Layers size={14} />
             </button>
@@ -497,7 +501,7 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               className={SIDEBAR_INPUT}
             />
             <SidebarLabel>Description</SidebarLabel>
-            <div className="rounded-xl border border-white/10 bg-[#0A0908] px-3 py-1 transition-colors focus-within:border-[#A855F7]/40">
+            <div className="rounded-xl border border-white/10 bg-[var(--ob-surface)] px-3 py-1 transition-colors focus-within:border-[#A855F7]/40">
               <MarkdownEditor
                 value={description}
                 onChange={setDescription}
@@ -513,7 +517,7 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               <button
                 type="button"
                 onClick={() => addRow('triggers')}
-                className="flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-white/[0.06] hover:text-white"
+                className="flex items-center gap-1 rounded-lg border border-white/10 bg-[var(--ob-surface)] px-2.5 py-1 text-[11px] font-bold text-white hover:border-white/25"
               >
                 <Plus size={12} /> Add trigger
               </button>
@@ -527,7 +531,7 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               <button
                 type="button"
                 onClick={() => addRow('steps')}
-                className="flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-white/[0.06] hover:text-white"
+                className="flex items-center gap-1 rounded-lg border border-white/10 bg-[var(--ob-surface)] px-2.5 py-1 text-[11px] font-bold text-white hover:border-white/25"
               >
                 <Plus size={12} /> Add step
               </button>
@@ -551,7 +555,7 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase ${
                 flow.isPublic
                   ? 'border-[#A855F7]/40 bg-[#A855F7]/10 text-white'
-                  : 'border-white/15 text-white'
+                  : 'border-white/15 bg-[var(--ob-surface)] text-white'
               }`}
             >
               {flow.isPublic ? 'Published' : 'Private'}
@@ -584,8 +588,8 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                 disabled={busy}
                 className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition-colors disabled:opacity-50 ${
                   flow.isPublic
-                    ? 'border-[#A855F7]/30 bg-[#A855F7]/10 text-white hover:bg-[#A855F7]/20'
-                    : 'border-white/15 bg-white/[0.04] text-white hover:bg-white/[0.08]'
+                    ? 'border-[#A855F7]/30 bg-[#A855F7]/10 text-white hover:border-[#A855F7]/60'
+                    : 'border-white/15 bg-[var(--ob-surface)] text-white hover:border-white/30'
                 }`}
               >
                 {flow.isPublic ? <GlobeLock size={12} /> : <Globe size={12} />}
@@ -593,13 +597,13 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               </button>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="rounded-full border border-white/10 px-2 py-0.5 font-mono text-[10px] uppercase text-white">
+              <span className="rounded-full border border-white/10 bg-[var(--ob-surface)] px-2 py-0.5 font-mono text-[10px] uppercase text-white">
                 {flow.kind}
               </span>
-              <span className="rounded-full border border-white/10 px-2 py-0.5 font-mono text-[10px] uppercase text-white">
+              <span className="rounded-full border border-white/10 bg-[var(--ob-surface)] px-2 py-0.5 font-mono text-[10px] uppercase text-white">
                 v{flow.version}
               </span>
-              <span className="rounded-full border border-white/10 px-2 py-0.5 font-mono text-[10px] uppercase text-white">
+              <span className="rounded-full border border-white/10 bg-[var(--ob-surface)] px-2 py-0.5 font-mono text-[10px] uppercase text-white">
                 {flow.installCount} installs
               </span>
             </div>
@@ -615,7 +619,7 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               flow.triggers.map((step, index) => (
                 <div
                   key={`${step.title}-${index}`}
-                  className="rounded-[18px] border border-white/[0.05] bg-[#0A0908] p-3"
+                  className="rounded-[18px] border border-white/[0.05] bg-[var(--ob-canvas)] p-3"
                 >
                   <div className="flex items-center gap-2">
                     <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-[#A855F7]/30 bg-[#A855F7]/15 font-mono text-[10px] font-bold text-white">
@@ -641,7 +645,7 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               flow.steps.map((step, index) => (
                 <div
                   key={`${step.title}-${index}`}
-                  className="rounded-[18px] border border-white/[0.05] bg-[#0A0908] p-3"
+                  className="rounded-[18px] border border-white/[0.05] bg-[var(--ob-canvas)] p-3"
                 >
                   <div className="flex items-center gap-2">
                     <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-[#A855F7]/30 bg-[#A855F7]/15 font-mono text-[10px] font-bold text-white">

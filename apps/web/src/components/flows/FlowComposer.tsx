@@ -38,6 +38,8 @@ function cleanRows(rows: DraftStep[]): FlowStep[] {
     .filter((row) => row.title || row.detail)
 }
 
+const SIDEBAR_INPUT_NESTED = SIDEBAR_INPUT.replace('bg-[var(--ob-surface)]', 'bg-[var(--ob-canvas)]')
+
 export function FlowComposer({
   open,
   onClose,
@@ -143,7 +145,7 @@ function FlowComposerContent({
       {rows.map((row, index) => (
         <div
           key={row.id}
-          className="flex flex-col gap-2 rounded-xl border border-white/10 bg-[#0A0908] p-2.5"
+          className="flex flex-col gap-2 rounded-xl border border-white/10 bg-[var(--ob-surface)] p-2.5"
         >
           <div className="flex items-center gap-2">
             <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[#A855F7]/30 bg-[#A855F7]/15 font-mono text-[10px] font-bold text-white">
@@ -153,27 +155,29 @@ function FlowComposerContent({
               value={row.title}
               onChange={(event) => updateRow(target, row.id, { title: event.target.value })}
               placeholder={placeholder}
-              className={`${SIDEBAR_INPUT} min-w-0 flex-1`}
+              className={`${SIDEBAR_INPUT_NESTED} min-w-0 flex-1`}
             />
             {rows.length > 1 && (
               <button
                 type="button"
                 onClick={() => removeRow(target, row.id)}
                 aria-label={`Remove ${target} row`}
-                className="rounded-lg p-1.5 text-white hover:bg-white/5 hover:text-white"
+                className="rounded-lg border border-transparent p-1.5 text-white hover:border-white/25"
               >
                 <X size={14} />
               </button>
             )}
           </div>
           <div className="ml-8">
-            <MarkdownEditor
-              value={row.detail}
-              onChange={(next) => updateRow(target, row.id, { detail: next })}
-              placeholder="Details"
-              minHeight={64}
-              className="text-xs leading-5"
-            />
+            <div className="rounded-xl border border-white/10 bg-[var(--ob-canvas)] px-3 py-1">
+              <MarkdownEditor
+                value={row.detail}
+                onChange={(next) => updateRow(target, row.id, { detail: next })}
+                placeholder="Details"
+                minHeight={64}
+                className="text-xs leading-5"
+              />
+            </div>
           </div>
         </div>
       ))}
@@ -191,7 +195,7 @@ function FlowComposerContent({
         <button
           type="button"
           onClick={reset}
-          className="flex items-center gap-1.5 rounded-lg border border-red-500/20 px-2.5 py-1.5 text-xs font-bold text-white transition-all hover:bg-white/5 hover:text-white"
+          className="flex items-center gap-1.5 rounded-lg border border-red-500/20 bg-[var(--ob-surface)] px-2.5 py-1.5 text-xs font-bold text-white transition-all hover:border-red-500/50"
         >
           <Trash2 size={12} /> Clear
         </button>
@@ -217,7 +221,7 @@ function FlowComposerContent({
       }
     >
       <div className="flex flex-col gap-4">
-        <div className="flex flex-col gap-2 rounded-[22px] border-2 border-white/20 bg-black p-4">
+        <div className="flex flex-col gap-2 rounded-[22px] border-2 border-white/20 bg-[var(--ob-canvas)] p-4">
           <input
             value={name}
             onChange={(event) => setName(event.target.value)}
@@ -226,12 +230,14 @@ function FlowComposerContent({
             autoFocus
             className="w-full border-b border-white/10 bg-transparent pb-2 text-xl font-black tracking-tight text-white outline-none placeholder:text-[var(--ob-text-strong)] focus:border-white/30 [font-family:var(--font-display)]"
           />
-          <MarkdownEditor
-            value={description}
-            onChange={setDescription}
-            placeholder="What does this flow take care of?"
-            minHeight={90}
-          />
+          <div className="rounded-xl border border-white/10 bg-[var(--ob-surface)] px-3 py-1">
+            <MarkdownEditor
+              value={description}
+              onChange={setDescription}
+              placeholder="What does this flow take care of?"
+              minHeight={90}
+            />
+          </div>
         </div>
 
         <div className="flex flex-wrap gap-1.5">
@@ -243,7 +249,7 @@ function FlowComposerContent({
               className={`rounded-full border px-3 py-1 text-[11px] font-bold capitalize transition-colors ${
                 kind === value
                   ? 'border-[#A855F7]/50 bg-[#A855F7]/15 text-white'
-                  : 'border-white/10 bg-white/[0.02] text-white hover:text-white'
+                  : 'border-white/10 bg-[var(--ob-canvas)] text-white hover:border-white/25'
               }`}
             >
               {value}
@@ -257,7 +263,7 @@ function FlowComposerContent({
             <button
               type="button"
               onClick={() => setTriggers((rows) => [...rows, emptyRow()])}
-              className="flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-white/[0.06] hover:text-white"
+              className="flex items-center gap-1 rounded-lg border border-white/10 bg-[var(--ob-surface)] px-2.5 py-1 text-[11px] font-bold text-white hover:border-white/25"
             >
               <Plus size={12} /> Add trigger
             </button>
@@ -271,7 +277,7 @@ function FlowComposerContent({
             <button
               type="button"
               onClick={() => setSteps((rows) => [...rows, emptyRow()])}
-              className="flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-white/[0.06] hover:text-white"
+              className="flex items-center gap-1 rounded-lg border border-white/10 bg-[var(--ob-surface)] px-2.5 py-1 text-[11px] font-bold text-white hover:border-white/25"
             >
               <Plus size={12} /> Add step
             </button>

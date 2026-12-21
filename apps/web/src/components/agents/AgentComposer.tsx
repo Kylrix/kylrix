@@ -145,7 +145,7 @@ function AgentComposerContent({
       }
     >
       <div className="flex flex-col gap-4">
-        <div className="flex flex-col gap-2 rounded-[22px] border-2 border-white/20 bg-black p-4">
+        <div className="flex flex-col gap-2 rounded-[22px] border-2 border-white/20 bg-[var(--ob-canvas)] p-4">
           <input
             value={name}
             onChange={(event) => setName(event.target.value)}
@@ -193,7 +193,7 @@ function AgentComposerContent({
                 key={row.id}
                 type="button"
                 onClick={() => pick(row.id)}
-                className="flex w-full items-center gap-3 rounded-2xl border border-white/[0.06] bg-white/[0.02] p-3 text-left transition-colors hover:border-[#F59E0B]/30 hover:bg-[#F59E0B]/10"
+                className="flex w-full items-center gap-3 rounded-2xl border border-white/[0.06] bg-[var(--ob-canvas)] p-3 text-left transition-colors hover:border-[#F59E0B]/40"
               >
                 <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-[#F59E0B]/25 bg-[#F59E0B]/10 text-white">
                   <Bot size={15} />
