@@ -45,6 +45,8 @@ export function ObjectSidebarProvider({ children }: { children: ReactNode }) {
       sidebar.open({
         key: `${kind}-detail-${id}`,
         width: DETAIL_WIDTHS[kind],
+        presentation: 'bottom',
+        mobileHeight: 92,
         render: (api) => {
           switch (kind) {
             case 'idea':
@@ -76,6 +78,8 @@ export function ObjectSidebarProvider({ children }: { children: ReactNode }) {
       sidebar.push({
         key,
         width: 520,
+        presentation: 'bottom',
+        mobileHeight: 88,
         render: (api) => (
           <CollaboratorKeysSidebar
             api={api}
@@ -94,6 +98,8 @@ export function ObjectSidebarProvider({ children }: { children: ReactNode }) {
       sidebar.push({
         key: `vault-prune-${id}`,
         width: 520,
+        presentation: 'bottom',
+        mobileHeight: 88,
         render: (api) => <VaultEnvPruneSidebar api={api} id={id} title={title} />,
       })
     },

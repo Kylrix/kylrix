@@ -3,10 +3,10 @@ import { ArrowLeft, Check, RotateCcw, X } from 'lucide-react'
 import type { SidebarLayerApi } from './NativeSidebar'
 
 export const SIDEBAR_INPUT =
-  'w-full rounded-xl border border-white/[0.12] bg-[var(--ob-surface)] px-3 py-2 text-sm text-white outline-none transition-colors placeholder:text-[var(--ob-text-strong)] focus:border-white/30 [font-family:var(--font-satoshi)]'
+  'w-full rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2.5 text-sm leading-5 text-white outline-none transition-colors placeholder:text-white focus:border-[var(--ob-border-strong)] [font-family:var(--font-satoshi)]'
 
 export const SIDEBAR_TEXTAREA =
-  'w-full resize-y rounded-xl border border-white/[0.12] bg-[var(--ob-surface)] px-3 py-2.5 text-sm leading-6 text-white outline-none transition-colors placeholder:text-[var(--ob-text-strong)] focus:border-white/30 [font-family:var(--font-satoshi)]'
+  'w-full resize-y rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2.5 text-sm leading-6 text-white outline-none transition-colors placeholder:text-white focus:border-[var(--ob-border-strong)] [font-family:var(--font-satoshi)]'
 
 const ACCENT_TONES: Record<string, string> = {
   '#6366F1': 'var(--ob-tone-indigo)',
@@ -74,14 +74,14 @@ export function SidebarFrame({
       data-search-hit={dataSearchHit}
       className="flex h-full min-h-0 w-full flex-col bg-[var(--ob-surface)] text-white select-none"
     >
-      <header className="flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.08] bg-[var(--ob-panel)] px-3 py-2.5 shadow-[0_1px_0_rgba(0,0,0,0.5)]">
+      <header className="flex shrink-0 items-center justify-between gap-2.5 border-b border-[var(--ob-border)] bg-[var(--ob-panel)] px-3.5 py-3">
         <div className="flex min-w-0 items-center gap-2">
           {onBack && (
             <button
               type="button"
               onClick={onBack}
               aria-label="Back"
-              className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-white/10 bg-[var(--ob-surface)] text-white transition-all hover:border-white/20 hover:text-white"
+              className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white transition-colors hover:border-[var(--ob-border-strong)]"
             >
               <ArrowLeft size={15} />
             </button>
@@ -96,13 +96,13 @@ export function SidebarFrame({
           )}
           <div className="flex min-w-0 flex-col">
             <div className="flex min-w-0 items-center gap-1.5">
-              <h2 className="m-0 min-w-0 truncate text-sm leading-tight font-black tracking-tight text-white [font-family:var(--font-display)]">
+              <h2 className="m-0 min-w-0 truncate text-[15px] leading-tight font-black tracking-tight text-white [font-family:var(--font-display)]">
                 {title}
               </h2>
               {titleAccessory}
             </div>
             {subtitle && (
-              <div className="mt-0.5 truncate text-[10px] font-medium text-white">{subtitle}</div>
+              <div className="mt-1 truncate text-[11px] leading-none font-medium text-white">{subtitle}</div>
             )}
           </div>
         </div>
@@ -113,7 +113,7 @@ export function SidebarFrame({
               type="button"
               onClick={onClose}
               aria-label="Close"
-              className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-white/10 bg-[var(--ob-surface)] text-white transition-all hover:border-white/20 hover:text-white"
+              className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white transition-colors hover:border-[var(--ob-border-strong)]"
             >
               <X size={15} />
             </button>
@@ -126,7 +126,7 @@ export function SidebarFrame({
       </div>
 
       {footer && (
-        <footer className="flex shrink-0 flex-col gap-2.5 border-t border-white/[0.08] bg-[var(--ob-panel)] p-3">
+        <footer className="flex shrink-0 flex-col gap-2.5 border-t border-[var(--ob-border)] bg-[var(--ob-panel)] px-4 py-3">
           {footer}
         </footer>
       )}
@@ -136,7 +136,7 @@ export function SidebarFrame({
 
 export function SidebarLabel({ children }: { children: ReactNode }) {
   return (
-    <span className="block text-[10px] font-mono font-bold tracking-widest text-white uppercase">
+    <span className="block text-[10px] leading-none font-mono font-bold tracking-[0.14em] text-white uppercase">
       {children}
     </span>
   )
@@ -170,7 +170,7 @@ export function SidebarTitleField({
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
         maxLength={maxLength}
-        className="w-full rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2.5 text-lg leading-tight font-black tracking-tight text-white outline-none transition-colors placeholder:text-[var(--ob-text-strong)] focus:border-[var(--ob-border-strong)] [font-family:var(--font-display)]"
+        className="w-full rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2.5 text-[17px] leading-snug font-black tracking-tight text-white outline-none transition-colors placeholder:text-white focus:border-[var(--ob-border-strong)] [font-family:var(--font-display)]"
       />
     </label>
   )
@@ -185,7 +185,7 @@ export function SidebarCard({
 }) {
   return (
     <div
-      className={`ob-depth-card rounded-[18px] border border-white/[0.14] bg-[var(--ob-canvas)] p-3.5 ${className}`}
+      className={`rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4 ${className}`}
     >
       {children}
     </div>
@@ -236,15 +236,12 @@ export function SidebarDoneButton({
       type={type}
       onClick={onClick}
       disabled={disabled || busy}
-      className="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-extrabold transition-all disabled:cursor-not-allowed disabled:opacity-45"
-      style={(() => {
-        const tone = resolveAccent(accent)
-        return {
-          backgroundColor: `color-mix(in srgb, ${tone} 15%, transparent)`,
-          border: `1px solid color-mix(in srgb, ${tone} 32%, transparent)`,
-          color: tone,
-        }
-      })()}
+      className="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45"
+      style={{
+        backgroundColor: resolveAccent(accent),
+        border: '1px solid transparent',
+        color: 'var(--ob-on-tone-fill)',
+      }}
     >
       {icon && <Check size={13} strokeWidth={3} />}
       <span>{busy ? 'Saving…' : label}</span>
@@ -296,7 +293,7 @@ export function SidebarGhostButton({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className={`flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-[var(--ob-surface)] px-3 py-2 text-xs font-bold text-white transition-all hover:border-white/20 hover:text-white disabled:opacity-40 ${className}`}
+      className={`flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3.5 py-2.5 text-xs font-bold text-white transition-colors hover:border-[var(--ob-border-strong)] disabled:opacity-40 ${className}`}
     >
       {children}
     </button>
@@ -324,10 +321,10 @@ export function SidebarIconAction({
       aria-label={label}
       className={`flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-xl border transition-all ${
         danger
-          ? 'border-red-500/20 bg-red-500/10 text-white hover:bg-red-500/20'
+          ? 'border-red-500/30 bg-red-500/15 text-white hover:bg-red-500/25'
           : active
-            ? 'border-[#6366F1]/40 bg-[#6366F1]/15 text-white'
-            : 'border-white/10 bg-[var(--ob-surface)] text-white hover:border-white/20 hover:text-white'
+            ? 'border-[#6366F1]/50 bg-[#6366F1]/20 text-white'
+            : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-[var(--ob-border-strong)]'
       }`}
     >
       {children}
@@ -351,7 +348,7 @@ export function SidebarStackHeader({
   title: string
 }) {
   return (
-    <div className="flex items-center justify-between border-b border-white/5 px-3 py-2.5">
+    <div className="flex items-center justify-between gap-2.5 border-b border-[var(--ob-border)] bg-[var(--ob-panel)] px-3.5 py-3">
       <h2 className="text-sm font-black tracking-tight text-white [font-family:var(--font-display)]">
         {title}
       </h2>
@@ -359,7 +356,7 @@ export function SidebarStackHeader({
         type="button"
         onClick={() => api.close()}
         aria-label="Close"
-        className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-[var(--ob-surface)] text-white hover:text-white"
+        className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-[var(--ob-border-strong)]"
       >
         <X size={15} />
       </button>

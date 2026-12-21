@@ -509,10 +509,7 @@ export function NativeSidebarHost() {
       {displayLayers.map((layer, index) => {
         const isTopLayer = index === topIndex
         const presentation = layer.presentation
-        const height =
-          presentation === 'bottom'
-            ? Math.min(layer.mobileHeight, 60)
-            : layer.mobileHeight
+        const height = layer.mobileHeight
         const mobilePosition =
           presentation === 'top'
             ? 'inset-x-0 top-0 h-[var(--sb-h)] w-full rounded-b-[24px] border-b border-[var(--ob-border)] shadow-[0_24px_60px_rgba(0,0,0,0.55)]'
