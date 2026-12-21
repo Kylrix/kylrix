@@ -1,6 +1,6 @@
 import { ulid } from '@kylrix/protocol'
 import { createServerFn } from '@tanstack/react-start'
-import { getRequestHeaders } from '@tanstack/react-start/server'
+import { getCookie, getRequestHeaders, setCookie } from '@tanstack/react-start/server'
 import { and, asc, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm'
 import { auth } from './auth'
 import { resolveUserAvatar, resolveUserAvatars } from './avatars'
@@ -9,6 +9,7 @@ import {
   collaborators,
   profiles,
   user,
+  workspaceInviteUses,
   workspaceMembers,
   workspaceObjects,
   workspaceScopedInvites,
@@ -59,6 +60,287 @@ async function currentUserId(): Promise<string | null> {
 
 function mintInviteCode(): string {
   return ulid()
+}
+
+export type WorkspaceInviteUseView = {
+  id: string
+  userId: string | null
+  name: string
+  username: string | null
+  email: string | null
+  anonymous: boolean
+  firstViewedAt: string
+  lastViewedAt: string
+  joinedAt: string | null
+  viewCount: number
+}
+
+export type WorkspaceInvite = {
+  kind: 'default'
+  id: 'default'
+  workspaceId: string
+  name: string
+  code: string
+  label: null
+  scope: WorkspaceAccessScope
+  keychainScope: boolean
+  expiresAt: string | null
+  expired: boolean
+  createdAt: string | null
+  createdByYou: boolean
+  uses: WorkspaceInviteUseView[]
+}
+
+export type WorkspaceScopedInviteView = {
+  kind: 'scoped'
+  id: string
+  workspaceId: string
+  code: string
+  label: string | null
+  scope: WorkspaceAccessScope
+  keychainScope: boolean
+  expiresAt: string | null
+  expired: boolean
+  createdAt: string
+  createdByYou: boolean
+  uses: WorkspaceInviteUseView[]
+}
+
+export type WorkspaceInviteLink = WorkspaceInvite | WorkspaceScopedInviteView
+
+export type EnsureWorkspaceInviteResult = {
+  invite: WorkspaceInviteLink
+  reused: boolean
+}
+
+export function isInviteExpired(expiresAt: string | null | undefined): boolean {
+  if (!expiresAt) return false
+  const parsed = Date.parse(expiresAt)
+  if (!Number.isFinite(parsed)) return true
+  return parsed <= Date.now()
+}
+
+export function normalizeInviteExpiry(input: {
+  expiresAt?: string | null
+  expiresInDays?: number | null
+}): { value: string | null | undefined; error?: string } {
+  if (input.expiresAt !== undefined) {
+    if (input.expiresAt === null) return { value: null }
+    const raw = String(input.expiresAt).trim()
+    if (!raw) return { value: null }
+    const parsed = Date.parse(raw)
+    if (!Number.isFinite(parsed)) {
+      return { value: undefined, error: 'Invite expiry must be a valid date' }
+    }
+    if (parsed <= Date.now()) {
+      return { value: undefined, error: 'Invite expiry must be in the future' }
+    }
+    return { value: new Date(parsed).toISOString() }
+  }
+  if (input.expiresInDays !== undefined) {
+    if (input.expiresInDays === null) return { value: null }
+    const days = Number(input.expiresInDays)
+    if (!Number.isFinite(days) || days <= 0) {
+      return { value: undefined, error: 'Invite validity must be a positive number of days' }
+    }
+    const capped = Math.min(days, 36500)
+    return { value: new Date(Date.now() + capped * 24 * 60 * 60 * 1000).toISOString() }
+  }
+  return { value: undefined }
+}
+
+const INVITE_USES_LIMIT = 500
+const INVITE_VISITOR_COOKIE = 'kylrix_invite_visitor'
+
+function inviteVisitorId(): string {
+  const existing = getCookie(INVITE_VISITOR_COOKIE)
+  if (existing && /^[A-Za-z0-9]{16,64}$/.test(existing)) return existing
+  const created = ulid()
+  setCookie(INVITE_VISITOR_COOKIE, created, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/',
+    maxAge: 60 * 60 * 24 * 365,
+  })
+  return created
+}
+
+function earlierIso(a: string, b: string): string {
+  return a <= b ? a : b
+}
+
+async function recordWorkspaceInviteUse(input: {
+  workspaceId: string
+  inviteId: string | null
+  inviteCode: string
+  userId: string | null
+  joined: boolean
+}): Promise<void> {
+  await ensureWorkspaceInviteSchema()
+  const now = new Date().toISOString()
+  const anonKey = `anon:${inviteVisitorId()}`
+  if (!input.userId) {
+    await db
+      .insert(workspaceInviteUses)
+      .values({
+        id: ulid(),
+        workspaceId: input.workspaceId,
+        inviteId: input.inviteId,
+        inviteCode: input.inviteCode,
+        userId: null,
+        visitorKey: anonKey,
+        firstViewedAt: now,
+        lastViewedAt: now,
+        joinedAt: null,
+        viewCount: 1,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .onConflictDoUpdate({
+        target: [workspaceInviteUses.inviteCode, workspaceInviteUses.visitorKey],
+        set: {
+          inviteId: input.inviteId,
+          lastViewedAt: now,
+          updatedAt: now,
+          viewCount: sql`${workspaceInviteUses.viewCount} + 1`,
+        },
+      })
+    return
+  }
+
+  const userKey = `user:${input.userId}`
+  const identityRows = await db
+    .select({
+      id: workspaceInviteUses.id,
+      visitorKey: workspaceInviteUses.visitorKey,
+      firstViewedAt: workspaceInviteUses.firstViewedAt,
+      lastViewedAt: workspaceInviteUses.lastViewedAt,
+      joinedAt: workspaceInviteUses.joinedAt,
+      viewCount: workspaceInviteUses.viewCount,
+    })
+    .from(workspaceInviteUses)
+    .where(
+      and(
+        eq(workspaceInviteUses.workspaceId, input.workspaceId),
+        eq(workspaceInviteUses.inviteCode, input.inviteCode),
+        inArray(workspaceInviteUses.visitorKey, [anonKey, userKey]),
+      ),
+    )
+    .limit(2)
+  const anonRow = identityRows.find((row) => row.visitorKey === anonKey)
+  const userRow = identityRows.find((row) => row.visitorKey === userKey)
+  const joinedAt = input.joined ? now : null
+
+  if (anonRow && !userRow) {
+    await db
+      .update(workspaceInviteUses)
+      .set({
+        inviteId: input.inviteId,
+        userId: input.userId,
+        visitorKey: userKey,
+        lastViewedAt: now,
+        joinedAt: joinedAt ?? anonRow.joinedAt ?? null,
+        viewCount: anonRow.viewCount + 1,
+        updatedAt: now,
+      })
+      .where(eq(workspaceInviteUses.id, anonRow.id))
+    return
+  }
+
+  if (anonRow && userRow) {
+    await db
+      .update(workspaceInviteUses)
+      .set({
+        inviteId: input.inviteId,
+        firstViewedAt: earlierIso(anonRow.firstViewedAt, userRow.firstViewedAt),
+        lastViewedAt: now,
+        joinedAt: joinedAt ?? userRow.joinedAt ?? anonRow.joinedAt ?? null,
+        viewCount: userRow.viewCount + anonRow.viewCount + 1,
+        updatedAt: now,
+      })
+      .where(eq(workspaceInviteUses.id, userRow.id))
+    await db.delete(workspaceInviteUses).where(eq(workspaceInviteUses.id, anonRow.id))
+    return
+  }
+
+  await db
+    .insert(workspaceInviteUses)
+    .values({
+      id: ulid(),
+      workspaceId: input.workspaceId,
+      inviteId: input.inviteId,
+      inviteCode: input.inviteCode,
+      userId: input.userId,
+      visitorKey: userKey,
+      firstViewedAt: now,
+      lastViewedAt: now,
+      joinedAt,
+      viewCount: 1,
+      createdAt: now,
+      updatedAt: now,
+    })
+    .onConflictDoUpdate({
+      target: [workspaceInviteUses.inviteCode, workspaceInviteUses.visitorKey],
+      set: {
+        inviteId: input.inviteId,
+        lastViewedAt: now,
+        updatedAt: now,
+        viewCount: sql`${workspaceInviteUses.viewCount} + 1`,
+        ...(input.joined
+          ? { joinedAt: sql`COALESCE(${workspaceInviteUses.joinedAt}, ${now})` }
+          : {}),
+      },
+    })
+}
+
+export async function loadWorkspaceInviteUses(
+  workspaceId: string,
+  codes?: string[],
+): Promise<Map<string, WorkspaceInviteUseView[]>> {
+  await ensureWorkspaceInviteSchema()
+  const map = new Map<string, WorkspaceInviteUseView[]>()
+  if (codes && codes.length === 0) return map
+  const conditions = [eq(workspaceInviteUses.workspaceId, workspaceId)]
+  if (codes && codes.length > 0) {
+    conditions.push(inArray(workspaceInviteUses.inviteCode, codes.slice(0, 100)))
+  }
+  const rows = await db
+    .select({
+      id: workspaceInviteUses.id,
+      inviteCode: workspaceInviteUses.inviteCode,
+      userId: workspaceInviteUses.userId,
+      firstViewedAt: workspaceInviteUses.firstViewedAt,
+      lastViewedAt: workspaceInviteUses.lastViewedAt,
+      joinedAt: workspaceInviteUses.joinedAt,
+      viewCount: workspaceInviteUses.viewCount,
+      userName: user.name,
+      userUsername: user.username,
+      userEmail: user.email,
+    })
+    .from(workspaceInviteUses)
+    .leftJoin(user, eq(user.id, workspaceInviteUses.userId))
+    .where(and(...conditions))
+    .orderBy(asc(workspaceInviteUses.firstViewedAt), asc(workspaceInviteUses.id))
+    .limit(INVITE_USES_LIMIT)
+  for (const row of rows) {
+    const list = map.get(row.inviteCode) ?? []
+    const signedIn = Boolean(row.userId)
+    list.push({
+      id: row.id,
+      userId: row.userId ?? null,
+      name: signedIn ? (row.userName ?? 'Kylrix user') : 'Anonymous',
+      username: signedIn ? (row.userUsername ?? null) : null,
+      email: signedIn ? (row.userEmail ?? null) : null,
+      anonymous: !signedIn,
+      firstViewedAt: row.firstViewedAt,
+      lastViewedAt: row.lastViewedAt,
+      joinedAt: row.joinedAt ?? null,
+      viewCount: Number(row.viewCount ?? 1),
+    })
+    map.set(row.inviteCode, list)
+  }
+  return map
 }
 
 async function personalWorkspaceName(userId: string): Promise<string> {
@@ -721,12 +1003,366 @@ export const removeWorkspaceMember = createServerFn({ method: 'POST' })
     return { ok: true }
   })
 
-export type WorkspaceInvite = {
-  workspaceId: string
+type DefaultInviteRow = {
   name: string
   code: string
+  scope: string
+  keychainScope: boolean
+  expiresAt: string | null
+}
+
+type ScopedInviteRow = {
+  id: string
+  workspaceId: string
+  code: string
+  label: string | null
+  accessScope: string
+  keychainScope: boolean
+  createdBy: string
+  expiresAt: string | null
+  createdAt: string
+}
+
+async function ensureWorkspaceDefaultInviteRow(workspaceId: string): Promise<DefaultInviteRow> {
+  await ensureWorkspaceInviteSchema()
+  const row = (
+    await db
+      .select({
+        name: workspaces.name,
+        code: workspaces.inviteCode,
+        scope: workspaces.inviteAccessScope,
+        keychainScope: workspaces.inviteKeychainScope,
+        expiresAt: workspaces.inviteExpiresAt,
+      })
+      .from(workspaces)
+      .where(eq(workspaces.id, workspaceId))
+      .limit(1)
+  ).at(0)
+  if (!row) throw new Error('Workspace not found')
+  let code = row.code
+  if (!code) {
+    code = mintInviteCode()
+    await db
+      .update(workspaces)
+      .set({ inviteCode: code, updatedAt: new Date().toISOString() })
+      .where(eq(workspaces.id, workspaceId))
+  }
+  return {
+    name: row.name,
+    code,
+    scope: row.scope,
+    keychainScope: Boolean(row.keychainScope),
+    expiresAt: row.expiresAt ?? null,
+  }
+}
+
+function buildDefaultInviteView(
+  workspaceId: string,
+  row: DefaultInviteRow,
+  uses: WorkspaceInviteUseView[],
+): WorkspaceInvite {
+  const expiresAt = row.expiresAt ?? null
+  return {
+    kind: 'default',
+    id: 'default',
+    workspaceId,
+    name: row.name,
+    code: row.code,
+    label: null,
+    scope: normalizeAccessScope('member', row.scope),
+    keychainScope: Boolean(row.keychainScope),
+    expiresAt,
+    expired: isInviteExpired(expiresAt),
+    createdAt: null,
+    createdByYou: false,
+    uses,
+  }
+}
+
+function buildScopedInviteView(
+  row: ScopedInviteRow,
+  viewerId: string,
+  uses: WorkspaceInviteUseView[],
+): WorkspaceScopedInviteView {
+  const expiresAt = row.expiresAt ?? null
+  return {
+    kind: 'scoped',
+    id: row.id,
+    workspaceId: row.workspaceId,
+    code: row.code,
+    label: row.label ?? null,
+    scope: normalizeAccessScope('member', row.accessScope),
+    keychainScope: Boolean(row.keychainScope),
+    expiresAt,
+    expired: isInviteExpired(expiresAt),
+    createdAt: row.createdAt,
+    createdByYou: row.createdBy === viewerId,
+    uses,
+  }
+}
+
+async function loadWorkspaceScopedInviteRows(workspaceId: string): Promise<ScopedInviteRow[]> {
+  await ensureWorkspaceInviteSchema()
+  const rows = await db
+    .select({
+      id: workspaceScopedInvites.id,
+      workspaceId: workspaceScopedInvites.workspaceId,
+      code: workspaceScopedInvites.code,
+      label: workspaceScopedInvites.label,
+      accessScope: workspaceScopedInvites.accessScope,
+      keychainScope: workspaceScopedInvites.keychainScope,
+      createdBy: workspaceScopedInvites.createdBy,
+      expiresAt: workspaceScopedInvites.expiresAt,
+      createdAt: workspaceScopedInvites.createdAt,
+    })
+    .from(workspaceScopedInvites)
+    .where(
+      and(
+        eq(workspaceScopedInvites.workspaceId, workspaceId),
+        isNull(workspaceScopedInvites.revokedAt),
+      ),
+    )
+    .orderBy(desc(workspaceScopedInvites.createdAt))
+    .limit(100)
+  return rows.map((row) => ({ ...row, expiresAt: row.expiresAt ?? null }))
+}
+
+export async function listWorkspaceInviteLinks(
+  workspaceId: string,
+  viewerId: string,
+): Promise<{ defaultInvite: WorkspaceInvite; invites: WorkspaceScopedInviteView[] }> {
+  await ensureWorkspaceInviteSchema()
+  const defaultRow = await ensureWorkspaceDefaultInviteRow(workspaceId)
+  const scopedRows = await loadWorkspaceScopedInviteRows(workspaceId)
+  const usesByCode = await loadWorkspaceInviteUses(workspaceId, [
+    defaultRow.code,
+    ...scopedRows.map((row) => row.code),
+  ])
+  const defaultInvite = buildDefaultInviteView(
+    workspaceId,
+    defaultRow,
+    usesByCode.get(defaultRow.code) ?? [],
+  )
+  const invites = scopedRows.map((row) =>
+    buildScopedInviteView(row, viewerId, usesByCode.get(row.code) ?? []),
+  )
+  return { defaultInvite, invites }
+}
+
+export async function ensureWorkspaceInviteLink(input: {
+  workspaceId: string
+  userId: string
   scope: WorkspaceAccessScope
   keychainScope: boolean
+  label?: string | null
+  expiresAt?: string | null
+  noReuse?: boolean
+}): Promise<EnsureWorkspaceInviteResult> {
+  await ensureWorkspaceInviteSchema()
+  const { workspaceId, userId, scope, keychainScope } = input
+  const expiresAt = input.expiresAt === undefined ? null : input.expiresAt
+
+  if (!input.noReuse) {
+    const defaultRow = await ensureWorkspaceDefaultInviteRow(workspaceId)
+    if (
+      normalizeAccessScope('member', defaultRow.scope) === scope &&
+      Boolean(defaultRow.keychainScope) === keychainScope &&
+      !isInviteExpired(defaultRow.expiresAt)
+    ) {
+      const uses = (await loadWorkspaceInviteUses(workspaceId, [defaultRow.code])).get(
+        defaultRow.code,
+      )
+      return {
+        invite: buildDefaultInviteView(workspaceId, defaultRow, uses ?? []),
+        reused: true,
+      }
+    }
+
+    const candidates = await db
+      .select({
+        id: workspaceScopedInvites.id,
+        workspaceId: workspaceScopedInvites.workspaceId,
+        code: workspaceScopedInvites.code,
+        label: workspaceScopedInvites.label,
+        accessScope: workspaceScopedInvites.accessScope,
+        keychainScope: workspaceScopedInvites.keychainScope,
+        createdBy: workspaceScopedInvites.createdBy,
+        expiresAt: workspaceScopedInvites.expiresAt,
+        createdAt: workspaceScopedInvites.createdAt,
+      })
+      .from(workspaceScopedInvites)
+      .where(
+        and(
+          eq(workspaceScopedInvites.workspaceId, workspaceId),
+          isNull(workspaceScopedInvites.revokedAt),
+        ),
+      )
+      .orderBy(desc(workspaceScopedInvites.createdAt))
+      .limit(100)
+    const match = candidates
+      .map((row) => ({ ...row, expiresAt: row.expiresAt ?? null }))
+      .find(
+        (row) =>
+          normalizeAccessScope('member', row.accessScope) === scope &&
+          Boolean(row.keychainScope) === keychainScope &&
+          !isInviteExpired(row.expiresAt),
+      )
+    if (match) {
+      const uses = (await loadWorkspaceInviteUses(workspaceId, [match.code])).get(match.code)
+      return {
+        invite: buildScopedInviteView(match, userId, uses ?? []),
+        reused: true,
+      }
+    }
+  }
+
+  const now = new Date().toISOString()
+  const id = ulid()
+  let code = mintInviteCode()
+  let available = false
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const scopedCollision = await db
+      .select({ id: workspaceScopedInvites.id })
+      .from(workspaceScopedInvites)
+      .where(eq(workspaceScopedInvites.code, code))
+      .limit(1)
+    const workspaceCollision = await db
+      .select({ id: workspaces.id })
+      .from(workspaces)
+      .where(eq(workspaces.inviteCode, code))
+      .limit(1)
+    if (scopedCollision.length === 0 && workspaceCollision.length === 0) {
+      available = true
+      break
+    }
+    code = mintInviteCode()
+  }
+  if (!available) throw new Error('Could not allocate an invite code; try again')
+
+  const label = input.label ?? null
+  await db.insert(workspaceScopedInvites).values({
+    id,
+    workspaceId,
+    code,
+    label,
+    accessScope: scope,
+    keychainScope,
+    createdBy: userId,
+    revokedAt: null,
+    expiresAt,
+    createdAt: now,
+    updatedAt: now,
+  })
+  return {
+    invite: {
+      kind: 'scoped',
+      id,
+      workspaceId,
+      code,
+      label,
+      scope,
+      keychainScope,
+      expiresAt,
+      expired: isInviteExpired(expiresAt),
+      createdAt: now,
+      createdByYou: true,
+      uses: [],
+    },
+    reused: false,
+  }
+}
+
+export async function updateWorkspaceInviteLink(input: {
+  workspaceId: string
+  actorUserId: string
+  inviteId: string
+  scope?: WorkspaceAccessScope
+  keychainScope?: boolean
+  label?: string | null
+  expiresAt?: string | null
+}): Promise<WorkspaceInviteLink> {
+  await ensureWorkspaceInviteSchema()
+  const now = new Date().toISOString()
+  if (input.inviteId === 'default') {
+    const row = await ensureWorkspaceDefaultInviteRow(input.workspaceId)
+    const scope = input.scope ?? normalizeAccessScope('member', row.scope)
+    const keychainScope = input.keychainScope ?? Boolean(row.keychainScope)
+    const expiresAt = input.expiresAt === undefined ? row.expiresAt : input.expiresAt
+    await db
+      .update(workspaces)
+      .set({
+        inviteCode: row.code,
+        inviteAccessScope: scope,
+        inviteKeychainScope: keychainScope,
+        inviteExpiresAt: expiresAt,
+        updatedAt: now,
+      })
+      .where(eq(workspaces.id, input.workspaceId))
+    const uses = (await loadWorkspaceInviteUses(input.workspaceId, [row.code])).get(row.code)
+    return buildDefaultInviteView(
+      input.workspaceId,
+      { ...row, scope, keychainScope, expiresAt },
+      uses ?? [],
+    )
+  }
+
+  const updated = await db
+    .update(workspaceScopedInvites)
+    .set({
+      ...(input.scope !== undefined ? { accessScope: input.scope } : {}),
+      ...(input.keychainScope !== undefined ? { keychainScope: input.keychainScope } : {}),
+      ...(input.label !== undefined ? { label: input.label } : {}),
+      ...(input.expiresAt !== undefined ? { expiresAt: input.expiresAt } : {}),
+      updatedAt: now,
+    })
+    .where(
+      and(
+        eq(workspaceScopedInvites.id, input.inviteId),
+        eq(workspaceScopedInvites.workspaceId, input.workspaceId),
+        isNull(workspaceScopedInvites.revokedAt),
+      ),
+    )
+    .returning({
+      id: workspaceScopedInvites.id,
+      workspaceId: workspaceScopedInvites.workspaceId,
+      code: workspaceScopedInvites.code,
+      label: workspaceScopedInvites.label,
+      accessScope: workspaceScopedInvites.accessScope,
+      keychainScope: workspaceScopedInvites.keychainScope,
+      createdBy: workspaceScopedInvites.createdBy,
+      expiresAt: workspaceScopedInvites.expiresAt,
+      createdAt: workspaceScopedInvites.createdAt,
+    })
+  const row = updated.at(0)
+  if (!row) throw new Error('Invite not found or already revoked')
+  const uses = (await loadWorkspaceInviteUses(input.workspaceId, [row.code])).get(row.code)
+  return buildScopedInviteView(
+    { ...row, expiresAt: row.expiresAt ?? null },
+    input.actorUserId,
+    uses ?? [],
+  )
+}
+
+export async function revokeWorkspaceInviteLink(
+  workspaceId: string,
+  inviteId: string,
+): Promise<{ id: string }> {
+  if (inviteId === 'default') {
+    throw new Error('The default invite link cannot be revoked; adjust its validity instead')
+  }
+  await ensureWorkspaceInviteSchema()
+  const now = new Date().toISOString()
+  await db
+    .update(workspaceScopedInvites)
+    .set({ revokedAt: now, updatedAt: now })
+    .where(
+      and(
+        eq(workspaceScopedInvites.id, inviteId),
+        eq(workspaceScopedInvites.workspaceId, workspaceId),
+        isNull(workspaceScopedInvites.revokedAt),
+      ),
+    )
+  return { id: inviteId }
 }
 
 export const getWorkspaceInvite = createServerFn({ method: 'GET' })
@@ -739,46 +1375,9 @@ export const getWorkspaceInvite = createServerFn({ method: 'GET' })
     if (!(await canManageWorkspace(userId, data.workspaceId))) {
       throw new Error('Only workspace admins can share an invite link')
     }
-    const row = (
-      await db
-        .select({
-          name: workspaces.name,
-          code: workspaces.inviteCode,
-          scope: workspaces.inviteAccessScope,
-          keychainScope: workspaces.inviteKeychainScope,
-        })
-        .from(workspaces)
-        .where(eq(workspaces.id, data.workspaceId))
-        .limit(1)
-    ).at(0)
-    if (!row) throw new Error('Workspace not found')
-    let code = row.code
-    if (!code) {
-      code = mintInviteCode()
-      await db
-        .update(workspaces)
-        .set({ inviteCode: code, updatedAt: new Date().toISOString() })
-        .where(eq(workspaces.id, data.workspaceId))
-    }
-    return {
-      workspaceId: data.workspaceId,
-      name: row.name,
-      code,
-      scope: normalizeAccessScope('member', row.scope),
-      keychainScope: Boolean(row.keychainScope),
-    }
+    const links = await listWorkspaceInviteLinks(data.workspaceId, userId)
+    return links.defaultInvite
   })
-
-export type WorkspaceScopedInviteView = {
-  id: string
-  workspaceId: string
-  code: string
-  label: string | null
-  scope: WorkspaceAccessScope
-  keychainScope: boolean
-  createdAt: string
-  createdByYou: boolean
-}
 
 export const listWorkspaceScopedInvites = createServerFn({ method: 'GET' })
   .validator((input: { workspaceId: string }) => ({ workspaceId: String(input.workspaceId) }))
@@ -790,106 +1389,74 @@ export const listWorkspaceScopedInvites = createServerFn({ method: 'GET' })
     if (!(await canManageWorkspace(userId, data.workspaceId))) {
       throw new Error('Only workspace admins can manage scoped invites')
     }
-    const rows = await db
-      .select({
-        id: workspaceScopedInvites.id,
-        workspaceId: workspaceScopedInvites.workspaceId,
-        code: workspaceScopedInvites.code,
-        label: workspaceScopedInvites.label,
-        accessScope: workspaceScopedInvites.accessScope,
-        keychainScope: workspaceScopedInvites.keychainScope,
-        createdBy: workspaceScopedInvites.createdBy,
-        createdAt: workspaceScopedInvites.createdAt,
-      })
-      .from(workspaceScopedInvites)
-      .where(
-        and(
-          eq(workspaceScopedInvites.workspaceId, data.workspaceId),
-          isNull(workspaceScopedInvites.revokedAt),
-        ),
-      )
-      .orderBy(desc(workspaceScopedInvites.createdAt))
-      .limit(100)
-
-    return rows.map((row) => ({
-      id: row.id,
-      workspaceId: row.workspaceId,
-      code: row.code,
-      label: row.label ?? null,
-      scope: normalizeAccessScope('member', row.accessScope),
-      keychainScope: Boolean(row.keychainScope),
-      createdAt: row.createdAt,
-      createdByYou: row.createdBy === userId,
-    }))
+    const links = await listWorkspaceInviteLinks(data.workspaceId, userId)
+    return links.invites
   })
 
-export const createWorkspaceScopedInvite = createServerFn({ method: 'POST' })
+function normalizeExpiryValidatorInput(input: {
+  expiresAt?: string | null
+  expiresInDays?: number | null
+}): { expiresAt: string | null | undefined; expiresInDays: number | null | undefined } {
+  return {
+    expiresAt:
+      input.expiresAt === undefined
+        ? undefined
+        : input.expiresAt === null
+          ? null
+          : String(input.expiresAt),
+    expiresInDays:
+      input.expiresInDays === undefined
+        ? undefined
+        : input.expiresInDays === null
+          ? null
+          : Number(input.expiresInDays),
+  }
+}
+
+export const ensureWorkspaceInviteForPermissions = createServerFn({ method: 'POST' })
   .validator(
     (input: {
       workspaceId: string
       scope?: string
       keychainScope?: boolean
       label?: string
+      expiresAt?: string | null
+      expiresInDays?: number | null
+      noReuse?: boolean
     }) => ({
       workspaceId: String(input.workspaceId),
       scope:
         input.scope === 'write' || input.scope === 'admin' || input.scope === 'read'
           ? input.scope
-          : 'read',
+          : ('read' as WorkspaceAccessScope),
       keychainScope: Boolean(input.keychainScope),
       label: input.label === undefined ? null : String(input.label).trim().slice(0, 80) || null,
+      ...normalizeExpiryValidatorInput(input),
+      noReuse: Boolean(input.noReuse),
     }),
   )
-  .handler(async ({ data }): Promise<WorkspaceScopedInviteView> => {
+  .handler(async ({ data }): Promise<EnsureWorkspaceInviteResult> => {
     const userId = await currentUserId()
-    if (!userId) throw new Error('Sign in to create a scoped invite')
+    if (!userId) throw new Error('Sign in to manage invite links')
     await ensureWorkspaceInviteSchema()
     if (data.workspaceId === userId) await ensurePersonalWorkspace(userId)
     if (!(await canManageWorkspace(userId, data.workspaceId))) {
-      throw new Error('Only workspace admins can create scoped invites')
+      throw new Error('Only workspace admins can manage invite links')
     }
-
-    const now = new Date().toISOString()
-    const id = ulid()
-    let code = mintInviteCode()
-    for (let attempt = 0; attempt < 4; attempt += 1) {
-      const collision = await db
-        .select({ id: workspaceScopedInvites.id })
-        .from(workspaceScopedInvites)
-        .where(eq(workspaceScopedInvites.code, code))
-        .limit(1)
-      const workspaceCollision = await db
-        .select({ id: workspaces.id })
-        .from(workspaces)
-        .where(eq(workspaces.inviteCode, code))
-        .limit(1)
-      if (collision.length === 0 && workspaceCollision.length === 0) break
-      code = mintInviteCode()
-    }
-
-    await db.insert(workspaceScopedInvites).values({
-      id,
-      workspaceId: data.workspaceId,
-      code,
-      label: data.label,
-      accessScope: data.scope,
-      keychainScope: data.keychainScope,
-      createdBy: userId,
-      revokedAt: null,
-      createdAt: now,
-      updatedAt: now,
+    const expiry = normalizeInviteExpiry({
+      expiresAt: data.expiresAt,
+      expiresInDays: data.expiresInDays,
     })
-
-    return {
-      id,
+    if (expiry.error) throw new Error(expiry.error)
+    return ensureWorkspaceInviteLink({
       workspaceId: data.workspaceId,
-      code,
-      label: data.label,
+      userId,
       scope: data.scope,
       keychainScope: data.keychainScope,
-      createdAt: now,
-      createdByYou: true,
-    }
+      label: data.label,
+      expiresAt: expiry.value,
+      noReuse: data.noReuse,
+    })
   })
 
 export const updateWorkspaceScopedInvite = createServerFn({ method: 'POST' })
@@ -900,6 +1467,8 @@ export const updateWorkspaceScopedInvite = createServerFn({ method: 'POST' })
       scope?: string
       keychainScope?: boolean
       label?: string | null
+      expiresAt?: string | null
+      expiresInDays?: number | null
     }) => ({
       workspaceId: String(input.workspaceId),
       id: String(input.id),
@@ -913,6 +1482,7 @@ export const updateWorkspaceScopedInvite = createServerFn({ method: 'POST' })
         input.label === undefined
           ? undefined
           : String(input.label ?? '').trim().slice(0, 80) || null,
+      ...normalizeExpiryValidatorInput(input),
     }),
   )
   .handler(async ({ data }): Promise<WorkspaceScopedInviteView> => {
@@ -923,44 +1493,22 @@ export const updateWorkspaceScopedInvite = createServerFn({ method: 'POST' })
     if (!(await canManageWorkspace(userId, data.workspaceId))) {
       throw new Error('Only workspace admins can update scoped invites')
     }
-    const now = new Date().toISOString()
-    const updated = await db
-      .update(workspaceScopedInvites)
-      .set({
-        ...(data.scope !== undefined ? { accessScope: data.scope } : {}),
-        ...(data.keychainScope !== undefined ? { keychainScope: data.keychainScope } : {}),
-        ...(data.label !== undefined ? { label: data.label } : {}),
-        updatedAt: now,
-      })
-      .where(
-        and(
-          eq(workspaceScopedInvites.id, data.id),
-          eq(workspaceScopedInvites.workspaceId, data.workspaceId),
-          isNull(workspaceScopedInvites.revokedAt),
-        ),
-      )
-      .returning({
-        id: workspaceScopedInvites.id,
-        workspaceId: workspaceScopedInvites.workspaceId,
-        code: workspaceScopedInvites.code,
-        label: workspaceScopedInvites.label,
-        accessScope: workspaceScopedInvites.accessScope,
-        keychainScope: workspaceScopedInvites.keychainScope,
-        createdBy: workspaceScopedInvites.createdBy,
-        createdAt: workspaceScopedInvites.createdAt,
-      })
-    const row = updated.at(0)
-    if (!row) throw new Error('Invite not found or already revoked')
-    return {
-      id: row.id,
-      workspaceId: row.workspaceId,
-      code: row.code,
-      label: row.label ?? null,
-      scope: normalizeAccessScope('member', row.accessScope),
-      keychainScope: Boolean(row.keychainScope),
-      createdAt: row.createdAt,
-      createdByYou: row.createdBy === userId,
-    }
+    const expiry = normalizeInviteExpiry({
+      expiresAt: data.expiresAt,
+      expiresInDays: data.expiresInDays,
+    })
+    if (expiry.error) throw new Error(expiry.error)
+    const updated = await updateWorkspaceInviteLink({
+      workspaceId: data.workspaceId,
+      actorUserId: userId,
+      inviteId: data.id,
+      scope: data.scope,
+      keychainScope: data.keychainScope,
+      label: data.label,
+      expiresAt: expiry.value,
+    })
+    if (updated.kind !== 'scoped') throw new Error('Invite not found or already revoked')
+    return updated
   })
 
 export const updateWorkspaceDefaultInvite = createServerFn({ method: 'POST' })
@@ -969,6 +1517,8 @@ export const updateWorkspaceDefaultInvite = createServerFn({ method: 'POST' })
       workspaceId: string
       scope?: string
       keychainScope?: boolean
+      expiresAt?: string | null
+      expiresInDays?: number | null
     }) => ({
       workspaceId: String(input.workspaceId),
       scope:
@@ -977,6 +1527,7 @@ export const updateWorkspaceDefaultInvite = createServerFn({ method: 'POST' })
           : undefined,
       keychainScope:
         typeof input.keychainScope === 'boolean' ? input.keychainScope : undefined,
+      ...normalizeExpiryValidatorInput(input),
     }),
   )
   .handler(async ({ data }): Promise<WorkspaceInvite> => {
@@ -987,38 +1538,21 @@ export const updateWorkspaceDefaultInvite = createServerFn({ method: 'POST' })
     if (!(await canManageWorkspace(userId, data.workspaceId))) {
       throw new Error('Only workspace admins can update the invite link')
     }
-    const row = (
-      await db
-        .select({
-          name: workspaces.name,
-          code: workspaces.inviteCode,
-          scope: workspaces.inviteAccessScope,
-          keychainScope: workspaces.inviteKeychainScope,
-        })
-        .from(workspaces)
-        .where(eq(workspaces.id, data.workspaceId))
-        .limit(1)
-    ).at(0)
-    if (!row) throw new Error('Workspace not found')
-    const code = row.code || mintInviteCode()
-    const scope = data.scope ?? normalizeAccessScope('member', row.scope)
-    const keychainScope = data.keychainScope ?? Boolean(row.keychainScope)
-    await db
-      .update(workspaces)
-      .set({
-        inviteCode: code,
-        inviteAccessScope: scope,
-        inviteKeychainScope: keychainScope,
-        updatedAt: new Date().toISOString(),
-      })
-      .where(eq(workspaces.id, data.workspaceId))
-    return {
+    const expiry = normalizeInviteExpiry({
+      expiresAt: data.expiresAt,
+      expiresInDays: data.expiresInDays,
+    })
+    if (expiry.error) throw new Error(expiry.error)
+    const updated = await updateWorkspaceInviteLink({
       workspaceId: data.workspaceId,
-      name: row.name,
-      code,
-      scope,
-      keychainScope,
-    }
+      actorUserId: userId,
+      inviteId: 'default',
+      scope: data.scope,
+      keychainScope: data.keychainScope,
+      expiresAt: expiry.value,
+    })
+    if (updated.kind !== 'default') throw new Error('Workspace not found')
+    return updated
   })
 
 export const revokeWorkspaceScopedInvite = createServerFn({ method: 'POST' })
@@ -1034,21 +1568,14 @@ export const revokeWorkspaceScopedInvite = createServerFn({ method: 'POST' })
     if (!(await canManageWorkspace(userId, data.workspaceId))) {
       throw new Error('Only workspace admins can revoke scoped invites')
     }
-    await db
-      .update(workspaceScopedInvites)
-      .set({ revokedAt: new Date().toISOString(), updatedAt: new Date().toISOString() })
-      .where(
-        and(
-          eq(workspaceScopedInvites.id, data.id),
-          eq(workspaceScopedInvites.workspaceId, data.workspaceId),
-          isNull(workspaceScopedInvites.revokedAt),
-        ),
-      )
-    return { id: data.id }
+    return revokeWorkspaceInviteLink(data.workspaceId, data.id)
   })
 
 type ResolvedWorkspaceInvite = {
   workspaceId: string
+  inviteId: string | null
+  code: string
+  expiresAt: string | null
   name: string
   description: string
   creatorId: string
@@ -1064,6 +1591,9 @@ async function resolveWorkspaceInvite(code: string): Promise<ResolvedWorkspaceIn
   const scoped = (
     await db
       .select({
+        id: workspaceScopedInvites.id,
+        code: workspaceScopedInvites.code,
+        expiresAt: workspaceScopedInvites.expiresAt,
         workspaceId: workspaces.id,
         name: workspaces.name,
         description: workspaces.description,
@@ -1081,8 +1611,12 @@ async function resolveWorkspaceInvite(code: string): Promise<ResolvedWorkspaceIn
       .limit(1)
   ).at(0)
   if (scoped) {
+    if (isInviteExpired(scoped.expiresAt)) return null
     return {
       workspaceId: scoped.workspaceId,
+      inviteId: scoped.id,
+      code: scoped.code,
+      expiresAt: scoped.expiresAt ?? null,
       name: scoped.name,
       description: scoped.description ?? '',
       creatorId: scoped.creatorId,
@@ -1097,6 +1631,8 @@ async function resolveWorkspaceInvite(code: string): Promise<ResolvedWorkspaceIn
     await db
       .select({
         workspaceId: workspaces.id,
+        code: workspaces.inviteCode,
+        expiresAt: workspaces.inviteExpiresAt,
         name: workspaces.name,
         description: workspaces.description,
         creatorId: workspaces.creatorId,
@@ -1109,8 +1645,12 @@ async function resolveWorkspaceInvite(code: string): Promise<ResolvedWorkspaceIn
       .limit(1)
   ).at(0)
   if (!row) return null
+  if (isInviteExpired(row.expiresAt)) return null
   return {
     workspaceId: row.workspaceId,
+    inviteId: null,
+    code: row.code ?? code,
+    expiresAt: row.expiresAt ?? null,
     name: row.name,
     description: row.description ?? '',
     creatorId: row.creatorId,
@@ -1141,6 +1681,13 @@ export const getWorkspaceJoinPreview = createServerFn({ method: 'GET' })
     const invite = await resolveWorkspaceInvite(data.code)
     if (!invite) return null
     const userId = await currentUserId()
+    await recordWorkspaceInviteUse({
+      workspaceId: invite.workspaceId,
+      inviteId: invite.inviteId,
+      inviteCode: invite.code,
+      userId,
+      joined: false,
+    })
     const access = userId ? await getWorkspaceAccess(userId, invite.workspaceId) : null
     return {
       workspaceId: invite.workspaceId,
@@ -1165,6 +1712,13 @@ export const joinWorkspaceByCode = createServerFn({ method: 'POST' })
     if (!invite) throw new Error('This invite link is no longer valid')
     const existing = await getWorkspaceAccess(userId, invite.workspaceId)
     if (existing) {
+      await recordWorkspaceInviteUse({
+        workspaceId: invite.workspaceId,
+        inviteId: invite.inviteId,
+        inviteCode: invite.code,
+        userId,
+        joined: false,
+      })
       return {
         workspaceId: invite.workspaceId,
         name: invite.name,
@@ -1185,6 +1739,13 @@ export const joinWorkspaceByCode = createServerFn({ method: 'POST' })
       accessScope: invite.scope,
       keychainScope: invite.keychainScope,
       createdAt: now,
+    })
+    await recordWorkspaceInviteUse({
+      workspaceId: invite.workspaceId,
+      inviteId: invite.inviteId,
+      inviteCode: invite.code,
+      userId,
+      joined: true,
     })
 
     try {
@@ -1261,6 +1822,7 @@ export const deleteWorkspace = createServerFn({ method: 'POST' })
       throw new Error('Only the workspace owner can delete it')
     }
     await ensureWorkspaceInviteSchema()
+    await db.delete(workspaceInviteUses).where(eq(workspaceInviteUses.workspaceId, data.id))
     await db.delete(workspaceScopedInvites).where(eq(workspaceScopedInvites.workspaceId, data.id))
     await db.delete(workspaceObjects).where(eq(workspaceObjects.workspaceId, data.id))
     await db.delete(workspaceMembers).where(eq(workspaceMembers.workspaceId, data.id))

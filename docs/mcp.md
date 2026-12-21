@@ -87,7 +87,7 @@ npx -y @smithery/cli install kylrix/kylrix --client antigravity
 | Category | Tools |
 |---|---|
 | **Identity & Scopes** | `get_my_profile`, `get_token_info`, `list_available_scopes`, `refresh_token_scopes` |
-| **Workspaces** | `list_workspaces`, `get_workspace`, `create_workspace`, `update_workspace`, `delete_workspace`, `list_workspace_collaborators`, `add_workspace_collaborator` |
+| **Workspaces** | `list_workspaces`, `get_workspace`, `create_workspace`, `update_workspace`, `delete_workspace`, `list_workspace_collaborators`, `add_workspace_collaborator`, `list_workspace_invites`, `create_workspace_invite`, `update_workspace_invite`, `revoke_workspace_invite` |
 | **Ideas** | `list_ideas`, `get_idea`, `create_idea`, `update_idea`, `delete_idea` |
 | **Goals & Tasks** | `list_goals`, `get_goal`, `create_goal`, `update_goal`, `delete_goal` |
 | **Calendar & Events** | `list_events`, `get_event`, `create_event`, `update_event`, `delete_event` |
@@ -99,6 +99,8 @@ npx -y @smithery/cli install kylrix/kylrix --client antigravity
 | **Threads** | `list_thread_messages`, `create_thread_message` |
 | **Agent Sessions** | `list_agent_sessions`, `get_agent_session`, `create_agent_session` |
 | **Trash** | `list_trash`, `restore_trash`, `purge_trash` |
+
+`create_workspace_invite` reuses an existing active invite with the same `scope` and `keychainScope` and only mints a new link when no match exists. Pass `noReuse: true` to explicitly request a brand-new link. Invite links are valid forever unless `expiresAt` or `expiresInDays` is supplied, and the invite list includes tracked viewers/joins (signed-in users or `Anonymous`).
 
 ---
 

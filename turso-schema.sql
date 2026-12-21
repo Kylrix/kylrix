@@ -1047,6 +1047,22 @@ CREATE TABLE workspace_scoped_invites (
     keychain_scope INTEGER NOT NULL DEFAULT 0,
     created_by TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
     revoked_at TEXT,
+    expires_at TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+
+CREATE TABLE workspace_invite_uses (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    invite_id TEXT,
+    invite_code TEXT NOT NULL,
+    user_id TEXT REFERENCES user(id) ON DELETE SET NULL,
+    visitor_key TEXT NOT NULL,
+    first_viewed_at TEXT NOT NULL,
+    last_viewed_at TEXT NOT NULL,
+    joined_at TEXT,
+    view_count INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   );
@@ -1069,6 +1085,7 @@ CREATE TABLE workspaces (
     invite_code TEXT,
     invite_access_scope TEXT NOT NULL DEFAULT 'read',
     invite_keychain_scope INTEGER NOT NULL DEFAULT 0,
+    invite_expires_at TEXT,
     is_public INTEGER DEFAULT 0,
     is_agentic INTEGER DEFAULT 0,
     is_locked INTEGER DEFAULT 0,
@@ -1246,6 +1263,12 @@ CREATE INDEX idx_workspace_members_user ON workspace_members(user_id);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_workspace_scoped_invites_code ON workspace_scoped_invites(code);
 
 CREATE INDEX IF NOT EXISTS idx_workspace_scoped_invites_workspace ON workspace_scoped_invites(workspace_id);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_workspace_invite_uses_identity ON workspace_invite_uses(invite_code, visitor_key);
+
+CREATE INDEX IF NOT EXISTS idx_workspace_invite_uses_workspace ON workspace_invite_uses(workspace_id);
+
+CREATE INDEX IF NOT EXISTS idx_workspace_invite_uses_code ON workspace_invite_uses(invite_code);
 
 CREATE INDEX idx_workspaces_agentic ON workspaces(is_agentic);
 

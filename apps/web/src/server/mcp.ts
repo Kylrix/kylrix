@@ -13,6 +13,7 @@ import {
   apiCreateTotp,
   apiCreateVaultItem,
   apiCreateWorkspace,
+  apiCreateWorkspaceInvite,
   apiAddWorkspaceCollaborator,
   apiDeleteAgentSession,
   apiDeleteChatChannel,
@@ -57,6 +58,7 @@ import {
   apiListTotp,
   apiListVaultItems,
   apiListWorkspaceCollaborators,
+  apiListWorkspaceInvites,
   apiListWorkspaces,
   apiInviteCollaborator,
   apiPostAgentMessage,
@@ -83,6 +85,8 @@ import {
   apiUpdateVaultItem,
   apiPruneVaultEnvItem,
   apiUpdateWorkspace,
+  apiUpdateWorkspaceInvite,
+  apiRevokeWorkspaceInvite,
   resolveMek,
   scopeOk,
 } from './api-v1'
@@ -1935,6 +1939,90 @@ const TOOLS: ToolDef[] = [
     },
     run: (auth, args) =>
       apiRemoveWorkspaceCollaborator(auth.userId, String(args.id), String(args.userId)),
+  },
+  {
+    name: 'list_workspace_invites',
+    description:
+      'List a workspace default invite link and scoped invite links, including expiry state and tracked viewers/joins for each link.',
+    resource: 'workspaces',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: { id: stringProp('Workspace id') },
+      required: ['id'],
+    },
+    run: (auth, args) => apiListWorkspaceInvites(auth.userId, String(args.id), auth),
+  },
+  {
+    name: 'create_workspace_invite',
+    description:
+      'Return a workspace invite link for a permission and keychain combination. By default this reuses an existing active link with the exact same scope and keychainScope instead of minting another one. Set noReuse: true explicitly to force a brand-new link even if a match exists. Links are valid forever unless expiresAt or expiresInDays is supplied.',
+    resource: 'workspaces',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: stringProp('Workspace id'),
+        scope: stringProp('Access scope: read, write, or admin (default read)'),
+        keychainScope: {
+          type: 'boolean',
+          description: 'Whether recipients can decrypt managed-keychain items',
+        },
+        label: stringProp('Optional label for a scoped link'),
+        expiresAt: stringProp('Optional ISO timestamp when the link expires; omit or null for forever'),
+        expiresInDays: numberProp('Optional validity in days from now'),
+        noReuse: {
+          type: 'boolean',
+          description: 'Explicitly force a new link even if a matching active link exists',
+        },
+      },
+      required: ['id'],
+    },
+    run: (auth, args) => apiCreateWorkspaceInvite(auth.userId, String(args.id), args, auth),
+  },
+  {
+    name: 'update_workspace_invite',
+    description:
+      'Update a workspace invite link by id (or "default") — permissions, label, or validity. Use expiresAt: null for forever.',
+    resource: 'workspaces',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: stringProp('Workspace id'),
+        inviteId: stringProp('Invite id, or "default" for the workspace default invite'),
+        scope: stringProp('Access scope: read, write, or admin'),
+        keychainScope: { type: 'boolean', description: 'Whether keychain access is included' },
+        label: stringProp('Label for a scoped link (empty clears it)'),
+        expiresAt: stringProp('ISO expiry timestamp, or null for forever'),
+        expiresInDays: numberProp('Validity in days from now'),
+      },
+      required: ['id', 'inviteId'],
+    },
+    run: (auth, args) =>
+      apiUpdateWorkspaceInvite(
+        auth.userId,
+        String(args.id),
+        String(args.inviteId),
+        args,
+        auth,
+      ),
+  },
+  {
+    name: 'revoke_workspace_invite',
+    description: 'Revoke a scoped workspace invite link immediately.',
+    resource: 'workspaces',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: stringProp('Workspace id'),
+        inviteId: stringProp('Scoped invite id'),
+      },
+      required: ['id', 'inviteId'],
+    },
+    run: (auth, args) =>
+      apiRevokeWorkspaceInvite(auth.userId, String(args.id), String(args.inviteId), auth),
   },
   {
     name: 'list_threads',

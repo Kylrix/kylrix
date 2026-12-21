@@ -21,6 +21,7 @@ import {
   apiCreateGoal,
   apiCreateIdea,
   apiCreateWorkspace,
+  apiCreateWorkspaceInvite,
   apiDeleteAgentSession,
   apiDeleteEvent,
   apiDeleteFlow,
@@ -65,6 +66,7 @@ import {
   apiBillingStatus,
   apiListBillingCoins,
   apiListWorkspaceCollaborators,
+  apiListWorkspaceInvites,
   apiAddWorkspaceCollaborator,
   apiGetWorkspace,
   apiDeleteWorkspace,
@@ -78,6 +80,8 @@ import {
   apiUpdateIdea,
   apiUpdateTotp,
   apiUpdateWorkspace,
+  apiUpdateWorkspaceInvite,
+  apiRevokeWorkspaceInvite,
   apiRemoveWorkspaceCollaborator,
   apiCreateTag,
   apiDeleteTag,
@@ -1104,6 +1108,39 @@ async function handle(request: Request, method: string, splat: string): Promise<
         if (method === 'DELETE' && targetId) {
           requireScope(auth, 'workspaces', 'write')
           return json(await apiRemoveWorkspaceCollaborator(auth.userId, id, targetId))
+        }
+      }
+      if (id && segments[2] === 'invites') {
+        const inviteId = segments[3] ? decodeURIComponent(segments[3]) : undefined
+        if (method === 'GET' && !inviteId) {
+          requireScope(auth, 'workspaces', 'read')
+          return json(await apiListWorkspaceInvites(auth.userId, id, auth))
+        }
+        if (method === 'POST' && !inviteId) {
+          requireScope(auth, 'workspaces', 'write')
+          const result = await apiCreateWorkspaceInvite(
+            auth.userId,
+            id,
+            await bodyOf(request),
+            auth,
+          )
+          return json(result, result.reused ? 200 : 201)
+        }
+        if (inviteId && (method === 'PATCH' || method === 'PUT' || method === 'POST')) {
+          requireScope(auth, 'workspaces', 'write')
+          return json(
+            await apiUpdateWorkspaceInvite(
+              auth.userId,
+              id,
+              inviteId,
+              await bodyOf(request),
+              auth,
+            ),
+          )
+        }
+        if (inviteId && method === 'DELETE') {
+          requireScope(auth, 'workspaces', 'write')
+          return json(await apiRevokeWorkspaceInvite(auth.userId, id, inviteId, auth))
         }
       }
       if (id && !segments[2]) {

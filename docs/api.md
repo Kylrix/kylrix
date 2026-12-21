@@ -69,6 +69,10 @@ Mint tokens: **Settings → Developers** on [kylrix.space](https://kylrix.space)
 - `GET /workspaces` · `POST /workspaces` · `GET|PATCH|DELETE /workspaces/:id`
 - `/projects` is an alias for `/workspaces`
 - `GET|POST /workspaces/:id/collaborators` · `POST /workspaces/:id/objects`
+- Invite links: `GET|POST /workspaces/:id/invites` · `PATCH|DELETE /workspaces/:id/invites/:inviteId` (`:inviteId` may be `default`)
+  - `POST` reuses an active link with the same `scope` + `keychainScope` by default; pass `noReuse: true` (or `no_reuse`) to force a fresh link.
+  - Links never expire unless `expiresAt` or `expiresInDays` is set; `expiresAt: null` restores forever.
+  - Responses include per-link `uses` with tracked viewers/joins (signed-in names or `Anonymous`).
 - **Nested projects:** `GET|POST /workspaces/:workspaceId/projects` · `GET|PATCH|DELETE /workspaces/:workspaceId/projects/:projectId`
 - Discussions: `GET /threads?parent_kind=workspace&parent_id=:id` · `POST /threads`
 

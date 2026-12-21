@@ -583,6 +583,7 @@ export const workspaces = sqliteTable('workspaces', {
   inviteCode: text('invite_code'),
   inviteAccessScope: text('invite_access_scope').notNull().default('read'),
   inviteKeychainScope: integer('invite_keychain_scope', { mode: 'boolean' }).notNull().default(false),
+  inviteExpiresAt: text('invite_expires_at'),
   isPublic: integer('is_public', { mode: 'boolean' }).default(false),
   isAgentic: integer('is_agentic', { mode: 'boolean' }).default(false),
   isLocked: integer('is_locked', { mode: 'boolean' }).default(false),
@@ -615,12 +616,36 @@ export const workspaceScopedInvites = sqliteTable(
     keychainScope: integer('keychain_scope', { mode: 'boolean' }).notNull().default(false),
     createdBy: text('created_by').notNull(),
     revokedAt: text('revoked_at'),
+    expiresAt: text('expires_at'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
   (table) => [
     index('workspace_scoped_invites_code_idx').on(table.code),
     index('workspace_scoped_invites_workspace_idx').on(table.workspaceId),
+  ],
+)
+
+export const workspaceInviteUses = sqliteTable(
+  'workspace_invite_uses',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id').notNull(),
+    inviteId: text('invite_id'),
+    inviteCode: text('invite_code').notNull(),
+    userId: text('user_id'),
+    visitorKey: text('visitor_key').notNull(),
+    firstViewedAt: text('first_viewed_at').notNull(),
+    lastViewedAt: text('last_viewed_at').notNull(),
+    joinedAt: text('joined_at'),
+    viewCount: integer('view_count').notNull().default(1),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [
+    uniqueIndex('workspace_invite_uses_identity_idx').on(table.inviteCode, table.visitorKey),
+    index('workspace_invite_uses_workspace_idx').on(table.workspaceId),
+    index('workspace_invite_uses_code_idx').on(table.inviteCode),
   ],
 )
 

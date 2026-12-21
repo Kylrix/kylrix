@@ -25,6 +25,7 @@ import {
   user,
   totpSecrets,
   vaultItems,
+  workspaceInviteUses,
   workspaceMembers,
   workspaceObjects,
   workspaceScopedInvites,
@@ -91,11 +92,16 @@ import {
   canUseWorkspaceKeychain,
   canWriteToWorkspace,
   canWriteWithWorkspaceKeychain,
+  ensureWorkspaceInviteLink,
   findWorkspaceCollaboratorByIdentifier,
   getPersonalWorkspaceGrants,
   getWorkspaceAccess,
   getWorkspaceCapabilities,
+  listWorkspaceInviteLinks,
   myWorkspaceIds,
+  normalizeInviteExpiry,
+  revokeWorkspaceInviteLink,
+  updateWorkspaceInviteLink,
   workspaceKeychainIds,
 } from './workspaces'
 import { ensureGoalEncryptionSchema, ensureWorkspaceInviteSchema } from './db/migrate-workspaces'
@@ -5731,6 +5737,8 @@ export async function apiDeleteWorkspace(userId: string, id: string) {
   if (target && id === (target.ownerId ?? target.creatorId)) {
     throw new ApiError(400, 'Your personal workspace cannot be deleted')
   }
+  await ensureWorkspaceInviteSchema()
+  await db.delete(workspaceInviteUses).where(eq(workspaceInviteUses.workspaceId, id))
   await db.delete(workspaceScopedInvites).where(eq(workspaceScopedInvites.workspaceId, id))
   await db.delete(workspaceMembers).where(eq(workspaceMembers.workspaceId, id))
   await db.delete(workspaceObjects).where(eq(workspaceObjects.workspaceId, id))
@@ -6000,6 +6008,169 @@ export async function apiRemoveWorkspaceCollaborator(
     .delete(workspaceMembers)
     .where(and(eq(workspaceMembers.workspaceId, id), eq(workspaceMembers.userId, targetUserId)))
   return { userId: targetUserId, removed: true, success: true }
+}
+
+function inviteScopeFromBody(body: Record<string, unknown>): 'read' | 'write' | 'admin' | undefined {
+  const raw =
+    body.scope !== undefined
+      ? body.scope
+      : body.accessScope !== undefined
+        ? body.accessScope
+        : body.access_scope !== undefined
+          ? body.access_scope
+          : body.permission
+  if (raw === undefined || raw === null || raw === '') return undefined
+  const normalized = String(raw).trim().toLowerCase()
+  if (normalized === 'read' || normalized === 'viewer') return 'read'
+  if (normalized === 'write' || normalized === 'editor') return 'write'
+  if (normalized === 'admin') return 'admin'
+  throw new ApiError(400, 'Scope must be read, write, or admin')
+}
+
+function inviteKeychainFromBody(body: Record<string, unknown>): boolean | undefined {
+  if (body.keychainScope !== undefined) return bool(body.keychainScope)
+  if (body.keychain_scope !== undefined) return bool(body.keychain_scope)
+  if (body.keychain !== undefined) return bool(body.keychain)
+  return undefined
+}
+
+function inviteExpiryFromBody(body: Record<string, unknown>): {
+  expiresAt: string | null | undefined
+  expiresInDays: number | null | undefined
+} {
+  let expiresAt: string | null | undefined
+  if ('expiresAt' in body || 'expires_at' in body) {
+    const raw = 'expiresAt' in body ? body.expiresAt : body.expires_at
+    expiresAt = raw === null || raw === undefined ? null : String(raw)
+  }
+  let expiresInDays: number | null | undefined
+  if ('expiresInDays' in body || 'expires_in_days' in body) {
+    const raw = 'expiresInDays' in body ? body.expiresInDays : body.expires_in_days
+    expiresInDays = raw === null || raw === undefined ? null : Number(raw)
+  }
+  return { expiresAt, expiresInDays }
+}
+
+async function assertWorkspaceInviteAdmin(
+  userId: string,
+  workspaceId: string,
+  actor: BearerAuth | null | undefined,
+  mode: 'read' | 'write',
+) {
+  const rows = await db
+    .select({
+      id: workspaces.id,
+      name: workspaces.name,
+      creatorId: workspaces.creatorId,
+      ownerId: workspaces.ownerId,
+    })
+    .from(workspaces)
+    .where(eq(workspaces.id, workspaceId))
+    .limit(1)
+  const row = rows.at(0)
+  if (!row) throw new ApiError(404, 'Workspace not found')
+  if (actor) {
+    const resource = {
+      type: 'workspace' as const,
+      ownerId: row.ownerId ?? row.creatorId,
+      title: row.name,
+    }
+    if (mode === 'write') {
+      await ensureObjectWrite(
+        actor,
+        'workspace',
+        row.id,
+        resource,
+        'You do not have access to this workspace',
+      )
+    } else {
+      await ensureObjectRead(actor, 'workspace', row.id, resource, 'Workspace not found')
+    }
+  }
+  if (!(await canManageWorkspace(userId, workspaceId))) {
+    throw new ApiError(403, 'Only workspace admins can manage invite links')
+  }
+}
+
+export async function apiListWorkspaceInvites(
+  userId: string,
+  workspaceId: string,
+  actor?: BearerAuth | null,
+) {
+  await assertWorkspaceInviteAdmin(userId, workspaceId, actor, 'read')
+  return listWorkspaceInviteLinks(workspaceId, userId)
+}
+
+export async function apiCreateWorkspaceInvite(
+  userId: string,
+  workspaceId: string,
+  body: Record<string, unknown>,
+  actor?: BearerAuth | null,
+) {
+  await assertWorkspaceInviteAdmin(userId, workspaceId, actor, 'write')
+  const scope = inviteScopeFromBody(body) ?? 'read'
+  const keychainScope = inviteKeychainFromBody(body) ?? false
+  const label = str(body.label, 80).trim() || null
+  const noReuse = bool(body.noReuse ?? body.no_reuse)
+  const expiry = normalizeInviteExpiry(inviteExpiryFromBody(body))
+  if (expiry.error) throw new ApiError(400, expiry.error)
+  try {
+    return await ensureWorkspaceInviteLink({
+      workspaceId,
+      userId,
+      scope,
+      keychainScope,
+      label,
+      expiresAt: expiry.value,
+      noReuse,
+    })
+  } catch (caught) {
+    throw new ApiError(400, caught instanceof Error ? caught.message : 'Could not create invite link')
+  }
+}
+
+export async function apiUpdateWorkspaceInvite(
+  userId: string,
+  workspaceId: string,
+  inviteId: string,
+  body: Record<string, unknown>,
+  actor?: BearerAuth | null,
+) {
+  await assertWorkspaceInviteAdmin(userId, workspaceId, actor, 'write')
+  const scope = inviteScopeFromBody(body)
+  const keychainScope = inviteKeychainFromBody(body)
+  const label =
+    body.label !== undefined ? str(body.label, 80).trim() || null : undefined
+  const expiry = normalizeInviteExpiry(inviteExpiryFromBody(body))
+  if (expiry.error) throw new ApiError(400, expiry.error)
+  try {
+    return await updateWorkspaceInviteLink({
+      workspaceId,
+      actorUserId: userId,
+      inviteId,
+      scope,
+      keychainScope,
+      label,
+      expiresAt: expiry.value,
+    })
+  } catch (caught) {
+    throw new ApiError(400, caught instanceof Error ? caught.message : 'Could not update invite link')
+  }
+}
+
+export async function apiRevokeWorkspaceInvite(
+  userId: string,
+  workspaceId: string,
+  inviteId: string,
+  actor?: BearerAuth | null,
+) {
+  await assertWorkspaceInviteAdmin(userId, workspaceId, actor, 'write')
+  try {
+    await revokeWorkspaceInviteLink(workspaceId, inviteId)
+  } catch (caught) {
+    throw new ApiError(400, caught instanceof Error ? caught.message : 'Could not revoke invite link')
+  }
+  return { id: inviteId, revoked: true, success: true }
 }
 
 export async function apiCreateWorkspace(userId: string, body: Record<string, unknown>) {
