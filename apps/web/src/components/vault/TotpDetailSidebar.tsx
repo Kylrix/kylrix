@@ -61,6 +61,7 @@ type TotpView = TotpSecretRow & {
   pendingMetadata?: string | null
 }
 
+const SIDEBAR_INPUT_NESTED = SIDEBAR_INPUT.replace('bg-[var(--ob-surface)]', 'bg-[var(--ob-canvas)]')
 const ALGORITHMS = ['SHA1', 'SHA256', 'SHA512'] as const
 
 export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: string }) {
@@ -473,7 +474,7 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
         title="Smart Code"
         onClose={() => api.close()}
       >
-        <p className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-sm text-white">
+        <p className="rounded-xl border border-white/10 bg-[var(--ob-canvas)] px-3 py-2 text-sm text-white">
           This authenticator could not be found.
         </p>
       </SidebarFrame>
@@ -548,7 +549,7 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
             <input
               value={issuer}
               onChange={(event) => setIssuer(event.target.value)}
-              className={SIDEBAR_INPUT}
+              className={SIDEBAR_INPUT_NESTED}
             />
           </label>
           <label className="flex flex-col gap-1.5">
@@ -557,7 +558,7 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               value={accountName}
               onChange={(event) => setAccountName(event.target.value)}
               autoComplete="off"
-              className={SIDEBAR_INPUT}
+              className={SIDEBAR_INPUT_NESTED}
             />
           </label>
           <label className="flex flex-col gap-1.5">
@@ -567,7 +568,7 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               onChange={(event) => setSecret(event.target.value)}
               autoComplete="off"
               spellCheck={false}
-              className={`${SIDEBAR_INPUT} font-mono tracking-wide`}
+              className={`${SIDEBAR_INPUT_NESTED} font-mono tracking-wide`}
             />
           </label>
           <label className="flex flex-col gap-1.5">
@@ -576,10 +577,10 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               value={url}
               onChange={(event) => setUrl(event.target.value)}
               placeholder="https://example.com"
-              className={SIDEBAR_INPUT}
+              className={SIDEBAR_INPUT_NESTED}
             />
           </label>
-          <div className="rounded-2xl border border-white/[0.06] bg-[#0A0908] p-3.5">
+          <div className="rounded-2xl border border-white/[0.06] bg-[var(--ob-canvas)] p-3.5">
             <p className="font-mono text-[10px] font-bold tracking-widest text-white uppercase">
               Code settings
             </p>
@@ -592,7 +593,7 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                   className={SIDEBAR_INPUT}
                 >
                   {ALGORITHMS.map((value) => (
-                    <option key={value} value={value} className="bg-[#0A0908]">
+                    <option key={value} value={value} className="bg-[var(--ob-surface)]">
                       {value}
                     </option>
                   ))}
@@ -704,7 +705,7 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     >
       <div className="flex flex-col gap-3">
         {code ? (
-          <div className="rounded-2xl border border-white/[0.08] bg-[#0A0908] p-4 text-center">
+          <div className="rounded-2xl border border-white/[0.08] bg-[var(--ob-canvas)] p-4 text-center">
             <p className="font-mono text-[10px] font-bold tracking-widest text-white uppercase">
               Current code
             </p>
@@ -717,7 +718,7 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                 type="button"
                 onClick={() => void copyCode(code)}
                 aria-label="Copy code"
-                className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 text-white hover:bg-white/5 hover:text-white"
+                className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-[var(--ob-surface)] text-white hover:border-white/25 hover:text-white"
               >
                 {copied ? (
                   <Check size={14} className="text-white" />
@@ -727,7 +728,7 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               </button>
             </div>
             <div className="mt-4 flex items-center gap-2">
-              <div className="h-1 flex-1 overflow-hidden rounded-full bg-white/5">
+              <div className="h-1 flex-1 overflow-hidden rounded-full bg-[var(--ob-surface)]">
                 <div
                   className="h-full rounded-full bg-[#10B981] transition-[width] duration-1000 ease-linear"
                   style={{ width: `${progress}%` }}
@@ -739,13 +740,13 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
             </div>
           </div>
         ) : (
-          <div className="rounded-2xl border border-white/[0.08] bg-[#0A0908] px-4 py-6 text-center">
+          <div className="rounded-2xl border border-white/[0.08] bg-[var(--ob-canvas)] px-4 py-6 text-center">
             <p className="text-sm text-white">
               This authenticator key could not be read on this device.
             </p>
           </div>
         )}
-        <div className="rounded-2xl border border-white/[0.06] bg-[#0A0908] p-3.5">
+        <div className="rounded-2xl border border-white/[0.06] bg-[var(--ob-canvas)] p-3.5">
           <p className="font-mono text-[10px] font-bold tracking-widest text-white uppercase">
             Details
           </p>

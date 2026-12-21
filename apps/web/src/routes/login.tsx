@@ -14,8 +14,8 @@ export const Route = createFileRoute('/login')({
 
 function LoginPage() {
   return (
-    <main className="flex min-h-dvh justify-center bg-[#161412] px-4 pt-2 pb-16">
-      <div className="w-full max-w-[480px] overflow-hidden rounded-[24px] border border-white/10 bg-[#161412] shadow-2xl">
+    <main className="flex min-h-dvh justify-center bg-[var(--ob-canvas)] px-4 pt-2 pb-16">
+      <div className="w-full max-w-[480px] overflow-hidden rounded-[24px] border border-white/10 bg-[var(--ob-surface)] shadow-2xl">
         <LoginPanel inline onSuccess={() => window.location.assign('/app')} />
       </div>
     </main>

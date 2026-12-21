@@ -504,7 +504,7 @@ function AuthorizeGateDrawer({
                     className={`cursor-pointer rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition-colors disabled:opacity-50 ${
                       method === candidate
                         ? 'border-[#818CF8]/50 bg-[#6366F1]/15 text-white'
-                        : 'border-white/10 bg-white/[0.03] text-white hover:bg-white/[0.06] hover:text-white'
+                        : 'border-white/10 bg-[var(--ob-canvas)] text-white hover:border-white/25 hover:text-white'
                     }`}
                   >
                     {METHOD_LABELS[candidate]}
@@ -656,7 +656,7 @@ function AuthorizeGateDrawer({
           </>
         )}
 
-        <SidebarGhostButton onClick={onClose} disabled={busy}>
+        <SidebarGhostButton onClick={onClose} disabled={busy} className="!bg-[var(--ob-canvas)]">
           Cancel
         </SidebarGhostButton>
       </div>

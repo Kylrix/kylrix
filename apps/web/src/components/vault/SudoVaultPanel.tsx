@@ -10,6 +10,7 @@ import {
   SidebarLabel,
   SidebarPrimaryButton,
 } from '../sidebar/SidebarChrome'
+const SIDEBAR_INPUT_NESTED = SIDEBAR_INPUT.replace('bg-[var(--ob-surface)]', 'bg-[var(--ob-canvas)]')
 import type { SudoIntent } from './VaultSession'
 import { VAULT_MIN_PASSWORD_LENGTH, useVaultSession } from './VaultSession'
 
@@ -316,8 +317,7 @@ export function SudoVaultPanel({
               accent="#10B981"
               onClick={() => void handleSubmit()}
               disabled={primaryDisabled}
-              className="text-white"
-            >
+              >
               {primaryLabel}
             </SidebarPrimaryButton>
           )}
@@ -336,7 +336,7 @@ export function SudoVaultPanel({
         )}
 
         {mode === 'checking' && (
-          <div className="flex items-center gap-2.5 rounded-2xl border border-white/10 bg-[#0A0908] px-3.5 py-3 text-sm text-white">
+          <div className="flex items-center gap-2.5 rounded-2xl border border-white/10 bg-[var(--ob-canvas)] px-3.5 py-3 text-sm text-white">
             <ShieldCheck size={16} className="text-white" />
             <span>Checking your vault…</span>
           </div>
@@ -349,7 +349,7 @@ export function SudoVaultPanel({
         )}
 
         {mode === 'passkey' && (
-          <div className="flex items-start gap-2.5 rounded-2xl border border-white/10 bg-[#0A0908] px-3.5 py-3 text-sm text-white">
+          <div className="flex items-start gap-2.5 rounded-2xl border border-white/10 bg-[var(--ob-canvas)] px-3.5 py-3 text-sm text-white">
             <Fingerprint size={17} className="mt-0.5 shrink-0 text-white" />
             <span>
               {busy
@@ -376,7 +376,7 @@ export function SudoVaultPanel({
                 placeholder="Enter current master password"
                 autoFocus
                 autoComplete="current-password"
-                className={`${SIDEBAR_INPUT} pr-10`}
+                className={`${SIDEBAR_INPUT_NESTED} pr-10`}
               />
               <button
                 type="button"
@@ -402,7 +402,7 @@ export function SudoVaultPanel({
                 placeholder={mode === 'change' ? 'New master password' : 'Enter master password'}
                 autoFocus={mode === 'unlock'}
                 autoComplete={mode === 'change' ? 'new-password' : 'current-password'}
-                className={`${SIDEBAR_INPUT} pr-10`}
+                className={`${SIDEBAR_INPUT_NESTED} pr-10`}
               />
               <button
                 type="button"
@@ -435,7 +435,7 @@ export function SudoVaultPanel({
                 onChange={(event) => setConfirm(event.target.value)}
                 placeholder="Type it again"
                 autoComplete="new-password"
-                className={SIDEBAR_INPUT}
+                className={SIDEBAR_INPUT_NESTED}
               />
             </label>
             <p className="text-xs leading-5 text-white">

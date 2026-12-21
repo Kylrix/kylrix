@@ -34,8 +34,8 @@ export function WorkspaceSwitcher({
         collapsed ? 'justify-center p-1' : 'px-2.5 py-2'
       } ${
         open
-          ? 'border-white/[0.16] bg-[#161412]'
-          : 'border-white/[0.08] bg-white/[0.04] hover:border-white/[0.18] hover:bg-[#161412]'
+          ? 'border-white/[0.2] bg-[var(--ob-canvas)]'
+          : 'border-white/[0.08] bg-[var(--ob-canvas)] hover:border-white/[0.18]'
       }`}
     >
       <span className={`flex min-w-0 items-center gap-2.5 ${collapsed ? '' : 'flex-1'}`}>
@@ -51,10 +51,10 @@ export function WorkspaceSwitcher({
         </span>
         {!collapsed && (
           <span className="min-w-0 flex-1 overflow-hidden text-left">
-            <span className="block truncate text-[0.82rem] font-extrabold leading-tight text-[var(--ob-text-strong)]">
+            <span className="block truncate text-[0.82rem] font-extrabold leading-tight text-white">
               {label}
             </span>
-            <span className="block truncate text-[0.68rem] font-semibold leading-tight text-[var(--ob-text-strong)] opacity-60">
+            <span className="block truncate text-[0.68rem] font-semibold leading-tight text-white">
               {subtitle}
             </span>
           </span>
@@ -63,7 +63,7 @@ export function WorkspaceSwitcher({
       {!collapsed && (
         <ChevronDown
           size={15}
-          className={`shrink-0 text-[var(--ob-text-strong)] opacity-70 transition-transform ${
+          className={`shrink-0 text-white transition-transform ${
             open ? 'rotate-180' : ''
           }`}
         />

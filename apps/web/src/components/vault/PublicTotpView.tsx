@@ -185,8 +185,8 @@ export function PublicTotpView({
           }}
         />
 
-        <article className="mx-auto max-w-[400px] rounded-[20px] border border-white/[0.08] bg-[#161412] p-6 text-center shadow-[0_24px_60px_-28px_rgba(0,0,0,0.95)] sm:p-8">
-          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border-2 border-white/20 bg-black text-white">
+        <article className="mx-auto max-w-[400px] rounded-[20px] border border-white/[0.08] bg-[var(--ob-surface)] p-6 text-center shadow-[0_24px_60px_-28px_rgba(0,0,0,0.95)] sm:p-8">
+          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border-2 border-white/20 bg-[var(--ob-canvas)] text-white">
             <Shield size={22} />
           </span>
           <p className="mt-4 inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-white">
@@ -201,7 +201,7 @@ export function PublicTotpView({
           )}
 
           {needsKey ? (
-            <p className="mt-5 rounded-2xl border border-white/15 bg-black px-4 py-3 text-xs leading-5 text-white">
+            <p className="mt-5 rounded-2xl border border-white/15 bg-[var(--ob-canvas)] px-4 py-3 text-xs leading-5 text-white">
               This link is missing its unlock key. Ask the owner for a fresh share link.
             </p>
           ) : (
@@ -209,7 +209,7 @@ export function PublicTotpView({
               <button
                 type="button"
                 onClick={() => void copy()}
-                className="flex w-full items-center justify-center gap-2.5 rounded-2xl border border-white/15 bg-black px-4 py-4 font-mono text-[36px] font-bold leading-none tracking-[0.12em] text-white transition-colors hover:border-[#6366F1]/60"
+                className="flex w-full items-center justify-center gap-2.5 rounded-2xl border border-white/15 bg-[var(--ob-canvas)] px-4 py-4 font-mono text-[36px] font-bold leading-none tracking-[0.12em] text-white transition-colors hover:border-[#6366F1]/60"
               >
                 {code ? code.replace(/(\d{3})(?=\d)/g, '$1 ') : '--- ---'}
                 {copied ? (

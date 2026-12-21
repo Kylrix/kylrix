@@ -194,7 +194,7 @@ export function LockedAccountScreen({ user }: { user: SessionUser }) {
             type="button"
             onClick={() => void signOut()}
             disabled={signingOut}
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-2.5 text-xs font-semibold text-[var(--ob-text-strong)] transition-colors hover:bg-[var(--ob-hover)] disabled:opacity-50"
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-4 py-2.5 text-xs font-semibold text-[var(--ob-text-strong)] transition-colors hover:border-white/25 disabled:opacity-50"
           >
             {signingOut ? (
               <Loader2 size={14} className="animate-spin" />
@@ -518,7 +518,7 @@ function UnlockDrawerContent({
                 className={`cursor-pointer rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition-colors disabled:opacity-50 ${
                   method === factor
                     ? 'border-[#818CF8]/50 bg-[#6366F1]/15 text-white'
-                    : 'border-white/10 bg-white/[0.03] text-white hover:bg-white/[0.06] hover:text-white'
+                    : 'border-white/10 bg-[var(--ob-canvas)] text-white hover:border-white/25 hover:text-white'
                 }`}
               >
                 {FACTOR_LABELS[factor]}
@@ -597,7 +597,7 @@ function UnlockDrawerContent({
                   className={`flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-2.5 py-2 text-[11px] font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
                     emailChannel === 'telegram' && status.telegramAvailable
                       ? 'border-[#818CF8]/50 bg-[#6366F1]/15 text-white'
-                      : 'border-white/10 bg-white/[0.03] text-white hover:bg-white/[0.06]'
+                      : 'border-white/10 bg-[var(--ob-canvas)] text-white hover:border-white/25'
                   }`}
                 >
                   <Smartphone size={13} />
@@ -610,7 +610,7 @@ function UnlockDrawerContent({
                   className={`flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-2.5 py-2 text-[11px] font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
                     emailChannel === 'email'
                       ? 'border-[#818CF8]/50 bg-[#6366F1]/15 text-white'
-                      : 'border-white/10 bg-white/[0.03] text-white hover:bg-white/[0.06]'
+                      : 'border-white/10 bg-[var(--ob-canvas)] text-white hover:border-white/25'
                   }`}
                 >
                   <Mail size={13} />

@@ -128,7 +128,7 @@ function GiftProContent({ api }: { api: SidebarLayerApi }) {
               type="button"
               onClick={() => api.close()}
               disabled={busy}
-              className="inline-flex h-11 flex-1 cursor-pointer items-center justify-center rounded-[14px] border border-white/[0.18] bg-[#000000] px-4 text-xs font-extrabold text-white transition-colors hover:border-white/35 disabled:cursor-not-allowed disabled:opacity-45"
+              className="inline-flex h-11 flex-1 cursor-pointer items-center justify-center rounded-[14px] border border-white/[0.18] bg-[var(--ob-surface)] px-4 text-xs font-extrabold text-white transition-colors hover:border-white/35 disabled:cursor-not-allowed disabled:opacity-45"
             >
               Cancel
             </button>
@@ -165,7 +165,7 @@ function GiftProContent({ api }: { api: SidebarLayerApi }) {
         }}
         className="flex flex-col gap-3"
       >
-        <section className="ob-depth-card rounded-[22px] border border-white/[0.16] bg-[#000000] p-4">
+        <section className="ob-depth-card rounded-[22px] border border-white/[0.16] bg-[var(--ob-canvas)] p-4">
           <div className="flex items-start gap-3">
             <span className="grid h-11 w-11 shrink-0 place-items-center rounded-[14px] border border-[#6366F1]/35 bg-[#6366F1]/15 text-white">
               <Gift size={20} />
@@ -187,7 +187,7 @@ function GiftProContent({ api }: { api: SidebarLayerApi }) {
             {['Pro monthly', '1 month', 'Instant activation'].map((label) => (
               <span
                 key={label}
-                className="inline-flex items-center rounded-full border border-white/[0.16] bg-[#161412] px-2.5 py-1 text-[10px] font-bold text-white"
+                className="inline-flex items-center rounded-full border border-white/[0.16] bg-[var(--ob-surface)] px-2.5 py-1 text-[10px] font-bold text-white"
               >
                 {label}
               </span>
@@ -195,7 +195,7 @@ function GiftProContent({ api }: { api: SidebarLayerApi }) {
           </div>
         </section>
 
-        <section className="rounded-[22px] border border-white/[0.16] bg-[#000000] p-4">
+        <section className="rounded-[22px] border border-white/[0.16] bg-[var(--ob-canvas)] p-4">
           <div className="mb-2.5 flex items-center justify-between gap-3">
             <label
               htmlFor="gift-recipient-search"
@@ -228,7 +228,7 @@ function GiftProContent({ api }: { api: SidebarLayerApi }) {
           />
 
           {selected ? (
-            <div className="mt-3 rounded-[16px] border border-[#6366F1]/45 bg-[#161412] p-3">
+            <div className="mt-3 rounded-[16px] border border-[#6366F1]/45 bg-[var(--ob-surface)] p-3">
               <div className="flex items-center gap-3">
                 <IdentityAvatar
                   src={selected.image}
@@ -260,7 +260,7 @@ function GiftProContent({ api }: { api: SidebarLayerApi }) {
                   }}
                   disabled={busy}
                   aria-label="Clear selected recipient"
-                  className="grid h-8 w-8 shrink-0 cursor-pointer place-items-center rounded-[10px] border border-white/[0.14] bg-[#000000] text-white transition-colors hover:border-white/30 disabled:opacity-45"
+                  className="grid h-8 w-8 shrink-0 cursor-pointer place-items-center rounded-[10px] border border-white/[0.14] bg-[var(--ob-canvas)] text-white transition-colors hover:border-white/30 disabled:opacity-45"
                 >
                   <X size={14} />
                 </button>
@@ -273,7 +273,7 @@ function GiftProContent({ api }: { api: SidebarLayerApi }) {
           ) : null}
         </section>
 
-        <section className="rounded-[22px] border border-white/[0.14] bg-[#000000] p-4">
+        <section className="rounded-[22px] border border-white/[0.14] bg-[var(--ob-canvas)] p-4">
           <p className="m-0 font-mono text-[10px] font-bold tracking-[0.16em] text-white uppercase">
             How it works
           </p>
@@ -282,7 +282,7 @@ function GiftProContent({ api }: { api: SidebarLayerApi }) {
               const Icon = step.icon
               return (
                 <li key={step.title} className="flex items-start gap-2.5">
-                  <span className="grid h-7 w-7 shrink-0 place-items-center rounded-[10px] border border-white/[0.14] bg-[#161412] text-white">
+                  <span className="grid h-7 w-7 shrink-0 place-items-center rounded-[10px] border border-white/[0.14] bg-[var(--ob-surface)] text-white">
                     <Icon size={14} />
                   </span>
                   <div className="min-w-0">

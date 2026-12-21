@@ -24,6 +24,7 @@ import {
   SidebarIconAction,
   SidebarLabel,
 } from '../sidebar/SidebarChrome'
+const SIDEBAR_INPUT_NESTED = SIDEBAR_INPUT.replace('bg-[var(--ob-surface)]', 'bg-[var(--ob-canvas)]')
 import { useVaultSession } from './VaultSession'
 import { listCacheSync } from '../../lib/offline/store'
 import {
@@ -104,7 +105,7 @@ function FieldRow({
   }
 
   return (
-    <div className="flex items-start gap-2 rounded-xl border border-white/[0.08] bg-[#0A0908] px-3 py-2">
+    <div className="flex items-start gap-2 rounded-xl border border-white/[0.08] bg-[var(--ob-canvas)] px-3 py-2">
       <div className="min-w-0 flex-1">
         <p className="font-mono text-[10px] font-bold tracking-widest text-white uppercase">
           {label}
@@ -119,7 +120,7 @@ function FieldRow({
             type="button"
             onClick={() => setRevealed((current) => !current)}
             aria-label={revealed ? `Hide ${label}` : `Show ${label}`}
-            className="flex h-7 w-7 items-center justify-center rounded-lg text-white hover:bg-white/5 hover:text-white"
+            className="flex h-7 w-7 items-center justify-center rounded-lg border border-transparent text-white hover:border-white/20 hover:text-white"
           >
             {revealed ? <EyeOff size={13} /> : <Eye size={13} />}
           </button>
@@ -128,7 +129,7 @@ function FieldRow({
           type="button"
           onClick={() => void copy()}
           aria-label={`Copy ${label}`}
-          className="flex h-7 w-7 items-center justify-center rounded-lg text-white hover:bg-white/5 hover:text-white"
+          className="flex h-7 w-7 items-center justify-center rounded-lg border border-transparent text-white hover:border-white/20 hover:text-white"
         >
           {copied ? <Check size={13} className="text-white" /> : <Copy size={13} />}
         </button>
@@ -512,7 +513,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
         title="Vault item"
         onClose={() => api.close()}
       >
-        <p className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-sm text-white">
+        <p className="rounded-xl border border-white/10 bg-[var(--ob-canvas)] px-3 py-2 text-sm text-white">
           This item could not be found.
         </p>
       </SidebarFrame>
@@ -624,7 +625,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
             <input
               value={draft.name}
               onChange={(event) => setDraft({ ...draft, name: event.target.value })}
-              className={SIDEBAR_INPUT}
+              className={SIDEBAR_INPUT_NESTED}
             />
           </label>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -633,7 +634,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
               <input
                 value={draft.username}
                 onChange={(event) => setDraft({ ...draft, username: event.target.value })}
-                className={SIDEBAR_INPUT}
+                className={SIDEBAR_INPUT_NESTED}
                 autoComplete="off"
               />
             </label>
@@ -642,7 +643,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
               <input
                 value={draft.password}
                 onChange={(event) => setDraft({ ...draft, password: event.target.value })}
-                className={SIDEBAR_INPUT}
+                className={SIDEBAR_INPUT_NESTED}
                 autoComplete="new-password"
               />
             </label>
@@ -651,7 +652,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
               <input
                 value={draft.url}
                 onChange={(event) => setDraft({ ...draft, url: event.target.value })}
-                className={SIDEBAR_INPUT}
+                className={SIDEBAR_INPUT_NESTED}
               />
             </label>
           </div>
@@ -662,7 +663,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
                 <input
                   value={draft.cardNumber}
                   onChange={(event) => setDraft({ ...draft, cardNumber: event.target.value })}
-                  className={SIDEBAR_INPUT}
+                  className={SIDEBAR_INPUT_NESTED}
                 />
               </label>
               <label className="flex flex-col gap-1.5">
@@ -672,7 +673,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
                   onChange={(event) =>
                     setDraft({ ...draft, cardholderName: event.target.value })
                   }
-                  className={SIDEBAR_INPUT}
+                  className={SIDEBAR_INPUT_NESTED}
                 />
               </label>
               <label className="flex flex-col gap-1.5">
@@ -680,7 +681,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
                 <input
                   value={draft.cardExpiry}
                   onChange={(event) => setDraft({ ...draft, cardExpiry: event.target.value })}
-                  className={SIDEBAR_INPUT}
+                  className={SIDEBAR_INPUT_NESTED}
                 />
               </label>
               <label className="flex flex-col gap-1.5">
@@ -688,7 +689,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
                 <input
                   value={draft.cardCVV}
                   onChange={(event) => setDraft({ ...draft, cardCVV: event.target.value })}
-                  className={SIDEBAR_INPUT}
+                  className={SIDEBAR_INPUT_NESTED}
                 />
               </label>
               <label className="flex flex-col gap-1.5">
@@ -696,12 +697,12 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
                 <input
                   value={draft.cardPIN}
                   onChange={(event) => setDraft({ ...draft, cardPIN: event.target.value })}
-                  className={SIDEBAR_INPUT}
+                  className={SIDEBAR_INPUT_NESTED}
                 />
               </label>
             </div>
           )}
-          <div className="flex flex-col gap-2 rounded-2xl border border-white/[0.06] bg-[#0A0908] p-3.5">
+          <div className="flex flex-col gap-2 rounded-2xl border border-white/[0.06] bg-[var(--ob-canvas)] p-3.5">
             <div className="flex items-center justify-between">
               <SidebarLabel>Custom fields</SidebarLabel>
               <button
@@ -737,7 +738,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
                       type="button"
                       onClick={() => removeCustomField(field.id)}
                       aria-label="Remove custom field"
-                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white hover:bg-white/5 hover:text-white"
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-transparent text-white hover:border-white/20 hover:text-white"
                     >
                       <X size={13} />
                     </button>
@@ -752,7 +753,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
           </div>
           <label className="flex flex-col gap-1.5">
             <SidebarLabel>Notes</SidebarLabel>
-            <div className="rounded-xl border border-white/10 bg-[#0A0908] px-3 py-1 transition-colors focus-within:border-[#10B981]/40">
+            <div className="rounded-xl border border-white/10 bg-[var(--ob-canvas)] px-3 py-1 transition-colors focus-within:border-[#10B981]/40">
               <MarkdownEditor
                 value={draft.notes}
                 onChange={(next) => setDraft({ ...draft, notes: next })}
@@ -816,7 +817,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
     >
       <div className="flex flex-col gap-2.5">
         {!hasPreviewFields && (
-          <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2.5 text-xs text-white">
+          <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-[var(--ob-canvas)] px-3 py-2.5 text-xs text-white">
             <ShieldCheck size={14} className="text-white" />
             No readable fields were found for this item.
           </div>
@@ -850,7 +851,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
                   onClick={() =>
                     void navigator.clipboard.writeText(namesOnlyText).catch(() => undefined)
                   }
-                  className="rounded-lg border border-[#6366F1]/40 px-2.5 py-1.5 text-[10px] font-bold text-white transition-colors hover:bg-[#6366F1]/20"
+                  className="rounded-lg border border-[#6366F1]/40 px-2.5 py-1.5 text-[10px] font-bold text-white transition-colors hover:border-[#6366F1]/60"
                 >
                   Copy names only
                 </button>
@@ -862,7 +863,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
           <FieldRow key={`${pair.label}-${pair.value}`} label={pair.label} value={pair.value} />
         ))}
         {preview?.notes && (
-          <div className="rounded-xl border border-white/[0.08] bg-[#0A0908] px-3 py-2">
+          <div className="rounded-xl border border-white/[0.08] bg-[var(--ob-canvas)] px-3 py-2">
             <p className="font-mono text-[10px] font-bold tracking-widest text-white uppercase">
               Notes
             </p>

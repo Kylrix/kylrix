@@ -20,7 +20,7 @@ export function LoginPanel({
   const [step, setStep] = useState<AuthStep>('initial')
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-col">
+    <div className="flex h-full min-h-0 w-full flex-col bg-[var(--ob-surface)]">
       <div className="flex shrink-0 items-center justify-between border-b border-white/[0.06] bg-[var(--ob-panel)] px-5 py-4">
         <div className="flex min-w-0 items-center gap-3">
           {step !== 'initial' && (
@@ -28,7 +28,7 @@ export function LoginPanel({
               type="button"
               onClick={() => setStep((current) => (current === 'otp' ? 'email' : 'initial'))}
               aria-label="Back"
-              className="cursor-pointer rounded-lg border border-white/5 bg-white/[0.04] p-1.5 text-white transition-all hover:border-white/20 hover:text-white"
+              className="cursor-pointer rounded-lg border border-white/10 bg-[var(--ob-surface)] p-1.5 text-white transition-all hover:border-white/25 hover:text-white"
             >
               <ArrowLeft className="h-[18px] w-[18px]" />
             </button>
@@ -42,14 +42,14 @@ export function LoginPanel({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-white/5 bg-white/[0.04] text-white transition-all hover:border-white/20 hover:text-white"
+            className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-white/10 bg-[var(--ob-surface)] text-white transition-all hover:border-white/25 hover:text-white"
           >
             <X className="h-[18px] w-[18px]" />
           </button>
         )}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto bg-[var(--ob-panel)] px-5 py-5">
+      <div className="min-h-0 flex-1 overflow-y-auto bg-[var(--ob-surface)] px-5 py-5">
         <AuthForm
           step={step}
           onStepChange={setStep}

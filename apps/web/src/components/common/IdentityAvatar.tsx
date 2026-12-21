@@ -99,7 +99,7 @@ export function IdentityAvatar({
       {verified && (
         <CheckCircle2
           size={verifiedSize}
-          className="absolute bottom-0 right-0 rounded-full bg-[#0E0D0C] text-white"
+          className="absolute bottom-0 right-0 rounded-full bg-[var(--ob-canvas)] text-white"
         />
       )}
     </span>

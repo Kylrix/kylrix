@@ -167,7 +167,7 @@ export function ContextMenuProvider({ children }: { children: ReactNode }) {
     if (!desktop) return
     const current = sidebarRef.current
     const render = (api: SidebarLayerApi) => (
-      <div className="flex h-full min-h-0 w-full flex-col bg-[#161412] text-white">
+      <div className="flex h-full min-h-0 w-full flex-col bg-[var(--ob-surface)] text-white">
         <ContextMenuPanel
           key={menu.id}
           onCloseAction={() => {
@@ -443,12 +443,12 @@ export function ContextMenuProvider({ children }: { children: ReactNode }) {
               />
               <div
                 data-kylrix-context-menu="true"
-                className="animate-slide-up fixed inset-x-0 bottom-0 z-[10100] flex max-h-[60dvh] w-full max-w-none flex-col overflow-hidden rounded-t-[28px] border-t border-white/[0.08] bg-[#161412] pb-[env(safe-area-inset-bottom)] text-white shadow-[0_-24px_60px_rgba(0,0,0,0.85)]"
+                className="animate-slide-up fixed inset-x-0 bottom-0 z-[10100] flex max-h-[60dvh] w-full max-w-none flex-col overflow-hidden rounded-t-[28px] border-t border-white/[0.08] bg-[var(--ob-surface)] pb-[env(safe-area-inset-bottom)] text-white shadow-[0_-24px_60px_rgba(0,0,0,0.85)]"
                 onClick={(event) => event.stopPropagation()}
                 onContextMenu={(event) => event.preventDefault()}
               >
                 <div className="flex shrink-0 justify-center px-4 pb-0.5 pt-3">
-                  <div className="h-1 w-10 rounded-full bg-white/20" />
+                  <div className="h-1 w-10 rounded-full bg-[var(--ob-canvas)]" />
                 </div>
                 <ContextMenuPanel
                   key={state.id}

@@ -10,6 +10,7 @@ import {
   SidebarLabel,
   SidebarPrimaryButton,
 } from '../sidebar/SidebarChrome'
+const SIDEBAR_INPUT_NESTED = SIDEBAR_INPUT.replace('bg-[var(--ob-surface)]', 'bg-[var(--ob-canvas)]')
 import { sealFields, TOTP_FIELDS } from '../../lib/vault-crypto'
 import { buildLocalTotpItem, saveLocalTotpItem } from '../../lib/offline/totp-store'
 import { enqueuePending } from '../../lib/local-first/queue'
@@ -151,7 +152,7 @@ function TotpComposerContent({
             accent="#6366F1"
             onClick={submit}
             disabled={busy || !issuer.trim() || !accountName.trim() || !secret.trim()}
-            className="px-3.5 py-2 text-xs font-extrabold text-white"
+            className="px-3.5 py-2 text-xs font-extrabold text-[var(--ob-on-tone-fill)]"
           >
             {busy ? 'Saving…' : 'Add Smart Code'}
           </SidebarPrimaryButton>
@@ -173,7 +174,7 @@ function TotpComposerContent({
             placeholder="e.g. GitHub, Google"
             autoFocus
             maxLength={120}
-            className={SIDEBAR_INPUT}
+            className={SIDEBAR_INPUT_NESTED}
           />
         </label>
         <label className="flex flex-col gap-1.5">
@@ -184,7 +185,7 @@ function TotpComposerContent({
             placeholder="you@example.com"
             autoComplete="off"
             maxLength={200}
-            className={SIDEBAR_INPUT}
+            className={SIDEBAR_INPUT_NESTED}
           />
         </label>
         <label className="flex flex-col gap-1.5">
@@ -195,7 +196,7 @@ function TotpComposerContent({
             placeholder="Paste the setup key"
             autoComplete="off"
             spellCheck={false}
-            className={`${SIDEBAR_INPUT} font-mono tracking-wide`}
+            className={`${SIDEBAR_INPUT_NESTED} font-mono tracking-wide`}
           />
           <span className="text-[11px] leading-5 text-white">
             Paste the setup key from the service. It is encrypted on this device before saving.
@@ -209,11 +210,11 @@ function TotpComposerContent({
             onChange={(event) => setUrl(event.target.value)}
             placeholder="https://example.com"
             maxLength={300}
-            className={SIDEBAR_INPUT}
+            className={SIDEBAR_INPUT_NESTED}
           />
         </label>
 
-        <div className="rounded-2xl border border-white/[0.06] bg-[#0A0908] p-3.5">
+        <div className="rounded-2xl border border-white/[0.06] bg-[var(--ob-canvas)] p-3.5">
           <button
             type="button"
             onClick={() => setAdvanced((value) => !value)}
@@ -235,9 +236,9 @@ function TotpComposerContent({
                   onChange={(event) => setAlgorithm(event.target.value)}
                   className={SIDEBAR_INPUT}
                 >
-                  <option value="SHA1" className="bg-[#0A0908]">SHA1</option>
-                  <option value="SHA256" className="bg-[#0A0908]">SHA256</option>
-                  <option value="SHA512" className="bg-[#0A0908]">SHA512</option>
+                  <option value="SHA1" className="bg-[var(--ob-surface)]">SHA1</option>
+                  <option value="SHA256" className="bg-[var(--ob-surface)]">SHA256</option>
+                  <option value="SHA512" className="bg-[var(--ob-surface)]">SHA512</option>
                 </select>
               </label>
               <label className="flex flex-col gap-1.5">

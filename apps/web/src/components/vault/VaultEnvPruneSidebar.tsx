@@ -8,6 +8,7 @@ import {
   SidebarLabel,
   SidebarPrimaryButton,
 } from '../sidebar/SidebarChrome'
+const SIDEBAR_TEXTAREA_NESTED = SIDEBAR_TEXTAREA.replace('bg-[var(--ob-surface)]', 'bg-[var(--ob-canvas)]')
 import { useVaultSession } from './VaultSession'
 import { LOCAL_FIRST_TTL_MS, findCachedVaultSecret } from '../../lib/local-first/vault-cache'
 import {
@@ -191,7 +192,7 @@ export function VaultEnvPruneSidebar({
         title="Prune env variables"
         onClose={() => api.close()}
       >
-        <p className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-sm text-white">
+        <p className="rounded-xl border border-white/10 bg-[var(--ob-canvas)] px-3 py-2 text-sm text-white">
           This item could not be found.
         </p>
       </SidebarFrame>
@@ -206,7 +207,7 @@ export function VaultEnvPruneSidebar({
         title="Prune env variables"
         onClose={() => api.close()}
       >
-        <p className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-sm text-white">
+        <p className="rounded-xl border border-white/10 bg-[var(--ob-canvas)] px-3 py-2 text-sm text-white">
           Could not decrypt this item on this device. Try opening it again.
         </p>
       </SidebarFrame>
@@ -356,7 +357,7 @@ export function VaultEnvPruneSidebar({
       }
     >
       <div className="flex flex-col gap-3">
-        <div className="rounded-2xl border border-white/[0.08] bg-[#0A0908] p-3.5">
+        <div className="rounded-2xl border border-white/[0.08] bg-[var(--ob-canvas)] p-3.5">
           <SidebarLabel>Mould</SidebarLabel>
           <p className="mt-2 text-xs leading-5 text-white">
             Your mould is the list of variables that should remain. Delete the variables you no
@@ -381,7 +382,7 @@ export function VaultEnvPruneSidebar({
             }}
             placeholder={'# Paste your mould here\nPORT=\nDATABASE_URL=\nBETTER_AUTH_SECRET='}
             rows={8}
-            className={`${SIDEBAR_TEXTAREA} resize-y font-mono text-[11.5px]`}
+            className={`${SIDEBAR_TEXTAREA_NESTED} resize-y font-mono text-[11.5px]`}
           />
           <p className="text-[10.5px] leading-4 text-white">
             Variable names or KEY=value lines both work. Values and comments are ignored.
@@ -389,7 +390,7 @@ export function VaultEnvPruneSidebar({
         </label>
 
         {envCollection.pairs.length === 0 && (
-          <p className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-xs text-white">
+          <p className="rounded-xl border border-white/10 bg-[var(--ob-canvas)] px-3 py-2 text-xs text-white">
             No environment variables were found in this secret.
           </p>
         )}

@@ -9,6 +9,7 @@ import {
   SidebarGhostButton,
   SidebarLabel,
 } from '../sidebar/SidebarChrome'
+const SIDEBAR_INPUT_NESTED = SIDEBAR_INPUT.replace('bg-[var(--ob-surface)]', 'bg-[var(--ob-canvas)]')
 import { sealFields, VAULT_ENCRYPTED_FIELDS } from '../../lib/vault-crypto'
 import { buildLocalVaultItem, saveLocalVaultItem } from '../../lib/offline/vault-store'
 import { enqueuePending } from '../../lib/local-first/queue'
@@ -164,7 +165,7 @@ function VaultComposerContent({
         <button
           type="button"
           onClick={clearAll}
-          className="flex shrink-0 items-center gap-1.5 rounded-xl border border-red-500/20 px-2.5 py-1.5 text-xs font-bold text-white transition-all hover:bg-white/5 hover:text-white"
+          className="flex shrink-0 items-center gap-1.5 rounded-xl border border-red-500/20 bg-[var(--ob-surface)] px-2.5 py-1.5 text-xs font-bold text-white transition-all hover:border-red-500/40 hover:text-white"
         >
           <RotateCcw size={13} />
           <span>Clear</span>
@@ -177,7 +178,7 @@ function VaultComposerContent({
             type="button"
             onClick={submit}
             disabled={busy || !name.trim()}
-            className="flex cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#6366F1] px-3.5 py-2 text-xs font-extrabold text-white transition-all hover:bg-[#5254E8] disabled:cursor-not-allowed disabled:opacity-45"
+            className="flex cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#6366F1] px-3.5 py-2 text-xs font-extrabold text-[var(--ob-on-tone-fill)] transition-all hover:bg-[#5254E8] disabled:cursor-not-allowed disabled:opacity-45"
           >
             {busy ? 'Saving…' : 'Save item'}
           </button>
@@ -200,7 +201,7 @@ function VaultComposerContent({
               placeholder="e.g. GitHub, Company card"
               autoFocus
               maxLength={200}
-              className={SIDEBAR_INPUT}
+              className={SIDEBAR_INPUT_NESTED}
             />
           </label>
           <div className="flex flex-col gap-1.5 sm:col-span-2">
@@ -216,7 +217,7 @@ function VaultComposerContent({
                     className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition-colors ${
                       isActive
                         ? 'border-[#10B981]/45 bg-[#10B981]/15 text-white'
-                        : 'border-white/10 bg-white/[0.03] text-white hover:text-white'
+                        : 'border-white/10 bg-[var(--ob-canvas)] text-white hover:border-white/25 hover:text-white'
                     }`}
                   >
                     {vaultTypeLabel({ itemType: value })}
@@ -232,7 +233,7 @@ function VaultComposerContent({
               onChange={(event) => setUsername(event.target.value)}
               placeholder="username@example.com"
               autoComplete="off"
-              className={SIDEBAR_INPUT}
+              className={SIDEBAR_INPUT_NESTED}
             />
           </label>
           <div className="flex flex-col gap-1.5">
@@ -244,7 +245,7 @@ function VaultComposerContent({
                 onChange={(event) => setPassword(event.target.value)}
                 placeholder="••••••••••••"
                 autoComplete="new-password"
-                className={`${SIDEBAR_INPUT} pr-10`}
+                className={`${SIDEBAR_INPUT_NESTED} pr-10`}
               />
               <button
                 type="button"
@@ -263,7 +264,7 @@ function VaultComposerContent({
               onChange={(event) => setUrl(event.target.value)}
               placeholder="https://example.com"
               type="url"
-              className={SIDEBAR_INPUT}
+              className={SIDEBAR_INPUT_NESTED}
             />
           </label>
           {type === 'card' && (
@@ -275,7 +276,7 @@ function VaultComposerContent({
                   onChange={(event) => setCardNumber(event.target.value)}
                   placeholder="•••• •••• •••• ••••"
                   autoComplete="off"
-                  className={SIDEBAR_INPUT}
+                  className={SIDEBAR_INPUT_NESTED}
                 />
               </label>
               <label className="flex flex-col gap-1.5">
@@ -285,7 +286,7 @@ function VaultComposerContent({
                   onChange={(event) => setCardholderName(event.target.value)}
                   placeholder="Name on card"
                   autoComplete="off"
-                  className={SIDEBAR_INPUT}
+                  className={SIDEBAR_INPUT_NESTED}
                 />
               </label>
               <label className="flex flex-col gap-1.5">
@@ -295,7 +296,7 @@ function VaultComposerContent({
                   onChange={(event) => setCardExpiry(event.target.value)}
                   placeholder="MM/YY"
                   autoComplete="off"
-                  className={SIDEBAR_INPUT}
+                  className={SIDEBAR_INPUT_NESTED}
                 />
               </label>
               <label className="flex flex-col gap-1.5">
@@ -305,7 +306,7 @@ function VaultComposerContent({
                   onChange={(event) => setCardCVV(event.target.value)}
                   placeholder="•••"
                   autoComplete="off"
-                  className={SIDEBAR_INPUT}
+                  className={SIDEBAR_INPUT_NESTED}
                 />
               </label>
               <label className="flex flex-col gap-1.5">
@@ -315,14 +316,14 @@ function VaultComposerContent({
                   onChange={(event) => setCardPIN(event.target.value)}
                   placeholder="Optional"
                   autoComplete="off"
-                  className={SIDEBAR_INPUT}
+                  className={SIDEBAR_INPUT_NESTED}
                 />
               </label>
             </div>
           )}
           <label className="flex flex-col gap-1.5 sm:col-span-2">
             <SidebarLabel>{type === 'note' ? 'Note content' : 'Notes'}</SidebarLabel>
-            <div className="rounded-xl border border-white/10 bg-[#0A0908] px-3 py-1 transition-colors focus-within:border-[#10B981]/40">
+            <div className="rounded-xl border border-white/10 bg-[var(--ob-canvas)] px-3 py-1 transition-colors focus-within:border-[#10B981]/40">
               <MarkdownEditor
                 value={notes}
                 onChange={setNotes}
@@ -333,7 +334,7 @@ function VaultComposerContent({
           </label>
         </div>
 
-        <div className="flex flex-col gap-2 rounded-2xl border border-white/[0.06] bg-[#0A0908] p-3.5">
+        <div className="flex flex-col gap-2 rounded-2xl border border-white/[0.06] bg-[var(--ob-canvas)] p-3.5">
           <div className="flex items-center justify-between">
             <SidebarLabel>Custom fields</SidebarLabel>
             <button
@@ -369,7 +370,7 @@ function VaultComposerContent({
                     type="button"
                     onClick={() => removeCustomField(field.id)}
                     aria-label="Remove custom field"
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white hover:bg-white/5 hover:text-white"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-transparent text-white hover:border-white/20 hover:text-white"
                   >
                     <X size={13} />
                   </button>
@@ -421,3 +422,4 @@ export function VaultComposer({
   })
   return null
 }
+

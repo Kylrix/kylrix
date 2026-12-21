@@ -5,7 +5,7 @@ import { useLiveUserSearch } from '../../lib/local-first/user-search'
 import type { UserSearchResult } from '../../server/user-search'
 
 const INPUT_CLASS =
-  'h-11 w-full rounded-[14px] border border-white/[0.18] bg-[#161412] pl-10 pr-10 text-sm font-semibold text-white outline-none transition-colors placeholder:text-[var(--ob-text-strong)] focus:border-[#6366F1] focus:ring-2 focus:ring-[#6366F1]/20 [font-family:var(--font-satoshi)] disabled:cursor-not-allowed disabled:opacity-55'
+  'h-11 w-full rounded-[14px] border border-white/[0.18] bg-[var(--ob-surface)] pl-10 pr-10 text-sm font-semibold text-white outline-none transition-colors placeholder:text-[var(--ob-text-strong)] focus:border-[#6366F1] focus:ring-2 focus:ring-[#6366F1]/20 [font-family:var(--font-satoshi)] disabled:cursor-not-allowed disabled:opacity-55'
 
 export function LiveUserSearchInput({
   id,
@@ -119,7 +119,7 @@ export function LiveUserSearchInput({
             }}
             disabled={disabled}
             aria-label="Clear search"
-            className="absolute top-1/2 right-3 grid h-7 w-7 -translate-y-1/2 cursor-pointer place-items-center rounded-lg border border-white/[0.1] bg-[var(--ob-surface)] text-white transition-colors hover:border-white/25"
+            className="absolute top-1/2 right-3 grid h-7 w-7 -translate-y-1/2 cursor-pointer place-items-center rounded-lg border border-white/[0.1] bg-[var(--ob-canvas)] text-white transition-colors hover:border-white/25"
           >
             <X size={13} />
           </button>

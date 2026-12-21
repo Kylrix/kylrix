@@ -21,6 +21,8 @@ import {
 } from './SidebarChrome'
 import { listTags } from '../../server/tags'
 
+const SIDEBAR_INPUT_NESTED = SIDEBAR_INPUT.replace('bg-[var(--ob-surface)]', 'bg-[var(--ob-canvas)]')
+
 export type DatePickerMessage = { type: 'date-picked'; value: string | null }
 export type DateTimePickerMessage = {
   type: 'datetime-picked'
@@ -93,7 +95,7 @@ export function ChoicePickerLayer({
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder={searchPlaceholder}
-              className={`${SIDEBAR_INPUT} pl-8`}
+              className={`${SIDEBAR_INPUT_NESTED} pl-8`}
             />
           </div>
         )}
@@ -110,8 +112,8 @@ export function ChoicePickerLayer({
                   onClick={() => api.close(option.value)}
                   className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors ${
                     active
-                      ? 'border-white/20 bg-white/[0.07] text-white'
-                      : 'border-transparent text-white hover:border-white/10 hover:bg-white/[0.03] hover:text-white'
+                      ? 'border-white/30 bg-[var(--ob-canvas)] text-white'
+                      : 'border-white/10 bg-[var(--ob-canvas)] text-white hover:border-white/20 hover:text-white'
                   }`}
                 >
                   {option.icon && (
@@ -239,7 +241,7 @@ export function DatePickerLayer({
           type="date"
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
-          className={`${SIDEBAR_INPUT}`}
+          className={SIDEBAR_INPUT_NESTED}
         />
         <div className="flex flex-wrap gap-1.5">
           {[
@@ -254,8 +256,8 @@ export function DatePickerLayer({
               onClick={() => setDraft(option.value)}
               className={`rounded-full border px-2.5 py-1 text-[11px] font-bold transition-colors ${
                 draft === option.value
-                  ? 'border-white/25 bg-white/10 text-white'
-                  : 'border-white/10 bg-white/[0.03] text-white hover:text-white'
+                  ? 'border-white/40 bg-[var(--ob-canvas)] text-white'
+                  : 'border-white/10 bg-[var(--ob-canvas)] text-white hover:border-white/25 hover:text-white'
               }`}
             >
               {option.label}
@@ -333,7 +335,7 @@ export function DateTimePickerLayer({
             type="datetime-local"
             value={startDraft}
             onChange={(event) => setStartDraft(event.target.value)}
-            className={`${SIDEBAR_INPUT}`}
+            className={SIDEBAR_INPUT_NESTED}
           />
         </label>
         <label className="flex flex-col gap-1.5">
@@ -344,7 +346,7 @@ export function DateTimePickerLayer({
             type="datetime-local"
             value={endDraft}
             onChange={(event) => setEndDraft(event.target.value)}
-            className={`${SIDEBAR_INPUT}`}
+            className={SIDEBAR_INPUT_NESTED}
           />
         </label>
       </div>
@@ -400,7 +402,7 @@ export function LocationPickerLayer({
             value={locationDraft}
             onChange={(event) => setLocationDraft(event.target.value)}
             placeholder="Online event or address"
-            className={SIDEBAR_INPUT}
+            className={SIDEBAR_INPUT_NESTED}
           />
         </label>
         <label className="flex flex-col gap-1.5">
@@ -414,7 +416,7 @@ export function LocationPickerLayer({
             placeholder="https://meet.example.com/room"
             type="url"
             maxLength={500}
-            className={SIDEBAR_INPUT}
+            className={SIDEBAR_INPUT_NESTED}
           />
         </label>
       </div>
@@ -507,13 +509,13 @@ export function TagPickerLayer({
             }}
             placeholder="Create a tag"
             maxLength={40}
-            className={SIDEBAR_INPUT}
+            className={SIDEBAR_INPUT_NESTED}
           />
           <button
             type="button"
             onClick={addDraft}
             disabled={!draft.trim()}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-dashed border-white/20 text-white hover:text-white disabled:opacity-40"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-dashed border-white/20 bg-[var(--ob-canvas)] text-white hover:border-white/35 hover:text-white disabled:opacity-40"
             aria-label="Add tag"
           >
             <Plus size={15} />
@@ -561,8 +563,8 @@ export function TagPickerLayer({
                     onClick={() => toggle(tag)}
                     className={`flex items-center justify-between rounded-xl border px-3 py-2 text-left text-xs font-bold transition-colors ${
                       isSelected
-                        ? 'border-white/20 bg-white/[0.06] text-white'
-                        : 'border-transparent text-white hover:bg-white/[0.03] hover:text-white'
+                        ? 'border-white/30 bg-[var(--ob-canvas)] text-white'
+                        : 'border-white/10 bg-[var(--ob-canvas)] text-white hover:border-white/20 hover:text-white'
                     }`}
                   >
                     <span className="truncate">{tag}</span>
