@@ -96,7 +96,7 @@ function WorkspaceSharePage() {
               <button
                 type="button"
                 onClick={open}
-                className="mt-6 inline-flex items-center gap-2 rounded-xl bg-[var(--ob-primary)] px-4 py-2.5 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
+                className="mt-6 inline-flex items-center gap-2 rounded-xl bg-[var(--ob-primary)] px-4 py-2.5 text-sm font-semibold text-[var(--ob-on-primary)] transition-colors hover:bg-[var(--ob-primary-dark)]"
               >
                 Open workspace
                 <ArrowRight size={15} />
@@ -117,7 +117,7 @@ function WorkspaceSharePage() {
               </p>
               {!signedIn && (
                 <div className="mt-5">
-                  <SignInButton className="inline-flex items-center justify-center rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90" />
+                  <SignInButton className="inline-flex items-center justify-center rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-colors hover:bg-[var(--ob-primary-dark)]" />
                 </div>
               )}
               {signedIn && (

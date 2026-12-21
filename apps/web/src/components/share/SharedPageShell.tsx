@@ -20,7 +20,7 @@ export function SharedPageShell({
           <Link
             to="/"
             aria-label="Kylrix home"
-            className="inline-flex shrink-0 items-center gap-2.5 transition-opacity hover:opacity-90"
+            className="inline-flex shrink-0 items-center gap-2.5"
           >
             <LogoMark size={32} />
             <span className="text-[21px] font-black leading-none tracking-[-0.04em] text-white">

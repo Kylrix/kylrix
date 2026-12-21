@@ -12,7 +12,7 @@ const MARKETING_NAV = [
 ] as const
 
 const NAV_LINK_CLASS =
-  'font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-white transition-opacity hover:opacity-60'
+  'font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-white hover:underline'
 
 function topbarLabel(pathname: string): string {
   if (pathname.startsWith('/flows')) return 'FLOW'
@@ -86,7 +86,7 @@ export function Topbar({
                 type="button"
                 aria-label="Kylrix"
                 onClick={onLogoClick}
-                className="inline-flex shrink-0 cursor-pointer items-center gap-2.5 transition-opacity hover:opacity-90"
+                className="inline-flex shrink-0 cursor-pointer items-center gap-2.5"
               >
                 {logoInner}
               </button>
@@ -95,7 +95,7 @@ export function Topbar({
                 to="/"
                 aria-label="Kylrix home"
                 onClick={closeMenu}
-                className="inline-flex shrink-0 cursor-pointer items-center gap-2.5 transition-opacity hover:opacity-90"
+                className="inline-flex shrink-0 cursor-pointer items-center gap-2.5"
               >
                 {logoInner}
               </Link>

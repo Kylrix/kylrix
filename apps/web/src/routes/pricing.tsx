@@ -198,9 +198,9 @@ function PricingPage() {
                 <button
                   type="button"
                   onClick={() => choose(plan)}
-                  className={`mt-6 inline-flex h-10 items-center justify-center rounded-xl text-xs font-semibold transition-opacity hover:opacity-90 ${
+                  className={`mt-6 inline-flex h-10 items-center justify-center rounded-xl text-xs font-semibold transition-colors ${
                     featured
-                      ? 'bg-[var(--ob-primary)] text-[var(--ob-on-primary)]'
+                      ? 'bg-[var(--ob-primary)] text-[var(--ob-on-primary)] hover:bg-[var(--ob-primary-dark)]'
                       : 'border border-[var(--ob-border)] bg-[var(--ob-canvas)] text-[var(--ob-text-strong)] hover:border-[var(--ob-border-strong)]'
                   }`}
                 >

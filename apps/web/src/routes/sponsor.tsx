@@ -497,7 +497,7 @@ function SponsorPage() {
                     type="button"
                     onClick={() => void onSubmit()}
                     disabled={submitting || amount < 1}
-                    className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-[var(--ob-primary)] px-6 text-xs font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 disabled:opacity-50 sm:w-auto"
+                    className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-[var(--ob-primary)] px-6 text-xs font-semibold text-[var(--ob-on-primary)] transition-colors hover:bg-[var(--ob-primary-dark)] disabled:opacity-50 sm:w-auto"
                   >
                     {submitting ? (
                       <>

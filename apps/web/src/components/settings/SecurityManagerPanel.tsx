@@ -169,7 +169,7 @@ export function SecurityManagerPanel({ hasTeams }: { hasTeams: boolean }) {
         <div className="mt-5 flex flex-col items-start gap-2 sm:flex-row sm:items-center">
           <Link
             to="/pricing"
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border-2 border-[var(--ob-primary)] bg-[var(--ob-primary)] px-5 text-xs font-extrabold text-white shadow-[0_0_20px_rgba(99,102,241,0.35)] transition-opacity hover:opacity-90"
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border-2 border-[var(--ob-primary)] bg-[var(--ob-primary)] px-5 text-xs font-extrabold text-white shadow-[0_0_20px_rgba(99,102,241,0.35)] transition-colors hover:border-[var(--ob-primary-dark)] hover:bg-[var(--ob-primary-dark)]"
           >
             Upgrade to Teams plan
           </Link>

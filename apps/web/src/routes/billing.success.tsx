@@ -95,7 +95,7 @@ function BillingSuccessPage() {
             <div className="mt-6 space-y-2">
               <Link
                 to="/sponsor"
-                className="inline-flex h-10 w-full items-center justify-center rounded-xl bg-[var(--ob-primary)] px-4 text-xs font-semibold text-[var(--ob-on-primary)] hover:opacity-90"
+                className="inline-flex h-10 w-full items-center justify-center rounded-xl bg-[var(--ob-primary)] px-4 text-xs font-semibold text-[var(--ob-on-primary)] hover:bg-[var(--ob-primary-dark)]"
               >
                 Back to sponsors
               </Link>
@@ -121,7 +121,7 @@ function BillingSuccessPage() {
             </p>
             <SignInButton
               label="Sign in"
-              className="mt-5 inline-flex h-10 w-full items-center justify-center rounded-xl bg-[var(--ob-primary)] px-4 text-xs font-semibold text-[var(--ob-on-primary)] hover:opacity-90"
+              className="mt-5 inline-flex h-10 w-full items-center justify-center rounded-xl bg-[var(--ob-primary)] px-4 text-xs font-semibold text-[var(--ob-on-primary)] hover:bg-[var(--ob-primary-dark)]"
             />
           </Section>
         ) : status?.active ? (
@@ -158,7 +158,7 @@ function BillingSuccessPage() {
             </div>
             <Link
               to="/app"
-              className="mt-6 inline-flex h-10 w-full items-center justify-center rounded-xl bg-[var(--ob-primary)] px-4 text-xs font-semibold text-[var(--ob-on-primary)] hover:opacity-90"
+              className="mt-6 inline-flex h-10 w-full items-center justify-center rounded-xl bg-[var(--ob-primary)] px-4 text-xs font-semibold text-[var(--ob-on-primary)] hover:bg-[var(--ob-primary-dark)]"
             >
               Launch workspace
             </Link>

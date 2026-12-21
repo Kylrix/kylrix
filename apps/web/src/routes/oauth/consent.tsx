@@ -452,7 +452,7 @@ function ConsentPage() {
                 type="button"
                 disabled={acting || gateOpen || selected.length === 0}
                 onClick={() => void approve()}
-                className="inline-flex min-w-0 items-center justify-center gap-2 rounded-xl bg-[var(--ob-primary)] py-2.5 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 disabled:opacity-40"
+                className="inline-flex min-w-0 items-center justify-center gap-2 rounded-xl bg-[var(--ob-primary)] py-2.5 text-sm font-semibold text-[var(--ob-on-primary)] transition-colors hover:bg-[var(--ob-primary-dark)] disabled:opacity-40"
               >
                 <ShieldCheck size={16} className="shrink-0" />
                 <span className="min-w-0 truncate">Allow {appName}</span>

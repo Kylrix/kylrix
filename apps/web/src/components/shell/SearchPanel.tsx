@@ -1014,7 +1014,7 @@ function SearchPanelContent({
                                 ) : (
                                   <ChevronRight
                                     size={15}
-                                    className="shrink-0 text-white opacity-25"
+                                    className="shrink-0 text-white"
                                   />
                                 )}
                               </div>
@@ -1131,7 +1131,7 @@ function SearchPanelContent({
                               {target.description}
                             </span>
                           </span>
-                          <ChevronRight size={15} className="shrink-0 text-white opacity-25" />
+                          <ChevronRight size={15} className="shrink-0 text-white" />
                         </button>
                       )
                     })}

@@ -143,7 +143,7 @@ function BillingCheckoutPage() {
           </p>
           <SignInButton
             label="Sign in to continue"
-            className="mt-5 inline-flex h-10 w-full items-center justify-center rounded-xl bg-[var(--ob-primary)] px-4 text-xs font-semibold text-[var(--ob-on-primary)] hover:opacity-90"
+            className="mt-5 inline-flex h-10 w-full items-center justify-center rounded-xl bg-[var(--ob-primary)] px-4 text-xs font-semibold text-[var(--ob-on-primary)] hover:bg-[var(--ob-primary-dark)]"
           />
           <Link
             to="/pricing"
@@ -394,7 +394,7 @@ function BillingCheckoutPage() {
             type="button"
             onClick={() => void onContinue()}
             disabled={!method || starting}
-            className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[var(--ob-primary)] text-xs font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 disabled:opacity-60"
+            className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[var(--ob-primary)] text-xs font-semibold text-[var(--ob-on-primary)] transition-colors hover:bg-[var(--ob-primary-dark)] disabled:opacity-60"
           >
             {starting ? <Loader2 size={14} className="animate-spin" /> : null}
             {starting

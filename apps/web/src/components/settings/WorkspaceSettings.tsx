@@ -406,7 +406,7 @@ function WorkspaceCollaboratorsCard({
               setNotice(null)
               setAddOpen(true)
             }}
-            className="mt-4 inline-flex w-fit items-center justify-center gap-1.5 rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-xs font-bold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
+            className="mt-4 inline-flex w-fit items-center justify-center gap-1.5 rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-xs font-bold text-[var(--ob-on-primary)] transition-colors hover:bg-[var(--ob-primary-dark)]"
           >
             <UserPlus size={14} />
             Add collaborator
@@ -548,7 +548,7 @@ function WorkspaceDangerCard({ workspace }: { workspace: Workspace }) {
                 type="button"
                 onClick={() => void act()}
                 disabled={busy}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-danger)] bg-[var(--ob-danger)]/10 px-3.5 py-2 text-xs font-bold text-white transition-opacity hover:opacity-90 disabled:opacity-40"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-danger)] bg-[var(--ob-danger)]/10 px-3.5 py-2 text-xs font-bold text-white transition-colors hover:bg-[var(--ob-danger)]/20 disabled:opacity-40"
               >
                 {busy && <Loader2 size={13} className="animate-spin" />}
                 {busy

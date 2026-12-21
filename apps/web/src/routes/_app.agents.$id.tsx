@@ -1102,7 +1102,7 @@ function AgentSessionPage() {
           type="submit"
           disabled={sending || !draft.trim()}
           aria-label="Send message"
-          className="flex h-[42px] w-[42px] items-center justify-center rounded-xl bg-[var(--ob-primary)] text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 disabled:opacity-40"
+          className="flex h-[42px] w-[42px] items-center justify-center rounded-xl bg-[var(--ob-primary)] text-[var(--ob-on-primary)] transition-colors hover:bg-[var(--ob-primary-dark)] disabled:opacity-40"
         >
           <Send size={16} />
         </button>

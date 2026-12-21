@@ -32,7 +32,7 @@ export function AccountMenu({ user }: { user: SessionUser | null }) {
       <button
         type="button"
         onClick={() => openLogin()}
-        className="rounded-xl bg-[var(--ob-primary)] px-3.5 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
+        className="rounded-xl bg-[var(--ob-primary)] px-3.5 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-colors hover:bg-[var(--ob-primary-dark)]"
       >
         Sign in
       </button>

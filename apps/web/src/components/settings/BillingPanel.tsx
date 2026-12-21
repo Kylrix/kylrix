@@ -255,7 +255,7 @@ export function BillingPanel({
           {isFree ? (
             <Link
               to="/pricing"
-              className="inline-flex items-center gap-1.5 rounded-xl border-2 border-[var(--ob-primary)] bg-[var(--ob-primary)] px-4 py-2.5 text-xs font-black text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
+              className="inline-flex items-center gap-1.5 rounded-xl border-2 border-[var(--ob-primary)] bg-[var(--ob-primary)] px-4 py-2.5 text-xs font-black text-[var(--ob-on-primary)] transition-colors hover:border-[var(--ob-primary-dark)] hover:bg-[var(--ob-primary-dark)]"
             >
               Upgrade
               <ArrowRight size={13} />
@@ -484,7 +484,7 @@ export function BillingPanel({
           <button
             type="button"
             onClick={() => setGiftOpen(true)}
-            className="inline-flex shrink-0 items-center gap-2 rounded-xl border-2 border-[var(--ob-primary)] bg-[var(--ob-primary)] px-4 py-2 text-xs font-black text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
+            className="inline-flex shrink-0 items-center gap-2 rounded-xl border-2 border-[var(--ob-primary)] bg-[var(--ob-primary)] px-4 py-2 text-xs font-black text-[var(--ob-on-primary)] transition-colors hover:border-[var(--ob-primary-dark)] hover:bg-[var(--ob-primary-dark)]"
           >
             <Gift size={14} />
             Gift Pro Access

@@ -415,7 +415,7 @@ function GoalDetailPage() {
               type="button"
               onClick={() => void saveOffline()}
               disabled={busy}
-              className="rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 disabled:opacity-50"
+              className="rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-colors hover:bg-[var(--ob-primary-dark)] disabled:opacity-50"
             >
               {busy ? 'Saving…' : 'Save'}
             </button>
@@ -733,7 +733,7 @@ function GoalDetailPage() {
               type="button"
               onClick={() => void save()}
               disabled={busy || !title.trim()}
-              className="rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 disabled:opacity-50"
+              className="rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-colors hover:bg-[var(--ob-primary-dark)] disabled:opacity-50"
             >
               {busy ? 'Saving…' : 'Save'}
             </button>

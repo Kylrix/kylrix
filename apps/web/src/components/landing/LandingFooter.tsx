@@ -35,7 +35,7 @@ export function LandingFooter({ onGetStarted }: { onGetStarted: () => void }) {
         </div>
       </div>
 
-      <div className="landing-section-line mx-auto max-w-[1280px] opacity-60" aria-hidden="true" />
+      <div className="landing-section-line mx-auto max-w-[1280px]" aria-hidden="true" />
 
       <div className="mx-auto flex max-w-[1280px] flex-col items-start justify-between gap-5 px-4 py-8 text-xs text-white sm:flex-row sm:items-center sm:gap-6 sm:px-6 sm:py-10">
         <div className="flex flex-col gap-1.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-4 sm:gap-y-2">

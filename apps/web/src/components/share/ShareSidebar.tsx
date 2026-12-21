@@ -365,7 +365,7 @@ export function ShareSidebar({
                 type="button"
                 onClick={() => void shareAgain()}
                 disabled={resharing}
-                className="mt-3 inline-flex h-9 items-center justify-center gap-2 rounded-xl px-4 text-xs font-extrabold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+                className="mt-3 inline-flex h-9 items-center justify-center gap-2 rounded-xl px-4 text-xs font-extrabold text-white transition-colors disabled:opacity-50"
                 style={{ backgroundColor: accent }}
               >
                 {resharing ? <Loader2 size={13} className="animate-spin" /> : <Share2 size={13} />}
@@ -389,7 +389,7 @@ export function ShareSidebar({
                 <button
                   type="button"
                   onClick={() => void copyLink()}
-                  className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-3 text-[11px] font-extrabold text-white transition-opacity hover:opacity-90"
+                  className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-3 text-[11px] font-extrabold text-white transition-colors"
                   style={{ backgroundColor: accent }}
                 >
                   {copied ? <Check size={13} /> : <Copy size={13} />}

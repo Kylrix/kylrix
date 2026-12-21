@@ -101,7 +101,7 @@ export function OAuthClientsSettings({
           <button
             type="button"
             onClick={() => setCreateOpen(true)}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[var(--ob-primary)] px-3.5 py-1.5 text-xs font-bold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[var(--ob-primary)] px-3.5 py-1.5 text-xs font-bold text-[var(--ob-on-primary)] transition-colors hover:bg-[var(--ob-primary-dark)]"
           >
             <Plus size={13} />
             New OAuth client

@@ -780,7 +780,7 @@ function SettingsPage() {
                         <button
                           type="button"
                           onClick={() => setEditingProfile(true)}
-                          className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border-2 border-[var(--ob-primary)] bg-[var(--ob-primary)] px-4 text-xs font-extrabold text-white transition-opacity hover:opacity-90 sm:w-auto"
+                          className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border-2 border-[var(--ob-primary)] bg-[var(--ob-primary)] px-4 text-xs font-extrabold text-white transition-colors hover:border-[var(--ob-primary-dark)] hover:bg-[var(--ob-primary-dark)] sm:w-auto"
                         >
                           <Settings2 size={14} />
                           Edit profile
@@ -857,7 +857,7 @@ function SettingsPage() {
                         across devices.
                       </p>
                     </div>
-                    <SignInButton className="inline-flex h-10 shrink-0 items-center justify-center rounded-xl border-2 border-[var(--ob-primary)] bg-[var(--ob-primary)] px-5 text-xs font-extrabold text-white transition-opacity hover:opacity-90" />
+                    <SignInButton className="inline-flex h-10 shrink-0 items-center justify-center rounded-xl border-2 border-[var(--ob-primary)] bg-[var(--ob-primary)] px-5 text-xs font-extrabold text-white transition-colors hover:border-[var(--ob-primary-dark)] hover:bg-[var(--ob-primary-dark)]" />
                   </div>
                 )}
               </SettingsCard>
@@ -963,7 +963,7 @@ function SettingsPage() {
                     <button
                       type="button"
                       onClick={() => void copyReferral()}
-                      className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--ob-primary)] bg-[var(--ob-primary)] px-3.5 text-xs font-bold text-white shadow-md transition-opacity hover:opacity-90"
+                      className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--ob-primary)] bg-[var(--ob-primary)] px-3.5 text-xs font-bold text-white shadow-md transition-colors hover:bg-[var(--ob-primary-dark)]"
                     >
                       {copiedReferral ? <Check size={13} /> : <Copy size={13} />}
                       <span>{copiedReferral ? 'Copied' : 'Copy link'}</span>
@@ -1096,7 +1096,7 @@ function SettingsPage() {
                   <div className="mt-4 flex flex-col items-start gap-2 sm:flex-row sm:items-center">
                     <Link
                       to="/pricing"
-                      className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border-2 border-[var(--ob-primary)] bg-[var(--ob-primary)] px-5 text-xs font-extrabold text-white shadow-[0_0_20px_rgba(99,102,241,0.35)] transition-opacity hover:opacity-90"
+                      className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border-2 border-[var(--ob-primary)] bg-[var(--ob-primary)] px-5 text-xs font-extrabold text-white shadow-[0_0_20px_rgba(99,102,241,0.35)] transition-colors hover:border-[var(--ob-primary-dark)] hover:bg-[var(--ob-primary-dark)]"
                     >
                       Upgrade to Teams plan
                     </Link>
@@ -1484,7 +1484,7 @@ function DeveloperTokens({
             setError(null)
             setCreateOpen(true)
           }}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--ob-primary)] px-3.5 py-1.5 text-xs font-bold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
+          className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--ob-primary)] px-3.5 py-1.5 text-xs font-bold text-[var(--ob-on-primary)] transition-colors hover:bg-[var(--ob-primary-dark)]"
         >
           <KeyRound size={13} />
           Create key
@@ -1875,7 +1875,7 @@ function ConnectedAccounts({
                     type="button"
                     disabled={Boolean(isBusy)}
                     onClick={() => void connect(provider.key)}
-                    className="rounded-lg bg-[var(--ob-primary)] px-3 py-1.5 text-xs font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 disabled:opacity-50"
+                    className="rounded-lg bg-[var(--ob-primary)] px-3 py-1.5 text-xs font-semibold text-[var(--ob-on-primary)] transition-colors hover:bg-[var(--ob-primary-dark)] disabled:opacity-50"
                   >
                     {isBusy ? '…' : 'Connect'}
                   </button>

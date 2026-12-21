@@ -151,7 +151,7 @@ function WorkspaceInvitePage() {
                   <button
                     type="button"
                     onClick={openWorkspace}
-                    className="inline-flex items-center justify-center rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90"
+                    className="inline-flex items-center justify-center rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-colors hover:bg-[var(--ob-primary-dark)]"
                   >
                     Open workspace
                   </button>
@@ -161,7 +161,7 @@ function WorkspaceInvitePage() {
                   type="button"
                   onClick={() => void join()}
                   disabled={busy}
-                  className="rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 disabled:opacity-50"
+                  className="rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-colors hover:bg-[var(--ob-primary-dark)] disabled:opacity-50"
                 >
                   {busy ? 'Joining…' : `Join ${preview.name}`}
                 </button>
@@ -171,7 +171,7 @@ function WorkspaceInvitePage() {
                     <LogIn size={14} />
                     Sign in first, then join this workspace.
                   </p>
-                  <SignInButton className="inline-flex w-fit items-center justify-center rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90" />
+                  <SignInButton className="inline-flex w-fit items-center justify-center rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-colors hover:bg-[var(--ob-primary-dark)]" />
                 </div>
               )}
             </div>

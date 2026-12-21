@@ -216,7 +216,7 @@ function PairPage() {
             <button
               type="submit"
               disabled={loading || !code.trim()}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--ob-primary)] py-3 text-sm font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 disabled:opacity-40"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--ob-primary)] py-3 text-sm font-semibold text-[var(--ob-on-primary)] transition-colors hover:bg-[var(--ob-primary-dark)] disabled:opacity-40"
             >
               {loading ? <Loader2 size={16} className="animate-spin" /> : <ShieldCheck size={16} />}
               {loading ? 'Verifying code…' : 'Continue'}
@@ -270,7 +270,7 @@ function PairPage() {
             ) : (
               <SignInButton
                 label="Not signed in. Sign in to authorize this client."
-                className="block w-full rounded-xl border border-[var(--ob-warning,var(--ob-border))] bg-[var(--ob-canvas)] p-2 text-center text-[11px] font-medium text-[var(--ob-text-strong)] hover:opacity-90"
+                className="block w-full rounded-xl border border-[var(--ob-warning,var(--ob-border))] bg-[var(--ob-canvas)] p-2 text-center text-[11px] font-medium text-[var(--ob-text-strong)] transition-colors hover:border-[var(--ob-border-strong)]"
               />
             )}
 
@@ -279,7 +279,7 @@ function PairPage() {
                 type="button"
                 disabled={deciding}
                 onClick={() => void decide('deny')}
-                className="flex-1 rounded-xl border border-[var(--ob-danger)]/40 bg-[var(--ob-danger-soft,var(--ob-chip))] py-2.5 text-center text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-40"
+                className="flex-1 rounded-xl border border-[var(--ob-danger)] bg-[var(--ob-danger)] py-2.5 text-center text-xs font-semibold text-white transition-colors hover:brightness-95 disabled:opacity-40"
               >
                 Deny
               </button>
@@ -287,7 +287,7 @@ function PairPage() {
                 type="button"
                 disabled={deciding}
                 onClick={() => void decide('approve')}
-                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[var(--ob-primary)] py-2.5 text-center text-xs font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 disabled:opacity-40"
+                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[var(--ob-primary)] py-2.5 text-center text-xs font-semibold text-[var(--ob-on-primary)] transition-colors hover:bg-[var(--ob-primary-dark)] disabled:opacity-40"
               >
                 {deciding ? <Loader2 size={14} className="animate-spin" /> : <ShieldCheck size={14} />}
                 {deciding ? 'Authorizing…' : 'Authorize'}

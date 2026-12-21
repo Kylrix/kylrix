@@ -53,7 +53,7 @@ const INPUT_CLASS =
   'w-full rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-xs text-[var(--ob-text)] outline-none focus:border-[var(--ob-primary)]'
 const LABEL_CLASS = 'text-[10px] font-bold uppercase tracking-wider text-white'
 const BTN_PRIMARY =
-  'inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--ob-primary)] px-3.5 py-2 text-xs font-bold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 disabled:opacity-50'
+  'inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--ob-primary)] px-3.5 py-2 text-xs font-bold text-[var(--ob-on-primary)] transition-colors hover:bg-[var(--ob-primary-dark)] disabled:opacity-50'
 const BTN_GHOST =
   'inline-flex items-center justify-center gap-2 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-2 text-xs font-bold text-[var(--ob-text)] transition-colors hover:border-[var(--ob-border-strong)] disabled:opacity-50'
 

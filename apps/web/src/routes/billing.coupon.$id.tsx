@@ -154,7 +154,7 @@ function CouponPage() {
               </div>
               <SignInButton
                 label="Sign in to redeem"
-                className="inline-flex h-10 w-full items-center justify-center rounded-xl bg-[var(--ob-primary)] px-4 text-xs font-semibold text-[var(--ob-on-primary)] hover:opacity-90"
+                className="inline-flex h-10 w-full items-center justify-center rounded-xl bg-[var(--ob-primary)] px-4 text-xs font-semibold text-[var(--ob-on-primary)] hover:bg-[var(--ob-primary-dark)]"
               />
             </div>
           )}
@@ -207,7 +207,7 @@ function CouponPage() {
                 type="button"
                 onClick={() => void onClaim()}
                 disabled={claiming}
-                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[var(--ob-primary)] text-xs font-semibold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 disabled:opacity-60"
+                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[var(--ob-primary)] text-xs font-semibold text-[var(--ob-on-primary)] transition-colors hover:bg-[var(--ob-primary-dark)] disabled:opacity-60"
               >
                 {claiming ? <Loader2 size={14} className="animate-spin" /> : <ShieldCheck size={14} />}
                 {claiming
@@ -244,7 +244,7 @@ function CouponPage() {
               </div>
               <Link
                 to="/billing/success"
-                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[var(--ob-primary)] text-xs font-semibold text-[var(--ob-on-primary)] hover:opacity-90"
+                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[var(--ob-primary)] text-xs font-semibold text-[var(--ob-on-primary)] hover:bg-[var(--ob-primary-dark)]"
               >
                 View subscription
                 <ArrowRight size={14} />

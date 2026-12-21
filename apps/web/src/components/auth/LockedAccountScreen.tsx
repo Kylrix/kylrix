@@ -185,7 +185,7 @@ export function LockedAccountScreen({ user }: { user: SessionUser }) {
             type="button"
             onClick={() => setDrawerOpen(true)}
             disabled={!status || loading || status.preferredMethod === null}
-            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[var(--ob-primary)] px-4 py-2.5 text-xs font-bold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 disabled:opacity-40"
+            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[var(--ob-primary)] px-4 py-2.5 text-xs font-bold text-[var(--ob-on-primary)] transition-colors hover:bg-[var(--ob-primary-dark)] disabled:opacity-40"
           >
             <Unlock size={14} />
             Unlock account
