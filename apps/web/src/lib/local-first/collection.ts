@@ -20,6 +20,7 @@ export type LocalFirstCollectionOptions<T> = {
   fetchRemote?: () => Promise<T[]>
   writeRemote?: (rows: T[]) => Promise<unknown> | unknown
   revalidateKey?: string
+  hasScopedRows?: (rows: T[]) => boolean
   onFetched?: (rows: T[]) => void
 }
 
@@ -76,6 +77,7 @@ export function useLocalFirstCollection<T>(options: LocalFirstCollectionOptions<
   optionsRef.current = options
   const seededKeyRef = useRef<string | null>(null)
   const previousCacheKeyRef = useRef(cacheName)
+  const previousRevalidateKeyRef = useRef(revalidateKey)
   const requestSeqRef = useRef(0)
 
   const [rows, setRowsState] = useState<T[]>(() => {
@@ -212,12 +214,16 @@ export function useLocalFirstCollection<T>(options: LocalFirstCollectionOptions<
     let cancelled = false
     const isCancelled = () => cancelled
     const seq = ++requestSeqRef.current
+    const revalidateChanged = previousRevalidateKeyRef.current !== revalidateKey
+    previousRevalidateKeyRef.current = revalidateKey
     const run = async () => {
+      const scopeMatcher = optionsRef.current.hasScopedRows
       const seededFresh =
         initialFromServer &&
         seededKeyRef.current === cacheName &&
-        (initialRows?.length ?? 0) > 0
-      if (!retry.force && seededFresh) {
+        (initialRows?.length ?? 0) > 0 &&
+        (!scopeMatcher || scopeMatcher(initialRows ?? []))
+      if (!retry.force && !revalidateChanged && seededFresh) {
         setOffline(false)
         setError(null)
         setLoaded(true)
@@ -225,7 +231,14 @@ export function useLocalFirstCollection<T>(options: LocalFirstCollectionOptions<
       }
       const cachedEntry = await readCacheEntry<T>(cacheName).catch(() => null)
       if (isCancelled() || seq !== requestSeqRef.current) return
-      if (!retry.force && cachedEntry && isFreshEntry(cachedEntry)) {
+      const cachedHasScope = !cachedEntry || !scopeMatcher || scopeMatcher(cachedEntry.items)
+      if (
+        !retry.force &&
+        !revalidateChanged &&
+        cachedEntry &&
+        cachedHasScope &&
+        isFreshEntry(cachedEntry)
+      ) {
         setRows(cachedEntry.items)
         setOffline(false)
         setError(null)
@@ -235,7 +248,9 @@ export function useLocalFirstCollection<T>(options: LocalFirstCollectionOptions<
       const failedAt = lastRefreshFailures.get(cacheName)
       if (
         !retry.force &&
+        !revalidateChanged &&
         cachedEntry &&
+        cachedHasScope &&
         failedAt &&
         Date.now() - failedAt < LOCAL_FIRST_RETRY_MS
       ) {

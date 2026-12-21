@@ -84,6 +84,10 @@ function IdeasPage() {
     enabled: signedIn,
     fetchRemote: () => listIdeas(),
     revalidateKey: activeWorkspaceId ?? 'personal',
+    hasScopedRows: (rows) =>
+      rows.some((idea) =>
+        itemMatchesWorkspaceScope(active, storedWorkspaceId, idea.workspaceId, idea.userId),
+      ),
   })
   const { open: openLogin } = useLoginDrawer()
   const { openShare } = useShareSidebar()

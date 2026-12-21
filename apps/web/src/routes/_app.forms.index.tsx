@@ -86,6 +86,10 @@ function FormsPage() {
     enabled: signedIn,
     fetchRemote: () => listForms(),
     revalidateKey: activeWorkspaceId ?? 'personal',
+    hasScopedRows: (rows) =>
+      rows.some((form) =>
+        itemMatchesWorkspaceScope(active, storedWorkspaceId, form.workspaceId, form.userId),
+      ),
   })
   const { open: openLogin } = useLoginDrawer()
   const { openShare } = useShareSidebar()

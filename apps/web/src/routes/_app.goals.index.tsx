@@ -95,6 +95,10 @@ function GoalsPage() {
     enabled: signedIn,
     fetchRemote: () => listGoals(),
     revalidateKey: activeWorkspaceId ?? 'personal',
+    hasScopedRows: (rows) =>
+      rows.some((goal) =>
+        itemMatchesWorkspaceScope(active, storedWorkspaceId, goal.workspaceId, goal.userId),
+      ),
   })
   const { open: openLogin } = useLoginDrawer()
   const { openShare } = useShareSidebar()

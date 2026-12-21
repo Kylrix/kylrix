@@ -105,6 +105,10 @@ function FlowsPage() {
     enabled: signedIn,
     fetchRemote: () => listFlows(),
     revalidateKey: activeWorkspaceId ?? 'personal',
+    hasScopedRows: (rows) =>
+      rows.some((flow) =>
+        itemMatchesWorkspaceScope(active, storedWorkspaceId, flow.workspaceId, flow.ownerId),
+      ),
   })
   const installedCollection = useLocalFirstCollection<string>({
     cacheName: 'flow-installed-ids',

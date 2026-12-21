@@ -98,6 +98,10 @@ function EventsPage() {
     enabled: signedIn,
     fetchRemote: () => listEvents(),
     revalidateKey: activeWorkspaceId ?? 'personal',
+    hasScopedRows: (rows) =>
+      rows.some((event) =>
+        itemMatchesWorkspaceScope(active, storedWorkspaceId, event.workspaceId, event.creatorId),
+      ),
   })
   const { open: openLogin } = useLoginDrawer()
   const { openShare } = useShareSidebar()

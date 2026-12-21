@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ObjectKind } from './queue'
 import {
   CACHE_BY_KIND,
@@ -17,12 +17,19 @@ function cacheItems<T>(entry: { items?: unknown } | null | undefined): T[] {
 }
 
 export function useCachedRows<T>(name: string, fallbackName?: string) {
-  const [rows, setRows] = useState<T[]>(() => {
+  const readMemoryRows = useCallback((): T[] => {
     const primary = readCacheSync<T>(name)
     if (primary) return cacheItems<T>(primary)
     const fallback = fallbackName ? readCacheSync<T>(fallbackName) : null
     return cacheItems<T>(fallback)
-  })
+  }, [name, fallbackName])
+  const [rows, setRows] = useState<T[]>(readMemoryRows)
+  const lookupKey = `${name}\u0000${fallbackName ?? ''}`
+  const lookupRef = useRef(lookupKey)
+  if (lookupRef.current !== lookupKey) {
+    lookupRef.current = lookupKey
+    setRows(readMemoryRows())
+  }
 
   const applyMemory = useCallback(() => {
     const primary = readCacheSync<T>(name)

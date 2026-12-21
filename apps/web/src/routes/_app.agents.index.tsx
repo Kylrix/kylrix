@@ -12,7 +12,7 @@ import { SignInButton } from '../components/auth/SignInButton'
 import { AgentComposer } from '../components/agents/AgentComposer'
 import { SyncStatusDot } from '../components/common/SyncStatusDot'
 import { useObjectSidebar } from '../components/sidebar/object-sidebar-context'
-import { useWorkspace } from '../components/workspace/WorkspaceProvider'
+import { getStoredActiveWorkspaceId, useWorkspace, workspaceScopeId } from '../components/workspace/WorkspaceProvider'
 import { formatRelativeTime } from '../lib/format'
 import type { LocalAgentSession } from '../lib/offline/agent-store'
 import {
@@ -65,6 +65,9 @@ function AgentSessionsPage() {
   const loaderData = Route.useLoaderData()
   const shell = useShellSession()
   const signedIn = Boolean(shell.user)
+  const { active } = useWorkspace()
+  const storedWorkspaceId = getStoredActiveWorkspaceId()
+  const activeWorkspaceId = active ? workspaceScopeId(active) : storedWorkspaceId
   const { rows: sessions, offline } = useLocalFirstCollection<AgentSession>({
     cacheName: 'agent-sessions',
     initialRows: loaderData.sessions,
@@ -72,8 +75,12 @@ function AgentSessionsPage() {
     initialOffline: loaderData.offline,
     enabled: signedIn,
     fetchRemote: () => listAgentSessions(),
+    revalidateKey: activeWorkspaceId ?? 'personal',
+    hasScopedRows: (rows) =>
+      rows.some((session) =>
+        active ? session.workspaceId === active.id : Boolean(session.workspaceId),
+      ),
   })
-  const { active } = useWorkspace()
   const { openDetail, confirmDelete } = useObjectSidebar()
   const { openMenu } = useContextMenu()
   const getMoveItems = useWorkspaceMove()
