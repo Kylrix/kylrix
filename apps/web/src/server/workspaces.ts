@@ -336,7 +336,7 @@ export async function loadWorkspaceInviteUses(
       firstViewedAt: row.firstViewedAt,
       lastViewedAt: row.lastViewedAt,
       joinedAt: row.joinedAt ?? null,
-      viewCount: Number(row.viewCount ?? 1),
+      viewCount: Number(row.viewCount),
     })
     map.set(row.inviteCode, list)
   }

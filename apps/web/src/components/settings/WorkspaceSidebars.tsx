@@ -545,7 +545,7 @@ function InviteUsagePanel({
   open: boolean
   onToggle: () => void
 }) {
-  const uses = link.uses ?? []
+  const uses = link.uses
   const joinedCount = uses.filter((use) => Boolean(use.joinedAt)).length
   const uniqueCount = uses.length
   return (
