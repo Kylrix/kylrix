@@ -55,8 +55,11 @@ function EcosystemPanelContent({
       const scoped = await listWorkspaceScopedInvites({ data: { workspaceId: workspace.id } }).catch(
         () => [],
       )
-      const code = scoped[0]?.code ?? invite.code
-      const link = `${window.location.origin}/workspace/${workspace.id}/${code}`
+      const selected = scoped.find((entry) => !entry.expired) ?? (invite.expired ? null : invite)
+      if (!selected) {
+        throw new Error('All invite links are expired. Adjust validity in workspace settings.')
+      }
+      const link = `${window.location.origin}/workspace/${workspace.id}/${selected.code}`
       await navigator.clipboard.writeText(link)
       setCopiedId(workspace.id)
       window.setTimeout(() => {
