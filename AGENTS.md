@@ -36,6 +36,6 @@ Instructions for agents and humans building Kylrix. Keep this file short; deeper
 
 - **Commit and push every discrete fix/update immediately** to the current branch — small, focused commits with clear messages so history shows exactly when each feature landed. Do not leave changes uncommitted waiting to be asked. No co-author or bot signatures.
 - **Verification is opt-in.** Don't run `pnpm build`, `pnpm lint`, tests, or dev servers unless the user explicitly asks. When asked, fix until `pnpm lint` and `pnpm build` pass with zero errors before pushing.
-- Pushing `run` triggers `.github/workflows/deploy-cloudflare.yml` only when repo variable `SUCCESSFUL_BUILD == 'true'`. Never flip that variable yourself — only after an explicit verification request with clean lint + build. Never deploy manually unless asked.
+- Pushing `run` triggers `.github/workflows/deploy-cloudflare.yml` only when repo variable `SUCCESSFUL_BUILD == 'true'`. Keep `SUCCESSFUL_BUILD` off (`false`) by default. Only toggle it on (`true`) if `pnpm lint` and `pnpm build` were actually run and both succeeded in the same verification pass—and only after an explicit verification request. If either fails or was not run, leave/set it to `false`. Never deploy manually unless asked.
 - Stay surgical: fix the requested root cause, don't refactor unrelated code or add unasked features, and remove dead files/code.
 - `CONTRIBUTING.md` covers PRs and the contributor Pro program. Report and track work in Kylrix (goals/ideas/agent sessions) so open-source work stays dogfooded on the product.
