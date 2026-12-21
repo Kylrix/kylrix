@@ -1,7 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { spawn, spawnSync } from 'node:child_process';
 import pc from 'picocolors';
-import { isAgentEnclaveToken, zeroClearBytes, type AetResourceKey } from '@/lib/security/zero-exposure';
+import { zeroClearBytes, type AetResourceKey } from '@/lib/security/zero-exposure';
+import {
+  resolveAetToken,
+  warnIfAetFromFlag,
+  noAgentKeyMessage,
+} from '../aet/token';
 import { openEnclave, type OpenEnclave } from '../enclave';
 import { requireAuthClient } from '../client';
 import { printError, printInfo, printJson, printSuccess, printTable } from '../formatter';
@@ -45,6 +50,21 @@ export async function listAgentSessionsCommand(opts: {
   }
 }
 
+function agentKeyMeta(enclave: OpenEnclave, keys: AetResourceKey[]) {
+  const counts: Record<string, number> = {};
+  for (const k of keys) {
+    const kind = k.split(':')[0];
+    counts[kind] = (counts[kind] || 0) + 1;
+  }
+  return {
+    valid: true,
+    expiresAt: enclave.expiresAt ?? null,
+    scopes: enclave.scopes,
+    resources: keys,
+    counts,
+  };
+}
+
 function printAgentKeySummary(enclave: OpenEnclave, keys: AetResourceKey[]) {
   const counts: Record<string, number> = {};
   for (const k of keys) {
@@ -75,31 +95,43 @@ export async function connectAgentCommand(
   opts: {
     url?: string;
     token?: string;
+    agentToken?: string;
+    workspace?: string;
     claudeCode?: boolean;
     cursor?: boolean;
     check?: boolean;
+    json?: boolean;
   }
 ) {
-  const raw =
-    (opts.token && isAgentEnclaveToken(opts.token) ? opts.token : process.env.KYLRIX_AGENT_KEY) || '';
-  if (!raw) {
-    printError('No agent key found. Set KYLRIX_AGENT_KEY or pass --token.');
+  let resolved: ReturnType<typeof resolveAetToken> = null;
+  try {
+    resolved = resolveAetToken(opts);
+  } catch (err: any) {
+    printError('Invalid agent key', err);
     process.exit(1);
   }
-  if (opts.token && isAgentEnclaveToken(opts.token)) {
-    console.warn(pc.yellow('Your agent key may be saved in shell history. Prefer: export KYLRIX_AGENT_KEY=…'));
+  if (!resolved) {
+    printError(noAgentKeyMessage());
+    process.exit(1);
   }
+  warnIfAetFromFlag(resolved);
+  const raw = resolved.token;
 
   let enclave: OpenEnclave | null = null;
   try {
-    enclave = await openEnclave(raw, opts);
+    enclave = await openEnclave(raw, { url: opts.url });
     const keys = Object.keys(enclave.envelope.deks) as AetResourceKey[];
     const probe = keys[0] ? await enclave.unlockDek(keys[0]) : null; // proves the unlock part is right
     zeroClearBytes(probe);
-    printAgentKeySummary(enclave, keys);
 
     const bin = opts.claudeCode ? ['claude'] : opts.cursor ? ['cursor-agent'] : command;
-    if (opts.check || bin.length === 0) return;
+    if (opts.json) {
+      printJson(agentKeyMeta(enclave, keys));
+      if (opts.check || bin.length === 0) return;
+    } else {
+      printAgentKeySummary(enclave, keys);
+      if (opts.check || bin.length === 0) return;
+    }
 
     const childEnv = { ...process.env, KYLRIX_AGENT_KEY: raw };
     delete childEnv.KYLRIX_TOKEN; // the child signs in with the agent key only

@@ -141,6 +141,8 @@ import { updateCommand } from './commands/update';
 import { syncCommand, verifySyncCommand } from './commands/sync';
 import { runStdioMcpServer } from './mcp/stdio';
 import { CURRENT_VERSION, scheduleBackgroundUpdateCheck } from './updater';
+import { shouldUseAetMode } from './aet/token';
+import { stripCliOptions } from './lib/utils/args';
 
 // Run non-blocking background update check
 scheduleBackgroundUpdateCheck();
@@ -672,6 +674,7 @@ envCmd
   .description('Inject environment variables from kylrix.json, a secret, or a public link and execute a command')
   .option('-e, --env <name>', 'Environment name from kylrix.json (default: development)')
   .option('--share-key <key>', 'Decryption share key for public link')
+  .option('--agent-token <token>', 'Agent key for local zero-knowledge decryption (prefer KYLRIX_AGENT_KEY)')
   .allowUnknownOption()
   .action((idOrUrl, commandArgs, cmdOpts) => {
     // Include the token after `run` verbatim: when it is `--`, the separator
@@ -705,15 +708,18 @@ program
   .description('Zero-leak POSIX process wrapper: inject secrets from kylrix.json or a secret ID into transient child env and purge RAM on exit')
   .option('-e, --env <name>', 'Environment name from kylrix.json (default: development)')
   .option('--share-key <key>', 'Decryption share key for public vault link')
+  .option('--agent-token <token>', 'Agent key for local zero-knowledge decryption (prefer KYLRIX_AGENT_KEY)')
   .option('--token <token>', 'Agent key (KYLRIX_AGENT_KEY) for agent-key unlock mode')
   .option('--json', 'Print loaded item names as JSON')
   .allowUnknownOption()
   .action((idOrUrl, commandArgs, cmdOpts) => {
     // Include the token after `exec` verbatim: when it is `--`, the separator
     // must survive so argv resolution can tell the secret from the command.
-    const rawArgs = process.argv.slice(process.argv.indexOf('exec') + 1);
-    const resolved = resolveExecArgs(idOrUrl, commandArgs, rawArgs, false);
-    return execCommand(resolved.idOrUrl, resolved.command, { ...program.opts(), ...cmdOpts });
+    const execIdx = process.argv.indexOf('exec');
+    const rawArgs = execIdx >= 0 ? process.argv.slice(execIdx + 1) : [];
+    const merged = { ...program.opts(), ...cmdOpts };
+    const resolved = resolveExecArgs(idOrUrl, commandArgs, rawArgs, shouldUseAetMode(merged));
+    return execCommand(resolved.idOrUrl, resolved.command, merged);
   });
 
 // ── 6. TOTP 2FA Authenticator ──
@@ -824,10 +830,28 @@ agents
   .option('--claude-code', 'Start Claude Code (claude) with the agent key')
   .option('--cursor', 'Start Cursor Agent (cursor-agent) with the agent key')
   .option('--check', 'Only check the agent key and show what it can open')
+  .option('--agent-token <token>', 'Agent key (prefer KYLRIX_AGENT_KEY)')
+  .option('--json', 'Output agent key metadata as JSON')
   .allowUnknownOption()
   .action((command, cmdOpts) => {
-    const rawArgs = process.argv.slice(process.argv.indexOf('connect') + 2);
-    const cmd = rawArgs.includes('--') ? rawArgs.slice(rawArgs.indexOf('--') + 1) : command || [];
+    const connectIdx = process.argv.indexOf('connect');
+    const rawArgs = connectIdx >= 0 ? process.argv.slice(connectIdx + 1) : [];
+    const sep = rawArgs.indexOf('--');
+    const cmd =
+      sep >= 0
+        ? rawArgs.slice(sep + 1)
+        : (() => {
+            const operands = stripCliOptions(rawArgs, [
+              '--agent-token',
+              '-u',
+              '--url',
+              '-t',
+              '--token',
+              '-w',
+              '--workspace',
+            ]);
+            return operands.length > 0 ? operands : Array.isArray(command) ? command : [];
+          })();
     return connectAgentCommand(cmd, { ...program.opts(), ...cmdOpts });
   });
 
@@ -1252,6 +1276,7 @@ program
 program
   .command('mcp')
   .description('Start the Model Context Protocol (MCP) server over stdio for AI clients (Claude, Cursor, Windsurf)')
+  .option('--agent-token <token>', 'Agent key for local zero-knowledge secret reads (prefer KYLRIX_AGENT_KEY)')
   .action((cmdOpts) => runStdioMcpServer({ ...program.opts(), ...cmdOpts }));
 
 async function main() {

@@ -1,23 +1,26 @@
 import { spawn } from 'node:child_process';
 import pc from 'picocolors';
+import { shouldUseAetMode, resolveAetToken, warnIfAetFromFlag, noAgentKeyMessage } from '../aet/token';
 import {
-  decryptRowField,
-  isAgentEnclaveToken,
-  zeroClearBytes,
-  type AetResourceKey,
-} from '@/lib/security/zero-exposure';
-import { openEnclave, type OpenEnclave } from '../enclave';
-import { getClient } from '../client';
+  AetSession,
+  buildAetEnvVars,
+  decryptSealedVaultFields,
+  fetchSealedVaultRow,
+  fetchSealedVaultRows,
+  openAetSession,
+} from '../aet/session';
 import { resolveEnvInvocationTargets, resolveEnvSources } from './envs';
 import { printError, printJson } from '../formatter';
 import { stripCliOptions } from '../lib/utils/args';
 
-const MAX_SEALED_ROWS = 500;
-const ENV_FIELDS = ['name', 'username', 'password', 'url', 'notes', 'customFields'] as const;
+export { buildAetEnvVars };
+
+const MAX_SEALED_ROWS = 200;
 const EXEC_VALUE_OPTIONS = [
   '-e',
   '--env',
   '--share-key',
+  '--agent-token',
   '-u',
   '--url',
   '-t',
@@ -62,98 +65,15 @@ export function resolveExecArgs(
   return { idOrUrl, command: [] };
 }
 
-function sanitizeName(name: string | undefined, fallbackId: string): string {
-  const clean = String(name || '')
-    .toUpperCase()
-    .replace(/[^A-Z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '');
-  return clean || String(fallbackId).toUpperCase().replace(/[^A-Z0-9]+/g, '_');
-}
-
-function parseDotenv(text: string): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const line of text.split(/\r?\n/)) {
-    const t = line.trim();
-    if (!t || t.startsWith('#')) continue;
-    const m = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(t);
-    if (!m) continue;
-    let val = m[2];
-    if (
-      (val.startsWith('"') && val.endsWith('"')) ||
-      (val.startsWith("'") && val.endsWith("'"))
-    ) {
-      val = val.slice(1, -1);
-    }
-    out[m[1]] = val;
-  }
-  return out;
-}
-
-function looksLikeEnvBundle(item: any, unsealed: Record<string, string | null>): boolean {
-  if (item?.isEnv) return true;
-  const notes = unsealed.notes || '';
-  return /^\s*(?:export\s+)?[A-Za-z_][A-Za-z0-9_]*\s*=/m.test(notes);
-}
-
-/** Builds env vars for one decrypted vault Row. Names are never secret values. */
-export function buildAetEnvVars(
-  item: any,
-  unsealed: Record<string, string | null>,
-  taken: Set<string>
-): Record<string, string> {
-  const vars: Record<string, string> = {};
-  const claim = (key: string, val: string) => {
-    let k = key;
-    let n = 2;
-    while (taken.has(k)) k = `${key}_${n++}`;
-    taken.add(k);
-    vars[k] = val;
-  };
-
-  if (looksLikeEnvBundle(item, unsealed)) {
-    for (const [k, v] of Object.entries(parseDotenv(unsealed.notes || ''))) claim(k, v);
-    // env bundles may also use customFields KEY=VALUE JSON
-    try {
-      const cf = typeof unsealed.customFields === 'string' ? JSON.parse(unsealed.customFields) : unsealed.customFields;
-      if (cf && typeof cf === 'object') {
-        const entries = Array.isArray(cf)
-          ? cf.map((f: any) => [f.label || f.key || f.name, f.value])
-          : Object.entries(cf);
-        for (const [k, v] of entries as any[]) {
-          if (k && v != null) claim(String(k).trim(), String(v));
-        }
-      }
-    } catch {}
-    return vars;
-  }
-
-  const base = `KYLRIX_SECRET_${sanitizeName(unsealed.name || item?.name, item?.id || 'ITEM')}`;
-  if (unsealed.username) claim(`${base}_USERNAME`, unsealed.username);
-  if (unsealed.password) claim(`${base}_PASSWORD`, unsealed.password);
-  if (unsealed.url) claim(`${base}_URL`, unsealed.url);
-  return vars;
-}
-
-async function decryptGrantedRows(enclave: OpenEnclave, items: any[]) {
+async function decryptGrantedRows(session: AetSession, items: any[]) {
   const taken = new Set<string>();
   const vars: Record<string, string> = {};
   const names: string[] = [];
   for (const item of items) {
-    const key = `credential:${item.id}` as AetResourceKey;
-    const dek = await enclave.unlockDek(key);
-    if (!dek) continue; // not granted: stays locked
-    try {
-      const unsealed: Record<string, string | null> = {};
-      const sealed = item.sealed || {};
-      for (const f of ENV_FIELDS) {
-        const v = sealed[f];
-        unsealed[f] = typeof v === 'string' && v ? await decryptRowField(v, dek) : null;
-      }
-      Object.assign(vars, buildAetEnvVars(item, unsealed, taken));
-      names.push(unsealed.name || item.id);
-    } finally {
-      zeroClearBytes(dek);
-    }
+    const unsealed = await decryptSealedVaultFields(session, item);
+    if (!unsealed) continue; // not granted: stays locked
+    Object.assign(vars, buildAetEnvVars(item, unsealed, taken));
+    names.push(unsealed.name || item.name || item.id);
   }
   return { vars, names };
 }
@@ -161,46 +81,41 @@ async function decryptGrantedRows(enclave: OpenEnclave, items: any[]) {
 async function execAetMode(
   idOrUrl: string | undefined,
   commandArgs: string[],
-  opts: { url?: string; token?: string; json?: boolean }
+  opts: { url?: string; token?: string; agentToken?: string; workspace?: string; json?: boolean }
 ) {
-  const raw =
-    (opts.token && isAgentEnclaveToken(opts.token) ? opts.token : process.env.KYLRIX_AGENT_KEY) || '';
-  if (!raw) {
-    printError('No agent key found. Set KYLRIX_AGENT_KEY or pass --token.');
+  let session: AetSession | null = null;
+  let resolvedToken: ReturnType<typeof resolveAetToken> = null;
+  try {
+    resolvedToken = resolveAetToken(opts);
+  } catch (err: any) {
+    printError('Invalid agent key', err);
     process.exit(1);
   }
-  if (opts.token && isAgentEnclaveToken(opts.token)) {
-    console.warn(pc.yellow('Your agent key may be saved in shell history. Prefer: export KYLRIX_AGENT_KEY=…'));
+  if (!resolvedToken) {
+    printError(noAgentKeyMessage());
+    process.exit(1);
   }
+  warnIfAetFromFlag(resolvedToken);
   if (!commandArgs || commandArgs.length === 0) {
     printError('Missing command to execute. Usage: `kylrix exec [<id>] -- <command...>`');
     process.exit(1);
   }
 
-  let enclave: OpenEnclave | null = null;
   try {
-    enclave = await openEnclave(raw, opts);
-    const client = getClient({ url: opts.url, token: enclave.bearer });
+    session = await openAetSession(resolvedToken.token, { url: opts.url, workspace: opts.workspace });
 
-    let items: any[] = [];
+    const items: any[] = [];
     if (idOrUrl) {
-      const one = await client.vault.get(idOrUrl, { sealed: true });
-      items = one ? [one] : [];
+      const one = await fetchSealedVaultRow(session, idOrUrl);
+      if (one) items.push(one);
     } else {
-      let offset = 0;
-      while (items.length < MAX_SEALED_ROWS) {
-        const page = await client.vault.list({ limit: 100, sealed: true });
-        const batch = (page as any).items || page || [];
-        items = items.concat(batch);
-        if (!Array.isArray(batch) || batch.length < 100) break;
-        offset += batch.length;
-        if (offset > MAX_SEALED_ROWS) break;
-      }
-      items = items.slice(0, MAX_SEALED_ROWS);
+      items.push(
+        ...(await fetchSealedVaultRows(session, { limit: MAX_SEALED_ROWS, workspaceId: opts.workspace })),
+      );
     }
 
-    const { vars, names } = await decryptGrantedRows(enclave, items);
-    enclave.close(); // unlock bytes are no longer needed before spawn
+    const { vars, names } = await decryptGrantedRows(session, items);
+    session.close(); // unlock bytes are no longer needed before spawn
 
     if (opts.json) {
       printJson({ loaded: names.length, items: names });
@@ -232,7 +147,7 @@ async function execAetMode(
     printError('Could not unlock items with your agent key', err);
     process.exit(1);
   } finally {
-    enclave?.close();
+    session?.close();
   }
 }
 
@@ -242,6 +157,7 @@ export async function execCommand(
   opts: {
     url?: string;
     token?: string;
+    agentToken?: string;
     shareKey?: string;
     workspace?: string;
     env?: string;
@@ -249,8 +165,7 @@ export async function execCommand(
     aetMode?: boolean;
   }
 ) {
-  const aetMode =
-    opts.aetMode ?? (isAgentEnclaveToken(opts.token) || isAgentEnclaveToken(process.env.KYLRIX_AGENT_KEY));
+  const aetMode = opts.aetMode ?? shouldUseAetMode(opts);
   if (aetMode) {
     return execAetMode(idOrUrl, commandArgs, opts);
   }
@@ -279,6 +194,8 @@ export async function execCommand(
 
     // Transient memory allocation for child process env
     const childEnv = { ...process.env, ...resolved.variables };
+    delete childEnv.KYLRIX_AGENT_KEY;
+    delete childEnv.KYLRIX_TOKEN;
     const [bin, ...args] = commandArgs;
 
     // No POSIX shell: arguments stay literal (no quoting/injection surface).

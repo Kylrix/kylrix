@@ -1,9 +1,107 @@
 import * as readline from 'node:readline';
 import { getClient } from '../client';
 import { MCP_TOOL_ENTRIES } from '@/lib/mcp/tool-catalog';
+import {
+  shouldUseAetMode,
+  resolveAetToken,
+  warnIfAetFromFlag,
+  noAgentKeyMessage,
+} from '../aet/token';
+import {
+  openAetSession,
+  listAetVaultItems,
+  getAetVaultItem,
+  listAetTotpItems,
+  getAetTotpItem,
+  type AetSession,
+} from '../aet/session';
 
-export async function runStdioMcpServer(opts: { url?: string; token?: string; workspace?: string }) {
-  const client = getClient(opts);
+type StdioMcpOptions = {
+  url?: string;
+  token?: string;
+  agentToken?: string;
+  workspace?: string;
+};
+
+const AET_READ_TOOLS = new Set([
+  'list_vault_items',
+  'get_vault_item',
+  'list_authenticators',
+  'get_authenticator',
+]);
+
+async function callAetReadTool(
+  session: AetSession,
+  toolName: string,
+  args: Record<string, any>,
+  defaultWorkspace?: string,
+): Promise<any> {
+  const workspaceId =
+    typeof args.workspaceId === 'string' && args.workspaceId.trim()
+      ? args.workspaceId.trim()
+      : defaultWorkspace;
+
+  switch (toolName) {
+    case 'list_vault_items':
+      return listAetVaultItems(session, {
+        limit: typeof args.limit === 'number' ? args.limit : undefined,
+        workspaceId,
+        format: typeof args.format === 'string' ? args.format : null,
+        pure: args.pure === true,
+      });
+    case 'get_vault_item':
+      return getAetVaultItem(session, String(args.id ?? ''), {
+        format: typeof args.format === 'string' ? args.format : null,
+        pure: args.pure === true,
+      });
+    case 'list_authenticators':
+      return listAetTotpItems(session, {
+        limit: typeof args.limit === 'number' ? args.limit : undefined,
+        workspaceId,
+      });
+    case 'get_authenticator':
+      return getAetTotpItem(session, String(args.id ?? ''));
+    default:
+      throw new Error(`Unsupported private-mode tool: ${toolName}`);
+  }
+}
+
+export async function runStdioMcpServer(opts: StdioMcpOptions) {
+  const aetMode = shouldUseAetMode(opts);
+  let session: AetSession | null = null;
+  let client: ReturnType<typeof getClient>;
+
+  if (aetMode) {
+    let resolved: ReturnType<typeof resolveAetToken> = null;
+    try {
+      resolved = resolveAetToken(opts);
+    } catch (err: any) {
+      console.error(`[kylrix-mcp] ${err?.message || String(err)}`);
+      process.exit(1);
+    }
+    if (!resolved) {
+      console.error(`[kylrix-mcp] ${noAgentKeyMessage()}`);
+      process.exit(1);
+    }
+    warnIfAetFromFlag(resolved);
+    session = await openAetSession(resolved.token, {
+      url: opts.url,
+      workspace: opts.workspace,
+    });
+    // The visible part of the agent key only authenticates forwarded tools;
+    // secret reads below are decrypted locally and never sent to the server.
+    client = session.client;
+  } else {
+    client = getClient(opts);
+  }
+
+  const closeSession = () => {
+    try {
+      session?.close();
+    } catch {}
+    session = null;
+  };
+  process.on('exit', closeSession);
 
   // Stdio transport: read from stdin, write to stdout
   const rl = readline.createInterface({
@@ -25,7 +123,9 @@ export async function runStdioMcpServer(opts: { url?: string; token?: string; wo
   };
 
   // Log diagnostics to stderr (never stdout to avoid corrupting JSON-RPC)
-  console.error('[kylrix-mcp] Starting Kylrix Model Context Protocol stdio server...');
+  console.error(
+    `[kylrix-mcp] Starting Kylrix Model Context Protocol stdio server${aetMode ? ' (zero-knowledge private mode)' : ''}...`,
+  );
 
   rl.on('line', async (line) => {
     const trimmed = line.trim();
@@ -103,12 +203,17 @@ export async function runStdioMcpServer(opts: { url?: string; token?: string; wo
           }
 
           try {
-            const rawResult = await client.mcp.callTool(toolName, toolArgs);
-            if ((rawResult as any)?.error) {
-              const rpcError = (rawResult as any).error;
-              throw new Error(rpcError?.message || 'Tool call failed');
+            let resultData: any;
+            if (session && AET_READ_TOOLS.has(toolName)) {
+              resultData = await callAetReadTool(session, toolName, toolArgs, opts.workspace);
+            } else {
+              const rawResult = await client.mcp.callTool(toolName, toolArgs);
+              if ((rawResult as any)?.error) {
+                const rpcError = (rawResult as any).error;
+                throw new Error(rpcError?.message || 'Tool call failed');
+              }
+              resultData = (rawResult as any)?.result || rawResult;
             }
-            const resultData = (rawResult as any)?.result || rawResult;
 
             sendResponse({
               jsonrpc: '2.0',
@@ -155,6 +260,15 @@ export async function runStdioMcpServer(opts: { url?: string; token?: string; wo
 
   process.on('SIGINT', () => {
     console.error('[kylrix-mcp] Shutting down stdio server...');
+    closeSession();
     process.exit(0);
+  });
+  process.on('SIGTERM', () => {
+    console.error('[kylrix-mcp] Shutting down stdio server...');
+    closeSession();
+    process.exit(0);
+  });
+  rl.on('close', () => {
+    closeSession();
   });
 }

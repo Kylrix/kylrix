@@ -9,6 +9,19 @@ import { getVaultSession } from '../crypto/session';
 import { LocalStore } from '../local/store';
 import { stripCliOptions } from '../lib/utils/args';
 import {
+  shouldUseAetMode,
+  resolveAetToken,
+  warnIfAetFromFlag,
+  noAgentKeyMessage,
+} from '../aet/token';
+import {
+  openAetSession,
+  fetchSealedVaultRows,
+  fetchSealedVaultRow,
+  decryptSealedVaultItem,
+  type AetSession,
+} from '../aet/session';
+import {
   resolveManifestEnvironmentTargets,
   type ResolvedManifestEnvironment,
 } from '../project';
@@ -471,6 +484,7 @@ const ENV_RUN_VALUE_OPTIONS = [
   '-e',
   '--env',
   '--share-key',
+  '--agent-token',
   '-u',
   '--url',
   '-t',
@@ -502,6 +516,210 @@ export function resolveEnvRunArgs(
     return true;
   });
   return { idOrUrl, command };
+}
+
+function aetEnvLike(item: any): boolean {
+  if (isEnvItem(item)) return true;
+  const notes = typeof item?.notes === 'string' ? item.notes : '';
+  if (/^\s*(?:export\s+)?[A-Za-z_][A-Za-z0-9_]*\s*=/m.test(notes)) return true;
+  const cf = item?.customFields;
+  if (typeof cf === 'string') {
+    const trimmed = cf.trim();
+    if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (Array.isArray(parsed) || (parsed && typeof parsed === 'object')) return true;
+      } catch {}
+    }
+    if (/^\s*(?:export\s+)?[A-Za-z_][A-Za-z0-9_]*\s*=/m.test(cf)) return true;
+  } else if (cf && typeof cf === 'object') {
+    return true;
+  }
+  return false;
+}
+
+async function resolveAetEnvInvocationTargets(
+  session: AetSession,
+  explicitId: string | undefined,
+  opts: { env?: string; workspace?: string },
+  cwd: string = process.cwd(),
+): Promise<{ targets: string[]; manifestEnv?: string; manifestPath?: string }> {
+  const explicit = (explicitId || '').trim();
+  if (explicit) return { targets: [explicit] };
+
+  const requestedEnv = (opts.env || '').trim();
+  const manifestTarget = resolveManifestEnvironmentTargets(cwd, opts.env);
+  if (manifestTarget && manifestTarget.secretIds.length > 0) {
+    return {
+      targets: manifestTarget.secretIds,
+      manifestEnv: manifestTarget.env,
+      manifestPath: manifestTarget.manifestPath,
+    };
+  }
+  if (requestedEnv) {
+    if (!manifestTarget) {
+      throw new Error(
+        `No kylrix.json found for --env ${requestedEnv}. Run \`kylrix init --env ${requestedEnv} --secret <id>\`.`,
+      );
+    }
+    throw new Error(
+      `Environment "${manifestTarget.env}" in ${manifestTarget.manifestPath} has no secret IDs. Run \`kylrix init --env ${manifestTarget.env} --secret <id>\`.`,
+    );
+  }
+
+  const legacy = resolveSecretsId(cwd);
+  if (legacy) return { targets: [legacy] };
+
+  const identity = resolveRepoIdentity(cwd);
+  if (identity.repoUri) {
+    const rows = await fetchSealedVaultRows(session, {
+      limit: 200,
+      workspaceId: opts.workspace,
+    });
+    const items: any[] = [];
+    for (const row of rows) {
+      const decrypted = await decryptSealedVaultItem(session, row);
+      if (!decrypted) continue;
+      const view = decrypted.view;
+      if (aetEnvLike(view)) items.push({ ...view, isEnv: true });
+    }
+    const match = matchEnvSyncTarget(items, identity);
+    if (match) return { targets: [match.item.id] };
+  }
+
+  return { targets: [] };
+}
+
+async function resolveAetEnvSources(
+  session: AetSession,
+  targets: string[],
+): Promise<ResolvedEnvBundle> {
+  if (targets.length === 0) throw new Error('No environment secret IDs to load.');
+  const items: ResolvedEnvResult[] = [];
+  const variables: Record<string, string> = {};
+  for (const rawTarget of targets) {
+    const target = targetIdFromReference(rawTarget) || rawTarget.trim();
+    const row = await fetchSealedVaultRow(session, target);
+    if (!row) {
+      throw new Error(
+        `Could not resolve environment secret "${rawTarget}". Verify the secret ID or agent key access.`,
+      );
+    }
+    const decrypted = await decryptSealedVaultItem(session, row, { format: 'env' });
+    if (!decrypted) {
+      throw new Error('This agent key does not grant access to that secret.');
+    }
+    const unsealed = decrypted.unsealed;
+    const text =
+      decrypted.view.envText ||
+      (typeof unsealed.customFields === 'string' && unsealed.customFields.trim()
+        ? unsealed.customFields
+        : unsealed.customFields
+          ? JSON.stringify(unsealed.customFields)
+          : unsealed.password || '');
+    const vars = parseEnvContent(text);
+    Object.assign(variables, vars);
+    items.push({
+      id: String(row.id || target),
+      name: String(decrypted.view.name || row.name || target),
+      variables: vars,
+      rawText: text,
+    });
+  }
+  const names = Array.from(
+    new Set(items.map((item) => String(item.name || item.id || 'secret'))),
+  );
+  return {
+    variables,
+    items,
+    name: names.length === 1 ? names[0] : names.join(', '),
+  };
+}
+
+async function runAetEnvCommand(
+  idOrUrl: string | undefined,
+  commandArgs: string[],
+  opts: {
+    url?: string;
+    token?: string;
+    agentToken?: string;
+    workspace?: string;
+    env?: string;
+  },
+) {
+  let resolvedToken: ReturnType<typeof resolveAetToken> = null;
+  try {
+    resolvedToken = resolveAetToken(opts);
+  } catch (err: any) {
+    printError('Invalid agent key', err);
+    process.exit(1);
+  }
+  if (!resolvedToken) {
+    printError(noAgentKeyMessage());
+    process.exit(1);
+  }
+  warnIfAetFromFlag(resolvedToken);
+  if (!commandArgs || commandArgs.length === 0) {
+    printError('Missing command to execute. Usage: `kylrix env run [id-or-url] -- <command...>`');
+    process.exit(1);
+  }
+
+  let session: AetSession | null = null;
+  try {
+    session = await openAetSession(resolvedToken.token, {
+      url: opts.url,
+      workspace: opts.workspace,
+    });
+
+    const targetInfo = await resolveAetEnvInvocationTargets(session, idOrUrl, opts);
+    if (targetInfo.targets.length === 0) {
+      printError(
+        'No secret specified. Pass an id or public link, configure kylrix.json with `kylrix init`, or keep SECRETS_ID in .env.local (set by `kylrix env push --names-only`).',
+      );
+      process.exit(1);
+    }
+
+    const resolved = await resolveAetEnvSources(session, targetInfo.targets);
+    const varCount = Object.keys(resolved.variables).length;
+    const sourceLabel =
+      targetInfo.targets.length === 1
+        ? `"${resolved.name || targetInfo.targets[0]}"`
+        : `${targetInfo.targets.length} secrets from kylrix.json (${resolved.name})`;
+
+    session.close();
+
+    console.log(
+      pc.dim(`⚡ Loaded ${varCount} environment variable(s) from ${sourceLabel} into process memory`),
+    );
+
+    const childEnv = { ...process.env, ...resolved.variables };
+    delete childEnv.KYLRIX_AGENT_KEY;
+    delete childEnv.KYLRIX_TOKEN;
+    const [bin, ...args] = commandArgs;
+
+    const child = spawn(bin, args, {
+      stdio: 'inherit',
+      env: childEnv,
+      shell: process.platform === 'win32',
+    });
+    child.on('error', (e) => {
+      printError(`Could not start ${bin}`, e);
+      process.exit(127);
+    });
+    child.on('exit', (code, signal) => {
+      for (const key of Object.keys(resolved.variables)) {
+        delete (childEnv as any)[key];
+        delete (resolved.variables as any)[key];
+      }
+      if (signal) process.kill(process.pid, signal);
+      else process.exit(code ?? 0);
+    });
+  } catch (err: any) {
+    printError(`Failed to run command with env "${idOrUrl || opts.env || 'kylrix.json'}"`, err);
+    process.exit(1);
+  } finally {
+    session?.close();
+  }
 }
 
 export async function getEnvCommand(
@@ -685,11 +903,16 @@ export async function runEnvCommand(
   opts: {
     url?: string;
     token?: string;
+    agentToken?: string;
     workspace?: string;
     shareKey?: string;
     env?: string;
+    aetMode?: boolean;
   }
 ) {
+  if (opts.aetMode ?? shouldUseAetMode(opts)) {
+    return runAetEnvCommand(idOrUrl, commandArgs, opts);
+  }
   try {
     if (!commandArgs || commandArgs.length === 0) {
       printError('Missing command to execute. Usage: `kylrix env run [id-or-url] -- <command...>`');
@@ -714,6 +937,8 @@ export async function runEnvCommand(
     console.log(pc.dim(`⚡ Loaded ${varCount} environment variable(s) from ${sourceLabel} into process memory`));
 
     const childEnv = { ...process.env, ...resolved.variables };
+    delete childEnv.KYLRIX_AGENT_KEY;
+    delete childEnv.KYLRIX_TOKEN;
     const [bin, ...args] = commandArgs;
 
     // No POSIX shell: arguments stay literal (no quoting/injection surface).
@@ -725,6 +950,10 @@ export async function runEnvCommand(
     });
 
     child.on('exit', (code, signal) => {
+      for (const key of Object.keys(resolved.variables)) {
+        delete (childEnv as any)[key];
+        delete (resolved.variables as any)[key];
+      }
       if (signal) {
         process.kill(process.pid, signal);
       } else {

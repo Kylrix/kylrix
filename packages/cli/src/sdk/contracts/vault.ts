@@ -244,6 +244,8 @@ export const MCP_VAULT_LIST_INPUT = {
     workspaceId: { type: 'string', description: 'Optional workspace ID filter' },
     limit: { type: 'number', description: 'Maximum items to return' },
     mek: { type: 'string', description: 'Optional MEK for client-assisted decryption' },
+    format: { type: 'string', enum: ['json', 'env', 'dotenv', 'names'], description: 'Format of output (json, env text, or names for variable names only)' },
+    pure: { type: 'boolean', description: 'Pure env output without metadata' },
   },
 } as const;
 
