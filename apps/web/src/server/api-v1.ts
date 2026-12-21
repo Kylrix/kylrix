@@ -4768,7 +4768,6 @@ function buildVaultView(
   if (opts?.sealed) {
     const sealed: Record<string, string | null> = {}
     for (const field of VAULT_ENCRYPTED_FIELDS) {
-      if (field === 'name') continue
       const value = fields[field]
       sealed[field] = typeof value === 'string' && value.trim() ? value : null
     }
@@ -5063,7 +5062,6 @@ export async function apiGetPublicVaultItem(
     }
     const sealed: Record<string, string | null> = {}
     for (const field of VAULT_ENCRYPTED_FIELDS) {
-      if (field === 'name') continue
       const value = fields[field]
       sealed[field] = typeof value === 'string' && value.trim() ? value : null
     }
