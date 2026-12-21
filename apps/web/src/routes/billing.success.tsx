@@ -72,7 +72,7 @@ function BillingSuccessPage() {
           <Logo size={28} />
           <Link
             to="/app"
-            className="rounded-xl px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+            className="rounded-xl px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
           >
             Open workspace
           </Link>
@@ -82,13 +82,13 @@ function BillingSuccessPage() {
       <main className="mx-auto w-full max-w-lg px-4 py-12 sm:px-6">
         {sponsor ? (
           <Section>
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-[var(--ob-primary)]/30 bg-[var(--ob-primary)]/10 text-[var(--ob-primary)]">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-[var(--ob-primary)]/30 bg-[var(--ob-primary)]/10 text-white">
               <Heart size={28} />
             </div>
             <h1 className="mt-4 text-2xl font-semibold tracking-tight text-[var(--ob-text-strong)]">
               Thank you for sponsoring
             </h1>
-            <p className="mt-2 text-sm text-[var(--ob-text-muted)]">
+            <p className="mt-2 text-sm text-white">
               Your contribution funds open-source development and independent infrastructure. If you
               signed in before paying, your sponsor badge is now attached to your profile.
             </p>
@@ -109,13 +109,13 @@ function BillingSuccessPage() {
           </Section>
         ) : !signedIn ? (
           <Section>
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] text-[var(--ob-text-muted)]">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white">
               <ShieldCheck size={24} />
             </div>
             <h1 className="mt-4 text-lg font-semibold text-[var(--ob-text-strong)]">
               Sign in to confirm
             </h1>
-            <p className="mt-2 text-sm text-[var(--ob-text-muted)]">
+            <p className="mt-2 text-sm text-white">
               This page can only confirm a plan on the account that paid. Sign in and we&apos;ll
               check again.
             </p>
@@ -126,18 +126,18 @@ function BillingSuccessPage() {
           </Section>
         ) : status?.active ? (
           <Section>
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-[var(--ob-success)]/30 bg-[var(--ob-success)]/10 text-[var(--ob-success)]">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-[var(--ob-success)]/30 bg-[var(--ob-success)]/10 text-white">
               <CheckCircle2 size={30} />
             </div>
             <h1 className="mt-4 text-2xl font-semibold tracking-tight text-[var(--ob-text-strong)]">
               You&apos;re on {status.tier}
             </h1>
-            <p className="mt-2 text-sm text-[var(--ob-text-muted)]">
+            <p className="mt-2 text-sm text-white">
               Your plan is active. Higher limits and paid features are unlocked across web, CLI,
               VS Code, and agents.
             </p>
             {status.expiresAt && (
-              <p className="mt-3 text-xs text-[var(--ob-text-subtle)]">
+              <p className="mt-3 text-xs text-white">
                 Current period ends{' '}
                 {new Date(status.expiresAt).toLocaleDateString(undefined, { dateStyle: 'medium' })}
               </p>
@@ -149,9 +149,9 @@ function BillingSuccessPage() {
               ].map(({ icon: Icon, label }) => (
                 <div
                   key={label}
-                  className="flex items-center gap-2 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2.5 text-xs text-[var(--ob-text-muted)]"
+                  className="flex items-center gap-2 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2.5 text-xs text-white"
                 >
-                  <Icon size={14} className="shrink-0 text-[var(--ob-primary)]" />
+                  <Icon size={14} className="shrink-0 text-white" />
                   {label}
                 </div>
               ))}
@@ -165,17 +165,17 @@ function BillingSuccessPage() {
           </Section>
         ) : (
           <Section>
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] text-[var(--ob-primary)]">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white">
               <Loader2 size={24} className="animate-spin" />
             </div>
             <h1 className="mt-4 text-lg font-semibold text-[var(--ob-text-strong)]">
               Confirming your payment
             </h1>
-            <p className="mt-2 text-sm text-[var(--ob-text-muted)]">
+            <p className="mt-2 text-sm text-white">
               Payments usually confirm within a minute. This page refreshes on its own — keep it
               open for a moment.
             </p>
-            <div className="mt-4 flex items-center justify-center gap-1.5 text-[11px] text-[var(--ob-text-subtle)]">
+            <div className="mt-4 flex items-center justify-center gap-1.5 text-[11px] text-white">
               <Clock size={12} />
               Crypto payments can take a little longer to settle.
             </div>
@@ -188,7 +188,7 @@ function BillingSuccessPage() {
               <RefreshCw size={13} className={checking ? 'animate-spin' : ''} />
               Check again
             </button>
-            <div className="mt-3 flex items-center justify-center gap-4 text-[11px] text-[var(--ob-text-subtle)]">
+            <div className="mt-3 flex items-center justify-center gap-4 text-[11px] text-white">
               <Link to="/app" className="hover:text-[var(--ob-text)]">
                 Return to workspace
               </Link>

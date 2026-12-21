@@ -43,7 +43,7 @@ function AppWorkspaceDeepLink() {
   }, [id, userId, workspaces, setActive, navigate])
 
   return (
-    <div className="flex items-center justify-center py-16 text-[var(--ob-text-subtle)]">
+    <div className="flex items-center justify-center py-16 text-white">
       <Loader2 size={18} className="animate-spin" />
     </div>
   )

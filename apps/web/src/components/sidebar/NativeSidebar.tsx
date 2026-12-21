@@ -608,7 +608,7 @@ export function SidebarCloseButton({ onClick }: { onClick: () => void }) {
       type="button"
       onClick={onClick}
       aria-label="Close sidebar"
-      className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-white/10 bg-[#0A0908] text-white/70 transition-all hover:border-white/20 hover:text-white"
+      className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-white/10 bg-[#0A0908] text-white transition-all hover:border-white/20 hover:text-white"
     >
       <X size={15} />
     </button>

@@ -81,16 +81,16 @@ function FactorRow({
 }) {
   return (
     <div className="flex items-center gap-3 rounded-[16px] border border-white/[0.08] bg-[var(--ob-surface)] px-3.5 py-3">
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-[var(--ob-canvas)] text-[#818CF8]">
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-[var(--ob-canvas)] text-white">
         {icon}
       </span>
       <div className="min-w-0 flex-1">
         <p className="text-sm font-bold text-white">{title}</p>
-        <p className="mt-0.5 text-[11px] leading-4 font-medium text-white/40">{meta}</p>
+        <p className="mt-0.5 text-[11px] leading-4 font-medium text-white">{meta}</p>
         {typeof on === 'boolean' && (
           <p
             className={`mt-1 text-[10px] font-extrabold tracking-wide uppercase ${
-              on ? 'text-emerald-400' : 'text-white/35'
+              on ? 'text-white' : 'text-white'
             }`}
           >
             {badge || (on ? 'On' : 'Off')}
@@ -103,7 +103,7 @@ function FactorRow({
             type="button"
             onClick={onSecondaryAction}
             disabled={disabled}
-            className="cursor-pointer rounded-lg border border-white/10 bg-[var(--ob-canvas)] px-2.5 py-1.5 text-[11px] font-extrabold text-white/65 transition-colors hover:border-white/25 hover:text-white disabled:opacity-40"
+            className="cursor-pointer rounded-lg border border-white/10 bg-[var(--ob-canvas)] px-2.5 py-1.5 text-[11px] font-extrabold text-white transition-colors hover:border-white/25 hover:text-white disabled:opacity-40"
           >
             {secondaryActionLabel}
           </button>
@@ -406,7 +406,7 @@ function TwoFactorContent({
             onClick={() => void refreshFactors()}
             disabled={loading}
             aria-label="Refresh 2FA status"
-            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-white/10 bg-[var(--ob-surface)] text-white/60 transition-all hover:border-white/20 hover:text-white disabled:opacity-50"
+            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-white/10 bg-[var(--ob-surface)] text-white transition-all hover:border-white/20 hover:text-white disabled:opacity-50"
           >
             <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
           </button>
@@ -416,12 +416,12 @@ function TwoFactorContent({
     >
       <div className="flex flex-col gap-3">
         {error && (
-          <div className="rounded-xl border border-red-500/25 bg-red-500/10 px-3.5 py-3 text-xs leading-5 font-semibold text-red-300">
+          <div className="rounded-xl border border-red-500/25 bg-red-500/10 px-3.5 py-3 text-xs leading-5 font-semibold text-white">
             {error}
           </div>
         )}
         {notice && step === 'manage' && (
-          <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3.5 py-3 text-xs leading-5 font-semibold text-emerald-300">
+          <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3.5 py-3 text-xs leading-5 font-semibold text-white">
             {notice}
           </div>
         )}
@@ -435,7 +435,7 @@ function TwoFactorContent({
             }}
             className="rounded-[16px] border border-white/[0.08] bg-[var(--ob-surface)] p-3.5"
           >
-            <p className="text-[11px] font-medium text-white/50">
+            <p className="text-[11px] font-medium text-white">
               Confirm with your account password.
             </p>
             <div className="mt-2 flex items-center gap-2">
@@ -510,14 +510,14 @@ function TwoFactorContent({
                   type="button"
                   onClick={disableTwoFactor}
                   disabled={loading}
-                  className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-red-500/25 bg-red-500/10 px-3.5 py-3 text-sm font-extrabold text-red-300 transition-colors hover:bg-red-500/15 disabled:opacity-50"
+                  className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-red-500/25 bg-red-500/10 px-3.5 py-3 text-sm font-extrabold text-white transition-colors hover:bg-red-500/15 disabled:opacity-50"
                 >
                   {loading ? <Loader2 size={14} className="animate-spin" /> : null}
                   {loading ? 'Working…' : 'Turn off 2FA'}
                 </button>
               )}
               {!twoFactorOn && (
-                <p className="text-center text-[11px] leading-5 font-medium text-white/35">
+                <p className="text-center text-[11px] leading-5 font-medium text-white">
                   Setup takes under a minute: scan a QR code, enter one code, save your recovery
                   codes.
                 </p>
@@ -529,7 +529,7 @@ function TwoFactorContent({
         {step === 'totp' && (
           <>
             <SidebarCard className="flex flex-col gap-3">
-              <p className="text-xs leading-5 font-medium text-white/55">
+              <p className="text-xs leading-5 font-medium text-white">
                 Scan this QR code with your authenticator app.
               </p>
               {totpQr ? (
@@ -541,7 +541,7 @@ function TwoFactorContent({
                   />
                 </div>
               ) : (
-                <p className="text-[11px] leading-5 text-white/40">
+                <p className="text-[11px] leading-5 text-white">
                   QR code unavailable in this browser. Enter the setup key below manually in your
                   authenticator app.
                 </p>
@@ -549,17 +549,17 @@ function TwoFactorContent({
               <div>
                 <SidebarLabel>Setup key</SidebarLabel>
                 <div className="mt-1.5 flex items-center gap-2 rounded-xl border border-white/[0.08] bg-[var(--ob-canvas)] px-3 py-2">
-                  <span className="min-w-0 flex-1 font-mono text-[11px] font-semibold break-all text-white/85 select-all">
+                  <span className="min-w-0 flex-1 font-mono text-[11px] font-semibold break-all text-white select-all">
                     {totpSecret}
                   </span>
                   <button
                     type="button"
                     onClick={() => void copyToClipboard(totpSecret, 'secret')}
                     aria-label="Copy setup key"
-                    className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-white/10 bg-[var(--ob-surface)] text-white/55 hover:border-white/25 hover:text-white"
+                    className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-white/10 bg-[var(--ob-surface)] text-white hover:border-white/25 hover:text-white"
                   >
                     {copied === 'secret' ? (
-                      <Check size={13} className="text-emerald-400" />
+                      <Check size={13} className="text-white" />
                     ) : (
                       <Copy size={13} />
                     )}
@@ -570,10 +570,10 @@ function TwoFactorContent({
                 <button
                   type="button"
                   onClick={() => void copyToClipboard(totpUri, 'uri')}
-                  className="flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-[var(--ob-canvas)] px-3 py-2 text-[11px] font-bold text-white/55 transition-colors hover:border-white/25 hover:text-white"
+                  className="flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-[var(--ob-canvas)] px-3 py-2 text-[11px] font-bold text-white transition-colors hover:border-white/25 hover:text-white"
                 >
                   {copied === 'uri' ? (
-                    <Check size={13} className="text-emerald-400" />
+                    <Check size={13} className="text-white" />
                   ) : (
                     <Copy size={13} />
                   )}
@@ -585,7 +585,7 @@ function TwoFactorContent({
             <SidebarCard className="flex flex-col gap-3">
               <div>
                 <SidebarLabel>Verify your code</SidebarLabel>
-                <p className="mt-1 text-[11px] leading-5 font-medium text-white/45">
+                <p className="mt-1 text-[11px] leading-5 font-medium text-white">
                   Enter the 6-digit code shown in your authenticator app.
                 </p>
               </div>
@@ -614,12 +614,12 @@ function TwoFactorContent({
           <SidebarCard className="flex flex-col gap-3">
             <div>
               <SidebarLabel>Recovery codes</SidebarLabel>
-              <p className="mt-1 text-[11px] leading-5 font-medium text-white/50">
+              <p className="mt-1 text-[11px] leading-5 font-medium text-white">
                 {RECOVERY_HINT}
               </p>
             </div>
             <CodeGrid codes={recoveryCodes} />
-            <p className="text-[11px] leading-5 font-medium text-white/40">
+            <p className="text-[11px] leading-5 font-medium text-white">
               {codesSavedToVault
                 ? 'A sealed copy was saved inside your Kylrix vault.'
                 : 'No sealed copy was saved inside Kylrix — store these somewhere safe.'}
@@ -630,7 +630,7 @@ function TwoFactorContent({
                 className="flex-1 !bg-[var(--ob-canvas)]"
               >
                 {copied === 'all' ? (
-                  <Check size={13} className="text-emerald-400" />
+                  <Check size={13} className="text-white" />
                 ) : (
                   <Copy size={13} />
                 )}
@@ -653,7 +653,7 @@ function TwoFactorContent({
           <SidebarCard className="flex flex-col gap-3">
             <div>
               <SidebarLabel>Saved recovery codes</SidebarLabel>
-              <p className="mt-1 text-[11px] leading-5 font-medium text-white/50">
+              <p className="mt-1 text-[11px] leading-5 font-medium text-white">
                 {RECOVERY_HINT}
               </p>
             </div>
@@ -664,7 +664,7 @@ function TwoFactorContent({
                 className="flex-1 !bg-[var(--ob-canvas)]"
               >
                 {copied === 'stored' ? (
-                  <Check size={13} className="text-emerald-400" />
+                  <Check size={13} className="text-white" />
                 ) : (
                   <Copy size={13} />
                 )}

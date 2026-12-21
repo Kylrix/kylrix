@@ -132,7 +132,7 @@ const SECTIONS: LegalSection[] = [
         <p>
           <Em>{'Refunds & Cancellations:'}</Em>
           {' Refund eligibility is described in our '}
-          <Link to="/refund-policy" className="text-[var(--ob-primary)] underline-offset-2 hover:underline">
+          <Link to="/refund-policy" className="text-white underline-offset-2 hover:underline">
             Refund Policy
           </Link>
           {'. You may cancel a subscription at any time; cancellation stops future renewals and access continues until the end of the current billing period.'}
@@ -215,7 +215,7 @@ export const Route = createFileRoute('/terms-of-service')({
 function LegalFooter({ current }: { current: 'privacy' | 'terms' | 'refund' }) {
   return (
     <nav
-      className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[var(--ob-text-subtle)]"
+      className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-white"
       aria-label="Legal"
     >
       {current !== 'terms' && (
@@ -253,24 +253,24 @@ function TermsOfServicePage() {
       <main className="mx-auto w-full max-w-3xl px-4 py-12 sm:px-6 sm:py-16">
         <Link
           to="/"
-          className="mb-8 inline-flex items-center gap-2 text-xs text-[var(--ob-text-subtle)] transition-colors hover:text-[var(--ob-text)]"
+          className="mb-8 inline-flex items-center gap-2 text-xs text-white transition-colors hover:text-[var(--ob-text)]"
         >
           <ArrowLeft size={14} />
           Back home
         </Link>
 
-        <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[var(--ob-primary)]">
+        <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-white">
           System integrity &amp; legal
         </p>
         <h1 className="mt-3 text-3xl font-semibold tracking-tight text-[var(--ob-text-strong)] sm:text-4xl">
           Terms of Service
         </h1>
-        <p className="mt-3 max-w-2xl text-sm leading-6 text-[var(--ob-text-muted)] sm:text-base sm:leading-7">
+        <p className="mt-3 max-w-2xl text-sm leading-6 text-white sm:text-base sm:leading-7">
           These terms apply to our cloud service, the open-source software, and any self-hosted copy you
           run yourself.
         </p>
 
-        <div className="mt-8 rounded-2xl border border-[var(--ob-primary)]/30 bg-[var(--ob-primary)]/10 p-4 text-center text-xs font-semibold leading-6 text-[var(--ob-primary)] sm:text-sm">
+        <div className="mt-8 rounded-2xl border border-[var(--ob-primary)]/30 bg-[var(--ob-primary)]/10 p-4 text-center text-xs font-semibold leading-6 text-white sm:text-sm">
           {'IMPORTANT NOTICE: By using Kylrix Cloud or any self-hosted instance of the software, whether directly or indirectly or by whatever means, you agree to these Terms of Service and Privacy Policy.'}
         </div>
 
@@ -282,7 +282,7 @@ function TermsOfServicePage() {
               className="scroll-mt-24 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-6"
             >
               <h2 className="text-base font-semibold text-[var(--ob-text-strong)]">{section.title}</h2>
-              <div className="mt-3 flex flex-col gap-3 text-sm leading-6 text-[var(--ob-text-muted)]">
+              <div className="mt-3 flex flex-col gap-3 text-sm leading-6 text-white">
                 {section.body}
               </div>
             </section>
@@ -291,17 +291,17 @@ function TermsOfServicePage() {
 
         <section className="mt-8 rounded-2xl border border-dashed border-[var(--ob-primary)]/30 bg-[var(--ob-surface)] p-6 text-center">
           <p className="text-sm font-semibold text-[var(--ob-text-strong)]">Layered Design Principles</p>
-          <p className="mx-auto mt-2 max-w-md text-xs leading-5 text-[var(--ob-text-subtle)]">
+          <p className="mx-auto mt-2 max-w-md text-xs leading-5 text-white">
             {'By using Kylrix — cloud or self-hosted — you accept these terms. The software is provided as is; we bear no liability beyond what the law absolutely requires.'}
           </p>
         </section>
 
-        <div className="mt-8 rounded-2xl border border-[var(--ob-primary)]/30 bg-[var(--ob-primary)]/10 p-4 text-center text-xs font-semibold leading-6 text-[var(--ob-primary)] sm:text-sm">
+        <div className="mt-8 rounded-2xl border border-[var(--ob-primary)]/30 bg-[var(--ob-primary)]/10 p-4 text-center text-xs font-semibold leading-6 text-white sm:text-sm">
           {'RE-AFFIRMATION: By continuing to use Kylrix Cloud or self-hosted services, you unconditionally reaffirm your agreement to these Terms of Service.'}
         </div>
 
         <footer className="mt-10 flex flex-col gap-4 border-t border-[var(--ob-border)] pt-6 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-xs text-[var(--ob-text-subtle)]">
+          <p className="text-xs text-white">
             {'Last modified: June 2026. Applies to hosted services, open-source distribution, and self-hosted deployments.'}
           </p>
           <LegalFooter current="terms" />

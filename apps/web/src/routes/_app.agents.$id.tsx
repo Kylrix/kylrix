@@ -236,14 +236,14 @@ function HandoffPanel({
         aria-expanded={open}
         className="flex w-full items-center gap-2 px-4 py-2.5 text-left"
       >
-        <Waypoints size={15} className="shrink-0 text-[var(--ob-text-muted)]" />
+        <Waypoints size={15} className="shrink-0 text-white" />
         <span className="flex-1 text-sm font-semibold text-[var(--ob-text-strong)]">Handoff</span>
-        <span className="text-[11px] text-[var(--ob-text-subtle)]">
+        <span className="text-[11px] text-white">
           {count} checkpoint{count === 1 ? '' : 's'}
         </span>
         <ChevronDown
           size={14}
-          className={`shrink-0 text-[var(--ob-text-subtle)] transition-transform ${
+          className={`shrink-0 text-white transition-transform ${
             open ? 'rotate-180' : ''
           }`}
         />
@@ -253,7 +253,7 @@ function HandoffPanel({
         <div className="border-t border-[var(--ob-border)] px-4 py-3">
           {brief?.next && (
             <div className="mb-2 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2">
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--ob-text-subtle)]">
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-white">
                 Start here
               </p>
               <MarkdownContent
@@ -266,19 +266,19 @@ function HandoffPanel({
           {brief?.summary && (
             <MarkdownContent
               content={brief.summary}
-              className="mb-2 break-words text-xs leading-5 text-[var(--ob-text-muted)]"
+              className="mb-2 break-words text-xs leading-5 text-white"
             />
           )}
 
           {brief && (brief.blockers.length > 0 || brief.open.length > 0) && (
             <div className="mb-2 flex flex-col gap-1.5">
               {brief.blockers.length > 0 && (
-                <p className="text-xs text-[var(--ob-danger)]">
+                <p className="text-xs text-white">
                   Blockers: {brief.blockers.join('; ')}
                 </p>
               )}
               {brief.open.length > 0 && (
-                <p className="text-xs text-[var(--ob-text-muted)]">
+                <p className="text-xs text-white">
                   Open: {brief.open.slice(-6).join('; ')}
                 </p>
               )}
@@ -292,7 +292,7 @@ function HandoffPanel({
                   key={checkpoint.id}
                   className="rounded-lg border border-[var(--ob-border)] px-2.5 py-1.5"
                 >
-                  <p className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wide text-[var(--ob-text-subtle)]">
+                  <p className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wide text-white">
                     {checkpoint.seqLabel} · {checkpoint.kind}
                     {checkpoint.harness ? ` · ${checkpoint.harness}` : ''}
                   </p>
@@ -313,7 +313,7 @@ function HandoffPanel({
             <button
               type="button"
               onClick={() => void copy()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ob-border)] px-2.5 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ob-border)] px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
             >
               {copied ? <Check size={12} /> : <Copy size={12} />}
               {copied ? 'Copied handoff' : 'Copy handoff for the next agent'}
@@ -321,7 +321,7 @@ function HandoffPanel({
             <button
               type="button"
               onClick={() => setAdding((value) => !value)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ob-border)] px-2.5 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ob-border)] px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
             >
               <Waypoints size={12} />
               Record checkpoint
@@ -339,7 +339,7 @@ function HandoffPanel({
                     className={`rounded-full border px-2.5 py-0.5 text-[10px] font-medium capitalize ${
                       kind === option
                         ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)] text-[var(--ob-text-strong)]'
-                        : 'border-[var(--ob-border)] text-[var(--ob-text-muted)]'
+                        : 'border-[var(--ob-border)] text-white'
                     }`}
                   >
                     {option}
@@ -360,7 +360,7 @@ function HandoffPanel({
                 onChange={(event) => setNext(event.target.value)}
                 maxLength={2000}
                 placeholder="Next step (optional)"
-                className="h-8 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 text-xs text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)] focus:border-[var(--ob-primary)]"
+                className="h-8 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 text-xs text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-strong)] focus:border-[var(--ob-primary)]"
               />
               <div className="flex items-center gap-2">
                 <button
@@ -373,7 +373,7 @@ function HandoffPanel({
                 <button
                   type="button"
                   onClick={() => setAdding(false)}
-                  className="rounded-lg border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] hover:bg-[var(--ob-hover)]"
+                  className="rounded-lg border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-white hover:bg-[var(--ob-hover)]"
                 >
                   Cancel
                 </button>
@@ -381,7 +381,7 @@ function HandoffPanel({
             </form>
           )}
 
-          {error && <p className="mt-2 text-xs text-[var(--ob-danger)]">{error}</p>}
+          {error && <p className="mt-2 text-xs text-white">{error}</p>}
         </div>
       )}
     </section>
@@ -919,7 +919,7 @@ function AgentSessionPage() {
         <PageHeader title="Session not found" description="It may have been removed." />
         <Link
           to="/agents"
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--ob-primary)] hover:underline"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-white hover:underline"
         >
           <ArrowLeft size={14} /> Back to sessions
         </Link>
@@ -932,7 +932,7 @@ function AgentSessionPage() {
       <div className="mb-4">
         <Link
           to="/agents"
-          className="mb-3 inline-flex items-center gap-1.5 text-xs font-medium text-[var(--ob-text-muted)] hover:text-[var(--ob-text)]"
+          className="mb-3 inline-flex items-center gap-1.5 text-xs font-medium text-white hover:text-[var(--ob-text)]"
         >
           <ArrowLeft size={13} />
           All sessions
@@ -959,8 +959,8 @@ function AgentSessionPage() {
             aria-label={current.isPinned ? 'Unpin session' : 'Pin session'}
             className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-[var(--ob-hover)] disabled:opacity-50 ${
               current.isPinned
-                ? 'text-[var(--ob-primary)]'
-                : 'text-[var(--ob-text-subtle)] hover:text-[var(--ob-text)]'
+                ? 'text-white'
+                : 'text-white hover:text-[var(--ob-text)]'
             }`}
           >
             {current.isPinned ? <PinOff size={14} /> : <Pin size={14} />}
@@ -972,8 +972,8 @@ function AgentSessionPage() {
             aria-label={current.isPublic ? 'Manage sharing' : 'Share session publicly'}
             className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-[var(--ob-hover)] disabled:opacity-50 ${
               current.isPublic
-                ? 'text-[var(--ob-success)]'
-                : 'text-[var(--ob-text-subtle)] hover:text-[var(--ob-text)]'
+                ? 'text-white'
+                : 'text-white hover:text-[var(--ob-text)]'
             }`}
           >
             {current.isPublic ? <Globe size={14} /> : <GlobeLock size={14} />}
@@ -986,7 +986,7 @@ function AgentSessionPage() {
             row={current}
             onDelete={remove}
             disabled={busy}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--ob-text-subtle)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)] disabled:opacity-50"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)] disabled:opacity-50"
           />
         </div>
       </div>
@@ -1025,7 +1025,7 @@ function AgentSessionPage() {
                     }`}
                   >
                     {!mine && (
-                      <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-[var(--ob-text-subtle)]">
+                      <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-white">
                         {message.source === 'kylrix-sidekick' ? 'sidekick' : message.role}
                         {message.author ? ` · ${message.author}` : ''}
                       </p>
@@ -1040,7 +1040,7 @@ function AgentSessionPage() {
                     ) : (
                       <MarkdownContent content={message.content} className="break-words" />
                     )}
-                    <div className="mt-1 flex items-center justify-end gap-1.5 text-[10px] text-[var(--ob-text-subtle)]">
+                    <div className="mt-1 flex items-center justify-end gap-1.5 text-[10px] text-white">
                       <span>
                         {message.createdAt ? formatTimeLabel(message.createdAt) : ''}
                       </span>
@@ -1059,8 +1059,8 @@ function AgentSessionPage() {
                           }
                           className={`flex h-4 w-4 items-center justify-center rounded transition-colors hover:text-[var(--ob-text)] disabled:opacity-50 ${
                             message.isPublic
-                              ? 'text-[var(--ob-success)]'
-                              : 'text-[var(--ob-text-subtle)]'
+                              ? 'text-white'
+                              : 'text-white'
                           }`}
                         >
                           {message.isPublic ? <Globe size={10} /> : <GlobeLock size={10} />}

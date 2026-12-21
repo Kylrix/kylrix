@@ -368,15 +368,15 @@ function TelegramManageContent({
       <div className="flex items-start justify-between gap-3">
         <div>
           <SidebarLabel>Notification rules</SidebarLabel>
-          <p className="mt-1 text-[11px] leading-relaxed font-medium text-white/50">
+          <p className="mt-1 text-[11px] leading-relaxed font-medium text-white">
             Choose which alerts reach Telegram and for which items.
           </p>
         </div>
         <span className="shrink-0 pt-0.5 text-[10px] font-bold tracking-wider uppercase">
           {prefsSaving ? (
-            <span className="text-white/40">Saving…</span>
+            <span className="text-white">Saving…</span>
           ) : prefsSaved ? (
-            <span className="text-emerald-400">Saved</span>
+            <span className="text-white">Saved</span>
           ) : null}
         </span>
       </div>
@@ -401,7 +401,7 @@ function TelegramManageContent({
               key={action}
               className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-[var(--ob-surface)] px-3 py-2.5"
             >
-              <span className="text-[11px] font-semibold text-white/80">
+              <span className="text-[11px] font-semibold text-white">
                 {TELEGRAM_ACTION_LABELS[action]}
               </span>
               <input
@@ -429,7 +429,7 @@ function TelegramManageContent({
               key={object}
               className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-[var(--ob-surface)] px-3 py-2.5"
             >
-              <span className="text-[11px] font-semibold text-white/80">
+              <span className="text-[11px] font-semibold text-white">
                 {TELEGRAM_OBJECT_LABELS[object]}
               </span>
               <input
@@ -459,7 +459,7 @@ function TelegramManageContent({
           placeholder="Paste item IDs separated by commas or new lines. Leave blank to allow all items from the types above."
           className={`${SIDEBAR_TEXTAREA} mt-2 min-h-[76px] font-mono text-xs`}
         />
-        <p className="mt-1.5 text-[10px] leading-relaxed font-medium text-white/35">
+        <p className="mt-1.5 text-[10px] leading-relaxed font-medium text-white">
           Example: only notify me for one project, one idea, or one task by pasting its ID here.
         </p>
       </div>
@@ -489,7 +489,7 @@ function TelegramManageContent({
             type="button"
             onClick={() => void disconnect()}
             disabled={actionBusy !== null}
-            className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-red-500/25 bg-red-500/10 px-3 py-2.5 text-xs font-extrabold text-red-400 transition-colors hover:bg-red-500/15 disabled:opacity-50"
+            className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-red-500/25 bg-red-500/10 px-3 py-2.5 text-xs font-extrabold text-white transition-colors hover:bg-red-500/15 disabled:opacity-50"
           >
             {actionBusy === 'disconnect' ? (
               <Loader2 size={14} className="animate-spin" />
@@ -503,20 +503,20 @@ function TelegramManageContent({
     >
       {!status && loading ? (
         <div className="flex flex-col items-center justify-center gap-3 py-12">
-          <Loader2 size={22} className="animate-spin text-[#0088cc]" />
-          <span className="text-xs font-semibold text-white/50">Loading Telegram…</span>
+          <Loader2 size={22} className="animate-spin text-white" />
+          <span className="text-xs font-semibold text-white">Loading Telegram…</span>
         </div>
       ) : (
         <div className="flex flex-col">
           {error && (
             <div className="mb-3 rounded-xl border border-red-500/20 bg-red-500/5 px-3.5 py-3">
-              <p className="text-xs font-semibold text-red-400">{error}</p>
+              <p className="text-xs font-semibold text-white">{error}</p>
             </div>
           )}
 
           {status && !status.signedIn && (
             <SidebarCard>
-              <p className="text-xs font-medium leading-relaxed text-white/60">
+              <p className="text-xs font-medium leading-relaxed text-white">
                 Sign in to connect and manage Telegram.
               </p>
             </SidebarCard>
@@ -525,7 +525,7 @@ function TelegramManageContent({
           {status?.signedIn && !status.configured && (
             <SidebarCard>
               <p className="text-sm font-bold text-white">Telegram is not enabled here</p>
-              <p className="mt-1.5 text-xs leading-relaxed font-medium text-white/50">
+              <p className="mt-1.5 text-xs leading-relaxed font-medium text-white">
                 This deployment has not configured the Telegram bot yet. Ask your administrator
                 to enable it before pairing.
               </p>
@@ -535,17 +535,17 @@ function TelegramManageContent({
           {status?.signedIn && status.configured && isVerified && (
             <div className="flex flex-col">
               <SidebarCard className="flex flex-col items-center gap-3 py-6 text-center">
-                <span className="flex h-12 w-12 items-center justify-center rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-400">
+                <span className="flex h-12 w-12 items-center justify-center rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-white">
                   <CheckCircle2 size={24} />
                 </span>
                 <div>
                   <p className="text-lg font-black tracking-tight text-white">Connected</p>
-                  <p className="mt-1 text-xs font-semibold text-white/55">
+                  <p className="mt-1 text-xs font-semibold text-white">
                     Linked to Telegram
                     {status.tgUsername ? (
                       <>
                         {' '}
-                        as <span className="font-bold text-[#38bdf8]">@{status.tgUsername}</span>.
+                        as <span className="font-bold text-white">@{status.tgUsername}</span>.
                       </>
                     ) : (
                       '.'
@@ -559,14 +559,14 @@ function TelegramManageContent({
                   <span>⚡</span>
                   Two-way bot commands active
                 </p>
-                <p className="mt-1.5 text-[11px] leading-relaxed font-medium text-white/50">
-                  Type <code className="font-mono font-bold text-[#38bdf8]">/</code> or tap the
+                <p className="mt-1.5 text-[11px] leading-relaxed font-medium text-white">
+                  Type <code className="font-mono font-bold text-white">/</code> or tap the
                   menu button in Telegram to manage your workspace:{' '}
-                  <code className="font-mono text-white/80">/ideas</code>,{' '}
-                  <code className="font-mono text-white/80">/goals</code>,{' '}
-                  <code className="font-mono text-white/80">/workspaces</code>,{' '}
-                  <code className="font-mono text-white/80">/agent</code>, and{' '}
-                  <code className="font-mono text-white/80">/search</code>.
+                  <code className="font-mono text-white">/ideas</code>,{' '}
+                  <code className="font-mono text-white">/goals</code>,{' '}
+                  <code className="font-mono text-white">/workspaces</code>,{' '}
+                  <code className="font-mono text-white">/agent</code>, and{' '}
+                  <code className="font-mono text-white">/search</code>.
                 </p>
               </SidebarCard>
 
@@ -578,7 +578,7 @@ function TelegramManageContent({
             <div className="flex flex-col">
               {pairCode && deepLink ? (
                 <>
-                  <p className="mb-3 text-xs leading-relaxed font-medium text-white/50">
+                  <p className="mb-3 text-xs leading-relaxed font-medium text-white">
                     Open the Telegram bot and send the pairing command to finish connecting.
                   </p>
                   <SidebarCard className="flex flex-col gap-3">
@@ -598,17 +598,17 @@ function TelegramManageContent({
                     <div className="flex items-center justify-between gap-3">
                       <span className="text-xs font-bold text-white">2. Verify code</span>
                       <div className="flex items-center gap-2">
-                        <span className="font-mono text-base font-bold tracking-wider text-[#38bdf8]">
+                        <span className="font-mono text-base font-bold tracking-wider text-white">
                           {pairCode}
                         </span>
                         <button
                           type="button"
                           onClick={() => void copyPairCode()}
                           aria-label="Copy pairing code"
-                          className="flex cursor-pointer items-center gap-1 rounded-lg border border-white/10 bg-[var(--ob-canvas)] px-2 py-1 text-[10px] font-bold text-white/60 transition-colors hover:border-white/25 hover:text-white"
+                          className="flex cursor-pointer items-center gap-1 rounded-lg border border-white/10 bg-[var(--ob-canvas)] px-2 py-1 text-[10px] font-bold text-white transition-colors hover:border-white/25 hover:text-white"
                         >
                           {copied ? (
-                            <span className="text-emerald-400">Copied</span>
+                            <span className="text-white">Copied</span>
                           ) : (
                             <Copy size={12} />
                           )}
@@ -617,10 +617,10 @@ function TelegramManageContent({
                     </div>
                     <div className="h-px bg-white/[0.08]" />
                     <div className="flex items-center justify-between text-[11px]">
-                      <span className="font-medium text-white/45">Code expires in</span>
+                      <span className="font-medium text-white">Code expires in</span>
                       <span
                         className={`font-mono font-bold ${
-                          timeLeft === 'Expired' ? 'text-red-400' : 'text-white/60'
+                          timeLeft === 'Expired' ? 'text-white' : 'text-white'
                         }`}
                       >
                         {timeLeft}
@@ -629,8 +629,8 @@ function TelegramManageContent({
                   </SidebarCard>
 
                   <div className="mt-3 flex items-center justify-center gap-2 py-0.5">
-                    <Loader2 size={12} className="animate-spin text-white/35" />
-                    <span className="text-[11px] font-semibold text-white/40">
+                    <Loader2 size={12} className="animate-spin text-white" />
+                    <span className="text-[11px] font-semibold text-white">
                       Awaiting connection sync…
                     </span>
                   </div>
@@ -651,7 +651,7 @@ function TelegramManageContent({
                       type="button"
                       onClick={() => void initialize(true)}
                       disabled={actionBusy !== null}
-                      className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-[var(--ob-surface)] px-3 py-2.5 text-xs font-bold text-white/65 transition-colors hover:border-white/25 hover:text-white disabled:opacity-50"
+                      className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-[var(--ob-surface)] px-3 py-2.5 text-xs font-bold text-white transition-colors hover:border-white/25 hover:text-white disabled:opacity-50"
                     >
                       <RefreshCw size={13} />
                       New code
@@ -660,8 +660,8 @@ function TelegramManageContent({
                 </>
               ) : loading || actionBusy === 'initialize' ? (
                 <div className="flex flex-col items-center justify-center gap-3 py-12">
-                  <Loader2 size={22} className="animate-spin text-[#0088cc]" />
-                  <span className="text-xs font-semibold text-white/50">
+                  <Loader2 size={22} className="animate-spin text-white" />
+                  <span className="text-xs font-semibold text-white">
                     Preparing your pairing link…
                   </span>
                 </div>
@@ -669,7 +669,7 @@ function TelegramManageContent({
                 <SidebarCard className="flex flex-col gap-3">
                   <div>
                     <p className="text-sm font-bold text-white">Connect Telegram</p>
-                    <p className="mt-1 text-xs leading-relaxed font-medium text-white/50">
+                    <p className="mt-1 text-xs leading-relaxed font-medium text-white">
                       Pair once, then capture ideas, track goals, and search your workspace from
                       Telegram.
                     </p>

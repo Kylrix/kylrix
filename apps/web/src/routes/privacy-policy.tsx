@@ -217,7 +217,7 @@ export const Route = createFileRoute('/privacy-policy')({
 function LegalFooter({ current }: { current: 'privacy' | 'terms' | 'refund' }) {
   return (
     <nav
-      className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[var(--ob-text-subtle)]"
+      className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-white"
       aria-label="Legal"
     >
       {current !== 'terms' && (
@@ -255,23 +255,23 @@ function PrivacyPolicyPage() {
       <main className="mx-auto w-full max-w-3xl px-4 py-12 sm:px-6 sm:py-16">
         <Link
           to="/"
-          className="mb-8 inline-flex items-center gap-2 text-xs text-[var(--ob-text-subtle)] transition-colors hover:text-[var(--ob-text)]"
+          className="mb-8 inline-flex items-center gap-2 text-xs text-white transition-colors hover:text-[var(--ob-text)]"
         >
           <ArrowLeft size={14} />
           Back home
         </Link>
 
-        <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[var(--ob-primary)]">
+        <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-white">
           System integrity &amp; legal
         </p>
         <h1 className="mt-3 text-3xl font-semibold tracking-tight text-[var(--ob-text-strong)] sm:text-4xl">
           Privacy Policy
         </h1>
-        <p className="mt-3 max-w-2xl text-sm leading-6 text-[var(--ob-text-muted)] sm:text-base sm:leading-7">
+        <p className="mt-3 max-w-2xl text-sm leading-6 text-white sm:text-base sm:leading-7">
           How we handle data on our cloud service — and what changes when you self-host.
         </p>
 
-        <div className="mt-8 rounded-2xl border border-[var(--ob-primary)]/30 bg-[var(--ob-primary)]/10 p-4 text-center text-xs font-semibold leading-6 text-[var(--ob-primary)] sm:text-sm">
+        <div className="mt-8 rounded-2xl border border-[var(--ob-primary)]/30 bg-[var(--ob-primary)]/10 p-4 text-center text-xs font-semibold leading-6 text-white sm:text-sm">
           {'IMPORTANT NOTICE: By using Kylrix Cloud or any self-hosted instance of the software, whether directly or indirectly or by whatever means, you agree to these Terms of Service and Privacy Policy.'}
         </div>
 
@@ -283,7 +283,7 @@ function PrivacyPolicyPage() {
               className="scroll-mt-24 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-6"
             >
               <h2 className="text-base font-semibold text-[var(--ob-text-strong)]">{section.title}</h2>
-              <div className="mt-3 flex flex-col gap-3 text-sm leading-6 text-[var(--ob-text-muted)]">
+              <div className="mt-3 flex flex-col gap-3 text-sm leading-6 text-white">
                 {section.body}
               </div>
             </section>
@@ -294,17 +294,17 @@ function PrivacyPolicyPage() {
           <p className="text-sm font-semibold text-[var(--ob-text-strong)]">
             Hosted Environment Mandate
           </p>
-          <p className="mx-auto mt-2 max-w-md text-xs leading-5 text-[var(--ob-text-subtle)]">
+          <p className="mx-auto mt-2 max-w-md text-xs leading-5 text-white">
             {'On our cloud, anonymized stability signals are required. Self-host for full control. Privacy practices are provided as is — see Terms of Service for liability limits.'}
           </p>
         </section>
 
-        <div className="mt-8 rounded-2xl border border-[var(--ob-primary)]/30 bg-[var(--ob-primary)]/10 p-4 text-center text-xs font-semibold leading-6 text-[var(--ob-primary)] sm:text-sm">
+        <div className="mt-8 rounded-2xl border border-[var(--ob-primary)]/30 bg-[var(--ob-primary)]/10 p-4 text-center text-xs font-semibold leading-6 text-white sm:text-sm">
           {'RE-AFFIRMATION: By continuing to use Kylrix Cloud or self-hosted services, you unconditionally reaffirm your agreement to these Terms of Service and Privacy Policy.'}
         </div>
 
         <footer className="mt-10 flex flex-col gap-4 border-t border-[var(--ob-border)] pt-6 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-xs text-[var(--ob-text-subtle)]">
+          <p className="text-xs text-white">
             {'Last modified: June 2026. Applies to the Kylrix hosted cloud service; self-hosted deployments are operated by you.'}
           </p>
           <LegalFooter current="privacy" />

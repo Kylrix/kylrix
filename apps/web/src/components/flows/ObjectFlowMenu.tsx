@@ -90,7 +90,7 @@ export function ObjectFlowMenu({
         aria-haspopup="menu"
         aria-expanded={open}
         title="Flows on this item"
-        className="flex h-8 items-center gap-1.5 rounded-lg border border-[var(--ob-border)] px-2.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+        className="flex h-8 items-center gap-1.5 rounded-lg border border-[var(--ob-border)] px-2.5 text-xs font-medium text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
       >
         <Layers size={13} />
         Flows
@@ -101,7 +101,7 @@ export function ObjectFlowMenu({
 
       {open && (
         <div className="absolute right-0 top-[calc(100%+6px)] z-30 w-[280px] overflow-hidden rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] shadow-xl">
-          <div className="border-b border-[var(--ob-border)] px-3 py-2 text-[10px] font-semibold uppercase tracking-wider text-[var(--ob-text-subtle)]">
+          <div className="border-b border-[var(--ob-border)] px-3 py-2 text-[10px] font-semibold uppercase tracking-wider text-white">
             Flows on this item
           </div>
           <div className="max-h-[260px] overflow-y-auto p-1.5">
@@ -118,7 +118,7 @@ export function ObjectFlowMenu({
                   <span className="block truncate text-xs font-medium text-[var(--ob-text-strong)]">
                     {flow.name}
                   </span>
-                  <span className="block truncate text-[10px] text-[var(--ob-text-subtle)]">
+                  <span className="block truncate text-[10px] text-white">
                     {flow.kind}
                   </span>
                 </span>

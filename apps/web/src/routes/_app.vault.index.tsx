@@ -425,7 +425,7 @@ function VaultPage() {
             <button
               type="button"
               onClick={lock}
-              className="inline-flex items-center gap-2 rounded-xl border border-[var(--ob-border)] px-4 py-2 text-sm font-semibold text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+              className="inline-flex items-center gap-2 rounded-xl border border-[var(--ob-border)] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
             >
               <Lock size={15} />
               Lock vault
@@ -490,11 +490,11 @@ function VaultPage() {
                   className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
                     !typeFilter
                       ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)] text-[var(--ob-text-strong)]'
-                      : 'border-[var(--ob-border)] text-[var(--ob-text-muted)] hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]'
+                      : 'border-[var(--ob-border)] text-white hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]'
                   }`}
                 >
                   All
-                  <span className="ml-1.5 text-[var(--ob-text-subtle)]">{scoped.length}</span>
+                  <span className="ml-1.5 text-white">{scoped.length}</span>
                 </button>
                 {types.map(([label, count]) => {
                   const isActive = typeFilter === label
@@ -507,11 +507,11 @@ function VaultPage() {
                       className={`rounded-full border px-3 py-1 text-xs font-medium capitalize transition-colors ${
                         isActive
                           ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)] text-[var(--ob-text-strong)]'
-                          : 'border-[var(--ob-border)] text-[var(--ob-text-muted)] hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]'
+                          : 'border-[var(--ob-border)] text-white hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]'
                       }`}
                     >
                       {label}
-                      <span className="ml-1.5 text-[var(--ob-text-subtle)]">{count}</span>
+                      <span className="ml-1.5 text-white">{count}</span>
                     </button>
                   )
                 })}
@@ -580,7 +580,7 @@ function VaultPage() {
                         {faviconUrl ? (
                           <img src={faviconUrl} className="h-8 w-8 object-contain" alt="" />
                         ) : (
-                          <span className="text-[1.3rem] font-black text-[#6366F1] [font-family:var(--font-display)]">
+                          <span className="text-[1.3rem] font-black text-white [font-family:var(--font-display)]">
                             {initial}
                           </span>
                         )}
@@ -594,12 +594,12 @@ function VaultPage() {
                           <SyncStatusDot kind="vault" id={item.id} />
                           {isEnv && (
                             <span className="inline-flex shrink-0 items-center gap-0.5 rounded-md border border-[#6366F1]/50 bg-black px-1.5 py-0.5 text-[0.62rem] font-bold uppercase tracking-wider text-white">
-                              <FileCode2 className="h-2.5 w-2.5 text-[#6366F1]" />
+                              <FileCode2 className="h-2.5 w-2.5 text-white" />
                               Env
                             </span>
                           )}
                         </div>
-                        <span className="truncate text-[0.85rem] font-medium leading-[1.35] text-white/70">
+                        <span className="truncate text-[0.85rem] font-medium leading-[1.35] text-white">
                           {usernameText}
                         </span>
                       </div>

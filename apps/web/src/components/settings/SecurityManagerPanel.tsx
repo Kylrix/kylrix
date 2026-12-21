@@ -23,10 +23,10 @@ import {
 import type { SecurityManagerOverview, SecurityStatus, SecurityTokenItem } from '../../server/security-manager'
 
 const STATUS_STYLES: Record<SecurityStatus, string> = {
-  healthy: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
-  watch: 'border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400',
-  restricted: 'border-orange-500/30 bg-orange-500/10 text-orange-600 dark:text-orange-400',
-  revoked: 'border-[var(--ob-danger)]/40 bg-[var(--ob-danger-soft)] text-[var(--ob-danger)]',
+  healthy: 'border-emerald-500/30 bg-emerald-500/10 text-white dark:text-white',
+  watch: 'border-amber-500/30 bg-amber-500/10 text-white dark:text-white',
+  restricted: 'border-orange-500/30 bg-orange-500/10 text-white dark:text-white',
+  revoked: 'border-[var(--ob-danger)]/40 bg-[var(--ob-danger-soft)] text-white',
 }
 
 const STATUS_LABELS: Record<SecurityStatus, string> = {
@@ -56,7 +56,7 @@ function itemScopeLabel(item: SecurityTokenItem): string {
 function Metric({ label, value, tone }: { label: string; value: number; tone?: string }) {
   return (
     <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2.5">
-      <p className="font-mono text-[10px] font-bold tracking-wider text-[var(--ob-text-subtle)] uppercase">
+      <p className="font-mono text-[10px] font-bold tracking-wider text-white uppercase">
         {label}
       </p>
       <p className={`mt-1 text-xl font-black tracking-tight ${tone ?? 'text-[var(--ob-text-strong)]'}`}>
@@ -137,32 +137,32 @@ export function SecurityManagerPanel({ hasTeams }: { hasTeams: boolean }) {
   if (!hasTeams) {
     return (
       <section className="rounded-[24px] border-2 border-[var(--ob-border)] bg-[var(--ob-surface)] p-5 shadow-[0_18px_48px_-28px_rgba(0,0,0,0.85)] md:p-6">
-        <span className="inline-flex items-center gap-2 rounded-full border border-[var(--ob-primary)]/30 bg-[var(--ob-primary)]/10 px-3 py-1 font-mono text-[10px] font-bold tracking-wider text-[var(--ob-tone-indigo-soft)] uppercase">
+        <span className="inline-flex items-center gap-2 rounded-full border border-[var(--ob-primary)]/30 bg-[var(--ob-primary)]/10 px-3 py-1 font-mono text-[10px] font-bold tracking-wider text-white uppercase">
           <ShieldAlert size={12} />
           Teams plan exclusive
         </span>
         <h3 className="mt-3 text-lg font-black tracking-tight text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
           Security Manager is unlocked with Teams
         </h3>
-        <p className="mt-2 max-w-xl text-xs leading-relaxed font-medium text-[var(--ob-text-muted)]">
+        <p className="mt-2 max-w-xl text-xs leading-relaxed font-medium text-white">
           Automatically detect leaked keys and abusive activity, reduce a leaked key&apos;s scopes
           the moment it is flagged, and revoke access remotely and instantly from one place.
         </p>
-        <ul className="mt-4 grid gap-2 text-xs font-medium text-[var(--ob-text-muted)] sm:grid-cols-2">
+        <ul className="mt-4 grid gap-2 text-xs font-medium text-white sm:grid-cols-2">
           <li className="flex items-center gap-2">
-            <ShieldCheck size={14} className="text-[var(--ob-primary)]" />
+            <ShieldCheck size={14} className="text-white" />
             Leak and abuse detection with live telemetry
           </li>
           <li className="flex items-center gap-2">
-            <ShieldCheck size={14} className="text-[var(--ob-primary)]" />
+            <ShieldCheck size={14} className="text-white" />
             Auto-restrict leaked keys to read-only scopes
           </li>
           <li className="flex items-center gap-2">
-            <ShieldCheck size={14} className="text-[var(--ob-primary)]" />
+            <ShieldCheck size={14} className="text-white" />
             Instant remote revoke endpoints for team managers
           </li>
           <li className="flex items-center gap-2">
-            <ShieldCheck size={14} className="text-[var(--ob-primary)]" />
+            <ShieldCheck size={14} className="text-white" />
             Full incident trail for every leak and restriction
           </li>
         </ul>
@@ -173,7 +173,7 @@ export function SecurityManagerPanel({ hasTeams }: { hasTeams: boolean }) {
           >
             Upgrade to Teams plan
           </Link>
-          <span className="font-mono text-[10px] text-[var(--ob-text-subtle)]">
+          <span className="font-mono text-[10px] text-white">
             Teams includes 5 seats total including the owner ($10/mo per extra seat), roles, and
             audit logs
           </span>
@@ -184,7 +184,7 @@ export function SecurityManagerPanel({ hasTeams }: { hasTeams: boolean }) {
 
   if (loading && !data) {
     return (
-      <section className="flex items-center justify-center gap-2 rounded-[24px] border-2 border-[var(--ob-border)] bg-[var(--ob-surface)] py-16 text-sm text-[var(--ob-text-muted)]">
+      <section className="flex items-center justify-center gap-2 rounded-[24px] border-2 border-[var(--ob-border)] bg-[var(--ob-surface)] py-16 text-sm text-white">
         <Loader2 size={18} className="animate-spin" />
         Loading Security Manager…
       </section>
@@ -196,14 +196,14 @@ export function SecurityManagerPanel({ hasTeams }: { hasTeams: boolean }) {
       <section className="rounded-[24px] border-2 border-[var(--ob-border)] bg-[var(--ob-surface)] p-5 shadow-[0_18px_48px_-28px_rgba(0,0,0,0.85)] md:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 items-start gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--ob-primary)]/25 bg-[var(--ob-primary)]/10 text-[var(--ob-tone-indigo-soft)]">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--ob-primary)]/25 bg-[var(--ob-primary)]/10 text-white">
               <ShieldAlert size={18} />
             </span>
             <div className="min-w-0">
               <h2 className="text-base font-black tracking-tight text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
                 Security Manager
               </h2>
-              <p className="mt-1 text-xs leading-5 text-[var(--ob-text-muted)]">
+              <p className="mt-1 text-xs leading-5 text-white">
                 Live leak and abuse protection for every key in your account and managed team
                 workspaces.
               </p>
@@ -230,32 +230,32 @@ export function SecurityManagerPanel({ hasTeams }: { hasTeams: boolean }) {
             <Metric
               label="Watching"
               value={data.summary.watch}
-              tone="text-amber-600 dark:text-amber-400"
+              tone="text-white dark:text-white"
             />
             <Metric
               label="Restricted"
               value={data.summary.restricted}
-              tone="text-orange-600 dark:text-orange-400"
+              tone="text-white dark:text-white"
             />
             <Metric
               label="Leaks found"
               value={data.summary.leaks}
-              tone="text-[var(--ob-danger)]"
+              tone="text-white"
             />
           </div>
         )}
 
         {error && (
-          <div className="mt-4 rounded-xl border border-[var(--ob-danger)]/40 bg-[var(--ob-danger-soft)] px-4 py-3 text-xs text-[var(--ob-danger)]">
+          <div className="mt-4 rounded-xl border border-[var(--ob-danger)]/40 bg-[var(--ob-danger-soft)] px-4 py-3 text-xs text-white">
             {error}
           </div>
         )}
 
         {data && (
-          <ul className="mt-4 grid gap-2 text-[11px] font-medium text-[var(--ob-text-muted)] sm:grid-cols-2">
+          <ul className="mt-4 grid gap-2 text-[11px] font-medium text-white sm:grid-cols-2">
             {data.protections.map((protection) => (
               <li key={protection} className="flex items-start gap-2">
-                <Check size={13} className="mt-0.5 shrink-0 text-[var(--ob-primary)]" />
+                <Check size={13} className="mt-0.5 shrink-0 text-white" />
                 <span>{protection}</span>
               </li>
             ))}
@@ -269,13 +269,13 @@ export function SecurityManagerPanel({ hasTeams }: { hasTeams: boolean }) {
             Keys under protection
           </h3>
           {data && (
-            <span className="font-mono text-[10px] text-[var(--ob-text-subtle)]">
+            <span className="font-mono text-[10px] text-white">
               {data.tokens.length} keys
             </span>
           )}
         </div>
         {!data || data.tokens.length === 0 ? (
-          <p className="mt-3 text-xs text-[var(--ob-text-muted)]">
+          <p className="mt-3 text-xs text-white">
             No keys are visible yet. Create an agent key or scoped key and activity
             will show up here as it happens.
           </p>
@@ -289,9 +289,9 @@ export function SecurityManagerPanel({ hasTeams }: { hasTeams: boolean }) {
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
                       <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-[var(--ob-text-strong)]">
-                        <KeyRound size={14} className="shrink-0 text-[var(--ob-text-subtle)]" />
+                        <KeyRound size={14} className="shrink-0 text-white" />
                         <span className="truncate">{token.name || 'Untitled key'}</span>
-                        <span className="font-mono text-[11px] font-normal text-[var(--ob-text-subtle)]">
+                        <span className="font-mono text-[11px] font-normal text-white">
                           {token.prefix}…
                         </span>
                         <span
@@ -300,25 +300,25 @@ export function SecurityManagerPanel({ hasTeams }: { hasTeams: boolean }) {
                           {STATUS_LABELS[state.status]}
                         </span>
                         {state.riskScore > 0 && (
-                          <span className="font-mono text-[10px] font-bold text-[var(--ob-text-subtle)]">
+                          <span className="font-mono text-[10px] font-bold text-white">
                             risk {state.riskScore}
                           </span>
                         )}
                       </p>
-                      <p className="mt-1 text-[11px] text-[var(--ob-text-subtle)]">
+                      <p className="mt-1 text-[11px] text-white">
                         {itemScopeLabel(item)}
                         {token.workspaceId ? ' · workspace key' : ''}
                         {state.lastSeenAt ? ` · last seen ${new Date(state.lastSeenAt).toLocaleString()}` : ' · no activity yet'}
                       </p>
                       {state.lastIp || state.lastPath ? (
-                        <p className="mt-0.5 truncate font-mono text-[10px] text-[var(--ob-text-subtle)]">
+                        <p className="mt-0.5 truncate font-mono text-[10px] text-white">
                           {state.lastIp ? `ip ${state.lastIp}` : ''}
                           {state.lastIp && state.lastPath ? ' · ' : ''}
                           {state.lastPath ?? ''}
                         </p>
                       ) : null}
                       {state.reason && (
-                        <p className="mt-1 text-[11px] font-medium text-[var(--ob-text-muted)]">
+                        <p className="mt-1 text-[11px] font-medium text-white">
                           {state.reason}
                         </p>
                       )}
@@ -327,7 +327,7 @@ export function SecurityManagerPanel({ hasTeams }: { hasTeams: boolean }) {
                           {state.indicators.map((indicator) => (
                             <span
                               key={indicator}
-                              className="rounded-md border border-[var(--ob-border)] bg-[var(--ob-surface)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--ob-text-muted)]"
+                              className="rounded-md border border-[var(--ob-border)] bg-[var(--ob-surface)] px-1.5 py-0.5 font-mono text-[10px] text-white"
                             >
                               {indicator}
                             </span>
@@ -348,7 +348,7 @@ export function SecurityManagerPanel({ hasTeams }: { hasTeams: boolean }) {
                             }),
                           )
                         }
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-[var(--ob-surface)] px-2.5 py-1 text-[11px] font-semibold text-amber-600 transition-colors hover:bg-amber-500/10 disabled:opacity-50 dark:text-amber-400"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-[var(--ob-surface)] px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-amber-500/10 disabled:opacity-50 dark:text-white"
                       >
                         <AlertTriangle size={12} />
                         Report leak
@@ -363,7 +363,7 @@ export function SecurityManagerPanel({ hasTeams }: { hasTeams: boolean }) {
                             }),
                           )
                         }
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-border-strong)] disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:border-[var(--ob-border-strong)] disabled:opacity-50"
                       >
                         <ShieldX size={12} />
                         Restrict
@@ -378,7 +378,7 @@ export function SecurityManagerPanel({ hasTeams }: { hasTeams: boolean }) {
                             }),
                           )
                         }
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ob-danger)]/40 bg-[var(--ob-surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ob-danger)] transition-colors hover:bg-[var(--ob-danger)]/10 disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ob-danger)]/40 bg-[var(--ob-surface)] px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-[var(--ob-danger)]/10 disabled:opacity-50"
                       >
                         <Zap size={12} />
                         Revoke now
@@ -395,10 +395,10 @@ export function SecurityManagerPanel({ hasTeams }: { hasTeams: boolean }) {
       {data && (
         <section className="rounded-[24px] border-2 border-[var(--ob-border)] bg-[var(--ob-surface)] p-5 shadow-[0_18px_48px_-28px_rgba(0,0,0,0.85)] md:p-6">
           <h3 className="flex items-center gap-2 text-sm font-black tracking-tight text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
-            <Zap size={15} className="text-[var(--ob-primary)]" />
+            <Zap size={15} className="text-white" />
             Remote control endpoints
           </h3>
-          <p className="mt-1 text-xs text-[var(--ob-text-muted)]">
+          <p className="mt-1 text-xs text-white">
             Automate leak response from your own tooling with a token that has{' '}
             <code className="font-mono text-[11px]">security:write</code>. Revocations take effect
             immediately.
@@ -418,12 +418,12 @@ export function SecurityManagerPanel({ hasTeams }: { hasTeams: boolean }) {
                     <p className="truncate font-mono text-[11px] text-[var(--ob-text-strong)]">
                       {endpoint.path}
                     </p>
-                    <p className="text-[10px] text-[var(--ob-text-subtle)]">{endpoint.description}</p>
+                    <p className="text-[10px] text-white">{endpoint.description}</p>
                   </div>
                   <button
                     type="button"
                     onClick={() => void copy(url)}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2 py-1 text-[10px] font-semibold text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-border-strong)]"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2 py-1 text-[10px] font-semibold text-white transition-colors hover:border-[var(--ob-border-strong)]"
                   >
                     {copied === url ? <Check size={11} /> : <Copy size={11} />}
                     {copied === url ? 'Copied' : 'Copy URL'}
@@ -438,11 +438,11 @@ export function SecurityManagerPanel({ hasTeams }: { hasTeams: boolean }) {
       {data && (
         <section className="rounded-[24px] border-2 border-[var(--ob-border)] bg-[var(--ob-surface)] p-5 shadow-[0_18px_48px_-28px_rgba(0,0,0,0.85)] md:p-6">
           <h3 className="flex items-center gap-2 text-sm font-black tracking-tight text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
-            <Activity size={15} className="text-[var(--ob-primary)]" />
+            <Activity size={15} className="text-white" />
             Incident trail
           </h3>
           {data.events.length === 0 ? (
-            <p className="mt-3 text-xs text-[var(--ob-text-muted)]">No incidents recorded yet.</p>
+            <p className="mt-3 text-xs text-white">No incidents recorded yet.</p>
           ) : (
             <ul className="mt-3 flex flex-col divide-y divide-[var(--ob-border)] rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)]">
               {data.events.slice(0, 30).map((event) => (
@@ -460,7 +460,7 @@ export function SecurityManagerPanel({ hasTeams }: { hasTeams: boolean }) {
                     <p className="text-xs font-semibold text-[var(--ob-text-strong)]">
                       {event.message}
                     </p>
-                    <p className="mt-0.5 font-mono text-[10px] text-[var(--ob-text-subtle)]">
+                    <p className="mt-0.5 font-mono text-[10px] text-white">
                       {event.type}
                       {event.tokenName ? ` · ${event.tokenName}` : ''}
                       {event.path ? ` · ${event.path}` : ''}

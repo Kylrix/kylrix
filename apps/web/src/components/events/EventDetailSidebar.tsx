@@ -429,8 +429,8 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
               title={reminderEnabled ? 'Turn off reminder' : 'Remind me before it starts'}
               className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all disabled:opacity-40 ${
                 reminderEnabled
-                  ? 'border-[#22C55E]/40 bg-[#22C55E]/15 text-[#22C55E]'
-                  : 'border-white/10 bg-[#0A0908] text-white/60 hover:border-white/20 hover:text-white'
+                  ? 'border-[#22C55E]/40 bg-[#22C55E]/15 text-white'
+                  : 'border-white/10 bg-[#0A0908] text-white hover:border-white/20 hover:text-white'
               }`}
             >
               {reminderEnabled ? <Bell size={14} /> : <BellOff size={14} />}
@@ -442,8 +442,8 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
               title={event.isPublic ? 'Manage sharing' : 'Share publicly'}
               className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all disabled:opacity-40 ${
                 event.isPublic
-                  ? 'border-[#22C55E]/40 bg-[#22C55E]/15 text-[#22C55E]'
-                  : 'border-white/10 bg-[#0A0908] text-white/60 hover:border-white/20 hover:text-white'
+                  ? 'border-[#22C55E]/40 bg-[#22C55E]/15 text-white'
+                  : 'border-white/10 bg-[#0A0908] text-white hover:border-white/20 hover:text-white'
               }`}
             >
               {event.isPublic ? <GlobeLock size={14} /> : <Globe size={14} />}
@@ -463,7 +463,7 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
       footer={
         event ? (
           <div className="flex items-center justify-between gap-2">
-            <span className="font-mono text-[10px] text-white/35">
+            <span className="font-mono text-[10px] text-white">
               {saved ? 'Saved' : 'Unsaved changes'}
             </span>
             <div className="flex items-center gap-2">
@@ -481,9 +481,9 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
       }
     >
       {loading ? (
-        <p className="py-12 text-center text-xs text-white/35">Loading event...</p>
+        <p className="py-12 text-center text-xs text-white">Loading event...</p>
       ) : !event ? (
-        <p className="py-12 text-center text-xs text-white/35">This event could not be found.</p>
+        <p className="py-12 text-center text-xs text-white">This event could not be found.</p>
       ) : (
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-1">
@@ -496,7 +496,7 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
               }}
               placeholder="Event title"
               maxLength={206}
-              className="w-full border-0 border-b border-white/10 bg-transparent px-0 py-1.5 text-xl font-bold text-white placeholder-white/20 outline-none transition-colors focus:border-[#22C55E] [font-family:var(--font-display)]"
+              className="w-full border-0 border-b border-white/10 bg-transparent px-0 py-1.5 text-xl font-bold text-white placeholder:text-[var(--ob-text-strong)] outline-none transition-colors focus:border-[#22C55E] [font-family:var(--font-display)]"
             />
           </div>
 
@@ -505,23 +505,23 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
             onClick={openDateTimePicker}
             className="group flex w-full items-center gap-3 rounded-2xl border border-white/10 bg-black p-3.5 text-left transition-all hover:border-[#6366F1]/40 hover:bg-white/[0.02]"
           >
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#6366F1]/30 bg-[#6366F1]/15 text-[#818CF8]">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#6366F1]/30 bg-[#6366F1]/15 text-white">
               <CalendarDays size={16} />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="font-mono text-[10px] font-bold tracking-widest text-white/35 uppercase">
+              <p className="font-mono text-[10px] font-bold tracking-widest text-white uppercase">
                 When
               </p>
               <p className="mt-0.5 truncate text-sm font-bold text-white">
                 {startTime ? formatSidebarDay(startTime) : 'Select a date'}
               </p>
               {startTime && (
-                <p className="mt-0.5 font-mono text-[11px] text-white/45">
+                <p className="mt-0.5 font-mono text-[11px] text-white">
                   {formatSidebarClock(startTime)} - {formatSidebarClock(endTime || startTime)}
                 </p>
               )}
             </div>
-            <span className="text-[10px] font-mono font-bold tracking-wider text-[#818CF8] uppercase">
+            <span className="text-[10px] font-mono font-bold tracking-wider text-white uppercase">
               Edit
             </span>
           </button>
@@ -531,23 +531,23 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
             onClick={openLocationPicker}
             className="group flex w-full items-center gap-3 rounded-2xl border border-white/10 bg-black p-3.5 text-left transition-all hover:border-[#10B981]/40 hover:bg-white/[0.02]"
           >
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#10B981]/30 bg-[#10B981]/15 text-[#34D399]">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#10B981]/30 bg-[#10B981]/15 text-white">
               <MapPin size={16} />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="font-mono text-[10px] font-bold tracking-widest text-white/35 uppercase">
+              <p className="font-mono text-[10px] font-bold tracking-widest text-white uppercase">
                 Where
               </p>
-              <p className={`mt-0.5 truncate text-sm font-bold ${location ? 'text-white' : 'text-white/35'}`}>
+              <p className={`mt-0.5 truncate text-sm font-bold ${location ? 'text-white' : 'text-white'}`}>
                 {location || 'Add a place or meeting link'}
               </p>
               {meetingUrl && (
-                <p className="mt-0.5 flex items-center gap-1 truncate font-mono text-[11px] text-[#818CF8]">
+                <p className="mt-0.5 flex items-center gap-1 truncate font-mono text-[11px] text-white">
                   <Video size={11} /> {meetingUrl}
                 </p>
               )}
             </div>
-            <span className="text-[10px] font-mono font-bold tracking-wider text-[#34D399] uppercase">
+            <span className="text-[10px] font-mono font-bold tracking-wider text-white uppercase">
               Edit
             </span>
           </button>
@@ -562,8 +562,8 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
               }}
               className={`rounded-lg border px-2.5 py-1 font-mono text-[10px] font-black tracking-wider uppercase transition-colors ${
                 isAllDay
-                  ? 'border-[#22C55E]/40 bg-[#22C55E]/15 text-[#22C55E]'
-                  : 'border-white/10 bg-white/[0.03] text-white/45'
+                  ? 'border-[#22C55E]/40 bg-[#22C55E]/15 text-white'
+                  : 'border-white/10 bg-white/[0.03] text-white'
               }`}
             >
               {isAllDay ? 'Yes' : 'No'}
@@ -586,8 +586,8 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
           </div>
 
           {event.isPublic && (
-            <SidebarCard className="flex items-center gap-2 border-[#22C55E]/25 bg-[#22C55E]/10 text-[11px] text-white/60">
-              <Globe size={13} className="text-[#22C55E]" />
+            <SidebarCard className="flex items-center gap-2 border-[#22C55E]/25 bg-[#22C55E]/10 text-[11px] text-white">
+              <Globe size={13} className="text-white" />
               <span>Anyone with the public link can view this event.</span>
             </SidebarCard>
           )}
@@ -600,7 +600,7 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
           />
 
           {error && (
-            <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">
+            <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-white">
               {error}
             </p>
           )}

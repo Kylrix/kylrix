@@ -144,13 +144,13 @@ function PairPage() {
     <main className="flex min-h-dvh items-center justify-center bg-[var(--ob-canvas)] px-4 py-10 text-[var(--ob-text)]">
       <div className="w-full max-w-md rounded-3xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-6 shadow-xl sm:p-8">
         <div className="space-y-2 text-center">
-          <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-[var(--ob-primary)]/30 bg-[var(--ob-chip)] text-[var(--ob-primary)]">
+          <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-[var(--ob-primary)]/30 bg-[var(--ob-chip)] text-white">
             <KeyRound size={24} />
           </span>
           <h1 className="text-xl font-semibold tracking-tight text-[var(--ob-text-strong)]">
             Authorize client pairing
           </h1>
-          <p className="text-xs text-[var(--ob-text-muted)]">
+          <p className="text-xs text-white">
             Connect a CLI, self-hosted node, or companion app to your Kylrix account.
           </p>
         </div>
@@ -159,28 +159,28 @@ function PairPage() {
           <div className="mt-8 space-y-3 text-center">
             {done === 'approved' ? (
               <>
-                <CheckCircle2 size={44} className="mx-auto text-[var(--ob-primary)]" />
+                <CheckCircle2 size={44} className="mx-auto text-white" />
                 <h2 className="text-base font-semibold text-[var(--ob-text-strong)]">
                   Client authorized
                 </h2>
-                <p className="text-xs text-[var(--ob-text-muted)]">
+                <p className="text-xs text-white">
                   The client received its access token and can continue. You can close this window.
                 </p>
               </>
             ) : (
               <>
-                <ShieldAlert size={44} className="mx-auto text-[var(--ob-danger)]" />
+                <ShieldAlert size={44} className="mx-auto text-white" />
                 <h2 className="text-base font-semibold text-[var(--ob-text-strong)]">
                   Pairing denied
                 </h2>
-                <p className="text-xs text-[var(--ob-text-muted)]">
+                <p className="text-xs text-white">
                   The client was not authorized to access your account.
                 </p>
               </>
             )}
             <Link
               to="/"
-              className="mt-2 inline-flex rounded-xl border border-[var(--ob-border)] px-4 py-2 text-sm font-medium text-[var(--ob-text-muted)] hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+              className="mt-2 inline-flex rounded-xl border border-[var(--ob-border)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
             >
               Back to Kylrix
             </Link>
@@ -196,7 +196,7 @@ function PairPage() {
             <div>
               <label
                 htmlFor="pairing-code"
-                className="mb-1.5 block text-xs font-medium text-[var(--ob-text-muted)]"
+                className="mb-1.5 block text-xs font-medium text-white"
               >
                 Enter your 8-character pairing code
               </label>
@@ -209,7 +209,7 @@ function PairPage() {
                 autoComplete="one-time-code"
                 className="w-full rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-4 py-3 text-center font-mono text-xl uppercase tracking-widest text-[var(--ob-text-strong)] outline-none focus:border-[var(--ob-primary)]"
               />
-              <p className="mt-1.5 text-center text-[10px] text-[var(--ob-text-subtle)]">
+              <p className="mt-1.5 text-center text-[10px] text-white">
                 Shown in your terminal, self-hosted sync screen, or app.
               </p>
             </div>
@@ -225,24 +225,24 @@ function PairPage() {
         ) : (
           <div className="mt-8 space-y-5">
             <div className="flex items-center gap-3 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-chip)] text-[var(--ob-text-muted)]">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-chip)] text-white">
                 <Laptop size={19} />
               </span>
               <div className="min-w-0 flex-1">
                 <h3 className="truncate text-sm font-semibold text-[var(--ob-text-strong)]">
                   {session.clientName}
                 </h3>
-                <p className="text-[11px] capitalize text-[var(--ob-text-subtle)]">
+                <p className="text-[11px] capitalize text-white">
                   {session.clientType.replace(/_/g, ' ')}
                 </p>
               </div>
-              <span className="rounded-full border border-[var(--ob-border)] px-2.5 py-1 text-[10px] font-medium uppercase text-[var(--ob-text-subtle)]">
+              <span className="rounded-full border border-[var(--ob-border)] px-2.5 py-1 text-[10px] font-medium uppercase text-white">
                 {session.status}
               </span>
             </div>
 
             <div className="space-y-2">
-              <span className="block text-[11px] font-medium text-[var(--ob-text-muted)]">
+              <span className="block text-[11px] font-medium text-white">
                 Requested capabilities
               </span>
               <div className="flex max-h-32 flex-wrap gap-1.5 overflow-y-auto rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3">
@@ -254,7 +254,7 @@ function PairPage() {
                   session.requestedScopes.map((scope) => (
                     <span
                       key={scope}
-                      className="rounded bg-[var(--ob-chip)] px-2 py-0.5 font-mono text-[10px] text-[var(--ob-text-muted)]"
+                      className="rounded bg-[var(--ob-chip)] px-2 py-0.5 font-mono text-[10px] text-white"
                     >
                       {scope}
                     </span>
@@ -264,7 +264,7 @@ function PairPage() {
             </div>
 
             {signedIn ? (
-              <p className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-2 text-center text-[11px] text-[var(--ob-text-subtle)]">
+              <p className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-2 text-center text-[11px] text-white">
                 You are signed in and authorizing this client.
               </p>
             ) : (
@@ -279,7 +279,7 @@ function PairPage() {
                 type="button"
                 disabled={deciding}
                 onClick={() => void decide('deny')}
-                className="flex-1 rounded-xl border border-[var(--ob-danger)]/40 bg-[var(--ob-danger-soft,var(--ob-chip))] py-2.5 text-center text-xs font-semibold text-[var(--ob-danger)] transition-opacity hover:opacity-90 disabled:opacity-40"
+                className="flex-1 rounded-xl border border-[var(--ob-danger)]/40 bg-[var(--ob-danger-soft,var(--ob-chip))] py-2.5 text-center text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-40"
               >
                 Deny
               </button>
@@ -296,7 +296,7 @@ function PairPage() {
           </div>
         )}
 
-        {error && <p className="mt-3 text-center text-xs text-[var(--ob-danger)]">{error}</p>}
+        {error && <p className="mt-3 text-center text-xs text-white">{error}</p>}
       </div>
       <AuthorizeGate
         open={gateOpen}

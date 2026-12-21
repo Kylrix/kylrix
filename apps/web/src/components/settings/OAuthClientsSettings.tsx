@@ -91,7 +91,7 @@ export function OAuthClientsSettings({
               <h2 className="text-base font-black tracking-tight text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
                 OAuth clients
               </h2>
-              <p className="mt-1 max-w-2xl text-xs leading-5 text-[var(--ob-text-muted)]">
+              <p className="mt-1 max-w-2xl text-xs leading-5 text-white">
                 Create OAuth clients so independent third-party apps — mobile apps, desktop apps,
                 CLIs, browser apps, or your own servers — can sign in with Kylrix and access your
                 account with the scopes you choose.
@@ -110,12 +110,12 @@ export function OAuthClientsSettings({
 
         <div className="mt-4 flex flex-col gap-2.5 rounded-2xl border border-[var(--ob-tone-amber)]/35 bg-[var(--ob-tone-amber)]/10 px-4 py-3">
           <div className="flex items-start gap-2.5">
-            <ShieldAlert size={15} className="mt-0.5 shrink-0 text-[var(--ob-tone-amber)]" />
+            <ShieldAlert size={15} className="mt-0.5 shrink-0 text-white" />
             <div>
               <p className="text-xs font-bold text-[var(--ob-text-strong)]">
                 For independent third-party apps — no Kylrix branding
               </p>
-              <p className="mt-1 text-xs leading-5 text-[var(--ob-text-muted)]">
+              <p className="mt-1 text-xs leading-5 text-white">
                 Do not name your app “Kylrix”, use the Kylrix name or logo, or imply that your app
                 is affiliated with, endorsed by, or operated by Kylrix. You will confirm this
                 before a client is created.
@@ -131,15 +131,15 @@ export function OAuthClientsSettings({
               className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3"
             >
               <div className="flex items-center gap-2">
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] text-[var(--ob-text-muted)]">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white">
                   <KindIcon kind={option.value} size={14} />
                 </span>
                 <p className="text-xs font-bold text-[var(--ob-text-strong)]">{option.label}</p>
               </div>
-              <p className="mt-2 text-[11px] leading-4 font-semibold text-[var(--ob-text-muted)]">
+              <p className="mt-2 text-[11px] leading-4 font-semibold text-white">
                 {option.summary}
               </p>
-              <p className="mt-1 text-[11px] leading-4 text-[var(--ob-text-subtle)]">
+              <p className="mt-1 text-[11px] leading-4 text-white">
                 {option.detail}
               </p>
             </div>
@@ -151,7 +151,7 @@ export function OAuthClientsSettings({
             <p className="text-sm font-semibold text-[var(--ob-text-strong)]">
               No OAuth clients yet
             </p>
-            <p className="mt-1 max-w-xl text-xs leading-5 text-[var(--ob-text-muted)]">
+            <p className="mt-1 max-w-xl text-xs leading-5 text-white">
               Generate a client ID and, for confidential web apps, a client secret. Public clients
               for mobile, desktop, CLI, and single-page apps use PKCE and never ship a secret.
             </p>
@@ -179,7 +179,7 @@ export function OAuthClientsSettings({
                   key={client.clientId}
                   className="flex flex-wrap items-center gap-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-3"
                 >
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] text-[var(--ob-text-muted)]">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white">
                     <KindIcon kind={client.kind} />
                   </span>
                   <div className="min-w-0 flex-1">
@@ -187,24 +187,24 @@ export function OAuthClientsSettings({
                       <p className="truncate text-sm font-semibold text-[var(--ob-text-strong)]">
                         {client.name}
                       </p>
-                      <span className="rounded-full border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ob-text-subtle)]">
+                      <span className="rounded-full border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2 py-0.5 text-[10px] font-semibold text-white">
                         {typeOption.label}
                       </span>
-                      <span className="rounded-full border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ob-text-subtle)]">
+                      <span className="rounded-full border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2 py-0.5 text-[10px] font-semibold text-white">
                         {client.isPublic ? 'Public · PKCE' : 'Confidential'}
                       </span>
                     </div>
-                    <p className="mt-0.5 truncate font-mono text-[11px] text-[var(--ob-text-subtle)]">
+                    <p className="mt-0.5 truncate font-mono text-[11px] text-white">
                       {client.clientId}
                     </p>
-                    <p className="mt-0.5 truncate text-[11px] text-[var(--ob-text-subtle)]">
+                    <p className="mt-0.5 truncate text-[11px] text-white">
                       {metaParts.join(' · ')}
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={() => setManageClientId(client.clientId)}
-                    className="shrink-0 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-border-strong)] hover:text-[var(--ob-text-strong)]"
+                    className="shrink-0 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:border-[var(--ob-border-strong)] hover:text-[var(--ob-text-strong)]"
                   >
                     Manage
                   </button>

@@ -46,9 +46,9 @@ const STATUS_LABEL: Partial<Record<string, string>> = {
 
 const STATUS_STYLE: Partial<Record<string, string>> = {
   todo: 'border-white/25 bg-white/[0.04] text-white',
-  in_progress: 'border-[#6366F1]/40 bg-[#6366F1]/10 text-[#6366F1]',
-  done: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400',
-  blocked: 'border-red-500/40 bg-red-500/10 text-red-400',
+  in_progress: 'border-[#6366F1]/40 bg-[#6366F1]/10 text-white',
+  done: 'border-emerald-500/40 bg-emerald-500/10 text-white',
+  blocked: 'border-red-500/40 bg-red-500/10 text-white',
   cancelled: 'border-white/20 bg-white/[0.04] text-white',
 }
 
@@ -94,7 +94,7 @@ function SharedGoalPage() {
         />
 
         <article className="rounded-[22px] border border-white/[0.08] bg-black p-5 sm:p-8">
-          <p className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-[#6366F1]">
+          <p className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-white">
             <Globe size={11} />
             Shared goal
           </p>
@@ -139,7 +139,7 @@ function SharedGoalPage() {
               {goal.tags.map((tag) => (
                 <span
                   key={tag}
-                  className="rounded-full border border-[#6366F1]/25 bg-[#6366F1]/10 px-2.5 py-1 text-[11px] font-semibold text-[#6366F1]"
+                  className="rounded-full border border-[#6366F1]/25 bg-[#6366F1]/10 px-2.5 py-1 text-[11px] font-semibold text-white"
                 >
                   #{tag}
                 </span>

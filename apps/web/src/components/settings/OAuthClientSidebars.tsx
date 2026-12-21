@@ -117,7 +117,7 @@ function ScopePicker({
                   className={`cursor-pointer rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition-all disabled:cursor-not-allowed disabled:opacity-50 ${
                     active
                       ? 'border-[#6366F1]/50 bg-[#6366F1]/15 text-white'
-                      : 'border-white/10 bg-[var(--ob-surface)] text-white/60 hover:border-white/20 hover:text-white'
+                      : 'border-white/10 bg-[var(--ob-surface)] text-white hover:border-white/20 hover:text-white'
                   }`}
                 >
                   {option.label}
@@ -291,7 +291,7 @@ function CreateOAuthClientContent({
               </div>
               <div className="min-w-0">
                 <p className="truncate text-sm font-black text-white">{created.name}</p>
-                <p className="mt-0.5 text-xs leading-5 font-medium text-white/60">
+                <p className="mt-0.5 text-xs leading-5 font-medium text-white">
                   {oauthClientTypeOption(created.kind).label}
                 </p>
               </div>
@@ -300,14 +300,14 @@ function CreateOAuthClientContent({
 
           {created.clientSecret ? (
             <SidebarCard className="border-amber-500/25">
-              <p className="text-xs leading-5 font-medium text-amber-300">
+              <p className="text-xs leading-5 font-medium text-white">
                 The client secret is shown once. Store it on your server now — you can rotate it
                 later, but you cannot view this value again.
               </p>
             </SidebarCard>
           ) : (
             <SidebarCard>
-              <p className="text-xs leading-5 font-medium text-white/60">
+              <p className="text-xs leading-5 font-medium text-white">
                 This is a public client, so there is no client secret. Authenticate with PKCE from
                 your app.
               </p>
@@ -387,12 +387,12 @@ function CreateOAuthClientContent({
         <div className="flex flex-col gap-4">
           <SidebarCard className="border-amber-500/25">
             <div className="flex items-start gap-2.5">
-              <ShieldAlert size={16} className="mt-0.5 shrink-0 text-amber-300" />
+              <ShieldAlert size={16} className="mt-0.5 shrink-0 text-white" />
               <div className="flex flex-col gap-2">
-                <p className="text-xs leading-5 font-extrabold text-amber-300">
+                <p className="text-xs leading-5 font-extrabold text-white">
                   Do not use Kylrix branding for third-party apps
                 </p>
-                <p className="text-xs leading-5 font-medium text-white/60">
+                <p className="text-xs leading-5 font-medium text-white">
                   This OAuth client is for an independent third-party app built by you or your
                   team. Do not name your app “Kylrix”, do not use the Kylrix name, logo, or icons,
                   and do not imply your app is affiliated with, endorsed by, or operated by Kylrix.
@@ -432,7 +432,7 @@ function CreateOAuthClientContent({
           </label>
 
           {error && (
-            <p className="rounded-xl border border-red-500/25 bg-red-500/10 px-3 py-2 text-xs font-bold text-red-300">
+            <p className="rounded-xl border border-red-500/25 bg-red-500/10 px-3 py-2 text-xs font-bold text-white">
               {error}
             </p>
           )}
@@ -508,8 +508,8 @@ function CreateOAuthClientContent({
                   <div
                     className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border ${
                       active
-                        ? 'border-[#6366F1]/40 bg-[#6366F1]/15 text-[#A5B4FC]'
-                        : 'border-white/10 bg-[var(--ob-canvas)] text-white/60'
+                        ? 'border-[#6366F1]/40 bg-[#6366F1]/15 text-white'
+                        : 'border-white/10 bg-[var(--ob-canvas)] text-white'
                     }`}
                   >
                     <ClientKindIcon kind={option.value} />
@@ -517,12 +517,12 @@ function CreateOAuthClientContent({
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
                       <p className="text-xs font-extrabold text-white">{option.label}</p>
-                      {active && <Check size={14} className="shrink-0 text-[#A5B4FC]" />}
+                      {active && <Check size={14} className="shrink-0 text-white" />}
                     </div>
-                    <p className="mt-0.5 text-[11px] leading-4 font-bold text-white/60">
+                    <p className="mt-0.5 text-[11px] leading-4 font-bold text-white">
                       {option.summary}
                     </p>
-                    <p className="mt-1 text-[11px] leading-4 font-medium text-white/60">
+                    <p className="mt-1 text-[11px] leading-4 font-medium text-white">
                       {option.detail}
                     </p>
                   </div>
@@ -530,7 +530,7 @@ function CreateOAuthClientContent({
               )
             })}
           </div>
-          <p className="text-[11px] leading-4 font-medium text-white/60">
+          <p className="text-[11px] leading-4 font-medium text-white">
             Pick the type that matches where your app runs. Public clients have no secret and use
             PKCE; confidential web apps keep their secret on a server.
           </p>
@@ -561,7 +561,7 @@ function CreateOAuthClientContent({
             rows={3}
             className={`${SIDEBAR_TEXTAREA} font-mono text-xs`}
           />
-          <p className="text-[11px] leading-4 font-medium text-white/60">
+          <p className="text-[11px] leading-4 font-medium text-white">
             One URI per line. {typeOption.redirectHint}
           </p>
         </label>
@@ -576,7 +576,7 @@ function CreateOAuthClientContent({
         />
 
         {error && (
-          <p className="rounded-xl border border-red-500/25 bg-red-500/10 px-3 py-2 text-xs font-bold text-red-300">
+          <p className="rounded-xl border border-red-500/25 bg-red-500/10 px-3 py-2 text-xs font-bold text-white">
             {error}
           </p>
         )}
@@ -588,7 +588,7 @@ function CreateOAuthClientContent({
 function SummaryRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex flex-col gap-0.5">
-      <span className="text-[10px] font-black tracking-[0.12em] text-white/60 uppercase">
+      <span className="text-[10px] font-black tracking-[0.12em] text-white uppercase">
         {label}
       </span>
       <span className="break-words text-xs leading-5 font-bold text-white">{value}</span>
@@ -746,7 +746,7 @@ function ManageOAuthClientContent({
       >
         <div className="flex flex-col gap-4">
           <SidebarCard className="border-amber-500/25">
-            <p className="text-xs leading-5 font-medium text-amber-300">
+            <p className="text-xs leading-5 font-medium text-white">
               The previous secret no longer works. Update your server configuration with the new
               secret before closing this panel.
             </p>
@@ -796,7 +796,7 @@ function ManageOAuthClientContent({
         <CopyBlock label="Client ID" value={client.clientId} />
 
         <SidebarCard>
-          <p className="text-xs leading-5 font-medium text-white/60">
+          <p className="text-xs leading-5 font-medium text-white">
             {client.isPublic
               ? 'This public client has no secret. Use PKCE in your app and never embed credentials in client code.'
               : 'This confidential client authenticates with a secret. Keep the secret on your server only.'}
@@ -844,7 +844,7 @@ function ManageOAuthClientContent({
             rows={3}
             className={`${SIDEBAR_TEXTAREA} font-mono text-xs`}
           />
-          <p className="text-[11px] leading-4 font-medium text-white/60">
+          <p className="text-[11px] leading-4 font-medium text-white">
             One URI per line. {typeOption.redirectHint}
           </p>
         </label>
@@ -860,7 +860,7 @@ function ManageOAuthClientContent({
             <div className="flex flex-col gap-2.5">
               <div>
                 <p className="text-xs font-extrabold text-white">Client secret</p>
-                <p className="mt-0.5 text-[11px] leading-4 font-medium text-white/60">
+                <p className="mt-0.5 text-[11px] leading-4 font-medium text-white">
                   Rotating immediately invalidates the current secret.
                 </p>
               </div>
@@ -899,8 +899,8 @@ function ManageOAuthClientContent({
         <SidebarCard className="border-red-500/20">
           <div className="flex flex-col gap-2.5">
             <div>
-              <p className="text-xs font-extrabold text-red-300">Delete OAuth client</p>
-              <p className="mt-0.5 text-[11px] leading-4 font-medium text-white/60">
+              <p className="text-xs font-extrabold text-white">Delete OAuth client</p>
+              <p className="mt-0.5 text-[11px] leading-4 font-medium text-white">
                 This revokes all connected consents and tokens for this client. It cannot be
                 undone.
               </p>
@@ -927,7 +927,7 @@ function ManageOAuthClientContent({
               <SidebarGhostButton
                 onClick={() => setConfirmDelete(true)}
                 disabled={busy}
-                className="w-full !border-red-500/20 !bg-red-500/10 !text-red-300 hover:!bg-red-500/20"
+                className="w-full !border-red-500/20 !bg-red-500/10 !text-white hover:!bg-red-500/20"
               >
                 <Trash2 size={14} />
                 Delete client
@@ -937,12 +937,12 @@ function ManageOAuthClientContent({
         </SidebarCard>
 
         {notice && (
-          <p className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 text-xs font-bold text-emerald-300">
+          <p className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 text-xs font-bold text-white">
             {notice}
           </p>
         )}
         {error && (
-          <p className="rounded-xl border border-red-500/25 bg-red-500/10 px-3 py-2 text-xs font-bold text-red-300">
+          <p className="rounded-xl border border-red-500/25 bg-red-500/10 px-3 py-2 text-xs font-bold text-white">
             {error}
           </p>
         )}

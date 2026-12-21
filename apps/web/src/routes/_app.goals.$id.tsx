@@ -358,18 +358,18 @@ function GoalDetailPage() {
       <>
         <Link
           to="/goals"
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--ob-primary)] hover:underline"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-white hover:underline"
         >
           <ArrowLeft size={14} />
           Back to goals
         </Link>
         <div className="mt-4 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-6">
           <div className="mb-3 flex flex-wrap items-center gap-2">
-            <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium uppercase text-[var(--ob-text-subtle)]">
+            <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium uppercase text-white">
               {STATUS_OPTIONS.find((option) => option.value === cachedGoal.status)?.label ??
                 cachedGoal.status}
             </span>
-            <span className="ml-auto text-[11px] text-[var(--ob-text-subtle)]">
+            <span className="ml-auto text-[11px] text-white">
               {formatDateLabel(cachedGoal.dueDate)}
             </span>
           </div>
@@ -378,7 +378,7 @@ function GoalDetailPage() {
             onChange={(event) => setOfflineTitle(event.target.value)}
             placeholder="Goal title"
             maxLength={206}
-            className="w-full bg-transparent text-xl font-semibold tracking-tight text-[var(--ob-text-strong)] outline-none placeholder:text-[var(--ob-text-subtle)]"
+            className="w-full bg-transparent text-xl font-semibold tracking-tight text-[var(--ob-text-strong)] outline-none placeholder:text-[var(--ob-text-strong)]"
           />
           <MarkdownEditor
             value={offlineDescription}
@@ -388,21 +388,21 @@ function GoalDetailPage() {
             className="mt-3 text-sm leading-7 text-[var(--ob-text)]"
           />
           <div className="mt-4 flex flex-wrap items-end gap-3">
-            <div className="flex min-w-44 flex-col gap-1 text-xs text-[var(--ob-text-muted)]">
+            <div className="flex min-w-44 flex-col gap-1 text-xs text-white">
               <span>Status</span>
               <SidebarChoiceButton
                 value={statusLabel(offlineStatus)}
                 onClick={() => openStatusChoice(offlineStatus, setOfflineStatus)}
               />
             </div>
-            <div className="flex min-w-44 flex-col gap-1 text-xs text-[var(--ob-text-muted)]">
+            <div className="flex min-w-44 flex-col gap-1 text-xs text-white">
               <span>Priority</span>
               <SidebarChoiceButton
                 value={offlinePriority.charAt(0).toUpperCase() + offlinePriority.slice(1)}
                 onClick={() => openPriorityChoice(offlinePriority, setOfflinePriority)}
               />
             </div>
-            <div className="flex min-w-44 flex-col gap-1 text-xs text-[var(--ob-text-muted)]">
+            <div className="flex min-w-44 flex-col gap-1 text-xs text-white">
               <span>Due date</span>
               <SidebarChoiceButton
                 value={offlineDueDate ? formatDateLabel(offlineDueDate) : 'No due date'}
@@ -425,7 +425,7 @@ function GoalDetailPage() {
               {cachedGoal.tags.map((tag) => (
                 <span
                   key={tag}
-                  className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]"
+                  className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-white"
                 >
                   {tag}
                 </span>
@@ -445,7 +445,7 @@ function GoalDetailPage() {
         <PageHeader title="Goal not found" description="It may have been moved to trash." />
         <Link
           to="/goals"
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--ob-primary)] hover:underline"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-white hover:underline"
         >
           <ArrowLeft size={14} />
           Back to goals
@@ -564,7 +564,7 @@ function GoalDetailPage() {
       <div className="mb-4 flex items-center justify-between gap-3">
         <Link
           to="/goals"
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--ob-text-muted)] transition-colors hover:text-[var(--ob-text)]"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-white transition-colors hover:text-[var(--ob-text)]"
         >
           <ArrowLeft size={15} />
           Goals
@@ -580,7 +580,7 @@ function GoalDetailPage() {
             className={`flex h-8 w-8 items-center justify-center rounded-lg border transition-colors disabled:opacity-50 ${
               reminderEnabled
                 ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)] text-[var(--ob-text-strong)]'
-                : 'border-[var(--ob-border)] text-[var(--ob-text-muted)] hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]'
+                : 'border-[var(--ob-border)] text-white hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]'
             }`}
           >
             {reminderEnabled ? <Bell size={14} /> : <BellOff size={14} />}
@@ -594,7 +594,7 @@ function GoalDetailPage() {
             className={`flex h-8 w-8 items-center justify-center rounded-lg border transition-colors disabled:opacity-50 ${
               isPublic
                 ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)] text-[var(--ob-text-strong)]'
-                : 'border-[var(--ob-border)] text-[var(--ob-text-muted)] hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]'
+                : 'border-[var(--ob-border)] text-white hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]'
             }`}
           >
             {isPublic ? <GlobeLock size={14} /> : <Globe size={14} />}
@@ -607,7 +607,7 @@ function GoalDetailPage() {
             row={goal}
             onDelete={remove}
             disabled={busy}
-            className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--ob-border)] text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)] disabled:opacity-50"
+            className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--ob-border)] text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)] disabled:opacity-50"
           />
         </div>
       </div>
@@ -621,7 +621,7 @@ function GoalDetailPage() {
           }}
           placeholder="Goal title"
           maxLength={206}
-          className="w-full bg-transparent text-2xl font-semibold tracking-tight text-[var(--ob-text-strong)] outline-none placeholder:text-[var(--ob-text-subtle)]"
+          className="w-full bg-transparent text-2xl font-semibold tracking-tight text-[var(--ob-text-strong)] outline-none placeholder:text-[var(--ob-text-strong)]"
         />
         <MarkdownEditor
           value={description}
@@ -635,7 +635,7 @@ function GoalDetailPage() {
         />
 
         <div className="mt-4 flex flex-wrap items-end gap-3">
-          <div className="flex min-w-44 flex-col gap-1 text-xs text-[var(--ob-text-muted)]">
+          <div className="flex min-w-44 flex-col gap-1 text-xs text-white">
             <span>Status</span>
             <SidebarChoiceButton
               value={statusLabel(status)}
@@ -647,7 +647,7 @@ function GoalDetailPage() {
               }
             />
           </div>
-          <div className="flex min-w-44 flex-col gap-1 text-xs text-[var(--ob-text-muted)]">
+          <div className="flex min-w-44 flex-col gap-1 text-xs text-white">
             <span>Priority</span>
             <SidebarChoiceButton
               value={priority.charAt(0).toUpperCase() + priority.slice(1)}
@@ -659,7 +659,7 @@ function GoalDetailPage() {
               }
             />
           </div>
-          <div className="flex min-w-44 flex-col gap-1 text-xs text-[var(--ob-text-muted)]">
+          <div className="flex min-w-44 flex-col gap-1 text-xs text-white">
             <span>Due date</span>
             <SidebarChoiceButton
               value={dueDate ? formatDateLabel(dueDate) : 'No due date'}
@@ -674,7 +674,7 @@ function GoalDetailPage() {
         </div>
 
         {error && (
-          <p className="mt-3 rounded-xl border border-[var(--ob-danger)]/40 bg-[var(--ob-danger-soft)] px-3 py-2 text-sm text-[var(--ob-danger)]">
+          <p className="mt-3 rounded-xl border border-[var(--ob-danger)]/40 bg-[var(--ob-danger-soft)] px-3 py-2 text-sm text-white">
             {error}
           </p>
         )}
@@ -683,7 +683,7 @@ function GoalDetailPage() {
           {tags.map((tag) => (
             <span
               key={tag}
-              className="inline-flex items-center gap-1 rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)]"
+              className="inline-flex items-center gap-1 rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-white"
             >
               {tag}
               <button
@@ -693,7 +693,7 @@ function GoalDetailPage() {
                   setSaved(false)
                 }}
                 aria-label={`Remove tag ${tag}`}
-                className="transition-colors hover:text-[var(--ob-danger)]"
+                className="transition-colors hover:text-white"
               >
                 ×
               </button>
@@ -715,19 +715,19 @@ function GoalDetailPage() {
             }}
             placeholder="Add tag"
             maxLength={40}
-            className="w-20 rounded-full border border-dashed border-[var(--ob-border)] bg-transparent px-2 py-0.5 text-[10px] text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)] focus:border-[var(--ob-primary)]"
+            className="w-20 rounded-full border border-dashed border-[var(--ob-border)] bg-transparent px-2 py-0.5 text-[10px] text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-strong)] focus:border-[var(--ob-primary)]"
           />
         </div>
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--ob-border)] pt-4">
-          <span className="text-[11px] text-[var(--ob-text-subtle)]">
+          <span className="text-[11px] text-white">
             {activeGoal.completedAt
               ? `Completed ${formatDateLabel(activeGoal.completedAt)}`
               : 'Not completed yet'}
           </span>
           <div className="flex items-center gap-2">
             {saved && (
-              <span className="text-xs text-[var(--ob-success)]">Saved</span>
+              <span className="text-xs text-white">Saved</span>
             )}
             <button
               type="button"

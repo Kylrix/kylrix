@@ -66,7 +66,7 @@ export function AccountMenu({ user }: { user: SessionUser | null }) {
         >
           <div className="px-3 py-2">
             <p className="truncate text-sm font-semibold text-[var(--ob-text-strong)]">{user.name}</p>
-            <p className="truncate text-xs text-[var(--ob-text-muted)]">
+            <p className="truncate text-xs text-white">
               {user.username ? `@${user.username} · ` : ''}
               {user.email}
             </p>
@@ -79,7 +79,7 @@ export function AccountMenu({ user }: { user: SessionUser | null }) {
               onClick={() => setOpen(false)}
               className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-[var(--ob-text)] transition-colors hover:bg-[var(--ob-hover)]"
             >
-              <UserRound size={15} className="text-[var(--ob-text-muted)]" />
+              <UserRound size={15} className="text-white" />
               Your profile
             </Link>
           )}
@@ -89,7 +89,7 @@ export function AccountMenu({ user }: { user: SessionUser | null }) {
             onClick={() => setOpen(false)}
             className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-[var(--ob-text)] transition-colors hover:bg-[var(--ob-hover)]"
           >
-            <Sparkles size={15} className="text-[var(--ob-text-muted)]" />
+            <Sparkles size={15} className="text-white" />
             Upgrade
           </Link>
           <Link
@@ -98,7 +98,7 @@ export function AccountMenu({ user }: { user: SessionUser | null }) {
             onClick={() => setOpen(false)}
             className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-[var(--ob-text)] transition-colors hover:bg-[var(--ob-hover)]"
           >
-            <Settings size={15} className="text-[var(--ob-text-muted)]" />
+            <Settings size={15} className="text-white" />
             Settings
           </Link>
           <button
@@ -110,7 +110,7 @@ export function AccountMenu({ user }: { user: SessionUser | null }) {
             }}
             className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-[var(--ob-text)] transition-colors hover:bg-[var(--ob-hover)]"
           >
-            <LogOut size={15} className="text-[var(--ob-text-muted)]" />
+            <LogOut size={15} className="text-white" />
             Sign out
           </button>
         </div>

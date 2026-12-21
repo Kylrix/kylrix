@@ -67,12 +67,12 @@ function WorkspaceSharePage() {
           {signedIn ? (
             <Link
               to="/settings"
-              className="rounded-xl border border-[var(--ob-border)] px-3.5 py-1.5 text-sm font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+              className="rounded-xl border border-[var(--ob-border)] px-3.5 py-1.5 text-sm font-medium text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
             >
               Settings
             </Link>
           ) : (
-            <SignInButton className="rounded-xl border border-[var(--ob-border)] px-3.5 py-1.5 text-sm font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]" />
+            <SignInButton className="rounded-xl border border-[var(--ob-border)] px-3.5 py-1.5 text-sm font-medium text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]" />
           )}
         </div>
       </header>
@@ -81,7 +81,7 @@ function WorkspaceSharePage() {
         <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-6 sm:p-8">
           {workspace ? (
             <>
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--ob-text-subtle)]">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-white">
                 <Users size={12} />
                 Shared workspace
               </span>
@@ -89,7 +89,7 @@ function WorkspaceSharePage() {
                 {workspace.name}
               </h1>
               {workspace.description && (
-                <p className="mt-2 text-sm leading-6 text-[var(--ob-text-muted)]">
+                <p className="mt-2 text-sm leading-6 text-white">
                   {workspace.description}
                 </p>
               )}
@@ -104,13 +104,13 @@ function WorkspaceSharePage() {
             </>
           ) : (
             <>
-              <Lock size={22} className="text-[var(--ob-text-subtle)]" />
+              <Lock size={22} className="text-white" />
               <h1 className="mt-3 text-lg font-semibold text-[var(--ob-text-strong)]">
                 {signedIn
                   ? 'This workspace is not available'
                   : 'Sign in to open this workspace'}
               </h1>
-              <p className="mt-1 max-w-md text-sm leading-6 text-[var(--ob-text-muted)]">
+              <p className="mt-1 max-w-md text-sm leading-6 text-white">
                 {signedIn
                   ? 'It may be private, deleted, or shared with a different account. Ask the owner for an invite.'
                   : 'Shared workspaces belong to an account. Sign in to see whether this one is yours.'}
@@ -121,7 +121,7 @@ function WorkspaceSharePage() {
                 </div>
               )}
               {signedIn && (
-                <p className="mt-4 break-all text-[11px] text-[var(--ob-text-subtle)]">
+                <p className="mt-4 break-all text-[11px] text-white">
                   Workspace {params.id ?? id}
                 </p>
               )}

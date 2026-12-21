@@ -332,25 +332,25 @@ export function SudoVaultPanel({
         className="flex flex-col gap-4"
       >
         {reason && (
-          <SidebarCard className="text-xs leading-5 text-white/65">{reason}</SidebarCard>
+          <SidebarCard className="text-xs leading-5 text-white">{reason}</SidebarCard>
         )}
 
         {mode === 'checking' && (
-          <div className="flex items-center gap-2.5 rounded-2xl border border-white/10 bg-[#0A0908] px-3.5 py-3 text-sm text-white/60">
-            <ShieldCheck size={16} className="text-[#10B981]" />
+          <div className="flex items-center gap-2.5 rounded-2xl border border-white/10 bg-[#0A0908] px-3.5 py-3 text-sm text-white">
+            <ShieldCheck size={16} className="text-white" />
             <span>Checking your vault…</span>
           </div>
         )}
 
         {mode === 'blocked' && (
-          <p className="rounded-xl border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs leading-5 text-amber-300">
+          <p className="rounded-xl border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs leading-5 text-white">
             {blockedMessage}
           </p>
         )}
 
         {mode === 'passkey' && (
-          <div className="flex items-start gap-2.5 rounded-2xl border border-white/10 bg-[#0A0908] px-3.5 py-3 text-sm text-white/70">
-            <Fingerprint size={17} className="mt-0.5 shrink-0 text-[#10B981]" />
+          <div className="flex items-start gap-2.5 rounded-2xl border border-white/10 bg-[#0A0908] px-3.5 py-3 text-sm text-white">
+            <Fingerprint size={17} className="mt-0.5 shrink-0 text-white" />
             <span>
               {busy
                 ? 'Confirm it is you with your face, fingerprint, or security key.'
@@ -360,7 +360,7 @@ export function SudoVaultPanel({
         )}
 
         {mode === 'change' && (
-          <p className="text-xs leading-5 text-white/45">
+          <p className="text-xs leading-5 text-white">
             Your saved items stay encrypted with the same vault key. Only the password that
             unlocks it changes.
           </p>
@@ -382,7 +382,7 @@ export function SudoVaultPanel({
                 type="button"
                 onClick={() => setShow((value) => !value)}
                 aria-label={show ? 'Hide password' : 'Show password'}
-                className="absolute top-1/2 right-2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-white/40 hover:text-white"
+                className="absolute top-1/2 right-2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-white hover:text-white"
               >
                 {show ? <EyeOff size={14} /> : <Eye size={14} />}
               </button>
@@ -408,7 +408,7 @@ export function SudoVaultPanel({
                 type="button"
                 onClick={() => setShow((value) => !value)}
                 aria-label={show ? 'Hide password' : 'Show password'}
-                className="absolute top-1/2 right-2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-white/40 hover:text-white"
+                className="absolute top-1/2 right-2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-white hover:text-white"
               >
                 {show ? <EyeOff size={14} /> : <Eye size={14} />}
               </button>
@@ -417,7 +417,7 @@ export function SudoVaultPanel({
         )}
 
         {mode === 'unlock' && hasPassword && (
-          <p className="text-xs leading-5 text-white/40">
+          <p className="text-xs leading-5 text-white">
             Your password is only used on this device to unlock your vault key. It is never sent to
             the server.
           </p>
@@ -438,7 +438,7 @@ export function SudoVaultPanel({
                 className={SIDEBAR_INPUT}
               />
             </label>
-            <p className="text-xs leading-5 text-white/40">
+            <p className="text-xs leading-5 text-white">
               Use at least {VAULT_MIN_PASSWORD_LENGTH} characters. We cannot recover this password
               if you forget it.
             </p>
@@ -446,8 +446,8 @@ export function SudoVaultPanel({
         )}
 
         {mode === 'setup' && (
-          <div className="flex items-start gap-2.5 rounded-2xl border border-[#10B981]/20 bg-[#10B981]/[0.06] px-3.5 py-3 text-xs leading-5 text-white/60">
-            <LockOpen size={15} className="mt-0.5 shrink-0 text-[#10B981]" />
+          <div className="flex items-start gap-2.5 rounded-2xl border border-[#10B981]/20 bg-[#10B981]/[0.06] px-3.5 py-3 text-xs leading-5 text-white">
+            <LockOpen size={15} className="mt-0.5 shrink-0 text-white" />
             <span>
               Your items stay encrypted on your device. You can change this password later without
               touching your saved items.
@@ -456,7 +456,7 @@ export function SudoVaultPanel({
         )}
 
         {error && (
-          <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">
+          <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-white">
             {error}
           </p>
         )}

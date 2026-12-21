@@ -114,11 +114,11 @@ function PublicFlowPage() {
 
         <section className="space-y-4 rounded-[22px] border-2 border-white/20 bg-[#161412] p-5 shadow-[0_22px_50px_-24px_rgba(0,0,0,0.95)]">
           <div className="flex items-start gap-3.5">
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border-2 border-white/20 bg-black text-[#6366F1]">
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border-2 border-white/20 bg-black text-white">
               <Layers size={22} />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[#A855F7]">
+              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-white">
                 {flow.kind} · v{flow.version}
               </p>
               <h1 className="mt-1 break-words text-2xl font-semibold leading-tight tracking-tight text-white [font-family:var(--font-display)]">
@@ -142,7 +142,7 @@ function PublicFlowPage() {
           )}
 
           {error && (
-            <p className="rounded-xl border border-red-500/40 bg-red-500/10 px-3.5 py-2.5 text-sm text-red-400">
+            <p className="rounded-xl border border-red-500/40 bg-red-500/10 px-3.5 py-2.5 text-sm text-white">
               {error}
             </p>
           )}
@@ -154,7 +154,7 @@ function PublicFlowPage() {
               disabled={installing || installed}
               className={`inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-bold transition-colors ${
                 installed
-                  ? 'border border-emerald-500/40 bg-emerald-500/10 text-emerald-400'
+                  ? 'border border-emerald-500/40 bg-emerald-500/10 text-white'
                   : 'bg-[#6366F1] text-white hover:bg-[#5254E8] disabled:opacity-60'
               }`}
             >
@@ -217,7 +217,7 @@ function PublicFlowPage() {
                   key={`step-${index}-${step.title}`}
                   className="flex items-start gap-3 rounded-xl border-2 border-white/20 bg-black px-3.5 py-3"
                 >
-                  <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-white/20 bg-[#161412] font-mono text-[11px] font-bold text-[#6366F1]">
+                  <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-white/20 bg-[#161412] font-mono text-[11px] font-bold text-white">
                     {index + 1}
                   </span>
                   <div className="min-w-0 flex-1">

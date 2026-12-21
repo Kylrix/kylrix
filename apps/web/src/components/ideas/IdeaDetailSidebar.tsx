@@ -315,8 +315,8 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               title={idea.isPublic ? 'Manage sharing' : 'Share publicly'}
               className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all disabled:opacity-40 ${
                 idea.isPublic
-                  ? 'border-[#EC4899]/40 bg-[#EC4899]/15 text-[#EC4899]'
-                  : 'border-white/10 bg-[#0A0908] text-white/60 hover:border-white/20 hover:text-white'
+                  ? 'border-[#EC4899]/40 bg-[#EC4899]/15 text-white'
+                  : 'border-white/10 bg-[#0A0908] text-white hover:border-white/20 hover:text-white'
               }`}
             >
               <Globe size={14} />
@@ -328,8 +328,8 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               title={idea.isPinned ? 'Unpin idea' : 'Pin idea'}
               className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all disabled:opacity-40 ${
                 idea.isPinned
-                  ? 'border-[#EC4899]/40 bg-[#EC4899]/15 text-[#EC4899]'
-                  : 'border-white/10 bg-[#0A0908] text-white/60 hover:border-white/20 hover:text-white'
+                  ? 'border-[#EC4899]/40 bg-[#EC4899]/15 text-white'
+                  : 'border-white/10 bg-[#0A0908] text-white hover:border-white/20 hover:text-white'
               }`}
             >
               <Pin size={14} />
@@ -349,7 +349,7 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       footer={
         idea ? (
           <div className="flex items-center justify-between gap-2">
-            <span className="font-mono text-[10px] text-white/35">
+            <span className="font-mono text-[10px] text-white">
               {saved ? 'Saved' : 'Unsaved changes'}
             </span>
             <div className="flex items-center gap-2">
@@ -366,13 +366,13 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       }
     >
       {loading ? (
-        <p className="py-12 text-center text-xs text-white/35">Loading idea...</p>
+        <p className="py-12 text-center text-xs text-white">Loading idea...</p>
       ) : !idea ? (
-        <p className="py-12 text-center text-xs text-white/35">This idea could not be found.</p>
+        <p className="py-12 text-center text-xs text-white">This idea could not be found.</p>
       ) : locked ? (
         <SidebarCard className="text-center">
           <p className="text-sm font-bold text-white">Encrypted idea</p>
-          <p className="mt-1 text-xs text-white/45">
+          <p className="mt-1 text-xs text-white">
             Unlock it in a Kylrix app to read or edit this idea.
           </p>
         </SidebarCard>
@@ -387,7 +387,7 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               }}
               placeholder="Untitled idea"
               maxLength={206}
-              className="w-full bg-transparent text-xl font-black tracking-tight text-white placeholder-white/20 outline-none [font-family:var(--font-display)]"
+              className="w-full bg-transparent text-xl font-black tracking-tight text-white placeholder:text-[var(--ob-text-strong)] outline-none [font-family:var(--font-display)]"
             />
             <div className="mt-3">
               <MarkdownEditor
@@ -408,7 +408,7 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               <button
                 type="button"
                 onClick={openTagPicker}
-                className="text-[10px] font-mono font-bold tracking-wider text-[#818CF8] uppercase transition-colors hover:text-white"
+                className="text-[10px] font-mono font-bold tracking-wider text-white uppercase transition-colors hover:text-white"
               >
                 + Add tag
               </button>
@@ -421,7 +421,7 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                   onClick={() =>
                     void mutate({ tags: idea.tags.filter((entry) => entry !== tag) })
                   }
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#6366F1]/40 bg-[#100F0E] px-2.5 py-1 font-mono text-[10px] font-extrabold text-[#818CF8] uppercase transition-colors hover:bg-[#1C1A18]"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#6366F1]/40 bg-[#100F0E] px-2.5 py-1 font-mono text-[10px] font-extrabold text-white uppercase transition-colors hover:bg-[#1C1A18]"
                 >
                   {tag}
                   <X size={10} />
@@ -431,9 +431,9 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                 <button
                   type="button"
                   onClick={openTagPicker}
-                  className="flex w-full items-center gap-2 rounded-xl border border-dashed border-white/10 px-3 py-2 text-xs text-white/30 transition-all hover:border-[#6366F1]/30 hover:text-white/60"
+                  className="flex w-full items-center gap-2 rounded-xl border border-dashed border-white/10 px-3 py-2 text-xs text-white transition-all hover:border-[#6366F1]/30 hover:text-white"
                 >
-                  <TagIcon size={13} className="text-[#818CF8]/60" />
+                  <TagIcon size={13} className="text-white" />
                   <span>No tags yet. Tap to add tags...</span>
                 </button>
               )}
@@ -441,8 +441,8 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
           </div>
 
           {idea.isPublic && (
-            <div className="flex items-center gap-2 rounded-xl border border-[#EC4899]/25 bg-[#EC4899]/10 px-3 py-2 text-[11px] text-white/60">
-              <Globe size={13} className="text-[#EC4899]" />
+            <div className="flex items-center gap-2 rounded-xl border border-[#EC4899]/25 bg-[#EC4899]/10 px-3 py-2 text-[11px] text-white">
+              <Globe size={13} className="text-white" />
               <span>Anyone with the public link can read this idea.</span>
             </div>
           )}
@@ -455,7 +455,7 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
           />
 
           {error && (
-            <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">
+            <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-white">
               {error}
             </p>
           )}

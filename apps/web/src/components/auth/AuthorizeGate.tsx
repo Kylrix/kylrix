@@ -432,10 +432,10 @@ function AuthorizeGateDrawer({
       footer={
         <>
           {footer}
-          {error && <p className="text-[11px] leading-5 font-medium text-rose-400">{error}</p>}
-          {notice && <p className="text-[11px] leading-5 font-medium text-emerald-400">{notice}</p>}
+          {error && <p className="text-[11px] leading-5 font-medium text-white">{error}</p>}
+          {notice && <p className="text-[11px] leading-5 font-medium text-white">{notice}</p>}
           {cooldownWait > 0 && (
-            <p className="text-[11px] leading-5 text-white/40">
+            <p className="text-[11px] leading-5 text-white">
               Too many attempts. You can try again in {cooldownWait} seconds.
             </p>
           )}
@@ -445,15 +445,15 @@ function AuthorizeGateDrawer({
       <div className="flex flex-col gap-3">
         <SidebarCard>
           <div className="flex items-start gap-2.5">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#818CF8]/30 bg-[#6366F1]/10 text-[#A5B4FC]">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#818CF8]/30 bg-[#6366F1]/10 text-white">
               <ShieldCheck size={16} />
             </span>
             <div className="min-w-0">
-              <p className="text-xs leading-5 text-white/75">
+              <p className="text-xs leading-5 text-white">
                 A client wants to access your Kylrix account. Confirm with a verification method
                 saved on this account.
               </p>
-              <p className="mt-1 text-[11px] leading-5 text-white/40">
+              <p className="mt-1 text-[11px] leading-5 text-white">
                 You will not be asked again for 2 hours on this browser session.
               </p>
             </div>
@@ -462,31 +462,31 @@ function AuthorizeGateDrawer({
 
         {loading ? (
           <SidebarCard>
-            <p className="flex items-center gap-2 text-xs text-white/60">
+            <p className="flex items-center gap-2 text-xs text-white">
               <Loader2 size={13} className="animate-spin" />
               Checking available verification methods…
             </p>
           </SidebarCard>
         ) : loadError && !status ? (
           <SidebarCard>
-            <p className="text-xs leading-5 font-medium text-rose-400">{loadError}</p>
+            <p className="text-xs leading-5 font-medium text-white">{loadError}</p>
             <button
               type="button"
               onClick={() => void loadStatus()}
-              className="mt-2.5 cursor-pointer text-[11px] font-semibold text-[#A5B4FC] hover:text-white"
+              className="mt-2.5 cursor-pointer text-[11px] font-semibold text-white hover:text-white"
             >
               Try again
             </button>
           </SidebarCard>
         ) : !status?.authenticated ? (
           <SidebarCard>
-            <p className="text-xs leading-5 text-white/60">
+            <p className="text-xs leading-5 text-white">
               Sign in on this browser to confirm authorization.
             </p>
           </SidebarCard>
         ) : availableMethods.length === 0 ? (
           <SidebarCard>
-            <p className="text-xs leading-5 text-rose-400">
+            <p className="text-xs leading-5 text-white">
               No verification method is available on this account. Add a passkey, master password,
               authenticator, Telegram, or email factor first.
             </p>
@@ -503,8 +503,8 @@ function AuthorizeGateDrawer({
                     disabled={busy}
                     className={`cursor-pointer rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition-colors disabled:opacity-50 ${
                       method === candidate
-                        ? 'border-[#818CF8]/50 bg-[#6366F1]/15 text-[#A5B4FC]'
-                        : 'border-white/10 bg-white/[0.03] text-white/55 hover:bg-white/[0.06] hover:text-white'
+                        ? 'border-[#818CF8]/50 bg-[#6366F1]/15 text-white'
+                        : 'border-white/10 bg-white/[0.03] text-white hover:bg-white/[0.06] hover:text-white'
                     }`}
                   >
                     {METHOD_LABELS[candidate]}
@@ -516,7 +516,7 @@ function AuthorizeGateDrawer({
             {method === 'passkey' && (
               <SidebarCard>
                 <SidebarLabel>Passkey</SidebarLabel>
-                <p className="mt-2 text-xs leading-5 text-white/65">
+                <p className="mt-2 text-xs leading-5 text-white">
                   Use the passkey saved on this device or a security key to confirm this client
                   authorization.
                 </p>
@@ -566,7 +566,7 @@ function AuthorizeGateDrawer({
                     setError(null)
                   }}
                   disabled={busy}
-                  className="mt-2.5 cursor-pointer text-[11px] font-semibold text-[#A5B4FC] hover:text-white disabled:opacity-50"
+                  className="mt-2.5 cursor-pointer text-[11px] font-semibold text-white hover:text-white disabled:opacity-50"
                 >
                   {twoFactorMode === 'totp'
                     ? 'Use a backup code instead'
@@ -579,7 +579,7 @@ function AuthorizeGateDrawer({
               <>
                 <SidebarCard>
                   <SidebarLabel>Telegram code</SidebarLabel>
-                  <p className="mt-2 text-[11px] leading-5 text-white/50">
+                  <p className="mt-2 text-[11px] leading-5 text-white">
                     We will send a 6-digit code to your connected Telegram chats. It expires in 10
                     minutes.
                   </p>
@@ -604,7 +604,7 @@ function AuthorizeGateDrawer({
                       type="button"
                       onClick={() => void sendCode('telegram')}
                       disabled={busy || resendWait > 0 || cooldownWait > 0}
-                      className="mt-2.5 cursor-pointer text-[11px] font-semibold text-[#A5B4FC] hover:text-white disabled:opacity-50"
+                      className="mt-2.5 cursor-pointer text-[11px] font-semibold text-white hover:text-white disabled:opacity-50"
                     >
                       {resendWait > 0 ? `Resend in ${resendWait}s` : 'Resend code'}
                     </button>
@@ -617,9 +617,9 @@ function AuthorizeGateDrawer({
               <>
                 <SidebarCard>
                   <SidebarLabel>Email code</SidebarLabel>
-                  <p className="mt-2 text-[11px] leading-5 text-white/50">
+                  <p className="mt-2 text-[11px] leading-5 text-white">
                     We will send a 6-digit code to{' '}
-                    <span className="font-semibold text-white/75">
+                    <span className="font-semibold text-white">
                       {status.email ?? 'the email on your account'}
                     </span>
                     . It expires in 10 minutes.
@@ -645,7 +645,7 @@ function AuthorizeGateDrawer({
                       type="button"
                       onClick={() => void sendCode('email')}
                       disabled={busy || resendWait > 0 || cooldownWait > 0}
-                      className="mt-2.5 cursor-pointer text-[11px] font-semibold text-[#A5B4FC] hover:text-white disabled:opacity-50"
+                      className="mt-2.5 cursor-pointer text-[11px] font-semibold text-white hover:text-white disabled:opacity-50"
                     >
                       {resendWait > 0 ? `Resend in ${resendWait}s` : 'Resend code'}
                     </button>

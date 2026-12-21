@@ -174,7 +174,7 @@ function PublicFormPage() {
           </div>
         ) : done ? (
           <div className="rounded-[28px] border border-white/[0.08] bg-[#161412] p-8 text-center sm:p-10">
-            <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full border-2 border-emerald-500/40 bg-emerald-500/10 text-emerald-400">
+            <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full border-2 border-emerald-500/40 bg-emerald-500/10 text-white">
               <CheckCircle2 size={30} />
             </span>
             <h1 className="mt-5 text-3xl font-extrabold tracking-tight text-white [font-family:var(--font-display)]">
@@ -262,7 +262,7 @@ function PublicFormPage() {
               )}
 
               {error && (
-                <p className="mt-4 rounded-xl border border-red-500/40 bg-red-500/10 px-3.5 py-2.5 text-sm text-red-400">
+                <p className="mt-4 rounded-xl border border-red-500/40 bg-red-500/10 px-3.5 py-2.5 text-sm text-white">
                   {error}
                 </p>
               )}
@@ -314,7 +314,7 @@ function FieldBlock({
   onChoose: (value: string) => void
 }) {
   const inputClass =
-    'w-full rounded-2xl border border-white/[0.08] bg-[#0B0A09] px-4 py-3 text-[15px] text-white outline-none placeholder:text-white/35 transition-colors focus:border-[#6366F1]'
+    'w-full rounded-2xl border border-white/[0.08] bg-[#0B0A09] px-4 py-3 text-[15px] text-white outline-none placeholder:text-[var(--ob-text-strong)] transition-colors focus:border-[#6366F1]'
 
   const selectedValues = isMultiField(field)
     ? value
@@ -327,7 +327,7 @@ function FieldBlock({
     <div className="flex flex-col gap-3">
       <label className="text-lg font-bold leading-snug text-white [font-family:var(--font-display)] sm:text-xl">
         {field.label}
-        {field.required && <span className="ml-1 text-[#6366F1]">*</span>}
+        {field.required && <span className="ml-1 text-white">*</span>}
       </label>
 
       {isChoiceField(field) ? (

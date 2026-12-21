@@ -167,21 +167,21 @@ function SponsorPage() {
       <main className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
         <Link
           to="/"
-          className="mb-8 inline-flex items-center gap-2 text-xs text-[var(--ob-text-subtle)] transition-colors hover:text-[var(--ob-text)]"
+          className="mb-8 inline-flex items-center gap-2 text-xs text-white transition-colors hover:text-[var(--ob-text)]"
         >
           <ArrowLeft size={14} />
           Back home
         </Link>
 
         <div className="mb-8">
-          <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-[var(--ob-primary)]">
+          <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-white">
             <Heart size={13} className="fill-[var(--ob-primary)]" />
             <span>Open source and independent</span>
           </div>
           <h1 className="text-3xl font-semibold tracking-tight text-[var(--ob-text-strong)] sm:text-4xl">
             Sponsor Kylrix
           </h1>
-          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[var(--ob-text-muted)]">
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-white">
             Kylrix is open source and independently funded. Sponsorships pay for
             continuous development, security research, and the tools that keep
             your work private.
@@ -192,13 +192,13 @@ function SponsorPage() {
               <div className="flex min-w-0 items-center gap-2.5">
                 <Sparkles
                   size={16}
-                  className="shrink-0 text-[var(--ob-primary)]"
+                  className="shrink-0 text-white"
                 />
                 <div className="min-w-0">
                   <span className="block truncate text-xs font-medium text-[var(--ob-text-strong)]">
                     Your sponsor badges
                   </span>
-                  <span className="block text-[11px] text-[var(--ob-text-subtle)]">
+                  <span className="block text-[11px] text-white">
                     These appear on your public profile
                   </span>
                 </div>
@@ -222,7 +222,7 @@ function SponsorPage() {
               className={`rounded-lg border px-3.5 py-1.5 text-xs font-medium transition-colors ${
                 tab === 'sponsor'
                   ? 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-[var(--ob-text-strong)]'
-                  : 'border-transparent text-[var(--ob-text-muted)] hover:text-[var(--ob-text)]'
+                  : 'border-transparent text-white hover:text-[var(--ob-text)]'
               }`}
             >
               Become a sponsor
@@ -233,12 +233,12 @@ function SponsorPage() {
               className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-1.5 text-xs font-medium transition-colors ${
                 tab === 'wall'
                   ? 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-[var(--ob-text-strong)]'
-                  : 'border-transparent text-[var(--ob-text-muted)] hover:text-[var(--ob-text)]'
+                  : 'border-transparent text-white hover:text-[var(--ob-text)]'
               }`}
             >
               Wall of sponsors
               {sponsors.length > 0 && (
-                <span className="rounded-full bg-[var(--ob-chip)] px-1.5 text-[10px] font-mono text-[var(--ob-text-muted)]">
+                <span className="rounded-full bg-[var(--ob-chip)] px-1.5 text-[10px] font-mono text-white">
                   {sponsors.length}
                 </span>
               )}
@@ -251,7 +251,7 @@ function SponsorPage() {
             <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-6">
               <div className="space-y-6">
                 <div>
-                  <p className="mb-3 text-[10px] font-semibold uppercase tracking-wider text-[var(--ob-text-subtle)]">
+                  <p className="mb-3 text-[10px] font-semibold uppercase tracking-wider text-white">
                     Choose a sponsorship tier
                   </p>
                   <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -288,7 +288,7 @@ function SponsorPage() {
                           <span className="block text-xs font-medium text-[var(--ob-text-strong)]">
                             {preset.label}
                           </span>
-                          <span className="mt-0.5 block text-[11px] leading-snug text-[var(--ob-text-subtle)]">
+                          <span className="mt-0.5 block text-[11px] leading-snug text-white">
                             {preset.description}
                           </span>
                         </button>
@@ -298,21 +298,21 @@ function SponsorPage() {
                 </div>
 
                 <div>
-                  <p className="mb-3 text-[10px] font-semibold uppercase tracking-wider text-[var(--ob-text-subtle)]">
+                  <p className="mb-3 text-[10px] font-semibold uppercase tracking-wider text-white">
                     Payment method
                   </p>
                   <div className="grid grid-cols-2 gap-3">
                     <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4 opacity-55">
                       <div className="mb-1.5 flex items-center justify-between">
-                        <span className="flex items-center gap-2 text-xs font-semibold text-[var(--ob-text-muted)]">
+                        <span className="flex items-center gap-2 text-xs font-semibold text-white">
                           <CreditCard size={15} />
                           Card
                         </span>
-                        <span className="text-[9px] font-semibold uppercase tracking-wider text-[var(--ob-text-subtle)]">
+                        <span className="text-[9px] font-semibold uppercase tracking-wider text-white">
                           Unavailable
                         </span>
                       </div>
-                      <p className="text-[11px] leading-snug text-[var(--ob-text-subtle)]">
+                      <p className="text-[11px] leading-snug text-white">
                         Crypto is the only method for sponsorships.
                       </p>
                     </div>
@@ -321,13 +321,13 @@ function SponsorPage() {
                         <span className="flex items-center gap-2 text-xs font-semibold text-[var(--ob-text-strong)]">
                           <Coins
                             size={15}
-                            className="text-[var(--ob-primary)]"
+                            className="text-white"
                           />
                           Crypto
                         </span>
                         <span className="h-2 w-2 rounded-full bg-[var(--ob-primary)]" />
                       </div>
-                      <p className="text-[11px] leading-snug text-[var(--ob-text-subtle)]">
+                      <p className="text-[11px] leading-snug text-white">
                         BTC, ETH, USDT and more via BlockBee.
                       </p>
                     </div>
@@ -339,12 +339,12 @@ function SponsorPage() {
                     <span className="block text-xs font-medium text-[var(--ob-text-strong)]">
                       Custom amount
                     </span>
-                    <span className="block text-[11px] text-[var(--ob-text-subtle)]">
+                    <span className="block text-[11px] text-white">
                       Any USD amount, $1 minimum
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="font-mono text-sm text-[var(--ob-text-muted)]">
+                    <span className="font-mono text-sm text-white">
                       $
                     </span>
                     <input
@@ -358,7 +358,7 @@ function SponsorPage() {
                       }}
                       className="w-28 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-1.5 font-mono text-sm text-[var(--ob-text)] outline-none focus:border-[var(--ob-primary)]"
                     />
-                    <span className="font-mono text-xs text-[var(--ob-text-muted)]">
+                    <span className="font-mono text-xs text-white">
                       USD
                     </span>
                   </div>
@@ -367,19 +367,19 @@ function SponsorPage() {
                 {resolvedBadge && (
                   <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3.5">
                     <div className="flex items-center gap-2.5">
-                      <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ob-text-subtle)]">
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-white">
                         Badge
                       </span>
                       <TierChip tier={resolvedBadge.tier} />
                     </div>
-                    <span className="hidden text-[11px] text-[var(--ob-text-subtle)] sm:inline">
+                    <span className="hidden text-[11px] text-white sm:inline">
                       {resolvedBadge.description}
                     </span>
                   </div>
                 )}
 
                 <div className="space-y-4 border-t border-[var(--ob-border)] pt-5">
-                  <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ob-text-subtle)]">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-white">
                     Recognition details
                   </p>
                   <div className="grid gap-4 sm:grid-cols-2">
@@ -393,7 +393,7 @@ function SponsorPage() {
                       <div className="relative">
                         <User
                           size={14}
-                          className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ob-text-subtle)]"
+                          className="absolute left-3 top-1/2 -translate-y-1/2 text-white"
                         />
                         <input
                           id="sponsor-name"
@@ -416,7 +416,7 @@ function SponsorPage() {
                       <div className="relative">
                         <Globe
                           size={14}
-                          className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ob-text-subtle)]"
+                          className="absolute left-3 top-1/2 -translate-y-1/2 text-white"
                         />
                         <input
                           id="sponsor-url"
@@ -440,7 +440,7 @@ function SponsorPage() {
                     <div className="relative">
                       <MessageSquare
                         size={14}
-                        className="absolute left-3 top-3 text-[var(--ob-text-subtle)]"
+                        className="absolute left-3 top-3 text-white"
                       />
                       <textarea
                         id="sponsor-message"
@@ -461,7 +461,7 @@ function SponsorPage() {
                         onChange={(event) => setIsPublic(event.target.checked)}
                         className="h-4 w-4 accent-[var(--ob-primary)]"
                       />
-                      <span className="text-xs text-[var(--ob-text-muted)]">
+                      <span className="text-xs text-white">
                         Show on the public wall
                       </span>
                     </label>
@@ -475,7 +475,7 @@ function SponsorPage() {
                         }}
                         className="h-4 w-4 accent-[var(--ob-primary)]"
                       />
-                      <span className="text-xs text-[var(--ob-text-muted)]">
+                      <span className="text-xs text-white">
                         Stay anonymous
                       </span>
                     </label>
@@ -483,13 +483,13 @@ function SponsorPage() {
                 </div>
 
                 {error && (
-                  <p className="rounded-xl border border-[var(--ob-danger)]/30 bg-[var(--ob-danger)]/10 px-3 py-2 text-xs text-[var(--ob-danger)]">
+                  <p className="rounded-xl border border-[var(--ob-danger)]/30 bg-[var(--ob-danger)]/10 px-3 py-2 text-xs text-white">
                     {error}
                   </p>
                 )}
 
                 <div className="flex flex-col items-center justify-between gap-4 border-t border-[var(--ob-border)] pt-5 sm:flex-row">
-                  <p className="text-[11px] leading-relaxed text-[var(--ob-text-subtle)]">
+                  <p className="text-[11px] leading-relaxed text-white">
                     Processed by BlockBee (BTC, ETH, SOL, LTC, USDT, USDC). Sign
                     in first if you want the badge attached to your profile.
                   </p>
@@ -516,7 +516,7 @@ function SponsorPage() {
             </div>
 
             <div>
-              <p className="mb-3 text-[10px] font-semibold uppercase tracking-wider text-[var(--ob-text-subtle)]">
+              <p className="mb-3 text-[10px] font-semibold uppercase tracking-wider text-white">
                 Badge tiers
               </p>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -533,14 +533,14 @@ function SponsorPage() {
                         >
                           {badgeIcon(definition.icon, 15)}
                         </span>
-                        <span className="font-mono text-xs text-[var(--ob-text-subtle)]">
+                        <span className="font-mono text-xs text-white">
                           ${definition.minAmountUsd}+
                         </span>
                       </div>
                       <h4 className="mb-1 text-sm font-medium text-[var(--ob-text-strong)]">
                         {definition.name}
                       </h4>
-                      <p className="text-xs leading-relaxed text-[var(--ob-text-muted)]">
+                      <p className="text-xs leading-relaxed text-white">
                         {definition.description}
                       </p>
                     </div>
@@ -560,7 +560,7 @@ function SponsorPage() {
               <h3 className="text-lg font-medium text-[var(--ob-text-strong)]">
                 Wall of sponsors
               </h3>
-              <p className="text-xs text-[var(--ob-text-muted)]">
+              <p className="text-xs text-white">
                 People and organizations supporting Kylrix.
               </p>
             </div>
@@ -569,9 +569,9 @@ function SponsorPage() {
               <div className="py-12 text-center">
                 <Heart
                   size={30}
-                  className="mx-auto mb-2 text-[var(--ob-text-subtle)]"
+                  className="mx-auto mb-2 text-white"
                 />
-                <p className="mb-3 text-xs text-[var(--ob-text-muted)]">
+                <p className="mb-3 text-xs text-white">
                   Be the first founding sponsor on the wall.
                 </p>
                 <button
@@ -600,7 +600,7 @@ function SponsorPage() {
                               href={sponsor.sponsorUrl}
                               target="_blank"
                               rel="noreferrer noopener"
-                              className="text-[var(--ob-text-subtle)] transition-colors hover:text-[var(--ob-text)]"
+                              className="text-white transition-colors hover:text-[var(--ob-text)]"
                               title="Visit website"
                             >
                               <ExternalLink size={12} />
@@ -610,12 +610,12 @@ function SponsorPage() {
                         <TierChip tier={sponsor.tier} />
                       </div>
                       {sponsor.sponsorMessage && (
-                        <p className="mb-3 text-xs italic leading-relaxed text-[var(--ob-text-muted)]">
+                        <p className="mb-3 text-xs italic leading-relaxed text-white">
                           &ldquo;{sponsor.sponsorMessage}&rdquo;
                         </p>
                       )}
                     </div>
-                    <div className="flex items-center justify-between border-t border-[var(--ob-border)] pt-2 font-mono text-[10px] text-[var(--ob-text-subtle)]">
+                    <div className="flex items-center justify-between border-t border-[var(--ob-border)] pt-2 font-mono text-[10px] text-white">
                       <span>${sponsor.amount.toFixed(2)} USD</span>
                       <span>
                         {sponsor.createdAt
@@ -630,11 +630,11 @@ function SponsorPage() {
           </div>
         )}
 
-        <p className="mt-6 text-center text-[11px] text-[var(--ob-text-subtle)]">
+        <p className="mt-6 text-center text-[11px] text-white">
           Prefer subscriptions?{' '}
           <Link
             to="/pricing"
-            className="text-[var(--ob-primary)] hover:underline"
+            className="text-white hover:underline"
           >
             Compare plans
           </Link>

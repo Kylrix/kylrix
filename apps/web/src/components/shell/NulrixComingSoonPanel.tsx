@@ -61,7 +61,7 @@ function ComingSoonContent({
           <h3 className="mt-3 text-base leading-tight font-black tracking-tight text-white [font-family:var(--font-display)]">
             {meta.heading}
           </h3>
-          <p className="mt-2 text-sm leading-6 font-medium text-white/55">{meta.body}</p>
+          <p className="mt-2 text-sm leading-6 font-medium text-white">{meta.body}</p>
         </div>
 
         <div className="flex items-center gap-3 rounded-2xl border border-white/[0.08] bg-[#0A0908] p-3.5">
@@ -73,7 +73,7 @@ function ComingSoonContent({
           </span>
           <div className="min-w-0">
             <p className="text-xs font-bold text-white">Built with Nulrix</p>
-            <p className="mt-0.5 text-[11px] leading-4 font-medium text-white/45">
+            <p className="mt-0.5 text-[11px] leading-4 font-medium text-white">
               {meta.title} will connect to Nulrix in a future update.
             </p>
           </div>

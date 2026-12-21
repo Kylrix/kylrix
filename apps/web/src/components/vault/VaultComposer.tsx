@@ -164,7 +164,7 @@ function VaultComposerContent({
         <button
           type="button"
           onClick={clearAll}
-          className="flex shrink-0 items-center gap-1.5 rounded-xl border border-red-500/20 px-2.5 py-1.5 text-xs font-bold text-red-400 transition-all hover:bg-white/5 hover:text-red-300"
+          className="flex shrink-0 items-center gap-1.5 rounded-xl border border-red-500/20 px-2.5 py-1.5 text-xs font-bold text-white transition-all hover:bg-white/5 hover:text-white"
         >
           <RotateCcw size={13} />
           <span>Clear</span>
@@ -215,8 +215,8 @@ function VaultComposerContent({
                     onClick={() => setType(value)}
                     className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition-colors ${
                       isActive
-                        ? 'border-[#10B981]/45 bg-[#10B981]/15 text-[#10B981]'
-                        : 'border-white/10 bg-white/[0.03] text-white/50 hover:text-white'
+                        ? 'border-[#10B981]/45 bg-[#10B981]/15 text-white'
+                        : 'border-white/10 bg-white/[0.03] text-white hover:text-white'
                     }`}
                   >
                     {vaultTypeLabel({ itemType: value })}
@@ -250,7 +250,7 @@ function VaultComposerContent({
                 type="button"
                 onClick={() => setShowPassword((value) => !value)}
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
-                className="absolute top-1/2 right-2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-white/40 hover:text-white"
+                className="absolute top-1/2 right-2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-white hover:text-white"
               >
                 {showPassword ? <EyeOff size={14} /> : <Eye size={14} />}
               </button>
@@ -339,7 +339,7 @@ function VaultComposerContent({
             <button
               type="button"
               onClick={addCustomField}
-              className="flex items-center gap-1 text-[10px] font-mono font-bold tracking-wider text-[#10B981] uppercase transition-colors hover:text-[#34D399]"
+              className="flex items-center gap-1 text-[10px] font-mono font-bold tracking-wider text-white uppercase transition-colors hover:text-white"
             >
               <Plus size={12} />
               <span>Add</span>
@@ -369,7 +369,7 @@ function VaultComposerContent({
                     type="button"
                     onClick={() => removeCustomField(field.id)}
                     aria-label="Remove custom field"
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white/40 hover:bg-white/5 hover:text-white"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white hover:bg-white/5 hover:text-white"
                   >
                     <X size={13} />
                   </button>
@@ -377,14 +377,14 @@ function VaultComposerContent({
               ))}
             </div>
           ) : (
-            <p className="text-xs text-white/30">
+            <p className="text-xs text-white">
               Add extra fields for recovery codes, API keys, or anything else.
             </p>
           )}
         </div>
 
         {error && (
-          <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">
+          <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-white">
             {error}
           </p>
         )}

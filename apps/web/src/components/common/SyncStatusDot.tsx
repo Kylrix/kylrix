@@ -43,7 +43,7 @@ export function SyncStatusLabel({
   const pending = useResolvedPending({ kind, id, pending: pendingOverride })
   return (
     <span
-      className={`text-[10px] font-semibold text-[var(--ob-text-subtle)] ${className}`}
+      className={`text-[10px] font-semibold text-white ${className}`}
     >
       {pending ? 'Syncing changes...' : 'Synced to cloud'}
     </span>

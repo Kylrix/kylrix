@@ -45,7 +45,7 @@ function Section({
         {icon}
         {title}
       </h2>
-      <div className="mt-2 flex flex-col gap-2 text-sm leading-6 text-[var(--ob-text-muted)]">
+      <div className="mt-2 flex flex-col gap-2 text-sm leading-6 text-white">
         {children}
       </div>
     </section>
@@ -61,13 +61,13 @@ function DocsPage() {
 
       <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 md:py-12">
         <div className="mb-6">
-          <p className="text-[11px] font-semibold tracking-wider uppercase text-[var(--ob-text-subtle)]">
+          <p className="text-[11px] font-semibold tracking-wider uppercase text-white">
             Developers
           </p>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[var(--ob-text-strong)]">
             Build on Kylrix
           </h1>
-          <p className="mt-2 text-sm leading-6 text-[var(--ob-text-muted)]">
+          <p className="mt-2 text-sm leading-6 text-white">
             The API and MCP server use personal tokens. Create one in Settings → Agent Keys, then
             send it as a bearer token. Each token can be limited to read-only or read/write per
             resource, and revoked at any time. Scoped keys grant access to one or more exact
@@ -79,7 +79,7 @@ function DocsPage() {
           <Section icon={<KeyRound size={15} />} title="1. Create a token">
             <p>
               Open{' '}
-              <Link to="/settings" className="font-medium text-[var(--ob-primary)] hover:underline">
+              <Link to="/settings" className="font-medium text-white hover:underline">
                 Settings
               </Link>{' '}
               → Agent Keys, name the token, pick permissions, and copy it. The full token is shown
@@ -180,7 +180,7 @@ function DocsPage() {
               <li>POST /security/tokens/:id/restrict — restrict a key to read-only scopes</li>
               <li>POST /security/tokens/:id/revoke or DELETE /security/tokens/:id — instant remote revoke</li>
             </ul>
-            <p className="font-mono text-xs text-[var(--ob-text-subtle)]">
+            <p className="font-mono text-xs text-white">
               MCP tools: get_security_manager, scan_key_activity, report_leaked_key,
               restrict_key_scopes, revoke_key_remotely
             </p>

@@ -179,7 +179,7 @@ export function AdminConsole({
               <p className="m-0 truncate text-sm font-black [font-family:var(--font-display)]">
                 Kylrix Admin
               </p>
-              <p className="m-0 truncate text-[10px] font-semibold text-[var(--ob-text-subtle)]">
+              <p className="m-0 truncate text-[10px] font-semibold text-white">
                 Operator console
               </p>
             </div>
@@ -191,7 +191,7 @@ export function AdminConsole({
               if (items.length === 0) return null
               return (
                 <div key={group} className="mb-5">
-                  <p className="mb-1.5 px-2 text-[9px] font-bold tracking-[0.14em] text-[var(--ob-text-subtle)] uppercase">
+                  <p className="mb-1.5 px-2 text-[9px] font-bold tracking-[0.14em] text-white uppercase">
                     {group}
                   </p>
                   <div className="flex flex-col gap-1">
@@ -206,15 +206,15 @@ export function AdminConsole({
                           className={`flex w-full cursor-pointer items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left text-xs font-bold transition-colors ${
                             active
                               ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)] text-[var(--ob-text-strong)]'
-                              : 'border-transparent text-[var(--ob-text-muted)] hover:border-[var(--ob-border)] hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]'
+                              : 'border-transparent text-white hover:border-[var(--ob-border)] hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]'
                           }`}
                         >
                           <Icon
                             size={14}
                             className={
                               active
-                                ? 'shrink-0 text-[var(--ob-primary)]'
-                                : 'shrink-0 text-[var(--ob-text-subtle)]'
+                                ? 'shrink-0 text-white'
+                                : 'shrink-0 text-white'
                             }
                           />
                           <span className="truncate">{label}</span>
@@ -232,7 +232,7 @@ export function AdminConsole({
               <p className="m-0 truncate text-xs font-black text-[var(--ob-text-strong)]">
                 {admin.name}
               </p>
-              <p className="m-0 mt-0.5 truncate text-[10px] text-[var(--ob-text-muted)]">
+              <p className="m-0 mt-0.5 truncate text-[10px] text-white">
                 {admin.email}
               </p>
               <div className="mt-2">
@@ -266,13 +266,13 @@ export function AdminConsole({
                   <h1 className="m-0 truncate text-sm font-black [font-family:var(--font-display)] sm:text-base">
                     {activeSection.label}
                   </h1>
-                  <p className="m-0 hidden truncate text-[11px] text-[var(--ob-text-muted)] sm:block">
+                  <p className="m-0 hidden truncate text-[11px] text-white sm:block">
                     {activeSection.description}
                   </p>
                 </div>
               </div>
               <div className="flex shrink-0 items-center gap-2">
-                <span className="hidden items-center gap-1.5 rounded-full border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] px-2.5 py-1 text-[10px] font-bold text-[var(--ob-text-muted)] md:inline-flex">
+                <span className="hidden items-center gap-1.5 rounded-full border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] px-2.5 py-1 text-[10px] font-bold text-white md:inline-flex">
                   <span className="h-1.5 w-1.5 rounded-full bg-[var(--ob-success)]" />
                   Session-gated
                 </span>
@@ -286,7 +286,7 @@ export function AdminConsole({
                 <button
                   type="button"
                   onClick={() => void signOut()}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] px-2.5 py-1.5 text-[11px] font-bold text-[var(--ob-danger)] hover:bg-[var(--ob-hover)] lg:hidden"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-[var(--ob-hover)] lg:hidden"
                 >
                   <LogOut size={12} />
                   Sign out
@@ -306,7 +306,7 @@ export function AdminConsole({
                       className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold ${
                         active
                           ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)] text-[var(--ob-text-strong)]'
-                          : 'border-[var(--ob-border)] bg-[var(--ob-surface-raised)] text-[var(--ob-text-muted)]'
+                          : 'border-[var(--ob-border)] bg-[var(--ob-surface-raised)] text-white'
                       }`}
                     >
                       <Icon size={12} />
@@ -345,7 +345,7 @@ function MetricCard({
   value,
   hint,
   icon: Icon,
-  accent = 'text-[var(--ob-tone-indigo-soft)]',
+  accent = 'text-white',
 }: {
   label: string
   value: string
@@ -356,7 +356,7 @@ function MetricCard({
   return (
     <div className={ADMIN_CARD_TIGHT}>
       <div className="flex items-start justify-between gap-2">
-        <p className="m-0 text-[10px] font-bold tracking-[0.1em] text-[var(--ob-text-subtle)] uppercase">
+        <p className="m-0 text-[10px] font-bold tracking-[0.1em] text-white uppercase">
           {label}
         </p>
         <Icon size={14} className={`shrink-0 ${accent}`} />
@@ -365,7 +365,7 @@ function MetricCard({
         {value}
       </p>
       {hint && (
-        <p className="m-0 mt-1.5 text-[10px] font-medium text-[var(--ob-text-muted)]">{hint}</p>
+        <p className="m-0 mt-1.5 text-[10px] font-medium text-white">{hint}</p>
       )}
     </div>
   )
@@ -422,7 +422,7 @@ function AdminDashboard() {
   if (!stats) {
     return (
       <div className={ADMIN_CARD}>
-        <div className="flex items-center gap-2 text-sm text-[var(--ob-text-muted)]">
+        <div className="flex items-center gap-2 text-sm text-white">
           {loading ? <RefreshCw size={14} className="animate-spin" /> : null}
           {loading ? 'Loading platform overview…' : 'No metrics available.'}
         </div>
@@ -473,14 +473,14 @@ function AdminDashboard() {
               <StatusPill tone={healthIssues === 0 ? 'success' : 'warning'}>
                 {healthIssues === 0 ? 'All systems reconciled' : `${healthIssues} item(s) need attention`}
               </StatusPill>
-              <span className="text-[10px] font-semibold text-[var(--ob-text-subtle)]">
+              <span className="text-[10px] font-semibold text-white">
                 Updated {formatDate(stats.generatedAt)}
               </span>
             </div>
             <h2 className="m-0 mt-3 text-xl font-black text-[var(--ob-text-strong)] [font-family:var(--font-display)] sm:text-2xl">
               Platform command center
             </h2>
-            <p className="m-0 mt-1 max-w-2xl text-xs leading-relaxed text-[var(--ob-text-muted)]">
+            <p className="m-0 mt-1 max-w-2xl text-xs leading-relaxed text-white">
               Revenue, fulfillment, growth, and security posture across the deployment. Every
               action and export is recorded in the admin audit trail.
             </p>
@@ -520,8 +520,8 @@ function AdminDashboard() {
 
       <section>
         <div className="mb-2 flex items-center gap-2">
-          <CreditCard size={14} className="text-[var(--ob-tone-indigo-soft)]" />
-          <h2 className="m-0 text-xs font-black tracking-[0.1em] text-[var(--ob-text-subtle)] uppercase">
+          <CreditCard size={14} className="text-white" />
+          <h2 className="m-0 text-xs font-black tracking-[0.1em] text-white uppercase">
             Revenue & fulfillment
           </h2>
         </div>
@@ -531,7 +531,7 @@ function AdminDashboard() {
             value={formatMoney(stats.revenueUsd)}
             hint={`${formatMoney(stats.revenue30dUsd)} in last 30d · ${formatMoney(stats.revenue7dUsd)} in 7d`}
             icon={BarChart3}
-            accent="text-[var(--ob-success)]"
+            accent="text-white"
           />
           <MetricCard
             label="Completed transactions"
@@ -544,7 +544,7 @@ function AdminDashboard() {
             value={formatNumber(stats.activeSubscriptions)}
             hint={`${stats.cardTransactions} card · ${stats.cryptoTransactions} crypto · ${stats.otherProviderTransactions} other`}
             icon={Activity}
-            accent="text-[var(--ob-tone-emerald)]"
+            accent="text-white"
           />
           <MetricCard
             label="Fulfillment attention"
@@ -552,7 +552,7 @@ function AdminDashboard() {
             hint={`${stats.transactionsPending} pending txn · ${stats.webhookFailures24h} webhook failure(s) / 24h`}
             icon={ShieldCheck}
             accent={
-              healthIssues === 0 ? 'text-[var(--ob-success)]' : 'text-[var(--ob-warning)]'
+              healthIssues === 0 ? 'text-white' : 'text-white'
             }
           />
         </div>
@@ -560,8 +560,8 @@ function AdminDashboard() {
 
       <section>
         <div className="mb-2 flex items-center gap-2">
-          <Users size={14} className="text-[var(--ob-tone-indigo-soft)]" />
-          <h2 className="m-0 text-xs font-black tracking-[0.1em] text-[var(--ob-text-subtle)] uppercase">
+          <Users size={14} className="text-white" />
+          <h2 className="m-0 text-xs font-black tracking-[0.1em] text-white uppercase">
             Growth & usage
           </h2>
         </div>
@@ -577,21 +577,21 @@ function AdminDashboard() {
             value={formatNumber(stats.paidUsers)}
             hint={`${stats.proUsers} Pro · ${stats.teamsUsers} Teams/Org · ${stats.contributorUsers} contributors`}
             icon={CreditCard}
-            accent="text-[var(--ob-success)]"
+            accent="text-white"
           />
           <MetricCard
             label="Active sessions"
             value={formatNumber(stats.activeSessions)}
             hint={`${stats.lockedAccounts} locked account(s)`}
             icon={Activity}
-            accent="text-[var(--ob-tone-sky)]"
+            accent="text-white"
           />
           <MetricCard
             label="API requests today"
             value={formatNumber(stats.apiRequestsToday)}
             hint={`${stats.apiKeysActive} active API key(s)`}
             icon={Database}
-            accent="text-[var(--ob-tone-sky)]"
+            accent="text-white"
           />
         </div>
       </section>
@@ -603,11 +603,11 @@ function AdminDashboard() {
               <h3 className="m-0 text-sm font-black text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
                 Signups · last 14 days
               </h3>
-              <p className="m-0 mt-0.5 text-[11px] text-[var(--ob-text-muted)]">
+              <p className="m-0 mt-0.5 text-[11px] text-white">
                 {stats.newUsers30d} users joined in the last 30 days.
               </p>
             </div>
-            <span className="font-mono text-[10px] font-bold text-[var(--ob-text-subtle)] uppercase">
+            <span className="font-mono text-[10px] font-bold text-white uppercase">
               daily
             </span>
           </div>
@@ -621,7 +621,7 @@ function AdminDashboard() {
                     title={`${day.date}: ${day.users} signups`}
                   />
                 </div>
-                <span className="text-[8px] font-semibold text-[var(--ob-text-subtle)]">
+                <span className="text-[8px] font-semibold text-white">
                   {day.date.slice(8)}
                 </span>
               </div>
@@ -635,12 +635,12 @@ function AdminDashboard() {
               <h3 className="m-0 text-sm font-black text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
                 Revenue · last 14 days
               </h3>
-              <p className="m-0 mt-0.5 text-[11px] text-[var(--ob-text-muted)]">
+              <p className="m-0 mt-0.5 text-[11px] text-white">
                 {formatMoney(revenue14d)} across {transactions14d} completed transaction
                 {transactions14d === 1 ? '' : 's'}.
               </p>
             </div>
-            <span className="font-mono text-[10px] font-bold text-[var(--ob-text-subtle)] uppercase">
+            <span className="font-mono text-[10px] font-bold text-white uppercase">
               recognized
             </span>
           </div>
@@ -654,7 +654,7 @@ function AdminDashboard() {
                     title={`${day.date}: ${formatMoney(day.revenueUsd)} · ${day.transactions} transaction(s)`}
                   />
                 </div>
-                <span className="text-[8px] font-semibold text-[var(--ob-text-subtle)]">
+                <span className="text-[8px] font-semibold text-white">
                   {day.date.slice(8)}
                 </span>
               </div>
@@ -677,7 +677,7 @@ function AdminDashboard() {
             ].map((row) => (
               <div key={row.label}>
                 <div className="mb-1 flex items-center justify-between text-[11px]">
-                  <span className="font-semibold text-[var(--ob-text-muted)]">{row.label}</span>
+                  <span className="font-semibold text-white">{row.label}</span>
                   <span className="font-mono font-bold text-[var(--ob-text-strong)]">
                     {row.value}
                   </span>
@@ -693,24 +693,24 @@ function AdminDashboard() {
           </div>
           <div className="mt-4 grid grid-cols-2 gap-2">
             <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] p-3">
-              <p className="m-0 text-[10px] font-bold tracking-wider text-[var(--ob-text-subtle)] uppercase">
+              <p className="m-0 text-[10px] font-bold tracking-wider text-white uppercase">
                 Webhooks (24h)
               </p>
               <p className="m-0 mt-1 text-lg font-black text-[var(--ob-text-strong)]">
                 {stats.webhooks24h}
               </p>
-              <p className="m-0 mt-0.5 text-[10px] text-[var(--ob-text-muted)]">
+              <p className="m-0 mt-0.5 text-[10px] text-white">
                 {stats.webhookFailures24h} failed · {stats.webhookFailures7d} in 7d
               </p>
             </div>
             <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] p-3">
-              <p className="m-0 text-[10px] font-bold tracking-wider text-[var(--ob-text-subtle)] uppercase">
+              <p className="m-0 text-[10px] font-bold tracking-wider text-white uppercase">
                 Last webhook
               </p>
               <p className="m-0 mt-1 text-xs font-bold text-[var(--ob-text-strong)]">
                 {stats.lastWebhookAt ? formatDate(stats.lastWebhookAt) : 'None yet'}
               </p>
-              <p className="m-0 mt-0.5 text-[10px] text-[var(--ob-text-muted)]">
+              <p className="m-0 mt-0.5 text-[10px] text-white">
                 {stats.webhooksTotal} total logged
               </p>
             </div>
@@ -723,17 +723,17 @@ function AdminDashboard() {
               <h3 className="m-0 text-sm font-black text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
                 Recent transactions
               </h3>
-              <p className="m-0 mt-0.5 text-[11px] text-[var(--ob-text-muted)]">
+              <p className="m-0 mt-0.5 text-[11px] text-white">
                 Latest ledger activity across card and crypto providers.
               </p>
             </div>
-            <span className="font-mono text-[10px] font-bold text-[var(--ob-text-subtle)] uppercase">
+            <span className="font-mono text-[10px] font-bold text-white uppercase">
               {stats.transactionsTotal} total
             </span>
           </div>
           <div className="mt-3 overflow-x-auto rounded-xl border border-[var(--ob-border)]">
             <table className="w-full min-w-[620px] border-collapse text-left text-xs">
-              <thead className="bg-[var(--ob-surface)] text-[10px] font-bold tracking-wider text-[var(--ob-text-subtle)] uppercase">
+              <thead className="bg-[var(--ob-surface)] text-[10px] font-bold tracking-wider text-white uppercase">
                 <tr>
                   <th className="px-3 py-2">User</th>
                   <th className="px-3 py-2">Plan</th>
@@ -746,14 +746,14 @@ function AdminDashboard() {
               <tbody className="divide-y divide-[var(--ob-border)]">
                 {stats.recentTransactions.length === 0 && (
                   <tr>
-                    <td colSpan={6} className="px-3 py-6 text-center text-[var(--ob-text-subtle)]">
+                    <td colSpan={6} className="px-3 py-6 text-center text-white">
                       No transactions recorded yet.
                     </td>
                   </tr>
                 )}
                 {stats.recentTransactions.map((tx) => (
                   <tr key={`${tx.id}-${tx.paymentId}`} className="hover:bg-[var(--ob-hover)]">
-                    <td className="max-w-[180px] truncate px-3 py-2.5 text-[var(--ob-text-muted)]">
+                    <td className="max-w-[180px] truncate px-3 py-2.5 text-white">
                       {tx.userEmail || '—'}
                     </td>
                     <td className="px-3 py-2.5 font-semibold text-[var(--ob-text-strong)]">
@@ -762,13 +762,13 @@ function AdminDashboard() {
                     <td className="px-3 py-2.5 font-mono font-bold text-[var(--ob-text-strong)]">
                       {formatMoney(tx.amountUsd)}
                     </td>
-                    <td className="px-3 py-2.5 text-[var(--ob-text-muted)]">
+                    <td className="px-3 py-2.5 text-white">
                       {tx.provider || '—'}
                     </td>
                     <td className="px-3 py-2.5">
                       <StatusPill tone={statusTone(tx.status)}>{tx.status}</StatusPill>
                     </td>
-                    <td className="px-3 py-2.5 whitespace-nowrap text-[10px] text-[var(--ob-text-subtle)]">
+                    <td className="px-3 py-2.5 whitespace-nowrap text-[10px] text-white">
                       {formatDate(tx.date)}
                     </td>
                   </tr>
@@ -790,7 +790,7 @@ function AdminDashboard() {
                 key={item.label}
                 className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] px-3 py-2.5"
               >
-                <p className="m-0 text-[10px] font-bold tracking-wider text-[var(--ob-text-subtle)] uppercase">
+                <p className="m-0 text-[10px] font-bold tracking-wider text-white uppercase">
                   {item.label}
                 </p>
                 <p className="m-0 mt-1 font-mono text-base font-black text-[var(--ob-text-strong)]">
@@ -801,7 +801,7 @@ function AdminDashboard() {
           </div>
           <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
             <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] px-3 py-2.5">
-              <p className="m-0 text-[10px] font-bold tracking-wider text-[var(--ob-text-subtle)] uppercase">
+              <p className="m-0 text-[10px] font-bold tracking-wider text-white uppercase">
                 Workspaces
               </p>
               <p className="m-0 mt-1 font-mono text-base font-black text-[var(--ob-text-strong)]">
@@ -809,7 +809,7 @@ function AdminDashboard() {
               </p>
             </div>
             <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] px-3 py-2.5">
-              <p className="m-0 text-[10px] font-bold tracking-wider text-[var(--ob-text-subtle)] uppercase">
+              <p className="m-0 text-[10px] font-bold tracking-wider text-white uppercase">
                 Members
               </p>
               <p className="m-0 mt-1 font-mono text-base font-black text-[var(--ob-text-strong)]">
@@ -817,7 +817,7 @@ function AdminDashboard() {
               </p>
             </div>
             <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] px-3 py-2.5">
-              <p className="m-0 text-[10px] font-bold tracking-wider text-[var(--ob-text-subtle)] uppercase">
+              <p className="m-0 text-[10px] font-bold tracking-wider text-white uppercase">
                 Audit (24h)
               </p>
               <p className="m-0 mt-1 font-mono text-base font-black text-[var(--ob-text-strong)]">
@@ -825,7 +825,7 @@ function AdminDashboard() {
               </p>
             </div>
             <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] px-3 py-2.5">
-              <p className="m-0 text-[10px] font-bold tracking-wider text-[var(--ob-text-subtle)] uppercase">
+              <p className="m-0 text-[10px] font-bold tracking-wider text-white uppercase">
                 Security (24h)
               </p>
               <p className="m-0 mt-1 font-mono text-base font-black text-[var(--ob-text-strong)]">
@@ -841,7 +841,7 @@ function AdminDashboard() {
           </h3>
           <ul className="mt-3 divide-y divide-[var(--ob-border)]">
             {stats.recentUsers.length === 0 && (
-              <li className="py-2 text-xs text-[var(--ob-text-subtle)]">No recent users.</li>
+              <li className="py-2 text-xs text-white">No recent users.</li>
             )}
             {stats.recentUsers.map((entry) => (
               <li key={entry.id} className="flex items-center justify-between gap-3 py-2.5">
@@ -849,11 +849,11 @@ function AdminDashboard() {
                   <p className="m-0 truncate text-xs font-bold text-[var(--ob-text-strong)]">
                     {entry.name}
                   </p>
-                  <p className="m-0 truncate text-[11px] text-[var(--ob-text-muted)]">
+                  <p className="m-0 truncate text-[11px] text-white">
                     {entry.email}
                   </p>
                 </div>
-                <span className="shrink-0 text-[10px] font-medium text-[var(--ob-text-subtle)]">
+                <span className="shrink-0 text-[10px] font-medium text-white">
                   {formatDate(entry.date)}
                 </span>
               </li>

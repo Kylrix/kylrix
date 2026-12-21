@@ -255,7 +255,7 @@ function IdeasPage() {
 
       {tags.length > 0 && (
         <div className="mb-5 flex w-full min-w-0 items-center gap-2 overflow-x-auto rounded-[24px] border-2 border-[var(--ob-border)] bg-[var(--ob-surface)] p-2 shadow-md select-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          <Tag size={14} className="ml-2 shrink-0 text-[var(--ob-primary)]" />
+          <Tag size={14} className="ml-2 shrink-0 text-white" />
           {tags.map((tag) => {
             const isActive = selectedTag === tag
             return (
@@ -278,7 +278,7 @@ function IdeasPage() {
             <button
               type="button"
               onClick={() => setSelectedTag(null)}
-              className="ml-2 flex shrink-0 items-center gap-1 whitespace-nowrap px-3 py-1.5 font-mono text-xs font-bold tracking-wider text-[var(--ob-primary)] hover:text-[#818CF8]"
+              className="ml-2 flex shrink-0 items-center gap-1 whitespace-nowrap px-3 py-1.5 font-mono text-xs font-bold tracking-wider text-white hover:text-white"
             >
               <X size={12} />
               Clear
@@ -383,13 +383,13 @@ function IdeaCard({
 
   const titleNode = locked ? (
     <>
-      <Lock size={14} className="shrink-0 text-[#10B981]" />
-      <span className="font-display text-[0.88rem] font-bold tracking-tight text-[#10B981]">Locked Idea</span>
+      <Lock size={14} className="shrink-0 text-white" />
+      <span className="font-display text-[0.88rem] font-bold tracking-tight text-white">Locked Idea</span>
     </>
   ) : encrypted ? (
     <>
-      <Shield size={14} className="shrink-0 text-[#818CF8]" />
-      <span className="font-display text-[0.88rem] font-bold tracking-tight text-[#818CF8]">Encrypted Idea</span>
+      <Shield size={14} className="shrink-0 text-white" />
+      <span className="font-display text-[0.88rem] font-bold tracking-tight text-white">Encrypted Idea</span>
     </>
   ) : (
     idea.title || 'Untitled'
@@ -398,7 +398,7 @@ function IdeaCard({
   const subtitleNode = locked ? (
     <div className="my-0.5 flex items-center gap-2 rounded-xl border border-[#10B981]/30 bg-[#000000] p-2">
       <span className="grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-[#10B981]/20">
-        <Lock size={13} className="text-[#10B981]" />
+        <Lock size={13} className="text-white" />
       </span>
       <span className="text-[0.76rem] font-medium leading-tight text-white">
         Protected with personal vault key. Click to unlock.
@@ -407,7 +407,7 @@ function IdeaCard({
   ) : encrypted ? (
     <div className="my-0.5 flex items-center gap-2 rounded-xl border border-[#6366F1]/30 bg-[#000000] p-2">
       <span className="grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-[#6366F1]/20">
-        <KeyRound size={13} className="text-[#818CF8]" />
+        <KeyRound size={13} className="text-white" />
       </span>
       <span className="text-[0.76rem] font-medium leading-tight text-white">
         Encrypted. Unlock to view its contents.
@@ -444,7 +444,7 @@ function IdeaCard({
             onClick={onShare}
             label={idea.isPublic ? 'Manage sharing' : 'Share idea'}
           />
-          {idea.isPinned && <Pin size={13} className="shrink-0 text-[#F59E0B]" />}
+          {idea.isPinned && <Pin size={13} className="shrink-0 text-white" />}
         </>
       }
       footer={
@@ -452,7 +452,7 @@ function IdeaCard({
           <ObjectCardMeta tags={idea.tags} />
           <div className="flex shrink-0 items-center gap-1.5 pt-2">
             {updated && (
-              <span className="shrink-0 text-[10px] font-semibold text-white/35">{updated}</span>
+              <span className="shrink-0 text-[10px] font-semibold text-white">{updated}</span>
             )}
           </div>
         </div>

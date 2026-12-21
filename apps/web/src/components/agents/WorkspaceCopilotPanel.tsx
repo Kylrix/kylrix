@@ -689,13 +689,13 @@ function WorkspaceCopilotPanelContent({
         <div className="flex shrink-0 items-center justify-between border-b border-white/[0.08] px-5 py-4">
           <div className="flex min-w-0 items-center gap-3">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#6366F1]/30 bg-[#6366F1]/15">
-              <Bot size={18} className="text-[#6366F1]" />
+              <Bot size={18} className="text-white" />
             </div>
             <div className="min-w-0">
               <p className="truncate text-sm font-extrabold tracking-tight text-white [font-family:var(--font-display)]">
                 Agent session
               </p>
-              <p className="mt-0.5 truncate font-mono text-[10px] text-white/40">
+              <p className="mt-0.5 truncate font-mono text-[10px] text-white">
                 Shared memory — Claude Code, Codex and MCP agents can read and reply
               </p>
             </div>
@@ -704,12 +704,12 @@ function WorkspaceCopilotPanelContent({
             type="button"
             onClick={() => api.close()}
             aria-label="Close agent sessions"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/5 text-white/60 transition-colors hover:bg-white/10 hover:text-white"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/5 text-white transition-colors hover:bg-white/10 hover:text-white"
           >
             <X size={16} />
           </button>
         </div>
-        <div className="flex flex-1 items-center justify-center p-6 text-center text-xs font-semibold text-white/45">
+        <div className="flex flex-1 items-center justify-center p-6 text-center text-xs font-semibold text-white">
           Sign in to chat with your workspace agent.
         </div>
       </div>
@@ -739,7 +739,7 @@ function WorkspaceCopilotPanelContent({
         className="group flex w-full cursor-pointer items-start gap-3 rounded-2xl border border-white/[0.07] bg-[#121110] px-3.5 py-3 text-left transition-colors hover:border-white/20 hover:bg-[#181511]"
       >
         <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#6366F1]/25 bg-[#6366F1]/12">
-          <MessageSquare size={14} className="text-[#818CF8]" />
+          <MessageSquare size={14} className="text-white" />
         </div>
         <div className="min-w-0 flex-1">
           {isRenaming ? (
@@ -761,14 +761,14 @@ function WorkspaceCopilotPanelContent({
                 type="button"
                 aria-label="Save name"
                 onClick={() => void renameSession(session.id, renameValue)}
-                className="flex h-6 w-6 items-center justify-center rounded-md bg-[#6366F1]/20 text-[#C7D2FE]"
+                className="flex h-6 w-6 items-center justify-center rounded-md bg-[#6366F1]/20 text-white"
               >
                 <Check size={12} />
               </button>
             </div>
           ) : (
             <div className="flex min-w-0 items-center gap-1.5">
-              {pinned && <Pin size={11} className="shrink-0 text-[#F472B6]" />}
+              {pinned && <Pin size={11} className="shrink-0 text-white" />}
               <span className="font-display truncate text-[13px] font-bold text-white">
                 {session.title || 'Untitled session'}
               </span>
@@ -776,7 +776,7 @@ function WorkspaceCopilotPanelContent({
                 <span
                   className="ml-auto shrink-0 rounded px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wide"
                   style={{
-                    color: meta.color,
+                    color: 'var(--ob-text-strong)',
                     backgroundColor: `color-mix(in srgb, ${meta.color} 10%, transparent)`,
                   }}
                 >
@@ -785,8 +785,8 @@ function WorkspaceCopilotPanelContent({
               )}
             </div>
           )}
-          <p className="mt-0.5 truncate text-[11px] text-white/45">{preview}</p>
-          <div className="mt-1 flex items-center gap-2 font-mono text-[10px] text-white/30">
+          <p className="mt-0.5 truncate text-[11px] text-white">{preview}</p>
+          <div className="mt-1 flex items-center gap-2 font-mono text-[10px] text-white">
             <span>{session.updatedAt ? formatRelativeTime(session.updatedAt) : 'new'}</span>
             {hasKnownCount && (
               <>
@@ -815,7 +815,7 @@ function WorkspaceCopilotPanelContent({
               event.stopPropagation()
               void togglePin(session)
             }}
-            className="flex h-7 w-7 items-center justify-center rounded-lg text-white/40 hover:bg-white/10 hover:text-[#F472B6]"
+            className="flex h-7 w-7 items-center justify-center rounded-lg text-white hover:bg-white/10 hover:text-white"
           >
             {pinned ? <PinOff size={13} /> : <Pin size={13} />}
           </button>
@@ -827,7 +827,7 @@ function WorkspaceCopilotPanelContent({
               setRenamingId(session.id)
               setRenameValue(session.title)
             }}
-            className="flex h-7 w-7 items-center justify-center rounded-lg text-white/40 hover:bg-white/10 hover:text-white"
+            className="flex h-7 w-7 items-center justify-center rounded-lg text-white hover:bg-white/10 hover:text-white"
           >
             <Pencil size={13} />
           </button>
@@ -838,7 +838,7 @@ function WorkspaceCopilotPanelContent({
             workspaceId={(session as { workspaceId?: string | null }).workspaceId ?? null}
             row={session}
             onDelete={() => removeSession(session)}
-            className="flex h-7 w-7 items-center justify-center rounded-lg text-white/40 hover:bg-white/10 hover:text-white"
+            className="flex h-7 w-7 items-center justify-center rounded-lg text-white hover:bg-white/10 hover:text-white"
             iconSize={13}
           />
         </div>
@@ -851,14 +851,14 @@ function WorkspaceCopilotPanelContent({
       <div className="flex min-w-0 items-center gap-3">
         {view === 'chat' ? (
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#6366F1]/30 bg-[#6366F1]/15">
-            <Bot size={18} className="text-[#6366F1]" />
+            <Bot size={18} className="text-white" />
           </div>
         ) : (
           <button
             type="button"
             onClick={backToChat}
             aria-label="Back to the conversation"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/5 text-white/70 hover:bg-white/10 hover:text-white"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/5 text-white hover:bg-white/10 hover:text-white"
           >
             <ChevronLeft size={16} />
           </button>
@@ -870,14 +870,14 @@ function WorkspaceCopilotPanelContent({
                 ? activeSessionTitle || activeSession?.title || 'Agent session'
                 : 'Session history'}
             </span>
-            {view === 'sessions' && <span className="font-mono text-[10px] text-white/40">•</span>}
+            {view === 'sessions' && <span className="font-mono text-[10px] text-white">•</span>}
             {view === 'sessions' && (
-              <span className="max-w-[140px] truncate text-xs font-semibold text-white/70">
+              <span className="max-w-[140px] truncate text-xs font-semibold text-white">
                 {workspaceTitle}
               </span>
             )}
           </div>
-          <p className="mt-0.5 truncate font-mono text-[10px] text-white/40">
+          <p className="mt-0.5 truncate font-mono text-[10px] text-white">
             {view === 'chat'
               ? 'Every object and action is a tool — ask naturally or use / commands'
               : 'Every conversation in this context, most recent first'}
@@ -892,7 +892,7 @@ function WorkspaceCopilotPanelContent({
               onClick={openHistory}
               aria-label="Session history"
               title="Session history"
-              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl bg-white/5 text-white/60 transition-colors hover:bg-white/10 hover:text-white"
+              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl bg-white/5 text-white transition-colors hover:bg-white/10 hover:text-white"
             >
               <History size={15} />
             </button>
@@ -902,7 +902,7 @@ function WorkspaceCopilotPanelContent({
               disabled={sending}
               aria-label="New session"
               title="New session"
-              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl bg-white/5 text-white/60 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-40"
+              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl bg-white/5 text-white transition-colors hover:bg-white/10 hover:text-white disabled:opacity-40"
             >
               <Plus size={15} />
             </button>
@@ -912,7 +912,7 @@ function WorkspaceCopilotPanelContent({
           type="button"
           onClick={view === 'sessions' ? backToChat : () => api.close()}
           aria-label={view === 'sessions' ? 'Close session history' : 'Close agent sessions'}
-          className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl bg-white/5 text-white/60 transition-colors hover:bg-white/10 hover:text-white"
+          className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl bg-white/5 text-white transition-colors hover:bg-white/10 hover:text-white"
         >
           <X size={16} />
         </button>
@@ -930,10 +930,10 @@ function WorkspaceCopilotPanelContent({
             onClick={() => setInput(chip.command)}
             className="flex items-baseline gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors hover:bg-white/[0.06]"
           >
-            <span className="shrink-0 font-mono text-[11px] font-bold text-[#A5B4FC]">
+            <span className="shrink-0 font-mono text-[11px] font-bold text-white">
               {chip.label}
             </span>
-            <span className="truncate text-[11px] text-white/50">{chip.description}</span>
+            <span className="truncate text-[11px] text-white">{chip.description}</span>
           </button>
         ))}
       </div>
@@ -955,7 +955,7 @@ function WorkspaceCopilotPanelContent({
               className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[11px] font-extrabold transition-colors ${
                 isActive
                   ? 'border-[#6366F1]/50 bg-[#6366F1]/20 text-white'
-                  : 'border-white/10 bg-white/[0.03] text-white/55 hover:border-white/25 hover:text-white'
+                  : 'border-white/10 bg-white/[0.03] text-white hover:border-white/25 hover:text-white'
               }`}
             >
               <Icon size={12} />
@@ -974,7 +974,7 @@ function WorkspaceCopilotPanelContent({
       </div>
 
       <div className="shrink-0 px-4 pb-2">
-        <p className="font-mono text-[10px] leading-relaxed text-white/35">
+        <p className="font-mono text-[10px] leading-relaxed text-white">
           {effectiveScope === 'workspace'
             ? 'Sessions here travel with this workspace. Switch workspaces and they stay put.'
             : effectiveScope === 'personal'
@@ -985,17 +985,17 @@ function WorkspaceCopilotPanelContent({
 
       <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-4 pb-4">
         {loadingSessions && visibleSessions.length === 0 ? (
-          <div className="p-6 text-center text-xs font-semibold text-white/40">
+          <div className="p-6 text-center text-xs font-semibold text-white">
             Loading sessions…
           </div>
         ) : visibleSessions.length === 0 ? (
           <div className="mt-6 flex flex-col items-center gap-3 rounded-3xl border border-white/[0.07] bg-[#121110] p-6 text-center">
             <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-[#6366F1]/25 bg-[#6366F1]/12">
-              <MessageSquare size={18} className="text-[#818CF8]" />
+              <MessageSquare size={18} className="text-white" />
             </div>
             <div className="space-y-1">
               <p className="font-display text-sm font-bold text-white">No sessions here yet</p>
-              <p className="mx-auto max-w-[280px] text-[11px] leading-relaxed text-white/45">
+              <p className="mx-auto max-w-[280px] text-[11px] leading-relaxed text-white">
                 {effectiveScope === 'workspace'
                   ? 'Start a session for this workspace. Anything you write is available to your external agents too.'
                   : effectiveScope === 'personal'
@@ -1030,7 +1030,7 @@ function WorkspaceCopilotPanelContent({
               }
             }}
             placeholder="Start a new session — ask Sidekick or type / for commands…"
-            className="min-w-0 flex-1 rounded-xl border border-white/[0.08] bg-[#161412] px-4 py-3 text-sm text-white placeholder:text-white/30 focus:border-[#6366F1] focus:outline-none"
+            className="min-w-0 flex-1 rounded-xl border border-white/[0.08] bg-[#161412] px-4 py-3 text-sm text-white placeholder:text-[var(--ob-text-strong)] focus:border-[#6366F1] focus:outline-none"
           />
           <button
             type="button"
@@ -1051,11 +1051,11 @@ function WorkspaceCopilotPanelContent({
       {allMessages.length === 0 ? (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 overflow-y-auto px-5 py-6">
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[#6366F1]/25 bg-[#6366F1]/12">
-            <Sparkles size={20} className="text-[#818CF8]" />
+            <Sparkles size={20} className="text-white" />
           </div>
           <div className="max-w-[320px] space-y-1.5 text-center">
             <p className="font-display text-sm font-bold text-white">What should Sidekick do?</p>
-            <p className="text-[11px] leading-relaxed text-white/45">
+            <p className="text-[11px] leading-relaxed text-white">
               Sidekick can create, update, list, search, and run anything in your workspace.
               Ask in plain English or try one of these.
             </p>
@@ -1067,7 +1067,7 @@ function WorkspaceCopilotPanelContent({
                 type="button"
                 onClick={() => void handleSend(pill.prompt)}
                 disabled={sending}
-                className="whitespace-nowrap rounded-full border border-white/[0.08] bg-white/[0.04] px-2.5 py-1.5 text-[11px] font-medium text-white/80 transition-all hover:border-[#6366F1]/30 hover:bg-[#6366F1]/15 hover:text-white disabled:opacity-50"
+                className="whitespace-nowrap rounded-full border border-white/[0.08] bg-white/[0.04] px-2.5 py-1.5 text-[11px] font-medium text-white transition-all hover:border-[#6366F1]/30 hover:bg-[#6366F1]/15 hover:text-white disabled:opacity-50"
               >
                 {pill.label}
               </button>
@@ -1086,7 +1086,7 @@ function WorkspaceCopilotPanelContent({
             if (isSystem) {
               return (
                 <div key={message.id} className="max-w-[88%] self-center text-center">
-                  <p className="whitespace-pre-wrap font-mono text-[10px] leading-relaxed text-white/30">
+                  <p className="whitespace-pre-wrap font-mono text-[10px] leading-relaxed text-white">
                     {message.content}
                   </p>
                 </div>
@@ -1103,7 +1103,7 @@ function WorkspaceCopilotPanelContent({
                   <span
                     className="rounded px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider"
                     style={{
-                      color: meta.color,
+                      color: 'var(--ob-text-strong)',
                       backgroundColor: `color-mix(in srgb, ${meta.color} 10%, transparent)`,
                     }}
                   >
@@ -1115,7 +1115,7 @@ function WorkspaceCopilotPanelContent({
                   className={`rounded-2xl px-4 py-3 text-[13px] leading-relaxed ${
                     isUser
                       ? 'bg-[#6366F1] font-medium text-white shadow-sm'
-                      : 'border border-white/[0.08] bg-[#161412] text-white/90 shadow-sm'
+                      : 'border border-white/[0.08] bg-[#161412] text-white shadow-sm'
                   }`}
                 >
                   {!isUser && message.toolCalls && message.toolCalls.length > 0 && (
@@ -1126,7 +1126,7 @@ function WorkspaceCopilotPanelContent({
                   <MarkdownContent content={message.content} className="break-words" />
                 </div>
                 <div
-                  className={`flex items-center gap-1.5 px-1 font-mono text-[10px] text-white/30 ${
+                  className={`flex items-center gap-1.5 px-1 font-mono text-[10px] text-white ${
                     isUser ? 'justify-end' : ''
                   }`}
                 >
@@ -1137,8 +1137,8 @@ function WorkspaceCopilotPanelContent({
             )
           })}
           {sending && (
-            <div className="flex animate-pulse items-center gap-2 self-start rounded-2xl border border-white/[0.08] bg-[#161412] px-4 py-3 text-xs text-white/60">
-              <Sparkles size={14} className="animate-spin text-[#6366F1]" />
+            <div className="flex animate-pulse items-center gap-2 self-start rounded-2xl border border-white/[0.08] bg-[#161412] px-4 py-3 text-xs text-white">
+              <Sparkles size={14} className="animate-spin text-white" />
               <span>Sidekick is running tools…</span>
             </div>
           )}
@@ -1146,7 +1146,7 @@ function WorkspaceCopilotPanelContent({
       )}
 
       <div className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-t border-white/[0.05] bg-[#121110] px-4 py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        <span className="mr-1 font-mono text-[10px] uppercase tracking-wider text-white/40">
+        <span className="mr-1 font-mono text-[10px] uppercase tracking-wider text-white">
           Commands:
         </span>
         {WORKSPACE_SLASH_COMMANDS.map((chip) => (
@@ -1154,7 +1154,7 @@ function WorkspaceCopilotPanelContent({
             key={chip.label}
             type="button"
             onClick={() => setInput(chip.command)}
-            className="whitespace-nowrap rounded-md border border-white/[0.06] bg-white/[0.03] px-2 py-0.5 font-mono text-[10px] text-white/60 transition-colors hover:bg-white/[0.08] hover:text-white"
+            className="whitespace-nowrap rounded-md border border-white/[0.06] bg-white/[0.03] px-2 py-0.5 font-mono text-[10px] text-white transition-colors hover:bg-white/[0.08] hover:text-white"
             title={chip.description}
           >
             {chip.label}
@@ -1175,7 +1175,7 @@ function WorkspaceCopilotPanelContent({
               }
             }}
             placeholder="Ask Sidekick to do anything, or type / for commands…"
-            className="min-w-0 flex-1 rounded-xl border border-white/[0.08] bg-[#161412] px-4 py-3 text-sm text-white placeholder:text-white/30 focus:border-[#6366F1] focus:outline-none"
+            className="min-w-0 flex-1 rounded-xl border border-white/[0.08] bg-[#161412] px-4 py-3 text-sm text-white placeholder:text-[var(--ob-text-strong)] focus:border-[#6366F1] focus:outline-none"
           />
           <button
             type="button"
@@ -1187,7 +1187,7 @@ function WorkspaceCopilotPanelContent({
             <Send size={16} />
           </button>
         </div>
-        <p className="mt-1.5 text-center font-mono text-[10px] text-white/25">
+        <p className="mt-1.5 text-center font-mono text-[10px] text-white">
           Every action runs as a tool under your account and is recorded in your audit log.
         </p>
       </div>
@@ -1198,7 +1198,7 @@ function WorkspaceCopilotPanelContent({
     <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-[#0A0908] text-white">
       {header}
       {error && (
-        <div className="mx-4 mt-2 rounded-xl border border-red-500/40 bg-red-950/50 px-3 py-2 text-[11px] font-semibold text-red-200">
+        <div className="mx-4 mt-2 rounded-xl border border-red-500/40 bg-red-950/50 px-3 py-2 text-[11px] font-semibold text-white">
           {error}
         </div>
       )}

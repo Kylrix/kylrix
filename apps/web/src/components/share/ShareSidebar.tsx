@@ -260,7 +260,7 @@ export function ShareSidebar({
           confirmStop ? (
             <div className="rounded-2xl border border-red-500/25 bg-red-500/[0.06] p-3">
               <p className="text-xs font-bold text-white">Stop sharing this link?</p>
-              <p className="mt-1 text-[11px] leading-4 font-medium text-white/50">
+              <p className="mt-1 text-[11px] leading-4 font-medium text-white">
                 Anyone with the link will lose access right away. You can share it again later.
               </p>
               <div className="mt-3 flex items-center gap-2">
@@ -268,7 +268,7 @@ export function ShareSidebar({
                   type="button"
                   onClick={() => setConfirmStop(false)}
                   disabled={stopping}
-                  className="h-9 flex-1 cursor-pointer rounded-xl border border-white/12 bg-white/[0.04] text-xs font-bold text-white/70 transition-colors hover:bg-white/[0.08] hover:text-white disabled:opacity-50"
+                  className="h-9 flex-1 cursor-pointer rounded-xl border border-white/12 bg-white/[0.04] text-xs font-bold text-white transition-colors hover:bg-white/[0.08] hover:text-white disabled:opacity-50"
                 >
                   Keep sharing
                 </button>
@@ -276,7 +276,7 @@ export function ShareSidebar({
                   type="button"
                   onClick={() => void stopSharing()}
                   disabled={stopping}
-                  className="inline-flex h-9 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-red-500/40 bg-red-500/15 text-xs font-extrabold text-red-300 transition-colors hover:bg-red-500/25 disabled:opacity-50"
+                  className="inline-flex h-9 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-red-500/40 bg-red-500/15 text-xs font-extrabold text-white transition-colors hover:bg-red-500/25 disabled:opacity-50"
                 >
                   {stopping ? <Loader2 size={13} className="animate-spin" /> : <ShieldOff size={13} />}
                   {stopping ? 'Stopping…' : 'Stop sharing'}
@@ -287,7 +287,7 @@ export function ShareSidebar({
             <button
               type="button"
               onClick={() => setConfirmStop(true)}
-              className="inline-flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-red-500/25 bg-transparent text-xs font-bold text-red-400 transition-colors hover:bg-red-500/10 hover:text-red-300"
+              className="inline-flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-red-500/25 bg-transparent text-xs font-bold text-white transition-colors hover:bg-red-500/10 hover:text-white"
             >
               <ShieldOff size={14} />
               Stop sharing
@@ -311,7 +311,7 @@ export function ShareSidebar({
             </span>
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-bold text-white">{options.title}</p>
-              <p className="mt-0.5 text-[11px] font-medium text-white/40">
+              <p className="mt-0.5 text-[11px] font-medium text-white">
                 {phase === 'publishing'
                   ? 'Creating a public link…'
                   : phase === 'loading'
@@ -324,7 +324,7 @@ export function ShareSidebar({
               </p>
             </div>
             {live && phase === 'ready' && (
-              <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-400">
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-white">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
                 Live
               </span>
@@ -332,11 +332,11 @@ export function ShareSidebar({
           </div>
 
           {options.description && (
-            <p className="mt-3 text-xs leading-5 font-medium text-white/45">{options.description}</p>
+            <p className="mt-3 text-xs leading-5 font-medium text-white">{options.description}</p>
           )}
 
           {busy && (
-            <div className="mt-3 flex items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2.5 text-xs font-medium text-white/55">
+            <div className="mt-3 flex items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2.5 text-xs font-medium text-white">
               <Loader2 size={14} className="animate-spin" />
               {phase === 'publishing' ? 'Publishing this item…' : 'Preparing your link…'}
             </div>
@@ -344,11 +344,11 @@ export function ShareSidebar({
 
           {error && (
             <div className="mt-3 rounded-xl border border-red-500/25 bg-red-500/[0.07] px-3 py-2.5">
-              <p className="text-xs leading-5 font-medium text-red-300">{error}</p>
+              <p className="text-xs leading-5 font-medium text-white">{error}</p>
               <button
                 type="button"
                 onClick={() => void retry()}
-                className="mt-2 cursor-pointer text-[11px] font-extrabold text-white underline underline-offset-2 hover:text-white/80"
+                className="mt-2 cursor-pointer text-[11px] font-extrabold text-white underline underline-offset-2 hover:text-white"
               >
                 Try again
               </button>
@@ -358,7 +358,7 @@ export function ShareSidebar({
           {phase === 'stopped' && (
             <div className="mt-3 rounded-xl border border-white/[0.1] bg-white/[0.03] p-3">
               <p className="text-xs font-bold text-white">Sharing is off</p>
-              <p className="mt-1 text-[11px] leading-4 font-medium text-white/45">
+              <p className="mt-1 text-[11px] leading-4 font-medium text-white">
                 The old link no longer works. Share again to create a fresh link.
               </p>
               <button
@@ -377,14 +377,14 @@ export function ShareSidebar({
           {url && live && phase === 'ready' && (
             <>
               <div className="mt-3 flex items-center gap-1.5 rounded-xl border border-white/[0.1] bg-black/40 p-1.5 pl-3">
-                <Link2 size={13} className="shrink-0 text-white/35" />
+                <Link2 size={13} className="shrink-0 text-white" />
                 <input
                   type="text"
                   readOnly
                   value={url}
                   aria-label="Share link"
                   onFocus={(event) => event.currentTarget.select()}
-                  className="min-w-0 flex-1 truncate border-none bg-transparent font-mono text-[11px] text-white/75 outline-none"
+                  className="min-w-0 flex-1 truncate border-none bg-transparent font-mono text-[11px] text-white outline-none"
                 />
                 <button
                   type="button"
@@ -403,7 +403,7 @@ export function ShareSidebar({
         {url && live && phase === 'ready' && (
           <>
             <div>
-              <p className="mb-2 font-mono text-[10px] font-bold tracking-widest text-white/35 uppercase">
+              <p className="mb-2 font-mono text-[10px] font-bold tracking-widest text-white uppercase">
                 Send it to
               </p>
               <div className="grid grid-cols-4 gap-2">
@@ -476,10 +476,10 @@ export function ShareSidebar({
                   />
                 ) : (
                   <div className="flex h-40 w-40 items-center justify-center rounded-xl border border-white/10 bg-black/30">
-                    <Loader2 size={18} className="animate-spin text-white/40" />
+                    <Loader2 size={18} className="animate-spin text-white" />
                   </div>
                 )}
-                <p className="text-[11px] font-medium text-white/40">
+                <p className="text-[11px] font-medium text-white">
                   Scan to open the link on another device
                 </p>
               </div>
@@ -487,7 +487,7 @@ export function ShareSidebar({
 
             <div className="rounded-2xl border border-white/[0.08] bg-white/[0.02] px-3.5 py-3">
               <p className="text-xs font-bold text-white">Who has access</p>
-              <p className="mt-1 text-[11px] leading-4 font-medium text-white/45">
+              <p className="mt-1 text-[11px] leading-4 font-medium text-white">
                 Anyone with this link can open it. It is not listed anywhere publicly. You can stop
                 sharing at any time from this panel.
               </p>
@@ -517,7 +517,7 @@ function ShareAction({
       className={`flex cursor-pointer flex-col items-center gap-1.5 rounded-2xl border px-1.5 py-3 text-[10px] font-bold transition-colors ${
         active
           ? 'border-white/25 bg-white/[0.1] text-white'
-          : 'border-white/[0.1] bg-[#0A0908] text-white/60 hover:border-white/20 hover:bg-white/[0.06] hover:text-white'
+          : 'border-white/[0.1] bg-[#0A0908] text-white hover:border-white/20 hover:bg-white/[0.06] hover:text-white'
       }`}
     >
       <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.04]">

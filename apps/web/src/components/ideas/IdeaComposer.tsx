@@ -216,7 +216,7 @@ function IdeaComposerContent({
           <button
             type="button"
             onClick={clearAll}
-            className="flex shrink-0 items-center gap-1.5 rounded-xl border border-red-500/20 px-2.5 py-1.5 text-xs font-bold text-red-400 transition-all hover:bg-white/5 hover:text-red-300"
+            className="flex shrink-0 items-center gap-1.5 rounded-xl border border-red-500/20 px-2.5 py-1.5 text-xs font-bold text-white transition-all hover:bg-white/5 hover:text-white"
           >
             <RotateCcw size={13} />
             <span>Clear</span>
@@ -248,7 +248,7 @@ function IdeaComposerContent({
             placeholder="Give it a short, clear title..."
             autoFocus
             maxLength={206}
-            className="w-full border-0 border-b border-white/10 bg-transparent px-0 py-1.5 text-lg font-bold text-white placeholder-white/20 outline-none transition-colors focus:border-[#EC4899] [font-family:var(--font-display)]"
+            className="w-full border-0 border-b border-white/10 bg-transparent px-0 py-1.5 text-lg font-bold text-white placeholder:text-[var(--ob-text-strong)] outline-none transition-colors focus:border-[#EC4899] [font-family:var(--font-display)]"
           />
         </div>
 
@@ -270,7 +270,7 @@ function IdeaComposerContent({
             <button
               type="button"
               onClick={openTagPicker}
-              className="flex items-center gap-1 text-[10px] font-mono font-bold tracking-wider text-[#EC4899] uppercase transition-colors hover:text-[#F472B6]"
+              className="flex items-center gap-1 text-[10px] font-mono font-bold tracking-wider text-white uppercase transition-colors hover:text-white"
             >
               <Plus size={12} />
               <span>Add Tag</span>
@@ -283,7 +283,7 @@ function IdeaComposerContent({
                   key={tag}
                   type="button"
                   onClick={() => removeTag(tag)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#EC4899]/40 bg-[#100F0E] px-2.5 py-1 font-mono text-[10px] font-extrabold text-[#F472B6] uppercase transition-colors hover:bg-[#1C1A18]"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#EC4899]/40 bg-[#100F0E] px-2.5 py-1 font-mono text-[10px] font-extrabold text-white uppercase transition-colors hover:bg-[#1C1A18]"
                 >
                   {tag}
                   <X size={10} />
@@ -294,9 +294,9 @@ function IdeaComposerContent({
             <button
               type="button"
               onClick={openTagPicker}
-              className="flex w-full items-center gap-2 rounded-xl border border-dashed border-white/10 px-3 py-2 text-left text-xs text-white/30 transition-all hover:border-[#EC4899]/30 hover:text-white/60"
+              className="flex w-full items-center gap-2 rounded-xl border border-dashed border-white/10 px-3 py-2 text-left text-xs text-white transition-all hover:border-[#EC4899]/30 hover:text-white"
             >
-              <TagIcon size={13} className="text-[#EC4899]/60" />
+              <TagIcon size={13} className="text-white" />
               <span>No tags selected. Tap to add tags...</span>
             </button>
           )}
@@ -313,8 +313,8 @@ function IdeaComposerContent({
                     onClick={() => setIsPublic(value === 'public')}
                     className={`rounded-lg border px-2.5 py-1 font-mono text-[10px] font-black tracking-wider uppercase transition-colors ${
                       active
-                        ? 'border-[#EC4899]/40 bg-[#EC4899]/15 text-[#EC4899]'
-                        : 'border-white/10 bg-white/[0.03] text-white/45'
+                        ? 'border-[#EC4899]/40 bg-[#EC4899]/15 text-white'
+                        : 'border-white/10 bg-white/[0.03] text-white'
                     }`}
                   >
                     {value}
@@ -326,7 +326,7 @@ function IdeaComposerContent({
         </div>
 
         {error && (
-          <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">
+          <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-white">
             {error}
           </p>
         )}

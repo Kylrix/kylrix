@@ -146,7 +146,7 @@ function FlowComposerContent({
           className="flex flex-col gap-2 rounded-xl border border-white/10 bg-[#0A0908] p-2.5"
         >
           <div className="flex items-center gap-2">
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[#A855F7]/30 bg-[#A855F7]/15 font-mono text-[10px] font-bold text-[#C084FC]">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[#A855F7]/30 bg-[#A855F7]/15 font-mono text-[10px] font-bold text-white">
               {index + 1}
             </span>
             <input
@@ -160,7 +160,7 @@ function FlowComposerContent({
                 type="button"
                 onClick={() => removeRow(target, row.id)}
                 aria-label={`Remove ${target} row`}
-                className="rounded-lg p-1.5 text-white/40 hover:bg-white/5 hover:text-red-400"
+                className="rounded-lg p-1.5 text-white hover:bg-white/5 hover:text-white"
               >
                 <X size={14} />
               </button>
@@ -191,14 +191,14 @@ function FlowComposerContent({
         <button
           type="button"
           onClick={reset}
-          className="flex items-center gap-1.5 rounded-lg border border-red-500/20 px-2.5 py-1.5 text-xs font-bold text-red-400 transition-all hover:bg-white/5 hover:text-red-300"
+          className="flex items-center gap-1.5 rounded-lg border border-red-500/20 px-2.5 py-1.5 text-xs font-bold text-white transition-all hover:bg-white/5 hover:text-white"
         >
           <Trash2 size={12} /> Clear
         </button>
       }
       footer={
         <div className="flex items-center justify-between gap-2">
-          <span className="font-mono text-[10px] text-white/30">
+          <span className="font-mono text-[10px] text-white">
             {cleanRows(steps).length} steps · {cleanRows(triggers).length} triggers
           </span>
           <div className="flex items-center gap-2">
@@ -224,7 +224,7 @@ function FlowComposerContent({
             placeholder="Untitled flow"
             maxLength={200}
             autoFocus
-            className="w-full border-b border-white/10 bg-transparent pb-2 text-xl font-black tracking-tight text-white outline-none placeholder:text-white/25 focus:border-white/30 [font-family:var(--font-display)]"
+            className="w-full border-b border-white/10 bg-transparent pb-2 text-xl font-black tracking-tight text-white outline-none placeholder:text-[var(--ob-text-strong)] focus:border-white/30 [font-family:var(--font-display)]"
           />
           <MarkdownEditor
             value={description}
@@ -242,8 +242,8 @@ function FlowComposerContent({
               onClick={() => setKind(value)}
               className={`rounded-full border px-3 py-1 text-[11px] font-bold capitalize transition-colors ${
                 kind === value
-                  ? 'border-[#A855F7]/50 bg-[#A855F7]/15 text-[#D8B4FE]'
-                  : 'border-white/10 bg-white/[0.02] text-white/45 hover:text-white'
+                  ? 'border-[#A855F7]/50 bg-[#A855F7]/15 text-white'
+                  : 'border-white/10 bg-white/[0.02] text-white hover:text-white'
               }`}
             >
               {value}
@@ -257,7 +257,7 @@ function FlowComposerContent({
             <button
               type="button"
               onClick={() => setTriggers((rows) => [...rows, emptyRow()])}
-              className="flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[11px] font-bold text-white/60 hover:bg-white/[0.06] hover:text-white"
+              className="flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-white/[0.06] hover:text-white"
             >
               <Plus size={12} /> Add trigger
             </button>
@@ -271,7 +271,7 @@ function FlowComposerContent({
             <button
               type="button"
               onClick={() => setSteps((rows) => [...rows, emptyRow()])}
-              className="flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[11px] font-bold text-white/60 hover:bg-white/[0.06] hover:text-white"
+              className="flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-white/[0.06] hover:text-white"
             >
               <Plus size={12} /> Add step
             </button>
@@ -280,7 +280,7 @@ function FlowComposerContent({
         </SidebarCard>
 
         {error && (
-          <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">
+          <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-white">
             {error}
           </p>
         )}

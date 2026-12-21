@@ -367,8 +367,8 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               title={form.isPublished ? 'Manage sharing' : 'Share form'}
               className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all disabled:opacity-40 ${
                 form.isPublished
-                  ? 'border-[#6366F1]/40 bg-[#6366F1]/15 text-[#818CF8]'
-                  : 'border-white/10 bg-[#0A0908] text-white/60 hover:border-white/20 hover:text-white'
+                  ? 'border-[#6366F1]/40 bg-[#6366F1]/15 text-white'
+                  : 'border-white/10 bg-[#0A0908] text-white hover:border-white/20 hover:text-white'
               }`}
             >
               {form.isPublished ? <GlobeLock size={14} /> : <Globe size={14} />}
@@ -378,7 +378,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               onClick={() => void toggleClosed()}
               disabled={busy}
               title={form.isClosed ? 'Reopen form' : 'Close form'}
-              className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-[#0A0908] text-white/60 transition-all hover:border-white/20 hover:text-white disabled:opacity-40"
+              className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-[#0A0908] text-white transition-all hover:border-white/20 hover:text-white disabled:opacity-40"
             >
               {form.isClosed ? <Unlock size={14} /> : <Lock size={14} />}
             </button>
@@ -386,7 +386,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               type="button"
               onClick={startEdit}
               title="Edit form"
-              className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-[#0A0908] text-white/60 transition-all hover:border-white/20 hover:text-white"
+              className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-[#0A0908] text-white transition-all hover:border-white/20 hover:text-white"
             >
               <Pencil size={14} />
             </button>
@@ -418,7 +418,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
           </div>
         ) : form ? (
           <div className="flex items-center justify-between gap-2">
-            <span className="font-mono text-[10px] text-white/35">
+            <span className="font-mono text-[10px] text-white">
               {saved ? 'Saved' : `Updated ${formatRelativeTime(form.updatedAt)}`}
             </span>
             <SidebarGhostButton onClick={() => api.close()}>Close</SidebarGhostButton>
@@ -427,9 +427,9 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       }
     >
       {loading ? (
-        <p className="py-12 text-center text-xs text-white/35">Loading form...</p>
+        <p className="py-12 text-center text-xs text-white">Loading form...</p>
       ) : !form ? (
-        <p className="py-12 text-center text-xs text-white/35">This form could not be found.</p>
+        <p className="py-12 text-center text-xs text-white">This form could not be found.</p>
       ) : editing ? (
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-2 rounded-2xl border border-white/10 bg-black p-3.5">
@@ -469,7 +469,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                     },
                   ])
                 }
-                className="flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[11px] font-bold text-white/60 hover:bg-white/[0.06] hover:text-white"
+                className="flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-white/[0.06] hover:text-white"
               >
                 <Plus size={12} /> Add question
               </button>
@@ -480,7 +480,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                 className="flex flex-col gap-2 rounded-xl border border-white/10 bg-[#0A0908] p-3"
               >
                 <div className="flex items-center gap-2">
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[#6366F1]/30 bg-[#6366F1]/15 font-mono text-[10px] font-bold text-[#818CF8]">
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[#6366F1]/30 bg-[#6366F1]/15 font-mono text-[10px] font-bold text-white">
                     {index + 1}
                   </span>
                   <input
@@ -492,7 +492,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                   <button
                     type="button"
                     onClick={() => setDraftFields((prev) => prev.filter((_, i) => i !== index))}
-                    className="rounded-lg p-1.5 text-white/40 hover:bg-white/5 hover:text-red-400"
+                    className="rounded-lg p-1.5 text-white hover:bg-white/5 hover:text-white"
                   >
                     <X size={14} />
                   </button>
@@ -509,7 +509,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                       </option>
                     ))}
                   </select>
-                  <label className="flex items-center gap-1.5 text-xs text-white/50">
+                  <label className="flex items-center gap-1.5 text-xs text-white">
                     <input
                       type="checkbox"
                       checked={field.required}
@@ -532,7 +532,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
           </div>
 
           {error && (
-            <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">
+            <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-white">
               {error}
             </p>
           )}
@@ -556,8 +556,8 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                   onClick={() => setTab(key)}
                   className={`flex flex-col items-center gap-1 rounded-xl px-1 py-2 font-mono text-[9px] font-bold tracking-wider uppercase transition-colors ${
                     active
-                      ? 'bg-[#6366F1]/15 text-[#818CF8]'
-                      : 'text-white/40 hover:bg-white/[0.04] hover:text-white'
+                      ? 'bg-[#6366F1]/15 text-white'
+                      : 'text-white hover:bg-white/[0.04] hover:text-white'
                   }`}
                 >
                   <Icon size={14} />
@@ -571,9 +571,9 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
             <div className="flex flex-col gap-2">
               {responses.length === 0 ? (
                 <SidebarCard className="py-10 text-center">
-                  <FileSpreadsheet size={22} className="mx-auto text-white/25" />
+                  <FileSpreadsheet size={22} className="mx-auto text-white" />
                   <p className="mt-2 text-sm font-bold text-white">No responses yet</p>
-                  <p className="mt-1 text-xs text-white/45">
+                  <p className="mt-1 text-xs text-white">
                     Responses will appear here as people fill out the form.
                   </p>
                 </SidebarCard>
@@ -584,19 +584,19 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                       <span className="text-xs font-bold text-white">
                         Response {responses.length - index}
                       </span>
-                      <span className="font-mono text-[10px] text-white/35">
+                      <span className="font-mono text-[10px] text-white">
                         {formatDateLabel(response.createdAt)}
                       </span>
                     </div>
                     {Object.entries(response.answers).map(([key, value]) => (
                       <div key={key} className="flex flex-col gap-0.5">
-                        <span className="font-mono text-[10px] text-white/35">
+                        <span className="font-mono text-[10px] text-white">
                           {labelById.get(key) ?? key}
                         </span>
                         {value ? (
                           <MarkdownContent content={value} className="text-sm" />
                         ) : (
-                          <span className="text-sm text-white/80">-</span>
+                          <span className="text-sm text-white">-</span>
                         )}
                       </div>
                     ))}
@@ -613,36 +613,36 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                   <span
                     className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase ${
                       form.isClosed
-                        ? 'border-white/15 text-white/45'
+                        ? 'border-white/15 text-white'
                         : form.isPublished
-                          ? 'border-[#10B981]/40 bg-[#10B981]/10 text-[#34D399]'
-                          : 'border-white/15 text-white/50'
+                          ? 'border-[#10B981]/40 bg-[#10B981]/10 text-white'
+                          : 'border-white/15 text-white'
                     }`}
                   >
                     {statusLabel}
                   </span>
-                  <span className="font-mono text-[10px] text-white/35">
+                  <span className="font-mono text-[10px] text-white">
                     Updated {formatRelativeTime(form.updatedAt)}
                   </span>
                 </div>
                 {form.description ? (
                   <MarkdownContent content={form.description} className="text-sm" />
                 ) : (
-                  <p className="text-sm leading-6 text-white/65">No description yet.</p>
+                  <p className="text-sm leading-6 text-white">No description yet.</p>
                 )}
                 <div className="grid grid-cols-2 gap-2">
                   <div className="rounded-xl border border-white/5 bg-[#0A0908] px-3 py-2">
-                    <p className="font-mono text-[10px] tracking-wider text-white/35 uppercase">Fields</p>
+                    <p className="font-mono text-[10px] tracking-wider text-white uppercase">Fields</p>
                     <p className="text-lg font-black text-white">{form.fieldCount}</p>
                   </div>
                   <div className="rounded-xl border border-white/5 bg-[#0A0908] px-3 py-2">
-                    <p className="font-mono text-[10px] tracking-wider text-white/35 uppercase">Responses</p>
+                    <p className="font-mono text-[10px] tracking-wider text-white uppercase">Responses</p>
                     <p className="text-lg font-black text-white">{form.responseCount}</p>
                   </div>
                 </div>
               </SidebarCard>
               {form.isPublished && (
-                <div className="rounded-xl border border-[#6366F1]/25 bg-[#6366F1]/10 px-3 py-2 text-[11px] text-white/60">
+                <div className="rounded-xl border border-[#6366F1]/25 bg-[#6366F1]/10 px-3 py-2 text-[11px] text-white">
                   Anyone with the public link can fill out this form.
                 </div>
               )}
@@ -652,23 +652,23 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
           {tab === 'fields' && (
             <div className="flex flex-col gap-2">
               {form.fields.length === 0 ? (
-                <p className="py-10 text-center text-xs text-white/35">No questions yet.</p>
+                <p className="py-10 text-center text-xs text-white">No questions yet.</p>
               ) : (
                 form.fields.map((field, index) => (
                   <SidebarCard key={field.id || index} className="flex items-center gap-3 py-3">
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[#6366F1]/30 bg-[#6366F1]/15 font-mono text-[10px] font-bold text-[#818CF8]">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[#6366F1]/30 bg-[#6366F1]/15 font-mono text-[10px] font-bold text-white">
                       {index + 1}
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-bold text-white">
                         {field.label}
-                        {field.required && <span className="ml-1 text-red-400">*</span>}
+                        {field.required && <span className="ml-1 text-white">*</span>}
                       </p>
                       {field.options.length > 0 && (
-                        <p className="truncate text-xs text-white/45">{field.options.join(' · ')}</p>
+                        <p className="truncate text-xs text-white">{field.options.join(' · ')}</p>
                       )}
                     </div>
-                    <span className="shrink-0 rounded-full border border-white/10 px-2 py-0.5 font-mono text-[9px] font-bold tracking-wider text-white/40 uppercase">
+                    <span className="shrink-0 rounded-full border border-white/10 px-2 py-0.5 font-mono text-[9px] font-bold tracking-wider text-white uppercase">
                       {field.type}
                     </span>
                   </SidebarCard>
@@ -689,9 +689,9 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                 <div className="mt-4 flex flex-col gap-3">
                   {form.fields.map((field) => (
                     <label key={field.id} className="flex flex-col gap-1.5">
-                      <span className="text-xs font-bold text-white/75">
+                      <span className="text-xs font-bold text-white">
                         {field.label}
-                        {field.required && <span className="ml-1 text-red-400">*</span>}
+                        {field.required && <span className="ml-1 text-white">*</span>}
                       </span>
                       {CHOICE_TYPES.has(field.type) ? (
                         <select disabled className={SIDEBAR_INPUT}>
@@ -723,7 +723,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                 >
                   Submit
                 </button>
-                <p className="mt-2 flex items-center justify-center gap-1 font-mono text-[10px] text-white/30">
+                <p className="mt-2 flex items-center justify-center gap-1 font-mono text-[10px] text-white">
                   <Check size={10} /> This is a preview
                 </p>
               </div>

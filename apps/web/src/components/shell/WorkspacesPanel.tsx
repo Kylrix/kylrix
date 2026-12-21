@@ -108,7 +108,7 @@ function WorkspacesPanelContent({
         >
           <span
             className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-xs font-black"
-            style={{ backgroundColor: `color-mix(in srgb, ${accent} 15%, transparent)`, color: accent }}
+            style={{ backgroundColor: `color-mix(in srgb, ${accent} 15%, transparent)`, color: 'var(--ob-text-strong)' }}
           >
             {workspace.isAgentic ? (
               <Bot size={15} color={accent} />
@@ -120,11 +120,11 @@ function WorkspacesPanelContent({
             <span className="font-display block truncate text-sm font-bold text-white">
               {workspace.name}
             </span>
-            <span className="block truncate text-[11px] font-semibold text-white/45">
+            <span className="block truncate text-[11px] font-semibold text-white">
               {workspaceSubtitle(workspace)}
             </span>
           </span>
-          {isActive && <Check size={16} className="shrink-0 text-[#F59E0B]" />}
+          {isActive && <Check size={16} className="shrink-0 text-white" />}
         </button>
 
         <div className="mt-2 flex items-center gap-1.5 border-t border-white/[0.05] pt-2">
@@ -136,8 +136,8 @@ function WorkspacesPanelContent({
             }}
             className={`flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-bold transition-colors ${
               isShared
-                ? 'bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/15'
-                : 'text-white/50 hover:bg-white/[0.06] hover:text-white'
+                ? 'bg-emerald-500/10 text-white hover:bg-emerald-500/15'
+                : 'text-white hover:bg-white/[0.06] hover:text-white'
             }`}
           >
             <Share2 size={12} />
@@ -149,7 +149,7 @@ function WorkspacesPanelContent({
               event.stopPropagation()
               openSettings()
             }}
-            className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-bold text-white/50 transition-colors hover:bg-white/[0.06] hover:text-white"
+            className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-bold text-white transition-colors hover:bg-white/[0.06] hover:text-white"
           >
             <MoreVertical size={12} />
             Settings
@@ -166,14 +166,14 @@ function WorkspacesPanelContent({
           <h2 className="m-0 text-base font-black leading-tight text-white [font-family:var(--font-display)]">
             Agent Workspaces
           </h2>
-          <p className="mt-0.5 text-[11px] font-semibold text-[#8E8A86]">
+          <p className="mt-0.5 text-[11px] font-semibold text-white">
             {workspaces.length} available — switch, create, or manage
           </p>
         </div>
         <button
           type="button"
           onClick={() => api.close()}
-          className="shrink-0 rounded-lg p-1.5 text-[#8E8A86] transition-colors hover:bg-black hover:text-white"
+          className="shrink-0 rounded-lg p-1.5 text-white transition-colors hover:bg-black hover:text-white"
           aria-label="Close workspaces"
         >
           <X size={18} />
@@ -188,7 +188,7 @@ function WorkspacesPanelContent({
           .map((workspace) => renderWorkspaceCard(workspace))}
 
         {shareError && (
-          <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-[11px] text-red-300">
+          <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-[11px] text-white">
             {shareError}
           </p>
         )}
@@ -203,14 +203,14 @@ function WorkspacesPanelContent({
               placeholder="Workspace name"
               autoFocus
               maxLength={120}
-              className="h-10 w-full rounded-xl border border-white/10 bg-[#0A0908] px-3 text-sm text-white outline-none placeholder:text-white/30 focus:border-[#6366F1]"
+              className="h-10 w-full rounded-xl border border-white/10 bg-[#0A0908] px-3 text-sm text-white outline-none placeholder:text-[var(--ob-text-strong)] focus:border-[#6366F1]"
             />
-            {error && <p className="text-[11px] text-red-400">{error}</p>}
+            {error && <p className="text-[11px] text-white">{error}</p>}
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setCreating(false)}
-                className="rounded-lg px-3 py-1.5 text-xs font-bold text-white/50 hover:bg-white/[0.06] hover:text-white"
+                className="rounded-lg px-3 py-1.5 text-xs font-bold text-white hover:bg-white/[0.06] hover:text-white"
               >
                 Cancel
               </button>

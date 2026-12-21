@@ -243,7 +243,7 @@ function GoalComposerContent({
           <button
             type="button"
             onClick={clearAll}
-            className="flex shrink-0 items-center gap-1.5 rounded-xl border border-red-500/20 px-2.5 py-1.5 text-xs font-bold text-red-400 transition-all hover:bg-white/5 hover:text-red-300"
+            className="flex shrink-0 items-center gap-1.5 rounded-xl border border-red-500/20 px-2.5 py-1.5 text-xs font-bold text-white transition-all hover:bg-white/5 hover:text-white"
           >
             <RotateCcw size={13} />
             <span>Clear</span>
@@ -275,7 +275,7 @@ function GoalComposerContent({
             placeholder="What do you want to accomplish?"
             autoFocus
             maxLength={206}
-            className="w-full border-0 border-b border-white/10 bg-transparent px-0 py-1.5 text-lg font-bold text-white placeholder-white/20 outline-none transition-colors focus:border-[#A855F7] [font-family:var(--font-display)]"
+            className="w-full border-0 border-b border-white/10 bg-transparent px-0 py-1.5 text-lg font-bold text-white placeholder:text-[var(--ob-text-strong)] outline-none transition-colors focus:border-[#A855F7] [font-family:var(--font-display)]"
           />
         </div>
 
@@ -305,7 +305,7 @@ function GoalComposerContent({
                     onClick={() => setPriority(value)}
                     className="rounded-xl border px-1 py-2 text-center font-mono text-[10px] font-extrabold tracking-wider uppercase transition-all"
                     style={{
-                      color: active ? 'var(--ob-text-strong)' : color,
+                      color: 'var(--ob-text-strong)',
                       borderColor: active
                         ? color
                         : `color-mix(in srgb, ${color} 18.8%, transparent)`,
@@ -328,7 +328,7 @@ function GoalComposerContent({
                 <button
                   type="button"
                   onClick={() => setDueDate('')}
-                  className="font-mono text-[10px] font-bold tracking-wider text-red-400 uppercase transition-colors hover:text-red-300"
+                  className="font-mono text-[10px] font-bold tracking-wider text-white uppercase transition-colors hover:text-white"
                 >
                   Clear
                 </button>
@@ -340,8 +340,8 @@ function GoalComposerContent({
                 onClick={openDatePicker}
                 className="flex flex-1 items-center gap-2 rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-left text-xs font-bold text-white transition-all hover:border-[#A855F7]/40 hover:bg-white/[0.03]"
               >
-                <Calendar size={14} className="shrink-0 text-[#A855F7]" />
-                <span className={dueDate ? 'text-white' : 'text-white/35'}>
+                <Calendar size={14} className="shrink-0 text-white" />
+                <span className={dueDate ? 'text-white' : 'text-white'}>
                   {dueDate
                     ? new Date(dueDate).toLocaleDateString('en-US', {
                         weekday: 'short',
@@ -355,13 +355,13 @@ function GoalComposerContent({
               <button
                 type="button"
                 onClick={openDatePicker}
-                className="shrink-0 rounded-xl border border-[#A855F7]/20 bg-[#A855F7]/10 px-3 py-2 font-mono text-[11px] font-bold tracking-wider text-[#A855F7] uppercase transition-all hover:bg-[#A855F7]/20"
+                className="shrink-0 rounded-xl border border-[#A855F7]/20 bg-[#A855F7]/10 px-3 py-2 font-mono text-[11px] font-bold tracking-wider text-white uppercase transition-all hover:bg-[#A855F7]/20"
               >
                 Pick Date
               </button>
             </div>
             {dueDate && (
-              <span className="font-mono text-[10px] text-white/30">
+              <span className="font-mono text-[10px] text-white">
                 {toDateInputValue(dueDate)}
               </span>
             )}
@@ -373,7 +373,7 @@ function GoalComposerContent({
               <button
                 type="button"
                 onClick={openTagPicker}
-                className="flex items-center gap-1 font-mono text-[10px] font-bold tracking-wider text-[#A855F7] uppercase transition-colors hover:text-[#C084FC]"
+                className="flex items-center gap-1 font-mono text-[10px] font-bold tracking-wider text-white uppercase transition-colors hover:text-white"
               >
                 <Plus size={12} />
                 <span>Add Tag</span>
@@ -388,7 +388,7 @@ function GoalComposerContent({
                     onClick={() =>
                       setTags((current) => current.filter((entry) => entry !== tag))
                     }
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#A855F7]/40 bg-[#100F0E] px-2.5 py-1 font-mono text-[10px] font-extrabold text-[#C084FC] uppercase transition-colors hover:bg-[#1C1A18]"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#A855F7]/40 bg-[#100F0E] px-2.5 py-1 font-mono text-[10px] font-extrabold text-white uppercase transition-colors hover:bg-[#1C1A18]"
                   >
                     {tag}
                     <X size={10} />
@@ -399,9 +399,9 @@ function GoalComposerContent({
               <button
                 type="button"
                 onClick={openTagPicker}
-                className="flex w-full items-center gap-2 rounded-xl border border-dashed border-white/10 px-3 py-2 text-left text-xs text-white/30 transition-all hover:border-[#A855F7]/30 hover:text-white/60"
+                className="flex w-full items-center gap-2 rounded-xl border border-dashed border-white/10 px-3 py-2 text-left text-xs text-white transition-all hover:border-[#A855F7]/30 hover:text-white"
               >
-                <TagIcon size={13} className="text-[#A855F7]/60" />
+                <TagIcon size={13} className="text-white" />
                 <span>No tags selected. Tap to add tags...</span>
               </button>
             )}
@@ -409,7 +409,7 @@ function GoalComposerContent({
         </div>
 
         {error && (
-          <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">
+          <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-white">
             {error}
           </p>
         )}

@@ -325,7 +325,7 @@ function FlowsPage() {
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-2">
-                    <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-white/15 bg-[#161412] text-[#A855F7]">
+                    <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-white/15 bg-[#161412] text-white">
                       <Zap size={15} />
                     </div>
                     <div className="min-w-0">
@@ -335,7 +335,7 @@ function FlowsPage() {
                         </p>
                         <SyncStatusDot kind="flow" id={flow.id} />
                       </div>
-                      <span className="block truncate text-[11px] text-white/50">
+                      <span className="block truncate text-[11px] text-white">
                         {flow.kind || 'automation'}
                       </span>
                     </div>
@@ -350,8 +350,8 @@ function FlowsPage() {
                     <span
                       className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
                         flow.isPublic
-                          ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-400'
-                          : 'border-white/15 bg-white/5 text-white/50'
+                          ? 'border-emerald-500/25 bg-emerald-500/10 text-white'
+                          : 'border-white/15 bg-white/5 text-white'
                       }`}
                     >
                       {flow.isPublic ? 'Public' : 'Private'}
@@ -359,32 +359,32 @@ function FlowsPage() {
                   </div>
                 </div>
                 {flow.description && (
-                  <p className="mt-3 line-clamp-3 text-xs leading-relaxed text-white/60">
+                  <p className="mt-3 line-clamp-3 text-xs leading-relaxed text-white">
                     {flow.description}
                   </p>
                 )}
                 <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                  <span className="rounded-full border border-white/15 bg-white/5 px-2 py-0.5 text-[10px] font-bold text-white/60">
+                  <span className="rounded-full border border-white/15 bg-white/5 px-2 py-0.5 text-[10px] font-bold text-white">
                     {flow.kind || 'automation'}
                   </span>
-                  <span className="text-[10px] text-white/35">
+                  <span className="text-[10px] text-white">
                     {flow.stepCount} {flow.stepCount === 1 ? 'step' : 'steps'}
                   </span>
-                  <span className="text-[10px] text-white/35">
+                  <span className="text-[10px] text-white">
                     {flow.triggerCount} {flow.triggerCount === 1 ? 'trigger' : 'triggers'}
                   </span>
                   {flow.installed && (
-                    <span className="rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-400">
+                    <span className="rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-white">
                       Installed
                     </span>
                   )}
                 </div>
                 <div className="mt-auto flex items-center justify-between gap-2 pt-4">
-                  <span className="flex items-center gap-1 text-[11px] font-semibold text-white/50 transition group-hover:text-white">
+                  <span className="flex items-center gap-1 text-[11px] font-semibold text-white transition group-hover:text-white">
                     Details <ChevronRight size={12} />
                   </span>
                   {updated && (
-                    <span className="shrink-0 text-[10px] font-semibold text-white/35">
+                    <span className="shrink-0 text-[10px] font-semibold text-white">
                       {updated}
                     </span>
                   )}
@@ -398,7 +398,7 @@ function FlowsPage() {
       {signedIn && !offline && discover.length > 0 && (
         <section className="mt-8">
           <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">Discover</h2>
-          <p className="mt-1 text-sm text-[var(--ob-text-muted)]">
+          <p className="mt-1 text-sm text-white">
             Public flows shared by others. Install one to let it run here.
           </p>
           <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -411,39 +411,39 @@ function FlowsPage() {
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2">
-                      <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-white/15 bg-[#161412] text-[#A855F7]">
+                      <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-white/15 bg-[#161412] text-white">
                         <Zap size={15} />
                       </div>
                       <div className="min-w-0">
                         <p className="font-display truncate text-sm font-bold text-white">
                           {flow.name || 'Untitled flow'}
                         </p>
-                        <span className="block truncate text-[11px] text-white/50">
+                        <span className="block truncate text-[11px] text-white">
                           {flow.kind || 'automation'}
                         </span>
                       </div>
                     </div>
                     {installed && (
-                      <span className="shrink-0 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-400">
+                      <span className="shrink-0 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-white">
                         Installed
                       </span>
                     )}
                   </div>
                   {flow.description && (
-                    <p className="mt-3 line-clamp-3 text-xs leading-relaxed text-white/60">
+                    <p className="mt-3 line-clamp-3 text-xs leading-relaxed text-white">
                       {flow.description}
                     </p>
                   )}
                   <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                    <span className="rounded-full border border-white/15 bg-white/5 px-2 py-0.5 text-[10px] font-bold text-white/60">
+                    <span className="rounded-full border border-white/15 bg-white/5 px-2 py-0.5 text-[10px] font-bold text-white">
                       {flow.kind || 'automation'}
                     </span>
-                    <span className="text-[10px] text-white/35">
+                    <span className="text-[10px] text-white">
                       {flow.installCount} {flow.installCount === 1 ? 'install' : 'installs'}
                     </span>
                   </div>
                   <div className="mt-auto flex items-center justify-between gap-2 pt-4">
-                    <span className="flex items-center gap-1 text-[11px] font-semibold text-white/50">
+                    <span className="flex items-center gap-1 text-[11px] font-semibold text-white">
                       Details <ChevronRight size={12} />
                     </span>
                     <button
@@ -452,8 +452,8 @@ function FlowsPage() {
                       onClick={() => void toggleShared(flow.id)}
                       className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition disabled:opacity-50 ${
                         installed
-                          ? 'border-white/15 bg-white/5 text-white/70 hover:bg-white/10'
-                          : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20'
+                          ? 'border-white/15 bg-white/5 text-white hover:bg-white/10'
+                          : 'border-emerald-500/30 bg-emerald-500/10 text-white hover:bg-emerald-500/20'
                       }`}
                     >
                       {installed ? (

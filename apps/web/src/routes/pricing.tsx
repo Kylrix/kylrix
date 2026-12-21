@@ -113,19 +113,19 @@ function PricingPage() {
       <main className="mx-auto w-full max-w-5xl px-4 py-12 sm:px-6 sm:py-16">
         <Link
           to="/"
-          className="mb-8 inline-flex items-center gap-2 text-xs text-[var(--ob-text-subtle)] transition-colors hover:text-[var(--ob-text)]"
+          className="mb-8 inline-flex items-center gap-2 text-xs text-white transition-colors hover:text-[var(--ob-text)]"
         >
           <ArrowLeft size={14} />
           Back home
         </Link>
 
-        <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[var(--ob-primary)]">
+        <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-white">
           Plans &amp; pricing
         </p>
         <h1 className="mt-3 max-w-2xl text-3xl font-semibold tracking-tight text-[var(--ob-text-strong)] sm:text-4xl">
           Simple plans for private, local-first work
         </h1>
-        <p className="mt-3 max-w-2xl text-sm leading-6 text-[var(--ob-text-muted)] sm:text-base sm:leading-7">
+        <p className="mt-3 max-w-2xl text-sm leading-6 text-white sm:text-base sm:leading-7">
           Kylrix is free to start with your full private vault, sync, persistent memory, unlimited
           share links, and basic MCP/API access. Pro unlocks higher API limits, unlimited workspaces
           and agent keys, background flows, managed AI agents, and scoped keys. Teams
@@ -151,7 +151,7 @@ function PricingPage() {
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="text-lg font-semibold text-[var(--ob-text-strong)]">{plan.name}</h2>
                   {featured && (
-                    <span className="inline-flex items-center gap-1 rounded-full border border-[var(--ob-primary)]/40 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--ob-primary)]">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-[var(--ob-primary)]/40 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-white">
                       <Sparkles size={10} />
                       {plan.ledgerKey === 'TEAMS' ? 'Best for teams' : 'Popular'}
                     </span>
@@ -161,7 +161,7 @@ function PricingPage() {
                   <span className="text-3xl font-semibold text-[var(--ob-text-strong)]">
                     {plan.priceUsd === 0 ? '$0' : `$${plan.priceUsd}`}
                   </span>
-                  <span className="text-xs text-[var(--ob-text-subtle)]">
+                  <span className="text-xs text-white">
                     {plan.priceUsd === 0
                       ? 'forever'
                       : plan.ledgerKey === 'TEAMS'
@@ -170,16 +170,16 @@ function PricingPage() {
                   </span>
                 </div>
                 {plan.ledgerKey === 'PRO' && (
-                  <p className="mt-1.5 text-[10px] leading-4 text-[var(--ob-text-subtle)]">
+                  <p className="mt-1.5 text-[10px] leading-4 text-white">
                     Yearly: $126 (12 months for the price of 10.5).
                   </p>
                 )}
                 {plan.ledgerKey === 'TEAMS' && (
-                  <p className="mt-1.5 text-[10px] leading-4 text-[var(--ob-text-subtle)]">
+                  <p className="mt-1.5 text-[10px] leading-4 text-white">
                     Yearly: $630 base + $105/year per extra seat (12 months for the price of 10.5).
                   </p>
                 )}
-                <p className="mt-2 text-xs leading-5 text-[var(--ob-text-muted)]">
+                <p className="mt-2 text-xs leading-5 text-white">
                   {plan.description}
                 </p>
 
@@ -187,9 +187,9 @@ function PricingPage() {
                   {plan.features.map((feature) => (
                     <li
                       key={feature}
-                      className="flex items-start gap-2 text-xs leading-5 text-[var(--ob-text-muted)]"
+                      className="flex items-start gap-2 text-xs leading-5 text-white"
                     >
-                      <Check size={12} className="mt-0.5 shrink-0 text-[var(--ob-primary)]" />
+                      <Check size={12} className="mt-0.5 shrink-0 text-white" />
                       <span>{feature}</span>
                     </li>
                   ))}
@@ -216,7 +216,7 @@ function PricingPage() {
             <h2 className="mb-2 text-base font-semibold text-[var(--ob-text-strong)]">
               What you pay for
             </h2>
-            <p className="text-xs leading-5 text-[var(--ob-text-muted)]">
+            <p className="text-xs leading-5 text-white">
               Paid plans are monthly or yearly subscriptions for hosted software access: higher API
               limits, unlimited workspaces and agent keys, background flows, managed AI features,
               team roles, shared vaults, audit logs, scoped keys, and Security Manager
@@ -230,7 +230,7 @@ function PricingPage() {
             <h2 className="mb-2 text-base font-semibold text-[var(--ob-text-strong)]">
               Payment methods
             </h2>
-            <ul className="flex flex-col gap-2 text-xs leading-5 text-[var(--ob-text-muted)]">
+            <ul className="flex flex-col gap-2 text-xs leading-5 text-white">
               <li>
                 <span className="font-semibold text-[var(--ob-text-strong)]">Card:</span> Visa and
                 Mastercard, securely processed by Bachs.
@@ -244,7 +244,7 @@ function PricingPage() {
           </div>
         </section>
 
-        <footer className="mt-10 flex flex-col items-start justify-between gap-4 border-t border-[var(--ob-border)] pt-6 text-xs text-[var(--ob-text-subtle)] sm:flex-row sm:items-center">
+        <footer className="mt-10 flex flex-col items-start justify-between gap-4 border-t border-[var(--ob-border)] pt-6 text-xs text-white sm:flex-row sm:items-center">
           <p>Prices in USD. Taxes may apply where required by law.</p>
           <nav className="flex flex-wrap items-center gap-4" aria-label="Legal">
             <Link to="/terms-of-service" className="transition-colors hover:text-[var(--ob-text)]">

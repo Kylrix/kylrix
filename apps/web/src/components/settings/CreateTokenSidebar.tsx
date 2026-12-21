@@ -142,7 +142,7 @@ function CreateTokenContent({
       >
         <div className="flex flex-col gap-4">
           <SidebarCard className="border-amber-500/25">
-            <p className="text-xs leading-5 font-medium text-amber-300">
+            <p className="text-xs leading-5 font-medium text-white">
               This key is shown once. Store it somewhere safe before closing this panel.
             </p>
           </SidebarCard>
@@ -223,7 +223,7 @@ function CreateTokenContent({
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center justify-between gap-2">
             <SidebarLabel>Permissions</SidebarLabel>
-            <span className="font-mono text-[10px] text-white/30">{scopes.length} selected</span>
+            <span className="font-mono text-[10px] text-white">{scopes.length} selected</span>
           </div>
           <div className="flex flex-wrap gap-1.5">
             {TOKEN_SCOPE_OPTIONS.map((option) => {
@@ -237,7 +237,7 @@ function CreateTokenContent({
                   className={`cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
                     active
                       ? 'border-[#6366F1] bg-[#6366F1]/15 text-white'
-                      : 'border-white/10 bg-[var(--ob-surface)] text-white/45 hover:border-white/20 hover:text-white/70'
+                      : 'border-white/10 bg-[var(--ob-surface)] text-white hover:border-white/20 hover:text-white'
                   }`}
                 >
                   {option.label}
@@ -245,13 +245,13 @@ function CreateTokenContent({
               )
             })}
           </div>
-          <span className="text-[11px] leading-4 font-medium text-white/35">
+          <span className="text-[11px] leading-4 font-medium text-white">
             Choose only what this key needs. You can revoke it at any time.
           </span>
         </div>
 
         {error && (
-          <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs leading-5 font-medium text-red-300">
+          <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs leading-5 font-medium text-white">
             {error}
           </p>
         )}

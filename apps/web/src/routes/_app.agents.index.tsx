@@ -174,7 +174,7 @@ function AgentSessionsPage() {
               className={`rounded-lg px-3 py-1.5 text-xs font-medium capitalize transition-colors ${
                 scope === tab
                   ? 'bg-[var(--ob-chip)] text-[var(--ob-text-strong)]'
-                  : 'text-[var(--ob-text-muted)] hover:text-[var(--ob-text)]'
+                  : 'text-white hover:text-[var(--ob-text)]'
               }`}
             >
               {tab === 'workspace' && active ? active.name : tab} ({counts[tab]})
@@ -206,7 +206,7 @@ function AgentSessionsPage() {
               <button
                 type="button"
                 onClick={() => setChosenScope('all')}
-                className="rounded-xl border border-[var(--ob-border)] px-4 py-2 text-sm font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+                className="rounded-xl border border-[var(--ob-border)] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
               >
                 Show all sessions
               </button>
@@ -220,23 +220,23 @@ function AgentSessionsPage() {
               'flex items-center gap-3 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 transition-colors hover:border-[var(--ob-border-mid)]'
             const body = (
               <>
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--ob-chip)] text-[var(--ob-text-subtle)]">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--ob-chip)] text-white">
                   <Bot size={15} />
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="flex min-w-0 items-center gap-1.5">
                     <p className="flex min-w-0 flex-1 items-center gap-1.5 truncate text-sm font-semibold text-[var(--ob-text-strong)]">
-                      {session.isPinned && <Pin size={12} className="shrink-0 text-[var(--ob-primary)]" />}
+                      {session.isPinned && <Pin size={12} className="shrink-0 text-white" />}
                       {session.title || 'Untitled session'}
                     </p>
                     <SyncStatusDot kind="agent" id={session.id} />
                   </div>
-                  <p className="text-[11px] text-[var(--ob-text-subtle)]">
+                  <p className="text-[11px] text-white">
                     {session.harness ?? 'kylrix'} · {formatRelativeTime(session.updatedAt)}
                   </p>
                 </div>
                 {session.status && (
-                  <span className="shrink-0 rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium uppercase text-[var(--ob-text-subtle)]">
+                  <span className="shrink-0 rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium uppercase text-white">
                     {session.status}
                   </span>
                 )}
@@ -263,7 +263,7 @@ function AgentSessionsPage() {
                     workspaceId={session.workspaceId ?? null}
                     row={session}
                     onDelete={() => removeSession(session)}
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-transparent text-[var(--ob-text-subtle)] transition-colors hover:border-[var(--ob-border)] hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-transparent text-white transition-colors hover:border-[var(--ob-border)] hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
                   />
                 </ContextMenuTarget>
               </li>

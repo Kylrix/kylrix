@@ -35,7 +35,7 @@ export function ArchitectureShowcase() {
       <div aria-hidden="true" className="landing-section-aura" />
       <div className="mx-auto max-w-[1280px] px-4 py-16 sm:px-6 sm:py-20 lg:py-24">
         <div className="mb-10 max-w-3xl sm:mb-14">
-          <p className="mb-3 inline-flex items-center gap-2.5 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#A8A29E]">
+          <p className="mb-3 inline-flex items-center gap-2.5 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-white">
             <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#6366F1] shadow-[0_0_14px_rgba(99,102,241,0.9)]" />
             01. Precision Architecture
           </p>
@@ -46,7 +46,7 @@ export function ArchitectureShowcase() {
             Built like an engineering instrument,{' '}
             <span className="landing-gradient-text">not another cloud silo.</span>
           </h2>
-          <p className="text-sm leading-relaxed text-[#D6D3D1] sm:text-lg">
+          <p className="text-sm leading-relaxed text-white sm:text-lg">
             Most AI tools force an awkward trade-off: lock your project notes inside proprietary
             chat histories and paste plaintext `.env` keys where agents can leak them. Kylrix
             unifies notes, workflows, and vault secrets under one human-owned schema.
@@ -58,13 +58,13 @@ export function ArchitectureShowcase() {
           className="landing-card mb-8 grid grid-cols-1 gap-8 rounded-3xl border border-white/[0.14] bg-[#000000] p-5 shadow-[0_40px_120px_-70px_rgba(16,185,129,0.5)] sm:p-10 lg:grid-cols-12 lg:items-end"
         >
           <div className="min-w-0 lg:col-span-7">
-            <p className="mb-3 font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[#10B981]">
+            <p className="mb-3 font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-white">
               01. Client-Encrypted Vault
             </p>
             <h3 className="mb-4 font-display text-2xl font-bold tracking-tight text-balance text-white sm:text-3xl">
               Personal keys make the vault zero-exposure.
             </h3>
-            <p className="text-sm leading-relaxed text-[#D6D3D1] sm:text-base">
+            <p className="text-sm leading-relaxed text-white sm:text-base">
               Passwords, API keys, and TOTP 2FA seeds are encrypted inside your browser with
               Argon2id (64 MiB) and AES-256-GCM before sync. A personal master password or passkey
               keeps the server blind; default managed accounts can be unwrapped by the server until
@@ -75,19 +75,19 @@ export function ArchitectureShowcase() {
 
           <dl className="divide-y divide-white/[0.12] border-y border-white/[0.12] lg:col-span-5">
             <div className="flex flex-col gap-1 py-3.5 sm:flex-row sm:flex-wrap sm:items-baseline sm:justify-between sm:gap-2 sm:py-3">
-              <dt className="text-xs font-medium text-[#A8A29E]">Key Derivation</dt>
+              <dt className="text-xs font-medium text-white">Key Derivation</dt>
               <dd className="font-mono text-xs tabular-nums text-white sm:text-right">
                 Argon2id (64 MiB) / Passkey
               </dd>
             </div>
             <div className="flex flex-col gap-1 py-3.5 sm:flex-row sm:flex-wrap sm:items-baseline sm:justify-between sm:gap-2 sm:py-3">
-              <dt className="text-xs font-medium text-[#A8A29E]">Agent Execution Tokens</dt>
+              <dt className="text-xs font-medium text-white">Agent Execution Tokens</dt>
               <dd className="font-mono text-xs text-white sm:text-right">
                 HKDF-SHA256 · Zeroized per request
               </dd>
             </div>
             <div className="flex flex-col gap-1 py-3.5 sm:flex-row sm:flex-wrap sm:items-baseline sm:justify-between sm:gap-2 sm:py-3">
-              <dt className="text-xs font-medium text-[#A8A29E]">Sensitive Actions</dt>
+              <dt className="text-xs font-medium text-white">Sensitive Actions</dt>
               <dd className="font-mono text-xs text-white sm:text-right">Sudo mode re-verification</dd>
             </div>
           </dl>
@@ -103,12 +103,12 @@ export function ArchitectureShowcase() {
                     className="flex flex-col justify-between gap-1 px-4 py-3 text-xs transition-colors hover:bg-white/[0.025] sm:flex-row sm:items-center"
                   >
                     <div className="min-w-0">
-                      <span className="mr-2 font-mono font-semibold text-[#818CF8]">
+                      <span className="mr-2 font-mono font-semibold text-white">
                         {item.layer}
                       </span>
-                      <span className="text-[#D6D3D1]">{item.detail}</span>
+                      <span className="text-white">{item.detail}</span>
                     </div>
-                    <span className="landing-chip shrink-0 rounded-full px-2 py-0.5 font-mono text-[10px] text-[#D6D3D1]">
+                    <span className="landing-chip shrink-0 rounded-full px-2 py-0.5 font-mono text-[10px] text-white">
                       {item.tag}
                     </span>
                   </div>
@@ -118,13 +118,13 @@ export function ArchitectureShowcase() {
 
             <div className="flex flex-1 flex-col justify-between gap-6 p-5 sm:p-8">
               <div>
-                <p className="mb-2.5 font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[#818CF8]">
+                <p className="mb-2.5 font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-white">
                   02. Persistent Agent Memory
                 </p>
                 <h3 className="mb-3 font-display text-xl font-bold tracking-tight text-balance text-white sm:text-2xl">
                   One schema across MCP, Web, CLI, and VS Code.
                 </h3>
-                <p className="text-sm leading-relaxed text-[#D6D3D1] sm:text-base">
+                <p className="text-sm leading-relaxed text-white sm:text-base">
                   Notes, goals, forms, events, chats, and automated flows live in the same
                   local-first SQLite and IndexedDB store. Every entity belongs to your human
                   account—agents join workspaces with scoped permissions rather than ghost
@@ -132,7 +132,7 @@ export function ArchitectureShowcase() {
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-white/[0.1] pt-4 text-xs text-[#A8A29E]">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-white/[0.1] pt-4 text-xs text-white">
                 <span>Local RxDB + SQLite</span>
                 <span aria-hidden="true">·</span>
                 <span>Realtime Cloudflare Relay</span>
@@ -151,12 +151,12 @@ export function ArchitectureShowcase() {
                     className="landing-card-warm flex flex-col justify-between gap-3 rounded-xl border border-white/[0.12] bg-[#000000] p-4 transition-transform hover:-translate-y-0.5"
                   >
                     <div>
-                      <p className="mb-1 font-mono text-xs font-semibold text-[#FBBF24]">
+                      <p className="mb-1 font-mono text-xs font-semibold text-white">
                         {mode.title}
                       </p>
                       <p className="text-xs leading-relaxed text-white">{mode.stack}</p>
                     </div>
-                    <p className="border-t border-white/[0.1] pt-2 font-mono text-[10px] text-[#A8A29E]">
+                    <p className="border-t border-white/[0.1] pt-2 font-mono text-[10px] text-white">
                       {mode.note}
                     </p>
                   </div>
@@ -166,20 +166,20 @@ export function ArchitectureShowcase() {
 
             <div className="flex flex-1 flex-col justify-between gap-6 p-5 sm:p-8">
               <div>
-                <p className="mb-2.5 font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[#FBBF24]">
+                <p className="mb-2.5 font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-white">
                   03. Full Data Sovereignty
                 </p>
                 <h3 className="mb-3 font-display text-xl font-bold tracking-tight text-balance text-white sm:text-2xl">
                   Run on kylrix.tech or boot one container on your own metal.
                 </h3>
-                <p className="text-sm leading-relaxed text-[#D6D3D1] sm:text-base">
+                <p className="text-sm leading-relaxed text-white sm:text-base">
                   No sprawling microservice fleet—no Redis, MariaDB, or vendor lock-in. Deploy one
                   container with a single SQLite file (WAL) and automatic Caddy HTTPS. Export
                   everything anytime as JSON, Markdown, or encrypted HTML.
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-white/[0.1] pt-4 text-xs text-[#A8A29E]">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-white/[0.1] pt-4 text-xs text-white">
                 <span>JSON / Markdown / Encrypted HTML Export</span>
                 <span aria-hidden="true">·</span>
                 <span>AGPL-3.0 Core</span>

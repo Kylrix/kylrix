@@ -43,7 +43,7 @@ export function ObjectComments({
   return (
     <section className="mt-5 rounded-[22px] border border-white/[0.08] bg-black p-5 sm:p-6">
       <h2 className="flex items-center gap-2 font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-white">
-        <MessageCircle size={13} className="text-[#6366F1]" />
+        <MessageCircle size={13} className="text-white" />
         Discussion
         {comments.length > 0 && <span className="font-mono">({comments.length})</span>}
       </h2>
@@ -105,7 +105,7 @@ export function ObjectComments({
       )}
 
       {error && (
-        <p className="mt-3 rounded-xl border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-400">
+        <p className="mt-3 rounded-xl border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-white">
           {error}
         </p>
       )}

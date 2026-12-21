@@ -31,7 +31,7 @@ export function CopyPublicLinkButton({ path, className }: { path: string; classN
       title={copied ? 'Link copied' : 'Copy public link'}
       className={
         className ??
-        'inline-flex items-center gap-1 rounded-lg border border-[var(--ob-border)] px-2.5 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]'
+        'inline-flex items-center gap-1 rounded-lg border border-[var(--ob-border)] px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]'
       }
     >
       {copied ? <Check size={12} /> : <Link2 size={12} />}

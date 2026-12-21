@@ -156,7 +156,7 @@ function NotFoundPage() {
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-[var(--ob-canvas)] px-6 text-center text-[var(--ob-text)]">
       <p className="text-5xl font-bold tracking-tight text-[var(--ob-text-strong)]">404</p>
-      <p className="text-sm text-[var(--ob-text-muted)]">
+      <p className="text-sm text-white">
         That page does not exist or has moved.
       </p>
       <Link
@@ -173,7 +173,7 @@ function RootErrorPage({ error, reset }: { error: unknown; reset: () => void }) 
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-[var(--ob-canvas)] px-6 text-center text-[var(--ob-text)]">
       <p className="text-lg font-semibold text-[var(--ob-text-strong)]">Something went wrong</p>
-      <p className="max-w-md text-sm text-[var(--ob-text-muted)]">
+      <p className="max-w-md text-sm text-white">
         {error instanceof Error && error.message
           ? error.message
           : 'An unexpected error occurred. Please try again.'}

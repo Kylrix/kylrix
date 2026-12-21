@@ -51,7 +51,7 @@ const CARD_CLASS =
   'rounded-2xl border-2 border-[var(--ob-border)] bg-[var(--ob-surface)] p-4 shadow-xl sm:p-5'
 const INPUT_CLASS =
   'w-full rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-xs text-[var(--ob-text)] outline-none focus:border-[var(--ob-primary)]'
-const LABEL_CLASS = 'text-[10px] font-bold uppercase tracking-wider text-[var(--ob-text-subtle)]'
+const LABEL_CLASS = 'text-[10px] font-bold uppercase tracking-wider text-white'
 const BTN_PRIMARY =
   'inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--ob-primary)] px-3.5 py-2 text-xs font-bold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 disabled:opacity-50'
 const BTN_GHOST =
@@ -71,11 +71,11 @@ function shortId(value: string | null): string {
 
 function statusTone(status: string): string {
   const normalized = status.toLowerCase()
-  if (normalized === 'success' || normalized === 'ok') return 'text-[var(--ob-success)]'
+  if (normalized === 'success' || normalized === 'ok') return 'text-white'
   if (normalized === 'denied' || normalized === 'error' || normalized === 'failed') {
-    return 'text-[var(--ob-danger)]'
+    return 'text-white'
   }
-  return 'text-[var(--ob-text-muted)]'
+  return 'text-white'
 }
 
 function compactFilters(filters: AuditFilters) {
@@ -185,14 +185,14 @@ export function AuditLogPanel({ mode }: { mode: 'account' | 'admin' }) {
     <div className={CARD_CLASS}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-3">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--ob-primary)]/25 bg-[var(--ob-primary)]/10 text-[var(--ob-tone-indigo-soft)]">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--ob-primary)]/25 bg-[var(--ob-primary)]/10 text-white">
             <Activity size={18} />
           </span>
           <div>
             <h3 className="text-sm font-black text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
               {mode === 'admin' ? 'System audit trail' : 'Account audit trail'}
             </h3>
-            <p className="mt-0.5 text-[11px] font-medium text-[var(--ob-text-muted)]">
+            <p className="mt-0.5 text-[11px] font-medium text-white">
               {mode === 'admin'
                 ? 'Every audited action across the deployment. Filter by actor, workspace, source, and status.'
                 : 'Every action tied to your account, including who acted and on whose behalf it happened.'}
@@ -342,14 +342,14 @@ export function AuditLogPanel({ mode }: { mode: 'account' | 'admin' }) {
       </div>
 
       {error && (
-        <p className="mt-3 rounded-xl border border-[var(--ob-danger)]/30 bg-[var(--ob-danger)]/10 px-3 py-2 text-xs font-semibold text-[var(--ob-danger)]">
+        <p className="mt-3 rounded-xl border border-[var(--ob-danger)]/30 bg-[var(--ob-danger)]/10 px-3 py-2 text-xs font-semibold text-white">
           {error}
         </p>
       )}
 
       <ul className="mt-4 divide-y divide-[var(--ob-border)] rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)]">
         {entries.length === 0 && (
-          <li className="px-3 py-8 text-center text-xs text-[var(--ob-text-subtle)]">
+          <li className="px-3 py-8 text-center text-xs text-white">
             {loading ? 'Loading audit events…' : 'No audit events match these filters.'}
           </li>
         )}
@@ -366,13 +366,13 @@ export function AuditLogPanel({ mode }: { mode: 'account' | 'admin' }) {
                   <p className="truncate text-xs font-bold text-[var(--ob-text-strong)]">
                     {entry.action}
                     {entry.resourceType ? (
-                      <span className="ml-1.5 font-mono text-[10px] font-medium text-[var(--ob-text-subtle)]">
+                      <span className="ml-1.5 font-mono text-[10px] font-medium text-white">
                         {entry.resourceType}
                         {entry.resourceId ? `:${shortId(entry.resourceId)}` : ''}
                       </span>
                     ) : null}
                   </p>
-                  <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 truncate text-[11px] text-[var(--ob-text-muted)]">
+                  <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 truncate text-[11px] text-white">
                     <span className="inline-flex items-center gap-1">
                       <UserRound size={10} />
                       {entry.actorEmail || entry.actorUserId || entry.userId || 'unknown actor'}
@@ -384,17 +384,17 @@ export function AuditLogPanel({ mode }: { mode: 'account' | 'admin' }) {
                       </span>
                     ) : null}
                     {entry.onBehalfOfUserId && entry.onBehalfOfUserId !== entry.actorUserId ? (
-                      <span className="font-mono text-[10px] text-[var(--ob-text-subtle)]">
+                      <span className="font-mono text-[10px] text-white">
                         for {shortId(entry.onBehalfOfUserId)}
                       </span>
                     ) : null}
                     {entry.workspaceId ? (
-                      <span className="font-mono text-[10px] text-[var(--ob-text-subtle)]">
+                      <span className="font-mono text-[10px] text-white">
                         ws {shortId(entry.workspaceId)}
                       </span>
                     ) : null}
                     {entry.source ? (
-                      <span className="font-mono text-[10px] text-[var(--ob-text-subtle)]">
+                      <span className="font-mono text-[10px] text-white">
                         {entry.source}
                         {entry.method ? ` · ${entry.method}` : ''}
                       </span>
@@ -403,17 +403,17 @@ export function AuditLogPanel({ mode }: { mode: 'account' | 'admin' }) {
                 </div>
                 <div className="flex shrink-0 items-center gap-2 text-[10px]">
                   <span className={`font-bold ${statusTone(entry.status)}`}>{entry.status}</span>
-                  <span className="text-[var(--ob-text-subtle)]">
+                  <span className="text-white">
                     {formatTimestamp(entry.createdAt)}
                   </span>
                   <ChevronDown
                     size={12}
-                    className={`text-[var(--ob-text-subtle)] transition-transform ${isExpanded ? 'rotate-180' : ''}`}
+                    className={`text-white transition-transform ${isExpanded ? 'rotate-180' : ''}`}
                   />
                 </div>
               </button>
               {isExpanded && (
-                <div className="mt-2 grid grid-cols-1 gap-1 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] p-2.5 font-mono text-[10px] text-[var(--ob-text-muted)] sm:grid-cols-2">
+                <div className="mt-2 grid grid-cols-1 gap-1 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] p-2.5 font-mono text-[10px] text-white sm:grid-cols-2">
                   <span>event: {entry.id}</span>
                   <span>account: {entry.userId || '—'}</span>
                   <span>actor user: {entry.actorUserId || '—'}</span>
@@ -441,7 +441,7 @@ export function AuditLogPanel({ mode }: { mode: 'account' | 'admin' }) {
       </ul>
 
       <div className="mt-3 flex items-center justify-between gap-2">
-        <span className="text-[10px] font-medium text-[var(--ob-text-subtle)]">
+        <span className="text-[10px] font-medium text-white">
           Showing {entries.length} event{entries.length === 1 ? '' : 's'}
           {hasMore ? ' · more available' : ''}
         </span>

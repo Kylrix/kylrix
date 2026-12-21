@@ -451,7 +451,7 @@ function EventDetailContent() {
           <article className="overflow-hidden rounded-[22px] border border-white/[0.08] bg-black shadow-[0_24px_60px_-28px_rgba(0,0,0,0.95)]">
             <div className="border-b border-white/[0.08] p-5 sm:p-8">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#6366F1]/35 bg-[#6366F1]/10 px-2.5 py-1 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[#6366F1]">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#6366F1]/35 bg-[#6366F1]/10 px-2.5 py-1 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-white">
                   <Globe size={11} />
                   Shared event
                 </span>
@@ -469,7 +469,7 @@ function EventDetailContent() {
             <div className="grid gap-3 p-5 sm:grid-cols-2 sm:p-8">
               <div className="rounded-2xl border border-white/[0.08] bg-[#161412] p-4">
                 <p className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-white">
-                  <CalendarDays size={12} className="text-[#6366F1]" />
+                  <CalendarDays size={12} className="text-white" />
                   Date &amp; time
                 </p>
                 <p className="mt-2 text-base font-bold text-white">
@@ -489,7 +489,7 @@ function EventDetailContent() {
               {(shared.meetingUrl || shared.location) && (
                 <div className="rounded-2xl border border-white/[0.08] bg-[#161412] p-4">
                   <p className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-white">
-                    <MapPin size={12} className="text-[#6366F1]" />
+                    <MapPin size={12} className="text-white" />
                     Where
                   </p>
                   {shared.location && (
@@ -580,7 +580,7 @@ function EventDetailContent() {
         <div className="mx-auto w-full max-w-3xl px-4 pb-12 pt-4 sm:px-6">
           <Link
             to="/events"
-            className="mb-3 inline-flex items-center gap-1.5 text-sm font-semibold text-white hover:text-[#6366F1]"
+            className="mb-3 inline-flex items-center gap-1.5 text-sm font-semibold text-white hover:text-white"
           >
             <ArrowLeft size={15} />
             Events
@@ -597,7 +597,7 @@ function EventDetailContent() {
               onChange={(input) => setOfflineTitle(input.target.value)}
               placeholder="Event title"
               maxLength={206}
-              className="w-full bg-transparent text-3xl font-extrabold tracking-tight text-white outline-none placeholder:text-white/35 [font-family:var(--font-display)]"
+              className="w-full bg-transparent text-3xl font-extrabold tracking-tight text-white outline-none placeholder:text-[var(--ob-text-strong)] [font-family:var(--font-display)]"
             />
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
               <input
@@ -777,7 +777,7 @@ function EventDetailContent() {
   }
 
   const inputClass =
-    'w-full rounded-xl border border-white/[0.12] bg-[#0B0A09] px-3.5 py-2.5 text-sm text-white outline-none placeholder:text-white/35 focus:border-[#6366F1]'
+    'w-full rounded-xl border border-white/[0.12] bg-[#0B0A09] px-3.5 py-2.5 text-sm text-white outline-none placeholder:text-[var(--ob-text-strong)] focus:border-[#6366F1]'
 
   return (
     <SharedPageShell signedIn={signedIn}>
@@ -785,7 +785,7 @@ function EventDetailContent() {
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <Link
             to="/events"
-            className="inline-flex items-center gap-1.5 text-sm font-semibold text-white transition-colors hover:text-[#6366F1]"
+            className="inline-flex items-center gap-1.5 text-sm font-semibold text-white transition-colors hover:text-white"
           >
             <ArrowLeft size={15} />
             Events
@@ -800,7 +800,7 @@ function EventDetailContent() {
               aria-label={reminderEnabled ? 'Turn off the start reminder' : 'Remind me before it starts'}
               className={`flex h-9 w-9 items-center justify-center rounded-xl border transition-colors disabled:opacity-50 ${
                 reminderEnabled
-                  ? 'border-[#6366F1]/50 bg-[#6366F1]/10 text-[#6366F1]'
+                  ? 'border-[#6366F1]/50 bg-[#6366F1]/10 text-white'
                   : 'border-white/20 bg-black text-white hover:border-white/40'
               }`}
             >
@@ -814,7 +814,7 @@ function EventDetailContent() {
               aria-label={isPublic ? 'Manage sharing' : 'Share publicly'}
               className={`flex h-9 w-9 items-center justify-center rounded-xl border transition-colors disabled:opacity-50 ${
                 isPublic
-                  ? 'border-[#6366F1]/50 bg-[#6366F1]/10 text-[#6366F1]'
+                  ? 'border-[#6366F1]/50 bg-[#6366F1]/10 text-white'
                   : 'border-white/20 bg-black text-white hover:border-white/40'
               }`}
             >
@@ -852,14 +852,14 @@ function EventDetailContent() {
         {isPublic && (
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#6366F1]/30 bg-[#6366F1]/10 px-4 py-3">
             <p className="flex items-center gap-1.5 text-xs font-medium text-white">
-              <Globe size={13} className="text-[#6366F1]" />
+              <Globe size={13} className="text-white" />
               Anyone with this link can view the event.
             </p>
             <Link
               to="/events/$id"
               params={{ id }}
               target="_blank"
-              className="text-xs font-semibold text-[#6366F1] hover:underline"
+              className="text-xs font-semibold text-white hover:underline"
             >
               Open public link
             </Link>
@@ -875,7 +875,7 @@ function EventDetailContent() {
             }}
             placeholder="Event title"
             maxLength={206}
-            className="w-full bg-transparent text-3xl font-extrabold tracking-tight text-white outline-none placeholder:text-white/35 [font-family:var(--font-display)]"
+            className="w-full bg-transparent text-3xl font-extrabold tracking-tight text-white outline-none placeholder:text-[var(--ob-text-strong)] [font-family:var(--font-display)]"
           />
           <MarkdownEditor
             value={description}
@@ -958,7 +958,7 @@ function EventDetailContent() {
           </div>
 
           {error && (
-            <p className="mt-3 rounded-xl border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-400">
+            <p className="mt-3 rounded-xl border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-white">
               {error}
             </p>
           )}
@@ -969,7 +969,7 @@ function EventDetailContent() {
             </span>
             <div className="flex items-center gap-2">
               {saved && (
-                <span className="text-xs text-emerald-400">Saved</span>
+                <span className="text-xs text-white">Saved</span>
               )}
               <button
                 type="button"

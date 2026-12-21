@@ -113,16 +113,16 @@ export function SidebarChoiceButton({
       className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-[var(--ob-border)] ${surface === 'canvas' ? 'bg-[var(--ob-canvas)]' : 'bg-[var(--ob-surface)]'} px-3 py-2 text-left text-sm transition-colors hover:border-[var(--ob-primary)] focus-visible:border-[var(--ob-primary)] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 ${className}`}
     >
       <span className="flex min-w-0 items-center gap-2">
-        {icon && <span className="shrink-0 text-[var(--ob-text-subtle)]">{icon}</span>}
+        {icon && <span className="shrink-0 text-white">{icon}</span>}
         <span
           className={`truncate font-medium ${
-            empty ? 'text-[var(--ob-text-subtle)]' : 'text-[var(--ob-text-strong)]'
+            empty ? 'text-white' : 'text-[var(--ob-text-strong)]'
           }`}
         >
           {empty ? placeholder : value}
         </span>
       </span>
-      <ChevronRight size={14} className="shrink-0 text-[var(--ob-text-subtle)]" />
+      <ChevronRight size={14} className="shrink-0 text-white" />
     </button>
   )
 }

@@ -304,7 +304,7 @@ function IdeaPageContent() {
           <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_280px]">
             <div className="min-w-0">
               <article className="rounded-[22px] border border-white/[0.08] bg-black p-5 sm:p-7">
-                <p className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-[#6366F1]">
+                <p className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-white">
                   Shared idea
                 </p>
                 <h1 className="mt-2 break-words text-3xl font-extrabold tracking-tight text-white [font-family:var(--font-display)] sm:text-4xl">
@@ -330,7 +330,7 @@ function IdeaPageContent() {
                     {shared.tags.map((tag) => (
                       <span
                         key={tag}
-                        className="rounded-full border border-[#6366F1]/20 bg-[#6366F1]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#6366F1]"
+                        className="rounded-full border border-[#6366F1]/20 bg-[#6366F1]/10 px-2.5 py-0.5 text-[11px] font-semibold text-white"
                       >
                         {tag}
                       </span>
@@ -346,7 +346,7 @@ function IdeaPageContent() {
                   Visibility
                 </p>
                 <p className="mt-2 flex items-center gap-1.5 text-sm font-semibold text-white">
-                  <Globe size={14} className="text-[#6366F1]" />
+                  <Globe size={14} className="text-white" />
                   Public link
                 </p>
                 <p className="mt-1 text-xs leading-5 text-white">
@@ -417,14 +417,14 @@ function IdeaPageContent() {
         <div className="mx-auto w-full max-w-[1000px] px-4 pb-12 pt-4 sm:px-6">
           <Link
             to="/ideas"
-            className="mb-3 inline-flex items-center gap-1.5 text-sm font-semibold text-white hover:text-[#6366F1]"
+            className="mb-3 inline-flex items-center gap-1.5 text-sm font-semibold text-white hover:text-white"
           >
             <ArrowLeft size={15} />
             Ideas
           </Link>
           <div className="rounded-[22px] border border-white/[0.08] bg-black p-5 sm:p-7">
             <div className="mb-3 flex flex-wrap items-center gap-2">
-              {cachedIdea.isPinned && <Pin size={13} className="text-[#F59E0B]" />}
+              {cachedIdea.isPinned && <Pin size={13} className="text-white" />}
               <span className="ml-auto text-[11px] text-white">
                 {formatRelativeTime(cachedIdea.updatedAt)}
               </span>
@@ -445,7 +445,7 @@ function IdeaPageContent() {
                   onChange={(event) => setOfflineTitle(event.target.value)}
                   placeholder="Untitled idea"
                   maxLength={206}
-                  className="w-full bg-transparent text-3xl font-extrabold tracking-tight text-white outline-none placeholder:text-white/35 [font-family:var(--font-display)]"
+                  className="w-full bg-transparent text-3xl font-extrabold tracking-tight text-white outline-none placeholder:text-[var(--ob-text-strong)] [font-family:var(--font-display)]"
                 />
                 <MarkdownEditor
                   value={offlineContent}
@@ -474,7 +474,7 @@ function IdeaPageContent() {
                 {cachedIdea.tags.map((tag) => (
                   <span
                     key={tag}
-                    className="rounded-full border border-[#6366F1]/20 bg-[#6366F1]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#6366F1]"
+                    className="rounded-full border border-[#6366F1]/20 bg-[#6366F1]/10 px-2.5 py-0.5 text-[11px] font-semibold text-white"
                   >
                     {tag}
                   </span>
@@ -619,7 +619,7 @@ function IdeaPageContent() {
         <div className="mb-3 flex items-center justify-between gap-3">
           <Link
             to="/ideas"
-            className="inline-flex items-center gap-1.5 text-sm font-semibold text-white transition-colors hover:text-[#6366F1]"
+            className="inline-flex items-center gap-1.5 text-sm font-semibold text-white transition-colors hover:text-white"
           >
             <ArrowLeft size={15} />
             Ideas
@@ -644,14 +644,14 @@ function IdeaPageContent() {
         {current.isPublic && !locked && (
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#6366F1]/30 bg-[#6366F1]/10 px-4 py-3">
             <p className="flex items-center gap-1.5 text-xs font-medium text-white">
-              <Globe size={13} className="text-[#6366F1]" />
+              <Globe size={13} className="text-white" />
               Anyone with this link can read the idea.
             </p>
             <Link
               to="/idea/$id"
               params={{ id: current.id }}
               target="_blank"
-              className="text-xs font-semibold text-[#6366F1] hover:underline"
+              className="text-xs font-semibold text-white hover:underline"
             >
               Open public link
             </Link>
@@ -676,7 +676,7 @@ function IdeaPageContent() {
                   onChange={(event) => setTitle(event.target.value)}
                   placeholder="Untitled idea"
                   maxLength={206}
-                  className="w-full bg-transparent text-3xl font-extrabold tracking-tight text-white outline-none placeholder:text-white/30 [font-family:var(--font-display)]"
+                  className="w-full bg-transparent text-3xl font-extrabold tracking-tight text-white outline-none placeholder:text-[var(--ob-text-strong)] [font-family:var(--font-display)]"
                 />
                 <MarkdownEditor
                   value={content}
@@ -686,7 +686,7 @@ function IdeaPageContent() {
                   className="mt-5 text-[15px] leading-8 text-white"
                 />
                 {error && (
-                  <p className="mt-3 rounded-xl border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-400">
+                  <p className="mt-3 rounded-xl border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-white">
                     {error}
                   </p>
                 )}
@@ -697,7 +697,7 @@ function IdeaPageContent() {
                   </span>
                   <div className="flex items-center gap-2">
                     {savedAt && !dirty && (
-                      <span className="text-xs text-emerald-400">Saved</span>
+                      <span className="text-xs text-white">Saved</span>
                     )}
                     <button
                       type="button"
@@ -727,7 +727,7 @@ function IdeaPageContent() {
                   disabled={busy || locked}
                   className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold transition-colors disabled:opacity-50 ${
                     current.isPublic
-                      ? 'border-[#6366F1]/40 bg-[#6366F1]/10 text-[#6366F1]'
+                      ? 'border-[#6366F1]/40 bg-[#6366F1]/10 text-white'
                       : 'border-white/[0.12] bg-black text-white hover:border-white/30'
                   }`}
                 >
@@ -745,7 +745,7 @@ function IdeaPageContent() {
                   disabled={busy}
                   className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold transition-colors disabled:opacity-50 ${
                     current.isPinned
-                      ? 'border-[#F59E0B]/40 bg-[#F59E0B]/10 text-[#F59E0B]'
+                      ? 'border-[#F59E0B]/40 bg-[#F59E0B]/10 text-white'
                       : 'border-white/[0.12] bg-black text-white hover:border-white/30'
                   }`}
                 >
@@ -787,14 +787,14 @@ function IdeaPageContent() {
                 {current.tags.map((tag) => (
                   <span
                     key={tag}
-                    className="inline-flex items-center gap-1 rounded-full border border-[#6366F1]/20 bg-[#6366F1]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#6366F1]"
+                    className="inline-flex items-center gap-1 rounded-full border border-[#6366F1]/20 bg-[#6366F1]/10 px-2.5 py-0.5 text-[11px] font-semibold text-white"
                   >
                     {tag}
                     <button
                       type="button"
                       onClick={() => void setTags(current.tags.filter((item) => item !== tag))}
                       aria-label={`Remove tag ${tag}`}
-                      className="transition-colors hover:text-red-400"
+                      className="transition-colors hover:text-white"
                     >
                       ×
                     </button>
@@ -812,7 +812,7 @@ function IdeaPageContent() {
                   onBlur={addTag}
                   placeholder="Add tag"
                   maxLength={40}
-                  className="w-24 rounded-full border border-dashed border-white/20 bg-black px-2.5 py-0.5 text-[11px] text-white outline-none placeholder:text-white/40 focus:border-[#6366F1]"
+                  className="w-24 rounded-full border border-dashed border-white/20 bg-black px-2.5 py-0.5 text-[11px] text-white outline-none placeholder:text-[var(--ob-text-strong)] focus:border-[#6366F1]"
                 />
               </div>
             </div>

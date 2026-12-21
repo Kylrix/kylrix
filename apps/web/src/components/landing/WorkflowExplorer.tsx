@@ -139,7 +139,7 @@ export function WorkflowExplorer({ mcpUri }: { mcpUri: string }) {
       <div className="mx-auto max-w-[1280px] px-4 py-16 sm:px-6 sm:py-20 lg:py-24">
         <div className="mb-10 flex flex-col justify-between gap-6 sm:mb-12 sm:gap-8 lg:flex-row lg:items-end">
           <div className="max-w-2xl">
-            <p className="mb-3 inline-flex items-center gap-2.5 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#A8A29E]">
+            <p className="mb-3 inline-flex items-center gap-2.5 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-white">
               <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#A855F7] shadow-[0_0_14px_rgba(168,85,247,0.9)]" />
               02. Agents, Teams &amp; Self-Hosting
             </p>
@@ -167,7 +167,7 @@ export function WorkflowExplorer({ mcpUri }: { mcpUri: string }) {
                 className={`min-h-[40px] w-auto shrink-0 cursor-pointer whitespace-nowrap rounded-lg px-3 py-1.5 text-[11px] font-semibold transition-all sm:min-h-0 sm:px-3.5 sm:py-2 sm:text-xs ${
                   persona === key
                     ? 'landing-cta text-white'
-                    : 'text-[#D6D3D1] hover:bg-white/[0.04] hover:text-white'
+                    : 'text-white hover:bg-white/[0.04] hover:text-white'
                 }`}
               >
                 {PERSONAS[key].label}
@@ -181,7 +181,7 @@ export function WorkflowExplorer({ mcpUri }: { mcpUri: string }) {
             <h3 className="mb-3 font-display text-lg font-bold tracking-tight text-balance text-white sm:text-3xl">
               {currentPersona.headline}
             </h3>
-            <p className="text-sm leading-relaxed text-[#D6D3D1] sm:text-base">
+            <p className="text-sm leading-relaxed text-white sm:text-base">
               {currentPersona.summary}
             </p>
           </div>
@@ -195,7 +195,7 @@ export function WorkflowExplorer({ mcpUri }: { mcpUri: string }) {
                 <p className="mb-1.5 font-mono text-sm font-semibold tabular-nums text-white">
                   {item.metric}
                 </p>
-                <p className="text-sm leading-relaxed text-[#D6D3D1]">{item.detail}</p>
+                <p className="text-sm leading-relaxed text-white">{item.detail}</p>
               </div>
             ))}
           </div>
@@ -209,7 +209,7 @@ export function WorkflowExplorer({ mcpUri }: { mcpUri: string }) {
             <div>
               <div className="mb-5 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
                 <div>
-                  <p className="landing-chip-purple mb-2 inline-flex rounded-full px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#DDD6FE]">
+                  <p className="landing-chip-purple mb-2 inline-flex rounded-full px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-white">
                     Deployment Generator
                   </p>
                   <h3 className="font-display text-xl font-bold text-white sm:text-2xl">
@@ -224,7 +224,7 @@ export function WorkflowExplorer({ mcpUri }: { mcpUri: string }) {
                 >
                   {copiedCmd ? (
                     <>
-                      <Check className="h-3.5 w-3.5 text-[#10B981]" />
+                      <Check className="h-3.5 w-3.5 text-white" />
                       <span>Copied</span>
                     </>
                   ) : (
@@ -245,7 +245,7 @@ export function WorkflowExplorer({ mcpUri }: { mcpUri: string }) {
                     className={`min-h-[40px] w-auto cursor-pointer rounded-lg px-2.5 py-1.5 text-[11px] font-semibold leading-tight transition-all sm:min-h-0 sm:whitespace-nowrap sm:px-3 sm:py-1.5 sm:text-xs ${
                       deployMode === mode.id
                         ? 'landing-cta-purple text-white'
-                        : 'text-[#D6D3D1] hover:bg-white/[0.04] hover:text-white'
+                        : 'text-white hover:bg-white/[0.04] hover:text-white'
                     }`}
                   >
                     {mode.label}
@@ -257,7 +257,7 @@ export function WorkflowExplorer({ mcpUri }: { mcpUri: string }) {
                 <div className="mb-4">
                   <label
                     htmlFor="selfhost-domain"
-                    className="mb-1.5 block text-xs font-medium text-[#D6D3D1]"
+                    className="mb-1.5 block text-xs font-medium text-white"
                   >
                     Target Domain for Automatic Caddy TLS
                   </label>
@@ -277,8 +277,8 @@ export function WorkflowExplorer({ mcpUri }: { mcpUri: string }) {
               )}
 
               <div className="landing-code-block min-w-0 rounded-xl border border-white/[0.12] p-4 sm:p-5">
-                <div className="mb-3 flex items-center gap-2 text-xs text-[#A8A29E]">
-                  <Terminal className="h-3.5 w-3.5 text-[#C084FC]" />
+                <div className="mb-3 flex items-center gap-2 text-xs text-white">
+                  <Terminal className="h-3.5 w-3.5 text-white" />
                   <span className="font-mono">{deployMode === 'mcp' ? 'http · streamable' : 'bash'}</span>
                 </div>
                 <pre className="overflow-x-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed text-white sm:text-sm">
@@ -287,7 +287,7 @@ export function WorkflowExplorer({ mcpUri }: { mcpUri: string }) {
               </div>
             </div>
 
-            <p className="text-xs text-[#A8A29E]">
+            <p className="text-xs text-white">
               Self-hosted instances bootstrap the full schema automatically on first boot and
               unlock all Pro and Teams capabilities locally.
             </p>
@@ -295,7 +295,7 @@ export function WorkflowExplorer({ mcpUri }: { mcpUri: string }) {
 
           <div className="landing-card flex min-w-0 flex-col justify-between gap-6 rounded-3xl border border-white/[0.14] bg-[#000000] p-5 sm:p-8 lg:col-span-5">
             <div>
-              <p className="landing-chip mb-2 inline-flex rounded-full px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#D6D3D1]">
+              <p className="landing-chip mb-2 inline-flex rounded-full px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-white">
                 One Unified Surface
               </p>
               <h3 className="mb-4 font-display text-xl font-bold text-white sm:text-2xl">
@@ -311,13 +311,13 @@ export function WorkflowExplorer({ mcpUri }: { mcpUri: string }) {
                     <code className="font-mono text-xs font-semibold text-white">
                       {item.domain}
                     </code>
-                    <span className="text-xs text-[#A8A29E]">{item.purpose}</span>
+                    <span className="text-xs text-white">{item.purpose}</span>
                   </div>
                 ))}
               </div>
             </div>
 
-            <div className="text-xs leading-relaxed text-[#D6D3D1]">
+            <div className="text-xs leading-relaxed text-white">
               Authenticated via Better Auth sessions, SHA-256 Personal Access Tokens (
               <code className="font-mono text-white">kyl_pat_</code>), or short-lived Agent
               Execution Tokens (<code className="font-mono text-white">kyl_aet_</code>).

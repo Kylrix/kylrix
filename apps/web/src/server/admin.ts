@@ -1926,10 +1926,14 @@ function buildAdminDocumentHtml(input: {
 <meta name="robots" content="noindex,nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(input.title)}</title>
+<link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=clash-display@400,500,600,700&f[]=satoshi@400,500,700,900&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap">
 <style>
   :root { color-scheme: light; }
   * { box-sizing: border-box; }
-  body { margin: 0; background: #f4f1ec; color: #1a1714; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; line-height: 1.5; }
+  body { margin: 0; background: #F6F3EF; color: #000000; font-family: 'Satoshi', sans-serif; line-height: 1.5; }
+  h1, h2, h3 { font-family: 'Clash Display', 'Satoshi', sans-serif; }
+  pre, code { font-family: 'JetBrains Mono', monospace; }
   .page { max-width: 980px; margin: 0 auto; padding: 32px 20px 64px; }
   .toolbar { display: flex; justify-content: flex-end; margin-bottom: 16px; }
   button { border: 1px solid #1a1714; background: #ffffff; color: #1a1714; border-radius: 10px; padding: 9px 14px; font-size: 12px; font-weight: 700; cursor: pointer; }

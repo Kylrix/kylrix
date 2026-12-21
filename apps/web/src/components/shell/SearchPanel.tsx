@@ -697,7 +697,7 @@ function SearchPanelContent({
   }
 
   const labelClass =
-    'px-0.5 text-[0.66rem] font-extrabold uppercase tracking-[0.12em] text-white/45'
+    'px-0.5 text-[0.66rem] font-extrabold uppercase tracking-[0.12em] text-white'
   const hasQuery = trimmed.length >= 1
 
   return (
@@ -710,7 +710,7 @@ function SearchPanelContent({
               <h2 className="m-0 truncate text-[1.05rem] font-black leading-[1.15] tracking-[-0.02em] text-white [font-family:var(--font-display)]">
                 {hasQuery ? 'Search results' : 'Find anything'}
               </h2>
-              <p className="m-0 truncate text-[0.62rem] font-extrabold uppercase leading-tight tracking-[0.14em] text-white/[0.42]">
+              <p className="m-0 truncate text-[0.62rem] font-extrabold uppercase leading-tight tracking-[0.14em] text-white">
                 {scopeMode === 'workspace' && active ? active.name : 'Entire account'}
               </p>
             </div>
@@ -722,7 +722,7 @@ function SearchPanelContent({
                 type="button"
                 onClick={openSidekick}
                 title="Open Search Sidekick"
-                className="flex h-8 items-center gap-1.5 rounded-full border border-[#6366F1]/40 bg-[#6366F1]/[0.12] px-3 text-[0.72rem] font-extrabold text-[#C7D2FE] transition-colors hover:border-[#6366F1]/65 hover:bg-[#6366F1]/20"
+                className="flex h-8 items-center gap-1.5 rounded-full border border-[#6366F1]/40 bg-[#6366F1]/[0.12] px-3 text-[0.72rem] font-extrabold text-white transition-colors hover:border-[#6366F1]/65 hover:bg-[#6366F1]/20"
               >
                 <Sparkles size={13} />
                 <span>Sidekick</span>
@@ -732,7 +732,7 @@ function SearchPanelContent({
               type="button"
               onClick={() => api.close()}
               aria-label="Close search"
-              className="grid h-8 w-8 place-items-center rounded-[10px] border border-white/10 text-white/75 transition-colors hover:border-white/25 hover:bg-white/[0.06] hover:text-white"
+              className="grid h-8 w-8 place-items-center rounded-[10px] border border-white/10 text-white transition-colors hover:border-white/25 hover:bg-white/[0.06] hover:text-white"
             >
               <X size={14} />
             </button>
@@ -740,7 +740,7 @@ function SearchPanelContent({
         </div>
 
         <div className="flex h-[46px] items-center gap-2 rounded-[14px] border border-white/[0.12] bg-[#161412] px-[14px] transition-[border-color,box-shadow] focus-within:border-[#6366F1]/80 focus-within:shadow-[0_0_0_3px_rgba(99,102,241,0.14)]">
-          <Search size={17} className="shrink-0 text-white/50" />
+          <Search size={17} className="shrink-0 text-white" />
           <input
             ref={inputRef}
             value={query}
@@ -748,7 +748,7 @@ function SearchPanelContent({
             onKeyDown={handleInputKeyDown}
             placeholder="Search everything — ideas, goals, people, pages..."
             aria-label="Search your workspace"
-            className="min-w-0 flex-1 border-0 bg-transparent p-0 text-[0.88rem] font-semibold text-white outline-none placeholder:text-white/35"
+            className="min-w-0 flex-1 border-0 bg-transparent p-0 text-[0.88rem] font-semibold text-white outline-none placeholder:text-[var(--ob-text-strong)]"
           />
           {query ? (
             <button
@@ -758,12 +758,12 @@ function SearchPanelContent({
                 inputRef.current?.focus()
               }}
               aria-label="Clear search"
-              className="grid place-items-center rounded-md p-0.5 text-white/55 transition-colors hover:text-white"
+              className="grid place-items-center rounded-md p-0.5 text-white transition-colors hover:text-white"
             >
               <X size={13} />
             </button>
           ) : (
-            <span className="flex h-5 shrink-0 items-center rounded-md border border-white/[0.12] px-1.5 text-[0.58rem] font-extrabold tracking-[0.08em] text-white/[0.38]">
+            <span className="flex h-5 shrink-0 items-center rounded-md border border-white/[0.12] px-1.5 text-[0.58rem] font-extrabold tracking-[0.08em] text-white">
               ESC
             </span>
           )}
@@ -776,8 +776,8 @@ function SearchPanelContent({
               onClick={() => setScopeMode('account')}
               className={`rounded-full border px-3 py-1.5 text-[0.68rem] font-extrabold transition-all ${
                 scopeMode === 'account'
-                  ? 'border-[#6366F1]/55 bg-[#6366F1]/15 text-[#C7D2FE]'
-                  : 'border-white/[0.12] bg-[#161412] text-white/70 hover:border-white/25 hover:text-white'
+                  ? 'border-[#6366F1]/55 bg-[#6366F1]/15 text-white'
+                  : 'border-white/[0.12] bg-[#161412] text-white hover:border-white/25 hover:text-white'
               }`}
             >
               All workspaces
@@ -787,8 +787,8 @@ function SearchPanelContent({
               onClick={() => setScopeMode('workspace')}
               className={`max-w-full truncate rounded-full border px-3 py-1.5 text-[0.68rem] font-extrabold transition-all ${
                 scopeMode === 'workspace'
-                  ? 'border-[#6366F1]/55 bg-[#6366F1]/15 text-[#C7D2FE]'
-                  : 'border-white/[0.12] bg-[#161412] text-white/70 hover:border-white/25 hover:text-white'
+                  ? 'border-[#6366F1]/55 bg-[#6366F1]/15 text-white'
+                  : 'border-white/[0.12] bg-[#161412] text-white hover:border-white/25 hover:text-white'
               }`}
               title={active.name}
             >
@@ -877,7 +877,7 @@ function SearchPanelContent({
                     <span className="font-display text-[0.86rem] font-extrabold leading-tight text-white">
                       View all shortcuts
                     </span>
-                    <span className="text-[0.72rem] font-medium leading-[1.3] text-white/65">
+                    <span className="text-[0.72rem] font-medium leading-[1.3] text-white">
                       Quick keys · Ctrl+F to search
                     </span>
                   </span>
@@ -920,12 +920,12 @@ function SearchPanelContent({
                   onClick={() => go('/flows')}
                   className="flex w-full items-center gap-2.5 rounded-2xl border border-white/[0.12] bg-[#161412] px-5 py-3 text-left text-white transition-all hover:translate-x-0.5 hover:border-[#A855F7]/40 hover:bg-[#1C1917]"
                 >
-                  <GitFork size={18} strokeWidth={2} className="shrink-0 text-[#6366F1]" />
+                  <GitFork size={18} strokeWidth={2} className="shrink-0 text-white" />
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="font-display text-[0.86rem] font-extrabold leading-tight text-white">
                       Workflows
                     </span>
-                    <span className="text-[0.72rem] font-medium leading-[1.3] text-white/65">
+                    <span className="text-[0.72rem] font-medium leading-[1.3] text-white">
                       Open flows and automations
                     </span>
                   </span>
@@ -992,14 +992,14 @@ function SearchPanelContent({
                                         </span>
                                       )}
                                     </span>
-                                    <span className="truncate text-[0.72rem] font-medium leading-tight text-white/50">
+                                    <span className="truncate text-[0.72rem] font-medium leading-tight text-white">
                                       {hit.snippet || meta.label}
                                     </span>
                                   </span>
                                 </button>
                                 {onPage ? (
                                   <div className="flex shrink-0 flex-col items-end gap-1">
-                                    <span className="rounded-full border border-[#10B981]/35 bg-[#10B981]/10 px-2 py-0.5 text-[0.56rem] font-extrabold uppercase tracking-[0.08em] text-[#6EE7B7]">
+                                    <span className="rounded-full border border-[#10B981]/35 bg-[#10B981]/10 px-2 py-0.5 text-[0.56rem] font-extrabold uppercase tracking-[0.08em] text-white">
                                       On page
                                     </span>
                                     <button
@@ -1066,7 +1066,7 @@ function SearchPanelContent({
                     !remoteLoading &&
                     remoteLoaded &&
                     !remoteError && (
-                      <p className="m-0 text-center text-[0.68rem] font-semibold text-white/40">
+                      <p className="m-0 text-center text-[0.68rem] font-semibold text-white">
                         End of results
                       </p>
                     )}
@@ -1077,9 +1077,9 @@ function SearchPanelContent({
                 <div className="flex items-center gap-2.5 rounded-2xl border border-dashed border-white/[0.12] bg-white/[0.02] px-3.5 py-3">
                   <span className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[10px] bg-white/5">
                     {waitingForRemote || remoteLoading ? (
-                      <Loader2 size={17} className="animate-spin text-white/50" />
+                      <Loader2 size={17} className="animate-spin text-white" />
                     ) : (
-                      <Search size={17} className="text-white/50" />
+                      <Search size={17} className="text-white" />
                     )}
                   </span>
                   <div className="min-w-0">
@@ -1090,7 +1090,7 @@ function SearchPanelContent({
                           ? 'Server search failed'
                           : 'No matches found'}
                     </p>
-                    <p className="m-0 mt-0.5 text-[0.72rem] font-medium leading-[1.3] text-white/45">
+                    <p className="m-0 mt-0.5 text-[0.72rem] font-medium leading-[1.3] text-white">
                       {waitingForRemote || remoteLoading
                         ? 'No local matches — checking your synced account.'
                         : !user
@@ -1127,7 +1127,7 @@ function SearchPanelContent({
                             <span className="font-display truncate text-[0.86rem] font-extrabold leading-tight text-white">
                               {target.title}
                             </span>
-                            <span className="truncate text-[0.72rem] font-medium leading-[1.3] text-white/50">
+                            <span className="truncate text-[0.72rem] font-medium leading-[1.3] text-white">
                               {target.description}
                             </span>
                           </span>

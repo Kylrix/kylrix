@@ -7,17 +7,17 @@ export const ADMIN_CARD =
 export const ADMIN_CARD_TIGHT =
   'rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] p-4'
 export const ADMIN_INPUT =
-  'w-full rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] px-3 py-2 text-xs text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-subtle)] focus:border-[var(--ob-primary)]'
+  'w-full rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] px-3 py-2 text-xs text-[var(--ob-text)] outline-none placeholder:text-[var(--ob-text-strong)] focus:border-[var(--ob-primary)]'
 export const ADMIN_LABEL =
-  'text-[10px] font-bold tracking-[0.12em] text-[var(--ob-text-subtle)] uppercase'
+  'text-[10px] font-bold tracking-[0.12em] text-white uppercase'
 export const ADMIN_BTN_PRIMARY =
   'inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-[var(--ob-primary)] bg-[var(--ob-primary)] px-3.5 py-2 text-xs font-bold text-[var(--ob-on-primary)] transition-colors hover:bg-[var(--ob-primary-dark)] disabled:cursor-not-allowed disabled:opacity-50'
 export const ADMIN_BTN_GHOST =
   'inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] px-3.5 py-2 text-xs font-bold text-[var(--ob-text)] transition-colors hover:border-[var(--ob-border-strong)] hover:bg-[var(--ob-hover)] disabled:cursor-not-allowed disabled:opacity-50'
 export const ADMIN_BTN_DANGER =
-  'inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-[var(--ob-danger)] bg-[var(--ob-surface-raised)] px-3.5 py-2 text-xs font-bold text-[var(--ob-danger)] transition-colors hover:bg-[var(--ob-hover)] disabled:cursor-not-allowed disabled:opacity-50'
+  'inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-[var(--ob-danger)] bg-[var(--ob-surface-raised)] px-3.5 py-2 text-xs font-bold text-white transition-colors hover:bg-[var(--ob-hover)] disabled:cursor-not-allowed disabled:opacity-50'
 export const ADMIN_MONO =
-  'font-mono text-[11px] text-[var(--ob-text-muted)] [font-family:var(--font-mono)]'
+  'font-mono text-[11px] text-white [font-family:var(--font-mono)]'
 
 export function formatDate(value: string | null | undefined): string {
   if (!value) return '—'
@@ -76,14 +76,14 @@ export function StatusPill({
 }) {
   const toneClass =
     tone === 'success'
-      ? 'border-[var(--ob-success)] text-[var(--ob-success)]'
+      ? 'border-[var(--ob-success)] text-white'
       : tone === 'danger'
-        ? 'border-[var(--ob-danger)] text-[var(--ob-danger)]'
+        ? 'border-[var(--ob-danger)] text-white'
         : tone === 'warning'
-          ? 'border-[var(--ob-warning)] text-[var(--ob-warning)]'
+          ? 'border-[var(--ob-warning)] text-white'
           : tone === 'info'
-            ? 'border-[var(--ob-primary)] text-[var(--ob-tone-indigo-soft)]'
-            : 'border-[var(--ob-border)] text-[var(--ob-text-muted)]'
+            ? 'border-[var(--ob-primary)] text-white'
+            : 'border-[var(--ob-border)] text-white'
   return (
     <span
       className={`inline-flex items-center gap-1 rounded-full border bg-[var(--ob-surface-raised)] px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wide ${toneClass}`}
@@ -117,7 +117,7 @@ export function CopyButton({
       type="button"
       onClick={() => void copy()}
       title={value}
-      className={`inline-flex cursor-pointer items-center gap-1 font-mono text-[10px] text-[var(--ob-text-muted)] transition-colors hover:text-[var(--ob-text-strong)] ${className}`}
+      className={`inline-flex cursor-pointer items-center gap-1 font-mono text-[10px] text-white transition-colors hover:text-[var(--ob-text-strong)] ${className}`}
     >
       {copied ? <Check size={11} /> : <Copy size={11} />}
       {label ?? value.slice(0, 10)}
@@ -128,7 +128,7 @@ export function CopyButton({
 export function ErrorNotice({ message }: { message: string | null }) {
   if (!message) return null
   return (
-    <p className="rounded-xl border border-[var(--ob-danger)] bg-[var(--ob-surface-raised)] px-3 py-2 text-xs font-semibold text-[var(--ob-danger)]">
+    <p className="rounded-xl border border-[var(--ob-danger)] bg-[var(--ob-surface-raised)] px-3 py-2 text-xs font-semibold text-white">
       {message}
     </p>
   )

@@ -76,7 +76,7 @@ function BillingSection({
     <section className="rounded-[24px] border-2 border-[var(--ob-border)] bg-[var(--ob-surface)] p-5 shadow-[0_18px_48px_-28px_rgba(0,0,0,0.85)] md:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-3">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--ob-primary)]/25 bg-[var(--ob-primary)]/10 text-[var(--ob-tone-indigo-soft)]">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--ob-primary)]/25 bg-[var(--ob-primary)]/10 text-white">
             <Icon size={18} />
           </span>
           <div className="min-w-0">
@@ -84,7 +84,7 @@ function BillingSection({
               {title}
             </h2>
             {description && (
-              <p className="mt-1 text-xs leading-5 text-[var(--ob-text-muted)]">{description}</p>
+              <p className="mt-1 text-xs leading-5 text-white">{description}</p>
             )}
           </div>
         </div>
@@ -173,12 +173,12 @@ export function BillingPanel({
           description="Manage your subscription and review your current plan."
         >
           {signedIn ? (
-            <p className="text-sm text-[var(--ob-text-muted)]">
+            <p className="text-sm text-white">
               Billing is unavailable offline. Reconnect to check your plan.
             </p>
           ) : (
-            <p className="text-sm text-[var(--ob-text-muted)]">
-              <SignInButton className="font-medium text-[var(--ob-primary)] hover:underline" />{' '}
+            <p className="text-sm text-white">
+              <SignInButton className="font-medium text-white hover:underline" />{' '}
               to view your plan and coupons.
             </p>
           )}
@@ -195,14 +195,14 @@ export function BillingPanel({
     : null
 
   const tierBadgeClass = isContributor
-    ? 'border-[var(--ob-success)]/30 bg-[var(--ob-success)]/10 text-[var(--ob-success)]'
+    ? 'border-[var(--ob-success)]/30 bg-[var(--ob-success)]/10 text-white'
     : isTeams
-      ? 'border-[var(--ob-warning)]/30 bg-[var(--ob-warning)]/10 text-[var(--ob-warning)]'
+      ? 'border-[var(--ob-warning)]/30 bg-[var(--ob-warning)]/10 text-white'
       : isLifetime
-        ? 'border-[var(--ob-warning)]/30 bg-[var(--ob-warning)]/10 text-[var(--ob-warning)]'
+        ? 'border-[var(--ob-warning)]/30 bg-[var(--ob-warning)]/10 text-white'
         : tier === 'PRO'
-          ? 'border-[var(--ob-primary)]/30 bg-[var(--ob-primary)]/10 text-[var(--ob-tone-indigo-soft)]'
-          : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] text-[var(--ob-text-muted)]'
+          ? 'border-[var(--ob-primary)]/30 bg-[var(--ob-primary)]/10 text-white'
+          : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white'
 
   const label = tierLabel(tier)
 
@@ -211,14 +211,14 @@ export function BillingPanel({
       <section className="rounded-[24px] border-2 border-[var(--ob-border-strong)] bg-[var(--ob-surface)] p-5 shadow-[0_18px_48px_-28px_rgba(0,0,0,0.85)] md:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--ob-primary)]/25 bg-[var(--ob-primary)]/10 text-[var(--ob-tone-indigo-soft)]">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--ob-primary)]/25 bg-[var(--ob-primary)]/10 text-white">
               <CreditCard size={18} />
             </span>
             <div>
               <h2 className="text-base font-black tracking-tight text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
                 Your Plan
               </h2>
-              <p className="mt-0.5 text-xs text-[var(--ob-text-muted)]">
+              <p className="mt-0.5 text-xs text-white">
                 Active subscription privileges
               </p>
             </div>
@@ -233,7 +233,7 @@ export function BillingPanel({
 
         <div className="mt-5 flex flex-wrap items-end justify-between gap-4 border-t-2 border-[var(--ob-border)] pt-4">
           <div className="min-w-0">
-            <p className="text-[10px] font-black uppercase tracking-widest text-[var(--ob-text-subtle)]">
+            <p className="text-[10px] font-black uppercase tracking-widest text-white">
               Active plan
             </p>
             <p className="mt-0.5 text-2xl font-black tracking-tight text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
@@ -241,13 +241,13 @@ export function BillingPanel({
             </p>
             <p
               className={`mt-1 font-mono text-[11px] font-bold ${
-                isContributor ? 'text-[var(--ob-success)]' : 'text-[var(--ob-text-muted)]'
+                isContributor ? 'text-white' : 'text-white'
               }`}
             >
               {planPriceLine(tier, isContributor)}
             </p>
             {billing.expiresAt && !isLifetime && (
-              <p className="mt-0.5 font-mono text-[10px] text-[var(--ob-text-subtle)]">
+              <p className="mt-0.5 font-mono text-[10px] text-white">
                 Active until {formatDateLabel(billing.expiresAt)}
               </p>
             )}
@@ -274,12 +274,12 @@ export function BillingPanel({
           <div className="mt-4 flex flex-col gap-3 border-t-2 border-[var(--ob-border)] pt-4">
             <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] font-black uppercase tracking-wider text-[var(--ob-text-muted)]">
+                <span className="text-[10px] font-black uppercase tracking-wider text-white">
                   Free Plan (Active)
                 </span>
                 <span className="font-mono text-xs font-bold text-[var(--ob-text-strong)]">$0</span>
               </div>
-              <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--ob-text-muted)]">
+              <p className="mt-1.5 text-[11px] leading-relaxed text-white">
                 Universal sync across web, CLI, VS Code, and agents · full private vault, one-time
                 codes, and persistent memory · up to 3 workspaces, 2 people per workspace (owner + 1
                 member), unlimited share links, and 1 active agent key · 30 requests/min and 500
@@ -288,14 +288,14 @@ export function BillingPanel({
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="flex flex-col rounded-2xl border-2 border-[var(--ob-primary)]/35 bg-[var(--ob-canvas)] p-4">
-                <span className="text-[10px] font-black uppercase tracking-wider text-[var(--ob-tone-indigo-soft)]">
+                <span className="text-[10px] font-black uppercase tracking-wider text-white">
                   Pro
                 </span>
                 <div className="mt-1 flex items-baseline gap-1">
                   <span className="text-2xl font-black text-[var(--ob-text-strong)]">$12</span>
-                  <span className="text-[10px] text-[var(--ob-text-subtle)]">/month · $126/yr</span>
+                  <span className="text-[10px] text-white">/month · $126/yr</span>
                 </div>
-                <p className="mt-1 flex-1 text-[11px] leading-5 text-[var(--ob-text-muted)]">
+                <p className="mt-1 flex-1 text-[11px] leading-5 text-white">
                   600/min (50k calls/day) · unlimited workspaces, agent keys, and share links ·
                   background and scheduled flows · managed AI agents · scoped keys · up to 3
                   people per workspace (owner + 2 members) · two-hour sudo window. Yearly charges
@@ -310,14 +310,14 @@ export function BillingPanel({
                 </Link>
               </div>
               <div className="flex flex-col rounded-2xl border-2 border-[var(--ob-warning)]/35 bg-[var(--ob-canvas)] p-4">
-                <span className="text-[10px] font-black uppercase tracking-wider text-[var(--ob-warning)]">
+                <span className="text-[10px] font-black uppercase tracking-wider text-white">
                   Teams
                 </span>
                 <div className="mt-1 flex items-baseline gap-1">
                   <span className="text-2xl font-black text-[var(--ob-text-strong)]">$60</span>
-                  <span className="text-[10px] text-[var(--ob-text-subtle)]">/month base · 5 seats total</span>
+                  <span className="text-[10px] text-white">/month base · 5 seats total</span>
                 </div>
-                <p className="mt-1 flex-1 text-[11px] leading-5 text-[var(--ob-text-muted)]">
+                <p className="mt-1 flex-1 text-[11px] leading-5 text-white">
                   5 seats total including the owner (owner + 4 members), +$10/mo per extra seat ·
                   3,000/min (500k calls/day) · shared vaults and workspaces · roles · team audit
                   logs · Security Manager · scoped keys. Yearly $630 base + $105/extra seat (10.5
@@ -340,27 +340,27 @@ export function BillingPanel({
         <section className="rounded-[24px] border-2 border-[var(--ob-success)]/25 bg-[var(--ob-surface)] p-5 shadow-[0_18px_48px_-28px_rgba(0,0,0,0.85)] md:p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--ob-success)]/25 bg-[var(--ob-success)]/10 text-[var(--ob-success)]">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--ob-success)]/25 bg-[var(--ob-success)]/10 text-white">
                 <GitCommit size={18} />
               </span>
               <div>
                 <h2 className="text-base font-black tracking-tight text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
                   Recent commits
                 </h2>
-                <p className="mt-0.5 text-xs text-[var(--ob-text-muted)]">
+                <p className="mt-0.5 text-xs text-white">
                   Your activity on Kylrix/kylrix · run branch
                 </p>
               </div>
             </div>
             {contributor?.githubUsername && (
-              <span className="font-mono text-[10px] text-[var(--ob-text-subtle)]">
+              <span className="font-mono text-[10px] text-white">
                 @{contributor.githubUsername}
               </span>
             )}
           </div>
 
           {contributorLoading && !contributor ? (
-            <p className="mt-4 text-xs text-[var(--ob-text-muted)]">
+            <p className="mt-4 text-xs text-white">
               Loading your latest commits…
             </p>
           ) : contributor?.recentCommits.length ? (
@@ -377,15 +377,15 @@ export function BillingPanel({
                       <p className="flex items-start gap-2 text-xs font-bold leading-snug text-[var(--ob-text-strong)]">
                         <GitCommit
                           size={14}
-                          className="mt-0.5 shrink-0 text-[var(--ob-success)]"
+                          className="mt-0.5 shrink-0 text-white"
                         />
                         <span className="min-w-0 break-words">{commit.message}</span>
                       </p>
-                      <p className="pl-[22px] font-mono text-[10px] text-[var(--ob-text-subtle)]">
+                      <p className="pl-[22px] font-mono text-[10px] text-white">
                         Kylrix/kylrix · {formatDateLabel(commit.date)}
                       </p>
                     </div>
-                    <span className="shrink-0 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2 py-0.5 font-mono text-[10px] text-[var(--ob-text-muted)]">
+                    <span className="shrink-0 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2 py-0.5 font-mono text-[10px] text-white">
                       {commit.sha}
                     </span>
                   </a>
@@ -393,7 +393,7 @@ export function BillingPanel({
               ))}
             </ul>
           ) : (
-            <p className="mt-4 text-xs leading-5 text-[var(--ob-text-muted)]">
+            <p className="mt-4 text-xs leading-5 text-white">
               {contributor?.githubUsername
                 ? 'No recent commits on the run branch yet.'
                 : 'Connect GitHub under Connected Apps to show your commits on Kylrix/kylrix.'}
@@ -401,11 +401,11 @@ export function BillingPanel({
           )}
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--ob-border)] pt-3">
-            <span className="text-[10px] text-[var(--ob-text-subtle)]">
+            <span className="text-[10px] text-white">
               Contributor perks are re-checked every 30 days.
             </span>
             {contributorGraceDays !== null && (
-              <span className="font-mono text-[10px] font-bold text-[var(--ob-success)]">
+              <span className="font-mono text-[10px] font-bold text-white">
                 {contributorGraceDays > 0
                   ? `Refreshes in ${contributorGraceDays}d`
                   : 'Refresh due soon'}
@@ -421,9 +421,9 @@ export function BillingPanel({
         description="Active promotional codes — click to claim."
       >
         {couponsLoading ? (
-          <p className="text-xs text-[var(--ob-text-muted)]">Checking active coupons…</p>
+          <p className="text-xs text-white">Checking active coupons…</p>
         ) : coupons.length === 0 ? (
-          <p className="text-xs text-[var(--ob-text-muted)]">
+          <p className="text-xs text-white">
             No active coupons on this account.
           </p>
         ) : (
@@ -439,7 +439,7 @@ export function BillingPanel({
                   <span className="block truncate font-mono text-xs font-bold uppercase tracking-wider text-[var(--ob-text-strong)]">
                     {coupon.title || coupon.couponId}
                   </span>
-                  <span className="mt-0.5 block font-mono text-[10px] font-black uppercase tracking-wider text-[var(--ob-success)]">
+                  <span className="mt-0.5 block font-mono text-[10px] font-black uppercase tracking-wider text-white">
                     {coupon.isLifetime
                       ? '100% Off · Lifetime'
                       : `${coupon.discountPercent}% Off · ${coupon.months} Month${
@@ -447,17 +447,17 @@ export function BillingPanel({
                         }`}
                   </span>
                   {coupon.createdAt && (
-                    <span className="mt-0.5 block text-[10px] text-[var(--ob-text-subtle)]">
+                    <span className="mt-0.5 block text-[10px] text-white">
                       Issued {formatDateLabel(coupon.createdAt)}
                     </span>
                   )}
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-1.5">
-                  <span className="inline-flex items-center gap-1 rounded-full border border-[var(--ob-success)]/30 bg-[var(--ob-success)]/10 px-2 py-0.5 text-[9px] font-black uppercase text-[var(--ob-success)]">
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[var(--ob-success)]/30 bg-[var(--ob-success)]/10 px-2 py-0.5 text-[9px] font-black uppercase text-white">
                     <Check size={9} />
                     Active
                   </span>
-                  <span className="text-[10px] font-black text-[var(--ob-text-muted)]">
+                  <span className="text-[10px] font-black text-white">
                     Claim →
                   </span>
                 </div>
@@ -477,7 +477,7 @@ export function BillingPanel({
             <p className="text-xs font-semibold text-[var(--ob-text-strong)]">
               Share a month of Pro with someone
             </p>
-            <p className="mt-0.5 text-[11px] leading-5 text-[var(--ob-text-muted)]">
+            <p className="mt-0.5 text-[11px] leading-5 text-white">
               Find their account by username or user ID, then finish at checkout.
             </p>
           </div>
@@ -502,7 +502,7 @@ export function BillingPanel({
           <ul className="divide-y divide-[var(--ob-border)] border-t border-[var(--ob-border)]">
             {billing.transactions.slice(0, 8).map((tx) => (
               <li key={tx.id} className="flex items-center justify-between gap-3 py-2.5 text-xs">
-                <span className="min-w-0 truncate text-[var(--ob-text-muted)]">
+                <span className="min-w-0 truncate text-white">
                   {tx.plan}
                   {tx.provider ? ` · ${tx.provider}` : ''}
                   {tx.createdAt ? ` · ${formatDateLabel(tx.createdAt)}` : ''}
@@ -511,8 +511,8 @@ export function BillingPanel({
                   <span
                     className={
                       tx.status === 'completed'
-                        ? 'text-[var(--ob-success)]'
-                        : 'text-[var(--ob-text-subtle)]'
+                        ? 'text-white'
+                        : 'text-white'
                     }
                   >
                     {tx.status}

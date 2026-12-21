@@ -362,14 +362,14 @@ function TrashSecretPreview({
   }, [item, mek])
 
   if (!mek) {
-    return <p className="text-xs text-[var(--ob-text-muted)]">Decrypting on this device…</p>
+    return <p className="text-xs text-white">Decrypting on this device…</p>
   }
   if (loading) {
-    return <p className="text-xs text-[var(--ob-text-muted)]">Decrypting on this device…</p>
+    return <p className="text-xs text-white">Decrypting on this device…</p>
   }
   if (error) {
     return (
-      <p className="rounded-xl border border-[var(--ob-danger)]/30 bg-[var(--ob-danger)]/10 px-3 py-2 text-xs text-[var(--ob-danger)]">
+      <p className="rounded-xl border border-[var(--ob-danger)]/30 bg-[var(--ob-danger)]/10 px-3 py-2 text-xs text-white">
         {error}
       </p>
     )
@@ -381,18 +381,18 @@ function TrashSecretPreview({
       return typeof value === 'string' && value.trim().length > 0
     })
     if (entries.length === 0) {
-      return <p className="text-xs text-[var(--ob-text-muted)]">No fields stored on this item.</p>
+      return <p className="text-xs text-white">No fields stored on this item.</p>
     }
     return (
       <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3">
         <div className="mb-2 flex items-center justify-between">
-          <span className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--ob-text-muted)]">
+          <span className="flex items-center gap-1.5 text-[11px] font-semibold text-white">
             <ShieldCheck size={13} /> Decrypted on this device
           </span>
           <button
             type="button"
             onClick={() => setRevealed((value) => !value)}
-            className="inline-flex items-center gap-1 rounded-lg border border-[var(--ob-border)] px-2 py-1 text-[11px] font-medium text-[var(--ob-text-muted)] hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text-strong)]"
+            className="inline-flex items-center gap-1 rounded-lg border border-[var(--ob-border)] px-2 py-1 text-[11px] font-medium text-white hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text-strong)]"
           >
             {revealed ? <EyeOff size={12} /> : <Eye size={12} />}
             {revealed ? 'Hide secrets' : 'Reveal secrets'}
@@ -404,7 +404,7 @@ function TrashSecretPreview({
             const masked = !revealed && SECRET_VAULT_FIELDS.has(key)
             return (
               <div key={key} className={key === 'notes' || key === 'customFields' ? 'sm:col-span-2' : ''}>
-                <dt className="text-[10px] font-semibold uppercase tracking-wide text-[var(--ob-text-subtle)]">
+                <dt className="text-[10px] font-semibold uppercase tracking-wide text-white">
                   {label}
                 </dt>
                 <dd className="break-words rounded-lg bg-[var(--ob-surface)] px-2 py-1 font-mono text-xs text-[var(--ob-text-strong)]">
@@ -426,13 +426,13 @@ function TrashSecretPreview({
     return (
       <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3">
         <div className="mb-2 flex items-center justify-between">
-          <span className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--ob-text-muted)]">
+          <span className="flex items-center gap-1.5 text-[11px] font-semibold text-white">
             <ShieldCheck size={13} /> Decrypted on this device
           </span>
           <button
             type="button"
             onClick={() => setRevealed((value) => !value)}
-            className="inline-flex items-center gap-1 rounded-lg border border-[var(--ob-border)] px-2 py-1 text-[11px] font-medium text-[var(--ob-text-muted)] hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text-strong)]"
+            className="inline-flex items-center gap-1 rounded-lg border border-[var(--ob-border)] px-2 py-1 text-[11px] font-medium text-white hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text-strong)]"
           >
             {revealed ? <EyeOff size={12} /> : <Eye size={12} />}
             {revealed ? 'Hide secret' : 'Reveal secret'}
@@ -440,7 +440,7 @@ function TrashSecretPreview({
         </div>
         <dl className="grid gap-1.5 sm:grid-cols-2">
           <div>
-            <dt className="text-[10px] font-semibold uppercase tracking-wide text-[var(--ob-text-subtle)]">
+            <dt className="text-[10px] font-semibold uppercase tracking-wide text-white">
               Issuer
             </dt>
             <dd className="break-words rounded-lg bg-[var(--ob-surface)] px-2 py-1 font-mono text-xs text-[var(--ob-text-strong)]">
@@ -448,7 +448,7 @@ function TrashSecretPreview({
             </dd>
           </div>
           <div>
-            <dt className="text-[10px] font-semibold uppercase tracking-wide text-[var(--ob-text-subtle)]">
+            <dt className="text-[10px] font-semibold uppercase tracking-wide text-white">
               Account
             </dt>
             <dd className="break-words rounded-lg bg-[var(--ob-surface)] px-2 py-1 font-mono text-xs text-[var(--ob-text-strong)]">
@@ -456,7 +456,7 @@ function TrashSecretPreview({
             </dd>
           </div>
           <div>
-            <dt className="text-[10px] font-semibold uppercase tracking-wide text-[var(--ob-text-subtle)]">
+            <dt className="text-[10px] font-semibold uppercase tracking-wide text-white">
               Secret
             </dt>
             <dd className="break-all rounded-lg bg-[var(--ob-surface)] px-2 py-1 font-mono text-xs text-[var(--ob-text-strong)]">
@@ -464,7 +464,7 @@ function TrashSecretPreview({
             </dd>
           </div>
           <div>
-            <dt className="text-[10px] font-semibold uppercase tracking-wide text-[var(--ob-text-subtle)]">
+            <dt className="text-[10px] font-semibold uppercase tracking-wide text-white">
               Settings
             </dt>
             <dd className="rounded-lg bg-[var(--ob-surface)] px-2 py-1 font-mono text-xs text-[var(--ob-text-strong)]">
@@ -473,7 +473,7 @@ function TrashSecretPreview({
           </div>
           {url && (
             <div className="sm:col-span-2">
-              <dt className="text-[10px] font-semibold uppercase tracking-wide text-[var(--ob-text-subtle)]">
+              <dt className="text-[10px] font-semibold uppercase tracking-wide text-white">
                 URL
               </dt>
               <dd className="break-words rounded-lg bg-[var(--ob-surface)] px-2 py-1 font-mono text-xs text-[var(--ob-text-strong)]">
@@ -730,7 +730,7 @@ function TrashPage() {
               className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
                 isActive
                   ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)] text-[var(--ob-text-strong)]'
-                  : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-[var(--ob-text-muted)] hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text-strong)]'
+                  : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text-strong)]'
               }`}
             >
               <Icon size={13} />
@@ -739,7 +739,7 @@ function TrashPage() {
                 className={`min-w-5 rounded-full px-1.5 py-0.5 text-center text-[10px] font-bold ${
                   isActive
                     ? 'bg-[var(--ob-primary)] text-[var(--ob-on-primary)]'
-                    : 'bg-[var(--ob-chip)] text-[var(--ob-text-subtle)]'
+                    : 'bg-[var(--ob-chip)] text-white'
                 }`}
               >
                 {count}
@@ -750,7 +750,7 @@ function TrashPage() {
       </div>
 
       {actionError ? (
-        <p className="mb-4 rounded-xl border border-[var(--ob-danger)]/30 bg-[var(--ob-danger)]/10 px-3 py-2 text-xs font-semibold text-[var(--ob-danger)]">
+        <p className="mb-4 rounded-xl border border-[var(--ob-danger)]/30 bg-[var(--ob-danger)]/10 px-3 py-2 text-xs font-semibold text-white">
           {actionError}
         </p>
       ) : null}
@@ -789,14 +789,14 @@ function TrashPage() {
               >
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
                   <div className="flex min-w-0 flex-1 items-center gap-3">
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--ob-chip)] text-[var(--ob-text-subtle)]">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--ob-chip)] text-white">
                       <Icon size={15} />
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-semibold text-[var(--ob-text-strong)]">
                         {item.title}
                       </p>
-                      <p className="text-[11px] text-[var(--ob-text-subtle)]">
+                      <p className="text-[11px] text-white">
                         {KIND_LABELS[item.kind]} · deleted {formatRelativeTime(item.deletedAt)}
                       </p>
                     </div>
@@ -807,7 +807,7 @@ function TrashPage() {
                         type="button"
                         disabled={busy}
                         onClick={() => togglePreview(item)}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-primary)] hover:text-[var(--ob-text-strong)] disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:border-[var(--ob-primary)] hover:text-[var(--ob-text-strong)] disabled:opacity-50"
                       >
                         {expanded ? <EyeOff size={12} /> : <Eye size={12} />}
                         {expanded ? 'Hide' : 'View'}
@@ -818,7 +818,7 @@ function TrashPage() {
                       disabled={busy || !canRestore(item)}
                       title={canRestore(item) ? undefined : 'Sign in to restore this item'}
                       onClick={() => void restore(item)}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-primary)] hover:text-[var(--ob-text-strong)] disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:border-[var(--ob-primary)] hover:text-[var(--ob-text-strong)] disabled:opacity-50"
                     >
                       <RotateCcw size={12} />
                       Restore
@@ -833,7 +833,7 @@ function TrashPage() {
                             : 'Sign in and reconnect to delete this for good'
                         }
                         onClick={() => setConfirmPurgeKey(key)}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-danger)]/40 hover:text-[var(--ob-danger)] disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:border-[var(--ob-danger)]/40 hover:text-white disabled:opacity-50"
                       >
                         <Trash2 size={12} />
                         Delete forever
@@ -844,7 +844,7 @@ function TrashPage() {
 
                 {confirmingPurge && (
                   <div className="flex flex-col gap-2 rounded-xl border border-[var(--ob-danger)]/30 bg-[var(--ob-danger)]/10 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
-                    <p className="text-xs font-semibold text-[var(--ob-danger)]">
+                    <p className="text-xs font-semibold text-white">
                       Delete “{item.title}” forever? This cannot be undone.
                     </p>
                     <div className="flex items-center gap-2 self-end sm:self-auto">
@@ -852,7 +852,7 @@ function TrashPage() {
                         type="button"
                         disabled={busy}
                         onClick={() => setConfirmPurgeKey(null)}
-                        className="rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] hover:bg-[var(--ob-hover)] disabled:opacity-50"
+                        className="rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-white hover:bg-[var(--ob-hover)] disabled:opacity-50"
                       >
                         Cancel
                       </button>
@@ -860,7 +860,7 @@ function TrashPage() {
                         type="button"
                         disabled={busy || !canPurge(item)}
                         onClick={() => void purge(item)}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-red-500/30 bg-red-500/15 px-3 py-1.5 text-xs font-extrabold text-[var(--ob-danger)] transition-colors hover:bg-red-500/25 disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-red-500/30 bg-red-500/15 px-3 py-1.5 text-xs font-extrabold text-white transition-colors hover:bg-red-500/25 disabled:opacity-50"
                       >
                         <Trash2 size={12} />
                         {busy ? 'Deleting…' : 'Delete forever'}

@@ -151,7 +151,7 @@ function GiftProContent({ api }: { api: SidebarLayerApi }) {
             </button>
           </div>
           {error && (
-            <p className="m-0 rounded-[14px] border border-[#EF4444]/35 bg-[#EF4444]/10 px-3.5 py-2.5 text-xs leading-5 font-semibold text-[#FCA5A5]">
+            <p className="m-0 rounded-[14px] border border-[#EF4444]/35 bg-[#EF4444]/10 px-3.5 py-2.5 text-xs leading-5 font-semibold text-white">
               {error}
             </p>
           )}
@@ -167,17 +167,17 @@ function GiftProContent({ api }: { api: SidebarLayerApi }) {
       >
         <section className="ob-depth-card rounded-[22px] border border-white/[0.16] bg-[#000000] p-4">
           <div className="flex items-start gap-3">
-            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-[14px] border border-[#6366F1]/35 bg-[#6366F1]/15 text-[#818CF8]">
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-[14px] border border-[#6366F1]/35 bg-[#6366F1]/15 text-white">
               <Gift size={20} />
             </span>
             <div className="min-w-0">
-              <p className="m-0 font-mono text-[10px] font-bold tracking-[0.16em] text-[var(--ob-text-muted)] uppercase">
+              <p className="m-0 font-mono text-[10px] font-bold tracking-[0.16em] text-white uppercase">
                 Gift checkout
               </p>
               <h3 className="m-0 mt-1 text-base leading-tight font-black text-white [font-family:var(--font-display)]">
                 One month of Kylrix Pro
               </h3>
-              <p className="m-0 mt-1.5 text-xs leading-5 font-medium text-[var(--ob-text-muted)]">
+              <p className="m-0 mt-1.5 text-xs leading-5 font-medium text-white">
                 Pick the account that should receive the gift, then finish on the secure checkout
                 page.
               </p>
@@ -203,7 +203,7 @@ function GiftProContent({ api }: { api: SidebarLayerApi }) {
             >
               Recipient
             </label>
-            <span className="text-[10px] font-semibold text-[var(--ob-text-muted)]">
+            <span className="text-[10px] font-semibold text-white">
               Live username search
             </span>
           </div>
@@ -243,11 +243,11 @@ function GiftProContent({ api }: { api: SidebarLayerApi }) {
                     <p className="m-0 truncate text-sm font-black text-white">
                       {selected.name}
                     </p>
-                    <span className="shrink-0 rounded-md border border-[#6366F1]/35 bg-[#6366F1]/15 px-1.5 py-0.5 text-[9px] font-extrabold tracking-[0.08em] text-[#C7D2FE] uppercase">
+                    <span className="shrink-0 rounded-md border border-[#6366F1]/35 bg-[#6366F1]/15 px-1.5 py-0.5 text-[9px] font-extrabold tracking-[0.08em] text-white uppercase">
                       Recipient
                     </span>
                   </div>
-                  <p className="m-0 mt-0.5 truncate text-xs font-medium text-[var(--ob-text-muted)]">
+                  <p className="m-0 mt-0.5 truncate text-xs font-medium text-white">
                     {selected.username ? `@${selected.username}` : selected.id}
                   </p>
                 </div>
@@ -265,7 +265,7 @@ function GiftProContent({ api }: { api: SidebarLayerApi }) {
                   <X size={14} />
                 </button>
               </div>
-              <div className="mt-2.5 flex items-center gap-1.5 border-t border-white/[0.08] pt-2.5 text-[11px] font-semibold text-[#A5B4FC]">
+              <div className="mt-2.5 flex items-center gap-1.5 border-t border-white/[0.08] pt-2.5 text-[11px] font-semibold text-white">
                 <Check size={13} />
                 Account selected — continue to checkout when ready.
               </div>
@@ -274,7 +274,7 @@ function GiftProContent({ api }: { api: SidebarLayerApi }) {
         </section>
 
         <section className="rounded-[22px] border border-white/[0.14] bg-[#000000] p-4">
-          <p className="m-0 font-mono text-[10px] font-bold tracking-[0.16em] text-[var(--ob-text-muted)] uppercase">
+          <p className="m-0 font-mono text-[10px] font-bold tracking-[0.16em] text-white uppercase">
             How it works
           </p>
           <ol className="m-0 mt-3 flex list-none flex-col gap-3 p-0">
@@ -282,17 +282,17 @@ function GiftProContent({ api }: { api: SidebarLayerApi }) {
               const Icon = step.icon
               return (
                 <li key={step.title} className="flex items-start gap-2.5">
-                  <span className="grid h-7 w-7 shrink-0 place-items-center rounded-[10px] border border-white/[0.14] bg-[#161412] text-[#C7D2FE]">
+                  <span className="grid h-7 w-7 shrink-0 place-items-center rounded-[10px] border border-white/[0.14] bg-[#161412] text-white">
                     <Icon size={14} />
                   </span>
                   <div className="min-w-0">
                     <p className="m-0 flex items-center gap-2 text-xs font-black text-white">
-                      <span className="font-mono text-[10px] text-[var(--ob-text-muted)]">
+                      <span className="font-mono text-[10px] text-white">
                         0{index + 1}
                       </span>
                       {step.title}
                     </p>
-                    <p className="m-0 mt-0.5 text-[11px] leading-5 font-medium text-[var(--ob-text-muted)]">
+                    <p className="m-0 mt-0.5 text-[11px] leading-5 font-medium text-white">
                       {step.body}
                     </p>
                   </div>
@@ -302,7 +302,7 @@ function GiftProContent({ api }: { api: SidebarLayerApi }) {
           </ol>
         </section>
 
-        <p className="m-0 px-1 text-[11px] leading-5 font-medium text-[var(--ob-text-muted)]">
+        <p className="m-0 px-1 text-[11px] leading-5 font-medium text-white">
           The gift applies to the selected account for one month. If you prefer, you can still
           enter an exact username or user ID and continue without picking a suggestion.
         </p>

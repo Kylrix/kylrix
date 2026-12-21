@@ -24,7 +24,7 @@ const SECTIONS: LegalSection[] = [
         {'Card payments are processed by '}
         <Em>Bachs</Em>
         {', which acts as the merchant of record for those transactions. If you believe you were charged in error, or you are unsatisfied with a paid plan, contact us within 14 days of the charge at '}
-        <a href="mailto:support@kylrix.space" className="text-[var(--ob-primary)] underline-offset-2 hover:underline">
+        <a href="mailto:support@kylrix.space" className="text-white underline-offset-2 hover:underline">
           support@kylrix.space
         </a>
         {' with your receipt or order ID. Approved refunds are returned to the original card within 5–10 business days.'}
@@ -86,7 +86,7 @@ export const Route = createFileRoute('/refund-policy')({
 function LegalFooter({ current }: { current: 'privacy' | 'terms' | 'refund' }) {
   return (
     <nav
-      className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[var(--ob-text-subtle)]"
+      className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-white"
       aria-label="Legal"
     >
       {current !== 'terms' && (
@@ -124,19 +124,19 @@ function RefundPolicyPage() {
       <main className="mx-auto w-full max-w-3xl px-4 py-12 sm:px-6 sm:py-16">
         <Link
           to="/pricing"
-          className="mb-8 inline-flex items-center gap-2 text-xs text-[var(--ob-text-subtle)] transition-colors hover:text-[var(--ob-text)]"
+          className="mb-8 inline-flex items-center gap-2 text-xs text-white transition-colors hover:text-[var(--ob-text)]"
         >
           <ArrowLeft size={14} />
           Back to plans &amp; pricing
         </Link>
 
-        <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[var(--ob-primary)]">
+        <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-white">
           Legal
         </p>
         <h1 className="mt-3 text-3xl font-semibold tracking-tight text-[var(--ob-text-strong)] sm:text-4xl">
           Refund Policy
         </h1>
-        <p className="mt-3 max-w-2xl text-sm leading-6 text-[var(--ob-text-muted)] sm:text-base sm:leading-7">
+        <p className="mt-3 max-w-2xl text-sm leading-6 text-white sm:text-base sm:leading-7">
           Last updated: December 2026. This policy applies to paid plans and sponsorships purchased
           through Kylrix.
         </p>
@@ -149,7 +149,7 @@ function RefundPolicyPage() {
               className="scroll-mt-24 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-6"
             >
               <h2 className="text-base font-semibold text-[var(--ob-text-strong)]">{section.title}</h2>
-              <div className="mt-3 flex flex-col gap-3 text-sm leading-6 text-[var(--ob-text-muted)]">
+              <div className="mt-3 flex flex-col gap-3 text-sm leading-6 text-white">
                 {section.body}
               </div>
             </section>

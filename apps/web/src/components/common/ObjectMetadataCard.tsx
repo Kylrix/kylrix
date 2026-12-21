@@ -38,7 +38,7 @@ function CopyableValue({
 
   return (
     <div className="min-w-0">
-      <dt className="text-[10px] font-mono font-bold tracking-widest text-white/35 uppercase">
+      <dt className="text-[10px] font-mono font-bold tracking-widest text-white uppercase">
         {label}
       </dt>
       <dd className="mt-1 flex min-w-0 items-center gap-1.5">
@@ -46,7 +46,7 @@ function CopyableValue({
           <>
             <code
               title={value}
-              className="min-w-0 flex-1 truncate rounded-lg border border-white/[0.06] bg-black/40 px-2 py-1 font-mono text-[11px] text-white/75"
+              className="min-w-0 flex-1 truncate rounded-lg border border-white/[0.06] bg-black/40 px-2 py-1 font-mono text-[11px] text-white"
             >
               {value}
             </code>
@@ -55,13 +55,13 @@ function CopyableValue({
               onClick={() => void copy()}
               aria-label={copied ? `${label} copied` : `Copy ${label}`}
               title={copied ? 'Copied' : `Copy ${label}`}
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.03] text-white/50 transition-colors hover:bg-white/[0.08] hover:text-white"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.03] text-white transition-colors hover:bg-white/[0.08] hover:text-white"
             >
-              {copied ? <Check size={13} className="text-emerald-400" /> : <Copy size={13} />}
+              {copied ? <Check size={13} className="text-white" /> : <Copy size={13} />}
             </button>
           </>
         ) : (
-          <span className="truncate text-xs text-white/60">{emptyLabel}</span>
+          <span className="truncate text-xs text-white">{emptyLabel}</span>
         )}
       </dd>
     </div>
@@ -100,16 +100,16 @@ export function ObjectMetadataCard({
       </div>
       <dl className="mt-3 grid grid-cols-2 gap-3 border-t border-white/[0.06] pt-3">
         <div className="min-w-0">
-          <dt className="text-[10px] font-mono font-bold tracking-widest text-white/35 uppercase">
+          <dt className="text-[10px] font-mono font-bold tracking-widest text-white uppercase">
             Created at
           </dt>
-          <dd className="mt-1 truncate text-xs text-white/75">{formatTimestamp(createdAt)}</dd>
+          <dd className="mt-1 truncate text-xs text-white">{formatTimestamp(createdAt)}</dd>
         </div>
         <div className="min-w-0">
-          <dt className="text-[10px] font-mono font-bold tracking-widest text-white/35 uppercase">
+          <dt className="text-[10px] font-mono font-bold tracking-widest text-white uppercase">
             Updated at
           </dt>
-          <dd className="mt-1 truncate text-xs text-white/75">{formatTimestamp(updatedAt)}</dd>
+          <dd className="mt-1 truncate text-xs text-white">{formatTimestamp(updatedAt)}</dd>
         </div>
       </dl>
     </div>

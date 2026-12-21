@@ -49,7 +49,7 @@ export function DeleteConfirmSidebar({
             type="button"
             disabled={busy}
             onClick={() => void confirm()}
-            className="flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-red-500/30 bg-red-500/15 px-3.5 py-2 text-xs font-extrabold text-red-300 transition-colors hover:bg-red-500/25 disabled:cursor-not-allowed disabled:opacity-45"
+            className="flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-red-500/30 bg-red-500/15 px-3.5 py-2 text-xs font-extrabold text-white transition-colors hover:bg-red-500/25 disabled:cursor-not-allowed disabled:opacity-45"
           >
             <Trash2 size={13} />
             {busy ? 'Moving…' : 'Move to trash'}
@@ -60,13 +60,13 @@ export function DeleteConfirmSidebar({
       <div className="flex flex-col gap-3">
         <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-4">
           <p className="text-sm font-semibold text-[var(--ob-text-strong)]">{title}</p>
-          <p className="mt-2 text-xs leading-5 text-[var(--ob-text-muted)]">
+          <p className="mt-2 text-xs leading-5 text-white">
             This {kindLabel.toLowerCase()} will be moved to Trash. You can restore it from Trash
             within 30 days, after which it is removed permanently.
           </p>
         </div>
         {error && (
-          <p className="rounded-xl border border-red-500/25 bg-red-500/10 px-3 py-2 text-xs text-red-300">
+          <p className="rounded-xl border border-red-500/25 bg-red-500/10 px-3 py-2 text-xs text-white">
             {error}
           </p>
         )}

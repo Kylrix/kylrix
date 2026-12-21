@@ -186,10 +186,10 @@ export function PublicTotpView({
         />
 
         <article className="mx-auto max-w-[400px] rounded-[20px] border border-white/[0.08] bg-[#161412] p-6 text-center shadow-[0_24px_60px_-28px_rgba(0,0,0,0.95)] sm:p-8">
-          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border-2 border-white/20 bg-black text-[#6366F1]">
+          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border-2 border-white/20 bg-black text-white">
             <Shield size={22} />
           </span>
-          <p className="mt-4 inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[#6366F1]">
+          <p className="mt-4 inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-white">
             <Globe size={10} />
             {isTemp ? 'Temporary code' : 'Shared authenticator'}
           </p>
@@ -213,7 +213,7 @@ export function PublicTotpView({
               >
                 {code ? code.replace(/(\d{3})(?=\d)/g, '$1 ') : '--- ---'}
                 {copied ? (
-                  <Check size={18} className="shrink-0 text-emerald-400" />
+                  <Check size={18} className="shrink-0 text-white" />
                 ) : (
                   <Copy size={18} className="shrink-0 text-white" />
                 )}
@@ -264,7 +264,7 @@ export function PublicTotpView({
               </div>
 
               {isTemp && (
-                <span className="mt-4 inline-flex items-center rounded-full border border-[#F59E0B]/30 bg-[#F59E0B]/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#F59E0B]">
+                <span className="mt-4 inline-flex items-center rounded-full border border-[#F59E0B]/30 bg-[#F59E0B]/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white">
                   Temporary link
                 </span>
               )}
@@ -272,7 +272,7 @@ export function PublicTotpView({
           )}
 
           <p className="mt-5 flex items-center justify-center gap-1.5 border-t border-white/[0.08] pt-4 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-white">
-            <ShieldCheck size={12} className="text-[#10B981]" />
+            <ShieldCheck size={12} className="text-white" />
             Secured by Kylrix Vault
           </p>
         </article>

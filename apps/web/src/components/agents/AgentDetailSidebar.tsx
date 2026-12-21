@@ -398,8 +398,8 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
               title={session.isPinned ? 'Unpin session' : 'Pin session'}
               className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all disabled:opacity-40 ${
                 session.isPinned
-                  ? 'border-[#F59E0B]/40 bg-[#F59E0B]/15 text-[#FBBF24]'
-                  : 'border-white/10 bg-[#0A0908] text-white/60 hover:border-white/20 hover:text-white'
+                  ? 'border-[#F59E0B]/40 bg-[#F59E0B]/15 text-white'
+                  : 'border-white/10 bg-[#0A0908] text-white hover:border-white/20 hover:text-white'
               }`}
             >
               {session.isPinned ? <PinOff size={14} /> : <Pin size={14} />}
@@ -411,8 +411,8 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
               title={session.isPublic ? 'Make private' : 'Share session'}
               className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all disabled:opacity-40 ${
                 session.isPublic
-                  ? 'border-[#F59E0B]/40 bg-[#F59E0B]/15 text-[#FBBF24]'
-                  : 'border-white/10 bg-[#0A0908] text-white/60 hover:border-white/20 hover:text-white'
+                  ? 'border-[#F59E0B]/40 bg-[#F59E0B]/15 text-white'
+                  : 'border-white/10 bg-[#0A0908] text-white hover:border-white/20 hover:text-white'
               }`}
             >
               {session.isPublic ? <GlobeLock size={14} /> : <Globe size={14} />}
@@ -460,9 +460,9 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
       }
     >
       {loading ? (
-        <p className="py-12 text-center text-xs text-white/35">Loading session...</p>
+        <p className="py-12 text-center text-xs text-white">Loading session...</p>
       ) : !session ? (
-        <p className="py-12 text-center text-xs text-white/35">This session could not be found.</p>
+        <p className="py-12 text-center text-xs text-white">This session could not be found.</p>
       ) : (
         <div className="flex flex-col gap-3">
           <div className="flex flex-col gap-2 rounded-2xl border border-white/10 bg-black p-3.5">
@@ -482,20 +482,20 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
               className={SIDEBAR_INPUT}
             />
             <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-              <span className="rounded-full border border-white/10 px-2 py-0.5 font-mono text-[10px] uppercase text-white/45">
+              <span className="rounded-full border border-white/10 px-2 py-0.5 font-mono text-[10px] uppercase text-white">
                 {session.status || 'active'}
               </span>
-              <span className="rounded-full border border-white/10 px-2 py-0.5 font-mono text-[10px] uppercase text-white/45">
+              <span className="rounded-full border border-white/10 px-2 py-0.5 font-mono text-[10px] uppercase text-white">
                 {session.harness || 'kylrix'}
               </span>
-              <span className="ml-auto font-mono text-[10px] text-white/30">
+              <span className="ml-auto font-mono text-[10px] text-white">
                 {formatRelativeTime(session.updatedAt)}
               </span>
             </div>
           </div>
 
           {error && (
-            <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">
+            <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-white">
               {error}
             </p>
           )}
@@ -513,21 +513,21 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
               onClick={() => setHandoffOpen((value) => !value)}
               className="flex w-full items-center gap-2 px-3.5 py-2.5 text-left"
             >
-              <Waypoints size={15} className="shrink-0 text-[#FBBF24]" />
+              <Waypoints size={15} className="shrink-0 text-white" />
               <span className="flex-1 text-sm font-bold text-white">Handoff</span>
-              <span className="font-mono text-[10px] text-white/35">
+              <span className="font-mono text-[10px] text-white">
                 {checkpointCount} checkpoint{checkpointCount === 1 ? '' : 's'}
               </span>
               <ChevronDown
                 size={14}
-                className={`shrink-0 text-white/40 transition-transform ${handoffOpen ? 'rotate-180' : ''}`}
+                className={`shrink-0 text-white transition-transform ${handoffOpen ? 'rotate-180' : ''}`}
               />
             </button>
             {handoffOpen && (
               <div className="border-t border-white/5 px-3.5 py-3">
                 {handoff?.brief?.next && (
                   <div className="mb-2 rounded-xl border border-white/10 bg-[#161412] px-3 py-2">
-                    <p className="font-mono text-[10px] tracking-widest text-white/35 uppercase">
+                    <p className="font-mono text-[10px] tracking-widest text-white uppercase">
                       Start here
                     </p>
                     <MarkdownContent content={handoff.brief.next} className="mt-0.5 text-sm" />
@@ -539,12 +539,12 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
                 {handoff?.brief && (handoff.brief.blockers.length || handoff.brief.open.length) ? (
                   <div className="mb-2 flex flex-col gap-1">
                     {handoff.brief.blockers.length ? (
-                      <p className="text-xs text-red-400">
+                      <p className="text-xs text-white">
                         Blockers: {handoff.brief.blockers.join('; ')}
                       </p>
                     ) : null}
                     {handoff.brief.open.length ? (
-                      <p className="text-xs text-white/50">
+                      <p className="text-xs text-white">
                         Open: {handoff.brief.open.slice(-6).join('; ')}
                       </p>
                     ) : null}
@@ -555,7 +555,7 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
                   <ul className="flex flex-col gap-1.5">
                     {rows.map((row) => (
                       <li key={row.id} className="rounded-lg border border-white/10 px-2.5 py-1.5">
-                        <p className="font-mono text-[10px] tracking-wider text-white/35 uppercase">
+                        <p className="font-mono text-[10px] tracking-wider text-white uppercase">
                           {row.label}
                         </p>
                         <MarkdownContent
@@ -571,7 +571,7 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
                   <button
                     type="button"
                     onClick={() => void copyHandoff()}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-2.5 py-1.5 text-[11px] font-bold text-white/55 hover:bg-white/5 hover:text-white"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-white/5 hover:text-white"
                   >
                     {copiedHandoff ? <Check size={12} /> : <Copy size={12} />}
                     {copiedHandoff ? 'Copied handoff' : 'Copy handoff'}
@@ -579,7 +579,7 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
                   <button
                     type="button"
                     onClick={() => setAddingCheckpoint((value) => !value)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-2.5 py-1.5 text-[11px] font-bold text-white/55 hover:bg-white/5 hover:text-white"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-white/5 hover:text-white"
                   >
                     <Waypoints size={12} /> Checkpoint
                   </button>
@@ -595,8 +595,8 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
                           onClick={() => setCheckpointKind(option)}
                           className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold capitalize ${
                             checkpointKind === option
-                              ? 'border-[#F59E0B]/40 bg-[#F59E0B]/15 text-[#FBBF24]'
-                              : 'border-white/10 text-white/45 hover:text-white'
+                              ? 'border-[#F59E0B]/40 bg-[#F59E0B]/15 text-white'
+                              : 'border-white/10 text-white hover:text-white'
                           }`}
                         >
                           {option}
@@ -640,9 +640,9 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
             <SidebarLabel>Conversation</SidebarLabel>
             {allMessages.length === 0 ? (
               <SidebarCard className="py-8 text-center">
-                <Bot size={22} className="mx-auto text-white/25" />
+                <Bot size={22} className="mx-auto text-white" />
                 <p className="mt-2 text-sm font-bold text-white">No messages yet</p>
-                <p className="mt-1 text-xs text-white/45">
+                <p className="mt-1 text-xs text-white">
                   Send a note below to start the shared session.
                 </p>
               </SidebarCard>
@@ -660,16 +660,16 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
                       }`}
                     >
                       <div className="flex items-center gap-1.5">
-                        <span className="font-mono text-[10px] font-bold tracking-wider uppercase text-white/45">
+                        <span className="font-mono text-[10px] font-bold tracking-wider uppercase text-white">
                           {isUser ? message.author || 'You' : 'Sidekick'}
                         </span>
                         {message.source && (
-                          <span className="rounded-full border border-white/10 px-1.5 py-0.5 font-mono text-[9px] text-white/35">
+                          <span className="rounded-full border border-white/10 px-1.5 py-0.5 font-mono text-[9px] text-white">
                             {message.source}
                           </span>
                         )}
-                        {message.isPublic && <Globe size={10} className="text-[#FBBF24]" />}
-                        <span className="ml-auto font-mono text-[9px] text-white/25">
+                        {message.isPublic && <Globe size={10} className="text-white" />}
+                        <span className="ml-auto font-mono text-[9px] text-white">
                           {formatRelativeTime(message.createdAt)}
                         </span>
                       </div>

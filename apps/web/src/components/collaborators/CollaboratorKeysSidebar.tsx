@@ -257,7 +257,7 @@ export function CollaboratorKeysSidebar({
           disabled={loading || refreshing}
           aria-label="Refresh keys"
           title="Refresh keys"
-          className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-white/10 bg-[#0A0908] text-white/60 transition-all hover:border-white/20 hover:text-white disabled:opacity-40"
+          className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-white/10 bg-[#0A0908] text-white transition-all hover:border-white/20 hover:text-white disabled:opacity-40"
         >
           <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />
         </button>
@@ -265,23 +265,23 @@ export function CollaboratorKeysSidebar({
     >
       <div className="flex flex-col gap-4 select-text">
         {error && (
-          <div className="rounded-xl border border-red-500/25 bg-red-500/10 px-3 py-2 text-xs text-red-300">
+          <div className="rounded-xl border border-red-500/25 bg-red-500/10 px-3 py-2 text-xs text-white">
             {error}
           </div>
         )}
 
         {minted && (
           <SidebarCard className="border-emerald-500/30">
-            <div className="mb-2 flex items-center gap-2 text-xs font-bold text-emerald-300">
+            <div className="mb-2 flex items-center gap-2 text-xs font-bold text-white">
               <Check size={14} />
               <span>New scoped key created</span>
             </div>
-            <div className="mb-2 text-[11px] text-white/50">
+            <div className="mb-2 text-[11px] text-white">
               Copy it now. It will not be shown again. It only works for the selected{' '}
               {targets.length === 1 ? 'object' : 'objects'} and can be used to sign in to the CLI.
             </div>
             <div className="flex items-start gap-2">
-              <code className="min-w-0 flex-1 rounded-lg border border-white/10 bg-[#0A0908] px-2.5 py-2 font-mono text-[11px] break-all text-white/90">
+              <code className="min-w-0 flex-1 rounded-lg border border-white/10 bg-[#0A0908] px-2.5 py-2 font-mono text-[11px] break-all text-white">
                 {minted.token}
               </code>
               <SidebarGhostButton onClick={() => void copyMinted()}>
@@ -301,7 +301,7 @@ export function CollaboratorKeysSidebar({
           <SidebarLabel>Create a scoped key</SidebarLabel>
           <div className="mt-3 flex flex-col gap-3">
             <div>
-              <label className="mb-1.5 block text-[11px] font-medium text-white/50">
+              <label className="mb-1.5 block text-[11px] font-medium text-white">
                 Key name
               </label>
               <input
@@ -313,7 +313,7 @@ export function CollaboratorKeysSidebar({
               />
             </div>
             <div>
-              <span className="mb-1.5 block text-[11px] font-medium text-white/50">
+              <span className="mb-1.5 block text-[11px] font-medium text-white">
                 Objects this key can access
               </span>
               <div className="flex flex-col gap-1.5">
@@ -323,10 +323,10 @@ export function CollaboratorKeysSidebar({
                     className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#0A0908] px-2.5 py-1.5"
                   >
                     <div className="min-w-0">
-                      <div className="truncate text-[11px] font-semibold text-white/85">
+                      <div className="truncate text-[11px] font-semibold text-white">
                         {targetLabel(target)}
                       </div>
-                      <div className="truncate font-mono text-[10px] text-white/35">
+                      <div className="truncate font-mono text-[10px] text-white">
                         {target.resourceType.replace(/_/g, ' ')} · {target.resourceId}
                       </div>
                     </div>
@@ -335,7 +335,7 @@ export function CollaboratorKeysSidebar({
                       onClick={() => removeTarget(index)}
                       disabled={targets.length <= 1}
                       aria-label="Remove object from this key"
-                      className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-white/10 text-white/45 transition-colors hover:border-white/25 hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
+                      className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-white/10 text-white transition-colors hover:border-white/25 hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
                     >
                       <X size={12} />
                     </button>
@@ -358,22 +358,22 @@ export function CollaboratorKeysSidebar({
                       className="flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-white/[0.06]"
                     >
                       <span className="min-w-0">
-                        <span className="block truncate text-[11px] font-semibold text-white/85">
+                        <span className="block truncate text-[11px] font-semibold text-white">
                           {option.title}
                         </span>
-                        <span className="block truncate text-[10px] text-white/35">
+                        <span className="block truncate text-[10px] text-white">
                           {option.resourceType.replace(/_/g, ' ')}
                           {option.subtitle ? ` · ${option.subtitle}` : ''}
                         </span>
                       </span>
-                      <Plus size={12} className="shrink-0 text-white/45" />
+                      <Plus size={12} className="shrink-0 text-white" />
                     </button>
                   ))}
                 </div>
               )}
             </div>
             <div>
-              <span className="mb-1.5 block text-[11px] font-medium text-white/50">
+              <span className="mb-1.5 block text-[11px] font-medium text-white">
                 Permission
               </span>
               <div className="grid grid-cols-3 gap-2">
@@ -385,17 +385,17 @@ export function CollaboratorKeysSidebar({
                     className={`cursor-pointer rounded-xl border px-2 py-2 text-left transition-all ${
                       access === option.value
                         ? 'border-[#6366F1]/50 bg-[#6366F1]/15 text-white'
-                        : 'border-white/10 bg-[#0A0908] text-white/55 hover:border-white/20 hover:text-white'
+                        : 'border-white/10 bg-[#0A0908] text-white hover:border-white/20 hover:text-white'
                     }`}
                   >
                     <span className="block text-xs font-bold">{option.label}</span>
-                    <span className="mt-0.5 block text-[10px] text-white/35">{option.hint}</span>
+                    <span className="mt-0.5 block text-[10px] text-white">{option.hint}</span>
                   </button>
                 ))}
               </div>
             </div>
             <div>
-              <span className="mb-1.5 block text-[11px] font-medium text-white/50">Expiry</span>
+              <span className="mb-1.5 block text-[11px] font-medium text-white">Expiry</span>
               <div className="grid grid-cols-4 gap-2">
                 {EXPIRY_OPTIONS.map((option) => (
                   <button
@@ -405,7 +405,7 @@ export function CollaboratorKeysSidebar({
                     className={`cursor-pointer rounded-xl border px-2 py-2 text-xs font-bold transition-all ${
                       expiryDays === option.days
                         ? 'border-[#6366F1]/50 bg-[#6366F1]/15 text-white'
-                        : 'border-white/10 bg-[#0A0908] text-white/55 hover:border-white/20 hover:text-white'
+                        : 'border-white/10 bg-[#0A0908] text-white hover:border-white/20 hover:text-white'
                     }`}
                   >
                     {option.label}
@@ -426,18 +426,18 @@ export function CollaboratorKeysSidebar({
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between px-0.5">
             <SidebarLabel>Existing scoped keys</SidebarLabel>
-            <span className="text-[10px] text-white/30">Unlimited keys</span>
+            <span className="text-[10px] text-white">Unlimited keys</span>
           </div>
 
           {loading && tokens.length === 0 && (
-            <div className="rounded-2xl border border-white/[0.08] bg-[#000000] p-4 text-xs text-white/45">
+            <div className="rounded-2xl border border-white/[0.08] bg-[#000000] p-4 text-xs text-white">
               Loading keys…
             </div>
           )}
 
           {!loading && tokens.length === 0 && (
             <SidebarCard>
-              <div className="text-xs text-white/50">
+              <div className="text-xs text-white">
                 No scoped keys for this item yet. Create one above to grant read, write, or admin
                 access to this object and any other objects you select.
               </div>
@@ -465,10 +465,10 @@ export function CollaboratorKeysSidebar({
                     <div className="truncate text-sm font-bold text-white">
                       {token.name || 'Untitled key'}
                     </div>
-                    <div className="mt-0.5 font-mono text-[10px] text-white/35">
+                    <div className="mt-0.5 font-mono text-[10px] text-white">
                       {token.prefix ? `${token.prefix}…` : token.id}
                     </div>
-                    <div className="mt-1 text-[10px] text-white/45">
+                    <div className="mt-1 text-[10px] text-white">
                       {matchingTargets.length > 0 && tokenTargets.length === 1
                         ? 'Scoped to this object'
                         : `Scoped to ${tokenTargets.length} object${tokenTargets.length === 1 ? '' : 's'}`}
@@ -477,8 +477,8 @@ export function CollaboratorKeysSidebar({
                   <span
                     className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
                       active
-                        ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-300'
-                        : 'border-white/10 bg-white/[0.03] text-white/40'
+                        ? 'border-emerald-500/25 bg-emerald-500/10 text-white'
+                        : 'border-white/10 bg-white/[0.03] text-white'
                     }`}
                   >
                     {status}
@@ -487,21 +487,21 @@ export function CollaboratorKeysSidebar({
 
                 <div className="grid grid-cols-2 gap-2 text-[11px]">
                   <div className="rounded-xl border border-white/[0.08] bg-[#0A0908] px-2.5 py-2">
-                    <div className="text-[10px] text-white/35">Last used</div>
-                    <div className="mt-0.5 text-white/75">
+                    <div className="text-[10px] text-white">Last used</div>
+                    <div className="mt-0.5 text-white">
                       {formatExactDate(token.lastUsedAt)}
                     </div>
                   </div>
                   <div className="rounded-xl border border-white/[0.08] bg-[#0A0908] px-2.5 py-2">
-                    <div className="text-[10px] text-white/35">Expires</div>
-                    <div className="mt-0.5 text-white/75">
+                    <div className="text-[10px] text-white">Expires</div>
+                    <div className="mt-0.5 text-white">
                       {token.expiresAt ? formatExactDate(token.expiresAt) : 'Never'}
                     </div>
                   </div>
                 </div>
 
                 <div>
-                  <span className="mb-1 block text-[10px] text-white/40">Permission</span>
+                  <span className="mb-1 block text-[10px] text-white">Permission</span>
                   <div className="grid grid-cols-3 gap-1.5">
                     {ACCESS_OPTIONS.map((option) => (
                       <button
@@ -512,7 +512,7 @@ export function CollaboratorKeysSidebar({
                         className={`cursor-pointer rounded-lg border px-2 py-1.5 text-[11px] font-bold transition-all disabled:cursor-not-allowed disabled:opacity-40 ${
                           currentAccess === option.value
                             ? 'border-[#6366F1]/50 bg-[#6366F1]/15 text-white'
-                            : 'border-white/10 bg-[#0A0908] text-white/50 hover:border-white/20 hover:text-white'
+                            : 'border-white/10 bg-[#0A0908] text-white hover:border-white/20 hover:text-white'
                         }`}
                       >
                         {option.label}
@@ -523,7 +523,7 @@ export function CollaboratorKeysSidebar({
 
                 {confirmRevokeId === token.id ? (
                   <div className="flex items-center justify-between gap-2 rounded-xl border border-red-500/20 bg-red-500/10 px-2.5 py-2">
-                    <span className="text-[11px] text-red-300">Revoke this key?</span>
+                    <span className="text-[11px] text-white">Revoke this key?</span>
                     <div className="flex gap-1.5">
                       <SidebarGhostButton
                         onClick={() => setConfirmRevokeId(null)}
@@ -535,7 +535,7 @@ export function CollaboratorKeysSidebar({
                         type="button"
                         disabled={working}
                         onClick={() => void revoke(token.id)}
-                        className="cursor-pointer rounded-xl border border-red-500/30 bg-red-500/15 px-3 py-2 text-xs font-bold text-red-300 transition-all hover:bg-red-500/25 disabled:opacity-40"
+                        className="cursor-pointer rounded-xl border border-red-500/30 bg-red-500/15 px-3 py-2 text-xs font-bold text-white transition-all hover:bg-red-500/25 disabled:opacity-40"
                       >
                         {working ? 'Revoking…' : 'Revoke'}
                       </button>
@@ -545,7 +545,7 @@ export function CollaboratorKeysSidebar({
                   <SidebarGhostButton
                     onClick={() => setConfirmRevokeId(token.id)}
                     disabled={!active || working}
-                    className="!border-red-500/20 !text-red-400 hover:!bg-red-500/10"
+                    className="!border-red-500/20 !text-white hover:!bg-red-500/10"
                   >
                     <Trash2 size={13} />
                     <span>Revoke key</span>

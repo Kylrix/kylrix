@@ -125,7 +125,7 @@ export function AdminUsersPanel() {
             <div className="relative">
               <Search
                 size={14}
-                className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[var(--ob-text-subtle)]"
+                className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-white"
               />
               <input
                 value={search}
@@ -138,7 +138,7 @@ export function AdminUsersPanel() {
               />
             </div>
           </label>
-          <div className="flex items-center gap-2 pb-2 text-xs font-semibold text-[var(--ob-text-muted)]">
+          <div className="flex items-center gap-2 pb-2 text-xs font-semibold text-white">
             <SettingsSwitch
               checked={verifiedOnly}
               label="Verified only"
@@ -164,7 +164,7 @@ export function AdminUsersPanel() {
           </button>
         </div>
         <ErrorNotice message={error} />
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-[var(--ob-text-muted)]">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-white">
           <span>
             Showing {users.length} of {rawTotal} users
             {hasMore ? ' (refine search to narrow)' : ''}
@@ -177,7 +177,7 @@ export function AdminUsersPanel() {
 
         <div className="mt-3 overflow-x-auto rounded-xl border border-[var(--ob-border)]">
           <table className="w-full min-w-[680px] border-collapse text-left text-xs">
-            <thead className="bg-[var(--ob-surface)] text-[10px] font-bold tracking-wider text-[var(--ob-text-subtle)] uppercase">
+            <thead className="bg-[var(--ob-surface)] text-[10px] font-bold tracking-wider text-white uppercase">
               <tr>
                 <th className="px-3 py-2">User</th>
                 <th className="px-3 py-2">Role</th>
@@ -189,7 +189,7 @@ export function AdminUsersPanel() {
             <tbody className="divide-y divide-[var(--ob-border)]">
               {users.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="px-3 py-6 text-center text-[var(--ob-text-subtle)]">
+                  <td colSpan={5} className="px-3 py-6 text-center text-white">
                     {loading ? 'Loading users…' : 'No users found.'}
                   </td>
                 </tr>
@@ -212,12 +212,12 @@ export function AdminUsersPanel() {
                         <p className="m-0 truncate font-bold text-[var(--ob-text-strong)]">
                           {user.name}
                           {user.username ? (
-                            <span className="ml-1.5 font-mono text-[10px] font-medium text-[var(--ob-text-subtle)]">
+                            <span className="ml-1.5 font-mono text-[10px] font-medium text-white">
                               @{user.username}
                             </span>
                           ) : null}
                         </p>
-                        <p className="m-0 truncate text-[11px] text-[var(--ob-text-muted)]">
+                        <p className="m-0 truncate text-[11px] text-white">
                           {user.email}
                         </p>
                       </div>
@@ -228,10 +228,10 @@ export function AdminUsersPanel() {
                       {user.role}
                     </StatusPill>
                   </td>
-                  <td className="px-3 py-2.5 text-[var(--ob-text-muted)]">
+                  <td className="px-3 py-2.5 text-white">
                     {user.emailVerification ? 'Yes' : 'No'}
                   </td>
-                  <td className="px-3 py-2.5 whitespace-nowrap text-[var(--ob-text-muted)]">
+                  <td className="px-3 py-2.5 whitespace-nowrap text-white">
                     {user.joinDate}
                   </td>
                   <td className="px-3 py-2.5">
@@ -336,13 +336,13 @@ export function AdminBillingPanel() {
             },
           ].map((card) => (
             <div key={card.label} className={ADMIN_CARD_TIGHT}>
-              <p className="m-0 text-[10px] font-bold tracking-[0.1em] text-[var(--ob-text-subtle)] uppercase">
+              <p className="m-0 text-[10px] font-bold tracking-[0.1em] text-white uppercase">
                 {card.label}
               </p>
               <p className="m-0 mt-1.5 text-xl font-black text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
                 {card.value}
               </p>
-              <p className="m-0 mt-1 text-[10px] font-medium text-[var(--ob-text-muted)]">
+              <p className="m-0 mt-1 text-[10px] font-medium text-white">
                 {card.hint}
               </p>
             </div>
@@ -356,7 +356,7 @@ export function AdminBillingPanel() {
             <h3 className="m-0 text-sm font-black text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
               Payment ledger
             </h3>
-            <p className="m-0 mt-0.5 text-[11px] text-[var(--ob-text-muted)]">
+            <p className="m-0 mt-0.5 text-[11px] text-white">
               Filter by user, payment ID, provider, or fulfillment status.
             </p>
           </div>
@@ -457,8 +457,8 @@ export function AdminBillingPanel() {
         </div>
 
         <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] p-2.5">
-          <FileCheck2 size={14} className="text-[var(--ob-tone-indigo-soft)]" />
-          <span className="text-[11px] font-bold text-[var(--ob-text-muted)]">
+          <FileCheck2 size={14} className="text-white" />
+          <span className="text-[11px] font-bold text-white">
             Generate dossier for transaction/payment ID:
           </span>
           <input
@@ -483,14 +483,14 @@ export function AdminBillingPanel() {
 
         <ErrorNotice message={error} />
 
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-[var(--ob-text-muted)]">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-white">
           <span>
             Showing {overview?.transactions.length ?? 0} of {overview?.filteredTotal ?? 0} matching
             transaction{overview?.filteredTotal === 1 ? '' : 's'}
             {overview?.hasMore ? ' · refine filters to see older rows' : ''}
           </span>
           {overview && (
-            <span className="text-[10px] font-medium text-[var(--ob-text-subtle)]">
+            <span className="text-[10px] font-medium text-white">
               Loaded {formatDate(overview.generatedAt)}
             </span>
           )}
@@ -498,7 +498,7 @@ export function AdminBillingPanel() {
 
         <div className="mt-3 overflow-x-auto rounded-xl border border-[var(--ob-border)]">
           <table className="w-full min-w-[900px] border-collapse text-left text-xs">
-            <thead className="bg-[var(--ob-surface)] text-[10px] font-bold tracking-wider text-[var(--ob-text-subtle)] uppercase">
+            <thead className="bg-[var(--ob-surface)] text-[10px] font-bold tracking-wider text-white uppercase">
               <tr>
                 <th className="px-3 py-2">Time</th>
                 <th className="px-3 py-2">Payment / ID</th>
@@ -513,27 +513,27 @@ export function AdminBillingPanel() {
             <tbody className="divide-y divide-[var(--ob-border)]">
               {!overview && (
                 <tr>
-                  <td colSpan={8} className="px-3 py-6 text-center text-[var(--ob-text-subtle)]">
+                  <td colSpan={8} className="px-3 py-6 text-center text-white">
                     {loading ? 'Loading payment ledger…' : 'No billing data loaded.'}
                   </td>
                 </tr>
               )}
               {overview?.transactions.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="px-3 py-6 text-center text-[var(--ob-text-subtle)]">
+                  <td colSpan={8} className="px-3 py-6 text-center text-white">
                     No transactions match these filters.
                   </td>
                 </tr>
               )}
               {overview?.transactions.map((tx) => (
                 <tr key={tx.id} className="hover:bg-[var(--ob-hover)]">
-                  <td className="px-3 py-2.5 whitespace-nowrap text-[10px] text-[var(--ob-text-muted)]">
+                  <td className="px-3 py-2.5 whitespace-nowrap text-[10px] text-white">
                     {formatDate(tx.createdAt)}
                   </td>
                   <td className="px-3 py-2.5">
                     <CopyButton value={tx.paymentId || tx.id} label={tx.paymentId || tx.id} />
                     {tx.subscriptionId && (
-                      <p className="m-0 mt-0.5 text-[10px] text-[var(--ob-text-subtle)]">
+                      <p className="m-0 mt-0.5 text-[10px] text-white">
                         sub {tx.subscriptionId.slice(0, 10)}…
                       </p>
                     )}
@@ -542,7 +542,7 @@ export function AdminBillingPanel() {
                     <p className="m-0 truncate font-semibold text-[var(--ob-text-strong)]">
                       {tx.userEmail || tx.userId}
                     </p>
-                    <p className="m-0 truncate text-[10px] text-[var(--ob-text-muted)]">
+                    <p className="m-0 truncate text-[10px] text-white">
                       {tx.userName || tx.userId}
                     </p>
                   </td>
@@ -552,7 +552,7 @@ export function AdminBillingPanel() {
                   <td className="px-3 py-2.5 font-mono font-bold text-[var(--ob-text-strong)]">
                     {formatMoney(tx.amountUsd, tx.currency)}
                   </td>
-                  <td className="px-3 py-2.5 text-[var(--ob-text-muted)]">
+                  <td className="px-3 py-2.5 text-white">
                     {tx.provider || '—'}
                   </td>
                   <td className="px-3 py-2.5">
@@ -563,7 +563,7 @@ export function AdminBillingPanel() {
                       type="button"
                       onClick={() => generateDossier(tx.paymentId || tx.id)}
                       disabled={busyKey !== null}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] px-2 py-1 text-[10px] font-bold text-[var(--ob-text-muted)] hover:text-[var(--ob-text-strong)] disabled:opacity-50"
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] px-2 py-1 text-[10px] font-bold text-white hover:text-[var(--ob-text-strong)] disabled:opacity-50"
                       title="Generate fulfillment & chargeback dossier"
                     >
                       {busyKey === `dossier:${tx.paymentId || tx.id}` ? (
@@ -584,12 +584,12 @@ export function AdminBillingPanel() {
       <div className={ADMIN_CARD}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-start gap-2.5">
-            <Webhook size={16} className="mt-0.5 text-[var(--ob-tone-indigo-soft)]" />
+            <Webhook size={16} className="mt-0.5 text-white" />
             <div>
               <h3 className="m-0 text-sm font-black text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
                 Recent webhook events
               </h3>
-              <p className="m-0 mt-0.5 text-[11px] text-[var(--ob-text-muted)]">
+              <p className="m-0 mt-0.5 text-[11px] text-white">
                 Latest 60 provider callbacks with verification outcomes and payload previews.
               </p>
             </div>
@@ -610,7 +610,7 @@ export function AdminBillingPanel() {
         </div>
         <div className="mt-3 overflow-x-auto rounded-xl border border-[var(--ob-border)]">
           <table className="w-full min-w-[760px] border-collapse text-left text-xs">
-            <thead className="bg-[var(--ob-surface)] text-[10px] font-bold tracking-wider text-[var(--ob-text-subtle)] uppercase">
+            <thead className="bg-[var(--ob-surface)] text-[10px] font-bold tracking-wider text-white uppercase">
               <tr>
                 <th className="px-3 py-2">Time</th>
                 <th className="px-3 py-2">Payment</th>
@@ -623,14 +623,14 @@ export function AdminBillingPanel() {
             <tbody className="divide-y divide-[var(--ob-border)]">
               {(!overview || overview.webhooks.length === 0) && (
                 <tr>
-                  <td colSpan={6} className="px-3 py-6 text-center text-[var(--ob-text-subtle)]">
+                  <td colSpan={6} className="px-3 py-6 text-center text-white">
                     {loading ? 'Loading webhook logs…' : 'No webhook events recorded yet.'}
                   </td>
                 </tr>
               )}
               {overview?.webhooks.map((hook) => (
                 <tr key={hook.id} className="hover:bg-[var(--ob-hover)]">
-                  <td className="px-3 py-2.5 whitespace-nowrap text-[10px] text-[var(--ob-text-muted)]">
+                  <td className="px-3 py-2.5 whitespace-nowrap text-[10px] text-white">
                     {formatDate(hook.createdAt)}
                   </td>
                   <td className="px-3 py-2.5">
@@ -640,15 +640,15 @@ export function AdminBillingPanel() {
                       '—'
                     )}
                   </td>
-                  <td className="px-3 py-2.5 text-[var(--ob-text-muted)]">{hook.provider}</td>
+                  <td className="px-3 py-2.5 text-white">{hook.provider}</td>
                   <td className="px-3 py-2.5">
                     <StatusPill tone={webhookTone(hook.status)}>{hook.status}</StatusPill>
                   </td>
-                  <td className="max-w-[160px] truncate px-3 py-2.5 text-[var(--ob-danger)]">
+                  <td className="max-w-[160px] truncate px-3 py-2.5 text-white">
                     {hook.errorMessage || '—'}
                   </td>
                   <td
-                    className="max-w-[260px] truncate px-3 py-2.5 font-mono text-[10px] text-[var(--ob-text-subtle)]"
+                    className="max-w-[260px] truncate px-3 py-2.5 font-mono text-[10px] text-white"
                     title={hook.payloadPreview}
                   >
                     {hook.payloadPreview || '—'}
@@ -741,12 +741,12 @@ export function AdminCompliancePanel() {
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <div className={ADMIN_CARD}>
           <div className="flex items-start gap-2.5">
-            <FileCheck2 size={17} className="mt-0.5 text-[var(--ob-tone-indigo-soft)]" />
+            <FileCheck2 size={17} className="mt-0.5 text-white" />
             <div>
               <h3 className="m-0 text-sm font-black text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
                 Transaction evidence dossier
               </h3>
-              <p className="m-0 mt-0.5 text-[11px] text-[var(--ob-text-muted)]">
+              <p className="m-0 mt-0.5 text-[11px] text-white">
                 Generate a printable HTML record for a payment inquiry, refund request, or
                 chargeback. Save as PDF from the print dialog.
               </p>
@@ -772,7 +772,7 @@ export function AdminCompliancePanel() {
               Generate dossier
             </button>
           </div>
-          <p className="m-0 mt-2 text-[10px] text-[var(--ob-text-subtle)]">
+          <p className="m-0 mt-2 text-[10px] text-white">
             Includes payment details, linked subscription, webhook history, related audit events,
             and policy references.
           </p>
@@ -780,12 +780,12 @@ export function AdminCompliancePanel() {
 
         <div className={ADMIN_CARD}>
           <div className="flex items-start gap-2.5">
-            <ShieldCheck size={17} className="mt-0.5 text-[var(--ob-success)]" />
+            <ShieldCheck size={17} className="mt-0.5 text-white" />
             <div>
               <h3 className="m-0 text-sm font-black text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
                 Platform readiness report
               </h3>
-              <p className="m-0 mt-0.5 text-[11px] text-[var(--ob-text-muted)]">
+              <p className="m-0 mt-0.5 text-[11px] text-white">
                 Printable deployment snapshot covering access controls, fulfillment integrity,
                 webhook health, and policy surface.
               </p>
@@ -806,7 +806,7 @@ export function AdminCompliancePanel() {
               Generate readiness report
             </button>
           </div>
-          <p className="m-0 mt-2 text-[10px] text-[var(--ob-text-subtle)]">
+          <p className="m-0 mt-2 text-[10px] text-white">
             Useful for processor reviews, KYC follow-ups, or internal compliance checkpoints.
           </p>
         </div>
@@ -824,12 +824,12 @@ export function AdminCompliancePanel() {
             return (
               <div key={control.title} className={ADMIN_CARD_TIGHT}>
                 <div className="flex items-start gap-2.5">
-                  <Icon size={15} className="mt-0.5 shrink-0 text-[var(--ob-success)]" />
+                  <Icon size={15} className="mt-0.5 shrink-0 text-white" />
                   <div>
                     <p className="m-0 text-xs font-black text-[var(--ob-text-strong)]">
                       {control.title}
                     </p>
-                    <p className="m-0 mt-1 text-[11px] leading-relaxed text-[var(--ob-text-muted)]">
+                    <p className="m-0 mt-1 text-[11px] leading-relaxed text-white">
                       {control.detail}
                     </p>
                   </div>
@@ -857,17 +857,17 @@ export function AdminCompliancePanel() {
                 <span className="block text-xs font-bold text-[var(--ob-text-strong)]">
                   {policy.label}
                 </span>
-                <span className="block text-[10px] text-[var(--ob-text-muted)]">
+                <span className="block text-[10px] text-white">
                   {policy.detail}
                 </span>
               </span>
-              <ExternalLink size={13} className="shrink-0 text-[var(--ob-text-subtle)]" />
+              <ExternalLink size={13} className="shrink-0 text-white" />
             </a>
           ))}
         </div>
         <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] p-3">
-          <AlertTriangle size={14} className="mt-0.5 shrink-0 text-[var(--ob-warning)]" />
-          <p className="m-0 text-[11px] leading-relaxed text-[var(--ob-text-muted)]">
+          <AlertTriangle size={14} className="mt-0.5 shrink-0 text-white" />
+          <p className="m-0 text-[11px] leading-relaxed text-white">
             Generated documents are confidential internal records. Do not include vault secrets,
             passwords, or full payment provider payloads in customer-facing correspondence.
           </p>
@@ -976,12 +976,12 @@ export function AdminExportsPanel() {
     <div className="flex flex-col gap-5 pb-10">
       <div className={`${ADMIN_CARD} border-l-4 border-l-[var(--ob-primary)]`}>
         <div className="flex items-start gap-2.5">
-          <Database size={17} className="mt-0.5 text-[var(--ob-tone-indigo-soft)]" />
+          <Database size={17} className="mt-0.5 text-white" />
           <div>
             <h3 className="m-0 text-sm font-black text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
               Admin data exports
             </h3>
-            <p className="m-0 mt-1 text-[11px] leading-relaxed text-[var(--ob-text-muted)]">
+            <p className="m-0 mt-1 text-[11px] leading-relaxed text-white">
               Download records for analytics, accounting, reconciliation, or compliance review.
               CSV exports neutralize spreadsheet formula injection and JSON exports preserve full
               structure. Exports omit vault plaintext, password hashes, session tokens, API keys,
@@ -991,7 +991,7 @@ export function AdminExportsPanel() {
         </div>
         <ErrorNotice message={error} />
         {lastResult && (
-          <div className="mt-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] px-3 py-2 text-[11px] font-semibold text-[var(--ob-text-muted)]">
+          <div className="mt-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] px-3 py-2 text-[11px] font-semibold text-white">
             Last export: {lastResult.filename} · {formatNumber(lastResult.recordCount)} record
             {lastResult.recordCount === 1 ? '' : 's'} ({lastResult.format.toUpperCase()})
           </div>
@@ -1006,14 +1006,14 @@ export function AdminExportsPanel() {
           return (
             <div key={option.kind} className={ADMIN_CARD_TIGHT}>
               <div className="flex items-start gap-2.5">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] text-[var(--ob-tone-indigo-soft)]">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white">
                   <Icon size={14} />
                 </span>
                 <div>
                   <p className="m-0 text-xs font-black text-[var(--ob-text-strong)]">
                     {option.label}
                   </p>
-                  <p className="m-0 mt-1 text-[11px] leading-relaxed text-[var(--ob-text-muted)]">
+                  <p className="m-0 mt-1 text-[11px] leading-relaxed text-white">
                     {option.description}
                   </p>
                 </div>
@@ -1097,12 +1097,12 @@ export function AdminAiPanel() {
     <div className="flex flex-col gap-5 pb-10">
       <div className={ADMIN_CARD}>
         <div className="flex items-start gap-2.5">
-          <Bot size={17} className="mt-0.5 text-[var(--ob-tone-indigo-soft)]" />
+          <Bot size={17} className="mt-0.5 text-white" />
           <div>
             <h3 className="m-0 text-sm font-black text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
               AI operations analyst
             </h3>
-            <p className="m-0 mt-1 max-w-3xl text-[11px] leading-relaxed text-[var(--ob-text-muted)]">
+            <p className="m-0 mt-1 max-w-3xl text-[11px] leading-relaxed text-white">
               Ask for an executive briefing over aggregate platform metrics. Only counts,
               revenue totals, and daily series are sent to a configured provider — no emails,
               names, workspace content, vault data, or personal identifiers. If no provider is
@@ -1118,7 +1118,7 @@ export function AdminAiPanel() {
               type="button"
               onClick={() => setQuestion(prompt)}
               disabled={loading}
-              className="cursor-pointer rounded-full border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] px-2.5 py-1 text-[10px] font-semibold text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-border-strong)] hover:text-[var(--ob-text-strong)] disabled:opacity-50"
+              className="cursor-pointer rounded-full border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] px-2.5 py-1 text-[10px] font-semibold text-white transition-colors hover:border-[var(--ob-border-strong)] hover:text-[var(--ob-text-strong)] disabled:opacity-50"
             >
               {prompt}
             </button>
@@ -1163,7 +1163,7 @@ export function AdminAiPanel() {
               <h3 className="m-0 text-sm font-black text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
                 Operations briefing
               </h3>
-              <p className="m-0 mt-0.5 text-[10px] text-[var(--ob-text-subtle)]">
+              <p className="m-0 mt-0.5 text-[10px] text-white">
                 Generated {formatDate(result.generatedAt)} · provider {result.provider}
               </p>
             </div>
@@ -1174,7 +1174,7 @@ export function AdminAiPanel() {
               {result.analysis}
             </p>
           </div>
-          <p className="m-0 mt-2 text-[10px] leading-relaxed text-[var(--ob-text-subtle)]">
+          <p className="m-0 mt-2 text-[10px] leading-relaxed text-white">
             {result.note}
           </p>
         </div>

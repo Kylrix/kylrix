@@ -234,7 +234,7 @@ export function AccountSwitcher({ compact = false }: { compact?: boolean }) {
               <span className="truncate text-xs leading-tight font-bold text-[var(--ob-text-strong)]">
                 {displayName}
               </span>
-              <span className="mt-0.5 truncate font-mono text-[11px] text-[var(--ob-text-muted)]">
+              <span className="mt-0.5 truncate font-mono text-[11px] text-white">
                 {displayEmail}
               </span>
             </div>
@@ -242,7 +242,7 @@ export function AccountSwitcher({ compact = false }: { compact?: boolean }) {
 
           <div className="flex shrink-0 items-center gap-1.5">
             {isCurrent ? (
-              <span className="inline-flex items-center gap-1 rounded-full border border-[var(--ob-success)]/30 bg-[var(--ob-success)]/10 px-2 py-0.5 font-mono text-[10px] font-extrabold uppercase text-[var(--ob-success)]">
+              <span className="inline-flex items-center gap-1 rounded-full border border-[var(--ob-success)]/30 bg-[var(--ob-success)]/10 px-2 py-0.5 font-mono text-[10px] font-extrabold uppercase text-white">
                 <Check size={10} strokeWidth={3} />
                 Active
               </span>
@@ -267,7 +267,7 @@ export function AccountSwitcher({ compact = false }: { compact?: boolean }) {
                   aria-label="Remove session from this device"
                   disabled={isRevoking}
                   onClick={() => void handleRevoke(primaryToken)}
-                  className="cursor-pointer rounded-xl p-1.5 text-[var(--ob-text-subtle)] transition-colors hover:bg-[var(--ob-danger)]/10 hover:text-[var(--ob-danger)] disabled:opacity-50"
+                  className="cursor-pointer rounded-xl p-1.5 text-white transition-colors hover:bg-[var(--ob-danger)]/10 hover:text-white disabled:opacity-50"
                 >
                   {isRevoking ? (
                     <Loader2 size={12} className="animate-spin" />
@@ -297,7 +297,7 @@ export function AccountSwitcher({ compact = false }: { compact?: boolean }) {
                   title="Remove remembered account"
                   aria-label="Remove remembered account"
                   onClick={() => handleRemoveKnown(remembered)}
-                  className="cursor-pointer rounded-xl p-1.5 text-[var(--ob-text-subtle)] transition-colors hover:bg-[var(--ob-danger)]/10 hover:text-[var(--ob-danger)]"
+                  className="cursor-pointer rounded-xl p-1.5 text-white transition-colors hover:bg-[var(--ob-danger)]/10 hover:text-white"
                 >
                   <Trash2 size={12} />
                 </button>
@@ -306,7 +306,7 @@ export function AccountSwitcher({ compact = false }: { compact?: boolean }) {
           </div>
         </div>
 
-        <div className="mt-2 flex items-center justify-between border-t border-[var(--ob-border)] px-0.5 pt-2 font-mono text-[10px] text-[var(--ob-text-subtle)]">
+        <div className="mt-2 flex items-center justify-between border-t border-[var(--ob-border)] px-0.5 pt-2 font-mono text-[10px] text-white">
           <span>
             {account.sessions.length > 0
               ? `${account.sessions.length} device session${account.sessions.length === 1 ? '' : 's'}`
@@ -329,31 +329,31 @@ export function AccountSwitcher({ compact = false }: { compact?: boolean }) {
       {!compact && (
         <div className="flex items-center justify-between px-1">
           <div className="flex items-center gap-1.5">
-            <Shield size={13} className="text-[var(--ob-primary)]" />
-            <span className="font-mono text-[11px] font-bold tracking-wider text-[var(--ob-text-muted)] uppercase">
+            <Shield size={13} className="text-white" />
+            <span className="font-mono text-[11px] font-bold tracking-wider text-white uppercase">
               Active accounts on device
             </span>
           </div>
-          <span className="rounded-md border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2 py-0.5 font-mono text-[10px] font-bold text-[var(--ob-text-muted)]">
+          <span className="rounded-md border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2 py-0.5 font-mono text-[10px] font-bold text-white">
             {accountGroups.length} {accountGroups.length === 1 ? 'account' : 'accounts'}
           </span>
         </div>
       )}
 
       {error && (
-        <p className="rounded-xl border border-[var(--ob-danger)]/30 bg-[var(--ob-danger)]/10 px-3 py-2 text-xs text-[var(--ob-danger)]">
+        <p className="rounded-xl border border-[var(--ob-danger)]/30 bg-[var(--ob-danger)]/10 px-3 py-2 text-xs text-white">
           {error}
         </p>
       )}
 
       {loading && accountGroups.length === 0 && (
-        <p className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-4 text-center text-xs text-[var(--ob-text-muted)]">
+        <p className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-4 text-center text-xs text-white">
           Checking accounts on this device...
         </p>
       )}
 
       {!loading && accountGroups.length === 0 && (
-        <p className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-4 text-center text-xs text-[var(--ob-text-muted)]">
+        <p className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-4 text-center text-xs text-white">
           No saved accounts on this device yet.
         </p>
       )}
@@ -370,15 +370,15 @@ export function AccountSwitcher({ compact = false }: { compact?: boolean }) {
               className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2.5 text-left transition-colors hover:border-[var(--ob-border-strong)]"
             >
               <span className="flex min-w-0 items-center gap-2">
-                <Users size={13} className="shrink-0 text-[var(--ob-primary)]" />
+                <Users size={13} className="shrink-0 text-white" />
                 <span className="truncate text-xs font-bold text-[var(--ob-text-strong)]">
                   Other accounts
                 </span>
-                <span className="shrink-0 rounded-md border border-[var(--ob-border)] bg-[var(--ob-surface)] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[var(--ob-text-muted)]">
+                <span className="shrink-0 rounded-md border border-[var(--ob-border)] bg-[var(--ob-surface)] px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
                   {otherAccounts.length}
                 </span>
               </span>
-              <span className="flex shrink-0 items-center gap-1 text-[11px] font-bold text-[var(--ob-text-muted)]">
+              <span className="flex shrink-0 items-center gap-1 text-[11px] font-bold text-white">
                 {showOtherAccounts ? 'Hide' : 'Show'}
                 <ChevronDown
                   size={14}
@@ -399,9 +399,9 @@ export function AccountSwitcher({ compact = false }: { compact?: boolean }) {
       <button
         type="button"
         onClick={() => openLogin({ mode: 'add-account', isAddAccount: true })}
-        className="mt-1 flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-dashed border-[var(--ob-border-strong)] bg-[var(--ob-canvas)] px-3.5 py-2.5 text-xs font-bold text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-primary)] hover:bg-[var(--ob-primary)]/5 hover:text-[var(--ob-text-strong)]"
+        className="mt-1 flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-dashed border-[var(--ob-border-strong)] bg-[var(--ob-canvas)] px-3.5 py-2.5 text-xs font-bold text-white transition-colors hover:border-[var(--ob-primary)] hover:bg-[var(--ob-primary)]/5 hover:text-[var(--ob-text-strong)]"
       >
-        <UserPlus size={13} className="text-[var(--ob-primary)]" />
+        <UserPlus size={13} className="text-white" />
         <span>Add another account</span>
       </button>
     </div>

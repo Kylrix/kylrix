@@ -106,7 +106,7 @@ function FieldRow({
   return (
     <div className="flex items-start gap-2 rounded-xl border border-white/[0.08] bg-[#0A0908] px-3 py-2">
       <div className="min-w-0 flex-1">
-        <p className="font-mono text-[10px] font-bold tracking-widest text-white/35 uppercase">
+        <p className="font-mono text-[10px] font-bold tracking-widest text-white uppercase">
           {label}
         </p>
         <p className="mt-0.5 font-mono text-sm break-all text-white">
@@ -119,7 +119,7 @@ function FieldRow({
             type="button"
             onClick={() => setRevealed((current) => !current)}
             aria-label={revealed ? `Hide ${label}` : `Show ${label}`}
-            className="flex h-7 w-7 items-center justify-center rounded-lg text-white/40 hover:bg-white/5 hover:text-white"
+            className="flex h-7 w-7 items-center justify-center rounded-lg text-white hover:bg-white/5 hover:text-white"
           >
             {revealed ? <EyeOff size={13} /> : <Eye size={13} />}
           </button>
@@ -128,9 +128,9 @@ function FieldRow({
           type="button"
           onClick={() => void copy()}
           aria-label={`Copy ${label}`}
-          className="flex h-7 w-7 items-center justify-center rounded-lg text-white/40 hover:bg-white/5 hover:text-white"
+          className="flex h-7 w-7 items-center justify-center rounded-lg text-white hover:bg-white/5 hover:text-white"
         >
-          {copied ? <Check size={13} className="text-[#10B981]" /> : <Copy size={13} />}
+          {copied ? <Check size={13} className="text-white" /> : <Copy size={13} />}
         </button>
       </div>
     </div>
@@ -484,7 +484,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
         subtitle="Decrypting on this device"
         onClose={() => api.close()}
       >
-        <p className="py-10 text-center text-xs text-white/40">Decrypting item…</p>
+        <p className="py-10 text-center text-xs text-white">Decrypting item…</p>
       </SidebarFrame>
     )
   }
@@ -498,7 +498,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
         title="Vault item"
         onClose={() => api.close()}
       >
-        <p className="py-10 text-center text-xs text-white/40">Decrypting item…</p>
+        <p className="py-10 text-center text-xs text-white">Decrypting item…</p>
       </SidebarFrame>
     )
   }
@@ -512,7 +512,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
         title="Vault item"
         onClose={() => api.close()}
       >
-        <p className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-sm text-white/50">
+        <p className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-sm text-white">
           This item could not be found.
         </p>
       </SidebarFrame>
@@ -707,7 +707,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
               <button
                 type="button"
                 onClick={addCustomField}
-                className="flex items-center gap-1 font-mono text-[10px] font-bold tracking-wider text-[#10B981] uppercase transition-colors hover:text-[#34D399]"
+                className="flex items-center gap-1 font-mono text-[10px] font-bold tracking-wider text-white uppercase transition-colors hover:text-white"
               >
                 <Plus size={12} />
                 <span>Add</span>
@@ -737,7 +737,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
                       type="button"
                       onClick={() => removeCustomField(field.id)}
                       aria-label="Remove custom field"
-                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white/40 hover:bg-white/5 hover:text-white"
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white hover:bg-white/5 hover:text-white"
                     >
                       <X size={13} />
                     </button>
@@ -745,7 +745,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
                 ))}
               </div>
             ) : (
-              <p className="text-xs text-white/30">
+              <p className="text-xs text-white">
                 Add extra fields for recovery codes, API keys, or anything else.
               </p>
             )}
@@ -761,7 +761,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
             </div>
           </label>
           {error && (
-            <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">
+            <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-white">
               {error}
             </p>
           )}
@@ -804,7 +804,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
       }
       footer={
           <div className="flex items-center justify-between gap-2">
-            <span className="font-mono text-[10px] text-white/30">Encrypted</span>
+            <span className="font-mono text-[10px] text-white">Encrypted</span>
             <div className="flex items-center gap-2">
               <SidebarGhostButton disabled={shareBusy} onClick={openSharePanel}>
                 {row.isPublic ? 'Manage sharing' : 'Share'}
@@ -816,8 +816,8 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
     >
       <div className="flex flex-col gap-2.5">
         {!hasPreviewFields && (
-          <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2.5 text-xs text-white/50">
-            <ShieldCheck size={14} className="text-[#10B981]" />
+          <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2.5 text-xs text-white">
+            <ShieldCheck size={14} className="text-white" />
             No readable fields were found for this item.
           </div>
         )}
@@ -837,10 +837,10 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
           <div className="rounded-xl border border-[#6366F1]/25 bg-[#6366F1]/10 px-3 py-2">
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <p className="font-mono text-[10px] font-bold tracking-widest text-[#A5B4FC] uppercase">
+                <p className="font-mono text-[10px] font-bold tracking-widest text-white uppercase">
                   Environment variable names
                 </p>
-                <p className="mt-0.5 truncate font-mono text-[11px] text-white/70">
+                <p className="mt-0.5 truncate font-mono text-[11px] text-white">
                   {pairs.map((pair) => pair.label).join(', ')}
                 </p>
               </div>
@@ -863,7 +863,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
         ))}
         {preview?.notes && (
           <div className="rounded-xl border border-white/[0.08] bg-[#0A0908] px-3 py-2">
-            <p className="font-mono text-[10px] font-bold tracking-widest text-white/35 uppercase">
+            <p className="font-mono text-[10px] font-bold tracking-widest text-white uppercase">
               Notes
             </p>
             <MarkdownContent content={preview.notes} className="mt-0.5 text-sm" />
@@ -877,7 +877,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
           updatedAt={row.updatedAt}
         />
         {error && (
-          <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">
+          <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-white">
             {error}
           </p>
         )}

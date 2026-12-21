@@ -422,7 +422,7 @@ function SettingsHeading({
             {title}
           </h2>
           {description && (
-            <p className="mt-1 text-xs leading-5 text-[var(--ob-text-muted)]">{description}</p>
+            <p className="mt-1 text-xs leading-5 text-white">{description}</p>
           )}
         </div>
       </div>
@@ -615,8 +615,8 @@ function SettingsPage() {
 
   const guestCard = (message: string) => (
     <SettingsCard>
-      <p className="text-sm text-[var(--ob-text-muted)]">
-        <SignInButton className="font-medium text-[var(--ob-primary)] hover:underline" /> {message}
+      <p className="text-sm text-white">
+        <SignInButton className="font-medium text-white hover:underline" /> {message}
       </p>
     </SettingsCard>
   )
@@ -638,7 +638,7 @@ function SettingsPage() {
         <h1 className="text-2xl font-black tracking-tight text-[var(--ob-text-strong)] [font-family:var(--font-display)] md:text-3xl">
           Settings
         </h1>
-        <p className="text-xs font-medium text-[var(--ob-text-muted)] md:text-sm">
+        <p className="text-xs font-medium text-white md:text-sm">
           Manage your account preferences, subscription, security, and workspaces.
         </p>
       </header>
@@ -647,10 +647,10 @@ function SettingsPage() {
         <aside className="sticky top-[104px] z-10 hidden self-start lg:block">
           <div className="flex w-full min-w-0 flex-col gap-3 rounded-2xl border-2 border-[var(--ob-border)] bg-[var(--ob-surface)] p-3 shadow-2xl">
             <div className="flex items-center justify-between border-b border-[var(--ob-border)] px-2 pt-1 pb-2">
-              <span className="font-mono text-[10px] font-bold tracking-widest text-[var(--ob-text-subtle)] uppercase">
+              <span className="font-mono text-[10px] font-bold tracking-widest text-white uppercase">
                 Settings
               </span>
-              <span className="rounded border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2 py-0.5 font-mono text-[9px] font-bold text-[var(--ob-text-subtle)]">
+              <span className="rounded border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2 py-0.5 font-mono text-[9px] font-bold text-white">
                 {visibleTabs.length} sections
               </span>
             </div>
@@ -660,7 +660,7 @@ function SettingsPage() {
                 if (tabs.length === 0) return null
                 return (
                   <div key={section} className="flex flex-col gap-1">
-                    <span className="px-2.5 pb-1 font-mono text-[9px] font-bold tracking-widest text-[var(--ob-text-subtle)] uppercase">
+                    <span className="px-2.5 pb-1 font-mono text-[9px] font-bold tracking-widest text-white uppercase">
                       {section}
                     </span>
                     {tabs.map(({ key, label, icon: Icon, description }) => {
@@ -675,18 +675,18 @@ function SettingsPage() {
                           className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border-2 px-3 py-2 text-left text-xs font-bold transition-colors ${
                             isActive
                               ? 'border-[var(--ob-primary)] bg-[var(--ob-canvas)] text-[var(--ob-text-strong)]'
-                              : 'border-transparent text-[var(--ob-text-muted)] hover:border-[var(--ob-border)] hover:bg-[var(--ob-canvas)] hover:text-[var(--ob-text)]'
+                              : 'border-transparent text-white hover:border-[var(--ob-border)] hover:bg-[var(--ob-canvas)] hover:text-[var(--ob-text)]'
                           }`}
                         >
                           <span className="flex min-w-0 items-center gap-2.5">
                             <Icon
                               size={15}
-                              className={`shrink-0 ${isActive ? 'text-[var(--ob-primary)]' : 'text-[var(--ob-text-subtle)]'}`}
+                              className={`shrink-0 ${isActive ? 'text-white' : 'text-white'}`}
                             />
                             <span className="truncate">{label}</span>
                           </span>
                           {isActive && (
-                            <ChevronRight size={13} className="shrink-0 text-[var(--ob-primary)]" />
+                            <ChevronRight size={13} className="shrink-0 text-white" />
                           )}
                         </button>
                       )
@@ -723,7 +723,7 @@ function SettingsPage() {
             className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl border-2 border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-left transition-colors hover:border-[var(--ob-border-strong)]"
           >
             <span className="flex min-w-0 items-center gap-3">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[var(--ob-primary)]/25 bg-[var(--ob-primary)]/10 text-[var(--ob-tone-indigo-soft)]">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[var(--ob-primary)]/25 bg-[var(--ob-primary)]/10 text-white">
                 {(() => {
                   const ActiveIcon =
                     visibleTabs.find((entry) => entry.key === activeTab)?.icon ?? Settings2
@@ -731,7 +731,7 @@ function SettingsPage() {
                 })()}
               </span>
               <span className="min-w-0">
-                <span className="block font-mono text-[9px] font-bold tracking-widest text-[var(--ob-text-subtle)] uppercase">
+                <span className="block font-mono text-[9px] font-bold tracking-widest text-white uppercase">
                   Settings section
                 </span>
                 <span className="block truncate text-sm font-black text-[var(--ob-text-strong)]">
@@ -739,7 +739,7 @@ function SettingsPage() {
                 </span>
               </span>
             </span>
-            <ChevronRight size={16} className="shrink-0 text-[var(--ob-text-subtle)]" />
+            <ChevronRight size={16} className="shrink-0 text-white" />
           </button>
         </div>
 
@@ -766,12 +766,12 @@ function SettingsPage() {
                               {profile?.displayName || user.name || user.username || 'User Profile'}
                             </h2>
                             {billing?.isPro && billing.tier !== 'FREE' && (
-                              <span className="rounded-full border border-[var(--ob-success)]/30 bg-[var(--ob-success)]/10 px-2 py-0.5 font-mono text-[9px] font-black tracking-wider text-[var(--ob-success)] uppercase">
+                              <span className="rounded-full border border-[var(--ob-success)]/30 bg-[var(--ob-success)]/10 px-2 py-0.5 font-mono text-[9px] font-black tracking-wider text-white uppercase">
                                 {billing.tier}
                               </span>
                             )}
                           </div>
-                          <p className="mt-1 mb-0 line-clamp-2 text-xs leading-5 font-medium text-[var(--ob-text-muted)]">
+                          <p className="mt-1 mb-0 line-clamp-2 text-xs leading-5 font-medium text-white">
                             {profile?.bio || 'Add a short bio so people know who you are.'}
                           </p>
                         </div>
@@ -799,7 +799,7 @@ function SettingsPage() {
 
                     <dl className="grid gap-px overflow-hidden rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-border)] sm:grid-cols-2 lg:grid-cols-4">
                       <div className="flex flex-col gap-1 bg-[var(--ob-canvas)] px-4 py-3">
-                        <dt className="font-mono text-[9px] font-bold tracking-widest text-[var(--ob-text-subtle)] uppercase">
+                        <dt className="font-mono text-[9px] font-bold tracking-widest text-white uppercase">
                           Username
                         </dt>
                         <dd className="truncate text-xs font-bold text-[var(--ob-text-strong)]">
@@ -807,18 +807,18 @@ function SettingsPage() {
                         </dd>
                       </div>
                       <div className="flex flex-col gap-1 bg-[var(--ob-canvas)] px-4 py-3">
-                        <dt className="font-mono text-[9px] font-bold tracking-widest text-[var(--ob-text-subtle)] uppercase">
+                        <dt className="font-mono text-[9px] font-bold tracking-widest text-white uppercase">
                           Email
                         </dt>
                         <dd className="flex items-center gap-2 truncate text-xs font-bold text-[var(--ob-text-strong)]">
                           <span className="truncate">{user.email}</span>
-                          <span className="shrink-0 rounded-full border border-[var(--ob-border)] bg-[var(--ob-surface)] px-1.5 py-0.5 text-[8px] font-bold tracking-wide text-[var(--ob-text-subtle)] uppercase">
+                          <span className="shrink-0 rounded-full border border-[var(--ob-border)] bg-[var(--ob-surface)] px-1.5 py-0.5 text-[8px] font-bold tracking-wide text-white uppercase">
                             Private
                           </span>
                         </dd>
                       </div>
                       <div className="flex flex-col gap-1 bg-[var(--ob-canvas)] px-4 py-3">
-                        <dt className="font-mono text-[9px] font-bold tracking-widest text-[var(--ob-text-subtle)] uppercase">
+                        <dt className="font-mono text-[9px] font-bold tracking-widest text-white uppercase">
                           Website
                         </dt>
                         <dd className="truncate text-xs font-bold text-[var(--ob-text-strong)]">
@@ -827,7 +827,7 @@ function SettingsPage() {
                               href={profile.website}
                               target="_blank"
                               rel="noreferrer"
-                              className="text-[var(--ob-link)] hover:underline"
+                              className="text-white hover:underline"
                             >
                               {profile.website.replace(/^https?:\/\//, '')}
                             </a>
@@ -837,7 +837,7 @@ function SettingsPage() {
                         </dd>
                       </div>
                       <div className="flex flex-col gap-1 bg-[var(--ob-canvas)] px-4 py-3">
-                        <dt className="font-mono text-[9px] font-bold tracking-widest text-[var(--ob-text-subtle)] uppercase">
+                        <dt className="font-mono text-[9px] font-bold tracking-widest text-white uppercase">
                           Bio
                         </dt>
                         <dd className="line-clamp-1 text-xs font-bold text-[var(--ob-text-strong)]">
@@ -852,7 +852,7 @@ function SettingsPage() {
                       <h2 className="text-lg font-black text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
                         Guest session
                       </h2>
-                      <p className="mt-1 text-xs leading-5 text-[var(--ob-text-muted)]">
+                      <p className="mt-1 text-xs leading-5 text-white">
                         Sign in to keep your ideas, goals, and vault items tied to your account
                         across devices.
                       </p>
@@ -895,12 +895,12 @@ function SettingsPage() {
                         className={`flex items-center gap-2 rounded-xl border-2 px-3.5 py-2 text-sm font-medium transition-colors ${
                           isActive
                             ? 'border-[var(--ob-primary)] bg-[var(--ob-canvas)] text-[var(--ob-text-strong)]'
-                            : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] text-[var(--ob-text-muted)] hover:border-[var(--ob-border-strong)] hover:text-[var(--ob-text)]'
+                            : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white hover:border-[var(--ob-border-strong)] hover:text-[var(--ob-text)]'
                         }`}
                       >
                         <Icon size={15} />
                         {label}
-                        {isActive && <Check size={14} className="text-[var(--ob-primary)]" />}
+                        {isActive && <Check size={14} className="text-white" />}
                       </button>
                     )
                   })}
@@ -930,7 +930,7 @@ function SettingsPage() {
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t-2 border-[var(--ob-border)] pt-4">
                   <div className="min-w-0">
                     <p className="text-sm font-bold text-[var(--ob-text-strong)]">Trash bin</p>
-                    <p className="mt-0.5 text-xs text-[var(--ob-text-muted)]">
+                    <p className="mt-0.5 text-xs text-white">
                       Review and manage recently deleted ideas, goals, events, forms, vault items, and
                       codes.
                     </p>
@@ -956,7 +956,7 @@ function SettingsPage() {
                   <div className="mt-4 flex min-w-0 items-center gap-2 rounded-xl border-2 border-[var(--ob-border)] bg-[var(--ob-canvas)] p-1.5 pl-3">
                     <span
                       title={referralLink}
-                      className="min-w-0 flex-1 truncate font-mono text-xs text-[var(--ob-link)] select-all"
+                      className="min-w-0 flex-1 truncate font-mono text-xs text-white select-all"
                     >
                       {referralLink}
                     </span>
@@ -978,14 +978,14 @@ function SettingsPage() {
                     <h2 className="text-base font-black text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
                       Sign out
                     </h2>
-                    <p className="mt-1 text-xs leading-5 text-[var(--ob-text-muted)]">
+                    <p className="mt-1 text-xs leading-5 text-white">
                       End your active session on this device cleanly.
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={() => void signOut()}
-                    className="inline-flex h-10 w-full shrink-0 items-center justify-center gap-2 rounded-xl border-2 border-[var(--ob-danger)]/40 bg-[var(--ob-canvas)] px-5 text-xs font-extrabold text-[var(--ob-danger)] transition-colors hover:bg-[var(--ob-danger)]/10 sm:w-auto"
+                    className="inline-flex h-10 w-full shrink-0 items-center justify-center gap-2 rounded-xl border-2 border-[var(--ob-danger)]/40 bg-[var(--ob-canvas)] px-5 text-xs font-extrabold text-white transition-colors hover:bg-[var(--ob-danger)]/10 sm:w-auto"
                   >
                     <LogOut size={14} />
                     Sign out
@@ -1013,10 +1013,10 @@ function SettingsPage() {
             <div className="flex flex-col gap-5 pb-12">
               <div>
                 <h2 className="flex items-center gap-2 text-xl font-black tracking-tight text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
-                  <ShieldAlert size={22} className="text-[var(--ob-primary)]" />
+                  <ShieldAlert size={22} className="text-white" />
                   Security Manager
                 </h2>
-                <p className="mt-1 text-xs font-semibold text-[var(--ob-text-muted)]">
+                <p className="mt-1 text-xs font-semibold text-white">
                   Automatic leak detection, scope restriction, abuse alerts, and instant remote
                   revocation for team keys.
                 </p>
@@ -1047,10 +1047,10 @@ function SettingsPage() {
             <div className="flex flex-col gap-5 pb-12">
               <div>
                 <h2 className="flex items-center gap-2 text-xl font-black tracking-tight text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
-                  <Users size={22} className="text-[var(--ob-primary)]" />
+                  <Users size={22} className="text-white" />
                   Workspace
                 </h2>
-                <p className="mt-1 text-xs font-semibold text-[var(--ob-text-muted)]">
+                <p className="mt-1 text-xs font-semibold text-white">
                   Details, members, and invite links for the workspace you are currently using.
                 </p>
               </div>
@@ -1066,10 +1066,10 @@ function SettingsPage() {
             <div className="flex flex-col gap-5 pb-12">
               <div>
                 <h2 className="flex items-center gap-2 text-xl font-black tracking-tight text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
-                  <Activity size={22} className="text-[var(--ob-primary)]" />
+                  <Activity size={22} className="text-white" />
                   Audit Logs
                 </h2>
-                <p className="mt-1 text-xs font-semibold text-[var(--ob-text-muted)]">
+                <p className="mt-1 text-xs font-semibold text-white">
                   Trace collaboration, workspace, security, and plan activity across your account.
                 </p>
               </div>
@@ -1079,14 +1079,14 @@ function SettingsPage() {
                 <AuditLogPanel mode="account" />
               ) : (
                 <SettingsCard>
-                  <span className="inline-flex items-center gap-2 rounded-full border border-[var(--ob-primary)]/30 bg-[var(--ob-primary)]/10 px-3 py-1 font-mono text-[10px] font-bold tracking-wider text-[var(--ob-tone-indigo-soft)] uppercase">
+                  <span className="inline-flex items-center gap-2 rounded-full border border-[var(--ob-primary)]/30 bg-[var(--ob-primary)]/10 px-3 py-1 font-mono text-[10px] font-bold tracking-wider text-white uppercase">
                     <ShieldCheck size={12} />
                     Teams plan exclusive
                   </span>
                   <h3 className="mt-3 text-lg font-black tracking-tight text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
                     Audit Logs are unlocked with Teams
                   </h3>
-                  <p className="mt-2 max-w-xl text-xs leading-relaxed font-medium text-[var(--ob-text-muted)]">
+                  <p className="mt-2 max-w-xl text-xs leading-relaxed font-medium text-white">
                     See collaborator invites, workspace changes, API key activity, and plan events in
                     one trail. Organization audit history is included with the Teams and Organization
                     plans. Basic workspace collaboration stays free (owner + 1 member); scoped keys
@@ -1100,7 +1100,7 @@ function SettingsPage() {
                     >
                       Upgrade to Teams plan
                     </Link>
-                    <span className="font-mono text-[10px] text-[var(--ob-text-subtle)]">
+                    <span className="font-mono text-[10px] text-white">
                       Current plan: {billing?.tier ?? 'FREE'}
                     </span>
                   </div>
@@ -1113,10 +1113,10 @@ function SettingsPage() {
             <div className="flex flex-col gap-5 pb-12">
               <div>
                 <h2 className="flex items-center gap-2 text-xl font-black tracking-tight text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
-                  <Bot size={22} className="text-[var(--ob-primary)]" />
+                  <Bot size={22} className="text-white" />
                   Agents
                 </h2>
-                <p className="mt-1 text-xs font-semibold text-[var(--ob-text-muted)]">
+                <p className="mt-1 text-xs font-semibold text-white">
                   Connected MCP clients and shared agent sessions.
                 </p>
               </div>
@@ -1135,10 +1135,10 @@ function SettingsPage() {
             <div className="flex flex-col gap-5 pb-12">
               <div>
                 <h2 className="flex items-center gap-2 text-xl font-black tracking-tight text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
-                  <Terminal size={22} className="text-[var(--ob-primary)]" />
+                  <Terminal size={22} className="text-white" />
                   Developers
                 </h2>
-                <p className="mt-1 text-xs font-semibold text-[var(--ob-text-muted)]">
+                <p className="mt-1 text-xs font-semibold text-white">
                   OAuth clients for third-party apps, agent keys for scripts and agents, and API
                   access.
                 </p>
@@ -1166,7 +1166,7 @@ function SettingsPage() {
                     <div className="mt-4 flex flex-wrap items-center gap-4 border-t border-[var(--ob-border)] pt-4">
                       <Link
                         to="/docs"
-                        className="text-xs font-semibold text-[var(--ob-primary)] hover:underline"
+                        className="text-xs font-semibold text-white hover:underline"
                       >
                         Read the API guide
                       </Link>
@@ -1224,7 +1224,7 @@ function ScheduledReminders({ jobs }: { jobs: UpcomingJob[] }) {
 
   if (jobs.length === 0) {
     return (
-      <p className="mt-3 text-xs text-[var(--ob-text-subtle)]">
+      <p className="mt-3 text-xs text-white">
         Nothing scheduled. Add a deadline or a start time and a reminder appears here.
       </p>
     )
@@ -1236,7 +1236,7 @@ function ScheduledReminders({ jobs }: { jobs: UpcomingJob[] }) {
         <li key={job.id} className="flex items-center justify-between gap-3 py-2.5">
           <div className="min-w-0">
             <p className="truncate text-sm text-[var(--ob-text-strong)]">{job.title}</p>
-            <p className="text-xs text-[var(--ob-text-subtle)]">
+            <p className="text-xs text-white">
               {formatRunAt(job.nextRunAt)}
               {job.status === 'running' ? ' · Running now' : ''}
               {job.repeats ? ' · Repeats' : ''}
@@ -1246,7 +1246,7 @@ function ScheduledReminders({ jobs }: { jobs: UpcomingJob[] }) {
             type="button"
             onClick={() => cancel(job.id)}
             disabled={busyId === job.id}
-            className="bg-[var(--ob-canvas)] shrink-0 rounded-lg border border-[var(--ob-border)] p-1.5 text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-danger)]/40 hover:text-[var(--ob-danger)] disabled:opacity-50"
+            className="bg-[var(--ob-canvas)] shrink-0 rounded-lg border border-[var(--ob-border)] p-1.5 text-white transition-colors hover:border-[var(--ob-danger)]/40 hover:text-white disabled:opacity-50"
             aria-label={`Cancel ${job.title}`}
           >
             <Trash2 size={14} />
@@ -1305,13 +1305,13 @@ function AgentsSettingsTab({
           title="MCP clients"
           description="Agents and apps currently connected to your account over MCP. Disconnect anything you no longer use."
           action={
-            <span className="rounded-full border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-1 text-[10px] font-semibold text-[var(--ob-text-muted)]">
+            <span className="rounded-full border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-1 text-[10px] font-semibold text-white">
               {mcpClients.length} connected
             </span>
           }
         />
         {clientError && (
-          <p className="mt-3 rounded-xl border border-[var(--ob-danger)]/40 bg-[var(--ob-danger-soft)] px-3 py-2 text-xs font-medium text-[var(--ob-danger)]">
+          <p className="mt-3 rounded-xl border border-[var(--ob-danger)]/40 bg-[var(--ob-danger-soft)] px-3 py-2 text-xs font-medium text-white">
             {clientError}
           </p>
         )}
@@ -1320,7 +1320,7 @@ function AgentsSettingsTab({
             <p className="text-sm font-semibold text-[var(--ob-text-strong)]">
               No MCP clients connected
             </p>
-            <p className="mt-1 text-xs leading-5 text-[var(--ob-text-muted)]">
+            <p className="mt-1 text-xs leading-5 text-white">
               Connect an agent from your MCP client with OAuth or an agent key. New clients appear
               here with the client name and latest activity.
             </p>
@@ -1346,7 +1346,7 @@ function AgentsSettingsTab({
                   key={`${client.kind}:${client.id}`}
                   className="flex flex-wrap items-center gap-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-3"
                 >
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] text-[var(--ob-text-muted)]">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white">
                     {isOauth ? <AppWindow size={15} /> : <KeyRound size={15} />}
                   </span>
                   <div className="min-w-0 flex-1">
@@ -1354,11 +1354,11 @@ function AgentsSettingsTab({
                       <p className="truncate text-sm font-semibold text-[var(--ob-text-strong)]">
                         {client.name}
                       </p>
-                      <span className="rounded-full border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ob-text-subtle)]">
+                      <span className="rounded-full border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2 py-0.5 text-[10px] font-semibold text-white">
                         {isOauth ? 'OAuth app' : 'Agent key'}
                       </span>
                     </div>
-                    <p className="mt-0.5 truncate text-[11px] text-[var(--ob-text-subtle)]">
+                    <p className="mt-0.5 truncate text-[11px] text-white">
                       {client.detail ? <span className="font-mono">{client.detail}</span> : null}
                       {client.detail && metaParts.length > 0 ? ' · ' : ''}
                       {metaParts.join(' · ') || 'Connected to MCP'}
@@ -1368,7 +1368,7 @@ function AgentsSettingsTab({
                     type="button"
                     disabled={Boolean(busyClient)}
                     onClick={() => void disconnectClient(client)}
-                    className="shrink-0 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-danger)]/40 hover:text-[var(--ob-danger)] disabled:opacity-50"
+                    className="shrink-0 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:border-[var(--ob-danger)]/40 hover:text-white disabled:opacity-50"
                   >
                     {busy ? 'Disconnecting…' : 'Disconnect'}
                   </button>
@@ -1388,7 +1388,7 @@ function AgentsSettingsTab({
           action={
             <Link
               to="/agents"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--ob-primary)] hover:underline"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-white hover:underline"
             >
               Open sessions
               <ChevronRight size={13} />
@@ -1396,7 +1396,7 @@ function AgentsSettingsTab({
           }
         />
         {agentSessions.length === 0 ? (
-          <p className="mt-4 text-xs text-[var(--ob-text-subtle)]">
+          <p className="mt-4 text-xs text-white">
             No agent sessions yet. Start one from the workspace copilot in the top bar or from the
             Agents page.
           </p>
@@ -1407,20 +1407,20 @@ function AgentsSettingsTab({
                 key={session.id}
                 className="flex items-center gap-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-2.5"
               >
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] text-[var(--ob-text-subtle)]">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white">
                   <Bot size={14} />
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold text-[var(--ob-text-strong)]">
                     {session.title || 'Untitled session'}
                   </p>
-                  <p className="text-[11px] text-[var(--ob-text-subtle)]">
+                  <p className="text-[11px] text-white">
                     {session.harness ?? 'kylrix'}
                     {session.updatedAt ? ` · ${formatRelativeTime(session.updatedAt)}` : ''}
                   </p>
                 </div>
                 {session.status && (
-                  <span className="shrink-0 rounded-full border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)] uppercase">
+                  <span className="shrink-0 rounded-full border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2 py-0.5 text-[10px] font-medium text-white uppercase">
                     {session.status}
                   </span>
                 )}
@@ -1473,7 +1473,7 @@ function DeveloperTokens({
   return (
     <div className="mt-4 flex flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-xs font-medium text-[var(--ob-text-muted)]">
+        <p className="text-xs font-medium text-white">
           {tokens.length > 0
             ? `${tokens.length} key${tokens.length === 1 ? '' : 's'}`
             : 'No agent keys yet'}
@@ -1491,21 +1491,21 @@ function DeveloperTokens({
         </button>
       </div>
 
-      {error && <p className="text-xs font-medium text-[var(--ob-danger)]">{error}</p>}
+      {error && <p className="text-xs font-medium text-white">{error}</p>}
 
       {tokens.length > 0 && (
         <ul className="flex flex-col divide-y divide-[var(--ob-border)] rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)]">
           {tokens.map((token) => (
             <li key={token.id} className="flex items-center gap-3 px-3.5 py-2.5">
-              <KeyRound size={15} className="shrink-0 text-[var(--ob-text-subtle)]" />
+              <KeyRound size={15} className="shrink-0 text-white" />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium text-[var(--ob-text-strong)]">
                   {token.name}
-                  <span className="ml-2 font-mono text-[11px] text-[var(--ob-text-subtle)]">
+                  <span className="ml-2 font-mono text-[11px] text-white">
                     {token.prefix}…
                   </span>
                 </p>
-                <p className="text-[11px] text-[var(--ob-text-subtle)]">
+                <p className="text-[11px] text-white">
                   {token.scopes.length} permissions
                   {token.lastUsedAt
                     ? ` · used ${formatRelativeTime(token.lastUsedAt)}`
@@ -1518,7 +1518,7 @@ function DeveloperTokens({
                   type="button"
                   disabled={busy}
                   onClick={() => void revoke(token.id)}
-                  className="shrink-0 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-danger)]/40 hover:text-[var(--ob-danger)] disabled:opacity-50"
+                  className="shrink-0 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-1 text-[11px] font-medium text-white transition-colors hover:border-[var(--ob-danger)]/40 hover:text-white disabled:opacity-50"
                 >
                   Revoke
                 </button>
@@ -1640,7 +1640,7 @@ function DataTransfer({ signedIn }: { signedIn: boolean }) {
           />
         </label>
         {!signedIn && (
-          <span className="text-xs text-[var(--ob-text-subtle)]">
+          <span className="text-xs text-white">
             Export downloads your data. Sign in to import or sync across
             devices.
           </span>
@@ -1648,7 +1648,7 @@ function DataTransfer({ signedIn }: { signedIn: boolean }) {
       </div>
 
       {imported && summary && (
-        <p className="text-xs text-[var(--ob-success)]">
+        <p className="text-xs text-white">
           Imported{' '}
           {Object.entries(summary)
             .filter(([, value]) => value.imported > 0)
@@ -1658,7 +1658,7 @@ function DataTransfer({ signedIn }: { signedIn: boolean }) {
         </p>
       )}
 
-      {error && <p className="text-xs text-[var(--ob-danger)]">{error}</p>}
+      {error && <p className="text-xs text-white">{error}</p>}
     </div>
   )
 }
@@ -1826,16 +1826,16 @@ function ConnectedAccounts({
   return (
     <div className="mt-4 space-y-6">
       {error && (
-        <p className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-2.5 text-sm text-[var(--ob-danger)]">
+        <p className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-2.5 text-sm text-white">
           {error}
         </p>
       )}
 
       <div>
-        <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ob-text-subtle)]">
+        <h3 className="text-[11px] font-semibold uppercase tracking-wider text-white">
           Sign-in methods
         </h3>
-        <p className="mt-0.5 text-xs text-[var(--ob-text-subtle)]">Ways to sign into Kylrix</p>
+        <p className="mt-0.5 text-xs text-white">Ways to sign into Kylrix</p>
         <div className="mt-2 space-y-2">
           {SIGN_IN_PROVIDERS.map((provider) => {
             const linked = identityFor(provider.key)
@@ -1853,7 +1853,7 @@ function ConnectedAccounts({
                     {provider.name}
                     {linked && <span className="h-2 w-2 rounded-full bg-[var(--ob-success)]" />}
                   </p>
-                  <p className="truncate text-xs text-[var(--ob-text-subtle)]">
+                  <p className="truncate text-xs text-white">
                     {linked
                       ? linked.accountId
                         ? `ID: ${linked.accountId}`
@@ -1866,7 +1866,7 @@ function ConnectedAccounts({
                     type="button"
                     disabled={Boolean(isBusy)}
                     onClick={() => void disconnect(linked.id)}
-                    className="bg-[var(--ob-surface)] rounded-lg border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-border-strong)] hover:text-[var(--ob-text)] disabled:opacity-50"
+                    className="bg-[var(--ob-surface)] rounded-lg border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:border-[var(--ob-border-strong)] hover:text-[var(--ob-text)] disabled:opacity-50"
                   >
                     {isBusy ? '…' : 'Disconnect'}
                   </button>
@@ -1887,21 +1887,21 @@ function ConnectedAccounts({
       </div>
 
       <div>
-        <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ob-text-subtle)]">
+        <h3 className="text-[11px] font-semibold uppercase tracking-wider text-white">
           First-party clients
         </h3>
-        <p className="mt-0.5 text-xs text-[var(--ob-text-subtle)]">
+        <p className="mt-0.5 text-xs text-white">
           Official Kylrix clients connected to your account
         </p>
         <div className="mt-2 space-y-2">
           <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-4 py-3">
             <div className="flex items-center gap-3">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] text-[var(--ob-text-muted)]">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white">
                 <Terminal size={16} />
               </span>
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium text-[var(--ob-text-strong)]">Logged-in CLIs</p>
-                <p className="text-xs text-[var(--ob-text-muted)]">
+                <p className="text-xs text-white">
                   {clientsLoading
                     ? 'Checking CLI sessions…'
                     : clients.length > 0
@@ -1927,7 +1927,7 @@ function ConnectedAccounts({
                         <p className="truncate text-xs font-medium text-[var(--ob-text-strong)]">
                           {client.name}
                         </p>
-                        <p className="truncate text-[11px] text-[var(--ob-text-subtle)]">
+                        <p className="truncate text-[11px] text-white">
                           CLI session{liveLabel ? ` · ${liveLabel}` : ''}
                         </p>
                       </div>
@@ -1935,7 +1935,7 @@ function ConnectedAccounts({
                         type="button"
                         disabled={busy === `cli:${client.id}`}
                         onClick={() => void revokeCli(client.id)}
-                        className="bg-[var(--ob-canvas)] rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-danger)]/40 hover:text-[var(--ob-danger)] disabled:opacity-50"
+                        className="bg-[var(--ob-canvas)] rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-white transition-colors hover:border-[var(--ob-danger)]/40 hover:text-white disabled:opacity-50"
                       >
                         {busy === `cli:${client.id}` ? '…' : 'Sign out'}
                       </button>
@@ -1953,10 +1953,10 @@ function ConnectedAccounts({
       <div>
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
-            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ob-text-subtle)]">
+            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-white">
               Third-party clients
             </h3>
-            <p className="mt-0.5 text-xs text-[var(--ob-text-subtle)]">
+            <p className="mt-0.5 text-xs text-white">
               Apps using Sign in with Kylrix
             </p>
           </div>
@@ -1967,7 +1967,7 @@ function ConnectedAccounts({
                   type="button"
                   disabled={busy === 'all-apps'}
                   onClick={() => void revokeAllApps()}
-                  className="rounded-lg border border-[var(--ob-danger)]/40 bg-[var(--ob-danger)]/10 px-2.5 py-1 text-xs font-medium text-[var(--ob-danger)] transition-colors hover:bg-[var(--ob-danger)]/15 disabled:opacity-50"
+                  className="rounded-lg border border-[var(--ob-danger)]/40 bg-[var(--ob-danger)]/10 px-2.5 py-1 text-xs font-medium text-white transition-colors hover:bg-[var(--ob-danger)]/15 disabled:opacity-50"
                 >
                   {busy === 'all-apps' ? 'Revoking…' : 'Confirm revoke all'}
                 </button>
@@ -1975,7 +1975,7 @@ function ConnectedAccounts({
                   type="button"
                   disabled={busy === 'all-apps'}
                   onClick={() => setConfirmRevokeAll(false)}
-                  className="bg-[var(--ob-canvas)] rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-border-strong)] hover:text-[var(--ob-text)] disabled:opacity-50"
+                  className="bg-[var(--ob-canvas)] rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-white transition-colors hover:border-[var(--ob-border-strong)] hover:text-[var(--ob-text)] disabled:opacity-50"
                 >
                   Cancel
                 </button>
@@ -1985,14 +1985,14 @@ function ConnectedAccounts({
                 type="button"
                 disabled={Boolean(busy)}
                 onClick={() => setConfirmRevokeAll(true)}
-                className="bg-[var(--ob-canvas)] rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-danger)]/40 hover:text-[var(--ob-danger)] disabled:opacity-50"
+                className="bg-[var(--ob-canvas)] rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-white transition-colors hover:border-[var(--ob-danger)]/40 hover:text-white disabled:opacity-50"
               >
                 Revoke all
               </button>
             ))}
         </div>
         {apps.length === 0 ? (
-          <p className="mt-2 text-xs text-[var(--ob-text-subtle)]">None yet</p>
+          <p className="mt-2 text-xs text-white">None yet</p>
         ) : (
           <div className="mt-2 space-y-2">
             {apps.map((app) => (
@@ -2000,7 +2000,7 @@ function ConnectedAccounts({
                 key={app.consentId}
                 className="flex items-center gap-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-4 py-3"
               >
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] text-[var(--ob-text-muted)]">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white">
                   {app.icon ? (
                     <img src={app.icon} alt="" className="h-full w-full object-cover" />
                   ) : (
@@ -2011,7 +2011,7 @@ function ConnectedAccounts({
                   <p className="truncate text-sm font-medium text-[var(--ob-text-strong)]">
                     {app.name || 'Unknown app'}
                   </p>
-                  <p className="truncate font-mono text-[11px] text-[var(--ob-text-subtle)]">
+                  <p className="truncate font-mono text-[11px] text-white">
                     {app.clientId}
                   </p>
                 </div>
@@ -2019,7 +2019,7 @@ function ConnectedAccounts({
                   type="button"
                   disabled={busy === app.consentId}
                   onClick={() => void revoke(app.consentId)}
-                  className="bg-[var(--ob-surface)] rounded-lg border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-border-strong)] hover:text-[var(--ob-text)] disabled:opacity-50"
+                  className="bg-[var(--ob-surface)] rounded-lg border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:border-[var(--ob-border-strong)] hover:text-[var(--ob-text)] disabled:opacity-50"
                 >
                   {busy === app.consentId ? '…' : 'Revoke'}
                 </button>
@@ -2064,12 +2064,12 @@ function DiscordConnectionCard() {
     <>
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-3">
         <div className="flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#5865F2]/10 text-[#5865F2]">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#5865F2]/10 text-white">
             <MessageCircle size={15} />
           </span>
           <div>
             <p className="text-sm font-medium text-[var(--ob-text-strong)]">Discord</p>
-            <p className="text-xs text-[var(--ob-text-muted)]">
+            <p className="text-xs text-white">
               {!status
                 ? 'Checking connection…'
                 : connected
@@ -2085,7 +2085,7 @@ function DiscordConnectionCard() {
         <button
           type="button"
           onClick={() => setManageOpen(true)}
-          className="bg-[var(--ob-surface)] rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-border-strong)] hover:text-[var(--ob-text-strong)]"
+          className="bg-[var(--ob-surface)] rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-white transition-colors hover:border-[var(--ob-border-strong)] hover:text-[var(--ob-text-strong)]"
         >
           Manage
         </button>
@@ -2128,12 +2128,12 @@ function TelegramConnectionCard() {
     <>
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-3">
         <div className="flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0088cc]/10 text-[#0088cc]">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0088cc]/10 text-white">
             <Send size={15} />
           </span>
           <div>
             <p className="text-sm font-medium text-[var(--ob-text-strong)]">Telegram</p>
-            <p className="text-xs text-[var(--ob-text-muted)]">
+            <p className="text-xs text-white">
               {!status
                 ? 'Checking connection…'
                 : status.isVerified
@@ -2147,7 +2147,7 @@ function TelegramConnectionCard() {
         <button
           type="button"
           onClick={() => setManageOpen(true)}
-          className="bg-[var(--ob-surface)] rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-border-strong)] hover:text-[var(--ob-text-strong)]"
+          className="bg-[var(--ob-surface)] rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-white transition-colors hover:border-[var(--ob-border-strong)] hover:text-[var(--ob-text-strong)]"
         >
           Manage
         </button>

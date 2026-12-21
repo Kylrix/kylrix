@@ -301,7 +301,7 @@ function EventComposerContent({
           <button
             type="button"
             onClick={clearAll}
-            className="flex shrink-0 items-center gap-1.5 rounded-xl border border-red-500/20 px-2.5 py-1 text-xs font-bold text-red-400 transition-all hover:bg-white/5 hover:text-red-300"
+            className="flex shrink-0 items-center gap-1.5 rounded-xl border border-red-500/20 px-2.5 py-1 text-xs font-bold text-white transition-all hover:bg-white/5 hover:text-white"
           >
             <RotateCcw size={13} />
             <span>Clear</span>
@@ -310,7 +310,7 @@ function EventComposerContent({
             type="button"
             onClick={() => void submit()}
             disabled={busy || !title.trim()}
-            className="flex shrink-0 items-center gap-1.5 rounded-xl border border-[#22C55E]/30 bg-[#22C55E]/15 px-3 py-1.5 text-xs font-extrabold text-[#22C55E] transition-all hover:bg-[#22C55E]/25 disabled:opacity-40"
+            className="flex shrink-0 items-center gap-1.5 rounded-xl border border-[#22C55E]/30 bg-[#22C55E]/15 px-3 py-1.5 text-xs font-extrabold text-white transition-all hover:bg-[#22C55E]/25 disabled:opacity-40"
           >
             <Check size={13} strokeWidth={3} />
             <span>{busy ? 'Saving...' : 'Save'}</span>
@@ -329,8 +329,8 @@ function EventComposerContent({
                   onClick={() => setIsPublic(value === 'public')}
                   className={`rounded-lg border px-2.5 py-1 font-mono text-[10px] font-black tracking-wider uppercase transition-colors ${
                     active
-                      ? 'border-[#22C55E]/40 bg-[#22C55E]/15 text-[#22C55E]'
-                      : 'border-white/10 bg-white/[0.03] text-white/45'
+                      ? 'border-[#22C55E]/40 bg-[#22C55E]/15 text-white'
+                      : 'border-white/10 bg-white/[0.03] text-white'
                   }`}
                 >
                   {value}
@@ -342,8 +342,8 @@ function EventComposerContent({
               onClick={openLocationPicker}
               className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 font-mono text-[10px] font-black tracking-wider uppercase transition-colors ${
                 meetingUrl
-                  ? 'border-[#6366F1]/40 bg-[#6366F1]/15 text-[#6366F1]'
-                  : 'border-white/10 bg-white/[0.03] text-white/45'
+                  ? 'border-[#6366F1]/40 bg-[#6366F1]/15 text-white'
+                  : 'border-white/10 bg-white/[0.03] text-white'
               }`}
             >
               <Video size={11} />
@@ -375,7 +375,7 @@ function EventComposerContent({
           placeholder="Give your event a name..."
           autoFocus
           maxLength={206}
-          className="w-full shrink-0 rounded-xl border border-white/5 bg-white/[0.02] px-3 py-2 text-xl font-black text-white placeholder-white/20 outline-none transition-all focus:border-[#22C55E]/30 [font-family:var(--font-display)]"
+          className="w-full shrink-0 rounded-xl border border-white/5 bg-white/[0.02] px-3 py-2 text-xl font-black text-white placeholder:text-[var(--ob-text-strong)] outline-none transition-all focus:border-[#22C55E]/30 [font-family:var(--font-display)]"
         />
 
         <div className="rounded-xl border border-white/[0.06] px-3 py-2 transition-all hover:border-white/10 focus-within:border-[#22C55E]/30">
@@ -393,7 +393,7 @@ function EventComposerContent({
           className="group flex w-full items-center justify-between rounded-xl border border-white/10 bg-black/40 p-2.5 text-left transition-all hover:bg-black/60"
         >
           <div className="flex items-center gap-2.5">
-            <div className="rounded-lg bg-[#6366F1]/15 p-1.5 text-[#6366F1]">
+            <div className="rounded-lg bg-[#6366F1]/15 p-1.5 text-white">
               <Calendar size={16} />
             </div>
             <div className="flex flex-col">
@@ -405,34 +405,34 @@ function EventComposerContent({
                   year: 'numeric',
                 })}
               </span>
-              <span className="font-mono text-[10px] text-white/50">
+              <span className="font-mono text-[10px] text-white">
                 {startDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} -{' '}
                 {endDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
               </span>
             </div>
           </div>
-          <ChevronDown size={16} className="text-white/40 transition-colors group-hover:text-white" />
+          <ChevronDown size={16} className="text-white transition-colors group-hover:text-white" />
         </button>
 
-        <label className="flex items-center gap-2 font-mono text-[10px] tracking-wider text-white/40 uppercase">
+        <label className="flex items-center gap-2 font-mono text-[10px] tracking-wider text-white uppercase">
           <MapPin size={14} />
           <input
             value={location}
             onChange={(event) => setLocation(event.target.value)}
             placeholder="Location (optional)"
-            className="flex-1 rounded-lg border border-white/5 bg-black/40 px-2 py-1.5 text-xs tracking-normal text-white normal-case placeholder:text-white/25"
+            className="flex-1 rounded-lg border border-white/5 bg-black/40 px-2 py-1.5 text-xs tracking-normal text-white normal-case placeholder:text-[var(--ob-text-strong)]"
           />
         </label>
 
         {meetingUrl && (
-          <div className="flex items-center gap-2 rounded-xl border border-[#6366F1]/20 bg-[#6366F1]/10 px-3 py-2 text-xs text-[#818CF8]">
+          <div className="flex items-center gap-2 rounded-xl border border-[#6366F1]/20 bg-[#6366F1]/10 px-3 py-2 text-xs text-white">
             <Video size={13} />
             <span className="truncate">{meetingUrl}</span>
           </div>
         )}
 
         {error && (
-          <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">
+          <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-white">
             {error}
           </p>
         )}

@@ -40,12 +40,12 @@ function ToolCallCard({
   const duration = formatDuration(call.durationMs)
   const dark = variant === 'dark'
   const shell = dark
-    ? 'border-white/10 bg-black/20 text-white/80'
+    ? 'border-white/10 bg-black/20 text-white'
     : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-[var(--ob-text)]'
-  const muted = dark ? 'text-white/45' : 'text-[var(--ob-text-subtle)]'
+  const muted = dark ? 'text-white' : 'text-white'
   const detailBox = dark
-    ? 'border-white/10 bg-black/30 text-white/70'
-    : 'border-[var(--ob-border)] bg-[var(--ob-chip)] text-[var(--ob-text-muted)]'
+    ? 'border-white/10 bg-black/30 text-white'
+    : 'border-[var(--ob-border)] bg-[var(--ob-chip)] text-white'
 
   return (
     <div className={`rounded-xl border ${shell}`}>
@@ -58,10 +58,10 @@ function ToolCallCard({
         <span
           className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg ${
             failed
-              ? 'bg-red-500/15 text-red-400'
+              ? 'bg-red-500/15 text-white'
               : dark
-                ? 'bg-[var(--ob-tone-indigo)]/20 text-[var(--ob-tone-indigo)]'
-                : 'bg-[var(--ob-primary-soft)] text-[var(--ob-primary)]'
+                ? 'bg-[var(--ob-tone-indigo)]/20 text-white'
+                : 'bg-[var(--ob-primary-soft)] text-white'
           }`}
         >
           {failed ? <CircleAlert size={13} /> : <Wrench size={12} />}
@@ -70,7 +70,7 @@ function ToolCallCard({
           <span className="flex items-center gap-1.5">
             <span className="truncate text-xs font-semibold">{humanizeToolName(call.name)}</span>
             {!failed && (
-              <CheckCircle2 size={12} className="shrink-0 text-emerald-500" />
+              <CheckCircle2 size={12} className="shrink-0 text-white" />
             )}
           </span>
           {summary && (
@@ -103,7 +103,7 @@ function ToolCallCard({
             </p>
             <pre
               className={`overflow-x-auto whitespace-pre-wrap break-words rounded-lg border p-2 text-[11px] ${
-                failed ? 'border-red-500/20 bg-red-500/5 text-red-400' : detailBox
+                failed ? 'border-red-500/20 bg-red-500/5 text-white' : detailBox
               }`}
             >
               {failed ? call.error || 'Tool failed' : call.resultPreview || 'Done'}

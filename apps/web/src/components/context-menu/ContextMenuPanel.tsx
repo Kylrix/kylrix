@@ -59,13 +59,13 @@ export function ContextMenuPanel({
     >
       <div className="flex shrink-0 flex-col gap-1 border-b border-white/5 pb-2">
         <div className="flex items-center justify-between">
-          <p className="text-[10px] font-black uppercase tracking-[0.16em] text-[#9B9691]">
+          <p className="text-[10px] font-black uppercase tracking-[0.16em] text-white">
             Actions
           </p>
           <button
             type="button"
             onClick={onCloseAction}
-            className="cursor-pointer rounded-lg px-2 py-0.5 text-xs font-bold text-[#9B9691] transition-colors hover:bg-white/5 hover:text-white"
+            className="cursor-pointer rounded-lg px-2 py-0.5 text-xs font-bold text-white transition-colors hover:bg-white/5 hover:text-white"
           >
             Close
           </button>
@@ -81,7 +81,7 @@ export function ContextMenuPanel({
         <button
           type="button"
           onClick={handleBack}
-          className="mb-0.5 flex w-full cursor-pointer items-center gap-2 rounded-xl border border-[#1C1A18] bg-[#161412] px-3 py-2 text-left text-xs font-bold uppercase tracking-wider text-[#9B9691] transition-all hover:text-white"
+          className="mb-0.5 flex w-full cursor-pointer items-center gap-2 rounded-xl border border-[#1C1A18] bg-[#161412] px-3 py-2 text-left text-xs font-bold uppercase tracking-wider text-white transition-all hover:text-white"
         >
           <ChevronLeft size={15} />
           <span>Back</span>
@@ -99,19 +99,19 @@ export function ContextMenuPanel({
             }}
             className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border px-3 py-2.5 text-left text-xs font-semibold transition-all duration-150 sm:text-sm ${
               item.variant === 'destructive'
-                ? 'border-red-500/20 bg-red-500/10 text-[#FF453A] hover:bg-red-500/20'
-                : 'border-[#1C1A18] bg-[#161412] text-[#F5F2ED] hover:border-[#6366F1] hover:text-white'
+                ? 'border-red-500/20 bg-red-500/10 text-white hover:bg-red-500/20'
+                : 'border-[#1C1A18] bg-[#161412] text-white hover:border-[#6366F1] hover:text-white'
             }`}
           >
             <div className="flex min-w-0 flex-1 items-center gap-2.5">
               {item.icon && (
-                <div className="shrink-0 rounded-lg border border-[#1C1A18] bg-[#0A0908] p-1.5 text-[#6366F1]">
+                <div className="shrink-0 rounded-lg border border-[#1C1A18] bg-[#0A0908] p-1.5 text-white">
                   {item.icon}
                 </div>
               )}
               <span className="whitespace-normal break-words leading-snug">{item.label}</span>
             </div>
-            {item.submenu ? <ChevronRight size={15} className="shrink-0 text-[#9B9691]" /> : null}
+            {item.submenu ? <ChevronRight size={15} className="shrink-0 text-white" /> : null}
           </button>
         ))}
       </div>

@@ -41,25 +41,25 @@ function PublicAgentMessagePage() {
       <header className="border-b border-[var(--ob-border)] bg-[var(--ob-panel)]">
         <div className="mx-auto flex h-14 w-full max-w-3xl items-center justify-between px-4 sm:px-6">
           <Logo size={24} to="/" />
-          <SignInButton className="rounded-xl border border-[var(--ob-border)] px-3.5 py-1.5 text-sm font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]" />
+          <SignInButton className="rounded-xl border border-[var(--ob-border)] px-3.5 py-1.5 text-sm font-medium text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]" />
         </div>
       </header>
 
       <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 md:py-12">
         {!payload ? (
           <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-8 text-center">
-            <MessageSquare size={22} className="mx-auto text-[var(--ob-text-subtle)]" />
+            <MessageSquare size={22} className="mx-auto text-white" />
             <h1 className="mt-3 text-lg font-semibold text-[var(--ob-text-strong)]">
               This message is not public
             </h1>
-            <p className="mx-auto mt-1 max-w-sm text-sm text-[var(--ob-text-muted)]">
+            <p className="mx-auto mt-1 max-w-sm text-sm text-white">
               The link may be expired, or the owner turned sharing off.
             </p>
           </div>
         ) : (
           <>
             <article className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-6 sm:p-8">
-              <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-[var(--ob-text-subtle)]">
+              <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-white">
                 <MessageSquare size={12} />
                 Shared message
                 {payload.message.createdAt && (
@@ -81,7 +81,7 @@ function PublicAgentMessagePage() {
                   }`}
                 >
                   {payload.message.role === 'assistant' && (
-                    <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-[var(--ob-text-subtle)]">
+                    <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-white">
                       assistant{payload.message.author ? ` · ${payload.message.author}` : ''}
                     </p>
                   )}
@@ -97,7 +97,7 @@ function PublicAgentMessagePage() {
                 <Link
                   to="/agents/session/$id"
                   params={{ id: payload.sessionId }}
-                  className="mt-6 inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+                  className="mt-6 inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
                 >
                   Open the full conversation
                   <ArrowUpRight size={12} />
@@ -105,7 +105,7 @@ function PublicAgentMessagePage() {
               )}
             </article>
 
-            <p className="mt-6 text-xs leading-5 text-[var(--ob-text-subtle)]">
+            <p className="mt-6 text-xs leading-5 text-white">
               Read-only view. Sign in to start your own chat with Kylrix.
             </p>
           </>

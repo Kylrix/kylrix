@@ -28,7 +28,7 @@ export function LoginPanel({
               type="button"
               onClick={() => setStep((current) => (current === 'otp' ? 'email' : 'initial'))}
               aria-label="Back"
-              className="cursor-pointer rounded-lg border border-white/5 bg-white/[0.04] p-1.5 text-[#9B9691] transition-all hover:border-white/20 hover:text-white"
+              className="cursor-pointer rounded-lg border border-white/5 bg-white/[0.04] p-1.5 text-white transition-all hover:border-white/20 hover:text-white"
             >
               <ArrowLeft className="h-[18px] w-[18px]" />
             </button>
@@ -42,7 +42,7 @@ export function LoginPanel({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-white/5 bg-white/[0.04] text-[#9B9691] transition-all hover:border-white/20 hover:text-white"
+            className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-white/5 bg-white/[0.04] text-white transition-all hover:border-white/20 hover:text-white"
           >
             <X className="h-[18px] w-[18px]" />
           </button>
@@ -60,12 +60,12 @@ export function LoginPanel({
       </div>
 
       <div className="shrink-0 border-t border-white/[0.06] bg-[var(--ob-panel)] px-5 py-3">
-        <p className="text-center text-[10px] leading-normal font-medium text-[#9B9691]">
+        <p className="text-center text-[10px] leading-normal font-medium text-white">
           <span className="mb-1 block">
             <Link
               to="/pricing"
               onClick={inline ? undefined : onClose}
-              className="text-white/80 underline transition-colors hover:text-white"
+              className="text-white underline transition-colors hover:text-white"
             >
               Plans &amp; Pricing
             </Link>
@@ -74,7 +74,7 @@ export function LoginPanel({
           <Link
             to="/terms-of-service"
             onClick={inline ? undefined : onClose}
-            className="text-white underline transition-colors hover:text-white/80"
+            className="text-white underline transition-colors hover:text-white"
           >
             Terms of Service
           </Link>{' '}
@@ -82,7 +82,7 @@ export function LoginPanel({
           <Link
             to="/privacy-policy"
             onClick={inline ? undefined : onClose}
-            className="text-white underline transition-colors hover:text-white/80"
+            className="text-white underline transition-colors hover:text-white"
           >
             Privacy Policy
           </Link>

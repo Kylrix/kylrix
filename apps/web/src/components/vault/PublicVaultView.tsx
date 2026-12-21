@@ -149,7 +149,7 @@ function CopyButton({
       onClick={() => void copy()}
       className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white transition-colors hover:bg-white/10 ${className}`}
     >
-      {copied ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
+      {copied ? <Check size={14} className="text-white" /> : <Copy size={14} />}
     </button>
   )
 }
@@ -195,7 +195,7 @@ function FieldRow({
           href={linkHref}
           target="_blank"
           rel="noreferrer noopener"
-          className="mt-1 inline-flex items-center gap-1 break-all text-sm font-semibold text-[#6366F1] hover:underline"
+          className="mt-1 inline-flex items-center gap-1 break-all text-sm font-semibold text-white hover:underline"
         >
           {value}
           <ExternalLink size={11} className="shrink-0" />
@@ -321,10 +321,10 @@ function ReportSharedItem({ itemId, onSuspended }: { itemId: string; onSuspended
           onChange={(event) => setDetails(event.target.value.slice(0, 500))}
           rows={3}
           placeholder="Tell us briefly what is wrong with this page."
-          className="mt-1 w-full resize-none rounded-xl border border-white/15 bg-[#161412] px-3 py-2 text-sm text-white outline-none placeholder:text-white/45 focus:border-[#6366F1]"
+          className="mt-1 w-full resize-none rounded-xl border border-white/15 bg-[#161412] px-3 py-2 text-sm text-white outline-none placeholder:text-[var(--ob-text-strong)] focus:border-[#6366F1]"
         />
       </label>
-      {error && <p className="mt-2 text-xs font-medium text-red-300">{error}</p>}
+      {error && <p className="mt-2 text-xs font-medium text-white">{error}</p>}
       <div className="mt-3 flex justify-end gap-2">
         <button
           type="button"
@@ -453,11 +453,11 @@ export function PublicVaultView({
         <article className="mx-auto max-w-[480px] overflow-hidden rounded-[22px] border border-white/[0.08] bg-black shadow-[0_24px_60px_-28px_rgba(0,0,0,0.95)]">
           <div className="border-b border-white/[0.08] p-5 sm:p-6">
             <div className="flex items-center gap-3.5">
-              <span className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-2xl border-2 border-white/20 bg-[#161412] text-lg font-black text-[#10B981] [font-family:var(--font-display)]">
+              <span className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-2xl border-2 border-white/20 bg-[#161412] text-lg font-black text-white [font-family:var(--font-display)]">
                 {isEnv ? <Lock size={22} /> : initial}
               </span>
               <div className="min-w-0 flex-1">
-                <p className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[#10B981]">
+                <p className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-white">
                   <Globe size={10} />
                   {typeLabel}
                 </p>
@@ -468,7 +468,7 @@ export function PublicVaultView({
             </div>
 
             <div className="mt-4 flex items-start gap-2.5 rounded-2xl border border-[#F59E0B]/25 bg-[#F59E0B]/10 px-3.5 py-3">
-              <ShieldCheck size={16} className="mt-0.5 shrink-0 text-[#F59E0B]" />
+              <ShieldCheck size={16} className="mt-0.5 shrink-0 text-white" />
               <p className="text-xs font-medium leading-5 text-white">
                 Anyone with this link can view these credentials. The owner can stop sharing at any
                 time.
@@ -556,7 +556,7 @@ export function PublicVaultView({
 
             <div className="mt-2 flex items-center justify-between gap-3 border-t border-white/[0.08] pt-4">
               <p className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-white">
-                <ShieldCheck size={12} className="text-[#10B981]" />
+                <ShieldCheck size={12} className="text-white" />
                 Secured by Kylrix Vault
               </p>
               <span className="text-[10px] font-medium text-white">

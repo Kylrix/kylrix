@@ -154,13 +154,13 @@ function WorkspaceDetailsContent({
             rows={4}
             className={SIDEBAR_TEXTAREA}
           />
-          <span className="text-right font-mono text-[10px] text-white/30">
+          <span className="text-right font-mono text-[10px] text-white">
             {description.length}/500
           </span>
         </label>
 
         {error && (
-          <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs leading-5 font-medium text-red-300">
+          <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs leading-5 font-medium text-white">
             {error}
           </p>
         )}
@@ -279,14 +279,14 @@ function AddCollaboratorContent({
             disabled={busy}
             maxResults={6}
           />
-          <p className="m-0 text-xs leading-5 font-medium text-[var(--ob-text-muted)]">
+          <p className="m-0 text-xs leading-5 font-medium text-white">
             Pick a live account or enter an exact email/username. They must already have a Kylrix
             account and gain access right away.
           </p>
         </div>
 
         {error && (
-          <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs leading-5 font-medium text-red-300">
+          <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs leading-5 font-medium text-white">
             {error}
           </p>
         )}
@@ -772,7 +772,7 @@ function ScopedInvitesContent({
           link; revoke the link to cut off sharing immediately.
         </p>
         {editError && (
-          <p className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-[11px] leading-4 font-medium text-red-300">
+          <p className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-[11px] leading-4 font-medium text-white">
             {editError}
           </p>
         )}
@@ -851,7 +851,7 @@ function ScopedInvitesContent({
                 className="inline-flex shrink-0 items-center gap-1 rounded-md border border-white/[0.1] bg-[var(--ob-surface)] px-2 py-1 text-[10px] font-bold text-white transition-colors hover:border-white/25 hover:text-white"
               >
                 {copiedKey === `active:${activeInvite.id}` ? (
-                  <Check size={11} className="text-emerald-400" />
+                  <Check size={11} className="text-white" />
                 ) : (
                   <Copy size={11} />
                 )}
@@ -865,7 +865,7 @@ function ScopedInvitesContent({
             </p>
           ) : (
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-500/25 bg-[var(--ob-canvas)] px-2.5 py-2">
-              <p className="text-[11px] font-medium text-red-300">
+              <p className="text-[11px] font-medium text-white">
                 {mintError || 'Could not create an invite link.'}
               </p>
               <button
@@ -911,7 +911,7 @@ function ScopedInvitesContent({
             />
 
             {activeError && (
-              <p className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-[11px] leading-4 font-medium text-red-300">
+              <p className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-[11px] leading-4 font-medium text-white">
                 {activeError}
               </p>
             )}
@@ -967,7 +967,7 @@ function ScopedInvitesContent({
                   className="inline-flex shrink-0 items-center gap-1 rounded-md border border-white/[0.1] bg-[var(--ob-surface)] px-2 py-1 text-[10px] font-bold text-white transition-colors hover:border-white/25 hover:text-white"
                 >
                   {copiedKey === 'default' ? (
-                    <Check size={11} className="text-emerald-400" />
+                    <Check size={11} className="text-white" />
                   ) : (
                     <Copy size={11} />
                   )}
@@ -1037,7 +1037,7 @@ function ScopedInvitesContent({
                             type="button"
                             onClick={() => setConfirmRevokeId(invite.id)}
                             aria-label="Revoke invite"
-                            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-white/10 bg-[var(--ob-canvas)] text-white transition-colors hover:border-red-500/40 hover:text-red-300"
+                            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-white/10 bg-[var(--ob-canvas)] text-white transition-colors hover:border-red-500/40 hover:text-white"
                           >
                             <X size={14} />
                           </button>
@@ -1056,7 +1056,7 @@ function ScopedInvitesContent({
                         className="inline-flex shrink-0 items-center gap-1 rounded-md border border-white/[0.1] bg-[var(--ob-surface)] px-2 py-1 text-[10px] font-bold text-white transition-colors hover:border-white/25 hover:text-white"
                       >
                         {copiedKey === invite.id ? (
-                          <Check size={11} className="text-emerald-400" />
+                          <Check size={11} className="text-white" />
                         ) : (
                           <Copy size={11} />
                         )}
@@ -1084,7 +1084,7 @@ function ScopedInvitesContent({
                             type="button"
                             onClick={() => void revoke(invite.id)}
                             disabled={revoking}
-                            className="inline-flex items-center gap-1 rounded-lg border border-red-500/40 bg-[var(--ob-canvas)] px-2 py-1 text-[11px] font-bold text-red-300 transition-colors hover:bg-red-500/10 disabled:opacity-50"
+                            className="inline-flex items-center gap-1 rounded-lg border border-red-500/40 bg-[var(--ob-canvas)] px-2 py-1 text-[11px] font-bold text-white transition-colors hover:bg-red-500/10 disabled:opacity-50"
                           >
                             {revoking && <Loader2 size={11} className="animate-spin" />}
                             {revoking ? 'Revoking…' : 'Revoke'}
@@ -1103,7 +1103,7 @@ function ScopedInvitesContent({
           )}
 
           {loadError && (
-            <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs leading-5 font-medium text-red-300">
+            <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs leading-5 font-medium text-white">
               {loadError}
             </p>
           )}

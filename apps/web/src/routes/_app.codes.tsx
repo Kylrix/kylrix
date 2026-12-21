@@ -246,7 +246,7 @@ function TotpCard({
               className="h-7 w-7 rounded-md"
             />
           ) : (
-            <span className="text-xl font-black text-emerald-500 [font-family:var(--font-display)]">
+            <span className="text-xl font-black text-white [font-family:var(--font-display)]">
               {issuerInitials}
             </span>
           )}
@@ -258,7 +258,7 @@ function TotpCard({
             </div>
             <SyncStatusDot kind="totp" id={item.id} />
           </div>
-          <div className="mt-0.5 truncate text-sm font-medium text-white/70">
+          <div className="mt-0.5 truncate text-sm font-medium text-white">
             {accountLabel}
           </div>
         </div>
@@ -266,7 +266,7 @@ function TotpCard({
 
       <div className="mt-auto flex w-full items-center justify-between gap-4 border-t-2 border-white/10 pt-4">
         <div className="flex items-center gap-3">
-          <span className="font-mono text-xl font-black tracking-wider text-emerald-500">
+          <span className="font-mono text-xl font-black tracking-wider text-white">
             {code
               ? `${code.substring(0, 3)} ${code.substring(3)}`
               : '••• •••'}
@@ -279,7 +279,7 @@ function TotpCard({
             }}
             disabled={!code}
             aria-label="Copy code"
-            className="rounded-xl border border-emerald-500/10 bg-emerald-500/5 p-2 text-emerald-500 transition-colors hover:bg-emerald-500/10 disabled:opacity-40"
+            className="rounded-xl border border-emerald-500/10 bg-emerald-500/5 p-2 text-white transition-colors hover:bg-emerald-500/10 disabled:opacity-40"
           >
             {copied ? (
               <Check className="h-[15px] w-[15px]" />
@@ -292,7 +292,7 @@ function TotpCard({
         <div className="flex items-center gap-3">
           <span
             className={`min-w-[22px] text-right text-xs font-black ${
-              remaining <= 5 ? 'text-red-500' : 'text-[#9B9691]'
+              remaining <= 5 ? 'text-white' : 'text-white'
             }`}
           >
             {remaining}s
@@ -332,7 +332,7 @@ function TotpCard({
             disabled={shareBusy}
             aria-label="Copy 90 second link"
             title="Copy a link that works for 90 seconds"
-            className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/[0.02] text-white/50 transition-colors hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+            className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/[0.02] text-white transition-colors hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Timer size={15} />
           </button>
@@ -347,7 +347,7 @@ function TotpCard({
         </div>
       </div>
       {shareError && (
-        <p className="text-right text-[10px] text-red-400">{shareError}</p>
+        <p className="text-right text-[10px] text-white">{shareError}</p>
       )}
     </li>
   )
@@ -726,7 +726,7 @@ function TotpPage() {
             <button
               type="button"
               onClick={lock}
-              className="inline-flex items-center gap-2 rounded-xl border border-[var(--ob-border)] px-4 py-2 text-sm font-semibold text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+              className="inline-flex items-center gap-2 rounded-xl border border-[var(--ob-border)] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
             >
               <Lock size={15} />
               Lock

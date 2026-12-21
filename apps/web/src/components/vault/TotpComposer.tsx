@@ -197,7 +197,7 @@ function TotpComposerContent({
             spellCheck={false}
             className={`${SIDEBAR_INPUT} font-mono tracking-wide`}
           />
-          <span className="text-[11px] leading-5 text-white/35">
+          <span className="text-[11px] leading-5 text-white">
             Paste the setup key from the service. It is encrypted on this device before saving.
           </span>
         </label>
@@ -219,10 +219,10 @@ function TotpComposerContent({
             onClick={() => setAdvanced((value) => !value)}
             className="flex w-full items-center justify-between text-left"
           >
-            <span className="font-mono text-[10px] font-bold tracking-widest text-white/40 uppercase">
+            <span className="font-mono text-[10px] font-bold tracking-widest text-white uppercase">
               Advanced settings
             </span>
-            <span className="text-[11px] font-bold text-white/50">
+            <span className="text-[11px] font-bold text-white">
               {advanced ? 'Hide' : 'Show'}
             </span>
           </button>
@@ -262,7 +262,7 @@ function TotpComposerContent({
                   className={SIDEBAR_INPUT}
                 />
               </label>
-              <p className="text-[11px] leading-5 text-white/35 sm:col-span-3">
+              <p className="text-[11px] leading-5 text-white sm:col-span-3">
                 Most services use SHA1, six digits, and 30 seconds. Change these only if your
                 service asks for it.
               </p>
@@ -271,7 +271,7 @@ function TotpComposerContent({
         </div>
 
         {error && (
-          <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">
+          <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-white">
             {error}
           </p>
         )}

@@ -238,7 +238,7 @@ function PasskeyEditContent({
               onChange={setUseForLogin}
               disabled={busy}
             />
-            <span className="text-xs leading-5 text-white/60">
+            <span className="text-xs leading-5 text-white">
               Also use this passkey to sign in. Turn this off to use it only for unlocking your
               vault.
             </span>
@@ -246,11 +246,11 @@ function PasskeyEditContent({
         )}
 
         {isAdd && !supported && (
-          <p className="text-xs text-white/50">Passkeys are not supported in this browser.</p>
+          <p className="text-xs text-white">Passkeys are not supported in this browser.</p>
         )}
 
         {error && (
-          <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">
+          <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-white">
             {error}
           </p>
         )}

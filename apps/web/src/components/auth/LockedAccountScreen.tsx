@@ -129,17 +129,17 @@ export function LockedAccountScreen({ user }: { user: SessionUser }) {
     <div className="flex min-h-dvh flex-col items-center justify-center bg-[var(--ob-canvas)] px-4 py-10 text-[var(--ob-text)]">
       <div className="w-full max-w-[520px] rounded-[26px] border-2 border-[var(--ob-border-strong)] bg-[var(--ob-surface)] p-6 shadow-[0_18px_48px_-28px_rgba(0,0,0,0.85)] sm:p-8">
         <div className="flex items-start gap-3">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-[var(--ob-danger)]/30 bg-[var(--ob-danger)]/10 text-[var(--ob-danger)]">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-[var(--ob-danger)]/30 bg-[var(--ob-danger)]/10 text-white">
             <ShieldAlert size={20} />
           </span>
           <div className="min-w-0">
-            <p className="text-[10px] font-bold tracking-widest text-[var(--ob-text-subtle)] uppercase">
+            <p className="text-[10px] font-bold tracking-widest text-white uppercase">
               Account locked
             </p>
             <h1 className="mt-1 text-xl font-black tracking-tight text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
               Lockdown is on
             </h1>
-            <p className="mt-1 text-xs leading-5 text-[var(--ob-text-muted)]">
+            <p className="mt-1 text-xs leading-5 text-white">
               {user.name || user.email}, activity on your account is paused and all other devices
               and connected keys have been signed out.
             </p>
@@ -148,31 +148,31 @@ export function LockedAccountScreen({ user }: { user: SessionUser }) {
 
         <div className="mt-5 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4">
           {loading ? (
-            <p className="flex items-center gap-2 text-xs text-[var(--ob-text-muted)]">
+            <p className="flex items-center gap-2 text-xs text-white">
               <Loader2 size={13} className="animate-spin" />
               Checking verification options…
             </p>
           ) : error && !status ? (
-            <p className="text-xs font-medium text-[var(--ob-danger)]">{error}</p>
+            <p className="text-xs font-medium text-white">{error}</p>
           ) : status ? (
-            <div className="flex flex-col gap-2.5 text-xs text-[var(--ob-text-muted)]">
+            <div className="flex flex-col gap-2.5 text-xs text-white">
               <p>
                 This browser stays signed in so you can unlock. Use{' '}
                 <span className="font-semibold text-[var(--ob-text-strong)]">{preferredLabel}</span>{' '}
                 to turn lockdown off.
               </p>
               {status.lockedAt && (
-                <p className="text-[11px] text-[var(--ob-text-subtle)]">
+                <p className="text-[11px] text-white">
                   Locked since {new Date(status.lockedAt).toLocaleString()}
                 </p>
               )}
               {status.retryAfterSeconds > 0 && (
-                <p className="text-[11px] font-medium text-[var(--ob-danger)]">
+                <p className="text-[11px] font-medium text-white">
                   Too many attempts. Try again in {status.retryAfterSeconds} seconds.
                 </p>
               )}
               {status.preferredMethod === null && (
-                <p className="text-[11px] font-medium text-[var(--ob-danger)]">
+                <p className="text-[11px] font-medium text-white">
                   No verification method is available on this account. Contact support or sign out.
                 </p>
               )}
@@ -204,7 +204,7 @@ export function LockedAccountScreen({ user }: { user: SessionUser }) {
             Sign out
           </button>
         </div>
-        <p className="mt-3 text-center text-[11px] leading-5 text-[var(--ob-text-subtle)]">
+        <p className="mt-3 text-center text-[11px] leading-5 text-white">
           While locked, reads, writes, API calls, flows and scheduled jobs are blocked.
         </p>
       </div>
@@ -496,10 +496,10 @@ function UnlockDrawerContent({
       footer={
         <>
           {footer}
-          {error && <p className="text-[11px] leading-5 font-medium text-rose-400">{error}</p>}
-          {notice && <p className="text-[11px] leading-5 font-medium text-emerald-400">{notice}</p>}
+          {error && <p className="text-[11px] leading-5 font-medium text-white">{error}</p>}
+          {notice && <p className="text-[11px] leading-5 font-medium text-white">{notice}</p>}
           {cooldownWait > 0 && (
-            <p className="text-[11px] leading-5 text-white/40">
+            <p className="text-[11px] leading-5 text-white">
               Too many attempts. You can try again in {cooldownWait} seconds.
             </p>
           )}
@@ -517,8 +517,8 @@ function UnlockDrawerContent({
                 disabled={busy}
                 className={`cursor-pointer rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition-colors disabled:opacity-50 ${
                   method === factor
-                    ? 'border-[#818CF8]/50 bg-[#6366F1]/15 text-[#A5B4FC]'
-                    : 'border-white/10 bg-white/[0.03] text-white/55 hover:bg-white/[0.06] hover:text-white'
+                    ? 'border-[#818CF8]/50 bg-[#6366F1]/15 text-white'
+                    : 'border-white/10 bg-white/[0.03] text-white hover:bg-white/[0.06] hover:text-white'
                 }`}
               >
                 {FACTOR_LABELS[factor]}
@@ -550,7 +550,7 @@ function UnlockDrawerContent({
                 setError(null)
               }}
               disabled={busy}
-              className="mt-2.5 cursor-pointer text-[11px] font-semibold text-[#A5B4FC] hover:text-white disabled:opacity-50"
+              className="mt-2.5 cursor-pointer text-[11px] font-semibold text-white hover:text-white disabled:opacity-50"
             >
               {twoFactorMode === 'totp'
                 ? 'Use a backup code instead'
@@ -561,7 +561,7 @@ function UnlockDrawerContent({
 
         {method === 'passkey' && (
           <SidebarCard>
-            <p className="text-xs leading-5 text-white/65">
+            <p className="text-xs leading-5 text-white">
               Verify with the passkey saved on this device or a security key.
             </p>
           </SidebarCard>
@@ -596,8 +596,8 @@ function UnlockDrawerContent({
                   disabled={busy || !status.telegramAvailable}
                   className={`flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-2.5 py-2 text-[11px] font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
                     emailChannel === 'telegram' && status.telegramAvailable
-                      ? 'border-[#818CF8]/50 bg-[#6366F1]/15 text-[#A5B4FC]'
-                      : 'border-white/10 bg-white/[0.03] text-white/55 hover:bg-white/[0.06]'
+                      ? 'border-[#818CF8]/50 bg-[#6366F1]/15 text-white'
+                      : 'border-white/10 bg-white/[0.03] text-white hover:bg-white/[0.06]'
                   }`}
                 >
                   <Smartphone size={13} />
@@ -609,15 +609,15 @@ function UnlockDrawerContent({
                   disabled={busy || !status.factors.emailCode}
                   className={`flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-2.5 py-2 text-[11px] font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
                     emailChannel === 'email'
-                      ? 'border-[#818CF8]/50 bg-[#6366F1]/15 text-[#A5B4FC]'
-                      : 'border-white/10 bg-white/[0.03] text-white/55 hover:bg-white/[0.06]'
+                      ? 'border-[#818CF8]/50 bg-[#6366F1]/15 text-white'
+                      : 'border-white/10 bg-white/[0.03] text-white hover:bg-white/[0.06]'
                   }`}
                 >
                   <Mail size={13} />
                   Email
                 </button>
               </div>
-              <p className="mt-2 text-[11px] leading-5 text-white/40">
+              <p className="mt-2 text-[11px] leading-5 text-white">
                 {emailChannel === 'telegram'
                   ? 'We will send the code to your connected Telegram chats.'
                   : `We will send the code to ${status.email ?? 'the email on your account'}.`}
@@ -653,7 +653,7 @@ function UnlockDrawerContent({
                     setError(null)
                   }}
                   disabled={busy}
-                  className="mt-2.5 cursor-pointer text-[11px] font-semibold text-[#A5B4FC] hover:text-white disabled:opacity-50"
+                  className="mt-2.5 cursor-pointer text-[11px] font-semibold text-white hover:text-white disabled:opacity-50"
                 >
                   {emailSentChannel === 'telegram'
                     ? 'Send to email instead'
@@ -668,7 +668,7 @@ function UnlockDrawerContent({
 
         {method === null && (
           <SidebarCard>
-            <p className="text-xs leading-5 text-white/60">
+            <p className="text-xs leading-5 text-white">
               No verification method is available on this account.
             </p>
           </SidebarCard>

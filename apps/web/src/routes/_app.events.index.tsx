@@ -264,7 +264,7 @@ function EventsPage() {
                   />
 
                   <div className="absolute left-3 top-3 flex min-w-[48px] flex-col items-center rounded-xl border border-white/5 bg-[var(--ob-badge-bg)] px-2.5 py-1.5">
-                    <span className="mb-1 font-mono text-[10px] font-extrabold uppercase leading-none tracking-wider text-[#22C55E]">
+                    <span className="mb-1 font-mono text-[10px] font-extrabold uppercase leading-none tracking-wider text-white">
                       {month}
                     </span>
                     <span className="text-lg font-black leading-none text-white [font-family:var(--font-display)]">
@@ -324,7 +324,7 @@ function EventsPage() {
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5">
                       {updated && (
-                        <span className="shrink-0 text-[10px] font-semibold text-white/35">
+                        <span className="shrink-0 text-[10px] font-semibold text-white">
                           {updated}
                         </span>
                       )}

@@ -5,7 +5,7 @@ import { useLiveUserSearch } from '../../lib/local-first/user-search'
 import type { UserSearchResult } from '../../server/user-search'
 
 const INPUT_CLASS =
-  'h-11 w-full rounded-[14px] border border-white/[0.18] bg-[#161412] pl-10 pr-10 text-sm font-semibold text-white outline-none transition-colors placeholder:text-[var(--ob-text-muted)] focus:border-[#6366F1] focus:ring-2 focus:ring-[#6366F1]/20 [font-family:var(--font-satoshi)] disabled:cursor-not-allowed disabled:opacity-55'
+  'h-11 w-full rounded-[14px] border border-white/[0.18] bg-[#161412] pl-10 pr-10 text-sm font-semibold text-white outline-none transition-colors placeholder:text-[var(--ob-text-strong)] focus:border-[#6366F1] focus:ring-2 focus:ring-[#6366F1]/20 [font-family:var(--font-satoshi)] disabled:cursor-not-allowed disabled:opacity-55'
 
 export function LiveUserSearchInput({
   id,
@@ -86,7 +86,7 @@ export function LiveUserSearchInput({
       <div className="relative">
         <Search
           size={16}
-          className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[var(--ob-text-muted)]"
+          className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-white"
         />
         <input
           id={id}
@@ -107,7 +107,7 @@ export function LiveUserSearchInput({
         {loading ? (
           <Loader2
             size={15}
-            className="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 animate-spin text-[var(--ob-text-muted)]"
+            className="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 animate-spin text-white"
           />
         ) : value ? (
           <button
@@ -161,11 +161,11 @@ export function LiveUserSearchInput({
                           </span>
                         )}
                       </span>
-                      <span className="mt-0.5 block truncate text-[11px] font-medium text-[var(--ob-text-muted)]">
+                      <span className="mt-0.5 block truncate text-[11px] font-medium text-white">
                         {user.username ? `@${user.username}` : 'No username'}
                       </span>
                     </span>
-                    <span className="shrink-0 text-[9px] font-extrabold uppercase tracking-[0.1em] text-[var(--ob-text-muted)]">
+                    <span className="shrink-0 text-[9px] font-extrabold uppercase tracking-[0.1em] text-white">
                       Select
                     </span>
                   </button>
@@ -173,23 +173,23 @@ export function LiveUserSearchInput({
               })}
             </div>
           ) : showError ? (
-            <p className="m-0 px-3.5 py-3 text-xs leading-5 font-medium text-[#FCA5A5]">
+            <p className="m-0 px-3.5 py-3 text-xs leading-5 font-medium text-white">
               {error}
             </p>
           ) : showEmpty ? (
-            <p className="m-0 px-3.5 py-3 text-xs leading-5 font-medium text-[var(--ob-text-muted)]">
+            <p className="m-0 px-3.5 py-3 text-xs leading-5 font-medium text-white">
               {query.length < minLength
                 ? `Keep typing to search accounts.`
                 : `No accounts match “${value.trim()}”. You can still use an exact username or ID.`}
             </p>
           ) : loading ? (
-            <p className="m-0 flex items-center gap-2 px-3.5 py-3 text-xs font-medium text-[var(--ob-text-muted)]">
+            <p className="m-0 flex items-center gap-2 px-3.5 py-3 text-xs font-medium text-white">
               <Loader2 size={13} className="animate-spin" />
               Searching live accounts…
             </p>
           ) : null}
           {error && results.length > 0 && (
-            <p className="m-0 border-t border-white/[0.07] px-3.5 py-2 text-[11px] font-medium text-[#FCA5A5]">
+            <p className="m-0 border-t border-white/[0.07] px-3.5 py-2 text-[11px] font-medium text-white">
               {error}
             </p>
           )}

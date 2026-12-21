@@ -25,7 +25,7 @@ import type { SessionUser } from '../../server/session'
 const ACCENT = '#6366F1'
 
 const FIELD_INPUT =
-  'h-11 w-full rounded-xl border border-white/[0.12] bg-[var(--ob-surface)] px-3.5 text-sm font-medium text-white outline-none transition-all placeholder:text-white/25 hover:border-white/20 focus:border-[#6366F1] focus:ring-2 focus:ring-[#6366F1]/20'
+  'h-11 w-full rounded-xl border border-white/[0.12] bg-[var(--ob-surface)] px-3.5 text-sm font-medium text-white outline-none transition-all placeholder:text-[var(--ob-text-strong)] hover:border-white/20 focus:border-[#6366F1] focus:ring-2 focus:ring-[#6366F1]/20'
 
 export function ProfileSidebar({
   open,
@@ -224,10 +224,10 @@ function ProfileEditContent({
             <p className="truncate text-sm font-black text-white">
               {profile?.displayName || name || user.name || user.username || 'Your profile'}
             </p>
-            <p className="mt-0.5 truncate text-xs font-medium text-white/45">
+            <p className="mt-0.5 truncate text-xs font-medium text-white">
               {user.username ? `@${user.username}` : 'No username yet'}
             </p>
-            <p className="mt-1 inline-flex items-center gap-1 text-[10px] font-bold text-emerald-400">
+            <p className="mt-1 inline-flex items-center gap-1 text-[10px] font-bold text-white">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
               Visible on your public profile
             </p>
@@ -263,7 +263,7 @@ function ProfileEditContent({
             <div className="relative">
               <AtSign
                 size={14}
-                className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-white/30"
+                className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-white"
               />
               <input
                 value={username}
@@ -285,7 +285,7 @@ function ProfileEditContent({
         <label className="flex flex-col gap-1.5">
           <div className="flex items-center justify-between gap-2">
             <SidebarLabel>Bio</SidebarLabel>
-            <span className="font-mono text-[10px] text-white/30">{bio.length}/500</span>
+            <span className="font-mono text-[10px] text-white">{bio.length}/500</span>
           </div>
           <textarea
             value={bio}
@@ -296,7 +296,7 @@ function ProfileEditContent({
             placeholder="A short line about you, shown on your public profile"
             maxLength={500}
             rows={4}
-            className="w-full resize-y rounded-xl border border-white/[0.12] bg-[var(--ob-surface)] px-3.5 py-3 text-sm leading-6 font-medium text-white outline-none transition-all placeholder:text-white/25 hover:border-white/20 focus:border-[#6366F1] focus:ring-2 focus:ring-[#6366F1]/20"
+            className="w-full resize-y rounded-xl border border-white/[0.12] bg-[var(--ob-surface)] px-3.5 py-3 text-sm leading-6 font-medium text-white outline-none transition-all placeholder:text-[var(--ob-text-strong)] hover:border-white/20 focus:border-[#6366F1] focus:ring-2 focus:ring-[#6366F1]/20"
           />
         </label>
 
@@ -305,7 +305,7 @@ function ProfileEditContent({
           <div className="relative">
             <Globe
               size={14}
-              className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-white/30"
+              className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-white"
             />
             <input
               value={website}
@@ -321,28 +321,28 @@ function ProfileEditContent({
               className={`${FIELD_INPUT} pl-8`}
             />
           </div>
-          <span className="text-[11px] leading-4 font-medium text-white/35">
+          <span className="text-[11px] leading-4 font-medium text-white">
             Shown as a clickable link on your public profile.
           </span>
         </label>
 
         <div className="flex items-center gap-3 rounded-2xl border border-white/[0.08] bg-[var(--ob-surface)] px-3.5 py-3">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-[var(--ob-canvas)] text-white/45">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-[var(--ob-canvas)] text-white">
             <Mail size={15} />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="text-[10px] font-mono font-bold tracking-widest text-white/35 uppercase">
+            <p className="text-[10px] font-mono font-bold tracking-widest text-white uppercase">
               Email
             </p>
-            <p className="mt-0.5 truncate text-xs font-semibold text-white/75">{user.email}</p>
+            <p className="mt-0.5 truncate text-xs font-semibold text-white">{user.email}</p>
           </div>
-          <span className="shrink-0 rounded-full border border-white/10 bg-[var(--ob-canvas)] px-2 py-0.5 text-[9px] font-bold tracking-wide text-white/40 uppercase">
+          <span className="shrink-0 rounded-full border border-white/10 bg-[var(--ob-canvas)] px-2 py-0.5 text-[9px] font-bold tracking-wide text-white uppercase">
             Private
           </span>
         </div>
 
         {error && (
-          <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs leading-5 font-medium text-red-300">
+          <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs leading-5 font-medium text-white">
             {error}
           </p>
         )}
@@ -350,7 +350,7 @@ function ProfileEditContent({
         {user.username && (
           <a
             href={`/u/${encodeURIComponent(user.username)}`}
-            className="inline-flex items-center gap-1.5 self-start text-[11px] font-bold text-white/45 underline-offset-2 transition-colors hover:text-white hover:underline"
+            className="inline-flex items-center gap-1.5 self-start text-[11px] font-bold text-white underline-offset-2 transition-colors hover:text-white hover:underline"
           >
             View public profile
           </a>

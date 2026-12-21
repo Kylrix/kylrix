@@ -121,12 +121,12 @@ export function AdminEmailPanel() {
     <div className="flex flex-col gap-5 pb-10">
       <div className={ADMIN_CARD}>
         <div className="flex items-start gap-2.5">
-          <Mail size={16} className="mt-0.5 text-[var(--ob-tone-indigo-soft)]" />
+          <Mail size={16} className="mt-0.5 text-white" />
           <div>
             <h3 className="m-0 text-sm font-black text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
               Recipients
             </h3>
-            <p className="m-0 mt-0.5 text-[11px] text-[var(--ob-text-muted)]">
+            <p className="m-0 mt-0.5 text-[11px] text-white">
               Transactional account notices only — no marketing, promotions, or product
               announcements. Verified recipients only; sends are rate limited and audited.
             </p>
@@ -149,7 +149,7 @@ export function AdminEmailPanel() {
         </div>
         <div className="mt-3 max-h-60 overflow-y-auto rounded-xl border border-[var(--ob-border)]">
           {users.length === 0 ? (
-            <p className="m-0 px-3 py-4 text-xs text-[var(--ob-text-subtle)]">
+            <p className="m-0 px-3 py-4 text-xs text-white">
               No verified users found.
             </p>
           ) : (
@@ -171,7 +171,7 @@ export function AdminEmailPanel() {
                       <span className="block truncate text-xs font-bold text-[var(--ob-text-strong)]">
                         {user.name}
                       </span>
-                      <span className="block truncate text-[11px] text-[var(--ob-text-muted)]">
+                      <span className="block truncate text-[11px] text-white">
                         {user.email}
                       </span>
                     </span>
@@ -219,7 +219,7 @@ export function AdminEmailPanel() {
               Send to {selectedIds.length} recipient{selectedIds.length === 1 ? '' : 's'}
             </button>
             {results.length > 0 && (
-              <span className="text-[11px] font-semibold text-[var(--ob-success)]">
+              <span className="text-[11px] font-semibold text-white">
                 Processed {results.length} email{results.length === 1 ? '' : 's'}
               </span>
             )}
@@ -231,12 +231,12 @@ export function AdminEmailPanel() {
                   key={entry.email}
                   className="flex items-center justify-between gap-3 px-3 py-2 text-[11px]"
                 >
-                  <span className="truncate text-[var(--ob-text-muted)]">{entry.email}</span>
+                  <span className="truncate text-white">{entry.email}</span>
                   <span
                     className={
                       entry.status === 'sent'
-                        ? 'font-bold text-[var(--ob-success)]'
-                        : 'font-bold text-[var(--ob-danger)]'
+                        ? 'font-bold text-white'
+                        : 'font-bold text-white'
                     }
                   >
                     {entry.status}
@@ -256,7 +256,7 @@ const COUPON_CARD =
 const COUPON_ACTION_BTN =
   'inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-chip)] px-2.5 py-1.5 text-[10px] font-bold text-[var(--ob-text)] transition-colors hover:border-[var(--ob-border-strong)] hover:bg-[var(--ob-hover)] disabled:cursor-not-allowed disabled:opacity-45'
 const COUPON_DANGER_BTN =
-  'inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-chip)] px-2.5 py-1.5 text-[10px] font-bold text-[var(--ob-danger)] transition-colors hover:border-[var(--ob-danger)] hover:bg-[var(--ob-hover)] disabled:cursor-not-allowed disabled:opacity-45'
+  'inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-chip)] px-2.5 py-1.5 text-[10px] font-bold text-white transition-colors hover:border-[var(--ob-danger)] hover:bg-[var(--ob-hover)] disabled:cursor-not-allowed disabled:opacity-45'
 
 const COUPON_STATUS_FILTERS = [
   { value: 'all', label: 'All' },
@@ -376,7 +376,7 @@ function CouponCopyButton({
   }
 
   const copiedClass = copied
-    ? 'border-[var(--ob-success)] text-[var(--ob-success)]'
+    ? 'border-[var(--ob-success)] text-white'
     : 'border-[var(--ob-border)] text-[var(--ob-text)] hover:border-[var(--ob-border-strong)] hover:bg-[var(--ob-hover)]'
   const sizeClass = size === 'sm' ? 'px-2.5 py-1.5 text-[10px]' : 'px-3 py-2 text-[11px]'
 
@@ -407,15 +407,15 @@ function CouponStatCard({
   return (
     <div className={`${COUPON_CARD} flex flex-col p-4`}>
       <div className="flex items-start justify-between gap-2">
-        <p className="m-0 text-[10px] font-bold tracking-[0.12em] text-[var(--ob-text-subtle)] uppercase">
+        <p className="m-0 text-[10px] font-bold tracking-[0.12em] text-white uppercase">
           {label}
         </p>
-        <span className="text-[var(--ob-tone-indigo-soft)]">{icon}</span>
+        <span className="text-white">{icon}</span>
       </div>
       <p className="m-0 mt-2 text-2xl leading-none font-black text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
         {value}
       </p>
-      <p className="m-0 mt-1.5 text-[10px] font-medium text-[var(--ob-text-muted)]">{hint}</p>
+      <p className="m-0 mt-1.5 text-[10px] font-medium text-white">{hint}</p>
     </div>
   )
 }
@@ -458,7 +458,7 @@ function CouponCard({
     >
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2.5">
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] text-[var(--ob-tone-indigo-soft)]">
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] text-white">
             <Ticket size={16} />
           </span>
           <div className="min-w-0">
@@ -468,7 +468,7 @@ function CouponCard({
             >
               {title}
             </h3>
-            <p className="m-0 mt-0.5 truncate text-[10px] font-semibold text-[var(--ob-text-muted)]">
+            <p className="m-0 mt-0.5 truncate text-[10px] font-semibold text-white">
               {meta.scope === 'targeted' ? 'Targeted coupon' : 'Open coupon'} · Created{' '}
               {formatDate(coupon.createdAt)}
             </p>
@@ -477,7 +477,7 @@ function CouponCard({
         <div className="flex shrink-0 flex-col items-end gap-1.5">
           <StatusPill tone={couponStatusTone(status)}>{status}</StatusPill>
           {isNew && (
-            <span className="rounded-full border border-[var(--ob-primary)] px-2 py-0.5 text-[9px] font-bold tracking-wider text-[var(--ob-tone-indigo-soft)] uppercase">
+            <span className="rounded-full border border-[var(--ob-primary)] px-2 py-0.5 text-[9px] font-bold tracking-wider text-white uppercase">
               New
             </span>
           )}
@@ -485,14 +485,14 @@ function CouponCard({
       </div>
 
       {coupon.note?.trim() ? (
-        <p className="m-0 mt-3 text-xs leading-5 text-[var(--ob-text-muted)]">
+        <p className="m-0 mt-3 text-xs leading-5 text-white">
           {coupon.note.trim()}
         </p>
       ) : null}
 
       <div className="mt-4 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] p-3">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[10px] font-bold tracking-[0.12em] text-[var(--ob-text-subtle)] uppercase">
+          <span className="text-[10px] font-bold tracking-[0.12em] text-white uppercase">
             Coupon URI
           </span>
           <CouponCopyButton
@@ -504,9 +504,9 @@ function CouponCard({
           />
         </div>
         <div className="mt-2 flex items-center gap-2">
-          <Link2 size={13} className="shrink-0 text-[var(--ob-text-subtle)]" />
+          <Link2 size={13} className="shrink-0 text-white" />
           <span
-            className="min-w-0 flex-1 truncate font-mono text-[11px] text-[var(--ob-text-muted)]"
+            className="min-w-0 flex-1 truncate font-mono text-[11px] text-white"
             title={path}
           >
             {path}
@@ -517,14 +517,14 @@ function CouponCard({
             rel="noreferrer"
             title="Open coupon page"
             aria-label="Open coupon page"
-            className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-chip)] text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-border-strong)] hover:text-[var(--ob-text)]"
+            className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-chip)] text-white transition-colors hover:border-[var(--ob-border-strong)] hover:text-[var(--ob-text)]"
           >
             <ExternalLink size={12} />
           </a>
         </div>
         <div className="mt-2 flex items-center justify-between gap-2 border-t border-[var(--ob-border-soft)] pt-2">
           <span
-            className="min-w-0 truncate font-mono text-[10px] text-[var(--ob-text-subtle)]"
+            className="min-w-0 truncate font-mono text-[10px] text-white"
             title={coupon.id}
           >
             Code: {coupon.id.slice(0, 12)}…
@@ -535,18 +535,18 @@ function CouponCard({
 
       <div className="mt-4 flex items-center justify-between gap-4 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] p-3.5">
         <div className="min-w-0">
-          <p className="m-0 text-[10px] font-bold tracking-[0.12em] text-[var(--ob-text-subtle)] uppercase">
+          <p className="m-0 text-[10px] font-bold tracking-[0.12em] text-white uppercase">
             Offer
           </p>
           <p className="m-0 mt-1 text-2xl leading-none font-black text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
             {coupon.discountPercent}% off
           </p>
-          <p className="m-0 mt-1.5 text-[10px] font-semibold text-[var(--ob-text-muted)]">
+          <p className="m-0 mt-1.5 text-[10px] font-semibold text-white">
             {couponPlanLabel(meta.planId)} · {couponDurationLabel(meta)}
           </p>
         </div>
         <div className="shrink-0 text-right">
-          <p className="m-0 text-[10px] font-bold tracking-[0.12em] text-[var(--ob-text-subtle)] uppercase">
+          <p className="m-0 text-[10px] font-bold tracking-[0.12em] text-white uppercase">
             Usage
           </p>
           <p className="m-0 mt-1 text-sm font-black text-[var(--ob-text-strong)]">
@@ -562,7 +562,7 @@ function CouponCard({
       </div>
 
       {(coupon.expiresAt || coupon.targetUserId) && (
-        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] font-medium text-[var(--ob-text-muted)]">
+        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] font-medium text-white">
           {coupon.expiresAt && (
             <span className="inline-flex items-center gap-1">
               <CalendarDays size={11} />
@@ -590,7 +590,7 @@ function CouponCard({
                     setConfirm(null)
                     onRevoke(coupon.id)
                   }}
-                  className="cursor-pointer rounded-lg border border-[var(--ob-danger)] px-2 py-1 text-[10px] font-bold text-[var(--ob-danger)] hover:bg-[var(--ob-danger)]/10 disabled:opacity-45"
+                  className="cursor-pointer rounded-lg border border-[var(--ob-danger)] px-2 py-1 text-[10px] font-bold text-white hover:bg-[var(--ob-danger)]/10 disabled:opacity-45"
                 >
                   {busy ? '…' : 'Revoke'}
                 </button>
@@ -598,7 +598,7 @@ function CouponCard({
                   type="button"
                   disabled={busy}
                   onClick={() => setConfirm(null)}
-                  className="cursor-pointer rounded-lg px-2 py-1 text-[10px] font-bold text-[var(--ob-text-muted)] hover:text-[var(--ob-text)] disabled:opacity-45"
+                  className="cursor-pointer rounded-lg px-2 py-1 text-[10px] font-bold text-white hover:text-[var(--ob-text)] disabled:opacity-45"
                 >
                   Cancel
                 </button>
@@ -627,7 +627,7 @@ function CouponCard({
                 setConfirm(null)
                 onDelete(coupon.id)
               }}
-              className="cursor-pointer rounded-lg border border-[var(--ob-danger)] px-2 py-1 text-[10px] font-bold text-[var(--ob-danger)] hover:bg-[var(--ob-danger)]/10 disabled:opacity-45"
+              className="cursor-pointer rounded-lg border border-[var(--ob-danger)] px-2 py-1 text-[10px] font-bold text-white hover:bg-[var(--ob-danger)]/10 disabled:opacity-45"
             >
               {busy ? '…' : 'Delete'}
             </button>
@@ -635,7 +635,7 @@ function CouponCard({
               type="button"
               disabled={busy}
               onClick={() => setConfirm(null)}
-              className="cursor-pointer rounded-lg px-2 py-1 text-[10px] font-bold text-[var(--ob-text-muted)] hover:text-[var(--ob-text)] disabled:opacity-45"
+              className="cursor-pointer rounded-lg px-2 py-1 text-[10px] font-bold text-white hover:text-[var(--ob-text)] disabled:opacity-45"
             >
               Cancel
             </button>
@@ -860,14 +860,14 @@ export function AdminCouponsPanel() {
       <section className={COUPON_CARD}>
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-start gap-2.5">
-            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] text-[var(--ob-tone-indigo-soft)]">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] text-white">
               <Ticket size={16} />
             </span>
             <div>
               <h3 className="m-0 text-sm font-black text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
                 Create coupon
               </h3>
-              <p className="m-0 mt-0.5 text-[11px] text-[var(--ob-text-muted)]">
+              <p className="m-0 mt-0.5 text-[11px] text-white">
                 Coupon creation, revocation, and deletion are audited.
               </p>
             </div>
@@ -887,7 +887,7 @@ export function AdminCouponsPanel() {
                 onChange={(event) => setDiscount(event.target.value)}
                 className={`${ADMIN_INPUT} pr-8`}
               />
-              <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-[11px] font-bold text-[var(--ob-text-subtle)]">
+              <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-[11px] font-bold text-white">
                 %
               </span>
             </div>
@@ -915,7 +915,7 @@ export function AdminCouponsPanel() {
               className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] px-3 py-2 text-left text-xs font-semibold text-[var(--ob-text-strong)] transition-colors hover:border-[var(--ob-primary)] hover:bg-[var(--ob-hover)]"
             >
               <span className="truncate">{planText}</span>
-              <ChevronRight size={14} className="shrink-0 text-[var(--ob-text-subtle)]" />
+              <ChevronRight size={14} className="shrink-0 text-white" />
             </button>
           </div>
           <label className="flex flex-col gap-1">
@@ -929,11 +929,11 @@ export function AdminCouponsPanel() {
               className={`${ADMIN_INPUT} disabled:cursor-not-allowed disabled:opacity-45`}
             />
             {isLifetime ? (
-              <span className="text-[10px] font-medium text-[var(--ob-text-muted)]">
+              <span className="text-[10px] font-medium text-white">
                 Lifetime access has no duration.
               </span>
             ) : planIsYearly ? (
-              <span className="text-[10px] font-medium text-[var(--ob-text-muted)]">
+              <span className="text-[10px] font-medium text-white">
                 Yearly plans include 12 months.
               </span>
             ) : null}
@@ -970,14 +970,14 @@ export function AdminCouponsPanel() {
 
         <div className="mt-4 flex flex-col gap-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] p-3.5 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
-            <p className="m-0 text-[10px] font-bold tracking-[0.12em] text-[var(--ob-text-subtle)] uppercase">
+            <p className="m-0 text-[10px] font-bold tracking-[0.12em] text-white uppercase">
               Preview
             </p>
             <p className="m-0 mt-1 text-xs font-semibold text-[var(--ob-text)]">
               {planText} · {previewDuration} · {previewDiscount}% off · {previewLimit} use
               {previewLimit === 1 ? '' : 's'} · Open to anyone
             </p>
-            <p className="m-0 mt-0.5 text-[10px] font-medium text-[var(--ob-text-muted)]">
+            <p className="m-0 mt-0.5 text-[10px] font-medium text-white">
               Creates a shareable coupon URI you can copy from the card below.
             </p>
           </div>
@@ -998,12 +998,12 @@ export function AdminCouponsPanel() {
       {lastCreated && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--ob-success)] bg-[var(--ob-surface-raised)] p-4">
           <div className="flex min-w-0 items-start gap-2.5">
-            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl border border-[var(--ob-success)] text-[var(--ob-success)]">
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl border border-[var(--ob-success)] text-white">
               <Check size={15} />
             </span>
             <div className="min-w-0">
               <p className="m-0 text-xs font-black text-[var(--ob-text-strong)]">Coupon created</p>
-              <p className="m-0 mt-0.5 text-[11px] font-medium text-[var(--ob-text-muted)]">
+              <p className="m-0 mt-0.5 text-[11px] font-medium text-white">
                 Copy the URI or open the coupon page to share it.
               </p>
             </div>
@@ -1022,12 +1022,12 @@ export function AdminCouponsPanel() {
           <div>
             <h3 className="m-0 text-sm font-black text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
               Coupons{' '}
-              <span className="text-[11px] font-semibold text-[var(--ob-text-muted)]">
+              <span className="text-[11px] font-semibold text-white">
                 ({filteredCoupons.length}
                 {filteredCoupons.length !== coupons.length ? ` of ${coupons.length}` : ''})
               </span>
             </h3>
-            <p className="m-0 mt-0.5 text-[11px] text-[var(--ob-text-muted)]">
+            <p className="m-0 mt-0.5 text-[11px] text-white">
               Copy a coupon URI, inspect usage, or disable access.
             </p>
           </div>
@@ -1035,7 +1035,7 @@ export function AdminCouponsPanel() {
             <div className="relative min-w-48 flex-1">
               <Search
                 size={13}
-                className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[var(--ob-text-subtle)]"
+                className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-white"
               />
               <input
                 value={query}
@@ -1067,7 +1067,7 @@ export function AdminCouponsPanel() {
                 className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[10px] font-bold transition-colors ${
                   active
                     ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)] text-[var(--ob-text-strong)]'
-                    : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-[var(--ob-text-muted)] hover:border-[var(--ob-border-strong)] hover:text-[var(--ob-text)]'
+                    : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-[var(--ob-border-strong)] hover:text-[var(--ob-text)]'
                 }`}
               >
                 {filter.label}
@@ -1078,19 +1078,19 @@ export function AdminCouponsPanel() {
         </div>
 
         {loading && coupons.length === 0 ? (
-          <div className={`${COUPON_CARD} flex items-center justify-center gap-2 py-10 text-xs font-semibold text-[var(--ob-text-muted)]`}>
+          <div className={`${COUPON_CARD} flex items-center justify-center gap-2 py-10 text-xs font-semibold text-white`}>
             <Loader2 size={15} className="animate-spin" />
             Loading coupons…
           </div>
         ) : filteredCoupons.length === 0 ? (
           <div className={`${COUPON_CARD} flex flex-col items-center gap-2 py-10 text-center`}>
-            <span className="grid h-11 w-11 place-items-center rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] text-[var(--ob-text-subtle)]">
+            <span className="grid h-11 w-11 place-items-center rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface-raised)] text-white">
               <Ticket size={18} />
             </span>
             <p className="m-0 text-sm font-black text-[var(--ob-text-strong)]">
               {coupons.length === 0 ? 'No coupons yet' : 'No coupons match your filters'}
             </p>
-            <p className="m-0 max-w-sm text-[11px] leading-5 text-[var(--ob-text-muted)]">
+            <p className="m-0 max-w-sm text-[11px] leading-5 text-white">
               {coupons.length === 0
                 ? 'Create a coupon above and share its URI with the recipient.'
                 : 'Try a different search or clear the status filter.'}
@@ -1166,12 +1166,12 @@ export function AdminSealPanel() {
     <div className={ADMIN_CARD}>
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-start gap-2.5">
-          <KeyRound size={16} className="mt-0.5 text-[var(--ob-tone-indigo-soft)]" />
+          <KeyRound size={16} className="mt-0.5 text-white" />
           <div>
             <h3 className="m-0 text-sm font-black text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
               Seal key status
             </h3>
-            <p className="m-0 mt-0.5 text-[11px] text-[var(--ob-text-muted)]">
+            <p className="m-0 mt-0.5 text-[11px] text-white">
               Status of the deployment seal root and per-user key envelopes. Rotation tooling is
               managed separately by the operator environment.
             </p>
@@ -1189,7 +1189,7 @@ export function AdminSealPanel() {
         <dl className="m-0 mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {cards.map((card) => (
             <div key={card.label} className={ADMIN_CARD_TIGHT}>
-              <dt className="text-[10px] font-bold tracking-wider text-[var(--ob-text-subtle)] uppercase">
+              <dt className="text-[10px] font-bold tracking-wider text-white uppercase">
                 {card.label}
               </dt>
               <dd
@@ -1203,7 +1203,7 @@ export function AdminSealPanel() {
           ))}
         </dl>
       ) : (
-        <p className="m-0 mt-4 text-xs text-[var(--ob-text-subtle)]">
+        <p className="m-0 mt-4 text-xs text-white">
           {loading ? 'Checking seal key state…' : 'No seal key state available.'}
         </p>
       )}

@@ -146,17 +146,17 @@ function SponsorPanelContent({ api, signedIn }: { api: SidebarLayerApi; signedIn
       <div className="flex shrink-0 items-start justify-between gap-3 border-b border-white/[0.06] px-5 py-4">
         <div className="min-w-0">
           <h2 className="m-0 flex items-center gap-2 text-base font-black leading-tight text-white [font-family:var(--font-display)]">
-            <Heart size={16} className="text-[#818CF8]" />
+            <Heart size={16} className="text-white" />
             Sponsor Kylrix
           </h2>
-          <p className="mt-0.5 text-[11px] font-semibold text-[#8E8A86]">
+          <p className="mt-0.5 text-[11px] font-semibold text-white">
             Open source, independently funded.
           </p>
         </div>
         <button
           type="button"
           onClick={() => api.close()}
-          className="shrink-0 rounded-lg p-1.5 text-[#8E8A86] transition-colors hover:bg-black hover:text-white"
+          className="shrink-0 rounded-lg p-1.5 text-white transition-colors hover:bg-black hover:text-white"
           aria-label="Close sponsor panel"
         >
           <X size={18} />
@@ -165,19 +165,19 @@ function SponsorPanelContent({ api, signedIn }: { api: SidebarLayerApi; signedIn
 
       <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
         {!signedIn && (
-          <p className="mb-3 rounded-xl border border-white/[0.06] bg-white/[0.03] px-3 py-2 text-[11px] font-semibold text-white/50">
+          <p className="mb-3 rounded-xl border border-white/[0.06] bg-white/[0.03] px-3 py-2 text-[11px] font-semibold text-white">
             You can sponsor as a guest, or sign in to attach the badge to your profile.
           </p>
         )}
 
         {data && data.badges.length > 0 && (
           <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-[#6366F1]/25 bg-[#6366F1]/10 px-3 py-2">
-            <Sparkles size={13} className="text-[#818CF8]" />
-            <span className="text-[11px] font-bold text-white/70">Your badges</span>
+            <Sparkles size={13} className="text-white" />
+            <span className="text-[11px] font-bold text-white">Your badges</span>
             {data.badges.map((badge) => (
               <span
                 key={badge.id}
-                className="rounded-md border border-[#6366F1]/30 bg-[#6366F1]/15 px-1.5 py-0.5 font-mono text-[10px] text-[#A5B4FC]"
+                className="rounded-md border border-[#6366F1]/30 bg-[#6366F1]/15 px-1.5 py-0.5 font-mono text-[10px] text-white"
               >
                 {badge.name}
               </span>
@@ -187,7 +187,7 @@ function SponsorPanelContent({ api, signedIn }: { api: SidebarLayerApi; signedIn
 
         <div className="space-y-5">
           <div>
-            <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-white/40">
+            <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-white">
               Choose a tier
             </p>
             <div className="grid grid-cols-2 gap-2">
@@ -224,7 +224,7 @@ function SponsorPanelContent({ api, signedIn }: { api: SidebarLayerApi; signedIn
                     <span className="block text-[11px] font-bold text-white">
                       {preset.label}
                     </span>
-                    <span className="mt-0.5 block text-[10px] leading-snug text-white/45">
+                    <span className="mt-0.5 block text-[10px] leading-snug text-white">
                       {preset.description}
                     </span>
                   </button>
@@ -236,10 +236,10 @@ function SponsorPanelContent({ api, signedIn }: { api: SidebarLayerApi; signedIn
           <div className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-[#0A0908] px-3 py-2.5">
             <div>
               <span className="block text-[11px] font-bold text-white">Custom amount</span>
-              <span className="block text-[10px] text-white/40">Any USD amount, $1 minimum</span>
+              <span className="block text-[10px] text-white">Any USD amount, $1 minimum</span>
             </div>
             <div className="flex items-center gap-1.5">
-              <span className="font-mono text-xs text-white/50">$</span>
+              <span className="font-mono text-xs text-white">$</span>
               <input
                 type="number"
                 min={1}
@@ -256,13 +256,13 @@ function SponsorPanelContent({ api, signedIn }: { api: SidebarLayerApi; signedIn
 
           {resolvedBadge && badgeDefinition && (
             <div className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-[#0A0908] px-3 py-2.5">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-white/40">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-white">
                 Badge
               </span>
               <span
                 className="inline-flex items-center gap-1.5 rounded-lg border px-2 py-0.5 font-mono text-[10px]"
                 style={{
-                  color: badgeDefinition.color,
+                  color: 'var(--ob-text-strong)',
                   borderColor: `${badgeDefinition.color}55`,
                   backgroundColor: `${badgeDefinition.color}14`,
                 }}
@@ -274,25 +274,25 @@ function SponsorPanelContent({ api, signedIn }: { api: SidebarLayerApi; signedIn
           )}
 
           <div>
-            <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-white/40">
+            <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-white">
               Payment method
             </p>
             <div className="grid grid-cols-2 gap-2">
               <div className="rounded-xl border border-white/[0.08] bg-[#0A0908] p-3 opacity-50">
-                <span className="flex items-center gap-1.5 text-[11px] font-bold text-white/60">
+                <span className="flex items-center gap-1.5 text-[11px] font-bold text-white">
                   <CreditCard size={14} />
                   Card
                 </span>
-                <span className="mt-1 block text-[10px] text-white/35">
+                <span className="mt-1 block text-[10px] text-white">
                   Crypto is the only method for sponsorships.
                 </span>
               </div>
               <div className="rounded-xl border border-[#6366F1]/60 bg-[#6366F1]/10 p-3">
                 <span className="flex items-center gap-1.5 text-[11px] font-bold text-white">
-                  <Coins size={14} className="text-[#818CF8]" />
+                  <Coins size={14} className="text-white" />
                   Crypto
                 </span>
-                <span className="mt-1 block text-[10px] text-white/45">
+                <span className="mt-1 block text-[10px] text-white">
                   BTC, ETH, USDT and more via BlockBee.
                 </span>
               </div>
@@ -300,46 +300,46 @@ function SponsorPanelContent({ api, signedIn }: { api: SidebarLayerApi; signedIn
           </div>
 
           <div className="space-y-3 border-t border-white/[0.06] pt-4">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-white/40">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-white">
               Recognition details
             </p>
             <label className="block">
-              <span className="mb-1 block text-[11px] font-semibold text-white/70">
+              <span className="mb-1 block text-[11px] font-semibold text-white">
                 Display name
               </span>
               <div className="relative">
                 <User
                   size={13}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 text-white/35"
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-white"
                 />
                 <input
                   value={name}
                   disabled={isAnonymous}
                   onChange={(event) => setName(event.target.value)}
                   placeholder={data?.viewerName ?? 'Your name or handle'}
-                  className="w-full rounded-lg border border-white/[0.1] bg-[#0A0908] py-2 pl-8 pr-3 text-xs text-white outline-none placeholder:text-white/30 focus:border-[#6366F1] disabled:opacity-40"
+                  className="w-full rounded-lg border border-white/[0.1] bg-[#0A0908] py-2 pl-8 pr-3 text-xs text-white outline-none placeholder:text-[var(--ob-text-strong)] focus:border-[#6366F1] disabled:opacity-40"
                 />
               </div>
             </label>
             <label className="block">
-              <span className="mb-1 block text-[11px] font-semibold text-white/70">
+              <span className="mb-1 block text-[11px] font-semibold text-white">
                 Website or social link
               </span>
               <div className="relative">
                 <Globe
                   size={13}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 text-white/35"
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-white"
                 />
                 <input
                   value={url}
                   onChange={(event) => setUrl(event.target.value)}
                   placeholder="https://"
-                  className="w-full rounded-lg border border-white/[0.1] bg-[#0A0908] py-2 pl-8 pr-3 text-xs text-white outline-none placeholder:text-white/30 focus:border-[#6366F1]"
+                  className="w-full rounded-lg border border-white/[0.1] bg-[#0A0908] py-2 pl-8 pr-3 text-xs text-white outline-none placeholder:text-[var(--ob-text-strong)] focus:border-[#6366F1]"
                 />
               </div>
             </label>
             <label className="block">
-              <span className="mb-1 block text-[11px] font-semibold text-white/70">
+              <span className="mb-1 block text-[11px] font-semibold text-white">
                 Message
               </span>
               <textarea
@@ -347,14 +347,14 @@ function SponsorPanelContent({ api, signedIn }: { api: SidebarLayerApi; signedIn
                 value={message}
                 onChange={(event) => setMessage(event.target.value)}
                 placeholder="Optional message for the sponsor wall"
-                className="w-full resize-none rounded-lg border border-white/[0.1] bg-[#0A0908] px-3 py-2 text-xs text-white outline-none placeholder:text-white/30 focus:border-[#6366F1]"
+                className="w-full resize-none rounded-lg border border-white/[0.1] bg-[#0A0908] px-3 py-2 text-xs text-white outline-none placeholder:text-[var(--ob-text-strong)] focus:border-[#6366F1]"
               />
             </label>
             <div className="flex flex-col gap-2">
               <button
                 type="button"
                 onClick={() => setIsPublic((value) => !value)}
-                className="flex items-center gap-2 text-left text-[11px] font-semibold text-white/65"
+                className="flex items-center gap-2 text-left text-[11px] font-semibold text-white"
               >
                 <span
                   className={`flex h-4 w-4 items-center justify-center rounded border ${
@@ -370,7 +370,7 @@ function SponsorPanelContent({ api, signedIn }: { api: SidebarLayerApi; signedIn
               <button
                 type="button"
                 onClick={() => setIsAnonymous((value) => !value)}
-                className="flex items-center gap-2 text-left text-[11px] font-semibold text-white/65"
+                className="flex items-center gap-2 text-left text-[11px] font-semibold text-white"
               >
                 <span
                   className={`flex h-4 w-4 items-center justify-center rounded border ${
@@ -387,7 +387,7 @@ function SponsorPanelContent({ api, signedIn }: { api: SidebarLayerApi; signedIn
           </div>
 
           {error && (
-            <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-400">
+            <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-white">
               {error}
             </p>
           )}
@@ -404,7 +404,7 @@ function SponsorPanelContent({ api, signedIn }: { api: SidebarLayerApi; signedIn
           {submitting ? <Loader2 size={14} className="animate-spin" /> : <Heart size={14} />}
           {submitting ? 'Starting checkout…' : `Sponsor $${amount || 0}`}
         </button>
-        <p className="mt-2 text-center text-[10px] text-white/35">
+        <p className="mt-2 text-center text-[10px] text-white">
           Checkout is handled securely by BlockBee.
         </p>
       </div>

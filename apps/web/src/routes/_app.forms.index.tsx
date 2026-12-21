@@ -267,10 +267,10 @@ function FormsPage() {
                 <div className="space-y-3">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex min-w-0 items-center gap-2.5">
-                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border-2 border-white/20 bg-[#161412] text-[#6366F1] transition-colors group-hover:border-[#6366F1]/60">
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border-2 border-white/20 bg-[#161412] text-white transition-colors group-hover:border-[#6366F1]/60">
                         <FileSpreadsheet size={15} />
                       </div>
-                      <h3 className="truncate text-base font-extrabold tracking-tight text-white transition-colors group-hover:text-[#6366F1] [font-family:var(--font-display)]">
+                      <h3 className="truncate text-base font-extrabold tracking-tight text-white transition-colors group-hover:text-white [font-family:var(--font-display)]">
                         {encrypted ? 'Encrypted form' : form.title || 'Untitled Form'}
                       </h3>
                       <SyncStatusDot kind="form" id={form.id} />
@@ -289,8 +289,8 @@ function FormsPage() {
                       <span
                         className={`rounded-full border px-2 py-0.5 font-mono text-[9px] font-extrabold uppercase tracking-wider ${
                           form.isPublished && !form.isClosed
-                            ? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-400'
-                            : 'border-amber-500/20 bg-amber-500/10 text-amber-400'
+                            ? 'border-emerald-500/20 bg-emerald-500/10 text-white'
+                            : 'border-amber-500/20 bg-amber-500/10 text-white'
                         }`}
                       >
                         {statusLabel}

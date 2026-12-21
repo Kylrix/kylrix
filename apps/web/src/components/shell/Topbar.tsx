@@ -176,7 +176,7 @@ export function Topbar({
                     aria-label="Workspace Copilot"
                     aria-haspopup="dialog"
                     title="Workspace Copilot"
-                    className="flex h-11 w-11 items-center justify-center rounded-full border border-[#6366F1]/35 bg-[#161412] text-[#6366F1] shadow-[0_4px_16px_rgba(99,102,241,0.2)] transition-all duration-200 hover:scale-105 hover:border-[#6366F1] hover:bg-[#201D1A] hover:shadow-[0_0_20px_rgba(99,102,241,0.4)]"
+                    className="flex h-11 w-11 items-center justify-center rounded-full border border-[#6366F1]/35 bg-[#161412] text-white shadow-[0_4px_16px_rgba(99,102,241,0.2)] transition-all duration-200 hover:scale-105 hover:border-[#6366F1] hover:bg-[#201D1A] hover:shadow-[0_0_20px_rgba(99,102,241,0.4)]"
                   >
                     <Bot size={18} />
                   </button>
@@ -247,7 +247,7 @@ export function Topbar({
                   <Link key={item.label} to={item.to} onClick={closeMenu} className={rowClass}>
                     <span>{item.label}</span>
                     {item.to === '/sponsor' && (
-                      <Heart size={16} className="text-[#6366F1]" aria-hidden="true" />
+                      <Heart size={16} className="text-white" aria-hidden="true" />
                     )}
                   </Link>
                 )

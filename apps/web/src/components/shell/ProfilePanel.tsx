@@ -65,7 +65,7 @@ function ProfilePanelContent({
   if (!user) {
     return (
       <div className="flex h-full min-h-0 w-full flex-col bg-[var(--ob-panel)] p-4 text-white">
-        <p className="px-4 py-10 text-center text-xs text-white/35">
+        <p className="px-4 py-10 text-center text-xs text-white">
           Sign in from the Sync button to load your account.
         </p>
       </div>
@@ -137,14 +137,14 @@ function ProfilePanelContent({
               title="Click to copy handle"
               className="flex min-w-0 max-w-full items-center gap-2 bg-transparent p-0 text-left"
             >
-              <span className="min-w-0 flex-1 truncate text-[0.98rem] font-black leading-tight text-white [font-family:var(--font-display)] hover:text-[#818CF8]">
+              <span className="min-w-0 flex-1 truncate text-[0.98rem] font-black leading-tight text-white [font-family:var(--font-display)] hover:text-white">
                 {primaryHandle}
               </span>
               <span
                 className={`shrink-0 rounded-md p-0.5 ${
                   copyState === 'copied-username'
-                    ? 'bg-emerald-500/15 text-[#10B981]'
-                    : 'text-white/35'
+                    ? 'bg-emerald-500/15 text-white'
+                    : 'text-white'
                 }`}
               >
                 {copyState === 'copied-username' ? <Check size={13} /> : <Copy size={13} />}
@@ -152,11 +152,11 @@ function ProfilePanelContent({
             </button>
 
             <div className="flex min-w-0 max-w-full items-center gap-2 overflow-hidden">
-              <span className="shrink-0 rounded-full bg-[#6366F1]/15 px-2.5 py-0.5 font-mono text-[9px] font-black uppercase leading-tight tracking-[0.06em] text-[#6366F1]">
+              <span className="shrink-0 rounded-full bg-[#6366F1]/15 px-2.5 py-0.5 font-mono text-[9px] font-black uppercase leading-tight tracking-[0.06em] text-white">
                 {`${(TIER_LABELS[tier] ?? tier).toUpperCase()} PLAN`}
               </span>
               {username && profileDisplayName && profileDisplayName !== username && (
-                <span className="min-w-0 flex-1 truncate text-[11.5px] leading-tight text-white/50">
+                <span className="min-w-0 flex-1 truncate text-[11.5px] leading-tight text-white">
                   {profileDisplayName}
                 </span>
               )}
@@ -165,7 +165,7 @@ function ProfilePanelContent({
                   to="/settings"
                   search={{ tab: 'general' }}
                   onClick={() => api.close()}
-                  className="flex shrink-0 items-center gap-1 rounded-lg bg-[#6366F1]/20 px-2.5 py-0.5 text-[10px] font-bold leading-tight text-[#818CF8]"
+                  className="flex shrink-0 items-center gap-1 rounded-lg bg-[#6366F1]/20 px-2.5 py-0.5 text-[10px] font-bold leading-tight text-white"
                 >
                   <Sparkles size={10} />
                   Claim @name
@@ -182,7 +182,7 @@ function ProfilePanelContent({
                 onClick={() => api.close()}
                 title="View your profile"
                 aria-label="View your profile"
-                className="grid h-[30px] w-[30px] shrink-0 place-items-center rounded-full border border-[#6366F1]/25 bg-[#6366F1]/12 text-[#6366F1] transition-colors hover:bg-[#6366F1]/25 hover:text-white"
+                className="grid h-[30px] w-[30px] shrink-0 place-items-center rounded-full border border-[#6366F1]/25 bg-[#6366F1]/12 text-white transition-colors hover:bg-[#6366F1]/25 hover:text-white"
               >
                 <Users size={14} />
               </Link>
@@ -191,7 +191,7 @@ function ProfilePanelContent({
               type="button"
               onClick={() => api.close()}
               aria-label="Close profile"
-              className="grid h-[30px] w-[30px] shrink-0 place-items-center rounded-full border border-white/[0.06] bg-white/5 text-white/60 transition-colors hover:bg-white/10 hover:text-white"
+              className="grid h-[30px] w-[30px] shrink-0 place-items-center rounded-full border border-white/[0.06] bg-white/5 text-white transition-colors hover:bg-white/10 hover:text-white"
             >
               <X size={15} />
             </button>
@@ -200,17 +200,17 @@ function ProfilePanelContent({
 
         <div className="flex w-full min-w-0 flex-col gap-3 rounded-[20px] border border-white/[0.08] bg-white/[0.03] px-[18px] py-4">
           <div className="flex min-w-0 items-center justify-between gap-2 px-0.5">
-            <span className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden font-mono text-[11px] font-black uppercase leading-tight tracking-[0.08em] text-white/65">
+            <span className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden font-mono text-[11px] font-black uppercase leading-tight tracking-[0.08em] text-white">
               <Users size={13} color="var(--ob-tone-emerald)" className="shrink-0" />
               <span className="truncate">Referral Link</span>
             </span>
-            <span className="shrink-0 rounded-md border border-emerald-500/20 bg-emerald-500/12 px-1.5 py-0.5 font-mono text-[9.5px] font-extrabold leading-tight text-[#10B981]">
+            <span className="shrink-0 rounded-md border border-emerald-500/20 bg-emerald-500/12 px-1.5 py-0.5 font-mono text-[9.5px] font-extrabold leading-tight text-white">
               Invite
             </span>
           </div>
 
           <div className="flex min-w-0 max-w-full items-center gap-3 overflow-hidden rounded-[14px] border border-white/[0.06] bg-[var(--ob-inset)] px-3.5 py-2.5">
-            <span className="min-w-0 flex-1 select-all truncate font-mono text-[11.5px] leading-snug text-white/90">
+            <span className="min-w-0 flex-1 select-all truncate font-mono text-[11.5px] leading-snug text-white">
               {referralDisplay}
             </span>
             <button
@@ -230,7 +230,7 @@ function ProfilePanelContent({
         </div>
 
         <div className="flex w-full min-w-0 flex-col gap-3 rounded-[20px] border border-white/[0.08] bg-white/[0.03] px-[18px] py-4">
-          <span className="flex min-w-0 items-center gap-1.5 px-0.5 font-mono text-[11px] font-black uppercase leading-tight tracking-[0.08em] text-white/65">
+          <span className="flex min-w-0 items-center gap-1.5 px-0.5 font-mono text-[11px] font-black uppercase leading-tight tracking-[0.08em] text-white">
             <Users size={13} className="shrink-0" />
             <span className="truncate">Accounts</span>
           </span>
@@ -262,7 +262,7 @@ function ProfilePanelContent({
             <Link
               to="/pricing"
               onClick={() => api.close()}
-              className={`${actionClass} min-h-[44px] border-[#6366F1]/22 bg-[#6366F1]/[0.08] text-[#6366F1] hover:bg-[#6366F1]/15`}
+              className={`${actionClass} min-h-[44px] border-[#6366F1]/22 bg-[#6366F1]/[0.08] text-white hover:bg-[#6366F1]/15`}
             >
               <Sparkles size={14} className="shrink-0" />
               <span className="min-w-0 truncate leading-tight">Sync</span>
@@ -272,7 +272,7 @@ function ProfilePanelContent({
           <button
             type="button"
             onClick={() => void signOut()}
-            className={`${actionClass} border-[#FF4D4D]/14 bg-[#FF4D4D]/[0.06] text-[#FF4D4D] hover:bg-[#FF4D4D]/12`}
+            className={`${actionClass} border-[#FF4D4D]/14 bg-[#FF4D4D]/[0.06] text-white hover:bg-[#FF4D4D]/12`}
           >
             <LogOut size={15} className="shrink-0" />
             <span className="min-w-0 truncate leading-tight">Sign out</span>

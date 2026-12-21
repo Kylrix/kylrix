@@ -229,7 +229,7 @@ function NotificationsPanelContent({
               <h2 className="m-0 truncate text-[1.05rem] font-black leading-[1.15] tracking-[-0.02em] text-white [font-family:var(--font-display)]">
                 Notifications
               </h2>
-              <p className="m-0 truncate text-[0.62rem] font-extrabold uppercase leading-tight tracking-[0.14em] text-white/[0.42]">
+              <p className="m-0 truncate text-[0.62rem] font-extrabold uppercase leading-tight tracking-[0.14em] text-white">
                 {unread > 0 ? `${unread} unread` : 'All caught up'}
               </p>
             </div>
@@ -242,18 +242,18 @@ function NotificationsPanelContent({
               disabled={syncing}
               title="Sync activity"
               aria-label="Sync activity"
-              className="grid h-8 w-8 place-items-center rounded-[10px] border border-white/10 text-white/65 transition-colors hover:bg-white/[0.06] hover:text-white disabled:opacity-60"
+              className="grid h-8 w-8 place-items-center rounded-[10px] border border-white/10 text-white transition-colors hover:bg-white/[0.06] hover:text-white disabled:opacity-60"
             >
               <RotateCw
                 size={14}
-                className={syncing ? 'animate-spin text-[#F59E0B]' : ''}
+                className={syncing ? 'animate-spin text-white' : ''}
               />
             </button>
             <button
               type="button"
               onClick={() => api.close()}
               aria-label="Close notifications"
-              className="grid h-8 w-8 place-items-center rounded-[10px] border border-white/10 text-white/65 transition-colors hover:border-white/25 hover:bg-white/[0.06] hover:text-white"
+              className="grid h-8 w-8 place-items-center rounded-[10px] border border-white/10 text-white transition-colors hover:border-white/25 hover:bg-white/[0.06] hover:text-white"
             >
               <X size={14} />
             </button>
@@ -345,7 +345,7 @@ function NotificationsPanelContent({
                     >
                       {row.title}
                     </span>
-                    <span className="shrink-0 whitespace-nowrap text-[0.7rem] font-semibold text-white/65">
+                    <span className="shrink-0 whitespace-nowrap text-[0.7rem] font-semibold text-white">
                       {formatRelativeTime(row.createdAt)}
                     </span>
                   </span>
@@ -370,11 +370,11 @@ function NotificationsPanelContent({
                   }}
                   title="Dismiss"
                   aria-label="Dismiss notification"
-                  className="grid h-[26px] w-[26px] place-items-center rounded-lg text-white/50 opacity-70 transition-colors hover:bg-red-500/15 hover:text-[#EF4444] hover:opacity-100"
+                  className="grid h-[26px] w-[26px] place-items-center rounded-lg text-white opacity-70 transition-colors hover:bg-red-500/15 hover:text-white hover:opacity-100"
                 >
                   <X size={13} />
                 </button>
-                <ChevronRight size={15} className="shrink-0 text-white/40" />
+                <ChevronRight size={15} className="shrink-0 text-white" />
               </div>
             </div>
           )
@@ -386,7 +386,7 @@ function NotificationsPanelContent({
               <Bell size={22} strokeWidth={2} />
             </div>
             <p className="font-display m-0 mb-1 text-[0.92rem] font-extrabold text-white">No Notifications</p>
-            <p className="m-0 max-w-[240px] text-[0.78rem] leading-[1.35] text-white/65">
+            <p className="m-0 max-w-[240px] text-[0.78rem] leading-[1.35] text-white">
               All caught up across ecosystem activity.
             </p>
           </div>
@@ -407,7 +407,7 @@ function NotificationsPanelContent({
           type="button"
           onClick={clearAll}
           disabled={visibleRows.length === 0}
-          className="flex min-h-[40px] min-w-0 items-center justify-center gap-1.5 overflow-hidden rounded-xl border border-[#FF4D4D]/25 bg-[#161412] px-4 py-2 text-[0.82rem] font-extrabold text-[#FF4D4D] transition-colors hover:bg-[#FF4D4D]/15 disabled:opacity-35"
+          className="flex min-h-[40px] min-w-0 items-center justify-center gap-1.5 overflow-hidden rounded-xl border border-[#FF4D4D]/25 bg-[#161412] px-4 py-2 text-[0.82rem] font-extrabold text-white transition-colors hover:bg-[#FF4D4D]/15 disabled:opacity-35"
         >
           <Trash2 size={14} className="shrink-0" />
           <span className="min-w-0 truncate leading-[1.3]">Clear all</span>

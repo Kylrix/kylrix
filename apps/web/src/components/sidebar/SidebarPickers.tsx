@@ -87,7 +87,7 @@ export function ChoicePickerLayer({
           <div className="relative">
             <Search
               size={14}
-              className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-white/35"
+              className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-white"
             />
             <input
               value={query}
@@ -98,7 +98,7 @@ export function ChoicePickerLayer({
           </div>
         )}
         {visible.length === 0 ? (
-          <p className="py-10 text-center text-xs text-white/35">No matching options.</p>
+          <p className="py-10 text-center text-xs text-white">No matching options.</p>
         ) : (
           <div className="flex flex-col gap-1">
             {visible.map((option) => {
@@ -111,7 +111,7 @@ export function ChoicePickerLayer({
                   className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors ${
                     active
                       ? 'border-white/20 bg-white/[0.07] text-white'
-                      : 'border-transparent text-white/65 hover:border-white/10 hover:bg-white/[0.03] hover:text-white'
+                      : 'border-transparent text-white hover:border-white/10 hover:bg-white/[0.03] hover:text-white'
                   }`}
                 >
                   {option.icon && (
@@ -130,13 +130,13 @@ export function ChoicePickerLayer({
                     <span className="flex items-center gap-2">
                       <span className="truncate text-xs font-bold">{option.label}</span>
                       {option.meta && (
-                        <span className="shrink-0 rounded-md border border-white/10 px-1.5 py-0.5 font-mono text-[9px] font-bold text-white/40 uppercase">
+                        <span className="shrink-0 rounded-md border border-white/10 px-1.5 py-0.5 font-mono text-[9px] font-bold text-white uppercase">
                           {option.meta}
                         </span>
                       )}
                     </span>
                     {option.description && (
-                      <span className="mt-0.5 block truncate text-[11px] text-white/40">
+                      <span className="mt-0.5 block truncate text-[11px] text-white">
                         {option.description}
                       </span>
                     )}
@@ -222,7 +222,7 @@ export function DatePickerLayer({
           <button
             type="button"
             onClick={() => setDraft('')}
-            className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold text-white/40 hover:text-white"
+            className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold text-white hover:text-white"
           >
             <Trash2 size={12} />
             Clear
@@ -255,7 +255,7 @@ export function DatePickerLayer({
               className={`rounded-full border px-2.5 py-1 text-[11px] font-bold transition-colors ${
                 draft === option.value
                   ? 'border-white/25 bg-white/10 text-white'
-                  : 'border-white/10 bg-white/[0.03] text-white/50 hover:text-white'
+                  : 'border-white/10 bg-white/[0.03] text-white hover:text-white'
               }`}
             >
               {option.label}
@@ -326,7 +326,7 @@ export function DateTimePickerLayer({
     >
       <div className="flex flex-col gap-3">
         <label className="flex flex-col gap-1.5">
-          <span className="text-[10px] font-mono font-bold tracking-widest text-white/40 uppercase">
+          <span className="text-[10px] font-mono font-bold tracking-widest text-white uppercase">
             Starts
           </span>
           <input
@@ -337,7 +337,7 @@ export function DateTimePickerLayer({
           />
         </label>
         <label className="flex flex-col gap-1.5">
-          <span className="text-[10px] font-mono font-bold tracking-widest text-white/40 uppercase">
+          <span className="text-[10px] font-mono font-bold tracking-widest text-white uppercase">
             Ends
           </span>
           <input
@@ -392,7 +392,7 @@ export function LocationPickerLayer({
     >
       <div className="flex flex-col gap-3">
         <label className="flex flex-col gap-1.5">
-          <span className="text-[10px] font-mono font-bold tracking-widest text-white/40 uppercase">
+          <span className="text-[10px] font-mono font-bold tracking-widest text-white uppercase">
             <MapPin size={11} className="mr-1 inline" />
             Place
           </span>
@@ -404,7 +404,7 @@ export function LocationPickerLayer({
           />
         </label>
         <label className="flex flex-col gap-1.5">
-          <span className="text-[10px] font-mono font-bold tracking-widest text-white/40 uppercase">
+          <span className="text-[10px] font-mono font-bold tracking-widest text-white uppercase">
             <Video size={11} className="mr-1 inline" />
             Join link
           </span>
@@ -484,7 +484,7 @@ export function TagPickerLayer({
       onClose={() => api.close()}
       footer={
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] font-mono text-white/35">
+          <span className="text-[11px] font-mono text-white">
             {selected.length} selected
           </span>
           <div className="flex items-center gap-2">
@@ -513,7 +513,7 @@ export function TagPickerLayer({
             type="button"
             onClick={addDraft}
             disabled={!draft.trim()}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-dashed border-white/20 text-white/50 hover:text-white disabled:opacity-40"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-dashed border-white/20 text-white hover:text-white disabled:opacity-40"
             aria-label="Add tag"
           >
             <Plus size={15} />
@@ -531,7 +531,7 @@ export function TagPickerLayer({
                 style={{
                   borderColor: `color-mix(in srgb, ${resolveAccent(accent)} 33%, transparent)`,
                   backgroundColor: `color-mix(in srgb, ${resolveAccent(accent)} 13%, transparent)`,
-                  color: resolveAccent(accent),
+                  color: 'var(--ob-text-strong)',
                 }}
               >
                 {tag} ×
@@ -541,11 +541,11 @@ export function TagPickerLayer({
         )}
 
         <div className="flex flex-col gap-1">
-          <span className="text-[10px] font-mono font-bold tracking-widest text-white/30 uppercase">
+          <span className="text-[10px] font-mono font-bold tracking-widest text-white uppercase">
             Your tags
           </span>
           {suggestions.length === 0 ? (
-            <p className="py-6 text-center text-xs text-white/30">
+            <p className="py-6 text-center text-xs text-white">
               No saved tags yet. Type one above to create it.
             </p>
           ) : (
@@ -562,12 +562,12 @@ export function TagPickerLayer({
                     className={`flex items-center justify-between rounded-xl border px-3 py-2 text-left text-xs font-bold transition-colors ${
                       isSelected
                         ? 'border-white/20 bg-white/[0.06] text-white'
-                        : 'border-transparent text-white/50 hover:bg-white/[0.03] hover:text-white'
+                        : 'border-transparent text-white hover:bg-white/[0.03] hover:text-white'
                     }`}
                   >
                     <span className="truncate">{tag}</span>
                     {isSelected && (
-                      <span className="text-[10px] font-mono" style={{ color: resolveAccent(accent) }}>
+                      <span className="text-[10px] font-mono text-white">
                         Selected
                       </span>
                     )}

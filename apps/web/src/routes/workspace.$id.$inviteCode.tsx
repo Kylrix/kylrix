@@ -81,12 +81,12 @@ function WorkspaceInvitePage() {
           {preview?.signedIn ? (
             <Link
               to="/settings"
-              className="rounded-xl border border-[var(--ob-border)] px-3.5 py-1.5 text-sm font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+              className="rounded-xl border border-[var(--ob-border)] px-3.5 py-1.5 text-sm font-medium text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
             >
               Settings
             </Link>
           ) : (
-            <SignInButton className="rounded-xl border border-[var(--ob-border)] px-3.5 py-1.5 text-sm font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]" />
+            <SignInButton className="rounded-xl border border-[var(--ob-border)] px-3.5 py-1.5 text-sm font-medium text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]" />
           )}
         </div>
       </header>
@@ -94,18 +94,18 @@ function WorkspaceInvitePage() {
       <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 md:py-12">
         {!preview ? (
           <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-8 text-center">
-            <DoorOpen size={22} className="mx-auto text-[var(--ob-text-subtle)]" />
+            <DoorOpen size={22} className="mx-auto text-white" />
             <h1 className="mt-3 text-lg font-semibold text-[var(--ob-text-strong)]">
               This invite link is not valid
             </h1>
-            <p className="mx-auto mt-1 max-w-sm text-sm leading-6 text-[var(--ob-text-muted)]">
+            <p className="mx-auto mt-1 max-w-sm text-sm leading-6 text-white">
               It may have expired or belong to a different workspace. Ask the owner for a fresh
               link.
             </p>
           </div>
         ) : (
           <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-6 sm:p-8">
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-wider uppercase text-[var(--ob-text-subtle)]">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-wider uppercase text-white">
               <Users size={12} />
               Workspace invite
             </span>
@@ -113,31 +113,31 @@ function WorkspaceInvitePage() {
               Join {preview.name}
             </h1>
             {preview.description && (
-              <p className="mt-2 text-sm leading-6 text-[var(--ob-text-muted)]">
+              <p className="mt-2 text-sm leading-6 text-white">
                 {preview.description}
               </p>
             )}
             <div className="mt-4 flex flex-wrap gap-2 text-[11px] font-semibold">
-              <span className="rounded-full border border-[var(--ob-border)] px-2.5 py-1 text-[var(--ob-text-muted)] capitalize">
+              <span className="rounded-full border border-[var(--ob-border)] px-2.5 py-1 text-white capitalize">
                 {preview.scope} access
               </span>
-              <span className="rounded-full border border-[var(--ob-border)] px-2.5 py-1 text-[var(--ob-text-muted)]">
+              <span className="rounded-full border border-[var(--ob-border)] px-2.5 py-1 text-white">
                 {preview.keychainScope ? 'Keychain access enabled' : 'No keychain access'}
               </span>
               {preview.scoped && preview.label && (
-                <span className="rounded-full border border-[var(--ob-border)] px-2.5 py-1 text-[var(--ob-text-muted)]">
+                <span className="rounded-full border border-[var(--ob-border)] px-2.5 py-1 text-white">
                   {preview.label}
                 </span>
               )}
             </div>
-            <p className="mt-2 text-xs leading-5 text-[var(--ob-text-muted)]">
+            <p className="mt-2 text-xs leading-5 text-white">
               {preview.keychainScope
                 ? 'You will be able to view encrypted items pinned to this workspace through the owner’s managed keychain.'
                 : 'Encrypted items such as Secrets, Auth codes, and encrypted Ideas and Goals stay hidden without keychain access.'}
             </p>
 
             {error && (
-              <p className="mt-4 rounded-xl border border-[var(--ob-danger)]/40 bg-[var(--ob-danger-soft)] px-3 py-2 text-sm text-[var(--ob-danger)]">
+              <p className="mt-4 rounded-xl border border-[var(--ob-danger)]/40 bg-[var(--ob-danger-soft)] px-3 py-2 text-sm text-white">
                 {error}
               </p>
             )}
@@ -145,7 +145,7 @@ function WorkspaceInvitePage() {
             <div className="mt-6">
               {joined || preview.alreadyMember ? (
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                  <p className="text-sm text-[var(--ob-text-muted)]">
+                  <p className="text-sm text-white">
                     {joined ? 'You are in.' : 'You are already a member.'}
                   </p>
                   <button
@@ -166,7 +166,7 @@ function WorkspaceInvitePage() {
                   {busy ? 'Joining…' : `Join ${preview.name}`}
                 </button>
               ) : (
-                <div className="flex flex-col gap-2 text-sm text-[var(--ob-text-muted)]">
+                <div className="flex flex-col gap-2 text-sm text-white">
                   <p className="inline-flex items-center gap-1.5">
                     <LogIn size={14} />
                     Sign in first, then join this workspace.

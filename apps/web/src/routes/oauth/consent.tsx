@@ -318,16 +318,16 @@ function ConsentPage() {
         <div className="flex items-center justify-between">
           <Logo size={24} to="/" />
         </div>
-        <p className="mt-5 text-[10px] font-semibold uppercase tracking-[0.2em] text-[var(--ob-text-subtle)]">
+        <p className="mt-5 text-[10px] font-semibold uppercase tracking-[0.2em] text-white">
           Sign in with Kylrix
         </p>
         <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[var(--ob-text-strong)]">
           Allow {appName}?
         </h1>
         {app?.tagline ? (
-          <p className="mt-1 break-words text-sm text-[var(--ob-text-muted)]">{app.tagline}</p>
+          <p className="mt-1 break-words text-sm text-white">{app.tagline}</p>
         ) : (
-          <p className="mt-1 text-sm text-[var(--ob-text-muted)]">
+          <p className="mt-1 text-sm text-white">
             This app wants permission to use your Kylrix account.
           </p>
         )}
@@ -341,30 +341,30 @@ function ConsentPage() {
         ) : null}
 
         {loading || sessionPending ? (
-          <div className="flex items-center justify-center gap-2 py-10 text-sm text-[var(--ob-text-muted)]">
+          <div className="flex items-center justify-center gap-2 py-10 text-sm text-white">
             <Loader2 size={18} className="animate-spin" />
             Loading request…
           </div>
         ) : !session ? (
           <div className="mt-5 space-y-3">
-            <p className="text-sm text-[var(--ob-text-muted)]">
+            <p className="text-sm text-white">
               Sign in to continue. You will return here to review permissions.
             </p>
             <SignInButton className="w-full rounded-xl bg-[var(--ob-primary)] px-4 py-2.5 text-sm font-semibold text-[var(--ob-on-primary)]" />
           </div>
         ) : error ? (
-          <div className="mt-5 rounded-xl border border-[var(--ob-danger)]/40 bg-[var(--ob-danger-soft)] px-4 py-3 text-sm text-[var(--ob-danger)]">
+          <div className="mt-5 rounded-xl border border-[var(--ob-danger)]/40 bg-[var(--ob-danger-soft)] px-4 py-3 text-sm text-white">
             {error}
           </div>
         ) : request ? (
           <>
             <div className="mt-5 flex items-center justify-between gap-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-2.5">
               <div className="flex min-w-0 items-center gap-2.5">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-chip)] text-[var(--ob-primary)]">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-chip)] text-white">
                   <UserCheck size={15} />
                 </span>
                 <div className="min-w-0">
-                  <span className="block text-[10px] font-semibold uppercase tracking-wider text-[var(--ob-text-subtle)]">
+                  <span className="block text-[10px] font-semibold uppercase tracking-wider text-white">
                     Signed in as
                   </span>
                   <span className="block truncate text-xs font-semibold text-[var(--ob-text-strong)]">
@@ -376,10 +376,10 @@ function ConsentPage() {
 
             <div className="mt-4 space-y-2">
               <div className="flex items-center justify-between">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ob-text-subtle)]">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-white">
                   Permissions
                 </p>
-                <span className="text-[10px] text-[var(--ob-text-subtle)]">
+                <span className="text-[10px] text-white">
                   {request.scopes.length} requested
                 </span>
               </div>
@@ -407,7 +407,7 @@ function ConsentPage() {
                           <span className="block text-sm font-medium text-[var(--ob-text-strong)]">
                             {scopeLabel(scope)}
                           </span>
-                          <span className="block font-mono text-[11px] text-[var(--ob-text-subtle)]">
+                          <span className="block font-mono text-[11px] text-white">
                             {scope}
                           </span>
                         </span>
@@ -421,7 +421,7 @@ function ConsentPage() {
                   type="button"
                   onClick={() => setShowAllScopes((value) => !value)}
                   aria-expanded={showAllScopes}
-                  className="inline-flex items-center gap-1.5 px-1 py-1 text-xs font-semibold text-[var(--ob-primary)] hover:underline"
+                  className="inline-flex items-center gap-1.5 px-1 py-1 text-xs font-semibold text-white hover:underline"
                 >
                   {showAllScopes ? (
                     <>
@@ -443,7 +443,7 @@ function ConsentPage() {
                 type="button"
                 disabled={acting}
                 onClick={() => void submitConsent(false)}
-                className="inline-flex items-center justify-center gap-2 rounded-xl border border-[var(--ob-border)] py-2.5 text-sm font-semibold text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] disabled:opacity-40"
+                className="inline-flex items-center justify-center gap-2 rounded-xl border border-[var(--ob-border)] py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[var(--ob-hover)] disabled:opacity-40"
               >
                 <ShieldX size={16} />
                 Deny
@@ -460,7 +460,7 @@ function ConsentPage() {
             </div>
           </>
         ) : (
-          <p className="mt-6 text-center text-sm text-[var(--ob-text-muted)]">Nothing to review.</p>
+          <p className="mt-6 text-center text-sm text-white">Nothing to review.</p>
         )}
       </div>
       <AuthorizeGate

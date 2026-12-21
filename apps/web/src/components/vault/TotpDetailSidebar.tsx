@@ -445,7 +445,7 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
         subtitle="Decrypting on this device"
         onClose={() => api.close()}
       >
-        <p className="py-10 text-center text-xs text-white/40">Decrypting authenticator…</p>
+        <p className="py-10 text-center text-xs text-white">Decrypting authenticator…</p>
       </SidebarFrame>
     )
   }
@@ -459,7 +459,7 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
         title="Smart Code"
         onClose={() => api.close()}
       >
-        <p className="py-10 text-center text-xs text-white/40">Decrypting authenticator…</p>
+        <p className="py-10 text-center text-xs text-white">Decrypting authenticator…</p>
       </SidebarFrame>
     )
   }
@@ -473,7 +473,7 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
         title="Smart Code"
         onClose={() => api.close()}
       >
-        <p className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-sm text-white/50">
+        <p className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-sm text-white">
           This authenticator could not be found.
         </p>
       </SidebarFrame>
@@ -580,7 +580,7 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
             />
           </label>
           <div className="rounded-2xl border border-white/[0.06] bg-[#0A0908] p-3.5">
-            <p className="font-mono text-[10px] font-bold tracking-widest text-white/40 uppercase">
+            <p className="font-mono text-[10px] font-bold tracking-widest text-white uppercase">
               Code settings
             </p>
             <div className="mt-3 grid gap-3 sm:grid-cols-3">
@@ -623,7 +623,7 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
             </div>
           </div>
           {error && (
-            <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">
+            <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-white">
               {error}
             </p>
           )}
@@ -681,10 +681,10 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       }
       footer={
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-mono text-[10px] text-white/30">Encrypted</span>
+            <span className="font-mono text-[10px] text-white">Encrypted</span>
             <div className="flex flex-wrap items-center justify-end gap-1.5">
               {shareCopied && (
-                <span className="flex items-center gap-1 text-[11px] font-bold text-[#10B981]">
+                <span className="flex items-center gap-1 text-[11px] font-bold text-white">
                   <Check size={12} /> Link copied
                 </span>
               )}
@@ -705,7 +705,7 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       <div className="flex flex-col gap-3">
         {code ? (
           <div className="rounded-2xl border border-white/[0.08] bg-[#0A0908] p-4 text-center">
-            <p className="font-mono text-[10px] font-bold tracking-widest text-white/35 uppercase">
+            <p className="font-mono text-[10px] font-bold tracking-widest text-white uppercase">
               Current code
             </p>
             <div className="mt-2 flex items-center justify-center gap-2">
@@ -717,10 +717,10 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                 type="button"
                 onClick={() => void copyCode(code)}
                 aria-label="Copy code"
-                className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 text-white/50 hover:bg-white/5 hover:text-white"
+                className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 text-white hover:bg-white/5 hover:text-white"
               >
                 {copied ? (
-                  <Check size={14} className="text-[#10B981]" />
+                  <Check size={14} className="text-white" />
                 ) : (
                   <Copy size={14} />
                 )}
@@ -733,44 +733,44 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                   style={{ width: `${progress}%` }}
                 />
               </div>
-              <span className="w-8 shrink-0 text-right font-mono text-[10px] text-white/40">
+              <span className="w-8 shrink-0 text-right font-mono text-[10px] text-white">
                 {remaining}s
               </span>
             </div>
           </div>
         ) : (
           <div className="rounded-2xl border border-white/[0.08] bg-[#0A0908] px-4 py-6 text-center">
-            <p className="text-sm text-white/50">
+            <p className="text-sm text-white">
               This authenticator key could not be read on this device.
             </p>
           </div>
         )}
         <div className="rounded-2xl border border-white/[0.06] bg-[#0A0908] p-3.5">
-          <p className="font-mono text-[10px] font-bold tracking-widest text-white/35 uppercase">
+          <p className="font-mono text-[10px] font-bold tracking-widest text-white uppercase">
             Details
           </p>
           <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
             <div>
-              <dt className="text-white/35">Service</dt>
+              <dt className="text-white">Service</dt>
               <dd className="mt-0.5 truncate text-white">{cleanText(fields?.issuer) || '—'}</dd>
             </div>
             <div>
-              <dt className="text-white/35">Account</dt>
+              <dt className="text-white">Account</dt>
               <dd className="mt-0.5 truncate text-white">{cleanText(fields?.accountName) || '—'}</dd>
             </div>
             <div>
-              <dt className="text-white/35">Format</dt>
+              <dt className="text-white">Format</dt>
               <dd className="mt-0.5 text-white">
                 {row.digits} digits · {row.period}s · {row.algorithm}
               </dd>
             </div>
             <div>
-              <dt className="text-white/35">Added</dt>
+              <dt className="text-white">Added</dt>
               <dd className="mt-0.5 text-white">{formatDateLabel(row.createdAt)}</dd>
             </div>
             {cleanText(fields?.url) && (
               <div className="col-span-2">
-                <dt className="text-white/35">Link</dt>
+                <dt className="text-white">Link</dt>
                 <dd className="mt-0.5 truncate text-white">{cleanText(fields?.url)}</dd>
               </div>
             )}
@@ -784,7 +784,7 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
           updatedAt={row.updatedAt}
         />
         {error && (
-          <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">
+          <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-white">
             {error}
           </p>
         )}

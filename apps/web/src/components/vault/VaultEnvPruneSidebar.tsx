@@ -165,7 +165,7 @@ export function VaultEnvPruneSidebar({
         subtitle="Decrypting on this device"
         onClose={() => api.close()}
       >
-        <p className="py-10 text-center text-xs text-white/40">Decrypting item…</p>
+        <p className="py-10 text-center text-xs text-white">Decrypting item…</p>
       </SidebarFrame>
     )
   }
@@ -178,7 +178,7 @@ export function VaultEnvPruneSidebar({
         title="Prune env variables"
         onClose={() => api.close()}
       >
-        <p className="py-10 text-center text-xs text-white/40">Decrypting item…</p>
+        <p className="py-10 text-center text-xs text-white">Decrypting item…</p>
       </SidebarFrame>
     )
   }
@@ -191,7 +191,7 @@ export function VaultEnvPruneSidebar({
         title="Prune env variables"
         onClose={() => api.close()}
       >
-        <p className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-sm text-white/50">
+        <p className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-sm text-white">
           This item could not be found.
         </p>
       </SidebarFrame>
@@ -206,7 +206,7 @@ export function VaultEnvPruneSidebar({
         title="Prune env variables"
         onClose={() => api.close()}
       >
-        <p className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-sm text-white/50">
+        <p className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-sm text-white">
           Could not decrypt this item on this device. Try opening it again.
         </p>
       </SidebarFrame>
@@ -358,7 +358,7 @@ export function VaultEnvPruneSidebar({
       <div className="flex flex-col gap-3">
         <div className="rounded-2xl border border-white/[0.08] bg-[#0A0908] p-3.5">
           <SidebarLabel>Mould</SidebarLabel>
-          <p className="mt-2 text-xs leading-5 text-white/60">
+          <p className="mt-2 text-xs leading-5 text-white">
             Your mould is the list of variables that should remain. Delete the variables you no
             longer need in your IDE, copy the remaining list, and paste it here. Anything in this
             secret that is not in your mould is removed. Kept values stay encrypted.
@@ -368,7 +368,7 @@ export function VaultEnvPruneSidebar({
         <label className="flex flex-col gap-1.5">
           <div className="flex items-center justify-between gap-2">
             <SidebarLabel>Mould — variables to keep</SidebarLabel>
-            <span className="font-mono text-[10px] text-white/35">
+            <span className="font-mono text-[10px] text-white">
               {pairs.length} in this secret
             </span>
           </div>
@@ -383,13 +383,13 @@ export function VaultEnvPruneSidebar({
             rows={8}
             className={`${SIDEBAR_TEXTAREA} resize-y font-mono text-[11.5px]`}
           />
-          <p className="text-[10.5px] leading-4 text-white/35">
+          <p className="text-[10.5px] leading-4 text-white">
             Variable names or KEY=value lines both work. Values and comments are ignored.
           </p>
         </label>
 
         {envCollection.pairs.length === 0 && (
-          <p className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-xs text-white/50">
+          <p className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-xs text-white">
             No environment variables were found in this secret.
           </p>
         )}
@@ -397,14 +397,14 @@ export function VaultEnvPruneSidebar({
         {mouldKeys.length > 0 && preview && (
           <div className="grid grid-cols-2 gap-2 text-[11px]">
             <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/[0.06] px-2.5 py-2">
-              <div className="font-bold text-emerald-300">Keep {preview.kept.length}</div>
-              <div className="mt-1 max-h-32 overflow-y-auto font-mono text-[10px] text-white/55">
+              <div className="font-bold text-white">Keep {preview.kept.length}</div>
+              <div className="mt-1 max-h-32 overflow-y-auto font-mono text-[10px] text-white">
                 {preview.kept.map((pair) => pair.label).join(', ') || 'None'}
               </div>
             </div>
             <div className="rounded-xl border border-red-500/20 bg-red-500/[0.06] px-2.5 py-2">
-              <div className="font-bold text-red-300">Remove {preview.removed.length}</div>
-              <div className="mt-1 max-h-32 overflow-y-auto font-mono text-[10px] text-white/55">
+              <div className="font-bold text-white">Remove {preview.removed.length}</div>
+              <div className="mt-1 max-h-32 overflow-y-auto font-mono text-[10px] text-white">
                 {preview.removed.join(', ') || 'None'}
               </div>
             </div>
@@ -412,24 +412,24 @@ export function VaultEnvPruneSidebar({
         )}
 
         {mould.trim().length > 0 && mouldKeys.length === 0 && (
-          <p className="text-[11px] text-amber-300">
+          <p className="text-[11px] text-white">
             No valid variable names found in your mould yet.
           </p>
         )}
 
         {preview && preview.removed.length === 0 && (
-          <p className="text-[11px] text-white/45">
+          <p className="text-[11px] text-white">
             Nothing to prune — every variable is already in your mould.
           </p>
         )}
 
         {notice && (
-          <p className="rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-2 text-[11px] text-emerald-300">
+          <p className="rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-2 text-[11px] text-white">
             {notice}
           </p>
         )}
         {error && (
-          <p className="rounded-lg border border-red-500/25 bg-red-500/10 px-2.5 py-2 text-[11px] text-red-300">
+          <p className="rounded-lg border border-red-500/25 bg-red-500/10 px-2.5 py-2 text-[11px] text-white">
             {error}
           </p>
         )}

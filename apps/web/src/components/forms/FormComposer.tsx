@@ -188,7 +188,7 @@ function FormComposerContent({
           <button
             type="button"
             onClick={clearAll}
-            className="flex shrink-0 items-center gap-1.5 rounded-xl border border-red-500/20 px-2.5 py-1.5 text-xs font-bold text-red-400 transition-all hover:bg-white/5 hover:text-red-300"
+            className="flex shrink-0 items-center gap-1.5 rounded-xl border border-red-500/20 px-2.5 py-1.5 text-xs font-bold text-white transition-all hover:bg-white/5 hover:text-white"
           >
             <RotateCcw size={13} />
             <span>Clear</span>
@@ -220,7 +220,7 @@ function FormComposerContent({
             placeholder="Untitled form"
             autoFocus
             maxLength={200}
-            className="w-full border-0 border-b border-white/10 bg-transparent px-0 py-1.5 text-lg font-bold text-white placeholder-white/20 outline-none transition-colors focus:border-[#6366F1] [font-family:var(--font-display)]"
+            className="w-full border-0 border-b border-white/10 bg-transparent px-0 py-1.5 text-lg font-bold text-white placeholder:text-[var(--ob-text-strong)] outline-none transition-colors focus:border-[#6366F1] [font-family:var(--font-display)]"
           />
         </div>
 
@@ -245,14 +245,14 @@ function FormComposerContent({
             rows={7}
             className={`${SIDEBAR_TEXTAREA} min-h-[160px] font-mono text-xs`}
           />
-          <span className="font-mono text-[10px] text-white/35">
+          <span className="font-mono text-[10px] text-white">
             {fields.length} {fields.length === 1 ? 'question' : 'questions'} - the form starts as a
             draft you can publish later.
           </span>
         </div>
 
         {error && (
-          <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">
+          <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-white">
             {error}
           </p>
         )}

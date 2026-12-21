@@ -7,7 +7,7 @@ export function LandingFooter({ onGetStarted }: { onGetStarted: () => void }) {
       <div className="mx-auto max-w-[1280px] px-4 py-14 sm:px-6 sm:py-16 lg:py-24">
         <div className="landing-footer-cta flex flex-col justify-between gap-6 rounded-3xl border border-white/[0.14] bg-[#000000] p-5 shadow-[0_40px_120px_-60px_rgba(99,102,241,0.5)] sm:gap-8 sm:p-12 lg:flex-row lg:items-center">
           <div className="max-w-2xl">
-            <p className="mb-3 inline-flex items-center gap-2 font-mono text-[10px] font-semibold uppercase tracking-[0.2em] text-[#A8A29E]">
+            <p className="mb-3 inline-flex items-center gap-2 font-mono text-[10px] font-semibold uppercase tracking-[0.2em] text-white">
               <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#10B981] shadow-[0_0_14px_rgba(16,185,129,0.9)]" />
               Your workspace, your keys
             </p>
@@ -18,7 +18,7 @@ export function LandingFooter({ onGetStarted }: { onGetStarted: () => void }) {
               Give your agents persistent memory without{' '}
               <span className="landing-gradient-text">handing over your secrets.</span>
             </h2>
-            <p className="text-sm leading-relaxed text-[#D6D3D1] sm:text-base">
+            <p className="text-sm leading-relaxed text-white sm:text-base">
               Connect Claude Code, Codex, Cursor, or VS Code with one hosted MCP endpoint, or run
               Kylrix in a single self-hosted container.
             </p>
@@ -37,7 +37,7 @@ export function LandingFooter({ onGetStarted }: { onGetStarted: () => void }) {
 
       <div className="landing-section-line mx-auto max-w-[1280px] opacity-60" aria-hidden="true" />
 
-      <div className="mx-auto flex max-w-[1280px] flex-col items-start justify-between gap-5 px-4 py-8 text-xs text-[#A8A29E] sm:flex-row sm:items-center sm:gap-6 sm:px-6 sm:py-10">
+      <div className="mx-auto flex max-w-[1280px] flex-col items-start justify-between gap-5 px-4 py-8 text-xs text-white sm:flex-row sm:items-center sm:gap-6 sm:px-6 sm:py-10">
         <div className="flex flex-col gap-1.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-4 sm:gap-y-2">
           <span className="font-display text-sm font-bold text-white">Kylrix</span>
           <span aria-hidden="true" className="hidden sm:inline">
@@ -52,7 +52,7 @@ export function LandingFooter({ onGetStarted }: { onGetStarted: () => void }) {
 
         <nav
           aria-label="Footer navigation"
-          className="flex flex-wrap items-center gap-x-4 gap-y-0 text-[#D6D3D1] sm:gap-x-6"
+          className="flex flex-wrap items-center gap-x-4 gap-y-0 text-white sm:gap-x-6"
         >
           <a href="#architecture" className="inline-flex min-h-[40px] items-center transition-colors hover:text-white">
             Architecture

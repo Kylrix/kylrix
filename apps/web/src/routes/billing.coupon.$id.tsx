@@ -125,7 +125,7 @@ function CouponPage() {
           <Logo size={28} />
           <Link
             to="/settings"
-            className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+            className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
           >
             <ArrowLeft size={13} />
             Settings
@@ -137,17 +137,17 @@ function CouponPage() {
         <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-6 text-center sm:p-8">
           {state === 'signed-out' && (
             <div className="flex flex-col items-center gap-4 py-4">
-              <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] text-[var(--ob-primary)]">
+              <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white">
                 <Ticket size={26} />
               </div>
               <div>
-                <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[var(--ob-text-subtle)]">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-white">
                   Kylrix access pass
                 </p>
                 <h1 className="mt-1 text-xl font-semibold tracking-tight text-[var(--ob-text-strong)]">
                   Sign in to claim
                 </h1>
-                <p className="mt-1 text-xs text-[var(--ob-text-muted)]">
+                <p className="mt-1 text-xs text-white">
                   Link pass <span className="font-mono text-[var(--ob-text)]">{id}</span> to your
                   account.
                 </p>
@@ -161,13 +161,13 @@ function CouponPage() {
 
           {state === 'ready' && offer && (
             <div className="flex flex-col items-center gap-5">
-              <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] text-[var(--ob-primary)]">
+              <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white">
                 <Sparkles size={26} />
               </div>
               <div>
                 <p
                   className={`text-[10px] font-semibold uppercase tracking-[0.2em] ${
-                    offer.isLifetime ? 'text-[var(--ob-warning,var(--ob-primary))]' : 'text-[var(--ob-success)]'
+                    offer.isLifetime ? 'text-white' : 'text-white'
                   }`}
                 >
                   {offer.isLifetime ? 'Lifetime access' : 'Valid pass'}
@@ -179,7 +179,7 @@ function CouponPage() {
                       ? 'Free access pass'
                       : `${offer.discountPercent}% off`}
                 </h1>
-                <p className="mt-1 text-xs text-[var(--ob-text-muted)]">
+                <p className="mt-1 text-xs text-white">
                   {offer.isLifetime
                     ? 'Claim permanent access with no renewals.'
                     : offer.discountPercent >= 100
@@ -219,7 +219,7 @@ function CouponPage() {
               </button>
               <Link
                 to="/settings"
-                className="text-[11px] text-[var(--ob-text-subtle)] hover:text-[var(--ob-text)]"
+                className="text-[11px] text-white hover:text-[var(--ob-text)]"
               >
                 Cancel and return to settings
               </Link>
@@ -228,17 +228,17 @@ function CouponPage() {
 
           {state === 'claimed' && (
             <div className="flex flex-col items-center gap-5">
-              <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-[var(--ob-success)]/30 bg-[var(--ob-success)]/10 text-[var(--ob-success)]">
+              <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-[var(--ob-success)]/30 bg-[var(--ob-success)]/10 text-white">
                 <CheckCircle2 size={26} />
               </div>
               <div>
-                <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[var(--ob-success)]">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-white">
                   Pass active
                 </p>
                 <h1 className="mt-1 text-xl font-semibold tracking-tight text-[var(--ob-text-strong)]">
                   Already applied
                 </h1>
-                <p className="mt-1 text-xs text-[var(--ob-text-muted)]">
+                <p className="mt-1 text-xs text-white">
                   This pass is already linked to your account. Paid features are unlocked.
                 </p>
               </div>
@@ -254,17 +254,17 @@ function CouponPage() {
 
           {state === 'error' && (
             <div className="flex flex-col items-center gap-5">
-              <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-[var(--ob-warning,var(--ob-border))] bg-[var(--ob-canvas)] text-[var(--ob-warning,var(--ob-text-muted))]">
+              <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-[var(--ob-warning,var(--ob-border))] bg-[var(--ob-canvas)] text-white">
                 <AlertCircle size={26} />
               </div>
               <div>
-                <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[var(--ob-text-subtle)]">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-white">
                   Pass status
                 </p>
                 <h1 className="mt-1 text-xl font-semibold tracking-tight text-[var(--ob-text-strong)]">
                   Pass unavailable
                 </h1>
-                <p className="mt-1 text-xs leading-5 text-[var(--ob-text-muted)]">
+                <p className="mt-1 text-xs leading-5 text-white">
                   {errorMessage || 'This pass is no longer active.'}
                 </p>
               </div>
@@ -272,7 +272,7 @@ function CouponPage() {
               <div className="w-full rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4 text-left">
                 <label
                   htmlFor="coupon-code"
-                  className="block text-[10px] font-semibold uppercase tracking-wider text-[var(--ob-text-subtle)]"
+                  className="block text-[10px] font-semibold uppercase tracking-wider text-white"
                 >
                   Try another pass code
                 </label>
@@ -330,10 +330,10 @@ function Row({
         last ? '' : 'border-b border-[var(--ob-border)]'
       }`}
     >
-      <span className="text-xs text-[var(--ob-text-muted)]">{label}</span>
+      <span className="text-xs text-white">{label}</span>
       <span
         className={`font-mono text-xs font-semibold ${
-          accent ? 'text-[var(--ob-success)]' : 'text-[var(--ob-text-strong)]'
+          accent ? 'text-white' : 'text-[var(--ob-text-strong)]'
         }`}
       >
         {value}

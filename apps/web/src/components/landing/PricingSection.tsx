@@ -82,7 +82,7 @@ export function PricingSection({ onSelectPlan }: { onSelectPlan: (plan: LandingP
       <div className="mx-auto max-w-[1280px] px-4 py-16 sm:px-6 sm:py-20 lg:py-24">
         <div className="mb-10 flex flex-col justify-between gap-6 sm:mb-14 lg:flex-row lg:items-end">
           <div className="max-w-2xl">
-            <p className="mb-3 inline-flex items-center gap-2.5 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#A8A29E]">
+            <p className="mb-3 inline-flex items-center gap-2.5 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-white">
               <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#10B981] shadow-[0_0_14px_rgba(16,185,129,0.9)]" />
               03. Transparent Pricing
             </p>
@@ -95,7 +95,7 @@ export function PricingSection({ onSelectPlan }: { onSelectPlan: (plan: LandingP
             </h2>
           </div>
 
-          <p className="max-w-sm text-sm leading-relaxed text-[#A8A29E]">
+          <p className="max-w-sm text-sm leading-relaxed text-white">
             Cloud sync is included on every tier. Upgrade for higher API limits, unlimited
             workspaces, background flows, managed AI agents, and team audit logs — Teams adds
             Security Manager leak protection with 5 seats total including the owner and $10/mo per
@@ -117,7 +117,7 @@ export function PricingSection({ onSelectPlan }: { onSelectPlan: (plan: LandingP
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                   <h3 className="font-display text-xl font-bold text-white">{plan.name}</h3>
                   {plan.highlight && (
-                    <span className="landing-chip-purple rounded-full px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-[#DDD6FE]">
+                    <span className="landing-chip-purple rounded-full px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-white">
                       {plan.id === 'teams' ? 'Best for Teams' : 'Most Popular'}
                     </span>
                   )}
@@ -127,10 +127,10 @@ export function PricingSection({ onSelectPlan }: { onSelectPlan: (plan: LandingP
                   <span className="font-display text-4xl font-bold tabular-nums text-white sm:text-5xl">
                     {plan.price}
                   </span>
-                  <span className="text-sm text-[#A8A29E]">{plan.cadence}</span>
+                  <span className="text-sm text-white">{plan.cadence}</span>
                 </div>
 
-                <p className="mb-6 text-sm leading-relaxed text-[#D6D3D1]">{plan.description}</p>
+                <p className="mb-6 text-sm leading-relaxed text-white">{plan.description}</p>
 
                 <dl className="mb-6 divide-y divide-white/[0.1] border-y border-white/[0.12]">
                   {plan.specs.map((spec) => (
@@ -138,7 +138,7 @@ export function PricingSection({ onSelectPlan }: { onSelectPlan: (plan: LandingP
                       key={spec.label}
                       className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 py-2.5 text-xs"
                     >
-                      <dt className="text-[#A8A29E]">{spec.label}</dt>
+                      <dt className="text-white">{spec.label}</dt>
                       <dd className="text-right font-mono font-semibold tabular-nums text-white">
                         {spec.value}
                       </dd>
@@ -148,7 +148,7 @@ export function PricingSection({ onSelectPlan }: { onSelectPlan: (plan: LandingP
 
                 <ul className="space-y-3">
                   {plan.features.map((feat) => (
-                    <li key={feat} className="flex items-start gap-2.5 text-[13px] leading-relaxed text-[#D6D3D1] sm:text-sm">
+                    <li key={feat} className="flex items-start gap-2.5 text-[13px] leading-relaxed text-white sm:text-sm">
                       <Check
                         className="mt-0.5 h-4 w-4 shrink-0"
                         style={{ color: plan.highlight ? 'var(--ob-tone-indigo)' : 'var(--ob-tone-emerald)' }}
@@ -177,13 +177,13 @@ export function PricingSection({ onSelectPlan }: { onSelectPlan: (plan: LandingP
 
         <div className="landing-card-warm flex flex-col justify-between gap-5 rounded-3xl border border-white/[0.14] bg-[#000000] p-5 shadow-[0_40px_120px_-70px_rgba(245,158,11,0.45)] sm:gap-6 sm:p-8 lg:flex-row lg:items-center">
           <div className="max-w-2xl">
-            <p className="landing-chip-warm mb-2 inline-flex rounded-full px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#FDE68A]">
+            <p className="landing-chip-warm mb-2 inline-flex rounded-full px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-white">
               Self-Hosted Open Source (AGPL-3.0) · $0
             </p>
             <h3 className="mb-2 font-display text-lg font-bold text-white sm:text-2xl">
               Run Kylrix on your own server with the full feature suite unlocked.
             </h3>
-            <p className="text-sm leading-relaxed text-[#D6D3D1]">
+            <p className="text-sm leading-relaxed text-white">
               When <code className="font-mono text-white">SELFHOSTED=true</code>, Kylrix unlocks
               unlimited workspaces, high-throughput limits, and team features directly on your own
               infrastructure. Pair to a Pro or Teams cloud account anytime for remote account

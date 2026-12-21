@@ -306,12 +306,12 @@ function PublicProfilePage() {
           {signedIn ? (
             <Link
               to="/settings"
-              className="rounded-xl border border-[var(--ob-border)] px-3.5 py-1.5 text-sm font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+              className="rounded-xl border border-[var(--ob-border)] px-3.5 py-1.5 text-sm font-medium text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
             >
               Settings
             </Link>
           ) : (
-            <SignInButton className="rounded-xl border border-[var(--ob-border)] px-3.5 py-1.5 text-sm font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]" />
+            <SignInButton className="rounded-xl border border-[var(--ob-border)] px-3.5 py-1.5 text-sm font-medium text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]" />
           )}
         </div>
       </header>
@@ -319,11 +319,11 @@ function PublicProfilePage() {
       <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 md:py-12">
         {!profile ? (
           <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-8 text-center">
-            <UserRound size={22} className="mx-auto text-[var(--ob-text-subtle)]" />
+            <UserRound size={22} className="mx-auto text-white" />
             <h1 className="mt-3 text-lg font-semibold text-[var(--ob-text-strong)]">
               No one here by that name
             </h1>
-            <p className="mx-auto mt-1 max-w-sm text-sm text-[var(--ob-text-muted)]">
+            <p className="mx-auto mt-1 max-w-sm text-sm text-white">
               This profile link may be mistyped, or the handle was released.
             </p>
           </div>
@@ -366,7 +366,7 @@ function PublicProfilePage() {
                       aria-label="Inbox"
                       aria-haspopup="dialog"
                       title="Inbox"
-                      className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+                      className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
                     >
                       <Inbox size={16} />
                     </button>
@@ -376,7 +376,7 @@ function PublicProfilePage() {
                       aria-label="Wallet"
                       aria-haspopup="dialog"
                       title="Wallet"
-                      className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+                      className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
                     >
                       <Wallet size={16} />
                     </button>
@@ -384,7 +384,7 @@ function PublicProfilePage() {
                       <button
                         type="button"
                         onClick={() => setEditingProfile(true)}
-                        className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+                        className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
                       >
                         Edit profile
                       </button>
@@ -395,7 +395,7 @@ function PublicProfilePage() {
                 <h1 className="mt-3 text-xl font-semibold tracking-tight text-[var(--ob-text-strong)]">
                   {profile.displayName}
                 </h1>
-                <p className="text-sm text-[var(--ob-text-muted)]">@{profile.username}</p>
+                <p className="text-sm text-white">@{profile.username}</p>
 
                 {profile.bio && (
                   <MarkdownContent
@@ -404,7 +404,7 @@ function PublicProfilePage() {
                   />
                 )}
 
-                <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[var(--ob-text-subtle)]">
+                <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-white">
                   {profile.joinedAt && (
                     <span className="inline-flex items-center gap-1.5">
                       <CalendarDays size={12} />
@@ -416,7 +416,7 @@ function PublicProfilePage() {
                       href={website}
                       target="_blank"
                       rel="noreferrer noopener"
-                      className="inline-flex items-center gap-1.5 text-[var(--ob-primary)] hover:underline"
+                      className="inline-flex items-center gap-1.5 text-white hover:underline"
                     >
                       <Globe size={12} />
                       {new URL(website).hostname.replace(/^www\./, '')}
@@ -432,7 +432,7 @@ function PublicProfilePage() {
                         href={entry.href}
                         target="_blank"
                         rel="noreferrer noopener"
-                        className="inline-flex items-center gap-1.5 rounded-full border border-[var(--ob-border)] px-2.5 py-1 text-[11px] font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+                        className="inline-flex items-center gap-1.5 rounded-full border border-[var(--ob-border)] px-2.5 py-1 text-[11px] font-medium text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
                       >
                         <Link2 size={11} />
                         {entry.label}
@@ -447,24 +447,24 @@ function PublicProfilePage() {
               <section className="mt-4 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5 sm:p-6">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5">
-                    <GitCommit size={16} className="text-[var(--ob-success)]" />
+                    <GitCommit size={16} className="text-white" />
                     <div>
                       <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">
                         Recent commits
                       </h2>
-                      <p className="text-[11px] text-[var(--ob-text-subtle)]">
+                      <p className="text-[11px] text-white">
                         Kylrix/kylrix · run branch
                       </p>
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
                     {contributor.githubUsername && (
-                      <span className="font-mono text-[11px] text-[var(--ob-text-subtle)]">
+                      <span className="font-mono text-[11px] text-white">
                         @{contributor.githubUsername}
                       </span>
                     )}
                     {contributor.isContributor && (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-[var(--ob-success)]/30 bg-[var(--ob-success)]/10 px-2 py-0.5 text-[10px] font-semibold text-[var(--ob-success)]">
+                      <span className="inline-flex items-center gap-1 rounded-full border border-[var(--ob-success)]/30 bg-[var(--ob-success)]/10 px-2 py-0.5 text-[10px] font-semibold text-white">
                         <Sparkles size={10} />
                         Contributor
                       </span>
@@ -486,15 +486,15 @@ function PublicProfilePage() {
                             <p className="flex items-start gap-2 text-xs font-semibold leading-snug text-[var(--ob-text-strong)]">
                               <GitCommit
                                 size={14}
-                                className="mt-0.5 shrink-0 text-[var(--ob-success)]"
+                                className="mt-0.5 shrink-0 text-white"
                               />
                               <span className="break-words">{commit.message}</span>
                             </p>
-                            <p className="pl-[22px] text-[10px] text-[var(--ob-text-subtle)]">
+                            <p className="pl-[22px] text-[10px] text-white">
                               {formatDateLabel(commit.date)}
                             </p>
                           </div>
-                          <span className="shrink-0 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2 py-0.5 font-mono text-[10px] text-[var(--ob-text-muted)]">
+                          <span className="shrink-0 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2 py-0.5 font-mono text-[10px] text-white">
                             {commit.sha}
                           </span>
                         </a>
@@ -502,7 +502,7 @@ function PublicProfilePage() {
                     ))}
                   </ul>
                 ) : (
-                  <p className="mt-4 text-xs text-[var(--ob-text-muted)]">
+                  <p className="mt-4 text-xs text-white">
                     No recent commits on the run branch yet.
                   </p>
                 )}

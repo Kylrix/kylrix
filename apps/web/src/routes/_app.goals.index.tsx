@@ -257,11 +257,11 @@ function GoalsPage() {
               className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
                 isActive
                   ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)] text-[var(--ob-text-strong)]'
-                  : 'border-[var(--ob-border)] text-[var(--ob-text-muted)] hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]'
+                  : 'border-[var(--ob-border)] text-white hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]'
               }`}
             >
               {option.label}
-              <span className="ml-1.5 text-[var(--ob-text-subtle)]">{count}</span>
+              <span className="ml-1.5 text-white">{count}</span>
             </button>
           )
         })}
@@ -319,7 +319,7 @@ function GoalsPage() {
                   title={goal.title || 'Untitled goal'}
                   titleClassName={
                     goal.status === 'done'
-                      ? 'line-clamp-2 min-w-0 flex-1 font-display text-[0.9375rem] font-semibold tracking-[-0.01em] text-white/50 line-through'
+                      ? 'line-clamp-2 min-w-0 flex-1 font-display text-[0.9375rem] font-semibold tracking-[-0.01em] text-white line-through'
                       : undefined
                   }
                   syncKind="goal"
@@ -343,7 +343,7 @@ function GoalsPage() {
                       />
                       <div className="flex shrink-0 items-center gap-1.5 pb-0.5">
                         {updated && (
-                          <span className="shrink-0 text-[10px] font-semibold text-white/35">
+                          <span className="shrink-0 text-[10px] font-semibold text-white">
                             {updated}
                           </span>
                         )}

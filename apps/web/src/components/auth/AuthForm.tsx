@@ -498,7 +498,7 @@ export function AuthForm({
               {loadingMethod === 'passkey' ? (
                 <Spinner className="h-[18px] w-[18px]" />
               ) : (
-                <Fingerprint className="h-[18px] w-[18px] shrink-0 text-white/40" />
+                <Fingerprint className="h-[18px] w-[18px] shrink-0 text-white" />
               )}
               <span>Continue with Passkey</span>
             </div>
@@ -541,7 +541,7 @@ export function AuthForm({
           className={rowClass(lastUsed === 'email', 'bg-white/[0.03] hover:bg-white/[0.08] hover:border-white/20')}
         >
           <div className="flex items-center gap-3 text-sm font-extrabold text-white">
-            <Mail className="h-[18px] w-[18px] shrink-0 text-white/40" />
+            <Mail className="h-[18px] w-[18px] shrink-0 text-white" />
             <span>Continue with Email</span>
           </div>
           <LastUsedChip method="email" lastUsed={lastUsed} />
@@ -557,7 +557,7 @@ export function AuthForm({
       <form onSubmit={(event) => void submitEmailStep(event)} className="space-y-4">
         <div className="relative">
           <div className="pointer-events-none absolute inset-y-0 left-4 flex items-center">
-            <Mail className="h-[18px] w-[18px] text-white/30" />
+            <Mail className="h-[18px] w-[18px] text-white" />
           </div>
           <input
             type="email"
@@ -568,7 +568,7 @@ export function AuthForm({
             required
             autoFocus
             autoComplete="email"
-            className="w-full rounded-xl border border-[#34322F] bg-[#0A0908] py-3 pr-10 pl-11 text-sm font-semibold text-white transition-all placeholder:text-white/30 focus:border-[#6366F1] focus:outline-none"
+            className="w-full rounded-xl border border-[#34322F] bg-[#0A0908] py-3 pr-10 pl-11 text-sm font-semibold text-white transition-all placeholder:text-[var(--ob-text-strong)] focus:border-[#6366F1] focus:outline-none"
           />
           {checkingEmail && (
             <div className="absolute inset-y-0 right-4 flex items-center">
@@ -580,7 +580,7 @@ export function AuthForm({
         {showPasswordField && (
           <div className="relative">
             <div className="pointer-events-none absolute inset-y-0 left-4 flex items-center">
-              <KeyRound className="h-4 w-4 text-white/30" />
+              <KeyRound className="h-4 w-4 text-white" />
             </div>
             <input
               type={showPassword ? 'text' : 'password'}
@@ -591,12 +591,12 @@ export function AuthForm({
               required
               autoFocus
               autoComplete="current-password"
-              className="w-full rounded-xl border border-[#34322F] bg-[#0A0908] py-3 pr-12 pl-11 text-sm font-semibold text-white transition-all placeholder:text-white/30 focus:border-[#6366F1] focus:outline-none"
+              className="w-full rounded-xl border border-[#34322F] bg-[#0A0908] py-3 pr-12 pl-11 text-sm font-semibold text-white transition-all placeholder:text-[var(--ob-text-strong)] focus:border-[#6366F1] focus:outline-none"
             />
             <button
               type="button"
               onClick={() => setShowPassword(!showPassword)}
-              className="absolute inset-y-0 right-4 flex items-center text-xs text-white/40 transition-colors hover:text-white"
+              className="absolute inset-y-0 right-4 flex items-center text-xs text-white transition-colors hover:text-white"
             >
               {showPassword ? 'Hide' : 'Show'}
             </button>
@@ -615,7 +615,7 @@ export function AuthForm({
 
             <div className="flex items-center gap-3">
               <div className="h-px flex-1 bg-white/10" />
-              <span className="text-[10px] font-bold uppercase tracking-wider text-white/40">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-white">
                 or use a one-time code
               </span>
               <div className="h-px flex-1 bg-white/10" />
@@ -626,7 +626,7 @@ export function AuthForm({
                 type="button"
                 onClick={() => void sendOtp('email')}
                 disabled={busy || !email}
-                className="flex h-[48px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#34322F] bg-[#0A0908] text-xs font-extrabold text-[#9B9691] transition-all hover:border-white/20 hover:text-white disabled:opacity-50"
+                className="flex h-[48px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#34322F] bg-[#0A0908] text-xs font-extrabold text-white transition-all hover:border-white/20 hover:text-white disabled:opacity-50"
               >
                 <Mail className="h-4 w-4" />
                 <span>Email code</span>
@@ -636,7 +636,7 @@ export function AuthForm({
                   type="button"
                   onClick={() => void sendOtp('telegram')}
                   disabled={busy || !email}
-                  className="flex h-[48px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#34322F] bg-[#0A0908] text-xs font-extrabold text-[#9B9691] transition-all hover:border-white/20 hover:text-white disabled:opacity-50"
+                  className="flex h-[48px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#34322F] bg-[#0A0908] text-xs font-extrabold text-white transition-all hover:border-white/20 hover:text-white disabled:opacity-50"
                 >
                   <Send className="h-4 w-4" />
                   <span>Telegram code</span>
@@ -665,7 +665,7 @@ export function AuthForm({
                 type="button"
                 onClick={() => void sendOtp('telegram')}
                 disabled={busy || !email}
-                className="flex h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#34322F] bg-[#0A0908] text-xs font-extrabold text-[#9B9691] transition-all hover:border-white/20 hover:text-white disabled:opacity-50"
+                className="flex h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#34322F] bg-[#0A0908] text-xs font-extrabold text-white transition-all hover:border-white/20 hover:text-white disabled:opacity-50"
               >
                 <Send className="h-4 w-4" />
                 <span>Send code to Telegram instead</span>
@@ -675,7 +675,7 @@ export function AuthForm({
         )}
 
         {status && status.exists === false && (
-          <p className="m-0 text-center text-[11px] leading-relaxed text-[#9B9691]">
+          <p className="m-0 text-center text-[11px] leading-relaxed text-white">
             New here? We&apos;ll create your account after you verify the code.
           </p>
         )}
@@ -687,7 +687,7 @@ export function AuthForm({
 
   return (
     <div className="space-y-4">
-      <p className="text-center text-xs leading-relaxed text-[#9B9691]">
+      <p className="text-center text-xs leading-relaxed text-white">
         {otpChannel === 'telegram' ? (
           <>We sent a 6-digit code to your Telegram.</>
         ) : (
@@ -718,7 +718,7 @@ export function AuthForm({
             type="button"
             onClick={() => void sendOtp('email')}
             disabled={!email}
-            className="flex h-[42px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#34322F] bg-[#0A0908] text-[11px] font-bold text-[#9B9691] transition-all hover:border-white/20 hover:text-white disabled:opacity-50"
+            className="flex h-[42px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#34322F] bg-[#0A0908] text-[11px] font-bold text-white transition-all hover:border-white/20 hover:text-white disabled:opacity-50"
           >
             <Mail className="h-3.5 w-3.5" />
             <span>New email code</span>
@@ -728,7 +728,7 @@ export function AuthForm({
               type="button"
               onClick={() => void sendOtp('telegram')}
               disabled={!email}
-              className="flex h-[42px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#34322F] bg-[#0A0908] text-[11px] font-bold text-[#9B9691] transition-all hover:border-white/20 hover:text-white disabled:opacity-50"
+              className="flex h-[42px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#34322F] bg-[#0A0908] text-[11px] font-bold text-white transition-all hover:border-white/20 hover:text-white disabled:opacity-50"
             >
               <Send className="h-3.5 w-3.5" />
               <span>New Telegram code</span>
@@ -742,7 +742,7 @@ export function AuthForm({
 
 function ErrorBanner({ error }: { error: string }) {
   return (
-    <div className="rounded-2xl border border-red-500/20 bg-red-500/10 p-4 text-sm font-semibold text-red-400">
+    <div className="rounded-2xl border border-red-500/20 bg-red-500/10 p-4 text-sm font-semibold text-white">
       <span className="mb-1 block text-base font-black">Authentication Error</span>
       {error}
     </div>

@@ -129,7 +129,7 @@ function StepList({
         <button
           type="button"
           onClick={() => setAdding((value) => !value)}
-          className="inline-flex items-center gap-1 rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-[11px] font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+          className="inline-flex items-center gap-1 rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-[11px] font-medium text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
         >
           {adding ? <X size={11} /> : <Plus size={11} />}
           {adding ? 'Cancel' : 'Add'}
@@ -137,7 +137,7 @@ function StepList({
       </div>
 
       {steps.length === 0 ? (
-        <p className="mt-2 text-sm text-[var(--ob-text-muted)]">{empty}</p>
+        <p className="mt-2 text-sm text-white">{empty}</p>
       ) : (
         <ol className="mt-3 flex flex-col gap-2">
           {steps.map((step, index) => (
@@ -145,7 +145,7 @@ function StepList({
               key={`${title}-${index}-${step.title}`}
               className="flex gap-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2"
             >
-              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[var(--ob-chip)] text-[11px] font-semibold text-[var(--ob-text-muted)]">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[var(--ob-chip)] text-[11px] font-semibold text-white">
                 {index + 1}
               </span>
               <div className="min-w-0 flex-1">
@@ -153,7 +153,7 @@ function StepList({
                 {step.detail && (
                   <MarkdownContent
                     content={step.detail}
-                    className="mt-0.5 break-words text-xs leading-5 text-[var(--ob-text-muted)]"
+                    className="mt-0.5 break-words text-xs leading-5 text-white"
                   />
                 )}
               </div>
@@ -162,7 +162,7 @@ function StepList({
                 aria-label={`Remove ${step.title}`}
                 disabled={busy}
                 onClick={() => onChange(steps.filter((_, i) => i !== index))}
-                className="flex h-6 w-6 shrink-0 items-center justify-center self-start rounded-lg text-[var(--ob-text-subtle)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-danger)] disabled:opacity-40"
+                className="flex h-6 w-6 shrink-0 items-center justify-center self-start rounded-lg text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-white disabled:opacity-40"
               >
                 <X size={13} />
               </button>
@@ -182,7 +182,7 @@ function StepList({
             placeholder={title === 'Triggers' ? 'When this happens…' : 'What to do…'}
             autoFocus
             maxLength={140}
-            className="rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-1.5 text-sm text-[var(--ob-text-strong)] outline-none placeholder:text-[var(--ob-text-subtle)] focus:border-[var(--ob-primary)]"
+            className="rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-1.5 text-sm text-[var(--ob-text-strong)] outline-none placeholder:text-[var(--ob-text-strong)] focus:border-[var(--ob-primary)]"
           />
           <div className="rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-1">
             <MarkdownEditor
@@ -420,7 +420,7 @@ function FlowDetailPage() {
         <PageHeader title="Flow not found" description="It may have been removed." />
         <Link
           to="/flows"
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--ob-primary)] hover:underline"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-white hover:underline"
         >
           <ArrowLeft size={14} /> Back to flows
         </Link>
@@ -544,7 +544,7 @@ function FlowDetailPage() {
       <div className="mb-3">
         <Link
           to="/flows"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:text-[var(--ob-text)]"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-white transition-colors hover:text-[var(--ob-text)]"
         >
           <ArrowLeft size={13} /> All flows
         </Link>
@@ -555,7 +555,7 @@ function FlowDetailPage() {
           <h1 className="text-xl font-semibold tracking-tight text-[var(--ob-text-strong)]">
             {current.name || 'Untitled flow'}
           </h1>
-          <p className="mt-1 text-sm text-[var(--ob-text-muted)]">
+          <p className="mt-1 text-sm text-white">
             {current.kind} · {current.stepCount} {current.stepCount === 1 ? 'step' : 'steps'} ·{' '}
             {current.triggerCount} {current.triggerCount === 1 ? 'trigger' : 'triggers'} · updated{' '}
             {formatRelativeTime(current.updatedAt)}
@@ -570,7 +570,7 @@ function FlowDetailPage() {
               setDescriptionDraft(current.description)
               setEditing((value) => !value)
             }}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)] disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)] disabled:opacity-50"
           >
             <Pencil size={13} />
             Edit
@@ -581,8 +581,8 @@ function FlowDetailPage() {
             onClick={openSharePanel}
             className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50 ${
               current.isPublic
-                ? 'border-[var(--ob-success)]/50 text-[var(--ob-success)]'
-                : 'border-[var(--ob-border)] text-[var(--ob-text-muted)] hover:bg-[var(--ob-hover)]'
+                ? 'border-[var(--ob-success)]/50 text-white'
+                : 'border-[var(--ob-border)] text-white hover:bg-[var(--ob-hover)]'
             }`}
           >
             {current.isPublic ? <Globe size={13} /> : <GlobeLock size={13} />}
@@ -596,7 +596,7 @@ function FlowDetailPage() {
             row={current}
             onDelete={remove}
             disabled={busy}
-            className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--ob-border)] text-[var(--ob-text-subtle)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)] disabled:opacity-40"
+            className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--ob-border)] text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)] disabled:opacity-40"
           />
         </div>
       </div>
@@ -606,7 +606,7 @@ function FlowDetailPage() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">Activation</h2>
             {activation && (
-              <span className="text-[11px] font-medium text-[var(--ob-text-muted)]">
+              <span className="text-[11px] font-medium text-white">
                 {activation.installed
                   ? activation.enabled
                     ? 'Installed and active'
@@ -617,12 +617,12 @@ function FlowDetailPage() {
           </div>
 
           {!activation ? (
-            <p className="mt-2 text-sm text-[var(--ob-text-muted)]">
+            <p className="mt-2 text-sm text-white">
               Sign in to install and run this flow.
             </p>
           ) : !activation.installed ? (
             <div className="mt-2 flex flex-col gap-2">
-              <p className="text-sm text-[var(--ob-text-muted)]">
+              <p className="text-sm text-white">
                 Install this flow to let it react to changes in your workspace.
               </p>
               <button
@@ -643,8 +643,8 @@ function FlowDetailPage() {
                   onClick={() => void changeActivation({ enabled: !activation.enabled })}
                   className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50 ${
                     activation.enabled
-                      ? 'border-[var(--ob-success)]/50 text-[var(--ob-success)]'
-                      : 'border-[var(--ob-border)] text-[var(--ob-text-muted)] hover:bg-[var(--ob-hover)]'
+                      ? 'border-[var(--ob-success)]/50 text-white'
+                      : 'border-[var(--ob-border)] text-white hover:bg-[var(--ob-hover)]'
                   }`}
                 >
                   {activation.enabled ? 'Active' : 'Paused'}
@@ -653,7 +653,7 @@ function FlowDetailPage() {
                   type="button"
                   disabled={activationBusy || !activation.enabled}
                   onClick={() => void runNow()}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)] disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)] disabled:opacity-50"
                 >
                   Run now
                 </button>
@@ -661,14 +661,14 @@ function FlowDetailPage() {
                   type="button"
                   disabled={activationBusy}
                   onClick={() => void changeActivation({ installed: false })}
-                  className="text-xs text-[var(--ob-text-subtle)] underline-offset-2 hover:text-[var(--ob-danger)] hover:underline disabled:opacity-50"
+                  className="text-xs text-white underline-offset-2 hover:text-white hover:underline disabled:opacity-50"
                 >
                   Uninstall
                 </button>
               </div>
 
               <div>
-                <p className="text-[11px] font-medium uppercase tracking-wide text-[var(--ob-text-subtle)]">
+                <p className="text-[11px] font-medium uppercase tracking-wide text-white">
                   Where it can run
                 </p>
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -688,8 +688,8 @@ function FlowDetailPage() {
                         }
                         className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors disabled:opacity-40 ${
                           active
-                            ? 'border-[var(--ob-primary)]/50 text-[var(--ob-primary)]'
-                            : 'border-[var(--ob-border)] text-[var(--ob-text-subtle)] hover:bg-[var(--ob-hover)]'
+                            ? 'border-[var(--ob-primary)]/50 text-white'
+                            : 'border-[var(--ob-border)] text-white hover:bg-[var(--ob-hover)]'
                         }`}
                       >
                         {surface === 'web' ? 'App' : surface === 'mcp' ? 'MCP' : 'API'}
@@ -700,7 +700,7 @@ function FlowDetailPage() {
               </div>
 
               {runNote && (
-                <p className="text-xs text-[var(--ob-text-muted)]">{runNote}</p>
+                <p className="text-xs text-white">{runNote}</p>
               )}
             </div>
           )}
@@ -743,7 +743,7 @@ function FlowDetailPage() {
                 <button
                   type="button"
                   onClick={() => setEditing(false)}
-                  className="text-xs text-[var(--ob-text-subtle)] hover:text-[var(--ob-text)]"
+                  className="text-xs text-white hover:text-[var(--ob-text)]"
                 >
                   Cancel
                 </button>
@@ -752,10 +752,10 @@ function FlowDetailPage() {
           ) : current.description ? (
             <MarkdownContent
               content={current.description}
-              className="mt-2 text-sm leading-6 text-[var(--ob-text-muted)]"
+              className="mt-2 text-sm leading-6 text-white"
             />
           ) : (
-            <p className="mt-2 text-sm text-[var(--ob-text-muted)]">
+            <p className="mt-2 text-sm text-white">
               No description yet. Use Edit to add one.
             </p>
           )}
@@ -786,26 +786,26 @@ function FlowDetailPage() {
                     <span
                       className={`font-medium ${
                         run.status === 'error'
-                          ? 'text-[var(--ob-danger)]'
+                          ? 'text-white'
                           : run.status === 'skipped'
-                            ? 'text-[var(--ob-text-subtle)]'
-                            : 'text-[var(--ob-success)]'
+                            ? 'text-white'
+                            : 'text-white'
                       }`}
                     >
                       {run.status}
                     </span>
-                    <span className="text-[var(--ob-text-muted)]">
+                    <span className="text-white">
                       {run.trigger} · {run.surface}
                     </span>
                     {run.durationMs != null && (
-                      <span className="text-[var(--ob-text-subtle)]">{run.durationMs}ms</span>
+                      <span className="text-white">{run.durationMs}ms</span>
                     )}
-                    <span className="ml-auto text-[11px] text-[var(--ob-text-subtle)]">
+                    <span className="ml-auto text-[11px] text-white">
                       {formatRelativeTime(run.createdAt)}
                     </span>
                   </div>
                   {run.error && (
-                    <p className="break-words text-[11px] text-[var(--ob-danger)]">{run.error}</p>
+                    <p className="break-words text-[11px] text-white">{run.error}</p>
                   )}
                 </li>
               ))}

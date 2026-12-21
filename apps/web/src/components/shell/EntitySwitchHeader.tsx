@@ -59,7 +59,7 @@ export function EntitySwitchHeader({
           aria-label="Flows"
           className="relative inline-flex items-center justify-center rounded-xl border border-white/25 bg-[#161412] p-2.5 text-white shadow-sm transition-all hover:border-white/60 hover:bg-[#201D1A] hover:text-white active:scale-95"
         >
-          <GitFork size={16} className="text-[#A855F7]" />
+          <GitFork size={16} className="text-white" />
         </Link>
         {action}
       </div>

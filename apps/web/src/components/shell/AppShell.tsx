@@ -85,7 +85,7 @@ function useSidebarCollapsed() {
 }
 
 function NavList({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () => void }) {
-  const base = `group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)] ${
+  const base = `group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)] ${
     collapsed ? 'justify-center px-0' : ''
   }`
   const active = `${base} bg-[var(--ob-chip)] text-[var(--ob-text-strong)] shadow-[inset_2px_0_0_var(--ob-primary),0_3px_10px_-4px_rgba(0,0,0,0.9)]`
@@ -334,14 +334,14 @@ function MobileBottomBar({
         to={entry.to}
         aria-current={isSelected ? 'page' : undefined}
         className="group flex h-full flex-1 flex-col items-center justify-center rounded-xl py-1 transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1]"
-        style={{ color: isSelected ? 'var(--ob-tone-indigo)' : 'var(--ob-text-strong)' }}
+        style={{ color: 'var(--ob-text-strong)' }}
       >
         <div className="relative flex items-center justify-center transition-all">
           <Icon
             size={22}
             strokeWidth={isSelected ? 2.3 : 1.8}
             style={{
-              color: isSelected ? 'var(--ob-tone-indigo)' : 'var(--ob-text-strong)',
+              color: 'var(--ob-text-strong)',
               filter: isSelected ? 'drop-shadow(0 0 6px #6366F180)' : undefined,
             }}
           />
@@ -351,7 +351,7 @@ function MobileBottomBar({
         </div>
         <span
           className="mt-1 text-[10px] font-bold tracking-tight [font-family:var(--font-satoshi)]"
-          style={{ color: isSelected ? 'var(--ob-tone-indigo)' : 'var(--ob-text-strong)' }}
+          style={{ color: 'var(--ob-text-strong)' }}
         >
           {entry.label}
         </span>

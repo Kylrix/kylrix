@@ -155,7 +155,7 @@ ${markdown}`
     >
       <div className="flex shrink-0 items-start justify-between gap-3 border-b border-white/[0.08] px-4 py-3.5 sm:px-5">
         <div className="flex min-w-0 items-center gap-2.5">
-          <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-[#6366F1]/25 bg-[#6366F1]/10 text-[#A855F7]">
+          <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-[#6366F1]/25 bg-[#6366F1]/10 text-white">
             <Sparkles className="h-4 w-4" />
           </div>
           <div className="min-w-0">
@@ -205,7 +205,7 @@ ${markdown}`
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
-        <pre className="m-0 overflow-x-auto whitespace-pre-wrap break-words rounded-xl border border-white/[0.08] bg-[#0B0A09] p-4 font-mono text-[11px] leading-relaxed text-emerald-400">
+        <pre className="m-0 overflow-x-auto whitespace-pre-wrap break-words rounded-xl border border-white/[0.08] bg-[#0B0A09] p-4 font-mono text-[11px] leading-relaxed text-white">
           {snippet}
         </pre>
       </div>
@@ -359,9 +359,9 @@ export function SharedWorkspaceBar({
             className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#0B0A09] px-2 text-[11px] font-bold text-white transition-colors hover:border-white/25"
           >
             {copiedField === 'markdown' ? (
-              <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+              <CheckCircle2 className="h-4 w-4 text-white" />
             ) : (
-              <FileText className="h-4 w-4 text-[#6366F1]" />
+              <FileText className="h-4 w-4 text-white" />
             )}
             <span className="hidden md:inline">{copiedField === 'markdown' ? 'Copied' : 'Markdown'}</span>
           </button>
@@ -371,7 +371,7 @@ export function SharedWorkspaceBar({
             onClick={openAgent}
             aria-label="Share with Agent"
             title="Share with Agent"
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#6366F1]/30 bg-[#6366F1]/10 px-2 text-[11px] font-bold text-[#A855F7] transition-colors hover:border-[#6366F1]/50 hover:bg-[#6366F1]/20"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#6366F1]/30 bg-[#6366F1]/10 px-2 text-[11px] font-bold text-white transition-colors hover:border-[#6366F1]/50 hover:bg-[#6366F1]/20"
           >
             <Bot className="h-4 w-4" />
             <span className="hidden md:inline">Share with Agent</span>
@@ -385,7 +385,7 @@ export function SharedWorkspaceBar({
             className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.08] bg-[#0B0A09] text-white transition-colors hover:border-white/25"
           >
             {copiedField === 'link' ? (
-              <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+              <CheckCircle2 className="h-4 w-4 text-white" />
             ) : (
               <LinkIcon className="h-4 w-4" />
             )}

@@ -152,7 +152,7 @@ function AgentComposerContent({
             placeholder="New agent name"
             maxLength={120}
             autoFocus
-            className="w-full border-b border-white/10 bg-transparent pb-2 text-lg font-black tracking-tight text-white outline-none placeholder:text-white/25 focus:border-white/30 [font-family:var(--font-display)]"
+            className="w-full border-b border-white/10 bg-transparent pb-2 text-lg font-black tracking-tight text-white outline-none placeholder:text-[var(--ob-text-strong)] focus:border-white/30 [font-family:var(--font-display)]"
           />
           <MarkdownEditor
             value={goal}
@@ -174,7 +174,7 @@ function AgentComposerContent({
         </div>
 
         {error && (
-          <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">
+          <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-white">
             {error}
           </p>
         )}
@@ -182,9 +182,9 @@ function AgentComposerContent({
         <div className="flex flex-col gap-2">
           <SidebarLabel>Existing sessions</SidebarLabel>
           {!ready ? (
-            <p className="py-4 text-center text-xs text-white/35">Loading sessions...</p>
+            <p className="py-4 text-center text-xs text-white">Loading sessions...</p>
           ) : sessions.length === 0 ? (
-            <p className="rounded-2xl border border-dashed border-white/10 py-8 text-center text-xs text-white/35">
+            <p className="rounded-2xl border border-dashed border-white/10 py-8 text-center text-xs text-white">
               No existing agents yet.
             </p>
           ) : (
@@ -195,18 +195,18 @@ function AgentComposerContent({
                 onClick={() => pick(row.id)}
                 className="flex w-full items-center gap-3 rounded-2xl border border-white/[0.06] bg-white/[0.02] p-3 text-left transition-colors hover:border-[#F59E0B]/30 hover:bg-[#F59E0B]/10"
               >
-                <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-[#F59E0B]/25 bg-[#F59E0B]/10 text-[#FBBF24]">
+                <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-[#F59E0B]/25 bg-[#F59E0B]/10 text-white">
                   <Bot size={15} />
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="font-display truncate text-sm font-black text-white">
                     {row.title || 'Untitled session'}
                   </p>
-                  <p className="truncate font-mono text-[10px] text-white/35">
+                  <p className="truncate font-mono text-[10px] text-white">
                     {row.harness || 'kylrix'}
                   </p>
                 </div>
-                {row.isPinned && <Pin size={12} className="shrink-0 text-[#FBBF24]" />}
+                {row.isPinned && <Pin size={12} className="shrink-0 text-white" />}
               </button>
             ))
           )}

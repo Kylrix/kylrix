@@ -5,11 +5,11 @@
 @import './light.css';
 
 @theme {
-  --font-display: 'Clash Display', 'Satoshi', ui-sans-serif, system-ui, sans-serif;
-  --font-sans: 'Satoshi', ui-sans-serif, system-ui, sans-serif;
-  --font-satoshi: 'Satoshi', ui-sans-serif, system-ui, sans-serif;
-  --font-clash: 'Clash Display', 'Satoshi', ui-sans-serif, system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-display: 'Clash Display', sans-serif;
+  --font-sans: 'Satoshi', sans-serif;
+  --font-satoshi: 'Satoshi', sans-serif;
+  --font-clash: 'Clash Display', sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
 }
 
 .landing-shell {
@@ -90,10 +90,7 @@
 }
 
 .landing-gradient-text {
-  background: linear-gradient(112deg, #ffffff 18%, #c7d2fe 54%, #a7f3d0 92%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: var(--ob-text-strong);
 }
 
 .landing-cta {
@@ -282,9 +279,7 @@ html[data-theme='light'] .landing-hero-glow {
 }
 
 html[data-theme='light'] .landing-gradient-text {
-  background: linear-gradient(112deg, #141210 18%, #4338ca 58%, #047857 94%);
-  -webkit-background-clip: text;
-  background-clip: text;
+  color: var(--ob-text-strong);
 }
 
 html[data-theme='light'] .landing-card,
@@ -493,7 +488,8 @@ body {
 
   input,
   textarea,
-  select {
+  select,
+  button {
     font-family: var(--font-satoshi), sans-serif;
   }
 }
@@ -501,7 +497,7 @@ body {
 
 /* ---------- Markdown rendering (OpenBricks tokens; dark + light) ---------- */
 .kylrix-markdown {
-  color: var(--ob-text);
+  color: var(--ob-text-strong);
   font-family: var(--font-satoshi);
   font-size: 0.9375rem;
   line-height: 1.75;
@@ -541,10 +537,10 @@ body {
 
 .kylrix-markdown strong { font-weight: 800; color: var(--ob-text-strong); }
 .kylrix-markdown em { font-style: italic; }
-.kylrix-markdown del { color: var(--ob-text-muted); text-decoration: line-through; }
+.kylrix-markdown del { color: var(--ob-text-strong); text-decoration: line-through; }
 
 .kylrix-markdown a {
-  color: var(--ob-link);
+  color: var(--ob-text-strong);
   text-decoration: underline;
   text-underline-offset: 3px;
   font-weight: 500;
@@ -575,14 +571,14 @@ body {
   margin: 0.8em 0;
   padding: 0.35em 0.9em;
   border-left: 3px solid var(--ob-border);
-  color: var(--ob-text-muted);
+  color: var(--ob-text-strong);
   font-style: italic;
 }
 
 .kylrix-markdown code {
   font-family: var(--font-mono);
   font-size: 0.88em;
-  color: var(--ob-inline-code);
+  color: var(--ob-text-strong);
   background: rgba(var(--ob-ink-rgb), 0.08);
   border-radius: 5px;
   padding: 0.1em 0.35em;
@@ -596,7 +592,7 @@ body {
   overflow-x: auto;
 }
 .kylrix-markdown pre code {
-  color: var(--ob-text);
+  color: var(--ob-text-strong);
   background: transparent;
   padding: 0;
   border-radius: 0;

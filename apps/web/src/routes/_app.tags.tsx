@@ -195,7 +195,7 @@ function TagsPage() {
                   </div>
                   <div className="mt-1 flex items-center gap-2 text-[11px] font-semibold text-white">
                     <span>{tag.ideas} {tag.ideas === 1 ? 'idea' : 'ideas'}</span>
-                    <span className="text-white/30">•</span>
+                    <span className="text-white">•</span>
                     <span>{tag.goals} {tag.goals === 1 ? 'goal' : 'goals'}</span>
                   </div>
                 </div>
