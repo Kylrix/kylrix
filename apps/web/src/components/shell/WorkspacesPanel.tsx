@@ -4,7 +4,11 @@ import { Bot, Check, MoreVertical, Plus, Share2, X } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { useSidebarPanel } from '../sidebar/NativeSidebar'
 import { useLoginDrawer } from '../auth/LoginDrawerProvider'
-import { createWorkspace, getWorkspaceInvite } from '../../server/workspaces'
+import {
+  createWorkspace,
+  getWorkspaceInvite,
+  listWorkspaceScopedInvites,
+} from '../../server/workspaces'
 import type { Workspace } from '../../server/workspaces'
 import { useWorkspace } from '../workspace/WorkspaceProvider'
 
@@ -50,7 +54,11 @@ function WorkspacesPanelContent({
     setShareError(null)
     try {
       const invite = await getWorkspaceInvite({ data: { workspaceId: workspace.id } })
-      const link = `${window.location.origin}/workspace/${workspace.id}/${invite.code}`
+      const scoped = await listWorkspaceScopedInvites({ data: { workspaceId: workspace.id } }).catch(
+        () => [],
+      )
+      const code = scoped[0]?.code ?? invite.code
+      const link = `${window.location.origin}/workspace/${workspace.id}/${code}`
       await navigator.clipboard.writeText(link)
       setSharedIds((prev) => new Set(prev).add(workspace.id))
       setCopiedId(workspace.id)

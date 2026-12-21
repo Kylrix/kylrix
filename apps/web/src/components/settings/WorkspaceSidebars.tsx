@@ -433,33 +433,16 @@ function ScopedInvitesContent({
     initialDefaultInvite,
   )
   const [invites, setInvites] = useState<WorkspaceScopedInviteView[] | null>(initialInvites)
+  const [activeInvite, setActiveInvite] = useState<WorkspaceScopedInviteView | null>(null)
   const [loading, setLoading] = useState(!initialDefaultInvite || initialInvites === null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
 
-  const [activeInvite, setActiveInviteState] = useState<WorkspaceScopedInviteView | null>(null)
-  const activeInviteRef = useRef<WorkspaceScopedInviteView | null>(null)
-  const [activeScope, setActiveScope] = useState<WorkspaceAccessScope>('read')
-  const [activeKeychain, setActiveKeychain] = useState(false)
-  const [activeLabel, setActiveLabel] = useState('')
-  const [minting, setMinting] = useState(true)
-  const [mintError, setMintError] = useState<string | null>(null)
-  const [activeError, setActiveError] = useState<string | null>(null)
-  const [savingPermissions, setSavingPermissions] = useState(false)
-  const desiredRef = useRef({
-    scope: 'read',
-    keychainScope: false,
-    label: '',
-  })
-  const mintPromiseRef = useRef<Promise<WorkspaceScopedInviteView> | null>(null)
-  const pendingUpdateRef = useRef<{
-    id: string
-    scope: WorkspaceAccessScope
-    keychainScope: boolean
-    label: string | null
-  } | null>(null)
-  const updateRunningRef = useRef(false)
-  const hasPendingUpdate = () => pendingUpdateRef.current !== null
+  const [draftScope, setDraftScope] = useState<WorkspaceAccessScope>('read')
+  const [draftKeychain, setDraftKeychain] = useState(false)
+  const [draftLabel, setDraftLabel] = useState('')
+  const [creating, setCreating] = useState(false)
+  const [createError, setCreateError] = useState<string | null>(null)
 
   const [editingKey, setEditingKey] = useState<string | null>(null)
   const [editScope, setEditScope] = useState<WorkspaceAccessScope>('read')
@@ -471,11 +454,6 @@ function ScopedInvitesContent({
   const defaultMutationRef = useRef(0)
   const invitesMutationRef = useRef(0)
 
-  const setActiveInvite = (next: WorkspaceScopedInviteView | null) => {
-    activeInviteRef.current = next
-    setActiveInviteState(next)
-  }
-
   const updateInvitesState = (
     updater: (current: WorkspaceScopedInviteView[]) => WorkspaceScopedInviteView[],
   ) => {
@@ -486,164 +464,34 @@ function ScopedInvitesContent({
     })
   }
 
-  const flushActiveUpdate = async () => {
-    if (updateRunningRef.current) return
-    const job = pendingUpdateRef.current
-    if (!job) return
-    pendingUpdateRef.current = null
-    updateRunningRef.current = true
-    setSavingPermissions(true)
-    setActiveError(null)
+  const createInvite = async () => {
+    if (creating) return
+    setCreating(true)
+    setCreateError(null)
+    const scope = draftScope
+    const keychainScope = draftKeychain
+    const label = draftLabel.trim().slice(0, 80) || null
     try {
-      const updated = await updateWorkspaceScopedInvite({
+      const created = await createWorkspaceScopedInvite({
         data: {
           workspaceId,
-          id: job.id,
-          scope: job.scope,
-          keychainScope: job.keychainScope,
-          label: job.label,
+          scope,
+          keychainScope,
+          label: label ?? undefined,
         },
       })
       invitesMutationRef.current += 1
-      const latest = desiredRef.current
-      const current = activeInviteRef.current
-      const optimistic = {
-        ...updated,
-        scope: latest.scope,
-        keychainScope: latest.keychainScope,
-        label: latest.label.trim().slice(0, 80) || null,
-      }
-      if (current && current.id === updated.id) setActiveInvite(optimistic)
-      updateInvitesState((base) =>
-        base.map((invite) => (invite.id === updated.id ? optimistic : invite)),
-      )
+      updateInvitesState((base) => [created, ...base.filter((invite) => invite.id !== created.id)])
+      setActiveInvite(created)
+      setDraftLabel('')
     } catch (caught) {
-      setActiveError(
-        caught instanceof Error ? caught.message : 'Could not update this invite link',
+      setCreateError(
+        caught instanceof Error ? caught.message : 'Could not create an invite link',
       )
     } finally {
-      updateRunningRef.current = false
-      setSavingPermissions(false)
-      if (hasPendingUpdate()) void flushActiveUpdate()
+      setCreating(false)
     }
   }
-
-  const queueActiveUpdate = () => {
-    const current = activeInviteRef.current
-    if (!current) return
-    const desired = desiredRef.current
-    pendingUpdateRef.current = {
-      id: current.id,
-      scope: desired.scope,
-      keychainScope: desired.keychainScope,
-      label: desired.label.trim().slice(0, 80) || null,
-    }
-    void flushActiveUpdate()
-  }
-
-  const changeActivePermission = (
-    nextScope: WorkspaceAccessScope,
-    nextKeychain: boolean,
-  ) => {
-    desiredRef.current = {
-      ...desiredRef.current,
-      scope: nextScope,
-      keychainScope: nextKeychain,
-    }
-    setActiveScope(nextScope)
-    setActiveKeychain(nextKeychain)
-    const current = activeInviteRef.current
-    if (!current) return
-    const optimistic = { ...current, scope: nextScope, keychainScope: nextKeychain }
-    setActiveInvite(optimistic)
-    updateInvitesState((base) =>
-      base.map((invite) => (invite.id === optimistic.id ? optimistic : invite)),
-    )
-    queueActiveUpdate()
-  }
-
-  const changeActiveLabel = (value: string) => {
-    desiredRef.current = { ...desiredRef.current, label: value }
-    setActiveLabel(value)
-  }
-
-  const commitActiveLabel = () => {
-    const current = activeInviteRef.current
-    if (!current) return
-    const label = desiredRef.current.label.trim().slice(0, 80) || null
-    if (current.label === label) return
-    const optimistic = { ...current, label }
-    setActiveInvite(optimistic)
-    updateInvitesState((base) =>
-      base.map((invite) => (invite.id === optimistic.id ? optimistic : invite)),
-    )
-    queueActiveUpdate()
-  }
-
-  const mintActiveInvite = () => {
-    if (mintPromiseRef.current) return
-    setMinting(true)
-    setMintError(null)
-    const desired = desiredRef.current
-    const promise = createWorkspaceScopedInvite({
-      data: {
-        workspaceId,
-        scope: desired.scope,
-        keychainScope: desired.keychainScope,
-        label: desired.label.trim().slice(0, 80) || undefined,
-      },
-    })
-    mintPromiseRef.current = promise
-    promise
-      .then((created) => {
-        if (mintPromiseRef.current !== promise) return
-        invitesMutationRef.current += 1
-        updateInvitesState((base) =>
-          base.some((invite) => invite.id === created.id) ? base : [created, ...base],
-        )
-        const latest = desiredRef.current
-        const latestLabel = latest.label.trim().slice(0, 80) || null
-        const differs =
-          latest.scope !== created.scope ||
-          latest.keychainScope !== created.keychainScope ||
-          latestLabel !== created.label
-        if (differs) {
-          const optimistic = {
-            ...created,
-            scope: latest.scope,
-            keychainScope: latest.keychainScope,
-            label: latestLabel,
-          }
-          setActiveInvite(optimistic)
-          updateInvitesState((base) =>
-            base.map((invite) => (invite.id === optimistic.id ? optimistic : invite)),
-          )
-          pendingUpdateRef.current = {
-            id: created.id,
-            scope: latest.scope,
-            keychainScope: latest.keychainScope,
-            label: latestLabel,
-          }
-          void flushActiveUpdate()
-        } else {
-          setActiveInvite(created)
-        }
-        setMinting(false)
-      })
-      .catch((caught) => {
-        if (mintPromiseRef.current !== promise) return
-        mintPromiseRef.current = null
-        setMinting(false)
-        setMintError(
-          caught instanceof Error ? caught.message : 'Could not create an invite link',
-        )
-      })
-  }
-
-  useEffect(() => {
-    void mintActiveInvite()
-    // Proactively mint one fresh link per drawer session; the previous one stays listed below.
-  }, [workspaceId])
 
   useEffect(() => {
     let cancelled = false
@@ -662,11 +510,13 @@ function ScopedInvitesContent({
           void writeCache(defaultCacheKey, [invite]).catch(() => undefined)
         }
         if (invitesMutationRef.current === invitesAtStart) {
-          const active = activeInviteRef.current
-          const merged =
-            active && !rows.some((row) => row.id === active.id) ? [active, ...rows] : rows
-          setInvites(merged)
-          void writeCache(invitesCacheKey, merged).catch(() => undefined)
+          setInvites(rows)
+          void writeCache(invitesCacheKey, rows).catch(() => undefined)
+        } else {
+          updateInvitesState((current) => {
+            const seen = new Set(current.map((invite) => invite.id))
+            return [...current, ...rows.filter((invite) => !seen.has(invite.id))]
+          })
         }
       } catch (caught) {
         if (cancelled) return
@@ -731,6 +581,7 @@ function ScopedInvitesContent({
         updateInvitesState((base) =>
           base.map((invite) => (invite.id === key ? updated : invite)),
         )
+        setActiveInvite((current) => (current?.id === key ? updated : current))
       }
       setEditingKey(null)
     } catch (caught) {
@@ -748,6 +599,7 @@ function ScopedInvitesContent({
       await revokeWorkspaceScopedInvite({ data: { workspaceId, id } })
       invitesMutationRef.current += 1
       updateInvitesState((base) => base.filter((invite) => invite.id !== id))
+      setActiveInvite((current) => (current?.id === id ? null : current))
       setConfirmRevokeId(null)
       if (editingKey === id) cancelEdit()
     } catch (caught) {
@@ -756,6 +608,18 @@ function ScopedInvitesContent({
       setRevokingId(null)
     }
   }
+
+  const renderPermissionBadges = (scope: WorkspaceAccessScope, keychainScope: boolean) => (
+    <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] font-bold tracking-wide text-white uppercase">
+      <span className="rounded-full border border-white/[0.1] bg-[var(--ob-canvas)] px-2 py-0.5">
+        {scope}
+      </span>
+      <span className="inline-flex items-center gap-1 rounded-full border border-white/[0.1] bg-[var(--ob-canvas)] px-2 py-0.5">
+        <KeyRound size={10} />
+        {keychainScope ? 'Keychain access' : 'No keychain'}
+      </span>
+    </p>
+  )
 
   const renderManageControls = (key: string) => {
     const saving = savingKey === key
@@ -804,8 +668,8 @@ function ScopedInvitesContent({
     )
   }
 
-  const previousInvites = (invites ?? []).filter((invite) => invite.id !== activeInvite?.id)
-  const previousCount = previousInvites.length + (defaultInvite ? 1 : 0)
+  const scopedInvites = invites ?? []
+  const linkCount = scopedInvites.length + (defaultInvite ? 1 : 0)
 
   return (
     <SidebarFrame
@@ -829,65 +693,22 @@ function ScopedInvitesContent({
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Link2 size={14} className="text-white" />
-              <p className="text-xs font-bold text-white">New invite link</p>
+              <p className="text-xs font-bold text-white">Create invite link</p>
             </div>
             <span className="text-[10px] font-bold tracking-wide text-white uppercase">
-              {savingPermissions ? 'Saving…' : activeInvite ? 'Live' : 'Minting…'}
+              {creating ? 'Creating…' : 'New link'}
             </span>
           </div>
           <p className="mt-1 text-[11px] leading-4 font-medium text-white">
-            Minted automatically. Changing permissions updates this link immediately.
+            Choose permissions, then create a fresh link. Every link you create stays listed below.
           </p>
-
-          {activeInvite ? (
-            <div className="mt-3 flex items-center gap-2 rounded-lg border border-white/[0.08] bg-[var(--ob-canvas)] px-2.5 py-1.5">
-              <Link2 size={12} className="shrink-0 text-white" />
-              <span className="min-w-0 flex-1 truncate font-mono text-[10px] text-white">
-                {origin}/workspace/{workspaceId}/{activeInvite.code}
-              </span>
-              <button
-                type="button"
-                onClick={() => void copyLink(`active:${activeInvite.id}`, activeInvite.code)}
-                className="inline-flex shrink-0 items-center gap-1 rounded-md border border-white/[0.1] bg-[var(--ob-surface)] px-2 py-1 text-[10px] font-bold text-white transition-colors hover:border-white/25 hover:text-white"
-              >
-                {copiedKey === `active:${activeInvite.id}` ? (
-                  <Check size={11} className="text-white" />
-                ) : (
-                  <Copy size={11} />
-                )}
-                {copiedKey === `active:${activeInvite.id}` ? 'Copied' : 'Copy'}
-              </button>
-            </div>
-          ) : minting ? (
-            <p className="mt-3 flex items-center gap-2 rounded-lg border border-white/[0.08] bg-[var(--ob-canvas)] px-2.5 py-2 text-[11px] font-medium text-white">
-              <Loader2 size={12} className="animate-spin" />
-              Minting your invite link…
-            </p>
-          ) : (
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-500/25 bg-[var(--ob-canvas)] px-2.5 py-2">
-              <p className="text-[11px] font-medium text-white">
-                {mintError || 'Could not create an invite link.'}
-              </p>
-              <button
-                type="button"
-                onClick={() => void mintActiveInvite()}
-                className="rounded-md border border-white/[0.1] bg-[var(--ob-surface)] px-2 py-1 text-[10px] font-bold text-white transition-colors hover:border-white/25"
-              >
-                Retry
-              </button>
-            </div>
-          )}
 
           <div className="mt-3 flex flex-col gap-3">
             <label className="flex flex-col gap-1.5">
               <SidebarLabel>Label (optional)</SidebarLabel>
               <input
-                value={activeLabel}
-                onChange={(event) => changeActiveLabel(event.target.value)}
-                onBlur={commitActiveLabel}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') event.currentTarget.blur()
-                }}
+                value={draftLabel}
+                onChange={(event) => setDraftLabel(event.target.value)}
                 placeholder="Contractor, design review…"
                 maxLength={80}
                 className={`${SIDEBAR_INPUT} !bg-[var(--ob-canvas)]`}
@@ -896,35 +717,81 @@ function ScopedInvitesContent({
 
             <div className="flex flex-col gap-1.5">
               <SidebarLabel>Access scope</SidebarLabel>
-              <ScopePicker
-                surface="canvas"
-                value={activeScope}
-                onChange={(next) => changeActivePermission(next, activeKeychain)}
-              />
-              <PermissionSummary scope={activeScope} keychainScope={activeKeychain} />
+              <ScopePicker surface="canvas" value={draftScope} onChange={setDraftScope} />
+              <PermissionSummary scope={draftScope} keychainScope={draftKeychain} />
             </div>
 
             <KeychainToggle
               surface="canvas"
-              checked={activeKeychain}
-              onChange={(next) => changeActivePermission(activeScope, next)}
+              checked={draftKeychain}
+              onChange={setDraftKeychain}
             />
 
-            {activeError && (
+            {createError && (
               <p className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-[11px] leading-4 font-medium text-white">
-                {activeError}
+                {createError}
               </p>
             )}
+
+            <SidebarPrimaryButton
+              onClick={() => void createInvite()}
+              disabled={creating}
+              accent={INDIGO}
+              className="w-full"
+            >
+              {creating ? (
+                <>
+                  <Loader2 size={12} className="animate-spin" />
+                  Creating invite link…
+                </>
+              ) : (
+                'Create invite link'
+              )}
+            </SidebarPrimaryButton>
           </div>
+
+          {activeInvite && (
+            <div className="mt-3 flex flex-col gap-2 rounded-lg border border-[#6366F1]/35 bg-[var(--ob-canvas)] p-2.5">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-[10px] font-bold tracking-wide text-white uppercase">
+                    Latest invite link
+                  </p>
+                  <p className="truncate text-xs font-bold text-white">
+                    {activeInvite.label || 'Invite link'}
+                  </p>
+                  {renderPermissionBadges(activeInvite.scope, activeInvite.keychainScope)}
+                </div>
+              </div>
+              <div className="flex items-center gap-2 rounded-lg border border-white/[0.08] bg-[var(--ob-surface)] px-2.5 py-1.5">
+                <Link2 size={12} className="shrink-0 text-white" />
+                <span className="min-w-0 flex-1 truncate font-mono text-[10px] text-white">
+                  {origin}/workspace/{workspaceId}/{activeInvite.code}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void copyLink(`active:${activeInvite.id}`, activeInvite.code)}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-md border border-white/[0.1] bg-[var(--ob-canvas)] px-2 py-1 text-[10px] font-bold text-white transition-colors hover:border-white/25 hover:text-white"
+                >
+                  {copiedKey === `active:${activeInvite.id}` ? (
+                    <Check size={11} className="text-white" />
+                  ) : (
+                    <Copy size={11} />
+                  )}
+                  {copiedKey === `active:${activeInvite.id}` ? 'Copied' : 'Copy'}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between gap-2">
             <p className="text-[10px] font-bold tracking-wide text-white uppercase">
-              Previous links
+              Invite links
             </p>
             <span className="rounded-full border border-white/[0.08] bg-[var(--ob-surface)] px-2 py-0.5 text-[10px] font-bold text-white">
-              {previousCount}
+              {linkCount}
             </span>
           </div>
 
@@ -933,15 +800,7 @@ function ScopedInvitesContent({
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="truncate text-sm font-bold text-white">Default invite</p>
-                  <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] font-bold tracking-wide text-white uppercase">
-                    <span className="rounded-full border border-white/[0.1] bg-[var(--ob-canvas)] px-2 py-0.5">
-                      {defaultInvite.scope}
-                    </span>
-                    <span className="inline-flex items-center gap-1 rounded-full border border-white/[0.1] bg-[var(--ob-canvas)] px-2 py-0.5">
-                      <KeyRound size={10} />
-                      {defaultInvite.keychainScope ? 'Keychain access' : 'No keychain'}
-                    </span>
-                  </p>
+                  {renderPermissionBadges(defaultInvite.scope, defaultInvite.keychainScope)}
                 </div>
                 <button
                   type="button"
@@ -990,34 +849,31 @@ function ScopedInvitesContent({
           {invites === null && loading ? (
             <p className="flex items-center gap-2 rounded-xl border border-white/[0.08] bg-[var(--ob-surface)] px-3.5 py-3 text-xs leading-5 font-medium text-white">
               <Loader2 size={13} className="animate-spin" />
-              Loading previous invite links…
+              Loading invite links…
             </p>
-          ) : previousInvites.length > 0 ? (
+          ) : scopedInvites.length > 0 ? (
             <ul className="flex flex-col gap-2">
-              {previousInvites.map((invite) => {
+              {scopedInvites.map((invite) => {
                 const link = `${origin}/workspace/${workspaceId}/${invite.code}`
                 const confirming = confirmRevokeId === invite.id
                 const revoking = revokingId === invite.id
                 const editing = editingKey === invite.id
+                const isActive = activeInvite?.id === invite.id
                 return (
                   <li
                     key={invite.id}
-                    className="flex flex-col gap-2 rounded-xl border border-white/[0.08] bg-[var(--ob-surface)] px-3.5 py-3"
+                    className={`flex flex-col gap-2 rounded-xl border px-3.5 py-3 ${
+                      isActive
+                        ? 'border-[#6366F1]/35 bg-[var(--ob-surface)]'
+                        : 'border-white/[0.08] bg-[var(--ob-surface)]'
+                    }`}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <p className="truncate text-sm font-bold text-white">
                           {invite.label || 'Invite link'}
                         </p>
-                        <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] font-bold tracking-wide text-white uppercase">
-                          <span className="rounded-full border border-white/[0.1] bg-[var(--ob-canvas)] px-2 py-0.5">
-                            {invite.scope}
-                          </span>
-                          <span className="inline-flex items-center gap-1 rounded-full border border-white/[0.1] bg-[var(--ob-canvas)] px-2 py-0.5">
-                            <KeyRound size={10} />
-                            {invite.keychainScope ? 'Keychain access' : 'No keychain'}
-                          </span>
-                        </p>
+                        {renderPermissionBadges(invite.scope, invite.keychainScope)}
                       </div>
                       <div className="flex shrink-0 items-center gap-1">
                         <button
@@ -1098,7 +954,7 @@ function ScopedInvitesContent({
             </ul>
           ) : (
             <p className="rounded-xl border border-white/[0.08] bg-[var(--ob-surface)] px-3.5 py-3 text-xs leading-5 font-medium text-white">
-              Previous links will appear here as you open new invite sessions.
+              Create a link above and it will appear here with its saved permissions.
             </p>
           )}
 

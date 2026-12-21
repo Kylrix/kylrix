@@ -259,7 +259,9 @@ export function AuthForm({
     try {
       rememberMethod(provider)
       markAccountTransitionPending()
-      const callbackPath = isAddAccount
+      const preservePath =
+        isAddAccount || /^\/(?:workspace|join)\//.test(window.location.pathname)
+      const callbackPath = preservePath
         ? `${window.location.pathname}${window.location.search}`
         : '/app'
       const result = await authClient.signIn.social({

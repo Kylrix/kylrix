@@ -20,6 +20,7 @@ type Listener = () => void
 
 let currentShell: ShellState | null = null
 let inflightRefresh: Promise<void> | null = null
+let queuedForceRefresh: Promise<void> | null = null
 let lastRefreshAt = 0
 let shellSyncedAt = 0
 const listeners = new Set<Listener>()
@@ -137,7 +138,18 @@ export async function refreshShell(options?: {
   const throttleMs = options?.throttleMs ?? 0
   if (!force && shellSyncedAt > 0 && Date.now() - shellSyncedAt < LOCAL_FIRST_TTL_MS) return
   if (!force && lastRefreshAt > 0 && Date.now() - lastRefreshAt < throttleMs) return
-  if (inflightRefresh) return inflightRefresh
+  if (inflightRefresh) {
+    if (!force) return inflightRefresh
+    if (!queuedForceRefresh) {
+      queuedForceRefresh = inflightRefresh
+        .catch(() => undefined)
+        .then(() => refreshShell({ force: true }))
+        .finally(() => {
+          queuedForceRefresh = null
+        })
+    }
+    return queuedForceRefresh
+  }
 
   inflightRefresh = (async () => {
     const prior = currentShell ?? { user: null, workspaces: [], notifications: [] }

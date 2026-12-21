@@ -4,6 +4,7 @@ import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-r
 import { DoorOpen, LogIn, Users } from 'lucide-react'
 import { Logo } from '../components/brand/Logo'
 import { SignInButton } from '../components/auth/SignInButton'
+import { refreshShell } from '../lib/local-first/shell-store'
 import { getWorkspaceJoinPreview, joinWorkspaceByCode } from '../server/workspaces'
 import type { WorkspaceJoinPreview } from '../server/workspaces'
 
@@ -44,6 +45,7 @@ function WorkspaceInvitePage() {
   const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
   const [joined, setJoined] = useState(false)
+  const [opening, setOpening] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const join = async () => {
@@ -51,10 +53,11 @@ function WorkspaceInvitePage() {
     setBusy(true)
     setError(null)
     try {
-      await joinWorkspaceByCode({ data: { code: params.inviteCode } })
+      const result = await joinWorkspaceByCode({ data: { code: params.inviteCode } })
+      await refreshShell({ force: true }).catch(() => undefined)
       setJoined(true)
       {
-        localStorage.setItem('kylrix_active_workspace', preview.workspaceId)
+        localStorage.setItem('kylrix_active_workspace', result.workspaceId)
         window.dispatchEvent(new CustomEvent('kylrix:active-workspace-changed'))
       }
       await router.invalidate()
@@ -65,12 +68,17 @@ function WorkspaceInvitePage() {
     }
   }
 
-  const openWorkspace = () => {
-    if (preview) {
+  const openWorkspace = async () => {
+    if (!preview || opening) return
+    setOpening(true)
+    try {
+      await refreshShell({ force: true }).catch(() => undefined)
       localStorage.setItem('kylrix_active_workspace', preview.workspaceId)
       window.dispatchEvent(new CustomEvent('kylrix:active-workspace-changed'))
+      await navigate({ to: '/ideas' })
+    } finally {
+      setOpening(false)
     }
-    void navigate({ to: '/ideas' })
   }
 
   return (
@@ -150,8 +158,9 @@ function WorkspaceInvitePage() {
                   </p>
                   <button
                     type="button"
-                    onClick={openWorkspace}
-                    className="inline-flex items-center justify-center rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-colors hover:bg-[var(--ob-primary-dark)]"
+                    onClick={() => void openWorkspace()}
+                    disabled={opening}
+                    className="inline-flex items-center justify-center rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-colors hover:bg-[var(--ob-primary-dark)] disabled:opacity-50"
                   >
                     Open workspace
                   </button>

@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { ogImageUrl, pageHead, plainExcerpt } from '../lib/site-meta'
-import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
+import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { DoorOpen, Users } from 'lucide-react'
+import { refreshShell } from '../lib/local-first/shell-store'
 import { getWorkspaceJoinPreview, joinWorkspaceByCode } from '../server/workspaces'
 import type { WorkspaceJoinPreview } from '../server/workspaces'
 import { Logo } from '../components/brand/Logo'
@@ -29,7 +30,7 @@ export const Route = createFileRoute('/join/$code')({
     })
   },
   loader: async ({ params }): Promise<WorkspaceJoinPreview | null> =>
-    getWorkspaceJoinPreview({ data: { code: params.code } }),
+    getWorkspaceJoinPreview({ data: { code: params.code } }).catch(() => null),
   component: JoinWorkspacePage,
 })
 
@@ -37,7 +38,9 @@ function JoinWorkspacePage() {
   const preview = asWorkspaceJoinPreview(Route.useLoaderData())
   const params = Route.useParams()
   const router = useRouter()
+  const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
+  const [opening, setOpening] = useState(false)
   const [joined, setJoined] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -47,6 +50,7 @@ function JoinWorkspacePage() {
     setError(null)
     try {
       const result = await joinWorkspaceByCode({ data: { code: params.code } })
+      await refreshShell({ force: true }).catch(() => undefined)
       setJoined(true)
       if (typeof window !== 'undefined' && result.workspaceId) {
         localStorage.setItem('kylrix_active_workspace', result.workspaceId)
@@ -57,6 +61,21 @@ function JoinWorkspacePage() {
       setError(caught instanceof Error ? caught.message : 'Could not join this workspace')
     } finally {
       setBusy(false)
+    }
+  }
+
+  const openWorkspace = async () => {
+    if (!preview || opening) return
+    setOpening(true)
+    try {
+      await refreshShell({ force: true }).catch(() => undefined)
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('kylrix_active_workspace', preview.workspaceId)
+        window.dispatchEvent(new CustomEvent('kylrix:active-workspace-changed'))
+      }
+      await navigate({ to: '/ideas' })
+    } finally {
+      setOpening(false)
     }
   }
 
@@ -134,12 +153,14 @@ function JoinWorkspacePage() {
                   <p className="text-sm text-white">
                     {joined ? 'You are in.' : 'You are already a member.'}
                   </p>
-                  <Link
-                    to="/ideas"
-                    className="inline-flex items-center justify-center rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-colors hover:bg-[var(--ob-primary-dark)]"
+                  <button
+                    type="button"
+                    onClick={() => void openWorkspace()}
+                    disabled={opening}
+                    className="inline-flex items-center justify-center rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-colors hover:bg-[var(--ob-primary-dark)] disabled:opacity-50"
                   >
                     Open workspace
-                  </Link>
+                  </button>
                 </div>
               ) : preview.signedIn ? (
                 <button

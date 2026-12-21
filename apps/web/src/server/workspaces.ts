@@ -872,8 +872,9 @@ export const updateWorkspaceScopedInvite = createServerFn({ method: 'POST' })
       scope:
         input.scope === 'write' || input.scope === 'admin' || input.scope === 'read'
           ? input.scope
-          : 'read',
-      keychainScope: Boolean(input.keychainScope),
+          : undefined,
+      keychainScope:
+        typeof input.keychainScope === 'boolean' ? input.keychainScope : undefined,
       label:
         input.label === undefined
           ? undefined
@@ -892,8 +893,8 @@ export const updateWorkspaceScopedInvite = createServerFn({ method: 'POST' })
     const updated = await db
       .update(workspaceScopedInvites)
       .set({
-        accessScope: data.scope,
-        keychainScope: data.keychainScope,
+        ...(data.scope !== undefined ? { accessScope: data.scope } : {}),
+        ...(data.keychainScope !== undefined ? { keychainScope: data.keychainScope } : {}),
         ...(data.label !== undefined ? { label: data.label } : {}),
         updatedAt: now,
       })
@@ -939,8 +940,9 @@ export const updateWorkspaceDefaultInvite = createServerFn({ method: 'POST' })
       scope:
         input.scope === 'write' || input.scope === 'admin' || input.scope === 'read'
           ? input.scope
-          : 'read',
-      keychainScope: Boolean(input.keychainScope),
+          : undefined,
+      keychainScope:
+        typeof input.keychainScope === 'boolean' ? input.keychainScope : undefined,
     }),
   )
   .handler(async ({ data }): Promise<WorkspaceInvite> => {
@@ -953,19 +955,26 @@ export const updateWorkspaceDefaultInvite = createServerFn({ method: 'POST' })
     }
     const row = (
       await db
-        .select({ name: workspaces.name, code: workspaces.inviteCode })
+        .select({
+          name: workspaces.name,
+          code: workspaces.inviteCode,
+          scope: workspaces.inviteAccessScope,
+          keychainScope: workspaces.inviteKeychainScope,
+        })
         .from(workspaces)
         .where(eq(workspaces.id, data.workspaceId))
         .limit(1)
     ).at(0)
     if (!row) throw new Error('Workspace not found')
     const code = row.code || mintInviteCode()
+    const scope = data.scope ?? normalizeAccessScope('member', row.scope)
+    const keychainScope = data.keychainScope ?? Boolean(row.keychainScope)
     await db
       .update(workspaces)
       .set({
         inviteCode: code,
-        inviteAccessScope: data.scope,
-        inviteKeychainScope: data.keychainScope,
+        inviteAccessScope: scope,
+        inviteKeychainScope: keychainScope,
         updatedAt: new Date().toISOString(),
       })
       .where(eq(workspaces.id, data.workspaceId))
@@ -973,8 +982,8 @@ export const updateWorkspaceDefaultInvite = createServerFn({ method: 'POST' })
       workspaceId: data.workspaceId,
       name: row.name,
       code,
-      scope: data.scope,
-      keychainScope: data.keychainScope,
+      scope,
+      keychainScope,
     }
   })
 
@@ -1153,7 +1162,7 @@ export const joinWorkspaceByCode = createServerFn({ method: 'POST' })
           title: 'Someone joined your workspace',
           body: `A new member joined ${invite.name}.`,
           type: 'workspace',
-          pointer: `workspace:${invite.workspaceId}`,
+          pointer: `/workspace/${invite.workspaceId}`,
         })
       }
     } catch {
