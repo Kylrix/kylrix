@@ -1,6 +1,8 @@
-import { createContext, useCallback, useContext, useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import type { ReactNode } from 'react'
 import { useNativeSidebar } from './NativeSidebar'
+import { ObjectSidebarContext } from './object-sidebar-context'
+import type { ConfirmDeleteOptions, ObjectKind } from './object-sidebar-context'
 import { IdeaDetailSidebar } from '../ideas/IdeaDetailSidebar'
 import { GoalDetailSidebar } from '../goals/GoalDetailSidebar'
 import { EventDetailSidebar } from '../events/EventDetailSidebar'
@@ -12,16 +14,6 @@ import { VaultEnvPruneSidebar } from '../vault/VaultEnvPruneSidebar'
 import { TotpDetailSidebar } from '../vault/TotpDetailSidebar'
 import { CollaboratorKeysSidebar } from '../collaborators/CollaboratorKeysSidebar'
 import { DeleteConfirmSidebar } from './DeleteConfirmSidebar'
-
-export type ObjectKind =
-  | 'idea'
-  | 'goal'
-  | 'event'
-  | 'form'
-  | 'flow'
-  | 'agent'
-  | 'vault'
-  | 'totp'
 
 const DETAIL_WIDTHS: Record<ObjectKind, number> = {
   idea: 480,
@@ -44,22 +36,6 @@ const KIND_LABELS: Record<ObjectKind, string> = {
   vault: 'Vault item',
   totp: 'Smart code',
 }
-
-export type ConfirmDeleteOptions = {
-  kind: ObjectKind
-  id: string
-  title: string
-  onConfirm: () => void | Promise<void>
-}
-
-type ObjectSidebarContextValue = {
-  openDetail: (kind: ObjectKind, id: string) => void
-  openCollaboratorKeys: (resourceType: string, resourceId: string, title?: string) => void
-  openEnvPrune: (id: string, title?: string) => void
-  confirmDelete: (options: ConfirmDeleteOptions) => void
-}
-
-const ObjectSidebarContext = createContext<ObjectSidebarContextValue | null>(null)
 
 export function ObjectSidebarProvider({ children }: { children: ReactNode }) {
   const sidebar = useNativeSidebar()
@@ -150,10 +126,4 @@ export function ObjectSidebarProvider({ children }: { children: ReactNode }) {
   )
 
   return <ObjectSidebarContext.Provider value={value}>{children}</ObjectSidebarContext.Provider>
-}
-
-export function useObjectSidebar(): ObjectSidebarContextValue {
-  const context = useContext(ObjectSidebarContext)
-  if (!context) throw new Error('useObjectSidebar must be used inside ObjectSidebarProvider')
-  return context
 }

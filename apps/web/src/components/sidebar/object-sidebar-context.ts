@@ -1,0 +1,33 @@
+import { createContext, useContext } from 'react'
+
+export type ObjectKind =
+  | 'idea'
+  | 'goal'
+  | 'event'
+  | 'form'
+  | 'flow'
+  | 'agent'
+  | 'vault'
+  | 'totp'
+
+export type ConfirmDeleteOptions = {
+  kind: ObjectKind
+  id: string
+  title: string
+  onConfirm: () => void | Promise<void>
+}
+
+export type ObjectSidebarContextValue = {
+  openDetail: (kind: ObjectKind, id: string) => void
+  openCollaboratorKeys: (resourceType: string, resourceId: string, title?: string) => void
+  openEnvPrune: (id: string, title?: string) => void
+  confirmDelete: (options: ConfirmDeleteOptions) => void
+}
+
+export const ObjectSidebarContext = createContext<ObjectSidebarContextValue | null>(null)
+
+export function useObjectSidebar(): ObjectSidebarContextValue {
+  const context = useContext(ObjectSidebarContext)
+  if (!context) throw new Error('useObjectSidebar must be used inside ObjectSidebarProvider')
+  return context
+}

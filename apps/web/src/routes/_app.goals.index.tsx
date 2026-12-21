@@ -12,7 +12,7 @@ import { buildObjectMenuItems } from '../components/context-menu/ObjectMenu'
 import { useWorkspaceMove } from '../components/context-menu/WorkspaceMoveMenu'
 import { ShareStatusButton } from '../components/share/ShareStatusButton'
 import { useShareSidebar } from '../components/share/ShareSidebarProvider'
-import { useObjectSidebar } from '../components/sidebar/ObjectSidebarProvider'
+import { useObjectSidebar } from '../components/sidebar/object-sidebar-context'
 import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
 import {
   useWorkspace,

@@ -32,7 +32,7 @@ import {
 } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { useSidebarPanel } from '../sidebar/NativeSidebar'
-import { useObjectSidebar } from '../sidebar/ObjectSidebarProvider'
+import { useObjectSidebar } from '../sidebar/object-sidebar-context'
 import { LogoMark } from '../brand/Logo'
 import { IdentityAvatar } from '../common/IdentityAvatar'
 import { useWorkspace } from '../workspace/WorkspaceProvider'
