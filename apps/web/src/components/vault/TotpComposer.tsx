@@ -222,11 +222,11 @@ function TotpComposerContent({
           />
         </label>
 
-        <div className="rounded-2xl border border-white/[0.06] bg-[var(--ob-canvas)] p-3.5">
+        <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4">
           <button
             type="button"
             onClick={() => setAdvanced((value) => !value)}
-            className="flex w-full items-center justify-between text-left"
+            className="flex w-full items-center justify-between gap-2 text-left"
           >
             <span className="font-mono text-[10px] font-bold tracking-widest text-white uppercase">
               Advanced settings
@@ -236,7 +236,7 @@ function TotpComposerContent({
             </span>
           </button>
           {advanced && (
-            <div className="mt-3 grid gap-3 sm:grid-cols-3">
+            <div className="mt-4 grid gap-3 border-t border-[var(--ob-border)] pt-4 sm:grid-cols-3">
               <label className="flex flex-col gap-1.5">
                 <SidebarLabel>Algorithm</SidebarLabel>
                 <select
@@ -280,7 +280,7 @@ function TotpComposerContent({
         </div>
 
         {error && (
-          <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-white">
+          <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2.5 text-sm text-white">
             {error}
           </p>
         )}
@@ -301,18 +301,11 @@ export function TotpComposer({
   useSidebarPanel(open, {
     key: 'totp-composer',
     width: 560,
+    presentation: 'bottom',
+    mobileHeight: 92,
     onClose,
     render: (api) => (
-      <TotpComposerContent
-        api={{
-          ...api,
-          close: (result) => {
-            api.close(result)
-            onClose()
-          },
-        }}
-        onSaved={onSaved}
-      />
+      <TotpComposerContent api={api} onSaved={onSaved} />
     ),
   })
   return null

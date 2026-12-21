@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { Plus, Trash2, Workflow, X } from 'lucide-react'
+import { Plus, Workflow, X } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { MarkdownEditor } from '../markdown/MarkdownEditor'
 import { useSidebarPanel } from '../sidebar/NativeSidebar'
 import {
   SidebarCard,
+  SidebarClearButton,
   SidebarDoneButton,
   SidebarFrame,
   SidebarGhostButton,
@@ -54,6 +55,8 @@ export function FlowComposer({
   useSidebarPanel(open, {
     key: 'flow-composer',
     width: 480,
+    presentation: 'bottom',
+    mobileHeight: 92,
     onClose,
     render: (api) => (
       <FlowComposerContent api={api} onClose={onClose} onSaved={onSaved} />
@@ -157,7 +160,7 @@ function FlowComposerContent({
       {rows.map((row, index) => (
         <div
           key={row.id}
-          className="flex flex-col gap-2 rounded-xl border border-white/10 bg-[var(--ob-surface)] p-2.5"
+          className="flex flex-col gap-2.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-3"
         >
           <div className="flex items-center gap-2">
             <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[#A855F7]/30 bg-[#A855F7]/15 font-mono text-[10px] font-bold text-white">
@@ -174,14 +177,14 @@ function FlowComposerContent({
                 type="button"
                 onClick={() => removeRow(target, row.id)}
                 aria-label={`Remove ${target} row`}
-                className="rounded-lg border border-transparent p-1.5 text-white hover:border-white/25"
+                className="rounded-lg border border-transparent p-1.5 text-white transition-colors hover:border-[var(--ob-border-strong)]"
               >
                 <X size={14} />
               </button>
             )}
           </div>
           <div className="ml-8">
-            <div className="rounded-xl border border-white/10 bg-[var(--ob-canvas)] px-3 py-1">
+            <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-1">
               <MarkdownEditor
                 value={row.detail}
                 onChange={(next) => updateRow(target, row.id, { detail: next })}
@@ -202,18 +205,10 @@ function FlowComposerContent({
       accent="#A855F7"
       title="New Flow"
       subtitle="Triggers, steps, and what it should do"
-      onBack={close}
-      headerActions={
-        <button
-          type="button"
-          onClick={reset}
-          className="flex items-center gap-1.5 rounded-lg border border-red-500/20 bg-[var(--ob-surface)] px-2.5 py-1.5 text-xs font-bold text-white transition-all hover:border-red-500/50"
-        >
-          <Trash2 size={12} /> Clear
-        </button>
-      }
+      onClose={close}
+      headerActions={<SidebarClearButton onClick={reset} disabled={busy} />}
       footer={
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="font-mono text-[10px] text-white">
             {cleanRows(steps).length} steps · {cleanRows(triggers).length} triggers
           </span>
@@ -243,8 +238,9 @@ function FlowComposerContent({
           />
         )}
 
-        <div className="flex flex-col gap-2 rounded-[22px] border border-white/10 bg-[var(--ob-canvas)] p-4">
-          <div className="rounded-xl border border-white/10 bg-[var(--ob-surface)] px-3 py-1">
+        <SidebarCard className="flex flex-col gap-2">
+          <SidebarLabel>Description</SidebarLabel>
+          <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-1 transition-colors focus-within:border-[#A855F7]/50">
             <MarkdownEditor
               value={description}
               onChange={setDescription}
@@ -253,7 +249,7 @@ function FlowComposerContent({
               autoFocus
             />
           </div>
-        </div>
+        </SidebarCard>
 
         <div className="flex flex-wrap gap-1.5">
           {FLOW_KINDS.map((value) => (
@@ -264,7 +260,7 @@ function FlowComposerContent({
               className={`rounded-full border px-3 py-1 text-[11px] font-bold capitalize transition-colors ${
                 kind === value
                   ? 'border-[#A855F7]/50 bg-[#A855F7]/15 text-white'
-                  : 'border-white/10 bg-[var(--ob-canvas)] text-white hover:border-white/25'
+                  : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white hover:border-[var(--ob-border-strong)]'
               }`}
             >
               {value}
@@ -278,7 +274,7 @@ function FlowComposerContent({
             <button
               type="button"
               onClick={() => setTriggers((rows) => [...rows, emptyRow()])}
-              className="flex items-center gap-1 rounded-lg border border-white/10 bg-[var(--ob-surface)] px-2.5 py-1 text-[11px] font-bold text-white hover:border-white/25"
+              className="flex items-center gap-1 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-1.5 text-[11px] font-bold text-white transition-colors hover:border-[var(--ob-border-strong)]"
             >
               <Plus size={12} /> Add trigger
             </button>
@@ -292,7 +288,7 @@ function FlowComposerContent({
             <button
               type="button"
               onClick={() => setSteps((rows) => [...rows, emptyRow()])}
-              className="flex items-center gap-1 rounded-lg border border-white/10 bg-[var(--ob-surface)] px-2.5 py-1 text-[11px] font-bold text-white hover:border-white/25"
+              className="flex items-center gap-1 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-1.5 text-[11px] font-bold text-white transition-colors hover:border-[var(--ob-border-strong)]"
             >
               <Plus size={12} /> Add step
             </button>

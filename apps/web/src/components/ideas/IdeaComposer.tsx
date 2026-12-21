@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, FileText, Plus, RotateCcw, Tag as TagIcon, X } from 'lucide-react'
+import { FileText, Plus, Tag as TagIcon, X } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { useNativeSidebar, useSidebarPanel } from '../sidebar/NativeSidebar'
 import {
+  SidebarClearButton,
+  SidebarDoneButton,
   SidebarFrame,
+  SidebarGhostButton,
   SidebarLabel,
   SidebarTitleField,
 } from '../sidebar/SidebarChrome'
@@ -168,6 +171,8 @@ function IdeaComposerContent({
     sidebar.push({
       key: 'tag-picker',
       width: 440,
+      presentation: 'bottom',
+      mobileHeight: 78,
       render: (pickerApi) => (
         <TagPickerLayer
           api={pickerApi}
@@ -213,27 +218,19 @@ function IdeaComposerContent({
       accent="#EC4899"
       title="New Idea"
       subtitle="Write down a new idea"
-      onBack={() => api.close()}
-      headerActions={
-        <>
-          <button
-            type="button"
-            onClick={clearAll}
-            className="flex shrink-0 items-center gap-1.5 rounded-xl border border-red-500/20 bg-[var(--ob-surface)] px-2.5 py-1.5 text-xs font-bold text-white transition-all hover:border-red-500/50 hover:text-white"
-          >
-            <RotateCcw size={13} />
-            <span>Clear</span>
-          </button>
-          <button
-            type="button"
+      onClose={() => api.close()}
+      headerActions={<SidebarClearButton onClick={clearAll} disabled={busy} />}
+      footer={
+        <div className="flex items-center justify-end gap-2">
+          <SidebarGhostButton onClick={() => api.close()}>Cancel</SidebarGhostButton>
+          <SidebarDoneButton
             onClick={() => void submit()}
-            disabled={busy || (!title.trim() && !content.trim())}
-            className="flex shrink-0 items-center gap-1.5 rounded-xl bg-[#EC4899] px-3 py-1.5 text-xs font-extrabold text-white transition-all hover:brightness-110 disabled:opacity-40"
-          >
-            <Check size={13} strokeWidth={3} />
-            <span>{busy ? 'Saving...' : 'Done'}</span>
-          </button>
-        </>
+            busy={busy}
+            disabled={!title.trim() && !content.trim()}
+            label="Save idea"
+            accent="#EC4899"
+          />
+        </div>
       }
     >
       <form
@@ -253,9 +250,9 @@ function IdeaComposerContent({
           />
         )}
 
-        <div className="flex flex-col gap-1">
+        <div className="flex flex-col gap-2">
           <SidebarLabel>Content</SidebarLabel>
-          <div className="rounded-2xl border border-white/10 bg-[var(--ob-canvas)] px-3.5 py-1 transition-colors focus-within:border-[#EC4899]/40">
+          <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-4 py-2 transition-colors focus-within:border-[#EC4899]/50">
             <MarkdownEditor
               value={content}
               onChange={setContent}
@@ -266,13 +263,13 @@ function IdeaComposerContent({
           </div>
         </div>
 
-        <div className="flex flex-col gap-2 rounded-2xl border border-white/5 bg-[var(--ob-canvas)] p-3.5">
+        <div className="flex flex-col gap-3 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4">
           <div className="flex items-center justify-between">
             <SidebarLabel>Tags</SidebarLabel>
             <button
               type="button"
               onClick={openTagPicker}
-              className="flex items-center gap-1 text-[10px] font-mono font-bold tracking-wider text-white uppercase transition-colors hover:text-white"
+              className="flex items-center gap-1 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2 py-1 font-mono text-[10px] font-bold tracking-wider text-white uppercase transition-colors hover:border-[var(--ob-border-strong)]"
             >
               <Plus size={12} />
               <span>Add Tag</span>
@@ -296,14 +293,14 @@ function IdeaComposerContent({
             <button
               type="button"
               onClick={openTagPicker}
-              className="flex w-full items-center gap-2 rounded-xl border border-dashed border-white/10 px-3 py-2 text-left text-xs text-white transition-all hover:border-[#EC4899]/30 hover:text-white"
+              className="flex w-full items-center gap-2 rounded-xl border border-dashed border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2.5 text-left text-xs text-white transition-colors hover:border-[#EC4899]/50"
             >
               <TagIcon size={13} className="text-white" />
               <span>No tags selected. Tap to add tags...</span>
             </button>
           )}
 
-          <div className="flex items-center justify-between border-t border-white/5 pt-3">
+          <div className="flex items-center justify-between gap-2 border-t border-[var(--ob-border)] pt-3">
             <SidebarLabel>Visibility</SidebarLabel>
             <div className="flex gap-1.5">
               {(['private', 'public'] as const).map((value) => {
@@ -315,8 +312,8 @@ function IdeaComposerContent({
                     onClick={() => setIsPublic(value === 'public')}
                     className={`rounded-lg border px-2.5 py-1 font-mono text-[10px] font-black tracking-wider uppercase transition-colors ${
                       active
-                        ? 'border-[#EC4899]/40 bg-[#EC4899]/15 text-white'
-                        : 'border-white/10 bg-[var(--ob-surface)] text-white'
+                        ? 'border-[#EC4899]/50 bg-[#EC4899]/15 text-white'
+                        : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-[var(--ob-border-strong)]'
                     }`}
                   >
                     {value}
@@ -351,16 +348,12 @@ export function IdeaComposer({
   useSidebarPanel(open, {
     key: 'idea-composer',
     width: 480,
+    presentation: 'bottom',
+    mobileHeight: 92,
     onClose,
     render: (api) => (
       <IdeaComposerContent
-        api={{
-          ...api,
-          close: (result) => {
-            api.close(result)
-            onClose()
-          },
-        }}
+        api={api}
         workspaceId={workspaceId}
         onLocalSaved={onLocalSaved}
       />

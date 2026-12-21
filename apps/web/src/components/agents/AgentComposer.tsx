@@ -10,7 +10,6 @@ import {
   SidebarGhostButton,
   SidebarLabel,
   SidebarTitleField,
-  SIDEBAR_INPUT,
 } from '../sidebar/SidebarChrome'
 import { TITLE_LIMITS, useAutoTitle } from '../sidebar/useAutoTitle'
 import type { AgentSession } from '../../server/agents'
@@ -44,6 +43,8 @@ export function AgentComposer({
   useSidebarPanel(open, {
     key: 'agent-composer',
     width: 440,
+    presentation: 'bottom',
+    mobileHeight: 88,
     onClose,
     render: (api) => (
       <AgentComposerContent
@@ -131,20 +132,10 @@ function AgentComposerContent({
       accent="#F59E0B"
       title="New Agent"
       subtitle="Select an existing session or start a new one"
-      onBack={() => {
-        onClose()
-        api.close()
-      }}
+      onClose={() => api.close()}
       footer={
         <div className="flex items-center justify-end gap-2">
-          <SidebarGhostButton
-            onClick={() => {
-              onClose()
-              api.close()
-            }}
-          >
-            Cancel
-          </SidebarGhostButton>
+          <SidebarGhostButton onClick={() => api.close()}>Cancel</SidebarGhostButton>
           <SidebarDoneButton
             onClick={() => void create()}
             busy={busy}
@@ -165,9 +156,9 @@ function AgentComposerContent({
           />
         )}
 
-        <div className="flex flex-col gap-3 rounded-[22px] border border-white/10 bg-[var(--ob-canvas)] p-4">
+        <div className="flex flex-col gap-2 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4">
           <SidebarLabel>Focus</SidebarLabel>
-          <div className="rounded-xl border border-white/10 bg-[var(--ob-surface)] px-3 py-1">
+          <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-1 transition-colors focus-within:border-[#F59E0B]/50">
             <MarkdownEditor
               value={goal}
               onChange={setGoal}
@@ -189,7 +180,7 @@ function AgentComposerContent({
           {!ready ? (
             <p className="py-4 text-center text-xs text-white">Loading sessions...</p>
           ) : sessions.length === 0 ? (
-            <p className="rounded-2xl border border-dashed border-white/10 py-8 text-center text-xs text-white">
+            <p className="rounded-2xl border border-dashed border-[var(--ob-border)] bg-[var(--ob-canvas)] py-8 text-center text-xs text-white">
               No existing agents yet.
             </p>
           ) : (
@@ -198,9 +189,9 @@ function AgentComposerContent({
                 key={row.id}
                 type="button"
                 onClick={() => pick(row.id)}
-                className="flex w-full items-center gap-3 rounded-2xl border border-white/[0.06] bg-[var(--ob-canvas)] p-3 text-left transition-colors hover:border-[#F59E0B]/40"
+                className="flex w-full items-center gap-3 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3.5 text-left transition-colors hover:border-[#F59E0B]/50"
               >
-                <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-[#F59E0B]/25 bg-[#F59E0B]/10 text-white">
+                <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-[#F59E0B]/35 bg-[#F59E0B]/15 text-white">
                   <Bot size={15} />
                 </div>
                 <div className="min-w-0 flex-1">

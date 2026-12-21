@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, FileSpreadsheet, RotateCcw } from 'lucide-react'
+import { FileSpreadsheet } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { useSidebarPanel } from '../sidebar/NativeSidebar'
 import {
   SIDEBAR_TEXTAREA,
+  SidebarClearButton,
+  SidebarDoneButton,
   SidebarFrame,
+  SidebarGhostButton,
   SidebarLabel,
   SidebarTitleField,
 } from '../sidebar/SidebarChrome'
@@ -188,27 +191,24 @@ function FormComposerContent({
       accent="#6366F1"
       title="New Form"
       subtitle="Ask questions and collect answers"
-      onBack={() => api.close()}
-      headerActions={
-        <>
-          <button
-            type="button"
-            onClick={clearAll}
-            className="flex shrink-0 items-center gap-1.5 rounded-xl border border-red-500/20 bg-[var(--ob-surface)] px-2.5 py-1.5 text-xs font-bold text-white transition-all hover:border-red-500/50"
-          >
-            <RotateCcw size={13} />
-            <span>Clear</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => void submit()}
-            disabled={busy || !title.trim() || fields.length === 0}
-            className="flex shrink-0 items-center gap-1.5 rounded-xl bg-[#6366F1] px-3 py-1.5 text-xs font-extrabold text-white transition-all hover:brightness-110 disabled:opacity-40"
-          >
-            <Check size={13} strokeWidth={3} />
-            <span>{busy ? 'Saving...' : 'Done'}</span>
-          </button>
-        </>
+      onClose={() => api.close()}
+      headerActions={<SidebarClearButton onClick={clearAll} disabled={busy} />}
+      footer={
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-mono text-[10px] text-white">
+            {fields.length} {fields.length === 1 ? 'question' : 'questions'}
+          </span>
+          <div className="flex items-center gap-2">
+            <SidebarGhostButton onClick={() => api.close()}>Cancel</SidebarGhostButton>
+            <SidebarDoneButton
+              onClick={() => void submit()}
+              busy={busy}
+              disabled={!title.trim() || fields.length === 0}
+              label="Create form"
+              accent="#6366F1"
+            />
+          </div>
+        </div>
       }
     >
       <form
@@ -228,9 +228,9 @@ function FormComposerContent({
           />
         )}
 
-        <div className="flex flex-col gap-1">
+        <div className="flex flex-col gap-2">
           <SidebarLabel>Description</SidebarLabel>
-          <div className="rounded-xl border border-white/10 bg-[var(--ob-canvas)] px-3 py-1 transition-colors focus-within:border-[#6366F1]/40">
+          <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-4 py-2 transition-colors focus-within:border-[#6366F1]/50">
             <MarkdownEditor
               value={description}
               onChange={setDescription}
@@ -240,20 +240,21 @@ function FormComposerContent({
           </div>
         </div>
 
-        <div className="flex flex-col gap-1">
+        <div className="flex flex-col gap-2">
           <SidebarLabel>Questions</SidebarLabel>
-          <textarea
-            value={questions}
-            onChange={(event) => setQuestions(event.target.value)}
-            placeholder={'One question per line\nYour name\nWhat are you building?\nHow can we help?'}
-            rows={7}
-            autoFocus
-            className={`${SIDEBAR_TEXTAREA_NESTED} min-h-[160px] font-mono text-xs`}
-          />
-          <span className="font-mono text-[10px] text-white">
-            {fields.length} {fields.length === 1 ? 'question' : 'questions'} - the form starts as a
-            draft you can publish later.
-          </span>
+          <div className="flex flex-col gap-2 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4">
+            <textarea
+              value={questions}
+              onChange={(event) => setQuestions(event.target.value)}
+              placeholder={'One question per line\nYour name\nWhat are you building?\nHow can we help?'}
+              rows={7}
+              autoFocus
+              className={`${SIDEBAR_TEXTAREA} min-h-[170px] font-mono text-xs`}
+            />
+            <span className="text-[11px] leading-5 text-white">
+              One question per line. The form starts as a draft you can publish later.
+            </span>
+          </div>
         </div>
 
         {error && (
@@ -267,7 +268,6 @@ function FormComposerContent({
   )
 }
 
-const SIDEBAR_TEXTAREA_NESTED = SIDEBAR_TEXTAREA.replace('bg-[var(--ob-surface)]', 'bg-[var(--ob-canvas)]')
 
 export function FormComposer({
   open,
@@ -283,16 +283,12 @@ export function FormComposer({
   useSidebarPanel(open, {
     key: 'form-composer',
     width: 480,
+    presentation: 'bottom',
+    mobileHeight: 92,
     onClose,
     render: (api) => (
       <FormComposerContent
-        api={{
-          ...api,
-          close: (result) => {
-            api.close(result)
-            onClose()
-          },
-        }}
+        api={api}
         workspaceId={workspaceId}
         onLocalSaved={onLocalSaved}
       />

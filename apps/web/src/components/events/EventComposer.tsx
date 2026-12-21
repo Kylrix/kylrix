@@ -1,15 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import {
-  Calendar,
-  Check,
-  ChevronDown,
-  MapPin,
-  RotateCcw,
-  Video,
-} from 'lucide-react'
+import { Calendar, ChevronDown, MapPin, Video } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { useNativeSidebar, useSidebarPanel } from '../sidebar/NativeSidebar'
-import { SidebarFrame, SidebarLabel, SidebarTitleField } from '../sidebar/SidebarChrome'
+import {
+  SidebarClearButton,
+  SidebarDoneButton,
+  SidebarFrame,
+  SidebarLabel,
+  SidebarTitleField,
+} from '../sidebar/SidebarChrome'
 import { TITLE_LIMITS, useAutoTitle } from '../sidebar/useAutoTitle'
 import { MarkdownEditor } from '../markdown/MarkdownEditor'
 import {
@@ -239,6 +238,8 @@ function EventComposerContent({
     sidebar.push({
       key: 'datetime-picker',
       width: 460,
+      presentation: 'bottom',
+      mobileHeight: 82,
       render: (pickerApi) => (
         <DateTimePickerLayer
           api={pickerApi}
@@ -256,6 +257,8 @@ function EventComposerContent({
     sidebar.push({
       key: 'location-picker',
       width: 460,
+      presentation: 'bottom',
+      mobileHeight: 78,
       render: (pickerApi) => (
         <LocationPickerLayer
           api={pickerApi}
@@ -303,30 +306,10 @@ function EventComposerContent({
       accent="#22C55E"
       title="New Event"
       subtitle="Plan something on a date"
-      onBack={() => api.close()}
-      headerActions={
-        <>
-          <button
-            type="button"
-            onClick={clearAll}
-            className="flex shrink-0 items-center gap-1.5 rounded-xl border border-red-500/20 bg-[var(--ob-surface)] px-2.5 py-1 text-xs font-bold text-white transition-all hover:border-red-500/50 hover:text-white"
-          >
-            <RotateCcw size={13} />
-            <span>Clear</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => void submit()}
-            disabled={busy || !title.trim()}
-            className="flex shrink-0 items-center gap-1.5 rounded-xl border border-[#22C55E]/30 bg-[#22C55E]/15 px-3 py-1.5 text-xs font-extrabold text-white transition-all hover:bg-[#22C55E]/25 disabled:opacity-40"
-          >
-            <Check size={13} strokeWidth={3} />
-            <span>{busy ? 'Saving...' : 'Save'}</span>
-          </button>
-        </>
-      }
+      onClose={() => api.close()}
+      headerActions={<SidebarClearButton onClick={clearAll} disabled={busy} />}
       footer={
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap gap-1.5">
             {(['private', 'public'] as const).map((value) => {
               const active = (value === 'public') === isPublic
@@ -335,10 +318,10 @@ function EventComposerContent({
                   key={value}
                   type="button"
                   onClick={() => setIsPublic(value === 'public')}
-                  className={`rounded-lg border px-2.5 py-1 font-mono text-[10px] font-black tracking-wider uppercase transition-colors ${
+                  className={`rounded-lg border px-2.5 py-1.5 font-mono text-[10px] font-black tracking-wider uppercase transition-colors ${
                     active
-                      ? 'border-[#22C55E]/40 bg-[#22C55E]/15 text-white'
-                      : 'border-white/10 bg-[var(--ob-surface)] text-white'
+                      ? 'border-[#22C55E]/50 bg-[#22C55E]/15 text-white'
+                      : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-[var(--ob-border-strong)]'
                   }`}
                 >
                   {value}
@@ -348,25 +331,23 @@ function EventComposerContent({
             <button
               type="button"
               onClick={openLocationPicker}
-              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 font-mono text-[10px] font-black tracking-wider uppercase transition-colors ${
+              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 font-mono text-[10px] font-black tracking-wider uppercase transition-colors ${
                 meetingUrl
-                  ? 'border-[#6366F1]/40 bg-[#6366F1]/15 text-white'
-                  : 'border-white/10 bg-[var(--ob-surface)] text-white'
+                  ? 'border-[#6366F1]/50 bg-[#6366F1]/15 text-white'
+                  : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-[var(--ob-border-strong)]'
               }`}
             >
               <Video size={11} />
               Call
             </button>
           </div>
-          <button
-            type="button"
+          <SidebarDoneButton
             onClick={() => void submit()}
-            disabled={busy || !title.trim()}
-            className="flex shrink-0 items-center gap-1.5 rounded-xl bg-[#22C55E] px-4 py-2 font-mono text-xs font-extrabold tracking-wider text-black uppercase shadow-[0_4px_12px_rgba(34,197,94,0.25)] transition-all hover:bg-[#16A34A] disabled:opacity-40"
-          >
-            <Check size={14} strokeWidth={3} />
-            <span>{busy ? 'Saving...' : 'Create Event'}</span>
-          </button>
+            busy={busy}
+            disabled={!title.trim()}
+            label="Create event"
+            accent="#22C55E"
+          />
         </div>
       }
     >
@@ -375,7 +356,7 @@ function EventComposerContent({
           event.preventDefault()
           void submit()
         }}
-        className="flex flex-col gap-2.5"
+        className="flex flex-col gap-4"
       >
         {titleVisible && (
           <SidebarTitleField
@@ -387,27 +368,30 @@ function EventComposerContent({
           />
         )}
 
-        <div className="rounded-xl border border-white/[0.06] bg-[var(--ob-canvas)] px-3 py-2 transition-all hover:border-white/10 focus-within:border-[#22C55E]/30">
-          <MarkdownEditor
-            value={description}
-            onChange={setDescription}
-            placeholder="Write your event..."
-            minHeight={180}
-            autoFocus
-          />
+        <div className="flex flex-col gap-2">
+          <SidebarLabel>About</SidebarLabel>
+          <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-4 py-2 transition-colors focus-within:border-[#22C55E]/50">
+            <MarkdownEditor
+              value={description}
+              onChange={setDescription}
+              placeholder="Write your event..."
+              minHeight={180}
+              autoFocus
+            />
+          </div>
         </div>
 
         <button
           type="button"
           onClick={openDateTimePicker}
-          className="group flex w-full items-center justify-between rounded-xl border border-white/10 bg-[var(--ob-canvas)] p-2.5 text-left transition-all"
+          className="group flex w-full items-center justify-between gap-3 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3.5 text-left transition-colors hover:border-[var(--ob-border-strong)]"
         >
-          <div className="flex items-center gap-2.5">
-            <div className="rounded-lg bg-[#6366F1]/15 p-1.5 text-white">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#6366F1]/30 bg-[#6366F1]/15 text-white">
               <Calendar size={16} />
             </div>
-            <div className="flex flex-col">
-              <span className="text-xs font-extrabold text-white">
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <span className="truncate text-sm font-extrabold text-white">
                 {startDate.toLocaleDateString('en-US', {
                   weekday: 'short',
                   month: 'short',
@@ -421,25 +405,30 @@ function EventComposerContent({
               </span>
             </div>
           </div>
-          <ChevronDown size={16} className="text-white transition-colors group-hover:text-white" />
+          <ChevronDown size={16} className="shrink-0 text-white" />
         </button>
 
-        <label className="flex items-center gap-2 font-mono text-[10px] tracking-wider text-white uppercase">
-          <MapPin size={14} />
-          <input
-            value={location}
-            onChange={(event) => setLocation(event.target.value)}
-            placeholder="Location (optional)"
-            className="flex-1 rounded-lg border border-white/5 bg-[var(--ob-canvas)] px-2 py-1.5 text-xs tracking-normal text-white normal-case placeholder:text-[var(--ob-text-strong)]"
-          />
-        </label>
-
-        {meetingUrl && (
-          <div className="flex items-center gap-2 rounded-xl border border-[#6366F1]/20 bg-[#6366F1]/10 px-3 py-2 text-xs text-white">
-            <Video size={13} />
-            <span className="truncate">{meetingUrl}</span>
+        <div className="flex flex-col gap-2 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4">
+          <SidebarLabel>Location</SidebarLabel>
+          <div className="relative">
+            <MapPin
+              size={15}
+              className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-white"
+            />
+            <input
+              value={location}
+              onChange={(event) => setLocation(event.target.value)}
+              placeholder="Add a place (optional)"
+              className="w-full rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] py-2.5 pr-3 pl-9 text-sm text-white outline-none transition-colors placeholder:text-white focus:border-[var(--ob-border-strong)] [font-family:var(--font-satoshi)]"
+            />
           </div>
-        )}
+          {meetingUrl && (
+            <div className="flex items-center gap-2 rounded-xl border border-[#6366F1]/30 bg-[#6366F1]/10 px-3 py-2 text-xs text-white">
+              <Video size={13} className="shrink-0" />
+              <span className="truncate">{meetingUrl}</span>
+            </div>
+          )}
+        </div>
 
         {error && (
           <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-white">
@@ -465,16 +454,12 @@ export function EventComposer({
   useSidebarPanel(open, {
     key: 'event-composer',
     width: 480,
+    presentation: 'bottom',
+    mobileHeight: 92,
     onClose,
     render: (api) => (
       <EventComposerContent
-        api={{
-          ...api,
-          close: (result) => {
-            api.close(result)
-            onClose()
-          },
-        }}
+        api={api}
         workspaceId={workspaceId}
         onLocalSaved={onLocalSaved}
       />

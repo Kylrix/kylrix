@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import { Calendar, Check, Plus, RotateCcw, Tag as TagIcon, Target, X } from 'lucide-react'
+import { Calendar, Plus, Tag as TagIcon, Target, X } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { useNativeSidebar, useSidebarPanel } from '../sidebar/NativeSidebar'
 import {
+  SidebarClearButton,
+  SidebarDoneButton,
   SidebarFrame,
+  SidebarGhostButton,
   SidebarLabel,
   SidebarTitleField,
-  toDateInputValue,
 } from '../sidebar/SidebarChrome'
 import { TITLE_LIMITS, useAutoTitle } from '../sidebar/useAutoTitle'
 import { MarkdownEditor } from '../markdown/MarkdownEditor'
@@ -203,6 +205,8 @@ function GoalComposerContent({
     sidebar.push({
       key: 'tag-picker',
       width: 440,
+      presentation: 'bottom',
+      mobileHeight: 78,
       render: (pickerApi) => (
         <TagPickerLayer
           api={pickerApi}
@@ -246,27 +250,19 @@ function GoalComposerContent({
       accent="#A855F7"
       title="Create Goal"
       subtitle="Track something you want to finish"
-      onBack={() => api.close()}
-      headerActions={
-        <>
-          <button
-            type="button"
-            onClick={clearAll}
-            className="flex shrink-0 items-center gap-1.5 rounded-xl border border-red-500/20 bg-[var(--ob-surface)] px-2.5 py-1.5 text-xs font-bold text-white transition-all hover:border-red-500/50 hover:text-white"
-          >
-            <RotateCcw size={13} />
-            <span>Clear</span>
-          </button>
-          <button
-            type="button"
+      onClose={() => api.close()}
+      headerActions={<SidebarClearButton onClick={clearAll} disabled={busy} />}
+      footer={
+        <div className="flex items-center justify-end gap-2">
+          <SidebarGhostButton onClick={() => api.close()}>Cancel</SidebarGhostButton>
+          <SidebarDoneButton
             onClick={() => void submit()}
-            disabled={busy || !title.trim()}
-            className="flex shrink-0 items-center gap-1.5 rounded-xl bg-[#10B981] px-3 py-1.5 text-xs font-extrabold text-white shadow-[0_4px_12px_rgba(16,185,129,0.25)] transition-all hover:brightness-110 disabled:opacity-40"
-          >
-            <Check size={13} strokeWidth={3} />
-            <span>{busy ? 'Saving...' : 'Done'}</span>
-          </button>
-        </>
+            busy={busy}
+            disabled={!title.trim()}
+            label="Save goal"
+            accent="#A855F7"
+          />
+        </div>
       }
     >
       <form
@@ -286,9 +282,9 @@ function GoalComposerContent({
           />
         )}
 
-        <div className="flex flex-col gap-1">
+        <div className="flex flex-col gap-2">
           <SidebarLabel>Description &amp; Milestones</SidebarLabel>
-          <div className="rounded-2xl border border-white/10 bg-[var(--ob-canvas)] px-3.5 py-1 transition-colors focus-within:border-[#A855F7]/40">
+          <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-4 py-2 transition-colors focus-within:border-[#A855F7]/50">
             <MarkdownEditor
               value={description}
               onChange={setDescription}
@@ -299,7 +295,7 @@ function GoalComposerContent({
           </div>
         </div>
 
-        <div className="flex flex-col gap-3.5 rounded-2xl border border-white/5 bg-[var(--ob-canvas)] p-3.5">
+        <div className="flex flex-col gap-4 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4">
           <div className="flex flex-col gap-2">
             <SidebarLabel>Priority Level</SidebarLabel>
             <div className="grid grid-cols-3 gap-1.5">
@@ -311,16 +307,12 @@ function GoalComposerContent({
                     key={value}
                     type="button"
                     onClick={() => setPriority(value)}
-                    className="rounded-xl border px-1 py-2 text-center font-mono text-[10px] font-extrabold tracking-wider uppercase transition-all"
-                    style={{
-                      color: 'var(--ob-text-strong)',
-                      borderColor: active
-                        ? color
-                        : `color-mix(in srgb, ${color} 18.8%, transparent)`,
-                      backgroundColor: active
-                        ? `color-mix(in srgb, ${color} 26.7%, transparent)`
-                        : `color-mix(in srgb, ${color} 4.7%, transparent)`,
-                    }}
+                    className={`rounded-xl border px-1 py-2.5 text-center font-mono text-[10px] font-extrabold tracking-wider uppercase transition-colors ${
+                      active
+                        ? 'text-[var(--ob-on-tone-fill)]'
+                        : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-[var(--ob-border-strong)]'
+                    }`}
+                    style={active ? { backgroundColor: color, borderColor: color } : undefined}
                   >
                     {value}
                   </button>
@@ -329,27 +321,27 @@ function GoalComposerContent({
             </div>
           </div>
 
-          <div className="flex flex-col gap-1.5 border-t border-white/5 pt-3">
+          <div className="flex flex-col gap-2 border-t border-[var(--ob-border)] pt-3">
             <div className="flex items-center justify-between">
               <SidebarLabel>Target Due Date</SidebarLabel>
               {dueDate ? (
                 <button
                   type="button"
                   onClick={() => setDueDate('')}
-                  className="font-mono text-[10px] font-bold tracking-wider text-white uppercase transition-colors hover:text-white"
+                  className="font-mono text-[10px] font-bold tracking-wider text-white uppercase underline-offset-2 transition-colors hover:underline"
                 >
                   Clear
                 </button>
               ) : null}
             </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={openDatePicker}
-                className="flex flex-1 items-center gap-2 rounded-xl border border-white/10 bg-[var(--ob-surface)] px-3 py-2 text-left text-xs font-bold text-white transition-all hover:border-[#A855F7]/40"
-              >
-                <Calendar size={14} className="shrink-0 text-white" />
-                <span className={dueDate ? 'text-white' : 'text-white'}>
+            <button
+              type="button"
+              onClick={openDatePicker}
+              className="flex w-full items-center justify-between gap-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2.5 text-left text-xs font-bold text-white transition-colors hover:border-[#A855F7]/50"
+            >
+              <span className="flex min-w-0 items-center gap-2.5">
+                <Calendar size={15} className="shrink-0 text-white" />
+                <span className="truncate">
                   {dueDate
                     ? new Date(dueDate).toLocaleDateString('en-US', {
                         weekday: 'short',
@@ -357,31 +349,22 @@ function GoalComposerContent({
                         day: 'numeric',
                         year: 'numeric',
                       })
-                    : 'Select a date'}
+                    : 'Select a due date'}
                 </span>
-              </button>
-              <button
-                type="button"
-                onClick={openDatePicker}
-                className="shrink-0 rounded-xl border border-[#A855F7]/20 bg-[#A855F7]/10 px-3 py-2 font-mono text-[11px] font-bold tracking-wider text-white uppercase transition-all hover:bg-[#A855F7]/20"
-              >
-                Pick Date
-              </button>
-            </div>
-            {dueDate && (
-              <span className="font-mono text-[10px] text-white">
-                {toDateInputValue(dueDate)}
               </span>
-            )}
+              <span className="shrink-0 font-mono text-[10px] font-bold tracking-wider text-white uppercase">
+                Change
+              </span>
+            </button>
           </div>
 
-          <div className="flex flex-col gap-2 border-t border-white/5 pt-3">
+          <div className="flex flex-col gap-3 border-t border-[var(--ob-border)] pt-3">
             <div className="flex items-center justify-between">
               <SidebarLabel>Tags &amp; Categories</SidebarLabel>
               <button
                 type="button"
                 onClick={openTagPicker}
-                className="flex items-center gap-1 font-mono text-[10px] font-bold tracking-wider text-white uppercase transition-colors hover:text-white"
+                className="flex items-center gap-1 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2 py-1 font-mono text-[10px] font-bold tracking-wider text-white uppercase transition-colors hover:border-[var(--ob-border-strong)]"
               >
                 <Plus size={12} />
                 <span>Add Tag</span>
@@ -396,7 +379,7 @@ function GoalComposerContent({
                     onClick={() =>
                       setTags((current) => current.filter((entry) => entry !== tag))
                     }
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#A855F7]/40 bg-[var(--ob-surface)] px-2.5 py-1 font-mono text-[10px] font-extrabold text-white uppercase transition-colors"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#A855F7]/45 bg-[#A855F7]/10 px-2.5 py-1.5 font-mono text-[10px] font-extrabold text-white uppercase transition-colors"
                   >
                     {tag}
                     <X size={10} />
@@ -407,7 +390,7 @@ function GoalComposerContent({
               <button
                 type="button"
                 onClick={openTagPicker}
-                className="flex w-full items-center gap-2 rounded-xl border border-dashed border-white/10 px-3 py-2 text-left text-xs text-white transition-all hover:border-[#A855F7]/30 hover:text-white"
+                className="flex w-full items-center gap-2 rounded-xl border border-dashed border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2.5 text-left text-xs text-white transition-colors hover:border-[#A855F7]/50"
               >
                 <TagIcon size={13} className="text-white" />
                 <span>No tags selected. Tap to add tags...</span>
@@ -440,16 +423,12 @@ export function GoalComposer({
   useSidebarPanel(open, {
     key: 'goal-composer',
     width: 480,
+    presentation: 'bottom',
+    mobileHeight: 92,
     onClose,
     render: (api) => (
       <GoalComposerContent
-        api={{
-          ...api,
-          close: (result) => {
-            api.close(result)
-            onClose()
-          },
-        }}
+        api={api}
         workspaceId={workspaceId}
         onLocalSaved={onLocalSaved}
       />
