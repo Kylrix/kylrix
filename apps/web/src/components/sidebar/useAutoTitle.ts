@@ -11,7 +11,8 @@ export const TITLE_LIMITS = {
   totp: 120,
 } as const
 
-const AUTO_TITLE_CHARS = 64
+const AUTO_TITLE_WORDS = 8
+const AUTO_TITLE_CHARS = 48
 
 function stripLeadingMarkdown(line: string): string {
   return line
@@ -30,11 +31,18 @@ export function deriveAutoTitle(source: string, maxLength: number): string {
     )
     .find(Boolean)
   if (!line) return ''
-  const limit = Math.max(1, Math.min(maxLength, AUTO_TITLE_CHARS))
-  if (line.length <= limit) return line
-  const cut = line.slice(0, limit)
-  const boundary = cut.lastIndexOf(' ')
-  return (boundary > Math.floor(limit * 0.5) ? cut.slice(0, boundary) : cut).trim()
+  const words = line.split(' ')
+  const charLimit = Math.max(1, Math.min(maxLength, AUTO_TITLE_CHARS))
+  const picked: string[] = []
+  let length = 0
+  for (const word of words) {
+    if (picked.length >= AUTO_TITLE_WORDS) break
+    if (picked.length > 0 && length + 1 + word.length > charLimit) break
+    picked.push(picked.length === 0 && word.length > maxLength ? word.slice(0, maxLength) : word)
+    length = picked.length === 1 ? picked[0].length : length + 1 + word.length
+    if (word.length > charLimit && picked.length === 1) break
+  }
+  return picked.join(' ').trim()
 }
 
 export function useAutoTitle(source: string, maxLength: number) {
