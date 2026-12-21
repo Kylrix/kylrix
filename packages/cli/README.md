@@ -172,6 +172,11 @@ Start the MCP server to bridge your workspace into Cursor, Windsurf, Claude Code
 kylrix mcp
 ```
 
+With `KYLRIX_AGENT_KEY` set (or `--agent-token`), the local bridge runs in zero-knowledge private mode and decrypts granted vault/authenticator reads client-side:
+```bash
+KYLRIX_AGENT_KEY="kyl_aet_..." kylrix mcp
+```
+
 ---
 
 ## 🛡️ Architecture & Partitioned Silos
@@ -234,7 +239,7 @@ Plug your zero-exposure secrets and persistent agent memory into Cursor, Windsur
 | **Accounts** | `accounts list`, `switch`, `current`, `remove` | Multi-account profiles and switching under base URI silos |
 | **Servers** | `server list`, `switch`, `current`, `add`, `remove` | Backend base URIs, partitions, and self-hosted instances |
 | **Project Manifest** | `init`, `env run --env <name>`, `exec --env <name>` | Create/read `kylrix.json`, link workspaces, and load single or multiple secret bundles per environment |
-| **Workspaces** | `workspaces list`, `get`, `create`, `delete`, `switch`, `current`, `clear` | Multi-workspace management & active scope switching |
+| **Workspaces** | `workspaces list`, `get`, `create`, `delete`, `switch`, `current`, `clear`, `invites list/create/update/revoke` | Multi-workspace management, active scope switching, and invite links with reuse, validity, and viewer tracking |
 | **Ideas & Articles** | `ideas list`, `get`, `create`, `update`, `delete`, `articles` | Your ideas, brainstorms, and long-form articles |
 | **Goals** | `goals list`, `get`, `create`, `update`, `delete` | Objective and habit milestone tracking |
 | **Vault & Secrets** | `vault unlock`, `lock`, `status`, `list`, `get`, `create`, `delete` | Client-encrypted credentials and project `.env` files |

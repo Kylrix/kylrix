@@ -34,9 +34,9 @@ to that workspace, so it appears where the human expects.
 - **forms** — `list_forms`; responses and live preview
 - **flows** — `list_flows`; run and manage automations
 - **chats / inbox** — `list_chats`, `send_chat_message`; the `general` channel is implicit
-- **workspaces** — `list_workspaces`; switch with `kylrix ws switch <name>`; collaborators and joins
+- **workspaces** — `list_workspaces`; switch with `kylrix ws switch <name>`; collaborators and joins; invite links via `list_workspace_invites`, `create_workspace_invite` (reuses an exact active `scope` + `keychainScope` match unless `noReuse: true`; valid forever by default), `update_workspace_invite`, `revoke_workspace_invite`; CLI: `kylrix workspaces invites list|create|update|revoke`
 - **tags & trash** — `list_tags`, `list_trash`
-- **vault** — vault item metadata and CRUD; secrets stay encrypted
+- **vault** — vault item metadata and CRUD; secrets stay encrypted. With `KYLRIX_AGENT_KEY`, local `kylrix mcp` decrypts granted vault/authenticator reads client-side, and `kylrix exec` / `kylrix env run` inject secrets into child processes for zero-knowledge secret injection
 - **platform** — agents, scheduler, export/import, search, self-hosting
 
 ## Tool flow examples

@@ -32,7 +32,9 @@ Official CLI, MCP stdio bridge, and local-first client for Kylrix.
 - Load values **only** through the wrapper: `kylrix env run -- pnpm dev` or `kylrix exec -- pnpm dev`. Both resolve the target from the positional id, else the nearest `kylrix.json` environment (created by `kylrix init`, default `development`, override with `--env`/`KYLRIX_ENV`), else `SECRETS_ID` in the process env, else `.env.local`, else `.env`, else the repo's vault bundle; they decrypt in CLI memory, inject into the child environment, and drop references on exit.
 - `kylrix env run` and `kylrix exec` are the only sanctioned agent paths for running an app with secrets. Never `env pull` into a file during agent work, never echo secret values, and never run `vault get --decrypt` to inspect them.
 - `env run`/`exec` spawn the child without a POSIX shell on Linux/macOS (a shell is used only on Windows for `.cmd` shims).
-- Vault-session mode routes plaintext through the server for the managed keychain. The agent-enclave path (`KYLRIX_AGENT_KEY` with `kylrix exec`) decrypts per-granted-row client-side and is the strictly zero-exposure agent transport; the underlying vault is only server-blind once the user configures a personal master password or passkey (managed accounts stay server-unwrappable until then).
+- Vault-session mode routes plaintext through the server for the managed keychain. The agent-enclave path (`KYLRIX_AGENT_KEY` or `--agent-token` with `kylrix exec`, `kylrix env run`, `kylrix agents connect`, or `kylrix mcp`) decrypts per-granted-row client-side and is the strictly zero-exposure agent transport; the underlying vault is only server-blind once the user configures a personal master password or passkey (managed accounts stay server-unwrappable until then).
+- Agent key precedence is `--agent-token`, then an agent key passed via `--token`, then `KYLRIX_AGENT_KEY`; `KYLRIX_TOKEN` is never treated as an agent key. Prefer the environment variable so the key does not land in shell history. `exec` expands env bundles raw and injects other credentials as `KYLRIX_SECRET_<NAME>_{USERNAME,PASSWORD,URL}`, removes the key variables from the child environment, and clears injected values on exit.
+- `kylrix mcp` with an agent key runs in zero-knowledge private mode: `list_vault_items`, `get_vault_item`, `list_authenticators`, and `get_authenticator` fetch sealed ciphertext and decrypt granted rows locally; all other tools forward to hosted MCP with the key's bearer credential.
 
 ## Concept mappings
 
@@ -43,7 +45,8 @@ Official CLI, MCP stdio bridge, and local-first client for Kylrix.
 
 ## Useful command surfaces
 
-- `ideas|idea`, `goals`, `hangouts|chats` (+ channels), `workspaces` (+ `collaborators`, `invite`), `collaborators` (+ `key`, `keys`, `revoke-key`), `objects`, `identities`, `sync --verify`, `vault`, `env`, `totp`, `agents`, `feedback`, `billing`, `tags`, `trash`, `export`, `search`, `selfhost`.
+- `ideas|idea`, `goals`, `hangouts|chats` (+ channels), `workspaces` (+ `collaborators`, `invite`, `invites`), `collaborators` (+ `key`, `keys`, `revoke-key`), `objects`, `identities`, `sync --verify`, `vault`, `env`, `totp`, `agents`, `feedback`, `billing`, `tags`, `trash`, `export`, `search`, `selfhost`.
+- `kylrix workspaces invites <list|create|update|revoke> <workspaceId>`: `create` reuses an active link with the exact `scope` + `keychainScope` combo unless `--no-reuse` is passed; links default to valid forever and validity is adjustable with `--expires-at` / `--expires-in-days` / `--forever`; `list` includes tracked viewers/joins per link.
 - `kylrix collaborators key <itemId> [read|write|admin] [--type <type>] [--name <label>] [--expires <days>] [--json]` mints a one-time object-scoped key (`--json` emits `{ token, view }`). `collaborators keys [--type] [--item]` lists them; `collaborators revoke-key <tokenId>` revokes one.
 
 ## `kylrix selfhost`

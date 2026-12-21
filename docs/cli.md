@@ -94,6 +94,27 @@ Bridge your persistent memory and zero-exposure secrets into Cursor, Windsurf, o
 }
 ```
 
+Set `KYLRIX_AGENT_KEY` (or pass `--agent-token`) to run the local bridge in **zero-knowledge private mode**: `list_vault_items`, `get_vault_item`, `list_authenticators`, and `get_authenticator` fetch only sealed ciphertext and decrypt granted rows client-side, while all other tools forward to the hosted MCP endpoint with the bearer part of the key. Secret values and unlock material never leave the device.
+
+### 5. Zero-Knowledge Secret Injection (`exec`, `env run`, `agents connect`)
+```bash
+# Inject a granted secret bundle into a child process with client-side decryption
+export KYLRIX_AGENT_KEY="kyl_aet_..."
+kylrix exec -- pnpm dev
+kylrix env run --env prod -- pnpm start
+
+# Start an agent tool with the key inherited by its child process
+kylrix agents connect --cursor
+kylrix agents connect --check --json
+
+# Same key for the local stdio MCP server
+kylrix mcp
+```
+- Precedence is `--agent-token`, then an agent key passed via `--token`, then `KYLRIX_AGENT_KEY`. `KYLRIX_TOKEN` is never treated as an agent key. Prefer the environment variable over flags so the key does not end up in shell history.
+- `exec` and `env run` open the agent enclave, unlock only the DEKs granted to the key, decrypt sealed vault/TOTP rows in memory, close the enclave, and spawn the child with injected variables. The key variables are removed from the child environment and injected values are cleared on exit.
+- Env bundles expand raw dotenv variables; other credentials inject `KYLRIX_SECRET_<NAME>_{USERNAME,PASSWORD,URL}` (numeric suffixes avoid collisions).
+- Managed accounts remain server-unwrappable until a personal master password/passkey is configured. The AET path ensures agent-side secret reads stay client-side; the vault itself is only server-blind under a personal keychain.
+
 ---
 
 ## 📋 Command Catalog
@@ -127,6 +148,10 @@ Bridge your persistent memory and zero-exposure secrets into Cursor, Windsurf, o
 | `kylrix workspaces current` | Print currently active workspace |
 | `kylrix workspaces clear` | Reset back to Personal Virtual Workspace |
 | `kylrix workspaces delete <id>` | Delete a workspace |
+| `kylrix workspaces invites list <id>` | List default and scoped invite links with expiry and tracked viewers/joins |
+| `kylrix workspaces invites create <id>` | Get or mint a link for `--scope` + `--keychain`/`--no-keychain` (reuses exact active matches unless `--no-reuse`) |
+| `kylrix workspaces invites update <id> <inviteId>` | Adjust scope, keychain access, label, or validity (`--expires-at`, `--expires-in-days`, `--forever`) |
+| `kylrix workspaces invites revoke <id> <inviteId>` | Revoke a scoped invite link immediately |
 
 ### Ideas & Articles
 | Command | Description |
