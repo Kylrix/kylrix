@@ -75,7 +75,7 @@ function CopyBlock({
     <div className="flex flex-col gap-1.5">
       <SidebarLabel>{label}</SidebarLabel>
       <div className="flex items-stretch gap-2">
-        <code className="min-w-0 flex-1 break-all rounded-xl border border-white/[0.12] bg-[#0A0908] px-3 py-2.5 font-mono text-xs leading-5 text-white select-all">
+        <code className="min-w-0 flex-1 break-all rounded-xl border border-white/[0.12] bg-[var(--ob-surface)] px-3 py-2.5 font-mono text-xs leading-5 text-white select-all">
           {value}
         </code>
         <SidebarGhostButton onClick={() => void copy()} className="shrink-0">
@@ -117,7 +117,7 @@ function ScopePicker({
                   className={`cursor-pointer rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition-all disabled:cursor-not-allowed disabled:opacity-50 ${
                     active
                       ? 'border-[#6366F1]/50 bg-[#6366F1]/15 text-white'
-                      : 'border-white/10 bg-white/[0.02] text-white/60 hover:border-white/20 hover:text-white'
+                      : 'border-white/10 bg-[var(--ob-surface)] text-white/60 hover:border-white/20 hover:text-white'
                   }`}
                 >
                   {option.label}
@@ -286,7 +286,7 @@ function CreateOAuthClientContent({
         <div className="flex flex-col gap-4">
           <SidebarCard className="border-[#6366F1]/25">
             <div className="flex items-start gap-2.5">
-              <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.03] text-white">
+              <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-[var(--ob-canvas)] text-white">
                 <ClientKindIcon kind={created.kind} />
               </div>
               <div className="min-w-0">
@@ -330,7 +330,7 @@ function CreateOAuthClientContent({
               {created.redirectUris.map((uri) => (
                 <code
                   key={uri}
-                  className="break-all rounded-lg border border-white/[0.08] bg-[#0A0908] px-2.5 py-2 font-mono text-[11px] leading-4 text-white"
+                  className="break-all rounded-lg border border-white/[0.08] bg-[var(--ob-surface)] px-2.5 py-2 font-mono text-[11px] leading-4 text-white"
                 >
                   {uri}
                 </code>
@@ -418,7 +418,7 @@ function CreateOAuthClientContent({
             </div>
           </SidebarCard>
 
-          <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-white/10 bg-white/[0.02] p-3">
+          <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-white/10 bg-[var(--ob-surface)] p-3">
             <input
               type="checkbox"
               checked={confirmed}
@@ -502,14 +502,14 @@ function CreateOAuthClientContent({
                   className={`flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 text-left transition-all ${
                     active
                       ? 'border-[#6366F1]/50 bg-[#6366F1]/10'
-                      : 'border-white/10 bg-white/[0.02] hover:border-white/20'
+                      : 'border-white/10 bg-[var(--ob-surface)] hover:border-white/20'
                   }`}
                 >
                   <div
                     className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border ${
                       active
                         ? 'border-[#6366F1]/40 bg-[#6366F1]/15 text-[#A5B4FC]'
-                        : 'border-white/10 bg-[#0A0908] text-white/60'
+                        : 'border-white/10 bg-[var(--ob-canvas)] text-white/60'
                     }`}
                   >
                     <ClientKindIcon kind={option.value} />
@@ -869,7 +869,7 @@ function ManageOAuthClientContent({
                   <SidebarGhostButton
                     onClick={() => setConfirmRotate(false)}
                     disabled={busy}
-                    className="flex-1"
+                    className="flex-1 !bg-[var(--ob-canvas)]"
                   >
                     Cancel
                   </SidebarGhostButton>
@@ -886,7 +886,7 @@ function ManageOAuthClientContent({
                 <SidebarGhostButton
                   onClick={() => setConfirmRotate(true)}
                   disabled={busy}
-                  className="w-full"
+                  className="w-full !bg-[var(--ob-canvas)]"
                 >
                   <RotateCw size={14} />
                   Rotate secret
@@ -910,7 +910,7 @@ function ManageOAuthClientContent({
                 <SidebarGhostButton
                   onClick={() => setConfirmDelete(false)}
                   disabled={busy}
-                  className="flex-1"
+                  className="flex-1 !bg-[var(--ob-canvas)]"
                 >
                   Cancel
                 </SidebarGhostButton>

@@ -55,17 +55,17 @@ import { activateAccountLockdown } from '../../server/account-lockdown'
 import { refreshShell } from '../../lib/local-first/shell-store'
 
 const SMALL_BUTTON =
-  'inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3.5 py-2 text-xs font-semibold text-[var(--ob-text-strong)] transition-colors hover:bg-[var(--ob-hover)] disabled:opacity-50'
+  'inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-2 text-xs font-semibold text-[var(--ob-text-strong)] transition-colors hover:border-[var(--ob-border-strong)] disabled:opacity-50'
 
 const PRIMARY_BUTTON =
   'inline-flex items-center justify-center gap-1.5 rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-xs font-bold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 disabled:opacity-40'
 
 const SECURITY_SURFACES = {
   surface: 'rounded-[26px] border-2 border-[var(--ob-border)] bg-[var(--ob-surface)] shadow-[0_18px_48px_-28px_rgba(0,0,0,0.85)]',
-  panel: 'rounded-[22px] border border-[var(--ob-border-mid)] bg-[var(--ob-panel)]',
-  raised: 'rounded-[20px] border border-[var(--ob-border)] bg-[var(--ob-surface-raised)]',
-  inset: 'rounded-[18px] border border-[var(--ob-border)] bg-[var(--ob-surface-alt)]',
-  featured: 'rounded-[26px] border-2 border-[var(--ob-border-strong)] bg-[var(--ob-panel)] shadow-[0_18px_48px_-28px_rgba(0,0,0,0.85)]',
+  panel: 'rounded-[22px] border border-[var(--ob-border-mid)] bg-[var(--ob-surface)]',
+  raised: 'rounded-[20px] border border-[var(--ob-border)] bg-[var(--ob-surface)]',
+  inset: 'rounded-[18px] border border-[var(--ob-border)] bg-[var(--ob-surface)]',
+  featured: 'rounded-[26px] border-2 border-[var(--ob-border-strong)] bg-[var(--ob-surface)] shadow-[0_18px_48px_-28px_rgba(0,0,0,0.85)]',
 } as const
 
 type SecurityCardVariant = keyof typeof SECURITY_SURFACES
@@ -144,22 +144,31 @@ function RefreshButton({ refreshing, onRefresh }: { refreshing: boolean; onRefre
       onClick={onRefresh}
       disabled={refreshing}
       aria-label="Refresh"
-      className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text-strong)] disabled:opacity-50"
+      className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-border-strong)] hover:text-[var(--ob-text-strong)] disabled:opacity-50"
     >
       <RefreshCw size={13} className={refreshing ? 'animate-spin' : ''} />
     </button>
   )
 }
 
-function StatusPill({ tone, children }: { tone: 'ok' | 'muted' | 'off'; children: React.ReactNode }) {
+function StatusPill({
+  tone,
+  surface = 'canvas',
+  children,
+}: {
+  tone: 'ok' | 'muted' | 'off'
+  surface?: 'canvas' | 'surface'
+  children: React.ReactNode
+}) {
+  const fill = surface === 'surface' ? 'bg-[var(--ob-surface)]' : 'bg-[var(--ob-canvas)]'
   return (
     <span
       className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold tracking-wide uppercase ${
         tone === 'ok'
           ? 'border-[var(--ob-success)]/25 bg-[var(--ob-success)]/10 text-[var(--ob-success)]'
           : tone === 'off'
-            ? 'border-[var(--ob-border)] bg-[var(--ob-canvas)] text-[var(--ob-text-subtle)]'
-            : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] text-[var(--ob-text-muted)]'
+            ? `border-[var(--ob-border)] ${fill} text-[var(--ob-text-subtle)]`
+            : `border-[var(--ob-border)] ${fill} text-[var(--ob-text-muted)]`
       }`}
     >
       {children}
@@ -484,6 +493,7 @@ function ManagedUnlockCard() {
             </p>
           </div>
           <SettingsSwitch
+            surface="surface"
             checked={enabled}
             disabled
             label="Managed unlock"
@@ -500,7 +510,7 @@ function ManagedUnlockCard() {
         </div>
 
         {managedOnly && (
-          <p className="flex items-start gap-2 rounded-xl border border-[var(--ob-border)] px-3.5 py-2.5 text-xs leading-5 text-[var(--ob-text-muted)]">
+          <p className="flex items-start gap-2 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-2.5 text-xs leading-5 text-[var(--ob-text-muted)]">
             <AlertTriangle size={14} className="mt-0.5 shrink-0 text-[var(--ob-tone-amber)]" />
             Set up a master password or add a passkey above to take ownership, then you can turn off
             managed unlock.
@@ -519,7 +529,7 @@ function ManagedUnlockCard() {
                 type="button"
                 onClick={() => void disableManaged()}
                 disabled={busy}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-danger)]/40 px-3.5 py-2 text-xs font-semibold text-[var(--ob-danger)] transition-colors hover:bg-[var(--ob-danger)]/10 disabled:opacity-40"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-danger)]/40 bg-[var(--ob-surface)] px-3.5 py-2 text-xs font-semibold text-[var(--ob-danger)] transition-colors hover:bg-[var(--ob-danger)]/10 disabled:opacity-40"
               >
                 {busy && <Loader2 size={13} className="animate-spin" />}
                 {busy ? 'Turning off…' : 'Yes, turn off managed unlock'}
@@ -528,7 +538,7 @@ function ManagedUnlockCard() {
                 type="button"
                 onClick={() => setConfirmDisable(false)}
                 disabled={busy}
-                className={SMALL_BUTTON}
+                className={`${SMALL_BUTTON} !bg-[var(--ob-surface)]`}
               >
                 Cancel
               </button>
@@ -795,7 +805,7 @@ function PasskeysCard({ userId }: { userId: string }) {
                         {labels.map((label) => (
                           <span
                             key={label}
-                            className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-semibold tracking-wide text-[var(--ob-text-subtle)] uppercase"
+                            className="rounded-full border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2 py-0.5 text-[10px] font-semibold tracking-wide text-[var(--ob-text-subtle)] uppercase"
                           >
                             {label}
                           </span>
@@ -811,7 +821,7 @@ function PasskeysCard({ userId }: { userId: string }) {
                         type="button"
                         onClick={() => openRenamePasskey(row)}
                         disabled={rowBusy}
-                        className="rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)] disabled:opacity-50"
+                        className="rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-border-strong)] hover:text-[var(--ob-text)] disabled:opacity-50"
                       >
                         Rename
                       </button>
@@ -819,7 +829,7 @@ function PasskeysCard({ userId }: { userId: string }) {
                         type="button"
                         onClick={() => requestDeletePasskey(row)}
                         disabled={rowBusy}
-                        className="rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-danger)] disabled:opacity-50"
+                        className="rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-danger)]/40 hover:text-[var(--ob-danger)] disabled:opacity-50"
                       >
                         Remove
                       </button>
@@ -829,6 +839,7 @@ function PasskeysCard({ userId }: { userId: string }) {
                   {row.hasVaultKey ? (
                     <div className="flex items-center gap-2 text-xs text-[var(--ob-text-muted)]">
                       <SettingsSwitch
+                        surface="surface"
                         checked={row.authPasskey}
                         disabled
                         label="Use this passkey to sign in"
@@ -849,7 +860,7 @@ function PasskeysCard({ userId }: { userId: string }) {
                   )}
 
                   {confirmDisableLoginId === row.credentialId && row.hasVaultKey && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--ob-border)] px-3 py-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2">
                       <p className="text-xs leading-5 text-[var(--ob-text-muted)]">
                         You will not be able to sign in with this passkey anymore. It can still
                         unlock your vault.
@@ -859,7 +870,7 @@ function PasskeysCard({ userId }: { userId: string }) {
                           type="button"
                           onClick={() => setConfirmDisableLoginId(null)}
                           disabled={rowBusy}
-                          className="rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] disabled:opacity-50"
+                          className="rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-border-strong)] disabled:opacity-50"
                         >
                           Keep sign in
                         </button>
@@ -867,7 +878,7 @@ function PasskeysCard({ userId }: { userId: string }) {
                           type="button"
                           onClick={() => void submitLoginChange(row, false)}
                           disabled={rowBusy}
-                          className="rounded-lg border border-[var(--ob-danger)]/40 px-2.5 py-1 text-xs font-semibold text-[var(--ob-danger)] transition-colors hover:bg-[var(--ob-danger)]/10 disabled:opacity-50"
+                          className="rounded-lg border border-[var(--ob-danger)]/40 bg-[var(--ob-canvas)] px-2.5 py-1 text-xs font-semibold text-[var(--ob-danger)] transition-colors hover:bg-[var(--ob-danger)]/10 disabled:opacity-50"
                         >
                           {passkeyBusy === `login:${row.credentialId}` ? 'Disabling…' : 'Disable sign in'}
                         </button>
@@ -876,7 +887,7 @@ function PasskeysCard({ userId }: { userId: string }) {
                   )}
 
                   {confirmDeleteId === row.credentialId && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--ob-danger)]/30 px-3 py-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--ob-danger)]/30 bg-[var(--ob-surface)] px-3 py-2">
                       <p className="text-xs leading-5 text-[var(--ob-text-muted)]">
                         Remove this passkey?{' '}
                         {row.hasVaultKey ? 'It will no longer unlock your vault. ' : ''}
@@ -887,7 +898,7 @@ function PasskeysCard({ userId }: { userId: string }) {
                           type="button"
                           onClick={() => setConfirmDeleteId(null)}
                           disabled={rowBusy}
-                          className="rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] disabled:opacity-50"
+                          className="rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-border-strong)] disabled:opacity-50"
                         >
                           Cancel
                         </button>
@@ -895,7 +906,7 @@ function PasskeysCard({ userId }: { userId: string }) {
                           type="button"
                           onClick={() => void submitDeletePasskey(row)}
                           disabled={rowBusy}
-                          className="rounded-lg border border-[var(--ob-danger)]/40 px-2.5 py-1 text-xs font-semibold text-[var(--ob-danger)] transition-colors hover:bg-[var(--ob-danger)]/10 disabled:opacity-50"
+                          className="rounded-lg border border-[var(--ob-danger)]/40 bg-[var(--ob-canvas)] px-2.5 py-1 text-xs font-semibold text-[var(--ob-danger)] transition-colors hover:bg-[var(--ob-danger)]/10 disabled:opacity-50"
                         >
                           {passkeyBusy === `delete:${row.credentialId}`
                             ? 'Removing…'
@@ -951,6 +962,7 @@ function UnlockPreferencesCard() {
             </p>
           </div>
           <SettingsSwitch
+            surface="surface"
             checked={usePasskeysByDefault}
             label="Ask for a passkey first when unlocking your vault"
             onChange={setUsePasskeysByDefault}
@@ -1047,15 +1059,17 @@ function TwoFactorCard() {
           {factorRows.map((row) => (
             <div
               key={row.title}
-              className="flex items-start gap-2.5 rounded-xl border border-[var(--ob-border)] px-3.5 py-3"
+              className="flex items-start gap-2.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-3"
             >
-              <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] text-[var(--ob-tone-indigo-soft)]">
+              <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] text-[var(--ob-tone-indigo-soft)]">
                 {row.icon}
               </span>
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <p className="text-xs font-semibold text-[var(--ob-text-strong)]">{row.title}</p>
-                  <StatusPill tone={row.on ? 'ok' : 'off'}>{row.badge}</StatusPill>
+                  <StatusPill tone={row.on ? 'ok' : 'off'} surface="surface">
+                    {row.badge}
+                  </StatusPill>
                 </div>
                 <p className="mt-1 text-[11px] leading-5 text-[var(--ob-text-muted)]">{row.meta}</p>
               </div>
@@ -1158,7 +1172,7 @@ function SignedInDevicesCard({ userId }: { userId: string }) {
               <button
                 type="button"
                 onClick={() => void revokeAll()}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-danger)]/30 px-3 py-1.5 text-xs font-semibold text-[var(--ob-danger)] transition-colors hover:bg-[var(--ob-danger)]/10"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-danger)]/30 bg-[var(--ob-canvas)] px-3 py-1.5 text-xs font-semibold text-[var(--ob-danger)] transition-colors hover:bg-[var(--ob-danger)]/10"
               >
                 <LogOut size={13} />
                 Sign out others
@@ -1206,13 +1220,15 @@ function SignedInDevicesCard({ userId }: { userId: string }) {
                   </p>
                 </div>
                 {session.isCurrent ? (
-                  <StatusPill tone="ok">Current</StatusPill>
+                  <StatusPill tone="ok" surface="surface">
+                    Current
+                  </StatusPill>
                 ) : (
                   <button
                     type="button"
                     onClick={() => void revoke(session)}
                     disabled={revoking === session.id}
-                    className="shrink-0 rounded-lg border border-[var(--ob-border)] px-2.5 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-danger)] disabled:opacity-50"
+                    className="shrink-0 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-danger)]/40 hover:text-[var(--ob-danger)] disabled:opacity-50"
                   >
                     {revoking === session.id ? 'Signing out…' : 'Sign out'}
                   </button>

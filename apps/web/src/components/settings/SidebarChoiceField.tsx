@@ -56,11 +56,13 @@ export function SettingsSwitch({
   onChange,
   disabled,
   label,
+  surface = 'canvas',
 }: {
   checked: boolean
   onChange: (next: boolean) => void
   disabled?: boolean
   label?: string
+  surface?: 'canvas' | 'surface'
 }) {
   return (
     <button
@@ -73,7 +75,7 @@ export function SettingsSwitch({
       className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ob-primary)] disabled:cursor-not-allowed disabled:opacity-50 ${
         checked
           ? 'border-[var(--ob-primary)] bg-[var(--ob-primary)]'
-          : 'border-[var(--ob-border)] bg-[var(--ob-canvas)]'
+          : `border-[var(--ob-border)] ${surface === 'surface' ? 'bg-[var(--ob-surface)]' : 'bg-[var(--ob-canvas)]'}`
       }`}
     >
       <span
@@ -92,6 +94,7 @@ export function SidebarChoiceButton({
   icon,
   disabled,
   className = '',
+  surface = 'surface',
 }: {
   value: string
   placeholder?: string
@@ -99,6 +102,7 @@ export function SidebarChoiceButton({
   icon?: ReactNode
   disabled?: boolean
   className?: string
+  surface?: 'canvas' | 'surface'
 }) {
   const empty = !value
   return (
@@ -106,7 +110,7 @@ export function SidebarChoiceButton({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2 text-left text-sm transition-colors hover:border-[var(--ob-primary)] hover:bg-[var(--ob-hover)] focus-visible:border-[var(--ob-primary)] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 ${className}`}
+      className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-[var(--ob-border)] ${surface === 'canvas' ? 'bg-[var(--ob-canvas)]' : 'bg-[var(--ob-surface)]'} px-3 py-2 text-left text-sm transition-colors hover:border-[var(--ob-primary)] focus-visible:border-[var(--ob-primary)] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 ${className}`}
     >
       <span className="flex min-w-0 items-center gap-2">
         {icon && <span className="shrink-0 text-[var(--ob-text-subtle)]">{icon}</span>}

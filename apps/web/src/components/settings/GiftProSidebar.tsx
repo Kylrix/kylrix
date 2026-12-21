@@ -128,7 +128,7 @@ function GiftProContent({ api }: { api: SidebarLayerApi }) {
               type="button"
               onClick={() => api.close()}
               disabled={busy}
-              className="inline-flex h-11 flex-1 cursor-pointer items-center justify-center rounded-[14px] border border-white/[0.18] bg-[#000000] px-4 text-xs font-extrabold text-white transition-colors hover:border-white/35 hover:bg-[#1C1A18] disabled:cursor-not-allowed disabled:opacity-45"
+              className="inline-flex h-11 flex-1 cursor-pointer items-center justify-center rounded-[14px] border border-white/[0.18] bg-[#000000] px-4 text-xs font-extrabold text-white transition-colors hover:border-white/35 disabled:cursor-not-allowed disabled:opacity-45"
             >
               Cancel
             </button>

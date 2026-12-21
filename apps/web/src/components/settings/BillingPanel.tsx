@@ -263,7 +263,7 @@ export function BillingPanel({
           ) : (
             <Link
               to="/pricing"
-              className="inline-flex items-center gap-1.5 rounded-xl border-2 border-[var(--ob-border)] bg-[var(--ob-canvas)] px-4 py-2.5 text-xs font-black text-[var(--ob-text-strong)] transition-colors hover:border-[var(--ob-border-strong)] hover:bg-[var(--ob-hover)]"
+              className="inline-flex items-center gap-1.5 rounded-xl border-2 border-[var(--ob-border)] bg-[var(--ob-canvas)] px-4 py-2.5 text-xs font-black text-[var(--ob-text-strong)] transition-colors hover:border-[var(--ob-border-strong)]"
             >
               View plans
             </Link>
@@ -304,7 +304,7 @@ export function BillingPanel({
                 <Link
                   to="/billing/checkout"
                   search={{ planId: 'PRO_MONTH', months: '1', method: 'CRYPTO' }}
-                  className="mt-4 inline-flex h-9 items-center justify-center rounded-xl border-2 border-[var(--ob-border)] bg-[var(--ob-surface)] text-[11px] font-black text-[var(--ob-text-strong)] transition-colors hover:border-[var(--ob-border-strong)] hover:bg-[var(--ob-hover)]"
+                  className="mt-4 inline-flex h-9 items-center justify-center rounded-xl border-2 border-[var(--ob-border)] bg-[var(--ob-surface)] text-[11px] font-black text-[var(--ob-text-strong)] transition-colors hover:border-[var(--ob-border-strong)]"
                 >
                   Choose Pro
                 </Link>
@@ -326,7 +326,7 @@ export function BillingPanel({
                 <Link
                   to="/billing/checkout"
                   search={{ planId: 'TEAMS_MONTH', months: '1', method: 'CRYPTO' }}
-                  className="mt-4 inline-flex h-9 items-center justify-center rounded-xl border-2 border-[var(--ob-border)] bg-[var(--ob-surface)] text-[11px] font-black text-[var(--ob-text-strong)] transition-colors hover:border-[var(--ob-border-strong)] hover:bg-[var(--ob-hover)]"
+                  className="mt-4 inline-flex h-9 items-center justify-center rounded-xl border-2 border-[var(--ob-border)] bg-[var(--ob-surface)] text-[11px] font-black text-[var(--ob-text-strong)] transition-colors hover:border-[var(--ob-border-strong)]"
                 >
                   Choose Teams
                 </Link>
@@ -433,7 +433,7 @@ export function BillingPanel({
                 key={coupon.couponId}
                 to="/billing/coupon/$id"
                 params={{ id: coupon.couponId }}
-                className="flex items-center justify-between gap-3 rounded-2xl border-2 border-[var(--ob-success)]/25 bg-[var(--ob-canvas)] p-3.5 transition-colors hover:border-[var(--ob-success)] hover:bg-[var(--ob-hover)]"
+                className="flex items-center justify-between gap-3 rounded-2xl border-2 border-[var(--ob-success)]/25 bg-[var(--ob-canvas)] p-3.5 transition-colors hover:border-[var(--ob-success)]"
               >
                 <div className="min-w-0">
                   <span className="block truncate font-mono text-xs font-bold uppercase tracking-wider text-[var(--ob-text-strong)]">

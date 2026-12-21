@@ -206,7 +206,7 @@ function DiscordManageContent({
             onClick={() => void refresh(true)}
             disabled={refreshing || busyId !== null}
             aria-label="Refresh Discord connections"
-            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-white/10 bg-[#0A0908] text-white/60 transition-all hover:border-white/20 hover:text-white disabled:opacity-50"
+            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-white/10 bg-[var(--ob-surface)] text-white/60 transition-all hover:border-white/20 hover:text-white disabled:opacity-50"
           >
             <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />
           </button>
@@ -279,7 +279,7 @@ function DiscordManageContent({
                             </div>
                           </div>
                           {connection.source === 'legacy' && (
-                            <span className="shrink-0 rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[9px] font-bold tracking-wide text-white/45 uppercase">
+                            <span className="shrink-0 rounded-full border border-white/10 bg-[var(--ob-canvas)] px-2 py-0.5 text-[9px] font-bold tracking-wide text-white/45 uppercase">
                               Legacy
                             </span>
                           )}
@@ -362,7 +362,7 @@ function DiscordManageContent({
                 <Link
                   to="/pair"
                   onClick={() => api.close()}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5 text-xs font-bold text-white transition-colors hover:bg-white/[0.08]"
+                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-[var(--ob-canvas)] px-3 py-2.5 text-xs font-bold text-white transition-colors hover:border-white/25"
                 >
                   Open pairing screen
                 </Link>
@@ -376,7 +376,7 @@ function DiscordManageContent({
                       key={cmd}
                       type="button"
                       onClick={() => void copy(cmd)}
-                      className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-white/[0.02] px-3 py-2.5 text-left transition-colors hover:bg-white/[0.05]"
+                      className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-[var(--ob-surface)] px-3 py-2.5 text-left transition-colors hover:border-white/20"
                     >
                       <span className="min-w-0">
                         <span className="block font-mono text-[11px] font-bold text-white/85">
@@ -396,7 +396,7 @@ function DiscordManageContent({
                 </div>
               </section>
 
-              <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-white/[0.08] bg-white/[0.02] p-3">
+              <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-white/[0.08] bg-[var(--ob-surface)] p-3">
                 <ShieldCheck size={15} className="mt-0.5 shrink-0 text-emerald-400" />
                 <p className="text-[10px] leading-relaxed font-medium text-white/40">
                   Discord interactions are verified and scoped to your account. Manage or

@@ -119,7 +119,7 @@ export function LiveUserSearchInput({
             }}
             disabled={disabled}
             aria-label="Clear search"
-            className="absolute top-1/2 right-3 grid h-7 w-7 -translate-y-1/2 cursor-pointer place-items-center rounded-lg border border-white/[0.1] bg-[#0A0908] text-white transition-colors hover:border-white/25"
+            className="absolute top-1/2 right-3 grid h-7 w-7 -translate-y-1/2 cursor-pointer place-items-center rounded-lg border border-white/[0.1] bg-[var(--ob-surface)] text-white transition-colors hover:border-white/25"
           >
             <X size={13} />
           </button>
@@ -127,7 +127,7 @@ export function LiveUserSearchInput({
       </div>
 
       {visible && (
-        <div className="ob-depth-card mt-2 overflow-hidden rounded-[16px] border border-white/[0.16] bg-[#161412]">
+        <div className="ob-depth-card mt-2 overflow-hidden rounded-[16px] border border-white/[0.16] bg-[var(--ob-canvas)]">
           {results.length > 0 ? (
             <div className="flex flex-col">
               {results.map((user, index) => {
@@ -139,7 +139,7 @@ export function LiveUserSearchInput({
                     onMouseEnter={() => setActiveIndex(index)}
                     onClick={() => choose(user)}
                     className={`flex w-full cursor-pointer items-center gap-3 border-b border-white/[0.07] px-3 py-2.5 text-left transition-colors last:border-b-0 ${
-                      active ? 'bg-[#6366F1]/[0.16]' : 'bg-transparent hover:bg-[#1C1A18]'
+                      active ? 'bg-[#6366F1]/[0.16]' : 'bg-[var(--ob-surface)] hover:bg-[#6366F1]/[0.12]'
                     }`}
                   >
                     <IdentityAvatar
@@ -156,7 +156,7 @@ export function LiveUserSearchInput({
                           {user.name}
                         </span>
                         {user.isSelf && (
-                          <span className="shrink-0 rounded-md border border-white/[0.16] bg-white/[0.08] px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-[0.08em] text-white">
+                          <span className="shrink-0 rounded-md border border-white/[0.16] bg-[var(--ob-canvas)] px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-[0.08em] text-white">
                             You
                           </span>
                         )}

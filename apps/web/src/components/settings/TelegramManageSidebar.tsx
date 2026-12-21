@@ -381,7 +381,7 @@ function TelegramManageContent({
         </span>
       </div>
 
-      <label className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3.5 py-3">
+      <label className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-[var(--ob-surface)] px-3.5 py-3">
         <span className="text-xs font-bold text-white">Telegram alerts enabled</span>
         <input
           type="checkbox"
@@ -399,7 +399,7 @@ function TelegramManageContent({
           {(Object.keys(TELEGRAM_ACTION_LABELS) as TelegramNotificationAction[]).map((action) => (
             <label
               key={action}
-              className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-white/[0.02] px-3 py-2.5"
+              className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-[var(--ob-surface)] px-3 py-2.5"
             >
               <span className="text-[11px] font-semibold text-white/80">
                 {TELEGRAM_ACTION_LABELS[action]}
@@ -427,7 +427,7 @@ function TelegramManageContent({
           {(Object.keys(TELEGRAM_OBJECT_LABELS) as TelegramNotificationObject[]).map((object) => (
             <label
               key={object}
-              className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-white/[0.02] px-3 py-2.5"
+              className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-[var(--ob-surface)] px-3 py-2.5"
             >
               <span className="text-[11px] font-semibold text-white/80">
                 {TELEGRAM_OBJECT_LABELS[object]}
@@ -605,7 +605,7 @@ function TelegramManageContent({
                           type="button"
                           onClick={() => void copyPairCode()}
                           aria-label="Copy pairing code"
-                          className="flex cursor-pointer items-center gap-1 rounded-lg border border-white/10 px-2 py-1 text-[10px] font-bold text-white/60 transition-colors hover:text-white"
+                          className="flex cursor-pointer items-center gap-1 rounded-lg border border-white/10 bg-[var(--ob-canvas)] px-2 py-1 text-[10px] font-bold text-white/60 transition-colors hover:border-white/25 hover:text-white"
                         >
                           {copied ? (
                             <span className="text-emerald-400">Copied</span>
@@ -640,7 +640,7 @@ function TelegramManageContent({
                       type="button"
                       onClick={() => void checkStatus(true)}
                       disabled={actionBusy !== null}
-                      className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5 text-xs font-extrabold text-white transition-colors hover:bg-white/[0.08] disabled:opacity-50"
+                      className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-[var(--ob-surface)] px-3 py-2.5 text-xs font-extrabold text-white transition-colors hover:border-white/25 disabled:opacity-50"
                     >
                       {actionBusy === 'check' && (
                         <Loader2 size={13} className="animate-spin" />
@@ -651,7 +651,7 @@ function TelegramManageContent({
                       type="button"
                       onClick={() => void initialize(true)}
                       disabled={actionBusy !== null}
-                      className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2.5 text-xs font-bold text-white/65 transition-colors hover:bg-white/[0.07] hover:text-white disabled:opacity-50"
+                      className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-[var(--ob-surface)] px-3 py-2.5 text-xs font-bold text-white/65 transition-colors hover:border-white/25 hover:text-white disabled:opacity-50"
                     >
                       <RefreshCw size={13} />
                       New code

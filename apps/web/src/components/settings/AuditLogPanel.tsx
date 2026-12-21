@@ -48,14 +48,14 @@ const EMPTY_FILTERS: AuditFilters = {
 }
 
 const CARD_CLASS =
-  'rounded-2xl border-2 border-[var(--ob-border)] bg-[var(--ob-panel)] p-4 shadow-xl sm:p-5'
+  'rounded-2xl border-2 border-[var(--ob-border)] bg-[var(--ob-surface)] p-4 shadow-xl sm:p-5'
 const INPUT_CLASS =
-  'w-full rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2 text-xs text-[var(--ob-text)] outline-none focus:border-[var(--ob-primary)]'
+  'w-full rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-xs text-[var(--ob-text)] outline-none focus:border-[var(--ob-primary)]'
 const LABEL_CLASS = 'text-[10px] font-bold uppercase tracking-wider text-[var(--ob-text-subtle)]'
 const BTN_PRIMARY =
   'inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--ob-primary)] px-3.5 py-2 text-xs font-bold text-[var(--ob-on-primary)] transition-opacity hover:opacity-90 disabled:opacity-50'
 const BTN_GHOST =
-  'inline-flex items-center justify-center gap-2 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3.5 py-2 text-xs font-bold text-[var(--ob-text)] transition-colors hover:bg-[var(--ob-hover)] disabled:opacity-50'
+  'inline-flex items-center justify-center gap-2 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-2 text-xs font-bold text-[var(--ob-text)] transition-colors hover:border-[var(--ob-border-strong)] disabled:opacity-50'
 
 function formatTimestamp(value: string): string {
   if (!value) return '—'
@@ -250,6 +250,7 @@ export function AuditLogPanel({ mode }: { mode: 'account' | 'admin' }) {
         <div className="flex flex-col gap-1">
           <span className={LABEL_CLASS}>Source</span>
           <SidebarChoiceButton
+            surface="canvas"
             value={draft.source || 'All sources'}
             onClick={() =>
               openChoice({
@@ -302,6 +303,7 @@ export function AuditLogPanel({ mode }: { mode: 'account' | 'admin' }) {
         <div className="flex flex-col gap-1">
           <span className={LABEL_CLASS}>Status</span>
           <SidebarChoiceButton
+            surface="canvas"
             value={draft.status || 'All statuses'}
             onClick={() =>
               openChoice({
@@ -345,7 +347,7 @@ export function AuditLogPanel({ mode }: { mode: 'account' | 'admin' }) {
         </p>
       )}
 
-      <ul className="mt-4 divide-y divide-[var(--ob-border)] rounded-xl border border-[var(--ob-border)]">
+      <ul className="mt-4 divide-y divide-[var(--ob-border)] rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)]">
         {entries.length === 0 && (
           <li className="px-3 py-8 text-center text-xs text-[var(--ob-text-subtle)]">
             {loading ? 'Loading audit events…' : 'No audit events match these filters.'}
@@ -376,7 +378,7 @@ export function AuditLogPanel({ mode }: { mode: 'account' | 'admin' }) {
                       {entry.actorEmail || entry.actorUserId || entry.userId || 'unknown actor'}
                     </span>
                     {entry.actorType ? (
-                      <span className="rounded-full border border-[var(--ob-border)] px-1.5 py-px font-mono text-[9px] uppercase">
+                      <span className="rounded-full border border-[var(--ob-border)] bg-[var(--ob-surface)] px-1.5 py-px font-mono text-[9px] uppercase">
                         {entry.actorType}
                         {entry.actorId ? `:${shortId(entry.actorId)}` : ''}
                       </span>

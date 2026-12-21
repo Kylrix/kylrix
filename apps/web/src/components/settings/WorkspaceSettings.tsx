@@ -33,10 +33,10 @@ import {
 
 const WORKSPACE_SURFACES = {
   surface: 'rounded-[26px] border-2 border-[var(--ob-border)] bg-[var(--ob-surface)] shadow-[0_18px_48px_-28px_rgba(0,0,0,0.85)]',
-  panel: 'rounded-[22px] border border-[var(--ob-border-mid)] bg-[var(--ob-panel)]',
-  raised: 'rounded-[20px] border border-[var(--ob-border)] bg-[var(--ob-surface-raised)]',
-  inset: 'rounded-[18px] border border-[var(--ob-border)] bg-[var(--ob-surface-alt)]',
-  featured: 'rounded-[26px] border-2 border-[var(--ob-border-strong)] bg-[var(--ob-panel)] shadow-[0_18px_48px_-28px_rgba(0,0,0,0.85)]',
+  panel: 'rounded-[22px] border border-[var(--ob-border-mid)] bg-[var(--ob-surface)]',
+  raised: 'rounded-[20px] border border-[var(--ob-border)] bg-[var(--ob-surface)]',
+  inset: 'rounded-[18px] border border-[var(--ob-border)] bg-[var(--ob-surface)]',
+  featured: 'rounded-[26px] border-2 border-[var(--ob-border-strong)] bg-[var(--ob-surface)] shadow-[0_18px_48px_-28px_rgba(0,0,0,0.85)]',
 } as const
 
 type WorkspaceCardVariant = keyof typeof WORKSPACE_SURFACES
@@ -138,7 +138,7 @@ function WorkspaceDetailsCard({ workspace }: { workspace: Workspace }) {
                   setNotice(null)
                   setEditOpen(true)
                 }}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--ob-text-strong)] transition-colors hover:bg-[var(--ob-hover)]"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-1.5 text-xs font-semibold text-[var(--ob-text-strong)] transition-colors hover:border-[var(--ob-border-strong)]"
               >
                 <Pencil size={13} />
                 Edit details
@@ -182,7 +182,7 @@ function WorkspaceDetailsCard({ workspace }: { workspace: Workspace }) {
           {notice && <p className="text-xs font-medium text-[var(--ob-success)]">{notice}</p>}
         </div>
 
-        <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-[var(--ob-border)] px-3.5 py-2.5">
+        <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-2.5">
           <div className="min-w-0">
             <p className="text-[10px] font-semibold tracking-wide text-[var(--ob-text-subtle)] uppercase">
               Workspace ID
@@ -194,7 +194,7 @@ function WorkspaceDetailsCard({ workspace }: { workspace: Workspace }) {
           <button
             type="button"
             onClick={() => void copyId()}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[var(--ob-border)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text-strong)]"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-border-strong)] hover:text-[var(--ob-text-strong)]"
           >
             {copiedId ? <Check size={12} className="text-[var(--ob-success)]" /> : <Copy size={12} />}
             {copiedId ? 'Copied' : 'Copy'}
@@ -296,7 +296,7 @@ function WorkspaceCollaboratorsCard({
               onClick={() => setRefresh((count) => count + 1)}
               disabled={refreshing}
               aria-label="Refresh collaborators"
-              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text-strong)] disabled:opacity-50"
+              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-border-strong)] hover:text-[var(--ob-text-strong)] disabled:opacity-50"
             >
               <RefreshCw size={13} className={refreshing ? 'animate-spin' : ''} />
             </button>
@@ -306,12 +306,12 @@ function WorkspaceCollaboratorsCard({
 
       <div className="mt-4 flex flex-col gap-2">
         {members === null ? (
-          <div className="flex items-center gap-2 rounded-xl border border-[var(--ob-border)] px-3.5 py-3 text-xs font-medium text-[var(--ob-text-muted)]">
+          <div className="flex items-center gap-2 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-3 text-xs font-medium text-[var(--ob-text-muted)]">
             <Loader2 size={14} className="animate-spin" />
             Loading collaborators…
           </div>
         ) : members.length === 0 ? (
-          <p className="rounded-xl border border-[var(--ob-border)] px-3.5 py-3 text-xs text-[var(--ob-text-muted)]">
+          <p className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-3 text-xs text-[var(--ob-text-muted)]">
             No collaborators yet.
           </p>
         ) : (
@@ -345,11 +345,11 @@ function WorkspaceCollaboratorsCard({
                         {member.email}
                       </p>
                     </div>
-                    <span className="shrink-0 rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-bold tracking-wide text-[var(--ob-text-subtle)] uppercase">
+                    <span className="shrink-0 rounded-full border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2 py-0.5 text-[10px] font-bold tracking-wide text-[var(--ob-text-subtle)] uppercase">
                       {member.role === 'owner' ? 'owner' : member.scope}
                     </span>
                     {member.keychainScope && (
-                      <span className="shrink-0 rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-bold tracking-wide text-[var(--ob-text-subtle)] uppercase">
+                      <span className="shrink-0 rounded-full border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2 py-0.5 text-[10px] font-bold tracking-wide text-[var(--ob-text-subtle)] uppercase">
                         keychain
                       </span>
                     )}
@@ -358,14 +358,14 @@ function WorkspaceCollaboratorsCard({
                         type="button"
                         onClick={() => setConfirmRemoveId(member.userId)}
                         aria-label={`Remove ${member.name}`}
-                        className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-danger)]"
+                        className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-danger)]/40 hover:text-[var(--ob-danger)]"
                       >
                         <X size={15} />
                       </button>
                     )}
                   </div>
                   {confirming && canRemove && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--ob-danger)]/25 px-3 py-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--ob-danger)]/25 bg-[var(--ob-surface)] px-3 py-2">
                       <p className="text-xs leading-5 text-[var(--ob-text-muted)]">
                         Remove {member.name} from this workspace?
                       </p>
@@ -374,7 +374,7 @@ function WorkspaceCollaboratorsCard({
                           type="button"
                           onClick={() => setConfirmRemoveId(null)}
                           disabled={removing}
-                          className="rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] disabled:opacity-50"
+                          className="rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-border-strong)] disabled:opacity-50"
                         >
                           Cancel
                         </button>
@@ -382,7 +382,7 @@ function WorkspaceCollaboratorsCard({
                           type="button"
                           onClick={() => void removeMember(member.userId)}
                           disabled={removing}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ob-danger)]/40 px-2.5 py-1 text-xs font-semibold text-[var(--ob-danger)] transition-colors hover:bg-[var(--ob-danger)]/10 disabled:opacity-50"
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ob-danger)]/40 bg-[var(--ob-canvas)] px-2.5 py-1 text-xs font-semibold text-[var(--ob-danger)] transition-colors hover:bg-[var(--ob-danger)]/10 disabled:opacity-50"
                         >
                           {removing && <Loader2 size={12} className="animate-spin" />}
                           {removing ? 'Removing…' : 'Remove'}
@@ -441,7 +441,7 @@ function WorkspaceCollaboratorsCard({
                   setNotice(null)
                   setScopedOpen(true)
                 }}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--ob-text-strong)] transition-colors hover:bg-[var(--ob-hover)]"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--ob-text-strong)] transition-colors hover:border-[var(--ob-border-strong)]"
               >
                 <Copy size={12} />
                 Copy invite link
@@ -531,7 +531,7 @@ function WorkspaceDangerCard({ workspace }: { workspace: Workspace }) {
               setConfirming(true)
               setError(null)
             }}
-            className="inline-flex w-fit items-center gap-2 rounded-xl border border-[var(--ob-border)] px-3.5 py-2 text-xs font-semibold text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-danger)] hover:text-[var(--ob-danger)]"
+            className="inline-flex w-fit items-center gap-2 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-2 text-xs font-semibold text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-danger)] hover:text-[var(--ob-danger)]"
           >
             {isOwner ? <Trash2 size={14} /> : <LogOut size={14} />}
             {isOwner ? 'Delete workspace' : 'Leave workspace'}
@@ -548,7 +548,7 @@ function WorkspaceDangerCard({ workspace }: { workspace: Workspace }) {
                 type="button"
                 onClick={() => void act()}
                 disabled={busy}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-danger)] bg-[var(--ob-danger-soft,var(--ob-chip))] px-3.5 py-2 text-xs font-bold text-[var(--ob-danger)] transition-opacity hover:opacity-90 disabled:opacity-40"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-danger)] bg-[var(--ob-danger)]/10 px-3.5 py-2 text-xs font-bold text-[var(--ob-danger)] transition-opacity hover:opacity-90 disabled:opacity-40"
               >
                 {busy && <Loader2 size={13} className="animate-spin" />}
                 {busy
@@ -563,7 +563,7 @@ function WorkspaceDangerCard({ workspace }: { workspace: Workspace }) {
                 type="button"
                 onClick={() => setConfirming(false)}
                 disabled={busy}
-                className="rounded-xl border border-[var(--ob-border)] px-3.5 py-2 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] disabled:opacity-40"
+                className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3.5 py-2 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-border-strong)] disabled:opacity-40"
               >
                 Cancel
               </button>

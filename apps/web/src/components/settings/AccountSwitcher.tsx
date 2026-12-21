@@ -367,7 +367,7 @@ export function AccountSwitcher({ compact = false }: { compact?: boolean }) {
               type="button"
               onClick={() => setShowOtherAccounts((value) => !value)}
               aria-expanded={showOtherAccounts}
-              className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2.5 text-left transition-colors hover:border-[var(--ob-border-strong)] hover:bg-[var(--ob-hover)]"
+              className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2.5 text-left transition-colors hover:border-[var(--ob-border-strong)]"
             >
               <span className="flex min-w-0 items-center gap-2">
                 <Users size={13} className="shrink-0 text-[var(--ob-primary)]" />

@@ -49,7 +49,7 @@ function BannerColorField({
             const next = normalizeHexColor(event.target.value)
             if (next) onChange(next)
           }}
-          className="h-9 w-9 shrink-0 cursor-pointer rounded-lg border border-white/[0.12] bg-[#0A0908] p-1"
+          className="h-9 w-9 shrink-0 cursor-pointer rounded-lg border border-white/[0.12] bg-[var(--ob-canvas)] p-1"
           aria-label={`${label} color picker`}
         />
         <input
@@ -66,7 +66,7 @@ function BannerColorField({
           placeholder="#6366F1"
           spellCheck={false}
           autoCapitalize="none"
-          className="h-9 w-full min-w-0 rounded-lg border border-white/[0.12] bg-[#0A0908] px-2.5 font-mono text-xs font-semibold text-white outline-none transition-all placeholder:text-white/20 focus:border-[#6366F1]"
+          className="h-9 w-full min-w-0 rounded-lg border border-white/[0.12] bg-[var(--ob-canvas)] px-2.5 font-mono text-xs font-semibold text-white outline-none transition-all placeholder:text-white/20 focus:border-[#6366F1]"
         />
       </div>
     </label>
@@ -99,7 +99,7 @@ export function ProfileBannerEditor({
   }
 
   return (
-    <div className="flex flex-col gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.02] p-3.5">
+    <div className="flex flex-col gap-3 rounded-2xl border border-white/[0.08] bg-[var(--ob-surface)] p-3.5">
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="font-mono text-[10px] font-bold tracking-widest text-white/35 uppercase">
@@ -112,7 +112,7 @@ export function ProfileBannerEditor({
         <button
           type="button"
           onClick={() => onChange(DEFAULT_PROFILE_BANNER)}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/[0.1] px-2 py-1 text-[10px] font-bold text-white/50 transition-colors hover:bg-white/[0.05] hover:text-white"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/[0.1] bg-[var(--ob-canvas)] px-2 py-1 text-[10px] font-bold text-white/50 transition-colors hover:border-white/25 hover:text-white"
         >
           <RotateCcw size={11} />
           Reset
@@ -125,7 +125,7 @@ export function ProfileBannerEditor({
         aria-hidden="true"
       />
 
-      <div className="grid grid-cols-2 gap-1 rounded-xl border border-white/[0.12] bg-[#0A0908] p-1">
+      <div className="grid grid-cols-2 gap-1 rounded-xl border border-white/[0.12] bg-[var(--ob-canvas)] p-1">
         {(['gradient', 'solid'] as const).map((mode) => {
           const active = value.mode === mode
           return (
@@ -136,7 +136,7 @@ export function ProfileBannerEditor({
               className={`h-8 rounded-lg text-[11px] font-bold capitalize transition-all ${
                 active
                   ? 'bg-[#6366F1] text-white shadow-sm'
-                  : 'text-white/50 hover:bg-white/[0.05] hover:text-white'
+                  : 'bg-[var(--ob-surface)] text-white/60 hover:text-white'
               }`}
             >
               {mode}
@@ -231,12 +231,12 @@ export function ProfileBannerEditor({
             placeholder="linear-gradient(135deg, #6366F1, #4F46E5)"
             spellCheck={false}
             autoCapitalize="none"
-            className="h-9 w-full min-w-0 rounded-lg border border-white/[0.12] bg-[#0A0908] px-2.5 font-mono text-[11px] font-medium text-white outline-none transition-all placeholder:text-white/20 focus:border-[#6366F1]"
+            className="h-9 w-full min-w-0 rounded-lg border border-white/[0.12] bg-[var(--ob-canvas)] px-2.5 font-mono text-[11px] font-medium text-white outline-none transition-all placeholder:text-white/20 focus:border-[#6366F1]"
           />
           <button
             type="button"
             onClick={applyCode}
-            className="h-9 shrink-0 rounded-lg border border-white/[0.12] px-3 text-[11px] font-bold text-white/70 transition-colors hover:bg-white/[0.05] hover:text-white"
+            className="h-9 shrink-0 rounded-lg border border-white/[0.12] bg-[var(--ob-canvas)] px-3 text-[11px] font-bold text-white/70 transition-colors hover:border-white/25 hover:text-white"
           >
             Apply
           </button>

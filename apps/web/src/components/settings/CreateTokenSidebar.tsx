@@ -148,7 +148,7 @@ function CreateTokenContent({
           </SidebarCard>
           <div className="flex flex-col gap-1.5">
             <SidebarLabel>Your new key</SidebarLabel>
-            <code className="block w-full break-all rounded-xl border border-white/[0.12] bg-[#0A0908] px-3 py-2.5 font-mono text-xs leading-5 text-white select-all">
+            <code className="block w-full break-all rounded-xl border border-white/[0.12] bg-[var(--ob-surface)] px-3 py-2.5 font-mono text-xs leading-5 text-white select-all">
               {created}
             </code>
           </div>
@@ -237,7 +237,7 @@ function CreateTokenContent({
                   className={`cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
                     active
                       ? 'border-[#6366F1] bg-[#6366F1]/15 text-white'
-                      : 'border-white/10 text-white/45 hover:border-white/20 hover:text-white/70'
+                      : 'border-white/10 bg-[var(--ob-surface)] text-white/45 hover:border-white/20 hover:text-white/70'
                   }`}
                 >
                   {option.label}

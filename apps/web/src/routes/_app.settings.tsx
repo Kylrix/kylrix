@@ -356,10 +356,10 @@ const THEME_OPTIONS: { value: ThemeChoice; label: string; icon: typeof Sun }[] =
 
 const CARD_SURFACES = {
   surface: 'rounded-[26px] border-2 border-[var(--ob-border)] bg-[var(--ob-surface)] shadow-[0_18px_48px_-28px_rgba(0,0,0,0.85)]',
-  panel: 'rounded-[22px] border border-[var(--ob-border-mid)] bg-[var(--ob-panel)]',
-  raised: 'rounded-[20px] border border-[var(--ob-border)] bg-[var(--ob-surface-raised)]',
-  inset: 'rounded-[18px] border border-[var(--ob-border)] bg-[var(--ob-surface-alt)]',
-  featured: 'rounded-[26px] border-2 border-[var(--ob-border-strong)] bg-[var(--ob-panel)] shadow-[0_18px_48px_-28px_rgba(0,0,0,0.85)]',
+  panel: 'rounded-[22px] border border-[var(--ob-border-mid)] bg-[var(--ob-surface)]',
+  raised: 'rounded-[20px] border border-[var(--ob-border)] bg-[var(--ob-surface)]',
+  inset: 'rounded-[18px] border border-[var(--ob-border)] bg-[var(--ob-surface)]',
+  featured: 'rounded-[26px] border-2 border-[var(--ob-border-strong)] bg-[var(--ob-surface)] shadow-[0_18px_48px_-28px_rgba(0,0,0,0.85)]',
 } as const
 
 type SettingsCardVariant = keyof typeof CARD_SURFACES
@@ -627,7 +627,7 @@ function SettingsPage() {
         <button
           type="button"
           onClick={handleBack}
-          className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border-2 border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 text-xs font-bold text-[var(--ob-text)] transition-colors hover:border-[var(--ob-border-strong)] hover:bg-[var(--ob-hover)]"
+          className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border-2 border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 text-xs font-bold text-[var(--ob-text)] transition-colors hover:border-[var(--ob-border-strong)]"
         >
           <ArrowLeft size={15} />
           Back
@@ -645,7 +645,7 @@ function SettingsPage() {
 
       <div className="grid w-full min-w-0 grid-cols-1 items-start gap-6 md:gap-8 lg:grid-cols-[248px_minmax(0,1fr)]">
         <aside className="sticky top-[104px] z-10 hidden self-start lg:block">
-          <div className="flex w-full min-w-0 flex-col gap-3 rounded-2xl border-2 border-[var(--ob-border)] bg-[var(--ob-panel)] p-3 shadow-2xl">
+          <div className="flex w-full min-w-0 flex-col gap-3 rounded-2xl border-2 border-[var(--ob-border)] bg-[var(--ob-surface)] p-3 shadow-2xl">
             <div className="flex items-center justify-between border-b border-[var(--ob-border)] px-2 pt-1 pb-2">
               <span className="font-mono text-[10px] font-bold tracking-widest text-[var(--ob-text-subtle)] uppercase">
                 Settings
@@ -674,8 +674,8 @@ function SettingsPage() {
                           title={description}
                           className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border-2 px-3 py-2 text-left text-xs font-bold transition-colors ${
                             isActive
-                              ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)] text-[var(--ob-text-strong)]'
-                              : 'border-transparent text-[var(--ob-text-muted)] hover:border-[var(--ob-border)] hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]'
+                              ? 'border-[var(--ob-primary)] bg-[var(--ob-canvas)] text-[var(--ob-text-strong)]'
+                              : 'border-transparent text-[var(--ob-text-muted)] hover:border-[var(--ob-border)] hover:bg-[var(--ob-canvas)] hover:text-[var(--ob-text)]'
                           }`}
                         >
                           <span className="flex min-w-0 items-center gap-2.5">
@@ -720,7 +720,7 @@ function SettingsPage() {
                 onSelect: (value) => pick(value as SettingsTab),
               })
             }
-            className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl border-2 border-[var(--ob-border)] bg-[var(--ob-panel)] px-4 py-3 text-left transition-colors hover:border-[var(--ob-border-strong)]"
+            className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl border-2 border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 text-left transition-colors hover:border-[var(--ob-border-strong)]"
           >
             <span className="flex min-w-0 items-center gap-3">
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[var(--ob-primary)]/25 bg-[var(--ob-primary)]/10 text-[var(--ob-tone-indigo-soft)]">
@@ -789,7 +789,7 @@ function SettingsPage() {
                           <Link
                             to="/u/$username"
                             params={{ username: user.username }}
-                            className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 text-[11px] font-bold text-[var(--ob-text)] transition-colors hover:bg-[var(--ob-hover)] sm:w-auto"
+                            className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-4 text-[11px] font-bold text-[var(--ob-text)] transition-colors hover:border-[var(--ob-border-strong)] sm:w-auto"
                           >
                             View public profile
                           </Link>
@@ -798,7 +798,7 @@ function SettingsPage() {
                     </div>
 
                     <dl className="grid gap-px overflow-hidden rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-border)] sm:grid-cols-2 lg:grid-cols-4">
-                      <div className="flex flex-col gap-1 bg-[var(--ob-surface)] px-4 py-3">
+                      <div className="flex flex-col gap-1 bg-[var(--ob-canvas)] px-4 py-3">
                         <dt className="font-mono text-[9px] font-bold tracking-widest text-[var(--ob-text-subtle)] uppercase">
                           Username
                         </dt>
@@ -806,18 +806,18 @@ function SettingsPage() {
                           {user.username ? `@${user.username}` : 'Not set'}
                         </dd>
                       </div>
-                      <div className="flex flex-col gap-1 bg-[var(--ob-surface)] px-4 py-3">
+                      <div className="flex flex-col gap-1 bg-[var(--ob-canvas)] px-4 py-3">
                         <dt className="font-mono text-[9px] font-bold tracking-widest text-[var(--ob-text-subtle)] uppercase">
                           Email
                         </dt>
                         <dd className="flex items-center gap-2 truncate text-xs font-bold text-[var(--ob-text-strong)]">
                           <span className="truncate">{user.email}</span>
-                          <span className="shrink-0 rounded-full border border-[var(--ob-border)] bg-[var(--ob-surface-alt)] px-1.5 py-0.5 text-[8px] font-bold tracking-wide text-[var(--ob-text-subtle)] uppercase">
+                          <span className="shrink-0 rounded-full border border-[var(--ob-border)] bg-[var(--ob-surface)] px-1.5 py-0.5 text-[8px] font-bold tracking-wide text-[var(--ob-text-subtle)] uppercase">
                             Private
                           </span>
                         </dd>
                       </div>
-                      <div className="flex flex-col gap-1 bg-[var(--ob-surface)] px-4 py-3">
+                      <div className="flex flex-col gap-1 bg-[var(--ob-canvas)] px-4 py-3">
                         <dt className="font-mono text-[9px] font-bold tracking-widest text-[var(--ob-text-subtle)] uppercase">
                           Website
                         </dt>
@@ -836,7 +836,7 @@ function SettingsPage() {
                           )}
                         </dd>
                       </div>
-                      <div className="flex flex-col gap-1 bg-[var(--ob-surface)] px-4 py-3">
+                      <div className="flex flex-col gap-1 bg-[var(--ob-canvas)] px-4 py-3">
                         <dt className="font-mono text-[9px] font-bold tracking-widest text-[var(--ob-text-subtle)] uppercase">
                           Bio
                         </dt>
@@ -894,8 +894,8 @@ function SettingsPage() {
                         onClick={() => setTheme(value)}
                         className={`flex items-center gap-2 rounded-xl border-2 px-3.5 py-2 text-sm font-medium transition-colors ${
                           isActive
-                            ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)] text-[var(--ob-text-strong)]'
-                            : 'border-[var(--ob-border)] text-[var(--ob-text-muted)] hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]'
+                            ? 'border-[var(--ob-primary)] bg-[var(--ob-canvas)] text-[var(--ob-text-strong)]'
+                            : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] text-[var(--ob-text-muted)] hover:border-[var(--ob-border-strong)] hover:text-[var(--ob-text)]'
                         }`}
                       >
                         <Icon size={15} />
@@ -937,7 +937,7 @@ function SettingsPage() {
                   </div>
                   <Link
                     to="/trash"
-                    className="inline-flex h-9 shrink-0 items-center gap-2 rounded-xl border-2 border-[var(--ob-border)] px-3.5 text-xs font-bold text-[var(--ob-text)] transition-colors hover:border-[var(--ob-border-strong)] hover:bg-[var(--ob-hover)]"
+                    className="bg-[var(--ob-canvas)] inline-flex h-9 shrink-0 items-center gap-2 rounded-xl border-2 border-[var(--ob-border)] px-3.5 text-xs font-bold text-[var(--ob-text)] transition-colors hover:border-[var(--ob-border-strong)]"
                   >
                     <Trash2 size={14} />
                     Open trash
@@ -985,7 +985,7 @@ function SettingsPage() {
                   <button
                     type="button"
                     onClick={() => void signOut()}
-                    className="inline-flex h-10 w-full shrink-0 items-center justify-center gap-2 rounded-xl border-2 border-[var(--ob-danger)]/40 bg-[var(--ob-panel)] px-5 text-xs font-extrabold text-[var(--ob-danger)] transition-colors hover:bg-[var(--ob-danger)]/10 sm:w-auto"
+                    className="inline-flex h-10 w-full shrink-0 items-center justify-center gap-2 rounded-xl border-2 border-[var(--ob-danger)]/40 bg-[var(--ob-canvas)] px-5 text-xs font-extrabold text-[var(--ob-danger)] transition-colors hover:bg-[var(--ob-danger)]/10 sm:w-auto"
                   >
                     <LogOut size={14} />
                     Sign out
@@ -1246,7 +1246,7 @@ function ScheduledReminders({ jobs }: { jobs: UpcomingJob[] }) {
             type="button"
             onClick={() => cancel(job.id)}
             disabled={busyId === job.id}
-            className="shrink-0 rounded-lg border border-[var(--ob-border)] p-1.5 text-[var(--ob-text-muted)] hover:bg-[var(--ob-hover)] hover:text-[var(--ob-danger)] disabled:opacity-50"
+            className="bg-[var(--ob-canvas)] shrink-0 rounded-lg border border-[var(--ob-border)] p-1.5 text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-danger)]/40 hover:text-[var(--ob-danger)] disabled:opacity-50"
             aria-label={`Cancel ${job.title}`}
           >
             <Trash2 size={14} />
@@ -1368,7 +1368,7 @@ function AgentsSettingsTab({
                     type="button"
                     disabled={Boolean(busyClient)}
                     onClick={() => void disconnectClient(client)}
-                    className="shrink-0 rounded-lg border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-danger)]/40 hover:text-[var(--ob-danger)] disabled:opacity-50"
+                    className="shrink-0 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-danger)]/40 hover:text-[var(--ob-danger)] disabled:opacity-50"
                   >
                     {busy ? 'Disconnecting…' : 'Disconnect'}
                   </button>
@@ -1420,7 +1420,7 @@ function AgentsSettingsTab({
                   </p>
                 </div>
                 {session.status && (
-                  <span className="shrink-0 rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)] uppercase">
+                  <span className="shrink-0 rounded-full border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2 py-0.5 text-[10px] font-medium text-[var(--ob-text-subtle)] uppercase">
                     {session.status}
                   </span>
                 )}
@@ -1494,7 +1494,7 @@ function DeveloperTokens({
       {error && <p className="text-xs font-medium text-[var(--ob-danger)]">{error}</p>}
 
       {tokens.length > 0 && (
-        <ul className="flex flex-col divide-y divide-[var(--ob-border)] rounded-xl border border-[var(--ob-border)]">
+        <ul className="flex flex-col divide-y divide-[var(--ob-border)] rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)]">
           {tokens.map((token) => (
             <li key={token.id} className="flex items-center gap-3 px-3.5 py-2.5">
               <KeyRound size={15} className="shrink-0 text-[var(--ob-text-subtle)]" />
@@ -1518,7 +1518,7 @@ function DeveloperTokens({
                   type="button"
                   disabled={busy}
                   onClick={() => void revoke(token.id)}
-                  className="shrink-0 rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-[11px] font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-danger)]/40 hover:text-[var(--ob-danger)] disabled:opacity-50"
+                  className="shrink-0 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-danger)]/40 hover:text-[var(--ob-danger)] disabled:opacity-50"
                 >
                   Revoke
                 </button>
@@ -1616,13 +1616,13 @@ function DataTransfer({ signedIn }: { signedIn: boolean }) {
           type="button"
           onClick={() => void doExport()}
           disabled={busy !== null}
-          className="inline-flex items-center gap-2 rounded-xl border border-[var(--ob-border)] px-3.5 py-2 text-sm font-medium text-[var(--ob-text)] transition-colors hover:bg-[var(--ob-hover)] disabled:opacity-50"
+          className="bg-[var(--ob-canvas)] inline-flex items-center gap-2 rounded-xl border border-[var(--ob-border)] px-3.5 py-2 text-sm font-medium text-[var(--ob-text)] transition-colors hover:border-[var(--ob-border-strong)] disabled:opacity-50"
         >
           <Download size={15} />
           {busy === 'export' ? 'Exporting…' : signedIn ? 'Export' : 'Export this device'}
         </button>
         <label
-          className={`inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[var(--ob-border)] px-3.5 py-2 text-sm font-medium text-[var(--ob-text)] transition-colors hover:bg-[var(--ob-hover)] ${
+          className={`bg-[var(--ob-canvas)] inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[var(--ob-border)] px-3.5 py-2 text-sm font-medium text-[var(--ob-text)] transition-colors hover:border-[var(--ob-border-strong)] ${
             busy !== null || !signedIn ? 'pointer-events-none opacity-50' : ''
           }`}
         >
@@ -1866,7 +1866,7 @@ function ConnectedAccounts({
                     type="button"
                     disabled={Boolean(isBusy)}
                     onClick={() => void disconnect(linked.id)}
-                    className="rounded-lg border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)] disabled:opacity-50"
+                    className="bg-[var(--ob-surface)] rounded-lg border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-border-strong)] hover:text-[var(--ob-text)] disabled:opacity-50"
                   >
                     {isBusy ? '…' : 'Disconnect'}
                   </button>
@@ -1935,7 +1935,7 @@ function ConnectedAccounts({
                         type="button"
                         disabled={busy === `cli:${client.id}`}
                         onClick={() => void revokeCli(client.id)}
-                        className="rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-danger)] disabled:opacity-50"
+                        className="bg-[var(--ob-canvas)] rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-danger)]/40 hover:text-[var(--ob-danger)] disabled:opacity-50"
                       >
                         {busy === `cli:${client.id}` ? '…' : 'Sign out'}
                       </button>
@@ -1975,7 +1975,7 @@ function ConnectedAccounts({
                   type="button"
                   disabled={busy === 'all-apps'}
                   onClick={() => setConfirmRevokeAll(false)}
-                  className="rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)] disabled:opacity-50"
+                  className="bg-[var(--ob-canvas)] rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-border-strong)] hover:text-[var(--ob-text)] disabled:opacity-50"
                 >
                   Cancel
                 </button>
@@ -1985,7 +1985,7 @@ function ConnectedAccounts({
                 type="button"
                 disabled={Boolean(busy)}
                 onClick={() => setConfirmRevokeAll(true)}
-                className="rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-danger)] disabled:opacity-50"
+                className="bg-[var(--ob-canvas)] rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-danger)]/40 hover:text-[var(--ob-danger)] disabled:opacity-50"
               >
                 Revoke all
               </button>
@@ -2019,7 +2019,7 @@ function ConnectedAccounts({
                   type="button"
                   disabled={busy === app.consentId}
                   onClick={() => void revoke(app.consentId)}
-                  className="rounded-lg border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)] disabled:opacity-50"
+                  className="bg-[var(--ob-surface)] rounded-lg border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-border-strong)] hover:text-[var(--ob-text)] disabled:opacity-50"
                 >
                   {busy === app.consentId ? '…' : 'Revoke'}
                 </button>
@@ -2085,7 +2085,7 @@ function DiscordConnectionCard() {
         <button
           type="button"
           onClick={() => setManageOpen(true)}
-          className="rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text-strong)]"
+          className="bg-[var(--ob-surface)] rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-border-strong)] hover:text-[var(--ob-text-strong)]"
         >
           Manage
         </button>
@@ -2147,7 +2147,7 @@ function TelegramConnectionCard() {
         <button
           type="button"
           onClick={() => setManageOpen(true)}
-          className="rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text-strong)]"
+          className="bg-[var(--ob-surface)] rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-border-strong)] hover:text-[var(--ob-text-strong)]"
         >
           Manage
         </button>

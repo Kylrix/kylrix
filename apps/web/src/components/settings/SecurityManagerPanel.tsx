@@ -213,7 +213,7 @@ export function SecurityManagerPanel({ hasTeams }: { hasTeams: boolean }) {
             type="button"
             disabled={busy !== null}
             onClick={() => void scan()}
-            className="inline-flex items-center gap-2 rounded-xl border-2 border-[var(--ob-border)] bg-[var(--ob-surface)] px-3.5 py-2 text-xs font-semibold text-[var(--ob-text-strong)] transition-colors hover:bg-[var(--ob-hover)] disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-xl border-2 border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-2 text-xs font-semibold text-[var(--ob-text-strong)] transition-colors hover:border-[var(--ob-border-strong)] disabled:opacity-50"
           >
             {busy === 'scan' ? (
               <Loader2 size={14} className="animate-spin" />
@@ -280,7 +280,7 @@ export function SecurityManagerPanel({ hasTeams }: { hasTeams: boolean }) {
             will show up here as it happens.
           </p>
         ) : (
-          <ul className="mt-3 flex flex-col divide-y divide-[var(--ob-border)] rounded-xl border border-[var(--ob-border)]">
+          <ul className="mt-3 flex flex-col divide-y divide-[var(--ob-border)] rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)]">
             {data.tokens.map((item) => {
               const { token, state } = item
               const disabled = busy !== null
@@ -327,7 +327,7 @@ export function SecurityManagerPanel({ hasTeams }: { hasTeams: boolean }) {
                           {state.indicators.map((indicator) => (
                             <span
                               key={indicator}
-                              className="rounded-md border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--ob-text-muted)]"
+                              className="rounded-md border border-[var(--ob-border)] bg-[var(--ob-surface)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--ob-text-muted)]"
                             >
                               {indicator}
                             </span>
@@ -348,7 +348,7 @@ export function SecurityManagerPanel({ hasTeams }: { hasTeams: boolean }) {
                             }),
                           )
                         }
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 px-2.5 py-1 text-[11px] font-semibold text-amber-600 transition-colors hover:bg-amber-500/10 disabled:opacity-50 dark:text-amber-400"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-[var(--ob-surface)] px-2.5 py-1 text-[11px] font-semibold text-amber-600 transition-colors hover:bg-amber-500/10 disabled:opacity-50 dark:text-amber-400"
                       >
                         <AlertTriangle size={12} />
                         Report leak
@@ -363,7 +363,7 @@ export function SecurityManagerPanel({ hasTeams }: { hasTeams: boolean }) {
                             }),
                           )
                         }
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ob-text-muted)] transition-colors hover:bg-[var(--ob-hover)] disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-border-strong)] disabled:opacity-50"
                       >
                         <ShieldX size={12} />
                         Restrict
@@ -378,7 +378,7 @@ export function SecurityManagerPanel({ hasTeams }: { hasTeams: boolean }) {
                             }),
                           )
                         }
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ob-danger)]/40 px-2.5 py-1 text-[11px] font-semibold text-[var(--ob-danger)] transition-colors hover:bg-[var(--ob-danger-soft)] disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ob-danger)]/40 bg-[var(--ob-surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ob-danger)] transition-colors hover:bg-[var(--ob-danger)]/10 disabled:opacity-50"
                       >
                         <Zap size={12} />
                         Revoke now
@@ -403,7 +403,7 @@ export function SecurityManagerPanel({ hasTeams }: { hasTeams: boolean }) {
             <code className="font-mono text-[11px]">security:write</code>. Revocations take effect
             immediately.
           </p>
-          <ul className="mt-3 flex flex-col divide-y divide-[var(--ob-border)] rounded-xl border border-[var(--ob-border)]">
+          <ul className="mt-3 flex flex-col divide-y divide-[var(--ob-border)] rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)]">
             {data.endpoints.map((endpoint) => {
               const url = `${origin}${endpoint.path}`
               return (
@@ -411,7 +411,7 @@ export function SecurityManagerPanel({ hasTeams }: { hasTeams: boolean }) {
                   key={`${endpoint.method}:${endpoint.path}`}
                   className="flex flex-wrap items-center gap-2 px-3 py-2.5"
                 >
-                  <span className="rounded-md border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[var(--ob-text-strong)]">
+                  <span className="rounded-md border border-[var(--ob-border)] bg-[var(--ob-surface)] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[var(--ob-text-strong)]">
                     {endpoint.method}
                   </span>
                   <div className="min-w-0 flex-1">
@@ -423,7 +423,7 @@ export function SecurityManagerPanel({ hasTeams }: { hasTeams: boolean }) {
                   <button
                     type="button"
                     onClick={() => void copy(url)}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[var(--ob-border)] px-2 py-1 text-[10px] font-semibold text-[var(--ob-text-muted)] hover:bg-[var(--ob-hover)]"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2 py-1 text-[10px] font-semibold text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-border-strong)]"
                   >
                     {copied === url ? <Check size={11} /> : <Copy size={11} />}
                     {copied === url ? 'Copied' : 'Copy URL'}
@@ -444,7 +444,7 @@ export function SecurityManagerPanel({ hasTeams }: { hasTeams: boolean }) {
           {data.events.length === 0 ? (
             <p className="mt-3 text-xs text-[var(--ob-text-muted)]">No incidents recorded yet.</p>
           ) : (
-            <ul className="mt-3 flex flex-col divide-y divide-[var(--ob-border)] rounded-xl border border-[var(--ob-border)]">
+            <ul className="mt-3 flex flex-col divide-y divide-[var(--ob-border)] rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)]">
               {data.events.slice(0, 30).map((event) => (
                 <li key={event.id} className="flex items-start gap-3 px-3.5 py-2.5">
                   <span

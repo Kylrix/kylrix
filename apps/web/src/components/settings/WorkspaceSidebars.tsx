@@ -256,7 +256,7 @@ function AddCollaboratorContent({
         }}
         className="flex flex-col gap-4"
       >
-        <div className="flex flex-col gap-2 rounded-[18px] border border-white/[0.14] bg-[#000000] p-3.5">
+        <div className="flex flex-col gap-2 rounded-[18px] border border-white/[0.14] bg-[var(--ob-surface)] p-3.5">
           <label
             htmlFor="workspace-collaborator-search"
             className="font-mono text-[10px] font-bold tracking-[0.16em] text-white uppercase"
@@ -305,9 +305,11 @@ const SCOPES: Array<{ value: WorkspaceAccessScope; label: string; description: s
 function ScopePicker({
   value,
   onChange,
+  surface = 'canvas',
 }: {
   value: WorkspaceAccessScope
   onChange: (value: WorkspaceAccessScope) => void
+  surface?: 'canvas' | 'surface'
 }) {
   return (
     <div className="grid grid-cols-3 gap-1.5">
@@ -321,7 +323,7 @@ function ScopePicker({
             className={`rounded-xl border px-2.5 py-2 text-xs font-bold transition-colors ${
               selected
                 ? 'border-[#6366F1]/50 bg-[#6366F1]/15 text-white'
-                : 'border-white/[0.08] bg-black text-white hover:bg-[#1f1d1b] hover:text-white'
+                : `border-white/[0.08] ${surface === 'canvas' ? 'bg-[var(--ob-canvas)]' : 'bg-[var(--ob-surface)]'} text-white hover:border-white/20 hover:text-white`
             }`}
           >
             {entry.label}
@@ -335,12 +337,14 @@ function ScopePicker({
 function KeychainToggle({
   checked,
   onChange,
+  surface = 'canvas',
 }: {
   checked: boolean
   onChange: (checked: boolean) => void
+  surface?: 'canvas' | 'surface'
 }) {
   return (
-    <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-white/[0.08] bg-black px-3 py-2.5">
+    <label className={`flex cursor-pointer items-start gap-2.5 rounded-xl border border-white/[0.08] px-3 py-2.5 ${surface === 'canvas' ? 'bg-[var(--ob-canvas)]' : 'bg-[var(--ob-surface)]'}`}>
       <input
         type="checkbox"
         checked={checked}
@@ -756,13 +760,13 @@ function ScopedInvitesContent({
   const renderManageControls = (key: string) => {
     const saving = savingKey === key
     return (
-      <div className="flex flex-col gap-2.5 rounded-xl border border-white/[0.08] bg-black p-3">
+      <div className="flex flex-col gap-2.5 rounded-xl border border-white/[0.08] bg-[var(--ob-canvas)] p-3">
         <div className="flex flex-col gap-1.5">
           <SidebarLabel>Access scope</SidebarLabel>
-          <ScopePicker value={editScope} onChange={setEditScope} />
+          <ScopePicker surface="surface" value={editScope} onChange={setEditScope} />
           <PermissionSummary scope={editScope} keychainScope={editKeychain} />
         </div>
-        <KeychainToggle checked={editKeychain} onChange={setEditKeychain} />
+        <KeychainToggle surface="surface" checked={editKeychain} onChange={setEditKeychain} />
         <p className="text-[10px] leading-4 font-medium text-white">
           Changes apply when you save. Existing recipients keep access until they rejoin with this
           link; revoke the link to cut off sharing immediately.
@@ -777,7 +781,7 @@ function ScopedInvitesContent({
             type="button"
             onClick={cancelEdit}
             disabled={saving}
-            className="rounded-lg border border-white/[0.1] px-2.5 py-1.5 text-[11px] font-semibold text-white transition-colors hover:bg-[#1f1d1b] disabled:opacity-50"
+            className="rounded-lg border border-white/[0.1] bg-[var(--ob-surface)] px-2.5 py-1.5 text-[11px] font-semibold text-white transition-colors hover:border-white/25 disabled:opacity-50"
           >
             Cancel
           </button>
@@ -821,7 +825,7 @@ function ScopedInvitesContent({
       }
     >
       <div className="flex flex-col gap-4">
-        <div className="rounded-xl border border-white/[0.08] bg-black p-3.5">
+        <div className="rounded-xl border border-white/[0.08] bg-[var(--ob-surface)] p-3.5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Link2 size={14} className="text-white" />
@@ -836,7 +840,7 @@ function ScopedInvitesContent({
           </p>
 
           {activeInvite ? (
-            <div className="mt-3 flex items-center gap-2 rounded-lg border border-white/[0.08] bg-black px-2.5 py-1.5">
+            <div className="mt-3 flex items-center gap-2 rounded-lg border border-white/[0.08] bg-[var(--ob-canvas)] px-2.5 py-1.5">
               <Link2 size={12} className="shrink-0 text-white" />
               <span className="min-w-0 flex-1 truncate font-mono text-[10px] text-white">
                 {origin}/workspace/{workspaceId}/{activeInvite.code}
@@ -844,7 +848,7 @@ function ScopedInvitesContent({
               <button
                 type="button"
                 onClick={() => void copyLink(`active:${activeInvite.id}`, activeInvite.code)}
-                className="inline-flex shrink-0 items-center gap-1 rounded-md border border-white/[0.1] px-2 py-1 text-[10px] font-bold text-white transition-colors hover:bg-[#1f1d1b] hover:text-white"
+                className="inline-flex shrink-0 items-center gap-1 rounded-md border border-white/[0.1] bg-[var(--ob-surface)] px-2 py-1 text-[10px] font-bold text-white transition-colors hover:border-white/25 hover:text-white"
               >
                 {copiedKey === `active:${activeInvite.id}` ? (
                   <Check size={11} className="text-emerald-400" />
@@ -855,19 +859,19 @@ function ScopedInvitesContent({
               </button>
             </div>
           ) : minting ? (
-            <p className="mt-3 flex items-center gap-2 rounded-lg border border-white/[0.08] px-2.5 py-2 text-[11px] font-medium text-white">
+            <p className="mt-3 flex items-center gap-2 rounded-lg border border-white/[0.08] bg-[var(--ob-canvas)] px-2.5 py-2 text-[11px] font-medium text-white">
               <Loader2 size={12} className="animate-spin" />
               Minting your invite link…
             </p>
           ) : (
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-500/25 px-2.5 py-2">
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-500/25 bg-[var(--ob-canvas)] px-2.5 py-2">
               <p className="text-[11px] font-medium text-red-300">
                 {mintError || 'Could not create an invite link.'}
               </p>
               <button
                 type="button"
                 onClick={() => void mintActiveInvite()}
-                className="rounded-md border border-white/[0.1] px-2 py-1 text-[10px] font-bold text-white transition-colors hover:bg-[#1f1d1b]"
+                className="rounded-md border border-white/[0.1] bg-[var(--ob-surface)] px-2 py-1 text-[10px] font-bold text-white transition-colors hover:border-white/25"
               >
                 Retry
               </button>
@@ -886,13 +890,14 @@ function ScopedInvitesContent({
                 }}
                 placeholder="Contractor, design review…"
                 maxLength={80}
-                className={SIDEBAR_INPUT}
+                className={`${SIDEBAR_INPUT} !bg-[var(--ob-canvas)]`}
               />
             </label>
 
             <div className="flex flex-col gap-1.5">
               <SidebarLabel>Access scope</SidebarLabel>
               <ScopePicker
+                surface="canvas"
                 value={activeScope}
                 onChange={(next) => changeActivePermission(next, activeKeychain)}
               />
@@ -900,6 +905,7 @@ function ScopedInvitesContent({
             </div>
 
             <KeychainToggle
+              surface="canvas"
               checked={activeKeychain}
               onChange={(next) => changeActivePermission(activeScope, next)}
             />
@@ -917,21 +923,21 @@ function ScopedInvitesContent({
             <p className="text-[10px] font-bold tracking-wide text-white uppercase">
               Previous links
             </p>
-            <span className="rounded-full border border-white/[0.08] px-2 py-0.5 text-[10px] font-bold text-white">
+            <span className="rounded-full border border-white/[0.08] bg-[var(--ob-surface)] px-2 py-0.5 text-[10px] font-bold text-white">
               {previousCount}
             </span>
           </div>
 
           {defaultInvite ? (
-            <div className="flex flex-col gap-2 rounded-xl border border-white/[0.08] bg-black px-3.5 py-3">
+            <div className="flex flex-col gap-2 rounded-xl border border-white/[0.08] bg-[var(--ob-surface)] px-3.5 py-3">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="truncate text-sm font-bold text-white">Default invite</p>
                   <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] font-bold tracking-wide text-white uppercase">
-                    <span className="rounded-full border border-white/[0.1] px-2 py-0.5">
+                    <span className="rounded-full border border-white/[0.1] bg-[var(--ob-canvas)] px-2 py-0.5">
                       {defaultInvite.scope}
                     </span>
-                    <span className="inline-flex items-center gap-1 rounded-full border border-white/[0.1] px-2 py-0.5">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-white/[0.1] bg-[var(--ob-canvas)] px-2 py-0.5">
                       <KeyRound size={10} />
                       {defaultInvite.keychainScope ? 'Keychain access' : 'No keychain'}
                     </span>
@@ -944,13 +950,13 @@ function ScopedInvitesContent({
                       ? cancelEdit()
                       : startEdit('default', defaultInvite.scope, defaultInvite.keychainScope)
                   }
-                  className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-white/[0.1] px-2 py-1 text-[10px] font-bold text-white transition-colors hover:bg-[#1f1d1b]"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-white/[0.1] bg-[var(--ob-canvas)] px-2 py-1 text-[10px] font-bold text-white transition-colors hover:border-white/25"
                 >
                   <Settings2 size={11} />
                   {editingKey === 'default' ? 'Close' : 'Manage'}
                 </button>
               </div>
-              <div className="flex items-center gap-2 rounded-lg border border-white/[0.08] bg-black px-2.5 py-1.5">
+              <div className="flex items-center gap-2 rounded-lg border border-white/[0.08] bg-[var(--ob-canvas)] px-2.5 py-1.5">
                 <Link2 size={12} className="shrink-0 text-white" />
                 <span className="min-w-0 flex-1 truncate font-mono text-[10px] text-white">
                   {origin}/workspace/{workspaceId}/{defaultInvite.code}
@@ -958,7 +964,7 @@ function ScopedInvitesContent({
                 <button
                   type="button"
                   onClick={() => void copyLink('default', defaultInvite.code)}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-md border border-white/[0.1] px-2 py-1 text-[10px] font-bold text-white transition-colors hover:bg-[#1f1d1b] hover:text-white"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-md border border-white/[0.1] bg-[var(--ob-surface)] px-2 py-1 text-[10px] font-bold text-white transition-colors hover:border-white/25 hover:text-white"
                 >
                   {copiedKey === 'default' ? (
                     <Check size={11} className="text-emerald-400" />
@@ -971,18 +977,18 @@ function ScopedInvitesContent({
               {editingKey === 'default' && renderManageControls('default')}
             </div>
           ) : loading ? (
-            <p className="flex items-center gap-2 rounded-xl border border-white/[0.08] px-3.5 py-3 text-xs leading-5 font-medium text-white">
+            <p className="flex items-center gap-2 rounded-xl border border-white/[0.08] bg-[var(--ob-surface)] px-3.5 py-3 text-xs leading-5 font-medium text-white">
               <Loader2 size={13} className="animate-spin" />
               Preparing default invite link…
             </p>
           ) : (
-            <p className="rounded-xl border border-white/[0.08] px-3.5 py-3 text-xs leading-5 font-medium text-white">
+            <p className="rounded-xl border border-white/[0.08] bg-[var(--ob-surface)] px-3.5 py-3 text-xs leading-5 font-medium text-white">
               Default invite link is unavailable right now.
             </p>
           )}
 
           {invites === null && loading ? (
-            <p className="flex items-center gap-2 rounded-xl border border-white/[0.08] px-3.5 py-3 text-xs leading-5 font-medium text-white">
+            <p className="flex items-center gap-2 rounded-xl border border-white/[0.08] bg-[var(--ob-surface)] px-3.5 py-3 text-xs leading-5 font-medium text-white">
               <Loader2 size={13} className="animate-spin" />
               Loading previous invite links…
             </p>
@@ -996,7 +1002,7 @@ function ScopedInvitesContent({
                 return (
                   <li
                     key={invite.id}
-                    className="flex flex-col gap-2 rounded-xl border border-white/[0.08] bg-black px-3.5 py-3"
+                    className="flex flex-col gap-2 rounded-xl border border-white/[0.08] bg-[var(--ob-surface)] px-3.5 py-3"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
@@ -1004,10 +1010,10 @@ function ScopedInvitesContent({
                           {invite.label || 'Invite link'}
                         </p>
                         <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] font-bold tracking-wide text-white uppercase">
-                          <span className="rounded-full border border-white/[0.1] px-2 py-0.5">
+                          <span className="rounded-full border border-white/[0.1] bg-[var(--ob-canvas)] px-2 py-0.5">
                             {invite.scope}
                           </span>
-                          <span className="inline-flex items-center gap-1 rounded-full border border-white/[0.1] px-2 py-0.5">
+                          <span className="inline-flex items-center gap-1 rounded-full border border-white/[0.1] bg-[var(--ob-canvas)] px-2 py-0.5">
                             <KeyRound size={10} />
                             {invite.keychainScope ? 'Keychain access' : 'No keychain'}
                           </span>
@@ -1021,7 +1027,7 @@ function ScopedInvitesContent({
                               ? cancelEdit()
                               : startEdit(invite.id, invite.scope, invite.keychainScope)
                           }
-                          className="inline-flex items-center gap-1 rounded-lg border border-white/[0.1] px-2 py-1 text-[10px] font-bold text-white transition-colors hover:bg-[#1f1d1b]"
+                          className="inline-flex items-center gap-1 rounded-lg border border-white/[0.1] bg-[var(--ob-canvas)] px-2 py-1 text-[10px] font-bold text-white transition-colors hover:border-white/25"
                         >
                           <Settings2 size={11} />
                           {editing ? 'Close' : 'Manage'}
@@ -1031,7 +1037,7 @@ function ScopedInvitesContent({
                             type="button"
                             onClick={() => setConfirmRevokeId(invite.id)}
                             aria-label="Revoke invite"
-                            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-white transition-colors hover:bg-[#1f1d1b] hover:text-red-300"
+                            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-white/10 bg-[var(--ob-canvas)] text-white transition-colors hover:border-red-500/40 hover:text-red-300"
                           >
                             <X size={14} />
                           </button>
@@ -1039,7 +1045,7 @@ function ScopedInvitesContent({
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 rounded-lg border border-white/[0.08] bg-black px-2.5 py-1.5">
+                    <div className="flex items-center gap-2 rounded-lg border border-white/[0.08] bg-[var(--ob-canvas)] px-2.5 py-1.5">
                       <Link2 size={12} className="shrink-0 text-white" />
                       <span className="min-w-0 flex-1 truncate font-mono text-[10px] text-white">
                         {link}
@@ -1047,7 +1053,7 @@ function ScopedInvitesContent({
                       <button
                         type="button"
                         onClick={() => void copyLink(invite.id, invite.code)}
-                        className="inline-flex shrink-0 items-center gap-1 rounded-md border border-white/[0.1] px-2 py-1 text-[10px] font-bold text-white transition-colors hover:bg-[#1f1d1b] hover:text-white"
+                        className="inline-flex shrink-0 items-center gap-1 rounded-md border border-white/[0.1] bg-[var(--ob-surface)] px-2 py-1 text-[10px] font-bold text-white transition-colors hover:border-white/25 hover:text-white"
                       >
                         {copiedKey === invite.id ? (
                           <Check size={11} className="text-emerald-400" />
@@ -1061,7 +1067,7 @@ function ScopedInvitesContent({
                     {editing && renderManageControls(invite.id)}
 
                     {confirming && (
-                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-500/25 px-3 py-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-500/25 bg-[var(--ob-canvas)] px-3 py-2">
                         <p className="text-[11px] font-medium text-white">
                           Revoke this invite link?
                         </p>
@@ -1070,7 +1076,7 @@ function ScopedInvitesContent({
                             type="button"
                             onClick={() => setConfirmRevokeId(null)}
                             disabled={revoking}
-                            className="rounded-lg border border-white/[0.1] px-2 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-[#1f1d1b] disabled:opacity-50"
+                            className="rounded-lg border border-white/[0.1] bg-[var(--ob-surface)] px-2 py-1 text-[11px] font-semibold text-white transition-colors hover:border-white/25 disabled:opacity-50"
                           >
                             Cancel
                           </button>
@@ -1078,7 +1084,7 @@ function ScopedInvitesContent({
                             type="button"
                             onClick={() => void revoke(invite.id)}
                             disabled={revoking}
-                            className="inline-flex items-center gap-1 rounded-lg border border-red-500/40 px-2 py-1 text-[11px] font-bold text-red-300 transition-colors hover:bg-red-500/10 disabled:opacity-50"
+                            className="inline-flex items-center gap-1 rounded-lg border border-red-500/40 bg-[var(--ob-canvas)] px-2 py-1 text-[11px] font-bold text-red-300 transition-colors hover:bg-red-500/10 disabled:opacity-50"
                           >
                             {revoking && <Loader2 size={11} className="animate-spin" />}
                             {revoking ? 'Revoking…' : 'Revoke'}
@@ -1091,7 +1097,7 @@ function ScopedInvitesContent({
               })}
             </ul>
           ) : (
-            <p className="rounded-xl border border-white/[0.08] px-3.5 py-3 text-xs leading-5 font-medium text-white">
+            <p className="rounded-xl border border-white/[0.08] bg-[var(--ob-surface)] px-3.5 py-3 text-xs leading-5 font-medium text-white">
               Previous links will appear here as you open new invite sessions.
             </p>
           )}

@@ -3,10 +3,10 @@ import { ArrowLeft, Check, RotateCcw, X } from 'lucide-react'
 import type { SidebarLayerApi } from './NativeSidebar'
 
 export const SIDEBAR_INPUT =
-  'w-full rounded-xl border border-white/[0.12] bg-[#0A0908] px-3 py-2 text-sm text-white outline-none transition-colors placeholder:text-white/25 focus:border-white/30 [font-family:var(--font-satoshi)]'
+  'w-full rounded-xl border border-white/[0.12] bg-[var(--ob-surface)] px-3 py-2 text-sm text-white outline-none transition-colors placeholder:text-white/25 focus:border-white/30 [font-family:var(--font-satoshi)]'
 
 export const SIDEBAR_TEXTAREA =
-  'w-full resize-y rounded-xl border border-white/[0.12] bg-[#0A0908] px-3 py-2.5 text-sm leading-6 text-white outline-none transition-colors placeholder:text-white/25 focus:border-white/30 [font-family:var(--font-satoshi)]'
+  'w-full resize-y rounded-xl border border-white/[0.12] bg-[var(--ob-surface)] px-3 py-2.5 text-sm leading-6 text-white outline-none transition-colors placeholder:text-white/25 focus:border-white/30 [font-family:var(--font-satoshi)]'
 
 const ACCENT_TONES: Record<string, string> = {
   '#6366F1': 'var(--ob-tone-indigo)',
@@ -81,7 +81,7 @@ export function SidebarFrame({
               type="button"
               onClick={onBack}
               aria-label="Back"
-              className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-white/10 bg-[#0A0908] text-white/60 transition-all hover:border-white/20 hover:text-white"
+              className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-white/10 bg-[var(--ob-surface)] text-white/60 transition-all hover:border-white/20 hover:text-white"
             >
               <ArrowLeft size={15} />
             </button>
@@ -113,7 +113,7 @@ export function SidebarFrame({
               type="button"
               onClick={onClose}
               aria-label="Close"
-              className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-white/10 bg-[#0A0908] text-white/60 transition-all hover:border-white/20 hover:text-white"
+              className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-white/10 bg-[var(--ob-surface)] text-white/60 transition-all hover:border-white/20 hover:text-white"
             >
               <X size={15} />
             </button>
@@ -172,7 +172,7 @@ export function SidebarClearButton({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-red-500/20 px-2.5 py-1.5 text-xs font-bold text-red-400 transition-all hover:bg-white/5 hover:text-red-300 disabled:opacity-40"
+      className="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-red-500/20 bg-[var(--ob-surface)] px-2.5 py-1.5 text-xs font-bold text-red-400 transition-all hover:border-red-500/40 hover:text-red-300 disabled:opacity-40"
     >
       <RotateCcw size={13} />
       <span>{label}</span>
@@ -262,7 +262,7 @@ export function SidebarGhostButton({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className={`flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-xs font-bold text-white/60 transition-all hover:bg-white/[0.06] hover:text-white disabled:opacity-40 ${className}`}
+      className={`flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-[var(--ob-surface)] px-3 py-2 text-xs font-bold text-white/60 transition-all hover:border-white/20 hover:text-white disabled:opacity-40 ${className}`}
     >
       {children}
     </button>
@@ -293,7 +293,7 @@ export function SidebarIconAction({
           ? 'border-red-500/20 bg-red-500/10 text-red-400 hover:bg-red-500/20'
           : active
             ? 'border-[#6366F1]/40 bg-[#6366F1]/15 text-[#818CF8]'
-            : 'border-white/10 bg-[#0A0908] text-white/60 hover:border-white/20 hover:text-white'
+            : 'border-white/10 bg-[var(--ob-surface)] text-white/60 hover:border-white/20 hover:text-white'
       }`}
     >
       {children}
@@ -325,7 +325,7 @@ export function SidebarStackHeader({
         type="button"
         onClick={() => api.close()}
         aria-label="Close"
-        className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-[#0A0908] text-white/60 hover:text-white"
+        className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-[var(--ob-surface)] text-white/60 hover:text-white"
       >
         <X size={15} />
       </button>

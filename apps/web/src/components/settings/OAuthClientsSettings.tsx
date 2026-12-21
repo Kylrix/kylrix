@@ -158,7 +158,7 @@ export function OAuthClientsSettings({
             <button
               type="button"
               onClick={() => setCreateOpen(true)}
-              className="mt-3 inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--ob-text-strong)] transition-colors hover:bg-[var(--ob-hover)]"
+              className="mt-3 inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--ob-text-strong)] transition-colors hover:border-[var(--ob-border-strong)]"
             >
               <KeyRound size={13} />
               Create your first OAuth client
@@ -204,7 +204,7 @@ export function OAuthClientsSettings({
                   <button
                     type="button"
                     onClick={() => setManageClientId(client.clientId)}
-                    className="shrink-0 rounded-lg border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-border-strong)] hover:text-[var(--ob-text-strong)]"
+                    className="shrink-0 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-1.5 text-xs font-medium text-[var(--ob-text-muted)] transition-colors hover:border-[var(--ob-border-strong)] hover:text-[var(--ob-text-strong)]"
                   >
                     Manage
                   </button>

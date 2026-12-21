@@ -80,8 +80,8 @@ function FactorRow({
   disabled?: boolean
 }) {
   return (
-    <div className="flex items-center gap-3 rounded-[16px] border border-white/[0.08] bg-[#0A0908] px-3.5 py-3">
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-[#161412] text-[#818CF8]">
+    <div className="flex items-center gap-3 rounded-[16px] border border-white/[0.08] bg-[var(--ob-surface)] px-3.5 py-3">
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-[var(--ob-canvas)] text-[#818CF8]">
         {icon}
       </span>
       <div className="min-w-0 flex-1">
@@ -103,7 +103,7 @@ function FactorRow({
             type="button"
             onClick={onSecondaryAction}
             disabled={disabled}
-            className="cursor-pointer rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-[11px] font-extrabold text-white/65 transition-colors hover:bg-white/[0.08] hover:text-white disabled:opacity-40"
+            className="cursor-pointer rounded-lg border border-white/10 bg-[var(--ob-canvas)] px-2.5 py-1.5 text-[11px] font-extrabold text-white/65 transition-colors hover:border-white/25 hover:text-white disabled:opacity-40"
           >
             {secondaryActionLabel}
           </button>
@@ -129,7 +129,7 @@ function CodeGrid({ codes }: { codes: string[] }) {
       {codes.map((code) => (
         <div
           key={code}
-          className="rounded-xl border border-white/[0.08] bg-[#161412] px-2.5 py-2 text-center font-mono text-[11px] font-semibold text-white select-all"
+          className="rounded-xl border border-white/[0.08] bg-[var(--ob-canvas)] px-2.5 py-2 text-center font-mono text-[11px] font-semibold text-white select-all"
         >
           {code}
         </div>
@@ -406,7 +406,7 @@ function TwoFactorContent({
             onClick={() => void refreshFactors()}
             disabled={loading}
             aria-label="Refresh 2FA status"
-            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-white/10 bg-[#0A0908] text-white/60 transition-all hover:border-white/20 hover:text-white disabled:opacity-50"
+            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-white/10 bg-[var(--ob-surface)] text-white/60 transition-all hover:border-white/20 hover:text-white disabled:opacity-50"
           >
             <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
           </button>
@@ -433,7 +433,7 @@ function TwoFactorContent({
               const action = pendingActionRef.current
               if (action) void runGuarded(action, password)
             }}
-            className="rounded-[16px] border border-white/[0.08] bg-[#0A0908] p-3.5"
+            className="rounded-[16px] border border-white/[0.08] bg-[var(--ob-surface)] p-3.5"
           >
             <p className="text-[11px] font-medium text-white/50">
               Confirm with your account password.
@@ -446,7 +446,7 @@ function TwoFactorContent({
                 placeholder="Account password"
                 autoFocus
                 autoComplete="current-password"
-                className={SIDEBAR_INPUT}
+                className={`${SIDEBAR_INPUT} !bg-[var(--ob-canvas)]`}
               />
               <SidebarPrimaryButton
                 type="submit"
@@ -548,7 +548,7 @@ function TwoFactorContent({
               )}
               <div>
                 <SidebarLabel>Setup key</SidebarLabel>
-                <div className="mt-1.5 flex items-center gap-2 rounded-xl border border-white/[0.08] bg-[#0A0908] px-3 py-2">
+                <div className="mt-1.5 flex items-center gap-2 rounded-xl border border-white/[0.08] bg-[var(--ob-canvas)] px-3 py-2">
                   <span className="min-w-0 flex-1 font-mono text-[11px] font-semibold break-all text-white/85 select-all">
                     {totpSecret}
                   </span>
@@ -556,7 +556,7 @@ function TwoFactorContent({
                     type="button"
                     onClick={() => void copyToClipboard(totpSecret, 'secret')}
                     aria-label="Copy setup key"
-                    className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-white/10 text-white/55 hover:text-white"
+                    className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-white/10 bg-[var(--ob-surface)] text-white/55 hover:border-white/25 hover:text-white"
                   >
                     {copied === 'secret' ? (
                       <Check size={13} className="text-emerald-400" />
@@ -570,7 +570,7 @@ function TwoFactorContent({
                 <button
                   type="button"
                   onClick={() => void copyToClipboard(totpUri, 'uri')}
-                  className="flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-[11px] font-bold text-white/55 transition-colors hover:bg-white/[0.06] hover:text-white"
+                  className="flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-[var(--ob-canvas)] px-3 py-2 text-[11px] font-bold text-white/55 transition-colors hover:border-white/25 hover:text-white"
                 >
                   {copied === 'uri' ? (
                     <Check size={13} className="text-emerald-400" />
@@ -596,7 +596,7 @@ function TwoFactorContent({
                 onChange={(event) => setTotpOtp(event.target.value.replace(/\D/g, '').slice(0, 6))}
                 placeholder="000000"
                 autoFocus
-                className={`${SIDEBAR_INPUT} text-center font-mono text-lg tracking-[0.35em]`}
+                className={`${SIDEBAR_INPUT} !bg-[var(--ob-canvas)] text-center font-mono text-lg tracking-[0.35em]`}
               />
               <SidebarPrimaryButton
                 onClick={() => void verifyTotpSetup()}
@@ -627,7 +627,7 @@ function TwoFactorContent({
             <div className="flex items-center gap-2">
               <SidebarGhostButton
                 onClick={() => void copyToClipboard(recoveryCodes.join('\n'), 'all')}
-                className="flex-1"
+                className="flex-1 !bg-[var(--ob-canvas)]"
               >
                 {copied === 'all' ? (
                   <Check size={13} className="text-emerald-400" />
@@ -661,7 +661,7 @@ function TwoFactorContent({
             <div className="flex items-center gap-2">
               <SidebarGhostButton
                 onClick={() => void copyToClipboard(storedRecoveryCodes.join('\n'), 'stored')}
-                className="flex-1"
+                className="flex-1 !bg-[var(--ob-canvas)]"
               >
                 {copied === 'stored' ? (
                   <Check size={13} className="text-emerald-400" />
