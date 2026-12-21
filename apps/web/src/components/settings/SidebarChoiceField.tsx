@@ -79,7 +79,7 @@ export function SettingsSwitch({
       }`}
     >
       <span
-        className={`inline-block h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${
+        className={`inline-block h-4 w-4 rounded-full bg-[var(--ob-on-primary)] shadow-sm transition-transform ${
           checked ? 'translate-x-[22px]' : 'translate-x-[3px]'
         }`}
       />

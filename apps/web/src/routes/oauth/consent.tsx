@@ -394,7 +394,7 @@ function ConsentPage() {
                           on
                             ? 'border-[var(--ob-primary)]/40 bg-[var(--ob-primary)]/10'
                             : 'border-[var(--ob-border)] bg-[var(--ob-canvas)]'
-                        } ${locked ? 'cursor-default opacity-90' : ''}`}
+                        } ${locked ? 'cursor-default' : ''}`}
                       >
                         <input
                           type="checkbox"

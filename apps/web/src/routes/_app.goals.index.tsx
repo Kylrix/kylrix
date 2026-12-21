@@ -297,14 +297,7 @@ function GoalsPage() {
               ? goal.description.replace(/\s+/g, ' ').trim().slice(0, 160)
               : ''
             return (
-              <div
-                key={goal.id}
-                className={
-                  goal.status === 'done'
-                    ? 'opacity-60 grayscale transition-all hover:opacity-100 hover:grayscale-0'
-                    : undefined
-                }
-              >
+              <div key={goal.id}>
                 <ObjectCard
                   variant="task"
                   uniform

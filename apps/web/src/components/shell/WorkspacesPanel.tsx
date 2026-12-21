@@ -217,7 +217,7 @@ function WorkspacesPanelContent({
               <button
                 type="submit"
                 disabled={busy || !name.trim()}
-                className="rounded-lg bg-white px-3 py-1.5 text-xs font-black text-black transition-colors hover:bg-white/90 disabled:opacity-40"
+                className="rounded-lg bg-[var(--ob-inverse-bg)] px-3 py-1.5 text-xs font-black text-[var(--ob-inverse-fg)] transition-all hover:brightness-95 disabled:opacity-40"
               >
                 {busy ? 'Creating...' : 'Create'}
               </button>
@@ -230,7 +230,7 @@ function WorkspacesPanelContent({
               setCreating(true)
               setError(null)
             }}
-            className="flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-white text-xs font-black text-black transition-colors hover:bg-white/90"
+            className="flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-[var(--ob-inverse-bg)] text-xs font-black text-[var(--ob-inverse-fg)] transition-all hover:brightness-95"
           >
             <Plus size={14} />
             New agent workspace

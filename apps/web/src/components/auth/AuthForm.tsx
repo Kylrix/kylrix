@@ -123,7 +123,7 @@ function Spinner({ className = 'h-5 w-5' }: { className?: string }) {
 function LastUsedChip({ method, lastUsed }: { method: Method; lastUsed: Method | null }) {
   if (lastUsed !== method) return null
   return (
-    <span className="text-[10px] font-black uppercase tracking-wider text-white">Last Used</span>
+    <span className="text-[10px] font-black uppercase tracking-wider">Last Used</span>
   )
 }
 
@@ -461,7 +461,7 @@ export function AuthForm({
             onClick={() => void signInWithSocial('google')}
             disabled={disabled}
             className={rowClass(lastUsed === 'google', 'hover:border-white/30')}
-            style={{ backgroundColor: '#FFFFFF', color: '#161412' }}
+            style={{ backgroundColor: 'var(--ob-inverse-bg)', color: 'var(--ob-inverse-fg)' }}
           >
             <div className="flex items-center gap-3 text-sm font-extrabold">
               {loadingMethod === 'google' ? <Spinner /> : GOOGLE_ICON}
@@ -477,7 +477,7 @@ export function AuthForm({
             onClick={() => void signInWithSocial('github')}
             disabled={disabled}
             className={rowClass(lastUsed === 'github', 'hover:border-white/30')}
-            style={{ backgroundColor: '#24292F', color: '#FFFFFF' }}
+            style={{ backgroundColor: 'var(--ob-inverse-bg)', color: 'var(--ob-inverse-fg)' }}
           >
             <div className="flex items-center gap-3 text-sm font-extrabold">
               {loadingMethod === 'github' ? <Spinner /> : GITHUB_ICON}
@@ -608,17 +608,17 @@ export function AuthForm({
             <button
               type="submit"
               disabled={busy || !email || !password}
-              className="flex h-[52px] w-full cursor-pointer items-center justify-center rounded-xl bg-white text-sm font-black text-black transition-all hover:bg-white/90 disabled:opacity-50"
+              className="flex h-[52px] w-full cursor-pointer items-center justify-center rounded-xl bg-[var(--ob-inverse-bg)] text-sm font-black text-[var(--ob-inverse-fg)] transition-all hover:brightness-95 disabled:opacity-50"
             >
-              {busy ? <Spinner className="h-5 w-5 border-black" /> : 'Sign in with password'}
+              {busy ? <Spinner className="h-5 w-5" /> : 'Sign in with password'}
             </button>
 
             <div className="flex items-center gap-3">
-              <div className="h-px flex-1 bg-white/10" />
+              <div className="h-px flex-1 bg-[var(--ob-line)]" />
               <span className="text-[10px] font-bold uppercase tracking-wider text-white">
                 or use a one-time code
               </span>
-              <div className="h-px flex-1 bg-white/10" />
+              <div className="h-px flex-1 bg-[var(--ob-line)]" />
             </div>
 
             <div className={`grid gap-2 ${canSendTelegram ? 'grid-cols-2' : 'grid-cols-1'}`}>
@@ -649,10 +649,10 @@ export function AuthForm({
             <button
               type="submit"
               disabled={busy || !email}
-              className="flex h-[52px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-white text-sm font-black text-black transition-all hover:bg-white/90 disabled:opacity-50"
+              className="flex h-[52px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[var(--ob-inverse-bg)] text-sm font-black text-[var(--ob-inverse-fg)] transition-all hover:brightness-95 disabled:opacity-50"
             >
               {busy ? (
-                <Spinner className="h-5 w-5 border-black" />
+                <Spinner className="h-5 w-5" />
               ) : (
                 <>
                   <Mail className="h-[18px] w-[18px]" />

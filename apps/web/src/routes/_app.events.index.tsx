@@ -303,12 +303,12 @@ function EventsPage() {
                       </h2>
                       <SyncStatusDot kind="event" id={event.id} />
                     </div>
-                    <div className="mb-1.5 flex items-center gap-2 text-white opacity-80">
+                    <div className="mb-1.5 flex items-center gap-2 text-white">
                       <Clock size={14} className="shrink-0" />
                       <span className="text-[11px] font-semibold">{timeLabel}</span>
                     </div>
                     {event.location ? (
-                      <div className="flex items-center gap-2 text-white opacity-70">
+                      <div className="flex items-center gap-2 text-white">
                         <MapPin size={14} className="shrink-0" />
                         <span className="truncate text-[11px] font-semibold">
                           {event.location}
@@ -318,7 +318,7 @@ function EventsPage() {
                   </div>
 
                   <div className="mt-auto flex items-center justify-between border-t border-white/[0.08] pt-3">
-                    <div className="flex items-center gap-1.5 text-white opacity-50">
+                    <div className="flex items-center gap-1.5 text-white">
                       <Users size={14} />
                       <span className="text-xs font-semibold">No attendees</span>
                     </div>

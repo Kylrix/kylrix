@@ -195,7 +195,7 @@ export function ProfileBannerEditor({
               step={1}
               value={value.angle}
               onChange={(event) => onChange({ ...value, angle: Number(event.target.value) })}
-              className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-white/15"
+              className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-[var(--ob-line)]"
               style={{ accentColor: '#6366F1' }}
             />
           </label>

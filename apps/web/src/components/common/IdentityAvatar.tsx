@@ -2,8 +2,7 @@ import { useEffect, useState } from 'react'
 import { CheckCircle2 } from 'lucide-react'
 import { Identicon } from '../Identicon'
 
-const PRO_RING =
-  'conic-gradient(from 180deg, #6366F1, #34D399, #D8B4FE, #FBBF24, #F472B6, #6366F1)'
+const PRO_RING = 'var(--ob-primary)'
 
 export function IdentityAvatar({
   src,
@@ -69,15 +68,13 @@ export function IdentityAvatar({
         height: size,
         borderRadius: radius,
         padding: isPreview ? 2 : pro ? 2 : 0,
-        border: isPreview ? '2px dotted rgba(99,102,241,0.5)' : undefined,
+        border: isPreview ? '2px dotted var(--ob-primary)' : undefined,
         background: isPreview
-          ? 'rgba(99,102,241,0.05)'
+          ? 'var(--ob-canvas)'
           : pro
             ? PRO_RING
             : undefined,
-        boxShadow: pro
-          ? '0 0 0 1px rgba(255,255,255,0.04), 0 0 18px rgba(99,102,241,0.18)'
-          : undefined,
+        boxShadow: pro ? '0 0 0 1px var(--ob-border)' : undefined,
       }}
     >
       {showImage ? (
@@ -93,7 +90,7 @@ export function IdentityAvatar({
           seed={seed}
           size={innerSize}
           borderRadius={innerRadius}
-          style={{ border: '1px solid rgba(var(--ob-ink-rgb), 0.08)' }}
+          style={{ border: '1px solid var(--ob-border)' }}
         />
       )}
       {verified && (

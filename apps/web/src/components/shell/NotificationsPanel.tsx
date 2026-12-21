@@ -283,7 +283,7 @@ function NotificationsPanelContent({
                     : { borderColor: 'rgba(var(--ob-ink-rgb), 0.12)' }
                 }
               >
-                <span className={isActive ? 'flex items-center opacity-100' : 'flex items-center opacity-85'}>
+                <span className="flex items-center">
                   {tab.icon}
                 </span>
                 <span>{tab.label}</span>
@@ -350,11 +350,7 @@ function NotificationsPanelContent({
                     </span>
                   </span>
                   {row.body && (
-                    <span
-                      className={`line-clamp-2 text-[0.78rem] font-medium leading-[1.35] text-white ${
-                        row.isRead ? 'opacity-75' : 'opacity-95'
-                      }`}
-                    >
+                    <span className="line-clamp-2 text-[0.78rem] font-medium leading-[1.35] text-white">
                       {row.body}
                     </span>
                   )}
@@ -370,7 +366,7 @@ function NotificationsPanelContent({
                   }}
                   title="Dismiss"
                   aria-label="Dismiss notification"
-                  className="grid h-[26px] w-[26px] place-items-center rounded-lg text-white opacity-70 transition-colors hover:bg-red-500/15 hover:text-white hover:opacity-100"
+                  className="grid h-[26px] w-[26px] place-items-center rounded-lg text-white transition-colors hover:bg-red-500/15 hover:text-white"
                 >
                   <X size={13} />
                 </button>

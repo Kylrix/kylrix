@@ -537,7 +537,7 @@ function TwoFactorContent({
                   <img
                     src={totpQr}
                     alt="Authenticator QR code"
-                    className="h-44 w-44 rounded-xl bg-white p-2"
+                    className="h-44 w-44 rounded-xl p-2" style={{ backgroundColor: '#ffffff' }}
                   />
                 </div>
               ) : (

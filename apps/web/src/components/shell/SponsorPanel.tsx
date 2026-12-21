@@ -278,7 +278,7 @@ function SponsorPanelContent({ api, signedIn }: { api: SidebarLayerApi; signedIn
               Payment method
             </p>
             <div className="grid grid-cols-2 gap-2">
-              <div className="rounded-xl border border-white/[0.08] bg-[var(--ob-canvas)] p-3 opacity-50">
+              <div className="rounded-xl border border-white/[0.08] bg-[var(--ob-canvas)] p-3">
                 <span className="flex items-center gap-1.5 text-[11px] font-bold text-white">
                   <CreditCard size={14} />
                   Card

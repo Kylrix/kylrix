@@ -68,7 +68,7 @@ export function Identicon({
         grid.push({
           x: offset + col * (cellSize + gap),
           y: offset + row * (cellSize + gap),
-          color: filled ? (secondaryCell ? secondaryColor : primaryColor) : 'rgba(255,255,255,0.04)',
+          color: filled ? (secondaryCell ? secondaryColor : primaryColor) : 'var(--ob-line-soft)',
           filled,
         })
       }
@@ -93,12 +93,12 @@ export function Identicon({
         display: 'block',
         flexShrink: 0,
         borderRadius,
-        border: '1px solid rgba(255,255,255,0.08)',
-        background: '#0E0D0C',
+        border: '1px solid var(--ob-border)',
+        background: 'var(--ob-canvas)',
         ...style,
       }}
     >
-      <rect width={size} height={size} fill="#0E0D0C" />
+      <rect width={size} height={size} fill="var(--ob-canvas)" />
       {cells.map((cell, index) => (
         <rect
           key={index}
@@ -109,7 +109,6 @@ export function Identicon({
           rx={radius}
           ry={radius}
           fill={cell.color}
-          opacity={cell.filled ? 1 : 0.35}
         />
       ))}
     </svg>

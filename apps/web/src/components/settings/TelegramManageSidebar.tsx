@@ -594,7 +594,7 @@ function TelegramManageContent({
                         <ExternalLink size={12} />
                       </a>
                     </div>
-                    <div className="h-px bg-white/[0.08]" />
+                    <div className="h-px bg-[var(--ob-line)]" />
                     <div className="flex items-center justify-between gap-3">
                       <span className="text-xs font-bold text-white">2. Verify code</span>
                       <div className="flex items-center gap-2">
@@ -615,7 +615,7 @@ function TelegramManageContent({
                         </button>
                       </div>
                     </div>
-                    <div className="h-px bg-white/[0.08]" />
+                    <div className="h-px bg-[var(--ob-line)]" />
                     <div className="flex items-center justify-between text-[11px]">
                       <span className="font-medium text-white">Code expires in</span>
                       <span

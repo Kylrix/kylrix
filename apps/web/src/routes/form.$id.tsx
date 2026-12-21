@@ -350,7 +350,7 @@ function FieldBlock({
                     active ? 'border-[#6366F1] bg-[#6366F1]' : 'border-white/30'
                   }`}
                 >
-                  {active && <span className="h-2 w-2 rounded-full bg-white" />}
+                  {active && <span className="h-2 w-2 rounded-full bg-[var(--ob-on-primary)]" />}
                 </span>
                 <span className="min-w-0 flex-1 break-words">{option}</span>
               </button>

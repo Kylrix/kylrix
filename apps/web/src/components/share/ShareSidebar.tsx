@@ -472,7 +472,7 @@ export function ShareSidebar({
                   <img
                     src={qrData}
                     alt="Share link QR code"
-                    className="h-40 w-40 rounded-xl bg-white p-2"
+                    className="h-40 w-40 rounded-xl p-2" style={{ backgroundColor: '#ffffff' }}
                   />
                 ) : (
                   <div className="flex h-40 w-40 items-center justify-center rounded-xl border border-white/10 bg-[var(--ob-surface)]">

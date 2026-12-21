@@ -167,6 +167,17 @@ body {
 
 
 /* ---------- Markdown rendering (OpenBricks tokens; dark + light) ---------- */
+.bg-\[var\(--ob-surface\)\] {
+  --ob-nested-surface: var(--ob-canvas);
+}
+.bg-\[var\(--ob-canvas\)\] {
+  --ob-nested-surface: var(--ob-surface);
+}
+.bg-\[var\(--ob-primary\)\],
+.bg-\[\#6366F1\] {
+  --ob-nested-surface: var(--ob-primary-dark);
+}
+
 .kylrix-markdown {
   color: var(--ob-text-strong);
   font-family: var(--font-satoshi);
@@ -216,7 +227,7 @@ body {
   text-underline-offset: 3px;
   font-weight: 500;
 }
-.kylrix-markdown a:hover { opacity: 0.85; }
+.kylrix-markdown a:hover { text-decoration-thickness: 2px; }
 
 .kylrix-markdown ul,
 .kylrix-markdown ol {
@@ -250,7 +261,7 @@ body {
   font-family: var(--font-mono);
   font-size: 0.88em;
   color: var(--ob-text-strong);
-  background: rgba(var(--ob-ink-rgb), 0.08);
+  background: var(--ob-nested-surface, var(--ob-surface));
   border-radius: 5px;
   padding: 0.1em 0.35em;
 }
@@ -259,7 +270,7 @@ body {
   padding: 0.9em 1em;
   border: 1px solid var(--ob-border-soft);
   border-radius: 14px;
-  background: var(--ob-surface-raised);
+  background: var(--ob-nested-surface, var(--ob-surface));
   overflow-x: auto;
 }
 .kylrix-markdown pre code {
@@ -290,7 +301,7 @@ body {
   text-align: left;
 }
 .kylrix-markdown th {
-  background: var(--ob-surface-alt);
+  background: var(--ob-nested-surface, var(--ob-surface));
   color: var(--ob-text-strong);
   font-weight: 700;
 }

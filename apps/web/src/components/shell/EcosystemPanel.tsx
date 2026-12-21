@@ -276,7 +276,7 @@ function EcosystemPanelContent({
                   <button
                     type="submit"
                     disabled={busy || !name.trim()}
-                    className="rounded-lg bg-white px-3 py-1.5 text-xs font-black text-black transition-colors hover:bg-white/90 disabled:opacity-40"
+                    className="rounded-lg bg-[var(--ob-inverse-bg)] px-3 py-1.5 text-xs font-black text-[var(--ob-inverse-fg)] transition-all hover:brightness-95 disabled:opacity-40"
                   >
                     {busy ? 'Creating...' : 'Create'}
                   </button>

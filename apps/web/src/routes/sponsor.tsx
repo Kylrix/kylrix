@@ -302,7 +302,7 @@ function SponsorPage() {
                     Payment method
                   </p>
                   <div className="grid grid-cols-2 gap-3">
-                    <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4 opacity-55">
+                    <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4">
                       <div className="mb-1.5 flex items-center justify-between">
                         <span className="flex items-center gap-2 text-xs font-semibold text-white">
                           <CreditCard size={15} />

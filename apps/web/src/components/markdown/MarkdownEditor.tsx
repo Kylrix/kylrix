@@ -93,7 +93,7 @@ const liveMarkdownHighlight = HighlightStyle.define([
     fontFamily: 'var(--font-mono)',
     fontSize: '0.9em',
     color: 'var(--ob-text-strong)',
-    backgroundColor: 'rgba(var(--ob-ink-rgb), 0.08)',
+    backgroundColor: 'var(--ob-nested-surface, var(--ob-surface))',
     borderRadius: '4px',
   },
   { tag: tags.quote, color: 'var(--ob-text-strong)', fontStyle: 'italic' },
