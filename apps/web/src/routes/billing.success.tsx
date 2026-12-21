@@ -67,12 +67,12 @@ function BillingSuccessPage() {
 
   return (
     <div className="min-h-dvh bg-[var(--ob-canvas)] text-[var(--ob-text)]">
-      <header className="border-b border-[var(--ob-border)] bg-[var(--ob-panel)]">
+      <header className="border-b border-[var(--ob-border)] bg-[var(--ob-surface)]">
         <div className="mx-auto flex h-16 w-full max-w-3xl items-center justify-between px-4 sm:px-6">
           <Logo size={28} />
           <Link
             to="/app"
-            className="rounded-xl px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+            className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:border-[var(--ob-border-strong)]"
           >
             Open workspace
           </Link>
@@ -101,7 +101,7 @@ function BillingSuccessPage() {
               </Link>
               <Link
                 to="/app"
-                className="inline-flex h-10 w-full items-center justify-center rounded-xl border border-[var(--ob-border)] px-4 text-xs font-semibold text-[var(--ob-text-strong)] hover:bg-[var(--ob-hover)]"
+                className="inline-flex h-10 w-full items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-4 text-xs font-semibold text-[var(--ob-text-strong)] hover:border-[var(--ob-border-strong)]"
               >
                 Open workspace
               </Link>
@@ -183,7 +183,7 @@ function BillingSuccessPage() {
               type="button"
               onClick={() => void onCheck()}
               disabled={checking}
-              className="mt-6 inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-[var(--ob-border)] px-4 text-xs font-semibold text-[var(--ob-text-strong)] hover:bg-[var(--ob-hover)] disabled:opacity-60"
+              className="mt-6 inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-4 text-xs font-semibold text-[var(--ob-text-strong)] hover:border-[var(--ob-border-strong)] disabled:opacity-60"
             >
               <RefreshCw size={13} className={checking ? 'animate-spin' : ''} />
               Check again

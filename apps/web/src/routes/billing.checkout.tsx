@@ -118,7 +118,7 @@ function BillingCheckoutPage() {
           </p>
           <Link
             to="/pricing"
-            className="mt-5 inline-flex h-10 items-center justify-center rounded-xl border border-[var(--ob-border)] px-4 text-xs font-semibold text-[var(--ob-text-strong)] hover:bg-[var(--ob-hover)]"
+            className="mt-5 inline-flex h-10 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-4 text-xs font-semibold text-[var(--ob-text-strong)] hover:border-[var(--ob-border-strong)]"
           >
             Back to pricing
           </Link>
@@ -166,7 +166,7 @@ function BillingCheckoutPage() {
           <p className="mt-2 text-sm text-white">{couponError}</p>
           <Link
             to="/pricing"
-            className="mt-5 inline-flex h-10 items-center justify-center rounded-xl border border-[var(--ob-border)] px-4 text-xs font-semibold text-[var(--ob-text-strong)] hover:bg-[var(--ob-hover)]"
+            className="mt-5 inline-flex h-10 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-4 text-xs font-semibold text-[var(--ob-text-strong)] hover:border-[var(--ob-border-strong)]"
           >
             Back to pricing
           </Link>
@@ -263,7 +263,7 @@ function BillingCheckoutPage() {
                     className={`rounded-xl border px-3 py-2.5 text-left transition-colors ${
                       months === option
                         ? 'border-[var(--ob-primary)]/60 bg-[var(--ob-primary)]/10'
-                        : 'border-[var(--ob-border)] hover:bg-[var(--ob-hover)]'
+                        : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] hover:border-[var(--ob-border-strong)]'
                     }`}
                   >
                     <span className="block text-xs font-semibold text-[var(--ob-text-strong)]">
@@ -291,7 +291,7 @@ function BillingCheckoutPage() {
                 <button
                   type="button"
                   onClick={() => setSeats((current) => normalizeTeamSeats(current - 1))}
-                  className="h-8 w-8 rounded-lg border border-[var(--ob-border)] text-sm font-semibold text-[var(--ob-text-strong)] hover:bg-[var(--ob-hover)]"
+                  className="h-8 w-8 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] text-sm font-semibold text-[var(--ob-text-strong)] hover:border-[var(--ob-border-strong)]"
                   aria-label="Remove a seat"
                 >
                   −
@@ -302,7 +302,7 @@ function BillingCheckoutPage() {
                 <button
                   type="button"
                   onClick={() => setSeats((current) => normalizeTeamSeats(current + 1))}
-                  className="h-8 w-8 rounded-lg border border-[var(--ob-border)] text-sm font-semibold text-[var(--ob-text-strong)] hover:bg-[var(--ob-hover)]"
+                  className="h-8 w-8 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] text-sm font-semibold text-[var(--ob-text-strong)] hover:border-[var(--ob-border-strong)]"
                   aria-label="Add a seat"
                 >
                   +
@@ -325,7 +325,7 @@ function BillingCheckoutPage() {
                     className={`flex items-start gap-3 rounded-xl border px-3 py-3 text-left transition-colors ${
                       active
                         ? 'border-[var(--ob-primary)]/60 bg-[var(--ob-primary)]/10'
-                        : 'border-[var(--ob-border)] hover:bg-[var(--ob-hover)]'
+                        : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] hover:border-[var(--ob-border-strong)]'
                     }`}
                   >
                     <Icon size={16} className="mt-0.5 shrink-0 text-white" />
@@ -417,12 +417,12 @@ function BillingCheckoutPage() {
 function BillingShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-dvh bg-[var(--ob-canvas)] text-[var(--ob-text)]">
-      <header className="border-b border-[var(--ob-border)] bg-[var(--ob-panel)]">
+      <header className="border-b border-[var(--ob-border)] bg-[var(--ob-surface)]">
         <div className="mx-auto flex h-16 w-full max-w-3xl items-center justify-between px-4 sm:px-6">
           <Logo size={28} />
           <Link
             to="/pricing"
-            className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:border-[var(--ob-border-strong)]"
           >
             <ArrowLeft size={13} />
             Pricing

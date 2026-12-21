@@ -425,7 +425,7 @@ function VaultPage() {
             <button
               type="button"
               onClick={lock}
-              className="inline-flex items-center gap-2 rounded-xl border border-[var(--ob-border)] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+              className="inline-flex items-center gap-2 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-2 text-sm font-semibold text-white transition-colors hover:border-[var(--ob-border-strong)]"
             >
               <Lock size={15} />
               Lock vault
@@ -489,8 +489,8 @@ function VaultPage() {
                   onClick={() => setTypeFilter(null)}
                   className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
                     !typeFilter
-                      ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)] text-[var(--ob-text-strong)]'
-                      : 'border-[var(--ob-border)] text-white hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]'
+                      ? 'border-[var(--ob-primary)] bg-[var(--ob-surface)] text-[var(--ob-text-strong)]'
+                      : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-[var(--ob-border-strong)]'
                   }`}
                 >
                   All
@@ -506,8 +506,8 @@ function VaultPage() {
                       onClick={() => setTypeFilter(isActive ? null : label)}
                       className={`rounded-full border px-3 py-1 text-xs font-medium capitalize transition-colors ${
                         isActive
-                          ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)] text-[var(--ob-text-strong)]'
-                          : 'border-[var(--ob-border)] text-white hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]'
+                          ? 'border-[var(--ob-primary)] bg-[var(--ob-surface)] text-[var(--ob-text-strong)]'
+                          : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-[var(--ob-border-strong)]'
                       }`}
                     >
                       {label}
@@ -574,9 +574,9 @@ function VaultPage() {
                           openVaultDetail(item.id)
                         }
                       }}
-                      className="ob-depth-card group flex h-full cursor-pointer items-center gap-[12px] rounded-[24px] border-2 border-white/20 bg-[#000000] px-[18px] py-[14px] transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 hover:border-[#6366F1]"
+                      className="ob-depth-card group flex h-full cursor-pointer items-center gap-[12px] rounded-[24px] border-2 border-white/20 bg-[var(--ob-surface)] px-[18px] py-[14px] transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 hover:border-[#6366F1]"
                     >
-                      <div className="flex h-[52px] w-[52px] shrink-0 items-center justify-center overflow-hidden rounded-[16px] border-2 border-white/20 bg-[#161412] transition-all duration-300 group-hover:border-[#6366F1]/60 group-hover:bg-[#6366F1]/5">
+                      <div className="flex h-[52px] w-[52px] shrink-0 items-center justify-center overflow-hidden rounded-[16px] border-2 border-white/20 bg-[var(--ob-canvas)] transition-all duration-300 group-hover:border-[#6366F1]/60 group-hover:bg-[#6366F1]/5">
                         {faviconUrl ? (
                           <img src={faviconUrl} className="h-8 w-8 object-contain" alt="" />
                         ) : (
@@ -593,7 +593,7 @@ function VaultPage() {
                           </span>
                           <SyncStatusDot kind="vault" id={item.id} />
                           {isEnv && (
-                            <span className="inline-flex shrink-0 items-center gap-0.5 rounded-md border border-[#6366F1]/50 bg-black px-1.5 py-0.5 text-[0.62rem] font-bold uppercase tracking-wider text-white">
+                            <span className="inline-flex shrink-0 items-center gap-0.5 rounded-md border border-[#6366F1]/50 bg-[var(--ob-canvas)] px-1.5 py-0.5 text-[0.62rem] font-bold uppercase tracking-wider text-white">
                               <FileCode2 className="h-2.5 w-2.5 text-white" />
                               Env
                             </span>

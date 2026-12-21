@@ -120,12 +120,12 @@ function CouponPage() {
 
   return (
     <div className="min-h-dvh bg-[var(--ob-canvas)] text-[var(--ob-text)]">
-      <header className="border-b border-[var(--ob-border)] bg-[var(--ob-panel)]">
+      <header className="border-b border-[var(--ob-border)] bg-[var(--ob-surface)]">
         <div className="mx-auto flex h-16 w-full max-w-3xl items-center justify-between px-4 sm:px-6">
           <Logo size={28} />
           <Link
             to="/settings"
-            className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:border-[var(--ob-border-strong)]"
           >
             <ArrowLeft size={13} />
             Settings
@@ -301,7 +301,7 @@ function CouponPage() {
 
               <Link
                 to="/settings"
-                className="inline-flex h-10 w-full items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-xs font-semibold text-[var(--ob-text-strong)] hover:bg-[var(--ob-hover)]"
+                className="inline-flex h-10 w-full items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] text-xs font-semibold text-[var(--ob-text-strong)] hover:border-[var(--ob-border-strong)]"
               >
                 Return to settings
               </Link>

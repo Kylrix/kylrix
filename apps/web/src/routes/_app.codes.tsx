@@ -234,10 +234,10 @@ function TotpCard({
       }}
       role="button"
       tabIndex={0}
-      className="ob-depth-card group flex h-full cursor-pointer flex-col gap-4 rounded-3xl border-2 border-white/20 bg-[#000000] p-5 transition-all duration-300 hover:-translate-y-0.5 hover:border-[#10B981]"
+      className="ob-depth-card group flex h-full cursor-pointer flex-col gap-4 rounded-3xl border-2 border-white/20 bg-[var(--ob-surface)] p-5 transition-all duration-300 hover:-translate-y-0.5 hover:border-[#10B981]"
     >
       <div className="flex w-full min-w-0 items-center gap-3.5">
-        <div className="flex h-[52px] w-[52px] flex-shrink-0 items-center justify-center rounded-2xl border-2 border-white/20 bg-[#161412] transition-colors group-hover:border-[#10B981]/60">
+        <div className="flex h-[52px] w-[52px] flex-shrink-0 items-center justify-center rounded-2xl border-2 border-white/20 bg-[var(--ob-canvas)] transition-colors group-hover:border-[#10B981]/60">
           {faviconUrl && !faviconFailed ? (
             <img
               src={faviconUrl}
@@ -332,7 +332,7 @@ function TotpCard({
             disabled={shareBusy}
             aria-label="Copy 90 second link"
             title="Copy a link that works for 90 seconds"
-            className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/[0.02] text-white transition-colors hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+            className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-[var(--ob-canvas)] text-white transition-colors hover:border-white/30 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Timer size={15} />
           </button>
@@ -726,7 +726,7 @@ function TotpPage() {
             <button
               type="button"
               onClick={lock}
-              className="inline-flex items-center gap-2 rounded-xl border border-[var(--ob-border)] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+              className="inline-flex items-center gap-2 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-2 text-sm font-semibold text-white transition-colors hover:border-[var(--ob-border-strong)]"
             >
               <Lock size={15} />
               Lock

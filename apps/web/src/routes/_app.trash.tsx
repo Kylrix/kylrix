@@ -392,7 +392,7 @@ function TrashSecretPreview({
           <button
             type="button"
             onClick={() => setRevealed((value) => !value)}
-            className="inline-flex items-center gap-1 rounded-lg border border-[var(--ob-border)] px-2 py-1 text-[11px] font-medium text-white hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text-strong)]"
+            className="inline-flex items-center gap-1 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2 py-1 text-[11px] font-medium text-white hover:border-[var(--ob-border-strong)]"
           >
             {revealed ? <EyeOff size={12} /> : <Eye size={12} />}
             {revealed ? 'Hide secrets' : 'Reveal secrets'}
@@ -432,7 +432,7 @@ function TrashSecretPreview({
           <button
             type="button"
             onClick={() => setRevealed((value) => !value)}
-            className="inline-flex items-center gap-1 rounded-lg border border-[var(--ob-border)] px-2 py-1 text-[11px] font-medium text-white hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text-strong)]"
+            className="inline-flex items-center gap-1 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2 py-1 text-[11px] font-medium text-white hover:border-[var(--ob-border-strong)]"
           >
             {revealed ? <EyeOff size={12} /> : <Eye size={12} />}
             {revealed ? 'Hide secret' : 'Reveal secret'}
@@ -729,8 +729,8 @@ function TrashPage() {
               onClick={() => setCategory(entry.key)}
               className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
                 isActive
-                  ? 'border-[var(--ob-primary)] bg-[var(--ob-chip)] text-[var(--ob-text-strong)]'
-                  : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text-strong)]'
+                  ? 'border-[var(--ob-primary)] bg-[var(--ob-surface)] text-[var(--ob-text-strong)]'
+                  : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-[var(--ob-border-strong)]'
               }`}
             >
               <Icon size={13} />
@@ -739,7 +739,7 @@ function TrashPage() {
                 className={`min-w-5 rounded-full px-1.5 py-0.5 text-center text-[10px] font-bold ${
                   isActive
                     ? 'bg-[var(--ob-primary)] text-[var(--ob-on-primary)]'
-                    : 'bg-[var(--ob-chip)] text-white'
+                    : 'bg-[var(--ob-canvas)] text-white'
                 }`}
               >
                 {count}
@@ -789,7 +789,7 @@ function TrashPage() {
               >
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
                   <div className="flex min-w-0 flex-1 items-center gap-3">
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--ob-chip)] text-white">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--ob-canvas)] text-white">
                       <Icon size={15} />
                     </span>
                     <div className="min-w-0 flex-1">
@@ -807,7 +807,7 @@ function TrashPage() {
                         type="button"
                         disabled={busy}
                         onClick={() => togglePreview(item)}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:border-[var(--ob-primary)] hover:text-[var(--ob-text-strong)] disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:border-[var(--ob-primary)] disabled:opacity-50"
                       >
                         {expanded ? <EyeOff size={12} /> : <Eye size={12} />}
                         {expanded ? 'Hide' : 'View'}
@@ -818,7 +818,7 @@ function TrashPage() {
                       disabled={busy || !canRestore(item)}
                       title={canRestore(item) ? undefined : 'Sign in to restore this item'}
                       onClick={() => void restore(item)}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:border-[var(--ob-primary)] hover:text-[var(--ob-text-strong)] disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:border-[var(--ob-primary)] disabled:opacity-50"
                     >
                       <RotateCcw size={12} />
                       Restore
@@ -852,7 +852,7 @@ function TrashPage() {
                         type="button"
                         disabled={busy}
                         onClick={() => setConfirmPurgeKey(null)}
-                        className="rounded-xl border border-[var(--ob-border)] px-3 py-1.5 text-xs font-medium text-white hover:bg-[var(--ob-hover)] disabled:opacity-50"
+                        className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-1.5 text-xs font-medium text-white hover:border-[var(--ob-border-strong)] disabled:opacity-50"
                       >
                         Cancel
                       </button>

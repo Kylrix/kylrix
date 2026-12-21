@@ -221,8 +221,8 @@ function SponsorPage() {
               onClick={() => setTab('sponsor')}
               className={`rounded-lg border px-3.5 py-1.5 text-xs font-medium transition-colors ${
                 tab === 'sponsor'
-                  ? 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-[var(--ob-text-strong)]'
-                  : 'border-transparent text-white hover:text-[var(--ob-text)]'
+                  ? 'border-[var(--ob-primary)] bg-[var(--ob-surface)] text-[var(--ob-text-strong)]'
+                  : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-[var(--ob-border-strong)]'
               }`}
             >
               Become a sponsor
@@ -232,13 +232,13 @@ function SponsorPage() {
               onClick={() => setTab('wall')}
               className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-1.5 text-xs font-medium transition-colors ${
                 tab === 'wall'
-                  ? 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-[var(--ob-text-strong)]'
-                  : 'border-transparent text-white hover:text-[var(--ob-text)]'
+                  ? 'border-[var(--ob-primary)] bg-[var(--ob-surface)] text-[var(--ob-text-strong)]'
+                  : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-[var(--ob-border-strong)]'
               }`}
             >
               Wall of sponsors
               {sponsors.length > 0 && (
-                <span className="rounded-full bg-[var(--ob-chip)] px-1.5 text-[10px] font-mono text-white">
+                <span className="rounded-full bg-[var(--ob-canvas)] px-1.5 text-[10px] font-mono text-white">
                   {sponsors.length}
                 </span>
               )}
@@ -271,7 +271,7 @@ function SponsorPage() {
                           className={`rounded-xl border p-4 text-left transition-colors ${
                             selected
                               ? 'border-[var(--ob-primary)]/60 bg-[var(--ob-primary)]/10'
-                              : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] hover:bg-[var(--ob-hover)]'
+                              : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] hover:border-[var(--ob-border-strong)]'
                           }`}
                         >
                           <div className="mb-2 flex items-center justify-between">

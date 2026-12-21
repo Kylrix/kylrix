@@ -300,18 +300,18 @@ function PublicProfilePage() {
 
   return (
     <div className="min-h-dvh bg-[var(--ob-canvas)] text-[var(--ob-text)]">
-      <header className="border-b border-[var(--ob-border)] bg-[var(--ob-panel)]">
+      <header className="border-b border-[var(--ob-border)] bg-[var(--ob-surface)]">
         <div className="mx-auto flex h-14 w-full max-w-3xl items-center justify-between px-4 sm:px-6">
           <Logo size={24} to="/" />
           {signedIn ? (
             <Link
               to="/settings"
-              className="rounded-xl border border-[var(--ob-border)] px-3.5 py-1.5 text-sm font-medium text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+              className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-1.5 text-sm font-medium text-white transition-colors hover:border-[var(--ob-border-strong)]"
             >
               Settings
             </Link>
           ) : (
-            <SignInButton className="rounded-xl border border-[var(--ob-border)] px-3.5 py-1.5 text-sm font-medium text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]" />
+            <SignInButton className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-1.5 text-sm font-medium text-white transition-colors hover:border-[var(--ob-border-strong)]" />
           )}
         </div>
       </header>
@@ -340,7 +340,7 @@ function PublicProfilePage() {
                   <button
                     type="button"
                     onClick={() => setEditingProfile(true)}
-                    className="absolute top-3 right-3 inline-flex items-center gap-1.5 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--ob-text)] shadow-sm transition-colors hover:bg-[var(--ob-hover)]"
+                    className="absolute top-3 right-3 inline-flex items-center gap-1.5 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--ob-text)] shadow-sm transition-colors hover:border-[var(--ob-border-strong)]"
                   >
                     <Palette size={12} />
                     Customize banner
@@ -366,7 +366,7 @@ function PublicProfilePage() {
                       aria-label="Inbox"
                       aria-haspopup="dialog"
                       title="Inbox"
-                      className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+                      className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white transition-colors hover:border-[var(--ob-border-strong)]"
                     >
                       <Inbox size={16} />
                     </button>
@@ -376,7 +376,7 @@ function PublicProfilePage() {
                       aria-label="Wallet"
                       aria-haspopup="dialog"
                       title="Wallet"
-                      className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+                      className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white transition-colors hover:border-[var(--ob-border-strong)]"
                     >
                       <Wallet size={16} />
                     </button>
@@ -384,7 +384,7 @@ function PublicProfilePage() {
                       <button
                         type="button"
                         onClick={() => setEditingProfile(true)}
-                        className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+                        className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:border-[var(--ob-border-strong)]"
                       >
                         Edit profile
                       </button>
@@ -432,7 +432,7 @@ function PublicProfilePage() {
                         href={entry.href}
                         target="_blank"
                         rel="noreferrer noopener"
-                        className="inline-flex items-center gap-1.5 rounded-full border border-[var(--ob-border)] px-2.5 py-1 text-[11px] font-medium text-white transition-colors hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+                        className="inline-flex items-center gap-1.5 rounded-full border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-1 text-[11px] font-medium text-white transition-colors hover:border-[var(--ob-border-strong)]"
                       >
                         <Link2 size={11} />
                         {entry.label}

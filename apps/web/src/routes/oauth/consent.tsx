@@ -360,7 +360,7 @@ function ConsentPage() {
           <>
             <div className="mt-5 flex items-center justify-between gap-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-2.5">
               <div className="flex min-w-0 items-center gap-2.5">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-chip)] text-white">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white">
                   <UserCheck size={15} />
                 </span>
                 <div className="min-w-0">
@@ -392,7 +392,7 @@ function ConsentPage() {
                       <label
                         className={`flex cursor-pointer items-start gap-3 rounded-xl border px-3.5 py-2.5 ${
                           on
-                            ? 'border-[var(--ob-primary)]/40 bg-[var(--ob-chip)]'
+                            ? 'border-[var(--ob-primary)]/40 bg-[var(--ob-primary)]/10'
                             : 'border-[var(--ob-border)] bg-[var(--ob-canvas)]'
                         } ${locked ? 'cursor-default opacity-90' : ''}`}
                       >
@@ -443,7 +443,7 @@ function ConsentPage() {
                 type="button"
                 disabled={acting}
                 onClick={() => void submitConsent(false)}
-                className="inline-flex items-center justify-center gap-2 rounded-xl border border-[var(--ob-border)] py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[var(--ob-hover)] disabled:opacity-40"
+                className="inline-flex items-center justify-center gap-2 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] py-2.5 text-sm font-semibold text-white transition-colors hover:border-[var(--ob-border-strong)] disabled:opacity-40"
               >
                 <ShieldX size={16} />
                 Deny

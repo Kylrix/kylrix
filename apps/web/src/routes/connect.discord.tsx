@@ -144,7 +144,7 @@ function DiscordConnectPage() {
                 <button
                   type="button"
                   onClick={() => setGeneratedUrl(installUrlFor(applicationId))}
-                  className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-2 text-xs font-medium text-[var(--ob-text)] transition-colors hover:bg-[var(--ob-hover)]"
+                  className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-2 text-xs font-medium text-[var(--ob-text)] transition-colors hover:border-[var(--ob-border-strong)]"
                 >
                   Generate link
                 </button>
@@ -160,13 +160,13 @@ function DiscordConnectPage() {
           </h2>
           <p className="text-xs text-white">
             After adding the bot, type{' '}
-            <code className="rounded bg-[var(--ob-chip)] px-1 py-0.5 font-mono">/pair</code> in
+            <code className="rounded bg-[var(--ob-surface)] px-1 py-0.5 font-mono">/pair</code> in
             Discord to receive your 8-character verification code, then enter it on the pairing
             screen.
           </p>
           <Link
             to="/pair"
-            className="flex w-full items-center justify-center gap-2 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-2.5 text-xs font-semibold text-[var(--ob-text)] transition-colors hover:bg-[var(--ob-hover)]"
+            className="flex w-full items-center justify-center gap-2 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-2.5 text-xs font-semibold text-[var(--ob-text)] transition-colors hover:border-[var(--ob-border-strong)]"
           >
             Open pairing screen
             <ArrowRight size={14} />
@@ -183,7 +183,7 @@ function DiscordConnectPage() {
                 key={cmd}
                 type="button"
                 onClick={() => copyToClipboard(cmd)}
-                className="flex items-center justify-between gap-2 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-2.5 text-left transition-colors hover:bg-[var(--ob-hover)]"
+                className="flex items-center justify-between gap-2 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-2.5 text-left transition-colors hover:border-[var(--ob-border-strong)]"
               >
                 <div className="flex min-w-0 items-center gap-2">
                   <Icon size={14} className="shrink-0 text-white" />

@@ -144,7 +144,7 @@ function PairPage() {
     <main className="flex min-h-dvh items-center justify-center bg-[var(--ob-canvas)] px-4 py-10 text-[var(--ob-text)]">
       <div className="w-full max-w-md rounded-3xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-6 shadow-xl sm:p-8">
         <div className="space-y-2 text-center">
-          <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-[var(--ob-primary)]/30 bg-[var(--ob-chip)] text-white">
+          <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-[var(--ob-primary)]/30 bg-[var(--ob-canvas)] text-white">
             <KeyRound size={24} />
           </span>
           <h1 className="text-xl font-semibold tracking-tight text-[var(--ob-text-strong)]">
@@ -180,7 +180,7 @@ function PairPage() {
             )}
             <Link
               to="/"
-              className="mt-2 inline-flex rounded-xl border border-[var(--ob-border)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--ob-hover)] hover:text-[var(--ob-text)]"
+              className="mt-2 inline-flex rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-4 py-2 text-sm font-medium text-white hover:border-[var(--ob-border-strong)]"
             >
               Back to Kylrix
             </Link>
@@ -225,7 +225,7 @@ function PairPage() {
         ) : (
           <div className="mt-8 space-y-5">
             <div className="flex items-center gap-3 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-chip)] text-white">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white">
                 <Laptop size={19} />
               </span>
               <div className="min-w-0 flex-1">
@@ -247,14 +247,14 @@ function PairPage() {
               </span>
               <div className="flex max-h-32 flex-wrap gap-1.5 overflow-y-auto rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3">
                 {allScopes ? (
-                  <span className="rounded-lg bg-[var(--ob-chip)] px-2.5 py-1 text-[10px] font-semibold text-[var(--ob-text-strong)]">
+                  <span className="rounded-lg bg-[var(--ob-surface)] px-2.5 py-1 text-[10px] font-semibold text-[var(--ob-text-strong)]">
                     Full account and workspace access
                   </span>
                 ) : (
                   session.requestedScopes.map((scope) => (
                     <span
                       key={scope}
-                      className="rounded bg-[var(--ob-chip)] px-2 py-0.5 font-mono text-[10px] text-white"
+                      className="rounded bg-[var(--ob-surface)] px-2 py-0.5 font-mono text-[10px] text-white"
                     >
                       {scope}
                     </span>
@@ -270,7 +270,7 @@ function PairPage() {
             ) : (
               <SignInButton
                 label="Not signed in. Sign in to authorize this client."
-                className="block w-full rounded-xl border border-[var(--ob-warning,var(--ob-border))] bg-[var(--ob-chip)] p-2 text-center text-[11px] font-medium text-[var(--ob-text-strong)] hover:opacity-90"
+                className="block w-full rounded-xl border border-[var(--ob-warning,var(--ob-border))] bg-[var(--ob-canvas)] p-2 text-center text-[11px] font-medium text-[var(--ob-text-strong)] hover:opacity-90"
               />
             )}
 
