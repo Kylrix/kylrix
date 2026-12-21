@@ -403,7 +403,7 @@ export function AppShell({
   useEffect(() => {
     if (previousPathname.current === pathname) return
     previousPathname.current = pathname
-    dismissNonSticky()
+    dismissNonSticky(pathname)
   }, [pathname, dismissNonSticky])
 
   const unreadCount = notifications.filter((item) => !item.isRead).length

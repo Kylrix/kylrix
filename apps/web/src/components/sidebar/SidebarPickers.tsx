@@ -198,18 +198,23 @@ export function DatePickerLayer({
   value,
   title = 'Due date',
   accent = '#A855F7',
+  onPick,
 }: {
   api: SidebarLayerApi
-  parentKey: string
+  parentKey?: string
   value: string | null
   title?: string
   accent?: string
+  onPick?: (value: string | null) => void
 }) {
   const [draft, setDraft] = useState(() => dateInputFrom(value))
 
   const apply = () => {
     const next = draft || null
-    api.send(parentKey, { type: 'date-picked', value: next } satisfies DatePickerMessage)
+    onPick?.(next)
+    if (parentKey) {
+      api.send(parentKey, { type: 'date-picked', value: next } satisfies DatePickerMessage)
+    }
     api.close()
   }
 

@@ -73,7 +73,7 @@ export function ObjectSidebarProvider({ children }: { children: ReactNode }) {
   const openCollaboratorKeys = useCallback(
     (resourceType: string, resourceId: string, title?: string) => {
       const key = `collaborator-keys-${resourceType}-${resourceId}`
-      sidebar.open({
+      sidebar.push({
         key,
         width: 520,
         render: (api) => (
@@ -91,7 +91,7 @@ export function ObjectSidebarProvider({ children }: { children: ReactNode }) {
 
   const openEnvPrune = useCallback(
     (id: string, title?: string) => {
-      sidebar.open({
+      sidebar.push({
         key: `vault-prune-${id}`,
         width: 520,
         render: (api) => <VaultEnvPruneSidebar api={api} id={id} title={title} />,
@@ -102,7 +102,7 @@ export function ObjectSidebarProvider({ children }: { children: ReactNode }) {
 
   const confirmDelete = useCallback(
     (options: ConfirmDeleteOptions) => {
-      sidebar.open({
+      sidebar.push({
         key: `delete-confirm-${options.kind}-${options.id}`,
         width: 420,
         presentation: 'bottom',

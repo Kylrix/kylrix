@@ -29,7 +29,6 @@ import { useLiveObjectRow } from '../lib/local-first/hooks'
 import { MarkdownEditor } from '../components/markdown/MarkdownEditor'
 import { useNativeSidebar } from '../components/sidebar/NativeSidebar'
 import { DatePickerLayer } from '../components/sidebar/SidebarPickers'
-import type { DatePickerMessage } from '../components/sidebar/SidebarPickers'
 import {
   SidebarChoiceButton,
   useSidebarChoice,
@@ -153,24 +152,19 @@ function GoalDetailPage() {
   }
 
   const openDueDatePicker = (value: string, onSelect: (next: string) => void) => {
-    const key = `goal-due-date-${Date.now()}`
     sidebar.push({
-      key,
+      key: 'goal-due-date',
       width: 460,
       title: 'Due date',
       render: (pickerApi) => (
         <DatePickerLayer
           api={pickerApi}
-          parentKey={key}
           value={value || null}
           title="Due date"
           accent="#A855F7"
+          onPick={(next) => onSelect(next ?? '')}
         />
       ),
-      onMessage: (payload) => {
-        const message = payload as DatePickerMessage
-        onSelect(message.value ?? '')
-      },
     })
   }
 
