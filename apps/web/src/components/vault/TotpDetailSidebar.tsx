@@ -16,6 +16,7 @@ import {
   SidebarGhostButton,
   SidebarIconAction,
   SidebarLabel,
+  SidebarTitleField,
 } from '../sidebar/SidebarChrome'
 import { useVaultSession } from './VaultSession'
 import { listCacheSync } from '../../lib/offline/store'
@@ -61,7 +62,6 @@ type TotpView = TotpSecretRow & {
   pendingMetadata?: string | null
 }
 
-const SIDEBAR_INPUT_NESTED = SIDEBAR_INPUT.replace('bg-[var(--ob-surface)]', 'bg-[var(--ob-canvas)]')
 const ALGORITHMS = ['SHA1', 'SHA256', 'SHA512'] as const
 
 export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: string }) {
@@ -474,7 +474,7 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
         title="Smart Code"
         onClose={() => api.close()}
       >
-        <p className="rounded-xl border border-white/10 bg-[var(--ob-canvas)] px-3 py-2 text-sm text-white">
+        <p className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-sm text-white">
           This authenticator could not be found.
         </p>
       </SidebarFrame>
@@ -544,43 +544,44 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
           }}
           className="flex flex-col gap-4"
         >
-          <label className="flex flex-col gap-1.5">
-            <SidebarLabel>Issuer</SidebarLabel>
-            <input
-              value={issuer}
-              onChange={(event) => setIssuer(event.target.value)}
-              className={SIDEBAR_INPUT_NESTED}
-            />
-          </label>
-          <label className="flex flex-col gap-1.5">
-            <SidebarLabel>Account name</SidebarLabel>
-            <input
-              value={accountName}
-              onChange={(event) => setAccountName(event.target.value)}
-              autoComplete="off"
-              className={SIDEBAR_INPUT_NESTED}
-            />
-          </label>
-          <label className="flex flex-col gap-1.5">
-            <SidebarLabel>Secure key</SidebarLabel>
-            <input
-              value={secret}
-              onChange={(event) => setSecret(event.target.value)}
-              autoComplete="off"
-              spellCheck={false}
-              className={`${SIDEBAR_INPUT_NESTED} font-mono tracking-wide`}
-            />
-          </label>
-          <label className="flex flex-col gap-1.5">
-            <SidebarLabel>Link</SidebarLabel>
-            <input
-              value={url}
-              onChange={(event) => setUrl(event.target.value)}
-              placeholder="https://example.com"
-              className={SIDEBAR_INPUT_NESTED}
-            />
-          </label>
-          <div className="rounded-2xl border border-white/[0.06] bg-[var(--ob-canvas)] p-3.5">
+          <SidebarTitleField
+            value={issuer}
+            onChange={setIssuer}
+            maxLength={120}
+            placeholder="Service name"
+            label="Issuer"
+          />
+          <div className="flex flex-col gap-3 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4">
+            <label className="flex flex-col gap-1.5">
+              <SidebarLabel>Account name</SidebarLabel>
+              <input
+                value={accountName}
+                onChange={(event) => setAccountName(event.target.value)}
+                autoComplete="off"
+                className={SIDEBAR_INPUT}
+              />
+            </label>
+            <label className="flex flex-col gap-1.5">
+              <SidebarLabel>Secure key</SidebarLabel>
+              <input
+                value={secret}
+                onChange={(event) => setSecret(event.target.value)}
+                autoComplete="off"
+                spellCheck={false}
+                className={`${SIDEBAR_INPUT} font-mono tracking-wide`}
+              />
+            </label>
+            <label className="flex flex-col gap-1.5">
+              <SidebarLabel>Link</SidebarLabel>
+              <input
+                value={url}
+                onChange={(event) => setUrl(event.target.value)}
+                placeholder="https://example.com"
+                className={SIDEBAR_INPUT}
+              />
+            </label>
+          </div>
+          <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4">
             <p className="font-mono text-[10px] font-bold tracking-widest text-white uppercase">
               Code settings
             </p>
@@ -681,31 +682,29 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
         </>
       }
       footer={
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-mono text-[10px] text-white">Encrypted</span>
-            <div className="flex flex-wrap items-center justify-end gap-1.5">
-              {shareCopied && (
-                <span className="flex items-center gap-1 text-[11px] font-bold text-white">
-                  <Check size={12} /> Link copied
-                </span>
-              )}
-              <SidebarGhostButton
-                disabled={shareBusy || !fields?.secretKey}
-                onClick={() => void copyTempLink()}
-              >
-                Temp link
-              </SidebarGhostButton>
-              <SidebarGhostButton disabled={shareBusy} onClick={openSharePanel}>
-                {row.isPublic ? 'Manage sharing' : 'Share'}
-              </SidebarGhostButton>
-              <SidebarDoneButton label="Edit" accent="#6366F1" icon={false} onClick={startEdit} />
-            </div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-mono text-[10px] text-white">
+            Encrypted · decrypts only on this device
+          </span>
+          <div className="flex flex-wrap items-center justify-end gap-1.5">
+            {shareCopied && (
+              <span className="flex items-center gap-1 text-[11px] font-bold text-white">
+                <Check size={12} /> Link copied
+              </span>
+            )}
+            <SidebarGhostButton
+              disabled={shareBusy || !fields?.secretKey}
+              onClick={() => void copyTempLink()}
+            >
+              Temp link
+            </SidebarGhostButton>
           </div>
+        </div>
       }
     >
       <div className="flex flex-col gap-3">
         {code ? (
-          <div className="rounded-2xl border border-white/[0.08] bg-[var(--ob-canvas)] p-4 text-center">
+          <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4 text-center">
             <p className="font-mono text-[10px] font-bold tracking-widest text-white uppercase">
               Current code
             </p>
@@ -718,7 +717,7 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                 type="button"
                 onClick={() => void copyCode(code)}
                 aria-label="Copy code"
-                className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-[var(--ob-surface)] text-white hover:border-white/25 hover:text-white"
+                className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-[var(--ob-border-strong)] hover:text-white"
               >
                 {copied ? (
                   <Check size={14} className="text-white" />
@@ -740,39 +739,39 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
             </div>
           </div>
         ) : (
-          <div className="rounded-2xl border border-white/[0.08] bg-[var(--ob-canvas)] px-4 py-6 text-center">
+          <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-4 py-6 text-center">
             <p className="text-sm text-white">
               This authenticator key could not be read on this device.
             </p>
           </div>
         )}
-        <div className="rounded-2xl border border-white/[0.06] bg-[var(--ob-canvas)] p-3.5">
+        <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4">
           <p className="font-mono text-[10px] font-bold tracking-widest text-white uppercase">
             Details
           </p>
-          <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
+          <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
             <div>
-              <dt className="text-white">Service</dt>
-              <dd className="mt-0.5 truncate text-white">{cleanText(fields?.issuer) || '—'}</dd>
+              <dt className="font-mono text-[10px] font-bold tracking-wider text-white uppercase">Service</dt>
+              <dd className="mt-1 truncate text-sm font-bold text-white">{cleanText(fields?.issuer) || '—'}</dd>
             </div>
             <div>
-              <dt className="text-white">Account</dt>
-              <dd className="mt-0.5 truncate text-white">{cleanText(fields?.accountName) || '—'}</dd>
+              <dt className="font-mono text-[10px] font-bold tracking-wider text-white uppercase">Account</dt>
+              <dd className="mt-1 truncate text-sm font-bold text-white">{cleanText(fields?.accountName) || '—'}</dd>
             </div>
             <div>
-              <dt className="text-white">Format</dt>
-              <dd className="mt-0.5 text-white">
+              <dt className="font-mono text-[10px] font-bold tracking-wider text-white uppercase">Format</dt>
+              <dd className="mt-1 text-sm font-bold text-white">
                 {row.digits} digits · {row.period}s · {row.algorithm}
               </dd>
             </div>
             <div>
-              <dt className="text-white">Added</dt>
-              <dd className="mt-0.5 text-white">{formatDateLabel(row.createdAt)}</dd>
+              <dt className="font-mono text-[10px] font-bold tracking-wider text-white uppercase">Added</dt>
+              <dd className="mt-1 text-sm font-bold text-white">{formatDateLabel(row.createdAt)}</dd>
             </div>
             {cleanText(fields?.url) && (
               <div className="col-span-2">
-                <dt className="text-white">Link</dt>
-                <dd className="mt-0.5 truncate text-white">{cleanText(fields?.url)}</dd>
+                <dt className="font-mono text-[10px] font-bold tracking-wider text-white uppercase">Link</dt>
+                <dd className="mt-1 truncate text-sm font-bold text-white">{cleanText(fields?.url)}</dd>
               </div>
             )}
           </dl>

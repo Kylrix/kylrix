@@ -155,6 +155,8 @@ function GoalDetailPage() {
     sidebar.push({
       key: 'goal-due-date',
       width: 460,
+      presentation: 'bottom',
+      mobileHeight: 78,
       title: 'Due date',
       render: (pickerApi) => (
         <DatePickerLayer

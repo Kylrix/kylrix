@@ -46,7 +46,7 @@ function CopyableValue({
           <>
             <code
               title={value}
-              className="min-w-0 flex-1 truncate rounded-lg border border-white/[0.06] bg-[var(--ob-surface)] px-2 py-1 font-mono text-[11px] text-white"
+              className="min-w-0 flex-1 truncate rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2 py-1 font-mono text-[11px] text-white"
             >
               {value}
             </code>
@@ -55,7 +55,7 @@ function CopyableValue({
               onClick={() => void copy()}
               aria-label={copied ? `${label} copied` : `Copy ${label}`}
               title={copied ? 'Copied' : `Copy ${label}`}
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-[var(--ob-surface)] text-white transition-colors hover:border-white/25 hover:text-white"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white transition-colors hover:border-[var(--ob-border-strong)] hover:text-white"
             >
               {copied ? <Check size={13} className="text-white" /> : <Copy size={13} />}
             </button>
@@ -88,7 +88,7 @@ export function ObjectMetadataCard({
 
   return (
     <div
-      className={`rounded-2xl border border-white/[0.06] bg-[var(--ob-canvas)] p-3.5 ${className}`}
+      className={`rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4 ${className}`}
     >
       <div className="grid gap-3 sm:grid-cols-2">
         <CopyableValue label="Object ID" value={id || null} emptyLabel="—" />
@@ -98,7 +98,7 @@ export function ObjectMetadataCard({
           emptyLabel="Personal workspace"
         />
       </div>
-      <dl className="mt-3 grid grid-cols-2 gap-3 border-t border-white/[0.06] pt-3">
+      <dl className="mt-3 grid grid-cols-2 gap-3 border-t border-[var(--ob-border)] pt-3">
         <div className="min-w-0">
           <dt className="text-[10px] font-mono font-bold tracking-widest text-white uppercase">
             Created at

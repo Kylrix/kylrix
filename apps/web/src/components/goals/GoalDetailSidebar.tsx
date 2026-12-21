@@ -16,8 +16,8 @@ import { useNativeSidebar } from '../sidebar/NativeSidebar'
 import {
   SidebarDoneButton,
   SidebarFrame,
-  SidebarGhostButton,
   SidebarLabel,
+  SidebarTitleField,
   toDateInputValue,
 } from '../sidebar/SidebarChrome'
 import {
@@ -361,6 +361,8 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     sidebar.push({
       key: 'date-picker',
       width: 460,
+      presentation: 'bottom',
+      mobileHeight: 78,
       render: (pickerApi) => (
         <DatePickerLayer
           api={pickerApi}
@@ -377,6 +379,8 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     sidebar.push({
       key: 'tag-picker',
       width: 440,
+      presentation: 'bottom',
+      mobileHeight: 78,
       render: (pickerApi) => (
         <TagPickerLayer
           api={pickerApi}
@@ -396,7 +400,7 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       title={goal?.title || 'Goal'}
       titleAccessory={goal ? <SyncStatusDot kind="goal" id={goal.id} /> : undefined}
       subtitle={goal ? (goal.completedAt ? `Completed ${formatDateLabel(goal.completedAt)}` : 'Goal details') : loading ? 'Loading...' : 'Not found'}
-      onBack={() => api.close()}
+      onClose={() => api.close()}
       headerActions={
         goal ? (
           <>
@@ -408,7 +412,7 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all disabled:opacity-40 ${
                 reminderEnabled
                   ? 'border-[#A855F7]/40 bg-[#A855F7]/15 text-white'
-                  : 'border-white/10 bg-[var(--ob-surface)] text-white hover:border-white/20 hover:text-white'
+                  : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-[var(--ob-border-strong)] hover:text-white'
               }`}
             >
               {reminderEnabled ? <Bell size={14} /> : <BellOff size={14} />}
@@ -421,7 +425,7 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all disabled:opacity-40 ${
                 goal.isPublic
                   ? 'border-[#A855F7]/40 bg-[#A855F7]/15 text-white'
-                  : 'border-white/10 bg-[var(--ob-surface)] text-white hover:border-white/20 hover:text-white'
+                  : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-[var(--ob-border-strong)] hover:text-white'
               }`}
             >
               {goal.isPublic ? <GlobeLock size={14} /> : <Globe size={14} />}
@@ -445,7 +449,6 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               {saved ? 'Saved' : 'Unsaved changes'}
             </span>
             <div className="flex items-center gap-2">
-              <SidebarGhostButton onClick={() => api.close()}>Close</SidebarGhostButton>
               <SidebarDoneButton
                 onClick={() => void save()}
                 busy={busy}
@@ -464,23 +467,20 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
         <p className="py-12 text-center text-xs text-white">This goal could not be found.</p>
       ) : (
         <div className="flex flex-col gap-4">
-          <div className="flex flex-col gap-1">
-            <SidebarLabel>Goal Title</SidebarLabel>
-            <input
-              value={title}
-              onChange={(event) => {
-                setTitle(event.target.value)
-                setSaved(false)
-              }}
-              placeholder="Goal title"
-              maxLength={206}
-              className="w-full border-0 border-b border-white/10 bg-transparent px-0 py-1.5 text-xl font-bold text-white placeholder:text-[var(--ob-text-strong)] outline-none transition-colors focus:border-[#A855F7] [font-family:var(--font-display)]"
-            />
-          </div>
+          <SidebarTitleField
+            value={title}
+            onChange={(next) => {
+              setTitle(next)
+              setSaved(false)
+            }}
+            placeholder="Goal title"
+            maxLength={206}
+            label="Goal Title"
+          />
 
-          <div className="flex flex-col gap-1">
+          <div className="flex flex-col gap-2">
             <SidebarLabel>Description &amp; Milestones</SidebarLabel>
-            <div className="rounded-2xl border border-white/10 bg-[var(--ob-canvas)] px-3.5 py-1 transition-colors focus-within:border-[#A855F7]/40">
+            <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-1 transition-colors focus-within:border-[#A855F7]/40">
               <MarkdownEditor
                 value={description}
                 onChange={(next) => {
@@ -493,7 +493,7 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
             </div>
           </div>
 
-          <div className="flex flex-col gap-3.5 rounded-2xl border border-white/5 bg-[var(--ob-canvas)] p-3.5">
+          <div className="flex flex-col gap-4 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4">
             <div className="flex flex-col gap-2">
               <SidebarLabel>Status</SidebarLabel>
               <div className="grid grid-cols-2 gap-1.5">
@@ -507,16 +507,20 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                         setStatus(option.value)
                         setSaved(false)
                       }}
-                      className="rounded-xl border px-2 py-2 text-xs font-bold transition-all"
-                      style={{
-                        color: 'var(--ob-text-strong)',
-                        borderColor: active
-                          ? option.color
-                          : `color-mix(in srgb, ${option.color} 18.8%, transparent)`,
-                        backgroundColor: active
-                          ? `color-mix(in srgb, ${option.color} 20%, transparent)`
-                          : `color-mix(in srgb, ${option.color} 4.7%, transparent)`,
-                      }}
+                      className={`rounded-xl border px-2 py-2 text-xs font-bold transition-colors ${
+                        active
+                          ? ''
+                          : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-[var(--ob-border-strong)]'
+                      }`}
+                      style={
+                        active
+                          ? {
+                              color: 'var(--ob-on-tone-fill)',
+                              borderColor: option.color,
+                              backgroundColor: option.color,
+                            }
+                          : undefined
+                      }
                     >
                       {option.label}
                     </button>
@@ -525,7 +529,7 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               </div>
             </div>
 
-            <div className="flex flex-col gap-2 border-t border-white/5 pt-3">
+            <div className="flex flex-col gap-2 border-t border-[var(--ob-border)] pt-3">
               <SidebarLabel>Priority Level</SidebarLabel>
               <div className="grid grid-cols-3 gap-1.5">
                 {(['low', 'medium', 'high'] as const).map((value) => {
@@ -539,16 +543,20 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                         setPriority(value)
                         setSaved(false)
                       }}
-                      className="rounded-xl border px-1 py-2 text-center font-mono text-[10px] font-extrabold tracking-wider uppercase transition-all"
-                      style={{
-                        color: 'var(--ob-text-strong)',
-                        borderColor: active
-                          ? color
-                          : `color-mix(in srgb, ${color} 18.8%, transparent)`,
-                        backgroundColor: active
-                          ? `color-mix(in srgb, ${color} 26.7%, transparent)`
-                          : `color-mix(in srgb, ${color} 4.7%, transparent)`,
-                      }}
+                      className={`rounded-xl border px-1 py-2 text-center font-mono text-[10px] font-extrabold tracking-wider uppercase transition-colors ${
+                        active
+                          ? ''
+                          : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-[var(--ob-border-strong)]'
+                      }`}
+                      style={
+                        active
+                          ? {
+                              color: 'var(--ob-on-tone-fill)',
+                              borderColor: color,
+                              backgroundColor: color,
+                            }
+                          : undefined
+                      }
                     >
                       {value}
                     </button>
@@ -557,7 +565,7 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               </div>
             </div>
 
-            <div className="flex flex-col gap-1.5 border-t border-white/5 pt-3">
+            <div className="flex flex-col gap-1.5 border-t border-[var(--ob-border)] pt-3">
               <div className="flex items-center justify-between">
                 <SidebarLabel>Target Due Date</SidebarLabel>
                 {dueDate ? (
@@ -573,35 +581,29 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                   </button>
                 ) : null}
               </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={openDatePicker}
-                  className="flex flex-1 items-center gap-2 rounded-xl border border-white/10 bg-[var(--ob-surface)] px-3 py-2 text-left text-xs font-bold text-white transition-all hover:border-[#A855F7]/40"
-                >
-                  <Calendar size={14} className="shrink-0 text-white" />
-                  <span className={dueDate ? 'text-white' : 'text-white'}>
-                    {dueDate
-                      ? new Date(dueDate).toLocaleDateString('en-US', {
-                          weekday: 'short',
-                          month: 'short',
-                          day: 'numeric',
-                          year: 'numeric',
-                        })
-                      : 'Select a date'}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={openDatePicker}
-                  className="shrink-0 rounded-xl border border-[#A855F7]/20 bg-[#A855F7]/10 px-3 py-2 font-mono text-[11px] font-bold tracking-wider text-white uppercase transition-all hover:bg-[#A855F7]/20"
-                >
-                  Pick Date
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={openDatePicker}
+                className="flex w-full items-center gap-2 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2.5 text-left text-xs font-bold text-white transition-colors hover:border-[var(--ob-border-strong)]"
+              >
+                <Calendar size={14} className="shrink-0 text-white" />
+                <span className="flex-1">
+                  {dueDate
+                    ? new Date(dueDate).toLocaleDateString('en-US', {
+                        weekday: 'short',
+                        month: 'short',
+                        day: 'numeric',
+                        year: 'numeric',
+                      })
+                    : 'Select a date'}
+                </span>
+                <span className="font-mono text-[10px] tracking-wider text-white uppercase">
+                  {dueDate ? 'Change' : 'Pick'}
+                </span>
+              </button>
             </div>
 
-            <div className="flex flex-col gap-2 border-t border-white/5 pt-3">
+            <div className="flex flex-col gap-2 border-t border-[var(--ob-border)] pt-3">
               <div className="flex items-center justify-between">
                 <SidebarLabel>Tags &amp; Categories</SidebarLabel>
                 <button
@@ -634,7 +636,7 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                 <button
                   type="button"
                   onClick={openTagPicker}
-                  className="flex w-full items-center gap-2 rounded-xl border border-dashed border-white/10 px-3 py-2 text-left text-xs text-white transition-all hover:border-[#A855F7]/30 hover:text-white"
+                  className="flex w-full items-center gap-2 rounded-xl border border-dashed border-[var(--ob-border)] px-3 py-2 text-left text-xs text-white transition-all hover:border-[#A855F7]/30 hover:text-white"
                 >
                   <TagIcon size={13} className="text-white" />
                   <span>No tags selected. Tap to add tags...</span>

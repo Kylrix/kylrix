@@ -387,7 +387,7 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
             ? 'Loading...'
             : 'Not found'
       }
-      onBack={() => api.close()}
+      onClose={() => api.close()}
       headerActions={
         session ? (
           <>
@@ -399,7 +399,7 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
               className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all disabled:opacity-40 ${
                 session.isPinned
                   ? 'border-[#F59E0B]/40 bg-[#F59E0B]/15 text-white'
-                  : 'border-white/10 bg-[var(--ob-surface)] text-white hover:border-white/25'
+                  : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-[var(--ob-border-strong)]'
               }`}
             >
               {session.isPinned ? <PinOff size={14} /> : <Pin size={14} />}
@@ -412,7 +412,7 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
               className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all disabled:opacity-40 ${
                 session.isPublic
                   ? 'border-[#F59E0B]/40 bg-[#F59E0B]/15 text-white'
-                  : 'border-white/10 bg-[var(--ob-surface)] text-white hover:border-white/25'
+                  : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-[var(--ob-border-strong)]'
               }`}
             >
               {session.isPublic ? <GlobeLock size={14} /> : <Globe size={14} />}
@@ -432,7 +432,7 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
       footer={
         session ? (
           <div className="flex items-end gap-2">
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-1 transition-colors focus-within:border-[#F59E0B]/50">
               <MarkdownEditor
                 value={draft}
                 onChange={setDraft}
@@ -465,7 +465,7 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
         <p className="py-12 text-center text-xs text-white">This session could not be found.</p>
       ) : (
         <div className="flex flex-col gap-3">
-          <div className="flex flex-col gap-2 rounded-2xl border border-white/10 bg-[var(--ob-canvas)] p-3.5">
+          <div className="flex flex-col gap-2 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4">
             <SidebarLabel>Session name</SidebarLabel>
             <input
               value={title}
@@ -482,10 +482,10 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
               className={SIDEBAR_INPUT}
             />
             <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-              <span className="rounded-full border border-white/10 px-2 py-0.5 font-mono text-[10px] uppercase text-white">
+              <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 font-mono text-[10px] uppercase text-white">
                 {session.status || 'active'}
               </span>
-              <span className="rounded-full border border-white/10 px-2 py-0.5 font-mono text-[10px] uppercase text-white">
+              <span className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 font-mono text-[10px] uppercase text-white">
                 {session.harness || 'kylrix'}
               </span>
               <span className="ml-auto font-mono text-[10px] text-white">
@@ -507,11 +507,11 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
             updatedAt={session.updatedAt}
           />
 
-          <section className="rounded-[18px] border border-white/[0.05] bg-[var(--ob-canvas)]">
+          <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)]">
             <button
               type="button"
               onClick={() => setHandoffOpen((value) => !value)}
-              className="flex w-full items-center gap-2 px-3.5 py-2.5 text-left"
+              className="flex w-full items-center gap-2 px-4 py-3 text-left"
             >
               <Waypoints size={15} className="shrink-0 text-white" />
               <span className="flex-1 text-sm font-bold text-white">Handoff</span>
@@ -524,9 +524,9 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
               />
             </button>
             {handoffOpen && (
-              <div className="border-t border-white/5 px-3.5 py-3">
+              <div className="border-t border-[var(--ob-border)] px-4 py-4">
                 {handoff?.brief?.next && (
-                  <div className="mb-2 rounded-xl border border-white/10 bg-[var(--ob-surface)] px-3 py-2">
+                  <div className="mb-2 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2">
                     <p className="font-mono text-[10px] tracking-widest text-white uppercase">
                       Start here
                     </p>
@@ -554,7 +554,7 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
                 {rows.length > 0 && (
                   <ul className="flex flex-col gap-1.5">
                     {rows.map((row) => (
-                      <li key={row.id} className="rounded-lg border border-white/10 px-2.5 py-1.5">
+                      <li key={row.id} className="rounded-lg border border-[var(--ob-border)] px-2.5 py-1.5">
                         <p className="font-mono text-[10px] tracking-wider text-white uppercase">
                           {row.label}
                         </p>
@@ -571,7 +571,7 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
                   <button
                     type="button"
                     onClick={() => void copyHandoff()}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-[var(--ob-surface)] px-2.5 py-1.5 text-[11px] font-bold text-white hover:border-white/30"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-1.5 text-[11px] font-bold text-white hover:border-[var(--ob-border-strong)]"
                   >
                     {copiedHandoff ? <Check size={12} /> : <Copy size={12} />}
                     {copiedHandoff ? 'Copied handoff' : 'Copy handoff'}
@@ -579,7 +579,7 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
                   <button
                     type="button"
                     onClick={() => setAddingCheckpoint((value) => !value)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-[var(--ob-surface)] px-2.5 py-1.5 text-[11px] font-bold text-white hover:border-white/30"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-1.5 text-[11px] font-bold text-white hover:border-[var(--ob-border-strong)]"
                   >
                     <Waypoints size={12} /> Checkpoint
                   </button>
@@ -596,14 +596,14 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
                           className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold capitalize ${
                             checkpointKind === option
                               ? 'border-[#F59E0B]/40 bg-[#F59E0B]/15 text-white'
-                              : 'border-white/10 bg-[var(--ob-surface)] text-white hover:border-white/30'
+                              : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-[var(--ob-border-strong)]'
                           }`}
                         >
                           {option}
                         </button>
                       ))}
                     </div>
-                    <div className="rounded-xl border border-white/10 bg-[var(--ob-surface)] px-3 py-1 transition-colors focus-within:border-[#F59E0B]/40">
+                    <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-1 transition-colors focus-within:border-[#F59E0B]/40">
                       <MarkdownEditor
                         value={checkpointSummary}
                         onChange={setCheckpointSummary}
@@ -656,7 +656,7 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
                       className={`flex flex-col gap-1 rounded-2xl border px-3 py-2.5 ${
                         isUser
                           ? 'border-[#F59E0B]/30 bg-[var(--ob-canvas)]'
-                          : 'border-white/[0.06] bg-[var(--ob-canvas)]'
+                          : 'border-[var(--ob-border)] bg-[var(--ob-canvas)]'
                       }`}
                     >
                       <div className="flex items-center gap-1.5">
@@ -664,7 +664,7 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
                           {isUser ? message.author || 'You' : 'Sidekick'}
                         </span>
                         {message.source && (
-                          <span className="rounded-full border border-white/10 px-1.5 py-0.5 font-mono text-[9px] text-white">
+                          <span className="rounded-full border border-[var(--ob-border)] px-1.5 py-0.5 font-mono text-[9px] text-white">
                             {message.source}
                           </span>
                         )}

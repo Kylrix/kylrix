@@ -58,8 +58,8 @@ export function DeleteConfirmSidebar({
       }
     >
       <div className="flex flex-col gap-3">
-        <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-4">
-          <p className="text-sm font-semibold text-[var(--ob-text-strong)]">{title}</p>
+        <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4">
+          <p className="text-sm font-semibold text-white">{title}</p>
           <p className="mt-2 text-xs leading-5 text-white">
             This {kindLabel.toLowerCase()} will be moved to Trash. You can restore it from Trash
             within 30 days, after which it is removed permanently.

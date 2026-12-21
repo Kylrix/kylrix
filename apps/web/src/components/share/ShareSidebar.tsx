@@ -268,7 +268,7 @@ export function ShareSidebar({
                   type="button"
                   onClick={() => setConfirmStop(false)}
                   disabled={stopping}
-                  className="h-9 flex-1 cursor-pointer rounded-xl border border-white/12 bg-[var(--ob-surface)] text-xs font-bold text-white transition-colors hover:border-white/25 disabled:opacity-50"
+                  className="h-9 flex-1 cursor-pointer rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-xs font-bold text-white transition-colors hover:border-[var(--ob-border-strong)] disabled:opacity-50"
                 >
                   Keep sharing
                 </button>
@@ -297,7 +297,7 @@ export function ShareSidebar({
       }
     >
       <div className="flex flex-col gap-4">
-        <div className="rounded-2xl border border-white/[0.12] bg-[var(--ob-canvas)] p-3.5">
+        <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4">
           <div className="flex items-center gap-2.5">
             <span
               className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border"
@@ -336,7 +336,7 @@ export function ShareSidebar({
           )}
 
           {busy && (
-            <div className="mt-3 flex items-center gap-2 rounded-xl border border-white/[0.08] bg-[var(--ob-surface)] px-3 py-2.5 text-xs font-medium text-white">
+            <div className="mt-3 flex items-center gap-2 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2.5 text-xs font-medium text-white">
               <Loader2 size={14} className="animate-spin" />
               {phase === 'publishing' ? 'Publishing this item…' : 'Preparing your link…'}
             </div>
@@ -356,7 +356,7 @@ export function ShareSidebar({
           )}
 
           {phase === 'stopped' && (
-            <div className="mt-3 rounded-xl border border-white/[0.1] bg-[var(--ob-surface)] p-3">
+            <div className="mt-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-3">
               <p className="text-xs font-bold text-white">Sharing is off</p>
               <p className="mt-1 text-[11px] leading-4 font-medium text-white">
                 The old link no longer works. Share again to create a fresh link.
@@ -365,7 +365,7 @@ export function ShareSidebar({
                 type="button"
                 onClick={() => void shareAgain()}
                 disabled={resharing}
-                className="mt-3 inline-flex h-9 items-center justify-center gap-2 rounded-xl px-4 text-xs font-extrabold text-white transition-colors disabled:opacity-50"
+                className="mt-3 inline-flex h-9 items-center justify-center gap-2 rounded-xl px-4 text-xs font-extrabold text-[var(--ob-on-tone-fill)] transition-colors disabled:opacity-50"
                 style={{ backgroundColor: accent }}
               >
                 {resharing ? <Loader2 size={13} className="animate-spin" /> : <Share2 size={13} />}
@@ -376,7 +376,7 @@ export function ShareSidebar({
 
           {url && live && phase === 'ready' && (
             <>
-              <div className="mt-3 flex items-center gap-1.5 rounded-xl border border-white/[0.1] bg-[var(--ob-surface)] p-1.5 pl-3">
+              <div className="mt-3 flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-1.5 pl-3">
                 <Link2 size={13} className="shrink-0 text-white" />
                 <input
                   type="text"
@@ -389,7 +389,7 @@ export function ShareSidebar({
                 <button
                   type="button"
                   onClick={() => void copyLink()}
-                  className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-3 text-[11px] font-extrabold text-white transition-colors"
+                  className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-3 text-[11px] font-extrabold text-[var(--ob-on-tone-fill)] transition-colors"
                   style={{ backgroundColor: accent }}
                 >
                   {copied ? <Check size={13} /> : <Copy size={13} />}
@@ -467,7 +467,7 @@ export function ShareSidebar({
             </div>
 
             {showQr && (
-              <div className="flex flex-col items-center gap-2 rounded-2xl border border-white/[0.12] bg-[var(--ob-canvas)] p-4">
+              <div className="flex flex-col items-center gap-2 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4">
                 {qrData ? (
                   <img
                     src={qrData}
@@ -475,7 +475,7 @@ export function ShareSidebar({
                     className="h-40 w-40 rounded-xl p-2" style={{ backgroundColor: '#ffffff' }}
                   />
                 ) : (
-                  <div className="flex h-40 w-40 items-center justify-center rounded-xl border border-white/10 bg-[var(--ob-surface)]">
+                  <div className="flex h-40 w-40 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)]">
                     <Loader2 size={18} className="animate-spin text-white" />
                   </div>
                 )}
@@ -485,7 +485,7 @@ export function ShareSidebar({
               </div>
             )}
 
-            <div className="rounded-2xl border border-white/[0.08] bg-[var(--ob-canvas)] px-3.5 py-3">
+            <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-4 py-4">
               <p className="text-xs font-bold text-white">Who has access</p>
               <p className="mt-1 text-[11px] leading-4 font-medium text-white">
                 Anyone with this link can open it. It is not listed anywhere publicly. You can stop
@@ -516,11 +516,11 @@ function ShareAction({
       onClick={onClick}
       className={`flex cursor-pointer flex-col items-center gap-1.5 rounded-2xl border px-1.5 py-3 text-[10px] font-bold transition-colors ${
         active
-          ? 'border-white/40 bg-[var(--ob-canvas)] text-white'
-          : 'border-white/[0.1] bg-[var(--ob-canvas)] text-white hover:border-white/25 hover:text-white'
+          ? 'border-[var(--ob-border-strong)] bg-[var(--ob-canvas)] text-white'
+          : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white hover:border-[var(--ob-border-strong)] hover:text-white'
       }`}
     >
-      <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/[0.08] bg-[var(--ob-surface)]">
+      <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)]">
         {icon}
       </span>
       <span className="w-full truncate text-center">{label}</span>

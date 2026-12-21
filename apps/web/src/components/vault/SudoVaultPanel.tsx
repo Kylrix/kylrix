@@ -317,7 +317,7 @@ export function SudoVaultPanel({
               accent="#10B981"
               onClick={() => void handleSubmit()}
               disabled={primaryDisabled}
-              >
+            >
               {primaryLabel}
             </SidebarPrimaryButton>
           )}
@@ -336,7 +336,7 @@ export function SudoVaultPanel({
         )}
 
         {mode === 'checking' && (
-          <div className="flex items-center gap-2.5 rounded-2xl border border-white/10 bg-[var(--ob-canvas)] px-3.5 py-3 text-sm text-white">
+          <div className="flex items-center gap-2.5 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-3 text-sm text-white">
             <ShieldCheck size={16} className="text-white" />
             <span>Checking your vault…</span>
           </div>
@@ -349,7 +349,7 @@ export function SudoVaultPanel({
         )}
 
         {mode === 'passkey' && (
-          <div className="flex items-start gap-2.5 rounded-2xl border border-white/10 bg-[var(--ob-canvas)] px-3.5 py-3 text-sm text-white">
+          <div className="flex items-start gap-2.5 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-3 text-sm text-white">
             <Fingerprint size={17} className="mt-0.5 shrink-0 text-white" />
             <span>
               {busy

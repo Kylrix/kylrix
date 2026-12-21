@@ -189,6 +189,8 @@ function GoalComposerContent({
     sidebar.push({
       key: 'date-picker',
       width: 460,
+      presentation: 'bottom',
+      mobileHeight: 78,
       render: (pickerApi) => (
         <DatePickerLayer
           api={pickerApi}

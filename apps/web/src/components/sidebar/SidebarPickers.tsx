@@ -112,8 +112,8 @@ export function ChoicePickerLayer({
                   onClick={() => api.close(option.value)}
                   className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors ${
                     active
-                      ? 'border-white/30 bg-[var(--ob-canvas)] text-white'
-                      : 'border-white/10 bg-[var(--ob-canvas)] text-white hover:border-white/20 hover:text-white'
+                      ? 'border-[var(--ob-border-strong)] bg-[var(--ob-canvas)] text-white'
+                      : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white hover:border-[var(--ob-border-strong)] hover:text-white'
                   }`}
                 >
                   {option.icon && (
@@ -132,7 +132,7 @@ export function ChoicePickerLayer({
                     <span className="flex items-center gap-2">
                       <span className="truncate text-xs font-bold">{option.label}</span>
                       {option.meta && (
-                        <span className="shrink-0 rounded-md border border-white/10 px-1.5 py-0.5 font-mono text-[9px] font-bold text-white uppercase">
+                        <span className="shrink-0 rounded-md border border-[var(--ob-border)] px-1.5 py-0.5 font-mono text-[9px] font-bold text-white uppercase">
                           {option.meta}
                         </span>
                       )}
@@ -261,8 +261,8 @@ export function DatePickerLayer({
               onClick={() => setDraft(option.value)}
               className={`rounded-full border px-2.5 py-1 text-[11px] font-bold transition-colors ${
                 draft === option.value
-                  ? 'border-white/40 bg-[var(--ob-canvas)] text-white'
-                  : 'border-white/10 bg-[var(--ob-canvas)] text-white hover:border-white/25 hover:text-white'
+                  ? 'border-[var(--ob-border-strong)] bg-[var(--ob-canvas)] text-white'
+                  : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white hover:border-[var(--ob-border-strong)] hover:text-white'
               }`}
             >
               {option.label}
@@ -520,7 +520,7 @@ export function TagPickerLayer({
             type="button"
             onClick={addDraft}
             disabled={!draft.trim()}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-dashed border-white/20 bg-[var(--ob-canvas)] text-white hover:border-white/35 hover:text-white disabled:opacity-40"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-dashed border-[var(--ob-border-strong)] bg-[var(--ob-canvas)] text-white hover:border-[var(--ob-border-strong)] hover:text-white disabled:opacity-40"
             aria-label="Add tag"
           >
             <Plus size={15} />
@@ -568,8 +568,8 @@ export function TagPickerLayer({
                     onClick={() => toggle(tag)}
                     className={`flex items-center justify-between rounded-xl border px-3 py-2 text-left text-xs font-bold transition-colors ${
                       isSelected
-                        ? 'border-white/30 bg-[var(--ob-canvas)] text-white'
-                        : 'border-white/10 bg-[var(--ob-canvas)] text-white hover:border-white/20 hover:text-white'
+                        ? 'border-[var(--ob-border-strong)] bg-[var(--ob-canvas)] text-white'
+                        : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white hover:border-[var(--ob-border-strong)] hover:text-white'
                     }`}
                   >
                     <span className="truncate">{tag}</span>

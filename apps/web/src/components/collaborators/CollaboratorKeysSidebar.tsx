@@ -257,7 +257,7 @@ export function CollaboratorKeysSidebar({
           disabled={loading || refreshing}
           aria-label="Refresh keys"
           title="Refresh keys"
-          className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-white/10 bg-[var(--ob-surface)] text-white transition-all hover:border-white/20 hover:text-white disabled:opacity-40"
+          className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white transition-all hover:border-[var(--ob-border-strong)] hover:text-white disabled:opacity-40"
         >
           <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />
         </button>
@@ -281,7 +281,7 @@ export function CollaboratorKeysSidebar({
               {targets.length === 1 ? 'object' : 'objects'} and can be used to sign in to the CLI.
             </div>
             <div className="flex items-start gap-2">
-              <code className="min-w-0 flex-1 rounded-lg border border-white/10 bg-[var(--ob-surface)] px-2.5 py-2 font-mono text-[11px] break-all text-white">
+              <code className="min-w-0 flex-1 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-2 font-mono text-[11px] break-all text-white">
                 {minted.token}
               </code>
               <SidebarGhostButton onClick={() => void copyMinted()}>
@@ -320,7 +320,7 @@ export function CollaboratorKeysSidebar({
                 {targets.map((target, index) => (
                   <div
                     key={targetKey(target.resourceType, target.resourceId)}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-[var(--ob-surface)] px-2.5 py-1.5"
+                    className="flex items-center justify-between gap-2 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-1.5"
                   >
                     <div className="min-w-0">
                       <div className="truncate text-[11px] font-semibold text-white">
@@ -335,7 +335,7 @@ export function CollaboratorKeysSidebar({
                       onClick={() => removeTarget(index)}
                       disabled={targets.length <= 1}
                       aria-label="Remove object from this key"
-                      className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-white/10 text-white transition-colors hover:border-white/25 hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
+                      className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[var(--ob-border)] text-white transition-colors hover:border-[var(--ob-border-strong)] hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
                     >
                       <X size={12} />
                     </button>
@@ -349,13 +349,13 @@ export function CollaboratorKeysSidebar({
                 className={`${SIDEBAR_INPUT} mt-2`}
               />
               {filteredOptions.length > 0 && (
-                <div className="mt-1.5 flex max-h-40 flex-col gap-1 overflow-y-auto rounded-xl border border-white/10 bg-[var(--ob-surface)] p-1">
+                <div className="mt-1.5 flex max-h-40 flex-col gap-1 overflow-y-auto rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-1">
                   {filteredOptions.map((option) => (
                     <button
                       key={targetKey(option.resourceType, option.resourceId)}
                       type="button"
                       onClick={() => addTarget(option)}
-                      className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-transparent px-2 py-1.5 text-left transition-colors hover:border-white/15 hover:bg-[var(--ob-canvas)]"
+                      className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-transparent px-2 py-1.5 text-left transition-colors hover:border-[var(--ob-border)] hover:bg-[var(--ob-canvas)]"
                     >
                       <span className="min-w-0">
                         <span className="block truncate text-[11px] font-semibold text-white">
@@ -385,7 +385,7 @@ export function CollaboratorKeysSidebar({
                     className={`cursor-pointer rounded-xl border px-2 py-2 text-left transition-all ${
                       access === option.value
                         ? 'border-[#6366F1]/50 bg-[#6366F1]/15 text-white'
-                        : 'border-white/10 bg-[var(--ob-surface)] text-white hover:border-white/20 hover:text-white'
+                        : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-[var(--ob-border-strong)] hover:text-white'
                     }`}
                   >
                     <span className="block text-xs font-bold">{option.label}</span>
@@ -405,7 +405,7 @@ export function CollaboratorKeysSidebar({
                     className={`cursor-pointer rounded-xl border px-2 py-2 text-xs font-bold transition-all ${
                       expiryDays === option.days
                         ? 'border-[#6366F1]/50 bg-[#6366F1]/15 text-white'
-                        : 'border-white/10 bg-[var(--ob-surface)] text-white hover:border-white/20 hover:text-white'
+                        : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-[var(--ob-border-strong)] hover:text-white'
                     }`}
                   >
                     {option.label}
@@ -430,7 +430,7 @@ export function CollaboratorKeysSidebar({
           </div>
 
           {loading && tokens.length === 0 && (
-            <div className="rounded-2xl border border-white/[0.08] bg-[var(--ob-canvas)] p-4 text-xs text-white">
+            <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4 text-xs text-white">
               Loading keys…
             </div>
           )}
@@ -478,7 +478,7 @@ export function CollaboratorKeysSidebar({
                     className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
                       active
                         ? 'border-emerald-500/25 bg-emerald-500/10 text-white'
-                        : 'border-white/10 bg-[var(--ob-surface)] text-white'
+                        : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white'
                     }`}
                   >
                     {status}
@@ -486,13 +486,13 @@ export function CollaboratorKeysSidebar({
                 </div>
 
                 <div className="grid grid-cols-2 gap-2 text-[11px]">
-                  <div className="rounded-xl border border-white/[0.08] bg-[var(--ob-surface)] px-2.5 py-2">
+                  <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-2">
                     <div className="text-[10px] text-white">Last used</div>
                     <div className="mt-0.5 text-white">
                       {formatExactDate(token.lastUsedAt)}
                     </div>
                   </div>
-                  <div className="rounded-xl border border-white/[0.08] bg-[var(--ob-surface)] px-2.5 py-2">
+                  <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-2">
                     <div className="text-[10px] text-white">Expires</div>
                     <div className="mt-0.5 text-white">
                       {token.expiresAt ? formatExactDate(token.expiresAt) : 'Never'}
@@ -512,7 +512,7 @@ export function CollaboratorKeysSidebar({
                         className={`cursor-pointer rounded-lg border px-2 py-1.5 text-[11px] font-bold transition-all disabled:cursor-not-allowed disabled:opacity-40 ${
                           currentAccess === option.value
                             ? 'border-[#6366F1]/50 bg-[#6366F1]/15 text-white'
-                            : 'border-white/10 bg-[var(--ob-surface)] text-white hover:border-white/20 hover:text-white'
+                            : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-[var(--ob-border-strong)] hover:text-white'
                         }`}
                       >
                         {option.label}

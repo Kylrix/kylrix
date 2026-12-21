@@ -29,8 +29,10 @@ export function useSidebarChoice() {
     onSelect: (value: string) => void
   }) => {
     sidebar.push({
-      key: 'choice-picker',
+      key: `choice-picker-${title.trim().toLowerCase().replace(/\s+/g, '-')}`,
       width: 440,
+      presentation: 'bottom',
+      mobileHeight: 62,
       title,
       render: (api) => (
         <ChoicePickerLayer

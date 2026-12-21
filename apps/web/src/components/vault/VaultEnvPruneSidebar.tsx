@@ -192,7 +192,7 @@ export function VaultEnvPruneSidebar({
         title="Prune env variables"
         onClose={() => api.close()}
       >
-        <p className="rounded-xl border border-white/10 bg-[var(--ob-canvas)] px-3 py-2 text-sm text-white">
+        <p className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-sm text-white">
           This item could not be found.
         </p>
       </SidebarFrame>
@@ -207,7 +207,7 @@ export function VaultEnvPruneSidebar({
         title="Prune env variables"
         onClose={() => api.close()}
       >
-        <p className="rounded-xl border border-white/10 bg-[var(--ob-canvas)] px-3 py-2 text-sm text-white">
+        <p className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-sm text-white">
           Could not decrypt this item on this device. Try opening it again.
         </p>
       </SidebarFrame>
@@ -357,7 +357,7 @@ export function VaultEnvPruneSidebar({
       }
     >
       <div className="flex flex-col gap-3">
-        <div className="rounded-2xl border border-white/[0.08] bg-[var(--ob-canvas)] p-3.5">
+        <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4">
           <SidebarLabel>Mould</SidebarLabel>
           <p className="mt-2 text-xs leading-5 text-white">
             Your mould is the list of variables that should remain. Delete the variables you no
@@ -390,7 +390,7 @@ export function VaultEnvPruneSidebar({
         </label>
 
         {envCollection.pairs.length === 0 && (
-          <p className="rounded-xl border border-white/10 bg-[var(--ob-canvas)] px-3 py-2 text-xs text-white">
+          <p className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-xs text-white">
             No environment variables were found in this secret.
           </p>
         )}

@@ -7,8 +7,8 @@ import {
   SidebarCard,
   SidebarDoneButton,
   SidebarFrame,
-  SidebarGhostButton,
   SidebarLabel,
+  SidebarTitleField,
 } from '../sidebar/SidebarChrome'
 import { TagPickerLayer } from '../sidebar/SidebarPickers'
 import type { TagPickerMessage } from '../sidebar/SidebarPickers'
@@ -234,6 +234,8 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     sidebar.push({
       key: 'tag-picker',
       width: 440,
+      presentation: 'bottom',
+      mobileHeight: 78,
       render: (pickerApi) => (
         <TagPickerLayer
           api={pickerApi}
@@ -304,7 +306,7 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       title="Idea"
       titleAccessory={idea ? <SyncStatusDot kind="idea" id={idea.id} /> : undefined}
       subtitle={idea ? `Updated ${formatRelativeTime(idea.updatedAt)}` : loading ? 'Loading...' : 'Not found'}
-      onBack={() => api.close()}
+      onClose={() => api.close()}
       headerActions={
         idea ? (
           <>
@@ -316,7 +318,7 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all disabled:opacity-40 ${
                 idea.isPublic
                   ? 'border-[#EC4899]/40 bg-[#EC4899]/15 text-white'
-                  : 'border-white/10 bg-[var(--ob-surface)] text-white hover:border-white/20 hover:text-white'
+                  : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-[var(--ob-border-strong)] hover:text-white'
               }`}
             >
               <Globe size={14} />
@@ -329,7 +331,7 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all disabled:opacity-40 ${
                 idea.isPinned
                   ? 'border-[#EC4899]/40 bg-[#EC4899]/15 text-white'
-                  : 'border-white/10 bg-[var(--ob-surface)] text-white hover:border-white/20 hover:text-white'
+                  : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-[var(--ob-border-strong)] hover:text-white'
               }`}
             >
               <Pin size={14} />
@@ -353,7 +355,6 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               {saved ? 'Saved' : 'Unsaved changes'}
             </span>
             <div className="flex items-center gap-2">
-              <SidebarGhostButton onClick={() => api.close()}>Close</SidebarGhostButton>
               <SidebarDoneButton
                 onClick={() => void saveContent()}
                 busy={busy}
@@ -377,19 +378,21 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
           </p>
         </SidebarCard>
       ) : (
-        <div className="flex flex-col gap-3">
-          <div className="rounded-[22px] border-2 border-white/20 bg-[var(--ob-canvas)] p-4">
-            <input
-              value={title}
-              onChange={(event) => {
-                setTitle(event.target.value)
-                setSaved(false)
-              }}
-              placeholder="Untitled idea"
-              maxLength={206}
-              className="w-full bg-transparent text-xl font-black tracking-tight text-white placeholder:text-[var(--ob-text-strong)] outline-none [font-family:var(--font-display)]"
-            />
-            <div className="mt-3">
+        <div className="flex flex-col gap-4">
+          <SidebarTitleField
+            value={title}
+            onChange={(next) => {
+              setTitle(next)
+              setSaved(false)
+            }}
+            placeholder="Untitled idea"
+            maxLength={206}
+            label="Idea Title"
+          />
+
+          <div className="flex flex-col gap-2">
+            <SidebarLabel>Content</SidebarLabel>
+            <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-4 py-2 transition-colors focus-within:border-[#EC4899]/50">
               <MarkdownEditor
                 value={content}
                 onChange={(next) => {
@@ -402,7 +405,7 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
             </div>
           </div>
 
-          <div className="flex flex-col gap-2 rounded-2xl border border-white/5 bg-[var(--ob-canvas)] p-3.5">
+          <div className="flex flex-col gap-2 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4">
             <div className="flex items-center justify-between">
               <SidebarLabel>Tags</SidebarLabel>
               <button
@@ -431,7 +434,7 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                 <button
                   type="button"
                   onClick={openTagPicker}
-                  className="flex w-full items-center gap-2 rounded-xl border border-dashed border-white/10 px-3 py-2 text-xs text-white transition-all hover:border-[#6366F1]/30 hover:text-white"
+                  className="flex w-full items-center gap-2 rounded-xl border border-dashed border-[var(--ob-border)] px-3 py-2 text-xs text-white transition-all hover:border-[#6366F1]/30 hover:text-white"
                 >
                   <TagIcon size={13} className="text-white" />
                   <span>No tags yet. Tap to add tags...</span>
