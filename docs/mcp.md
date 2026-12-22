@@ -93,17 +93,19 @@ npx -y @smithery/cli install kylrix/kylrix --client antigravity
 | **Calendar & Events** | `list_events`, `get_event`, `create_event`, `update_event`, `delete_event` |
 | **Forms** | `list_forms`, `get_form`, `create_form`, `delete_form` |
 | **Chats** | `list_chats`, `get_chat`, `list_chat_messages`, `send_chat_message` |
-| **Flows** | `list_flows`, `get_flow`, `create_flow`, `delete_flow` |
+| **Flows** | `list_flows`, `list_flow_templates`, `list_flow_primitives`, `draft_flow`, `get_flow`, `create_flow`, `update_flow`, `delete_flow`, `run_flow`, `install_flow`, `uninstall_flow`, `list_flow_runs` |
 | **Tags** | `list_tags`, `create_tag`, `delete_tag` |
 | **Moments** | `list_moments`, `get_moment`, `create_moment`, `list_moment_comments`, `create_moment_comment` |
 | **Threads** | `list_thread_messages`, `create_thread_message` |
 | **Agent Sessions** | `list_agent_sessions`, `get_agent_session`, `create_agent_session` |
-| **Admin** | `list_admin_audit_logs` (requires the authenticated account's email in `ADMINS`, a `security:read`/`security:write` token scope, and personal user PAT or OAuth credentials) |
+| **Admin** | `list_admin_audit_logs`, `admin_operation` (requires the authenticated account's email in `ADMINS`, `security:read` for audit or `security:write` for operations, and personal user PAT or OAuth credentials; workspace, collaborator, delegated, and agent tokens are rejected) |
 | **Trash** | `list_trash`, `restore_trash`, `purge_trash` |
 
 Call `get_agent_guide` at session start. It returns a versioned onboarding guide with workspace-per-repo guidance and the exact `AGENTS.md` instruction block; when the returned `version` changes, replace the managed `<!-- kylrix:begin -->` block with the new `instructionsBlock`. The same guide is served locally by `kylrix mcp`, even for agent keys that lack profile scopes, and via `GET /api/v1/agent/guide`.
 
 `create_workspace_invite` reuses an existing active invite with the same `scope` and `keychainScope` and only mints a new link when no match exists. Pass `noReuse: true` to explicitly request a brand-new link. Invite links are valid forever unless `expiresAt` or `expiresInDays` is supplied, and the invite list includes tracked viewers/joins (signed-in users or `Anonymous`).
+
+Flow tools use the same executable step and trigger catalog as the web builder and REST API. Call `list_flow_templates` for ready-made recipes, `list_flow_primitives` for action/trigger ids and parameter names, `draft_flow` to turn a sentence into a validated draft, then `create_flow` with `steps`/`triggers` or `templateId`. `admin_operation` accepts an allowlisted `operation` (`stats`, `users.list`, `coupons.*`, `emails.send`, `seal.status`, `billing.overview`, `exports.generate`, `documents.generate`, `ai.analyze`) plus an `input` object; every invocation is audited.
 
 ---
 

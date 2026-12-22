@@ -48,7 +48,7 @@ Mint tokens: **Settings → Developers** on [kylrix.space](https://kylrix.space)
 | `trash:read` / `trash:write` | Trash restore / purge |
 | `agents:read` / `agents:write` / `agents:harness` / `agents:provision` | Agent sessions |
 | `pats:read` / `pats:write` | Manage PATs |
-| `security:read` / `security:write` | Security Manager and, for `ADMINS` accounts, platform audit logs |
+| `security:read` / `security:write` | Security Manager and, for `ADMINS` accounts, platform audit logs and admin operations |
 | `tools:execute` | Run tools (restricted) |
 
 ---
@@ -77,8 +77,26 @@ Mint tokens: **Settings → Developers** on [kylrix.space](https://kylrix.space)
 - **Nested projects:** `GET|POST /workspaces/:workspaceId/projects` · `GET|PATCH|DELETE /workspaces/:workspaceId/projects/:projectId`
 - Discussions: `GET /threads?parent_kind=workspace&parent_id=:id` · `POST /threads`
 
+### Flows
+- `GET /flows?limit=` · `POST /flows` · `GET|PATCH|DELETE /flows/:id`
+- `POST /flows` accepts `name`/`title`, `description`, `kind` (`automation|agent|template`), `workspaceId`, `templateId`, `steps`, and `triggers`.
+- `GET /flows/templates` · `GET /flows/primitives` · `POST /flows/draft` (`{ prompt, workspaceId? }`)
+- `POST /flows/:id/run` · `POST|DELETE /flows/:id/installations` · `GET /flows/:id/runs`
+
+Steps are executable objects: `{ "actionId": "notify.user", "params": { "title": "…" }, "condition"?: "object.status == 'done'", "continueOnError"?: true }`, or `{ "flowId": "…" }` to chain another flow. Triggers are `{ "type": "object.created", "entityKinds"?: ["note"], "tags"?: ["urgent"], "condition"?: "…" }`. Legacy prose-only steps remain readable in the UI but do not execute. Use `GET /flows/primitives` or `GET /flows/templates` for the allowlisted catalog.
+
 ### Admin
-- `GET /admin/audit` (`admin/audit-logs` alias) — requires the authenticated account's email in `ADMINS`, a `security:read` (or `security:write`) token scope, and a personal user PAT or OAuth token (workspace-scoped, collaborator, and agent tokens are rejected). Filters: `action`, `actionPrefix`, `workspaceId`, `actorUserId`, `onBehalfOfUserId`, `resourceType`, `resourceId`, `status`, `source`, `before`, `beforeId`, `limit`.
+Every endpoint below requires the authenticated account's email in `ADMINS`, a personal user PAT or OAuth token (workspace-scoped, collaborator, delegated, and agent tokens are rejected), and `security:write`. Calls are audited.
+- `GET /admin/stats`
+- `POST /admin/users` — `{ search?, verifiedOnly?, limit? }`
+- `GET|POST /admin/coupons` · `POST /admin/coupons/:id/revoke` · `DELETE /admin/coupons/:id`
+- `POST /admin/emails` — `{ recipientIds, templateId }`
+- `GET /admin/seal-key`
+- `GET|POST /admin/billing` — `{ search?, provider?, status?, limit? }`
+- `POST /admin/exports` — `{ kind, format }`; response includes file `content`
+- `POST /admin/documents` — `{ kind: "platform"|"transaction", transactionId? }`; response includes file `content`
+- `POST /admin/ai` — `{ question? }`; aggregate metrics only
+- `GET /admin/audit` (`admin/audit-logs` alias) — requires `security:read` (or `security:write`). Filters: `action`, `actionPrefix`, `workspaceId`, `actorUserId`, `onBehalfOfUserId`, `resourceType`, `resourceId`, `status`, `source`, `before`, `beforeId`, `limit`.
 
 ### Events, forms, flows, feeds, moments, chats, vault, tags, trash, agents
 

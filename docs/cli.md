@@ -138,7 +138,17 @@ kylrix mcp
 | `kylrix server add <url>` | Register a backend base URI |
 | `kylrix server remove <url>` | Remove a backend base URI |
 | `kylrix settings` | View account configuration and limits |
-| `kylrix admin` | Verify server status and Edge Shield health |
+| `kylrix admin status` | Verify admin access, token scopes, and Edge Shield health |
+| `kylrix admin stats` | Platform users, content, revenue, and health metrics |
+| `kylrix admin users` | List users (`--search`, `--verified`, `--limit`) |
+| `kylrix admin coupons [create|revoke|delete]` | List, create (open or `--users` targeted), revoke, or delete coupons |
+| `kylrix admin billing` | Billing summary and recent transactions |
+| `kylrix admin seal` | Seal-key status and managed-user counts |
+| `kylrix admin emails` | Send a templated email to verified users (`--ids`, `--template`) |
+| `kylrix admin export` | Generate a platform export (`--kind`, `--format`, `--out`, mode 0600) |
+| `kylrix admin document` | Generate a compliance document (`--kind`, `--transaction`, `--out`) |
+| `kylrix admin ai` | Aggregate-only operations briefing |
+| `kylrix admin audit` | Read platform audit logs |
 
 ### Workspace Management
 | Command | Description |
@@ -208,7 +218,10 @@ kylrix mcp
 |---|---|
 | `kylrix events list/create/delete` | Calendar events and schedules |
 | `kylrix forms list/get/create/delete` | Interactive forms |
-| `kylrix flows list/get/create/delete` | Workflow automation pipelines |
+| `kylrix flows list/get/create/update/delete` | Workflow automation pipelines |
+| `kylrix flows templates/primitives` | Browse executable flow recipes and action/trigger ids |
+| `kylrix flows draft <prompt>` | Draft a flow from plain language (`--save` to create it) |
+| `kylrix flows run/runs/install/uninstall` | Run a flow, list runs, install, or remove an installation |
 | `kylrix hangouts list/messages/send` | Real-time discussions and messages |
 | `kylrix threads list/messages/send` | Discussion threads on workspace objects |
 | `kylrix tags list/create/delete` | Tagging system |
