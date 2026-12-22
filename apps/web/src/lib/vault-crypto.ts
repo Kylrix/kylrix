@@ -100,9 +100,17 @@ async function importAesKey(
   return crypto.subtle.importKey('raw', bytes, { name: 'AES-GCM', length: 256 }, false, usages)
 }
 
+function aesGcmParams(iv: Uint8Array<ArrayBuffer>, aad?: string): AesGcmParams {
+  if (aad) {
+    return { name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(aad) }
+  }
+  return { name: 'AES-GCM', iv }
+}
+
 async function decryptBytes(
   ciphertextBase64: string,
   key: CryptoKey,
+  aad?: string,
 ): Promise<Uint8Array<ArrayBuffer>> {
   const combined = base64ToBytes(ciphertextBase64)
   if (combined.length <= IV_LENGTH) {
@@ -110,7 +118,7 @@ async function decryptBytes(
   }
   const iv = new Uint8Array(combined.subarray(0, IV_LENGTH))
   const data = new Uint8Array(combined.subarray(IV_LENGTH))
-  const decrypted = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, data)
+  const decrypted = await crypto.subtle.decrypt(aesGcmParams(iv, aad), key, data)
   return new Uint8Array(decrypted)
 }
 
@@ -122,10 +130,14 @@ export function bytesToBase64(bytes: Uint8Array<ArrayBuffer>): string {
   return btoa(binary)
 }
 
-async function encryptFieldWithKey(plaintext: string, key: CryptoKey): Promise<string> {
+async function encryptFieldWithKey(
+  plaintext: string,
+  key: CryptoKey,
+  aad?: string,
+): Promise<string> {
   const iv = crypto.getRandomValues(new Uint8Array(16))
   const data = new TextEncoder().encode(plaintext)
-  const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, data)
+  const encrypted = await crypto.subtle.encrypt(aesGcmParams(iv, aad), key, data)
   const combined = new Uint8Array(16 + encrypted.byteLength)
   combined.set(iv, 0)
   combined.set(new Uint8Array(encrypted), 16)
@@ -160,10 +172,13 @@ function normalizeWrappedKeyBytes(raw: Uint8Array<ArrayBuffer>): Uint8Array<Arra
 async function resolveDek(
   mekKey: CryptoKey,
   existingWrappedDek?: string | null,
+  aad?: string,
 ): Promise<{ dekKey: CryptoKey; wrappedDek: string }> {
   if (existingWrappedDek && existingWrappedDek.trim()) {
     try {
-      const rawDek = normalizeWrappedKeyBytes(await decryptBytes(existingWrappedDek.trim(), mekKey))
+      const rawDek = normalizeWrappedKeyBytes(
+        await decryptBytes(existingWrappedDek.trim(), mekKey, aad),
+      )
       return {
         dekKey: await importAesKey(rawDek, ['encrypt', 'decrypt']),
         wrappedDek: existingWrappedDek.trim(),
@@ -175,7 +190,7 @@ async function resolveDek(
   const fresh = crypto.getRandomValues(new Uint8Array(32))
   return {
     dekKey: await importAesKey(fresh, ['encrypt', 'decrypt']),
-    wrappedDek: await encryptFieldWithKey(bytesToBase64(fresh), mekKey),
+    wrappedDek: await encryptFieldWithKey(bytesToBase64(fresh), mekKey, aad),
   }
 }
 
@@ -184,9 +199,10 @@ export async function sealFields(
   fields: readonly string[],
   mekBytes: Uint8Array<ArrayBuffer>,
   existingWrappedDek?: string | null,
+  aad?: string,
 ): Promise<{ encryptedFields: Record<string, string | null>; wrappedDek: string }> {
   const mekKey = await importAesKey(mekBytes, ['encrypt', 'decrypt'])
-  const { dekKey, wrappedDek } = await resolveDek(mekKey, existingWrappedDek)
+  const { dekKey, wrappedDek } = await resolveDek(mekKey, existingWrappedDek, aad)
 
   const encryptedFields: Record<string, string | null> = {}
   for (const field of fields) {
@@ -196,13 +212,17 @@ export async function sealFields(
       encryptedFields[field] = null
       continue
     }
-    encryptedFields[field] = await encryptFieldWithKey(value, dekKey)
+    encryptedFields[field] = await encryptFieldWithKey(value, dekKey, aad)
   }
   return { encryptedFields, wrappedDek }
 }
 
-async function decryptFieldWithKey(ciphertextBase64: string, key: CryptoKey): Promise<string> {
-  const bytes = await decryptBytes(ciphertextBase64, key)
+async function decryptFieldWithKey(
+  ciphertextBase64: string,
+  key: CryptoKey,
+  aad?: string,
+): Promise<string> {
+  const bytes = await decryptBytes(ciphertextBase64, key, aad)
   return new TextDecoder().decode(bytes)
 }
 
@@ -217,10 +237,14 @@ function decodeLegacyMekString(value: string): string {
   }
 }
 
-async function wrappedDekKey(row: VaultSecretLike, mekKey: CryptoKey): Promise<CryptoKey | null> {
+async function wrappedDekKey(
+  row: VaultSecretLike,
+  mekKey: CryptoKey,
+  aad?: string,
+): Promise<CryptoKey | null> {
   if (!row.dek || !row.dek.trim()) return null
   try {
-    const rawDek = normalizeWrappedKeyBytes(await decryptBytes(row.dek.trim(), mekKey))
+    const rawDek = normalizeWrappedKeyBytes(await decryptBytes(row.dek.trim(), mekKey, aad))
     return await importAesKey(rawDek, ['decrypt'])
   } catch {
     return null
@@ -235,9 +259,10 @@ export async function unsealFields(
   row: VaultSecretLike,
   fields: readonly string[],
   mekBytes: Uint8Array<ArrayBuffer>,
+  aad?: string,
 ): Promise<UnsealedVaultItem> {
   const mekKey = await importAesKey(mekBytes, ['decrypt'])
-  const dekKey = await wrappedDekKey(row, mekKey)
+  const dekKey = await wrappedDekKey(row, mekKey, aad)
   const keys = dekKey ? [dekKey, mekKey] : [mekKey]
 
   const result: UnsealedVaultItem = {}
@@ -251,7 +276,7 @@ export async function unsealFields(
     let usedDek = false
     for (const [index, key] of keys.entries()) {
       try {
-        decrypted = await decryptFieldWithKey(value, key)
+        decrypted = await decryptFieldWithKey(value, key, aad)
         usedDek = Boolean(dekKey) && index === 0
         break
       } catch {
@@ -267,8 +292,9 @@ export async function unsealFields(
 export async function unsealVaultRow(
   row: VaultSecretLike,
   mekBytes: Uint8Array<ArrayBuffer>,
+  aad?: string,
 ): Promise<UnsealedVaultItem> {
-  return unsealFields(row, VAULT_ENCRYPTED_FIELDS, mekBytes)
+  return unsealFields(row, VAULT_ENCRYPTED_FIELDS, mekBytes, aad)
 }
 
 function paramsIndicateArgon(params: unknown): boolean {
@@ -426,12 +452,13 @@ export async function deriveMekFromMasterPassword(input: {
 export async function unwrapDekBase64(
   row: VaultSecretLike,
   mekBytes: Uint8Array<ArrayBuffer>,
+  aad?: string,
 ): Promise<string | null> {
   const wrapped = typeof row.dek === 'string' ? row.dek.trim() : ''
   if (!wrapped) return null
   try {
     const mekKey = await importAesKey(mekBytes, ['decrypt'])
-    const rawDek = normalizeWrappedKeyBytes(await decryptBytes(wrapped, mekKey))
+    const rawDek = normalizeWrappedKeyBytes(await decryptBytes(wrapped, mekKey, aad))
     return bytesToBase64(rawDek)
   } catch {
     return null
@@ -472,10 +499,11 @@ function importDecryptKeyCached(dekBase64: string): Promise<CryptoKey> {
 export async function decryptWithDek(
   ciphertextBase64: string,
   dekBase64: string,
+  aad?: string,
 ): Promise<string | null> {
   try {
     const key = await importDecryptKeyCached(dekBase64)
-    return await decryptFieldWithKey(ciphertextBase64, key)
+    return await decryptFieldWithKey(ciphertextBase64, key, aad)
   } catch {
     return null
   }

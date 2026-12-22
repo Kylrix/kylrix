@@ -23,6 +23,7 @@ import {
   VAULT_ENCRYPTED_FIELDS,
 } from '../lib/vault-crypto'
 import { parsePasskeyMeta } from '../lib/passkey-webauthn-options'
+import { parseWorkspaceObjectKeyMeta, workspaceObjectAad } from '../lib/workspace-keys'
 import { broadcastRealtimeEvent } from './realtime'
 import { conflictResult, isStaleExpected, parseExpectedUpdatedAt } from './sync-guard'
 import {
@@ -450,7 +451,9 @@ export const getVaultKeychain = createServerFn({ method: 'GET' }).handler(
       .where(eq(keychain.userId, userId))
       .limit(200)
 
-    return rows.map((row) => {
+    return rows
+      .filter((row) => row.type !== 'identity')
+      .map((row) => {
       const meta = parseMetadata(row.metadata)
       const salt = row.nonce ?? (typeof meta.salt === 'string' ? meta.salt : '')
       const params = parseKeychainParams(meta)
@@ -1097,6 +1100,7 @@ export type PublicVaultShareView =
 
 export type PublicVaultSecret = {
   id: string
+  keyAad: string | null
   itemType: string
   name: string
   username: string | null
@@ -1137,8 +1141,17 @@ async function loadPublicVaultShareState(id: string): Promise<
 
 function publicSecretFromRow(row: typeof vaultItems.$inferSelect): PublicVaultSecret {
   const fields = vaultRowReadFields(row)
+  const workspaceMeta = parseWorkspaceObjectKeyMeta(row.metadata)
   return {
     id: row.id,
+    keyAad: workspaceMeta
+      ? workspaceObjectAad({
+          workspaceId: workspaceMeta.workspaceId,
+          objectId: row.id,
+          workspaceKeyId: workspaceMeta.workspaceKeyId,
+          epoch: workspaceMeta.epoch,
+        })
+      : null,
     itemType: readItemType(row.metadata, row.type),
     name: fields.name,
     username: fields.username,
@@ -1457,6 +1470,7 @@ export const setTotpSecretPublic = createServerFn({ method: 'POST' })
 
 export type PublicTotpSecret = {
   id: string
+  keyAad: string | null
   account: string
   encryptedSecret: string
   issuer: string | null
@@ -1479,10 +1493,19 @@ export const getPublicTotpSecret = createServerFn({ method: 'GET' })
     if (!row || !metadataIsShared(parseMetadata(row.metadata))) return null
 
     const meta = parseMetadata(row.metadata)
+    const workspaceMeta = parseWorkspaceObjectKeyMeta(row.metadata)
     const digits = Number(meta.digits)
     const period = Number(meta.period)
     return {
       id: row.id,
+      keyAad: workspaceMeta
+        ? workspaceObjectAad({
+            workspaceId: workspaceMeta.workspaceId,
+            objectId: row.id,
+            workspaceKeyId: workspaceMeta.workspaceKeyId,
+            epoch: workspaceMeta.epoch,
+          })
+        : null,
       account: row.account,
       encryptedSecret: row.encryptedSecret,
       issuer: metadataString(meta, 'issuer'),
@@ -1750,6 +1773,10 @@ export const prepareVaultShareDek = createServerFn({ method: 'POST' })
       cardPIN: effective.cardPIN,
       dek: sourceDek,
     }
+    const workspaceMeta = parseWorkspaceObjectKeyMeta(row.metadata)
+    if (workspaceMeta) {
+      throw new Error('Workspace-key items must be shared and rotated on-device')
+    }
     const existingFields = await unsealFields(vaultSource, VAULT_ENCRYPTED_FIELDS, mekBytes)
     assertUnsealedForReseal(vaultSource, existingFields, VAULT_ENCRYPTED_FIELDS)
     const payload: Record<string, string | null | undefined> = { ...existingFields }
@@ -1826,6 +1853,10 @@ export const prepareTotpShareDek = createServerFn({ method: 'POST' })
       url: metadataString(previousMeta, 'url'),
       secretKey: row.encryptedSecret,
       dek: sourceDek,
+    }
+    const workspaceMeta = parseWorkspaceObjectKeyMeta(row.metadata)
+    if (workspaceMeta) {
+      throw new Error('Workspace-key authenticators must be shared and rotated on-device')
     }
     const existingFields = await unsealFields(totpSource, TOTP_FIELDS, mekBytes)
     assertUnsealedForReseal(totpSource, existingFields, TOTP_FIELDS)

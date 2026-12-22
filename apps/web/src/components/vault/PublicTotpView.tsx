@@ -61,11 +61,12 @@ const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffec
 
 async function unlockSeed(secret: PublicTotpSecret, key: string | null): Promise<Unlocked> {
   const dek = key ? decodeDekFragment(key) : null
+  const aad = secret.keyAad ?? undefined
   const open = async (value: string | null): Promise<string | null> => {
     if (!value) return null
     if (!looksEncrypted(value)) return value
     if (!dek) return null
-    return decryptWithDek(value, dek)
+    return decryptWithDek(value, dek, aad)
   }
   const [secretValue, issuer, accountName] = await Promise.all([
     open(secret.encryptedSecret),

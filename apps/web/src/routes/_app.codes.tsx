@@ -25,6 +25,7 @@ import {
   TOTP_FIELDS,
   unsealFields,
 } from '../lib/vault-crypto'
+import { parseWorkspaceObjectKeyMeta, workspaceObjectAad } from '../lib/workspace-keys'
 import {
   buildTotpShareLink,
   buildTotpTempShareUrl,
@@ -367,7 +368,7 @@ function TotpPage() {
       render: (api) => <TotpDetailSidebar api={api} id={id} />,
     })
   }
-  const { mek, setMek, ensureVaultReadyForUse, requireVaultUnlocked } = useVaultSession()
+  const { mek, setMek, ensureVaultReadyForUse, requireVaultUnlocked, resolveScopeKey } = useVaultSession()
   const [signedIn, setSignedIn] = useState(loaderData.signedIn)
   const [userId, setUserId] = useState(loaderData.userId)
   const [offline, setOffline] = useState(loaderData.offline)
@@ -500,16 +501,34 @@ function TotpPage() {
     const run = async () => {
       const entries = await Promise.all(
         scopedItems.map(async (item) => {
-          const fields = await unsealFields(
-            {
-              ...item,
-              secretKey: item.encryptedSecret,
-              dek: readWrappedDek(item) ?? item.dek,
-            },
-            TOTP_FIELDS,
-            mek,
-          )
-          return [item.id, fields] as const
+          try {
+            const meta = parseWorkspaceObjectKeyMeta(item.pendingMetadata ?? item.metadata)
+            const resolved = await resolveScopeKey(
+              meta?.workspaceId ?? item.workspaceId ?? activeScope,
+              meta ? { keyId: meta.workspaceKeyId, epoch: meta.epoch } : undefined,
+            )
+            const aad = meta
+              ? workspaceObjectAad({
+                  workspaceId: meta.workspaceId,
+                  objectId: item.id,
+                  workspaceKeyId: meta.workspaceKeyId,
+                  epoch: meta.epoch,
+                })
+              : undefined
+            const fields = await unsealFields(
+              {
+                ...item,
+                secretKey: item.encryptedSecret,
+                dek: readWrappedDek(item) ?? item.dek,
+              },
+              TOTP_FIELDS,
+              resolved.key,
+              aad,
+            )
+            return [item.id, fields] as const
+          } catch {
+            return [item.id, undefined] as const
+          }
         }),
       )
       if (!state.cancelled) setUnsealed(Object.fromEntries(entries))
@@ -518,7 +537,7 @@ function TotpPage() {
     return () => {
       state.cancelled = true
     }
-  }, [mek, scopedItems, keychainAllowed])
+  }, [mek, scopedItems, keychainAllowed, activeScope, resolveScopeKey])
 
   useEffect(() => {
     if (!mek) return
@@ -548,7 +567,8 @@ function TotpPage() {
   const runShareUpdate = async (
     item: TotpView,
     nextPublic: boolean,
-    activeMek: Uint8Array<ArrayBuffer>,
+    activeKey: Uint8Array<ArrayBuffer>,
+    objectAad: string | null,
   ): Promise<string | null> => {
     const baseMeta = item.pendingMetadata ?? item.metadata
     let wrappedDek = readWrappedDek(item) ?? item.dek
@@ -559,7 +579,8 @@ function TotpPage() {
     if (nextPublic) {
       const prepared = await buildTotpShareLink(
         { id: item.id, dek: wrappedDek, metadata: baseMeta },
-        activeMek,
+        activeKey,
+        objectAad,
       )
       if (prepared.fields) sealedPatch = sealedTotpFieldPatch(prepared.fields)
       wrappedDek = prepared.wrappedDek ?? wrappedDek
@@ -611,9 +632,22 @@ function TotpPage() {
     return new Promise<string | null>((resolve, reject) => {
       requireVaultUnlocked(
         reason,
-        async (activeMek) => {
+        async () => {
           try {
-            resolve(await runShareUpdate(item, nextPublic, activeMek))
+            const meta = parseWorkspaceObjectKeyMeta(item.pendingMetadata ?? item.metadata)
+            const resolved = await resolveScopeKey(
+              meta?.workspaceId ?? item.workspaceId ?? activeScope,
+              meta ? { keyId: meta.workspaceKeyId, epoch: meta.epoch } : undefined,
+            )
+            const aad = meta
+              ? workspaceObjectAad({
+                  workspaceId: meta.workspaceId,
+                  objectId: item.id,
+                  workspaceKeyId: meta.workspaceKeyId,
+                  epoch: meta.epoch,
+                })
+              : null
+            resolve(await runShareUpdate(item, nextPublic, resolved.key, aad))
           } catch (caught) {
             reject(caught instanceof Error ? caught : new Error('Could not update sharing'))
           }
@@ -650,10 +684,23 @@ function TotpPage() {
     return new Promise<boolean>((resolve, reject) => {
       requireVaultUnlocked(
         'Unlock your vault to share this authenticator',
-        async (activeMek) => {
+        async () => {
           try {
             let seed = fields?.secretKey
             if (!seed) {
+              const meta = parseWorkspaceObjectKeyMeta(item.pendingMetadata ?? item.metadata)
+              const resolved = await resolveScopeKey(
+                meta?.workspaceId ?? item.workspaceId ?? activeScope,
+                meta ? { keyId: meta.workspaceKeyId, epoch: meta.epoch } : undefined,
+              )
+              const aad = meta
+                ? workspaceObjectAad({
+                    workspaceId: meta.workspaceId,
+                    objectId: item.id,
+                    workspaceKeyId: meta.workspaceKeyId,
+                    epoch: meta.epoch,
+                  })
+                : undefined
               const fresh = await unsealFields(
                 {
                   ...item,
@@ -661,7 +708,8 @@ function TotpPage() {
                   dek: readWrappedDek(item) ?? item.dek,
                 },
                 TOTP_FIELDS,
-                activeMek,
+                resolved.key,
+                aad,
               )
               seed = fresh.secretKey
             }

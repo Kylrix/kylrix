@@ -41,12 +41,18 @@ import {
   unsealFields,
 } from '../../lib/vault-crypto'
 import {
+  parseWorkspaceObjectKeyMeta,
+  workspaceKeyMetadataPatch,
+  workspaceObjectAad,
+} from '../../lib/workspace-keys'
+import {
   buildTotpShareLink,
   buildTotpTempShareUrl,
   mergeMetadataJson,
   parseMetadataObject,
   readWrappedDek,
   rotateTotpShareDek,
+  rotateTotpShareDekWithKey,
   sealedTotpFieldPatch,
 } from '../../lib/vault-share'
 import { getTotpSecrets, setTotpSecretPublic } from '../../server/vault'
@@ -66,7 +72,7 @@ type TotpView = TotpSecretRow & {
 const ALGORITHMS = ['SHA1', 'SHA256', 'SHA512'] as const
 
 export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: string }) {
-  const { mek, ensureVaultReadyForUse, requestSudo } = useVaultSession()
+  const { mek, ensureVaultReadyForUse, requestSudo, resolveScopeKey } = useVaultSession()
   const { openShare } = useShareSidebar()
   const initialCachedRow =
     listCacheSync<TotpView>('vault_totp_')
@@ -167,6 +173,19 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     const isCancelled = () => state.cancelled
     void (async () => {
       try {
+        const meta = parseWorkspaceObjectKeyMeta(row.pendingMetadata ?? row.metadata)
+        const resolved = await resolveScopeKey(
+          meta?.workspaceId ?? row.workspaceId ?? null,
+          meta ? { keyId: meta.workspaceKeyId, epoch: meta.epoch } : undefined,
+        )
+        const aad = meta
+          ? workspaceObjectAad({
+              workspaceId: meta.workspaceId,
+              objectId: row.id,
+              workspaceKeyId: meta.workspaceKeyId,
+              epoch: meta.epoch,
+            })
+          : undefined
         const unsealed = await unsealFields(
           {
             ...row,
@@ -174,7 +193,8 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
             dek: readWrappedDek(row) ?? row.dek ?? null,
           },
           TOTP_FIELDS,
-          mek,
+          resolved.key,
+          aad,
         )
         if (!isCancelled()) setFields(unsealed)
       } catch {
@@ -184,7 +204,7 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     return () => {
       state.cancelled = true
     }
-  }, [row, mek])
+  }, [row, mek, resolveScopeKey])
 
   useEffect(() => {
     if (!mek || !fields?.secretKey) return
@@ -236,6 +256,19 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     try {
       const cleanSecret = secret.trim().replace(/\s+/g, '')
       const existingDek = readWrappedDek(row)
+      const meta = parseWorkspaceObjectKeyMeta(row.pendingMetadata ?? row.metadata)
+      const resolved = await resolveScopeKey(
+        meta?.workspaceId ?? row.workspaceId ?? null,
+        meta ? { keyId: meta.workspaceKeyId, epoch: meta.epoch } : undefined,
+      )
+      const aad = meta
+        ? workspaceObjectAad({
+            workspaceId: meta.workspaceId,
+            objectId: row.id,
+            workspaceKeyId: meta.workspaceKeyId,
+            epoch: meta.epoch,
+          })
+        : undefined
       const { encryptedFields, wrappedDek } = await sealFields(
         {
           issuer,
@@ -244,8 +277,9 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
           url,
         },
         TOTP_FIELDS,
-        mek,
+        resolved.key,
         existingDek,
+        aad,
       )
       const account = issuer.trim() || accountName.trim() || 'Authenticator'
       const baseMeta = row.pendingMetadata ?? row.metadata
@@ -257,6 +291,7 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
         digits: digitsNum,
         period: periodNum,
         dek: wrappedDek,
+        ...workspaceKeyMetadataPatch(resolved),
       })
       const nextEncryptedSecret = encryptedFields.secretKey ?? row.encryptedSecret
       const pending = buildPendingTotpUpdate(row, {
@@ -308,6 +343,19 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     setError(null)
     try {
       const baseMeta = row.pendingMetadata ?? row.metadata
+      const meta = parseWorkspaceObjectKeyMeta(baseMeta)
+      const resolved = await resolveScopeKey(
+        meta?.workspaceId ?? row.workspaceId ?? null,
+        meta ? { keyId: meta.workspaceKeyId, epoch: meta.epoch } : undefined,
+      )
+      const aad = meta
+        ? workspaceObjectAad({
+            workspaceId: meta.workspaceId,
+            objectId: row.id,
+            workspaceKeyId: meta.workspaceKeyId,
+            epoch: meta.epoch,
+          })
+        : null
       let wrappedDek = readWrappedDek(row) ?? row.dek
       let metadata = baseMeta
       let linkUrl: string | null = null
@@ -316,7 +364,8 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       if (nextPublic) {
         const prepared = await buildTotpShareLink(
           { id: row.id, dek: wrappedDek, metadata: baseMeta },
-          mek,
+          resolved.key,
+          aad,
         )
         if (prepared.fields) sealedPatch = sealedTotpFieldPatch(prepared.fields)
         wrappedDek = prepared.wrappedDek ?? wrappedDek
@@ -332,10 +381,21 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
           isShared: true,
         })
         linkUrl = prepared.url
+      } else if (resolved.scheme === 'wdek_v1') {
+        const rotated = await rotateTotpShareDekWithKey(fields, resolved.key, aad)
+        if (!rotated) throw new Error('Unlock your vault to manage sharing')
+        sealedPatch = sealedTotpFieldPatch(rotated.fields)
+        wrappedDek = rotated.wrappedDek
+        metadata = mergeMetadataJson(baseMeta, {
+          ...(wrappedDek ? { dek: wrappedDek } : {}),
+          isPublic: false,
+          isGuest: false,
+          isShared: false,
+        })
       } else {
         const rotated = await rotateTotpShareDek(
           { id: row.id, dek: wrappedDek, metadata: baseMeta },
-          mek,
+          resolved.key,
         )
         sealedPatch = sealedTotpFieldPatch(rotated.fields)
         wrappedDek = rotated.wrappedDek ?? wrappedDek

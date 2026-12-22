@@ -593,6 +593,7 @@ export const workspaces = sqliteTable('workspaces', {
   inviteAccessScope: text('invite_access_scope').notNull().default('read'),
   inviteKeychainScope: integer('invite_keychain_scope', { mode: 'boolean' }).notNull().default(false),
   inviteExpiresAt: text('invite_expires_at'),
+  keyScheme: text('key_scheme').notNull().default('legacy'),
   isPublic: integer('is_public', { mode: 'boolean' }).default(false),
   isAgentic: integer('is_agentic', { mode: 'boolean' }).default(false),
   isLocked: integer('is_locked', { mode: 'boolean' }).default(false),
@@ -608,7 +609,7 @@ export const workspaceMembers = sqliteTable(
     userId: text('user_id').notNull(),
     role: text('role').notNull().default('member'),
     accessScope: text('access_scope').notNull().default('write'),
-    keychainScope: integer('keychain_scope', { mode: 'boolean' }).notNull().default(true),
+    keychainScope: integer('keychain_scope', { mode: 'boolean' }).notNull().default(false),
     createdAt: text('created_at').notNull(),
   },
   (table) => [index('workspace_members_user_idx').on(table.userId)],
@@ -655,6 +656,65 @@ export const workspaceInviteUses = sqliteTable(
     uniqueIndex('workspace_invite_uses_identity_idx').on(table.inviteCode, table.visitorKey),
     index('workspace_invite_uses_workspace_idx').on(table.workspaceId),
     index('workspace_invite_uses_code_idx').on(table.inviteCode),
+  ],
+)
+
+export const userIdentityKeys = sqliteTable(
+  'user_identity_keys',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').notNull(),
+    keyId: text('key_id').notNull(),
+    publicKey: text('public_key').notNull(),
+    algorithm: text('algorithm').notNull().default('ECDH-P256'),
+    status: text('status').notNull().default('active'),
+    createdAt: text('created_at').notNull(),
+    revokedAt: text('revoked_at'),
+  },
+  (table) => [
+    uniqueIndex('user_identity_keys_user_key_idx').on(table.userId, table.keyId),
+    index('user_identity_keys_user_status_idx').on(table.userId, table.status),
+  ],
+)
+
+export const workspaceKeys = sqliteTable(
+  'workspace_keys',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id').notNull(),
+    epoch: integer('epoch').notNull(),
+    status: text('status').notNull().default('active'),
+    createdAt: text('created_at').notNull(),
+    rotatedAt: text('rotated_at'),
+  },
+  (table) => [
+    uniqueIndex('workspace_keys_workspace_epoch_idx').on(table.workspaceId, table.epoch),
+    index('workspace_keys_workspace_status_idx').on(table.workspaceId, table.status),
+  ],
+)
+
+export const workspaceKeyEnvelopes = sqliteTable(
+  'workspace_key_envelopes',
+  {
+    id: text('id').primaryKey(),
+    workspaceKeyId: text('workspace_key_id').notNull(),
+    workspaceId: text('workspace_id').notNull(),
+    recipientUserId: text('recipient_user_id').notNull(),
+    recipientKeyId: text('recipient_key_id').notNull(),
+    wrappedWdek: text('wrapped_wdek').notNull(),
+    createdAt: text('created_at').notNull(),
+    revokedAt: text('revoked_at'),
+  },
+  (table) => [
+    uniqueIndex('workspace_key_envelopes_recipient_idx').on(
+      table.workspaceKeyId,
+      table.recipientUserId,
+      table.recipientKeyId,
+    ),
+    index('workspace_key_envelopes_workspace_user_idx').on(
+      table.workspaceId,
+      table.recipientUserId,
+    ),
   ],
 )
 

@@ -1,8 +1,10 @@
+import { useEffect } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { AppShell } from '../components/shell/AppShell'
 import { LockedAccountScreen } from '../components/auth/LockedAccountScreen'
 import { ShellSessionProvider, useShellSession } from '../components/shell/ShellSessionProvider'
-import { WorkspaceProvider } from '../components/workspace/WorkspaceProvider'
+import { WorkspaceProvider, useWorkspace } from '../components/workspace/WorkspaceProvider'
+import { useVaultSession } from '../components/vault/VaultSession'
 import { hydrateOfflineMemory, readCache, readCacheSync } from '../lib/offline/store'
 import { getShellState, refreshShell, seedShell } from '../lib/local-first/shell-store'
 import type { ShellSnapshot, ShellState } from '../lib/local-first/shell-store'
@@ -89,7 +91,21 @@ function AppLayoutContent() {
 
   return (
     <WorkspaceProvider workspaces={workspaces} user={user}>
+      <WorkspaceKeyBootstrapper />
       <AppShell user={user} notifications={notifications} />
     </WorkspaceProvider>
   )
+}
+
+function WorkspaceKeyBootstrapper() {
+  const { active } = useWorkspace()
+  const { mek, ensureWorkspaceKey } = useVaultSession()
+  const workspaceId = active?.id ?? null
+  const keyScheme = active?.keyScheme ?? null
+  const personal = active?.isPersonal === true
+  useEffect(() => {
+    if (!mek || !workspaceId || personal || !keyScheme || keyScheme === 'legacy') return
+    void ensureWorkspaceKey(workspaceId).catch(() => undefined)
+  }, [mek, workspaceId, keyScheme, personal, ensureWorkspaceKey])
+  return null
 }

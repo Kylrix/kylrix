@@ -23,6 +23,24 @@ import {
 } from '../../server/vault-security'
 import type { VaultSecurityStatus } from '../../server/vault-security'
 import { deriveMekFromMasterPassword, wrapMekForPassword } from '../../lib/vault-crypto'
+import {
+  IDENTITY_KEY_ALGORITHM,
+  generateIdentityKeyPair,
+  generateWdek,
+  unwrapIdentityPrivateKey,
+  unwrapWorkspaceKeyFromEnvelope,
+  wrapIdentityPrivateKey,
+  wrapWorkspaceKeyForRecipient,
+} from '../../lib/workspace-keys'
+import {
+  beginWorkspaceKeyEpoch,
+  getMyIdentityKey,
+  getWorkspaceKeyFanout,
+  getWorkspaceKeyState,
+  putWorkspaceKeyEnvelope,
+  registerIdentityKey,
+} from '../../server/workspace-keys'
+import type { WorkspaceKeyState } from '../../server/workspace-keys'
 import { readCache, writeCache } from '../../lib/offline/store'
 import { unlockMekWithPasskey } from '../../lib/passkey-client'
 import { getCurrentSession } from '../../server/session'
@@ -39,11 +57,43 @@ export type SudoRequest = {
   onCancel?: () => void
 }
 
+export type ResolvedVaultKey = {
+  key: Uint8Array<ArrayBuffer>
+  scheme: 'mek' | 'legacy' | 'wdek_v1'
+  workspaceId: string | null
+  keyId?: string
+  epoch?: number
+}
+
+type CachedWorkspaceKeyEntry = {
+  wdek: Uint8Array<ArrayBuffer>
+  keyId: string
+  epoch: number
+}
+
+type CachedWorkspaceKeyring = {
+  state: WorkspaceKeyState
+  byId: Map<string, CachedWorkspaceKeyEntry>
+  byEpoch: Map<number, CachedWorkspaceKeyEntry>
+}
+
+type IdentityMaterial = {
+  userId: string
+  keyId: string
+  publicKey: JsonWebKey
+  privateKey: JsonWebKey
+}
+
 type VaultSessionValue = {
   mek: Uint8Array<ArrayBuffer> | null
   setMek: (mek: Uint8Array<ArrayBuffer> | null) => void
   isUnlocked: boolean
   lock: () => void
+  resolveScopeKey: (
+    workspaceId: string | null,
+    options?: { keyId?: string | null; epoch?: number | null },
+  ) => Promise<ResolvedVaultKey>
+  ensureWorkspaceKey: (workspaceId: string) => Promise<void>
   keychain: VaultKeychainEntry[]
   status: VaultSecurityStatus | null
   refreshKeychain: () => Promise<VaultKeychainEntry[]>
@@ -133,9 +183,17 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
   const pendingSudoRef = useRef<{ settled: boolean; request: SudoRequest } | null>(null)
   const vaultReadyInflightRef = useRef<Promise<Uint8Array<ArrayBuffer> | null> | null>(null)
   const initialWorkspaceRef = useRef<string | null>(readActiveWorkspaceId())
+  const identityRef = useRef<IdentityMaterial | null>(null)
+  const workspaceKeyCacheRef = useRef<Map<string, CachedWorkspaceKeyring>>(new Map())
+  const workspaceKeyInflightRef = useRef<Map<string, Promise<CachedWorkspaceKeyring>>>(new Map())
 
   const applyMek = useCallback((next: Uint8Array<ArrayBuffer> | null) => {
     const previous = mekRef.current
+    if (previous !== next) {
+      identityRef.current = null
+      workspaceKeyCacheRef.current.clear()
+      workspaceKeyInflightRef.current.clear()
+    }
     if (previous && previous !== next) {
       try {
         previous.fill(0)
@@ -370,6 +428,254 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
     [sidebar],
   )
 
+  const ensureIdentityMaterial = useCallback(
+    async (mekBytes: Uint8Array<ArrayBuffer>): Promise<IdentityMaterial> => {
+      if (identityRef.current) return identityRef.current
+      const context = await getMyIdentityKey()
+      if (!context) throw new Error('Sign in to unlock workspace keys')
+      if (context.identity) {
+        let privateKey: JsonWebKey
+        try {
+          privateKey = await unwrapIdentityPrivateKey(context.identity.wrappedPrivateKey, mekBytes)
+        } catch {
+          throw new Error('Could not unlock your identity key with this vault key')
+        }
+        const material: IdentityMaterial = {
+          userId: context.userId,
+          keyId: context.identity.keyId,
+          publicKey: context.identity.publicKey,
+          privateKey,
+        }
+        identityRef.current = material
+        return material
+      }
+      const pair = await generateIdentityKeyPair()
+      const keyId = `idk_${crypto.randomUUID()}`
+      const wrappedPrivateKey = await wrapIdentityPrivateKey(pair.privateKey, mekBytes)
+      await registerIdentityKey({
+        data: {
+          keyId,
+          publicKey: JSON.stringify(pair.publicKey),
+          algorithm: IDENTITY_KEY_ALGORITHM,
+          wrappedPrivateKey,
+        },
+      })
+      const material: IdentityMaterial = {
+        userId: context.userId,
+        keyId,
+        publicKey: pair.publicKey,
+        privateKey: pair.privateKey,
+      }
+      identityRef.current = material
+      return material
+    },
+    [],
+  )
+
+  const fanoutWorkspaceKey = useCallback(
+    async (
+      workspaceId: string,
+      activeKey: { id: string; epoch: number },
+      wdek: Uint8Array<ArrayBuffer>,
+    ): Promise<void> => {
+      const fanout = await getWorkspaceKeyFanout({ data: { workspaceId } })
+      if (fanout.activeKey.id !== activeKey.id) return
+      for (const recipient of fanout.recipients) {
+        try {
+          const wrappedWdek = await wrapWorkspaceKeyForRecipient({
+            wdek,
+            recipientPublicKey: recipient.publicKey,
+            workspaceId,
+            workspaceKeyId: fanout.activeKey.id,
+            epoch: fanout.activeKey.epoch,
+            recipientUserId: recipient.userId,
+            recipientKeyId: recipient.keyId,
+          })
+          await putWorkspaceKeyEnvelope({
+            data: {
+              workspaceId,
+              workspaceKeyId: fanout.activeKey.id,
+              recipientUserId: recipient.userId,
+              recipientKeyId: recipient.keyId,
+              wrappedWdek,
+            },
+          })
+        } catch {
+          /* a later keyholder unlock can retry failed fanout envelopes */
+        }
+      }
+    },
+    [],
+  )
+
+  const loadWorkspaceKeyring = useCallback(
+    (workspaceId: string, force = false): Promise<CachedWorkspaceKeyring> => {
+      if (!force) {
+        const cached = workspaceKeyCacheRef.current.get(workspaceId)
+        if (cached) return Promise.resolve(cached)
+        const inflight = workspaceKeyInflightRef.current.get(workspaceId)
+        if (inflight) return inflight
+      }
+      const run = (async (): Promise<CachedWorkspaceKeyring> => {
+        const mekBytes = mekRef.current
+        if (!mekBytes) throw new Error('Unlock your vault to access workspace keys')
+        let state = await getWorkspaceKeyState({ data: { workspaceId } })
+        if (state.scheme === 'legacy') {
+          const ring: CachedWorkspaceKeyring = {
+            state,
+            byId: new Map(),
+            byEpoch: new Map(),
+          }
+          workspaceKeyCacheRef.current.set(workspaceId, ring)
+          return ring
+        }
+        const identity = await ensureIdentityMaterial(mekBytes)
+        if (state.scheme === 'pending' || !state.activeKey) {
+          if (!state.canManage && !state.isOwner) {
+            throw new Error('An admin must initialize this workspace key before it can be used')
+          }
+          const wdek = generateWdek()
+          const keyId = `wsk_${crypto.randomUUID()}`
+          const created = await beginWorkspaceKeyEpoch({
+            data: { workspaceId, id: keyId, retireActive: false },
+          })
+          const wrappedWdek = await wrapWorkspaceKeyForRecipient({
+            wdek,
+            recipientPublicKey: identity.publicKey,
+            workspaceId,
+            workspaceKeyId: created.id,
+            epoch: created.epoch,
+            recipientUserId: identity.userId,
+            recipientKeyId: identity.keyId,
+          })
+          await putWorkspaceKeyEnvelope({
+            data: {
+              workspaceId,
+              workspaceKeyId: created.id,
+              recipientUserId: identity.userId,
+              recipientKeyId: identity.keyId,
+              wrappedWdek,
+            },
+          })
+          const entry: CachedWorkspaceKeyEntry = {
+            wdek,
+            keyId: created.id,
+            epoch: created.epoch,
+          }
+          const refreshed = await getWorkspaceKeyState({ data: { workspaceId } })
+          const ring: CachedWorkspaceKeyring = {
+            state: refreshed,
+            byId: new Map([[created.id, entry]]),
+            byEpoch: new Map([[created.epoch, entry]]),
+          }
+          workspaceKeyCacheRef.current.set(workspaceId, ring)
+          void fanoutWorkspaceKey(
+            workspaceId,
+            { id: created.id, epoch: created.epoch },
+            wdek,
+          ).catch(() => undefined)
+          return ring
+        }
+        const byId = new Map<string, CachedWorkspaceKeyEntry>()
+        const byEpoch = new Map<number, CachedWorkspaceKeyEntry>()
+        for (const key of state.keys) {
+          if (!key.envelope) continue
+          try {
+            const wdek = await unwrapWorkspaceKeyFromEnvelope({
+              wrappedEnvelope: key.envelope.wrappedWdek,
+              recipientPrivateKey: identity.privateKey,
+              workspaceId,
+              workspaceKeyId: key.id,
+              epoch: key.epoch,
+              recipientUserId: identity.userId,
+              recipientKeyId: identity.keyId,
+            })
+            const entry: CachedWorkspaceKeyEntry = { wdek, keyId: key.id, epoch: key.epoch }
+            byId.set(key.id, entry)
+            byEpoch.set(key.epoch, entry)
+          } catch {
+            /* envelope is for another identity key or corrupted */
+          }
+        }
+        if (state.activeKey && !byId.has(state.activeKey.id)) {
+          throw new Error(
+            'Waiting for a workspace keyholder to grant this device access to the workspace key',
+          )
+        }
+        const ring: CachedWorkspaceKeyring = { state, byId, byEpoch }
+        workspaceKeyCacheRef.current.set(workspaceId, ring)
+        if (state.activeKey) {
+          const activeEntry = byId.get(state.activeKey.id)
+          if (activeEntry) {
+            void fanoutWorkspaceKey(workspaceId, state.activeKey, activeEntry.wdek).catch(
+              () => undefined,
+            )
+          }
+        }
+        return ring
+      })()
+      workspaceKeyInflightRef.current.set(workspaceId, run)
+      return run.finally(() => {
+        if (workspaceKeyInflightRef.current.get(workspaceId) === run) {
+          workspaceKeyInflightRef.current.delete(workspaceId)
+        }
+      })
+    },
+    [ensureIdentityMaterial, fanoutWorkspaceKey],
+  )
+
+  const resolveScopeKey = useCallback(
+    async (
+      workspaceId: string | null,
+      options?: { keyId?: string | null; epoch?: number | null },
+    ): Promise<ResolvedVaultKey> => {
+      const mekBytes = mekRef.current
+      if (!mekBytes) throw new Error('Unlock your vault to access encrypted items')
+      if (!workspaceId) return { key: mekBytes, scheme: 'mek', workspaceId: null }
+      if (identityRef.current && workspaceId === identityRef.current.userId) {
+        return { key: mekBytes, scheme: 'mek', workspaceId: null }
+      }
+      const ring = await loadWorkspaceKeyring(workspaceId)
+      if (ring.state.scheme === 'legacy') {
+        if (ring.state.isOwner) {
+          return { key: mekBytes, scheme: 'legacy', workspaceId }
+        }
+        throw new Error(
+          'This workspace is legacy and has no workspace key, so encrypted items cannot be shared. Create a new workspace to enable workspace keys.',
+        )
+      }
+      const requestedId = options?.keyId ?? null
+      const requestedEpoch = options?.epoch ?? null
+      const entry = requestedId
+        ? ring.byId.get(requestedId)
+        : requestedEpoch !== null && requestedEpoch !== undefined
+          ? ring.byEpoch.get(requestedEpoch)
+          : ring.state.activeKey
+            ? ring.byId.get(ring.state.activeKey.id)
+            : undefined
+      if (!entry) {
+        throw new Error('The workspace key for this item is not available on this device')
+      }
+      return {
+        key: entry.wdek,
+        scheme: 'wdek_v1',
+        workspaceId,
+        keyId: entry.keyId,
+        epoch: entry.epoch,
+      }
+    },
+    [loadWorkspaceKeyring],
+  )
+
+  const ensureWorkspaceKey = useCallback(
+    async (workspaceId: string): Promise<void> => {
+      if (!workspaceId || !mekRef.current) return
+      const ring = await loadWorkspaceKeyring(workspaceId)
+      if (ring.state.scheme === 'legacy') return
+    },
+    [loadWorkspaceKeyring],
+  )
+
   const requireVaultUnlocked = useCallback(
     (
       reason: string,
@@ -563,6 +869,8 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
       setMek,
       isUnlocked: Boolean(mek),
       lock,
+      resolveScopeKey,
+      ensureWorkspaceKey,
       keychain,
       status,
       refreshKeychain,
@@ -583,6 +891,8 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
       mek,
       setMek,
       lock,
+      resolveScopeKey,
+      ensureWorkspaceKey,
       keychain,
       status,
       refreshKeychain,

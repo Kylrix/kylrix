@@ -3,7 +3,10 @@ import {
   decodeDekFragment,
   encodeDekFragment,
   encryptWithDek,
+  sealFields,
+  TOTP_FIELDS,
   unwrapDekBase64,
+  VAULT_ENCRYPTED_FIELDS,
 } from './vault-crypto'
 import { createTotpTempShare, prepareTotpShareDek, prepareVaultShareDek } from '../server/vault'
 
@@ -106,8 +109,12 @@ export function sealedTotpFieldPatch(
   return patch
 }
 
-async function unwrapDekOrThrow(wrappedDek: string, mek: Uint8Array<ArrayBuffer>): Promise<string> {
-  const dek = await unwrapDekBase64({ dek: wrappedDek }, mek)
+async function unwrapDekOrThrow(
+  wrappedDek: string,
+  mek: Uint8Array<ArrayBuffer>,
+  aad?: string | null,
+): Promise<string> {
+  const dek = await unwrapDekBase64({ dek: wrappedDek }, mek, aad ?? undefined)
   if (!dek) throw new Error('Unlock your vault to create a share link')
   return dek
 }
@@ -120,12 +127,16 @@ export function buildPublicOriginPath(kind: 'vault' | 'totp', id: string): strin
 export async function buildCredentialShareLink(
   row: ShareRow,
   mek: Uint8Array<ArrayBuffer>,
+  aad?: string | null,
 ): Promise<PreparedShareLink> {
   const existingDek = readWrappedDek(row)
   let wrappedDek = existingDek
   let metadata: string | null = null
   let fields: Record<string, string | null> | null = null
   if (!wrappedDek) {
+    if (aad) {
+      throw new Error('This workspace item is missing its encrypted data key')
+    }
     const prepared = await prepareVaultShareDek({
       data: { id: row.id, mek: bytesToBase64(mek), fields: {} },
     })
@@ -133,7 +144,7 @@ export async function buildCredentialShareLink(
     metadata = prepared.metadata
     fields = prepared.fields
   }
-  const dekBase64 = await unwrapDekOrThrow(wrappedDek, mek)
+  const dekBase64 = await unwrapDekOrThrow(wrappedDek, mek, aad)
   const baseUrl = buildPublicOriginPath('vault', row.id)
   return {
     url: `${baseUrl}#${encodeDekFragment(dekBase64)}`,
@@ -146,12 +157,16 @@ export async function buildCredentialShareLink(
 export async function buildTotpShareLink(
   row: ShareRow,
   mek: Uint8Array<ArrayBuffer>,
+  aad?: string | null,
 ): Promise<PreparedShareLink> {
   const existingDek = readWrappedDek(row)
   let wrappedDek = existingDek
   let metadata: string | null = null
   let fields: Record<string, string | null> | null = null
   if (!wrappedDek) {
+    if (aad) {
+      throw new Error('This workspace authenticator is missing its encrypted data key')
+    }
     const prepared = await prepareTotpShareDek({
       data: { id: row.id, mek: bytesToBase64(mek), fields: {} },
     })
@@ -159,7 +174,7 @@ export async function buildTotpShareLink(
     metadata = prepared.metadata
     fields = prepared.fields
   }
-  const dekBase64 = await unwrapDekOrThrow(wrappedDek, mek)
+  const dekBase64 = await unwrapDekOrThrow(wrappedDek, mek, aad)
   const baseUrl = buildPublicOriginPath('totp', row.id)
   return {
     url: `${baseUrl}#${encodeDekFragment(dekBase64)}`,
@@ -227,3 +242,40 @@ export async function buildTotpTempShareUrl(input: {  id: string
 }
 
 export { decodeDekFragment }
+
+
+export async function rotateVaultShareDekWithKey(
+  fields: Record<string, string | null> | null | undefined,
+  key: Uint8Array<ArrayBuffer>,
+  aad?: string | null,
+): Promise<{ wrappedDek: string; fields: Record<string, string | null> } | null> {
+  if (!fields) return null
+  const input: Record<string, string | null> = {}
+  for (const field of VAULT_ENCRYPTED_FIELDS) input[field] = fields[field] ?? null
+  const { encryptedFields, wrappedDek } = await sealFields(
+    input,
+    VAULT_ENCRYPTED_FIELDS,
+    key,
+    null,
+    aad ?? undefined,
+  )
+  return { wrappedDek, fields: encryptedFields }
+}
+
+export async function rotateTotpShareDekWithKey(
+  fields: Record<string, string | null> | null | undefined,
+  key: Uint8Array<ArrayBuffer>,
+  aad?: string | null,
+): Promise<{ wrappedDek: string; fields: Record<string, string | null> } | null> {
+  if (!fields) return null
+  const input: Record<string, string | null> = {}
+  for (const field of TOTP_FIELDS) input[field] = fields[field] ?? null
+  const { encryptedFields, wrappedDek } = await sealFields(
+    input,
+    TOTP_FIELDS,
+    key,
+    null,
+    aad ?? undefined,
+  )
+  return { wrappedDek, fields: encryptedFields }
+}

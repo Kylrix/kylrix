@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import { useEffect, useState } from 'react'
 import { ShieldCheck } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
@@ -13,6 +14,7 @@ import {
 } from '../sidebar/SidebarChrome'
 import { TITLE_LIMITS, useAutoTitle } from '../sidebar/useAutoTitle'
 import { sealFields, TOTP_FIELDS } from '../../lib/vault-crypto'
+import { workspaceKeyMetadataPatch, workspaceObjectAad } from '../../lib/workspace-keys'
 import { buildLocalTotpItem, saveLocalTotpItem } from '../../lib/offline/totp-store'
 import { enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
@@ -28,7 +30,7 @@ function TotpComposerContent({
   api: SidebarLayerApi
   onSaved?: () => void
 }) {
-  const { mek, ensureVaultReadyForUse, requireVaultUnlocked } = useVaultSession()
+  const { mek, ensureVaultReadyForUse, requireVaultUnlocked, resolveScopeKey } = useVaultSession()
   const { active } = useWorkspace()
   const [accountName, setAccountName] = useState('')
   const [secret, setSecret] = useState('')
@@ -92,10 +94,22 @@ function TotpComposerContent({
       setError('Unsupported algorithm')
       return
     }
-    requireVaultUnlocked('Unlock your vault to add a Smart Code', async (activeMek) => {
+    requireVaultUnlocked('Unlock your vault to add a Smart Code', async () => {
       setBusy(true)
       setError(null)
       try {
+        const workspaceId = workspaceScopeId(active)
+        const itemId = ulid()
+        const resolved = await resolveScopeKey(workspaceId)
+        const objectAad =
+          resolved.scheme === 'wdek_v1' && resolved.workspaceId && resolved.keyId !== undefined && resolved.epoch !== undefined
+            ? workspaceObjectAad({
+                workspaceId: resolved.workspaceId,
+                objectId: itemId,
+                workspaceKeyId: resolved.keyId,
+                epoch: resolved.epoch,
+              })
+            : undefined
         const { encryptedFields, wrappedDek } = await sealFields(
           {
             issuer,
@@ -104,7 +118,9 @@ function TotpComposerContent({
             url,
           },
           TOTP_FIELDS,
-          activeMek,
+          resolved.key,
+          undefined,
+          objectAad,
         )
         const account = issuer.trim() || accountName.trim() || 'Authenticator'
         const metadata = JSON.stringify({
@@ -118,8 +134,10 @@ function TotpComposerContent({
           isPublic: false,
           isGuest: false,
           isShared: false,
+          ...workspaceKeyMetadataPatch(resolved),
         })
         const pending = buildLocalTotpItem({
+          id: itemId,
           issuer: encryptedFields.issuer ?? null,
           accountName: encryptedFields.accountName ?? null,
           encryptedSecret: encryptedFields.secretKey ?? '',
@@ -130,7 +148,7 @@ function TotpComposerContent({
           algorithm: algorithmNorm,
           digits: digitsNum,
           period: periodNum,
-          workspaceId: workspaceScopeId(active),
+          workspaceId,
         })
         await saveLocalTotpItem(pending)
         await enqueuePending('totp', pending.id, 'upsert')

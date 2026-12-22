@@ -125,6 +125,7 @@ import {
   revokeUserWorkspaceAccess,
   revokeWorkspaceInviteLink,
   setWorkspaceMemberPermissions,
+  assertWorkspaceKeyReadyForKeychain,
   updateWorkspaceInviteLink,
   workspaceKeychainIds,
   workspaceRecipientIds,
@@ -138,6 +139,10 @@ import {
   unsealFields,
   VAULT_ENCRYPTED_FIELDS,
 } from '../lib/vault-crypto'
+import {
+  parseWorkspaceObjectKeyMeta,
+  workspaceObjectAad,
+} from '../lib/workspace-keys'
 import {
   collectEnvPairs,
   filterEnvNotes,
@@ -5580,7 +5585,16 @@ export async function apiGetPublicVaultItem(
 
   const keyBytes = parseKeyToBytes(shareKey)
   if (keyBytes.length !== 32) throw new ApiError(400, 'Invalid share key')
-  const unsealed = await unsealFields(fields, VAULT_ENCRYPTED_FIELDS, keyBytes)
+  const workspaceMeta = parseWorkspaceObjectKeyMeta(row.metadata)
+  const objectAad = workspaceMeta
+    ? workspaceObjectAad({
+        workspaceId: workspaceMeta.workspaceId,
+        objectId: row.id,
+        workspaceKeyId: workspaceMeta.workspaceKeyId,
+        epoch: workspaceMeta.epoch,
+      })
+    : undefined
+  const unsealed = await unsealFields(fields, VAULT_ENCRYPTED_FIELDS, keyBytes, objectAad)
   const name = unsealed.name || row.title || 'Shared secret'
   if (isEnvNamesFormat(opts.format)) {
     const names = extractEnvKeys(unsealed, { fallbackTitle: name })
@@ -6474,6 +6488,7 @@ export async function apiAddWorkspaceCollaborator(
         : 'write'
   const keychainScope =
     body.keychainScope === undefined ? false : bool(body.keychainScope)
+  if (keychainScope) await assertWorkspaceKeyReadyForKeychain(id)
   await db.insert(workspaceMembers).values({
     id: ulid(),
     workspaceId: id,
@@ -6821,6 +6836,7 @@ export async function apiCreateWorkspace(userId: string, body: Record<string, un
     name,
     description,
     inviteCode: ulid().replace(/-/g, ''),
+    keyScheme: 'pending',
     isPublic: visibility === 'public',
     isAgentic: bool(body.isAgentic),
     isLocked: false,

@@ -22,6 +22,11 @@ import {
 } from '../../lib/vault-crypto'
 import type { UnsealedVaultItem } from '../../lib/vault-crypto'
 import { mergeMetadataJson, readWrappedDek } from '../../lib/vault-share'
+import {
+  parseWorkspaceObjectKeyMeta,
+  workspaceKeyMetadataPatch,
+  workspaceObjectAad,
+} from '../../lib/workspace-keys'
 import { getVaultSecrets } from '../../server/vault'
 import { recordVaultPruneAudit } from '../../server/access'
 import {
@@ -51,7 +56,7 @@ export function VaultEnvPruneSidebar({
   id: string
   title?: string
 }) {
-  const { mek, ensureVaultReadyForUse, requestSudo } = useVaultSession()
+  const { mek, ensureVaultReadyForUse, requestSudo, resolveScopeKey } = useVaultSession()
   const [row, setRow] = useState<VaultView | null>(null)
   const [fields, setFields] = useState<UnsealedVaultItem | null>(null)
   const [loading, setLoading] = useState(true)
@@ -139,12 +144,26 @@ export function VaultEnvPruneSidebar({
     setFieldsReady(false)
     void (async () => {
       try {
+        const meta = parseWorkspaceObjectKeyMeta(row.pendingMetadata ?? row.metadata)
+        const resolved = await resolveScopeKey(
+          meta?.workspaceId ?? row.workspaceId ?? null,
+          meta ? { keyId: meta.workspaceKeyId, epoch: meta.epoch } : undefined,
+        )
+        const aad = meta
+          ? workspaceObjectAad({
+              workspaceId: meta.workspaceId,
+              objectId: row.id,
+              workspaceKeyId: meta.workspaceKeyId,
+              epoch: meta.epoch,
+            })
+          : undefined
         const unsealed = await unsealVaultRow(
           {
             ...row,
             dek: readWrappedDek(row) ?? row.dek ?? null,
           },
-          mek,
+          resolved.key,
+          aad,
         )
         if (!state.cancelled) setFields(unsealed)
       } catch {
@@ -156,7 +175,7 @@ export function VaultEnvPruneSidebar({
     return () => {
       state.cancelled = true
     }
-  }, [row, mek])
+  }, [row, mek, resolveScopeKey])
 
   if (!mek) {
     return (
@@ -252,6 +271,19 @@ export function VaultEnvPruneSidebar({
         : fields.notes ?? null
       const nextPassword = envCollection.sources.password ? '' : fields.password ?? null
       const existingDek = readWrappedDek(row)
+      const meta = parseWorkspaceObjectKeyMeta(row.pendingMetadata ?? row.metadata)
+      const resolved = await resolveScopeKey(
+        meta?.workspaceId ?? row.workspaceId ?? null,
+        meta ? { keyId: meta.workspaceKeyId, epoch: meta.epoch } : undefined,
+      )
+      const aad = meta
+        ? workspaceObjectAad({
+            workspaceId: meta.workspaceId,
+            objectId: row.id,
+            workspaceKeyId: meta.workspaceKeyId,
+            epoch: meta.epoch,
+          })
+        : undefined
       const { encryptedFields, wrappedDek } = await sealFields(
         {
           name: fields.name || row.name || '',
@@ -267,8 +299,9 @@ export function VaultEnvPruneSidebar({
           cardPIN: fields.cardPIN ?? '',
         },
         VAULT_ENCRYPTED_FIELDS,
-        mek,
+        resolved.key,
         existingDek,
+        aad,
       )
       const encryptedFieldsPayload = {
         username: encryptedFields.username ?? null,
@@ -288,6 +321,7 @@ export function VaultEnvPruneSidebar({
         itemType: row.itemType || row.type || 'env',
         isEnv: true,
         dek: wrappedDek,
+        ...workspaceKeyMetadataPatch(resolved),
       })
       const pending = buildPendingVaultUpdate(row, {
         name: nextName,

@@ -15,6 +15,7 @@ import {
 } from '../sidebar/SidebarChrome'
 import { TITLE_LIMITS, useAutoTitle } from '../sidebar/useAutoTitle'
 import { sealFields, VAULT_ENCRYPTED_FIELDS } from '../../lib/vault-crypto'
+import { workspaceKeyMetadataPatch, workspaceObjectAad } from '../../lib/workspace-keys'
 import { buildLocalVaultItem, saveLocalVaultItem } from '../../lib/offline/vault-store'
 import { enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
@@ -34,7 +35,7 @@ function VaultComposerContent({
   api: SidebarLayerApi
   onSaved?: () => void
 }) {
-  const { mek, ensureVaultReadyForUse, requireVaultUnlocked } = useVaultSession()
+  const { mek, ensureVaultReadyForUse, requireVaultUnlocked, resolveScopeKey } = useVaultSession()
   const { active } = useWorkspace()
   const [type, setType] = useState<VaultType>('login')
   const [username, setUsername] = useState('')
@@ -118,7 +119,7 @@ function VaultComposerContent({
       setError('Give the item a name')
       return
     }
-    requireVaultUnlocked('Unlock your vault to save a new item', async (activeMek) => {
+    requireVaultUnlocked('Unlock your vault to save a new item', async () => {
       setBusy(true)
       setError(null)
       try {
@@ -126,6 +127,18 @@ function VaultComposerContent({
           .map((field) => ({ id: field.id, label: field.label.trim(), value: field.value }))
           .filter((field) => field.label || field.value.trim())
         const credentialType = type === 'login' || type === 'password' || type === 'api_key'
+        const workspaceId = workspaceScopeId(active)
+        const itemId = ulid()
+        const resolved = await resolveScopeKey(workspaceId)
+        const objectAad =
+          resolved.scheme === 'wdek_v1' && resolved.workspaceId && resolved.keyId !== undefined && resolved.epoch !== undefined
+            ? workspaceObjectAad({
+                workspaceId: resolved.workspaceId,
+                objectId: itemId,
+                workspaceKeyId: resolved.keyId,
+                epoch: resolved.epoch,
+              })
+            : undefined
         const { encryptedFields, wrappedDek } = await sealFields(
           {
             name,
@@ -141,7 +154,9 @@ function VaultComposerContent({
             cardPIN: type === 'card' ? cardPIN : '',
           },
           VAULT_ENCRYPTED_FIELDS,
-          activeMek,
+          resolved.key,
+          undefined,
+          objectAad,
         )
         const metadata = JSON.stringify({
           itemType: type,
@@ -149,6 +164,7 @@ function VaultComposerContent({
           isPublic: false,
           isGuest: false,
           isShared: false,
+          ...workspaceKeyMetadataPatch(resolved),
         })
         const fields = {
           username: encryptedFields.username ?? null,
@@ -163,12 +179,13 @@ function VaultComposerContent({
           cardPIN: encryptedFields.cardPIN ?? null,
         }
         const pending = buildLocalVaultItem({
+          id: itemId,
           type,
           name: encryptedFields.name ?? name.trim(),
           fields,
           metadata,
           dek: wrappedDek,
-          workspaceId: workspaceScopeId(active),
+          workspaceId,
         })
         await saveLocalVaultItem(pending)
         await enqueuePending('vault', pending.id, 'upsert')

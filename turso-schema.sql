@@ -1034,7 +1034,7 @@ CREATE TABLE workspace_members (
     user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
     role TEXT NOT NULL DEFAULT 'member',
     access_scope TEXT NOT NULL DEFAULT 'write',
-    keychain_scope INTEGER NOT NULL DEFAULT 1,
+    keychain_scope INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL
   );
 
@@ -1076,6 +1076,46 @@ CREATE TABLE workspace_objects (
     created_at TEXT NOT NULL
   , role TEXT, is_public INTEGER DEFAULT 0, is_guest INTEGER DEFAULT 0, is_general INTEGER DEFAULT 0, updated_at TEXT);
 
+CREATE TABLE user_identity_keys (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+    key_id TEXT NOT NULL,
+    public_key TEXT NOT NULL,
+    algorithm TEXT NOT NULL DEFAULT 'ECDH-P256',
+    status TEXT NOT NULL DEFAULT 'active',
+    created_at TEXT NOT NULL,
+    revoked_at TEXT
+  );
+
+CREATE UNIQUE INDEX IF NOT EXISTS user_identity_keys_user_key_idx ON user_identity_keys(user_id, key_id);
+CREATE INDEX IF NOT EXISTS user_identity_keys_user_status_idx ON user_identity_keys(user_id, status);
+
+CREATE TABLE workspace_keys (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    epoch INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'active',
+    created_at TEXT NOT NULL,
+    rotated_at TEXT
+  );
+
+CREATE UNIQUE INDEX IF NOT EXISTS workspace_keys_workspace_epoch_idx ON workspace_keys(workspace_id, epoch);
+CREATE INDEX IF NOT EXISTS workspace_keys_workspace_status_idx ON workspace_keys(workspace_id, status);
+
+CREATE TABLE workspace_key_envelopes (
+    id TEXT PRIMARY KEY,
+    workspace_key_id TEXT NOT NULL REFERENCES workspace_keys(id) ON DELETE CASCADE,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    recipient_user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+    recipient_key_id TEXT NOT NULL,
+    wrapped_wdek TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    revoked_at TEXT
+  );
+
+CREATE UNIQUE INDEX IF NOT EXISTS workspace_key_envelopes_recipient_idx ON workspace_key_envelopes(workspace_key_id, recipient_user_id, recipient_key_id);
+CREATE INDEX IF NOT EXISTS workspace_key_envelopes_workspace_user_idx ON workspace_key_envelopes(workspace_id, recipient_user_id);
+
 CREATE TABLE workspaces (
     id TEXT PRIMARY KEY,
     creator_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
@@ -1086,6 +1126,7 @@ CREATE TABLE workspaces (
     invite_access_scope TEXT NOT NULL DEFAULT 'read',
     invite_keychain_scope INTEGER NOT NULL DEFAULT 0,
     invite_expires_at TEXT,
+    key_scheme TEXT NOT NULL DEFAULT 'legacy',
     is_public INTEGER DEFAULT 0,
     is_agentic INTEGER DEFAULT 0,
     is_locked INTEGER DEFAULT 0,

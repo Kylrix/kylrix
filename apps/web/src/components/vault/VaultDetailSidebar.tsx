@@ -48,10 +48,16 @@ import {
 import type { UnsealedVaultItem } from '../../lib/vault-crypto'
 import { customFieldPairs, normalizeCustomFields, vaultTypeLabel } from '../../lib/vault-display'
 import {
+  parseWorkspaceObjectKeyMeta,
+  workspaceKeyMetadataPatch,
+  workspaceObjectAad,
+} from '../../lib/workspace-keys'
+import {
   buildCredentialShareLink,
   mergeMetadataJson,
   readWrappedDek,
   rotateVaultShareDek,
+  rotateVaultShareDekWithKey,
   sealedVaultFieldPatch,
 } from '../../lib/vault-share'
 import { getVaultSecrets, setVaultSecretPublic } from '../../server/vault'
@@ -161,7 +167,7 @@ function draftFrom(fields: UnsealedVaultItem | null): VaultDraft {
 }
 
 export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: string }) {
-  const { mek, ensureVaultReadyForUse, requestSudo } = useVaultSession()
+  const { mek, ensureVaultReadyForUse, requestSudo, resolveScopeKey } = useVaultSession()
   const { openShare } = useShareSidebar()
   const initialCachedRow =
     listCacheSync<VaultView>('vault_credentials_')
@@ -253,12 +259,26 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
     const isCancelled = () => state.cancelled
     void (async () => {
       try {
+        const meta = parseWorkspaceObjectKeyMeta(row.pendingMetadata ?? row.metadata)
+        const resolved = await resolveScopeKey(
+          meta?.workspaceId ?? row.workspaceId ?? null,
+          meta ? { keyId: meta.workspaceKeyId, epoch: meta.epoch } : undefined,
+        )
+        const aad = meta
+          ? workspaceObjectAad({
+              workspaceId: meta.workspaceId,
+              objectId: row.id,
+              workspaceKeyId: meta.workspaceKeyId,
+              epoch: meta.epoch,
+            })
+          : undefined
         const unsealed = await unsealVaultRow(
           {
             ...row,
             dek: readWrappedDek(row) ?? row.dek ?? null,
           },
-          mek,
+          resolved.key,
+          aad,
         )
         if (!isCancelled()) setFields(unsealed)
       } catch {
@@ -268,7 +288,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
     return () => {
       state.cancelled = true
     }
-  }, [row, mek])
+  }, [row, mek, resolveScopeKey])
 
   const startEdit = () => {
     setDraft(draftFrom(fields))
@@ -319,6 +339,19 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
         .filter((field) => field.label || field.value.trim())
       const customJson = customPayload.length > 0 ? JSON.stringify(customPayload) : ''
       const existingDek = readWrappedDek(row)
+      const meta = parseWorkspaceObjectKeyMeta(row.pendingMetadata ?? row.metadata)
+      const resolved = await resolveScopeKey(
+        meta?.workspaceId ?? row.workspaceId ?? null,
+        meta ? { keyId: meta.workspaceKeyId, epoch: meta.epoch } : undefined,
+      )
+      const aad = meta
+        ? workspaceObjectAad({
+            workspaceId: meta.workspaceId,
+            objectId: row.id,
+            workspaceKeyId: meta.workspaceKeyId,
+            epoch: meta.epoch,
+          })
+        : undefined
       const { encryptedFields, wrappedDek } = await sealFields(
         {
           name: draft.name,
@@ -334,8 +367,9 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
           cardPIN: draft.cardPIN,
         },
         VAULT_ENCRYPTED_FIELDS,
-        mek,
+        resolved.key,
         existingDek,
+        aad,
       )
       const encryptedFieldsPayload = {
         username: encryptedFields.username ?? null,
@@ -354,6 +388,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
       const pendingMetadata = mergeMetadataJson(baseMeta, {
         itemType: row.itemType || row.type || 'login',
         dek: wrappedDek,
+        ...workspaceKeyMetadataPatch(resolved),
       })
       const pending = buildPendingVaultUpdate(row, {
         name: nextName,
@@ -395,6 +430,19 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
     setError(null)
     try {
       const baseMeta = row.pendingMetadata ?? row.metadata
+      const meta = parseWorkspaceObjectKeyMeta(baseMeta)
+      const resolved = await resolveScopeKey(
+        meta?.workspaceId ?? row.workspaceId ?? null,
+        meta ? { keyId: meta.workspaceKeyId, epoch: meta.epoch } : undefined,
+      )
+      const aad = meta
+        ? workspaceObjectAad({
+            workspaceId: meta.workspaceId,
+            objectId: row.id,
+            workspaceKeyId: meta.workspaceKeyId,
+            epoch: meta.epoch,
+          })
+        : null
       let wrappedDek = readWrappedDek(row) ?? row.dek
       let metadata = baseMeta
       let linkUrl: string | null = null
@@ -403,7 +451,8 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
       if (nextPublic) {
         const prepared = await buildCredentialShareLink(
           { id: row.id, dek: wrappedDek, metadata: baseMeta },
-          mek,
+          resolved.key,
+          aad,
         )
         if (prepared.fields) sealedPatch = sealedVaultFieldPatch(prepared.fields, row.name)
         wrappedDek = prepared.wrappedDek ?? wrappedDek
@@ -420,10 +469,22 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
           isShared: true,
         })
         linkUrl = prepared.url
+      } else if (resolved.scheme === 'wdek_v1') {
+        const rotated = await rotateVaultShareDekWithKey(fields, resolved.key, aad)
+        if (!rotated) throw new Error('Unlock your vault to manage sharing')
+        sealedPatch = sealedVaultFieldPatch(rotated.fields, row.name)
+        wrappedDek = rotated.wrappedDek
+        metadata = mergeMetadataJson(baseMeta, {
+          itemType: row.itemType || row.type || 'login',
+          ...(wrappedDek ? { dek: wrappedDek } : {}),
+          isPublic: false,
+          isGuest: false,
+          isShared: false,
+        })
       } else {
         const rotated = await rotateVaultShareDek(
           { id: row.id, dek: wrappedDek, metadata: baseMeta },
-          mek,
+          resolved.key,
         )
         sealedPatch = sealedVaultFieldPatch(rotated.fields, row.name)
         wrappedDek = rotated.wrappedDek ?? wrappedDek

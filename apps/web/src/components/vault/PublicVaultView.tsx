@@ -75,10 +75,11 @@ async function decryptSecret(secret: PublicVaultSecret, key: string | null): Pro
     }
   }
   const dek = decodeDekFragment(key)
+  const aad = secret.keyAad ?? undefined
   const open = async (value: string | null): Promise<string | null> => {
     if (!value) return null
     if (!looksEncrypted(value)) return value
-    return decryptWithDek(value, dek)
+    return decryptWithDek(value, dek, aad)
   }
   const [
     nameDecrypted,

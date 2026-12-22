@@ -1,0 +1,324 @@
+import { bytesToBase64, parseKeyToBytes } from './vault-crypto'
+
+export const IDENTITY_KEY_ALGORITHM = 'ECDH-P256'
+export const WORKSPACE_KEY_SCHEME = 'wdek_v1'
+const ENVELOPE_ALGORITHM = 'ECDH-P256-HKDF-SHA256-AES-256-GCM'
+const HKDF_INFO = new TextEncoder().encode('kylrix-workspace-wdek-v1')
+
+export type WorkspaceKeyScheme = 'legacy' | 'pending' | 'wdek_v1'
+export type PublicIdentityJwk = JsonWebKey
+export type PrivateIdentityJwk = JsonWebKey
+
+function base64ToBytes(value: string): Uint8Array<ArrayBuffer> {
+  const normalized = value.trim().replace(/-/g, '+').replace(/_/g, '/')
+  const binary = atob(normalized + '='.repeat((4 - (normalized.length % 4)) % 4))
+  const bytes = new Uint8Array(binary.length)
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index)
+  }
+  return bytes
+}
+
+function toArrayBuffer(bytes: Uint8Array<ArrayBuffer>): ArrayBuffer {
+  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
+}
+
+async function aesGcmEncrypt(
+  plaintext: Uint8Array<ArrayBuffer>,
+  keyBytes: Uint8Array<ArrayBuffer>,
+): Promise<string> {
+  const key = await crypto.subtle.importKey('raw', keyBytes, { name: 'AES-GCM' }, false, [
+    'encrypt',
+  ])
+  const iv = crypto.getRandomValues(new Uint8Array(12))
+  const ciphertext = new Uint8Array(
+    await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plaintext),
+  )
+  const combined = new Uint8Array(iv.length + ciphertext.length)
+  combined.set(iv, 0)
+  combined.set(ciphertext, iv.length)
+  return bytesToBase64(combined)
+}
+
+async function aesGcmDecrypt(
+  combinedBase64: string,
+  keyBytes: Uint8Array<ArrayBuffer>,
+): Promise<Uint8Array<ArrayBuffer>> {
+  const combined = base64ToBytes(combinedBase64)
+  if (combined.length <= 12) throw new Error('Wrapped identity key is invalid')
+  const iv = new Uint8Array(combined.subarray(0, 12))
+  const ciphertext = new Uint8Array(combined.subarray(12))
+  const key = await crypto.subtle.importKey('raw', keyBytes, { name: 'AES-GCM' }, false, [
+    'decrypt',
+  ])
+  return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ciphertext))
+}
+
+export async function generateIdentityKeyPair(): Promise<{
+  publicKey: PublicIdentityJwk
+  privateKey: PrivateIdentityJwk
+}> {
+  const pair = await crypto.subtle.generateKey(
+    { name: 'ECDH', namedCurve: 'P-256' },
+    true,
+    ['deriveBits'],
+  )
+  return {
+    publicKey: await crypto.subtle.exportKey('jwk', pair.publicKey),
+    privateKey: await crypto.subtle.exportKey('jwk', pair.privateKey),
+  }
+}
+
+export async function wrapIdentityPrivateKey(
+  privateKey: PrivateIdentityJwk,
+  mekBytes: Uint8Array<ArrayBuffer>,
+): Promise<string> {
+  return aesGcmEncrypt(new TextEncoder().encode(JSON.stringify(privateKey)), mekBytes)
+}
+
+export async function unwrapIdentityPrivateKey(
+  wrappedPrivateKey: string,
+  mekBytes: Uint8Array<ArrayBuffer>,
+): Promise<PrivateIdentityJwk> {
+  const raw = await aesGcmDecrypt(wrappedPrivateKey, mekBytes)
+  const parsed: unknown = JSON.parse(new TextDecoder().decode(raw))
+  if (!parsed || typeof parsed !== 'object' || typeof (parsed as JsonWebKey).d !== 'string') {
+    throw new Error('Identity key payload is invalid')
+  }
+  return parsed as PrivateIdentityJwk
+}
+
+export function generateWdek(): Uint8Array<ArrayBuffer> {
+  return crypto.getRandomValues(new Uint8Array(32))
+}
+
+export function encodeWdek(wdek: Uint8Array<ArrayBuffer>): string {
+  return bytesToBase64(wdek)
+}
+
+export function decodeWdek(value: string): Uint8Array<ArrayBuffer> {
+  const bytes = parseKeyToBytes(value)
+  if (bytes.length !== 32) throw new Error('Workspace key has invalid length')
+  return bytes
+}
+
+export function workspaceKeyEnvelopeAad(input: {
+  workspaceId: string
+  workspaceKeyId: string
+  epoch: number
+  recipientUserId: string
+  recipientKeyId: string
+}): string {
+  return `kylrix-workspace-key-envelope:v1:${input.workspaceId}:${input.workspaceKeyId}:${input.epoch}:${input.recipientUserId}:${input.recipientKeyId}`
+}
+
+export function workspaceObjectAad(input: {
+  workspaceId: string
+  objectId: string
+  workspaceKeyId: string
+  epoch: number
+}): string {
+  return `kylrix-workspace-object:v1:${input.workspaceId}:${input.objectId}:${input.workspaceKeyId}:${input.epoch}`
+}
+
+type WrappedWorkspaceEnvelope = {
+  v: number
+  alg: string
+  epk: JsonWebKey
+  salt: string
+  iv: string
+  ct: string
+  aad: string
+}
+
+export async function wrapWorkspaceKeyForRecipient(input: {
+  wdek: Uint8Array<ArrayBuffer>
+  recipientPublicKey: PublicIdentityJwk
+  workspaceId: string
+  workspaceKeyId: string
+  epoch: number
+  recipientUserId: string
+  recipientKeyId: string
+}): Promise<string> {
+  const aad = workspaceKeyEnvelopeAad(input)
+  const ephemeral = await crypto.subtle.generateKey(
+    { name: 'ECDH', namedCurve: 'P-256' },
+    true,
+    ['deriveBits'],
+  )
+  const recipientKey = await crypto.subtle.importKey(
+    'jwk',
+    input.recipientPublicKey,
+    { name: 'ECDH', namedCurve: 'P-256' },
+    false,
+    [],
+  )
+  const shared = await crypto.subtle.deriveBits(
+    { name: 'ECDH', public: recipientKey },
+    ephemeral.privateKey,
+    256,
+  )
+  const salt = crypto.getRandomValues(new Uint8Array(16))
+  const hkdf = await crypto.subtle.importKey('raw', shared, 'HKDF', false, ['deriveKey'])
+  const aesKey = await crypto.subtle.deriveKey(
+    { name: 'HKDF', hash: 'SHA-256', salt, info: HKDF_INFO },
+    hkdf,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt'],
+  )
+  const iv = crypto.getRandomValues(new Uint8Array(12))
+  const ciphertext = new Uint8Array(
+    await crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(aad) },
+      aesKey,
+      input.wdek,
+    ),
+  )
+  const epk = await crypto.subtle.exportKey('jwk', ephemeral.publicKey)
+  const payload: WrappedWorkspaceEnvelope = {
+    v: 1,
+    alg: ENVELOPE_ALGORITHM,
+    epk,
+    salt: bytesToBase64(salt),
+    iv: bytesToBase64(iv),
+    ct: bytesToBase64(ciphertext),
+    aad,
+  }
+  return JSON.stringify(payload)
+}
+
+export async function unwrapWorkspaceKeyFromEnvelope(input: {
+  wrappedEnvelope: string
+  recipientPrivateKey: PrivateIdentityJwk
+  workspaceId: string
+  workspaceKeyId: string
+  epoch: number
+  recipientUserId: string
+  recipientKeyId: string
+}): Promise<Uint8Array<ArrayBuffer>> {
+  let envelope: WrappedWorkspaceEnvelope
+  try {
+    envelope = JSON.parse(input.wrappedEnvelope) as WrappedWorkspaceEnvelope
+  } catch {
+    throw new Error('Workspace key envelope is invalid')
+  }
+  if (
+    envelope.v !== 1 ||
+    envelope.alg !== ENVELOPE_ALGORITHM ||
+    !envelope.epk ||
+    typeof envelope.salt !== 'string' ||
+    typeof envelope.iv !== 'string' ||
+    typeof envelope.ct !== 'string' ||
+    typeof envelope.aad !== 'string'
+  ) {
+    throw new Error('Unsupported workspace key envelope')
+  }
+  const expectedAad = workspaceKeyEnvelopeAad(input)
+  if (envelope.aad !== expectedAad) {
+    throw new Error('Workspace key envelope is bound to a different workspace or member')
+  }
+  const privateKey = await crypto.subtle.importKey(
+    'jwk',
+    input.recipientPrivateKey,
+    { name: 'ECDH', namedCurve: 'P-256' },
+    false,
+    ['deriveBits'],
+  )
+  const ephemeralPublic = await crypto.subtle.importKey(
+    'jwk',
+    envelope.epk,
+    { name: 'ECDH', namedCurve: 'P-256' },
+    false,
+    [],
+  )
+  const shared = await crypto.subtle.deriveBits(
+    { name: 'ECDH', public: ephemeralPublic },
+    privateKey,
+    256,
+  )
+  const salt = base64ToBytes(envelope.salt)
+  const hkdf = await crypto.subtle.importKey('raw', shared, 'HKDF', false, ['deriveKey'])
+  const aesKey = await crypto.subtle.deriveKey(
+    { name: 'HKDF', hash: 'SHA-256', salt, info: HKDF_INFO },
+    hkdf,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['decrypt'],
+  )
+  try {
+    const plaintext = await crypto.subtle.decrypt(
+      {
+        name: 'AES-GCM',
+        iv: base64ToBytes(envelope.iv),
+        additionalData: new TextEncoder().encode(expectedAad),
+      },
+      aesKey,
+      toArrayBuffer(base64ToBytes(envelope.ct)),
+    )
+    const bytes = new Uint8Array(plaintext)
+    if (bytes.length !== 32) throw new Error('Workspace key has invalid length')
+    return bytes
+  } catch {
+    throw new Error('Could not unlock the workspace key with this identity key')
+  }
+}
+
+export function workspaceObjectAadForRow(row: {
+  id: string
+  metadata?: string | null
+  pendingMetadata?: string | null
+}): string | null {
+  const meta = parseWorkspaceObjectKeyMeta(row.pendingMetadata ?? row.metadata)
+  if (!meta) return null
+  return workspaceObjectAad({
+    workspaceId: meta.workspaceId,
+    objectId: row.id,
+    workspaceKeyId: meta.workspaceKeyId,
+    epoch: meta.epoch,
+  })
+}
+
+export function workspaceKeyMetadataPatch(input: {
+  scheme: string
+  workspaceId: string | null
+  keyId?: string
+  epoch?: number
+}): Record<string, unknown> {
+  if (
+    input.scheme !== WORKSPACE_KEY_SCHEME ||
+    !input.workspaceId ||
+    !input.keyId ||
+    typeof input.epoch !== 'number'
+  ) {
+    return {}
+  }
+  return {
+    keyScheme: WORKSPACE_KEY_SCHEME,
+    keyWorkspaceId: input.workspaceId,
+    keyId: input.keyId,
+    keyEpoch: input.epoch,
+  }
+}
+
+export function parseWorkspaceObjectKeyMeta(metadata: string | null | undefined): {
+  workspaceId: string
+  workspaceKeyId: string
+  epoch: number
+} | null {
+  if (!metadata) return null
+  try {
+    const parsed = JSON.parse(metadata) as Record<string, unknown>
+    if (parsed.keyScheme !== WORKSPACE_KEY_SCHEME) return null
+    if (typeof parsed.keyWorkspaceId !== 'string' || !parsed.keyWorkspaceId) return null
+    if (typeof parsed.keyId !== 'string' || !parsed.keyId) return null
+    if (typeof parsed.keyEpoch !== 'number' || !Number.isFinite(parsed.keyEpoch)) return null
+    return {
+      workspaceId: parsed.keyWorkspaceId,
+      workspaceKeyId: parsed.keyId,
+      epoch: parsed.keyEpoch,
+    }
+  } catch {
+    return null
+  }
+}

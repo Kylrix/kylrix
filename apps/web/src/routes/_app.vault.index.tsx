@@ -20,12 +20,14 @@ import { useShareSidebar } from '../components/share/ShareSidebarProvider'
 import { SyncStatusDot } from '../components/common/SyncStatusDot'
 import type { UnsealedVaultItem } from '../lib/vault-crypto'
 import { looksEncrypted, unsealVaultRow } from '../lib/vault-crypto'
+import { parseWorkspaceObjectKeyMeta, workspaceObjectAad } from '../lib/workspace-keys'
 import { customFieldPairs, vaultTypeLabel } from '../lib/vault-display'
 import {
   buildCredentialShareLink,
   mergeMetadataJson,
   readWrappedDek,
   rotateVaultShareDek,
+  rotateVaultShareDekWithKey,
   sealedVaultFieldPatch,
 } from '../lib/vault-share'
 import {
@@ -90,7 +92,7 @@ function VaultPage() {
   const { openShare } = useShareSidebar()
   const { openMenu } = useContextMenu()
   const getMoveItems = useWorkspaceMove()
-  const { mek, setMek, ensureVaultReadyForUse, requireVaultUnlocked } = useVaultSession()
+  const { mek, setMek, ensureVaultReadyForUse, requireVaultUnlocked, resolveScopeKey } = useVaultSession()
   const [signedIn, setSignedIn] = useState(loaderData.signedIn)
   const [userId, setUserId] = useState(loaderData.userId)
   const [offline, setOffline] = useState(loaderData.offline)
@@ -216,11 +218,29 @@ function VaultPage() {
     const run = async () => {
       const entries = await Promise.all(
         allSecrets.map(async (secret) => {
-          const fields = await unsealVaultRow(
-            { ...secret, dek: readWrappedDek(secret) ?? secret.dek },
-            mek,
-          )
-          return [secret.id, fields] as const
+          try {
+            const meta = parseWorkspaceObjectKeyMeta(secret.pendingMetadata ?? secret.metadata)
+            const resolved = await resolveScopeKey(
+              meta?.workspaceId ?? secret.workspaceId ?? activeScope,
+              meta ? { keyId: meta.workspaceKeyId, epoch: meta.epoch } : undefined,
+            )
+            const aad = meta
+              ? workspaceObjectAad({
+                  workspaceId: meta.workspaceId,
+                  objectId: secret.id,
+                  workspaceKeyId: meta.workspaceKeyId,
+                  epoch: meta.epoch,
+                })
+              : undefined
+            const fields = await unsealVaultRow(
+              { ...secret, dek: readWrappedDek(secret) ?? secret.dek },
+              resolved.key,
+              aad,
+            )
+            return [secret.id, fields] as const
+          } catch {
+            return [secret.id, undefined] as const
+          }
         }),
       )
       if (!state.cancelled) setUnsealed(Object.fromEntries(entries))
@@ -229,7 +249,7 @@ function VaultPage() {
     return () => {
       state.cancelled = true
     }
-  }, [mek, allSecrets, keychainAllowed])
+  }, [mek, allSecrets, keychainAllowed, activeScope, resolveScopeKey])
 
   const scoped = useMemo(
     () =>
@@ -263,7 +283,10 @@ function VaultPage() {
   const runShareUpdate = async (
     item: VaultView,
     nextPublic: boolean,
-    activeMek: Uint8Array<ArrayBuffer>,
+    activeKey: Uint8Array<ArrayBuffer>,
+    objectAad: string | null,
+    scheme: 'mek' | 'legacy' | 'wdek_v1',
+    plainFields: UnsealedVaultItem | undefined,
   ): Promise<string | null> => {
     if (shareBusyId) return null
     setShareBusyId(item.id)
@@ -277,7 +300,8 @@ function VaultPage() {
       if (nextPublic) {
         const prepared = await buildCredentialShareLink(
           { id: item.id, dek: wrappedDek, metadata: baseMeta },
-          activeMek,
+          activeKey,
+          objectAad,
         )
         if (prepared.fields) sealedPatch = sealedVaultFieldPatch(prepared.fields, item.name)
         wrappedDek = prepared.wrappedDek ?? wrappedDek
@@ -294,10 +318,22 @@ function VaultPage() {
           isShared: true,
         })
         linkUrl = prepared.url
+      } else if (scheme === 'wdek_v1') {
+        const rotated = await rotateVaultShareDekWithKey(plainFields, activeKey, objectAad)
+        if (!rotated) throw new Error('Unlock your vault to manage sharing')
+        sealedPatch = sealedVaultFieldPatch(rotated.fields, item.name)
+        wrappedDek = rotated.wrappedDek
+        metadata = mergeMetadataJson(baseMeta, {
+          itemType: item.itemType || item.type || 'login',
+          ...(wrappedDek ? { dek: wrappedDek } : {}),
+          isPublic: false,
+          isGuest: false,
+          isShared: false,
+        })
       } else {
         const rotated = await rotateVaultShareDek(
           { id: item.id, dek: wrappedDek, metadata: baseMeta },
-          mek,
+          activeKey,
         )
         sealedPatch = sealedVaultFieldPatch(rotated.fields, item.name)
         wrappedDek = rotated.wrappedDek ?? wrappedDek
@@ -342,9 +378,31 @@ function VaultPage() {
     return new Promise<string | null>((resolve, reject) => {
       requireVaultUnlocked(
         reason,
-        async (activeMek) => {
+        async () => {
           try {
-            resolve(await runShareUpdate(item, nextPublic, activeMek))
+            const meta = parseWorkspaceObjectKeyMeta(item.pendingMetadata ?? item.metadata)
+            const resolved = await resolveScopeKey(
+              meta?.workspaceId ?? item.workspaceId ?? activeScope,
+              meta ? { keyId: meta.workspaceKeyId, epoch: meta.epoch } : undefined,
+            )
+            const aad = meta
+              ? workspaceObjectAad({
+                  workspaceId: meta.workspaceId,
+                  objectId: item.id,
+                  workspaceKeyId: meta.workspaceKeyId,
+                  epoch: meta.epoch,
+                })
+              : null
+            resolve(
+              await runShareUpdate(
+                item,
+                nextPublic,
+                resolved.key,
+                aad,
+                resolved.scheme,
+                unsealed[item.id],
+              ),
+            )
           } catch (caught) {
             reject(caught instanceof Error ? caught : new Error('Could not update sharing'))
           }

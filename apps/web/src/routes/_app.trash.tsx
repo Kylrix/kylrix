@@ -52,6 +52,10 @@ import { removeTrashCacheItem } from '../lib/local-first/trash-cache'
 import type { TrashItem, TrashKind } from '../server/trash'
 import { TOTP_FIELDS, unsealFields, unsealVaultRow } from '../lib/vault-crypto'
 import { parseMetadataObject, readWrappedDek } from '../lib/vault-share'
+import {
+  parseWorkspaceObjectKeyMeta,
+  workspaceObjectAad,
+} from '../lib/workspace-keys'
 import { useOnlineTick } from '../lib/offline/online'
 import { getCurrentSession } from '../server/session'
 import { useLocalFirstCollection } from '../lib/local-first/collection'
@@ -276,6 +280,7 @@ function TrashSecretPreview({
   item: TrashView
   mek: Uint8Array<ArrayBuffer> | null
 }) {
+  const { resolveScopeKey } = useVaultSession()
   const [loading, setLoading] = useState(Boolean(mek))
   const [error, setError] = useState<string | null>(null)
   const [vaultFields, setVaultFields] = useState<Record<string, string | null> | null>(null)
@@ -312,7 +317,24 @@ function TrashSecretPreview({
             pendingMetadata:
               typeof payload.pendingMetadata === 'string' ? payload.pendingMetadata : null,
           }
-          const unsealed = await unsealVaultRow(row, mek)
+          const workspaceMeta = parseWorkspaceObjectKeyMeta(row.pendingMetadata ?? row.metadata)
+          const rowWorkspaceId =
+            typeof payload.workspaceId === 'string' ? payload.workspaceId : null
+          const resolved = await resolveScopeKey(
+            workspaceMeta?.workspaceId ?? rowWorkspaceId,
+            workspaceMeta
+              ? { keyId: workspaceMeta.workspaceKeyId, epoch: workspaceMeta.epoch }
+              : undefined,
+          )
+          const aad = workspaceMeta
+            ? workspaceObjectAad({
+                workspaceId: workspaceMeta.workspaceId,
+                objectId: item.id,
+                workspaceKeyId: workspaceMeta.workspaceKeyId,
+                epoch: workspaceMeta.epoch,
+              })
+            : undefined
+          const unsealed = await unsealVaultRow(row, resolved.key, aad)
           if (!state.cancelled) setVaultFields(unsealed)
         } else if (item.kind === 'totp') {
           const meta = parseMetadataObject(
@@ -338,7 +360,22 @@ function TrashSecretPreview({
             pendingMetadata:
               typeof payload.pendingMetadata === 'string' ? payload.pendingMetadata : null,
           }
-          const unsealed = await unsealFields(row, TOTP_FIELDS, mek)
+          const workspaceMeta = parseWorkspaceObjectKeyMeta(row.pendingMetadata ?? row.metadata)
+          const resolved = await resolveScopeKey(
+            workspaceMeta?.workspaceId ?? null,
+            workspaceMeta
+              ? { keyId: workspaceMeta.workspaceKeyId, epoch: workspaceMeta.epoch }
+              : undefined,
+          )
+          const aad = workspaceMeta
+            ? workspaceObjectAad({
+                workspaceId: workspaceMeta.workspaceId,
+                objectId: item.id,
+                workspaceKeyId: workspaceMeta.workspaceKeyId,
+                epoch: workspaceMeta.epoch,
+              })
+            : undefined
+          const unsealed = await unsealFields(row, TOTP_FIELDS, resolved.key, aad)
           if (!state.cancelled) {
             setTotpFields(unsealed)
             const digits = Number(meta.digits)
@@ -359,7 +396,7 @@ function TrashSecretPreview({
     return () => {
       state.cancelled = true
     }
-  }, [item, mek])
+  }, [item, mek, resolveScopeKey])
 
   if (!mek) {
     return <p className="text-xs text-white">Decrypting on this device…</p>

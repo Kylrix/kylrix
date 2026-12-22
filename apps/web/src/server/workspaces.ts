@@ -10,6 +10,8 @@ import {
   profiles,
   user,
   workspaceInviteUses,
+  workspaceKeyEnvelopes,
+  workspaceKeys,
   workspaceMembers,
   workspaceObjects,
   workspaceScopedInvites,
@@ -32,6 +34,7 @@ export type Workspace = {
   role: 'owner' | 'member'
   scope: WorkspaceAccessScope
   keychainScope: boolean
+  keyScheme?: 'legacy' | 'pending' | 'wdek_v1'
 }
 
 export type WorkspaceAccess = {
@@ -54,6 +57,31 @@ function normalizeKeychainScope(role: string, raw: unknown): boolean {
   // Shared-keychain decryption is opt-in only. Members never inherit access
   // to the owner's account-wide key just by joining.
   return raw === null || raw === undefined ? false : Boolean(raw)
+}
+export async function assertWorkspaceKeyReadyForKeychain(workspaceId: string): Promise<void> {
+  await ensureWorkspaceInviteSchema()
+  const workspaceRow = (
+    await db
+      .select({ keyScheme: workspaces.keyScheme })
+      .from(workspaces)
+      .where(eq(workspaces.id, workspaceId))
+      .limit(1)
+  ).at(0)
+  if (workspaceRow?.keyScheme !== 'wdek_v1') {
+    throw new Error(
+      'This workspace has no active workspace key yet. Initialize workspace keys before granting keychain access.',
+    )
+  }
+  const active = (
+    await db
+      .select({ id: workspaceKeys.id })
+      .from(workspaceKeys)
+      .where(and(eq(workspaceKeys.workspaceId, workspaceId), eq(workspaceKeys.status, 'active')))
+      .limit(1)
+  ).at(0)
+  if (!active) {
+    throw new Error('This workspace has no active workspace key yet.')
+  }
 }
 
 async function currentUserId(): Promise<string | null> {
@@ -701,6 +729,7 @@ export const listWorkspaces = createServerFn({ method: 'GET' }).handler(
         name: workspaces.name,
         description: workspaces.description,
         isAgentic: workspaces.isAgentic,
+        keyScheme: workspaces.keyScheme,
         creatorId: workspaces.creatorId,
         ownerId: workspaces.ownerId,
       })
@@ -718,6 +747,7 @@ export const listWorkspaces = createServerFn({ method: 'GET' }).handler(
               name: workspaces.name,
               description: workspaces.description,
               isAgentic: workspaces.isAgentic,
+              keyScheme: workspaces.keyScheme,
               creatorId: workspaces.creatorId,
               ownerId: workspaces.ownerId,
             })
@@ -738,6 +768,9 @@ export const listWorkspaces = createServerFn({ method: 'GET' }).handler(
         role: 'owner' as const,
         scope: 'admin' as const,
         keychainScope: true,
+        keyScheme: (row.keyScheme === 'pending' || row.keyScheme === 'wdek_v1'
+          ? row.keyScheme
+          : 'legacy') as Workspace['keyScheme'],
       })),
       ...shared.map((row) => {
         const membership = memberById.get(row.id)
@@ -751,6 +784,9 @@ export const listWorkspaces = createServerFn({ method: 'GET' }).handler(
           role: 'member' as const,
           scope: normalizeAccessScope(role, membership?.accessScope),
           keychainScope: normalizeKeychainScope(role, membership?.keychainScope),
+          keyScheme: (row.keyScheme === 'pending' || row.keyScheme === 'wdek_v1'
+            ? row.keyScheme
+            : 'legacy') as Workspace['keyScheme'],
         }
       }),
     ].sort((a, b) => a.name.localeCompare(b.name))
@@ -805,6 +841,7 @@ export const createWorkspace = createServerFn({ method: 'POST' })
       description: data.description,
       slug: null,
       inviteCode: mintInviteCode(),
+      keyScheme: 'pending',
       isPublic: false,
       isAgentic: false,
       isLocked: false,
@@ -858,6 +895,7 @@ export async function setWorkspaceMemberPermissions(input: {
   scope: WorkspaceAccessScope
   keychainScope: boolean
 }): Promise<void> {
+  if (input.keychainScope) await assertWorkspaceKeyReadyForKeychain(input.workspaceId)
   await db
     .update(workspaceMembers)
     .set({
@@ -871,6 +909,19 @@ export async function setWorkspaceMemberPermissions(input: {
         eq(workspaceMembers.userId, input.userId),
       ),
     )
+  if (!input.keychainScope) {
+    await db
+      .update(workspaceKeyEnvelopes)
+      .set({ revokedAt: new Date().toISOString() })
+      .where(
+        and(
+          eq(workspaceKeyEnvelopes.workspaceId, input.workspaceId),
+          eq(workspaceKeyEnvelopes.recipientUserId, input.userId),
+          isNull(workspaceKeyEnvelopes.revokedAt),
+        ),
+      )
+    await retireActiveWorkspaceKeyForRotation(input.workspaceId).catch(() => undefined)
+  }
   await broadcastRealtimeEvent({
     kind: 'workspace',
     rowId: input.workspaceId,
@@ -975,9 +1026,10 @@ export async function findWorkspaceCollaboratorByIdentifier(
 }
 
 export const addWorkspaceMember = createServerFn({ method: 'POST' })
-  .validator((input: { workspaceId: string; identifier: string }) => ({
+  .validator((input: { workspaceId: string; identifier: string; keychainScope?: boolean }) => ({
     workspaceId: String(input.workspaceId),
     identifier: String(input.identifier).trim().slice(0, 320),
+    keychainScope: input.keychainScope === true,
   }))
   .handler(async ({ data }): Promise<WorkspaceMemberView> => {
     const userId = await currentUserId()
@@ -1014,6 +1066,8 @@ export const addWorkspaceMember = createServerFn({ method: 'POST' })
       workspaceRow?.ownerId ?? workspaceRow?.creatorId ?? userId,
       data.workspaceId,
     )
+    const keychainScope = data.keychainScope === true
+    if (keychainScope) await assertWorkspaceKeyReadyForKeychain(data.workspaceId)
 
     await db.insert(workspaceMembers).values({
       id: ulid(),
@@ -1021,7 +1075,7 @@ export const addWorkspaceMember = createServerFn({ method: 'POST' })
       userId: found.id,
       role: 'member',
       accessScope: 'write',
-      keychainScope: true,
+      keychainScope,
       createdAt: new Date().toISOString(),
     })
 
@@ -1060,7 +1114,7 @@ export const addWorkspaceMember = createServerFn({ method: 'POST' })
         workspaceId: data.workspaceId,
         workspaceName: workspaceRow?.name ?? 'a workspace',
         scope: 'write',
-        keychainScope: true,
+        keychainScope,
       })
     } catch {
       // notifications are best-effort and must not undo the membership
@@ -1074,7 +1128,7 @@ export const addWorkspaceMember = createServerFn({ method: 'POST' })
       image: await resolveUserAvatar(found.id),
       role: 'member',
       scope: 'write',
-      keychainScope: true,
+      keychainScope,
       isYou: false,
     }
   })
@@ -1192,14 +1246,35 @@ export async function revokeUserWorkspaceAccess(
   await revokeWorkspaceAccessTokensForUser(targetUserId, workspaceId, objectIds)
 }
 
+async function retireActiveWorkspaceKeyForRotation(workspaceId: string): Promise<void> {
+  await ensureWorkspaceInviteSchema()
+  const now = new Date().toISOString()
+  await db
+    .update(workspaceKeys)
+    .set({ status: 'rotated', rotatedAt: now })
+    .where(and(eq(workspaceKeys.workspaceId, workspaceId), eq(workspaceKeys.status, 'active')))
+}
+
 async function cleanupWorkspaceRemoval(
   workspaceId: string,
   removedUserIds: readonly string[],
 ): Promise<void> {
   const linkedIds = await workspaceLinkedObjectIds(workspaceId)
   for (const targetUserId of Array.from(new Set(removedUserIds)).filter(Boolean)) {
+    await db
+      .update(workspaceKeyEnvelopes)
+      .set({ revokedAt: new Date().toISOString() })
+      .where(
+        and(
+          eq(workspaceKeyEnvelopes.workspaceId, workspaceId),
+          eq(workspaceKeyEnvelopes.recipientUserId, targetUserId),
+          isNull(workspaceKeyEnvelopes.revokedAt),
+        ),
+      )
+      .catch(() => undefined)
     await revokeUserWorkspaceAccess(workspaceId, targetUserId, linkedIds)
   }
+  await retireActiveWorkspaceKeyForRotation(workspaceId).catch(() => undefined)
 }
 
 export async function deleteWorkspaceLinkedCollaborators(workspaceId: string): Promise<void> {
@@ -1288,6 +1363,7 @@ type ScopedInviteRow = {
   createdBy: string
   expiresAt: string | null
   createdAt: string
+  keyScheme?: string | null
 }
 
 async function ensureWorkspaceDefaultInviteRow(workspaceId: string): Promise<DefaultInviteRow> {
@@ -1359,7 +1435,7 @@ function buildScopedInviteView(
     code: row.code,
     label: row.label ?? null,
     scope: normalizeAccessScope('member', row.accessScope),
-    keychainScope: Boolean(row.keychainScope),
+    keychainScope: Boolean(row.keychainScope) && row.keyScheme !== 'legacy',
     expiresAt,
     expired: isInviteExpired(expiresAt),
     createdAt: row.createdAt,
@@ -1381,8 +1457,10 @@ async function loadWorkspaceScopedInviteRows(workspaceId: string): Promise<Scope
       createdBy: workspaceScopedInvites.createdBy,
       expiresAt: workspaceScopedInvites.expiresAt,
       createdAt: workspaceScopedInvites.createdAt,
+      keyScheme: workspaces.keyScheme,
     })
     .from(workspaceScopedInvites)
+    .innerJoin(workspaces, eq(workspaces.id, workspaceScopedInvites.workspaceId))
     .where(
       and(
         eq(workspaceScopedInvites.workspaceId, workspaceId),
@@ -1426,6 +1504,7 @@ export async function ensureWorkspaceInviteLink(input: {
   noReuse?: boolean
 }): Promise<EnsureWorkspaceInviteResult> {
   await ensureWorkspaceInviteSchema()
+  if (input.keychainScope) await assertWorkspaceKeyReadyForKeychain(input.workspaceId)
   const { workspaceId, userId, scope, keychainScope } = input
   const expiresAt = input.expiresAt === undefined ? null : input.expiresAt
 
@@ -1549,6 +1628,7 @@ export async function updateWorkspaceInviteLink(input: {
   expiresAt?: string | null
 }): Promise<WorkspaceInviteLink> {
   await ensureWorkspaceInviteSchema()
+  if (input.keychainScope) await assertWorkspaceKeyReadyForKeychain(input.workspaceId)
   const now = new Date().toISOString()
   if (input.inviteId === 'default') {
     const row = await ensureWorkspaceDefaultInviteRow(input.workspaceId)
@@ -1710,6 +1790,7 @@ export const ensureWorkspaceInviteForPermissions = createServerFn({ method: 'POS
     if (!(await canManageWorkspace(userId, data.workspaceId))) {
       throw new Error('Only workspace admins can manage invite links')
     }
+    if (data.keychainScope) await assertWorkspaceKeyReadyForKeychain(data.workspaceId)
     const expiry = normalizeInviteExpiry({
       expiresAt: data.expiresAt,
       expiresInDays: data.expiresInDays,
@@ -1760,6 +1841,7 @@ export const updateWorkspaceScopedInvite = createServerFn({ method: 'POST' })
     if (!(await canManageWorkspace(userId, data.workspaceId))) {
       throw new Error('Only workspace admins can update scoped invites')
     }
+    if (data.keychainScope) await assertWorkspaceKeyReadyForKeychain(data.workspaceId)
     const expiry = normalizeInviteExpiry({
       expiresAt: data.expiresAt,
       expiresInDays: data.expiresInDays,
@@ -1805,6 +1887,7 @@ export const updateWorkspaceDefaultInvite = createServerFn({ method: 'POST' })
     if (!(await canManageWorkspace(userId, data.workspaceId))) {
       throw new Error('Only workspace admins can update the invite link')
     }
+    if (data.keychainScope) await assertWorkspaceKeyReadyForKeychain(data.workspaceId)
     const expiry = normalizeInviteExpiry({
       expiresAt: data.expiresAt,
       expiresInDays: data.expiresInDays,
@@ -1868,6 +1951,7 @@ async function resolveWorkspaceInvite(code: string): Promise<ResolvedWorkspaceIn
         ownerId: workspaces.ownerId,
         accessScope: workspaceScopedInvites.accessScope,
         keychainScope: workspaceScopedInvites.keychainScope,
+        keyScheme: workspaces.keyScheme,
         label: workspaceScopedInvites.label,
       })
       .from(workspaceScopedInvites)
@@ -1889,7 +1973,7 @@ async function resolveWorkspaceInvite(code: string): Promise<ResolvedWorkspaceIn
       creatorId: scoped.creatorId,
       ownerId: scoped.ownerId,
       scope: normalizeAccessScope('member', scoped.accessScope),
-      keychainScope: Boolean(scoped.keychainScope),
+      keychainScope: Boolean(scoped.keychainScope) && scoped.keyScheme === 'wdek_v1',
       scoped: true,
       label: scoped.label ?? null,
     }
@@ -1906,6 +1990,7 @@ async function resolveWorkspaceInvite(code: string): Promise<ResolvedWorkspaceIn
         ownerId: workspaces.ownerId,
         accessScope: workspaces.inviteAccessScope,
         keychainScope: workspaces.inviteKeychainScope,
+        keyScheme: workspaces.keyScheme,
       })
       .from(workspaces)
       .where(eq(workspaces.inviteCode, code))
@@ -1923,7 +2008,7 @@ async function resolveWorkspaceInvite(code: string): Promise<ResolvedWorkspaceIn
     creatorId: row.creatorId,
     ownerId: row.ownerId,
     scope: normalizeAccessScope('member', row.accessScope),
-    keychainScope: Boolean(row.keychainScope),
+    keychainScope: Boolean(row.keychainScope) && row.keyScheme === 'wdek_v1',
     scoped: false,
     label: null,
   }
