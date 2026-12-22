@@ -31,6 +31,7 @@ import { ObjectMetadataCard } from '../common/ObjectMetadataCard'
 import { nudgeSync } from '../../lib/local-first/sync'
 import { useLiveObjectRow } from '../../lib/local-first/hooks'
 import { useShareSidebar } from '../share/ShareSidebarProvider'
+import type { RemoteRealtimeDetail } from '../../lib/realtime'
 
 type IdeaView = Idea & { localOnly?: boolean; pendingAction?: 'create' | 'update' }
 
@@ -149,6 +150,42 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     applyIdea(liveIdea)
     setLoading(false)
   }, [liveIdea])
+
+  useEffect(() => {
+    const onRemote = (event: Event) => {
+      const detail = (event as CustomEvent<RemoteRealtimeDetail | null>).detail
+      if (!detail || detail.kind !== 'idea' || detail.id !== id || detail.action === 'delete') return
+      const payload = detail.payload
+      if (!payload) return
+      const current = ideaRef.current
+      const payloadStamp = typeof payload.updatedAt === 'string' ? payload.updatedAt : ''
+      if (current && payloadStamp && String(current.updatedAt ?? '') > payloadStamp) return
+      if (!current && typeof payload.content !== 'string') return
+      const next = { ...(current ?? {}), ...(payload as Partial<Idea>), id } as IdeaView
+      const dirty =
+        dirtyRef.current || Boolean(timerRef.current) || Boolean(pendingPatchRef.current)
+      if (!dirty) {
+        applyIdea(next)
+        setLoading(false)
+        return
+      }
+      const pending = pendingPatchRef.current
+      const titleDirty = pending
+        ? 'title' in pending
+        : titleRef.current !== (current?.title ?? '')
+      const contentDirty = pending
+        ? 'content' in pending
+        : contentRef.current !== (current?.content ?? '')
+      if (titleDirty) next.title = titleRef.current
+      if (contentDirty) next.content = contentRef.current
+      ideaRef.current = next
+      setIdea(next)
+      if (!titleDirty && typeof payload.title === 'string') setTitle(payload.title)
+      if (!contentDirty && typeof payload.content === 'string') setContent(payload.content)
+    }
+    window.addEventListener('kylrix-remote-change', onRemote)
+    return () => window.removeEventListener('kylrix-remote-change', onRemote)
+  }, [id])
 
   const persistIdea = async (patch: IdeaPatch, typing = false) => {
     const base = ideaRef.current

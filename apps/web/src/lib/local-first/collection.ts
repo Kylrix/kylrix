@@ -189,6 +189,7 @@ export function useLocalFirstCollection<T>(options: LocalFirstCollectionOptions<
       const memory =
         readCacheSync<T>(cacheName) ?? (fallbackName ? readCacheSync<T>(fallbackName) : null)
       if (memory) setRows(memory.items)
+      refresh(true)
     }
     window.addEventListener('kylrix-remote-change', onRemote)
     return () => window.removeEventListener('kylrix-remote-change', onRemote)

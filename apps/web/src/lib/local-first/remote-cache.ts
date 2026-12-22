@@ -138,11 +138,23 @@ function isOk(row: Record<string, unknown>): boolean {
   return typeof row.id === 'string' && row.id.length > 0
 }
 
+function sameFieldValue(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (a == null || b == null) return false
+  if (typeof a !== 'object' || typeof b !== 'object') return false
+  try {
+    return JSON.stringify(a) === JSON.stringify(b)
+  } catch {
+    return false
+  }
+}
+
 async function mergeRemoteIntoPendingLocal(
   kind: ObjectKind,
   id: string,
   payload: Record<string, unknown>,
   remoteUpdatedAt: string,
+  current: Record<string, unknown> | null,
 ): Promise<void> {
   const local = await getLocalRow(kind, id).catch(() => null)
   if (!local || !isPendingRow(local) || isDeletedRow(local)) return
@@ -154,20 +166,28 @@ async function mergeRemoteIntoPendingLocal(
       ? (rawPatch as Record<string, unknown>)
       : null
   const mergedLocal: Record<string, unknown> = { ...localRecord, ...payload, id }
+  const remainingPatch: Record<string, unknown> = {}
   if (patch) {
     for (const key of Object.keys(patch)) {
-      mergedLocal[key] = Object.prototype.hasOwnProperty.call(localRecord, key)
+      const localValue = Object.prototype.hasOwnProperty.call(localRecord, key)
         ? localRecord[key]
         : patch[key]
+      // A patch field that matches the previous server row was never actually
+      // changed; let the fresh server value win instead of resurrecting it.
+      if (current && Object.prototype.hasOwnProperty.call(current, key)) {
+        if (sameFieldValue(localValue, current[key])) continue
+      }
+      mergedLocal[key] = localValue
+      remainingPatch[key] = patch[key]
     }
+    mergedLocal.pendingPatch = remainingPatch
   }
   const remoteStamp =
     remoteUpdatedAt ||
     (typeof payload.updatedAt === 'string' && payload.updatedAt ? payload.updatedAt : '')
   if (remoteStamp) {
     mergedLocal.pendingBaseUpdatedAt = remoteStamp
-    const localStamp = typeof localRecord.updatedAt === 'string' ? localRecord.updatedAt : ''
-    if (!localStamp || remoteStamp.localeCompare(localStamp) > 0) mergedLocal.updatedAt = remoteStamp
+    mergedLocal.updatedAt = remoteStamp
   }
   await saveLocalRow(kind, mergedLocal as LocalRow)
 }
@@ -211,7 +231,7 @@ export async function applyRemoteObjectChange(detail: RemoteRealtimeDetail): Pro
   const payloadUpdatedAt =
     typeof payload?.updatedAt === 'string' && payload.updatedAt ? payload.updatedAt : ''
   if (current && payloadUpdatedAt && rowVersion(current) > payloadUpdatedAt) return
-  if (payload) await mergeRemoteIntoPendingLocal(kind, id, payload, payloadUpdatedAt)
+  if (payload) await mergeRemoteIntoPendingLocal(kind, id, payload, payloadUpdatedAt, current)
   const merged: Record<string, unknown> = {
     ...base,
     ...(payload ?? {}),
