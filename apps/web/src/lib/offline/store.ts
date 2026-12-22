@@ -783,9 +783,10 @@ export async function purgeLocalWorkspaceData(workspaceId: string): Promise<void
       for (const [key, record] of memory) merged.set(key, record)
     }
     if (db) {
-      const diskRows = await readAllStoreRows<LocalRecord>(db, storeName)
-      for (const record of diskRows) {
-        if (!record || typeof record !== 'object') continue
+      const diskRows = await readAllStoreRows<unknown>(db, storeName)
+      for (const rawRecord of diskRows) {
+        if (!rawRecord || typeof rawRecord !== 'object') continue
+        const record = rawRecord as LocalRecord
         const key =
           storeName === 'pending'
             ? String((record as { key?: unknown }).key ?? '')
@@ -799,7 +800,7 @@ export async function purgeLocalWorkspaceData(workspaceId: string): Promise<void
     const target = runtime.targets.get(storeName)
     const toRemove: Array<{ key: string; id?: string }> = []
     for (const [key, record] of merged) {
-      if (!predicate(record as unknown as Record<string, unknown>)) continue
+      if (!predicate(record)) continue
       const resolvedKey = target ? target.keyOf(record) : key
       const id =
         storeName === 'pending'

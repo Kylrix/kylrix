@@ -832,7 +832,7 @@ export async function restoreTrashItemForUser(
       if (!(await canManageEntityInAnyWorkspace(userId, row.ownerId ?? '', flowWorkspaceIds))) {
         throw new Error('You do not have access to this item')
       }
-      workspaceId = flowMetaWorkspaceId ?? flowWorkspaceIds[0] ?? null
+      workspaceId = flowMetaWorkspaceId ?? flowWorkspaceIds.at(0) ?? null
       if (!row.isTrash) {
         return { kind, id, restored: true, updatedAt: row.updatedAt ?? row.createdAt ?? now }
       }
@@ -921,7 +921,7 @@ export async function restoreTrashItemForUser(
       if (!(await canManageEntityInAnyWorkspace(userId, row.userId, agentWorkspaceIds))) {
         throw new Error('You do not have access to this item')
       }
-      workspaceId = row.workspaceId ?? row.projectId ?? agentWorkspaceIds[0] ?? null
+      workspaceId = row.workspaceId ?? row.projectId ?? agentWorkspaceIds.at(0) ?? null
       if (!row.isTrash) return { kind, id, restored: true, updatedAt: row.updatedAt }
       if (isStaleExpected(expectedUpdatedAt, row.updatedAt)) return conflict(row.updatedAt)
       await db
@@ -1066,7 +1066,7 @@ export async function purgeTrashItemForUser(userId: string, kind: TrashKind, id:
       if (!(await canManageEntityInAnyWorkspace(userId, row.ownerId ?? '', flowWorkspaceIds))) {
         throw new Error('You do not have access to this item')
       }
-      workspaceId = flowMetaWorkspaceId ?? flowWorkspaceIds[0] ?? null
+      workspaceId = flowMetaWorkspaceId ?? flowWorkspaceIds.at(0) ?? null
       await db.delete(workflows).where(eq(workflows.id, id))
       break
     }
@@ -1122,7 +1122,7 @@ export async function purgeTrashItemForUser(userId: string, kind: TrashKind, id:
       if (!(await canManageEntityInAnyWorkspace(userId, row.userId, agentWorkspaceIds))) {
         throw new Error('You do not have access to this item')
       }
-      workspaceId = row.workspaceId ?? row.projectId ?? agentWorkspaceIds[0] ?? null
+      workspaceId = row.workspaceId ?? row.projectId ?? agentWorkspaceIds.at(0) ?? null
       await db.delete(agenticSessions).where(eq(agenticSessions.id, id))
       break
     }
