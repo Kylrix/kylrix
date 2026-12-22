@@ -79,16 +79,14 @@ export function HeroSection({ onGetStarted, mcpUri }: { onGetStarted: () => void
             className="mb-5 font-display font-bold tracking-tight text-balance text-white sm:mb-6"
             style={{ fontSize: 'clamp(1.95rem, 8.6vw, 4.9rem)', lineHeight: 1.04 }}
           >
-            Secrets agents never see — zero-exposure to prompts — and{' '}
+            Secrets agents never see and{' '}
             <span className="landing-gradient-text">persistent memory</span> for agents.
           </h1>
 
           <p className="mx-auto mb-8 max-w-2xl text-sm leading-relaxed text-[#D6D3D1] sm:mb-9 sm:text-lg">
             A local-first memory and secret layer for Claude Code, Codex, Cursor, and VS Code—keep
-            API keys out of prompts, agent context, and terminal history while your agents remember
-            the project across sessions. Vaults are encrypted on your device; default managed
-            accounts can be server-unwrapped until you set a master password or passkey, which
-            makes the vault self-custodial and zero-knowledge.
+            API keys out of prompts and terminal history while your agents remember the project
+            across sessions.
           </p>
 
           <div className="mb-6 flex flex-wrap items-center justify-center gap-2.5 sm:mb-7 sm:gap-3">
