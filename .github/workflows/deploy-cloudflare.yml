@@ -93,12 +93,14 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
+          rm -f "$RUNNER_TEMP/worker-secrets.json" "$RUNNER_TEMP/live-vault-env.json"
           if [ -z "${SECRET_KEY:-}" ] || [ -z "${SECRETS_ID:-}" ]; then
             echo "KYLRIX_SECRET_KEY and KYLRIX_SECRETS_ID must be configured to load live vault env" >&2
             exit 1
           fi
           API_URL="${SECRETS_API_URL%/}"
           LIVE_READY=0
+          LIVE_UNREADABLE=0
           for attempt in 1 2 3 4 5; do
             rm -f "$RUNNER_TEMP/live-vault-env.json"
             HTTP_STATUS="$(curl -sS --retry 2 --retry-delay 2 -w '%{http_code}' \
@@ -107,7 +109,9 @@ jobs:
               -H "Cache-Control: no-cache" \
               "${API_URL}/api/v1/vault/${SECRETS_ID}?format=env&_=${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${attempt}" \
               -o "$RUNNER_TEMP/live-vault-env.json" || echo 000)"
-            if [ "$HTTP_STATUS" = "200" ] && node -e '
+            if [ "$HTTP_STATUS" = "200" ]; then
+              NODE_STATUS=0
+              node -e '
             const fs = require("node:fs");
             const [inputFile, outputFile, originRaw] = process.argv.slice(1);
             const doc = JSON.parse(fs.readFileSync(inputFile, "utf8"));
@@ -118,12 +122,12 @@ jobs:
             if (!payload || typeof payload !== "object") {
               throw new Error("Live vault env response was not a JSON object");
             }
-            if (payload.locked === true) {
-              throw new Error("Live vault env item is locked for this key");
-            }
             let text = typeof payload.envText === "string" ? payload.envText : "";
             if (!text && typeof payload.customFields === "string") text = payload.customFields;
             if (!text && typeof payload.password === "string") text = payload.password;
+            if (payload.locked === true || (payload.keyUsed === false && !text.trim())) {
+              process.exit(42);
+            }
             const env = {};
             if (payload.customFields && typeof payload.customFields === "object") {
               const entries = Array.isArray(payload.customFields)
@@ -181,17 +185,28 @@ jobs:
             }
             fs.writeFileSync(outputFile, JSON.stringify(env));
             console.log(`Prepared ${Object.keys(env).length} live worker env variables`);
-          ' "$RUNNER_TEMP/live-vault-env.json" "$RUNNER_TEMP/worker-secrets.json" "$APP_ORIGIN"; then
-              LIVE_READY=1
-              break
+          ' "$RUNNER_TEMP/live-vault-env.json" "$RUNNER_TEMP/worker-secrets.json" "$APP_ORIGIN" || NODE_STATUS=$?
+              if [ "$NODE_STATUS" -eq 0 ]; then
+                LIVE_READY=1
+                break
+              fi
+              if [ "$NODE_STATUS" -eq 42 ]; then
+                LIVE_UNREADABLE=1
+                break
+              fi
             fi
             echo "Live vault env fetch attempt ${attempt} failed (HTTP ${HTTP_STATUS}); retrying" >&2
             sleep 4
           done
           rm -f "$RUNNER_TEMP/live-vault-env.json"
           if [ "$LIVE_READY" != "1" ]; then
-            echo "Could not load live worker env vars from Kylrix vault" >&2
-            exit 1
+            if [ "$LIVE_UNREADABLE" = "1" ]; then
+              rm -f "$RUNNER_TEMP/worker-secrets.json"
+              echo "Live vault env item is not server-readable (self-custodial or locked keychain); deploying with existing Cloudflare Worker secrets inherited."
+            else
+              echo "Could not load live worker env vars from Kylrix vault" >&2
+              exit 1
+            fi
           fi
 
       - name: Sync kylrix.space redirect rule
@@ -213,7 +228,14 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: pnpm --filter @kylrix/web exec cf deploy --secrets-file "$RUNNER_TEMP/worker-secrets.json" --message "Deploy ${GITHUB_SHA::7} from run" --force
+        run: |
+          set -euo pipefail
+          if [ -f "$RUNNER_TEMP/worker-secrets.json" ]; then
+            pnpm --filter @kylrix/web exec cf deploy --secrets-file "$RUNNER_TEMP/worker-secrets.json" --message "Deploy ${GITHUB_SHA::7} from run" --force
+          else
+            echo "No server-readable live vault env; deploying while inheriting existing Cloudflare Worker secrets"
+            pnpm --filter @kylrix/web exec cf deploy --message "Deploy ${GITHUB_SHA::7} from run" --force
+          fi
 
       - name: Apply Cloudflare triggers and custom domains
         env:
