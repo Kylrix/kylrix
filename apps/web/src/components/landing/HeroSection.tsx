@@ -79,7 +79,7 @@ export function HeroSection({ onGetStarted, mcpUri }: { onGetStarted: () => void
             className="mb-5 font-display font-bold tracking-tight text-balance text-white sm:mb-6"
             style={{ fontSize: 'clamp(1.95rem, 8.6vw, 4.9rem)', lineHeight: 1.04 }}
           >
-            Secrets agents never see and{' '}
+            Zero-exposure secrets with a personal key and{' '}
             <span className="landing-gradient-text">persistent memory</span> for agents.
           </h1>
 
