@@ -48,6 +48,7 @@ Mint tokens: **Settings → Developers** on [kylrix.space](https://kylrix.space)
 | `trash:read` / `trash:write` | Trash restore / purge |
 | `agents:read` / `agents:write` / `agents:harness` / `agents:provision` | Agent sessions |
 | `pats:read` / `pats:write` | Manage PATs |
+| `security:read` / `security:write` | Security Manager and, for `ADMINS` accounts, platform audit logs |
 | `tools:execute` | Run tools (restricted) |
 
 ---
@@ -75,6 +76,9 @@ Mint tokens: **Settings → Developers** on [kylrix.space](https://kylrix.space)
   - Responses include per-link `uses` with tracked viewers/joins (signed-in names or `Anonymous`).
 - **Nested projects:** `GET|POST /workspaces/:workspaceId/projects` · `GET|PATCH|DELETE /workspaces/:workspaceId/projects/:projectId`
 - Discussions: `GET /threads?parent_kind=workspace&parent_id=:id` · `POST /threads`
+
+### Admin
+- `GET /admin/audit` (`admin/audit-logs` alias) — requires the authenticated account's email in `ADMINS`, a `security:read` (or `security:write`) token scope, and a personal user PAT or OAuth token (workspace-scoped, collaborator, and agent tokens are rejected). Filters: `action`, `actionPrefix`, `workspaceId`, `actorUserId`, `onBehalfOfUserId`, `resourceType`, `resourceId`, `status`, `source`, `before`, `beforeId`, `limit`.
 
 ### Events, forms, flows, feeds, moments, chats, vault, tags, trash, agents
 

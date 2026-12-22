@@ -98,6 +98,7 @@ npx -y @smithery/cli install kylrix/kylrix --client antigravity
 | **Moments** | `list_moments`, `get_moment`, `create_moment`, `list_moment_comments`, `create_moment_comment` |
 | **Threads** | `list_thread_messages`, `create_thread_message` |
 | **Agent Sessions** | `list_agent_sessions`, `get_agent_session`, `create_agent_session` |
+| **Admin** | `list_admin_audit_logs` (requires the authenticated account's email in `ADMINS`, a `security:read`/`security:write` token scope, and personal user PAT or OAuth credentials) |
 | **Trash** | `list_trash`, `restore_trash`, `purge_trash` |
 
 Call `get_agent_guide` at session start. It returns a versioned onboarding guide with workspace-per-repo guidance and the exact `AGENTS.md` instruction block; when the returned `version` changes, replace the managed `<!-- kylrix:begin -->` block with the new `instructionsBlock`. The same guide is served locally by `kylrix mcp`, even for agent keys that lack profile scopes, and via `GET /api/v1/agent/guide`.

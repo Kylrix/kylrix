@@ -7,6 +7,7 @@ import { db, schema } from './db/client'
 import { appBaseUrl, appUrl, sendLoopsEmail } from './email'
 import { auditRequestMetaFromHeaders, queryAuditLogs, recordAuditEvent } from './audit'
 import type { AuditLogEntry, AuditQueryResult } from './audit'
+import { isEmailInAdminList, validateAdminAuditInput } from './admin-audit'
 import { runAgentCompletion } from './agent-runner'
 import { normalizePlanMonths } from './billing/period'
 
@@ -14,16 +15,6 @@ type AdminSession = {
   id: string
   name: string
   email: string
-}
-
-function isEmailInAdminList(email?: string | null): boolean {
-  const normalized = String(email || '').trim().toLowerCase()
-  if (!normalized) return false
-  const adminList = String(process.env.ADMINS || '')
-    .split(',')
-    .map((entry) => entry.trim().toLowerCase())
-    .filter(Boolean)
-  return adminList.includes(normalized)
 }
 
 async function loadSessionUser(): Promise<AdminSession | null> {
@@ -938,46 +929,6 @@ export const deleteAdminCoupon = createServerFn({ method: 'POST' })
   })
 
 export type AdminAuditEntry = AuditLogEntry
-
-type AdminAuditInput = {
-  action?: string | null
-  actionPrefix?: string | null
-  workspaceId?: string | null
-  actorUserId?: string | null
-  onBehalfOfUserId?: string | null
-  resourceType?: string | null
-  resourceId?: string | null
-  status?: string | null
-  source?: string | null
-  limit?: number
-  before?: string | null
-  beforeId?: string | null
-}
-
-function optionalText(value: unknown, max = 200): string | null {
-  if (typeof value !== 'string') return null
-  const trimmed = value.trim()
-  return trimmed ? trimmed.slice(0, max) : null
-}
-
-function validateAdminAuditInput(input: unknown): AdminAuditInput {
-  const record =
-    typeof input === 'object' && input !== null ? (input as Record<string, unknown>) : {}
-  return {
-    action: optionalText(record.action),
-    actionPrefix: optionalText(record.actionPrefix, 120),
-    workspaceId: optionalText(record.workspaceId, 100),
-    actorUserId: optionalText(record.actorUserId, 120),
-    onBehalfOfUserId: optionalText(record.onBehalfOfUserId, 120),
-    resourceType: optionalText(record.resourceType, 80),
-    resourceId: optionalText(record.resourceId, 200),
-    status: optionalText(record.status, 32),
-    source: optionalText(record.source, 32),
-    limit: Number(record.limit) || 50,
-    before: optionalText(record.before, 64),
-    beforeId: optionalText(record.beforeId, 128),
-  }
-}
 
 export const getAdminAuditLogs = createServerFn({ method: 'POST' })
   .validator(validateAdminAuditInput)

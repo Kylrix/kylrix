@@ -108,6 +108,7 @@ import {
   apiRevokeTokenRemote,
   apiScanTokenActivity,
 } from './security-manager'
+import { listAdminAuditLogsForUser } from './admin-audit'
 import { getOwnedToken, scopeCatalog, updateTokenScopesForUser } from './pats'
 import type { BearerAuth } from './pats'
 import { PAT_SCOPES } from './scopes'
@@ -1538,6 +1539,32 @@ const TOOLS: ToolDef[] = [
     field: 'read',
     inputSchema: { type: 'object', properties: {} },
     run: (auth) => apiGetSecurityManager(auth.userId),
+  },
+  {
+    name: 'list_admin_audit_logs',
+    description:
+      'List platform audit logs. The authenticated account must be listed in the ADMINS allowlist, the token must include security:read, and workspace-scoped, collaborator, and agent tokens are rejected.',
+    resource: 'security',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        action: stringProp('Exact audit action, e.g. vault.unlock'),
+        actionPrefix: stringProp('Audit action prefix, e.g. vault.'),
+        workspaceId: stringProp('Filter by workspace id'),
+        actorUserId: stringProp('Filter by actor user id'),
+        onBehalfOfUserId: stringProp('Filter by on-behalf-of user id'),
+        resourceType: stringProp('Filter by resource type'),
+        resourceId: stringProp('Filter by resource id'),
+        status: stringProp('Filter by status, e.g. success, error, denied'),
+        source: stringProp('Filter by source, e.g. web, api, mcp'),
+        before: stringProp('Only return entries before this ISO timestamp'),
+        beforeId: stringProp('Pagination cursor id'),
+        limit: numberProp('Maximum rows to return (capped at 200)'),
+      },
+    },
+    run: (auth, args) =>
+      listAdminAuditLogsForUser(auth, args, { source: 'mcp' }),
   },
   {
     name: 'scan_key_activity',

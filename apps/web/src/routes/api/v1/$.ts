@@ -176,6 +176,7 @@ import {
   purgeTrashItemForUser,
   restoreTrashItemForUser,
 } from '../../../server/trash'
+import { listAdminAuditLogsForUser } from '../../../server/admin-audit'
 
 function json(
   body: unknown,
@@ -392,6 +393,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
         '/identities',
         '/collaborators/tokens',
         '/security',
+        '/admin/audit',
         '/sync/handshake',
       ],
     })
@@ -985,6 +987,16 @@ async function handle(request: Request, method: string, splat: string): Promise<
     if (resource === 'sync' && (!id || id === 'handshake') && (method === 'GET' || method === 'POST')) {
       requireScope(auth, 'profile', 'read')
       return json(await apiSyncHandshake(auth.userId, auth.tokenId))
+    }
+
+    if (resource === 'admin' && (id === 'audit' || id === 'audit-logs') && !segments[2]) {
+      if (method === 'GET') {
+        requireScope(auth, 'security', 'read')
+        const query = Object.fromEntries(new URL(request.url).searchParams.entries())
+        return json(
+          await listAdminAuditLogsForUser(auth, query, { source: 'api' }),
+        )
+      }
     }
 
     if (resource === 'security') {
