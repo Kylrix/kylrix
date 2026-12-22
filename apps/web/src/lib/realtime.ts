@@ -148,6 +148,7 @@ export function connectRealtime(userId: string | null): () => void {
   if (typeof window === 'undefined' || !userId) return () => {}
 
   let closed = false
+  const isClosed = () => closed
   let socket: WebSocket | null = null
   let reconnectTimer: number | null = null
   let pollTimer: number | null = null
@@ -227,7 +228,7 @@ export function connectRealtime(userId: string | null): () => void {
     pollInFlight = true
     try {
       const result = await pollRealtimeEvents({ data: { cursor } })
-      if (closed) return
+      if (isClosed()) return
       if (typeof result?.cursor === 'number') cursor = result.cursor
       const events = Array.isArray(result?.events) ? result.events : []
       for (const event of events) emitParsed(event)
@@ -235,7 +236,7 @@ export function connectRealtime(userId: string | null): () => void {
       announceConnected()
       schedulePoll(POLL_INTERVAL_MS)
     } catch {
-      if (closed) return
+      if (isClosed()) return
       pollAttempts += 1
       resetAnnounced()
       schedulePoll(Math.min(POLL_FAILURE_MAX_MS, POLL_INTERVAL_MS * 2 ** Math.min(pollAttempts, 2)))

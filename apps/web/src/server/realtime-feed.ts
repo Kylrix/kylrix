@@ -55,12 +55,12 @@ export const pollRealtimeEvents = createServerFn({ method: 'GET' })
 
     await ensureRealtimeEventsSchema()
 
-    const [latest] = await db
+    const latest = await db
       .select({ seq: realtimeEvents.seq })
       .from(realtimeEvents)
       .orderBy(desc(realtimeEvents.seq))
       .limit(1)
-    const maxSeq = latest?.seq ?? 0
+    const maxSeq = latest.at(0)?.seq ?? 0
 
     // First poll establishes a cursor without replaying history.
     const cursor = data.cursor

@@ -526,7 +526,7 @@ export function isValidTelegramWebhookUrl(raw: string | null | undefined): boole
   }
 }
 
-export async function syncTelegramBot(appUrl?: string) {
+export async function syncTelegramBot(fallbackAppUrl?: string) {
   const token = botToken()
   if (!token) return { success: false, error: 'Telegram bot token is not configured' }
 
@@ -545,7 +545,7 @@ export async function syncTelegramBot(appUrl?: string) {
 
   let webhook: { configured: boolean; url?: string; error?: string } = { configured: false }
   const envAppUrl = (process.env.NEXT_PUBLIC_APP_URL || process.env.APP_URL || '').trim()
-  const targetUrl = (envAppUrl || (process.env.NODE_ENV === 'production' ? '' : appUrl) || '').trim()
+  const targetUrl = (envAppUrl || (process.env.NODE_ENV === 'production' ? '' : fallbackAppUrl) || '').trim()
   if (targetUrl) {
     const webhookUrl = `${targetUrl.replace(/\/+$/, '')}/api/telegram/webhook`
     if (!isValidTelegramWebhookUrl(webhookUrl)) {

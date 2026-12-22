@@ -159,7 +159,7 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       if (!payload) return
       const current = ideaRef.current
       const payloadStamp = typeof payload.updatedAt === 'string' ? payload.updatedAt : ''
-      if (current && payloadStamp && String(current.updatedAt ?? '') > payloadStamp) return
+      if (current && payloadStamp && String(current.updatedAt || '') > payloadStamp) return
       if (!current && typeof payload.content !== 'string') return
       const next = { ...(current ?? {}), ...(payload as Partial<Idea>), id } as IdeaView
       const dirty =

@@ -303,7 +303,7 @@ export function subscribeLocalChanges(listener: (change: LocalChangeDetail) => v
   if (typeof window === 'undefined') return () => {}
   const onEvent = (event: Event) => {
     const detail = (event as CustomEvent<LocalChangeDetail>).detail
-    if (detail?.store) listener(detail)
+    if (detail.store) listener(detail)
   }
   window.addEventListener('kylrix-local-change', onEvent)
   return () => {
@@ -405,7 +405,7 @@ export function createLocalStore<T extends LocalRecord>(
   }
 
   runtime.targets.set(storeName, {
-    records: records as unknown as Map<string, LocalRecord>,
+    records,
     removed,
     keyOf: (record) => keyOf(record as unknown as T),
   })

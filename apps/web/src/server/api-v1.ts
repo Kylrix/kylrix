@@ -132,7 +132,9 @@ const TOTP_SEALED_FIELDS = ['issuer', 'accountName', 'url', 'secretKey'] as cons
 type FlowWriteSurface = 'api' | 'mcp'
 type ApiRealtimeKind = 'idea' | 'goal' | 'event' | 'form'
 
-const API_REALTIME_TARGET: Record<string, { kind: ApiRealtimeKind; tableId: string }> = {
+const API_REALTIME_TARGET: Partial<
+  Record<string, { kind: ApiRealtimeKind; tableId: string }>
+> = {
   note: { kind: 'idea', tableId: 'ideas' },
   goal: { kind: 'goal', tableId: 'goals' },
   event: { kind: 'event', tableId: 'events' },
