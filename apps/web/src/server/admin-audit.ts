@@ -107,7 +107,8 @@ function enforceAdminAuditRateLimit(adminId: string): void {
   existing.count += 1
 }
 
-async function requireAdminUser(userId: string, source: string): Promise<AdminUser> {  const user = await loadAdminUser(userId)
+export async function requireAdminUser(userId: string, source: string): Promise<AdminUser> {
+  const user = await loadAdminUser(userId)
   if (!user) {
     throw adminHttpError('Unauthorized', 401, 'unauthorized')
   }
@@ -132,7 +133,10 @@ async function requireAdminUser(userId: string, source: string): Promise<AdminUs
   return user
 }
 
-async function assertPersonalAdminActor(actor: AdminAuditActor, source: string): Promise<void> {
+export async function assertPersonalAdminActor(
+  actor: AdminAuditActor,
+  source: string,
+): Promise<void> {
   const isPersonalPat = actor.kind === 'pat' && (!actor.category || actor.category === 'user_pat')
   const isPersonalOAuth = actor.kind === 'oauth'
   if ((isPersonalPat || isPersonalOAuth) && !actor.workspaceId && !actor.grant) return

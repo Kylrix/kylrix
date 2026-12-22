@@ -1,5 +1,5 @@
 import { ulid } from '@kylrix/protocol'
-import { createServerFn } from '@tanstack/react-start'
+import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
 import { desc, eq, inArray } from 'drizzle-orm'
 import { auth } from './auth'
@@ -7,11 +7,17 @@ import { db, schema } from './db/client'
 import { appBaseUrl, appUrl, sendLoopsEmail } from './email'
 import { auditRequestMetaFromHeaders, queryAuditLogs, recordAuditEvent } from './audit'
 import type { AuditLogEntry, AuditQueryResult } from './audit'
-import { isEmailInAdminList, validateAdminAuditInput } from './admin-audit'
+import {
+  assertPersonalAdminActor,
+  isEmailInAdminList,
+  requireAdminUser,
+  validateAdminAuditInput,
+} from './admin-audit'
+import type { AdminAuditActor } from './admin-audit'
 import { runAgentCompletion } from './agent-runner'
 import { normalizePlanMonths } from './billing/period'
 
-type AdminSession = {
+export type AdminSession = {
   id: string
   name: string
   email: string
@@ -86,9 +92,12 @@ async function recordAdminAudit(
     resourceType?: string
     resourceId?: string | null
     metadata?: Record<string, unknown> | null
+    source?: string
+    path?: string
+    method?: string
   } = {},
 ): Promise<void> {
-  const requestMeta = auditRequestMetaFromHeaders(getRequestHeaders(), null, '/admin')
+  const requestMeta = auditRequestMetaFromHeaders(getRequestHeaders(), null, options.path ?? '/admin')
   await recordAuditEvent({
     accountUserId: admin.id,
     actorUserId: admin.id,
@@ -100,13 +109,32 @@ async function recordAdminAudit(
     resourceType: options.resourceType ?? 'admin',
     resourceId: options.resourceId ?? null,
     status: options.status ?? 'success',
-    source: 'web',
-    method: requestMeta.method,
-    path: requestMeta.path,
+    source: options.source ?? 'web',
+    method: options.method ?? requestMeta.method,
+    path: options.path ?? requestMeta.path,
     ip: requestMeta.ip,
     userAgent: requestMeta.userAgent,
     metadata: options.metadata ?? null,
   })
+}
+
+type AdminOperationContext = {
+  source: 'web' | 'api' | 'mcp'
+  path?: string
+  method?: string
+}
+
+function auditContextOptions(context: AdminOperationContext) {
+  return { source: context.source, path: context.path, method: context.method }
+}
+
+async function requirePersonalAdmin(
+  actor: AdminAuditActor,
+  source: 'api' | 'mcp',
+): Promise<AdminSession> {
+  await assertPersonalAdminActor(actor, source)
+  const user = await requireAdminUser(actor.userId, source)
+  return { id: user.id, name: user.email, email: user.email }
 }
 
 export type AdminGateResult =
@@ -664,6 +692,14 @@ export const listAdminUsers = createServerFn({ method: 'POST' })
   .validator(validateAdminUsersInput)
   .handler(async ({ data }): Promise<AdminUserListResult> => {
     const admin = await requireAdmin()
+    return listAdminUsersCore(admin, data, { source: 'web' })
+  })
+
+async function listAdminUsersCore(
+  admin: AdminSession,
+  data: AdminUsersInput,
+  context: AdminOperationContext,
+): Promise<AdminUserListResult> {
     const search = String(data.search || '').trim().toLowerCase()
     const verifiedOnly = Boolean(data.verifiedOnly)
     const limit = Math.min(Math.max(Number(data.limit || 100), 1), 200)
@@ -710,6 +746,7 @@ export const listAdminUsers = createServerFn({ method: 'POST' })
       }))
 
       await recordAdminAudit(admin, 'admin.users.view', {
+        ...auditContextOptions(context),
         resourceType: 'admin_users',
         metadata: { search: search || null, verifiedOnly, limit, returned: users.length },
       })
@@ -723,7 +760,7 @@ export const listAdminUsers = createServerFn({ method: 'POST' })
     } catch {
       return { users: [], total: 0, rawTotal: 0, hasMore: false }
     }
-  })
+}
 
 export type AdminCouponRow = {
   id: string
@@ -764,18 +801,22 @@ function mapCouponRow(row: typeof schema.coupons.$inferSelect): AdminCouponRow {
 export const listAdminCoupons = createServerFn({ method: 'GET' }).handler(
   async (): Promise<AdminCouponRow[]> => {
     await requireAdmin()
-    try {
-      const rows = await db
-        .select()
-        .from(schema.coupons)
-        .orderBy(desc(schema.coupons.createdAt))
-        .limit(500)
-      return rows.map(mapCouponRow)
-    } catch {
-      return []
-    }
+    return listAdminCouponsCore()
   },
 )
+
+async function listAdminCouponsCore(): Promise<AdminCouponRow[]> {
+  try {
+    const rows = await db
+      .select()
+      .from(schema.coupons)
+      .orderBy(desc(schema.coupons.createdAt))
+      .limit(500)
+    return rows.map(mapCouponRow)
+  } catch {
+    return []
+  }
+}
 
 type CreateAdminCouponInput = {
   userIds?: string[]
@@ -811,6 +852,14 @@ export const createAdminCoupon = createServerFn({ method: 'POST' })
   .validator(validateCreateCouponInput)
   .handler(async ({ data }): Promise<{ count: number; coupons: AdminCouponRow[] }> => {
     const admin = await requireAdmin()
+    return createAdminCouponCore(admin, data, { source: 'web' })
+  })
+
+async function createAdminCouponCore(
+  admin: AdminSession,
+  data: CreateAdminCouponInput,
+  context: AdminOperationContext,
+): Promise<{ count: number; coupons: AdminCouponRow[] }> {
     enforceAdminRateLimit(admin.id, 'coupons', 30)
     const targets = data.userIds && data.userIds.length > 0 ? data.userIds : [null]
     const scope = data.userIds && data.userIds.length > 0 ? 'targeted' : 'open'
@@ -874,6 +923,7 @@ export const createAdminCoupon = createServerFn({ method: 'POST' })
     }
 
     await recordAdminAudit(admin, 'admin.coupon.create', {
+      ...auditContextOptions(context),
       resourceType: 'coupon',
       metadata: {
         count: created.length,
@@ -885,7 +935,7 @@ export const createAdminCoupon = createServerFn({ method: 'POST' })
     })
 
     return { count: created.length, coupons: created }
-  })
+}
 
 export const revokeAdminCoupon = createServerFn({ method: 'POST' })
   .validator((input: unknown) => ({
@@ -896,6 +946,14 @@ export const revokeAdminCoupon = createServerFn({ method: 'POST' })
   }))
   .handler(async ({ data }): Promise<{ ok: true }> => {
     const admin = await requireAdmin()
+    return revokeAdminCouponCore(admin, data, { source: 'web' })
+  })
+
+async function revokeAdminCouponCore(
+  admin: AdminSession,
+  data: { couponId: string },
+  context: AdminOperationContext,
+): Promise<{ ok: true }> {
     enforceAdminRateLimit(admin.id, 'coupons', 60)
     if (!data.couponId) throw new Error('Coupon ID is required')
     await db
@@ -903,11 +961,12 @@ export const revokeAdminCoupon = createServerFn({ method: 'POST' })
       .set({ status: 'revoked', isActive: 0, updatedAt: new Date().toISOString() })
       .where(eq(schema.coupons.id, data.couponId))
     await recordAdminAudit(admin, 'admin.coupon.revoke', {
+      ...auditContextOptions(context),
       resourceType: 'coupon',
       resourceId: data.couponId,
     })
     return { ok: true }
-  })
+}
 
 export const deleteAdminCoupon = createServerFn({ method: 'POST' })
   .validator((input: unknown) => ({
@@ -918,15 +977,24 @@ export const deleteAdminCoupon = createServerFn({ method: 'POST' })
   }))
   .handler(async ({ data }): Promise<{ ok: true }> => {
     const admin = await requireAdmin()
+    return deleteAdminCouponCore(admin, data, { source: 'web' })
+  })
+
+async function deleteAdminCouponCore(
+  admin: AdminSession,
+  data: { couponId: string },
+  context: AdminOperationContext,
+): Promise<{ ok: true }> {
     enforceAdminRateLimit(admin.id, 'coupons', 60)
     if (!data.couponId) throw new Error('Coupon ID is required')
     await db.delete(schema.coupons).where(eq(schema.coupons.id, data.couponId))
     await recordAdminAudit(admin, 'admin.coupon.delete', {
+      ...auditContextOptions(context),
       resourceType: 'coupon',
       resourceId: data.couponId,
     })
     return { ok: true }
-  })
+}
 
 export type AdminAuditEntry = AuditLogEntry
 
@@ -1023,6 +1091,15 @@ export const sendAdminEmails = createServerFn({ method: 'POST' })
       data,
     }): Promise<{ ok: true; sent: number; results: Array<{ email: string; status: string }> }> => {
       const admin = await requireAdmin()
+      return sendAdminEmailsCore(admin, data, { source: 'web' })
+    },
+  )
+
+async function sendAdminEmailsCore(
+  admin: AdminSession,
+  data: SendAdminEmailsInput,
+  context: AdminOperationContext,
+): Promise<{ ok: true; sent: number; results: Array<{ email: string; status: string }> }> {
       enforceAdminRateLimit(admin.id, 'emails', 5)
       if (data.recipientIds.length === 0) throw new Error('Select at least one recipient.')
       const rows = await db
@@ -1072,6 +1149,7 @@ export const sendAdminEmails = createServerFn({ method: 'POST' })
 
       const sent = results.filter((entry) => entry.status === 'sent').length
       await recordAdminAudit(admin, 'admin.email.send', {
+        ...auditContextOptions(context),
         resourceType: 'admin_email',
         metadata: {
           templateId: data.templateId,
@@ -1081,8 +1159,7 @@ export const sendAdminEmails = createServerFn({ method: 'POST' })
       })
 
       return { ok: true, sent, results }
-    },
-  )
+}
 
 export type SealKeyStatus = {
   version: number | null
@@ -1097,6 +1174,14 @@ export type SealKeyStatus = {
 export const getSealKeyStatus = createServerFn({ method: 'GET' }).handler(
   async (): Promise<SealKeyStatus> => {
     const admin = await requireAdmin()
+    return getSealKeyStatusCore(admin, { source: 'web' })
+  },
+)
+
+async function getSealKeyStatusCore(
+  admin: AdminSession,
+  context: AdminOperationContext,
+): Promise<SealKeyStatus> {
     let active: Record<string, unknown> | undefined
     try {
       const result = await db.$client.execute(
@@ -1111,7 +1196,10 @@ export const getSealKeyStatus = createServerFn({ method: 'GET' }).handler(
       scalar(`SELECT COUNT(*) FROM user_seal_keys`),
       scalar(`SELECT COUNT(*) FROM managed_key_seals`),
     ])
-    await recordAdminAudit(admin, 'admin.seal.view', { resourceType: 'seal_keys' })
+    await recordAdminAudit(admin, 'admin.seal.view', {
+      ...auditContextOptions(context),
+      resourceType: 'seal_keys',
+    })
     return {
       version: active ? Number(active.version) || null : null,
       status: active ? String(active.status || 'active') : null,
@@ -1121,8 +1209,7 @@ export const getSealKeyStatus = createServerFn({ method: 'GET' }).handler(
       managedUsers,
       sealKeyUsers,
     }
-  },
-)
+}
 
 export function couponMetadataScope(raw: string | null): string {
   return String(parseCouponMetadata(raw).scope || 'open')
@@ -1360,8 +1447,17 @@ export const getAdminBillingOverview = createServerFn({ method: 'POST' })
   .validator(validateAdminBillingInput)
   .handler(async ({ data }): Promise<AdminBillingOverview> => {
     const admin = await requireAdmin()
+    return getAdminBillingOverviewCore(admin, data, { source: 'web' })
+  })
+
+async function getAdminBillingOverviewCore(
+  admin: AdminSession,
+  data: AdminBillingInput,
+  context: AdminOperationContext,
+): Promise<AdminBillingOverview> {
     const overview = await queryBillingOverview(data)
     await recordAdminAudit(admin, 'admin.billing.view', {
+      ...auditContextOptions(context),
       resourceType: 'billing',
       metadata: {
         search: data.search?.trim() || null,
@@ -1371,7 +1467,7 @@ export const getAdminBillingOverview = createServerFn({ method: 'POST' })
       },
     })
     return overview
-  })
+}
 
 export type AdminExportKind =
   | 'platform'
@@ -1718,6 +1814,14 @@ export const generateAdminExport = createServerFn({ method: 'POST' })
   .validator(validateAdminExportInput)
   .handler(async ({ data }): Promise<AdminExportResult> => {
     const admin = await requireAdmin()
+    return generateAdminExportCore(admin, data, { source: 'web' })
+  })
+
+async function generateAdminExportCore(
+  admin: AdminSession,
+  data: AdminExportInput,
+  context: AdminOperationContext,
+): Promise<AdminExportResult> {
     enforceAdminRateLimit(admin.id, 'exports', 30)
     const generatedAt = new Date().toISOString()
 
@@ -1742,6 +1846,7 @@ export const generateAdminExport = createServerFn({ method: 'POST' })
       const content = JSON.stringify(payload, null, 2)
       const filename = `kylrix-platform-${dateStamp()}.json`
       await recordAdminAudit(admin, 'admin.export', {
+        ...auditContextOptions(context),
         resourceType: 'admin_export',
         metadata: { kind: data.kind, format: 'json', filename, recordCount: 1 },
       })
@@ -1778,6 +1883,7 @@ export const generateAdminExport = createServerFn({ method: 'POST' })
       content = buildCsv(columns, rows)
     }
     await recordAdminAudit(admin, 'admin.export', {
+      ...auditContextOptions(context),
       resourceType: 'admin_export',
       metadata: {
         kind: data.kind,
@@ -1799,7 +1905,7 @@ export const generateAdminExport = createServerFn({ method: 'POST' })
       recordCount: rows.length,
       generatedAt,
     }
-  })
+}
 
 export type AdminDocumentKind = 'transaction' | 'platform'
 
@@ -2263,6 +2369,14 @@ export const generateAdminDocument = createServerFn({ method: 'POST' })
   .validator(validateAdminDocumentInput)
   .handler(async ({ data }): Promise<AdminDocumentResult> => {
     const admin = await requireAdmin()
+    return generateAdminDocumentCore(admin, data, { source: 'web' })
+  })
+
+async function generateAdminDocumentCore(
+  admin: AdminSession,
+  data: AdminDocumentInput,
+  context: AdminOperationContext,
+): Promise<AdminDocumentResult> {
     enforceAdminRateLimit(admin.id, 'documents', 30)
     const generatedAt = new Date().toISOString()
     const result =
@@ -2270,6 +2384,7 @@ export const generateAdminDocument = createServerFn({ method: 'POST' })
         ? await buildPlatformDocument(admin, generatedAt)
         : await buildTransactionDocument(admin, data.transactionId || '', generatedAt)
     await recordAdminAudit(admin, 'admin.compliance.document', {
+      ...auditContextOptions(context),
       resourceType: 'compliance_document',
       resourceId: data.kind === 'transaction' ? data.transactionId || null : null,
       metadata: {
@@ -2278,7 +2393,7 @@ export const generateAdminDocument = createServerFn({ method: 'POST' })
       },
     })
     return result
-  })
+}
 
 export type AdminAiResult = {
   ok: true
@@ -2394,6 +2509,14 @@ export const runAdminAiAnalysis = createServerFn({ method: 'POST' })
   .validator(validateAdminAiInput)
   .handler(async ({ data }): Promise<AdminAiResult> => {
     const admin = await requireAdmin()
+    return runAdminAiAnalysisCore(admin, data, { source: 'web' })
+  })
+
+async function runAdminAiAnalysisCore(
+  admin: AdminSession,
+  data: AdminAiInput,
+  context: AdminOperationContext,
+): Promise<AdminAiResult> {
     enforceAdminRateLimit(admin.id, 'ai', 5)
     const stats = await collectAdminStats()
     const aggregate = sanitizeStatsForAi(stats)
@@ -2414,6 +2537,7 @@ export const runAdminAiAnalysis = createServerFn({ method: 'POST' })
     const analysis = completion?.text || rulesBriefing(stats, question)
     const provider = completion?.provider || 'rules'
     await recordAdminAudit(admin, 'admin.ai.analyze', {
+      ...auditContextOptions(context),
       resourceType: 'admin_ai',
       metadata: {
         provider,
@@ -2432,4 +2556,102 @@ export const runAdminAiAnalysis = createServerFn({ method: 'POST' })
         ? 'Only aggregate platform counts and revenue totals were sent to the configured AI provider. No user content, vault data, or personal identifiers were included.'
         : 'No server AI provider is configured, so a deterministic briefing was computed from aggregate metrics. Configure CLOUDFLARE_ACCOUNT_ID/CLOUDFLARE_API_TOKEN, GOOGLE_API_KEY, or OPENAI_API_KEY/OPENROUTER_API_KEY to enable narrative analysis.',
     }
+}
+
+export type AdminOperation =
+  | 'stats'
+  | 'users.list'
+  | 'coupons.list'
+  | 'coupons.create'
+  | 'coupons.revoke'
+  | 'coupons.delete'
+  | 'emails.send'
+  | 'seal.status'
+  | 'billing.overview'
+  | 'exports.generate'
+  | 'documents.generate'
+  | 'ai.analyze'
+
+export const ADMIN_OPERATIONS: readonly AdminOperation[] = [
+  'stats',
+  'users.list',
+  'coupons.list',
+  'coupons.create',
+  'coupons.revoke',
+  'coupons.delete',
+  'emails.send',
+  'seal.status',
+  'billing.overview',
+  'exports.generate',
+  'documents.generate',
+  'ai.analyze',
+]
+
+export function isAdminOperation(value: string): value is AdminOperation {
+  return (ADMIN_OPERATIONS as readonly string[]).includes(value)
+}
+
+function couponIdFrom(input: unknown): { couponId: string } {
+  return {
+    couponId:
+      typeof input === 'object' && input !== null
+        ? String((input as Record<string, unknown>).couponId ?? '').slice(0, 120)
+        : '',
+  }
+}
+
+/**
+ * Sessionless admin entrypoint for the API/MCP surfaces. The caller must hold a
+ * personal PAT or OAuth token (not workspace-scoped or delegated), belong to the
+ * ADMINS allowlist, and have passed the security:write scope check.
+ */
+async function runAdminOperationInternal(
+  actor: AdminAuditActor,
+  operation: AdminOperation,
+  input: unknown,
+  options: { source?: 'api' | 'mcp'; path?: string; method?: string } = {},
+): Promise<unknown> {
+  const source = options.source === 'mcp' ? 'mcp' : 'api'
+  const admin = await requirePersonalAdmin(actor, source)
+  enforceAdminRateLimit(admin.id, 'operations', 120)
+  await recordAdminAudit(admin, 'admin.api.access', {
+    source,
+    path: options.path ?? (source === 'mcp' ? `mcp:${operation}` : `/api/v1/admin/${operation}`),
+    method: options.method ?? 'POST',
+    resourceType: 'admin',
+    metadata: { operation },
   })
+  const context: AdminOperationContext = {
+    source,
+    path: options.path,
+    method: options.method,
+  }
+  switch (operation) {
+    case 'stats':
+      return collectAdminStats()
+    case 'users.list':
+      return listAdminUsersCore(admin, validateAdminUsersInput(input), context)
+    case 'coupons.list':
+      return listAdminCouponsCore()
+    case 'coupons.create':
+      return createAdminCouponCore(admin, validateCreateCouponInput(input), context)
+    case 'coupons.revoke':
+      return revokeAdminCouponCore(admin, couponIdFrom(input), context)
+    case 'coupons.delete':
+      return deleteAdminCouponCore(admin, couponIdFrom(input), context)
+    case 'emails.send':
+      return sendAdminEmailsCore(admin, validateSendAdminEmailsInput(input), context)
+    case 'seal.status':
+      return getSealKeyStatusCore(admin, context)
+    case 'billing.overview':
+      return getAdminBillingOverviewCore(admin, validateAdminBillingInput(input), context)
+    case 'exports.generate':
+      return generateAdminExportCore(admin, validateAdminExportInput(input), context)
+    case 'documents.generate':
+      return generateAdminDocumentCore(admin, validateAdminDocumentInput(input), context)
+    case 'ai.analyze':
+      return runAdminAiAnalysisCore(admin, validateAdminAiInput(input), context)
+  }
+}
+
+export const runAdminOperation = createServerOnlyFn(runAdminOperationInternal)

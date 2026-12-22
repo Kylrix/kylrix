@@ -29,6 +29,7 @@ import {
   workspaceMembers,
   workspaceObjects,
   workspaceScopedInvites,
+  flowRuns,
   workflows,
   workspaces,
 } from './db/schema'
@@ -52,6 +53,7 @@ import { auth } from './auth'
 import { getPublicVaultSuspensionState } from './public-vault-safety'
 import { sendChatMessageCore } from './chats'
 import {
+  flowMetadataWithWorkspace,
   flowWorkspaceIdFromMetadata,
   getFlowById,
   getFlowForUser,
@@ -59,6 +61,17 @@ import {
   updateFlowById,
   updateFlowForUser,
 } from './flows'
+import {
+  FLOW_ACTIONS,
+  FLOW_TEMPLATES,
+  FLOW_TRIGGERS,
+  cloneTemplate,
+  getFlowTemplate,
+  sanitizeFlowStep,
+  sanitizeFlowTrigger,
+} from '../lib/flows/flow-catalog'
+import type { FlowDraftStep, FlowDraftTrigger } from '../lib/flows/flow-catalog'
+import { draftFlowForUser } from './flow-draft'
 import { parseFields } from './forms'
 import type { AccessDecision } from './access'
 import {
@@ -3733,28 +3746,57 @@ export async function apiDeleteChatChannel(
   return { success: true, channelId }
 }
 
-function normalizeFlowSteps(raw: unknown): { name: string; description: string }[] {
+function normalizeFlowSteps(raw: unknown): FlowDraftStep[] {
   const list = Array.isArray(raw) ? raw : []
-  const output: { name: string; description: string }[] = []
+  const output: FlowDraftStep[] = []
   for (const entry of list.slice(0, 50)) {
     if (typeof entry === 'string') {
-      const name = entry.trim().slice(0, 200)
-      if (name) output.push({ name, description: '' })
+      const title = entry.trim().slice(0, 140)
+      if (title) output.push({ title })
       continue
     }
-    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue
-    const record = entry as Record<string, unknown>
-    const name = str(
-      record.name ?? record.title ?? record.type ?? record.tool,
-      200,
-    ).trim()
-    if (!name) continue
-    output.push({
-      name,
-      description: str(record.description ?? record.prompt ?? record.instruction, 20_000),
-    })
+    const step = sanitizeFlowStep(entry)
+    if (step) output.push(step)
   }
   return output
+}
+
+function normalizeFlowTriggers(raw: unknown): FlowDraftTrigger[] {
+  const list = Array.isArray(raw) ? raw : []
+  const output: FlowDraftTrigger[] = []
+  for (const entry of list.slice(0, 50)) {
+    if (typeof entry === 'string') {
+      const title = entry.trim().slice(0, 140)
+      if (title) output.push({ title })
+      continue
+    }
+    const trigger = sanitizeFlowTrigger(entry)
+    if (trigger) output.push(trigger)
+  }
+  return output
+}
+
+export function apiListFlowTemplates() {
+  return {
+    items: FLOW_TEMPLATES.map((template) => ({
+      id: template.id,
+      name: template.name,
+      description: template.description,
+      category: template.category,
+      kind: template.kind,
+      highlights: template.highlights,
+      triggers: template.triggers,
+      steps: template.steps,
+    })),
+  }
+}
+
+export function apiListFlowPrimitives() {
+  return { actions: FLOW_ACTIONS, triggers: FLOW_TRIGGERS, templates: apiListFlowTemplates().items }
+}
+
+export function apiDraftFlow(userId: string, body: Record<string, unknown>) {
+  return draftFlowForUser(userId, body, { source: 'api' })
 }
 
 export async function apiListFlows(userId: string, opts: { limit?: number } = {}) {
@@ -3763,6 +3805,35 @@ export async function apiListFlows(userId: string, opts: { limit?: number } = {}
     ...flow,
     title: flow.name,
     status: flow.reviewStatus ?? 'draft',
+  }))
+}
+
+export async function apiListFlowRuns(
+  userId: string,
+  opts: { flowId?: string; limit?: number } = {},
+) {
+  const limit = Math.min(Math.max(opts.limit ?? 25, 1), 200)
+  const where = opts.flowId
+    ? and(eq(flowRuns.userId, userId), eq(flowRuns.flowId, opts.flowId))
+    : eq(flowRuns.userId, userId)
+  const rows = await db
+    .select()
+    .from(flowRuns)
+    .where(where)
+    .orderBy(desc(flowRuns.createdAt))
+    .limit(limit)
+  return rows.map((row) => ({
+    id: row.id,
+    flowId: row.flowId,
+    trigger: row.trigger,
+    surface: row.surface,
+    status: row.status,
+    entityKind: row.entityKind,
+    entityId: row.entityId,
+    workspaceId: row.workspaceId,
+    error: row.error,
+    durationMs: row.durationMs,
+    createdAt: row.createdAt,
   }))
 }
 
@@ -3845,10 +3916,26 @@ export async function apiGetFlow(userId: string, id: string, actor?: BearerAuth 
 
 export async function apiCreateFlow(userId: string, body: Record<string, unknown>) {
   assertProFeature(await resolveUserPlanContext(userId), 'Background flows')
-  const name = (str(body.name, 200) || str(body.title, 200)).trim() || 'Untitled flow'
-  const kind = (optionalStr(body.kind, 60) ?? optionalStr(body.flowKind, 60) ?? 'automation').trim()
-  const steps = normalizeFlowSteps(body.steps)
-  const triggers = normalizeFlowSteps(body.triggers)
+  const template = getFlowTemplate(optionalStr(body.templateId, 80))
+  const cloned = template ? cloneTemplate(template) : null
+  const name =
+    (str(body.name, 200) || str(body.title, 200)).trim() ||
+    cloned?.name ||
+    'Untitled flow'
+  const kind = (
+    optionalStr(body.kind, 60) ??
+    optionalStr(body.flowKind, 60) ??
+    cloned?.kind ??
+    'automation'
+  ).trim()
+  const steps = body.steps !== undefined ? normalizeFlowSteps(body.steps) : cloned?.steps ?? []
+  const triggers =
+    body.triggers !== undefined ? normalizeFlowTriggers(body.triggers) : cloned?.triggers ?? []
+  const description = str(body.description, 20_000) || cloned?.description || ''
+  const workspaceId = optionalStr(body.workspaceId, 64) || optionalStr(body.workspace_id, 64) || null
+  if (workspaceId && !(await canWriteToWorkspace(userId, workspaceId))) {
+    throw new ApiError(403, 'You do not have access to that workspace')
+  }
   const now = new Date().toISOString()
   const id = resolveId(body.id)
   const workflowId = id
@@ -3856,10 +3943,11 @@ export async function apiCreateFlow(userId: string, body: Record<string, unknown
     id,
     workflowId,
     name,
-    description: str(body.description, 20_000),
+    description,
     niche: 'general',
     steps: JSON.stringify(steps),
     triggers: JSON.stringify(triggers),
+    metadata: flowMetadataWithWorkspace(null, workspaceId, now),
     flowKind: kind || 'automation',
     reviewStatus: 'approved',
     isPublic: false,
@@ -3869,6 +3957,16 @@ export async function apiCreateFlow(userId: string, body: Record<string, unknown
     createdAt: now,
     updatedAt: now,
   })
+  if (workspaceId) {
+    await db.insert(workspaceObjects).values({
+      id: ulid(),
+      workspaceId,
+      entityKind: 'flow',
+      entityId: id,
+      userId,
+      createdAt: now,
+    })
+  }
   return apiGetFlow(userId, id)
 }
 
@@ -3882,15 +3980,27 @@ export async function apiUpdateFlow(
   const patch: {
     name?: string
     description?: string
-    steps?: { name: string; description: string }[]
-    triggers?: { name: string; description: string }[]
+    kind?: string
+    steps?: FlowDraftStep[]
+    triggers?: FlowDraftTrigger[]
   } = {}
   if (body.name !== undefined || body.title !== undefined) {
     patch.name = str(body.name, 200) || str(body.title, 200)
   }
   if (body.description !== undefined) patch.description = str(body.description, 20_000)
+  if (body.kind !== undefined || body.flowKind !== undefined) {
+    patch.kind = str(body.kind, 60) || str(body.flowKind, 60) || 'automation'
+  }
   if (body.steps !== undefined) patch.steps = normalizeFlowSteps(body.steps)
-  if (body.triggers !== undefined) patch.triggers = normalizeFlowSteps(body.triggers)
+  if (body.triggers !== undefined) patch.triggers = normalizeFlowTriggers(body.triggers)
+  const hasWorkspace =
+    body.workspaceId !== undefined || body.workspace_id !== undefined
+  const workspaceId = hasWorkspace
+    ? optionalStr(body.workspaceId, 64) || optionalStr(body.workspace_id, 64) || null
+    : undefined
+  if (workspaceId && !(await canWriteToWorkspace(userId, workspaceId))) {
+    throw new ApiError(403, 'You do not have access to that workspace')
+  }
   try {
     if (actor) {
       await updateFlowById(existingRow.id, patch)
@@ -3899,6 +4009,37 @@ export async function apiUpdateFlow(
     }
   } catch (error) {
     throw new ApiError(404, error instanceof Error ? error.message : 'Flow not found')
+  }
+  if (workspaceId !== undefined) {
+    const now = new Date().toISOString()
+    await db
+      .update(workflows)
+      .set({
+        metadata: flowMetadataWithWorkspace(existingRow.metadata, workspaceId, now),
+        updatedAt: now,
+      })
+      .where(eq(workflows.id, existingRow.id))
+    await db
+      .delete(workspaceObjects)
+      .where(
+        and(
+          eq(workspaceObjects.entityKind, 'flow'),
+          eq(workspaceObjects.entityId, existingRow.id),
+        ),
+      )
+    if (workspaceId) {
+      await db
+        .insert(workspaceObjects)
+        .values({
+          id: ulid(),
+          workspaceId,
+          entityKind: 'flow',
+          entityId: existingRow.id,
+          userId: existingRow.ownerId ?? userId,
+          createdAt: now,
+        })
+        .onConflictDoNothing()
+    }
   }
   return apiGetFlow(userId, id, actor)
 }

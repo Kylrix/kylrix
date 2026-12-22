@@ -40,6 +40,9 @@ import {
   apiGetWorkspace,
   apiListAgentCheckpoints,
   apiListFlows,
+  apiListFlowPrimitives,
+  apiListFlowTemplates,
+  apiDraftFlow,
   apiDeleteGoal,
   apiDeleteIdea,
   apiListAgentMessages,
@@ -109,6 +112,7 @@ import {
   apiScanTokenActivity,
 } from './security-manager'
 import { listAdminAuditLogsForUser } from './admin-audit'
+import { ADMIN_OPERATIONS, isAdminOperation, runAdminOperation } from './admin'
 import { getOwnedToken, scopeCatalog, updateTokenScopesForUser } from './pats'
 import type { BearerAuth } from './pats'
 import { PAT_SCOPES } from './scopes'
@@ -190,7 +194,7 @@ const TOOLS: ToolDef[] = [
         existingVersion: stringProp('Version from the current AGENTS.md Kylrix block, if any'),
       },
     },
-    run: (_auth, args) =>
+    run: async (_auth, args) =>
       apiGetAgentGuide({
         workspaceId: typeof args.workspaceId === 'string' ? args.workspaceId : null,
         repo: typeof args.repo === 'string' ? args.repo : null,
@@ -551,8 +555,41 @@ const TOOLS: ToolDef[] = [
       apiListFlows(auth.userId, { limit: typeof args.limit === 'number' ? args.limit : undefined }),
   },
   {
+    name: 'list_flow_templates',
+    description: 'List ready-made flow recipes with executable triggers and steps. Use a template id with create_flow.',
+    resource: 'flows',
+    field: 'read',
+    inputSchema: { type: 'object', properties: {} },
+    run: async () => apiListFlowTemplates(),
+  },
+  {
+    name: 'list_flow_primitives',
+    description: 'List the actions, triggers, and templates that flow steps can use, including parameter names and types.',
+    resource: 'flows',
+    field: 'read',
+    inputSchema: { type: 'object', properties: {} },
+    run: async () => apiListFlowPrimitives(),
+  },
+  {
+    name: 'draft_flow',
+    description:
+      'Turn a short description into a validated flow draft using the primitive catalog. Review and then create it with create_flow.',
+    resource: 'flows',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        prompt: stringProp('What the flow should do, in one or two sentences'),
+        workspaceId: stringProp('Optional workspace'),
+      },
+      required: ['prompt'],
+    },
+    run: (auth, args) => apiDraftFlow(auth.userId, args),
+  },
+  {
     name: 'create_flow',
-    description: 'Create a flow with optional steps and triggers. Background flows require the Pro or Teams plan.',
+    description:
+      'Create a flow with executable steps and triggers, or start from a templateId. Background flows require the Pro or Teams plan.',
     resource: 'flows',
     field: 'write',
     inputSchema: {
@@ -560,11 +597,13 @@ const TOOLS: ToolDef[] = [
       properties: {
         name: stringProp('Flow name'),
         description: stringProp('What it does'),
+        kind: stringProp('automation, agent, or template'),
+        templateId: stringProp('Optional template id from list_flow_templates'),
         steps: { type: 'array', items: { type: 'object' } },
         triggers: { type: 'array', items: { type: 'object' } },
         workspaceId: stringProp('Optional workspace'),
       },
-      required: ['name'],
+      required: [],
     },
     run: (auth, args) => apiCreateFlow(auth.userId, args),
   },
@@ -1565,6 +1604,42 @@ const TOOLS: ToolDef[] = [
     },
     run: (auth, args) =>
       listAdminAuditLogsForUser(auth, args, { source: 'mcp' }),
+  },
+  {
+    name: 'admin_operation',
+    description:
+      'Run an allowlisted platform admin operation. Requires a personal account PAT or OAuth token (workspace, collaborator, delegated, and agent tokens are rejected), membership in the ADMINS allowlist, and security:write. Every call is audited. Operations: stats, users.list, coupons.list, coupons.create, coupons.revoke, coupons.delete, emails.send, seal.status, billing.overview, exports.generate, documents.generate, ai.analyze.',
+    resource: 'security',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        operation: {
+          type: 'string',
+          description: 'Allowlisted admin operation',
+          enum: [...ADMIN_OPERATIONS],
+        },
+        input: {
+          type: 'object',
+          description: 'Operation input (for example { couponId } or { question }).',
+          additionalProperties: true,
+        },
+      },
+      required: ['operation'],
+    },
+    run: (auth, args) => {
+      const operation = typeof args.operation === 'string' ? args.operation : ''
+      if (!isAdminOperation(operation)) throw new Error('Unsupported admin operation')
+      const input =
+        args.input && typeof args.input === 'object' && !Array.isArray(args.input)
+          ? (args.input as Record<string, unknown>)
+          : args
+      return runAdminOperation(auth, operation, input, {
+        source: 'mcp',
+        path: `mcp:${operation}`,
+        method: 'MCP',
+      })
+    },
   },
   {
     name: 'scan_key_activity',

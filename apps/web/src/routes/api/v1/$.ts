@@ -43,6 +43,9 @@ import {
   apiListChatMessages,
   apiListChats,
   apiListFlows,
+  apiListFlowPrimitives,
+  apiListFlowTemplates,
+  apiDraftFlow,
   apiPublishFlow,
   apiListThreadMessages,
   apiListThreads,
@@ -177,6 +180,7 @@ import {
   restoreTrashItemForUser,
 } from '../../../server/trash'
 import { listAdminAuditLogsForUser } from '../../../server/admin-audit'
+import { runAdminOperation } from '../../../server/admin'
 
 function json(
   body: unknown,
@@ -999,6 +1003,142 @@ async function handle(request: Request, method: string, splat: string): Promise<
       }
     }
 
+    if (resource === 'admin' && id === 'stats' && !segments[2] && method === 'GET') {
+      requireScope(auth, 'security', 'write')
+      return json(
+        await runAdminOperation(auth, 'stats', null, {
+          source: 'api',
+          path: new URL(request.url).pathname,
+          method,
+        }),
+      )
+    }
+
+    if (resource === 'admin' && id === 'users' && !segments[2] && method === 'POST') {
+      requireScope(auth, 'security', 'write')
+      return json(
+        await runAdminOperation(auth, 'users.list', await bodyOf(request), {
+          source: 'api',
+          path: new URL(request.url).pathname,
+          method,
+        }),
+      )
+    }
+
+    if (resource === 'admin' && id === 'coupons' && !segments[2]) {
+      requireScope(auth, 'security', 'write')
+      if (method === 'GET') {
+        return json(
+          await runAdminOperation(auth, 'coupons.list', null, {
+            source: 'api',
+            path: new URL(request.url).pathname,
+            method,
+          }),
+        )
+      }
+      if (method === 'POST') {
+        return json(
+          await runAdminOperation(auth, 'coupons.create', await bodyOf(request), {
+            source: 'api',
+            path: new URL(request.url).pathname,
+            method,
+          }),
+        )
+      }
+    }
+
+    if (resource === 'admin' && id === 'coupons' && segments[2]) {
+      requireScope(auth, 'security', 'write')
+      if (method === 'DELETE' && !segments[3]) {
+        return json(
+          await runAdminOperation(auth, 'coupons.delete', { couponId: segments[2] }, {
+            source: 'api',
+            path: new URL(request.url).pathname,
+            method,
+          }),
+        )
+      }
+      if (method === 'POST' && segments[3] === 'revoke' && !segments[4]) {
+        return json(
+          await runAdminOperation(auth, 'coupons.revoke', { couponId: segments[2] }, {
+            source: 'api',
+            path: new URL(request.url).pathname,
+            method,
+          }),
+        )
+      }
+    }
+
+    if (resource === 'admin' && id === 'emails' && !segments[2] && method === 'POST') {
+      requireScope(auth, 'security', 'write')
+      return json(
+        await runAdminOperation(auth, 'emails.send', await bodyOf(request), {
+          source: 'api',
+          path: new URL(request.url).pathname,
+          method,
+        }),
+      )
+    }
+
+    if (resource === 'admin' && id === 'seal-key' && !segments[2] && method === 'GET') {
+      requireScope(auth, 'security', 'write')
+      return json(
+        await runAdminOperation(auth, 'seal.status', null, {
+          source: 'api',
+          path: new URL(request.url).pathname,
+          method,
+        }),
+      )
+    }
+
+    if (resource === 'admin' && id === 'billing' && !segments[2] && (method === 'GET' || method === 'POST')) {
+      requireScope(auth, 'security', 'write')
+      const input =
+        method === 'GET'
+          ? Object.fromEntries(new URL(request.url).searchParams.entries())
+          : await bodyOf(request)
+      return json(
+        await runAdminOperation(auth, 'billing.overview', input, {
+          source: 'api',
+          path: new URL(request.url).pathname,
+          method,
+        }),
+      )
+    }
+
+    if (resource === 'admin' && id === 'exports' && !segments[2] && method === 'POST') {
+      requireScope(auth, 'security', 'write')
+      return json(
+        await runAdminOperation(auth, 'exports.generate', await bodyOf(request), {
+          source: 'api',
+          path: new URL(request.url).pathname,
+          method,
+        }),
+      )
+    }
+
+    if (resource === 'admin' && id === 'documents' && !segments[2] && method === 'POST') {
+      requireScope(auth, 'security', 'write')
+      return json(
+        await runAdminOperation(auth, 'documents.generate', await bodyOf(request), {
+          source: 'api',
+          path: new URL(request.url).pathname,
+          method,
+        }),
+      )
+    }
+
+    if (resource === 'admin' && id === 'ai' && !segments[2] && method === 'POST') {
+      requireScope(auth, 'security', 'write')
+      return json(
+        await runAdminOperation(auth, 'ai.analyze', await bodyOf(request), {
+          source: 'api',
+          path: new URL(request.url).pathname,
+          method,
+        }),
+      )
+    }
+
     if (resource === 'security') {
       if (!id && method === 'GET') {
         requireScope(auth, 'security', 'read')
@@ -1529,6 +1669,18 @@ async function handle(request: Request, method: string, splat: string): Promise<
     }
 
     if (resource === 'flows') {
+      if (id === 'templates' && !segments[2] && method === 'GET') {
+        requireScope(auth, 'flows', 'read')
+        return json(apiListFlowTemplates())
+      }
+      if (id === 'primitives' && !segments[2] && method === 'GET') {
+        requireScope(auth, 'flows', 'read')
+        return json(apiListFlowPrimitives())
+      }
+      if (id === 'draft' && !segments[2] && method === 'POST') {
+        requireScope(auth, 'flows', 'write')
+        return json(await apiDraftFlow(auth.userId, await bodyOf(request)))
+      }
       if (id === 'installations' && !segments[2] && method === 'GET') {
         requireScope(auth, 'flows', 'read')
         const rows = await FlowInstallService.listForInstaller(auth.userId)
@@ -1607,6 +1759,16 @@ async function handle(request: Request, method: string, splat: string): Promise<
           })
           return json({ success: true, data: row })
         }
+      }
+      if (id && segments[2] === 'runs' && !segments[3] && method === 'GET') {
+        requireScope(auth, 'flows', 'read')
+        const limitParam = Number(new URL(request.url).searchParams.get('limit'))
+        return json(
+          await apiListFlowRuns(auth.userId, {
+            flowId: id,
+            limit: Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined,
+          }),
+        )
       }
       if (id && segments[2] === 'run' && !segments[3] && method === 'POST') {
         requireScope(auth, 'flows', 'write')
