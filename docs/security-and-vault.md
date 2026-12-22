@@ -18,6 +18,8 @@ Kylrix encrypts vault items (`credentials` and `totpSecrets`) client-side with A
 
 **Default-account warning.** New accounts without a personal keychain use lazy managed provisioning so the vault is usable without a setup prompt. Until the user sets a master password or passkey, the server can unwrap the vault. Setting a personal factor adopts the existing managed MEK and removes escrow dependence; managed unlock can then be disabled. Do not store high-value or team secrets on a managed-only account when server-operator confidentiality is required.
 
+**Passkey unlock requires PRF.** Vault-unlocking passkeys wrap the MEK with the authenticator's WebAuthn PRF output. Kylrix never derives a passkey vault seed on the server and never caches one client-side. Passkeys that do not return PRF output remain usable for sign-in only; existing non-PRF keychains can still be opened with the master password.
+
 ---
 
 ## 🔒 Vault Encryption Model

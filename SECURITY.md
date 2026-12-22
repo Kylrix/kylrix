@@ -29,6 +29,8 @@ Kylrix has more than one vault unlock mode. Do not assume every account is serve
 
 Setting a personal master password or passkey adopts the existing managed MEK and wraps it under the user's factor. After that, the vault no longer depends on `KYLRIX_MEK` escrow and managed unlock can be disabled.
 
+Vault-unlocking passkeys must provide WebAuthn PRF output. Kylrix never derives a passkey vault seed on the server or caches one on the device. Passkeys without PRF remain sign-in only; legacy non-PRF keychains are still unlockable with the master password.
+
 Do not store high-value personal, credential, or team secrets on a managed-only account if server-operator confidentiality is required. Set a personal master password or passkey first. See [docs/security-and-vault.md](docs/security-and-vault.md) for the full cryptographic chain.
 
 ## Self-host responsibilities

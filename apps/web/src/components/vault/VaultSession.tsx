@@ -31,7 +31,6 @@ import {
 import { readCache, writeCache } from '../../lib/offline/store'
 import { unlockMekWithPasskey } from '../../lib/passkey-client'
 import { getCurrentSession } from '../../server/session'
-import { getPasskeyRegisterFallbackSeed } from '../../server/passkeys'
 import { SudoVaultPanel } from './SudoVaultPanel'
 
 export const VAULT_MIN_PASSWORD_LENGTH = 16
@@ -507,22 +506,15 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
       if (!userId) throw new Error('Sign in to unlock your vault with a passkey.')
       const rows = await refreshKeychain()
       const result = await unlockMekWithPasskey({
-        userId,
         entries: rows,
         signal,
-        fetchFallbackSeed: async (credentialId) => {
-          const response = await getPasskeyRegisterFallbackSeed({
-            data: { credentialId },
-          }).catch(() => null)
-          return response && response.success && typeof response.seed === 'string'
-            ? response.seed
-            : null
-        },
       })
       if (!result.ok) {
         if (result.reason === 'cancelled') return false
         if (result.reason === 'no-passkeys') {
-          throw new Error('No passkeys are registered for this account.')
+          throw new Error(
+            'No passkey with vault unlock support is registered. Legacy passkeys cannot unlock the vault; use your master password or add a new passkey from an unlocked vault.',
+          )
         }
         throw new Error(result.error || 'Passkey unlock failed.')
       }

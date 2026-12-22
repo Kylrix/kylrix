@@ -151,7 +151,7 @@ export const listPasskeys = createServerFn({ method: 'GET' }).handler(
         name: parsed.name ?? ba?.name ?? null,
         transports,
         authPasskey: parsed.authPasskey,
-        hasVaultKey: true,
+        hasVaultKey: parsed.prf,
         hasLogin: parsed.authPasskey,
         rpId: parsed.rpId,
         prf: parsed.prf,
@@ -239,6 +239,11 @@ export const registerPasskey = createServerFn({ method: 'POST' })
       if (!data.expectedChallenge) throw new Error('Missing passkey registration challenge.')
       if (!data.name) throw new Error('Give the passkey a name.')
       if (!data.wrappedKey) throw new Error('Missing vault key wrap for this passkey.')
+      if (data.prf !== true) {
+        throw new Error(
+          'Passkeys must support PRF to unlock your vault. Refresh the page and try again.',
+        )
+      }
 
       let wrappedBytes: Buffer
       try {
@@ -825,7 +830,6 @@ export const verifyPasskeyLogin = createServerFn({ method: 'POST' })
           verified: true
           userId: string
           wrappedKey: string
-          fallbackSeed: string
         }
       | { success: false; error: string }
     > => {
@@ -1061,18 +1065,11 @@ export const verifyPasskeyLogin = createServerFn({ method: 'POST' })
           cookieAttributes,
         )
 
-        const fallbackSeed = keychainRow
-          ? createHmac('sha256', passkeySecret())
-              .update(credentialId + credentialOwnerId)
-              .digest('base64')
-          : ''
-
         return {
           success: true,
           verified: true,
           userId: credentialOwnerId,
           wrappedKey: keychainRow?.encryptedPayload ?? '',
-          fallbackSeed,
         }
       } catch (error) {
         console.error(
@@ -1082,29 +1079,6 @@ export const verifyPasskeyLogin = createServerFn({ method: 'POST' })
         return {
           success: false,
           error: error instanceof Error ? error.message : 'Passkey sign in failed.',
-        }
-      }
-    },
-  )
-
-export const getPasskeyRegisterFallbackSeed = createServerFn({ method: 'POST' })
-  .validator((input: { credentialId?: string } | undefined) => ({
-    credentialId: typeof input?.credentialId === 'string' ? input.credentialId.trim() : '',
-  }))
-  .handler(
-    async ({ data }): Promise<{ success: boolean; seed?: string; error?: string }> => {
-      try {
-        const userId = await currentUserId()
-        if (!userId) throw new Error('Unauthorized')
-        if (!data.credentialId) throw new Error('Missing credential id.')
-        const fallbackSeed = createHmac('sha256', passkeySecret())
-          .update(data.credentialId + userId)
-          .digest('base64')
-        return { success: true, seed: fallbackSeed }
-      } catch (error) {
-        return {
-          success: false,
-          error: error instanceof Error ? error.message : 'Could not prepare fallback key.',
         }
       }
     },

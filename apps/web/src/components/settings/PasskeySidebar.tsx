@@ -15,7 +15,6 @@ import { useVaultSession } from '../vault/VaultSession'
 import { performPasskeyRegistration } from '../../lib/passkey-client'
 import { isWebAuthnSupported } from '../../lib/webauthn-utils'
 import {
-  getPasskeyRegisterFallbackSeed,
   registerPasskey,
   updatePasskey,
 } from '../../server/passkeys'
@@ -137,16 +136,7 @@ function PasskeyEditContent({
           const registration = await performPasskeyRegistration({
             userId,
             name: trimmed,
-            useForLogin,
             mek: mekBytes,
-            fetchFallbackSeed: async (credentialId) => {
-              const response = await getPasskeyRegisterFallbackSeed({
-                data: { credentialId },
-              }).catch(() => null)
-              return response && response.success && typeof response.seed === 'string'
-                ? response.seed
-                : null
-            },
           })
           await registerPasskey({
             data: {
@@ -243,6 +233,13 @@ function PasskeyEditContent({
               vault.
             </span>
           </SidebarCard>
+        )}
+
+        {isAdd && (
+          <p className="text-xs leading-5 text-white">
+            Vault unlock requires a passkey with PRF support, such as a built-in device passkey in
+            a current browser.
+          </p>
         )}
 
         {isAdd && !supported && (

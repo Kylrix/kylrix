@@ -103,6 +103,7 @@ export function SudoVaultPanel({
         const passkeyRows = rows.filter(
           (item) =>
             item.type === 'passkey' &&
+            item.prf === true &&
             Boolean(item.credentialId) &&
             passkeyMatchesHostname(item.rpId, hostname),
         )
@@ -157,7 +158,7 @@ export function SudoVaultPanel({
         if (current.personalKeychain) {
           setMode('blocked')
           setBlockedMessage(
-            'This account already uses another unlock method. Unlock it with your passkey or existing device first.',
+            'This account has a legacy passkey that cannot safely unlock the vault. Use your master password, or add a new passkey from a device where this vault is already unlocked.',
           )
           return
         }

@@ -33,7 +33,6 @@ import {
 } from '../../server/vault-security'
 import type { PasskeySummary } from '../../lib/passkey-webauthn-options'
 import { passkeyDeviceKind, passkeyUseLabels } from '../../lib/passkey-webauthn-options'
-import { removeCachedPasskeySeed } from '../../lib/passkey-client'
 import { isWebAuthnSupported } from '../../lib/webauthn-utils'
 import { deletePasskey, listPasskeys, updatePasskey } from '../../server/passkeys'
 import { SettingsSwitch } from './SidebarChoiceField'
@@ -716,7 +715,6 @@ function PasskeysCard({ userId }: { userId: string }) {
             ...(row.keychainId ? { keychainId: row.keychainId } : {}),
           },
         })
-        await removeCachedPasskeySeed(userId, row.credentialId).catch(() => {})
         await refreshKeychain().catch(() => [])
         setConfirmDeleteId(null)
         setPasskeyNotice('Passkey removed.')
