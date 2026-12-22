@@ -26,6 +26,7 @@ Base: `https://kylrix.space/api/v1` · MCP: `https://kylrix.tech/mcp` · Self-ho
 | CRUD | `/workspaces`, `/workspaces/:id` | workspaces:* |
 | CRUD | `/projects`, `/projects/:id` | workspaces:* (alias) |
 | GET/POST | `/workspaces/:id/collaborators` (or `/members`) | workspaces:* |
+| PATCH/DELETE | `/workspaces/:id/collaborators/:userId` (or `/members/:userId`) | workspaces:write |
 | POST | `/workspaces/:id/objects` (or `/attach`) | workspaces:write, objects:write |
 | CRUD | `/workspaces/:workspaceId/projects`, `.../projects/:projectId` | workspaces:* |
 | CRUD | `/events`, `/events/:id` | events:* |

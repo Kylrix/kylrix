@@ -101,6 +101,7 @@ import {
   myWorkspaceIds,
   normalizeInviteExpiry,
   revokeWorkspaceInviteLink,
+  setWorkspaceMemberPermissions,
   updateWorkspaceInviteLink,
   workspaceKeychainIds,
 } from './workspaces'
@@ -5992,6 +5993,73 @@ export async function apiAddWorkspaceCollaborator(
   }
 }
 
+export async function apiUpdateWorkspaceCollaborator(
+  userId: string,
+  id: string,
+  targetUserId: string,
+  body: Record<string, unknown>,
+) {
+  if (!(await canManageWorkspace(userId, id))) {
+    throw new ApiError(403, 'Only workspace admins can update members')
+  }
+  const workspaceRows = await db
+    .select({ creatorId: workspaces.creatorId, ownerId: workspaces.ownerId })
+    .from(workspaces)
+    .where(eq(workspaces.id, id))
+    .limit(1)
+  const workspace = workspaceRows.at(0)
+  if (!workspace) throw new ApiError(404, 'Workspace not found')
+  if (targetUserId === workspace.creatorId || targetUserId === workspace.ownerId) {
+    throw new ApiError(400, "The workspace owner's permissions cannot be changed")
+  }
+
+  const targetRows = await db
+    .select({
+      id: workspaceMembers.id,
+      role: workspaceMembers.role,
+      accessScope: workspaceMembers.accessScope,
+      keychainScope: workspaceMembers.keychainScope,
+      name: user.name,
+      email: user.email,
+      username: user.username,
+    })
+    .from(workspaceMembers)
+    .innerJoin(user, eq(user.id, workspaceMembers.userId))
+    .where(and(eq(workspaceMembers.workspaceId, id), eq(workspaceMembers.userId, targetUserId)))
+    .limit(1)
+  const target = targetRows.at(0)
+  if (!target) throw new ApiError(404, 'That person is not a member of this workspace')
+
+  const currentScope: 'read' | 'write' | 'admin' =
+    target.role === 'admin' || target.accessScope === 'admin'
+      ? 'admin'
+      : target.accessScope === 'read'
+        ? 'read'
+        : 'write'
+  const scope = inviteScopeFromBody(body) ?? currentScope
+  const currentKeychainScope =
+    target.keychainScope === null || target.keychainScope === undefined
+      ? true
+      : Boolean(target.keychainScope)
+  const keychainScope = inviteKeychainFromBody(body) ?? currentKeychainScope
+  await setWorkspaceMemberPermissions({
+    workspaceId: id,
+    userId: targetUserId,
+    scope,
+    keychainScope,
+  })
+  return {
+    userId: targetUserId,
+    name: target.name,
+    email: target.email,
+    username: target.username ?? null,
+    role: scope === 'admin' ? 'admin' : 'member',
+    scope,
+    keychainScope,
+    isYou: targetUserId === userId,
+  }
+}
+
 export async function apiRemoveWorkspaceCollaborator(
   userId: string,
   id: string,
@@ -6024,7 +6092,9 @@ function inviteScopeFromBody(body: Record<string, unknown>): 'read' | 'write' | 
         ? body.accessScope
         : body.access_scope !== undefined
           ? body.access_scope
-          : body.permission
+          : body.permission !== undefined
+            ? body.permission
+            : body.role
   if (raw === undefined || raw === null || raw === '') return undefined
   const normalized = String(raw).trim().toLowerCase()
   if (normalized === 'read' || normalized === 'viewer') return 'read'

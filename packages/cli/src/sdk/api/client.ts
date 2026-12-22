@@ -256,6 +256,25 @@ export class KylrixClient {
           permission: normalizeWorkspacePermission(data.permission || data.role),
         },
       }),
+    updateCollaborator: (
+      workspaceId: string,
+      userId: string,
+      data: { permission?: string; scope?: string; keychainScope?: boolean } = {},
+    ) =>
+      this.request(
+        'PATCH',
+        `/workspaces/${encodeURIComponent(workspaceId)}/collaborators/${encodeURIComponent(userId)}`,
+        {
+          body: {
+            ...(data.permission || data.scope
+              ? { permission: normalizeWorkspacePermission(data.permission || data.scope) }
+              : {}),
+            ...(typeof data.keychainScope === 'boolean'
+              ? { keychainScope: data.keychainScope }
+              : {}),
+          },
+        },
+      ),
     listInvites: (workspaceId: string): Promise<WorkspaceInviteListResult> =>
       this.request('GET', `/workspaces/${encodeURIComponent(workspaceId)}/invites`),
     createInvite: (

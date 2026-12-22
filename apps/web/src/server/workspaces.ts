@@ -794,6 +794,27 @@ export async function canManageWorkspace(userId: string, workspaceId: string): P
   return access?.scope === 'admin'
 }
 
+export async function setWorkspaceMemberPermissions(input: {
+  workspaceId: string
+  userId: string
+  scope: WorkspaceAccessScope
+  keychainScope: boolean
+}): Promise<void> {
+  await db
+    .update(workspaceMembers)
+    .set({
+      role: input.scope === 'admin' ? 'admin' : 'member',
+      accessScope: input.scope,
+      keychainScope: input.keychainScope,
+    })
+    .where(
+      and(
+        eq(workspaceMembers.workspaceId, input.workspaceId),
+        eq(workspaceMembers.userId, input.userId),
+      ),
+    )
+}
+
 export const listWorkspaceMembers = createServerFn({ method: 'GET' })
   .validator((input: { workspaceId: string }) => ({ workspaceId: String(input.workspaceId) }))
   .handler(async ({ data }): Promise<WorkspaceMemberView[]> => {
@@ -964,6 +985,79 @@ export const addWorkspaceMember = createServerFn({ method: 'POST' })
       scope: 'write',
       keychainScope: true,
       isYou: false,
+    }
+  })
+
+export const updateWorkspaceMember = createServerFn({ method: 'POST' })
+  .validator(
+    (input: { workspaceId: string; userId: string; scope?: string; keychainScope?: boolean }) => ({
+      workspaceId: String(input.workspaceId),
+      userId: String(input.userId),
+      scope:
+        input.scope === 'read' || input.scope === 'write' || input.scope === 'admin'
+          ? input.scope
+          : null,
+      keychainScope: Boolean(input.keychainScope),
+    }),
+  )
+  .handler(async ({ data }): Promise<WorkspaceMemberView> => {
+    const actorId = await currentUserId()
+    if (!actorId) throw new Error('Sign in to manage members')
+    if (!data.scope) throw new Error('Choose read, write, or admin access')
+    if (!data.userId) throw new Error('Choose a collaborator')
+    await ensureWorkspaceInviteSchema()
+    if (data.workspaceId === actorId) await ensurePersonalWorkspace(actorId)
+    if (!(await canManageWorkspace(actorId, data.workspaceId))) {
+      throw new Error('Only workspace admins can change member permissions')
+    }
+
+    const workspaceRows = await db
+      .select({ creatorId: workspaces.creatorId, ownerId: workspaces.ownerId })
+      .from(workspaces)
+      .where(eq(workspaces.id, data.workspaceId))
+      .limit(1)
+    const workspace = workspaceRows.at(0)
+    if (!workspace) throw new Error('Workspace not found')
+    if (data.userId === workspace.creatorId || data.userId === workspace.ownerId) {
+      throw new Error("The workspace owner's permissions cannot be changed")
+    }
+
+    const targetRows = await db
+      .select({
+        id: workspaceMembers.id,
+        name: user.name,
+        email: user.email,
+        username: user.username,
+      })
+      .from(workspaceMembers)
+      .innerJoin(user, eq(user.id, workspaceMembers.userId))
+      .where(
+        and(
+          eq(workspaceMembers.workspaceId, data.workspaceId),
+          eq(workspaceMembers.userId, data.userId),
+        ),
+      )
+      .limit(1)
+    const target = targetRows.at(0)
+    if (!target) throw new Error('That person is not a member of this workspace')
+
+    const scope = data.scope
+    await setWorkspaceMemberPermissions({
+      workspaceId: data.workspaceId,
+      userId: data.userId,
+      scope,
+      keychainScope: data.keychainScope,
+    })
+    return {
+      userId: data.userId,
+      name: target.name,
+      email: target.email,
+      username: target.username ?? null,
+      image: await resolveUserAvatar(data.userId),
+      role: scope === 'admin' ? 'admin' : 'member',
+      scope,
+      keychainScope: data.keychainScope,
+      isYou: data.userId === actorId,
     }
   })
 
@@ -1668,6 +1762,10 @@ export type WorkspaceJoinPreview = {
   description: string
   signedIn: boolean
   alreadyMember: boolean
+  isOwner: boolean
+  currentScope: WorkspaceAccessScope | null
+  currentKeychainScope: boolean | null
+  permissionsDiffer: boolean
   scope: WorkspaceAccessScope
   keychainScope: boolean
   scoped: boolean
@@ -1695,6 +1793,14 @@ export const getWorkspaceJoinPreview = createServerFn({ method: 'GET' })
       description: invite.description,
       signedIn: Boolean(userId),
       alreadyMember: Boolean(access),
+      isOwner: Boolean(access?.isOwner),
+      currentScope: access?.scope ?? null,
+      currentKeychainScope: access?.keychainScope ?? null,
+      permissionsDiffer: Boolean(
+        access &&
+          !access.isOwner &&
+          (access.scope !== invite.scope || access.keychainScope !== invite.keychainScope),
+      ),
       scope: invite.scope,
       keychainScope: invite.keychainScope,
       scoped: invite.scoped,
@@ -1712,20 +1818,48 @@ export const joinWorkspaceByCode = createServerFn({ method: 'POST' })
     if (!invite) throw new Error('This invite link is no longer valid')
     const existing = await getWorkspaceAccess(userId, invite.workspaceId)
     if (existing) {
+      if (existing.isOwner) {
+        await recordWorkspaceInviteUse({
+          workspaceId: invite.workspaceId,
+          inviteId: invite.inviteId,
+          inviteCode: invite.code,
+          userId,
+          joined: false,
+        })
+        return {
+          workspaceId: invite.workspaceId,
+          name: invite.name,
+          joined: false,
+          alreadyMember: true,
+          permissionsUpdated: false,
+          scope: existing.scope,
+          keychainScope: existing.keychainScope,
+        }
+      }
+
+      const permissionsDiffer =
+        existing.scope !== invite.scope || existing.keychainScope !== invite.keychainScope
+      await setWorkspaceMemberPermissions({
+        workspaceId: invite.workspaceId,
+        userId,
+        scope: invite.scope,
+        keychainScope: invite.keychainScope,
+      })
       await recordWorkspaceInviteUse({
         workspaceId: invite.workspaceId,
         inviteId: invite.inviteId,
         inviteCode: invite.code,
         userId,
-        joined: false,
+        joined: true,
       })
       return {
         workspaceId: invite.workspaceId,
         name: invite.name,
         joined: false,
         alreadyMember: true,
-        scope: existing.scope,
-        keychainScope: existing.keychainScope,
+        permissionsUpdated: permissionsDiffer,
+        scope: invite.scope,
+        keychainScope: invite.keychainScope,
       }
     }
     await assertWorkspaceMemberCapacity(invite.ownerId ?? invite.creatorId, invite.workspaceId)
@@ -1769,6 +1903,7 @@ export const joinWorkspaceByCode = createServerFn({ method: 'POST' })
       name: invite.name,
       joined: true,
       alreadyMember: false,
+      permissionsUpdated: false,
       scope: invite.scope,
       keychainScope: invite.keychainScope,
     }

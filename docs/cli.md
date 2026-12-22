@@ -150,6 +150,7 @@ kylrix mcp
 | `kylrix workspaces current` | Print currently active workspace |
 | `kylrix workspaces clear` | Reset back to Personal Virtual Workspace |
 | `kylrix workspaces delete <id>` | Delete a workspace |
+| `kylrix workspaces update-collaborator <id> <userId>` | Adjust an existing collaborator’s permission (`--permission read|write|admin`) and keychain access (`--keychain`/`--no-keychain`) |
 | `kylrix workspaces invites list <id>` | List default and scoped invite links with expiry and tracked viewers/joins |
 | `kylrix workspaces invites create <id>` | Get or mint a link for `--scope` + `--keychain`/`--no-keychain` (reuses exact active matches unless `--no-reuse`) |
 | `kylrix workspaces invites update <id> <inviteId>` | Adjust scope, keychain access, label, or validity (`--expires-at`, `--expires-in-days`, `--forever`) |

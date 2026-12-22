@@ -27,6 +27,7 @@ import {
 } from '../../server/workspaces'
 import {
   AddCollaboratorSidebar,
+  EditCollaboratorSidebar,
   ScopedInvitesSidebar,
   WorkspaceDetailsSidebar,
 } from './WorkspaceSidebars'
@@ -234,6 +235,7 @@ function WorkspaceCollaboratorsCard({
   const [notice, setNotice] = useState<string | null>(null)
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null)
   const [removingId, setRemovingId] = useState<string | null>(null)
+  const [editingMember, setEditingMember] = useState<WorkspaceMemberView | null>(null)
   const [scopedOpen, setScopedOpen] = useState(false)
 
   useEffect(() => {
@@ -320,31 +322,53 @@ function WorkspaceCollaboratorsCard({
               const confirming = confirmRemoveId === member.userId
               const removing = removingId === member.userId
               const canRemove = canManage && member.role !== 'owner' && !member.isYou
+              const canEdit = canRemove
               return (
                 <li
                   key={member.userId}
                   className="flex flex-col gap-2 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-3"
                 >
                   <div className="flex items-center gap-3">
-                    <IdentityAvatar
-                      src={member.image}
-                      userId={member.userId}
-                      displayName={member.name}
-                      username={member.username}
-                      email={member.email}
-                      size={36}
-                      borderRadius={12}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-semibold text-[var(--ob-text-strong)]">
-                        {member.name}
-                        {member.isYou ? ' (you)' : ''}
-                      </p>
-                      <p className="truncate text-xs text-white">
-                        {member.username ? `@${member.username} · ` : ''}
-                        {member.email}
-                      </p>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!canEdit) return
+                        setError(null)
+                        setNotice(null)
+                        setEditingMember(member)
+                      }}
+                      disabled={!canEdit}
+                      aria-label={canEdit ? `Edit permissions for ${member.name}` : undefined}
+                      title={canEdit ? 'Edit permissions' : undefined}
+                      className={`flex min-w-0 flex-1 items-center gap-3 text-left ${
+                        canEdit ? 'cursor-pointer' : 'cursor-default'
+                      }`}
+                    >
+                      <IdentityAvatar
+                        src={member.image}
+                        userId={member.userId}
+                        displayName={member.name}
+                        username={member.username}
+                        email={member.email}
+                        size={36}
+                        borderRadius={12}
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="flex min-w-0 items-center gap-1.5">
+                          <span className="truncate text-sm font-semibold text-[var(--ob-text-strong)]">
+                            {member.name}
+                            {member.isYou ? ' (you)' : ''}
+                          </span>
+                          {canEdit && (
+                            <Pencil size={12} className="shrink-0 text-white" aria-hidden="true" />
+                          )}
+                        </span>
+                        <span className="block truncate text-xs text-white">
+                          {member.username ? `@${member.username} · ` : ''}
+                          {member.email}
+                        </span>
+                      </span>
+                    </button>
                     <span className="shrink-0 rounded-full border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2 py-0.5 text-[10px] font-bold tracking-wide text-white uppercase">
                       {member.role === 'owner' ? 'owner' : member.scope}
                     </span>
@@ -423,6 +447,18 @@ function WorkspaceCollaboratorsCard({
             }}
           />
 
+          <EditCollaboratorSidebar
+            open={Boolean(editingMember)}
+            workspaceId={workspaceId}
+            member={editingMember}
+            onClose={() => setEditingMember(null)}
+            onUpdated={(nextNotice) => {
+              setEditingMember(null)
+              setNotice(nextNotice)
+              setRefresh((count) => count + 1)
+            }}
+          />
+
           <div className="mt-4 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-3">
             <div className="flex items-center gap-2">
               <Link2 size={14} className="text-white" />
@@ -461,7 +497,8 @@ function WorkspaceCollaboratorsCard({
         </>
       ) : (
         <p className="mt-4 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-3 text-xs leading-5 text-white">
-          Only workspace owners and admins can add or remove collaborators and share invite links.
+          Only workspace owners and admins can add, edit, or remove collaborators and share invite
+          links.
         </p>
       )}
 

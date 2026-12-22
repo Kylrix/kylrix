@@ -418,3 +418,17 @@ export const MCP_WORKSPACE_COLLABORATOR_ADD_INPUT = {
   },
   required: ['workspaceId', 'userId'],
 } as const;
+
+export const MCP_WORKSPACE_COLLABORATOR_UPDATE_INPUT = {
+  type: 'object',
+  properties: {
+    id: { type: 'string', description: 'Target workspace ID' },
+    userId: { type: 'string', description: 'User ID of the workspace member to update' },
+    scope: { type: 'string', enum: ['read', 'write', 'admin'], description: 'New access scope' },
+    keychainScope: {
+      type: 'boolean',
+      description: 'Whether the member can decrypt managed-keychain items',
+    },
+  },
+  required: ['id', 'userId'],
+} as const;

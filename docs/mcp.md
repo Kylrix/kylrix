@@ -87,7 +87,7 @@ npx -y @smithery/cli install kylrix/kylrix --client antigravity
 | Category | Tools |
 |---|---|
 | **Identity & Scopes** | `get_agent_guide`, `get_my_profile`, `get_token_info`, `list_available_scopes`, `refresh_token_scopes` |
-| **Workspaces** | `list_workspaces`, `get_workspace`, `create_workspace`, `update_workspace`, `delete_workspace`, `list_workspace_collaborators`, `add_workspace_collaborator`, `list_workspace_invites`, `create_workspace_invite`, `update_workspace_invite`, `revoke_workspace_invite` |
+| **Workspaces** | `list_workspaces`, `get_workspace`, `create_workspace`, `update_workspace`, `delete_workspace`, `list_workspace_collaborators`, `add_workspace_collaborator`, `update_workspace_collaborator`, `list_workspace_invites`, `create_workspace_invite`, `update_workspace_invite`, `revoke_workspace_invite` |
 | **Ideas** | `list_ideas`, `get_idea`, `create_idea`, `update_idea`, `delete_idea` |
 | **Goals & Tasks** | `list_goals`, `get_goal`, `create_goal`, `update_goal`, `delete_goal` |
 | **Calendar & Events** | `list_events`, `get_event`, `create_event`, `update_event`, `delete_event` |

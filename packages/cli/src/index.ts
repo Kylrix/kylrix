@@ -40,6 +40,7 @@ import {
   clearWorkspaceCommand,
   listWorkspaceCollaboratorsCommand,
   addWorkspaceCollaboratorCommand,
+  updateWorkspaceCollaboratorCommand,
   listWorkspaceInvitesCommand,
   createWorkspaceInviteCommand,
   updateWorkspaceInviteCommand,
@@ -347,6 +348,18 @@ workspaces
   .option('-r, --role <role>', 'Alias for --permission (editor, viewer, admin)')
   .action((id, userId, cmdOpts) =>
     addWorkspaceCollaboratorCommand(id, userId, { ...program.opts(), ...cmdOpts })
+  );
+
+workspaces
+  .command('update-collaborator <id> <userId>')
+  .aliases(['edit-collaborator', 'collaborator-update'])
+  .description('Update an existing workspace collaborator’s permissions')
+  .option('-p, --permission <level>', 'Permission (read, write, admin)')
+  .option('-r, --role <role>', 'Alias for --permission (editor, viewer, admin)')
+  .option('--keychain', 'Include managed keychain access')
+  .option('--no-keychain', 'Exclude managed keychain access')
+  .action((id, userId, cmdOpts) =>
+    updateWorkspaceCollaboratorCommand(id, userId, { ...program.opts(), ...cmdOpts })
   );
 
 const workspaceInvites = workspaces

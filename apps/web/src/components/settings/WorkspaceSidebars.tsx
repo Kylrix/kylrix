@@ -29,6 +29,7 @@ import type {
   WorkspaceInvite,
   WorkspaceAccessScope,
   WorkspaceInviteLink,
+  WorkspaceMemberView,
   WorkspaceScopedInviteView,
 } from '../../server/workspaces'
 import { LiveUserSearchInput } from '../common/LiveUserSearchInput'
@@ -40,6 +41,7 @@ import {
   revokeWorkspaceScopedInvite,
   updateWorkspace,
   updateWorkspaceDefaultInvite,
+  updateWorkspaceMember,
   updateWorkspaceScopedInvite,
 } from '../../server/workspaces'
 import {
@@ -388,6 +390,131 @@ function PermissionSummary({
         ? 'Also decrypts and views items secured by the managed keychain.'
         : 'Items secured by the keychain stay excluded.'}
     </p>
+  )
+}
+
+export function EditCollaboratorSidebar({
+  open,
+  workspaceId,
+  member,
+  onClose,
+  onUpdated,
+}: {
+  open: boolean
+  workspaceId: string
+  member: WorkspaceMemberView | null
+  onClose: () => void
+  onUpdated: (notice: string) => void
+}) {
+  useSidebarPanel(open && Boolean(member), {
+    key: `workspace-edit-collaborator-${workspaceId}-${member?.userId ?? 'none'}`,
+    width: 440,
+    presentation: 'bottom',
+    mobileHeight: 64,
+    onClose,
+    render: (api) =>
+      member ? (
+        <EditCollaboratorContent
+          api={api}
+          workspaceId={workspaceId}
+          member={member}
+          onUpdated={onUpdated}
+        />
+      ) : null,
+  })
+  return null
+}
+
+function EditCollaboratorContent({
+  api,
+  workspaceId,
+  member,
+  onUpdated,
+}: {
+  api: SidebarLayerApi
+  workspaceId: string
+  member: WorkspaceMemberView
+  onUpdated: (notice: string) => void
+}) {
+  const [scope, setScope] = useState<WorkspaceAccessScope>(member.scope)
+  const [keychainScope, setKeychainScope] = useState(member.keychainScope)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const dirty = scope !== member.scope || keychainScope !== member.keychainScope
+
+  const save = async () => {
+    if (busy || !dirty) return
+    setBusy(true)
+    setError(null)
+    try {
+      await updateWorkspaceMember({
+        data: { workspaceId, userId: member.userId, scope, keychainScope },
+      })
+      onUpdated('Collaborator permissions updated.')
+      api.close()
+    } catch (caught) {
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : 'Could not update collaborator permissions',
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <SidebarFrame
+      icon={<ShieldCheck size={15} />}
+      accent={TEAL}
+      title="Edit collaborator"
+      subtitle={member.username ? `@${member.username} · ${member.name}` : member.name}
+      onClose={() => api.close()}
+      footer={
+        <div className="flex items-center gap-2">
+          <SidebarGhostButton onClick={() => api.close()} disabled={busy} className="flex-1">
+            Cancel
+          </SidebarGhostButton>
+          <SidebarPrimaryButton
+            onClick={() => void save()}
+            disabled={busy || !dirty}
+            accent={TEAL}
+            className="flex-[1.4]"
+          >
+            {busy ? 'Saving…' : 'Save permissions'}
+          </SidebarPrimaryButton>
+        </div>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-0.5 rounded-[18px] border border-white/[0.14] bg-[var(--ob-surface)] p-3.5">
+          <p className="truncate text-sm font-semibold text-[var(--ob-text-strong)]">
+            {member.name}
+          </p>
+          <p className="truncate text-xs text-white">{member.email}</p>
+        </div>
+
+        <div className="flex flex-col gap-3 rounded-[18px] border border-white/[0.14] bg-[var(--ob-surface)] p-3.5">
+          <div className="flex flex-col gap-1.5">
+            <SidebarLabel>Access scope</SidebarLabel>
+            <ScopePicker value={scope} onChange={setScope} />
+          </div>
+          <KeychainToggle checked={keychainScope} onChange={setKeychainScope} />
+          <PermissionSummary scope={scope} keychainScope={keychainScope} />
+        </div>
+
+        <p className="text-[11px] leading-4 font-medium text-white">
+          Changes take effect as soon as you save.
+        </p>
+
+        {error && (
+          <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs leading-5 font-medium text-white">
+            {error}
+          </p>
+        )}
+      </div>
+    </SidebarFrame>
   )
 }
 

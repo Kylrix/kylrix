@@ -185,6 +185,45 @@ export async function addWorkspaceCollaboratorCommand(
   }
 }
 
+export async function updateWorkspaceCollaboratorCommand(
+  id: string,
+  userId: string,
+  opts: {
+    url?: string;
+    token?: string;
+    json?: boolean;
+    permission?: string;
+    role?: string;
+    keychain?: boolean;
+    keychainScope?: boolean;
+  }
+) {
+  try {
+    const client = requireAuthClient(opts);
+    const permission = opts.permission || opts.role;
+    const keychainScope =
+      typeof opts.keychainScope === 'boolean'
+        ? opts.keychainScope
+        : typeof opts.keychain === 'boolean'
+          ? opts.keychain
+          : undefined;
+    const res = await client.workspaces.updateCollaborator(id, userId, {
+      ...(permission ? { permission } : {}),
+      ...(keychainScope !== undefined ? { keychainScope } : {}),
+    });
+
+    if (opts.json) {
+      printJson(res);
+      return;
+    }
+
+    printSuccess(`Updated ${pc.bold(userId)} in workspace "${id}"`);
+  } catch (err: any) {
+    printError(`Failed to update collaborator in workspace "${id}"`, err);
+    process.exit(1);
+  }
+}
+
 export async function deleteWorkspaceCommand(id: string, opts: { url?: string; token?: string; json?: boolean }) {
   try {
     const client = requireAuthClient(opts);

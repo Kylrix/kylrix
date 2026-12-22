@@ -81,6 +81,7 @@ import {
   apiUpdateTotp,
   apiUpdateWorkspace,
   apiUpdateWorkspaceInvite,
+  apiUpdateWorkspaceCollaborator,
   apiRevokeWorkspaceInvite,
   apiRemoveWorkspaceCollaborator,
   apiCreateTag,
@@ -1116,6 +1117,17 @@ async function handle(request: Request, method: string, splat: string): Promise<
           return json(
             await apiAddWorkspaceCollaborator(auth.userId, id, await bodyOf(request)),
             201,
+          )
+        }
+        if (targetId && (method === 'PATCH' || method === 'PUT' || method === 'POST')) {
+          requireScope(auth, 'workspaces', 'write')
+          return json(
+            await apiUpdateWorkspaceCollaborator(
+              auth.userId,
+              id,
+              targetId,
+              await bodyOf(request),
+            ),
           )
         }
         if (method === 'DELETE' && targetId) {

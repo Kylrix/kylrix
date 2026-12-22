@@ -87,6 +87,7 @@ import {
   apiUpdateVaultItem,
   apiPruneVaultEnvItem,
   apiUpdateWorkspace,
+  apiUpdateWorkspaceCollaborator,
   apiUpdateWorkspaceInvite,
   apiRevokeWorkspaceInvite,
   resolveMek,
@@ -1946,6 +1947,28 @@ const TOOLS: ToolDef[] = [
       required: ['id', 'identifier'],
     },
     run: (auth, args) => apiAddWorkspaceCollaborator(auth.userId, String(args.id), args),
+  },
+  {
+    name: 'update_workspace_collaborator',
+    description:
+      'Change an existing workspace member’s access scope and optional managed-keychain access.',
+    resource: 'workspaces',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: stringProp('Workspace id'),
+        userId: stringProp('Member user id'),
+        scope: stringProp('Access scope: read, write, or admin'),
+        keychainScope: {
+          type: 'boolean',
+          description: 'Whether the member can decrypt managed-keychain items',
+        },
+      },
+      required: ['id', 'userId'],
+    },
+    run: (auth, args) =>
+      apiUpdateWorkspaceCollaborator(auth.userId, String(args.id), String(args.userId), args),
   },
   {
     name: 'remove_workspace_collaborator',

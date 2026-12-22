@@ -42,6 +42,7 @@ function JoinWorkspacePage() {
   const [busy, setBusy] = useState(false)
   const [opening, setOpening] = useState(false)
   const [joined, setJoined] = useState(false)
+  const [resultNote, setResultNote] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const join = async () => {
@@ -51,6 +52,13 @@ function JoinWorkspacePage() {
     try {
       const result = await joinWorkspaceByCode({ data: { code: params.code } })
       await refreshShell({ force: true }).catch(() => undefined)
+      setResultNote(
+        result.permissionsUpdated
+          ? 'Your workspace permissions were updated.'
+          : result.alreadyMember
+            ? 'You are already a member.'
+            : 'You are in.',
+      )
       setJoined(true)
       if (typeof window !== 'undefined' && result.workspaceId) {
         localStorage.setItem('kylrix_active_workspace', result.workspaceId)
@@ -148,10 +156,22 @@ function JoinWorkspacePage() {
             )}
 
             <div className="mt-6">
-              {joined || preview.alreadyMember ? (
+              {joined ? (
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                  <p className="text-sm text-white">{resultNote ?? 'You are in.'}</p>
+                  <button
+                    type="button"
+                    onClick={() => void openWorkspace()}
+                    disabled={opening}
+                    className="inline-flex items-center justify-center rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-colors hover:bg-[var(--ob-primary-dark)] disabled:opacity-50"
+                  >
+                    Open workspace
+                  </button>
+                </div>
+              ) : preview.isOwner ? (
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
                   <p className="text-sm text-white">
-                    {joined ? 'You are in.' : 'You are already a member.'}
+                    You own this workspace. Owner access stays admin with keychain access.
                   </p>
                   <button
                     type="button"
@@ -161,6 +181,39 @@ function JoinWorkspacePage() {
                   >
                     Open workspace
                   </button>
+                </div>
+              ) : preview.alreadyMember && preview.signedIn ? (
+                <div className="flex flex-col gap-3">
+                  <p className="text-xs leading-5 text-white">
+                    You are already a member
+                    {preview.currentScope
+                      ? ` with ${preview.currentScope} access${preview.currentKeychainScope ? ' and keychain access' : ' without keychain access'}`
+                      : ''}
+                    . Accepting this invite replaces your permissions with {preview.scope} access
+                    {preview.keychainScope ? ' and keychain access' : ' without keychain access'}.
+                  </p>
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                    <button
+                      type="button"
+                      onClick={() => void join()}
+                      disabled={busy}
+                      className="inline-flex items-center justify-center rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-colors hover:bg-[var(--ob-primary-dark)] disabled:opacity-50"
+                    >
+                      {busy
+                        ? 'Applying…'
+                        : preview.permissionsDiffer
+                          ? 'Accept and replace permissions'
+                          : 'Accept invite'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void openWorkspace()}
+                      disabled={opening}
+                      className="inline-flex items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-4 py-2 text-sm font-medium text-white transition-colors hover:border-[var(--ob-border-strong)] disabled:opacity-50"
+                    >
+                      Open workspace
+                    </button>
+                  </div>
                 </div>
               ) : preview.signedIn ? (
                 <button

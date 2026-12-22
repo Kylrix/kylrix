@@ -46,6 +46,7 @@ Official CLI, MCP stdio bridge, and local-first client for Kylrix.
 ## Useful command surfaces
 
 - `ideas|idea`, `goals`, `hangouts|chats` (+ channels), `workspaces` (+ `collaborators`, `invite`, `invites`), `collaborators` (+ `key`, `keys`, `revoke-key`), `objects`, `identities`, `sync --verify`, `vault`, `env`, `totp`, `agents`, `feedback`, `billing`, `tags`, `trash`, `export`, `search`, `selfhost`.
+- `kylrix workspaces update-collaborator <workspaceId> <userId>`: change an existing collaborator’s `--permission read|write|admin` and `--keychain`/`--no-keychain` access.
 - `kylrix workspaces invites <list|create|update|revoke> <workspaceId>`: `create` reuses an active link with the exact `scope` + `keychainScope` combo unless `--no-reuse` is passed; links default to valid forever and validity is adjustable with `--expires-at` / `--expires-in-days` / `--forever`; `list` includes tracked viewers/joins per link.
 - `kylrix collaborators key <itemId> [read|write|admin] [--type <type>] [--name <label>] [--expires <days>] [--json]` mints a one-time object-scoped key (`--json` emits `{ token, view }`). `collaborators keys [--type] [--item]` lists them; `collaborators revoke-key <tokenId>` revokes one.
 
