@@ -16,10 +16,18 @@ import {
   workflows,
   workspaceObjects,
 } from './db/schema'
-import { canAccessPersonalWorkspaceEntity, canWriteToWorkspace } from './workspaces'
+import {
+  canAccessPersonalWorkspaceEntity,
+  canWriteToWorkspace,
+  canWriteWithWorkspaceKeychain,
+} from './workspaces'
 import { broadcastRealtimeEvent } from './realtime'
 import { isReminderEnabled } from './reminders'
-import { flowMetadataWithWorkspace, toFlowDetail } from './flows'
+import {
+  flowMetadataWithWorkspace,
+  flowWorkspaceIdFromMetadata,
+  toFlowDetail,
+} from './flows'
 import { vaultRowToSecret } from './vault'
 
 export type CanonicalObjectKind =
@@ -216,6 +224,23 @@ async function oldWorkspaceIdForEntity(
   return rows.at(0)?.workspaceId ?? fallback
 }
 
+async function linkedWorkspaceIdsForObject(
+  entityId: string,
+  canonicalKind: CanonicalObjectKind,
+): Promise<string[]> {
+  const rows = await db
+    .select({ workspaceId: workspaceObjects.workspaceId })
+    .from(workspaceObjects)
+    .where(
+      and(
+        eq(workspaceObjects.entityId, entityId),
+        inArray(workspaceObjects.entityKind, JOIN_KINDS[canonicalKind]),
+      ),
+    )
+    .limit(20)
+  return Array.from(new Set(rows.map((row) => row.workspaceId).filter(Boolean)))
+}
+
 async function moveWorkspaceObjectRow(
   canonicalKind: CanonicalObjectKind,
   entityId: string,
@@ -227,16 +252,19 @@ async function moveWorkspaceObjectRow(
     case 'note': {
       const row = (await db.select().from(ideas).where(eq(ideas.id, entityId)).limit(1)).at(0)
       if (!row) throw new Error('Idea not found')
-      if (
+      if (row.workspaceId) {
+        const writable = row.isEncrypted
+          ? await canWriteWithWorkspaceKeychain(userId, row.workspaceId)
+          : await canWriteToWorkspace(userId, row.workspaceId)
+        if (!writable) throw new Error('You do not have access to this idea')
+      } else if (
         row.userId !== userId &&
-        !(row.workspaceId
-          ? await canWriteToWorkspace(userId, row.workspaceId)
-          : await canAccessPersonalWorkspaceEntity(
-              userId,
-              row.userId,
-              'write',
-              Boolean(row.isEncrypted),
-            ))
+        !(await canAccessPersonalWorkspaceEntity(
+          userId,
+          row.userId,
+          'write',
+          Boolean(row.isEncrypted),
+        ))
       ) {
         throw new Error('You do not have access to this idea')
       }
@@ -271,16 +299,19 @@ async function moveWorkspaceObjectRow(
     case 'goal': {
       const row = (await db.select().from(goals).where(eq(goals.id, entityId)).limit(1)).at(0)
       if (!row) throw new Error('Goal not found')
-      if (
+      if (row.workspaceId) {
+        const writable = row.isEncrypted
+          ? await canWriteWithWorkspaceKeychain(userId, row.workspaceId)
+          : await canWriteToWorkspace(userId, row.workspaceId)
+        if (!writable) throw new Error('You do not have access to this goal')
+      } else if (
         row.userId !== userId &&
-        !(row.workspaceId
-          ? await canWriteToWorkspace(userId, row.workspaceId)
-          : await canAccessPersonalWorkspaceEntity(
-              userId,
-              row.userId,
-              'write',
-              Boolean(row.isEncrypted),
-            ))
+        !(await canAccessPersonalWorkspaceEntity(
+          userId,
+          row.userId,
+          'write',
+          Boolean(row.isEncrypted),
+        ))
       ) {
         throw new Error('You do not have access to this goal')
       }
@@ -316,11 +347,13 @@ async function moveWorkspaceObjectRow(
     case 'event': {
       const row = (await db.select().from(events).where(eq(events.id, entityId)).limit(1)).at(0)
       if (!row) throw new Error('Event not found')
-      if (
+      if (row.workspaceId) {
+        if (!(await canWriteToWorkspace(userId, row.workspaceId))) {
+          throw new Error('You do not have access to this event')
+        }
+      } else if (
         row.creatorId !== userId &&
-        !(row.workspaceId
-          ? await canWriteToWorkspace(userId, row.workspaceId)
-          : await canAccessPersonalWorkspaceEntity(userId, row.creatorId, 'write'))
+        !(await canAccessPersonalWorkspaceEntity(userId, row.creatorId, 'write'))
       ) {
         throw new Error('You do not have access to this event')
       }
@@ -354,11 +387,13 @@ async function moveWorkspaceObjectRow(
     case 'form': {
       const row = (await db.select().from(forms).where(eq(forms.id, entityId)).limit(1)).at(0)
       if (!row) throw new Error('Form not found')
-      if (
+      if (row.workspaceId) {
+        if (!(await canWriteToWorkspace(userId, row.workspaceId))) {
+          throw new Error('You do not have access to this form')
+        }
+      } else if (
         row.userId !== userId &&
-        !(row.workspaceId
-          ? await canWriteToWorkspace(userId, row.workspaceId)
-          : await canAccessPersonalWorkspaceEntity(userId, row.userId, 'write'))
+        !(await canAccessPersonalWorkspaceEntity(userId, row.userId, 'write'))
       ) {
         throw new Error('You do not have access to this form')
       }
@@ -412,13 +447,19 @@ async function moveWorkspaceObjectRow(
     }
     case 'flow': {
       const row = (
-        await db
-          .select()
-          .from(workflows)
-          .where(and(eq(workflows.id, entityId), eq(workflows.ownerId, userId)))
-          .limit(1)
+        await db.select().from(workflows).where(eq(workflows.id, entityId)).limit(1)
       ).at(0)
-      if (!row) throw new Error('Flow not found')
+      if (!row || row.ownerId !== userId) throw new Error('Flow not found')
+      const flowWorkspaceIds = new Set<string>(
+        await linkedWorkspaceIdsForObject(entityId, 'flow'),
+      )
+      const metadataWorkspaceId = flowWorkspaceIdFromMetadata(row.metadata)
+      if (metadataWorkspaceId) flowWorkspaceIds.add(metadataWorkspaceId)
+      for (const workspaceId of flowWorkspaceIds) {
+        if (!(await canWriteToWorkspace(userId, workspaceId))) {
+          throw new Error('Flow not found')
+        }
+      }
       const metadata = flowMetadataWithWorkspace(row.metadata, targetWorkspaceId, now)
       await db
         .update(workflows)
@@ -434,6 +475,15 @@ async function moveWorkspaceObjectRow(
         await db.select().from(vaultItems).where(eq(vaultItems.id, entityId)).limit(1)
       ).at(0)
       if (!row) throw new Error('Vault item not found')
+      const credentialWorkspaceIds = new Set<string>(
+        await linkedWorkspaceIdsForObject(entityId, 'credential'),
+      )
+      if (row.workspaceId) credentialWorkspaceIds.add(row.workspaceId)
+      for (const workspaceId of credentialWorkspaceIds) {
+        if (!(await canWriteWithWorkspaceKeychain(userId, workspaceId))) {
+          throw new Error('Vault item not found')
+        }
+      }
       if (row.userId !== userId) throw new Error('Only the owner can move a vault item')
       const metadata = metadataForWorkspace(row.metadata, targetWorkspaceId, now)
       await db
@@ -455,6 +505,20 @@ async function moveWorkspaceObjectRow(
         await db.select().from(totpSecrets).where(eq(totpSecrets.id, entityId)).limit(1)
       ).at(0)
       if (!row) throw new Error('Smart code not found')
+      const totpWorkspaceIds = new Set<string>(
+        await linkedWorkspaceIdsForObject(entityId, 'totp'),
+      )
+      const totpMeta = parseJsonObject(row.metadata)
+      const totpWorkspaceId =
+        typeof totpMeta.workspaceId === 'string' && totpMeta.workspaceId.trim()
+          ? totpMeta.workspaceId.trim()
+          : null
+      if (totpWorkspaceId) totpWorkspaceIds.add(totpWorkspaceId)
+      for (const workspaceId of totpWorkspaceIds) {
+        if (!(await canWriteWithWorkspaceKeychain(userId, workspaceId))) {
+          throw new Error('Smart code not found')
+        }
+      }
       if (row.userId !== userId) throw new Error('Only the owner can move this smart code')
       const metadata = metadataForWorkspace(row.metadata, targetWorkspaceId, now)
       await db
@@ -496,6 +560,16 @@ async function moveWorkspaceObjectRow(
       ).at(0)
       if (!row) throw new Error('Session not found')
       if (row.userId !== userId) throw new Error('Session not found')
+      const sessionWorkspaceIds = new Set<string>(
+        await linkedWorkspaceIdsForObject(entityId, 'agent_session'),
+      )
+      if (row.workspaceId) sessionWorkspaceIds.add(row.workspaceId)
+      if (row.projectId) sessionWorkspaceIds.add(row.projectId)
+      for (const workspaceId of sessionWorkspaceIds) {
+        if (!(await canWriteToWorkspace(userId, workspaceId))) {
+          throw new Error('Session not found')
+        }
+      }
       const metadata = metadataForWorkspace(row.metadata, targetWorkspaceId, now)
       await db
         .update(agenticSessions)

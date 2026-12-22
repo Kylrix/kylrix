@@ -646,3 +646,305 @@ export function hydrateOfflineMemory(): Promise<void> {
   })
   return hydrationPromise
 }
+
+
+function workspaceRefsFromValue(value: unknown, workspaceId: string): boolean {
+  if (!value || typeof value !== 'object') return false
+  const record = value as Record<string, unknown>
+  for (const key of ['workspaceId', 'workspace_id', 'projectId', 'project_id']) {
+    if (record[key] === workspaceId) return true
+  }
+  for (const key of ['workspaceIds', 'workspace_ids']) {
+    const ids = record[key]
+    if (Array.isArray(ids) && ids.some((id) => id === workspaceId)) return true
+  }
+  const tagsRaw = record.tags
+  let tags: unknown[] = []
+  if (Array.isArray(tagsRaw)) tags = tagsRaw
+  else if (typeof tagsRaw === 'string' && tagsRaw.trim()) {
+    try {
+      const parsed: unknown = JSON.parse(tagsRaw)
+      if (Array.isArray(parsed)) tags = parsed
+    } catch {
+      tags = tagsRaw.split(',')
+    }
+  }
+  if (
+    tags.some((tag) => {
+      if (typeof tag !== 'string') return false
+      const normalized = tag.trim()
+      return (
+        normalized === `project:${workspaceId}` ||
+        normalized === `workspace:${workspaceId}` ||
+        normalized === `ws:${workspaceId}`
+      )
+    })
+  ) {
+    return true
+  }
+  for (const key of ['metadata', 'meta']) {
+    const raw = record[key]
+    if (typeof raw === 'string' && raw.trim()) {
+      try {
+        const parsed: unknown = JSON.parse(raw)
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          const meta = parsed as Record<string, unknown>
+          if (meta.workspaceId === workspaceId || meta.projectId === workspaceId) return true
+          if (
+            Array.isArray(meta.workspaceIds) &&
+            meta.workspaceIds.some((id) => id === workspaceId)
+          ) {
+            return true
+          }
+        }
+      } catch {
+        /* ignore malformed metadata */
+      }
+    } else if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      const meta = raw as Record<string, unknown>
+      if (meta.workspaceId === workspaceId || meta.projectId === workspaceId) return true
+      if (
+        Array.isArray(meta.workspaceIds) &&
+        meta.workspaceIds.some((id) => id === workspaceId)
+      ) {
+        return true
+      }
+    }
+  }
+  return false
+}
+
+function readAllStoreRows<T>(db: IDBDatabase, storeName: string): Promise<T[]> {
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(storeName, 'readonly')
+      const request = tx.objectStore(storeName).getAll()
+      request.onsuccess = () => resolve(request.result as T[])
+      request.onerror = () => resolve([])
+    } catch {
+      resolve([])
+    }
+  })
+}
+
+function deleteStoreKeys(db: IDBDatabase, storeName: string, keys: string[]): Promise<void> {
+  if (keys.length === 0) return Promise.resolve()
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(storeName, 'readwrite')
+      const store = tx.objectStore(storeName)
+      for (const key of keys) store.delete(key)
+      tx.oncomplete = () => resolve()
+      tx.onerror = () => resolve()
+      tx.onabort = () => resolve()
+    } catch {
+      resolve()
+    }
+  })
+}
+
+function putCacheEntry(db: IDBDatabase | null, entry: CacheEntry<unknown>): Promise<void> {
+  if (!db) return Promise.resolve()
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction('cache', 'readwrite')
+      tx.objectStore('cache').put(entry)
+      tx.oncomplete = () => resolve()
+      tx.onerror = () => resolve()
+      tx.onabort = () => resolve()
+    } catch {
+      resolve()
+    }
+  })
+}
+
+export async function purgeLocalWorkspaceData(workspaceId: string): Promise<void> {
+  if (typeof window === 'undefined' || !workspaceId) return
+  const db = await openDb()
+  const removedByStore = new Map<string, Set<string>>()
+  const removedAllIds = new Set<string>()
+  const removedSessionIds = new Set<string>()
+
+  const registerRemoved = (storeName: string, key: string, id?: string) => {
+    const set = removedByStore.get(storeName) ?? new Set<string>()
+    set.add(key)
+    removedByStore.set(storeName, set)
+    if (id) removedAllIds.add(id)
+    else removedAllIds.add(key)
+  }
+
+  const purgeStore = async (
+    storeName: string,
+    predicate: (record: Record<string, unknown>) => boolean,
+  ) => {
+    const memory = storeMemories.get(storeName)
+    const merged = new Map<string, LocalRecord>()
+    if (memory) {
+      for (const [key, record] of memory) merged.set(key, record)
+    }
+    if (db) {
+      const diskRows = await readAllStoreRows<LocalRecord>(db, storeName)
+      for (const record of diskRows) {
+        if (!record || typeof record !== 'object') continue
+        const key =
+          storeName === 'pending'
+            ? String((record as { key?: unknown }).key ?? '')
+            : String((record as { id?: unknown }).id ?? '')
+        if (!key) continue
+        const existing = merged.get(key)
+        if (!existing) merged.set(key, record)
+        // If memory has the row, prefer memory (it may contain newer optimistic data).
+      }
+    }
+    const target = runtime.targets.get(storeName)
+    const toRemove: Array<{ key: string; id?: string }> = []
+    for (const [key, record] of merged) {
+      if (!predicate(record as unknown as Record<string, unknown>)) continue
+      const resolvedKey = target ? target.keyOf(record) : key
+      const id =
+        storeName === 'pending'
+          ? String((record as { id?: unknown }).id ?? '')
+          : String((record as { id?: unknown }).id ?? resolvedKey)
+      toRemove.push({ key: resolvedKey, id })
+    }
+    if (toRemove.length === 0) return
+    for (const { key, id } of toRemove) {
+      memory?.delete(key)
+      if (target) {
+        target.records.delete(key)
+        target.removed.add(key)
+      }
+      registerRemoved(storeName, key, id)
+      notifyChange(storeName, key, { removed: true })
+    }
+    if (db) {
+      await deleteStoreKeys(
+        db,
+        storeName,
+        toRemove.map((entry) => entry.key),
+      )
+    }
+  }
+
+  const objectStores: Array<[string, (record: Record<string, unknown>) => boolean]> = [
+    ['ideas', (record) => workspaceRefsFromValue(record, workspaceId)],
+    ['goals', (record) => workspaceRefsFromValue(record, workspaceId)],
+    ['events', (record) => workspaceRefsFromValue(record, workspaceId)],
+    ['forms', (record) => workspaceRefsFromValue(record, workspaceId)],
+    ['flows', (record) => workspaceRefsFromValue(record, workspaceId)],
+    ['vault', (record) => workspaceRefsFromValue(record, workspaceId)],
+    ['totp', (record) => workspaceRefsFromValue(record, workspaceId)],
+    [
+      'agentSessions',
+      (record) => {
+        const matched = workspaceRefsFromValue(record, workspaceId)
+        if (matched && typeof record.id === 'string' && record.id) removedSessionIds.add(record.id)
+        return matched
+      },
+    ],
+  ]
+
+  for (const [storeName, predicate] of objectStores) {
+    await purgeStore(storeName, predicate)
+  }
+
+  if (removedSessionIds.size > 0) {
+    const sessionPredicate = (record: Record<string, unknown>) =>
+      (typeof record.sessionId === 'string' && removedSessionIds.has(record.sessionId)) ||
+      (typeof record.session_id === 'string' && removedSessionIds.has(record.session_id)) ||
+      workspaceRefsFromValue(record, workspaceId)
+    await purgeStore('agentMessages', sessionPredicate)
+    await purgeStore('agentCheckpoints', sessionPredicate)
+  } else {
+    await purgeStore('agentMessages', (record) =>
+      workspaceRefsFromValue(record, workspaceId),
+    )
+    await purgeStore('agentCheckpoints', (record) =>
+      workspaceRefsFromValue(record, workspaceId),
+    )
+  }
+
+  const pendingPredicate = (record: Record<string, unknown>) => {
+    if (workspaceRefsFromValue(record, workspaceId)) return true
+    const source = (record as { sourceWorkspaceId?: unknown }).sourceWorkspaceId
+    const target = (record as { targetWorkspaceId?: unknown }).targetWorkspaceId
+    if (source === workspaceId || target === workspaceId) return true
+    const kind = typeof record.kind === 'string' ? record.kind : ''
+    const id = typeof record.id === 'string' ? record.id : ''
+    return Boolean(id && removedAllIds.has(id))
+  }
+  await purgeStore('pending', pendingPredicate)
+
+  const memoryEntries = Array.from(memoryCache.entries())
+  const mergedCache = new Map<string, CacheEntry<unknown>>()
+  for (const [name, entry] of memoryEntries) mergedCache.set(name, entry)
+  if (db) {
+    const diskEntries = await readAllStoreRows<CacheEntry<unknown>>(db, 'cache')
+    for (const rawEntry of diskEntries) {
+      const entry = normalizeCacheEntry<unknown>(rawEntry)
+      if (entry && !mergedCache.has(entry.name)) mergedCache.set(entry.name, entry)
+    }
+  }
+
+  const detailKeys = ['form:', 'flow:', 'agent:session:', 'agent:messages:', 'agent:handoff:', 'form-responses:']
+  for (const [name, entry] of mergedCache) {
+    let nextItems: unknown[] | null = null
+    if (name === 'shell' || name === 'notifications') continue
+    if (
+      name.startsWith('search_') ||
+      (name.startsWith('workspace:invite-default:') && name.endsWith(`:${workspaceId}`)) ||
+      (name.startsWith('workspace:invites:') && name.endsWith(`:${workspaceId}`)) ||
+      name.endsWith(`_${workspaceId}`)
+    ) {
+      nextItems = []
+    } else if (detailKeys.some((prefix) => name.startsWith(prefix))) {
+      const removed = entry.items.some((item) => {
+        if (!item || typeof item !== 'object') return false
+        const record = item as Record<string, unknown>
+        const id = typeof record.id === 'string' ? record.id : ''
+        const sessionId = typeof record.sessionId === 'string' ? record.sessionId : ''
+        return (
+          (id && removedAllIds.has(id)) ||
+          (sessionId && removedSessionIds.has(sessionId)) ||
+          workspaceRefsFromValue(record, workspaceId)
+        )
+      })
+      if (removed) nextItems = []
+    } else {
+      const filtered = entry.items.filter((item) => {
+        if (!item || typeof item !== 'object') return true
+        const record = item as Record<string, unknown>
+        const id = typeof record.id === 'string' ? record.id : ''
+        const sessionId = typeof record.sessionId === 'string' ? record.sessionId : ''
+        if (id && removedAllIds.has(id)) return false
+        if (sessionId && removedSessionIds.has(sessionId)) return false
+        if (workspaceRefsFromValue(record, workspaceId)) return false
+        const payload = record.payload
+        if (payload && typeof payload === 'object' && workspaceRefsFromValue(payload, workspaceId)) {
+          return false
+        }
+        return true
+      })
+      if (filtered.length !== entry.items.length) nextItems = filtered
+    }
+    if (!nextItems) continue
+    const nextEntry: CacheEntry<unknown> = {
+      name,
+      items: nextItems,
+      savedAt: new Date().toISOString(),
+    }
+    memoryCache.set(name, nextEntry)
+    notifyChange('cache', name, { cacheEntry: nextEntry })
+    await putCacheEntry(db, nextEntry)
+  }
+
+  try {
+    const storageKey = 'kylrix_active_workspace'
+    if (window.localStorage.getItem(storageKey) === workspaceId) {
+      window.localStorage.removeItem(storageKey)
+      window.dispatchEvent(new CustomEvent('kylrix:active-workspace-changed'))
+    }
+  } catch {
+    /* storage unavailable */
+  }
+}

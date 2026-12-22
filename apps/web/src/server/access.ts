@@ -234,22 +234,43 @@ export async function loadCollabResource(
         const row = (
           await db
             .select({
+              id: workflows.id,
               ownerId: workflows.ownerId,
               title: workflows.name,
               workflowId: workflows.workflowId,
+              metadata: workflows.metadata,
             })
             .from(workflows)
             .where(or(eq(workflows.workflowId, resourceId), eq(workflows.id, resourceId)))
             .limit(1)
         ).at(0)
-        return row
-          ? {
-              type,
-              ownerId: row.ownerId ?? '',
-              title: row.title,
-              canonicalId: row.workflowId,
-            }
-          : null
+        if (!row) return null
+        const workspaceIds = new Set<string>()
+        try {
+          const meta = JSON.parse(row.metadata ?? '{}') as Record<string, unknown>
+          const direct = meta.workspaceId ?? meta.projectId
+          if (typeof direct === 'string' && direct.trim()) workspaceIds.add(direct.trim())
+        } catch {
+          /* ignore malformed metadata */
+        }
+        const links = await db
+          .select({ workspaceId: workspaceObjects.workspaceId })
+          .from(workspaceObjects)
+          .where(
+            and(
+              inArray(workspaceObjects.entityKind, ['flow', 'flows', 'workflow', 'workflows']),
+              inArray(workspaceObjects.entityId, [row.id, row.workflowId].filter(Boolean)),
+            ),
+          )
+          .limit(20)
+        for (const link of links) workspaceIds.add(link.workspaceId)
+        return {
+          type,
+          ownerId: row.ownerId ?? '',
+          title: row.title,
+          canonicalId: row.workflowId,
+          workspaceIds: workspaceIds.size > 0 ? Array.from(workspaceIds) : undefined,
+        }
       }
       case 'agent_session': {
         const row = (
@@ -302,12 +323,24 @@ async function workspaceMembershipPermission(
   const ids = Array.from(new Set((workspaceIds ?? []).filter(Boolean)))
   if (ids.length === 0) return null
   await ensureWorkspaceInviteSchema()
-  const rows = await db
-    .select({ role: workspaceMembers.role, accessScope: workspaceMembers.accessScope })
-    .from(workspaceMembers)
-    .where(and(eq(workspaceMembers.userId, userId), inArray(workspaceMembers.workspaceId, ids)))
-    .limit(ids.length)
-  let best: CollaboratorPermission | null = null
+  const [rows, owned] = await Promise.all([
+    db
+      .select({ role: workspaceMembers.role, accessScope: workspaceMembers.accessScope })
+      .from(workspaceMembers)
+      .where(and(eq(workspaceMembers.userId, userId), inArray(workspaceMembers.workspaceId, ids)))
+      .limit(ids.length),
+    db
+      .select({ id: workspaces.id })
+      .from(workspaces)
+      .where(
+        and(
+          inArray(workspaces.id, ids),
+          or(eq(workspaces.creatorId, userId), eq(workspaces.ownerId, userId)),
+        ),
+      )
+      .limit(ids.length),
+  ])
+  let best: CollaboratorPermission | null = owned.length > 0 ? 'admin' : null
   for (const row of rows) {
     const next = workspaceRolePermission(row.role, row.accessScope)
     if (!best || PERMISSION_RANK[next] > PERMISSION_RANK[best]) best = next
@@ -321,8 +354,8 @@ export async function userResourcePermission(
   resourceId: string,
 ): Promise<CollaboratorPermission | null> {
   if (!userId) return null
-  if (resource.ownerId === userId) return 'admin'
   if (resource.type === 'workspace') {
+    if (resource.ownerId === userId) return 'admin'
     await ensureWorkspaceInviteSchema()
     const member = (
       await db
@@ -338,10 +371,14 @@ export async function userResourcePermission(
     }
   }
   if (resource.type !== 'workspace') {
-    const workspacePermission = await workspaceMembershipPermission(userId, resource.workspaceIds)
-    if (workspacePermission) return workspacePermission
     const linked = (resource.workspaceIds ?? []).filter(Boolean)
-    if (linked.length === 0 && resource.ownerId) {
+    if (linked.length > 0) {
+      const workspacePermission = await workspaceMembershipPermission(userId, linked)
+      if (workspacePermission) return workspacePermission
+      return null
+    }
+    if (resource.ownerId === userId) return 'admin'
+    if (resource.ownerId) {
       const personalAccess = await getWorkspaceAccess(userId, resource.ownerId)
       if (personalAccess) {
         return workspaceRolePermission(personalAccess.role, personalAccess.scope)
@@ -458,7 +495,21 @@ export async function resolveResourceAccess(
         ? await flowMatchesGrant(grant, resourceId)
         : grantHasResource(grant, type, resourceId)
     if (!matches) return makeDecision(null, true, null)
-    return makeDecision(grant.permission, true, resource ?? null)
+    const loaded = resource === undefined ? await loadCollabResource(type, resourceId) : resource
+    if (loaded) {
+      if (type === 'workspace') {
+        if (!(await getWorkspaceAccess(actor.userId, resourceId))) {
+          return makeDecision(null, true, loaded)
+        }
+      } else if ((loaded.workspaceIds ?? []).filter(Boolean).length > 0) {
+        const membership = await workspaceMembershipPermission(
+          actor.userId,
+          loaded.workspaceIds,
+        )
+        if (!membership) return makeDecision(null, true, loaded)
+      }
+    }
+    return makeDecision(grant.permission, true, loaded ?? null)
   }
   if (actor.category === 'collaborator_token') return makeDecision(null, true, null)
   return resolveUserResourceAccess(actor.userId, type, resourceId, resource)

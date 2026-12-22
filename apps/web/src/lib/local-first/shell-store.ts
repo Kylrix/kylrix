@@ -1,4 +1,4 @@
-import { readCache, writeCache } from '../offline/store'
+import { purgeLocalWorkspaceData, readCache, writeCache } from '../offline/store'
 import { listNotifications } from '../../server/notifications'
 import type { Notification } from '../../server/notifications'
 import { getCurrentSession } from '../../server/session'
@@ -6,6 +6,8 @@ import type { SessionUser } from '../../server/session'
 import { listWorkspaces } from '../../server/workspaces'
 import type { Workspace } from '../../server/workspaces'
 import { LOCAL_FIRST_TTL_MS } from './freshness'
+import { queuePreferencePatch } from '../preference-sync'
+import { ACTIVE_WORKSPACE_PREFERENCE_KEY } from '../preferences'
 
 export type ShellSnapshot = {
   user: SessionUser | null
@@ -190,6 +192,14 @@ export async function refreshShell(options?: {
     }
 
     if (anyFulfilled) {
+      const sameUser = Boolean(
+        prior.user?.id && user?.id && prior.user.id === user.id,
+      )
+      const removedWorkspaceIds = sameUser && workspacesResult.status === 'fulfilled'
+        ? prior.workspaces
+            .map((workspace) => workspace.id)
+            .filter((id) => !workspaces.some((workspace) => workspace.id === id))
+        : []
       if (sessionResult.status === 'fulfilled' && !sessionResult.value) {
         workspaces = []
         notifications = []
@@ -201,6 +211,35 @@ export async function refreshShell(options?: {
       updateShell({ user, workspaces, notifications })
       await persistShellCache(currentShell ?? { user, workspaces, notifications })
       if (sessionFailed) return
+      if (removedWorkspaceIds.length > 0) {
+        const storedActive =
+          typeof window === 'undefined'
+            ? null
+            : (() => {
+                try {
+                  return window.localStorage.getItem('kylrix_active_workspace')
+                } catch {
+                  return null
+                }
+              })()
+        for (const workspaceId of removedWorkspaceIds) {
+          await purgeLocalWorkspaceData(workspaceId)
+        }
+        if (
+          storedActive &&
+          removedWorkspaceIds.includes(storedActive) &&
+          user?.id &&
+          typeof window !== 'undefined'
+        ) {
+          try {
+            window.localStorage.removeItem('kylrix_active_workspace')
+          } catch {
+            /* storage unavailable */
+          }
+          window.dispatchEvent(new CustomEvent('kylrix:active-workspace-changed'))
+          queuePreferencePatch(user.id, { [ACTIVE_WORKSPACE_PREFERENCE_KEY]: null })
+        }
+      }
     } else {
       const cached = await readShellCache()
       if (cached) updateShell(cached)

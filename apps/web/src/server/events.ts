@@ -90,7 +90,13 @@ export const listEvents = createServerFn({ method: 'GET' }).handler(
     const userId = await currentUserId()
     if (!userId) return []
 
-    const scope = await eventReadScope(userId)
+    const [scope, wsIds, personal] = await Promise.all([
+      eventReadScope(userId),
+      myWorkspaceIds(userId),
+      getPersonalWorkspaceGrants(userId),
+    ])
+    const personalOwners = personal.readOwnerIds.filter((id) => id !== userId)
+    const readableWorkspaces = new Set(wsIds)
 
     const rows = await db
       .select({
@@ -115,7 +121,12 @@ export const listEvents = createServerFn({ method: 'GET' }).handler(
       .orderBy(asc(events.startTime))
       .limit(LIST_LIMIT)
 
-    return rows.map((row) => ({
+    return rows
+      .filter((row) => {
+        if (row.workspaceId) return readableWorkspaces.has(row.workspaceId)
+        return row.creatorId === userId || personalOwners.includes(row.creatorId)
+      })
+      .map((row) => ({
       id: row.id,
       creatorId: row.creatorId,
       title: row.title,
@@ -180,6 +191,7 @@ export const createEvent = createServerFn({ method: 'POST' })
       ? await db
           .select({
             creatorId: events.creatorId,
+            workspaceId: events.workspaceId,
             isPublic: events.isPublic,
             createdAt: events.createdAt,
             updatedAt: events.updatedAt,
@@ -194,6 +206,12 @@ export const createEvent = createServerFn({ method: 'POST' })
     const existing = existingRows.at(0)
     if (existing && existing.creatorId !== userId) {
       throw new Error('Event not found')
+    }
+    if (
+      existing?.workspaceId &&
+      !(await canWriteToWorkspace(userId, existing.workspaceId))
+    ) {
+      throw new Error('You do not have access to this event')
     }
     if (existing && (existing.isTrash || existing.isDeleted || existing.deletedAt)) {
       return conflictResult(
@@ -339,7 +357,7 @@ export const deleteEvent = createServerFn({ method: 'POST' })
       .where(eq(events.id, data.id))
       .limit(1)
     if (rows.length === 0) throw new Error('Event not found')
-    if (rows[0].creatorId !== userId && !(await canEditEvent(userId, data.id))) {
+    if (!(await canEditEvent(userId, data.id))) {
       throw new Error('You do not have access to this event')
     }
     if (rows[0].isTrash || rows[0].isDeleted || rows[0].deletedAt) {
@@ -393,11 +411,17 @@ export const getEvent = createServerFn({ method: 'GET' })
     const userId = await currentUserId()
     if (!userId) return null
 
-    const scope = await eventReadScope(userId)
+    const [scope, wsIds, personal] = await Promise.all([
+      eventReadScope(userId),
+      myWorkspaceIds(userId),
+      getPersonalWorkspaceGrants(userId),
+    ])
+    const personalOwners = personal.readOwnerIds.filter((id) => id !== userId)
 
     const rows = await db
       .select({
         id: events.id,
+        creatorId: events.creatorId,
         title: events.title,
         description: events.description,
         startTime: events.startTime,
@@ -425,6 +449,11 @@ export const getEvent = createServerFn({ method: 'GET' })
 
     const row = rows.at(0)
     if (!row) return null
+    if (row.workspaceId) {
+      if (!wsIds.includes(row.workspaceId)) return null
+    } else if (row.creatorId !== userId && !personalOwners.includes(row.creatorId)) {
+      return null
+    }
 
     return {
       id: row.id,
@@ -486,7 +515,7 @@ export const updateEvent = createServerFn({ method: 'POST' })
       .where(eq(events.id, data.id))
       .limit(1)
     if (rows.length === 0) throw new Error('Event not found')
-    if (rows[0].creatorId !== userId && !(await canEditEvent(userId, data.id))) {
+    if (!(await canEditEvent(userId, data.id))) {
       throw new Error('You do not have access to this event')
     }
     if (rows[0].isTrash || rows[0].isDeleted || rows[0].deletedAt) {
@@ -562,7 +591,7 @@ export const setEventPublic = createServerFn({ method: 'POST' })
       .where(eq(events.id, data.id))
       .limit(1)
     if (rows.length === 0) throw new Error('Event not found')
-    if (rows[0].creatorId !== userId && !(await canEditEvent(userId, data.id))) {
+    if (!(await canEditEvent(userId, data.id))) {
       throw new Error('You do not have access to this event')
     }
     if (rows[0].isTrash || rows[0].isDeleted || rows[0].deletedAt) {
@@ -660,7 +689,7 @@ export const setEventReminderEnabled = createServerFn({ method: 'POST' })
       .where(eq(events.id, data.id))
       .limit(1)
     if (rows.length === 0) throw new Error('Event not found')
-    if (rows[0].creatorId !== userId && !(await canEditEvent(userId, data.id))) {
+    if (!(await canEditEvent(userId, data.id))) {
       throw new Error('You do not have access to this event')
     }
     if (rows[0].isTrash || rows[0].isDeleted || rows[0].deletedAt) {

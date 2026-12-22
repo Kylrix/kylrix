@@ -19,6 +19,7 @@ import { ensureWorkspaceInviteSchema } from './db/migrate-workspaces'
 import { createNotification, notifyWorkspaceCollaborator } from './notifications-send'
 import { broadcastRealtimeEvent } from './realtime'
 import { assertCanCreateWorkspace, assertWorkspaceMemberCapacity } from './billing/entitlements'
+import { revokeWorkspaceAccessTokensForUser } from './pats'
 
 export type WorkspaceAccessScope = 'read' | 'write' | 'admin'
 
@@ -1130,6 +1131,67 @@ export const updateWorkspaceMember = createServerFn({ method: 'POST' })
     }
   })
 
+
+async function workspaceLinkedObjectIds(workspaceId: string): Promise<string[]> {
+  try {
+    const rows = await db
+      .select({ entityId: workspaceObjects.entityId })
+      .from(workspaceObjects)
+      .where(eq(workspaceObjects.workspaceId, workspaceId))
+      .limit(5000)
+    return Array.from(new Set(rows.map((row) => row.entityId).filter(Boolean)))
+  } catch {
+    return []
+  }
+}
+
+export async function revokeUserWorkspaceAccess(
+  workspaceId: string,
+  targetUserId: string,
+  linkedObjectIds?: readonly string[],
+): Promise<void> {
+  const objectIds = linkedObjectIds
+    ? Array.from(new Set(linkedObjectIds.filter(Boolean)))
+    : await workspaceLinkedObjectIds(workspaceId)
+  const resourceIds = Array.from(new Set([workspaceId, ...objectIds]))
+  if (resourceIds.length > 0) {
+    try {
+      await db
+        .delete(collaborators)
+        .where(
+          and(
+            eq(collaborators.userId, targetUserId),
+            inArray(collaborators.resourceId, resourceIds),
+          ),
+        )
+    } catch {
+      /* tables may not exist on older databases */
+    }
+  }
+  await revokeWorkspaceAccessTokensForUser(targetUserId, workspaceId, objectIds)
+}
+
+async function cleanupWorkspaceRemoval(
+  workspaceId: string,
+  removedUserIds: readonly string[],
+): Promise<void> {
+  const linkedIds = await workspaceLinkedObjectIds(workspaceId)
+  for (const targetUserId of Array.from(new Set(removedUserIds)).filter(Boolean)) {
+    await revokeUserWorkspaceAccess(workspaceId, targetUserId, linkedIds)
+  }
+}
+
+export async function deleteWorkspaceLinkedCollaborators(workspaceId: string): Promise<void> {
+  const linkedIds = await workspaceLinkedObjectIds(workspaceId)
+  const resourceIds = Array.from(new Set([workspaceId, ...linkedIds]))
+  if (resourceIds.length === 0) return
+  try {
+    await db.delete(collaborators).where(inArray(collaborators.resourceId, resourceIds))
+  } catch {
+    /* tables may not exist on older databases */
+  }
+}
+
 export const removeWorkspaceMember = createServerFn({ method: 'POST' })
   .validator((input: { workspaceId: string; userId: string }) => ({
     workspaceId: String(input.workspaceId),
@@ -1166,6 +1228,7 @@ export const removeWorkspaceMember = createServerFn({ method: 'POST' })
           eq(workspaceMembers.userId, data.userId),
         ),
       )
+    await cleanupWorkspaceRemoval(data.workspaceId, [data.userId])
 
     await broadcastRealtimeEvent({
       userId,
@@ -2083,9 +2146,10 @@ export const deleteWorkspace = createServerFn({ method: 'POST' })
     if (!recipients.includes(userId)) recipients.push(userId)
     await db.delete(workspaceInviteUses).where(eq(workspaceInviteUses.workspaceId, data.id))
     await db.delete(workspaceScopedInvites).where(eq(workspaceScopedInvites.workspaceId, data.id))
-    await db.delete(workspaceObjects).where(eq(workspaceObjects.workspaceId, data.id))
     await db.delete(workspaceMembers).where(eq(workspaceMembers.workspaceId, data.id))
-    await db.delete(collaborators).where(eq(collaborators.resourceId, data.id))
+    await cleanupWorkspaceRemoval(data.id, recipients)
+    await deleteWorkspaceLinkedCollaborators(data.id)
+    await db.delete(workspaceObjects).where(eq(workspaceObjects.workspaceId, data.id))
     await db.delete(workspaces).where(eq(workspaces.id, data.id))
     await broadcastRealtimeEvent({
       userId,
@@ -2116,6 +2180,7 @@ export const leaveWorkspace = createServerFn({ method: 'POST' })
       .where(
         and(eq(workspaceMembers.workspaceId, data.id), eq(workspaceMembers.userId, userId)),
       )
+    await cleanupWorkspaceRemoval(data.id, [userId])
     await broadcastRealtimeEvent({
       userId,
       recipientIds: recipients,

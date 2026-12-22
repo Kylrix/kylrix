@@ -117,13 +117,14 @@ export const listGoals = createServerFn({ method: 'GET' }).handler(async (): Pro
 
   return rows
     .filter((row) => {
+      if (row.workspaceId) {
+        if (!wsIds.includes(row.workspaceId)) return false
+        if (row.isEncrypted && !keychainIds.has(row.workspaceId)) return false
+        return true
+      }
       if (row.userId === userId) return true
-      const scopeId =
-        row.workspaceId ??
-        (personalReadOwnerIds.includes(row.userId) ? row.userId : null)
-      if (!scopeId) return false
-      if (row.isEncrypted && !keychainIds.has(scopeId)) return false
-      return true
+      if (!personalReadOwnerIds.includes(row.userId)) return false
+      return !row.isEncrypted || keychainIds.has(row.userId)
     })
     .map((row) => ({
       id: row.id,
@@ -189,6 +190,7 @@ export const createGoal = createServerFn({ method: 'POST' })
       ? await db
           .select({
             userId: goals.userId,
+            workspaceId: goals.workspaceId,
             completedAt: goals.completedAt,
             createdAt: goals.createdAt,
             updatedAt: goals.updatedAt,
@@ -203,6 +205,12 @@ export const createGoal = createServerFn({ method: 'POST' })
     const existing = existingRows.at(0)
     if (existing && existing.userId !== userId) {
       throw new Error('Goal not found')
+    }
+    if (
+      existing?.workspaceId &&
+      !(await canWriteToWorkspace(userId, existing.workspaceId))
+    ) {
+      throw new Error('You do not have access to this goal')
     }
     if (existing && (existing.isTrashed || existing.deletedAt)) {
       return conflictResult(
@@ -329,12 +337,12 @@ async function canMutateGoal(
   userId: string,
   row: { userId: string; workspaceId: string | null; isEncrypted: boolean | null },
 ): Promise<boolean> {
-  if (row.userId === userId) return true
-  if (!row.workspaceId) {
-    return canAccessPersonalWorkspaceEntity(userId, row.userId, 'write', Boolean(row.isEncrypted))
+  if (row.workspaceId) {
+    if (!(await canWriteToWorkspace(userId, row.workspaceId))) return false
+    return !row.isEncrypted || canUseWorkspaceKeychain(userId, row.workspaceId)
   }
-  if (!(await canWriteToWorkspace(userId, row.workspaceId))) return false
-  return !row.isEncrypted || canUseWorkspaceKeychain(userId, row.workspaceId)
+  if (row.userId === userId) return true
+  return canAccessPersonalWorkspaceEntity(userId, row.userId, 'write', Boolean(row.isEncrypted))
 }
 
 export const updateGoalStatus = createServerFn({ method: 'POST' })
@@ -361,7 +369,7 @@ export const updateGoalStatus = createServerFn({ method: 'POST' })
       .where(eq(goals.id, data.id))
       .limit(1)
     if (rows.length === 0) throw new Error('Goal not found')
-    if (rows[0].userId !== userId && !(await canMutateGoal(userId, rows[0]))) {
+    if (!(await canMutateGoal(userId, rows[0]))) {
       throw new Error('You do not have access to this goal')
     }
     if (rows[0].isTrashed || rows[0].deletedAt) {
@@ -435,7 +443,7 @@ export const deleteGoal = createServerFn({ method: 'POST' })
       .where(eq(goals.id, data.id))
       .limit(1)
     if (rows.length === 0) throw new Error('Goal not found')
-    if (rows[0].userId !== userId && !(await canMutateGoal(userId, rows[0]))) {
+    if (!(await canMutateGoal(userId, rows[0]))) {
       throw new Error('You do not have access to this goal')
     }
     if (rows[0].isTrashed || rows[0].deletedAt) {
@@ -525,11 +533,12 @@ export const getGoal = createServerFn({ method: 'GET' })
 
     const row = rows.at(0)
     if (!row) return null
-    if (row.userId !== userId) {
-      const scopeId =
-        row.workspaceId ??
-        (personalReadOwnerIds.includes(row.userId) ? row.userId : null)
-      if (!scopeId || (row.isEncrypted && !keychainIds.has(scopeId))) return null
+    if (row.workspaceId) {
+      if (!wsIds.includes(row.workspaceId)) return null
+      if (row.isEncrypted && !keychainIds.has(row.workspaceId)) return null
+    } else if (row.userId !== userId) {
+      if (!personalReadOwnerIds.includes(row.userId)) return null
+      if (row.isEncrypted && !keychainIds.has(row.userId)) return null
     }
 
     return {
@@ -602,7 +611,7 @@ export const updateGoal = createServerFn({ method: 'POST' })
       .where(eq(goals.id, data.id))
       .limit(1)
     if (rows.length === 0) throw new Error('Goal not found')
-    if (rows[0].userId !== userId && !(await canMutateGoal(userId, rows[0]))) {
+    if (!(await canMutateGoal(userId, rows[0]))) {
       throw new Error('You do not have access to this goal')
     }
     if (rows[0].isTrashed || rows[0].deletedAt) {
@@ -671,7 +680,7 @@ export const setGoalPublic = createServerFn({ method: 'POST' })
       .where(eq(goals.id, data.id))
       .limit(1)
     if (rows.length === 0) throw new Error('Goal not found')
-    if (rows[0].userId !== userId && !(await canMutateGoal(userId, rows[0]))) {
+    if (!(await canMutateGoal(userId, rows[0]))) {
       throw new Error('You do not have access to this goal')
     }
     if (rows[0].isTrashed || rows[0].deletedAt) {
@@ -781,7 +790,7 @@ export const setGoalReminderEnabled = createServerFn({ method: 'POST' })
       .where(eq(goals.id, data.id))
       .limit(1)
     if (rows.length === 0) throw new Error('Goal not found')
-    if (rows[0].userId !== userId && !(await canMutateGoal(userId, rows[0]))) {
+    if (!(await canMutateGoal(userId, rows[0]))) {
       throw new Error('You do not have access to this goal')
     }
     if (rows[0].isTrashed || rows[0].deletedAt) {

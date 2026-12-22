@@ -90,13 +90,14 @@ export const listIdeas = createServerFn({ method: 'GET' }).handler(async (): Pro
 
   return rows
     .filter((row) => {
+      if (row.workspaceId) {
+        if (!wsIds.includes(row.workspaceId)) return false
+        if (row.isEncrypted && !keychainIds.has(row.workspaceId)) return false
+        return true
+      }
       if (row.userId === userId) return true
-      const scopeId =
-        row.workspaceId ??
-        (personalReadOwnerIds.includes(row.userId) ? row.userId : null)
-      if (!scopeId) return false
-      if (row.isEncrypted && !keychainIds.has(scopeId)) return false
-      return true
+      if (!personalReadOwnerIds.includes(row.userId)) return false
+      return !row.isEncrypted || keychainIds.has(row.userId)
     })
     .map((row) => ({
       id: row.id,
@@ -158,6 +159,7 @@ export const createIdea = createServerFn({ method: 'POST' })
       ? await db
           .select({
             userId: ideas.userId,
+            workspaceId: ideas.workspaceId,
             createdAt: ideas.createdAt,
             updatedAt: ideas.updatedAt,
             isTrashed: ideas.isTrashed,
@@ -171,6 +173,12 @@ export const createIdea = createServerFn({ method: 'POST' })
 
     if (existing && existing.userId !== userId) {
       throw new Error('Idea not found')
+    }
+    if (
+      existing?.workspaceId &&
+      !(await canWriteToWorkspace(userId, existing.workspaceId))
+    ) {
+      throw new Error('You do not have access to this idea')
     }
     if (existing && (existing.isTrashed || existing.deletedAt)) {
       return conflictResult(
@@ -316,11 +324,12 @@ export const getIdea = createServerFn({ method: 'GET' })
 
     const row = rows.at(0)
     if (!row) return null
-    if (row.userId !== userId) {
-      const scopeId =
-        row.workspaceId ??
-        (personalReadOwnerIds.includes(row.userId) ? row.userId : null)
-      if (!scopeId || (row.isEncrypted && !keychainIds.has(scopeId))) return null
+    if (row.workspaceId) {
+      if (!wsIds.includes(row.workspaceId)) return null
+      if (row.isEncrypted && !keychainIds.has(row.workspaceId)) return null
+    } else if (row.userId !== userId) {
+      if (!personalReadOwnerIds.includes(row.userId)) return null
+      if (row.isEncrypted && !keychainIds.has(row.userId)) return null
     }
 
     return {
@@ -385,16 +394,17 @@ export const updateIdea = createServerFn({ method: 'POST' })
       .limit(1)
     const existing = rows.at(0)
     if (!existing) throw new Error('Idea not found')
-    if (existing.userId !== userId) {
+    {
       const allowed = existing.workspaceId
         ? (await canWriteToWorkspace(userId, existing.workspaceId)) &&
           (!existing.isEncrypted || (await canUseWorkspaceKeychain(userId, existing.workspaceId)))
-        : await canAccessPersonalWorkspaceEntity(
+        : existing.userId === userId ||
+          (await canAccessPersonalWorkspaceEntity(
             userId,
             existing.userId,
             'write',
             Boolean(existing.isEncrypted),
-          )
+          ))
       if (!allowed) throw new Error('You do not have access to this idea')
     }
     if (existing.isTrashed || existing.deletedAt) {
@@ -470,16 +480,17 @@ export const deleteIdea = createServerFn({ method: 'POST' })
       .limit(1)
     const existing = rows.at(0)
     if (!existing) throw new Error('Idea not found')
-    if (existing.userId !== userId) {
+    {
       const allowed = existing.workspaceId
         ? (await canWriteToWorkspace(userId, existing.workspaceId)) &&
           (!existing.isEncrypted || (await canUseWorkspaceKeychain(userId, existing.workspaceId)))
-        : await canAccessPersonalWorkspaceEntity(
+        : existing.userId === userId ||
+          (await canAccessPersonalWorkspaceEntity(
             userId,
             existing.userId,
             'write',
             Boolean(existing.isEncrypted),
-          )
+          ))
       if (!allowed) throw new Error('You do not have access to this idea')
     }
     if (existing.isTrashed || existing.deletedAt) {

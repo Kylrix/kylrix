@@ -1,7 +1,8 @@
 import { ulid } from '@kylrix/protocol'
 import { and, asc, desc, eq, gt, sql } from 'drizzle-orm'
 import { db } from './db/client'
-import { agenticSessionCheckpoints, agenticSessions, workspaces } from './db/schema'
+import { agenticSessionCheckpoints, agenticSessions, workspaceObjects, workspaces } from './db/schema'
+import { getWorkspaceCapabilities } from './workspaces'
 
 export const CHECKPOINT_SUMMARY_MAX = 8_000
 export const CHECKPOINT_STATE_MAX = 24_000
@@ -167,7 +168,29 @@ export async function loadOwnedSession(userId: string, sessionId: string) {
       ),
     )
     .limit(1)
-  return rows.at(0) ?? null
+  const row = rows.at(0)
+  if (!row) return null
+  const workspaceId = row.workspaceId ?? row.projectId ?? null
+  if (workspaceId) {
+    const capabilities = await getWorkspaceCapabilities(userId)
+    if (!capabilities.readIds.includes(workspaceId)) return null
+  }
+  const links = await db
+    .select({ workspaceId: workspaceObjects.workspaceId })
+    .from(workspaceObjects)
+    .where(
+      and(
+        eq(workspaceObjects.entityId, row.id),
+        eq(workspaceObjects.entityKind, 'agent_session'),
+      ),
+    )
+    .limit(10)
+  if (links.length > 0) {
+    const capabilities = await getWorkspaceCapabilities(userId)
+    const readable = new Set(capabilities.readIds)
+    if (!links.some((link) => readable.has(link.workspaceId))) return null
+  }
+  return row
 }
 
 export async function listCheckpoints(

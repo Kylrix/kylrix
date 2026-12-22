@@ -13,7 +13,7 @@ import { broadcastRealtimeEvent } from './realtime'
 import { conflictResult, isStaleExpected, parseExpectedUpdatedAt } from './sync-guard'
 import type { SyncMutationResult } from './sync-guard'
 import { assertProFeature, resolveUserPlanContext } from './billing/entitlements'
-import { canWriteToWorkspace } from './workspaces'
+import { canWriteToWorkspace, getWorkspaceCapabilities } from './workspaces'
 
 export type Flow = {
   id: string
@@ -158,7 +158,36 @@ export async function listFlowsForUser(userId: string, limit?: number): Promise<
         : LIST_LIMIT,
     )
 
-  return rows.map((row) => ({
+  const capabilities = await getWorkspaceCapabilities(userId)
+  const readableWorkspaces = new Set(capabilities.readIds)
+  const rowIds = rows.map((row) => row.id)
+  const linkedRows =
+    rowIds.length > 0
+      ? await db
+          .select({ entityId: workspaceObjects.entityId, workspaceId: workspaceObjects.workspaceId })
+          .from(workspaceObjects)
+          .where(
+            and(
+              inArray(workspaceObjects.entityId, rowIds),
+              inArray(workspaceObjects.entityKind, ['flow', 'flows', 'workflow', 'workflows']),
+            ),
+          )
+          .limit(LIST_LIMIT * 4)
+      : []
+  const linksByFlow = new Map<string, string[]>()
+  for (const link of linkedRows) {
+    const list = linksByFlow.get(link.entityId) ?? []
+    list.push(link.workspaceId)
+    linksByFlow.set(link.entityId, list)
+  }
+  const visibleRows = rows.filter((row) => {
+    const workspaceId = flowWorkspaceIdFromMetadata(row.metadata)
+    if (workspaceId && !readableWorkspaces.has(workspaceId)) return false
+    const linked = linksByFlow.get(row.id) ?? []
+    if (linked.length > 0 && !linked.some((id) => readableWorkspaces.has(id))) return false
+    return true
+  })
+  return visibleRows.map((row) => ({
     id: row.id,
     ownerId: row.ownerId,
     workflowId: row.workflowId,
@@ -229,7 +258,24 @@ async function loadFlowRow(id: string, userId: string) {
       ),
     )
     .limit(1)
-  return rows.at(0) ?? null
+  const row = rows.at(0)
+  if (!row) return null
+  const workspaceId = flowWorkspaceIdFromMetadata(row.metadata)
+  const capabilities = await getWorkspaceCapabilities(userId)
+  const readable = new Set(capabilities.readIds)
+  if (workspaceId && !readable.has(workspaceId)) return null
+  const links = await db
+    .select({ workspaceId: workspaceObjects.workspaceId })
+    .from(workspaceObjects)
+    .where(
+      and(
+        eq(workspaceObjects.entityId, row.id),
+        inArray(workspaceObjects.entityKind, ['flow', 'flows', 'workflow', 'workflows']),
+      ),
+    )
+    .limit(10)
+  if (links.length > 0 && !links.some((link) => readable.has(link.workspaceId))) return null
+  return row
 }
 
 async function loadAnyFlowRow(id: string) {
@@ -391,6 +437,12 @@ export const createFlow = createServerFn({ method: 'POST' })
       const existingWorkspaceId = flowWorkspaceIdFromMetadata(existing.metadata)
       const nextWorkspaceId =
         data.workspaceId === undefined ? existingWorkspaceId : data.workspaceId
+      if (existingWorkspaceId && !(await canWriteToWorkspace(userId, existingWorkspaceId))) {
+        throw new Error('Flow not found')
+      }
+      if (nextWorkspaceId && !(await canWriteToWorkspace(userId, nextWorkspaceId))) {
+        throw new Error('You do not have access to that workspace')
+      }
       const metadata =
         data.workspaceId === undefined
           ? existing.metadata

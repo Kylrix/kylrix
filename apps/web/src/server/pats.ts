@@ -946,6 +946,90 @@ export async function revokeTokenForUser(userId: string, id: string) {
   return { ok: true }
 }
 
+export async function revokeWorkspaceAccessTokensForUser(
+  userId: string,
+  workspaceId: string,
+  objectIds: readonly string[] = [],
+): Promise<void> {
+  if (!userId || !workspaceId) return
+  try {
+    await ensureTokenSchema()
+  } catch {
+    return
+  }
+  const resourceIds = new Set([workspaceId, ...objectIds.filter(Boolean)])
+  const rows = await db
+    .select({ id: apiKeys.id, metadata: apiKeys.metadata })
+    .from(apiKeys)
+    .where(and(eq(apiKeys.referenceId, userId), eq(apiKeys.enabled, true)))
+    .limit(1000)
+  const tokenIds = rows.map((row) => row.id)
+  const tokenSet = new Set(tokenIds)
+  const grantRows =
+    tokenIds.length > 0
+      ? await db
+          .select({
+            tokenId: tokenGrants.tokenId,
+            resourceId: tokenGrants.resourceId,
+            resources: tokenGrants.resources,
+          })
+          .from(tokenGrants)
+          .where(and(inArray(tokenGrants.tokenId, tokenIds), isNull(tokenGrants.revokedAt)))
+          .limit(2000)
+      : []
+  const revokeIds = new Set<string>()
+  for (const row of rows) {
+    const meta = parseMeta(row.metadata)
+    if (meta.workspaceId === workspaceId) revokeIds.add(row.id)
+  }
+  for (const grant of grantRows) {
+    if (resourceIds.has(grant.resourceId)) {
+      revokeIds.add(grant.tokenId)
+      continue
+    }
+    if (grant.resources) {
+      try {
+        const parsed: unknown = JSON.parse(grant.resources)
+        if (
+          Array.isArray(parsed) &&
+          parsed.some((entry) => {
+            if (!entry || typeof entry !== 'object') return false
+            const id = (entry as { resourceId?: unknown }).resourceId
+            return typeof id === 'string' && resourceIds.has(id)
+          })
+        ) {
+          revokeIds.add(grant.tokenId)
+        }
+      } catch {
+        /* ignore malformed grant resources */
+      }
+    }
+  }
+  for (const tokenId of revokeIds) {
+    if (!tokenSet.has(tokenId)) continue
+    try {
+      await auth.api.updateApiKey({ body: { keyId: tokenId, userId, enabled: false } })
+    } catch {
+      /* best effort */
+    }
+  }
+  if (revokeIds.size > 0) {
+    try {
+      await db
+        .update(tokenGrants)
+        .set({ revokedAt: new Date().toISOString() })
+        .where(
+          and(
+            inArray(tokenGrants.tokenId, Array.from(revokeIds)),
+            isNull(tokenGrants.revokedAt),
+          ),
+        )
+    } catch {
+      /* best effort */
+    }
+  }
+}
+
 export const revokeToken = createServerFn({ method: 'POST' })
   .validator((input: { id: string }) => ({ id: String(input.id) }))
   .handler(async ({ data }) => {

@@ -8,6 +8,7 @@ import {
 } from '../../lib/preferences'
 import type { PreferencesSyncEventDetail } from '../../lib/preferences'
 import { queuePreferencePatch } from '../../lib/preference-sync'
+import { purgeLocalWorkspaceData } from '../../lib/offline/store'
 
 const STORAGE_KEY = 'kylrix_active_workspace'
 export const ACTIVE_WORKSPACE_CHANGE_EVENT = 'kylrix:active-workspace-changed'
@@ -176,8 +177,12 @@ export function WorkspaceProvider({
       writeStoredActiveWorkspaceId(null)
       setActiveId(null)
       dispatchActiveWorkspaceChange()
+      void purgeLocalWorkspaceData(stored)
+      if (userId) {
+        queuePreferencePatch(userId, { [ACTIVE_WORKSPACE_PREFERENCE_KEY]: null })
+      }
     }
-  }, [workspaces, ownPersonalWorkspace?.id])
+  }, [workspaces, ownPersonalWorkspace?.id, userId])
 
   useEffect(() => {
     if (typeof window === 'undefined') return

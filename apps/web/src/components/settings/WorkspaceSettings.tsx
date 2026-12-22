@@ -18,6 +18,7 @@ import {
 import type { LucideIcon } from 'lucide-react'
 import { IdentityAvatar } from '../common/IdentityAvatar'
 import { useWorkspace } from '../workspace/WorkspaceProvider'
+import { purgeLocalWorkspaceData } from '../../lib/offline/store'
 import type { Workspace, WorkspaceMemberView } from '../../server/workspaces'
 import {
   deleteWorkspace,
@@ -533,6 +534,7 @@ function WorkspaceDangerCard({ workspace }: { workspace: Workspace }) {
       } else {
         await leaveWorkspace({ data: { id: workspace.id } })
       }
+      await purgeLocalWorkspaceData(workspace.id)
       setActive(null)
       await router.invalidate()
     } catch (caught) {

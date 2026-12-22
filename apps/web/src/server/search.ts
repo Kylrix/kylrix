@@ -492,9 +492,11 @@ export const searchAll = createServerFn({ method: 'GET' })
       .limit(fetchLimit)
 
     for (const row of ideaRows) {
-      if (row.userId !== userId) {
-        const scopeId = row.workspaceId ?? (personalOwners.includes(row.userId) ? row.userId : null)
-        if (!scopeId || (row.isEncrypted && !keychainIds.has(scopeId))) continue
+      if (row.workspaceId) {
+        if (!readableWorkspaceIds.has(row.workspaceId)) continue
+        if (row.isEncrypted && !keychainIds.has(row.workspaceId)) continue
+      } else if (row.userId !== userId) {
+        if (!personalOwners.includes(row.userId) || (row.isEncrypted && !keychainIds.has(row.userId))) continue
       }
       hits.push({
         kind: 'idea',
@@ -551,9 +553,11 @@ export const searchAll = createServerFn({ method: 'GET' })
       .limit(fetchLimit)
 
     for (const row of goalRows) {
-      if (row.userId !== userId) {
-        const scopeId = row.workspaceId ?? (personalOwners.includes(row.userId) ? row.userId : null)
-        if (!scopeId || (row.isEncrypted && !keychainIds.has(scopeId))) continue
+      if (row.workspaceId) {
+        if (!readableWorkspaceIds.has(row.workspaceId)) continue
+        if (row.isEncrypted && !keychainIds.has(row.workspaceId)) continue
+      } else if (row.userId !== userId) {
+        if (!personalOwners.includes(row.userId) || (row.isEncrypted && !keychainIds.has(row.userId))) continue
       }
       const snippet = snippetOf(row.description, tokens)
       hits.push({
@@ -618,6 +622,8 @@ export const searchAll = createServerFn({ method: 'GET' })
       .limit(fetchLimit)
 
     for (const row of eventRows) {
+      if (row.workspaceId && !readableWorkspaceIds.has(row.workspaceId)) continue
+      if (!row.workspaceId && row.creatorId !== userId && !personalOwners.includes(row.creatorId)) continue
       hits.push({
         kind: 'event',
         id: row.id,
@@ -668,6 +674,8 @@ export const searchAll = createServerFn({ method: 'GET' })
       .limit(fetchLimit)
 
     for (const row of formRows) {
+      if (row.workspaceId && !readableWorkspaceIds.has(row.workspaceId)) continue
+      if (!row.workspaceId && row.userId !== userId && !personalOwners.includes(row.userId)) continue
       hits.push({
         kind: 'form',
         id: row.id,
@@ -725,6 +733,10 @@ export const searchAll = createServerFn({ method: 'GET' })
         if (!matches && !joined) continue
       } else if (realRequested) {
         if (metaWorkspaceId !== realRequested && !joined) continue
+      } else {
+        const linked = flowJoinMap.get(row.id) ?? []
+        if (metaWorkspaceId && !readableWorkspaceIds.has(metaWorkspaceId)) continue
+        if (linked.length > 0 && !linked.some((id) => readableWorkspaceIds.has(id))) continue
       }
       hits.push({
         kind: 'flow',
@@ -783,6 +795,8 @@ export const searchAll = createServerFn({ method: 'GET' })
       .limit(fetchLimit)
 
     for (const row of sessionRows) {
+      if (row.workspaceId && !readableWorkspaceIds.has(row.workspaceId)) continue
+      if (!row.workspaceId && row.userId !== userId) continue
       hits.push({
         kind: 'agent_session',
         id: row.id,
@@ -874,6 +888,14 @@ export const searchAll = createServerFn({ method: 'GET' })
         .limit(fetchLimit)
       for (const row of vaultRows) {
         const joinWorkspaces = vaultJoinMap.get(row.id) ?? []
+        if (row.workspaceId && !keychainIds.has(row.workspaceId)) continue
+        if (
+          !row.workspaceId &&
+          joinWorkspaces.length > 0 &&
+          !joinWorkspaces.some((id) => keychainIds.has(id))
+        ) {
+          continue
+        }
         const workspaceId = row.workspaceId ?? (requestedWorkspaceId && joinWorkspaces.includes(requestedWorkspaceId) ? requestedWorkspaceId : joinWorkspaces[0] ?? null)
         const workspaceIdsList = Array.from(
           new Set(
@@ -973,17 +995,36 @@ export const searchAll = createServerFn({ method: 'GET' })
         .orderBy(desc(totpSecrets.createdAt))
         .limit(totpJoinMap.size > 0 ? MAX_FETCH_PER_KIND : fetchLimit)
 
-      const scopedLinks =
-        totpScopedPersonalOwner && totpRows.length > 0
+      const allLinks: Map<string, string[]> =
+        totpRows.length > 0
           ? await totpEntityLinks(totpRows.map((row) => row.id))
-          : null
+          : new Map<string, string[]>()
+      const scopedLinks: Map<string, string[]> | null =
+        totpScopedPersonalOwner && totpRows.length > 0 ? allLinks : null
       for (const row of totpRows) {
         const joinedWorkspaces = totpJoinMap.get(row.id) ?? []
+        const rowLinkWorkspaces = allLinks.get(row.id) ?? []
+        if (
+          rowLinkWorkspaces.length > 0 &&
+          !rowLinkWorkspaces.some((id) => keychainIds.has(id))
+        ) {
+          continue
+        }
+        const ownMeta = parseRecord(row.metadata)
+        const attachedWorkspace = metadataString(ownMeta, 'workspaceId')
+        if (
+          row.userId === userId &&
+          rowLinkWorkspaces.length === 0 &&
+          attachedWorkspace &&
+          !keychainIds.has(attachedWorkspace)
+        ) {
+          continue
+        }
         if (totpScopedPersonalOwner) {
           const owner = totpScopedPersonalOwner
-          const allLinks = scopedLinks?.get(row.id) ?? []
+          const rowLinks = scopedLinks?.get(row.id) ?? []
           const belongsToPersonal =
-            allLinks.includes(owner) || (row.userId === owner && allLinks.length === 0)
+            rowLinks.includes(owner) || (row.userId === owner && rowLinks.length === 0)
           if (!belongsToPersonal) continue
         }
         const meta = parseRecord(row.metadata)

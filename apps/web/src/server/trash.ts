@@ -26,6 +26,7 @@ import {
   getPersonalWorkspaceGrants,
   getWorkspaceCapabilities,
 } from './workspaces'
+import { flowWorkspaceIdFromMetadata } from './flows'
 import { broadcastRealtimeEvent } from './realtime'
 import { conflictResult, isStaleExpected, parseExpectedUpdatedAt } from './sync-guard'
 
@@ -94,22 +95,22 @@ async function canManageEntity(
   workspaceId: string | null,
   encrypted = false,
 ): Promise<boolean> {
-  if (ownerId === userId) return true
-  if (!workspaceId) {
-    return canAccessPersonalWorkspaceEntity(userId, ownerId, 'write', encrypted)
+  if (workspaceId) {
+    if (encrypted && !(await canUseWorkspaceKeychain(userId, workspaceId))) return false
+    return canWriteToWorkspace(userId, workspaceId)
   }
-  if (encrypted && !(await canUseWorkspaceKeychain(userId, workspaceId))) return false
-  return canWriteToWorkspace(userId, workspaceId)
+  if (ownerId === userId) return true
+  return canAccessPersonalWorkspaceEntity(userId, ownerId, 'write', encrypted)
 }
 
 async function canManageTotpEntity(userId: string, ownerId: string, id: string): Promise<boolean> {
-  if (ownerId === userId) return true
   const links = await db
     .select({ workspaceId: workspaceObjects.workspaceId })
     .from(workspaceObjects)
     .where(and(eq(workspaceObjects.entityKind, 'totp'), eq(workspaceObjects.entityId, id)))
     .limit(20)
   if (links.length === 0) {
+    if (ownerId === userId) return true
     return canAccessPersonalWorkspaceEntity(userId, ownerId, 'write', true)
   }
   for (const link of links) {
@@ -118,6 +119,47 @@ async function canManageTotpEntity(userId: string, ownerId: string, id: string):
   }
   return false
 }
+
+const FLOW_LINK_KINDS = ['flow', 'flows', 'workflow', 'workflows']
+const AGENT_LINK_KINDS = [
+  'agent_session',
+  'agentic_session',
+  'agentic_sessions',
+  'agentsession',
+  'agent-session',
+  'agent_sessions',
+]
+
+async function entityLinkedWorkspaceIds(
+  entityId: string,
+  kinds: readonly string[],
+): Promise<string[]> {
+  const rows = await db
+    .select({ workspaceId: workspaceObjects.workspaceId })
+    .from(workspaceObjects)
+    .where(
+      and(
+        eq(workspaceObjects.entityId, entityId),
+        inArray(workspaceObjects.entityKind, [...kinds]),
+      ),
+    )
+    .limit(20)
+  return Array.from(new Set(rows.map((row) => row.workspaceId).filter(Boolean)))
+}
+
+async function canManageEntityInAnyWorkspace(
+  userId: string,
+  ownerId: string,
+  workspaceIds: readonly string[],
+  encrypted = false,
+): Promise<boolean> {
+  if (workspaceIds.length === 0) return canManageEntity(userId, ownerId, null, encrypted)
+  for (const workspaceId of workspaceIds) {
+    if (await canManageEntity(userId, ownerId, workspaceId, encrypted)) return true
+  }
+  return false
+}
+
 
 function effectiveDeletedAt(deletedAt: string | null | undefined, fallback: string | null | undefined) {
   if (deletedAt && deletedAt.trim()) return deletedAt
@@ -220,11 +262,12 @@ export async function listTrashForUser(userId: string, limit = 200): Promise<Tra
       .orderBy(desc(ideas.updatedAt))
       .limit(perKind)
     for (const row of rows) {
-      if (row.userId !== userId) {
-        const scopeId =
-          row.workspaceId ??
-          (personalOwners.includes(row.userId) ? row.userId : null)
-        if (!scopeId || (row.isEncrypted && !keychainIds.has(scopeId))) continue
+      if (row.workspaceId) {
+        if (!wsIds.includes(row.workspaceId)) continue
+        if (row.isEncrypted && !keychainIds.has(row.workspaceId)) continue
+      } else if (row.userId !== userId) {
+        if (!personalOwners.includes(row.userId)) continue
+        if (row.isEncrypted && !keychainIds.has(row.userId)) continue
       }
       push({
         kind: 'idea',
@@ -260,11 +303,12 @@ export async function listTrashForUser(userId: string, limit = 200): Promise<Tra
       .orderBy(desc(goals.updatedAt))
       .limit(perKind)
     for (const row of rows) {
-      if (row.userId !== userId) {
-        const scopeId =
-          row.workspaceId ??
-          (personalOwners.includes(row.userId) ? row.userId : null)
-        if (!scopeId || (row.isEncrypted && !keychainIds.has(scopeId))) continue
+      if (row.workspaceId) {
+        if (!wsIds.includes(row.workspaceId)) continue
+        if (row.isEncrypted && !keychainIds.has(row.workspaceId)) continue
+      } else if (row.userId !== userId) {
+        if (!personalOwners.includes(row.userId)) continue
+        if (row.isEncrypted && !keychainIds.has(row.userId)) continue
       }
       push({
         kind: 'goal',
@@ -288,6 +332,7 @@ export async function listTrashForUser(userId: string, limit = 200): Promise<Tra
     const rows = await db
       .select({
         id: events.id,
+        workspaceId: events.workspaceId,
         title: events.title,
         updatedAt: events.updatedAt,
         deletedAt: events.deletedAt,
@@ -297,6 +342,7 @@ export async function listTrashForUser(userId: string, limit = 200): Promise<Tra
       .orderBy(desc(events.updatedAt))
       .limit(perKind)
     for (const row of rows) {
+      if (row.workspaceId && !wsIds.includes(row.workspaceId)) continue
       push({
         kind: 'event',
         id: row.id,
@@ -319,6 +365,7 @@ export async function listTrashForUser(userId: string, limit = 200): Promise<Tra
     const rows = await db
       .select({
         id: forms.id,
+        workspaceId: forms.workspaceId,
         title: forms.title,
         updatedAt: forms.updatedAt,
         deletedAt: forms.deletedAt,
@@ -328,6 +375,7 @@ export async function listTrashForUser(userId: string, limit = 200): Promise<Tra
       .orderBy(desc(forms.updatedAt))
       .limit(perKind)
     for (const row of rows) {
+      if (row.workspaceId && !wsIds.includes(row.workspaceId)) continue
       push({
         kind: 'form',
         id: row.id,
@@ -344,6 +392,7 @@ export async function listTrashForUser(userId: string, limit = 200): Promise<Tra
       .select({
         id: workflows.id,
         name: workflows.name,
+        metadata: workflows.metadata,
         updatedAt: workflows.updatedAt,
         createdAt: workflows.createdAt,
         deletedAt: workflows.deletedAt,
@@ -352,7 +401,31 @@ export async function listTrashForUser(userId: string, limit = 200): Promise<Tra
       .where(and(eq(workflows.ownerId, userId), eq(workflows.isTrash, true)))
       .orderBy(desc(workflows.updatedAt))
       .limit(perKind)
+    const flowIds = rows.map((row) => row.id)
+    const flowLinkRows =
+      flowIds.length > 0
+        ? await db
+            .select({ entityId: workspaceObjects.entityId, workspaceId: workspaceObjects.workspaceId })
+            .from(workspaceObjects)
+            .where(
+              and(
+                inArray(workspaceObjects.entityId, flowIds),
+                inArray(workspaceObjects.entityKind, FLOW_LINK_KINDS),
+              ),
+            )
+            .limit(perKind * 4)
+        : []
+    const flowLinksById = new Map<string, string[]>()
+    for (const link of flowLinkRows) {
+      const list = flowLinksById.get(link.entityId) ?? []
+      list.push(link.workspaceId)
+      flowLinksById.set(link.entityId, list)
+    }
     for (const row of rows) {
+      const flowWorkspaceId = flowWorkspaceIdFromMetadata(row.metadata)
+      if (flowWorkspaceId && !wsIds.includes(flowWorkspaceId)) continue
+      const linked = flowLinksById.get(row.id) ?? []
+      if (linked.length > 0 && !linked.some((id) => wsIds.includes(id))) continue
       push({
         kind: 'flow',
         id: row.id,
@@ -382,11 +455,10 @@ export async function listTrashForUser(userId: string, limit = 200): Promise<Tra
       .orderBy(desc(vaultItems.updatedAt))
       .limit(perKind)
     for (const row of rows) {
-      if (row.userId !== userId) {
-        const scopeId =
-          row.workspaceId ??
-          (personalKeychainOwners.includes(row.userId) ? row.userId : null)
-        if (!scopeId || !keychainIds.has(scopeId)) continue
+      if (row.workspaceId) {
+        if (!keychainIds.has(row.workspaceId)) continue
+      } else if (row.userId !== userId) {
+        if (!personalKeychainOwners.includes(row.userId) || !keychainIds.has(row.userId)) continue
       }
       push({
         kind: 'vault',
@@ -418,12 +490,42 @@ export async function listTrashForUser(userId: string, limit = 200): Promise<Tra
     const linkedIds = Array.from(new Set(joinedTotp.map((link) => link.entityId)))
     const totpScopeParts = [eq(totpSecrets.userId, userId)]
     if (linkedIds.length > 0) totpScopeParts.push(inArray(totpSecrets.id, linkedIds))
-    const rows = await db
+    const rawTotpRows = await db
       .select()
       .from(totpSecrets)
       .where(and(or(...totpScopeParts), eq(totpSecrets.isTrashed, true)))
       .orderBy(desc(totpSecrets.createdAt))
       .limit(perKind)
+    const rawTotpIds = rawTotpRows.map((row) => row.id)
+    const allTotpLinks =
+      rawTotpIds.length > 0
+        ? await db
+            .select({ entityId: workspaceObjects.entityId, workspaceId: workspaceObjects.workspaceId })
+            .from(workspaceObjects)
+            .where(
+              and(
+                eq(workspaceObjects.entityKind, 'totp'),
+                inArray(workspaceObjects.entityId, rawTotpIds),
+              ),
+            )
+            .limit(perKind * 4)
+        : []
+    const totpLinksById = new Map<string, string[]>()
+    for (const link of allTotpLinks) {
+      const list = totpLinksById.get(link.entityId) ?? []
+      list.push(link.workspaceId)
+      totpLinksById.set(link.entityId, list)
+    }
+    const rows = rawTotpRows.filter((row) => {
+      const links = totpLinksById.get(row.id) ?? []
+      if (links.length > 0 && !links.some((id) => keychainIds.has(id))) return false
+      if (row.userId === userId && links.length === 0) {
+        const meta = parseTotpMetadata(row.metadata)
+        const attached = typeof meta.workspaceId === 'string' ? meta.workspaceId : null
+        if (attached && !keychainIds.has(attached)) return false
+      }
+      return true
+    })
     const seen = new Set(rows.map((row) => row.id))
     if (personalKeychainOwners.length > 0) {
       const candidates = await db
@@ -474,6 +576,8 @@ export async function listTrashForUser(userId: string, limit = 200): Promise<Tra
     const rows = await db
       .select({
         id: agenticSessions.id,
+        workspaceId: agenticSessions.workspaceId,
+        projectId: agenticSessions.projectId,
         title: agenticSessions.sessionTitle,
         updatedAt: agenticSessions.updatedAt,
         createdAt: agenticSessions.createdAt,
@@ -483,7 +587,31 @@ export async function listTrashForUser(userId: string, limit = 200): Promise<Tra
       .where(and(eq(agenticSessions.userId, userId), eq(agenticSessions.isTrash, true)))
       .orderBy(desc(agenticSessions.updatedAt))
       .limit(perKind)
+    const agentIds = rows.map((row) => row.id)
+    const agentLinkRows =
+      agentIds.length > 0
+        ? await db
+            .select({ entityId: workspaceObjects.entityId, workspaceId: workspaceObjects.workspaceId })
+            .from(workspaceObjects)
+            .where(
+              and(
+                inArray(workspaceObjects.entityId, agentIds),
+                inArray(workspaceObjects.entityKind, AGENT_LINK_KINDS),
+              ),
+            )
+            .limit(perKind * 4)
+        : []
+    const agentLinksById = new Map<string, string[]>()
+    for (const link of agentLinkRows) {
+      const list = agentLinksById.get(link.entityId) ?? []
+      list.push(link.workspaceId)
+      agentLinksById.set(link.entityId, list)
+    }
     for (const row of rows) {
+      const sessionWorkspaceId = row.workspaceId ?? row.projectId ?? null
+      if (sessionWorkspaceId && !wsIds.includes(sessionWorkspaceId)) continue
+      const linked = agentLinksById.get(row.id) ?? []
+      if (linked.length > 0 && !linked.some((id) => wsIds.includes(id))) continue
       push({
         kind: 'agent',
         id: row.id,
@@ -686,6 +814,7 @@ export async function restoreTrashItemForUser(
       const rows = await db
         .select({
           ownerId: workflows.ownerId,
+          metadata: workflows.metadata,
           isTrash: workflows.isTrash,
           updatedAt: workflows.updatedAt,
           createdAt: workflows.createdAt,
@@ -695,9 +824,15 @@ export async function restoreTrashItemForUser(
         .limit(1)
       const row = rows.at(0)
       if (!row) throw new Error('Item not found')
-      if (!(await canManageEntity(userId, row.ownerId ?? '', null))) {
+      const flowMetaWorkspaceId = flowWorkspaceIdFromMetadata(row.metadata)
+      const flowLinkedIds = await entityLinkedWorkspaceIds(id, FLOW_LINK_KINDS)
+      const flowWorkspaceIds = Array.from(
+        new Set([flowMetaWorkspaceId, ...flowLinkedIds].filter((value): value is string => Boolean(value))),
+      )
+      if (!(await canManageEntityInAnyWorkspace(userId, row.ownerId ?? '', flowWorkspaceIds))) {
         throw new Error('You do not have access to this item')
       }
+      workspaceId = flowMetaWorkspaceId ?? flowWorkspaceIds[0] ?? null
       if (!row.isTrash) {
         return { kind, id, restored: true, updatedAt: row.updatedAt ?? row.createdAt ?? now }
       }
@@ -766,6 +901,7 @@ export async function restoreTrashItemForUser(
         .select({
           userId: agenticSessions.userId,
           workspaceId: agenticSessions.workspaceId,
+          projectId: agenticSessions.projectId,
           isTrash: agenticSessions.isTrash,
           updatedAt: agenticSessions.updatedAt,
         })
@@ -774,10 +910,18 @@ export async function restoreTrashItemForUser(
         .limit(1)
       const row = rows.at(0)
       if (!row) throw new Error('Item not found')
-      if (!(await canManageEntity(userId, row.userId, row.workspaceId))) {
+      const agentLinkedIds = await entityLinkedWorkspaceIds(id, AGENT_LINK_KINDS)
+      const agentWorkspaceIds = Array.from(
+        new Set(
+          [row.workspaceId, row.projectId, ...agentLinkedIds].filter(
+            (value): value is string => Boolean(value),
+          ),
+        ),
+      )
+      if (!(await canManageEntityInAnyWorkspace(userId, row.userId, agentWorkspaceIds))) {
         throw new Error('You do not have access to this item')
       }
-      workspaceId = row.workspaceId
+      workspaceId = row.workspaceId ?? row.projectId ?? agentWorkspaceIds[0] ?? null
       if (!row.isTrash) return { kind, id, restored: true, updatedAt: row.updatedAt }
       if (isStaleExpected(expectedUpdatedAt, row.updatedAt)) return conflict(row.updatedAt)
       await db
@@ -908,15 +1052,21 @@ export async function purgeTrashItemForUser(userId: string, kind: TrashKind, id:
     }
     case 'flow': {
       const rows = await db
-        .select({ ownerId: workflows.ownerId })
+        .select({ ownerId: workflows.ownerId, metadata: workflows.metadata })
         .from(workflows)
         .where(eq(workflows.id, id))
         .limit(1)
       const row = rows.at(0)
       if (!row) throw new Error('Item not found')
-      if (!(await canManageEntity(userId, row.ownerId ?? '', null))) {
+      const flowMetaWorkspaceId = flowWorkspaceIdFromMetadata(row.metadata)
+      const flowLinkedIds = await entityLinkedWorkspaceIds(id, FLOW_LINK_KINDS)
+      const flowWorkspaceIds = Array.from(
+        new Set([flowMetaWorkspaceId, ...flowLinkedIds].filter((value): value is string => Boolean(value))),
+      )
+      if (!(await canManageEntityInAnyWorkspace(userId, row.ownerId ?? '', flowWorkspaceIds))) {
         throw new Error('You do not have access to this item')
       }
+      workspaceId = flowMetaWorkspaceId ?? flowWorkspaceIds[0] ?? null
       await db.delete(workflows).where(eq(workflows.id, id))
       break
     }
@@ -951,16 +1101,28 @@ export async function purgeTrashItemForUser(userId: string, kind: TrashKind, id:
     }
     case 'agent': {
       const rows = await db
-        .select({ userId: agenticSessions.userId, workspaceId: agenticSessions.workspaceId })
+        .select({
+          userId: agenticSessions.userId,
+          workspaceId: agenticSessions.workspaceId,
+          projectId: agenticSessions.projectId,
+        })
         .from(agenticSessions)
         .where(eq(agenticSessions.id, id))
         .limit(1)
       const row = rows.at(0)
       if (!row) throw new Error('Item not found')
-      if (!(await canManageEntity(userId, row.userId, row.workspaceId))) {
+      const agentLinkedIds = await entityLinkedWorkspaceIds(id, AGENT_LINK_KINDS)
+      const agentWorkspaceIds = Array.from(
+        new Set(
+          [row.workspaceId, row.projectId, ...agentLinkedIds].filter(
+            (value): value is string => Boolean(value),
+          ),
+        ),
+      )
+      if (!(await canManageEntityInAnyWorkspace(userId, row.userId, agentWorkspaceIds))) {
         throw new Error('You do not have access to this item')
       }
-      workspaceId = row.workspaceId
+      workspaceId = row.workspaceId ?? row.projectId ?? agentWorkspaceIds[0] ?? null
       await db.delete(agenticSessions).where(eq(agenticSessions.id, id))
       break
     }

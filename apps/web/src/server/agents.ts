@@ -14,7 +14,7 @@ import {
   summarizeSessionCheckpoints,
 } from './agent-checkpoints'
 import type { CheckpointRow, SessionBrief } from './agent-checkpoints'
-import { canWriteToWorkspace } from './workspaces'
+import { canWriteToWorkspace, getWorkspaceCapabilities } from './workspaces'
 import { broadcastRealtimeEvent } from './realtime'
 import { conflictResult, isStaleExpected, parseExpectedUpdatedAt } from './sync-guard'
 import { sanitizeToolCalls } from './agent-tool-types'
@@ -113,7 +113,29 @@ async function ownSessionIncludingTrash(userId: string, sessionId: string) {
       ),
     )
     .limit(1)
-  return rows.at(0) ?? null
+  const row = rows.at(0)
+  if (!row) return null
+  const workspaceId = row.workspaceId ?? row.projectId ?? null
+  if (workspaceId) {
+    const capabilities = await getWorkspaceCapabilities(userId)
+    if (!capabilities.readIds.includes(workspaceId)) return null
+  }
+  const links = await db
+    .select({ workspaceId: workspaceObjects.workspaceId })
+    .from(workspaceObjects)
+    .where(
+      and(
+        eq(workspaceObjects.entityId, row.id),
+        eq(workspaceObjects.entityKind, 'agent_session'),
+      ),
+    )
+    .limit(10)
+  if (links.length > 0) {
+    const capabilities = await getWorkspaceCapabilities(userId)
+    const readable = new Set(capabilities.readIds)
+    if (!links.some((link) => readable.has(link.workspaceId))) return null
+  }
+  return row
 }
 
 async function ownSession(userId: string, sessionId: string) {
@@ -154,7 +176,10 @@ export const listAgentSessions = createServerFn({ method: 'GET' }).handler(
       .orderBy(desc(agenticSessions.updatedAt))
       .limit(LIST_LIMIT)
 
-    return rows.map((row) => ({
+    const capabilities = await getWorkspaceCapabilities(userId)
+    const readable = new Set(capabilities.readIds)
+    const visibleRows = rows.filter((row) => !row.workspaceId || readable.has(row.workspaceId))
+    return visibleRows.map((row) => ({
       id: row.id,
       title: row.sessionTitle ?? '',
       harness: row.harness,

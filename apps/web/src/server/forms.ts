@@ -116,6 +116,21 @@ async function formReadScope(userId: string) {
   return parts.length > 1 ? or(...parts) : parts[0]
 }
 
+async function formRowReadable(
+  userId: string,
+  row: { userId: string; workspaceId: string | null },
+  readableWorkspaceIds?: readonly string[],
+  personalReadOwners?: readonly string[],
+): Promise<boolean> {
+  if (row.workspaceId) {
+    const wsIds = readableWorkspaceIds ?? (await myWorkspaceIds(userId))
+    return wsIds.includes(row.workspaceId)
+  }
+  if (row.userId === userId) return true
+  const owners = personalReadOwners ?? (await getPersonalWorkspaceGrants(userId)).readOwnerIds
+  return owners.includes(row.userId)
+}
+
 export const listForms = createServerFn({ method: 'GET' }).handler(async (): Promise<Form[]> => {
   const userId = await currentUserId()
   if (!userId) return []
@@ -153,7 +168,16 @@ export const listForms = createServerFn({ method: 'GET' }).handler(async (): Pro
     for (const entry of grouped) counts.set(entry.formId, Number(entry.total))
   }
 
-  return rows.map((row) => ({
+  const [wsIds, personal] = await Promise.all([
+    myWorkspaceIds(userId),
+    getPersonalWorkspaceGrants(userId),
+  ])
+  const readableRows = rows.filter((row) =>
+    row.workspaceId
+      ? wsIds.includes(row.workspaceId)
+      : row.userId === userId || personal.readOwnerIds.includes(row.userId),
+  )
+  return readableRows.map((row) => ({
     id: row.id,
     userId: row.userId,
     title: row.title,
@@ -225,6 +249,7 @@ export const createForm = createServerFn({ method: 'POST' })
       ? await db
           .select({
             userId: forms.userId,
+            workspaceId: forms.workspaceId,
             isPublished: forms.isPublished,
             isClosed: forms.isClosed,
             status: forms.status,
@@ -242,6 +267,12 @@ export const createForm = createServerFn({ method: 'POST' })
     const existing = existingRows.at(0)
     if (existing && existing.userId !== userId) {
       throw new Error('Form not found')
+    }
+    if (
+      existing?.workspaceId &&
+      !(await canWriteToWorkspace(userId, existing.workspaceId))
+    ) {
+      throw new Error('You do not have access to this form')
     }
     if (existing && (existing.isTrash || existing.deletedAt)) {
       return conflictResult(
@@ -417,6 +448,7 @@ export const getFormDetail = createServerFn({ method: 'GET' })
       .limit(1)
     const row = rows.at(0)
     if (!row) return null
+    if (!(await formRowReadable(userId, row))) return null
 
     const [{ total }] = await db
       .select({ total: count() })
@@ -448,11 +480,12 @@ export const listFormResponses = createServerFn({ method: 'GET' })
     const scope = await formReadScope(userId)
 
     const owned = await db
-      .select({ id: forms.id })
+      .select({ id: forms.id, userId: forms.userId, workspaceId: forms.workspaceId })
       .from(forms)
       .where(and(eq(forms.id, data.formId), scope))
       .limit(1)
     if (owned.length === 0) return []
+    if (!(await formRowReadable(userId, owned[0]))) return []
 
     const rows = await db
       .select({
@@ -512,7 +545,7 @@ export const deleteForm = createServerFn({ method: 'POST' })
       .where(eq(forms.id, data.id))
       .limit(1)
     if (rows.length === 0) throw new Error('Form not found')
-    if (rows[0].userId !== userId && !(await canEditForm(userId, data.id))) {
+    if (!(await canEditForm(userId, data.id))) {
       throw new Error('You do not have access to this form')
     }
     if (rows[0].isTrash || rows[0].deletedAt) {
@@ -579,7 +612,7 @@ export const setFormPublished = createServerFn({ method: 'POST' })
       .where(eq(forms.id, data.id))
       .limit(1)
     if (rows.length === 0) throw new Error('Form not found')
-    if (rows[0].userId !== userId && !(await canEditForm(userId, data.id))) {
+    if (!(await canEditForm(userId, data.id))) {
       throw new Error('You do not have access to this form')
     }
     if (rows[0].isTrash || rows[0].deletedAt) {
@@ -693,7 +726,7 @@ export const updateForm = createServerFn({ method: 'POST' })
       .where(eq(forms.id, data.id))
       .limit(1)
     if (rows.length === 0) throw new Error('Form not found')
-    if (rows[0].userId !== userId && !(await canEditForm(userId, data.id))) {
+    if (!(await canEditForm(userId, data.id))) {
       throw new Error('You do not have access to this form')
     }
     if (rows[0].isTrash || rows[0].deletedAt) {
@@ -777,7 +810,7 @@ export const setFormClosed = createServerFn({ method: 'POST' })
       .where(eq(forms.id, data.id))
       .limit(1)
     if (rows.length === 0) throw new Error('Form not found')
-    if (rows[0].userId !== userId && !(await canEditForm(userId, data.id))) {
+    if (!(await canEditForm(userId, data.id))) {
       throw new Error('You do not have access to this form')
     }
     if (rows[0].isTrash || rows[0].deletedAt) {
