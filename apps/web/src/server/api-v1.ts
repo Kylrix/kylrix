@@ -3824,7 +3824,6 @@ async function resolveOwnerEscrowMek(
     return null
   }
   try {
-    if (await hasPersonalKeychain(ownerId)) return null
     const resolved = await resolveManagedMek(ownerId)
     return resolved ? mekBytesFromBuffer(resolved.mek) : null
   } catch {

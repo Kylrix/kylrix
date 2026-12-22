@@ -242,9 +242,6 @@ export const resolveWorkspaceKeychainMek = createServerFn({ method: 'POST' })
         if (!ownerId) return { active: false, reason: 'owner_missing' }
         if (ownerId === userId) return { active: false, reason: 'owner_use_personal' }
         await ensureSealTables()
-        if (await hasPersonalKeychain(ownerId)) {
-          return { active: false, reason: 'owner_personal_keychain' }
-        }
         const resolved = await resolveManagedMek(ownerId)
         if (!resolved) return { active: false, reason: 'owner_keychain_unavailable' }
         const mek = resolved.mek
