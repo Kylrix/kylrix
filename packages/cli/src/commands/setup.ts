@@ -186,7 +186,7 @@ const AGENT_DOMAINS: Array<[string, string]> = [
   ['chats / inbox', '`list_chats`, `send_chat_message`; the `general` channel is implicit'],
   ['workspaces', '`list_workspaces`; switch with `kylrix ws switch <name>`; collaborators and joins (`list_workspace_collaborators`, `add_workspace_collaborator`, `update_workspace_collaborator`); invite links via `list_workspace_invites`, `create_workspace_invite`, `update_workspace_invite`, `revoke_workspace_invite` (create reuses an exact active `scope` + `keychainScope` match unless `noReuse: true`; links default to valid forever; CLI: `kylrix workspaces update-collaborator <id> <userId>`, `kylrix workspaces invites list|create|update|revoke`; REST: `/api/v1/workspaces/:id/collaborators/:userId`, `/api/v1/workspaces/:id/invites`)'],
   ['tags & trash', '`list_tags`, `list_trash`'],
-  ['vault', 'vault item metadata and CRUD; secrets stay encrypted. With `KYLRIX_AGENT_KEY` (agent enclave token), local `kylrix mcp` decrypts granted `list_vault_items`/`get_vault_item`/`list_authenticators`/`get_authenticator` reads client-side; `kylrix exec` / `kylrix env run` inject granted secrets into child processes for zero-knowledge secret injection'],
+  ['vault', 'vault item metadata and CRUD; secrets stay encrypted. With `KYLRIX_AGENT_KEY` (agent enclave token), local `kylrix mcp` decrypts granted `list_vault_items`/`get_vault_item`/`list_authenticators`/`get_authenticator` reads client-side; `kylrix exec` / `kylrix env run` inject granted secrets into child processes for client-side secret injection'],
   ['scoped keys', '`list_collaborator_tokens`, `create_collaborator_token`, `revoke_collaborator_token`; object-scoped `kyl_ct_` keys that pick one or more objects (idea, goal, event, form, flow, vault item, auth code, workspace, agent session) with shared read, write, or admin access — different from broad standard agent keys; CLI: `kylrix collaborators key <itemId> --objects <id2,id3> --permission read|write|admin`'],
   ['security manager (Teams)', '`get_security_manager`, `scan_key_activity`, `report_leaked_key`, `restrict_key_scopes`, `revoke_key_remotely`; automatic leak/abuse detection, read-only scope restriction, instant remote revoke'],
   ['platform', 'agents, scheduler, export/import, search, self-hosting'],
@@ -238,7 +238,7 @@ description: Operate the human's Kylrix workspace through MCP — ideas/notes, g
 
 # Kylrix for agents
 
-Kylrix is the human's local-first workspace for zero-exposure secrets and persistent memory. It holds notes/ideas, goals, events, forms,
+Kylrix is the human's local-first workspace for zero-exposure agent secrets and persistent memory. It holds notes/ideas, goals, events, forms,
 flows, chats/inbox, workspaces, tags, and vault items. You read and write it so plans, decisions, and
 context survive across sessions and across tools.
 
@@ -491,7 +491,7 @@ export async function setupAgentCommand(tool: string | undefined, opts: SetupAge
 
   console.log();
   console.log(pc.bold('What Kylrix is'));
-  console.log('  A local-first workspace for zero-exposure secrets and persistent memory for terminal agents.');
+  console.log('  A local-first workspace for zero-exposure agent secrets and persistent memory for terminal agents.');
   console.log('  Your agent uses it to capture plans, track work, talk to you, and share project context across sessions.');
   console.log();
   console.log(pc.bold('Use it right away'));

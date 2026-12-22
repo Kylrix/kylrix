@@ -41,12 +41,12 @@ export const Route = createRootRoute({
         content: 'width=device-width, initial-scale=1, viewport-fit=cover',
       },
       {
-        title: 'Kylrix — Zero-Exposure Secrets & Persistent Memory for Agents',
+        title: 'Kylrix — Zero-Exposure to Agents & Persistent Memory',
       },
       {
         name: 'description',
         content:
-          'Zero-exposure secrets and persistent memory for agents in your terminal. A local-first workspace for Claude Code, Codex, Cursor, and VS Code with a personal-key vault and native MCP.',
+          'Secrets kept out of agent prompts and persistent memory for agents in your terminal. A local-first workspace for Claude Code, Codex, Cursor, and VS Code; default managed accounts can be server-unwrapped until you set a master password or passkey (then zero-knowledge).',
       },
       {
         name: 'theme-color',
@@ -66,12 +66,12 @@ export const Route = createRootRoute({
       },
       {
         property: 'og:title',
-        content: 'Kylrix — Zero-Exposure Secrets & Persistent Memory for Agents',
+        content: 'Kylrix — Zero-Exposure to Agents & Persistent Memory',
       },
       {
         property: 'og:description',
         content:
-          'Zero-exposure secrets (with a personal keychain) and persistent memory for coding agents in your terminal.',
+          'Zero-exposure agent secrets (raw keys stay out of prompts and agent context) and persistent memory for coding agents. Default managed accounts can be server-unwrapped until you set a master password or passkey, then zero-knowledge.',
       },
       {
         property: 'og:url',
@@ -95,7 +95,7 @@ export const Route = createRootRoute({
       },
       {
         property: 'og:image:alt',
-        content: 'Kylrix — zero-exposure secrets and persistent memory for agents',
+        content: 'Kylrix — secrets agents never see and persistent memory',
       },
       {
         name: 'twitter:card',
@@ -103,12 +103,12 @@ export const Route = createRootRoute({
       },
       {
         name: 'twitter:title',
-        content: 'Kylrix — Zero-Exposure Secrets & Persistent Memory for Agents',
+        content: 'Kylrix — Zero-Exposure to Agents & Persistent Memory',
       },
       {
         name: 'twitter:description',
         content:
-          'Zero-exposure secrets (with a personal keychain) and persistent memory for coding agents in your terminal.',
+          'Zero-exposure agent secrets (raw keys stay out of prompts and agent context) and persistent memory for coding agents. Default managed accounts can be server-unwrapped until you set a master password or passkey, then zero-knowledge.',
       },
       {
         name: 'twitter:image',

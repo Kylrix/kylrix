@@ -62,7 +62,7 @@ export function HeroSection({ onGetStarted, mcpUri }: { onGetStarted: () => void
         <div className="landing-rise mx-auto max-w-4xl text-center">
           <p className="landing-pill mb-6 inline-flex max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-full px-3.5 py-1.5 text-[10px] font-medium tracking-[0.01em] text-white sm:mb-7 sm:gap-x-2.5 sm:px-4 sm:text-xs">
             <span className="landing-pulse-dot" aria-hidden="true" />
-            <span>Zero-exposure secrets</span>
+            <span>Zero-exposure to agents</span>
             <span aria-hidden="true" className="hidden text-white sm:inline">
               /
             </span>
@@ -77,14 +77,16 @@ export function HeroSection({ onGetStarted, mcpUri }: { onGetStarted: () => void
             className="mb-5 font-display font-bold tracking-tight text-balance text-white sm:mb-6"
             style={{ fontSize: 'clamp(1.95rem, 8.6vw, 4.9rem)', lineHeight: 1.04 }}
           >
-            Zero-exposure secrets with a personal key and{' '}
+            Secrets agents never see — zero-exposure to prompts — and{' '}
             <span className="landing-gradient-text">persistent memory</span> for agents.
           </h1>
 
           <p className="mx-auto mb-8 max-w-2xl text-sm leading-relaxed text-white sm:mb-9 sm:text-lg">
             A local-first memory and secret layer for Claude Code, Codex, Cursor, and VS Code—keep
-            API keys out of prompts and terminal history while your agents remember the project
-            across sessions.
+            API keys out of prompts, agent context, and terminal history while your agents remember
+            the project across sessions. Vaults are encrypted on your device; default managed
+            accounts can be server-unwrapped until you set a master password or passkey, which
+            makes the vault self-custodial and zero-knowledge.
           </p>
 
           <div className="mb-6 flex flex-wrap items-center justify-center gap-2.5 sm:mb-7 sm:gap-3">
@@ -328,7 +330,7 @@ export function HeroSection({ onGetStarted, mcpUri }: { onGetStarted: () => void
               <span className="font-mono font-semibold text-white">
                 Argon2id + AES-256-GCM
               </span>
-              <span className="text-white">Personal-key zero-exposure</span>
+              <span className="text-white">Personal key · zero-knowledge</span>
             </div>
             <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-center sm:gap-2.5 sm:px-6 sm:py-4">
               <span className="font-mono font-semibold text-white">0 Raw Keys on Disk</span>

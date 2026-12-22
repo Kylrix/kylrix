@@ -128,7 +128,7 @@ export async function runStdioMcpServer(opts: StdioMcpOptions) {
 
   // Log diagnostics to stderr (never stdout to avoid corrupting JSON-RPC)
   console.error(
-    `[kylrix-mcp] Starting Kylrix Model Context Protocol stdio server${aetMode ? ' (zero-knowledge private mode)' : ''}...`,
+    `[kylrix-mcp] Starting Kylrix Model Context Protocol stdio server${aetMode ? ' (client-side decryption mode)' : ''}...`,
   );
 
   rl.on('line', async (line) => {

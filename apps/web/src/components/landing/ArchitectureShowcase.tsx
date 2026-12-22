@@ -48,8 +48,9 @@ export function ArchitectureShowcase() {
           <p className="text-sm leading-relaxed text-white sm:text-lg">
             Most agent setups leak credentials through `.env` copies, terminal scrollback, and
             pasted prompts—then forget every decision between sessions. Kylrix gives terminal and
-            agentic developers one local-first substrate: zero-exposure secrets with a personal
-            key, plus persistent memory shared by Claude Code, Codex, Cursor, VS Code, and MCP.
+            agentic developers one local-first substrate: zero-exposure secrets to agents and
+            prompts, zero-knowledge with a personal key, plus persistent memory shared by Claude
+            Code, Codex, Cursor, VS Code, and MCP.
           </p>
         </div>
 
@@ -62,14 +63,14 @@ export function ArchitectureShowcase() {
               01. Client-Encrypted Vault
             </p>
             <h3 className="mb-4 font-display text-2xl font-bold tracking-tight text-balance text-white sm:text-3xl">
-              Personal keys make the vault zero-exposure.
+              Personal keys make the vault zero-knowledge.
             </h3>
             <p className="text-sm leading-relaxed text-white sm:text-base">
               Passwords, API keys, and TOTP 2FA seeds are encrypted inside your browser with
               Argon2id (64 MiB) and AES-256-GCM before sync. A personal master password or passkey
-              keeps the server blind; default managed accounts can be unwrapped by the server until
-              you set one. Agents read metadata by scope—plaintext requires a short-lived execution
-              token or user unlock.
+              keeps the server blind (zero-knowledge); default managed accounts can be unwrapped by
+              the server until you set one. Agents read metadata by scope—plaintext requires a
+              short-lived execution token or user unlock, so raw secrets stay out of prompts.
             </p>
           </div>
 

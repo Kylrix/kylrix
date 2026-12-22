@@ -184,7 +184,7 @@ const program = new Command();
 
 program
   .name('kylrix')
-  .description('Official CLI and native MCP bridge for zero-exposure secrets and persistent memory for agents')
+  .description('Official CLI and native MCP bridge for zero-exposure agent secrets and persistent memory for agents')
   .version(CURRENT_VERSION);
 
 // Global flags
@@ -714,7 +714,7 @@ envCmd
   .description('Inject environment variables from kylrix.json, a secret, or a public link and execute a command')
   .option('-e, --env <name>', 'Environment name from kylrix.json (default: development)')
   .option('--share-key <key>', 'Decryption share key for public link')
-  .option('--agent-token <token>', 'Agent key for local zero-knowledge decryption (prefer KYLRIX_AGENT_KEY)')
+  .option('--agent-token <token>', 'Agent key for local client-side decryption (prefer KYLRIX_AGENT_KEY)')
   .allowUnknownOption()
   .action((idOrUrl, commandArgs, cmdOpts) => {
     // Include the token after `run` verbatim: when it is `--`, the separator
@@ -748,7 +748,7 @@ program
   .description('Zero-leak POSIX process wrapper: inject secrets from kylrix.json or a secret ID into transient child env and purge RAM on exit')
   .option('-e, --env <name>', 'Environment name from kylrix.json (default: development)')
   .option('--share-key <key>', 'Decryption share key for public vault link')
-  .option('--agent-token <token>', 'Agent key for local zero-knowledge decryption (prefer KYLRIX_AGENT_KEY)')
+  .option('--agent-token <token>', 'Agent key for local client-side decryption (prefer KYLRIX_AGENT_KEY)')
   .option('--token <token>', 'Agent key (KYLRIX_AGENT_KEY) for agent-key unlock mode')
   .option('--json', 'Print loaded item names as JSON')
   .allowUnknownOption()
@@ -1473,7 +1473,7 @@ program
 program
   .command('mcp')
   .description('Start the Model Context Protocol (MCP) server over stdio for AI clients (Claude, Cursor, Windsurf)')
-  .option('--agent-token <token>', 'Agent key for local zero-knowledge secret reads (prefer KYLRIX_AGENT_KEY)')
+  .option('--agent-token <token>', 'Agent key for local client-side secret reads (prefer KYLRIX_AGENT_KEY)')
   .action((cmdOpts) => runStdioMcpServer({ ...program.opts(), ...cmdOpts }));
 
 async function main() {

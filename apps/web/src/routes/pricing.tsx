@@ -22,7 +22,7 @@ const PLANS: Plan[] = [
     ledgerKey: 'FREE',
     features: [
       'Sync persistent memory and secrets across terminal agents, web, CLI, VS Code, and MCP',
-      'Personal-keychain vault (zero-exposure with a personal key), one-time codes, and persistent memory',
+      'Client-encrypted vault: zero-exposure to agents and prompts (raw secrets never reach them); default managed accounts can be server-unwrapped until you set a master password or passkey, then the vault is zero-knowledge',
       'Basic MCP/API access: 30 requests/min · 500 requests/day',
       'Up to 3 workspaces, 2 people per workspace (owner + 1 member), unlimited share links, and 1 active agent key',
       'No limits on security features or exporting your data',
@@ -123,18 +123,20 @@ function PricingPage() {
           Plans &amp; pricing
         </p>
         <h1 className="mt-3 max-w-2xl text-3xl font-semibold tracking-tight text-[var(--ob-text-strong)] sm:text-4xl">
-          Simple plans for zero-exposure secrets and persistent memory
+          Simple plans for secrets agents never receive and persistent memory
         </h1>
         <p className="mt-3 max-w-2xl text-sm leading-6 text-white sm:text-base sm:leading-7">
-          Kylrix gives terminal and agentic developers a local-first home for zero-exposure
-          secrets, persistent memory, and shared context. Start free with your personal-key vault,
-          sync, persistent memory, unlimited share links, and basic MCP/API access. Pro unlocks
-          higher API limits, unlimited workspaces and agent keys, background flows, managed AI
-          agents, and scoped keys. Teams adds shared vaults, roles, audit logs, Security Manager
-          with automatic leak detection, scope restriction, and instant remote revocation. Team
-          pricing is $60/mo with 5 seats total including the owner (owner + 4 members), plus $10/mo
-          per extra seat. Yearly billing charges 10.5 months for 12 months of access ($126/yr Pro,
-          $630/yr Teams base, $105/yr per extra seat).
+          Kylrix gives terminal and agentic developers a local-first home for zero-exposure agent
+          secrets, persistent memory, and shared context. Vault items are encrypted client-side;
+          default managed accounts can be server-unwrapped until you set a master password or
+          passkey, after which the vault is self-custodial and zero-knowledge. Start free with your
+          personal-key vault, sync, persistent memory, unlimited share links, and basic MCP/API
+          access. Pro unlocks higher API limits, unlimited workspaces and agent keys, background
+          flows, managed AI agents, and scoped keys. Teams adds shared vaults, roles, audit logs,
+          Security Manager with automatic leak detection, scope restriction, and instant remote
+          revocation. Team pricing is $60/mo with 5 seats total including the owner (owner + 4
+          members), plus $10/mo per extra seat. Yearly billing charges 10.5 months for 12 months of
+          access ($126/yr Pro, $630/yr Teams base, $105/yr per extra seat).
         </p>
 
         <section className="mt-10 grid gap-4 md:grid-cols-3" aria-label="Pricing plans">
@@ -210,6 +212,20 @@ function PricingPage() {
               </article>
             )
           })}
+        </section>
+
+        <section className="mt-10 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-6" aria-label="Security model">
+          <h2 className="mb-2 text-base font-semibold text-[var(--ob-text-strong)]">
+            Security model
+          </h2>
+          <p className="text-xs leading-5 text-white">
+            In Kylrix, zero-exposure refers to agent and prompt isolation: agents do not receive raw
+            secret values in prompts or tool context. Vault items are encrypted on your device.
+            Default managed accounts can be unwrapped by the server until you set a master password
+            or passkey; once set, the vault becomes self-custodial and zero-knowledge (the server
+            cannot open it). The opt-in server-assisted agent header mode decrypts in server memory
+            and is not zero-exposure.
+          </p>
         </section>
 
         <section className="mt-10 grid gap-4 md:grid-cols-2" aria-label="Billing details">

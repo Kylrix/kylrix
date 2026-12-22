@@ -1794,7 +1794,7 @@ function AuthPanel({ model }: { model: OgCardModel }) {
             Continue to Kylrix
           </div>
           <div style={{ color: WHITE, fontSize: 11, fontFamily: 'Satoshi' }}>
-            Zero-exposure secrets · Persistent memory
+            Secrets agents never see · Persistent memory
           </div>
         </div>
       </div>
@@ -2002,7 +2002,7 @@ function Card({ model }: { model: OgCardModel }): ReactElement {
                 }}
               />
               <div style={{ color: WHITE, fontSize: 12, fontFamily: 'Satoshi' }}>
-                kylrix.tech · Zero-exposure secrets &amp; persistent memory
+                kylrix.tech · Secrets agents never see &amp; persistent memory
               </div>
             </div>
             <div

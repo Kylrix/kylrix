@@ -1,11 +1,11 @@
 # `@kylrix/cli`
 
 <p align="center">
-  <strong>The official command-line interface, embedded SQLite local-first engine, Model Context Protocol (MCP) bridge, and isomorphic SDK for zero-exposure secrets and persistent memory for agents.</strong>
+  <strong>The official command-line interface, embedded SQLite local-first engine, Model Context Protocol (MCP) bridge, and isomorphic SDK for zero-exposure agent secrets and persistent memory for agents.</strong>
 </p>
 
 <p align="center">
-  Open Source · Zero-Exposure Vault · Persistent Agent Memory · Local-First · Self-Hostable
+  Open Source · Agent-Isolated Secrets · Persistent Agent Memory · Local-First · Self-Hostable
 </p>
 
 <p align="center">
@@ -174,7 +174,7 @@ kylrix mcp
 
 MCP `get_agent_guide` is served locally in every auth mode and tells agents the workspace-per-repo convention, when to update ideas/goals/checkpoints, and the exact `AGENTS.md` block to keep in sync.
 
-With `KYLRIX_AGENT_KEY` set (or `--agent-token`), the local bridge runs in zero-knowledge private mode and decrypts granted vault/authenticator reads client-side:
+With `KYLRIX_AGENT_KEY` set (or `--agent-token`), the local bridge runs in client-side decryption mode and decrypts granted vault/authenticator reads client-side:
 ```bash
 KYLRIX_AGENT_KEY="kyl_aet_..." kylrix mcp
 ```
@@ -196,13 +196,13 @@ KYLRIX_AGENT_KEY="kyl_aet_..." kylrix mcp
 3. **`kylrix vault lock`**: Immediately wipes all in-memory keys and session tokens.
 4. **`kylrix vault status`**: Shows whether the vault is locked/unlocked and remaining session minutes.
 
-Personal keychain unlocks are zero-exposure: your MEK never leaves the device. Accounts relying on the default managed keychain can be unwrapped by Kylrix until you set a personal master password or passkey, which adopts the existing vault; see [`SECURITY.md`](../../SECURITY.md).
+Personal keychain unlocks are self-custodial and zero-knowledge: your MEK never leaves the device. Accounts relying on the default managed keychain can be unwrapped by Kylrix until you set a personal master password or passkey, which adopts the existing vault; see [`SECURITY.md`](../../SECURITY.md).
 
 ---
 
 ## 🤖 Model Context Protocol (MCP) Integration
 
-Plug your zero-exposure secrets and persistent agent memory into Cursor, Windsurf, Claude Code, or Antigravity via stdio:
+Plug your zero-exposure agent secrets and persistent agent memory into Cursor, Windsurf, Claude Code, or Antigravity via stdio:
 
 ### Cursor (`.cursor/mcp.json`)
 ```json

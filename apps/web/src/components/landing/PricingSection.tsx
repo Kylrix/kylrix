@@ -19,7 +19,7 @@ const PLANS = [
     ],
     features: [
       'Encrypted cloud sync across your terminals, editors, and devices',
-      'Client-encrypted Vault (Argon2id + AES-256-GCM; zero-exposure with a personal keychain) and one-time codes',
+      'Client-encrypted Vault (Argon2id + AES-256-GCM): zero-exposure to agents and prompts; default managed accounts can be server-unwrapped until you set a master password or passkey, then zero-knowledge',
       'Persistent memory plus basic MCP/API access (30/min, 500/day)',
       'Up to 3 workspaces, 2 people per workspace (owner + 1 member), unlimited share links, and 1 active agent key',
       'Bring your own AI key (BYOK) for Sidekick',
@@ -95,10 +95,13 @@ export function PricingSection({ onSelectPlan }: { onSelectPlan: (plan: LandingP
           </div>
 
           <p className="max-w-sm text-sm leading-relaxed text-white">
-            Zero-exposure secrets and persistent memory for terminal agents on every tier. Upgrade
-            for higher API limits, unlimited workspaces, background flows, managed AI agents, and
-            team audit logs — Teams adds Security Manager leak protection with 5 seats total
-            including the owner and $10/mo per extra seat.
+            Zero-exposure agent secrets (raw values never enter prompts or agent context) and
+            persistent memory on every tier. Vaults are encrypted client-side; default managed
+            accounts can be server-unwrapped until you set a master password or passkey, after
+            which the vault is zero-knowledge. Upgrade for higher API limits, unlimited
+            workspaces, background flows, managed AI agents, and team audit logs — Teams adds
+            Security Manager leak protection with 5 seats total including the owner and $10/mo per
+            extra seat.
           </p>
         </div>
 
@@ -180,7 +183,7 @@ export function PricingSection({ onSelectPlan }: { onSelectPlan: (plan: LandingP
               Self-Hosted Open Source (AGPL-3.0) · $0
             </p>
             <h3 className="mb-2 font-display text-lg font-bold text-white sm:text-2xl">
-              Run zero-exposure secrets and persistent memory on your own server.
+              Run agent-isolated secrets and persistent memory on your own server.
             </h3>
             <p className="text-sm leading-relaxed text-white">
               When <code className="font-mono text-white">SELFHOSTED=true</code>, Kylrix unlocks

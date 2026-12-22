@@ -4,7 +4,7 @@
 
 Please report suspected vulnerabilities privately. Do **not** open a public GitHub issue, discussion, or pull request for a security problem.
 
-- Email **support@kylrix.space** with the subject `[SECURITY] <short summary>`, or
+- Email **support@kylrix.tech** with the subject `[SECURITY] <short summary>`, or
 - Use GitHub's private vulnerability reporting for the [`Kylrix/kylrix`](https://github.com/Kylrix/kylrix) repository (Repository → Security → Report a vulnerability).
 
 Include affected surface (`kylrix.space`, `/api/v1`, MCP, CLI, SDK, web app), reproduction steps, impact, and any suggested fix. Never include real secrets, credentials, vault plaintext, or other people's personal data in a report—use synthetic test data.
@@ -17,17 +17,17 @@ Security fixes are shipped to the latest commit on the `run` branch and the late
 
 ## Security model
 
-Kylrix has more than one vault unlock mode. Do not assume every account is server-blind.
+Kylrix has more than one vault unlock mode. Do not assume every account is server-blind. In product copy, **zero-exposure** refers to agent and prompt isolation (agents do not receive raw secret values in prompts or tool context), while **zero-knowledge** refers only to self-custodial personal-keychain vaults that the server cannot open.
 
-| Mode | Who can decrypt | Zero-exposure? |
-|---|---|---|
-| **Personal keychain** — user sets a master password or passkey | Only the user's device. The MEK is wrapped by a key derived from the user's password/passkey (Argon2id, or PBKDF2 fallback) and never stored wrapped by a server-held key. | **Yes** — the server stores ciphertext it cannot open. |
-| **Managed unlock (default until personal setup)** — new accounts with no master password/passkey | The server can unwrap the managed MEK through the `KYLRIX_MEK` seal chain so the vault works without a setup prompt. | **No** — the platform can decrypt managed vault items until a personal factor is configured. |
-| **Agent key, client-side envelope (default)** | Only the client holding the agent key's `etkSecret`. The server stores the envelope but never receives the secret. | **Yes** for the agent envelope; the underlying vault is server-blind only with a personal keychain. |
-| **Agent key with `X-Kylrix-Agent-Token` (opt-in)** | The server decrypts in memory per request (HTTPS or loopback only). | **No** — documented server-assisted trade-off; never log request headers. |
-| **Share links** | Anyone with the URL fragment key; fragments stay in the browser and are never sent to the server. | Key material is not sent to the server; treat the full link as the secret. |
+| Mode | Who can decrypt | Agent/prompt isolation | Server-blind / zero-knowledge? |
+|---|---|---|---|
+| **Personal keychain** — user sets a master password or passkey | Only the user's device. The MEK is wrapped by a key derived from the user's password/passkey (Argon2id, or PBKDF2 fallback) and never stored wrapped by a server-held key. | **Yes** — agents never receive raw secrets | **Yes** — the server stores ciphertext it cannot open. |
+| **Managed unlock (default until personal setup)** — new accounts with no master password/passkey | The server can unwrap the managed MEK through the `KYLRIX_MEK` seal chain so the vault works without a setup prompt. | **Yes** for agent/prompt isolation | **No** — the platform can decrypt managed vault items until a personal factor is configured. |
+| **Agent key, client-side envelope (default)** | Only the client holding the agent key's `etkSecret`. The server stores the envelope but never receives the secret. | **Yes** — decrypted locally outside prompts | Only with a personal keychain on the underlying vault. |
+| **Agent key with `X-Kylrix-Agent-Token` (opt-in)** | The server decrypts in memory per request (HTTPS or loopback only). | **No** — server-assisted decryption | **No** — never log request headers. |
+| **Share links** | Anyone with the URL fragment key; fragments stay in the browser and are never sent to the server. | Depends on recipient handling | Key material is not sent to the server; treat the full link as the secret. |
 
-Setting a personal master password or passkey adopts the existing managed MEK and wraps it under the user's factor. After that, the vault no longer depends on `KYLRIX_MEK` escrow and managed unlock can be disabled.
+Setting a personal master password or passkey adopts the existing managed MEK and wraps it under the user's factor. After that, the vault no longer depends on `KYLRIX_MEK` escrow, is zero-knowledge to the server, and managed unlock can be disabled.
 
 Vault-unlocking passkeys must provide WebAuthn PRF output. Kylrix never derives a passkey vault seed on the server or caches one on the device. Passkeys without PRF remain sign-in only; legacy non-PRF keychains are still unlockable with the master password.
 
@@ -46,7 +46,7 @@ Self-hosters control the server and its environment and are responsible for prot
 
 ## Out of scope and known limitations
 
-- **Recovery of a forgotten personal master password.** A personal-keychain vault is not recoverable by Kylrix; that is what makes it zero-exposure.
+- **Recovery of a forgotten personal master password.** A personal-keychain vault is not recoverable by Kylrix; that is what makes it zero-knowledge.
 - **Managed-vault confidentiality against the server operator.** Default managed accounts are deliberately server-unwrappable until personal setup.
 - **Opt-in `X-Kylrix-Agent-Token` requests.** Those requests decrypt in server memory by design.
 - **Self-hosting misconfiguration** (exposed `.env`, missing TLS, unprotected `KYLRIX_MEK`, multiple writers) and issues in third-party services or dependencies with their own disclosure process.

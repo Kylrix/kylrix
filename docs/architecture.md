@@ -6,7 +6,7 @@ This document provides a comprehensive overview of the Kylrix platform architect
 
 ## 🏗️ High-Level System Architecture
 
-Kylrix gives terminal and agentic developers zero-exposure secrets and persistent memory for agents over an agent-native, local-first workspace platform built with a Next.js 15 App Router server, distributed edge persistence (Turso SQLite / Drizzle ORM), real-time WebSocket orchestration (PartyKit), and multi-interface agent connectivity (MCP, REST API, WebMCP, CLI, VS Code Extension).
+Kylrix gives terminal and agentic developers zero-exposure agent secrets and persistent memory for agents over an agent-native, local-first workspace platform built with a Next.js 15 App Router server, distributed edge persistence (Turso SQLite / Drizzle ORM), real-time WebSocket orchestration (PartyKit), and multi-interface agent connectivity (MCP, REST API, WebMCP, CLI, VS Code Extension).
 
 ```
 +-----------------------------------------------------------------------------------+
@@ -67,7 +67,7 @@ Kylrix operates on a **Local-First, Remote-Synchronized** paradigm:
 
 ## 🔒 Security & Encryption Architecture
 
-- **Vault Encryption:** Vault secrets (`credentials`, `totpSecrets`) are encrypted client-side using Web Crypto AES-256-GCM. With a personal master password or passkey this is zero-exposure to the server; default accounts without a personal keychain use managed provisioning rooted in `KYLRIX_MEK` and can be unwrapped by the server until personal setup. See [`SECURITY.md`](../SECURITY.md).
+- **Vault Encryption:** Vault secrets (`credentials`, `totpSecrets`) are encrypted client-side using Web Crypto AES-256-GCM. With a personal master password or passkey this is self-custodial and zero-knowledge to the server; default accounts without a personal keychain use managed provisioning rooted in `KYLRIX_MEK` and can be unwrapped by the server until personal setup. See [`SECURITY.md`](../SECURITY.md).
 - **Key Hierarchy:**
   - **Master Password (MasterPass):** Derived via **Argon2id** (64MB memory, 3 iterations, 4 parallelism) with OWASP-recommended **PBKDF2-HMAC-SHA256** (600,000 iterations) fallback.
   - **Master Encryption Key (MEK):** Unwraps Data Encryption Keys (DEKs) associated with workspaces and items.

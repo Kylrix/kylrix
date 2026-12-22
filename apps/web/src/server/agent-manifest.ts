@@ -16,8 +16,8 @@ function manifest(site: string) {
     name_for_human: 'Kylrix',
     name_for_model: 'kylrix_agentic_os',
     description_for_human:
-      'Zero-exposure secrets and persistent memory for terminal and agentic coding tools.',
-    description_for_model: `Kylrix is a local-first workspace for zero-exposure secrets (with a personal keychain) and persistent memory for coding agents and terminal developers.
+      'Zero-exposure agent secrets (raw values never enter prompts) and persistent memory for terminal and agentic coding tools.',
+    description_for_model: `Kylrix is a local-first workspace for zero-exposure agent secrets (agents and prompts never receive raw values) and persistent memory for coding agents and terminal developers. Default managed accounts can be server-unwrapped until a master password or passkey is set, after which the vault is self-custodial and zero-knowledge.
 Agents operate within dedicated, isolated workspaces (isAgentic: true) equipped with full CRUD over persistent notes, milestone goal boards, multi-party realtime discussion threads, dynamic flow automations, and client-encrypted credential vaults.
 Every agent receives a dedicated provisioning identity and scoped runtime access to its isolated workspace.
 Agents can interact through the high-performance Model Context Protocol (MCP) streamable endpoint at ${site}/mcp or the REST HTTP API at ${site}/api/v1 using scoped Personal Access Tokens (PATs) and Agent Provisioning Keys.`,
@@ -28,7 +28,7 @@ Agents can interact through the high-performance Model Context Protocol (MCP) st
     logo_url: `${site}/favicon.ico`,
     contact_email: 'support@kylrix.space',
     b2a_manifest: {
-      tagline: 'Zero-exposure secrets and persistent memory for agents.',
+      tagline: 'Zero-exposure agent secrets and persistent memory for agents.',
       architecture: 'B2A-First (Business-to-Agent & Agent-to-Agent)',
       value_proposition: [
         {
@@ -37,9 +37,9 @@ Agents can interact through the high-performance Model Context Protocol (MCP) st
             'Isolated execution environments (isAgentic: true) with automatic object stamping, parent/child project hierarchies, and zero data leaks.',
         },
         {
-          pillar: 'Zero-Exposure Secrets Vault',
+          pillar: 'Agent-Isolated Secrets Vault',
           benefit:
-            'Client-side AES-256-GCM encryption for API keys, server secrets, and TOTP seeds; a personal keychain keeps the vault zero-exposure with encrypted envelopes for agents.',
+            'Client-side AES-256-GCM encryption for API keys, server secrets, and TOTP seeds; agents never receive raw secrets, and a personal keychain makes the vault zero-knowledge. Default managed accounts can be server-unwrapped until personal setup.',
         },
         {
           pillar: 'Persistent Memory & Goal Tracking',

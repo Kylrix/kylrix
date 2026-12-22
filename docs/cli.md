@@ -1,6 +1,6 @@
 # Kylrix CLI (`@kylrix/cli`)
 
-The official command-line interface, local-first SQLite engine, native MCP bridge, and TypeScript SDK for **Kylrix** — zero-exposure secrets and persistent memory for terminal agents.
+The official command-line interface, local-first SQLite engine, native MCP bridge, and TypeScript SDK for **Kylrix** — zero-exposure agent secrets and persistent memory for terminal agents.
 
 ---
 
@@ -58,7 +58,7 @@ kylrix mcp
 
 *(Zero-install alternative: run with `npx @kylrix/cli <command>`)*
 
-The local MCP server advertises and serves `get_agent_guide` in every auth mode (including zero-knowledge agent-key mode), so connected agents can refresh the managed `AGENTS.md` block whenever the guide version changes.
+The local MCP server advertises and serves `get_agent_guide` in every auth mode (including client-side agent-key mode), so connected agents can refresh the managed `AGENTS.md` block whenever the guide version changes.
 
 ---
 
@@ -81,7 +81,7 @@ The local MCP server advertises and serves `get_agent_guide` in every auth mode 
 * **`kylrix totp list` / `code <id>`**: Generates real-time 6-digit TOTP verification codes with countdowns.
 
 ### 4. Model Context Protocol (MCP) Stdio Server
-Bridge your persistent memory and zero-exposure secrets into Cursor, Windsurf, or Claude Code:
+Bridge your persistent memory and zero-exposure agent secrets into Cursor, Windsurf, or Claude Code:
 ```json
 {
   "mcpServers": {
@@ -96,9 +96,9 @@ Bridge your persistent memory and zero-exposure secrets into Cursor, Windsurf, o
 }
 ```
 
-Set `KYLRIX_AGENT_KEY` (or pass `--agent-token`) to run the local bridge in **zero-knowledge private mode**: `list_vault_items`, `get_vault_item`, `list_authenticators`, and `get_authenticator` fetch only sealed ciphertext and decrypt granted rows client-side, while all other tools forward to the hosted MCP endpoint with the bearer part of the key. Secret values and unlock material never leave the device.
+Set `KYLRIX_AGENT_KEY` (or pass `--agent-token`) to run the local bridge in **client-side decryption mode**: `list_vault_items`, `get_vault_item`, `list_authenticators`, and `get_authenticator` fetch only sealed ciphertext and decrypt granted rows client-side, while all other tools forward to the hosted MCP endpoint with the bearer part of the key. Secret values and unlock material never leave the device.
 
-### 5. Zero-Knowledge Secret Injection (`exec`, `env run`, `agents connect`)
+### 5. Client-Side Secret Injection (`exec`, `env run`, `agents connect`)
 ```bash
 # Inject a granted secret bundle into a child process with client-side decryption
 export KYLRIX_AGENT_KEY="kyl_aet_..."

@@ -47,7 +47,7 @@ const SECTIONS: LegalSection[] = [
           <li>{'All related documentation, updates, previews, and community builds'}</li>
         </ul>
         <p>
-          {'We disclaim all warranties, whether express, implied, or statutory, including implied warranties of merchantability, fitness for a particular purpose, title, quiet enjoyment, accuracy, and non-infringement. We do not warrant that the software will be uninterrupted, error-free, secure, or free of data loss.'}
+          {'We disclaim all warranties, whether express, implied, or statutory, including implied warranties of merchantability, fitness for a particular purpose, title, quiet enjoyment, accuracy, and non-infringement. We do not warrant that the software will be uninterrupted, error-free, secure, or free of data loss. We have no support SLA and are not obligated to answer support requests or emails.'}
         </p>
         <p>
           <Em>{'Self-hosted operators:'}</Em>
@@ -127,7 +127,7 @@ const SECTIONS: LegalSection[] = [
         </p>
         <p>
           <Em>{'Crypto Payments:'}</Em>
-          {' Cryptocurrency payments are processed by BlockBee. Blockchain transactions are irreversible and cannot be reversed, refunded or charged back.'}
+          {' Cryptocurrency payments are processed by BlockBee. Blockchain transactions are irreversible: once confirmed, crypto payments are final and non-refundable and cannot be reversed, refunded, or charged back, except where a refund is required by applicable law.'}
         </p>
         <p>
           <Em>{'Refunds & Cancellations:'}</Em>
@@ -135,7 +135,7 @@ const SECTIONS: LegalSection[] = [
           <Link to="/refund-policy" className="text-white underline-offset-2 hover:underline">
             Refund Policy
           </Link>
-          {'. You may cancel a subscription at any time; cancellation stops future renewals and access continues until the end of the current billing period.'}
+          {'. Refunds are discretionary except where required by law; no refund is guaranteed for feature changes, and any notice, export, or credit offered under Section 8 is discretionary. You may cancel a subscription at any time; cancellation stops future renewals and access continues until the end of the current billing period.'}
         </p>
       </>
     ),
@@ -167,7 +167,7 @@ const SECTIONS: LegalSection[] = [
     body: (
       <>
         <p>
-          {'We may suspend or terminate access to our hosted service if you violate these terms, create security risk, or abuse the platform. We may modify, limit, or discontinue features at any time.'}
+          {'We may suspend or terminate access to our hosted service if you violate these terms, create security risk, or abuse the platform. We may modify, limit, or discontinue features at any time. If we materially discontinue or reduce a paid feature, we will make reasonable best-effort efforts to provide advance notice and/or data export options; at our discretion we may offer a prorated credit for prepaid unused time. Such notice, export, or credit is not guaranteed, and no refund or credit is owed except where required by applicable law.'}
         </p>
         <p>
           {'Self-hosted copies are under your control; we cannot suspend your private instance. We may still stop providing updates or hosted accounts independently of your self-hosted deployment.'}
@@ -267,7 +267,8 @@ function TermsOfServicePage() {
         </h1>
         <p className="mt-3 max-w-2xl text-sm leading-6 text-white sm:text-base sm:leading-7">
           These terms apply to our cloud service, the open-source software, and any self-hosted copy you
-          run yourself.
+          run yourself. Kylrix is provided strictly as-is and as-available, with no support SLA and no
+          obligation to answer support emails.
         </p>
 
         <div className="mt-8 rounded-2xl border border-[var(--ob-primary)]/30 bg-[var(--ob-primary)]/10 p-4 text-center text-xs font-semibold leading-6 text-white sm:text-sm">
@@ -302,7 +303,7 @@ function TermsOfServicePage() {
 
         <footer className="mt-10 flex flex-col gap-4 border-t border-[var(--ob-border)] pt-6 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-xs text-white">
-            {'Last modified: June 2026. Applies to hosted services, open-source distribution, and self-hosted deployments.'}
+            {'Last modified: December 2026. Applies to hosted services, open-source distribution, and self-hosted deployments.'}
           </p>
           <LegalFooter current="terms" />
         </footer>

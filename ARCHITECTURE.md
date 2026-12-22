@@ -1,6 +1,6 @@
 # Kylrix Architecture
 
-Kylrix gives terminal and agentic developers zero-exposure secrets and persistent memory for agents over a local-first workspace for notes, goals, events, forms, flows, chats, workspaces, tags, and client-encrypted vault items. The web app, REST API, MCP server, CLI, and VS Code extension are one product over one schema; agents are first-class clients rather than a side integration. Every entity belongs to the signed-in human account, and workspace membership is expressed as a join — there are no separate agent accounts.
+Kylrix gives terminal and agentic developers zero-exposure agent secrets and persistent memory for agents over a local-first workspace for notes, goals, events, forms, flows, chats, workspaces, tags, and client-encrypted vault items. The web app, REST API, MCP server, CLI, and VS Code extension are one product over one schema; agents are first-class clients rather than a side integration. Every entity belongs to the signed-in human account, and workspace membership is expressed as a join — there are no separate agent accounts.
 
 Appwrite, its `passwordManagerDb`, realtime service, and SDK are gone. The substrate is **Better Auth + libSQL/Turso**.
 
@@ -104,7 +104,7 @@ Rate limits come from `apps/web/src/server/rate-limits.ts` and workspace/member/
 ## 9. Client-encrypted vault and security modes
 
 - Vault items (`vault_items`) and TOTP secrets (`totp_secrets`) store ciphertext, IV, and metadata JSON. Encryption/decryption happens in the browser or terminal (WebCrypto/hash-wasm) with AES-256-GCM.
-- **Personal keychain (zero-exposure)**: the MEK is wrapped only by the user's master password or passkey. The server stores opaque blobs and cannot open them.
+- **Personal keychain (zero-knowledge)**: the MEK is wrapped only by the user's master password or passkey. The server stores opaque blobs and cannot open them. Default public terminology uses zero-exposure for agent/prompt isolation.
 - **Default managed provisioning**: accounts without a personal keychain get a random MEK sealed under a chain rooted in `KYLRIX_MEK`. The server can unwrap managed vaults for zero-prompt use until the user sets a master password or passkey; personal setup adopts the existing MEK and removes escrow dependence. Managed accounts are not server-blind.
 - **Agent vault access**: the default AET path uses a client-side envelope—the server stores wrapped DEKs but never receives `etkSecret` or plaintext. The opt-in `X-Kylrix-Agent-Token` header mode decrypts in server memory per request (HTTPS/loopback only) and is explicitly non-zero-exposure; never log headers. Agents read metadata by scope.
 - Vault mutations are routed through authenticated server actions so every write is authorization-checked. The adapter updates only the fields supplied, so pin/folder/tag edits do not rewrite ciphertext.
@@ -159,7 +159,7 @@ Cloudflare Durable Objects at `realtime.kylrix.space` host per-user rooms (`user
 - **Transport/edge**: HSTS, CSP (`object-src 'none'`, `frame-ancestors 'self'`), `nosniff`, referrer/permissions policy; Cloudflare WAF blocks scanner paths (`.env`, PHP probes, bot paths) with free-plan-sized rate limits and Bot Fight Mode. Caddy mirrors strict headers in self-host proxy mode.
 - **Application**: Better Auth sessions with trusted origins; bearer tokens hashed at rest; per-scope authorization; per-user/PAT rate limiting; Sudo re-auth for vault-critical actions; 2FA/passkey support; security and activity logs.
 - **Cryptography**: Argon2id (64 MiB) → PBKDF2 600k fallback; AES-256-GCM data encryption; SHA-256 token hashing; HKDF-SHA256-wrapped DEKs for AET envelopes; byte buffers zeroized at request end; fragments for share secrets.
-- **Vault modes**: personal keychains are zero-exposure; default managed accounts are server-unwrappable under `KYLRIX_MEK` until personal setup; opt-in `X-Kylrix-Agent-Token` requests decrypt in server memory. Disclosure process and model: `SECURITY.md`.
+- **Vault modes**: personal keychains are self-custodial and zero-knowledge; default managed accounts are server-unwrappable under `KYLRIX_MEK` until personal setup; agents never receive raw secrets in prompts by default, and opt-in `X-Kylrix-Agent-Token` requests decrypt in server memory. Disclosure process and model: `SECURITY.md`.
 - **Isolation**: server stamps `userId`, workspace flags, and joins; RLS-style filtering in services; client-provided ownership is ignored. Tombstones and pending queues prevent lost writes after 503 maintenance responses.
 - **Operational**: maintenance read-only mode for migrations/snapshots; schema bootstrap is idempotent; backups snapshot or tar the `kylrix-data` volume. Protect and back up `KYLRIX_MEK` (managed-vault seal chain root) and `BETTER_AUTH_SECRET` (session signing); self-host helpers mint and persist both. Rotating `KYLRIX_MEK` after seal roots exist strands managed vault unlock unless a managed rotation is completed.
 

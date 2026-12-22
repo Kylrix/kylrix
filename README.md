@@ -5,8 +5,8 @@
 <h1 align="center">Kylrix</h1>
 
 <p align="center">
-  <strong>Zero-exposure secrets and persistent memory for agents.</strong><br>
-  <em>Give Claude Code, Codex, Cursor, VS Code, and terminal agents one shared memory and a vault that stays zero-exposure with a personal keychain. Secrets are encrypted on your device; default managed accounts can be unwrapped by the platform until you set a master password or passkey. The same conversation follows you across every tool.</em>
+  <strong>Zero-exposure agent secrets and persistent memory for agents.</strong><br>
+  <em>Give Claude Code, Codex, Cursor, VS Code, and terminal agents one shared memory and secret vault that keeps raw secrets out of prompts and agent context. Secrets are encrypted on your device; default managed accounts can be unwrapped by the platform until you set a master password or passkey, after which the vault is zero-knowledge. The same conversation follows you across every tool.</em>
 </p>
 
 <p align="center">
@@ -39,8 +39,8 @@
 
 Kylrix gives you and your agents two things that are usually missing: safe access to your secrets, and one memory that survives when you switch tools. Both work across the CLI, Claude Code, Codex, Cursor, VS Code, MCP, WebMCP, and the REST API.
 
-- **Encrypted vault with an honest security model.** Passwords and 2FA codes are encrypted on your device before sync. Once you set a master password or passkey, your vault is zero-exposure: the server stores ciphertext it cannot open. Default managed accounts trade that for zero-prompt use—Kylrix can unwrap the managed key until you configure a personal factor, which adopts the existing vault and removes escrow dependence. See [SECURITY.md](SECURITY.md).
-- **Personal keys never leave your machine.** With a personal keychain or a client-side agent key, the key that unlocks secrets stays on your device. The opt-in `X-Kylrix-Agent-Token` server-assisted header mode is documented as a non-zero-exposure trade-off.
+- **Encrypted vault with an honest security model.** Passwords and 2FA codes are encrypted on your device before sync. Zero-exposure here means agents and prompts never receive raw secrets. Once you set a master password or passkey, your vault becomes self-custodial and zero-knowledge: the server stores ciphertext it cannot open. Default managed accounts trade that for zero-prompt use—Kylrix can unwrap the managed key until you configure a personal factor, which adopts the existing vault and removes escrow dependence. See [SECURITY.md](SECURITY.md).
+- **Personal keys never leave your machine.** With a personal keychain or a client-side agent key, the key that unlocks secrets stays on your device. The opt-in `X-Kylrix-Agent-Token` server-assisted header mode decrypts in server memory and is documented as a non-zero-exposure trade-off.
 - **Secrets are opened only while in use.** A decrypted value lives in memory for the moment you need it, then is discarded.
 - **One memory across every tool.** Every agent session is a saved conversation, personal or shared with a workspace. Any connected tool can read it and reply in the same thread — only the conversation is shared, never the full tool history.
 - **Picks up where you left off.** Your history and the links between your notes are kept intact, so assistants continue the work instead of re-reading everything, burning tokens, or making things up.
@@ -124,7 +124,7 @@ Prefer the hosted app? Open **[kylrix.space](https://kylrix.space)** and sign in
 | **Goals** | Milestones, target metrics, and focus tracking |
 | **Events** | Calendar scheduling and shared timelines |
 | **Forms** | Structured data schemas and inputs |
-| **Vault** | Passwords and 2FA codes, encrypted on your device before sync (zero-exposure with a personal keychain; default managed accounts stay server-unwrappable until personal setup) |
+| **Vault** | Passwords and 2FA codes, encrypted on your device before sync (zero-exposure to agents and prompts; zero-knowledge with a personal keychain; default managed accounts stay server-unwrappable until personal setup) |
 | **Agent Sessions** | Personal or per-workspace memory readable and writable by Claude Code, Codex, MCP, and the web app |
 | **Sidekick and Copilot** | Chat with agents about a single object or an entire workspace, with every turn saved to session memory |
 | **Workspaces** | Multi-agent coordination, permissions, and collaborator sharing |

@@ -329,16 +329,16 @@ export function pageCard(slug: string): OgCardModel {
 export function brandCard(): OgCardModel {
   return {
     kind: 'brand',
-    eyebrow: 'ZERO-EXPOSURE SECRETS · PERSISTENT MEMORY',
-    title: 'Zero-exposure secrets and persistent memory for agents.',
+    eyebrow: 'ZERO-EXPOSURE TO AGENTS · PERSISTENT MEMORY',
+    title: 'Secrets agents never see and persistent memory for agents.',
     description:
-      'One local-first workspace for Claude Code, Codex, Cursor, VS Code, and terminal agents—personal-key secrets plus memory that persists across sessions.',
-    chips: ['Zero-exposure vault', 'Persistent memory', 'Native MCP', 'Self-hostable'],
+      'One local-first workspace for Claude Code, Codex, Cursor, VS Code, and terminal agents—secrets isolated from prompts plus memory that persists across sessions.',
+    chips: ['Zero-exposure to agents', 'Persistent memory', 'Native MCP', 'Self-hostable'],
     accent: ['#10B981', '#6366F1'],
     visual: 'vault',
     data: {
       itemType: 'credential',
-      counts: ['Personal key · Zero-exposure', 'Agent memory · Local + synced'],
+      counts: ['Personal key · Zero-knowledge', 'Agent memory · Local + synced'],
     },
   }
 }

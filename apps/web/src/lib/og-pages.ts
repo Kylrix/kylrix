@@ -110,13 +110,13 @@ export const OG_PAGES = {
   vault: {
     title: 'Vault · Kylrix',
     description:
-      'Zero-exposure secrets with a personal key: credentials stay encrypted and decrypt only in memory on your device.',
+      'Zero-exposure agent secrets: credentials stay encrypted on your device and never reach agent prompts. Default managed accounts can be server-unwrapped until you set a master password or passkey, then zero-knowledge.',
     path: '/vault',
-    ogTitle: 'Zero-exposure secrets for agents',
+    ogTitle: 'Secrets agents never see',
     eyebrow: 'VAULT',
     headline: 'Secrets that stay on your side.',
     blurb:
-      'API keys, tokens, and one-time codes with private share links and personal-key zero-exposure.',
+      'API keys, tokens, and one-time codes with private share links and zero-exposure to agents; personal-key vaults are zero-knowledge.',
     chips: ['Argon2id', 'AES-256-GCM', 'Personal key'],
     accent: ['#10B981', '#6366F1'],
     visual: 'vault',
@@ -186,11 +186,11 @@ export const OG_PAGES = {
   pricing: {
     title: 'Pricing · Kylrix',
     description:
-      'Simple plans for zero-exposure secrets and persistent memory for terminal agents. Start free; upgrade for higher limits.',
+      'Simple plans for secrets agents never receive and persistent memory for terminal agents. Start free; upgrade for higher limits.',
     path: '/pricing',
     ogTitle: 'Kylrix pricing',
     eyebrow: 'PRICING',
-    headline: 'Zero-exposure secrets and persistent memory, priced for builders.',
+    headline: 'Secrets agents never see and persistent memory, priced for builders.',
     blurb:
       'Start free with a personal-key vault, sync, and MCP access. Pro and Teams add higher limits, flows, and security controls.',
     chips: ['Free forever', 'Pro $12/mo', 'Teams $60/mo'],
@@ -200,11 +200,11 @@ export const OG_PAGES = {
   docs: {
     title: 'Docs · Kylrix',
     description:
-      'Give terminal agents zero-exposure secrets and persistent memory with the REST API, MCP server, CLI, and OAuth 2.1.',
+      'Give terminal agents zero-exposure agent secrets and persistent memory with the REST API, MCP server, CLI, and OAuth 2.1.',
     path: '/docs',
     ogTitle: 'Kylrix developer docs',
     eyebrow: 'DEVELOPERS',
-    headline: 'Zero-exposure secrets and persistent memory for every agent.',
+    headline: 'Secrets agents never see and persistent memory for every agent.',
     blurb:
       'Connect Claude Code, Codex, Cursor, VS Code, or your own daemon through REST, native MCP, PATs, scoped keys, and OAuth 2.1.',
     chips: ['REST API', 'MCP server', 'OAuth 2.1'],
@@ -214,13 +214,13 @@ export const OG_PAGES = {
   sponsor: {
     title: 'Sponsor Kylrix',
     description:
-      'Back open-source zero-exposure secrets and persistent memory for terminal agents.',
+      'Back open-source agent-isolated secrets and persistent memory for terminal agents.',
     path: '/sponsor',
     ogTitle: 'Sponsor Kylrix',
     eyebrow: 'SPONSOR',
     headline: 'Back open-source agent memory and secrets.',
     blurb:
-      'Sponsorship keeps Kylrix independent and funds zero-exposure secrets, persistent memory, and MCP features the community needs.',
+      'Sponsorship keeps Kylrix independent and funds agent-isolated secrets, persistent memory, and MCP features the community needs.',
     chips: ['Open source', 'AGPL-3.0', 'Community'],
     accent: ['#EC4899', '#F59E0B'],
     visual: 'sponsor',
@@ -264,7 +264,7 @@ export const OG_PAGES = {
   signin: {
     title: 'Sign in · Kylrix',
     description:
-      'Sign in to sync your persistent agent memory and zero-exposure vault across terminals and editors.',
+      'Sign in to sync your persistent agent memory and agent-isolated vault across terminals and editors.',
     path: '/login',
     ogTitle: 'Sign in to Kylrix',
     eyebrow: 'WELCOME BACK',
@@ -278,7 +278,7 @@ export const OG_PAGES = {
   signup: {
     title: 'Sign in · Kylrix',
     description:
-      'Sign in to sync your persistent agent memory and zero-exposure vault across terminals and editors.',
+      'Sign in to sync your persistent agent memory and agent-isolated vault across terminals and editors.',
     path: '/sign-in',
     ogTitle: 'Sign in to Kylrix',
     eyebrow: 'WELCOME BACK',
@@ -389,7 +389,7 @@ export const OG_PAGES = {
   },
   workspace: {
     title: 'Workspace · Kylrix',
-    description: 'Shared persistent memory and zero-exposure secrets on Kylrix.',
+    description: 'Shared persistent memory and agent-isolated secrets on Kylrix.',
     path: '/workspace',
     ogTitle: 'A shared workspace on Kylrix',
     eyebrow: 'SHARED WORKSPACE',
@@ -403,14 +403,14 @@ export const OG_PAGES = {
   app: {
     title: 'Opening workspace · Kylrix',
     description:
-      'Opening your Kylrix workspace for zero-exposure secrets and persistent memory.',
+      'Opening your Kylrix workspace for agent-isolated secrets and persistent memory.',
     path: '/app',
     ogTitle: 'Kylrix workspace',
     eyebrow: 'KYLRIX',
     headline: 'Opening your agent workspace.',
     blurb:
       'Persistent memory, ideas, goals, forms, flows, and secrets in one local-first workspace for agents.',
-    chips: ['Zero-exposure vault', 'Persistent memory', 'Local-first'],
+    chips: ['Zero-exposure to agents', 'Persistent memory', 'Local-first'],
     accent: ['#6366F1', '#22D3EE'],
     visual: 'workspace',
   },

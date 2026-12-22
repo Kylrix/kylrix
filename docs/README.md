@@ -1,6 +1,6 @@
 # Kylrix Ecosystem Documentation
 
-Documentation for terminal developers, integrators, and autonomous agents working with Kylrix — zero-exposure secrets and persistent memory for agents.
+Documentation for terminal developers, integrators, and autonomous agents working with Kylrix — zero-exposure agent secrets and persistent memory for agents.
 
 **Start here:** [**Connect an agent over MCP in 60 seconds →**](./mcp.md)
 
@@ -12,7 +12,7 @@ Documentation for terminal developers, integrators, and autonomous agents workin
 |---|---|---|
 | **System Architecture** | High-level topology, local-first substrate, hybrid execution model | [architecture.md](./architecture.md) |
 | **Database & Persistence** | Turso SQLite schema, Drizzle ORM, `resolveAllUserIds`, repository pattern | [database.md](./database.md) |
-| **Security & Vault Modes** | Client-side encryption modes (personal-key zero-exposure vs default managed unlock), MasterPass Argon2id, AET, 2FA/Passkeys, disclosure policy ([SECURITY.md](../SECURITY.md)) | [security-and-vault.md](./security-and-vault.md) |
+| **Security & Vault Modes** | Client-side encryption modes (personal-key zero-knowledge vs default managed unlock; zero-exposure scoped to agent/prompt isolation), MasterPass Argon2id, AET, 2FA/Passkeys, disclosure policy ([SECURITY.md](../SECURITY.md)) | [security-and-vault.md](./security-and-vault.md) |
 | **Sync Engine & Realtime** | `autonomicSyncEngine`, queue flushes, PartyKit WebSockets, tombstones | [sync-and-realtime.md](./sync-and-realtime.md) |
 | **Billing & Subscriptions** | BlockBee crypto infrastructure, `CONTRIBUTOR` tier, coupons, entitlements | [billing.md](./billing.md) |
 | **Packages & TypeScript SDK** | `@kylrix/cli` terminal tool, VS Code extension, `@kylrix/sdk` contracts | [packages-and-sdk.md](./packages-and-sdk.md) |

@@ -16,21 +16,21 @@ export const Route = createFileRoute('/')({
   head: () => ({
     meta: [
       {
-        title: 'Kylrix — Zero-Exposure Secrets & Persistent Memory for Agents',
+        title: 'Kylrix — Zero-Exposure to Agents & Persistent Memory',
       },
       {
         name: 'description',
         content:
-          'Zero-exposure secrets (with a personal keychain) and persistent memory for terminal agents. One local-first workspace for Claude Code, Codex, Cursor, and VS Code—keep API keys out of prompts and project context across sessions.',
+          'Secrets kept out of agent prompts and persistent memory for terminal agents. One local-first workspace for Claude Code, Codex, Cursor, and VS Code; default managed accounts can be server-unwrapped until you set a master password or passkey (then zero-knowledge).',
       },
       {
         property: 'og:title',
-        content: 'Kylrix — Zero-Exposure Secrets & Persistent Memory for Agents',
+        content: 'Kylrix — Zero-Exposure to Agents & Persistent Memory',
       },
       {
         property: 'og:description',
         content:
-          'Zero-exposure secrets and persistent memory for coding agents. Connect Claude Code, Codex, Cursor, and VS Code through native MCP while a personal-key vault keeps raw keys out of prompts and terminal history.',
+          'Zero-exposure agent secrets (raw keys stay out of prompts and agent context) and persistent memory for coding agents. Client-encrypted vaults; default managed accounts can be server-unwrapped until you set a master password or passkey, then zero-knowledge.',
       },
       {
         property: 'og:url',
@@ -54,7 +54,7 @@ export const Route = createFileRoute('/')({
       },
       {
         property: 'og:image:alt',
-        content: 'Kylrix — zero-exposure secrets and persistent memory for agents',
+        content: 'Kylrix — secrets agents never see and persistent memory',
       },
       {
         name: 'twitter:card',
@@ -62,12 +62,12 @@ export const Route = createFileRoute('/')({
       },
       {
         name: 'twitter:title',
-        content: 'Kylrix — Zero-Exposure Secrets & Persistent Memory for Agents',
+        content: 'Kylrix — Zero-Exposure to Agents & Persistent Memory',
       },
       {
         name: 'twitter:description',
         content:
-          'Zero-exposure secrets and persistent memory for coding agents. Connect Claude Code, Codex, Cursor, and VS Code through native MCP while a personal-key vault keeps raw keys out of prompts and terminal history.',
+          'Zero-exposure agent secrets (raw keys stay out of prompts and agent context) and persistent memory for coding agents. Client-encrypted vaults; default managed accounts can be server-unwrapped until you set a master password or passkey, then zero-knowledge.',
       },
       {
         name: 'twitter:image',
