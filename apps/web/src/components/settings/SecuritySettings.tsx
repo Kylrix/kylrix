@@ -494,7 +494,7 @@ function ManagedUnlockCard() {
           <SettingsSwitch
             surface="surface"
             checked={enabled}
-            disabled
+            disabled={managedOnly}
             label="Managed unlock"
             onChange={(next) => {
               setError(null)

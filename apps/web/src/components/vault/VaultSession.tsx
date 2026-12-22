@@ -16,13 +16,17 @@ import {
 } from '../../server/vault'
 import type { VaultKeychainEntry } from '../../server/vault'
 import {
-  disableManagedConvenience as disableManagedConvenienceAction,
+  ensureManagedConvenience as ensureManagedConvenienceAction,
   ensureVaultProvisioned,
   getVaultSecurityStatus,
   resolveConvenienceMek,
 } from '../../server/vault-security'
 import type { VaultSecurityStatus } from '../../server/vault-security'
-import { deriveMekFromMasterPassword, wrapMekForPassword } from '../../lib/vault-crypto'
+import {
+  bytesToBase64,
+  deriveMekFromMasterPassword,
+  wrapMekForPassword,
+} from '../../lib/vault-crypto'
 import {
   IDENTITY_KEY_ALGORITHM,
   generateIdentityKeyPair,
@@ -294,20 +298,24 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
     ])
   }, [])
 
-  // A personal keychain is the only zero-exposure path. Once one exists,
-  // remove any server-managed escrow instead of quietly keeping a copy of the
-  // MEK under KYLRIX_MEK.
-  const retireManagedEscrow = useCallback(async (): Promise<void> => {
-    try {
-      const current = await refreshStatus()
-      if (current.managed) {
-        await disableManagedConvenienceAction()
-        await refreshStatus()
+  const ensureManagedConvenience = useCallback(
+    async (mekBytes?: Uint8Array<ArrayBuffer>): Promise<void> => {
+      const raw = mekBytes ?? mekRef.current
+      if (!raw) return
+      try {
+        const current = await refreshStatus()
+        if (current.enabled && current.needsMint) {
+          await ensureManagedConvenienceAction({
+            data: { rawUserMekBase64: bytesToBase64(raw) },
+          })
+          await refreshStatus()
+        }
+      } catch {
+        /* offline or unavailable: personal unlock still works */
       }
-    } catch {
-      /* offline or unavailable: the personal keychain still unlocks */
-    }
-  }, [refreshStatus])
+    },
+    [refreshStatus],
+  )
 
   const ensureVaultReadyForUse = useCallback(async (): Promise<Uint8Array<ArrayBuffer> | null> => {
     if (mekRef.current) return mekRef.current
@@ -849,7 +857,7 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
       })
       if (!derived) throw new Error('That master password did not unlock the vault.')
       applyMek(derived)
-      await retireManagedEscrow()
+      await ensureManagedConvenience(derived)
       if (!entry.isArgon) {
         try {
           const wrapped = await wrapMekForPassword(password, derived)
@@ -861,7 +869,7 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
       }
       return derived
     },
-    [applyMek, refreshKeychain, retireManagedEscrow],
+    [applyMek, ensureManagedConvenience, refreshKeychain],
   )
 
   const unlockWithPasskey = useCallback(
@@ -902,10 +910,10 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
         throw new Error(result.error || 'Passkey unlock failed.')
       }
       applyMek(result.mek)
-      await retireManagedEscrow()
+      await ensureManagedConvenience(result.mek)
       return true
     },
-    [applyMek, refreshKeychain, retireManagedEscrow],
+    [applyMek, ensureManagedConvenience, refreshKeychain],
   )
 
   const setupVault = useCallback(
@@ -940,10 +948,10 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
       applyMek(mekBytes)
       await refreshKeychain()
       await refreshStatus()
-      await retireManagedEscrow()
+      await ensureManagedConvenience(mekBytes)
       return mekBytes
     },
-    [applyMek, refreshKeychain, refreshStatus, retireManagedEscrow],
+    [applyMek, ensureManagedConvenience, refreshKeychain, refreshStatus],
   )
 
   const changeMasterPassword = useCallback(
@@ -966,9 +974,9 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
       }
       await saveVaultKeychain({ data: wrapped })
       await refreshKeychain()
-      await retireManagedEscrow()
+      await ensureManagedConvenience(currentMek)
     },
-    [refreshKeychain, retireManagedEscrow],
+    [ensureManagedConvenience, refreshKeychain],
   )
 
   const lock = useCallback(() => {
