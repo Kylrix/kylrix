@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
-import { and, desc, eq, inArray, isNull, like, or } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull, like, or, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import { auth } from './auth'
 import { resolveUserAvatars } from './avatars'
@@ -21,7 +21,7 @@ import {
 } from './db/schema'
 import { getPersonalWorkspaceGrants, getWorkspaceCapabilities } from './workspaces'
 import { ensureGoalEncryptionSchema } from './db/migrate-workspaces'
-import { normalizeUserQueryTokens, queryUserDirectory } from './user-search'
+import { normalizeUserQueryTokens, queryUserDirectory, toIsoTimestamp } from './user-search'
 
 export type SearchHitKind =
   | 'idea'
@@ -126,13 +126,6 @@ function relevanceOf(hit: Omit<SearchHit, 'score'>, query: string, tokens: strin
     if (body.includes(lower)) score += 2
   }
   return score
-}
-
-function toIsoString(value: unknown): string {
-  if (value instanceof Date) return value.toISOString()
-  if (typeof value === 'string' && value) return value
-  if (typeof value === 'number' && Number.isFinite(value)) return new Date(value).toISOString()
-  return ''
 }
 
 function parseRecord(raw: string | null | undefined): Record<string, unknown> {
@@ -270,7 +263,7 @@ async function loadSearchUsers(
             name: user.name,
             username: user.username,
             image: user.image,
-            updatedAt: user.updatedAt,
+            updatedAt: sql<unknown>`${user.updatedAt}`,
           })
           .from(workspaceMembers)
           .innerJoin(user, eq(user.id, workspaceMembers.userId))
@@ -288,7 +281,7 @@ async function loadSearchUsers(
         name: user.name,
         username: user.username,
         image: user.image,
-        updatedAt: user.updatedAt,
+        updatedAt: sql<unknown>`${user.updatedAt}`,
       })
       .from(user)
       .where(eq(user.id, userId))
@@ -337,7 +330,7 @@ async function loadSearchUsers(
       name: row.name,
       username: row.username ?? row.profileUsername ?? row.displayUsername ?? null,
       image: row.image ?? row.profileAvatar ?? null,
-      updatedAt: toIsoString(row.updatedAt),
+      updatedAt: toIsoTimestamp(row.updatedAt),
     })
   }
 
@@ -347,7 +340,7 @@ async function loadSearchUsers(
       name: row.name,
       username: row.username ?? null,
       image: row.image ?? null,
-      updatedAt: toIsoString(row.updatedAt),
+      updatedAt: toIsoTimestamp(row.updatedAt),
       workspaceId: row.workspaceId,
     })
   }
@@ -364,7 +357,7 @@ async function loadSearchUsers(
         name: self.name,
         username: self.username ?? null,
         image: self.image ?? null,
-        updatedAt: toIsoString(self.updatedAt),
+        updatedAt: toIsoTimestamp(self.updatedAt),
         workspaceId,
       })
     }

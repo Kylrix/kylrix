@@ -33,10 +33,29 @@ const MIN_SEARCH_LENGTH = 2
 const DEFAULT_FETCH_LIMIT = 60
 const MAX_FETCH_LIMIT = 200
 
-function toIsoString(value: unknown): string {
-  if (value instanceof Date) return value.toISOString()
-  if (typeof value === 'string' && value) return value
-  if (typeof value === 'number' && Number.isFinite(value)) return new Date(value).toISOString()
+export function toIsoTimestamp(value: unknown): string {
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? '' : value.toISOString()
+  }
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    const ms = Math.abs(value) < 1e12 ? value * 1000 : value
+    const date = new Date(ms)
+    return Number.isNaN(date.getTime()) ? '' : date.toISOString()
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim()
+    if (!trimmed) return ''
+    if (/^-?\d+(?:\.\d+)?$/.test(trimmed)) {
+      const numeric = Number(trimmed)
+      if (Number.isFinite(numeric)) {
+        const ms = Math.abs(numeric) < 1e12 ? numeric * 1000 : numeric
+        const date = new Date(ms)
+        return Number.isNaN(date.getTime()) ? '' : date.toISOString()
+      }
+    }
+    const parsed = Date.parse(trimmed)
+    return Number.isFinite(parsed) ? new Date(parsed).toISOString() : ''
+  }
   return ''
 }
 
@@ -102,7 +121,7 @@ export async function queryUserDirectory(input: {
       profileUsername: profiles.username,
       profileDisplayName: profiles.displayName,
       profileAvatar: profiles.avatar,
-      updatedAt: user.updatedAt,
+      updatedAt: sql<unknown>`${user.updatedAt}`,
     })
     .from(user)
     .leftJoin(profiles, eq(profiles.userId, user.id))
@@ -205,7 +224,7 @@ export const searchUsers = createServerFn({ method: 'GET' })
         name: (row.name || row.profileDisplayName || username || 'Kylrix user').trim(),
         username,
         image: row.image ?? row.profileAvatar ?? null,
-        updatedAt: toIsoString(row.updatedAt),
+        updatedAt: toIsoTimestamp(row.updatedAt),
         isSelf: row.id === session.user.id,
       }
     })

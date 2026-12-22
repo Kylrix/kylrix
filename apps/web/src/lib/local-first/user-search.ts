@@ -116,8 +116,9 @@ export function useLiveUserSearch(
           setRemote({ fingerprint: needle, results })
           setError(null)
         })
-        .catch(() => {
+        .catch((caught) => {
           if (seq !== seqRef.current) return
+          console.error('Live account search failed', caught)
           setRemote(null)
           setError('Live account search is unavailable right now.')
         })
