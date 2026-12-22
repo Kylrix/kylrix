@@ -51,6 +51,7 @@ import {
   buildCredentialShareLink,
   mergeMetadataJson,
   readWrappedDek,
+  rotateVaultShareDek,
   sealedVaultFieldPatch,
 } from '../../lib/vault-share'
 import { getVaultSecrets, setVaultSecretPublic } from '../../server/vault'
@@ -420,7 +421,14 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
         })
         linkUrl = prepared.url
       } else {
-        metadata = mergeMetadataJson(baseMeta, {
+        const rotated = await rotateVaultShareDek(
+          { id: row.id, dek: wrappedDek, metadata: baseMeta },
+          mek,
+        )
+        sealedPatch = sealedVaultFieldPatch(rotated.fields, row.name)
+        wrappedDek = rotated.wrappedDek ?? wrappedDek
+        metadata = mergeMetadataJson(rotated.metadata ?? baseMeta, {
+          ...(wrappedDek ? { dek: wrappedDek } : {}),
           isPublic: false,
           isGuest: false,
           isShared: false,

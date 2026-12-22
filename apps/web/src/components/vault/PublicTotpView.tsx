@@ -1,10 +1,10 @@
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import { Check, Clock, Copy, Globe, Shield, ShieldCheck } from 'lucide-react'
 import { ObjectComments } from '../comments/ObjectComments'
 import { SharedPageShell, SharedUnavailable } from '../share/SharedPageShell'
 import { SharedWorkspaceBar } from '../share/SharedWorkspaceBar'
 import type { NoteComment } from '../../server/comments'
-import type { PublicTotpSecret } from '../../server/vault'
+import { consumeTotpTempShare, type PublicTotpSecret } from '../../server/vault'
 import { decodeDekFragment, decryptWithDek, looksEncrypted } from '../../lib/vault-crypto'
 import { generateTotp, secondsRemaining } from '../../lib/totp'
 
@@ -16,22 +16,38 @@ type TempParams = {
   algo: string
 }
 
-function parseTempParams(segment: string | undefined): TempParams | null {
-  if (!segment) return null
-  try {
-    const json = atob(decodeDekFragment(segment))
-    const parsed = JSON.parse(json) as Partial<TempParams>
-    if (typeof parsed.seed !== 'string' || !parsed.seed) return null
-    return {
-      seed: parsed.seed,
-      start: typeof parsed.start === 'number' ? parsed.start : Date.now(),
-      digits: typeof parsed.digits === 'number' ? parsed.digits : 6,
-      step: typeof parsed.step === 'number' ? parsed.step : 30,
-      algo: typeof parsed.algo === 'string' ? parsed.algo : 'SHA1',
+const TEMP_SHARE_WINDOW_MS = 90_000
+const tempShareCache = new Map<string, Promise<TempParams | null>>()
+
+function loadTempParams(token: string): Promise<TempParams | null> {
+  if (!/^[0-9a-f]{64}$/.test(token)) return Promise.resolve(null)
+  const cached = tempShareCache.get(token)
+  if (cached) return cached
+  const pending = (async (): Promise<TempParams | null> => {
+    try {
+      const fragment = window.location.hash.replace(/^#/, '')
+      if (!fragment) return null
+      const share = await consumeTotpTempShare({ data: { token } })
+      if (!share) return null
+      const json = await decryptWithDek(share.ciphertext, decodeDekFragment(fragment))
+      if (!json) return null
+      const parsed = JSON.parse(json) as Partial<TempParams>
+      if (typeof parsed.seed !== 'string' || !parsed.seed) return null
+      const start = typeof parsed.start === 'number' ? parsed.start : 0
+      if (!start || Date.now() - start > TEMP_SHARE_WINDOW_MS) return null
+      return {
+        seed: parsed.seed,
+        start,
+        digits: typeof parsed.digits === 'number' ? parsed.digits : 6,
+        step: typeof parsed.step === 'number' ? parsed.step : 30,
+        algo: typeof parsed.algo === 'string' ? parsed.algo : 'SHA1',
+      }
+    } catch {
+      return null
     }
-  } catch {
-    return null
-  }
+  })()
+  tempShareCache.set(token, pending)
+  return pending
 }
 
 type Unlocked = {
@@ -69,18 +85,29 @@ export function PublicTotpView({
   signedIn: boolean
   comments: NoteComment[]
 }) {
-  const tempParams = useMemo(
-    () =>
-      keySegments?.[0] === 'temp' ? parseTempParams(keySegments.slice(1).join('/')) : null,
-    [keySegments],
-  )
   const isTemp = keySegments?.[0] === 'temp'
-  const legacyKey = !isTemp ? keySegments?.join('/') : undefined
+  const tempToken = isTemp ? keySegments.slice(1).join('/') : ''
 
-  const [key, setKey] = useState<string | null>(legacyKey ?? null)
+  const [key, setKey] = useState<string | null>(null)
   const [unlocked, setUnlocked] = useState<Unlocked | null>(null)
+  const [tempParams, setTempParams] = useState<TempParams | null>(null)
+  const [tempLoading, setTempLoading] = useState(isTemp)
   const [now, setNow] = useState(() => Date.now())
   const [copied, setCopied] = useState(false)
+
+  useEffect(() => {
+    if (!isTemp) return
+    let cancelled = false
+    setTempLoading(true)
+    void loadTempParams(tempToken).then((params) => {
+      if (cancelled) return
+      setTempParams(params)
+      setTempLoading(false)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [isTemp, tempToken])
 
   useIsomorphicLayoutEffect(() => {
     if (!secret || isTemp) return
@@ -91,10 +118,7 @@ export function PublicTotpView({
       if (!cancelled) setUnlocked(next)
     }
     const initialKey =
-      legacyKey ??
-      (typeof window !== 'undefined'
-        ? window.location.hash.replace(/^#/, '') || null
-        : null)
+      typeof window !== 'undefined' ? window.location.hash.replace(/^#/, '') || null : null
     void run(initialKey)
     const onHashChange = () => {
       void run(window.location.hash.replace(/^#/, '') || null)
@@ -104,15 +128,17 @@ export function PublicTotpView({
       cancelled = true
       window.removeEventListener('hashchange', onHashChange)
     }
-  }, [secret, legacyKey, isTemp])
+  }, [secret, isTemp])
 
   useEffect(() => {
     const interval = window.setInterval(() => setNow(Date.now()), 1000)
     return () => window.clearInterval(interval)
   }, [])
 
-  const tempAlive = Boolean(tempParams && now - tempParams.start < 90_000)
-  const tempSeconds = tempParams ? Math.max(0, Math.ceil((tempParams.start + 90_000 - now) / 1000)) : 0
+  const tempAlive = Boolean(tempParams && now - tempParams.start < TEMP_SHARE_WINDOW_MS)
+  const tempSeconds = tempParams
+    ? Math.max(0, Math.ceil((tempParams.start + TEMP_SHARE_WINDOW_MS - now) / 1000))
+    : 0
 
   const seed = isTemp ? (tempParams?.seed ?? null) : (unlocked?.secret ?? null)
   const digits = isTemp ? (tempParams?.digits ?? 6) : (secret?.digits ?? 6)
@@ -140,7 +166,7 @@ export function PublicTotpView({
     }
   }
 
-  const unavailable = isTemp ? !tempParams || !tempAlive : !secret
+  const unavailable = isTemp ? !tempLoading && (!tempParams || !tempAlive) : !secret
   const needsKey =
     !isTemp &&
     Boolean(secret) &&
@@ -148,6 +174,18 @@ export function PublicTotpView({
     (looksEncrypted(secret.encryptedSecret) ||
       looksEncrypted(secret.issuer) ||
       looksEncrypted(secret.accountName))
+
+  if (isTemp && tempLoading) {
+    return (
+      <SharedPageShell signedIn={signedIn}>
+        <SharedUnavailable
+          icon={<Clock size={22} />}
+          title="Loading temporary code"
+          description="Decrypting this one-time link in your browser."
+        />
+      </SharedPageShell>
+    )
+  }
 
   if (unavailable) {
     return (

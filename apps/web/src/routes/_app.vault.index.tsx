@@ -25,6 +25,7 @@ import {
   buildCredentialShareLink,
   mergeMetadataJson,
   readWrappedDek,
+  rotateVaultShareDek,
   sealedVaultFieldPatch,
 } from '../lib/vault-share'
 import {
@@ -294,7 +295,14 @@ function VaultPage() {
         })
         linkUrl = prepared.url
       } else {
-        metadata = mergeMetadataJson(baseMeta, {
+        const rotated = await rotateVaultShareDek(
+          { id: item.id, dek: wrappedDek, metadata: baseMeta },
+          mek,
+        )
+        sealedPatch = sealedVaultFieldPatch(rotated.fields, item.name)
+        wrappedDek = rotated.wrappedDek ?? wrappedDek
+        metadata = mergeMetadataJson(rotated.metadata ?? baseMeta, {
+          ...(wrappedDek ? { dek: wrappedDek } : {}),
           isPublic: false,
           isGuest: false,
           isShared: false,

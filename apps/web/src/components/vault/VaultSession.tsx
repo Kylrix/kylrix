@@ -16,18 +16,13 @@ import {
 } from '../../server/vault'
 import type { VaultKeychainEntry } from '../../server/vault'
 import {
-  ensureManagedConvenience as ensureManagedConvenienceAction,
+  disableManagedConvenience as disableManagedConvenienceAction,
   ensureVaultProvisioned,
   getVaultSecurityStatus,
   resolveConvenienceMek,
-  resolveWorkspaceKeychainMek,
 } from '../../server/vault-security'
 import type { VaultSecurityStatus } from '../../server/vault-security'
-import {
-  bytesToBase64,
-  deriveMekFromMasterPassword,
-  wrapMekForPassword,
-} from '../../lib/vault-crypto'
+import { deriveMekFromMasterPassword, wrapMekForPassword } from '../../lib/vault-crypto'
 import { readCache, writeCache } from '../../lib/offline/store'
 import { unlockMekWithPasskey } from '../../lib/passkey-client'
 import { getCurrentSession } from '../../server/session'
@@ -68,7 +63,6 @@ type VaultSessionValue = {
   setUsePasskeysByDefault: (enabled: boolean) => void
   setupVault: (password: string) => Promise<Uint8Array<ArrayBuffer>>
   changeMasterPassword: (newPassword: string) => Promise<void>
-  ensureManagedConvenience: (mekBytes?: Uint8Array<ArrayBuffer>) => Promise<void>
 }
 
 type PasskeyPreferenceCache = {
@@ -219,56 +213,27 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
     ])
   }, [])
 
-  const ensureManagedConvenience = useCallback(
-    async (mekBytes?: Uint8Array<ArrayBuffer>): Promise<void> => {
-      const raw = mekBytes ?? mekRef.current
-      if (!raw) return
-      try {
-        const current = await refreshStatus()
-        if (current.enabled && current.needsMint) {
-          await ensureManagedConvenienceAction({
-            data: { rawUserMekBase64: bytesToBase64(raw) },
-          })
-          await refreshStatus()
-        }
-      } catch {
-        /* offline or unavailable: personal unlock still works */
+  // A personal keychain is the only zero-exposure path. Once one exists,
+  // remove any server-managed escrow instead of quietly keeping a copy of the
+  // MEK under KYLRIX_MEK.
+  const retireManagedEscrow = useCallback(async (): Promise<void> => {
+    try {
+      const current = await refreshStatus()
+      if (current.managed) {
+        await disableManagedConvenienceAction()
+        await refreshStatus()
       }
-    },
-    [refreshStatus],
-  )
+    } catch {
+      /* offline or unavailable: the personal keychain still unlocks */
+    }
+  }, [refreshStatus])
 
   const ensureVaultReadyForUse = useCallback(async (): Promise<Uint8Array<ArrayBuffer> | null> => {
     if (mekRef.current) return mekRef.current
     if (vaultReadyInflightRef.current) return vaultReadyInflightRef.current
     const run = (async (): Promise<Uint8Array<ArrayBuffer> | null> => {
-      const activeWorkspaceId = readActiveWorkspaceId()
-      if (activeWorkspaceId) {
-        try {
-          const workspaceKey = await resolveWorkspaceKeychainMek({
-            data: { workspaceId: activeWorkspaceId },
-          })
-          if (workspaceKey.active) {
-            const bytes = bytesFromBase64(workspaceKey.rawUserMekBase64)
-            if (bytes.length === 32) {
-              if (mekRef.current) {
-                bytes.fill(0)
-                return mekRef.current
-              }
-              applyMek(bytes)
-              return bytes
-            }
-            return null
-          }
-          if (workspaceKey.reason !== 'owner_use_personal') {
-            applyMek(null)
-            return null
-          }
-        } catch {
-          applyMek(null)
-          return null
-        }
-      }
+      // Vault keys are per-account. A collaborator never receives the
+      // workspace owner's MEK, so this always resolves the caller's own key.
       try {
         const provisioned = await ensureVaultProvisioned({ data: { replaceBroken: false } })
         if (provisioned.active) {
@@ -466,7 +431,7 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
       })
       if (!derived) throw new Error('That master password did not unlock the vault.')
       applyMek(derived)
-      await ensureManagedConvenience(derived)
+      await retireManagedEscrow()
       if (!entry.isArgon) {
         try {
           const wrapped = await wrapMekForPassword(password, derived)
@@ -478,7 +443,7 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
       }
       return derived
     },
-    [applyMek, ensureManagedConvenience, refreshKeychain],
+    [applyMek, refreshKeychain, retireManagedEscrow],
   )
 
   const unlockWithPasskey = useCallback(
@@ -519,10 +484,10 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
         throw new Error(result.error || 'Passkey unlock failed.')
       }
       applyMek(result.mek)
-      await ensureManagedConvenience(result.mek)
+      await retireManagedEscrow()
       return true
     },
-    [applyMek, ensureManagedConvenience, refreshKeychain],
+    [applyMek, refreshKeychain, retireManagedEscrow],
   )
 
   const setupVault = useCallback(
@@ -557,10 +522,10 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
       applyMek(mekBytes)
       await refreshKeychain()
       await refreshStatus()
-      await ensureManagedConvenience(mekBytes)
+      await retireManagedEscrow()
       return mekBytes
     },
-    [applyMek, ensureManagedConvenience, refreshKeychain, refreshStatus],
+    [applyMek, refreshKeychain, refreshStatus, retireManagedEscrow],
   )
 
   const changeMasterPassword = useCallback(
@@ -583,9 +548,9 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
       }
       await saveVaultKeychain({ data: wrapped })
       await refreshKeychain()
-      await ensureManagedConvenience(currentMek)
+      await retireManagedEscrow()
     },
-    [ensureManagedConvenience, refreshKeychain],
+    [refreshKeychain, retireManagedEscrow],
   )
 
   const lock = useCallback(() => {
@@ -613,7 +578,6 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
       setUsePasskeysByDefault,
       setupVault,
       changeMasterPassword,
-      ensureManagedConvenience,
     }),
     [
       mek,
@@ -633,7 +597,6 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
       setUsePasskeysByDefault,
       setupVault,
       changeMasterPassword,
-      ensureManagedConvenience,
     ],
   )
 

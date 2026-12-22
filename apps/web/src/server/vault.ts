@@ -1,10 +1,10 @@
 import { ulid } from '@kylrix/protocol'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
-import { and, desc, eq, inArray, isNull, or } from 'drizzle-orm'
+import { and, desc, eq, gt, inArray, isNull, lt, or } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
-import { totpSecrets, keychain, vaultItems, workspaceObjects } from './db/schema'
+import { totpSecrets, keychain, totpTempShares, vaultItems, workspaceObjects } from './db/schema'
 import {
   canAccessPersonalWorkspaceEntity,
   canUseWorkspaceKeychain,
@@ -1495,6 +1495,114 @@ export const getPublicTotpSecret = createServerFn({ method: 'GET' })
     }
   })
 
+const TOTP_TEMP_SHARE_TTL_MS = 90_000
+const TOTP_TEMP_CIPHERTEXT_MAX = 16 * 1024
+
+let totpTempSchemaPromise: Promise<void> | null = null
+
+function ensureTotpTempSchema(): Promise<void> {
+  if (typeof window !== 'undefined') return Promise.resolve()
+  if (!totpTempSchemaPromise) {
+    totpTempSchemaPromise = db
+      .$client.execute(`CREATE TABLE IF NOT EXISTS totp_temp_shares (
+        id TEXT PRIMARY KEY,
+        totp_id TEXT NOT NULL,
+        ciphertext TEXT NOT NULL,
+        expires_at INTEGER NOT NULL,
+        created_at INTEGER NOT NULL,
+        consumed_at INTEGER
+      )`)
+      .then(() =>
+        db.$client.execute(
+          `CREATE INDEX IF NOT EXISTS totp_temp_shares_expires_idx ON totp_temp_shares(expires_at)`,
+        ),
+      )
+      .then(() => undefined)
+      .catch(() => {
+        totpTempSchemaPromise = null
+      })
+  }
+  return totpTempSchemaPromise
+}
+
+function randomShareToken(): string {
+  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(32))
+  let token = ''
+  for (const byte of bytes) token += byte.toString(16).padStart(2, '0')
+  return token
+}
+
+export const createTotpTempShare = createServerFn({ method: 'POST' })
+  .validator((input: { id: string; ciphertext: string }) => ({
+    id: String(input.id ?? '').slice(0, 64),
+    ciphertext: typeof input.ciphertext === 'string' ? input.ciphertext : '',
+  }))
+  .handler(async ({ data }): Promise<{ token: string; expiresAt: number }> => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to share an authenticator')
+    if (!data.id) throw new Error('Missing authenticator')
+    if (!data.ciphertext || data.ciphertext.length > TOTP_TEMP_CIPHERTEXT_MAX) {
+      throw new Error('Invalid temporary share payload')
+    }
+
+    const row = await loadAccessibleTotpRowIncludingTrash(userId, data.id)
+    if (!row || row.isTrashed) throw new Error('Authenticator not found')
+    if (!(await canAccessTotpRow(userId, row, 'read'))) {
+      throw new Error('You do not have access to this authenticator')
+    }
+
+    await ensureTotpTempSchema()
+    const now = Date.now()
+    void db
+      .delete(totpTempShares)
+      .where(lt(totpTempShares.expiresAt, now - 3_600_000))
+      .catch(() => undefined)
+
+    const token = randomShareToken()
+    const expiresAt = now + TOTP_TEMP_SHARE_TTL_MS
+    await db.insert(totpTempShares).values({
+      id: token,
+      totpId: row.id,
+      ciphertext: data.ciphertext,
+      expiresAt,
+      createdAt: now,
+    })
+    return { token, expiresAt }
+  })
+
+export const consumeTotpTempShare = createServerFn({ method: 'POST' })
+  .validator((input: { token: string }) => ({
+    token: String(input.token ?? '').slice(0, 128),
+  }))
+  .handler(async ({ data }): Promise<{ ciphertext: string; expiresAt: number } | null> => {
+    if (!/^[0-9a-f]{64}$/.test(data.token)) return null
+    await ensureTotpTempSchema()
+    const now = Date.now()
+    const claimed = await db
+      .update(totpTempShares)
+      .set({ consumedAt: now })
+      .where(
+        and(
+          eq(totpTempShares.id, data.token),
+          isNull(totpTempShares.consumedAt),
+          gt(totpTempShares.expiresAt, now),
+        ),
+      )
+      .returning({ id: totpTempShares.id })
+    if (claimed.length === 0) return null
+    const rows = await db
+      .select({
+        ciphertext: totpTempShares.ciphertext,
+        expiresAt: totpTempShares.expiresAt,
+      })
+      .from(totpTempShares)
+      .where(eq(totpTempShares.id, data.token))
+      .limit(1)
+    const row = rows.at(0)
+    if (!row) return null
+    return { ciphertext: row.ciphertext, expiresAt: row.expiresAt }
+  })
+
 export const createVaultKeychain = createServerFn({ method: 'POST' })
   .validator(
     (input: { wrappedKey: string; salt: string; params: string; account?: string }) => ({
@@ -1608,10 +1716,12 @@ export const prepareVaultShareDek = createServerFn({ method: 'POST' })
       id: string
       mek: string
       fields?: Record<string, string | null>
+      rotate?: boolean
     }) => ({
       id: String(input.id),
       mek: String(input.mek || ''),
       fields: normalizeVaultFields(input.fields),
+      rotate: input.rotate === true,
     }),
   )
   .handler(async ({ data }) => {
@@ -1625,7 +1735,7 @@ export const prepareVaultShareDek = createServerFn({ method: 'POST' })
 
     const previousMeta = parseMetadata(row.metadata)
     const effective = vaultRowToSecret(row)
-    const existingDek = metadataString(previousMeta, 'dek') ?? effective.dek
+    const sourceDek = metadataString(previousMeta, 'dek') ?? effective.dek
     const vaultSource = {
       name: effective.name,
       username: effective.username,
@@ -1638,7 +1748,7 @@ export const prepareVaultShareDek = createServerFn({ method: 'POST' })
       cardExpiry: effective.cardExpiry,
       cardCVV: effective.cardCVV,
       cardPIN: effective.cardPIN,
-      dek: existingDek,
+      dek: sourceDek,
     }
     const existingFields = await unsealFields(vaultSource, VAULT_ENCRYPTED_FIELDS, mekBytes)
     assertUnsealedForReseal(vaultSource, existingFields, VAULT_ENCRYPTED_FIELDS)
@@ -1650,7 +1760,7 @@ export const prepareVaultShareDek = createServerFn({ method: 'POST' })
       payload,
       VAULT_ENCRYPTED_FIELDS,
       mekBytes,
-      existingDek,
+      data.rotate ? null : sourceDek,
     )
     const mergedMeta = stripLegacyVaultMetadata({
       ...previousMeta,
@@ -1682,6 +1792,7 @@ export const prepareTotpShareDek = createServerFn({ method: 'POST' })
       id: string
       mek: string
       fields?: Record<string, string | null>
+      rotate?: boolean
     }) => {
       const fields: Partial<Record<(typeof TOTP_SEALED_FIELDS)[number], string | null>> = {}
       if (input.fields) {
@@ -1694,6 +1805,7 @@ export const prepareTotpShareDek = createServerFn({ method: 'POST' })
         id: String(input.id),
         mek: String(input.mek || ''),
         fields,
+        rotate: input.rotate === true,
       }
     },
   )
@@ -1707,13 +1819,13 @@ export const prepareTotpShareDek = createServerFn({ method: 'POST' })
     if (!row) throw new Error('Authenticator not found')
 
     const previousMeta = parseMetadata(row.metadata)
-    const existingDek = metadataString(previousMeta, 'dek')
+    const sourceDek = metadataString(previousMeta, 'dek')
     const totpSource = {
       issuer: metadataString(previousMeta, 'issuer'),
       accountName: metadataString(previousMeta, 'accountName'),
       url: metadataString(previousMeta, 'url'),
       secretKey: row.encryptedSecret,
-      dek: existingDek,
+      dek: sourceDek,
     }
     const existingFields = await unsealFields(totpSource, TOTP_FIELDS, mekBytes)
     assertUnsealedForReseal(totpSource, existingFields, TOTP_FIELDS)
@@ -1730,7 +1842,7 @@ export const prepareTotpShareDek = createServerFn({ method: 'POST' })
       payload,
       TOTP_FIELDS,
       mekBytes,
-      existingDek,
+      data.rotate ? null : sourceDek,
     )
     const mergedMeta = {
       ...previousMeta,

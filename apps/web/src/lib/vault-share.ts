@@ -2,9 +2,10 @@ import {
   bytesToBase64,
   decodeDekFragment,
   encodeDekFragment,
+  encryptWithDek,
   unwrapDekBase64,
 } from './vault-crypto'
-import { prepareTotpShareDek, prepareVaultShareDek } from '../server/vault'
+import { createTotpTempShare, prepareTotpShareDek, prepareVaultShareDek } from '../server/vault'
 
 type ShareRow = {
   id: string
@@ -168,26 +169,61 @@ export async function buildTotpShareLink(
   }
 }
 
-export function buildTotpTempShareUrl(input: {
-  id: string
+/**
+ * Re-encrypt with a fresh DEK when a share is revoked so previously copied
+ * links and keys cannot decrypt the item after sharing is turned back on.
+ */
+export async function rotateVaultShareDek(
+  row: ShareRow,
+  mek: Uint8Array<ArrayBuffer>,
+): Promise<PreparedShareLink> {
+  const prepared = await prepareVaultShareDek({
+    data: { id: row.id, mek: bytesToBase64(mek), fields: {}, rotate: true },
+  })
+  return {
+    url: '',
+    wrappedDek: prepared.dek,
+    metadata: prepared.metadata,
+    fields: prepared.fields,
+  }
+}
+
+export async function rotateTotpShareDek(
+  row: ShareRow,
+  mek: Uint8Array<ArrayBuffer>,
+): Promise<PreparedShareLink> {
+  const prepared = await prepareTotpShareDek({
+    data: { id: row.id, mek: bytesToBase64(mek), fields: {}, rotate: true },
+  })
+  return {
+    url: '',
+    wrappedDek: prepared.dek,
+    metadata: prepared.metadata,
+    fields: prepared.fields as Record<string, string | null>,
+  }
+}
+
+export async function buildTotpTempShareUrl(input: {  id: string
   secretKey: string
   digits?: number
   period?: number
   algorithm?: string
   now?: number
-}): string {
+}): Promise<string> {
   const seed = input.secretKey.trim()
   if (!seed) throw new Error('Unlock your vault to create a temporary link')
-  const now = input.now ?? Date.now()
   const payload = {
     seed,
-    start: now,
+    start: input.now ?? Date.now(),
     digits: input.digits || 6,
     step: input.period || 30,
     algo: input.algorithm || 'SHA1',
   }
-  const encoded = encodeDekFragment(btoa(JSON.stringify(payload)))
-  return `${buildPublicOriginPath('totp', input.id)}/temp/${encoded}`
+  // The DEK lives only in the URL fragment; the server stores ciphertext alone.
+  const key = bytesToBase64(crypto.getRandomValues(new Uint8Array(32)))
+  const ciphertext = await encryptWithDek(JSON.stringify(payload), key)
+  const { token } = await createTotpTempShare({ data: { id: input.id, ciphertext } })
+  return `${buildPublicOriginPath('totp', input.id)}/temp/${token}#${encodeDekFragment(key)}`
 }
 
 export { decodeDekFragment }

@@ -7,6 +7,7 @@ import { db } from './db/client'
 import { publicVaultReports, vaultItems } from './db/schema'
 import { recordAuditEvent } from './audit'
 import { broadcastRealtimeEvent } from './realtime'
+import { trustedClientIp } from './client-ip'
 
 export const PUBLIC_VAULT_SUSPENSION_THRESHOLD = 3
 
@@ -109,19 +110,15 @@ function metadataIsShared(raw: string | null): boolean {
   return meta.isPublic === true || meta.isGuest === true || meta.isShared === true
 }
 
-export function publicVaultReporterKeyFromRequest(request: Request): string {
-  const headers = request.headers
-  const forwarded = headers.get('x-forwarded-for') || ''
-  const ip =
-    headers.get('cf-connecting-ip') ||
-    headers.get('x-real-ip') ||
-    forwarded.split(',')[0]?.trim() ||
-    'unknown'
-  const userAgent = headers.get('user-agent') || 'unknown'
-  const language = headers.get('accept-language') || ''
-  return nodeCrypto.createHash('sha256')
-    .update(`${ip.toLowerCase()}|${userAgent.slice(0, 200)}|${language.slice(0, 80)}`)
-    .digest('hex')
+export function publicVaultReporterKeyFromRequest(
+  request: Request,
+  reporterUserId?: string | null,
+): string {
+  // A signed-in reporter is keyed by account so changing browsers or UA cannot
+  // multiply their report weight. Anonymous reports use the proxy-verified IP
+  // only; UA/language headers are attacker-controlled and must not vary the key.
+  const identity = reporterUserId ? `user:${reporterUserId}` : `ip:${trustedClientIp(request)}`
+  return nodeCrypto.createHash('sha256').update(identity).digest('hex')
 }
 
 function sanitizeReason(raw: unknown): string | null {

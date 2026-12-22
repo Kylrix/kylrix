@@ -291,7 +291,9 @@ export async function isConvenienceEnabled(userId: string): Promise<boolean> {
     .from(schema.convenienceSettings)
     .where(eq(schema.convenienceSettings.userId, userId))
     .limit(1)
-  return rows.length === 0 ? true : Boolean(rows[0].enabled)
+  // A personal factor ends managed escrow by default; keeping a server-sealed
+  // copy of the MEK after setup would make a "zero-exposure" vault false.
+  return rows.length > 0 && Boolean(rows[0].enabled)
 }
 
 export async function setConvenienceEnabled(userId: string, enabled: boolean): Promise<void> {

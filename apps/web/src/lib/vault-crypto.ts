@@ -480,3 +480,11 @@ export async function decryptWithDek(
     return null
   }
 }
+
+export async function encryptWithDek(
+  plaintext: string,
+  dekBase64: string,
+): Promise<string> {
+  const key = await importAesKey(base64ToBytes(dekBase64), ['encrypt'])
+  return encryptFieldWithKey(plaintext, key)
+}

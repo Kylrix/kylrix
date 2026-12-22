@@ -666,34 +666,14 @@ function TotpPage() {
               seed = fresh.secretKey
             }
             if (!seed) throw new Error('Could not unlock this code')
-            const tempUrl = buildTotpTempShareUrl({
+            const tempUrl = await buildTotpTempShareUrl({
               id: item.id,
               secretKey: seed,
               digits: item.digits,
               period: item.period,
               algorithm: item.algorithm,
             })
-            const baseMeta = item.pendingMetadata ?? item.metadata
-            const metadata = mergeMetadataJson(baseMeta, {
-              isPublic: true,
-              isGuest: true,
-              isShared: true,
-            })
-            if (!(item.localOnly && item.pendingKind === 'create')) {
-              await setTotpSecretPublic({ data: { id: item.id, isPublic: true } })
-            }
-            const pending = buildPendingTotpUpdate(item, {
-              isPublic: true,
-              isGuest: true,
-              isShared: true,
-              pendingMetadata: metadata,
-              shareChanged: true,
-            })
-            await saveLocalTotpItem(pending)
-            await enqueuePending('totp', item.id, 'upsert')
-            nudgeSync()
             await navigator.clipboard.writeText(tempUrl)
-            window.dispatchEvent(new CustomEvent('kylrix:totp-changed'))
             resolve(true)
           } catch (caught) {
             reject(caught instanceof Error ? caught : new Error('Could not create the link'))

@@ -348,16 +348,14 @@ function ReportSharedItem({ itemId, onSuspended }: { itemId: string; onSuspended
 
 export function PublicVaultView({
   view,
-  legacyKey,
   signedIn,
   comments,
 }: {
   view: PublicVaultShareView
-  legacyKey?: string
   signedIn: boolean
   comments: NoteComment[]
 }) {
-  const [key, setKey] = useState<string | null>(legacyKey ?? null)
+  const [key, setKey] = useState<string | null>(null)
   const [decrypted, setDecrypted] = useState<Decrypted | null>(null)
   const [suspendedLocally, setSuspendedLocally] = useState(false)
   const secret = view.state === 'active' ? view.secret : null
@@ -371,10 +369,7 @@ export function PublicVaultView({
       if (!cancelled) setDecrypted(next)
     }
     const initialKey =
-      legacyKey ??
-      (typeof window !== 'undefined'
-        ? window.location.hash.replace(/^#/, '') || null
-        : null)
+      typeof window !== 'undefined' ? window.location.hash.replace(/^#/, '') || null : null
     void run(initialKey)
     const onHashChange = () => {
       void run(window.location.hash.replace(/^#/, '') || null)
@@ -384,7 +379,7 @@ export function PublicVaultView({
       cancelled = true
       window.removeEventListener('hashchange', onHashChange)
     }
-  }, [secret, legacyKey])
+  }, [secret])
 
   const fields = useMemo(() => {
     if (!decrypted) return []

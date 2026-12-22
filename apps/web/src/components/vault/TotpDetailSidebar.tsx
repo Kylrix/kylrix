@@ -46,6 +46,7 @@ import {
   mergeMetadataJson,
   parseMetadataObject,
   readWrappedDek,
+  rotateTotpShareDek,
   sealedTotpFieldPatch,
 } from '../../lib/vault-share'
 import { getTotpSecrets, setTotpSecretPublic } from '../../server/vault'
@@ -332,7 +333,14 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
         })
         linkUrl = prepared.url
       } else {
-        metadata = mergeMetadataJson(baseMeta, {
+        const rotated = await rotateTotpShareDek(
+          { id: row.id, dek: wrappedDek, metadata: baseMeta },
+          mek,
+        )
+        sealedPatch = sealedTotpFieldPatch(rotated.fields)
+        wrappedDek = rotated.wrappedDek ?? wrappedDek
+        metadata = mergeMetadataJson(rotated.metadata ?? baseMeta, {
+          ...(wrappedDek ? { dek: wrappedDek } : {}),
           isPublic: false,
           isGuest: false,
           isShared: false,
@@ -377,37 +385,16 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     setShareBusy(true)
     setError(null)
     try {
-      const baseMeta = row.pendingMetadata ?? row.metadata
-      const tempUrl = buildTotpTempShareUrl({
+      const tempUrl = await buildTotpTempShareUrl({
         id: row.id,
         secretKey: seed,
         digits: row.digits,
         period: row.period,
         algorithm: row.algorithm,
       })
-      const metadata = mergeMetadataJson(baseMeta, {
-        isPublic: true,
-        isGuest: true,
-        isShared: true,
-      })
-      if (!(row.localOnly && row.pendingKind === 'create')) {
-        await setTotpSecretPublic({ data: { id: row.id, isPublic: true } })
-      }
-      const pending = buildPendingTotpUpdate(row, {
-        isPublic: true,
-        isGuest: true,
-        isShared: true,
-        pendingMetadata: metadata,
-        shareChanged: true,
-      })
-      await saveLocalTotpItem(pending)
-      await enqueuePending('totp', row.id, 'upsert')
-      nudgeSync()
-      setRow(pending)
       await navigator.clipboard.writeText(tempUrl)
       setShareCopied(true)
       window.setTimeout(() => setShareCopied(false), 1600)
-      window.dispatchEvent(new CustomEvent('kylrix:totp-changed'))
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not create temporary link')
     } finally {

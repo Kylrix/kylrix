@@ -15,7 +15,6 @@ import {
   resolveManagedMek,
   setConvenienceEnabled,
 } from './seal-keys'
-import { getWorkspaceAccess, getWorkspaceOwnerId } from './workspaces'
 
 async function currentUserId(): Promise<string | null> {
   const session = await auth.api.getSession({ headers: getRequestHeaders() })
@@ -214,50 +213,6 @@ export const resolveConvenienceMek = createServerFn({ method: 'POST' })
     },
   )
 
-
-export const resolveWorkspaceKeychainMek = createServerFn({ method: 'POST' })
-  .validator((input: { workspaceId?: string } | undefined) => ({
-    workspaceId: String(input?.workspaceId ?? '').trim(),
-  }))
-  .handler(
-    async ({
-      data,
-    }): Promise<
-      | {
-          active: true
-          rawUserMekBase64: string
-          ownerUserId: string
-          source: 'managed' | 'legacy'
-        }
-      | { active: false; reason: string }
-    > => {
-      const userId = await currentUserId()
-      if (!userId) return { active: false, reason: 'signed_out' }
-      if (!data.workspaceId) return { active: false, reason: 'workspace_required' }
-      try {
-        const access = await getWorkspaceAccess(userId, data.workspaceId)
-        if (!access) return { active: false, reason: 'not_member' }
-        if (!access.keychainScope) return { active: false, reason: 'keychain_scope_required' }
-        const ownerId = await getWorkspaceOwnerId(data.workspaceId)
-        if (!ownerId) return { active: false, reason: 'owner_missing' }
-        if (ownerId === userId) return { active: false, reason: 'owner_use_personal' }
-        await ensureSealTables()
-        const resolved = await resolveManagedMek(ownerId)
-        if (!resolved) return { active: false, reason: 'owner_keychain_unavailable' }
-        const mek = resolved.mek
-        const rawUserMekBase64 = toBase64(mek)
-        mek.fill(0)
-        return {
-          active: true,
-          rawUserMekBase64,
-          ownerUserId: ownerId,
-          source: resolved.source,
-        }
-      } catch {
-        return { active: false, reason: 'unavailable' }
-      }
-    },
-  )
 
 export const enableManagedConvenience = createServerFn({ method: 'POST' })
   .validator(

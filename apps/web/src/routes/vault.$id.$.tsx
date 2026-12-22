@@ -42,13 +42,6 @@ export const Route = createFileRoute('/vault/$id/$')({
 
 function LegacyPublicVaultPage() {
   const { signedIn, view, comments } = Route.useLoaderData()
-  const { _splat } = Route.useParams()
-  return (
-    <PublicVaultView
-      view={view}
-      legacyKey={_splat || undefined}
-      signedIn={signedIn}
-      comments={comments}
-    />
-  )
+  // Legacy path segments are ignored; share keys only travel in the fragment.
+  return <PublicVaultView view={view} signedIn={signedIn} comments={comments} />
 }
