@@ -133,16 +133,6 @@ async function migrateWorkspaceSchema(): Promise<void> {
   await db.$client.execute(
     'CREATE INDEX IF NOT EXISTS workspace_key_envelopes_workspace_user_idx ON workspace_key_envelopes(workspace_id, recipient_user_id)',
   )
-  // Legacy workspaces have no WDEK and cannot grant keychain access safely.
-  await db.$client.execute(
-    `UPDATE workspace_members SET keychain_scope = 0 WHERE role != 'owner' AND keychain_scope = 1 AND workspace_id IN (SELECT id FROM workspaces WHERE key_scheme != 'wdek_v1')`,
-  )
-  await db.$client.execute(
-    `UPDATE workspace_scoped_invites SET keychain_scope = 0 WHERE keychain_scope = 1 AND workspace_id IN (SELECT id FROM workspaces WHERE key_scheme != 'wdek_v1')`,
-  )
-  await db.$client.execute(
-    `UPDATE workspaces SET invite_keychain_scope = 0 WHERE invite_keychain_scope = 1 AND key_scheme != 'wdek_v1'`,
-  )
 }
 
 export function ensureWorkspaceInviteSchema(): Promise<void> {
