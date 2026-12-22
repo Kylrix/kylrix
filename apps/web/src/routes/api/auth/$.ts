@@ -74,8 +74,27 @@ function redirectErrorFromResponse(response: Response, requestUrl: string): stri
   }
 }
 
+/**
+ * Better Auth may normalize trailing slashes, duplicate slashes, and
+ * percent-escapes before routing. Canonicalize first so security gates cannot
+ * be skipped with a path variant such as `oauth2/consent/` or `%6Fauth2/consent`.
+ */
+function normalizeAuthPath(rawPath: string): string {
+  let decoded = rawPath
+  try {
+    decoded = decodeURIComponent(rawPath)
+  } catch {
+    /* keep the raw value when it is not valid percent-encoding */
+  }
+  return decoded
+    .replace(/\\/g, '/')
+    .replace(/\/{2,}/g, '/')
+    .replace(/^\/+|\/+$/g, '')
+    .toLowerCase()
+}
+
 function lockedAccountMayUseAuthPath(path: string): boolean {
-  const clean = path.toLowerCase()
+  const clean = normalizeAuthPath(path)
   return (
     clean === 'get-session' ||
     clean === 'ok' ||
@@ -164,7 +183,7 @@ async function auditedAuthHandler(request: Request): Promise<Response> {
   const startedAt = Date.now()
   let path = ''
   try {
-    path = new URL(request.url).pathname.replace(/^\/api\/auth\/?/, '') || 'index'
+    path = normalizeAuthPath(new URL(request.url).pathname.replace(/^\/api\/auth\/?/, '')) || 'index'
   } catch {
     path = 'index'
   }
