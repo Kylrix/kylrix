@@ -666,7 +666,7 @@ export const userIdentityKeys = sqliteTable(
     userId: text('user_id').notNull(),
     keyId: text('key_id').notNull(),
     publicKey: text('public_key').notNull(),
-    algorithm: text('algorithm').notNull().default('ECDH-P256'),
+    algorithm: text('algorithm').notNull().default('X25519'),
     status: text('status').notNull().default('active'),
     createdAt: text('created_at').notNull(),
     revokedAt: text('revoked_at'),

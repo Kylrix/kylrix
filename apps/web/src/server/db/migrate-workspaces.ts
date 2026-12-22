@@ -92,7 +92,7 @@ async function migrateWorkspaceSchema(): Promise<void> {
     user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
     key_id TEXT NOT NULL,
     public_key TEXT NOT NULL,
-    algorithm TEXT NOT NULL DEFAULT 'ECDH-P256',
+    algorithm TEXT NOT NULL DEFAULT 'X25519',
     status TEXT NOT NULL DEFAULT 'active',
     created_at TEXT NOT NULL,
     revoked_at TEXT

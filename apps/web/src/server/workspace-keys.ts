@@ -120,7 +120,11 @@ export const registerIdentityKey = createServerFn({ method: 'POST' })
     } catch {
       throw new Error('Identity public key is invalid')
     }
-    if (typeof publicKey.x !== 'string' || typeof publicKey.y !== 'string') {
+    if (
+      publicKey.kty !== 'OKP' ||
+      publicKey.crv !== 'X25519' ||
+      typeof publicKey.x !== 'string'
+    ) {
       throw new Error('Identity public key is invalid')
     }
     await ensureWorkspaceInviteSchema()
@@ -560,8 +564,9 @@ export const putWorkspaceKeyEnvelope = createServerFn({ method: 'POST' })
       envelope.aad !== expectedAad ||
       !envelope.epk ||
       typeof envelope.epk !== 'object' ||
+      (envelope.epk as Record<string, unknown>).kty !== 'OKP' ||
+      (envelope.epk as Record<string, unknown>).crv !== 'X25519' ||
       typeof (envelope.epk as Record<string, unknown>).x !== 'string' ||
-      typeof (envelope.epk as Record<string, unknown>).y !== 'string' ||
       typeof envelope.salt !== 'string' ||
       typeof envelope.iv !== 'string' ||
       typeof envelope.ct !== 'string'

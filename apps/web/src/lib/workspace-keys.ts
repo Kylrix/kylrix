@@ -1,8 +1,8 @@
 import { bytesToBase64, parseKeyToBytes } from './vault-crypto'
 
-export const IDENTITY_KEY_ALGORITHM = 'ECDH-P256'
+export const IDENTITY_KEY_ALGORITHM = 'X25519'
 export const WORKSPACE_KEY_SCHEME = 'wdek_v1'
-const ENVELOPE_ALGORITHM = 'ECDH-P256-HKDF-SHA256-AES-256-GCM'
+const ENVELOPE_ALGORITHM = 'X25519-HKDF-SHA256-AES-256-GCM'
 const HKDF_INFO = new TextEncoder().encode('kylrix-workspace-wdek-v1')
 
 export type WorkspaceKeyScheme = 'legacy' | 'pending' | 'wdek_v1'
@@ -59,7 +59,7 @@ export async function generateIdentityKeyPair(): Promise<{
   privateKey: PrivateIdentityJwk
 }> {
   const pair = await crypto.subtle.generateKey(
-    { name: 'ECDH', namedCurve: 'P-256' },
+    { name: 'X25519' },
     true,
     ['deriveBits'],
   )
@@ -82,7 +82,12 @@ export async function unwrapIdentityPrivateKey(
 ): Promise<PrivateIdentityJwk> {
   const raw = await aesGcmDecrypt(wrappedPrivateKey, mekBytes)
   const parsed: unknown = JSON.parse(new TextDecoder().decode(raw))
-  if (!parsed || typeof parsed !== 'object' || typeof (parsed as JsonWebKey).d !== 'string') {
+  if (
+    !parsed ||
+    typeof parsed !== 'object' ||
+    (parsed as JsonWebKey).crv !== 'X25519' ||
+    typeof (parsed as JsonWebKey).d !== 'string'
+  ) {
     throw new Error('Identity key payload is invalid')
   }
   return parsed as PrivateIdentityJwk
@@ -142,19 +147,19 @@ export async function wrapWorkspaceKeyForRecipient(input: {
 }): Promise<string> {
   const aad = workspaceKeyEnvelopeAad(input)
   const ephemeral = await crypto.subtle.generateKey(
-    { name: 'ECDH', namedCurve: 'P-256' },
+    { name: 'X25519' },
     true,
     ['deriveBits'],
   )
   const recipientKey = await crypto.subtle.importKey(
     'jwk',
     input.recipientPublicKey,
-    { name: 'ECDH', namedCurve: 'P-256' },
+    { name: 'X25519' },
     false,
     [],
   )
   const shared = await crypto.subtle.deriveBits(
-    { name: 'ECDH', public: recipientKey },
+    { name: 'X25519', public: recipientKey },
     ephemeral.privateKey,
     256,
   )
@@ -221,19 +226,19 @@ export async function unwrapWorkspaceKeyFromEnvelope(input: {
   const privateKey = await crypto.subtle.importKey(
     'jwk',
     input.recipientPrivateKey,
-    { name: 'ECDH', namedCurve: 'P-256' },
+    { name: 'X25519' },
     false,
     ['deriveBits'],
   )
   const ephemeralPublic = await crypto.subtle.importKey(
     'jwk',
     envelope.epk,
-    { name: 'ECDH', namedCurve: 'P-256' },
+    { name: 'X25519' },
     false,
     [],
   )
   const shared = await crypto.subtle.deriveBits(
-    { name: 'ECDH', public: ephemeralPublic },
+    { name: 'X25519', public: ephemeralPublic },
     privateKey,
     256,
   )
