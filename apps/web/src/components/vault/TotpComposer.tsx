@@ -99,8 +99,9 @@ function TotpComposerContent({
       setError(null)
       try {
         const workspaceId = workspaceScopeId(active)
+        const keyScopeId = active?.id ?? null
         const itemId = ulid()
-        const resolved = await resolveScopeKey(workspaceId)
+        const resolved = await resolveScopeKey(keyScopeId)
         const objectAad =
           resolved.scheme === 'wdek_v1' && resolved.workspaceId && resolved.keyId !== undefined && resolved.epoch !== undefined
             ? workspaceObjectAad({

@@ -217,7 +217,7 @@ function AddCollaboratorContent({
   workspaceId: string
   onAdded: (notice: string) => void
 }) {
-  const { ensureWorkspaceKey } = useVaultSession()
+  const { ensureWorkspaceKey, prepareWorkspaceKeyForAction } = useVaultSession()
   const [identifier, setIdentifier] = useState('')
   const [keychainScope, setKeychainScope] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -229,9 +229,16 @@ function AddCollaboratorContent({
     setBusy(true)
     setError(null)
     try {
+      if (keychainScope) {
+        const ready = await prepareWorkspaceKeyForAction(
+          workspaceId,
+          'Unlock your vault to add a collaborator with keychain access',
+        )
+        if (!ready) return
+      }
       await addWorkspaceMember({ data: { workspaceId, identifier: value, keychainScope } })
       if (keychainScope) {
-        void ensureWorkspaceKey(workspaceId, { force: true }).catch(() => undefined)
+        await ensureWorkspaceKey(workspaceId, { force: true }).catch(() => undefined)
       }
       onAdded('Collaborator added.')
       api.close()
@@ -444,7 +451,8 @@ function EditCollaboratorContent({
   member: WorkspaceMemberView
   onUpdated: (notice: string) => void
 }) {
-  const { ensureWorkspaceKey } = useVaultSession()
+  const { ensureWorkspaceKey, prepareWorkspaceKeyForAction, unlockVaultForAction } =
+    useVaultSession()
   const [scope, setScope] = useState<WorkspaceAccessScope>(member.scope)
   const [keychainScope, setKeychainScope] = useState(member.keychainScope)
   const [busy, setBusy] = useState(false)
@@ -457,11 +465,26 @@ function EditCollaboratorContent({
     setBusy(true)
     setError(null)
     try {
+      const keychainChanged = keychainScope !== member.keychainScope
+      if (keychainChanged) {
+        if (keychainScope) {
+          const ready = await prepareWorkspaceKeyForAction(
+            workspaceId,
+            'Unlock your vault to grant keychain access',
+          )
+          if (!ready) return
+        } else {
+          const unlocked = await unlockVaultForAction(
+            'Unlock your vault to rotate the workspace key',
+          )
+          if (!unlocked) return
+        }
+      }
       await updateWorkspaceMember({
         data: { workspaceId, userId: member.userId, scope, keychainScope },
       })
-      if (keychainScope) {
-        void ensureWorkspaceKey(workspaceId, { force: true }).catch(() => undefined)
+      if (keychainChanged) {
+        await ensureWorkspaceKey(workspaceId, { force: true }).catch(() => undefined)
       }
       onUpdated('Collaborator permissions updated.')
       api.close()
@@ -774,6 +797,7 @@ function ScopedInvitesContent({
   workspaceId: string
   workspaceName: string
 }) {
+  const { prepareWorkspaceKeyForAction } = useVaultSession()
   const defaultCacheKey = workspaceDefaultInviteCacheKey(workspaceId)
   const invitesCacheKey = workspaceScopedInvitesCacheKey(workspaceId)
   const [initial] = useState(() => {
@@ -890,6 +914,18 @@ function ScopedInvitesContent({
     keychainScope: boolean,
   ) => {
     try {
+      if (keychainScope) {
+        const ready = await prepareWorkspaceKeyForAction(
+          workspaceId,
+          'Unlock your vault to prepare a keychain-access invite',
+        )
+        if (!ready) {
+          if (selectionSeqRef.current === seq) {
+            setActionError('Unlock your vault to prepare a keychain-access invite.')
+          }
+          return
+        }
+      }
       const result = await ensureWorkspaceInviteForPermissions({
         data: { workspaceId, scope, keychainScope },
       })
@@ -1089,6 +1125,16 @@ function ScopedInvitesContent({
     const expiryForSave =
       link.expired && editExpiresAt === link.expiresAt ? undefined : editExpiresAt
     try {
+      if (editKeychain && !link.keychainScope) {
+        const ready = await prepareWorkspaceKeyForAction(
+          workspaceId,
+          'Unlock your vault to save keychain-access permissions',
+        )
+        if (!ready) {
+          setEditError('Unlock your vault to save keychain-access permissions.')
+          return
+        }
+      }
       if (link.kind === 'default') {
         const updatedRaw = await updateWorkspaceDefaultInvite({
           data: {

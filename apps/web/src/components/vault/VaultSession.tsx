@@ -33,17 +33,19 @@ import {
   wrapWorkspaceKeyForRecipient,
 } from '../../lib/workspace-keys'
 import {
-  beginWorkspaceKeyEpoch,
+  bootstrapWorkspaceKey,
   getMyIdentityKey,
   getWorkspaceKeyFanout,
   getWorkspaceKeyState,
   putWorkspaceKeyEnvelope,
   registerIdentityKey,
+  requestWorkspaceKeyGrant,
 } from '../../server/workspace-keys'
 import type { WorkspaceKeyState } from '../../server/workspace-keys'
 import { readCache, writeCache } from '../../lib/offline/store'
 import { unlockMekWithPasskey } from '../../lib/passkey-client'
 import { getCurrentSession } from '../../server/session'
+import type { RemoteRealtimeDetail } from '../../lib/realtime'
 import { SudoVaultPanel } from './SudoVaultPanel'
 
 export const VAULT_MIN_PASSWORD_LENGTH = 16
@@ -93,7 +95,13 @@ type VaultSessionValue = {
     workspaceId: string | null,
     options?: { keyId?: string | null; epoch?: number | null },
   ) => Promise<ResolvedVaultKey>
-  ensureWorkspaceKey: (workspaceId: string, options?: { force?: boolean }) => Promise<void>
+  ensureWorkspaceKey: (
+    workspaceId: string,
+    options?: { force?: boolean; requestGrant?: boolean },
+  ) => Promise<void>
+  prepareWorkspaceKeyForAction: (workspaceId: string, reason: string) => Promise<boolean>
+  ensureIdentityKey: () => Promise<void>
+  unlockVaultForAction: (reason: string) => Promise<Uint8Array<ArrayBuffer> | null>
   keychain: VaultKeychainEntry[]
   status: VaultSecurityStatus | null
   refreshKeychain: () => Promise<VaultKeychainEntry[]>
@@ -129,17 +137,6 @@ const PASSKEY_PREF_CACHE = 'vault:passkey-preference'
 const PASSKEY_PREF_NAME = 'passkey-preference'
 const VAULT_USER_CACHE = 'vault:session-user'
 const VAULT_USER_NAME = 'session-user'
-const ACTIVE_WORKSPACE_STORAGE_KEY = 'kylrix_active_workspace'
-
-function readActiveWorkspaceId(): string | null {
-  if (typeof window === 'undefined') return null
-  try {
-    const stored = window.localStorage.getItem(ACTIVE_WORKSPACE_STORAGE_KEY)
-    return stored && stored.trim() ? stored : null
-  } catch {
-    return null
-  }
-}
 
 const VaultSessionContext = createContext<VaultSessionValue | null>(null)
 
@@ -182,17 +179,43 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
   const sudoKeyRef = useRef<string | null>(null)
   const pendingSudoRef = useRef<{ settled: boolean; request: SudoRequest } | null>(null)
   const vaultReadyInflightRef = useRef<Promise<Uint8Array<ArrayBuffer> | null> | null>(null)
-  const initialWorkspaceRef = useRef<string | null>(readActiveWorkspaceId())
   const identityRef = useRef<IdentityMaterial | null>(null)
   const workspaceKeyCacheRef = useRef<Map<string, CachedWorkspaceKeyring>>(new Map())
   const workspaceKeyInflightRef = useRef<Map<string, Promise<CachedWorkspaceKeyring>>>(new Map())
+  const workspaceKeyRequestedRef = useRef<Map<string, string>>(new Map())
+
+  const clearWorkspaceKeyCache = useCallback((workspaceId?: string) => {
+    const wipe = (ring: CachedWorkspaceKeyring) => {
+      const seen = new Set<CachedWorkspaceKeyEntry>()
+      for (const entry of ring.byId.values()) {
+        if (seen.has(entry)) continue
+        seen.add(entry)
+        try {
+          entry.wdek.fill(0)
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+    if (workspaceId) {
+      const ring = workspaceKeyCacheRef.current.get(workspaceId)
+      if (ring) wipe(ring)
+      workspaceKeyCacheRef.current.delete(workspaceId)
+      workspaceKeyInflightRef.current.delete(workspaceId)
+      workspaceKeyRequestedRef.current.delete(workspaceId)
+      return
+    }
+    for (const ring of workspaceKeyCacheRef.current.values()) wipe(ring)
+    workspaceKeyCacheRef.current.clear()
+    workspaceKeyInflightRef.current.clear()
+    workspaceKeyRequestedRef.current.clear()
+  }, [])
 
   const applyMek = useCallback((next: Uint8Array<ArrayBuffer> | null) => {
     const previous = mekRef.current
     if (previous !== next) {
       identityRef.current = null
-      workspaceKeyCacheRef.current.clear()
-      workspaceKeyInflightRef.current.clear()
+      clearWorkspaceKeyCache()
     }
     if (previous && previous !== next) {
       try {
@@ -204,7 +227,7 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
     mekRef.current = next
     setMekState(next)
     dispatchVaultEvent(Boolean(next))
-  }, [])
+  }, [clearWorkspaceKeyCache])
 
   const setMek = useCallback(
     (next: Uint8Array<ArrayBuffer> | null) => {
@@ -336,27 +359,6 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
     }
   }, [applyMek, refreshStatus])
 
-  useEffect(() => {
-    if (typeof window === 'undefined') return
-    const syncWorkspaceKey = () => {
-      const next = readActiveWorkspaceId()
-      if (next === initialWorkspaceRef.current) return
-      initialWorkspaceRef.current = next
-      vaultReadyInflightRef.current = null
-      applyMek(null)
-      void ensureVaultReadyForUse()
-    }
-    const onStorage = (event: StorageEvent) => {
-      if (event.key === ACTIVE_WORKSPACE_STORAGE_KEY) syncWorkspaceKey()
-    }
-    window.addEventListener('kylrix:active-workspace-changed', syncWorkspaceKey)
-    window.addEventListener('storage', onStorage)
-    return () => {
-      window.removeEventListener('kylrix:active-workspace-changed', syncWorkspaceKey)
-      window.removeEventListener('storage', onStorage)
-    }
-  }, [applyMek, ensureVaultReadyForUse])
-
   const closeSudo = useCallback(() => {
     const key = sudoKeyRef.current
     sudoKeyRef.current = null
@@ -428,6 +430,44 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
     [sidebar],
   )
 
+  const unlockVaultForAction = useCallback(
+    (reason: string): Promise<Uint8Array<ArrayBuffer> | null> => {
+      return new Promise((resolve) => {
+        let settled = false
+        const finish = (value: Uint8Array<ArrayBuffer> | null) => {
+          if (settled) return
+          settled = true
+          resolve(value)
+        }
+        const attempt = async (): Promise<Uint8Array<ArrayBuffer> | null> => {
+          let active = mekRef.current
+          if (!active) {
+            try {
+              active = await ensureVaultReadyForUse()
+            } catch {
+              active = null
+            }
+          }
+          return active
+        }
+        void attempt().then((active) => {
+          if (active) {
+            finish(active)
+            return
+          }
+          requestSudo({
+            reason,
+            onSuccess: () => {
+              void attempt().then((latest) => finish(latest))
+            },
+            onCancel: () => finish(null),
+          })
+        })
+      })
+    },
+    [ensureVaultReadyForUse, requestSudo],
+  )
+
   const ensureIdentityMaterial = useCallback(
     async (mekBytes: Uint8Array<ArrayBuffer>): Promise<IdentityMaterial> => {
       if (identityRef.current) return identityRef.current
@@ -472,6 +512,20 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
     [],
   )
 
+  const ensureIdentityKey = useCallback(async (): Promise<void> => {
+    if (identityRef.current) return
+    let mekBytes = mekRef.current
+    if (!mekBytes) {
+      try {
+        mekBytes = await ensureVaultReadyForUse()
+      } catch {
+        return
+      }
+    }
+    if (!mekBytes) return
+    await ensureIdentityMaterial(mekBytes)
+  }, [ensureIdentityMaterial, ensureVaultReadyForUse])
+
   const fanoutWorkspaceKey = useCallback(
     async (
       workspaceId: string,
@@ -481,36 +535,38 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
       const fanout = await getWorkspaceKeyFanout({ data: { workspaceId } })
       if (fanout.activeKey.id !== activeKey.id) return
       for (const recipient of fanout.recipients) {
-        try {
-          const wrappedWdek = await wrapWorkspaceKeyForRecipient({
-            wdek,
-            recipientPublicKey: recipient.publicKey,
+        const wrappedWdek = await wrapWorkspaceKeyForRecipient({
+          wdek,
+          recipientPublicKey: recipient.publicKey,
+          workspaceId,
+          workspaceKeyId: fanout.activeKey.id,
+          epoch: fanout.activeKey.epoch,
+          recipientUserId: recipient.userId,
+          recipientKeyId: recipient.keyId,
+        })
+        await putWorkspaceKeyEnvelope({
+          data: {
             workspaceId,
             workspaceKeyId: fanout.activeKey.id,
-            epoch: fanout.activeKey.epoch,
             recipientUserId: recipient.userId,
             recipientKeyId: recipient.keyId,
-          })
-          await putWorkspaceKeyEnvelope({
-            data: {
-              workspaceId,
-              workspaceKeyId: fanout.activeKey.id,
-              recipientUserId: recipient.userId,
-              recipientKeyId: recipient.keyId,
-              wrappedWdek,
-            },
-          })
-        } catch {
-          /* a later keyholder unlock can retry failed fanout envelopes */
-        }
+            wrappedWdek,
+          },
+        })
       }
     },
     [],
   )
 
   const loadWorkspaceKeyring = useCallback(
-    (workspaceId: string, force = false): Promise<CachedWorkspaceKeyring> => {
-      if (!force) {
+    (
+      workspaceId: string,
+      force = false,
+      requestGrant = true,
+    ): Promise<CachedWorkspaceKeyring> => {
+      if (force) {
+        clearWorkspaceKeyCache(workspaceId)
+      } else {
         const cached = workspaceKeyCacheRef.current.get(workspaceId)
         if (cached) return Promise.resolve(cached)
         const inflight = workspaceKeyInflightRef.current.get(workspaceId)
@@ -530,89 +586,74 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
           return ring
         }
         const identity = await ensureIdentityMaterial(mekBytes)
-        let createdEntry: CachedWorkspaceKeyEntry | null = null
-        if (state.scheme === 'pending' || !state.activeKey || state.activeKey.orphaned) {
-          if (!state.canManage && !state.isOwner) {
-            throw new Error('An admin must initialize this workspace key before it can be used')
-          }
+        const byId = new Map<string, CachedWorkspaceKeyEntry>()
+        const byEpoch = new Map<number, CachedWorkspaceKeyEntry>()
+        if (!state.activeKey && (state.canManage || state.isOwner)) {
+          const nextEpoch = (state.keys[0]?.epoch ?? 0) + 1
           const wdek = generateWdek()
           const keyId = `wsk_${crypto.randomUUID()}`
-          const created = await beginWorkspaceKeyEpoch({
+          const wrappedWdek = await wrapWorkspaceKeyForRecipient({
+            wdek,
+            recipientPublicKey: identity.publicKey,
+            workspaceId,
+            workspaceKeyId: keyId,
+            epoch: nextEpoch,
+            recipientUserId: identity.userId,
+            recipientKeyId: identity.keyId,
+          })
+          const created = await bootstrapWorkspaceKey({
             data: {
               workspaceId,
               id: keyId,
-              retireActive: Boolean(state.activeKey),
+              epoch: nextEpoch,
+              recipientKeyId: identity.keyId,
+              wrappedWdek,
             },
           })
-          if (created.id === keyId) {
-            const wrappedWdek = await wrapWorkspaceKeyForRecipient({
-              wdek,
-              recipientPublicKey: identity.publicKey,
-              workspaceId,
-              workspaceKeyId: created.id,
-              epoch: created.epoch,
-              recipientUserId: identity.userId,
-              recipientKeyId: identity.keyId,
-            })
-            await putWorkspaceKeyEnvelope({
-              data: {
-                workspaceId,
-                workspaceKeyId: created.id,
-                recipientUserId: identity.userId,
-                recipientKeyId: identity.keyId,
-                wrappedWdek,
-              },
-            })
-            createdEntry = {
-              wdek,
-              keyId: created.id,
-              epoch: created.epoch,
-            }
+          if (created.created) {
+            const entry: CachedWorkspaceKeyEntry = { wdek, keyId: created.id, epoch: created.epoch }
+            byId.set(entry.keyId, entry)
+            byEpoch.set(entry.epoch, entry)
           } else {
             wdek.fill(0)
           }
           state = await getWorkspaceKeyState({ data: { workspaceId } })
-        }
-        const byId = new Map<string, CachedWorkspaceKeyEntry>()
-        const byEpoch = new Map<number, CachedWorkspaceKeyEntry>()
-        if (createdEntry) {
-          byId.set(createdEntry.keyId, createdEntry)
-          byEpoch.set(createdEntry.epoch, createdEntry)
+        } else if (!state.activeKey && state.keys.length === 0) {
+          throw new Error('An admin must initialize this workspace key before it can be used')
         }
         for (const key of state.keys) {
           if (byId.has(key.id) || !key.envelope) continue
-          try {
-            const wdek = await unwrapWorkspaceKeyFromEnvelope({
-              wrappedEnvelope: key.envelope.wrappedWdek,
-              recipientPrivateKey: identity.privateKey,
-              workspaceId,
-              workspaceKeyId: key.id,
-              epoch: key.epoch,
-              recipientUserId: identity.userId,
-              recipientKeyId: identity.keyId,
-            })
-            const entry: CachedWorkspaceKeyEntry = { wdek, keyId: key.id, epoch: key.epoch }
-            byId.set(key.id, entry)
-            byEpoch.set(key.epoch, entry)
-          } catch {
-            /* envelope is for another identity key or corrupted */
-          }
+          const wdek = await unwrapWorkspaceKeyFromEnvelope({
+            wrappedEnvelope: key.envelope.wrappedWdek,
+            recipientPrivateKey: identity.privateKey,
+            workspaceId,
+            workspaceKeyId: key.id,
+            epoch: key.epoch,
+            recipientUserId: identity.userId,
+            recipientKeyId: identity.keyId,
+          })
+          const entry: CachedWorkspaceKeyEntry = { wdek, keyId: key.id, epoch: key.epoch }
+          byId.set(key.id, entry)
+          byEpoch.set(key.epoch, entry)
         }
         if (state.activeKey && !byId.has(state.activeKey.id)) {
+          if (requestGrant) {
+            const requestKey = `${state.activeKey.id}:${identity.keyId}`
+            if (workspaceKeyRequestedRef.current.get(workspaceId) !== requestKey) {
+              workspaceKeyRequestedRef.current.set(workspaceId, requestKey)
+              try {
+                await requestWorkspaceKeyGrant({ data: { workspaceId } })
+              } catch {
+                workspaceKeyRequestedRef.current.delete(workspaceId)
+              }
+            }
+          }
           throw new Error(
             'Waiting for a workspace keyholder to grant this device access to the workspace key',
           )
         }
         const ring: CachedWorkspaceKeyring = { state, byId, byEpoch }
         workspaceKeyCacheRef.current.set(workspaceId, ring)
-        if (state.activeKey) {
-          const activeEntry = byId.get(state.activeKey.id)
-          if (activeEntry) {
-            void fanoutWorkspaceKey(workspaceId, state.activeKey, activeEntry.wdek).catch(
-              () => undefined,
-            )
-          }
-        }
         return ring
       })()
       workspaceKeyInflightRef.current.set(workspaceId, run)
@@ -622,7 +663,7 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
         }
       })
     },
-    [ensureIdentityMaterial, fanoutWorkspaceKey],
+    [clearWorkspaceKeyCache, ensureIdentityMaterial],
   )
 
   const resolveScopeKey = useCallback(
@@ -633,9 +674,6 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
       const mekBytes = mekRef.current
       if (!mekBytes) throw new Error('Unlock your vault to access encrypted items')
       if (!workspaceId) return { key: mekBytes, scheme: 'mek', workspaceId: null }
-      if (identityRef.current && workspaceId === identityRef.current.userId) {
-        return { key: mekBytes, scheme: 'mek', workspaceId: null }
-      }
       const ring = await loadWorkspaceKeyring(workspaceId)
       if (ring.state.scheme === 'legacy') {
         if (ring.state.isOwner) {
@@ -669,9 +707,16 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
   )
 
   const ensureWorkspaceKey = useCallback(
-    async (workspaceId: string, options?: { force?: boolean }): Promise<void> => {
+    async (
+      workspaceId: string,
+      options?: { force?: boolean; requestGrant?: boolean },
+    ): Promise<void> => {
       if (!workspaceId || !mekRef.current) return
-      const ring = await loadWorkspaceKeyring(workspaceId, options?.force === true)
+      const ring = await loadWorkspaceKeyring(
+        workspaceId,
+        options?.force === true,
+        options?.requestGrant !== false,
+      )
       if (ring.state.scheme === 'legacy' || !ring.state.activeKey) return
       const activeEntry = ring.byId.get(ring.state.activeKey.id)
       if (!activeEntry) return
@@ -680,50 +725,113 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
     [fanoutWorkspaceKey, loadWorkspaceKeyring],
   )
 
+  const prepareWorkspaceKeyForAction = useCallback(
+    async (workspaceId: string, reason: string): Promise<boolean> => {
+      let active = mekRef.current
+      if (!active) {
+        try {
+          active = await ensureVaultReadyForUse()
+        } catch {
+          active = null
+        }
+      }
+      if (active) {
+        let hasActiveKey = false
+        try {
+          const state = await getWorkspaceKeyState({ data: { workspaceId } })
+          hasActiveKey = state.scheme === 'wdek_v1' && Boolean(state.activeKey)
+        } catch {
+          hasActiveKey = false
+        }
+        if (hasActiveKey) {
+          await ensureWorkspaceKey(workspaceId).catch(() => undefined)
+          return true
+        }
+        await ensureWorkspaceKey(workspaceId, { force: true })
+        return true
+      }
+      try {
+        const state = await getWorkspaceKeyState({ data: { workspaceId } })
+        if (state.scheme === 'wdek_v1' && state.activeKey) return true
+      } catch {
+        /* unlock below so we can initialize or surface the real error */
+      }
+      const unlocked = await unlockVaultForAction(reason)
+      if (!unlocked) return false
+      await ensureWorkspaceKey(workspaceId, { force: true })
+      return true
+    },
+    [ensureVaultReadyForUse, ensureWorkspaceKey, unlockVaultForAction],
+  )
+
   const requireVaultUnlocked = useCallback(
     (
       reason: string,
       run: (mekBytes: Uint8Array<ArrayBuffer>) => Promise<void> | void,
       onCancel?: () => void,
     ) => {
-      void (async () => {
-        let active = mekRef.current
+      void unlockVaultForAction(reason).then(async (active) => {
         if (!active) {
-          try {
-            active = await ensureVaultReadyForUse()
-          } catch {
-            active = null
-          }
-        }
-        if (active) {
-          await run(active)
+          onCancel?.()
           return
         }
-        requestSudo({
-          reason,
-          onSuccess: () => {
-            void (async () => {
-              let latest = mekRef.current
-              if (!latest) {
-                try {
-                  latest = await ensureVaultReadyForUse()
-                } catch {
-                  latest = null
-                }
-              }
-              if (!latest) {
-                onCancel?.()
-                return
-              }
-              await run(latest)
-            })()
-          },
-          onCancel,
-        })
-      })()
+        await run(active)
+      })
     },
-    [ensureVaultReadyForUse, requestSudo],
+    [unlockVaultForAction],
   )
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const onRemote = (event: Event) => {
+      const detail = (event as CustomEvent<RemoteRealtimeDetail | null>).detail
+      if (!detail || detail.kind !== 'workspace' || !detail.workspaceId) return
+      const workspaceId = detail.workspaceId
+      const payload = detail.payload ?? {}
+      const localUserId = identityRef.current?.userId ?? null
+      if (payload.workspaceKeyRequest === true) {
+        const requesterUserId =
+          typeof payload.requesterUserId === 'string' ? payload.requesterUserId : null
+        if (requesterUserId && localUserId && requesterUserId === localUserId) return
+        if (!mekRef.current) return
+        void ensureWorkspaceKey(workspaceId, { force: true, requestGrant: false }).catch(
+          () => undefined,
+        )
+        return
+      }
+      if (payload.workspaceKeyGranted === true) {
+        const recipientUserId =
+          typeof payload.recipientUserId === 'string' ? payload.recipientUserId : null
+        if (recipientUserId && localUserId && recipientUserId !== localUserId) return
+        clearWorkspaceKeyCache(workspaceId)
+        if (!mekRef.current) return
+        void ensureWorkspaceKey(workspaceId, { force: true, requestGrant: false })
+          .then(() => {
+            window.dispatchEvent(new CustomEvent('kylrix:vault-changed'))
+            window.dispatchEvent(new CustomEvent('kylrix:totp-changed'))
+          })
+          .catch(() => undefined)
+        return
+      }
+      if (payload.permissionsUpdated === true && payload.keychainScope === false) {
+        clearWorkspaceKeyCache(workspaceId)
+        if (!mekRef.current) return
+        void ensureWorkspaceKey(workspaceId, { force: true, requestGrant: false }).catch(
+          () => undefined,
+        )
+        return
+      }
+      if (payload.removed === true || payload.left === true || payload.deleted === true) {
+        clearWorkspaceKeyCache(workspaceId)
+        if (!mekRef.current) return
+        void ensureWorkspaceKey(workspaceId, { force: true, requestGrant: false }).catch(
+          () => undefined,
+        )
+      }
+    }
+    window.addEventListener('kylrix-remote-change', onRemote)
+    return () => window.removeEventListener('kylrix-remote-change', onRemote)
+  }, [clearWorkspaceKeyCache, ensureWorkspaceKey])
 
   const unlockWithPassword = useCallback(
     async (password: string): Promise<Uint8Array<ArrayBuffer>> => {
@@ -875,6 +983,9 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
       lock,
       resolveScopeKey,
       ensureWorkspaceKey,
+      prepareWorkspaceKeyForAction,
+      ensureIdentityKey,
+      unlockVaultForAction,
       keychain,
       status,
       refreshKeychain,
@@ -897,6 +1008,9 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
       lock,
       resolveScopeKey,
       ensureWorkspaceKey,
+      prepareWorkspaceKeyForAction,
+      ensureIdentityKey,
+      unlockVaultForAction,
       keychain,
       status,
       refreshKeychain,

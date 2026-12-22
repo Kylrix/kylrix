@@ -14,6 +14,7 @@ import {
 } from './db/schema'
 import { ensureWorkspaceInviteSchema } from './db/migrate-workspaces'
 import { getWorkspaceAccess } from './workspaces'
+import { broadcastRealtimeEvent } from './realtime'
 import {
   IDENTITY_KEY_ALGORITHM,
   workspaceKeyEnvelopeAad,
@@ -188,8 +189,51 @@ export type WorkspaceKeyState = {
   scheme: WorkspaceKeyScheme
   isOwner: boolean
   canManage: boolean
-  activeKey: { id: string; epoch: number; orphaned: boolean } | null
+  activeKey: { id: string; epoch: number } | null
   keys: WorkspaceKeyView[]
+}
+
+async function activeKeyHasEnvelope(workspaceKeyId: string): Promise<boolean> {
+  const rows = await db
+    .select({ id: workspaceKeyEnvelopes.id })
+    .from(workspaceKeyEnvelopes)
+    .where(
+      and(
+        eq(workspaceKeyEnvelopes.workspaceKeyId, workspaceKeyId),
+        isNull(workspaceKeyEnvelopes.revokedAt),
+      ),
+    )
+    .limit(1)
+  return rows.length > 0
+}
+
+function assertValidEnvelope(raw: string, expectedAad: string): void {
+  let envelope: unknown
+  try {
+    envelope = JSON.parse(raw)
+  } catch {
+    throw new Error('Workspace key envelope is invalid')
+  }
+  if (!envelope || typeof envelope !== 'object' || Array.isArray(envelope)) {
+    throw new Error('Workspace key envelope is invalid')
+  }
+  const parsed = envelope as Record<string, unknown>
+  const epk = parsed.epk
+  if (
+    parsed.v !== 1 ||
+    parsed.aad !== expectedAad ||
+    !epk ||
+    typeof epk !== 'object' ||
+    Array.isArray(epk) ||
+    (epk as Record<string, unknown>).kty !== 'OKP' ||
+    (epk as Record<string, unknown>).crv !== 'X25519' ||
+    typeof (epk as Record<string, unknown>).x !== 'string' ||
+    typeof parsed.salt !== 'string' ||
+    typeof parsed.iv !== 'string' ||
+    typeof parsed.ct !== 'string'
+  ) {
+    throw new Error('Workspace key envelope is not bound to this member and key')
+  }
 }
 
 export const getWorkspaceKeyState = createServerFn({ method: 'GET' })
@@ -258,28 +302,13 @@ export const getWorkspaceKeyState = createServerFn({ method: 'GET' })
         : []
     const envelopeByKey = new Map(envelopes.map((row) => [row.workspaceKeyId, row]))
     const active = keyRows.find((row) => row.status === 'active') ?? null
-    const activeHasEnvelope = active
-      ? (
-          await db
-            .select({ id: workspaceKeyEnvelopes.id })
-            .from(workspaceKeyEnvelopes)
-            .where(
-              and(
-                eq(workspaceKeyEnvelopes.workspaceKeyId, active.id),
-                isNull(workspaceKeyEnvelopes.revokedAt),
-              ),
-            )
-            .limit(1)
-        ).length > 0
-      : false
+    const usableActive = active && (await activeKeyHasEnvelope(active.id)) ? active : null
     return {
       workspaceId: data.workspaceId,
       scheme,
       isOwner: access.isOwner,
       canManage: access.scope === 'admin',
-      activeKey: active
-        ? { id: active.id, epoch: active.epoch, orphaned: !activeHasEnvelope }
-        : null,
+      activeKey: usableActive ? { id: usableActive.id, epoch: usableActive.epoch } : null,
       keys: keyRows.map((row) => {
         const envelope = envelopeByKey.get(row.id)
         return {
@@ -298,19 +327,33 @@ export const getWorkspaceKeyState = createServerFn({ method: 'GET' })
     }
   })
 
-export const beginWorkspaceKeyEpoch = createServerFn({ method: 'POST' })
+export const bootstrapWorkspaceKey = createServerFn({ method: 'POST' })
   .validator(
-    (input: { workspaceId?: string; id?: string; retireActive?: boolean }) => ({
+    (input: {
+      workspaceId?: string
+      id?: string
+      epoch?: number
+      recipientKeyId?: string
+      wrappedWdek?: string
+    }) => ({
       workspaceId: String(input.workspaceId ?? '').trim().slice(0, 128),
       id: String(input.id ?? '').trim().slice(0, 128),
-      retireActive: input.retireActive === true,
+      epoch: Number(input.epoch),
+      recipientKeyId: String(input.recipientKeyId ?? '').trim().slice(0, 128),
+      wrappedWdek: String(input.wrappedWdek ?? '').slice(0, 32_000),
     }),
   )
-  .handler(async ({ data }) => {
+  .handler(async ({ data }): Promise<{ id: string; epoch: number; created: boolean }> => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to initialize workspace keys')
     if (!data.workspaceId || !data.id || data.id.length < 8) {
       throw new Error('Workspace key details are invalid')
+    }
+    if (!Number.isInteger(data.epoch) || data.epoch < 1) {
+      throw new Error('Workspace key epoch is invalid')
+    }
+    if (!data.recipientKeyId || !data.wrappedWdek) {
+      throw new Error('Missing workspace key envelope')
     }
     await ensureWorkspaceInviteSchema()
     const access = await getWorkspaceAccess(userId, data.workspaceId)
@@ -338,34 +381,98 @@ export const beginWorkspaceKeyEpoch = createServerFn({ method: 'POST' })
       .orderBy(desc(workspaceKeys.epoch))
       .limit(64)
     const active = existingKeys.find((row) => row.status === 'active') ?? null
-    if (!data.retireActive && active) {
-      return { id: active.id, epoch: active.epoch }
+    const now = new Date().toISOString()
+    if (active && (await activeKeyHasEnvelope(active.id))) {
+      if (scheme !== 'wdek_v1') {
+        await db
+          .update(workspaces)
+          .set({ keyScheme: 'wdek_v1' })
+          .where(eq(workspaces.id, data.workspaceId))
+      }
+      return { id: active.id, epoch: active.epoch, created: false }
+    }
+    if (active) {
+      await db
+        .update(workspaceKeys)
+        .set({ status: 'rotated', rotatedAt: now })
+        .where(eq(workspaceKeys.id, active.id))
+    }
+    const nextEpoch = (existingKeys[0]?.epoch ?? 0) + 1
+    if (data.epoch !== nextEpoch) {
+      throw new Error('Workspace key epoch is out of date; reload and try again')
     }
     if (existingKeys.some((row) => row.id === data.id)) {
       throw new Error('Workspace key ID already exists')
     }
-    const now = new Date().toISOString()
-    if (data.retireActive && active) {
+    const identity = (
       await db
-        .update(workspaceKeys)
-        .set({ status: 'rotated', rotatedAt: now })
-        .where(and(eq(workspaceKeys.workspaceId, data.workspaceId), eq(workspaceKeys.status, 'active')))
+        .select({ keyId: userIdentityKeys.keyId })
+        .from(userIdentityKeys)
+        .where(
+          and(
+            eq(userIdentityKeys.userId, userId),
+            eq(userIdentityKeys.keyId, data.recipientKeyId),
+            eq(userIdentityKeys.status, 'active'),
+          ),
+        )
+        .limit(1)
+    ).at(0)
+    if (!identity) throw new Error('Identity key is not active')
+    assertValidEnvelope(
+      data.wrappedWdek,
+      workspaceKeyEnvelopeAad({
+        workspaceId: data.workspaceId,
+        workspaceKeyId: data.id,
+        epoch: data.epoch,
+        recipientUserId: userId,
+        recipientKeyId: data.recipientKeyId,
+      }),
+    )
+    try {
+      await db.insert(workspaceKeys).values({
+        id: data.id,
+        workspaceId: data.workspaceId,
+        epoch: data.epoch,
+        status: 'active',
+        createdAt: now,
+      })
+    } catch (error) {
+      const raced = (
+        await db
+          .select({ id: workspaceKeys.id, epoch: workspaceKeys.epoch })
+          .from(workspaceKeys)
+          .where(
+            and(
+              eq(workspaceKeys.workspaceId, data.workspaceId),
+              eq(workspaceKeys.status, 'active'),
+            ),
+          )
+          .limit(1)
+      ).at(0)
+      if (raced) return { id: raced.id, epoch: raced.epoch, created: false }
+      throw error
     }
-    const nextEpoch = (existingKeys[0]?.epoch ?? 0) + 1
-    await db.insert(workspaceKeys).values({
-      id: data.id,
-      workspaceId: data.workspaceId,
-      epoch: nextEpoch,
-      status: 'active',
-      createdAt: now,
-    })
+    try {
+      await db.insert(workspaceKeyEnvelopes).values({
+        id: ulid(),
+        workspaceKeyId: data.id,
+        workspaceId: data.workspaceId,
+        recipientUserId: userId,
+        recipientKeyId: data.recipientKeyId,
+        wrappedWdek: data.wrappedWdek,
+        createdAt: now,
+      })
+    } catch (error) {
+      await db.delete(workspaceKeys).where(eq(workspaceKeys.id, data.id))
+      throw error
+    }
     if (scheme !== 'wdek_v1') {
       await db
         .update(workspaces)
         .set({ keyScheme: 'wdek_v1' })
         .where(eq(workspaces.id, data.workspaceId))
     }
-    return { id: data.id, epoch: nextEpoch }
+    return { id: data.id, epoch: data.epoch, created: true }
   })
 
 export type WorkspaceKeyFanout = {
@@ -481,6 +588,103 @@ export const getWorkspaceKeyFanout = createServerFn({ method: 'GET' })
     return { activeKey: active, recipients }
   })
 
+async function activeIdentityForUser(userId: string): Promise<{ keyId: string } | null> {
+  const row = (
+    await db
+      .select({ keyId: userIdentityKeys.keyId })
+      .from(userIdentityKeys)
+      .where(and(eq(userIdentityKeys.userId, userId), eq(userIdentityKeys.status, 'active')))
+      .orderBy(desc(userIdentityKeys.createdAt))
+      .limit(1)
+  ).at(0)
+  return row ?? null
+}
+
+export const requestWorkspaceKeyGrant = createServerFn({ method: 'POST' })
+  .validator((input: { workspaceId?: string }) => ({
+    workspaceId: String(input.workspaceId ?? '').trim().slice(0, 128),
+  }))
+  .handler(async ({ data }): Promise<{ requested: boolean }> => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to request workspace key access')
+    if (!data.workspaceId) throw new Error('Workspace is required')
+    await ensureWorkspaceInviteSchema()
+    const access = await getWorkspaceAccess(userId, data.workspaceId)
+    if (!access || !access.keychainScope) {
+      throw new Error('You do not have keychain access to this workspace')
+    }
+    const workspaceRow = (
+      await db
+        .select({ keyScheme: workspaces.keyScheme })
+        .from(workspaces)
+        .where(eq(workspaces.id, data.workspaceId))
+        .limit(1)
+    ).at(0)
+    if (!workspaceRow || normalizeScheme(workspaceRow.keyScheme) === 'legacy') {
+      return { requested: false }
+    }
+    const active = (
+      await db
+        .select({ id: workspaceKeys.id, epoch: workspaceKeys.epoch })
+        .from(workspaceKeys)
+        .where(
+          and(eq(workspaceKeys.workspaceId, data.workspaceId), eq(workspaceKeys.status, 'active')),
+        )
+        .orderBy(desc(workspaceKeys.epoch))
+        .limit(1)
+    ).at(0)
+    if (!active) return { requested: false }
+    const identity = await activeIdentityForUser(userId)
+    if (!identity) throw new Error('Register an identity key before requesting workspace key access')
+    const own = (
+      await db
+        .select({ id: workspaceKeyEnvelopes.id })
+        .from(workspaceKeyEnvelopes)
+        .where(
+          and(
+            eq(workspaceKeyEnvelopes.workspaceKeyId, active.id),
+            eq(workspaceKeyEnvelopes.recipientUserId, userId),
+            eq(workspaceKeyEnvelopes.recipientKeyId, identity.keyId),
+            isNull(workspaceKeyEnvelopes.revokedAt),
+          ),
+        )
+        .limit(1)
+    ).at(0)
+    if (own) return { requested: false }
+    const envelopeRows = await db
+      .select({ recipientUserId: workspaceKeyEnvelopes.recipientUserId })
+      .from(workspaceKeyEnvelopes)
+      .where(
+        and(
+          eq(workspaceKeyEnvelopes.workspaceKeyId, active.id),
+          isNull(workspaceKeyEnvelopes.revokedAt),
+        ),
+      )
+      .limit(500)
+    const recipients = Array.from(
+      new Set(envelopeRows.map((row) => row.recipientUserId).filter((id) => id && id !== userId)),
+    )
+    if (recipients.length > 0) {
+      await broadcastRealtimeEvent({
+        recipientIds: recipients,
+        kind: 'workspace',
+        rowId: data.workspaceId,
+        action: 'update',
+        tableId: 'workspaces',
+        payload: {
+          id: data.workspaceId,
+          workspaceId: data.workspaceId,
+          workspaceKeyRequest: true,
+          requesterUserId: userId,
+          requesterKeyId: identity.keyId,
+          workspaceKeyId: active.id,
+          workspaceKeyEpoch: active.epoch,
+        },
+      })
+    }
+    return { requested: recipients.length > 0 }
+  })
+
 export const putWorkspaceKeyEnvelope = createServerFn({ method: 'POST' })
   .validator(
     (input: {
@@ -562,33 +766,16 @@ export const putWorkspaceKeyEnvelope = createServerFn({ method: 'POST' })
         .limit(1)
     ).at(0)
     if (!identity) throw new Error('Recipient identity key is not active')
-    let envelope: Record<string, unknown>
-    try {
-      envelope = JSON.parse(data.wrappedWdek) as Record<string, unknown>
-    } catch {
-      throw new Error('Workspace key envelope is invalid')
-    }
-    const expectedAad = workspaceKeyEnvelopeAad({
-      workspaceId: data.workspaceId,
-      workspaceKeyId: keyRow.id,
-      epoch: keyRow.epoch,
-      recipientUserId: data.recipientUserId,
-      recipientKeyId: data.recipientKeyId,
-    })
-    if (
-      envelope.v !== 1 ||
-      envelope.aad !== expectedAad ||
-      !envelope.epk ||
-      typeof envelope.epk !== 'object' ||
-      (envelope.epk as Record<string, unknown>).kty !== 'OKP' ||
-      (envelope.epk as Record<string, unknown>).crv !== 'X25519' ||
-      typeof (envelope.epk as Record<string, unknown>).x !== 'string' ||
-      typeof envelope.salt !== 'string' ||
-      typeof envelope.iv !== 'string' ||
-      typeof envelope.ct !== 'string'
-    ) {
-      throw new Error('Workspace key envelope is not bound to this member and key')
-    }
+    assertValidEnvelope(
+      data.wrappedWdek,
+      workspaceKeyEnvelopeAad({
+        workspaceId: data.workspaceId,
+        workspaceKeyId: keyRow.id,
+        epoch: keyRow.epoch,
+        recipientUserId: data.recipientUserId,
+        recipientKeyId: data.recipientKeyId,
+      }),
+    )
     const existing = (
       await db
         .select({ id: workspaceKeyEnvelopes.id, revokedAt: workspaceKeyEnvelopes.revokedAt })
@@ -620,5 +807,20 @@ export const putWorkspaceKeyEnvelope = createServerFn({ method: 'POST' })
         createdAt: now,
       })
     }
+    await broadcastRealtimeEvent({
+      recipientIds: [data.recipientUserId],
+      kind: 'workspace',
+      rowId: data.workspaceId,
+      action: 'update',
+      tableId: 'workspaces',
+      payload: {
+        id: data.workspaceId,
+        workspaceId: data.workspaceId,
+        workspaceKeyGranted: true,
+        recipientUserId: data.recipientUserId,
+        workspaceKeyId: keyRow.id,
+        workspaceKeyEpoch: keyRow.epoch,
+      },
+    })
     return { ok: true }
   })

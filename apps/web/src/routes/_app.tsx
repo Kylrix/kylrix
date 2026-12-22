@@ -98,13 +98,26 @@ function AppLayoutContent() {
 }
 
 function WorkspaceKeyBootstrapper() {
-  const { active } = useWorkspace()
-  const { mek, ensureWorkspaceKey } = useVaultSession()
-  const workspaceId = active?.id ?? null
-  const keyScheme = active?.keyScheme ?? null
+  const { workspaces } = useWorkspace()
+  const { mek, ensureVaultReadyForUse, ensureIdentityKey, ensureWorkspaceKey } = useVaultSession()
+
   useEffect(() => {
-    if (!mek || !workspaceId || !keyScheme || keyScheme === 'legacy') return
-    void ensureWorkspaceKey(workspaceId).catch(() => undefined)
-  }, [mek, workspaceId, keyScheme, ensureWorkspaceKey])
+    void ensureVaultReadyForUse()
+  }, [ensureVaultReadyForUse])
+
+  useEffect(() => {
+    if (!mek) return
+    void ensureIdentityKey().catch(() => undefined)
+  }, [mek, ensureIdentityKey])
+
+  useEffect(() => {
+    if (!mek) return
+    for (const workspace of workspaces) {
+      if (workspace.keyScheme === 'legacy' || !workspace.keyScheme) continue
+      if (workspace.keychainScope === false) continue
+      void ensureWorkspaceKey(workspace.id).catch(() => undefined)
+    }
+  }, [mek, workspaces, ensureWorkspaceKey])
+
   return null
 }

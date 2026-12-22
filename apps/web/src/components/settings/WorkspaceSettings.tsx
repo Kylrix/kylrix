@@ -232,7 +232,7 @@ function WorkspaceCollaboratorsCard({
   canManage: boolean
 }) {
   const collaborationDisabled = keyScheme === 'legacy'
-  const { ensureWorkspaceKey } = useVaultSession()
+  const { ensureWorkspaceKey, unlockVaultForAction } = useVaultSession()
   const [members, setMembers] = useState<WorkspaceMemberView[] | null>(null)
   const [refresh, setRefresh] = useState(0)
   const [refreshing, setRefreshing] = useState(false)
@@ -273,11 +273,21 @@ function WorkspaceCollaboratorsCard({
 
   const removeMember = async (userId: string) => {
     if (removingId) return
+    const target = members?.find((member) => member.userId === userId) ?? null
+    if (target?.keychainScope) {
+      const unlocked = await unlockVaultForAction(
+        'Unlock your vault to remove a collaborator with keychain access',
+      )
+      if (!unlocked) return
+    }
     setRemovingId(userId)
     setError(null)
     setNotice(null)
     try {
       await removeWorkspaceMember({ data: { workspaceId, userId } })
+      if (target?.keychainScope) {
+        await ensureWorkspaceKey(workspaceId, { force: true }).catch(() => undefined)
+      }
       setConfirmRemoveId(null)
       setNotice('Collaborator removed.')
       setRefresh((count) => count + 1)

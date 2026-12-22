@@ -121,6 +121,7 @@ import {
   listWorkspaceInviteLinks,
   myWorkspaceIds,
   normalizeInviteExpiry,
+  cleanupWorkspaceRemoval,
   deleteWorkspaceLinkedCollaborators,
   revokeUserWorkspaceAccess,
   revokeWorkspaceInviteLink,
@@ -6651,7 +6652,7 @@ export async function apiRemoveWorkspaceCollaborator(
   await db
     .delete(workspaceMembers)
     .where(and(eq(workspaceMembers.workspaceId, id), eq(workspaceMembers.userId, targetUserId)))
-  await revokeUserWorkspaceAccess(id, targetUserId)
+  await cleanupWorkspaceRemoval(id, [targetUserId])
   await broadcastRealtimeEvent({
     userId,
     recipientIds: recipients,

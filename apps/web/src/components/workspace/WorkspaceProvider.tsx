@@ -149,6 +149,7 @@ export function WorkspaceProvider({
         role: 'owner' as const,
         scope: 'admin' as const,
         keychainScope: true,
+        keyScheme: 'pending',
       },
     ]
   }, [inputWorkspaces, userId, defaultWorkspaceName])

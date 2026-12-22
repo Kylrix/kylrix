@@ -932,17 +932,10 @@ export async function setWorkspaceMemberPermissions(input: {
       ),
     )
   if (!input.keychainScope) {
-    await db
-      .update(workspaceKeyEnvelopes)
-      .set({ revokedAt: new Date().toISOString() })
-      .where(
-        and(
-          eq(workspaceKeyEnvelopes.workspaceId, input.workspaceId),
-          eq(workspaceKeyEnvelopes.recipientUserId, input.userId),
-          isNull(workspaceKeyEnvelopes.revokedAt),
-        ),
-      )
-    await retireActiveWorkspaceKeyForRotation(input.workspaceId).catch(() => undefined)
+    const revoked = await revokeWorkspaceEnvelopesForUser(input.workspaceId, input.userId)
+    if (revoked) {
+      await retireActiveWorkspaceKeyForRotation(input.workspaceId).catch(() => undefined)
+    }
   }
   await broadcastRealtimeEvent({
     kind: 'workspace',
@@ -1279,12 +1272,23 @@ async function retireActiveWorkspaceKeyForRotation(workspaceId: string): Promise
     .where(and(eq(workspaceKeys.workspaceId, workspaceId), eq(workspaceKeys.status, 'active')))
 }
 
-async function cleanupWorkspaceRemoval(
+async function revokeWorkspaceEnvelopesForUser(
   workspaceId: string,
-  removedUserIds: readonly string[],
-): Promise<void> {
-  const linkedIds = await workspaceLinkedObjectIds(workspaceId)
-  for (const targetUserId of Array.from(new Set(removedUserIds)).filter(Boolean)) {
+  targetUserId: string,
+): Promise<boolean> {
+  try {
+    const existing = await db
+      .select({ id: workspaceKeyEnvelopes.id })
+      .from(workspaceKeyEnvelopes)
+      .where(
+        and(
+          eq(workspaceKeyEnvelopes.workspaceId, workspaceId),
+          eq(workspaceKeyEnvelopes.recipientUserId, targetUserId),
+          isNull(workspaceKeyEnvelopes.revokedAt),
+        ),
+      )
+      .limit(1)
+    if (existing.length === 0) return false
     await db
       .update(workspaceKeyEnvelopes)
       .set({ revokedAt: new Date().toISOString() })
@@ -1295,10 +1299,25 @@ async function cleanupWorkspaceRemoval(
           isNull(workspaceKeyEnvelopes.revokedAt),
         ),
       )
-      .catch(() => undefined)
+    return true
+  } catch {
+    return false
+  }
+}
+
+export async function cleanupWorkspaceRemoval(
+  workspaceId: string,
+  removedUserIds: readonly string[],
+): Promise<void> {
+  const linkedIds = await workspaceLinkedObjectIds(workspaceId)
+  let revokedAny = false
+  for (const targetUserId of Array.from(new Set(removedUserIds)).filter(Boolean)) {
+    if (await revokeWorkspaceEnvelopesForUser(workspaceId, targetUserId)) revokedAny = true
     await revokeUserWorkspaceAccess(workspaceId, targetUserId, linkedIds)
   }
-  await retireActiveWorkspaceKeyForRotation(workspaceId).catch(() => undefined)
+  if (revokedAny) {
+    await retireActiveWorkspaceKeyForRotation(workspaceId).catch(() => undefined)
+  }
 }
 
 export async function deleteWorkspaceLinkedCollaborators(workspaceId: string): Promise<void> {
