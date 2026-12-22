@@ -36,7 +36,7 @@ const knownPendingUsers = new Set<string>()
 const retryTimers = new Map<string, number>()
 const retryAttempts = new Map<string, number>()
 const inFlightFlushes = new Map<string, Promise<void>>()
-let listenersInstalled = false
+let cleanupSyncListeners: (() => void) | null = null
 
 function normalizeHandle(raw: string): string {
   return raw.trim().replace(/^@/, '').toLowerCase()
@@ -259,16 +259,27 @@ export async function saveProfilePatchLocally(
 }
 
 export function installProfileSyncListeners(): void {
-  if (typeof window === 'undefined' || listenersInstalled) return
-  listenersInstalled = true
+  if (typeof window === 'undefined' || cleanupSyncListeners) return
   const flushKnown = () => {
     for (const userId of Array.from(knownPendingUsers)) {
       void flushPendingProfilePatch(userId)
     }
   }
-  window.addEventListener('online', flushKnown)
-  document.addEventListener('visibilitychange', () => {
+  const onVisibility = () => {
     if (document.visibilityState === 'visible') flushKnown()
+  }
+  window.addEventListener('online', flushKnown)
+  document.addEventListener('visibilitychange', onVisibility)
+  cleanupSyncListeners = () => {
+    window.removeEventListener('online', flushKnown)
+    document.removeEventListener('visibilitychange', onVisibility)
+    cleanupSyncListeners = null
+  }
+}
+
+if (import.meta.hot) {
+  import.meta.hot.dispose(() => {
+    cleanupSyncListeners?.()
   })
 }
 

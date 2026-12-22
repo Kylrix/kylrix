@@ -76,7 +76,7 @@ type NativeSidebarContextValue = {
   push: (input: SidebarLayerInput) => string
   swap: (input: SidebarLayerInput) => string
   update: (key: string, patch: Partial<SidebarLayerInput>) => void
-  remove: (key: string) => void
+  remove: (key: string, options?: { silent?: boolean }) => void
   back: () => void
   close: (keyOrResult?: string | unknown, result?: unknown) => void
   dismiss: () => void
@@ -320,19 +320,24 @@ export function NativeSidebarProvider({ children }: { children: ReactNode }) {
   )
 
   const remove = useCallback(
-    (key: string) => {
+    (key: string, options?: { silent?: boolean }) => {
       const current = layersRef.current
       const target = current.find((layer) => layer.key === key)
       if (!target) return
       const next = current.filter((layer) => layer.key !== key)
       if (next.length === 0) {
-        playExit([target])
+        if (options?.silent) {
+          cancelExit()
+          commitLayers([])
+        } else {
+          playExit([target])
+        }
       } else {
         commitLayers(next)
       }
-      notifyClosed([target])
+      if (!options?.silent) notifyClosed([target])
     },
-    [commitLayers, notifyClosed, playExit],
+    [cancelExit, commitLayers, notifyClosed, playExit],
   )
 
   const close = useCallback(
@@ -587,20 +592,71 @@ export function useSidebarPanel(
   },
 ) {
   const sidebar = useNativeSidebar()
+  const sidebarRef = useRef(sidebar)
+  sidebarRef.current = sidebar
   const renderRef = useRef(options.render)
   renderRef.current = options.render
   const onCloseRef = useRef(options.onClose)
   onCloseRef.current = options.onClose
-  const layersRef = useRef(sidebar.layers)
-  layersRef.current = sidebar.layers
   const { key, width, sticky, presentation, mobileHeight } = options
+  const optionsRef = useRef({ width, sticky, presentation, mobileHeight })
+  optionsRef.current = { width, sticky, presentation, mobileHeight }
+  const openRef = useRef(open)
+  openRef.current = open
+  const appliedRef = useRef<{
+    key: string
+    width?: SidebarWidth
+    sticky?: boolean
+    presentation?: SidebarPresentation
+    mobileHeight?: number
+  } | null>(null)
 
   useEffect(() => {
+    const activeSidebar = sidebarRef.current
     if (!open) {
-      sidebar.remove(key)
+      appliedRef.current = null
+      activeSidebar.remove(key)
       return
     }
+    const current = optionsRef.current
     const layerInput: SidebarLayerInput = {
+      key,
+      width: current.width,
+      sticky: current.sticky,
+      presentation: current.presentation,
+      mobileHeight: current.mobileHeight,
+      onClose: () => onCloseRef.current?.(),
+      render: (api) => renderRef.current(api),
+    }
+    if (activeSidebar.layers.some((layer) => layer.key === key)) {
+      activeSidebar.update(key, layerInput)
+    } else {
+      activeSidebar.push(layerInput)
+    }
+    appliedRef.current = { key, ...current }
+    return () => {
+      if (!openRef.current) return
+      appliedRef.current = null
+      sidebarRef.current.remove(key, { silent: true })
+    }
+  }, [open, key])
+
+  useEffect(() => {
+    if (!open) return
+    const applied = appliedRef.current
+    if (
+      applied &&
+      applied.key === key &&
+      applied.width === width &&
+      applied.sticky === sticky &&
+      applied.presentation === presentation &&
+      applied.mobileHeight === mobileHeight
+    ) {
+      return
+    }
+    const activeSidebar = sidebarRef.current
+    if (!activeSidebar.layers.some((layer) => layer.key === key)) return
+    activeSidebar.update(key, {
       key,
       width,
       sticky,
@@ -608,13 +664,8 @@ export function useSidebarPanel(
       mobileHeight,
       onClose: () => onCloseRef.current?.(),
       render: (api) => renderRef.current(api),
-    }
-    if (layersRef.current.some((layer) => layer.key === key)) {
-      sidebar.update(key, layerInput)
-      return
-    }
-    sidebar.push(layerInput)
-    // Layer creation is keyed to open transitions; render/onClose closures read refs.
+    })
+    appliedRef.current = { key, width, sticky, presentation, mobileHeight }
   }, [open, key, width, sticky, presentation, mobileHeight])
 }
 

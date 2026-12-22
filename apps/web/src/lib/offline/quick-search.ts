@@ -98,16 +98,28 @@ const MIN_QUERY_LENGTH = 1
 
 let cachedDocs: SearchDoc[] | null = null
 let cachedDocsUserId: string | null = null
-let changesSubscribed = false
+let cleanupChangeSubscriptions: (() => void) | null = null
 
 function subscribeToChanges(): void {
-  if (changesSubscribed || typeof window === 'undefined') return
-  changesSubscribed = true
-  subscribeLocalChanges(() => {
+  if (cleanupChangeSubscriptions || typeof window === 'undefined') return
+  const onLocalChange = () => {
     cachedDocs = null
-  })
-  window.addEventListener('kylrix-remote-change', () => {
+  }
+  const onRemoteChange = () => {
     cachedDocs = null
+  }
+  const unsubscribe = subscribeLocalChanges(onLocalChange)
+  window.addEventListener('kylrix-remote-change', onRemoteChange)
+  cleanupChangeSubscriptions = () => {
+    unsubscribe()
+    window.removeEventListener('kylrix-remote-change', onRemoteChange)
+    cleanupChangeSubscriptions = null
+  }
+}
+
+if (import.meta.hot) {
+  import.meta.hot.dispose(() => {
+    cleanupChangeSubscriptions?.()
   })
 }
 
