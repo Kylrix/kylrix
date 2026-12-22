@@ -725,7 +725,7 @@ export function AdminCompliancePanel() {
     {
       title: 'Admin access hardening',
       detail:
-        'Every admin server function requires an authenticated session first, then an exact email match in the server-only ADMINS allowlist. Cross-origin and cross-site requests are rejected.',
+        'Every admin server function requires an authenticated session first, then a verified allowlisted email or a provisioned admin user id from the server-only ADMINS/ADMIN_USER_IDS list. Cross-origin and cross-site requests are rejected.',
       icon: ShieldCheck,
     },
     {

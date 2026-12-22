@@ -30,6 +30,7 @@ export type AdminAuditInput = {
 type AdminUser = {
   id: string
   email: string
+  emailVerified: boolean
 }
 
 function optionalText(value: unknown, max = 200): string | null {
@@ -44,8 +45,39 @@ export function isEmailInAdminList(email?: string | null): boolean {
   const adminList = String(process.env.ADMINS || '')
     .split(',')
     .map((entry) => entry.trim().toLowerCase())
-    .filter(Boolean)
+    .filter((entry) => entry && !entry.startsWith('id:'))
   return adminList.includes(normalized)
+}
+
+export function isUserIdInAdminList(userId?: string | null): boolean {
+  const normalized = String(userId || '').trim()
+  if (!normalized) return false
+  const entries = String(process.env.ADMINS || '')
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+  for (const entry of entries) {
+    if (entry.startsWith('id:') && entry.slice(3) === normalized) return true
+  }
+  return String(process.env.ADMIN_USER_IDS || '')
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+    .includes(normalized)
+}
+
+/**
+ * Admin identity must be a provisioned user id, or an allowlisted email whose
+ * ownership was actually verified. An unverified signup that merely claims an
+ * allowlisted address must never gain admin access.
+ */
+export function isAdminAccount(input: {
+  userId?: string | null
+  email?: string | null
+  emailVerified?: boolean | null
+}): boolean {
+  if (isUserIdInAdminList(input.userId)) return true
+  return Boolean(input.emailVerified) && isEmailInAdminList(input.email)
 }
 
 export function validateAdminAuditInput(input: unknown): AdminAuditInput {
@@ -71,12 +103,18 @@ async function loadAdminUser(userId: string): Promise<AdminUser | null> {
   const id = String(userId || '').trim()
   if (!id) return null
   const rows = await db
-    .select({ id: schema.user.id, email: schema.user.email })
+    .select({
+      id: schema.user.id,
+      email: schema.user.email,
+      emailVerified: schema.user.emailVerified,
+    })
     .from(schema.user)
     .where(eq(schema.user.id, id))
     .limit(1)
   const row = rows.at(0)
-  return row ? { id: row.id, email: row.email || '' } : null
+  return row
+    ? { id: row.id, email: row.email || '', emailVerified: Boolean(row.emailVerified) }
+    : null
 }
 
 function adminHttpError(message: string, status: number, code: string): Error {
@@ -112,7 +150,7 @@ export async function requireAdminUser(userId: string, source: string): Promise<
   if (!user) {
     throw adminHttpError('Unauthorized', 401, 'unauthorized')
   }
-  if (!isEmailInAdminList(user.email)) {
+  if (!isAdminAccount(user)) {
     await recordAuditEvent({
       accountUserId: user.id,
       actorUserId: user.id,
@@ -126,7 +164,11 @@ export async function requireAdminUser(userId: string, source: string): Promise<
       resourceId: 'audit',
       status: 'denied',
       source,
-      metadata: { reason: 'email_not_in_admins_allowlist' },
+      metadata: {
+        reason: isEmailInAdminList(user.email)
+          ? 'admin_email_not_verified'
+          : 'email_not_in_admins_allowlist',
+      },
     })
     throw adminHttpError('Forbidden: admin privileges required', 403, 'forbidden')
   }

@@ -9,6 +9,7 @@ import { auditRequestMetaFromHeaders, queryAuditLogs, recordAuditEvent } from '.
 import type { AuditLogEntry, AuditQueryResult } from './audit'
 import {
   assertPersonalAdminActor,
+  isAdminAccount,
   isEmailInAdminList,
   requireAdminUser,
   validateAdminAuditInput,
@@ -21,6 +22,7 @@ export type AdminSession = {
   id: string
   name: string
   email: string
+  emailVerified: boolean
 }
 
 async function loadSessionUser(): Promise<AdminSession | null> {
@@ -31,6 +33,7 @@ async function loadSessionUser(): Promise<AdminSession | null> {
       id: session.user.id,
       name: session.user.name || session.user.email || 'Admin',
       email: session.user.email || '',
+      emailVerified: Boolean(session.user.emailVerified),
     }
   } catch {
     return null
@@ -150,10 +153,14 @@ export const getAdminGate = createServerFn({ method: 'GET' }).handler(
   async (): Promise<AdminGateResult> => {
     const user = await loadSessionUser()
     if (!user) return { state: 'unauthenticated' }
-    if (!isEmailInAdminList(user.email)) {
+    if (!isAdminAccount(user)) {
       await recordAdminAudit(user, 'admin.access.denied', {
         status: 'denied',
-        metadata: { reason: 'email_not_in_admins_allowlist' },
+        metadata: {
+          reason: isEmailInAdminList(user.email)
+            ? 'admin_email_not_verified'
+            : 'email_not_in_admins_allowlist',
+        },
       })
       return { state: 'forbidden' }
     }
@@ -168,10 +175,14 @@ async function requireAdmin(): Promise<AdminSession> {
   assertSameOriginAdminRequest()
   const user = await loadSessionUser()
   if (!user) throw new Error('Unauthorized')
-  if (!isEmailInAdminList(user.email)) {
+  if (!isAdminAccount(user)) {
     await recordAdminAudit(user, 'admin.access.denied', {
       status: 'denied',
-      metadata: { reason: 'email_not_in_admins_allowlist' },
+      metadata: {
+        reason: isEmailInAdminList(user.email)
+          ? 'admin_email_not_verified'
+          : 'email_not_in_admins_allowlist',
+      },
     })
     throw new Error('Forbidden: admin privileges required')
   }
@@ -734,7 +745,14 @@ async function listAdminUsersCore(
         email: String(row.email || ''),
         username: row.username ? String(row.username) : null,
         status: 'active',
-        role: isEmailInAdminList(String(row.email || '')) ? 'admin' : 'user',
+        role: isAdminAccount({
+          userId: String(row.id || ''),
+          email: String(row.email || ''),
+          emailVerified:
+            Boolean(Number(row.email_verified)) || row.email_verified === 'true',
+        })
+          ? 'admin'
+          : 'user',
         joinDate: new Date(formatRecentDate(row.created_s)).toLocaleDateString('en-US', {
           month: 'short',
           day: '2-digit',
@@ -742,7 +760,14 @@ async function listAdminUsersCore(
         }),
         emailVerification:
           Boolean(Number(row.email_verified)) || row.email_verified === 'true',
-        labels: isEmailInAdminList(String(row.email || '')) ? ['admin'] : [],
+        labels: isAdminAccount({
+          userId: String(row.id || ''),
+          email: String(row.email || ''),
+          emailVerified:
+            Boolean(Number(row.email_verified)) || row.email_verified === 'true',
+        })
+          ? ['admin']
+          : [],
       }))
 
       await recordAdminAudit(admin, 'admin.users.view', {
@@ -1667,7 +1692,12 @@ async function collectExportRows(
       emailVerified: Boolean(Number(row.email_verified)) || row.email_verified === 'true',
       twoFactorEnabled: Boolean(Number(row.two_factor_enabled)),
       isContributor: Boolean(Number(row.is_contributor)),
-      isAdmin: isEmailInAdminList(String(row.email || '')),
+      isAdmin: isAdminAccount({
+        userId: String(row.id || ''),
+        email: String(row.email || ''),
+        emailVerified:
+          Boolean(Number(row.email_verified)) || row.email_verified === 'true',
+      }),
       createdAt: formatRecentDate(row.created_at),
       updatedAt: row.updated_at ? formatRecentDate(row.updated_at) : null,
     }))
@@ -2226,7 +2256,7 @@ async function buildPlatformDocument(
     {
       label: 'Admin access control',
       status: 'pass',
-      detail: 'Authenticated session is required first; access then requires an exact email match in the server-only ADMINS allowlist on every admin server function.',
+      detail: 'Authenticated session is required first; access then requires a verified email match or provisioned user id in the server-only admin allowlist on every admin server function.',
     },
     {
       label: 'Admin action auditing',
