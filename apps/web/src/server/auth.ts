@@ -4,8 +4,7 @@ import { apiKey } from '@better-auth/api-key'
 import { drizzleAdapter } from '@better-auth/drizzle-adapter'
 import { oauthProvider } from '@better-auth/oauth-provider'
 import { passkey } from '@better-auth/passkey'
-import { bearer, emailOTP, genericOAuth, jwt, multiSession, twoFactor, username } from 'better-auth/plugins'
-import { agentid } from '@agentmail/agentid-better-auth'
+import { bearer, emailOTP, jwt, multiSession, twoFactor, username } from 'better-auth/plugins'
 import { eq } from 'drizzle-orm'
 import { db, schema } from './db/client'
 import {
@@ -496,18 +495,6 @@ function createAuth() {
           return `${prefix || 'kyl_pat_'}${encoded}`
         },
       }),
-      ...(process.env.AGENTID_CLIENT_ID && process.env.AGENTID_CLIENT_SECRET
-        ? [
-            genericOAuth({
-              config: [
-                agentid({
-                  clientId: process.env.AGENTID_CLIENT_ID,
-                  clientSecret: process.env.AGENTID_CLIENT_SECRET,
-                }),
-              ],
-            }),
-          ]
-        : []),
       jwt({ jwt: { issuer: baseURL } }),
       username({
         minUsernameLength: 3,

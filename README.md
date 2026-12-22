@@ -112,7 +112,7 @@ Or use the installer from a checkout (or via `curl .../selfhost.sh | bash`):
 
 Open **http://localhost:5003** when it is ready. Podman works the same way. Domains, HTTPS, backups, upgrades, maintenance, security defaults, and cloud sync are covered in **[SELFHOST.md](SELFHOST.md)**.
 
-Prefer the hosted app? Open **[kylrix.space](https://kylrix.space)** and sign in with AgentID, a passkey, or a one-time email code.
+Prefer the hosted app? Open **[kylrix.space](https://kylrix.space)** and sign in with Google, GitHub, a passkey, or a one-time email code.
 
 ---
 

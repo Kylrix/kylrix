@@ -17,7 +17,7 @@ import {
 } from '../../server/passkeys'
 
 export type AuthStep = 'initial' | 'email' | 'otp'
-type Method = 'google' | 'github' | 'agentid' | 'passkey' | 'email'
+type Method = 'google' | 'github' | 'passkey' | 'email'
 
 const LAST_USED_KEY = 'kylrix:auth:last-used'
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -160,7 +160,7 @@ export function AuthForm({
   const [busy, setBusy] = useState(false)
   const [loadingMethod, setLoadingMethod] = useState<Method | null>(null)
   const [passkeyAvailable, setPasskeyAvailable] = useState(false)
-  const [providers, setProviders] = useState({ google: false, github: false, agentid: false })
+  const [providers, setProviders] = useState({ google: false, github: false })
   const [lastUsed, setLastUsed] = useState<Method | null>(null)
 
   useEffect(() => {
@@ -253,7 +253,7 @@ export function AuthForm({
     onSuccess?.()
   }, [router, onSuccess, isAddAccount])
 
-  const signInWithSocial = async (provider: 'google' | 'github' | 'agentid') => {
+  const signInWithSocial = async (provider: 'google' | 'github') => {
     setError(null)
     setLoadingMethod(provider)
     try {
@@ -500,31 +500,6 @@ export function AuthForm({
               <span>Continue with Passkey</span>
             </div>
             <LastUsedChip method="passkey" lastUsed={lastUsed} />
-          </button>
-        )}
-
-        {providers.agentid && (
-          <button
-            type="button"
-            onClick={() => void signInWithSocial('agentid')}
-            disabled={disabled}
-            className={rowClass(lastUsed === 'agentid', 'hover:border-white/30')}
-          >
-            <div className="flex items-center gap-3 text-sm font-extrabold text-white">
-              {loadingMethod === 'agentid' ? (
-                <Spinner />
-              ) : (
-                <img
-                  src="/brand/agentid-white.svg"
-                  alt=""
-                  width={20}
-                  height={20}
-                  className="h-5 w-auto shrink-0"
-                />
-              )}
-              <span>Continue with AgentID</span>
-            </div>
-            <LastUsedChip method="agentid" lastUsed={lastUsed} />
           </button>
         )}
 

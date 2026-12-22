@@ -257,7 +257,7 @@ async function syncZoneRules() {
       ref: 'kylrix-waf-auth-challenge',
       description: 'Managed challenge on browser auth entry pages',
       expression:
-        'http.request.method eq "GET" and (http.request.uri.path eq "/login" or http.request.uri.path eq "/sign-in" or starts_with(http.request.uri.path, "/login/") or starts_with(http.request.uri.path, "/sign-in/") or starts_with(http.request.uri.path, "/join/") or http.request.uri.path eq "/oauth/consent") and not http.request.uri.path eq "/login/agentid"',
+        'http.request.method eq "GET" and (http.request.uri.path eq "/login" or http.request.uri.path eq "/sign-in" or starts_with(http.request.uri.path, "/login/") or starts_with(http.request.uri.path, "/sign-in/") or starts_with(http.request.uri.path, "/join/") or http.request.uri.path eq "/oauth/consent")',
       action: 'managed_challenge',
       enabled: true,
     },

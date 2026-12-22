@@ -11,7 +11,7 @@ Appwrite, its `passwordManagerDb`, realtime service, and SDK are gone. The subst
 - **TanStack Start 1.x** + Vite 8, React 19, TypeScript 6, Tailwind CSS 4, vanilla CSS, OpenBricks design system. No MUI.
 - Request gate: `apps/web/src/server.ts` (security headers, rate limits, cache policy, maintenance mode, maintenance tick) wrapped around the TanStack Start server entry.
 - **Data**: `@libsql/client` 0.18 + Drizzle 0.45. `turso-schema.sql` at the repo root is the single source of truth (~101 tables); Drizzle in `apps/web/src/server/db/schema.ts` mirrors it and exports aliases (`projects = workspaces`, `projectObjects = workspace_objects`).
-- **Auth**: Better Auth 1.7 with `emailOTP`, `bearer`, `jwt`, `multiSession`, `lastLoginMethod`, `twoFactor`, `username`, `genericOAuth`, `passkey`, `oauthProvider` (OIDC provider), and `agentid` plugins, plus trusted-origin and social-provider configuration.
+- **Auth**: Better Auth 1.7 with `emailOTP`, `bearer`, `jwt`, `multiSession`, `lastLoginMethod`, `twoFactor`, `username`, `passkey`, and `oauthProvider` (OIDC provider) plugins, plus trusted-origin and social-provider configuration.
 - **Local substrate**: RxDB 17 over IndexedDB via the `LocalEngine`; structured app data never lives in `localStorage`.
 - **Realtime**: Cloudflare Durable Objects worker at `realtime.kylrix.space` (WebSocket accelerator) plus a durable `realtime_events` polling fallback.
 - **Deployables**: TanStack Start app/API on Cloudflare Workers + Turso Cloud; or a single self-hosted Node container with local SQLite.

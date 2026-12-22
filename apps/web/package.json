@@ -21,7 +21,6 @@
     "e2e": "playwright test"
   },
   "dependencies": {
-    "@agentmail/agentid-better-auth": "^0.1.1",
     "@better-auth/api-key": "^1.7.30",
     "@better-auth/drizzle-adapter": "^1.7.30",
     "@better-auth/oauth-provider": "^1.7.30",

@@ -12,7 +12,6 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as AdminRouteImport } from './routes/admin'
-import { Route as AgentidRouteImport } from './routes/agentid'
 import { Route as DocsRouteImport } from './routes/docs'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as McpRouteImport } from './routes/mcp'
@@ -63,7 +62,6 @@ import { Route as GoalIdRouteImport } from './routes/goal.$id'
 import { Route as IdeaIdRouteImport } from './routes/idea.$id'
 import { Route as JoinCodeRouteImport } from './routes/join.$code'
 import { Route as LoginCodeRouteImport } from './routes/login.$code'
-import { Route as LoginAgentidRouteImport } from './routes/login.agentid'
 import { Route as OauthAuthorizeRouteImport } from './routes/oauth/authorize'
 import { Route as OauthConsentRouteImport } from './routes/oauth/consent'
 import { Route as PairCodeRouteImport } from './routes/pair.$code'
@@ -134,11 +132,6 @@ const AppRoute = AppRouteImport.update({
 const AdminRoute = AdminRouteImport.update({
   id: '/admin',
   path: '/admin',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AgentidRoute = AgentidRouteImport.update({
-  id: '/agentid',
-  path: '/agentid',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DocsRoute = DocsRouteImport.update({
@@ -394,11 +387,6 @@ const JoinCodeRoute = JoinCodeRouteImport.update({
 const LoginCodeRoute = LoginCodeRouteImport.update({
   id: '/$code',
   path: '/$code',
-  getParentRoute: () => LoginRoute,
-} as any)
-const LoginAgentidRoute = LoginAgentidRouteImport.update({
-  id: '/agentid',
-  path: '/agentid',
   getParentRoute: () => LoginRoute,
 } as any)
 const OauthAuthorizeRoute = OauthAuthorizeRouteImport.update({
@@ -700,7 +688,6 @@ const DotwellKnownOpenidConfigurationApiV1McpRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
-  '/agentid': typeof AgentidRoute
   '/docs': typeof DocsRouteWithChildren
   '/login': typeof LoginRouteWithChildren
   '/mcp': typeof McpRoute
@@ -751,7 +738,6 @@ export interface FileRoutesByFullPath {
   '/idea/$id': typeof IdeaIdRoute
   '/join/$code': typeof JoinCodeRoute
   '/login/$code': typeof LoginCodeRoute
-  '/login/agentid': typeof LoginAgentidRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/oauth/consent': typeof OauthConsentRoute
   '/pair/$code': typeof PairCodeRoute
@@ -813,7 +799,6 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
-  '/agentid': typeof AgentidRoute
   '/docs': typeof DocsRouteWithChildren
   '/login': typeof LoginRouteWithChildren
   '/mcp': typeof McpRoute
@@ -860,7 +845,6 @@ export interface FileRoutesByTo {
   '/idea/$id': typeof IdeaIdRoute
   '/join/$code': typeof JoinCodeRoute
   '/login/$code': typeof LoginCodeRoute
-  '/login/agentid': typeof LoginAgentidRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/oauth/consent': typeof OauthConsentRoute
   '/pair/$code': typeof PairCodeRoute
@@ -924,7 +908,6 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_app': typeof AppRouteWithChildren
   '/admin': typeof AdminRoute
-  '/agentid': typeof AgentidRoute
   '/docs': typeof DocsRouteWithChildren
   '/login': typeof LoginRouteWithChildren
   '/mcp': typeof McpRoute
@@ -975,7 +958,6 @@ export interface FileRoutesById {
   '/idea/$id': typeof IdeaIdRoute
   '/join/$code': typeof JoinCodeRoute
   '/login/$code': typeof LoginCodeRoute
-  '/login/agentid': typeof LoginAgentidRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/oauth/consent': typeof OauthConsentRoute
   '/pair/$code': typeof PairCodeRoute
@@ -1039,7 +1021,6 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/admin'
-    | '/agentid'
     | '/docs'
     | '/login'
     | '/mcp'
@@ -1090,7 +1071,6 @@ export interface FileRouteTypes {
     | '/idea/$id'
     | '/join/$code'
     | '/login/$code'
-    | '/login/agentid'
     | '/oauth/authorize'
     | '/oauth/consent'
     | '/pair/$code'
@@ -1152,7 +1132,6 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/admin'
-    | '/agentid'
     | '/docs'
     | '/login'
     | '/mcp'
@@ -1199,7 +1178,6 @@ export interface FileRouteTypes {
     | '/idea/$id'
     | '/join/$code'
     | '/login/$code'
-    | '/login/agentid'
     | '/oauth/authorize'
     | '/oauth/consent'
     | '/pair/$code'
@@ -1262,7 +1240,6 @@ export interface FileRouteTypes {
     | '/'
     | '/_app'
     | '/admin'
-    | '/agentid'
     | '/docs'
     | '/login'
     | '/mcp'
@@ -1313,7 +1290,6 @@ export interface FileRouteTypes {
     | '/idea/$id'
     | '/join/$code'
     | '/login/$code'
-    | '/login/agentid'
     | '/oauth/authorize'
     | '/oauth/consent'
     | '/pair/$code'
@@ -1377,7 +1353,6 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppRoute: typeof AppRouteWithChildren
   AdminRoute: typeof AdminRoute
-  AgentidRoute: typeof AgentidRoute
   DocsRoute: typeof DocsRouteWithChildren
   LoginRoute: typeof LoginRouteWithChildren
   McpRoute: typeof McpRoute
@@ -1463,13 +1438,6 @@ declare module '@tanstack/react-router' {
       path: '/admin'
       fullPath: '/admin'
       preLoaderRoute: typeof AdminRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/agentid': {
-      id: '/agentid'
-      path: '/agentid'
-      fullPath: '/agentid'
-      preLoaderRoute: typeof AgentidRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/docs': {
@@ -1820,13 +1788,6 @@ declare module '@tanstack/react-router' {
       path: '/$code'
       fullPath: '/login/$code'
       preLoaderRoute: typeof LoginCodeRouteImport
-      parentRoute: typeof LoginRoute
-    }
-    '/login/agentid': {
-      id: '/login/agentid'
-      path: '/agentid'
-      fullPath: '/login/agentid'
-      preLoaderRoute: typeof LoginAgentidRouteImport
       parentRoute: typeof LoginRoute
     }
     '/oauth/authorize': {
@@ -2361,12 +2322,10 @@ const DocsRouteWithChildren = DocsRoute._addFileChildren(DocsRouteChildren)
 
 interface LoginRouteChildren {
   LoginCodeRoute: typeof LoginCodeRoute
-  LoginAgentidRoute: typeof LoginAgentidRoute
 }
 
 const LoginRouteChildren: LoginRouteChildren = {
   LoginCodeRoute: LoginCodeRoute,
-  LoginAgentidRoute: LoginAgentidRoute,
 }
 
 const LoginRouteWithChildren = LoginRoute._addFileChildren(LoginRouteChildren)
@@ -2541,7 +2500,6 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppRoute: AppRouteWithChildren,
   AdminRoute: AdminRoute,
-  AgentidRoute: AgentidRoute,
   DocsRoute: DocsRouteWithChildren,
   LoginRoute: LoginRouteWithChildren,
   McpRoute: McpRoute,

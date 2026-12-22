@@ -198,7 +198,7 @@ const AGENT_SKILL_ROUTES: Array<[string, string]> = [
   ['API, MCP, CLI, OAuth, editor extensions', 'api, mcp, cli, oauth2, vscode'],
   ['Workspaces, notes, sharing, discussions', 'workspace, note, threads, collaboration, share'],
   ['Offline sync, data, storage, import/export', 'sync, storage, data-transfer, turso-first-auth'],
-  ['Security, vault, passkeys, accounts', 'security, passkeys, multi-account, agentid'],
+  ['Security, vault, passkeys, accounts', 'security, passkeys, multi-account, actor-auth'],
   ['Automations, forms, inbox, notifications, schedules', 'flows, forms, inbox, notifications, scheduler'],
   ['Agents and runtime sessions', 'agents, agentic.runtime'],
   ['Self-hosting and deployment', 'selfhost, vercel, ota'],

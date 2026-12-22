@@ -10,10 +10,6 @@ html[data-theme='light'] .landing-shell {
   color-scheme: light;
 }
 
-html[data-theme='light'] img[src='/brand/agentid-white.svg'] {
-  filter: brightness(0);
-}
-
 @layer utilities {
   /* ---------- Surfaces ---------- */
   html[data-theme='light'] .bg-\[\#000000\],
