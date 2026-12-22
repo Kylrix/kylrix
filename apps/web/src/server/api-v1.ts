@@ -6037,11 +6037,7 @@ export async function apiUpdateWorkspaceCollaborator(
         ? 'read'
         : 'write'
   const scope = inviteScopeFromBody(body) ?? currentScope
-  const currentKeychainScope =
-    target.keychainScope === null || target.keychainScope === undefined
-      ? true
-      : Boolean(target.keychainScope)
-  const keychainScope = inviteKeychainFromBody(body) ?? currentKeychainScope
+  const keychainScope = inviteKeychainFromBody(body) ?? target.keychainScope
   await setWorkspaceMemberPermissions({
     workspaceId: id,
     userId: targetUserId,

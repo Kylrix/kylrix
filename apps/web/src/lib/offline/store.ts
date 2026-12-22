@@ -66,14 +66,13 @@ function deleteLocalDatabase(timeoutMs = 1000): Promise<boolean> {
   if (typeof indexedDB === 'undefined') return Promise.resolve(true)
   return new Promise((resolve) => {
     let settled = false
-    let timer: ReturnType<typeof setTimeout> | undefined
     const finish = (deleted: boolean) => {
       if (settled) return
       settled = true
-      if (timer !== undefined) clearTimeout(timer)
+      clearTimeout(timer)
       resolve(deleted)
     }
-    timer = setTimeout(() => finish(false), timeoutMs)
+    const timer = setTimeout(() => finish(false), timeoutMs)
     try {
       const request = indexedDB.deleteDatabase(DB_NAME)
       request.onsuccess = () => finish(true)
