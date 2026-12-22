@@ -530,56 +530,57 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
           return ring
         }
         const identity = await ensureIdentityMaterial(mekBytes)
-        if (state.scheme === 'pending' || !state.activeKey) {
+        let createdEntry: CachedWorkspaceKeyEntry | null = null
+        if (state.scheme === 'pending' || !state.activeKey || state.activeKey.orphaned) {
           if (!state.canManage && !state.isOwner) {
             throw new Error('An admin must initialize this workspace key before it can be used')
           }
           const wdek = generateWdek()
           const keyId = `wsk_${crypto.randomUUID()}`
           const created = await beginWorkspaceKeyEpoch({
-            data: { workspaceId, id: keyId, retireActive: false },
-          })
-          const wrappedWdek = await wrapWorkspaceKeyForRecipient({
-            wdek,
-            recipientPublicKey: identity.publicKey,
-            workspaceId,
-            workspaceKeyId: created.id,
-            epoch: created.epoch,
-            recipientUserId: identity.userId,
-            recipientKeyId: identity.keyId,
-          })
-          await putWorkspaceKeyEnvelope({
             data: {
               workspaceId,
-              workspaceKeyId: created.id,
-              recipientUserId: identity.userId,
-              recipientKeyId: identity.keyId,
-              wrappedWdek,
+              id: keyId,
+              retireActive: Boolean(state.activeKey),
             },
           })
-          const entry: CachedWorkspaceKeyEntry = {
-            wdek,
-            keyId: created.id,
-            epoch: created.epoch,
+          if (created.id === keyId) {
+            const wrappedWdek = await wrapWorkspaceKeyForRecipient({
+              wdek,
+              recipientPublicKey: identity.publicKey,
+              workspaceId,
+              workspaceKeyId: created.id,
+              epoch: created.epoch,
+              recipientUserId: identity.userId,
+              recipientKeyId: identity.keyId,
+            })
+            await putWorkspaceKeyEnvelope({
+              data: {
+                workspaceId,
+                workspaceKeyId: created.id,
+                recipientUserId: identity.userId,
+                recipientKeyId: identity.keyId,
+                wrappedWdek,
+              },
+            })
+            createdEntry = {
+              wdek,
+              keyId: created.id,
+              epoch: created.epoch,
+            }
+          } else {
+            wdek.fill(0)
           }
-          const refreshed = await getWorkspaceKeyState({ data: { workspaceId } })
-          const ring: CachedWorkspaceKeyring = {
-            state: refreshed,
-            byId: new Map([[created.id, entry]]),
-            byEpoch: new Map([[created.epoch, entry]]),
-          }
-          workspaceKeyCacheRef.current.set(workspaceId, ring)
-          void fanoutWorkspaceKey(
-            workspaceId,
-            { id: created.id, epoch: created.epoch },
-            wdek,
-          ).catch(() => undefined)
-          return ring
+          state = await getWorkspaceKeyState({ data: { workspaceId } })
         }
         const byId = new Map<string, CachedWorkspaceKeyEntry>()
         const byEpoch = new Map<number, CachedWorkspaceKeyEntry>()
+        if (createdEntry) {
+          byId.set(createdEntry.keyId, createdEntry)
+          byEpoch.set(createdEntry.epoch, createdEntry)
+        }
         for (const key of state.keys) {
-          if (!key.envelope) continue
+          if (byId.has(key.id) || !key.envelope) continue
           try {
             const wdek = await unwrapWorkspaceKeyFromEnvelope({
               wrappedEnvelope: key.envelope.wrappedWdek,

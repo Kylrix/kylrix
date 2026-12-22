@@ -188,7 +188,7 @@ export type WorkspaceKeyState = {
   scheme: WorkspaceKeyScheme
   isOwner: boolean
   canManage: boolean
-  activeKey: { id: string; epoch: number } | null
+  activeKey: { id: string; epoch: number; orphaned: boolean } | null
   keys: WorkspaceKeyView[]
 }
 
@@ -258,12 +258,28 @@ export const getWorkspaceKeyState = createServerFn({ method: 'GET' })
         : []
     const envelopeByKey = new Map(envelopes.map((row) => [row.workspaceKeyId, row]))
     const active = keyRows.find((row) => row.status === 'active') ?? null
+    const activeHasEnvelope = active
+      ? (
+          await db
+            .select({ id: workspaceKeyEnvelopes.id })
+            .from(workspaceKeyEnvelopes)
+            .where(
+              and(
+                eq(workspaceKeyEnvelopes.workspaceKeyId, active.id),
+                isNull(workspaceKeyEnvelopes.revokedAt),
+              ),
+            )
+            .limit(1)
+        ).length > 0
+      : false
     return {
       workspaceId: data.workspaceId,
       scheme,
       isOwner: access.isOwner,
       canManage: access.scope === 'admin',
-      activeKey: active ? { id: active.id, epoch: active.epoch } : null,
+      activeKey: active
+        ? { id: active.id, epoch: active.epoch, orphaned: !activeHasEnvelope }
+        : null,
       keys: keyRows.map((row) => {
         const envelope = envelopeByKey.get(row.id)
         return {
