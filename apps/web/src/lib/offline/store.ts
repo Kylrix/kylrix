@@ -5,6 +5,50 @@ import {
 
 export type LocalRecord = { id: string }
 
+export type LocalChangeDetail = {
+  store: string
+  id: string
+  record?: LocalRecord
+  removed?: boolean
+  cacheEntry?: CacheEntry<unknown>
+}
+
+type LocalStoreTarget = {
+  records: Map<string, LocalRecord>
+  removed: Set<string>
+  keyOf: (record: LocalRecord) => string
+}
+
+type LocalChangeRuntime = {
+  storeMemories: Map<string, Map<string, LocalRecord>>
+  memoryCache: Map<string, CacheEntry<unknown>>
+  targets: Map<string, LocalStoreTarget>
+  channel: BroadcastChannel | null
+  onMessage: ((event: MessageEvent<LocalChangeDetail>) => void) | null
+}
+
+const LOCAL_CHANGE_RUNTIME_KEY = Symbol.for('kylrix.local-change-runtime')
+
+function getLocalChangeRuntime(): LocalChangeRuntime {
+  const scope = globalThis as unknown as Record<PropertyKey, LocalChangeRuntime | undefined>
+  let runtime = scope[LOCAL_CHANGE_RUNTIME_KEY]
+  if (!runtime) {
+    runtime = {
+      storeMemories: new Map(),
+      memoryCache: new Map(),
+      targets: new Map(),
+      channel: null,
+      onMessage: null,
+    }
+    scope[LOCAL_CHANGE_RUNTIME_KEY] = runtime
+  }
+  return runtime
+}
+
+const runtime = getLocalChangeRuntime()
+const storeMemories = runtime.storeMemories
+const memoryCache = runtime.memoryCache
+
 const DB_NAME = 'kylrix-local'
 const DB_VERSION = 6
 const STORES: Record<string, string> = {
@@ -25,8 +69,6 @@ const STORES: Record<string, string> = {
 let dbPromise: Promise<IDBDatabase | null> | null = null
 let dbHandle: IDBDatabase | null = null
 let hydrationPromise: Promise<void> | null = null
-const changeChannel =
-  typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('kylrix-local-change') : null
 
 function clearAccountScopedLocalStorage(): void {
   if (typeof window === 'undefined') return
@@ -142,6 +184,7 @@ async function runTransitionPurgeIfNeeded(): Promise<boolean> {
     clearAccountScopedLocalStorage()
     memoryCache.clear()
     for (const records of storeMemories.values()) records.clear()
+    for (const target of runtime.targets.values()) target.removed.clear()
     hydrationPromise = null
     closeDbHandle()
     const deleted = await deleteLocalDatabase(1000)
@@ -171,6 +214,7 @@ export async function purgeLocalAccountData(): Promise<void> {
   clearAccountScopedLocalStorage()
   memoryCache.clear()
   for (const records of storeMemories.values()) records.clear()
+  for (const target of runtime.targets.values()) target.removed.clear()
   hydrationPromise = null
   resetDbConnection()
   const deleted = await deleteLocalDatabase(400)
@@ -183,12 +227,60 @@ export async function purgeLocalAccountData(): Promise<void> {
   }
 }
 
-export type LocalChangeDetail = {
-  store: string
-  id: string
-  record?: LocalRecord
-  removed?: boolean
-  cacheEntry?: CacheEntry<unknown>
+function applyCrossTabChange(detail: LocalChangeDetail | null | undefined): void {
+  if (!detail || typeof detail.store !== 'string' || !detail.store) return
+  if (detail.store === 'cache' && detail.cacheEntry) {
+    const entry = normalizeCacheEntry(detail.cacheEntry)
+    if (entry) runtime.memoryCache.set(entry.name, entry)
+  }
+  const target = runtime.targets.get(detail.store)
+  if (target) {
+    if (detail.removed) {
+      target.records.delete(detail.id)
+      target.removed.add(detail.id)
+    } else if (detail.record && typeof detail.record === 'object' && detail.record.id) {
+      const key = target.keyOf(detail.record)
+      target.records.set(key, detail.record)
+      target.removed.delete(key)
+    } else {
+      target.records.delete(detail.id)
+    }
+  }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent<LocalChangeDetail>('kylrix-local-change', { detail }))
+  }
+}
+
+function ensureLocalChangeChannel(): void {
+  if (typeof window === 'undefined' || typeof BroadcastChannel === 'undefined') return
+  if (runtime.channel && runtime.onMessage) return
+  const channel = new BroadcastChannel('kylrix-local-change')
+  const onMessage = (event: MessageEvent<LocalChangeDetail>) => {
+    applyCrossTabChange(event.data)
+  }
+  channel.addEventListener('message', onMessage)
+  runtime.channel = channel
+  runtime.onMessage = onMessage
+}
+
+ensureLocalChangeChannel()
+
+const activeChannel = runtime.channel
+const activeOnMessage = runtime.onMessage
+if (import.meta.hot) {
+  import.meta.hot.dispose(() => {
+    if (runtime.channel !== activeChannel || runtime.onMessage !== activeOnMessage) return
+    if (activeChannel && activeOnMessage) {
+      activeChannel.removeEventListener('message', activeOnMessage)
+    }
+    try {
+      activeChannel?.close()
+    } catch {
+      /* channel already closed */
+    }
+    runtime.channel = null
+    runtime.onMessage = null
+  })
 }
 
 function notifyChange(
@@ -201,7 +293,7 @@ function notifyChange(
     window.dispatchEvent(new CustomEvent<LocalChangeDetail>('kylrix-local-change', { detail }))
   }
   try {
-    changeChannel?.postMessage(detail)
+    runtime.channel?.postMessage(detail)
   } catch {
     /* channel closed */
   }
@@ -211,16 +303,11 @@ export function subscribeLocalChanges(listener: (change: LocalChangeDetail) => v
   if (typeof window === 'undefined') return () => {}
   const onEvent = (event: Event) => {
     const detail = (event as CustomEvent<LocalChangeDetail>).detail
-    if (detail.store) listener(detail)
-  }
-  const onMessage = (event: MessageEvent<LocalChangeDetail>) => {
-    if (event.data.store) listener(event.data)
+    if (detail?.store) listener(detail)
   }
   window.addEventListener('kylrix-local-change', onEvent)
-  changeChannel?.addEventListener('message', onMessage)
   return () => {
     window.removeEventListener('kylrix-local-change', onEvent)
-    changeChannel?.removeEventListener('message', onMessage)
   }
 }
 
@@ -268,8 +355,6 @@ function openDb(): Promise<IDBDatabase | null> {
   }
   return dbPromise
 }
-
-const storeMemories = new Map<string, Map<string, LocalRecord>>()
 
 export function listLocalStoreSync<T extends LocalRecord>(storeName: string): T[] {
   const records = storeMemories.get(storeName)
@@ -319,20 +404,10 @@ export function createLocalStore<T extends LocalRecord>(
     await loading
   }
 
-  changeChannel?.addEventListener('message', (event: MessageEvent<LocalChangeDetail>) => {
-    const detail = event.data
-    if (detail.store !== storeName) return
-    if (detail.removed) {
-      records.delete(detail.id)
-      removed.add(detail.id)
-    } else if (detail.record && typeof detail.record === 'object' && detail.record.id) {
-      const record = detail.record as T
-      const key = keyOf(record)
-      records.set(key, record)
-      removed.delete(key)
-    } else {
-      records.delete(detail.id)
-    }
+  runtime.targets.set(storeName, {
+    records: records as unknown as Map<string, LocalRecord>,
+    removed,
+    keyOf: (record) => keyOf(record as unknown as T),
   })
 
   return {
@@ -384,18 +459,6 @@ export function normalizeCacheEntry<T>(value: unknown): CacheEntry<T> | null {
       ? candidate.savedAt
       : new Date(0).toISOString()
   return { name: candidate.name, items, savedAt }
-}
-
-const memoryCache = new Map<string, CacheEntry<unknown>>()
-
-if (typeof changeChannel !== 'undefined' && changeChannel) {
-  changeChannel.addEventListener('message', (event: MessageEvent<LocalChangeDetail>) => {
-    const detail = event.data
-    if (detail.store === 'cache' && detail.cacheEntry) {
-      const entry = normalizeCacheEntry(detail.cacheEntry)
-      if (entry) memoryCache.set(entry.name, entry)
-    }
-  })
 }
 
 export function listCacheSync<T = unknown>(namePrefix?: string): CacheEntry<T>[] {
