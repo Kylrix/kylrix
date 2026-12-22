@@ -3,6 +3,7 @@ import { configuredRealtimeHost } from '../lib/deployment-mode'
 import { db } from './db/client'
 import { ensureRealtimeEventsSchema } from './db/migrate-realtime'
 import { realtimeEvents, workspaceMembers, workspaces } from './db/schema'
+import { realtimeRoomFor, signRealtimeEvent } from './realtime-secret'
 
 export type RealtimeAction = 'create' | 'update' | 'delete'
 
@@ -63,8 +64,8 @@ function resolveRealtimeHost(): string {
   return configuredRealtimeHost()
 }
 
-function roomFor(userId?: string | null): string {
-  return userId ? `user-${userId}` : 'global'
+function roomForRecipient(userId?: string | null): string {
+  return userId ? realtimeRoomFor(userId) : 'global'
 }
 
 function durablePayload(input: RealtimeBroadcastInput, normalized: Record<string, unknown>) {
@@ -233,18 +234,37 @@ export async function broadcastRealtimeEvent(input: RealtimeBroadcastInput): Pro
   }
 
   const recipients = await broadcastRecipients(input)
-  const rooms = recipients.length > 0 ? recipients.map((id) => roomFor(id)) : [roomFor(input.userId)]
+  const signingFields = {
+    kind: input.kind,
+    action: input.action,
+    id: input.rowId,
+    timestamp: now,
+    userId: input.userId ?? null,
+    workspaceId: input.workspaceId ?? null,
+    payload: normalized,
+  }
+  const targets =
+    recipients.length > 0
+      ? recipients.map((id) => ({
+          room: roomForRecipient(id),
+          body: {
+            ...body,
+            sigVersion: 1,
+            sig: signRealtimeEvent(id, signingFields),
+          },
+        }))
+      : [{ room: roomForRecipient(input.userId), body }]
 
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), BROADCAST_TIMEOUT_MS)
   const protocol = host.startsWith('localhost') || host.startsWith('127.0.0.1') ? 'http' : 'https'
   try {
     const results = await Promise.allSettled(
-      rooms.map((room) =>
+      targets.map(({ room, body: signedBody }) =>
         fetch(`${protocol}://${host}/room/${encodeURIComponent(room)}`, {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(body),
+          body: JSON.stringify(signedBody),
           signal: controller.signal,
         }).then((response) => response.ok),
       ),

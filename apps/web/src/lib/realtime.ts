@@ -1,7 +1,8 @@
 import { applyRemoteTrashChange } from './local-first/trash-cache'
 import { applyRemoteObjectChange } from './local-first/remote-cache'
 import { configuredRealtimeHost } from './deployment-mode'
-import { pollRealtimeEvents } from '../server/realtime-feed'
+import { canonicalRealtimePayload } from './realtime-signature'
+import { getRealtimeAuth, pollRealtimeEvents } from '../server/realtime-feed'
 
 export type RemoteRealtimeAction = 'create' | 'update' | 'delete'
 
@@ -19,6 +20,8 @@ const RECONNECT_MAX_MS = 15_000
 const POLL_INTERVAL_MS = 1_500
 const POLL_FAILURE_MAX_MS = 5_000
 const SEEN_LIMIT = 400
+const SIGNATURE_MAX_AGE_MS = 10 * 60 * 1000
+const SIGNATURE_HEX = /^[0-9a-f]{64}$/i
 
 const KIND_ALIASES: Record<string, string> = {
   note: 'idea',
@@ -83,12 +86,66 @@ export function realtimeHost(): string {
   return host
 }
 
-function realtimeSocketUrl(userId: string): string {
+function realtimeSocketUrl(room: string): string {
   const host = realtimeHost()
-  if (!host) return ''
+  if (!host || !room) return ''
   const local = host.startsWith('localhost') || host.startsWith('127.0.0.1')
   const protocol = local ? 'ws' : 'wss'
-  return `${protocol}://${host}/room/${encodeURIComponent(`user-${userId}`)}`
+  return `${protocol}://${host}/room/${encodeURIComponent(room)}`
+}
+
+function hexToBytes(value: string): Uint8Array {
+  const bytes = new Uint8Array(value.length / 2)
+  for (let index = 0; index < bytes.length; index += 1) {
+    bytes[index] = Number.parseInt(value.slice(index * 2, index * 2 + 2), 16)
+  }
+  return bytes
+}
+
+async function importSigningKey(hex: string): Promise<CryptoKey> {
+  return crypto.subtle.importKey(
+    'raw',
+    hexToBytes(hex),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['verify'],
+  )
+}
+
+async function verifySocketEvent(parsed: unknown, key: CryptoKey): Promise<boolean> {
+  const message = asRecord(parsed)
+  if (!message || message.sigVersion !== 1 || typeof message.sig !== 'string') return false
+  if (!SIGNATURE_HEX.test(message.sig)) return false
+  const kind = stringValue(message.kind)
+  const action = stringValue(message.action)
+  const id = stringValue(message.id) ?? stringValue(message.rowId)
+  const timestamp = typeof message.timestamp === 'number' ? message.timestamp : null
+  if (!kind || !action || !id || timestamp === null) return false
+  if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > SIGNATURE_MAX_AGE_MS) {
+    return false
+  }
+  const payload = asRecord(message.payload)
+  const userId = stringValue(message.userId)
+  const workspaceId = stringValue(message.workspaceId) ?? stringValue(message.projectId)
+  const canonical = canonicalRealtimePayload({
+    kind,
+    action,
+    id,
+    timestamp,
+    userId,
+    workspaceId,
+    payload,
+  })
+  try {
+    return await crypto.subtle.verify(
+      'HMAC',
+      key,
+      hexToBytes(message.sig),
+      new TextEncoder().encode(canonical),
+    )
+  } catch {
+    return false
+  }
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -157,6 +214,9 @@ export function connectRealtime(userId: string | null): () => void {
   let pollInFlight = false
   let cursor: number | null = null
   let announced = false
+  let roomId = `user-${userId}`
+  let verifyKey: CryptoKey | null = null
+  let socketVerifyChain = Promise.resolve()
   const seen = new Map<string, number>()
 
   const clearReconnect = () => {
@@ -171,8 +231,6 @@ export function connectRealtime(userId: string | null): () => void {
       pollTimer = null
     }
   }
-
-  const roomId = `user-${userId}`
 
   const announceConnected = () => {
     if (announced) return
@@ -253,16 +311,33 @@ export function connectRealtime(userId: string | null): () => void {
     attempts += 1
     reconnectTimer = window.setTimeout(() => {
       reconnectTimer = null
-      open()
+      void open()
     }, delay)
   }
 
-  const open = () => {
+  const loadSocketAuth = async (): Promise<boolean> => {
+    try {
+      const auth = await getRealtimeAuth()
+      if (closed || !auth) return false
+      verifyKey = await importSigningKey(auth.signingKey)
+      roomId = auth.room
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  const open = async () => {
     if (closed) return
     if (isOffline()) return
     if (typeof WebSocket === 'undefined') return
+    if (!verifyKey && !(await loadSocketAuth())) {
+      scheduleReconnect()
+      return
+    }
+    if (closed || !verifyKey) return
     try {
-      const socketUrl = realtimeSocketUrl(userId)
+      const socketUrl = realtimeSocketUrl(roomId)
       if (!socketUrl) return
       const next = new WebSocket(socketUrl)
       socket = next
@@ -278,7 +353,15 @@ export function connectRealtime(userId: string | null): () => void {
         } catch {
           return
         }
-        emitParsed(parsed)
+        const key = verifyKey
+        if (!key) return
+        // Preserve arrival order while WebCrypto verifies asynchronously.
+        socketVerifyChain = socketVerifyChain
+          .then(async () => {
+            if (closed || !(await verifySocketEvent(parsed, key))) return
+            emitParsed(parsed)
+          })
+          .catch(() => undefined)
       }
       next.onerror = () => {
         try {
@@ -303,7 +386,7 @@ export function connectRealtime(userId: string | null): () => void {
     pollAttempts = 0
     resetAnnounced()
     if (!socket || socket.readyState === WebSocket.CLOSED || socket.readyState === WebSocket.CLOSING) {
-      open()
+      void open()
     }
     void poll()
   }
@@ -323,7 +406,7 @@ export function connectRealtime(userId: string | null): () => void {
 
   window.addEventListener('online', onOnline)
   window.addEventListener('offline', onOffline)
-  open()
+  void open()
   void poll()
 
   return () => {

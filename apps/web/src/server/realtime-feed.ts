@@ -2,9 +2,11 @@ import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
 import { and, asc, desc, eq, gt, inArray, lte, or } from 'drizzle-orm'
 import { rawAuth } from './auth'
+import { isUserLocked } from './account-lock-store'
 import { db } from './db/client'
 import { ensureRealtimeEventsSchema } from './db/migrate-realtime'
 import { realtimeEvents, workspaceMembers, workspaces } from './db/schema'
+import { realtimeRoomFor, realtimeSigningKey } from './realtime-secret'
 
 const POLL_LIMIT = 250
 const WORKSPACE_SCOPE_LIMIT = 1_000
@@ -40,6 +42,23 @@ function parsePayload(raw: string | null): Record<string, unknown> | null {
   }
 }
 
+export type RealtimeAuth = {
+  room: string
+  signingKey: string
+}
+
+export const getRealtimeAuth = createServerFn({ method: 'GET' }).handler(
+  async (): Promise<RealtimeAuth | null> => {
+    const session = await rawAuth!.api.getSession({ headers: getRequestHeaders() })
+    if (!session) return null
+    if (await isUserLocked(session.user.id)) return null
+    return {
+      room: realtimeRoomFor(session.user.id),
+      signingKey: realtimeSigningKey(session.user.id),
+    }
+  },
+)
+
 export const pollRealtimeEvents = createServerFn({ method: 'GET' })
   .validator((input: { cursor?: number | null } | undefined) => {
     const raw = input?.cursor
@@ -52,6 +71,7 @@ export const pollRealtimeEvents = createServerFn({ method: 'GET' })
     const session = await rawAuth!.api.getSession({ headers: getRequestHeaders() })
     if (!session) return { cursor: null, events: [] }
     const userId = session.user.id
+    if (await isUserLocked(userId)) return { cursor: null, events: [] }
 
     await ensureRealtimeEventsSchema()
 
