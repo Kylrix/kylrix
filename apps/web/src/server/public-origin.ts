@@ -1,28 +1,43 @@
+import { configuredPublicOrigin } from '../lib/deployment-mode'
+
 export const MCP_ENDPOINT_PATHS = ['/mcp', '/api/v1/mcp', '/api/mcp'] as const
 
-function sanitizeHost(raw: string | null | undefined): string {
-  if (!raw) return ''
-  const host = raw.trim().toLowerCase()
-  if (!host || host.length > 253) return ''
-  if (/[\s/@\\?#]/.test(host)) return ''
-  return host
-}
-
-function sanitizeProto(raw: string | null | undefined): 'http' | 'https' | null {
-  const proto = raw?.split(',')[0]?.trim().toLowerCase()
-  return proto === 'http' || proto === 'https' ? proto : null
-}
-
-export function publicOrigin(request: Request): string {
-  const url = new URL(request.url)
-  const proto = sanitizeProto(request.headers.get('x-forwarded-proto')) ?? url.protocol.replace(':', '')
-  const forwardedHost = sanitizeHost(request.headers.get('x-forwarded-host')?.split(',')[0])
-  const host = sanitizeHost(forwardedHost || request.headers.get('host') || url.host)
-  if (!host) return url.origin
+function isLoopbackOrigin(origin: string): boolean {
   try {
-    return new URL(`${proto}://${host}`).origin
+    const host = new URL(origin).hostname.toLowerCase().replace(/^\[|\]$/g, '')
+    return (
+      host === 'localhost' ||
+      host === '::1' ||
+      /^127(?:\.\d{1,3}){3}$/.test(host)
+    )
   } catch {
-    return url.origin
+    return false
+  }
+}
+
+function isProductionRuntime(): boolean {
+  try {
+    return (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env
+      ?.NODE_ENV === 'production'
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Discovery metadata is cacheable and consumed by agents/automated clients, so
+ * the origin must never be derived from request headers (Host or
+ * X-Forwarded-*), which a caller or misconfigured proxy can control. Loopback
+ * dev servers may keep their own origin so local tooling still works.
+ */
+export function publicOrigin(request: Request): string {
+  const requestOrigin = new URL(request.url).origin
+  if (!isProductionRuntime() && isLoopbackOrigin(requestOrigin)) return requestOrigin
+  const configured = configuredPublicOrigin().replace(/\/+$/, '')
+  try {
+    return new URL(configured).origin
+  } catch {
+    return requestOrigin
   }
 }
 
