@@ -83,11 +83,11 @@ const liveMarkdownHighlight = HighlightStyle.define([
   { tag: tags.strikethrough, textDecoration: 'line-through', color: 'var(--ob-text-strong)' },
   {
     tag: tags.link,
-    color: 'var(--ob-text-strong)',
+    color: 'var(--ob-tone-indigo-soft, var(--ob-primary))',
     textDecoration: 'underline',
     textUnderlineOffset: '3px',
   },
-  { tag: tags.url, color: 'var(--ob-text-strong)' },
+  { tag: tags.url, color: 'var(--ob-tone-indigo-soft, var(--ob-primary))' },
   {
     tag: tags.monospace,
     fontFamily: 'var(--font-mono)',

@@ -222,10 +222,11 @@ body {
 .kylrix-markdown del { color: var(--ob-text-strong); text-decoration: line-through; }
 
 .kylrix-markdown a {
-  color: var(--ob-text-strong);
+  color: var(--ob-tone-indigo-soft, var(--ob-primary));
   text-decoration: underline;
+  text-decoration-thickness: 1.5px;
   text-underline-offset: 3px;
-  font-weight: 500;
+  font-weight: 600;
 }
 .kylrix-markdown a:hover { text-decoration-thickness: 2px; }
 
