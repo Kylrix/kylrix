@@ -7,7 +7,7 @@ import {
 } from './registry'
 import type { LocalRow } from './registry'
 import type { ObjectKind } from './queue'
-import { enqueuePending, enqueuePendingMove } from './queue'
+import { cancelPendingUpsert, enqueuePending, enqueuePendingMove } from './queue'
 import {
   listCacheSync,
   readCache,
@@ -27,6 +27,10 @@ export type MoveObjectLocalInput = {
   sourceWorkspaceId?: string | null
   row?: Record<string, unknown> | null
   title?: string
+  prepareRow?: (
+    base: Record<string, unknown>,
+    context: { sourceWorkspaceId: string | null; targetWorkspaceId: string | null },
+  ) => Promise<Record<string, unknown> | null | undefined>
 }
 
 function parseJsonObject(raw: unknown): Record<string, unknown> {
@@ -292,9 +296,17 @@ export async function moveObjectLocalFirst(
     return base
   }
 
+  const preparedPatch = input.prepareRow
+    ? await input.prepareRow(base, { sourceWorkspaceId, targetWorkspaceId })
+    : null
+  const preparedBase = preparedPatch ? { ...base, ...preparedPatch } : base
   const now = new Date().toISOString()
-  const moved = applyWorkspaceMoveFields(kind, base as LocalRow, targetWorkspaceId, now) as
-    Record<string, unknown>
+  const moved = applyWorkspaceMoveFields(
+    kind,
+    preparedBase as LocalRow,
+    targetWorkspaceId,
+    now,
+  ) as Record<string, unknown>
   moved.localOnly = true
 
   if (isUnsyncedLocalCreate(kind, base)) {
@@ -303,6 +315,16 @@ export async function moveObjectLocalFirst(
     await writeMovedRowToCaches(kind, moved).catch(() => undefined)
     dispatchObjectMoved({ kind, id, workspaceId: targetWorkspaceId, previousWorkspaceId: sourceWorkspaceId })
     return moved
+  }
+
+  if (preparedPatch && (kind === 'vault' || kind === 'totp')) {
+    await cancelPendingUpsert(kind, id)
+    delete moved.pendingKind
+    delete moved.pendingType
+    delete moved.pendingAccount
+    delete moved.pendingPatch
+    delete moved.pendingBaseUpdatedAt
+    delete moved.shareChanged
   }
 
   moved.pendingMove = true

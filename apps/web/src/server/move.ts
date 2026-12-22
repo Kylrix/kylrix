@@ -14,7 +14,9 @@ import {
   totpSecrets,
   vaultItems,
   workflows,
+  workspaceKeys,
   workspaceObjects,
+  workspaces,
 } from './db/schema'
 import {
   canAccessPersonalWorkspaceEntity,
@@ -40,11 +42,196 @@ export type CanonicalObjectKind =
   | 'flow'
   | 'agent_session'
 
+export type PreparedVaultMove = {
+  title: string
+  type: string
+  fields: Record<string, string | null>
+  metadata: string
+}
+
+export type PreparedTotpMove = {
+  account: string
+  encryptedSecret: string
+  metadata: string
+}
+
 export type MoveObjectInput = {
   kind: string
   id: string
   targetWorkspaceId?: string | null
   sourceWorkspaceId?: string | null
+  vault?: PreparedVaultMove | null
+  totp?: PreparedTotpMove | null
+}
+
+type MovePreparedPayload = {
+  vault: PreparedVaultMove | null
+  totp: PreparedTotpMove | null
+}
+
+const MOVE_VAULT_FIELD_KEYS = [
+  'username',
+  'password',
+  'url',
+  'notes',
+  'customFields',
+  'cardNumber',
+  'cardholderName',
+  'cardExpiry',
+  'cardCVV',
+  'cardPIN',
+] as const
+
+const MOVE_VAULT_LEGACY_METADATA_KEYS = ['name', ...MOVE_VAULT_FIELD_KEYS] as const
+const MOVE_KEY_METADATA_KEYS = ['keyScheme', 'keyWorkspaceId', 'keyId', 'keyEpoch'] as const
+
+function parsePreparedMetadata(raw: unknown): Record<string, unknown> {
+  let parsed: unknown = raw
+  if (typeof raw === 'string') {
+    try {
+      parsed = JSON.parse(raw)
+    } catch {
+      throw new Error('Invalid encrypted item metadata')
+    }
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('Invalid encrypted item metadata')
+  }
+  return { ...(parsed as Record<string, unknown>) }
+}
+
+function normalizePreparedVaultPayload(raw: unknown): PreparedVaultMove | null {
+  if (raw === undefined || raw === null) return null
+  if (typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error('Invalid vault move payload')
+  }
+  const input = raw as Record<string, unknown>
+  const title = typeof input.title === 'string' ? input.title.trim().slice(0, 200) : ''
+  if (!title) throw new Error('Vault item title is required to move it')
+  const type =
+    typeof input.type === 'string' && input.type.trim()
+      ? input.type.trim().slice(0, 40)
+      : 'login'
+  const metadata = JSON.stringify(parsePreparedMetadata(input.metadata))
+  const rawFields =
+    input.fields && typeof input.fields === 'object' && !Array.isArray(input.fields)
+      ? (input.fields as Record<string, unknown>)
+      : {}
+  const fields: Record<string, string | null> = {}
+  for (const key of MOVE_VAULT_FIELD_KEYS) {
+    const value = rawFields[key]
+    if (value === undefined || value === null) fields[key] = null
+    else if (typeof value === 'string') fields[key] = value
+    else throw new Error('Invalid vault item field')
+  }
+  return { title, type, fields, metadata }
+}
+
+function normalizePreparedTotpPayload(raw: unknown): PreparedTotpMove | null {
+  if (raw === undefined || raw === null) return null
+  if (typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error('Invalid authenticator move payload')
+  }
+  const input = raw as Record<string, unknown>
+  const account = typeof input.account === 'string' ? input.account.trim().slice(0, 200) : ''
+  if (!account) throw new Error('Authenticator account is required to move it')
+  if (typeof input.encryptedSecret !== 'string' || !input.encryptedSecret) {
+    throw new Error('Encrypted authenticator secret is required to move it')
+  }
+  const metadata = JSON.stringify(parsePreparedMetadata(input.metadata))
+  return { account, encryptedSecret: input.encryptedSecret, metadata }
+}
+
+async function assertPreparedItemKey(
+  metadata: Record<string, unknown>,
+  targetWorkspaceId: string | null,
+): Promise<void> {
+  const rawScheme = metadata.keyScheme
+  const keyWorkspaceId = metadata.keyWorkspaceId
+  const keyId = metadata.keyId
+  const keyEpoch = metadata.keyEpoch
+  const hasWorkspaceKey = rawScheme !== undefined && rawScheme !== null
+  let boundaryKeyId: string | null = null
+  let boundaryEpoch = 0
+  if (hasWorkspaceKey) {
+    if (
+      rawScheme !== 'wdek_v1' ||
+      !targetWorkspaceId ||
+      keyWorkspaceId !== targetWorkspaceId ||
+      typeof keyId !== 'string' ||
+      !keyId ||
+      keyId.length > 128 ||
+      typeof keyEpoch !== 'number' ||
+      !Number.isInteger(keyEpoch) ||
+      keyEpoch < 1
+    ) {
+      throw new Error('Item encryption is not bound to the target workspace')
+    }
+    boundaryKeyId = keyId
+    boundaryEpoch = keyEpoch
+  }
+  if (!targetWorkspaceId) {
+    if (hasWorkspaceKey) throw new Error('Personal items cannot use a workspace key')
+    return
+  }
+  const target = (
+    await db
+      .select({ keyScheme: workspaces.keyScheme })
+      .from(workspaces)
+      .where(eq(workspaces.id, targetWorkspaceId))
+      .limit(1)
+  ).at(0)
+  if (!target) throw new Error('Workspace not found')
+  if (!target.keyScheme || target.keyScheme === 'legacy') {
+    if (hasWorkspaceKey) {
+      throw new Error('Legacy workspaces cannot use a workspace key')
+    }
+    return
+  }
+  if (!boundaryKeyId) {
+    throw new Error('Encrypt this item with the workspace key before moving it')
+  }
+  const key = (
+    await db
+      .select({ id: workspaceKeys.id, epoch: workspaceKeys.epoch })
+      .from(workspaceKeys)
+      .where(
+        and(
+          eq(workspaceKeys.id, boundaryKeyId),
+          eq(workspaceKeys.workspaceId, targetWorkspaceId),
+        ),
+      )
+      .limit(1)
+  ).at(0)
+  if (!key || key.epoch !== boundaryEpoch) {
+    throw new Error('Item encryption is not bound to the target workspace')
+  }
+}
+
+function metadataForPreparedMove(
+  previousRaw: string | null | undefined,
+  incoming: Record<string, unknown>,
+  targetWorkspaceId: string | null,
+  updatedAt: string,
+  stripLegacyVaultFields: boolean,
+): string {
+  const previous = parseJsonObject(previousRaw)
+  const nextIncoming = { ...incoming }
+  for (const key of MOVE_KEY_METADATA_KEYS) delete previous[key]
+  if (stripLegacyVaultFields) {
+    for (const key of MOVE_VAULT_LEGACY_METADATA_KEYS) {
+      delete previous[key]
+      delete nextIncoming[key]
+    }
+  }
+  return JSON.stringify({
+    ...previous,
+    ...nextIncoming,
+    isWorkspace: Boolean(targetWorkspaceId),
+    workspaceId: targetWorkspaceId,
+    projectId: targetWorkspaceId,
+    updatedAt,
+  })
 }
 
 export type MoveObjectResult = {
@@ -247,6 +434,7 @@ async function moveWorkspaceObjectRow(
   targetWorkspaceId: string | null,
   userId: string,
   now: string,
+  prepared: MovePreparedPayload,
 ): Promise<Record<string, unknown>> {
   switch (canonicalKind) {
     case 'note': {
@@ -485,13 +673,38 @@ async function moveWorkspaceObjectRow(
         }
       }
       if (row.userId !== userId) throw new Error('Only the owner can move a vault item')
-      const metadata = metadataForWorkspace(row.metadata, targetWorkspaceId, now)
+      if (!prepared.vault) {
+        throw new Error('Encrypted vault data is required to move this item')
+      }
+      const incomingMeta = parseJsonObject(prepared.vault.metadata)
+      await assertPreparedItemKey(incomingMeta, targetWorkspaceId)
+      const metadata = metadataForPreparedMove(
+        row.metadata,
+        incomingMeta,
+        targetWorkspaceId,
+        now,
+        true,
+      )
       await db
         .update(vaultItems)
         .set({
+          title: prepared.vault.title,
+          type: prepared.vault.type,
+          storageVersion: 2,
+          encryptedData: '',
           isWorkspace: Boolean(targetWorkspaceId),
           workspaceId: targetWorkspaceId,
           metadata,
+          username: prepared.vault.fields.username ?? null,
+          password: prepared.vault.fields.password ?? null,
+          url: prepared.vault.fields.url ?? null,
+          notes: prepared.vault.fields.notes ?? null,
+          customFields: prepared.vault.fields.customFields ?? null,
+          cardNumber: prepared.vault.fields.cardNumber ?? null,
+          cardholderName: prepared.vault.fields.cardholderName ?? null,
+          cardExpiry: prepared.vault.fields.cardExpiry ?? null,
+          cardCVV: prepared.vault.fields.cardCVV ?? null,
+          cardPIN: prepared.vault.fields.cardPIN ?? null,
           updatedAt: now,
         })
         .where(eq(vaultItems.id, entityId))
@@ -520,11 +733,29 @@ async function moveWorkspaceObjectRow(
         }
       }
       if (row.userId !== userId) throw new Error('Only the owner can move this smart code')
-      const metadata = metadataForWorkspace(row.metadata, targetWorkspaceId, now)
+      if (!prepared.totp) {
+        throw new Error('Encrypted authenticator data is required to move this item')
+      }
+      const incomingMeta = parseJsonObject(prepared.totp.metadata)
+      await assertPreparedItemKey(incomingMeta, targetWorkspaceId)
+      const metadata = metadataForPreparedMove(
+        row.metadata,
+        incomingMeta,
+        targetWorkspaceId,
+        now,
+        false,
+      )
       await db
         .update(totpSecrets)
-        .set({ metadata })
+        .set({
+          account: prepared.totp.account,
+          encryptedSecret: prepared.totp.encryptedSecret,
+          metadata,
+        })
         .where(eq(totpSecrets.id, entityId))
+      const updated =
+        (await db.select().from(totpSecrets).where(eq(totpSecrets.id, entityId)).limit(1)).at(0) ??
+        row
       const meta = parseJsonObject(metadata)
       const digits = Number(meta.digits)
       const period = Number(meta.period)
@@ -533,11 +764,11 @@ async function moveWorkspaceObjectRow(
           ? (meta[key])
           : null
       return {
-        id: row.id,
-        createdAt: row.createdAt,
+        id: updated.id,
+        createdAt: updated.createdAt,
         updatedAt: now,
-        account: row.account || str('accountName') || 'Authenticator',
-        encryptedSecret: row.encryptedSecret,
+        account: updated.account || str('accountName') || 'Authenticator',
+        encryptedSecret: updated.encryptedSecret,
         accountName: str('accountName'),
         issuer: str('issuer'),
         url: str('url'),
@@ -609,6 +840,8 @@ export const moveObjectToWorkspace = createServerFn({ method: 'POST' })
       input.sourceWorkspaceId === undefined || input.sourceWorkspaceId === null
         ? null
         : String(input.sourceWorkspaceId).trim() || null,
+    vault: normalizePreparedVaultPayload(input.vault),
+    totp: normalizePreparedTotpPayload(input.totp),
   }))
   .handler(async ({ data }): Promise<MoveObjectResult> => {
     const session = await auth.api.getSession({ headers: getRequestHeaders() })
@@ -632,6 +865,13 @@ export const moveObjectToWorkspace = createServerFn({ method: 'POST' })
       }
     }
 
+    if (canonicalKind === 'credential' && !data.vault) {
+      throw new Error('Encrypted vault data is required to move this item')
+    }
+    if (canonicalKind === 'totp' && !data.totp) {
+      throw new Error('Encrypted authenticator data is required to move this item')
+    }
+
     const previousKnown = await oldWorkspaceIdForEntity(
       data.id,
       canonicalKind,
@@ -644,6 +884,7 @@ export const moveObjectToWorkspace = createServerFn({ method: 'POST' })
       targetWorkspaceId,
       userId,
       new Date().toISOString(),
+      { vault: data.vault, totp: data.totp },
     )
     const entityId = String(entity.id ?? data.id)
     const updatedAt = String(entity.updatedAt ?? new Date().toISOString())

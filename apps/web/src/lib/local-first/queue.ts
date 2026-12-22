@@ -158,6 +158,10 @@ export async function updatePending(
   await pendingStore.save({ ...current, ...patch })
 }
 
+export async function cancelPendingUpsert(kind: ObjectKind, id: string): Promise<void> {
+  await pendingStore.remove(pendingKey(kind, id))
+}
+
 export async function cancelPendingMove(kind: ObjectKind, id: string): Promise<void> {
   await pendingStore.remove(pendingMoveKey(kind, id))
 }

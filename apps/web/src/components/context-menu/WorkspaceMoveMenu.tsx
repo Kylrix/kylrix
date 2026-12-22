@@ -3,7 +3,12 @@ import { FolderInput, FolderKanban, User } from 'lucide-react'
 import type { ContextMenuItem } from './ContextMenuProvider'
 import type { ObjectMenuKind } from './ObjectMenu'
 import { useWorkspace } from '../workspace/WorkspaceProvider'
+import { useVaultSession } from '../vault/VaultSession'
 import { moveObjectLocalFirst } from '../../lib/local-first/move'
+import {
+  MovePreparationCancelled,
+  reencryptEncryptedRowForMove,
+} from '../../lib/vault-move'
 
 export type WorkspaceMoveInput = {
   kind: ObjectMenuKind
@@ -31,6 +36,11 @@ function normalizeWorkspaceId(value: unknown): string | null {
 
 export function useWorkspaceMove() {
   const { workspaces, defaultWorkspaceName } = useWorkspace()
+  const {
+    unlockVaultForAction,
+    prepareWorkspaceKeyForAction,
+    resolveScopeKey,
+  } = useVaultSession()
 
   return useCallback(
     (input: WorkspaceMoveInput): ContextMenuItem[] | undefined => {
@@ -72,6 +82,8 @@ export function useWorkspaceMove() {
             label: target.label,
             icon: target.id ? <FolderKanban size={16} /> : <User size={16} />,
             onClick: () => {
+              const encryptedKind =
+                input.kind === 'vault' || input.kind === 'totp' ? input.kind : null
               void moveObjectLocalFirst({
                 kind: input.kind,
                 id: input.id,
@@ -79,12 +91,36 @@ export function useWorkspaceMove() {
                 sourceWorkspaceId: source,
                 row: input.row ?? null,
                 title: input.title,
-              }).catch(() => undefined)
+                prepareRow: encryptedKind
+                  ? async (base, context) => {
+                      const unlocked = await unlockVaultForAction(
+                        'Unlock your vault to move this item',
+                      )
+                      if (!unlocked) throw new MovePreparationCancelled()
+                      if (context.targetWorkspaceId) {
+                        await prepareWorkspaceKeyForAction(
+                          context.targetWorkspaceId,
+                          'Unlock your vault to move this item',
+                        )
+                      }
+                      return reencryptEncryptedRowForMove({
+                        kind: encryptedKind,
+                        id: input.id,
+                        row: base,
+                        sourceWorkspaceId: context.sourceWorkspaceId,
+                        targetKeyScopeId: context.targetWorkspaceId,
+                        resolveScopeKey,
+                      })
+                    }
+                  : undefined,
+              }).catch((error) => {
+                if (error instanceof MovePreparationCancelled) return
+              })
             },
           })),
         },
       ]
     },
-    [workspaces, defaultWorkspaceName],
+    [workspaces, defaultWorkspaceName, unlockVaultForAction, prepareWorkspaceKeyForAction, resolveScopeKey],
   )
 }

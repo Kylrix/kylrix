@@ -297,6 +297,51 @@ export async function unsealVaultRow(
   return unsealFields(row, VAULT_ENCRYPTED_FIELDS, mekBytes, aad)
 }
 
+export async function unsealFieldsStrict(
+  row: Record<string, unknown> & { dek?: string | null },
+  fields: readonly string[],
+  keyBytes: Uint8Array<ArrayBuffer>,
+  aad?: string,
+): Promise<UnsealedVaultItem> {
+  const baseKey = await importAesKey(keyBytes, ['decrypt'])
+  let dekKey: CryptoKey | null = null
+  if (typeof row.dek === 'string' && row.dek.trim()) {
+    try {
+      const rawDek = normalizeWrappedKeyBytes(await decryptBytes(row.dek.trim(), baseKey, aad))
+      dekKey = await importAesKey(rawDek, ['decrypt'])
+    } catch {
+      throw new Error('Could not unlock the existing item key')
+    }
+  }
+  const result: UnsealedVaultItem = {}
+  for (const field of fields) {
+    const value = row[field]
+    if (typeof value !== 'string' || !value.trim()) {
+      result[field] = null
+      continue
+    }
+    let decrypted: string | null = null
+    let usedDek = false
+    if (dekKey) {
+      try {
+        decrypted = await decryptFieldWithKey(value, dekKey, aad)
+        usedDek = true
+      } catch {
+        decrypted = null
+      }
+    }
+    if (decrypted === null) {
+      try {
+        decrypted = await decryptFieldWithKey(value, baseKey, aad)
+      } catch {
+        throw new Error('Could not decrypt the item before moving it')
+      }
+    }
+    result[field] = usedDek ? decrypted : decodeLegacyMekString(decrypted)
+  }
+  return result
+}
+
 function paramsIndicateArgon(params: unknown): boolean {
   if (typeof params === 'string') return params.includes('Argon2id')
   if (params && typeof params === 'object' && 'algo' in params) {

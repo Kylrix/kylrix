@@ -1146,12 +1146,47 @@ async function syncMove(entry: PendingEntry): Promise<{
     entry.sourceWorkspaceId ??
     (local?.pendingMoveSource as string | null | undefined) ??
     null
+  let vault:
+    | {
+        title: string
+        type: string
+        fields: Record<string, string | null>
+        metadata: string
+      }
+    | undefined
+  let totp:
+    | { account: string; encryptedSecret: string; metadata: string }
+    | undefined
+  if (entry.kind === 'vault') {
+    if (!local) throw new Error('Vault item is not ready to move')
+    const row = local as unknown as LocalVaultItem
+    vault = {
+      title: row.name,
+      type: row.pendingType || row.itemType || row.type || 'login',
+      fields: vaultFieldsFromRow(row),
+      metadata: vaultSyncMetadata(row),
+    }
+  } else if (entry.kind === 'totp') {
+    if (!local) throw new Error('Authenticator is not ready to move')
+    const row = local as unknown as LocalTotpItem
+    const account =
+      [row.pendingAccount, row.issuer, row.accountName, row.account].find(
+        (value): value is string => typeof value === 'string' && value.trim().length > 0,
+      ) ?? 'Authenticator'
+    totp = {
+      account,
+      encryptedSecret: row.encryptedSecret,
+      metadata: row.pendingMetadata ?? totpMetadataFallback(row),
+    }
+  }
   const result = await moveObjectToWorkspace({
     data: {
       kind: SERVER_MOVE_KIND[entry.kind],
       id: entry.id,
       targetWorkspaceId: target,
       sourceWorkspaceId: source,
+      vault,
+      totp,
     },
   })
   const entity = (result.entity ?? result.row ?? {}) as Record<string, unknown>
