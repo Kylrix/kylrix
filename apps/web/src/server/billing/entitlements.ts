@@ -102,7 +102,12 @@ export function tierHasTeamsFeatures(tier: EntitlementTier): boolean {
   return tier === 'TEAMS' || tier === 'ORG' || tier === 'LIFETIME'
 }
 
-type BillingState = { tier: EntitlementTier; expiresAt: string | null; seats: number | null }
+type BillingState = {
+  tier: EntitlementTier
+  expiresAt: string | null
+  seats: number | null
+  emailVerified: boolean
+}
 
 async function resolveUserBillingState(userId: string): Promise<BillingState> {
   const now = Date.now()
@@ -113,7 +118,11 @@ async function resolveUserBillingState(userId: string): Promise<BillingState> {
 
   const userRow = (
     await db
-      .select({ isContributor: user.isContributor, lastChecked: user.contributorLastCheckedAt })
+      .select({
+        isContributor: user.isContributor,
+        lastChecked: user.contributorLastCheckedAt,
+        emailVerified: user.emailVerified,
+      })
       .from(user)
       .where(eq(user.id, userId))
       .limit(1)
@@ -166,7 +175,7 @@ async function resolveUserBillingState(userId: string): Promise<BillingState> {
   }
 
   const seats = tier === 'TEAMS' ? (legacyUnlimitedSeats ? null : teamSeats) : null
-  return { tier, expiresAt, seats }
+  return { tier, expiresAt, seats, emailVerified: Boolean(userRow?.emailVerified) }
 }
 
 export async function resolveUserBillingTier(
@@ -183,6 +192,7 @@ export type EntitlementPlanContext = {
   proAccess: boolean
   teamsAccess: boolean
   selfHosted: boolean
+  emailVerified: boolean
 }
 
 export class PlanLimitError extends Error {
@@ -215,6 +225,7 @@ function freePlanContext(): EntitlementPlanContext {
     proAccess: false,
     teamsAccess: false,
     selfHosted: false,
+    emailVerified: true,
   }
 }
 
@@ -240,6 +251,7 @@ export async function resolveUserPlanContext(userId: string): Promise<Entitlemen
       proAccess: true,
       teamsAccess: true,
       selfHosted: true,
+      emailVerified: true,
     }
   }
   const now = Date.now()
@@ -254,6 +266,7 @@ export async function resolveUserPlanContext(userId: string): Promise<Entitlemen
       proAccess: state.tier !== 'FREE',
       teamsAccess: tierHasTeamsFeatures(state.tier),
       selfHosted: false,
+      emailVerified: state.emailVerified,
     }
     if (planContextCache.size > 5_000) {
       for (const [key, entry] of planContextCache) {

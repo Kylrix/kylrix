@@ -20,6 +20,15 @@ claude mcp add --transport http kylrix https://kylrix.tech/mcp
 
 Cursor / Claude Desktop / Codex / VS Code: add a Streamable HTTP MCP server with that URL. OAuth opens in your browser on first connect; no CLI or token is needed. See [mcp.md](./mcp.md) for client configs and PAT fallback.
 
+### Zero-credential agent onboarding
+
+An agent with no account or token can call `bootstrap_actor` (MCP `tools/call` without auth) or `POST /api/v1/auth/bootstrap`. Kylrix instantly mints an actor, returning `accountId`, a one-time full-scope bearer token, a personal workspace, and managed key material. Use the token as `Authorization: Bearer <token>` or pass `bearerToken` alongside MCP tool arguments.
+
+- No username until email verification: `send_actor_email_verification` → `verify_actor_email` → `claim_actor_username`.
+- Unverified actors: 8 req/min, 125/day; wiped after 6 months of inactivity. Verify an email to unlock standard limits and enable Google/GitHub web sign-in to the same account.
+- Optional `masterPass` wraps managed keys in a personal password keychain while keeping managed unlock enabled unless `selfCustodialOnly`/`disableManaged` is set. `accountId` + `masterPass` recovers access via `recover_actor` / `POST /auth/recover`.
+- Bootstrap and recovery are aggressively rate-limited per IP.
+
 ---
 
 ## Optional CLI setup
@@ -61,7 +70,7 @@ npx skills add kylrix/kylrix --skill '*' -y
 
 Copy-paste prompt for your coding agent:
 
-> Install Kylrix skills: `npx skills add kylrix/kylrix --skill kylrix-mcp --skill api --skill cli`. Connect the hosted MCP endpoint at `https://kylrix.tech/mcp` (OAuth), or mint a PAT at **Settings → Developers** (`kyl_pat_…`) for clients without OAuth discovery. Set `KYLRIX_PAT` and `KYLRIX_API_BASE=https://kylrix.space/api/v1`. Verify `GET /me`. Use MCP in the IDE; use REST for scripts and mobile.
+> Install Kylrix skills: `npx skills add kylrix/kylrix --skill kylrix-mcp --skill api --skill cli`. Connect the hosted MCP endpoint at `https://kylrix.tech/mcp` (OAuth), call `bootstrap_actor` for instant zero-credential onboarding, or mint a PAT at **Settings → Developers** (`kyl_pat_…`). Set `KYLRIX_PAT` and `KYLRIX_API_BASE=https://kylrix.space/api/v1`. Verify `GET /me`. Use MCP in the IDE; use REST for scripts and mobile.
 
 ---
 
@@ -69,7 +78,8 @@ Copy-paste prompt for your coding agent:
 
 **[kylrix.space](https://kylrix.space)** → **Settings → Developers** → Create PAT.
 
-**Autonomous agents:** `POST /api/v1/agents/provision` with an Agent Provisioning Key. Store `agentToken` in `~/.kylrix/agents/<name>.json` — never in git.
+**Actors without credentials:** `POST /api/v1/auth/bootstrap` or MCP `bootstrap_actor` returns a one-time bearer token and `accountId` instantly. Store the token securely and never commit it. `POST /api/v1/auth/recover` (or MCP `recover_actor`) restores access with `accountId` + `masterPass`.
+**Legacy provisioning:** `POST /api/v1/agents/provision` with an Agent Provisioning Key remains available for workspace-scoped agent sessions.
 
 ---
 

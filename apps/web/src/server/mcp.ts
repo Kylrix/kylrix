@@ -133,6 +133,16 @@ import {
 } from './scheduler'
 import { db } from './db/client'
 import { resolveBillingEmail, startCheckoutForUser } from './billing/checkout-actions'
+import {
+  bootstrapActor,
+  claimActorUsername,
+  recoverActor,
+  sendActorEmailVerification,
+  setActorMasterPassword,
+  verifyActorEmail,
+} from './actor-auth'
+import { trustedClientIp } from './client-ip'
+import { mcpResourceMetadataUrl } from './public-origin'
 import { claimCouponForUser } from './billing/coupons'
 import { flowRuns, workflows } from './db/schema'
 import { and, desc, eq, inArray } from 'drizzle-orm'
@@ -152,6 +162,8 @@ import {
 
 type JsonObject = Record<string, unknown>
 
+type McpToolContext = { request: Request }
+
 type ToolDef = {
   name: string
   description: string
@@ -160,11 +172,21 @@ type ToolDef = {
   /** Explicit scope when a tool is not expressible as resource:read/write. */
   scope?: string
   inputSchema: JsonObject
-  run: (auth: BearerAuth, args: JsonObject) => Promise<unknown>
+  run: (auth: BearerAuth, args: JsonObject, ctx?: McpToolContext) => Promise<unknown>
+}
+
+type PublicToolDef = {
+  name: string
+  description: string
+  resource: string
+  field: 'read' | 'write'
+  inputSchema: JsonObject
+  run: (args: JsonObject, ctx?: McpToolContext) => Promise<unknown>
 }
 
 const stringProp = (description: string) => ({ type: 'string', description })
 const numberProp = (description: string) => ({ type: 'number', description })
+const booleanProp = (description: string) => ({ type: 'boolean', description })
 
 const listQueryProps = {
   workspaceId: stringProp('Optional workspace to read from. Omit for personal items only.'),
@@ -199,6 +221,74 @@ const TOOLS: ToolDef[] = [
         repo: typeof args.repo === 'string' ? args.repo : null,
         existingVersion: typeof args.existingVersion === 'string' ? args.existingVersion : null,
       }),
+  },
+  {
+    name: 'send_actor_email_verification',
+    description:
+      'Attach an email address to this actor and send a 6-digit verification code to it. Requires a bearer token (you can pass it as Authorization: Bearer or as bearerToken in tool arguments). Unverified actors are capped at 8 req/min and 125/day and are permanently wiped after 6 months of inactivity; verifying an email removes the wipe timer, unlocks standard plan rate limits, allows claim_actor_username, and lets web sign-in with Google/GitHub using that same verified email reach this account automatically. The code is emailed by Kylrix and never returned by the API. Rate limited per IP and actor.',
+    resource: 'profile',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        email: stringProp('Email address to attach and verify for this actor'),
+      },
+      required: ['email'],
+    },
+    run: (auth, args, ctx) =>
+      sendActorEmailVerification(auth.userId, args, {
+        clientKey: ctx?.request ? trustedClientIp(ctx.request) : null,
+      }),
+  },
+  {
+    name: 'verify_actor_email',
+    description:
+      'Verify the email attached to this actor using the 6-digit code sent by send_actor_email_verification. Once verified, the 6-month unverified wipe timer is removed, standard plan rate limits unlock, claim_actor_username becomes available, and Google/GitHub web sign-in with the same verified email links to this same actor (accountId).',
+    resource: 'profile',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        code: stringProp('6-digit verification code from the email'),
+      },
+      required: ['code'],
+    },
+    run: (auth, args, ctx) =>
+      verifyActorEmail(auth.userId, args, {
+        clientKey: ctx?.request ? trustedClientIp(ctx.request) : null,
+      }),
+  },
+  {
+    name: 'claim_actor_username',
+    description:
+      'Claim or change the public @username for this actor. Requires a verified email (call send_actor_email_verification then verify_actor_email first); usernames cannot be acquired before verification. Username must be 3-32 chars: lowercase letters, numbers, dots, or underscores. If omitted from bootstrap, call this after verification to pick your preferred handle.',
+    resource: 'profile',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        username: stringProp('Desired username (3-32 chars: a-z, 0-9, ., _; leading @ is ignored)'),
+      },
+      required: ['username'],
+    },
+    run: (auth, args) => claimActorUsername(auth.userId, args),
+  },
+  {
+    name: 'set_actor_master_password',
+    description:
+      'Set or change the master password (min 16 chars) for this actor. By default Kylrix wraps the existing vault MEK with your master password while keeping managed unlock enabled alongside it, so managed keychain only turns off when you explicitly pass disableManaged: true (selfCustodialOnly alias). Personal keychain setup adopts the existing managed MEK, removing escrow dependence. On a self-custodial account changing the password requires currentMasterPass. WARNING: disabling managed unlock makes this account unrecoverable without the master password; losing it means permanent loss of encrypted data and access. Use this to enable accountId + masterPass recovery.',
+    resource: 'profile',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        masterPass: stringProp('New master password (minimum 16 characters)'),
+        currentMasterPass: stringProp('Current master password (required to change password once managed unlock is disabled)'),
+        disableManaged: booleanProp('Explicitly disable managed unlock after wrapping (default false; managed stays enabled)'),
+      },
+      required: ['masterPass'],
+    },
+    run: (auth, args) => setActorMasterPassword(auth.userId, args),
   },
   {
     name: 'whoami',
@@ -2350,6 +2440,49 @@ const TOOLS: ToolDef[] = [
   },
 ]
 
+const PUBLIC_TOOLS: PublicToolDef[] = [
+  {
+    name: 'bootstrap_actor',
+    description:
+      'INSTANT ACTOR BOOTSTRAP (no credentials required). Creates a brand-new Kylrix actor and returns its accountId, a one-time full-scope bearer token, a personal workspace, managed vault key material, and rate limits. Actors are agnostic: whether you are a human, agent, or service, you get an inbox, workspaces, and objects. By default Kylrix mints managed key material first (zero prompt); optionally pass masterPass (min 16 chars) to wrap the same MEK with a personal master password while keeping managed unlock enabled, or selfCustodialOnly: true (requires masterPass) to mint self-custodial-only keys with managed unlock disabled (Kylrix will NOT be able to recover the account or vault; losing the master pass is permanent loss). No email or username is set yet: unverified actors are capped at 8 req/min and 125/day and are permanently wiped after 6 months of inactivity. Verify an email later via send_actor_email_verification/verify_actor_email to unlock standard limits, claim a username, and enable Google/GitHub web sign-in linking to the same account. Store accountId and the returned token securely; the token is shown only once. To keep using MCP on this stateless endpoint, send the token as Authorization: Bearer or include bearerToken alongside subsequent tool arguments. Recovery later needs accountId + masterPass (set one now or later with set_actor_master_password) via recover_actor. Aggressively rate limited per IP.',
+    resource: 'profile',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: stringProp('Optional display name for the actor (default "Actor")'),
+        masterPass: stringProp('Optional master password (min 16 chars) to enable accountId + masterPass recovery while keeping managed unlock enabled'),
+        selfCustodialOnly: booleanProp('Optional; requires masterPass. Disables managed unlock (no Kylrix recovery). Default false.'),
+      },
+    },
+    run: (args, ctx) =>
+      bootstrapActor(args, {
+        source: 'mcp',
+        clientKey: ctx?.request ? trustedClientIp(ctx.request) : null,
+      }),
+  },
+  {
+    name: 'recover_actor',
+    description:
+      'RECOVER ACTOR ACCESS (no bearer token required). Exchanges accountId + masterPass for a fresh full-scope bearer token on the same actor. Requires an actor that was bootstrapped or upgraded with a masterPass (managed-only actors have no master password to unwrap; set one in advance with set_actor_master_password). Aggressively rate limited per IP and per account (5/min IP, 20/day IP, 5/10min account, 20/day account); generic failures reveal nothing about which part was wrong. Store the new token securely; the previous token remains valid unless revoked. Returns the accountId, whether email/username are verified, limits, and keychain state. If self-custodial-only was enabled, this master password is the only way to recover access and encrypted data.',
+    resource: 'profile',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        accountId: stringProp('Actor accountId returned at bootstrap'),
+        masterPass: stringProp('Master password set at bootstrap or via set_actor_master_password'),
+      },
+      required: ['accountId', 'masterPass'],
+    },
+    run: (args, ctx) =>
+      recoverActor(args, {
+        source: 'mcp',
+        clientKey: ctx?.request ? trustedClientIp(ctx.request) : null,
+      }),
+  },
+]
+
 // Scope ceiling for in-app and scheduled agents. This is intentionally much
 // narrower than a user token: no vault, tokens, collaborators, security,
 // billing, admin, provisioning, installs, or scheduled-job spawning.
@@ -2407,6 +2540,10 @@ const AGENT_BLOCKED_TOOLS = new Set<string>([
   'delete_workspace',
   'delete_vault_item',
   'delete_agent_session',
+  'send_actor_email_verification',
+  'verify_actor_email',
+  'claim_actor_username',
+  'set_actor_master_password',
 ])
 
 type AgentToolShape = {
@@ -2472,8 +2609,14 @@ export async function executeAgentToolAsUser(
 }
 
 function toolCatalog() {
-  return TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema }))
+  return [...PUBLIC_TOOLS, ...TOOLS].map(({ name, description, inputSchema }) => ({
+    name,
+    description,
+    inputSchema,
+  }))
 }
+
+const EMBEDDED_TOKEN_KEYS = ['bearerToken', 'authToken', 'mcpToken', 'accessToken'] as const
 
 type JsonRpcRequest = {
   jsonrpc?: string
@@ -2506,7 +2649,7 @@ function clientInfoFrom(params: JsonObject | undefined): {
   }
 }
 
-export async function handleMcp(request: Request, auth: BearerAuth): Promise<Response> {
+export async function handleMcp(request: Request, auth: BearerAuth | null): Promise<Response> {
   const headers = {
     'content-type': 'application/json',
     'access-control-allow-origin': '*',
@@ -2557,7 +2700,7 @@ export async function handleMcp(request: Request, auth: BearerAuth): Promise<Res
       capabilities: { tools: {} },
       serverInfo: { name: 'kylrix', version: '1.0.0' },
       instructions:
-        `${AGENT_GUIDE_SERVER_INSTRUCTIONS} Kylrix is a local-first workspace for zero-exposure agent secrets (raw values never enter prompts; personal-keychain vaults are zero-knowledge; default managed accounts can be server-unwrapped until personal setup) and persistent memory. Use tools/list to discover available tools for ideas, goals, events, forms, flows, chats, workspaces, tags, vault, and trash. Use workspaceId arguments when working inside a workspace; omit it for personal items. Free plans include personal vault, sync, persistent memory, unlimited share links, and basic MCP/API access (30 req/min, 500/day), plus up to 3 workspaces, 2 people per workspace (owner + 1 member), and 1 active agent key. Pro raises limits (600 req/min, 50k/day), unlocks unlimited workspaces, agent keys, and share links, background flows, scheduled agent/flow jobs, managed AI agents, scoped keys, and up to 3 people per workspace (owner + 2 members). Scoped keys (create_collaborator_token / list_collaborator_tokens / update_collaborator_token / revoke_collaborator_token) access one or more selected objects (for example a note and a goal) with one shared read, write, or admin permission level on Pro and Teams plans, and multiple keys can exist per object. prune_vault_env prunes secret variables absent from a sample env list. Teams plans ($60/mo base with 5 seats total including the owner, +$10/mo per extra seat) unlock 3,000 req/min, roles, shared vaults, audit logs, and Security Manager tools (get_security_manager, scan_key_activity, report_leaked_key, restrict_key_scopes, revoke_key_remotely) for leak detection, automatic scope restriction, and instant remote revocation.`,
+        `${AGENT_GUIDE_SERVER_INSTRUCTIONS} Actors are agnostic (human, agent, or service). Unauthenticated MCP callers can instantly create a new actor with bootstrap_actor (no credentials; returns accountId and a one-time bearer token, with managed key material and a personal workspace) or restore access with recover_actor (accountId + masterPass). No username is set until email verification: call send_actor_email_verification, then verify_actor_email, then claim_actor_username. Until verified, actors are limited to 8 req/min and 125/day and are permanently wiped after 6 months of inactivity. Passing a verified email also enables Google/GitHub web sign-in with that same email to reach the same account. Use set_actor_master_password to add masterPass recovery; managed unlock remains enabled unless disableManaged:true is explicitly passed, while self-custodial-only accounts have no Kylrix recovery. Pass the returned token via Authorization: Bearer or as bearerToken alongside subsequent MCP tool arguments on this stateless endpoint. Kylrix is a local-first workspace for zero-exposure agent secrets (raw values never enter prompts; personal-keychain vaults are zero-knowledge; default managed accounts can be server-unwrapped until personal setup) and persistent memory. Use tools/list to discover available tools for ideas, goals, events, forms, flows, chats, workspaces, tags, vault, and trash. Use workspaceId arguments when working inside a workspace; omit it for personal items. Free plans include personal vault, sync, persistent memory, unlimited share links, and basic MCP/API access (30 req/min, 500/day), plus up to 3 workspaces, 2 people per workspace (owner + 1 member), and 1 active agent key. Pro raises limits (600 req/min, 50k/day), unlocks unlimited workspaces, agent keys, and share links, background flows, scheduled agent/flow jobs, managed AI agents, scoped keys, and up to 3 people per workspace (owner + 2 members). Scoped keys (create_collaborator_token / list_collaborator_tokens / update_collaborator_token / revoke_collaborator_token) access one or more selected objects (for example a note and a goal) with one shared read, write, or admin permission level on Pro and Teams plans, and multiple keys can exist per object. prune_vault_env prunes secret variables absent from a sample env list. Teams plans ($60/mo base with 5 seats total including the owner, +$10/mo per extra seat) unlock 3,000 req/min, roles, shared vaults, audit logs, and Security Manager tools (get_security_manager, scan_key_activity, report_leaked_key, restrict_key_scopes, revoke_key_remotely) for leak detection, automatic scope restriction, and instant remote revocation.`,
     }
     const clientInfo = clientInfoFrom(payload.params)
     try {
@@ -2577,9 +2720,9 @@ export async function handleMcp(request: Request, auth: BearerAuth): Promise<Res
           protocolVersion: result.protocolVersion,
           ...(clientInfo.name ? { clientName: clientInfo.name } : {}),
           ...(clientInfo.version ? { clientVersion: clientInfo.version } : {}),
-          ...(auth.kind ? { authKind: auth.kind } : {}),
-          ...(auth.category ? { tokenCategory: auth.category } : {}),
-          credentialId: auth.tokenId,
+          ...(auth?.kind ? { authKind: auth.kind } : {}),
+          ...(auth?.category ? { tokenCategory: auth.category } : {}),
+          credentialId: auth?.tokenId ?? null,
         },
       })
     } catch {
@@ -2600,8 +2743,12 @@ export async function handleMcp(request: Request, auth: BearerAuth): Promise<Res
     const startedAt = Date.now()
     const params = payload.params ?? {}
     const name = String(params.name ?? '')
-    const args = (params.arguments as JsonObject | undefined) ?? {}
-    const tool = TOOLS.find((entry) => entry.name === name)
+    const rawArgs = (params.arguments as JsonObject | undefined) ?? {}
+    const args: JsonObject = { ...rawArgs }
+    for (const key of EMBEDDED_TOKEN_KEYS) delete args[key]
+    const protectedTool = TOOLS.find((entry) => entry.name === name)
+    const publicTool = PUBLIC_TOOLS.find((entry) => entry.name === name)
+    const tool = protectedTool ?? publicTool
     const actor = auditActorFromBearer(auth)
     const requestMeta = auditRequestMetaFromRequest(request)
     const requestClient = clientInfoFrom(params)
@@ -2625,12 +2772,12 @@ export async function handleMcp(request: Request, auth: BearerAuth): Promise<Res
           metadata: {
             tool: detail?.toolName ?? (name || null),
             durationMs: Date.now() - startedAt,
-            credentialId: auth.tokenId,
+            credentialId: auth?.tokenId ?? null,
             ...(requestClient.name ? { clientName: requestClient.name } : {}),
             ...(requestClient.version ? { clientVersion: requestClient.version } : {}),
             ...(detail?.error ? { error: detail.error.slice(0, 240) } : {}),
-            ...(auth.kind ? { authKind: auth.kind } : {}),
-            ...(auth.category ? { tokenCategory: auth.category } : {}),
+            ...(auth?.kind ? { authKind: auth.kind } : {}),
+            ...(auth?.category ? { tokenCategory: auth.category } : {}),
           },
         })
       } catch {
@@ -2641,30 +2788,58 @@ export async function handleMcp(request: Request, auth: BearerAuth): Promise<Res
       await auditToolCall('error', { error: 'Unknown tool', resourceType: 'mcp' })
       return new Response(JSON.stringify(rpcError(id, -32602, `Unknown tool: ${name}`)), { headers })
     }
-    const guideTool = tool.name === 'get_agent_guide'
-    if (
-      !guideTool &&
-      (tool.scope ? !auth.scopes.includes(tool.scope as PatScope) : !scopeOk(auth.scopes, tool.resource, tool.field))
-    ) {
-      await auditToolCall('denied', { error: 'Insufficient token scope' })
+    if (protectedTool && !auth) {
+      await auditToolCall('denied', { error: 'Authentication required' })
       return new Response(
         JSON.stringify(
-          rpcResult(id, {
-            isError: true,
-            content: [
-              {
-                type: 'text',
-                text: `This token lacks the ${tool.scope ?? `${tool.resource}:${tool.field}`} permission`,
-              },
-            ],
-          }),
+          rpcError(
+            id,
+            -32001,
+            'Authentication required for this tool. Pass Authorization: Bearer <token>, include bearerToken alongside tool arguments, or call bootstrap_actor / recover_actor first.',
+          ),
         ),
-        { headers },
+        {
+          status: 401,
+          headers: {
+            ...headers,
+            'www-authenticate': `Bearer resource_metadata="${mcpResourceMetadataUrl(request)}"`,
+          },
+        },
       )
     }
+    if (protectedTool && auth) {
+      const guideTool = protectedTool.name === 'get_agent_guide'
+      if (
+        !guideTool &&
+        (protectedTool.scope
+          ? !auth.scopes.includes(protectedTool.scope as PatScope)
+          : !scopeOk(auth.scopes, protectedTool.resource, protectedTool.field))
+      ) {
+        await auditToolCall('denied', { error: 'Insufficient token scope' })
+        return new Response(
+          JSON.stringify(
+            rpcResult(id, {
+              isError: true,
+              content: [
+                {
+                  type: 'text',
+                  text: `This token lacks the ${protectedTool.scope ?? `${protectedTool.resource}:${protectedTool.field}`} permission`,
+                },
+              ],
+            }),
+          ),
+          { headers },
+        )
+      }
+    }
     try {
-      await assertBoundMcpTool(auth, name, args)
-      const output = await tool.run(auth, args)
+      if (protectedTool && auth) {
+        await assertBoundMcpTool(auth, name, args)
+      }
+      const output =
+        publicTool && !protectedTool
+          ? await publicTool.run(args, { request })
+          : await protectedTool!.run(auth!, args, { request })
       await auditToolCall('success')
       return new Response(
         JSON.stringify(

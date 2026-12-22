@@ -3,6 +3,8 @@ import { authenticateBearerRequest } from './bearer-auth'
 import { TokenRateLimitError } from './pats'
 import type { BearerAuth } from './pats'
 import { canonicalMcpPath, mcpResourceMetadataUrl, publicOrigin } from './public-origin'
+import { consumeActorThrottle } from './actor-auth'
+import { trustedClientIp } from './client-ip'
 
 export { publicOrigin }
 
@@ -72,6 +74,59 @@ async function authenticate(
   }
 }
 
+function hasCredentialHeader(request: Request): boolean {
+  const header = request.headers.get('authorization') ?? ''
+  const bearer = header.toLowerCase().startsWith('bearer ') ? header.slice(7).trim() : ''
+  return Boolean(bearer || request.headers.get('x-api-key'))
+}
+
+const EMBEDDED_TOKEN_KEYS = ['bearerToken', 'authToken', 'mcpToken', 'accessToken'] as const
+
+async function embeddedBearerFromRequest(request: Request): Promise<string | null> {
+  try {
+    const clone = request.clone()
+    const payload = (await clone.json()) as {
+      method?: unknown
+      params?: { arguments?: unknown } | null
+    } | null
+    if (!payload || payload.method !== 'tools/call') return null
+    const args = payload.params?.arguments
+    if (!args || typeof args !== 'object' || Array.isArray(args)) return null
+    for (const key of EMBEDDED_TOKEN_KEYS) {
+      const value = (args as Record<string, unknown>)[key]
+      if (typeof value === 'string' && value.trim()) return value.trim()
+    }
+    return null
+  } catch {
+    return null
+  }
+}
+
+function publicRateLimitResponse(retryAfter: number): Response {
+  return new Response(
+    JSON.stringify({
+      error: 'rate_limited',
+      message: 'Too many unauthenticated MCP requests from this IP. Wait and try again.',
+      retry_after_sec: retryAfter,
+    }),
+    {
+      status: 429,
+      headers: {
+        ...corsHeaders,
+        'content-type': 'application/json',
+        'retry-after': String(retryAfter),
+      },
+    },
+  )
+}
+
+function applyCors(response: Response): Response {
+  for (const [key, value] of Object.entries(corsHeaders)) {
+    response.headers.set(key, value)
+  }
+  return response
+}
+
 function challengeValue(request: Request): string {
   return `Bearer resource_metadata="${mcpResourceMetadataUrl(request)}"`
 }
@@ -136,13 +191,33 @@ export async function mcpGet(request: Request): Promise<Response> {
 }
 
 export async function mcpRpc(request: Request): Promise<Response> {
-  const authResult = await authenticate(request)
-  if (!authResult.auth) {
-    return authResult.response
+  let auth: BearerAuth | null = null
+  if (hasCredentialHeader(request)) {
+    const authResult = await authenticate(request)
+    if (!authResult.auth) return applyCors(authResult.response)
+    auth = authResult.auth
+  } else {
+    const embedded = await embeddedBearerFromRequest(request)
+    if (embedded) {
+      const headers = new Headers(request.headers)
+      headers.set('authorization', `Bearer ${embedded}`)
+      try {
+        const verified = await authenticateBearerRequest(
+          new Request(request.url, { method: 'POST', headers }),
+        )
+        if (!verified) return applyCors(unauthorized(request))
+        auth = verified
+      } catch (error) {
+        if (error instanceof TokenRateLimitError) return applyCors(rateLimitResponse(error))
+        throw error
+      }
+    }
   }
-  const response = await handleMcp(request, authResult.auth)
-  for (const [key, value] of Object.entries(corsHeaders)) {
-    response.headers.set(key, value)
+  if (!auth) {
+    const ip = trustedClientIp(request).slice(0, 128)
+    const retryAfter = consumeActorThrottle(`mcp:public:ip:min:${ip}`, 60, 60_000)
+    if (retryAfter !== null) return publicRateLimitResponse(retryAfter)
   }
-  return response
+  const response = await handleMcp(request, auth)
+  return applyCors(response)
 }

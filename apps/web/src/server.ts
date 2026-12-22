@@ -4,6 +4,7 @@ import { runDueScheduledJobs } from './server/scheduler'
 import { ensureDatabaseReady } from './server/db/client'
 import { ensureTrashSchema } from './server/db/migrate-trash'
 import { purgeExpiredTrash } from './server/trash'
+import { purgeInactiveUnverifiedAccounts } from './server/unverified-cleanup'
 
 type RateLimitResult = { allowed: boolean; binding?: LimiterName }
 type RateLimitCheck = {
@@ -151,7 +152,12 @@ function isAuthMutation(method: string, path: string): boolean {
     path === '/api/v1/auth/signin' ||
     path === '/api/v1/auth/login' ||
     path === '/api/v1/auth/signup' ||
-    path === '/api/v1/auth/register'
+    path === '/api/v1/auth/register' ||
+    path === '/api/v1/auth/bootstrap' ||
+    path === '/api/v1/auth/recover' ||
+    path === '/api/v1/auth/username' ||
+    path === '/api/v1/auth/keys/password' ||
+    path.startsWith('/api/v1/auth/email/')
   )
 }
 
@@ -523,6 +529,17 @@ async function handleScheduled(controller: ScheduledController, env: WorkerEnv):
       message: error instanceof Error ? error.message : String(error),
     })
   }
+
+  try {
+    const purged = await purgeInactiveUnverifiedAccounts({ limit: 25, budgetMs: 10_000 })
+    if (purged.purged > 0 || purged.failed > 0 || !purged.done) {
+      logEvent('info', 'unverified.purged', { ...purged })
+    }
+  } catch (error) {
+    logEvent('error', 'unverified.purge_failed', {
+      message: error instanceof Error ? error.message : String(error),
+    })
+  }
 }
 
 async function handleQueue(batch: QueueBatch, env: WorkerEnv): Promise<void> {
@@ -562,6 +579,18 @@ async function handleQueue(batch: QueueBatch, env: WorkerEnv): Promise<void> {
     }
   } catch (error) {
     logEvent('error', 'trash.purge_failed', {
+      queue: batch.queue,
+      message: error instanceof Error ? error.message : String(error),
+    })
+  }
+
+  try {
+    const purged = await purgeInactiveUnverifiedAccounts({ limit: 25, budgetMs: 10_000 })
+    if (purged.purged > 0 || purged.failed > 0 || !purged.done) {
+      logEvent('info', 'unverified.purged', { queue: batch.queue, ...purged })
+    }
+  } catch (error) {
+    logEvent('error', 'unverified.purge_failed', {
       queue: batch.queue,
       message: error instanceof Error ? error.message : String(error),
     })

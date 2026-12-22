@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { runDueScheduledJobs } from '../../../server/scheduler'
 import { purgeExpiredTrash } from '../../../server/trash'
+import { purgeInactiveUnverifiedAccounts } from '../../../server/unverified-cleanup'
 
 function timingSafeEqual(a: string, b: string): boolean {
   const encoder = new TextEncoder()
@@ -31,7 +32,11 @@ export const Route = createFileRoute('/api/internal/runtime-functions')({
         } catch {
           return Response.json({ error: 'Invalid JSON body' }, { status: 400 })
         }
-        if (payload.job !== 'run_scheduled_jobs' && payload.job !== 'purge_trash') {
+        if (
+          payload.job !== 'run_scheduled_jobs' &&
+          payload.job !== 'purge_trash' &&
+          payload.job !== 'purge_unverified'
+        ) {
           return Response.json({ error: 'Unsupported system job' }, { status: 400 })
         }
 
@@ -41,6 +46,10 @@ export const Route = createFileRoute('/api/internal/runtime-functions')({
           typeof payload.payload?.budgetMs === 'number' ? payload.payload.budgetMs : undefined
         if (payload.job === 'purge_trash') {
           const result = await purgeExpiredTrash({ limit: batchSize, budgetMs })
+          return Response.json(result)
+        }
+        if (payload.job === 'purge_unverified') {
+          const result = await purgeInactiveUnverifiedAccounts({ limit: batchSize, budgetMs })
           return Response.json(result)
         }
         const result = await runDueScheduledJobs({ limit: batchSize, budgetMs })

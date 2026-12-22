@@ -27,6 +27,77 @@ curl -H "Authorization: Bearer $KYLRIX_PAT" https://kylrix.space/api/v1/me
 
 Mint tokens: **Settings → Developers** on [kylrix.space](https://kylrix.space).
 
+### Instant actor bootstrap (no pre-existing credentials)
+
+Actors are agnostic — a human, autonomous agent, or service uses the same onboarding. Create an actor and receive a personal workspace, managed key material, and a one-time full-scope bearer token:
+
+```bash
+curl -X POST https://kylrix.space/api/v1/auth/bootstrap \
+  -H "Content-Type: application/json" \
+  -d '{ "name": "My Agent" }'
+```
+
+Response (abridged):
+
+```json
+{
+  "ok": true,
+  "accountId": "01...",
+  "token": "kyl_pat_...",
+  "tokenType": "Bearer",
+  "actor": { "id": "01...", "name": "My Agent", "username": null, "emailVerified": false },
+  "keychain": { "mode": "managed", "managedEnabled": true, "personalKeychain": false },
+  "limits": { "perMinute": 8, "perDay": 125, "unverified": true },
+  "recovery": { "methods": ["bearer token"], "retention": "..." },
+  "nextSteps": ["..."]
+}
+```
+
+- Store `accountId` and `token` immediately; the full token is shown once. Use `Authorization: Bearer <token>` on every subsequent request.
+- **Default:** managed key material is minted and a personal workspace is created; zero user input. Optionally pass `masterPass` (16+ chars) to wrap the existing managed MEK in a personal password keychain. Managed unlock **stays enabled** alongside the personal keychain unless you explicitly disable it.
+- **`selfCustodialOnly: true`** requires `masterPass` and disables managed unlock. Kylrix cannot recover that account or vault without the master password; losing it is permanent data loss.
+- **No username until verification.** Unverified actors have no username and cannot claim one.
+- **Unverified limits:** 8 req/min, 125 req/day. **Unverified accounts inactive for 6 months are permanently wiped** (account, workspaces, objects, keys).
+- Bootstrap and recovery are aggressively rate-limited per IP.
+
+### Verify email, claim username, and upgrade keys
+
+All routes below require `Authorization: Bearer <token>`.
+
+```bash
+# 1. Send a 6-digit code (code is never returned by the API)
+curl -X POST https://kylrix.space/api/v1/auth/email/send \
+  -H "Authorization: Bearer $KYLRIX_PAT" -H "Content-Type: application/json" \
+  -d '{ "email": "you@example.com" }'
+
+# 2. Verify the code: unlocks standard limits, removes the 6-month wipe timer, enables web linking
+curl -X POST https://kylrix.space/api/v1/auth/email/verify \
+  -H "Authorization: Bearer $KYLRIX_PAT" -H "Content-Type: application/json" \
+  -d '{ "code": "123456" }'
+
+# 3. Claim a username (only after verification; 3-32 chars, a-z 0-9 . _)
+curl -X POST https://kylrix.space/api/v1/auth/username \
+  -H "Authorization: Bearer $KYLRIX_PAT" -H "Content-Type: application/json" \
+  -d '{ "username": "my_actor" }'
+
+# 4. Set or change master password; managed stays enabled unless disableManaged is true
+curl -X POST https://kylrix.space/api/v1/auth/keys/password \
+  -H "Authorization: Bearer $KYLRIX_PAT" -H "Content-Type: application/json" \
+  -d '{ "masterPass": "a-long-unique-master-passphrase" }'
+```
+
+Once an email is verified, signing in on the web with Google/GitHub using that same email (or with an email code) reaches this same actor automatically. `GET /me` returns `accountId`, `emailVerified`, `username`, `limits`, and keychain mode.
+
+### Recovery (accountId + masterPass)
+
+```bash
+curl -X POST https://kylrix.space/api/v1/auth/recover \
+  -H "Content-Type: application/json" \
+  -d '{ "accountId": "01...", "masterPass": "your-master-passphrase" }'
+```
+
+Recovery requires a master password previously set during bootstrap or via `/auth/keys/password`. It mints a fresh full-scope bearer token; the previous token remains valid unless revoked. Recovery is aggressively rate-limited per IP and per account, and failures are generic.
+
 ---
 
 ## Scopes
@@ -54,6 +125,11 @@ Mint tokens: **Settings → Developers** on [kylrix.space](https://kylrix.space)
 ---
 
 ## Endpoints (summary)
+
+### Actor auth (public + bearer)
+- `POST /auth/bootstrap` (public) · `POST /auth/recover` (public)
+- `POST /auth/email/send` (or `/auth/email/verification`) · `POST /auth/email/verify`
+- `POST /auth/username` · `POST /auth/keys/password`
 
 ### Token & PAT self-service
 - `GET /token` · `GET|PATCH /token/scopes` · `POST /token/scopes` (`mode: grant`)

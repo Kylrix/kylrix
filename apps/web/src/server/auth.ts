@@ -343,6 +343,19 @@ function createAuth() {
         create: {
           async before(user) {
             const data = user as Record<string, unknown>
+            const verified =
+              data.emailVerified === true ||
+              data.emailVerified === 1 ||
+              data.emailVerified === 'true'
+            if (!verified) {
+              return {
+                data: {
+                  ...data,
+                  username: null,
+                  displayUsername: null,
+                },
+              }
+            }
             const existingUsername =
               typeof data.username === 'string' ? data.username.trim() : ''
             if (existingUsername) {

@@ -68,10 +68,14 @@ function DocsPage() {
             Build on Kylrix
           </h1>
           <p className="mt-2 text-sm leading-6 text-white">
-            The API and MCP server use personal tokens. Create one in Settings → Agent Keys, then
-            send it as a bearer token. Each token can be limited to read-only or read/write per
-            resource, and revoked at any time. Scoped keys grant access to one or more exact
-            object with read, write, or admin access on Pro and Teams plans.
+            The API and MCP server use personal tokens. Create one in Settings → Agent Keys, or
+            let any actor onboard itself instantly with POST /auth/bootstrap (or MCP
+            bootstrap_actor) — no credentials needed, returns an accountId, one-time bearer token,
+            personal workspace, and managed keys. Unverified actors can&apos;t claim a username and
+            are limited to 8 req/min + 125/day; unverified accounts inactive for 6 months are wiped.
+            Verify an email to unlock standard limits, claim a username, and link Google/GitHub web
+            sign-in to the same account. Recovery uses accountId + master password via
+            POST /auth/recover.
           </p>
         </div>
 
@@ -90,6 +94,8 @@ function DocsPage() {
           <Section icon={<Terminal size={15} />} title="2. Call the REST API">
             <p>Base path is /api/v1. Supported resources today:</p>
             <ul className="list-inside list-disc">
+              <li>POST /auth/bootstrap · POST /auth/recover (public, IP-throttled)</li>
+              <li>POST /auth/email/send · POST /auth/email/verify · POST /auth/username · POST /auth/keys/password</li>
               <li>POST /auth/signin · POST /auth/signup · GET /auth/status</li>
               <li>GET /me</li>
               <li>GET /workspaces · POST /workspaces</li>

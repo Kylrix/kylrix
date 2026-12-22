@@ -213,6 +213,127 @@ function sealRootRow(root: Buffer, envKey: Buffer, version: number, origin: stri
   }
 }
 
+export const MASTER_PASSWORD_MIN_LENGTH = 16
+
+export function validateMasterPassword(raw: unknown): string {
+  const password = typeof raw === 'string' ? raw : ''
+  if (password.length < MASTER_PASSWORD_MIN_LENGTH) {
+    throw new Error(`Master password must be at least ${MASTER_PASSWORD_MIN_LENGTH} characters`)
+  }
+  if (password.length > 512) {
+    throw new Error('Master password is too long')
+  }
+  return password
+}
+
+export async function wrapMekWithMasterPassword(
+  masterPass: string,
+  mek: Buffer,
+): Promise<{ wrappedKey: string; salt: string; params: string }> {
+  const password = validateMasterPassword(masterPass)
+  if (mek.length !== 32) throw new Error('Invalid MEK length')
+  const salt = crypto.randomBytes(32)
+  const kek = await deriveArgonKey(password, salt)
+  return wrapMekForClient(mek, kek, salt)
+}
+
+export async function unwrapMekWithMasterPassword(
+  masterPass: string,
+  wrappedKey: string,
+  saltB64: string,
+): Promise<Buffer | null> {
+  try {
+    const password = validateMasterPassword(masterPass)
+    const salt = Buffer.from(saltB64 || '', 'base64')
+    if (salt.length < 16) return null
+    const kek = await deriveArgonKey(password, salt)
+    const mek = unwrapMekForServer(wrappedKey, kek)
+    if (mek.length !== 32) {
+      mek.fill(0)
+      return null
+    }
+    return mek
+  } catch {
+    return null
+  }
+}
+
+export async function upsertPersonalPasswordKeychain(
+  userId: string,
+  masterPass: string,
+  mek: Buffer,
+): Promise<{ keychainId: string }> {
+  const wrapped = await wrapMekWithMasterPassword(masterPass, mek)
+  const keychainId = `keychain_${userId}_password`
+  const now = new Date().toISOString()
+  const existing = await db
+    .select({ id: schema.keychain.id })
+    .from(schema.keychain)
+    .where(and(eq(schema.keychain.userId, userId), eq(schema.keychain.type, 'password')))
+    .limit(1)
+  if (existing.length > 0) {
+    await db
+      .update(schema.keychain)
+      .set({
+        account: 'masterpass',
+        encryptedPayload: wrapped.wrappedKey,
+        nonce: wrapped.salt,
+        metadata: wrapped.params,
+        updatedAt: now,
+      })
+      .where(eq(schema.keychain.id, existing[0].id))
+    return { keychainId: existing[0].id }
+  }
+  await db.insert(schema.keychain).values({
+    id: keychainId,
+    userId,
+    account: 'masterpass',
+    type: 'password',
+    encryptedPayload: wrapped.wrappedKey,
+    nonce: wrapped.salt,
+    metadata: wrapped.params,
+    createdAt: now,
+    updatedAt: now,
+  })
+  return { keychainId }
+}
+
+export async function unwrapPersonalPasswordKeychain(
+  userId: string,
+  masterPass: string,
+): Promise<Buffer | null> {
+  const rows = await db
+    .select({
+      encryptedPayload: schema.keychain.encryptedPayload,
+      nonce: schema.keychain.nonce,
+    })
+    .from(schema.keychain)
+    .where(
+      and(
+        eq(schema.keychain.userId, userId),
+        inArray(schema.keychain.type, ['password', 'passkey']),
+      ),
+    )
+    .limit(5)
+  for (const row of rows) {
+    if (!row.nonce) continue
+    const mek = await unwrapMekWithMasterPassword(masterPass, row.encryptedPayload, row.nonce)
+    if (mek) return mek
+  }
+  return null
+}
+
+export async function isManagedKeyEnabled(userId: string): Promise<boolean> {
+  await ensureSealTables()
+  if (!(await isConvenienceEnabled(userId))) return false
+  const rows = await db
+    .select({ userId: schema.managedKeySeals.userId })
+    .from(schema.managedKeySeals)
+    .where(eq(schema.managedKeySeals.userId, userId))
+    .limit(1)
+  return rows.length > 0
+}
+
 const MANAGED_CHARSET =
   'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*()-_=+[]{};:,.<>?'
 const ARGON_PARAMS = JSON.stringify({ algo: 'Argon2id', memory: 65536, iterations: 3, parallelism: 4 })

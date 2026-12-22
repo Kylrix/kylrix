@@ -34,6 +34,7 @@ import {
   workspaces,
 } from './db/schema'
 import { ensureUsernameForUser, ensureUsernameSchema } from './usernames'
+import { actorLimitsForUser } from './actor-auth'
 import { appendAgentMessage } from './agents'
 import {
   buildHandoffMarkdown,
@@ -439,6 +440,7 @@ export async function apiProfile(
       id: user.id,
       name: user.name,
       email: user.email,
+      emailVerified: user.emailVerified,
       username: user.username,
       displayUsername: user.displayUsername,
     })
@@ -447,31 +449,41 @@ export async function apiProfile(
     .limit(1)
   const row = rows.at(0)
   if (!row) throw new ApiError(404, 'Account not found')
-  await ensureUsernameSchema()
-  const username =
-    row.username?.trim() ||
-    (await ensureUsernameForUser({ id: row.id, email: row.email, name: row.name }))
+  const verified = Boolean(row.emailVerified)
+  let username: string | null = null
+  if (verified) {
+    await ensureUsernameSchema()
+    username =
+      row.username?.trim() ||
+      (await ensureUsernameForUser({ id: row.id, email: row.email, name: row.name }))
+  }
   const billing = await apiBillingStatus(userId)
   return {
     id: row.id,
+    accountId: row.id,
     auth: 'pat',
     scopes: [...(actor?.scopes ?? [])],
     patId: actor?.tokenId ?? null,
     tier: billing.tier,
     name: row.name,
-    email: row.email,
-    username,
-    displayUsername: row.displayUsername ?? username,
+    email: verified ? row.email : null,
+    emailVerified: verified,
+    username: verified ? username : null,
+    displayUsername: verified ? (row.displayUsername ?? username) : null,
+    usernameClaimRequired: verified && !username,
+    limits: await actorLimitsForUser(userId),
   }
 }
 
 export class ApiError extends Error {
   status: number
   code?: string
-  constructor(status: number, message: string, code?: string) {
+  retryAfter?: number
+  constructor(status: number, message: string, code?: string, retryAfter?: number) {
     super(message)
     this.status = status
     this.code = code
+    this.retryAfter = retryAfter
   }
 }
 
@@ -1077,20 +1089,34 @@ export async function apiSignUp(body: Record<string, unknown>) {
   const userId = created.user.id
   if (!userId) throw new ApiError(500, 'Account creation did not return a user')
 
+  const stored = (
+    await db
+      .select({ emailVerified: user.emailVerified })
+      .from(user)
+      .where(eq(user.id, userId))
+      .limit(1)
+  ).at(0)
+  const verified = Boolean(stored?.emailVerified)
   await ensureUsernameSchema()
-  const username =
-    (await ensureUsernameForUser({ id: userId, email, name })) ??
-    (typeof created.user.username === 'string' ? created.user.username : null)
+  const username = verified
+    ? (await ensureUsernameForUser({ id: userId, email, name })) ??
+      (typeof created.user.username === 'string' ? created.user.username : null)
+    : null
   const pat = await createTokenForUser(userId, {
     name: 'CLI Key',
     scopes: [...PAT_SCOPES],
     expiresInDays: 0,
   })
   return {
-    user: { id: userId, email, name, username },
+    user: { id: userId, accountId: userId, email, emailVerified: verified, name, username },
+    accountId: userId,
+    emailVerified: verified,
     token: pat.token,
     pat,
-    hint: 'Use Authorization: Bearer <token> or x-api-key: <token> for subsequent API/MCP calls.',
+    limits: await actorLimitsForUser(userId),
+    hint: verified
+      ? 'Use Authorization: Bearer <token> or x-api-key: <token> for subsequent API/MCP calls.'
+      : 'Use Authorization: Bearer <token> for subsequent API/MCP calls. Verify your email to unlock standard limits and claim a username.',
   }
 }
 
@@ -1115,19 +1141,38 @@ export async function apiSignIn(body: Record<string, unknown>) {
   }
 
   const name = signedIn.user.name || email
+  const stored = (
+    await db
+      .select({ emailVerified: user.emailVerified })
+      .from(user)
+      .where(eq(user.id, userId))
+      .limit(1)
+  ).at(0)
+  const verified = Boolean(stored?.emailVerified)
   await ensureUsernameSchema()
-  const username =
-    (await ensureUsernameForUser({ id: userId, email: signedIn.user.email || email, name })) ??
-    (typeof signedIn.user.username === 'string' ? signedIn.user.username : null)
+  const username = verified
+    ? (await ensureUsernameForUser({ id: userId, email: signedIn.user.email || email, name })) ??
+      (typeof signedIn.user.username === 'string' ? signedIn.user.username : null)
+    : null
   const pat = await createTokenForUser(userId, {
     name: 'CLI Session',
     scopes: [...PAT_SCOPES],
     expiresInDays: 0,
   })
   return {
-    user: { id: userId, email: signedIn.user.email || email, name, username },
+    user: {
+      id: userId,
+      accountId: userId,
+      email: signedIn.user.email || email,
+      emailVerified: verified,
+      name,
+      username,
+    },
+    accountId: userId,
+    emailVerified: verified,
     token: pat.token,
     pat,
+    limits: await actorLimitsForUser(userId),
     hint: 'Use Authorization: Bearer <token> for subsequent API/MCP calls.',
   }
 }

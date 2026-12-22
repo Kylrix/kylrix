@@ -19,6 +19,18 @@ type UserRow = {
   name: string | null
   username: string | null
   displayUsername: string | null
+  emailVerified: boolean
+}
+
+export class UsernameClaimError extends Error {
+  status: number
+  code: string
+  constructor(message: string, status = 400, code = 'username_error') {
+    super(message)
+    this.name = 'UsernameClaimError'
+    this.status = status
+    this.code = code
+  }
 }
 
 const globalForUsernames = globalThis as unknown as {
@@ -299,6 +311,7 @@ async function loadUserRow(
         name: user.name,
         username: user.username,
         displayUsername: user.displayUsername,
+        emailVerified: user.emailVerified,
       })
       .from(user)
       .where(eq(user.id, userId))
@@ -311,6 +324,7 @@ async function loadUserRow(
     name: row.name,
     username: row.username,
     displayUsername: row.displayUsername,
+    emailVerified: Boolean(row.emailVerified),
   }
 }
 
@@ -325,6 +339,7 @@ export async function ensureUsernameForUser(input: {
   for (let attempt = 0; attempt < 12; attempt++) {
     const row = await loadUserRow(input.id, input)
     if (!row) return null
+    if (!row.emailVerified) return null
     const current = typeof row.username === 'string' ? row.username.trim() : ''
     if (current) return current
 
@@ -362,4 +377,58 @@ export async function ensureUsernameForUser(input: {
   return typeof fallback?.username === 'string' && fallback.username.trim()
     ? fallback.username.trim()
     : null
+}
+
+export function normalizeClaimedUsername(raw: unknown): string {
+  const value = String(raw ?? '')
+    .trim()
+    .replace(/^@+/, '')
+    .toLowerCase()
+  if (!isValidUsername(value)) {
+    throw new UsernameClaimError(
+      `Username must be ${USERNAME_MIN_LENGTH}-${USERNAME_MAX_LENGTH} characters and use only lowercase letters, numbers, dots, and underscores.`,
+      400,
+      'invalid_username',
+    )
+  }
+  return value
+}
+
+export async function claimUsernameForUser(
+  userId: string,
+  raw: unknown,
+): Promise<{ username: string; displayUsername: string }> {
+  if (!userId || typeof window !== 'undefined') {
+    throw new UsernameClaimError('Account not found', 404, 'account_not_found')
+  }
+  await ensureUsernameSchema()
+  const row = await loadUserRow(userId)
+  if (!row) throw new UsernameClaimError('Account not found', 404, 'account_not_found')
+  if (!row.emailVerified) {
+    throw new UsernameClaimError(
+      'Verify an email for this actor before claiming a username.',
+      403,
+      'email_verification_required',
+    )
+  }
+  const candidate = normalizeClaimedUsername(raw)
+  if (await usernameTaken(candidate, userId)) {
+    throw new UsernameClaimError('That username is already taken.', 409, 'username_taken')
+  }
+  try {
+    await db
+      .update(user)
+      .set({
+        username: candidate,
+        displayUsername: candidate,
+        updatedAt: new Date(),
+      })
+      .where(eq(user.id, userId))
+  } catch (error) {
+    if (isUniqueConstraintError(error)) {
+      throw new UsernameClaimError('That username is already taken.', 409, 'username_taken')
+    }
+    throw error
+  }
+  return { username: candidate, displayUsername: candidate }
 }

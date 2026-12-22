@@ -6,6 +6,18 @@ Base: `https://kylrix.space/api/v1` · MCP: `https://kylrix.tech/mcp` · Self-ho
 
 `/workspaces` and `/projects` are aliases. Nested **projects** live under a workspace: `/workspaces/:workspaceId/projects`.
 
+## Actor auth
+| Method | Path |
+|--------|------|
+| POST | `/auth/bootstrap` (public, IP-throttled) |
+| POST | `/auth/recover` (public, accountId + masterPass) |
+| POST | `/auth/email/send` (alias `/auth/email/verification`) |
+| POST | `/auth/email/verify` |
+| POST | `/auth/username` (verified only) |
+| POST | `/auth/keys/password` |
+
+Unverified actors: 8 req/min, 125/day, wiped after 6 months inactivity, no username until email verification.
+
 ## Self-service
 | Method | Path |
 |--------|------|

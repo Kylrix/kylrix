@@ -86,6 +86,8 @@ npx -y @smithery/cli install kylrix/kylrix --client antigravity
 
 | Category | Tools |
 |---|---|
+| **Actor Auth (public)** | `bootstrap_actor`, `recover_actor` — callable without a token; IP-throttled |
+| **Actor Auth (protected)** | `send_actor_email_verification`, `verify_actor_email`, `claim_actor_username`, `set_actor_master_password` |
 | **Identity & Scopes** | `get_agent_guide`, `get_my_profile`, `get_token_info`, `list_available_scopes`, `refresh_token_scopes` |
 | **Workspaces** | `list_workspaces`, `get_workspace`, `create_workspace`, `update_workspace`, `delete_workspace`, `list_workspace_collaborators`, `add_workspace_collaborator`, `update_workspace_collaborator`, `list_workspace_invites`, `create_workspace_invite`, `update_workspace_invite`, `revoke_workspace_invite` |
 | **Ideas** | `list_ideas`, `get_idea`, `create_idea`, `update_idea`, `delete_idea` |
@@ -110,6 +112,31 @@ Flow tools use the same executable step and trigger catalog as the web builder a
 ---
 
 ## Authentication
+
+### Instant actor bootstrap (no token required)
+
+Unauthenticated `tools/call` requests can create a new actor with `bootstrap_actor`:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "tools/call",
+  "params": {
+    "name": "bootstrap_actor",
+    "arguments": { "name": "My Agent" }
+  }
+}
+```
+
+It returns `accountId`, a one-time full-scope `token`, a personal workspace, managed key material, `limits`, `recovery`, and `nextSteps`.
+
+- Default onboarding mints managed key material with zero prompts. Optional `masterPass` (16+ chars) wraps the managed MEK in a personal password keychain while **keeping managed unlock enabled** unless `disableManaged` / `selfCustodialOnly` is explicitly set. Self-custodial-only disables managed unlock and has no Kylrix recovery if the master password is lost.
+- **No username until email verification:** call `send_actor_email_verification`, then `verify_actor_email`, then `claim_actor_username`. Before verification the actor is limited to 8 req/min and 125/day and is permanently wiped after 6 months of inactivity.
+- Use the returned token via `Authorization: Bearer <token>` (recommended) or pass `bearerToken` as a tool argument on subsequent stateless `tools/call` requests.
+- `recover_actor` (also unauthenticated) takes `accountId` + `masterPass` and returns a fresh full-scope token. Bootstrap and recovery are aggressively rate-limited per IP.
+- Verifying an email lets the actor sign in on the web with Google/GitHub using that same email and reach the same account instantly.
+- Anonymous MCP requests are throttled per IP; protected tools return `401` with OAuth discovery metadata when no credential is supplied.
 
 ### OAuth (no PAT required)
 

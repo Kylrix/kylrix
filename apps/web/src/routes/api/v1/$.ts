@@ -182,6 +182,15 @@ import {
 } from '../../../server/trash'
 import { listAdminAuditLogsForUser } from '../../../server/admin-audit'
 import { runAdminOperation } from '../../../server/admin'
+import {
+  ActorAuthError,
+  bootstrapActor,
+  claimActorUsername,
+  recoverActor,
+  sendActorEmailVerification,
+  setActorMasterPassword,
+  verifyActorEmail,
+} from '../../../server/actor-auth'
 
 function json(
   body: unknown,
@@ -209,10 +218,22 @@ function errorResponse(error: unknown): Response {
       error.retryAfter !== null ? { 'retry-after': String(error.retryAfter) } : {},
     )
   }
+  if (error instanceof ActorAuthError) {
+    return json(
+      {
+        error: error.message,
+        code: error.code,
+        ...(error.retryAfter !== null ? { retry_after_sec: error.retryAfter } : {}),
+      },
+      error.status,
+      error.retryAfter !== null ? { 'retry-after': String(error.retryAfter) } : {},
+    )
+  }
   if (error instanceof ApiError) {
     return json(
       { error: error.message, ...(error.code ? { code: error.code } : {}) },
       error.status,
+      error.retryAfter ? { 'retry-after': String(error.retryAfter) } : {},
     )
   }
   const message = error instanceof Error ? error.message : 'Something went wrong'
@@ -224,6 +245,8 @@ function errorResponse(error: unknown): Response {
     typeof (error as { status?: unknown } | null)?.status === 'number'
       ? (error as { status: number }).status
       : 500
+  const retryAfterRaw = (error as { retryAfter?: unknown } | null)?.retryAfter
+  const retryAfter = typeof retryAfterRaw === 'number' && retryAfterRaw > 0 ? Math.ceil(retryAfterRaw) : null
   if (status >= 500) {
     console.error(
       '[api] request failed',
@@ -231,7 +254,15 @@ function errorResponse(error: unknown): Response {
     )
     return json({ error: 'Something went wrong' }, status)
   }
-  return json({ error: message, ...(code ? { code } : {}) }, status)
+  return json(
+    {
+      error: message,
+      ...(code ? { code } : {}),
+      ...(retryAfter !== null ? { retry_after_sec: retryAfter } : {}),
+    },
+    status,
+    retryAfter !== null ? { 'retry-after': String(retryAfter) } : {},
+  )
 }
 
 const publicShareHits = new Map<string, number[]>()
@@ -416,6 +447,12 @@ async function handle(request: Request, method: string, splat: string): Promise<
       endpoints: [
         '/auth/signin',
         '/auth/signup',
+        '/auth/bootstrap',
+        '/auth/recover',
+        '/auth/email/send',
+        '/auth/email/verify',
+        '/auth/username',
+        '/auth/keys/password',
         '/auth/status',
         '/me',
         '/token',
@@ -535,6 +572,107 @@ async function handle(request: Request, method: string, splat: string): Promise<
           resourceType: 'auth',
           source: 'api',
           error: error instanceof Error ? error.message : 'Sign up failed',
+        })
+      }
+    }
+    if (method === 'POST' && sub === 'bootstrap') {
+      try {
+        const created = await bootstrapActor(await bodyOf(request), {
+          source: 'api',
+          clientKey: routeClientIp(request),
+        })
+        return await auditPublicApiCall(
+          'auth.bootstrap',
+          json(created, 201),
+          {
+            accountUserId: String(created.accountId ?? '') || null,
+            resourceType: 'auth',
+            resourceId: String(created.accountId ?? '') || null,
+            source: 'api',
+          },
+        )
+      } catch (error) {
+        const response = errorResponse(error)
+        return await auditPublicApiCall('auth.bootstrap', response, {
+          resourceType: 'auth',
+          source: 'public',
+          error: error instanceof Error ? error.message : 'Bootstrap failed',
+        })
+      }
+    }
+    if (method === 'POST' && sub === 'recover') {
+      try {
+        const recovered = await recoverActor(await bodyOf(request), {
+          source: 'api',
+          clientKey: routeClientIp(request),
+        })
+        return await auditPublicApiCall('auth.recover', json(recovered), {
+          accountUserId: String(recovered.accountId ?? '') || null,
+          resourceType: 'auth',
+          resourceId: String(recovered.accountId ?? '') || null,
+          source: 'api',
+        })
+      } catch (error) {
+        const response = errorResponse(error)
+        return await auditPublicApiCall('auth.recover', response, {
+          resourceType: 'auth',
+          source: 'public',
+          error: error instanceof Error ? error.message : 'Recovery failed',
+        })
+      }
+    }
+    if (
+      method === 'POST' &&
+      ((segments[1] === 'email' && (segments[2] === 'send' || segments[2] === 'verification')) ||
+        (segments[1] === 'email' && segments[2] === 'verify') ||
+        segments[1] === 'username' ||
+        (segments[1] === 'keys' && segments[2] === 'password'))
+    ) {
+      let actorAuth: BearerAuth | null = null
+      try {
+        actorAuth = await authenticate(request)
+      } catch (error) {
+        return errorResponse(error)
+      }
+      if (!actorAuth) return json({ error: 'Missing or invalid token' }, 401)
+      try {
+        requireScope(actorAuth, 'profile', 'read')
+      } catch (error) {
+        return errorResponse(error)
+      }
+      const clientKey = routeClientIp(request)
+      const body = await bodyOf(request)
+      const action =
+        segments[1] === 'email' && segments[2] === 'verify'
+          ? 'auth.email.verify'
+          : segments[1] === 'email'
+            ? 'auth.email.send'
+            : segments[1] === 'username'
+              ? 'auth.username.claim'
+              : 'auth.keys.password'
+      try {
+        const result =
+          segments[1] === 'email' && segments[2] === 'verify'
+            ? await verifyActorEmail(actorAuth.userId, body, { clientKey })
+            : segments[1] === 'email'
+              ? await sendActorEmailVerification(actorAuth.userId, body, { clientKey })
+              : segments[1] === 'username'
+                ? await claimActorUsername(actorAuth.userId, body)
+                : await setActorMasterPassword(actorAuth.userId, body)
+        return await auditPublicApiCall(action, json(result), {
+          accountUserId: actorAuth.userId,
+          resourceType: 'auth',
+          resourceId: actorAuth.userId,
+          source: 'api',
+        })
+      } catch (error) {
+        const response = errorResponse(error)
+        return await auditPublicApiCall(action, response, {
+          accountUserId: actorAuth.userId,
+          resourceType: 'auth',
+          resourceId: actorAuth.userId,
+          source: 'api',
+          error: error instanceof Error ? error.message : 'Actor auth action failed',
         })
       }
     }

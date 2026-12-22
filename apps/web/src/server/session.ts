@@ -11,6 +11,7 @@ export type SessionUser = {
   email: string
   username: string | null
   image: string | null
+  emailVerified: boolean
   locked?: boolean
 }
 
@@ -24,24 +25,30 @@ export const getCurrentSession = createServerFn({ method: 'GET' }).handler(
         error instanceof Error ? error.message : error,
       )
     })
-    let username =
-      'username' in session.user &&
-      typeof session.user.username === 'string' &&
-      session.user.username.trim()
-        ? session.user.username.trim()
-        : null
-    if (!username) {
-      username = await ensureUsernameForUser({
-        id: session.user.id,
-        email: session.user.email,
-        name: session.user.name,
-      }).catch((error) => {
-        console.warn(
-          '[session] Failed to assign username:',
-          error instanceof Error ? error.message : error,
-        )
-        return null
-      })
+    const emailVerified = Boolean(
+      'emailVerified' in session.user ? session.user.emailVerified : false,
+    )
+    let username: string | null = null
+    if (emailVerified) {
+      username =
+        'username' in session.user &&
+        typeof session.user.username === 'string' &&
+        session.user.username.trim()
+          ? session.user.username.trim()
+          : null
+      if (!username) {
+        username = await ensureUsernameForUser({
+          id: session.user.id,
+          email: session.user.email,
+          name: session.user.name,
+        }).catch((error) => {
+          console.warn(
+            '[session] Failed to assign username:',
+            error instanceof Error ? error.message : error,
+          )
+          return null
+        })
+      }
     }
     const [image, locked] = await Promise.all([
       resolveUserAvatar(session.user.id),
@@ -53,6 +60,7 @@ export const getCurrentSession = createServerFn({ method: 'GET' }).handler(
       email: session.user.email,
       username,
       image,
+      emailVerified,
       locked,
     }
   },

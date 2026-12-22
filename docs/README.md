@@ -31,7 +31,7 @@ Documentation for terminal developers, integrators, and autonomous agents workin
 | **WebMCP (W3C Standard)** | Browser-native tool exposition via `navigator.modelContext` | [webmcp.md](./webmcp.md) |
 | **CLI & Stdio MCP Bridge** | Local-first SQLite store, 1-click pairing, `kylrix exec` RAM zeroing | [cli.md](./cli.md) |
 | **Sign in with Kylrix (OAuth 2.1)** | OIDC, PKCE flow, token endpoints | [oauth2.md](./oauth2.md) |
-| **Autonomous Agents** | Agent provisioning, identities, authorization keys | [agents.md](./agents.md) |
+| **Autonomous Agents** | Instant actor bootstrap, verification-first onboarding, recovery, key modes, authorization keys | [agents.md](./agents.md) |
 | **Markdown Pipeline** | Marked custom extensions, KaTeX math, charts, quote cards | [markdown.md](./markdown.md) |
 | **Pairing Protocol** | Device authentication, cryptographically secure pairing codes | [PAIRING_PROTOCOL.md](./PAIRING_PROTOCOL.md) |
 | **Self-Hosting** | Docker deployment, custom base URIs, environment setup | [SELFHOST.md](../SELFHOST.md) |

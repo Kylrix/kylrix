@@ -7,7 +7,8 @@ description: Kylrix HTTP API (/api/v1), Personal Access Tokens (PATs), rate limi
 
 ## Authentication & scopes
 
-- All programmatic requests authenticate via Personal Access Tokens (PATs) using Bearer auth: `Authorization: Bearer kyl_pat_...`.
+- Instant actor bootstrap: `POST /api/v1/auth/bootstrap` (no auth) returns `accountId`, a one-time full-scope PAT, a personal workspace, and managed key material. Optional `masterPass` adds a personal password keychain while keeping managed unlock enabled unless `disableManaged`/`selfCustodialOnly` is set. Unverified actors get 8 req/min + 125/day and are wiped after 6 months inactivity; no username until email verification (`POST /auth/email/send` → `/auth/email/verify` → `/auth/username`). Recovery: `POST /auth/recover` with `accountId` + `masterPass`. Verified email also enables Google/GitHub web sign-in to the same account.
+- All authenticated programmatic requests use Personal Access Tokens (PATs) via Bearer auth: `Authorization: Bearer kyl_pat_...`.
 - Scopes are enforced per endpoint (`notes:read`, `notes:write`, `goals:read`, `workspaces:read`, `vault:read`, etc.).
 - Agent keys, workspace keys, and collaborator keys authenticate the same way. Agent keys are not subject to per-tier key-count limits.
 - Entities created via API inherit the authenticated human user account (`userId`).

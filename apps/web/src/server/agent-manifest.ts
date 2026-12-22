@@ -19,8 +19,8 @@ function manifest(site: string) {
       'Zero-exposure agent secrets (raw values never enter prompts) and persistent memory for terminal and agentic coding tools.',
     description_for_model: `Kylrix is a local-first workspace for zero-exposure agent secrets (agents and prompts never receive raw values) and persistent memory for coding agents and terminal developers. Default managed accounts can be server-unwrapped until a master password or passkey is set, after which the vault is self-custodial and zero-knowledge.
 Agents operate within dedicated, isolated workspaces (isAgentic: true) equipped with full CRUD over persistent notes, milestone goal boards, multi-party realtime discussion threads, dynamic flow automations, and client-encrypted credential vaults.
-Every agent receives a dedicated provisioning identity and scoped runtime access to its isolated workspace.
-Agents can interact through the high-performance Model Context Protocol (MCP) streamable endpoint at ${site}/mcp or the REST HTTP API at ${site}/api/v1 using scoped Personal Access Tokens (PATs) and Agent Provisioning Keys.`,
+Actors are agnostic (human, agent, or service). Any caller can instantly create an actor with POST /api/v1/auth/bootstrap or MCP bootstrap_actor: no credentials required; returns accountId, one-time full-scope bearer token, personal workspace, and managed key material. No username until email verification (send_actor_email_verification / verify_actor_email then claim_actor_username). Verified email also enables Google/GitHub web sign-in to the same account. Unverified actors are limited to 8 req/min + 125/day and wiped after 6 months inactivity. Recovery uses accountId + masterPass via POST /api/v1/auth/recover or MCP recover_actor.
+Agents can interact through the high-performance Model Context Protocol (MCP) streamable endpoint at ${site}/mcp or the REST HTTP API at ${site}/api/v1 using Personal Access Tokens (PATs), OAuth tokens, or instant actor bootstrap.`,
     legal_info_url: `${site}/terms-of-service`,
     privacy_policy_url: `${site}/privacy-policy`,
     pricing_url: `${site}/pricing`,
@@ -57,12 +57,19 @@ Agents can interact through the high-performance Model Context Protocol (MCP) st
       type: 'bearer',
       token_format: 'kyl_pat_<uniqueId>_<secret>',
       header: 'Authorization: Bearer <KYLRIX_PAT>',
+      bootstrap_flow: {
+        method: 'POST',
+        endpoint: `${site}/api/v1/auth/bootstrap`,
+        mcp_tool: 'bootstrap_actor',
+        description:
+          'Any actor can onboard instantly without pre-existing credentials. Returns accountId, a one-time full-scope bearer token, a personal workspace, and managed key material. Optional masterPass wraps the managed key while keeping managed unlock enabled unless selfCustodialOnly/disableManaged is set. No username until email verification. Unverified actors have 8 req/min + 125/day limits and are wiped after 6 months inactivity. Recovery uses accountId + masterPass via /api/v1/auth/recover or MCP recover_actor.',
+        quickstart_command: 'npx skills add kylrix/kylrix --skill mcp --skill api --skill agents',
+      },
       provisioning_flow: {
         method: 'POST',
         endpoint: `${site}/api/v1/agents/provision`,
         description:
-          'Human owners generate an Agent Provisioning Key with scope agents:provision. The agent calls /agents/provision on first boot to mint its dedicated runtime PAT, derive its identity keys, and initialize its workspace.',
-        quickstart_command: 'npx skills add kylrix/kylrix --skill mcp --skill api --skill agents',
+          'Optional legacy flow: human owners generate an Agent Provisioning Key with scope agents:provision so an agent can mint a workspace-scoped runtime PAT.',
       },
     },
     interfaces: {
@@ -78,6 +85,7 @@ Agents can interact through the high-performance Model Context Protocol (MCP) st
         base_url: `${site}/api/v1`,
         docs_url: `${site}/docs`,
         rate_limits: {
+          unverified: '8 req/min, 125 req/day; wiped after 6 months inactivity',
           free: '30 req/min, 500 req/day',
           pro: '600 req/min, 50,000 req/day',
           teams: '3,000 req/min, 500,000 req/day',

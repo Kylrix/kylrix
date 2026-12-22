@@ -79,7 +79,7 @@ The UI renders from `LocalEngine`/RxDB immediately; the server is a durable repl
 
 ## 7. API, rate limits, and errors
 
-`/api/v1` is the stable programmatic surface. Authentication is a bearer PAT/AET (or browser session for same-origin calls). Responses are JSON; errors are structured `{ error, message, details? }` with appropriate status (401/403/404/409/422/429/503). Rate limits are per user and per PAT, enforced against `api_user_rate_state` / `pat_rate_state`:
+`/api/v1` is the stable programmatic surface. Authentication is a bearer PAT/AET (or browser session for same-origin calls). Actors are agnostic and can onboard instantly without credentials via `POST /api/v1/auth/bootstrap` or MCP `bootstrap_actor`, which returns an `accountId`, a one-time full-scope PAT, a personal workspace, and managed key material. Unverified actors have no username (claim requires email verification), are limited to 8 req/min and 125/day, and are permanently wiped after 6 months of inactivity by scheduled maintenance (`server/unverified-cleanup.ts`). `POST /api/v1/auth/recover` and MCP `recover_actor` restore access with `accountId` + master password; verified emails also link Google/GitHub web sign-in to the same actor. Responses are JSON; errors are structured `{ error, message, details? }` with appropriate status (401/403/404/409/422/429/503). Rate limits are per user and per PAT, enforced against `api_user_rate_state` / `pat_rate_state`:
 
 | Tier | Requests/min | Requests/day | Workspaces | People per workspace (incl. owner) | Active agent keys |
 |---|---|---|---|---|---|
@@ -94,7 +94,7 @@ Rate limits come from `apps/web/src/server/rate-limits.ts` and workspace/member/
 
 ## 8. MCP, CLI, and editors
 
-- **MCP**: Streamable HTTP JSON-RPC at `/api/v1/mcp` with SSE support and a tool catalog mirroring the API domains (ideas/notes, goals, events, forms, flows, chats, workspaces, tags, trash, vault metadata, agents, search). Tools run with the caller's PAT scopes and user id.
+- **MCP**: Streamable HTTP JSON-RPC at `/api/v1/mcp` with SSE support and a tool catalog mirroring the API domains (ideas/notes, goals, events, forms, flows, chats, workspaces, tags, trash, vault metadata, agents, search). Tools run with the caller's PAT scopes and user id. Unauthenticated `tools/call` is allowed for the public `bootstrap_actor` and `recover_actor` tools (IP-throttled); protected tools require a bearer token in the header or embedded `bearerToken` argument.
 - **CLI (`@kylrix/cli`)**: local-first SQLite cache and domain commands (`notes`, `goals`, `ideas`, `flows`, `workspaces`, `sync`, `selfhost`, `login`, `setup agent`, `mcp`). `kylrix setup agent` writes MCP configs that launch `{ command: "kylrix", args: ["mcp"] }` — a stdio bridge that reads credentials from the managed keychain. **No token is ever written to a config file**; generated config and skill paths are added to `.gitignore`.
 - **VS Code extension** (`packages/vscode`) reuses the same API/MCP surface. Generated MCP configs are uncommitted, secret-free launchers.
 - **WebMCP and REST** share the same handler and scope checks; MCP is preferred, REST is a fallback for missing capabilities.

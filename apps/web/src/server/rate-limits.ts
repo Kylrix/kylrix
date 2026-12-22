@@ -7,6 +7,8 @@ import type { BearerAuth } from './pats'
 
 export type RateLimitWindow = { perMinute: number; perDay: number }
 
+export const UNVERIFIED_RATE_LIMITS: RateLimitWindow = { perMinute: 8, perDay: 125 }
+
 export const TIER_RATE_LIMITS: Record<EntitlementTier, RateLimitWindow> = {
   FREE: { perMinute: 30, perDay: 500 },
   CONTRIBUTOR: { perMinute: 600, perDay: 50_000 },
@@ -133,7 +135,8 @@ function rateKeys(now: Date): { minuteKey: string; dayKey: string; minuteRetryAf
 export async function enforceApiRateLimit(auth: BearerAuth): Promise<void> {
   if (selfHostedUnlockEnabled()) return
   const context = await resolveUserPlanContext(auth.userId)
-  const limits = rateLimitsForTier(context.tier)
+  const unverified = !context.emailVerified
+  const limits = unverified ? UNVERIFIED_RATE_LIMITS : rateLimitsForTier(context.tier)
   const now = new Date()
   const keys = rateKeys(now)
   try {
@@ -144,14 +147,18 @@ export async function enforceApiRateLimit(auth: BearerAuth): Promise<void> {
       : await incrementUserCounters(auth.userId, keys.minuteKey, keys.dayKey, now.toISOString())
     if (counters.minuteCount > limits.perMinute) {
       throw new TokenRateLimitError(
-        `Rate limit exceeded: ${limits.perMinute} requests per minute on your plan. Upgrade for higher limits.`,
+        unverified
+          ? `Unverified actors are limited to ${limits.perMinute} requests per minute. Verify an email to unlock standard rate limits.`
+          : `Rate limit exceeded: ${limits.perMinute} requests per minute on your plan. Upgrade for higher limits.`,
         'RATE_LIMITED',
         keys.minuteRetryAfter,
       )
     }
     if (counters.dayCount > limits.perDay) {
       throw new TokenRateLimitError(
-        `Rate limit exceeded: ${limits.perDay} requests per day on your plan. Upgrade for higher limits.`,
+        unverified
+          ? `Unverified actors are limited to ${limits.perDay} requests per day. Verify an email to unlock standard rate limits.`
+          : `Rate limit exceeded: ${limits.perDay} requests per day on your plan. Upgrade for higher limits.`,
         'USAGE_EXCEEDED',
         keys.dayRetryAfter,
       )
