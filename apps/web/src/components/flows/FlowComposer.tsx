@@ -1,6 +1,5 @@
-import { ulid } from '@kylrix/protocol'
-import { useState } from 'react'
-import { Plus, Workflow, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Plus, Sparkles, Workflow } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { MarkdownEditor } from '../markdown/MarkdownEditor'
 import { useSidebarPanel } from '../sidebar/NativeSidebar'
@@ -12,7 +11,6 @@ import {
   SidebarGhostButton,
   SidebarLabel,
   SidebarTitleField,
-  SIDEBAR_INPUT,
 } from '../sidebar/SidebarChrome'
 import { TITLE_LIMITS, useAutoTitle } from '../sidebar/useAutoTitle'
 import type { FlowStep } from '../../server/flows'
@@ -27,40 +25,55 @@ import {
   useWorkspace,
   workspaceScopeId,
 } from '../workspace/WorkspaceProvider'
+import {
+  cloneTemplate,
+  getFlowTemplate,
+  sanitizeFlowStep,
+  sanitizeFlowTrigger,
+  validateFlowDraft,
+} from '../../lib/flows/flow-catalog'
+import type {
+  FlowDraftStep,
+  FlowDraftTrigger,
+  FlowTemplate,
+} from '../../lib/flows/flow-catalog'
+import { FlowBuilder, FlowTemplateGallery } from './FlowBuilder'
+import { draftFlowFromPrompt } from '../../server/flow-draft'
 
 const FLOW_KINDS = ['automation', 'agent', 'template'] as const
 
-type DraftStep = { id: string; title: string; detail: string }
-
-function emptyRow(): DraftStep {
-  return { id: ulid(), title: '', detail: '' }
+function defaultTriggers(): FlowDraftTrigger[] {
+  return [{ type: 'manual' }]
 }
 
-function cleanRows(rows: DraftStep[]): FlowStep[] {
-  return rows
-    .map((row) => ({ title: row.title.trim(), detail: row.detail.trim() }))
-    .filter((row) => row.title || row.detail)
+function defaultSteps(): FlowDraftStep[] {
+  return []
 }
-
-const SIDEBAR_INPUT_NESTED = SIDEBAR_INPUT.replace('bg-[var(--ob-surface)]', 'bg-[var(--ob-canvas)]')
 
 export function FlowComposer({
   open,
   onClose,
   onSaved,
+  templateId,
 }: {
   open: boolean
   onClose: () => void
   onSaved?: () => void
+  templateId?: string | null
 }) {
   useSidebarPanel(open, {
     key: 'flow-composer',
-    width: 480,
+    width: 520,
     presentation: 'bottom',
     mobileHeight: 92,
     onClose,
     render: (api) => (
-      <FlowComposerContent api={api} onClose={onClose} onSaved={onSaved} />
+      <FlowComposerContent
+        api={api}
+        onClose={onClose}
+        onSaved={onSaved}
+        templateId={templateId}
+      />
     ),
   })
   return null
@@ -70,23 +83,28 @@ function FlowComposerContent({
   api,
   onClose,
   onSaved,
+  templateId,
 }: {
   api: SidebarLayerApi
   onClose: () => void
   onSaved?: () => void
+  templateId?: string | null
 }) {
   const { active } = useWorkspace()
   const activeWorkspaceId = active ? workspaceScopeId(active) : getStoredActiveWorkspaceId()
   const [description, setDescription] = useState('')
   const [kind, setKind] = useState<(typeof FLOW_KINDS)[number]>('automation')
-  const [triggers, setTriggers] = useState<DraftStep[]>([emptyRow()])
-  const [steps, setSteps] = useState<DraftStep[]>([emptyRow()])
+  const [triggers, setTriggers] = useState<FlowDraftTrigger[]>(defaultTriggers)
+  const [steps, setSteps] = useState<FlowDraftStep[]>(defaultSteps)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const firstTrigger =
-    triggers.map((row) => row.title.trim() || row.detail.trim()).find(Boolean) ?? ''
-  const firstStep = steps.map((row) => row.title.trim() || row.detail.trim()).find(Boolean) ?? ''
-  const autoSource = description.trim() ? description : firstTrigger || firstStep
+  const [assistPrompt, setAssistPrompt] = useState('')
+  const [assistBusy, setAssistBusy] = useState(false)
+  const [assistNote, setAssistNote] = useState<string | null>(null)
+  const [assistIssues, setAssistIssues] = useState<string[]>([])
+  const [templateNotice, setTemplateNotice] = useState<string | null>(null)
+  const firstTrigger = triggers.map((row) => row.title ?? '').find(Boolean) ?? ''
+  const autoSource = description.trim() ? description : firstTrigger
   const {
     title: name,
     visible: titleVisible,
@@ -94,6 +112,15 @@ function FlowComposerContent({
     setTitle: setName,
     resetTitle,
   } = useAutoTitle(autoSource, TITLE_LIMITS.flow)
+
+  const issues = validateFlowDraft({ steps, triggers })
+
+  useEffect(() => {
+    if (!templateId) return
+    const template = getFlowTemplate(templateId)
+    if (!template) return
+    applyTemplate(template)
+  }, [templateId])
 
   const close = () => {
     onClose()
@@ -104,36 +131,75 @@ function FlowComposerContent({
     resetTitle()
     setDescription('')
     setKind('automation')
-    setTriggers([emptyRow()])
-    setSteps([emptyRow()])
+    setTriggers(defaultTriggers())
+    setSteps(defaultSteps())
     setError(null)
+    setAssistPrompt('')
+    setAssistNote(null)
+    setAssistIssues([])
+    setTemplateNotice(null)
   }
 
-  const updateRow = (
-    target: 'triggers' | 'steps',
-    rowId: string,
-    patch: Partial<DraftStep>,
-  ) => {
-    const updater = (rows: DraftStep[]) =>
-      rows.map((row) => (row.id === rowId ? { ...row, ...patch } : row))
-    if (target === 'triggers') setTriggers(updater)
-    else setSteps(updater)
+  function applyTemplate(template: FlowTemplate) {
+    const cloned = cloneTemplate(template)
+    setName(cloned.name)
+    setDescription(cloned.description)
+    setKind(cloned.kind)
+    setTriggers(cloned.triggers)
+    setSteps(cloned.steps)
+    setTemplateNotice(`Loaded template: ${template.name}. Adjust anything you like.`)
+    setError(null)
+    setAssistIssues([])
   }
 
-  const removeRow = (target: 'triggers' | 'steps', rowId: string) => {
-    const updater = (rows: DraftStep[]) => rows.filter((row) => row.id !== rowId)
-    if (target === 'triggers') setTriggers(updater)
-    else setSteps(updater)
+  const draftWithAi = async () => {
+    if (assistBusy || busy) return
+    const prompt = assistPrompt.trim()
+    if (!prompt) {
+      setAssistNote('Describe the outcome you want first.')
+      return
+    }
+    setAssistBusy(true)
+    setAssistNote(null)
+    setAssistIssues([])
+    try {
+      const result = await draftFlowFromPrompt({
+        data: { prompt, workspaceId: activeWorkspaceId ?? null },
+      })
+      setName(result.draft.name)
+      setDescription(result.draft.description)
+      if (FLOW_KINDS.includes(result.draft.kind as (typeof FLOW_KINDS)[number])) {
+        setKind(result.draft.kind as (typeof FLOW_KINDS)[number])
+      }
+      setTriggers(result.draft.triggers)
+      setSteps(result.draft.steps)
+      setAssistNote(result.note)
+      setAssistIssues(result.issues)
+      setTemplateNotice(null)
+    } catch (err) {
+      setAssistNote(err instanceof Error ? err.message : 'Could not draft this flow right now.')
+    } finally {
+      setAssistBusy(false)
+    }
   }
 
   const submit = async () => {
     if (busy) return
     if (!name.trim()) {
-      setError('Write a description or add a trigger to start this flow.')
+      setError('Give this flow a name, or write a description and we will name it.')
       return
     }
-    const nextTriggers = cleanRows(triggers)
-    const nextSteps = cleanRows(steps)
+    const nextSteps = steps
+      .map((step) => sanitizeFlowStep(step))
+      .filter((step): step is FlowDraftStep => Boolean(step)) as FlowStep[]
+    const nextTriggers = triggers
+      .map((trigger) => sanitizeFlowTrigger(trigger))
+      .filter((trigger): trigger is FlowDraftTrigger => Boolean(trigger)) as FlowStep[]
+    const validation = validateFlowDraft({ steps: nextSteps, triggers: nextTriggers })
+    if (validation.length > 0) {
+      setError(validation[0])
+      return
+    }
     setBusy(true)
     setError(null)
     try {
@@ -156,50 +222,6 @@ function FlowComposerContent({
     }
   }
 
-  const renderRows = (target: 'triggers' | 'steps', rows: DraftStep[], placeholder: string) => (
-    <div className="flex flex-col gap-2">
-      {rows.map((row, index) => (
-        <div
-          key={row.id}
-          className="flex flex-col gap-2.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-3"
-        >
-          <div className="flex items-center gap-2">
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[#A855F7]/30 bg-[#A855F7]/15 font-mono text-[10px] font-bold text-white">
-              {index + 1}
-            </span>
-            <input
-              value={row.title}
-              onChange={(event) => updateRow(target, row.id, { title: event.target.value })}
-              placeholder={placeholder}
-              className={`${SIDEBAR_INPUT_NESTED} min-w-0 flex-1`}
-            />
-            {rows.length > 1 && (
-              <button
-                type="button"
-                onClick={() => removeRow(target, row.id)}
-                aria-label={`Remove ${target} row`}
-                className="rounded-lg border border-transparent p-1.5 text-white transition-colors hover:border-[var(--ob-border-strong)]"
-              >
-                <X size={14} />
-              </button>
-            )}
-          </div>
-          <div className="ml-8">
-            <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-1">
-              <MarkdownEditor
-                value={row.detail}
-                onChange={(next) => updateRow(target, row.id, { detail: next })}
-                placeholder="Details"
-                minHeight={64}
-                className="text-xs leading-5"
-              />
-            </div>
-          </div>
-        </div>
-      ))}
-    </div>
-  )
-
   return (
     <SidebarFrame
       icon={<Workflow size={15} />}
@@ -207,11 +229,12 @@ function FlowComposerContent({
       title="New Flow"
       subtitle="Triggers, steps, and what it should do"
       onClose={close}
-      headerActions={<SidebarClearButton onClick={reset} disabled={busy} />}
+      headerActions={<SidebarClearButton onClick={reset} disabled={busy || assistBusy} />}
       footer={
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="font-mono text-[10px] text-white">
-            {cleanRows(steps).length} steps · {cleanRows(triggers).length} triggers
+            {steps.length} steps · {triggers.length} triggers
+            {issues.length > 0 ? ` · ${issues.length} to fix` : ''}
           </span>
           <div className="flex items-center gap-2">
             <SidebarGhostButton onClick={close} disabled={busy}>
@@ -220,7 +243,7 @@ function FlowComposerContent({
             <SidebarDoneButton
               onClick={() => void submit()}
               busy={busy}
-              disabled={!name.trim()}
+              disabled={!name.trim() || assistBusy || issues.length > 0}
               label="Create flow"
               accent="#A855F7"
             />
@@ -240,17 +263,65 @@ function FlowComposerContent({
         )}
 
         <SidebarCard className="flex flex-col gap-2">
-          <SidebarLabel>Description</SidebarLabel>
+          <SidebarLabel>What should this flow take care of?</SidebarLabel>
           <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-1 transition-colors focus-within:border-[#A855F7]/50">
             <MarkdownEditor
               value={description}
               onChange={setDescription}
-              placeholder="What does this flow take care of?"
-              minHeight={90}
+              placeholder="For example: every new idea gets a follow-up goal, or every Friday I get a review note."
+              minHeight={80}
               autoFocus
             />
           </div>
         </SidebarCard>
+
+        <SidebarCard className="flex flex-col gap-2 border-[#A855F7]/30 bg-[#A855F7]/5">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <SidebarLabel>Draft it with AI</SidebarLabel>
+              <p className="text-[11px] text-white">Describe the outcome once. Review the steps before saving.</p>
+            </div>
+            <Sparkles size={15} className="shrink-0 text-white" />
+          </div>
+          <textarea
+            value={assistPrompt}
+            onChange={(event) => setAssistPrompt(event.target.value)}
+            rows={3}
+            maxLength={1_200}
+            placeholder="When I save a new idea tagged urgent, create a high-priority goal and notify me."
+            className="w-full rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-2 text-xs text-white outline-none placeholder:text-white/60 focus:border-[#A855F7]/60"
+          />
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[10px] text-white">
+              {assistIssues.length > 0 ? `${assistIssues.length} suggestion(s) to review` : 'Only flow text is sent.'}
+            </span>
+            <button
+              type="button"
+              onClick={() => void draftWithAi()}
+              disabled={assistBusy || busy || !assistPrompt.trim()}
+              className="flex items-center gap-1.5 rounded-lg border border-[#A855F7]/50 bg-[#A855F7]/15 px-2.5 py-1.5 text-[11px] font-bold text-white disabled:opacity-40"
+            >
+              <Sparkles size={12} /> {assistBusy ? 'Drafting…' : 'Draft flow'}
+            </button>
+          </div>
+          {assistNote && <p className="text-[11px] leading-4 text-white">{assistNote}</p>}
+          {assistIssues.length > 0 && (
+            <ul className="flex flex-col gap-0.5">
+              {assistIssues.slice(0, 4).map((issue) => (
+                <li key={issue} className="text-[10px] text-white">
+                  • {issue}
+                </li>
+              ))}
+            </ul>
+          )}
+        </SidebarCard>
+
+        <FlowTemplateGallery onUse={applyTemplate} limit={4} />
+        {templateNotice && (
+          <p className="rounded-xl border border-[#22C55E]/25 bg-[#22C55E]/10 px-3 py-2 text-[11px] text-white">
+            {templateNotice}
+          </p>
+        )}
 
         <div className="flex flex-wrap gap-1.5">
           {FLOW_KINDS.map((value) => (
@@ -269,33 +340,24 @@ function FlowComposerContent({
           ))}
         </div>
 
-        <SidebarCard className="flex flex-col gap-2">
-          <div className="flex items-center justify-between">
-            <SidebarLabel>Triggers</SidebarLabel>
-            <button
-              type="button"
-              onClick={() => setTriggers((rows) => [...rows, emptyRow()])}
-              className="flex items-center gap-1 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-1.5 text-[11px] font-bold text-white transition-colors hover:border-[var(--ob-border-strong)]"
-            >
-              <Plus size={12} /> Add trigger
-            </button>
-          </div>
-          {renderRows('triggers', triggers, 'When should this run?')}
-        </SidebarCard>
+        <FlowBuilder
+          value={{ steps, triggers }}
+          onChange={(next) => {
+            setSteps(next.steps)
+            setTriggers(next.triggers)
+          }}
+          currentFlowId={undefined}
+        />
 
-        <SidebarCard className="flex flex-col gap-2">
-          <div className="flex items-center justify-between">
-            <SidebarLabel>Steps</SidebarLabel>
-            <button
-              type="button"
-              onClick={() => setSteps((rows) => [...rows, emptyRow()])}
-              className="flex items-center gap-1 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-1.5 text-[11px] font-bold text-white transition-colors hover:border-[var(--ob-border-strong)]"
-            >
-              <Plus size={12} /> Add step
-            </button>
-          </div>
-          {renderRows('steps', steps, 'What happens?')}
-        </SidebarCard>
+        {steps.length === 0 && (
+          <button
+            type="button"
+            onClick={() => setSteps([{ actionId: 'notify.user', params: { title: 'Flow update' } }])}
+            className="flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#A855F7]/40 px-3 py-3 text-xs font-bold text-white"
+          >
+            <Plus size={13} /> Add your first action
+          </button>
+        )}
 
         {error && (
           <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-white">

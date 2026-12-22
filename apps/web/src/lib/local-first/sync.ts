@@ -40,6 +40,7 @@ import {
 } from '../../server/forms'
 import type { LocalForm } from '../offline/form-store'
 import { createFlow, deleteFlow, setFlowPublic, updateFlow } from '../../server/flows'
+import type { FlowStep } from '../../server/flows'
 import type { LocalFlow } from '../offline/flow-store'
 import {
   createTotpSecret,
@@ -660,12 +661,18 @@ async function syncForm(entry: PendingEntry, row: LocalForm | null): Promise<Syn
   return { updatedAt: version ?? null }
 }
 
-function mapFlowSteps(
-  steps: { title?: string; name?: string; detail?: string; description?: string }[] | undefined,
-) {
+function mapFlowSteps(steps: FlowStep[] | undefined) {
   return steps?.map((step) => ({
-    title: step.title ?? step.name ?? '',
-    detail: step.detail ?? step.description ?? '',
+    ...(step.title ? { title: step.title } : {}),
+    ...(step.detail ? { detail: step.detail } : {}),
+    ...(step.actionId ? { actionId: step.actionId } : {}),
+    ...(step.flowId ? { flowId: step.flowId } : {}),
+    ...(step.params ? { params: step.params } : {}),
+    ...(step.condition ? { condition: step.condition } : {}),
+    ...(step.continueOnError ? { continueOnError: true } : {}),
+    ...(step.type ? { type: step.type } : {}),
+    ...(step.entityKinds?.length ? { entityKinds: step.entityKinds } : {}),
+    ...(step.tags?.length ? { tags: step.tags } : {}),
   }))
 }
 

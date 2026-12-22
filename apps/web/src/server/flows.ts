@@ -14,6 +14,13 @@ import { conflictResult, isStaleExpected, parseExpectedUpdatedAt } from './sync-
 import type { SyncMutationResult } from './sync-guard'
 import { assertProFeature, resolveUserPlanContext } from './billing/entitlements'
 import { canWriteToWorkspace, getWorkspaceCapabilities } from './workspaces'
+import {
+  getFlowAction,
+  getFlowTrigger,
+  sanitizeFlowStep,
+  sanitizeFlowTrigger,
+} from '../lib/flows/flow-catalog'
+import type { FlowDraftStep, FlowDraftTrigger } from '../lib/flows/flow-catalog'
 
 export type Flow = {
   id: string
@@ -189,7 +196,7 @@ export async function listFlowsForUser(userId: string, limit?: number): Promise<
   })
   return visibleRows.map((row) => ({
     id: row.id,
-    ownerId: row.ownerId,
+    ownerId: row.ownerId ?? undefined,
     workflowId: row.workflowId,
     name: row.name,
     description: row.description ?? '',
@@ -206,10 +213,7 @@ export async function listFlowsForUser(userId: string, limit?: number): Promise<
   }))
 }
 
-export type FlowStep = {
-  title: string
-  detail: string
-}
+export type FlowStep = FlowDraftStep & FlowDraftTrigger
 
 export type FlowDetail = Flow & {
   steps: FlowStep[]
@@ -217,32 +221,57 @@ export type FlowDetail = Flow & {
   isOwner: boolean
 }
 
-function parseSteps(raw: string | null): FlowStep[] {
+function parseFlowEntries(raw: string | null, kind: 'step' | 'trigger'): FlowStep[] {
   if (!raw) return []
   try {
     const parsed: unknown = JSON.parse(raw)
     if (!Array.isArray(parsed)) return []
-    return parsed.map((entry, index) => {
-      if (!entry || typeof entry !== 'object') {
-        return { title: String(entry ?? 'Step'), detail: '' }
+    const output: FlowStep[] = []
+    parsed.forEach((entry, index) => {
+      if (typeof entry === 'string') {
+        const text = entry.trim()
+        if (text) output.push({ title: text.slice(0, 140), detail: '' })
+        return
       }
-      const record = entry as Record<string, unknown>
-      const title =
-        (typeof record.name === 'string' && record.name) ||
-        (typeof record.title === 'string' && record.title) ||
-        (typeof record.type === 'string' && record.type) ||
-        (typeof record.tool === 'string' && record.tool) ||
-        `Step ${index + 1}`
-      const detail =
-        (typeof record.description === 'string' && record.description) ||
-        (typeof record.prompt === 'string' && record.prompt) ||
-        (typeof record.instruction === 'string' && record.instruction) ||
-        ''
-      return { title, detail }
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return
+      if (kind === 'step') {
+        const step = sanitizeFlowStep(entry)
+        if (!step) return
+        const action = getFlowAction(step.actionId)
+        const title =
+          step.title?.trim() ||
+          action?.label ||
+          (step.flowId ? `Run flow ${step.flowId}` : '') ||
+          `Step ${index + 1}`
+        output.push({
+          ...step,
+          title,
+          detail: step.detail?.trim() || action?.description || '',
+        })
+        return
+      }
+      const trigger = sanitizeFlowTrigger(entry)
+      if (!trigger) return
+      const definition = getFlowTrigger(trigger.type)
+      const title = trigger.title?.trim() || definition?.label || `Trigger ${index + 1}`
+      output.push({
+        ...trigger,
+        title,
+        detail: trigger.detail?.trim() || definition?.description || '',
+      })
     })
+    return output
   } catch {
     return []
   }
+}
+
+function parseSteps(raw: string | null): FlowStep[] {
+  return parseFlowEntries(raw, 'step')
+}
+
+function parseTriggers(raw: string | null): FlowStep[] {
+  return parseFlowEntries(raw, 'trigger')
 }
 
 async function loadFlowRow(id: string, userId: string) {
@@ -310,7 +339,7 @@ export function toFlowDetail(row: typeof workflows.$inferSelect, isOwner: boolea
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     steps: parseSteps(row.steps),
-    triggers: parseSteps(row.triggers),
+    triggers: parseTriggers(row.triggers),
     isOwner,
   }
 }
@@ -370,39 +399,74 @@ export const getPublicFlow = createServerFn({ method: 'GET' })
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
       steps: parseSteps(row.steps),
-      triggers: parseSteps(row.triggers),
+      triggers: parseTriggers(row.triggers),
       isOwner: false,
     }
   })
 
-function normalizeInputSteps(raw: unknown): { name: string; description: string }[] {
+export function normalizeInputSteps(raw: unknown): FlowStep[] {
   const list = Array.isArray(raw) ? raw : []
-  return list.slice(0, 50).map((entry, index) => {
-    const record = entry && typeof entry === 'object' ? (entry as Record<string, unknown>) : {}
+  const output: FlowStep[] = []
+  list.slice(0, 50).forEach((entry, index) => {
+    const step = sanitizeFlowStep(entry)
+    if (!step) return
+    const action = getFlowAction(step.actionId)
     const title =
-      String(record.title ?? record.name ?? '')
-        .trim()
-        .slice(0, 140) || `Step ${index + 1}`
-    const detail = String(record.detail ?? record.description ?? '')
-      .trim()
-      .slice(0, 4_000)
-    return { name: title, description: detail }
+      step.title?.trim() ||
+      action?.label ||
+      (step.flowId ? `Run flow ${step.flowId}` : '') ||
+      `Step ${index + 1}`
+    output.push({
+      ...step,
+      title,
+      detail: step.detail?.trim() || action?.description || '',
+    })
   })
+  return output
+}
+
+export function normalizeInputTriggers(raw: unknown): FlowStep[] {
+  const list = Array.isArray(raw) ? raw : []
+  const output: FlowStep[] = []
+  list.slice(0, 50).forEach((entry, index) => {
+    const trigger = sanitizeFlowTrigger(entry)
+    if (!trigger) return
+    const definition = getFlowTrigger(trigger.type)
+    const title = trigger.title?.trim() || definition?.label || `Trigger ${index + 1}`
+    output.push({
+      ...trigger,
+      title,
+      detail: trigger.detail?.trim() || definition?.description || '',
+    })
+  })
+  return output
 }
 
 export const createFlow = createServerFn({ method: 'POST' })
-  .validator((input: { id?: string; name?: string; description?: string; kind?: string; workspaceId?: string | null }) => ({
-    id: input.id ? String(input.id).slice(0, 64) : undefined,
-    name: String(input.name ?? '').trim().slice(0, 200),
-    description: String(input.description ?? '').trim().slice(0, 20_000),
-    kind: String(input.kind ?? 'automation').trim().slice(0, 60) || 'automation',
-    workspaceId:
-      input.workspaceId === undefined
-        ? undefined
-        : typeof input.workspaceId === 'string' && input.workspaceId.trim()
-          ? input.workspaceId.trim()
-          : null,
-  }))
+  .validator(
+    (input: {
+      id?: string
+      name?: string
+      description?: string
+      kind?: string
+      workspaceId?: string | null
+      steps?: FlowDraftStep[]
+      triggers?: FlowDraftTrigger[]
+    }) => ({
+      id: input.id ? String(input.id).slice(0, 64) : undefined,
+      name: String(input.name ?? '').trim().slice(0, 200),
+      description: String(input.description ?? '').trim().slice(0, 20_000),
+      kind: String(input.kind ?? 'automation').trim().slice(0, 60) || 'automation',
+      workspaceId:
+        input.workspaceId === undefined
+          ? undefined
+          : typeof input.workspaceId === 'string' && input.workspaceId.trim()
+            ? input.workspaceId.trim()
+            : null,
+      steps: input.steps,
+      triggers: input.triggers,
+    }),
+  )
   .handler(async ({ data }): Promise<SyncMutationResult> => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to create a flow')
@@ -454,6 +518,10 @@ export const createFlow = createServerFn({ method: 'POST' })
           description: data.description,
           flowKind: data.kind,
           metadata,
+          ...(data.steps !== undefined ? { steps: JSON.stringify(normalizeInputSteps(data.steps)) } : {}),
+          ...(data.triggers !== undefined
+            ? { triggers: JSON.stringify(normalizeInputTriggers(data.triggers)) }
+            : {}),
           updatedAt: now,
         })
         .where(eq(workflows.id, data.id as string))
@@ -491,8 +559,8 @@ export const createFlow = createServerFn({ method: 'POST' })
       name: data.name || 'Untitled flow',
       description: data.description,
       niche: 'general',
-      steps: JSON.stringify([]),
-      triggers: JSON.stringify([]),
+      steps: JSON.stringify(normalizeInputSteps(data.steps ?? [])),
+      triggers: JSON.stringify(normalizeInputTriggers(data.triggers ?? [])),
       metadata,
       flowKind: data.kind,
       reviewStatus: 'approved',
@@ -531,8 +599,9 @@ export const createFlow = createServerFn({ method: 'POST' })
 export type FlowPatch = {
   name?: string
   description?: string
-  steps?: { title?: string; name?: string; detail?: string; description?: string }[]
-  triggers?: { title?: string; name?: string; detail?: string; description?: string }[]
+  kind?: string
+  steps?: FlowDraftStep[]
+  triggers?: FlowDraftTrigger[]
 }
 
 async function loadFlowTrashState(userId: string, id: string) {
@@ -598,9 +667,12 @@ async function applyFlowPatch(rowId: string, patch: FlowPatch, now: string) {
   if (patch.description !== undefined) {
     set.description = patch.description.trim().slice(0, 20_000)
   }
+  if (patch.kind !== undefined) {
+    set.flowKind = patch.kind.trim().slice(0, 60) || 'automation'
+  }
   if (patch.steps !== undefined) set.steps = JSON.stringify(normalizeInputSteps(patch.steps))
   if (patch.triggers !== undefined) {
-    set.triggers = JSON.stringify(normalizeInputSteps(patch.triggers))
+    set.triggers = JSON.stringify(normalizeInputTriggers(patch.triggers))
   }
   await db.update(workflows).set(set).where(eq(workflows.id, rowId))
 }
@@ -611,8 +683,8 @@ export const updateFlow = createServerFn({ method: 'POST' })
       id: string
       name?: string
       description?: string
-      steps?: { title?: string; detail?: string }[]
-      triggers?: { title?: string; detail?: string }[]
+      steps?: FlowDraftStep[]
+      triggers?: FlowDraftTrigger[]
       expectedUpdatedAt?: string | null
     }) => ({
       id: String(input.id),
@@ -897,6 +969,7 @@ export const listSharedFlows = createServerFn({ method: 'GET' }).handler(
         triggers: workflows.triggers,
         installCount: workflows.installCount,
         version: workflows.version,
+        createdAt: workflows.createdAt,
         updatedAt: workflows.updatedAt,
       })
       .from(workflows)
@@ -923,6 +996,7 @@ export const listSharedFlows = createServerFn({ method: 'GET' }).handler(
       triggerCount: listLength(row.triggers),
       installCount: row.installCount ?? 0,
       version: row.version ?? 1,
+      createdAt: row.createdAt,
       updatedAt: row.updatedAt,
     }))
   },

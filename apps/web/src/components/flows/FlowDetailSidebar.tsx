@@ -1,16 +1,6 @@
-import { ulid } from '@kylrix/protocol'
 import { useEffect, useState } from 'react'
 import { ObjectOverflowButton } from '../context-menu/ObjectOverflowButton'
-import {
-  Globe,
-  GlobeLock,
-  Layers,
-  Play,
-  Plus,
-  Workflow,
-  X,
-  Zap,
-} from 'lucide-react'
+import { Globe, GlobeLock, Layers, Play, Workflow, Zap } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { MarkdownContent } from '../markdown/MarkdownContent'
 import { MarkdownEditor } from '../markdown/MarkdownEditor'
@@ -21,11 +11,13 @@ import {
   SidebarGhostButton,
   SidebarLabel,
   SidebarTitleField,
-  SIDEBAR_INPUT,
 } from '../sidebar/SidebarChrome'
 import { TITLE_LIMITS } from '../sidebar/useAutoTitle'
 import { formatRelativeTime } from '../../lib/format'
-import type { Flow, FlowDetail, FlowStep } from '../../server/flows'
+import type { Flow, FlowDetail } from '../../server/flows'
+import { FlowBuilder, FlowRecipeSummary } from './FlowBuilder'
+import { validateFlowDraft } from '../../lib/flows/flow-catalog'
+import type { FlowDraftStep, FlowDraftTrigger, FlowParams } from '../../lib/flows/flow-catalog'
 import { getFlow, runFlowNow } from '../../server/flows'
 import { readCacheEntry, readCacheSync, writeCache } from '../../lib/offline/store'
 import { LOCAL_FIRST_TTL_MS } from '../../lib/local-first/freshness'
@@ -45,21 +37,6 @@ import { useLiveObjectRow } from '../../lib/local-first/hooks'
 import { useShareSidebar } from '../share/ShareSidebarProvider'
 
 type FlowView = FlowDetail & { localOnly?: boolean; pendingAction?: 'create' | 'update' }
-type DraftStep = { id: string; title: string; detail: string }
-
-function draftFrom(steps: FlowStep[]): DraftStep[] {
-  return steps.map((step) => ({
-    id: ulid(),
-    title: step.title,
-    detail: step.detail,
-  }))
-}
-
-function plainFrom(steps: DraftStep[]): FlowStep[] {
-  return steps
-    .map((step) => ({ title: step.title.trim(), detail: step.detail.trim() }))
-    .filter((step) => step.title || step.detail)
-}
 
 function flowViewFromLocal(local: LocalFlow): FlowView {
   const base: FlowDetail = {
@@ -90,8 +67,6 @@ function flowViewFromLocal(local: LocalFlow): FlowView {
   }
 }
 
-const SIDEBAR_INPUT_NESTED = SIDEBAR_INPUT.replace('bg-[var(--ob-surface)]', 'bg-[var(--ob-canvas)]')
-
 export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: string }) {
   const { openShare } = useShareSidebar()
   const initialDetail = readCacheSync<FlowDetail>(`flow:${id}`)?.items.find((row) => row.id === id) ?? null
@@ -107,9 +82,14 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   const [editing, setEditing] = useState(false)
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
-  const [steps, setSteps] = useState<DraftStep[]>([])
-  const [triggers, setTriggers] = useState<DraftStep[]>([])
+  const [builderSteps, setBuilderSteps] = useState<FlowDraftStep[]>([])
+  const [builderTriggers, setBuilderTriggers] = useState<FlowDraftTrigger[]>([])
+  const [builderIssues, setBuilderIssues] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
+  const flowOptions = (readCacheSync<Flow>('flows')?.items ?? []).map((row) => ({
+    id: row.id,
+    name: row.name,
+  }))
 
   useEffect(() => {
     const state = { cancelled: false }
@@ -220,8 +200,16 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     if (!flow) return
     setName(flow.name)
     setDescription(flow.description)
-    setSteps(draftFrom(flow.steps))
-    setTriggers(draftFrom(flow.triggers))
+    setBuilderSteps(
+      flow.steps.map((step) => ({
+        ...step,
+        params: step.params
+          ? (JSON.parse(JSON.stringify(step.params)) as FlowParams)
+          : undefined,
+      })),
+    )
+    setBuilderTriggers(flow.triggers.map((trigger) => ({ ...trigger })))
+    setBuilderIssues([])
     setEditing(true)
     setRunMessage(null)
     setError(null)
@@ -229,8 +217,8 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
 
   const patchLocal = async (
     patch: Partial<Pick<Flow, 'name' | 'description' | 'isPublic'>> & {
-      steps?: FlowStep[]
-      triggers?: FlowStep[]
+      steps?: FlowDraftStep[]
+      triggers?: FlowDraftTrigger[]
     },
   ) => {
     if (!flow) return
@@ -253,8 +241,13 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   const saveEdit = async () => {
     if (!flow || busy) return
     if (!name.trim()) return
-    const nextSteps = plainFrom(steps)
-    const nextTriggers = plainFrom(triggers)
+    const issues = validateFlowDraft({ steps: builderSteps, triggers: builderTriggers })
+    if (issues.length > 0) {
+      setBuilderIssues(issues)
+      return
+    }
+    const nextSteps = builderSteps
+    const nextTriggers = builderTriggers
     setBusy(true)
     setError(null)
     try {
@@ -327,81 +320,6 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       setBusy(false)
     }
   }
-
-  const addRow = (target: 'steps' | 'triggers') => {
-    const row: DraftStep = { id: ulid(), title: '', detail: '' }
-    if (target === 'steps') setSteps((prev) => [...prev, row])
-    else setTriggers((prev) => [...prev, row])
-  }
-
-  const updateRow = (
-    target: 'steps' | 'triggers',
-    rowId: string,
-    patch: Partial<DraftStep>,
-  ) => {
-    const updater = (prev: DraftStep[]) =>
-      prev.map((row) => (row.id === rowId ? { ...row, ...patch } : row))
-    if (target === 'steps') setSteps(updater)
-    else setTriggers(updater)
-  }
-
-  const removeRow = (target: 'steps' | 'triggers', rowId: string) => {
-    const updater = (prev: DraftStep[]) => prev.filter((row) => row.id !== rowId)
-    if (target === 'steps') setSteps(updater)
-    else setTriggers(updater)
-  }
-
-  const renderStepRows = (
-    target: 'steps' | 'triggers',
-    rows: DraftStep[],
-    placeholder: string,
-  ) => (
-    <div className="flex flex-col gap-2">
-      {rows.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-[var(--ob-border)] py-5 text-center text-xs text-white">
-          No {target} yet.
-        </p>
-      ) : (
-        rows.map((row, index) => (
-          <div
-            key={row.id}
-            className="flex flex-col gap-2 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-2.5"
-          >
-            <div className="flex items-center gap-2">
-              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[#A855F7]/30 bg-[#A855F7]/15 font-mono text-[10px] font-bold text-white">
-                {index + 1}
-              </span>
-              <input
-                value={row.title}
-                onChange={(event) => updateRow(target, row.id, { title: event.target.value })}
-                placeholder={placeholder}
-                className={`${SIDEBAR_INPUT_NESTED} min-w-0 flex-1`}
-              />
-              <button
-                type="button"
-                onClick={() => removeRow(target, row.id)}
-                className="rounded-lg border border-transparent p-1.5 text-white hover:border-[var(--ob-border-strong)]"
-                aria-label={`Remove ${target} row`}
-              >
-                <X size={14} />
-              </button>
-            </div>
-            <div className="ml-8">
-              <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-1">
-              <MarkdownEditor
-                value={row.detail}
-                onChange={(next) => updateRow(target, row.id, { detail: next })}
-                placeholder="Details"
-                minHeight={64}
-                className="text-xs leading-5"
-              />
-              </div>
-            </div>
-          </div>
-        ))
-      )}
-    </div>
-  )
 
   return (
     <SidebarFrame
@@ -516,33 +434,22 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
             </div>
           </SidebarCard>
 
-          <SidebarCard className="flex flex-col gap-2">
-            <div className="flex items-center justify-between">
-              <SidebarLabel>Triggers</SidebarLabel>
-              <button
-                type="button"
-                onClick={() => addRow('triggers')}
-                className="flex items-center gap-1 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-1 text-[11px] font-bold text-white hover:border-[var(--ob-border-strong)]"
-              >
-                <Plus size={12} /> Add trigger
-              </button>
-            </div>
-            {renderStepRows('triggers', triggers, 'When should this run?')}
-          </SidebarCard>
-
-          <SidebarCard className="flex flex-col gap-2">
-            <div className="flex items-center justify-between">
-              <SidebarLabel>Steps</SidebarLabel>
-              <button
-                type="button"
-                onClick={() => addRow('steps')}
-                className="flex items-center gap-1 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-1 text-[11px] font-bold text-white hover:border-[var(--ob-border-strong)]"
-              >
-                <Plus size={12} /> Add step
-              </button>
-            </div>
-            {renderStepRows('steps', steps, 'What happens?')}
-          </SidebarCard>
+          <FlowBuilder
+            value={{ steps: builderSteps, triggers: builderTriggers }}
+            onChange={(next) => {
+              setBuilderSteps(next.steps)
+              setBuilderTriggers(next.triggers)
+              setBuilderIssues([])
+            }}
+            flowOptions={flowOptions}
+            currentFlowId={flow.id}
+            compact
+          />
+          {builderIssues.length > 0 && (
+            <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-white">
+              {builderIssues[0]}
+            </p>
+          )}
 
           {error && (
             <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-white">
@@ -614,57 +521,7 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
             </div>
           </SidebarCard>
 
-          <section className="flex flex-col gap-2">
-            <SidebarLabel>Triggers</SidebarLabel>
-            {flow.triggers.length === 0 ? (
-              <p className="rounded-2xl border border-dashed border-[var(--ob-border)] py-5 text-center text-xs text-white">
-                No triggers set.
-              </p>
-            ) : (
-              flow.triggers.map((step, index) => (
-                <div
-                  key={`${step.title}-${index}`}
-                  className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4"
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-[#A855F7]/30 bg-[#A855F7]/15 font-mono text-[10px] font-bold text-white">
-                      {index + 1}
-                    </span>
-                    <p className="text-sm font-bold text-white">{step.title || 'Trigger'}</p>
-                  </div>
-                  {step.detail && (
-                    <p className="mt-1.5 pl-7 text-xs leading-5 text-white">{step.detail}</p>
-                  )}
-                </div>
-              ))
-            )}
-          </section>
-
-          <section className="flex flex-col gap-2">
-            <SidebarLabel>Steps</SidebarLabel>
-            {flow.steps.length === 0 ? (
-              <p className="rounded-2xl border border-dashed border-[var(--ob-border)] py-5 text-center text-xs text-white">
-                No steps yet. Edit this flow to add some.
-              </p>
-            ) : (
-              flow.steps.map((step, index) => (
-                <div
-                  key={`${step.title}-${index}`}
-                  className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4"
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-[#A855F7]/30 bg-[#A855F7]/15 font-mono text-[10px] font-bold text-white">
-                      {index + 1}
-                    </span>
-                    <p className="text-sm font-bold text-white">{step.title || 'Step'}</p>
-                  </div>
-                  {step.detail && (
-                    <p className="mt-1.5 pl-7 text-xs leading-5 text-white">{step.detail}</p>
-                  )}
-                </div>
-              ))
-            )}
-          </section>
+          <FlowRecipeSummary triggers={flow.triggers} steps={flow.steps} />
 
           <ObjectMetadataCard
             id={flow.id}

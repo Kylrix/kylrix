@@ -7,9 +7,7 @@ import {
   Globe,
   GlobeLock,
   Pencil,
-  Plus,
   Workflow,
-  X,
 } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { useShellSession } from '../components/shell/ShellSessionProvider'
@@ -30,7 +28,7 @@ import { cancelPending, enqueuePending } from '../lib/local-first/queue'
 import { nudgeSync } from '../lib/local-first/sync'
 import { useLiveObjectRow } from '../lib/local-first/hooks'
 import { readCacheEntry, readCacheSync, writeCache } from '../lib/offline/store'
-import type { Flow, FlowDetail, FlowStep } from '../server/flows'
+import type { Flow, FlowDetail } from '../server/flows'
 import type { FlowSurface } from '../server/flow-bindings'
 import {
   getFlow,
@@ -44,6 +42,9 @@ import {
 import { getCurrentSession } from '../server/session'
 import { MarkdownContent } from '../components/markdown/MarkdownContent'
 import { MarkdownEditor } from '../components/markdown/MarkdownEditor'
+import { FlowBuilder, FlowRecipeSummary } from '../components/flows/FlowBuilder'
+import { validateFlowDraft } from '../lib/flows/flow-catalog'
+import type { FlowDraftStep, FlowDraftTrigger, FlowParams } from '../lib/flows/flow-catalog'
 
 export const Route = createFileRoute('/_app/flows/$id')({
   head: ({ loaderData, params }) => {
@@ -95,117 +96,6 @@ export const Route = createFileRoute('/_app/flows/$id')({
   component: FlowDetailPage,
 })
 
-function StepList({
-  title,
-  steps,
-  empty,
-  busy,
-  onChange,
-}: {
-  title: string
-  steps: FlowStep[]
-  empty: string
-  busy: boolean
-  onChange: (next: FlowStep[]) => void
-}) {
-  const [adding, setAdding] = useState(false)
-  const [stepTitle, setStepTitle] = useState('')
-  const [stepDetail, setStepDetail] = useState('')
-
-  const add = (event: React.FormEvent) => {
-    event.preventDefault()
-    const nextTitle = stepTitle.trim()
-    if (!nextTitle) return
-    onChange([...steps, { title: nextTitle, detail: stepDetail.trim() }])
-    setStepTitle('')
-    setStepDetail('')
-    setAdding(false)
-  }
-
-  return (
-    <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">{title}</h2>
-        <button
-          type="button"
-          onClick={() => setAdding((value) => !value)}
-          className="inline-flex items-center gap-1 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-1 text-[11px] font-medium text-white transition-colors hover:border-white/35"
-        >
-          {adding ? <X size={11} /> : <Plus size={11} />}
-          {adding ? 'Cancel' : 'Add'}
-        </button>
-      </div>
-
-      {steps.length === 0 ? (
-        <p className="mt-2 text-sm text-white">{empty}</p>
-      ) : (
-        <ol className="mt-3 flex flex-col gap-2">
-          {steps.map((step, index) => (
-            <li
-              key={`${title}-${index}-${step.title}`}
-              className="flex gap-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2"
-            >
-              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[var(--ob-surface)] text-[11px] font-semibold text-white">
-                {index + 1}
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium text-[var(--ob-text-strong)]">{step.title}</p>
-                {step.detail && (
-                  <MarkdownContent
-                    content={step.detail}
-                    className="mt-0.5 break-words text-xs leading-5 text-white"
-                  />
-                )}
-              </div>
-              <button
-                type="button"
-                aria-label={`Remove ${step.title}`}
-                disabled={busy}
-                onClick={() => onChange(steps.filter((_, i) => i !== index))}
-                className="flex h-6 w-6 shrink-0 items-center justify-center self-start rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white transition-colors hover:border-white/35 disabled:opacity-40"
-              >
-                <X size={13} />
-              </button>
-            </li>
-          ))}
-        </ol>
-      )}
-
-      {adding && (
-        <form
-          onSubmit={add}
-          className="mt-3 flex flex-col gap-1.5 rounded-xl border border-dashed border-[var(--ob-border)] bg-[var(--ob-canvas)] p-2.5"
-        >
-          <input
-            value={stepTitle}
-            onChange={(event) => setStepTitle(event.target.value)}
-            placeholder={title === 'Triggers' ? 'When this happens…' : 'What to do…'}
-            autoFocus
-            maxLength={140}
-            className="rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-1.5 text-sm text-[var(--ob-text-strong)] outline-none placeholder:text-[var(--ob-text-strong)] focus:border-[var(--ob-primary)]"
-          />
-          <div className="rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-1">
-            <MarkdownEditor
-              value={stepDetail}
-              onChange={setStepDetail}
-              minHeight={64}
-              placeholder="Details (optional)"
-              className="text-xs text-[var(--ob-text)]"
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={busy || !stepTitle.trim()}
-            className="self-end rounded-lg bg-[var(--ob-primary)] px-3 py-1.5 text-xs font-semibold text-[var(--ob-on-primary)] disabled:opacity-40"
-          >
-            Add {title === 'Triggers' ? 'trigger' : 'step'}
-          </button>
-        </form>
-      )}
-    </section>
-  )
-}
-
 function FlowDetailPage() {
   const {
     flow: loaderFlow,
@@ -242,7 +132,14 @@ function FlowDetailPage() {
   const [editing, setEditing] = useState(false)
   const [nameDraft, setNameDraft] = useState('')
   const [descriptionDraft, setDescriptionDraft] = useState('')
+  const [builderSteps, setBuilderSteps] = useState<FlowDraftStep[]>([])
+  const [builderTriggers, setBuilderTriggers] = useState<FlowDraftTrigger[]>([])
+  const [builderIssues, setBuilderIssues] = useState<string[]>([])
   const [cachedFlow, setCachedFlow] = useState<FlowDetail | null>(initialCached)
+  const flowOptions = (readCacheSync<Flow>('flows')?.items ?? []).map((row) => ({
+    id: row.id,
+    name: row.name,
+  }))
   const [pendingFlow, setPendingFlow] = useState<LocalFlow | null>(null)
   const localMode = offline || !signedIn
   const liveFlow = useLiveObjectRow<LocalFlow & FlowDetail>('flow', id, `flow:${id}`)
@@ -428,16 +325,43 @@ function FlowDetailPage() {
     )
   }
 
+  const startEdit = () => {
+    setNameDraft(current.name)
+    setDescriptionDraft(current.description)
+    setBuilderSteps(
+      current.steps.map((step) => ({
+        ...step,
+        params: step.params
+          ? (JSON.parse(JSON.stringify(step.params)) as FlowParams)
+          : undefined,
+      })),
+    )
+    setBuilderTriggers(current.triggers.map((trigger) => ({ ...trigger })))
+    setBuilderIssues([])
+    setEditing(true)
+  }
+
   const save = async (patch: {
     name?: string
     description?: string
-    steps?: FlowStep[]
-    triggers?: FlowStep[]
+    steps?: FlowDraftStep[]
+    triggers?: FlowDraftTrigger[]
   }) => {
     if (busy) return
+    const nextSteps = patch.steps ?? builderSteps
+    const nextTriggers = patch.triggers ?? builderTriggers
+    const issues = validateFlowDraft({ steps: nextSteps, triggers: nextTriggers })
+    if (issues.length > 0) {
+      setBuilderIssues(issues)
+      return
+    }
     setBusy(true)
     try {
-      const queued = buildPendingFlowUpdate(current, patch)
+      const queued = buildPendingFlowUpdate(current, {
+        ...patch,
+        ...(patch.steps ? {} : { steps: nextSteps }),
+        ...(patch.triggers ? {} : { triggers: nextTriggers }),
+      })
       await saveLocalFlow(queued)
       await enqueuePending('flow', current.id, 'upsert')
       nudgeSync()
@@ -566,9 +490,8 @@ function FlowDetailPage() {
             type="button"
             disabled={busy}
             onClick={() => {
-              setNameDraft(current.name)
-              setDescriptionDraft(current.description)
-              setEditing((value) => !value)
+              if (editing) setEditing(false)
+              else startEdit()
             }}
             className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:border-white/35 disabled:opacity-50"
           >
@@ -590,8 +513,8 @@ function FlowDetailPage() {
           </button>
           <ObjectOverflowButton
             kind="flow"
-            id={flow.id}
-            title={title || flow.name || 'Untitled'}
+            id={current.id}
+            title={current.name || 'Untitled'}
             workspaceId={current.workspaceId ?? null}
             row={current}
             onDelete={remove}
@@ -712,7 +635,12 @@ function FlowDetailPage() {
             <form
               onSubmit={(event) => {
                 event.preventDefault()
-                void save({ name: nameDraft, description: descriptionDraft })
+                void save({
+                  name: nameDraft,
+                  description: descriptionDraft,
+                  steps: builderSteps,
+                  triggers: builderTriggers,
+                })
               }}
               className="mt-2 flex flex-col gap-2"
             >
@@ -761,20 +689,60 @@ function FlowDetailPage() {
           )}
         </section>
 
-        <StepList
-          title="Triggers"
-          steps={current.triggers}
-          empty="No triggers yet."
-          busy={busy}
-          onChange={(next) => void save({ triggers: next })}
-        />
-        <StepList
-          title="Steps"
-          steps={current.steps}
-          empty="This flow has no steps yet."
-          busy={busy}
-          onChange={(next) => void save({ steps: next })}
-        />
+        {editing ? (
+          <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">Builder</h2>
+                <p className="text-[11px] text-white">Trigger, then ordered actions. Chain steps with variables.</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditing(false)}
+                disabled={busy}
+                className="text-xs text-white hover:underline disabled:opacity-50"
+              >
+                Cancel editing
+              </button>
+            </div>
+            <FlowBuilder
+              value={{ steps: builderSteps, triggers: builderTriggers }}
+              onChange={(next) => {
+                setBuilderSteps(next.steps)
+                setBuilderTriggers(next.triggers)
+                setBuilderIssues([])
+              }}
+              flowOptions={flowOptions}
+              currentFlowId={current.id}
+            />
+            {builderIssues.length > 0 && (
+              <p className="mt-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-white">
+                {builderIssues[0]}
+              </p>
+            )}
+            <div className="mt-3 flex justify-end">
+              <button
+                type="button"
+                disabled={busy || builderIssues.length > 0}
+                onClick={() =>
+                  void save({
+                    name: nameDraft || current.name,
+                    description: descriptionDraft,
+                    steps: builderSteps,
+                    triggers: builderTriggers,
+                  })
+                }
+                className="rounded-xl bg-[var(--ob-primary)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ob-on-primary)] disabled:opacity-50"
+              >
+                {busy ? 'Saving…' : 'Save flow'}
+              </button>
+            </div>
+          </section>
+        ) : (
+          <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
+            <FlowRecipeSummary triggers={current.triggers} steps={current.steps} />
+          </section>
+        )}
 
         {!localMode && runs.length > 0 && (
           <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">

@@ -763,6 +763,7 @@ async function runAction(
     case 'objects.event.create':
       return createEventFromFlow(params, scope)
     case 'workspace.notify':
+      return notifySelf(params, scope)
     case 'ui.toast':
     case 'ui.notify':
     case 'ui.navigate':

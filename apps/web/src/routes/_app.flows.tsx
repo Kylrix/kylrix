@@ -4,6 +4,8 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { ChevronRight, Download, Plus, Trash2, Workflow, Zap } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { FlowComposer } from '../components/flows/FlowComposer'
+import { FlowTemplateGallery } from '../components/flows/FlowBuilder'
+import type { FlowTemplate } from '../lib/flows/flow-catalog'
 import { useObjectSidebar } from '../components/sidebar/object-sidebar-context'
 import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
 import { useContextMenu } from '../components/context-menu/ContextMenuProvider'
@@ -14,11 +16,7 @@ import { ShareStatusButton } from '../components/share/ShareStatusButton'
 import { useShareSidebar } from '../components/share/ShareSidebarProvider'
 import { SyncStatusDot } from '../components/common/SyncStatusDot'
 import { formatRelativeTime } from '../lib/format'
-import {
-  buildPendingFlowDelete,
-  deleteLocalFlow,
-  saveLocalFlow,
-} from '../lib/offline/flow-store'
+import { deleteLocalFlow, saveLocalFlow } from '../lib/offline/flow-store'
 import type { LocalFlow } from '../lib/offline/flow-store'
 import type { Flow } from '../server/flows'
 import {
@@ -136,6 +134,7 @@ function FlowsPage() {
   const getMoveItems = useWorkspaceMove()
   const cachedFlows = useCachedRows<Flow>('flows')
   const [creating, setCreating] = useState(search.new === true)
+  const [templateId, setTemplateId] = useState<string | null>(null)
   const [installBusyId, setInstallBusyId] = useState<string | null>(null)
   const { rows: localFlows } = useLocalRows<LocalFlow>('flow')
 
@@ -145,7 +144,18 @@ function FlowsPage() {
 
   const closeCreate = () => {
     setCreating(false)
+    setTemplateId(null)
     if (search.new) void navigate({ to: '/flows', search: {}, replace: true })
+  }
+
+  const startFromTemplate = (template: FlowTemplate) => {
+    setTemplateId(template.id)
+    setCreating(true)
+  }
+
+  const startBlank = () => {
+    setTemplateId(null)
+    setCreating(true)
   }
 
   const allFlows = useMemo<FlowView[]>(
@@ -283,7 +293,7 @@ function FlowsPage() {
         action={
           <button
             type="button"
-            onClick={() => setCreating(true)}
+            onClick={startBlank}
             className="inline-flex items-center gap-2 rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-colors hover:bg-[var(--ob-primary-dark)]"
           >
             <Plus size={16} strokeWidth={2.5} />
@@ -300,7 +310,7 @@ function FlowsPage() {
           action={
             <button
               type="button"
-              onClick={() => setCreating(true)}
+              onClick={startBlank}
               className="rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)]"
             >
               Create your first flow
@@ -399,6 +409,21 @@ function FlowsPage() {
         </div>
       )}
 
+      {scopedFlows.length < 4 && (
+        <div className="mt-8 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-4">
+          <FlowTemplateGallery
+            onUse={startFromTemplate}
+            limit={4}
+            title={scopedFlows.length === 0 ? 'Start from a template' : 'Need another flow?'}
+            description={
+              scopedFlows.length === 0
+                ? 'Pick a ready-made recipe, or build one with the AI assist.'
+                : 'Copy a recipe and tweak it in seconds.'
+            }
+          />
+        </div>
+      )}
+
       {signedIn && !offline && discover.length > 0 && (
         <section className="mt-8">
           <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">Discover</h2>
@@ -478,7 +503,7 @@ function FlowsPage() {
         </section>
       )}
 
-      <FlowComposer open={creating} onClose={closeCreate} />
+      <FlowComposer open={creating} onClose={closeCreate} templateId={templateId} />
     </>
   )
 }
