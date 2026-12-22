@@ -13,12 +13,14 @@ import type { Workspace } from '../../server/workspaces'
 import { useWorkspace } from '../workspace/WorkspaceProvider'
 
 function workspaceSubtitle(workspace: Workspace): string {
-  if (workspace.isAgentic) return 'Agent workspace'
+  const legacy = workspace.keyScheme === 'legacy'
+  if (workspace.isAgentic) return legacy ? 'Agent workspace · legacy (no workspace key)' : 'Agent workspace'
   if (workspace.role === 'member') {
     const kind = workspace.isPersonal ? 'Personal · shared' : 'Shared'
-    return `${kind} · ${workspace.scope}${workspace.keychainScope === false ? ' · no keychain' : ''}`
+    return `${kind} · ${workspace.scope}${workspace.keychainScope === false ? ' · no keychain' : ''}${legacy ? ' · legacy' : ''}`
   }
-  return workspace.isPersonal ? 'Personal workspace' : 'Workspace'
+  const base = workspace.isPersonal ? 'Personal workspace' : 'Workspace'
+  return legacy ? `${base} · legacy (no workspace key)` : base
 }
 
 function WorkspacesPanelContent({
@@ -52,6 +54,10 @@ function WorkspacesPanelContent({
 
   const share = async (workspace: Workspace) => {
     setShareError(null)
+    if (workspace.keyScheme === 'legacy') {
+      setShareError('Collaboration is temporarily disabled for this legacy workspace. Create a new workspace to share.')
+      return
+    }
     try {
       const invite = await getWorkspaceInvite({ data: { workspaceId: workspace.id } })
       const scoped = await listWorkspaceScopedInvites({ data: { workspaceId: workspace.id } }).catch(
@@ -141,11 +147,17 @@ function WorkspacesPanelContent({
         <div className="mt-2 flex items-center gap-1.5 border-t border-white/[0.05] pt-2">
           <button
             type="button"
+            disabled={workspace.keyScheme === 'legacy'}
+            title={
+              workspace.keyScheme === 'legacy'
+                ? 'Collaboration is temporarily disabled for legacy workspaces'
+                : undefined
+            }
             onClick={(event) => {
               event.stopPropagation()
               void share(workspace)
             }}
-            className={`flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-bold transition-colors ${
+            className={`flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
               isShared
                 ? 'border border-emerald-500/30 bg-[var(--ob-surface)] text-white'
                 : 'border border-white/[0.08] bg-[var(--ob-surface)] text-white hover:border-white/25'

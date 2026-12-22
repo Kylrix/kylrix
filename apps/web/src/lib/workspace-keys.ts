@@ -20,7 +20,7 @@ function base64ToBytes(value: string): Uint8Array<ArrayBuffer> {
 }
 
 function toArrayBuffer(bytes: Uint8Array<ArrayBuffer>): ArrayBuffer {
-  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
+  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
 }
 
 async function aesGcmEncrypt(
@@ -82,15 +82,14 @@ export async function unwrapIdentityPrivateKey(
 ): Promise<PrivateIdentityJwk> {
   const raw = await aesGcmDecrypt(wrappedPrivateKey, mekBytes)
   const parsed: unknown = JSON.parse(new TextDecoder().decode(raw))
-  if (
-    !parsed ||
-    typeof parsed !== 'object' ||
-    (parsed as JsonWebKey).crv !== 'X25519' ||
-    typeof (parsed as JsonWebKey).d !== 'string'
-  ) {
+  if (!parsed || typeof parsed !== 'object') {
     throw new Error('Identity key payload is invalid')
   }
-  return parsed as PrivateIdentityJwk
+  const candidate = parsed as PrivateIdentityJwk
+  if (candidate.crv !== 'X25519' || typeof candidate.d !== 'string') {
+    throw new Error('Identity key payload is invalid')
+  }
+  return candidate
 }
 
 export function generateWdek(): Uint8Array<ArrayBuffer> {
@@ -202,27 +201,35 @@ export async function unwrapWorkspaceKeyFromEnvelope(input: {
   recipientUserId: string
   recipientKeyId: string
 }): Promise<Uint8Array<ArrayBuffer>> {
-  let envelope: WrappedWorkspaceEnvelope
+  let raw: unknown
   try {
-    envelope = JSON.parse(input.wrappedEnvelope) as WrappedWorkspaceEnvelope
+    raw = JSON.parse(input.wrappedEnvelope)
   } catch {
     throw new Error('Workspace key envelope is invalid')
   }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error('Unsupported workspace key envelope')
+  }
+  const envelope = raw as Record<string, unknown>
+  const { v, alg, epk, salt: saltB64, iv: ivB64, ct: ctB64, aad } = envelope
   if (
-    envelope.v !== 1 ||
-    envelope.alg !== ENVELOPE_ALGORITHM ||
-    !envelope.epk ||
-    typeof envelope.salt !== 'string' ||
-    typeof envelope.iv !== 'string' ||
-    typeof envelope.ct !== 'string' ||
-    typeof envelope.aad !== 'string'
+    v !== 1 ||
+    alg !== ENVELOPE_ALGORITHM ||
+    !epk ||
+    typeof epk !== 'object' ||
+    Array.isArray(epk) ||
+    typeof saltB64 !== 'string' ||
+    typeof ivB64 !== 'string' ||
+    typeof ctB64 !== 'string' ||
+    typeof aad !== 'string'
   ) {
     throw new Error('Unsupported workspace key envelope')
   }
   const expectedAad = workspaceKeyEnvelopeAad(input)
-  if (envelope.aad !== expectedAad) {
+  if (aad !== expectedAad) {
     throw new Error('Workspace key envelope is bound to a different workspace or member')
   }
+  const ephemeralPublicJwk = epk as JsonWebKey
   const privateKey = await crypto.subtle.importKey(
     'jwk',
     input.recipientPrivateKey,
@@ -232,7 +239,7 @@ export async function unwrapWorkspaceKeyFromEnvelope(input: {
   )
   const ephemeralPublic = await crypto.subtle.importKey(
     'jwk',
-    envelope.epk,
+    ephemeralPublicJwk,
     { name: 'X25519' },
     false,
     [],
@@ -242,7 +249,7 @@ export async function unwrapWorkspaceKeyFromEnvelope(input: {
     privateKey,
     256,
   )
-  const salt = base64ToBytes(envelope.salt)
+  const salt = base64ToBytes(saltB64)
   const hkdf = await crypto.subtle.importKey('raw', shared, 'HKDF', false, ['deriveKey'])
   const aesKey = await crypto.subtle.deriveKey(
     { name: 'HKDF', hash: 'SHA-256', salt, info: HKDF_INFO },
@@ -255,11 +262,11 @@ export async function unwrapWorkspaceKeyFromEnvelope(input: {
     const plaintext = await crypto.subtle.decrypt(
       {
         name: 'AES-GCM',
-        iv: base64ToBytes(envelope.iv),
+        iv: base64ToBytes(ivB64),
         additionalData: new TextEncoder().encode(expectedAad),
       },
       aesKey,
-      toArrayBuffer(base64ToBytes(envelope.ct)),
+      toArrayBuffer(base64ToBytes(ctB64)),
     )
     const bytes = new Uint8Array(plaintext)
     if (bytes.length !== 32) throw new Error('Workspace key has invalid length')

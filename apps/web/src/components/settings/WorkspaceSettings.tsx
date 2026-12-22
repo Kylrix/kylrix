@@ -18,6 +18,7 @@ import {
 import type { LucideIcon } from 'lucide-react'
 import { IdentityAvatar } from '../common/IdentityAvatar'
 import { useWorkspace } from '../workspace/WorkspaceProvider'
+import { useVaultSession } from '../vault/VaultSession'
 import { purgeLocalWorkspaceData } from '../../lib/offline/store'
 import type { Workspace, WorkspaceMemberView } from '../../server/workspaces'
 import {
@@ -222,12 +223,16 @@ function WorkspaceDetailsCard({ workspace }: { workspace: Workspace }) {
 function WorkspaceCollaboratorsCard({
   workspaceId,
   workspaceName,
+  keyScheme,
   canManage,
 }: {
   workspaceId: string
   workspaceName: string
+  keyScheme?: Workspace['keyScheme']
   canManage: boolean
 }) {
+  const collaborationDisabled = keyScheme === 'legacy'
+  const { ensureWorkspaceKey } = useVaultSession()
   const [members, setMembers] = useState<WorkspaceMemberView[] | null>(null)
   const [refresh, setRefresh] = useState(0)
   const [refreshing, setRefreshing] = useState(false)
@@ -245,7 +250,12 @@ function WorkspaceCollaboratorsCard({
       if (manual) setRefreshing(true)
       try {
         const rows = await listWorkspaceMembers({ data: { workspaceId } })
-        if (!cancelled) setMembers(rows)
+        if (!cancelled) {
+          setMembers(rows)
+          if (!collaborationDisabled) {
+            void ensureWorkspaceKey(workspaceId).catch(() => undefined)
+          }
+        }
       } catch (caught) {
         if (!cancelled) {
           setMembers((previous) => previous ?? [])
@@ -259,7 +269,7 @@ function WorkspaceCollaboratorsCard({
     return () => {
       cancelled = true
     }
-  }, [workspaceId, refresh])
+  }, [workspaceId, refresh, collaborationDisabled, ensureWorkspaceKey])
 
   const removeMember = async (userId: string) => {
     if (removingId) return
@@ -323,7 +333,7 @@ function WorkspaceCollaboratorsCard({
               const confirming = confirmRemoveId === member.userId
               const removing = removingId === member.userId
               const canRemove = canManage && member.role !== 'owner' && !member.isYou
-              const canEdit = canRemove
+              const canEdit = canRemove && !collaborationDisabled
               return (
                 <li
                   key={member.userId}
@@ -422,7 +432,13 @@ function WorkspaceCollaboratorsCard({
         )}
       </div>
 
-      {canManage ? (
+      {collaborationDisabled ? (
+        <p className="mt-4 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-3 text-xs leading-5 text-white">
+          Collaboration is temporarily disabled for this legacy workspace because it does not have
+          a workspace key. Create a new workspace to add collaborators and share invite links.
+          Existing collaborators can still be removed.
+        </p>
+      ) : canManage ? (
         <>
           <button
             type="button"
@@ -645,6 +661,7 @@ export function WorkspaceSettings() {
         key={`collaborators:${active.id}`}
         workspaceId={active.id}
         workspaceName={active.name}
+        keyScheme={active.keyScheme}
         canManage={active.role === 'owner' || active.scope === 'admin'}
       />
       {!isPersonalOwner && <WorkspaceDangerCard key={`danger:${active.id}`} workspace={active} />}

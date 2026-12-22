@@ -84,6 +84,24 @@ export async function assertWorkspaceKeyReadyForKeychain(workspaceId: string): P
   }
 }
 
+export const LEGACY_WORKSPACE_COLLABORATION_DISABLED_MESSAGE =
+  'Collaboration is temporarily disabled for legacy workspaces without a workspace key. Create a new workspace to collaborate with workspace keys.'
+
+export async function assertWorkspaceCollaborationEnabled(workspaceId: string): Promise<void> {
+  await ensureWorkspaceInviteSchema()
+  const workspaceRow = (
+    await db
+      .select({ keyScheme: workspaces.keyScheme })
+      .from(workspaces)
+      .where(eq(workspaces.id, workspaceId))
+      .limit(1)
+  ).at(0)
+  if (!workspaceRow) throw new Error('Workspace not found')
+  if (workspaceRow.keyScheme === 'legacy') {
+    throw new Error(LEGACY_WORKSPACE_COLLABORATION_DISABLED_MESSAGE)
+  }
+}
+
 async function currentUserId(): Promise<string | null> {
   const session = await auth.api.getSession({ headers: getRequestHeaders() })
   return session?.user.id ?? null
@@ -421,6 +439,7 @@ export async function ensurePersonalWorkspace(userId: string): Promise<void> {
         description: '',
         slug: null,
         inviteCode: mintInviteCode(),
+        keyScheme: 'pending',
         isPublic: false,
         isAgentic: false,
         isLocked: false,
@@ -768,9 +787,10 @@ export const listWorkspaces = createServerFn({ method: 'GET' }).handler(
         role: 'owner' as const,
         scope: 'admin' as const,
         keychainScope: true,
-        keyScheme: (row.keyScheme === 'pending' || row.keyScheme === 'wdek_v1'
-          ? row.keyScheme
-          : 'legacy') as Workspace['keyScheme'],
+        keyScheme:
+          row.keyScheme === 'pending' || row.keyScheme === 'wdek_v1'
+            ? row.keyScheme
+            : 'legacy',
       })),
       ...shared.map((row) => {
         const membership = memberById.get(row.id)
@@ -784,9 +804,10 @@ export const listWorkspaces = createServerFn({ method: 'GET' }).handler(
           role: 'member' as const,
           scope: normalizeAccessScope(role, membership?.accessScope),
           keychainScope: normalizeKeychainScope(role, membership?.keychainScope),
-          keyScheme: (row.keyScheme === 'pending' || row.keyScheme === 'wdek_v1'
-            ? row.keyScheme
-            : 'legacy') as Workspace['keyScheme'],
+          keyScheme:
+            row.keyScheme === 'pending' || row.keyScheme === 'wdek_v1'
+              ? row.keyScheme
+              : 'legacy',
         }
       }),
     ].sort((a, b) => a.name.localeCompare(b.name))
@@ -895,6 +916,7 @@ export async function setWorkspaceMemberPermissions(input: {
   scope: WorkspaceAccessScope
   keychainScope: boolean
 }): Promise<void> {
+  await assertWorkspaceCollaborationEnabled(input.workspaceId)
   if (input.keychainScope) await assertWorkspaceKeyReadyForKeychain(input.workspaceId)
   await db
     .update(workspaceMembers)
@@ -1039,6 +1061,7 @@ export const addWorkspaceMember = createServerFn({ method: 'POST' })
     if (!(await canManageWorkspace(userId, data.workspaceId))) {
       throw new Error('Only workspace admins can add members')
     }
+    await assertWorkspaceCollaborationEnabled(data.workspaceId)
 
     const found = await findWorkspaceCollaboratorByIdentifier(data.identifier)
     if (!found) throw new Error('No Kylrix account matches that email or username')
@@ -1093,7 +1116,7 @@ export const addWorkspaceMember = createServerFn({ method: 'POST' })
         memberUserId: found.id,
         added: true,
         scope: 'write',
-        keychainScope: true,
+        keychainScope,
       },
     })
 
@@ -1155,6 +1178,7 @@ export const updateWorkspaceMember = createServerFn({ method: 'POST' })
     if (!(await canManageWorkspace(actorId, data.workspaceId))) {
       throw new Error('Only workspace admins can change member permissions')
     }
+    await assertWorkspaceCollaborationEnabled(data.workspaceId)
 
     const workspaceRows = await db
       .select({ creatorId: workspaces.creatorId, ownerId: workspaces.ownerId })
@@ -1477,6 +1501,7 @@ export async function listWorkspaceInviteLinks(
   viewerId: string,
 ): Promise<{ defaultInvite: WorkspaceInvite; invites: WorkspaceScopedInviteView[] }> {
   await ensureWorkspaceInviteSchema()
+  await assertWorkspaceCollaborationEnabled(workspaceId)
   const defaultRow = await ensureWorkspaceDefaultInviteRow(workspaceId)
   const scopedRows = await loadWorkspaceScopedInviteRows(workspaceId)
   const usesByCode = await loadWorkspaceInviteUses(workspaceId, [
@@ -1504,6 +1529,7 @@ export async function ensureWorkspaceInviteLink(input: {
   noReuse?: boolean
 }): Promise<EnsureWorkspaceInviteResult> {
   await ensureWorkspaceInviteSchema()
+  await assertWorkspaceCollaborationEnabled(input.workspaceId)
   if (input.keychainScope) await assertWorkspaceKeyReadyForKeychain(input.workspaceId)
   const { workspaceId, userId, scope, keychainScope } = input
   const expiresAt = input.expiresAt === undefined ? null : input.expiresAt
@@ -1628,6 +1654,7 @@ export async function updateWorkspaceInviteLink(input: {
   expiresAt?: string | null
 }): Promise<WorkspaceInviteLink> {
   await ensureWorkspaceInviteSchema()
+  await assertWorkspaceCollaborationEnabled(input.workspaceId)
   if (input.keychainScope) await assertWorkspaceKeyReadyForKeychain(input.workspaceId)
   const now = new Date().toISOString()
   if (input.inviteId === 'default') {
@@ -1790,6 +1817,7 @@ export const ensureWorkspaceInviteForPermissions = createServerFn({ method: 'POS
     if (!(await canManageWorkspace(userId, data.workspaceId))) {
       throw new Error('Only workspace admins can manage invite links')
     }
+    await assertWorkspaceCollaborationEnabled(data.workspaceId)
     if (data.keychainScope) await assertWorkspaceKeyReadyForKeychain(data.workspaceId)
     const expiry = normalizeInviteExpiry({
       expiresAt: data.expiresAt,
@@ -1841,6 +1869,7 @@ export const updateWorkspaceScopedInvite = createServerFn({ method: 'POST' })
     if (!(await canManageWorkspace(userId, data.workspaceId))) {
       throw new Error('Only workspace admins can update scoped invites')
     }
+    await assertWorkspaceCollaborationEnabled(data.workspaceId)
     if (data.keychainScope) await assertWorkspaceKeyReadyForKeychain(data.workspaceId)
     const expiry = normalizeInviteExpiry({
       expiresAt: data.expiresAt,
@@ -1887,6 +1916,7 @@ export const updateWorkspaceDefaultInvite = createServerFn({ method: 'POST' })
     if (!(await canManageWorkspace(userId, data.workspaceId))) {
       throw new Error('Only workspace admins can update the invite link')
     }
+    await assertWorkspaceCollaborationEnabled(data.workspaceId)
     if (data.keychainScope) await assertWorkspaceKeyReadyForKeychain(data.workspaceId)
     const expiry = normalizeInviteExpiry({
       expiresAt: data.expiresAt,
@@ -1934,6 +1964,7 @@ type ResolvedWorkspaceInvite = {
   keychainScope: boolean
   scoped: boolean
   label: string | null
+  legacy: boolean
 }
 
 async function resolveWorkspaceInvite(code: string): Promise<ResolvedWorkspaceInvite | null> {
@@ -1976,6 +2007,7 @@ async function resolveWorkspaceInvite(code: string): Promise<ResolvedWorkspaceIn
       keychainScope: Boolean(scoped.keychainScope) && scoped.keyScheme === 'wdek_v1',
       scoped: true,
       label: scoped.label ?? null,
+      legacy: scoped.keyScheme === 'legacy',
     }
   }
   const row = (
@@ -2011,6 +2043,7 @@ async function resolveWorkspaceInvite(code: string): Promise<ResolvedWorkspaceIn
     keychainScope: Boolean(row.keychainScope) && row.keyScheme === 'wdek_v1',
     scoped: false,
     label: null,
+    legacy: row.keyScheme === 'legacy',
   }
 }
 
@@ -2028,6 +2061,7 @@ export type WorkspaceJoinPreview = {
   keychainScope: boolean
   scoped: boolean
   label: string | null
+  collaborationDisabled: boolean
 }
 
 export const getWorkspaceJoinPreview = createServerFn({ method: 'GET' })
@@ -2063,6 +2097,7 @@ export const getWorkspaceJoinPreview = createServerFn({ method: 'GET' })
       keychainScope: invite.keychainScope,
       scoped: invite.scoped,
       label: invite.label,
+      collaborationDisabled: invite.legacy,
     }
   })
 
@@ -2074,6 +2109,7 @@ export const joinWorkspaceByCode = createServerFn({ method: 'POST' })
     if (!data.code) throw new Error('This invite link is not valid')
     const invite = await resolveWorkspaceInvite(data.code)
     if (!invite) throw new Error('This invite link is no longer valid')
+    if (invite.legacy) throw new Error(LEGACY_WORKSPACE_COLLABORATION_DISABLED_MESSAGE)
     const existing = await getWorkspaceAccess(userId, invite.workspaceId)
     if (existing) {
       if (existing.isOwner) {

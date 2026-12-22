@@ -12,12 +12,14 @@ import type { Workspace } from '../../server/workspaces'
 import { useWorkspace } from '../workspace/WorkspaceProvider'
 
 function workspaceSubtitle(workspace: Workspace): string {
-  if (workspace.isAgentic) return 'Agent workspace'
+  const legacy = workspace.keyScheme === 'legacy'
+  if (workspace.isAgentic) return legacy ? 'Agent workspace · legacy (no workspace key)' : 'Agent workspace'
   if (workspace.role === 'member') {
     const kind = workspace.isPersonal ? 'Personal · shared' : 'Shared'
-    return `${kind} · ${workspace.scope}${workspace.keychainScope === false ? ' · no keychain' : ''}`
+    return `${kind} · ${workspace.scope}${workspace.keychainScope === false ? ' · no keychain' : ''}${legacy ? ' · legacy' : ''}`
   }
-  return workspace.isPersonal ? 'Personal workspace' : 'Workspace'
+  const base = workspace.isPersonal ? 'Personal workspace' : 'Workspace'
+  return legacy ? `${base} · legacy (no workspace key)` : base
 }
 
 function EcosystemPanelContent({
@@ -50,6 +52,10 @@ function EcosystemPanelContent({
 
   const share = async (workspace: Workspace) => {
     setShareError(null)
+    if (workspace.keyScheme === 'legacy') {
+      setShareError('Collaboration is temporarily disabled for this legacy workspace. Create a new workspace to share.')
+      return
+    }
     try {
       const invite = await getWorkspaceInvite({ data: { workspaceId: workspace.id } })
       const scoped = await listWorkspaceScopedInvites({ data: { workspaceId: workspace.id } }).catch(
@@ -150,16 +156,20 @@ function EcosystemPanelContent({
           type="button"
           disabled={!canShare}
           title={
-            !canShare
-              ? 'Only workspace owners and admins can share'
-              : copiedId === workspace?.id
+            workspace?.keyScheme === 'legacy'
+              ? 'Collaboration is temporarily disabled for legacy workspaces'
+              : !canShare
+                ? 'Only workspace owners and admins can share'
+                : copiedId === workspace?.id
                 ? 'Link copied'
                 : 'Share agent workspace'
           }
           aria-label={
-            !canShare
-              ? 'Only workspace owners and admins can share'
-              : copiedId === workspace?.id
+            workspace?.keyScheme === 'legacy'
+              ? 'Collaboration is temporarily disabled for legacy workspaces'
+              : !canShare
+                ? 'Only workspace owners and admins can share'
+                : copiedId === workspace?.id
                 ? 'Link copied'
                 : 'Share agent workspace'
           }
@@ -305,7 +315,9 @@ function EcosystemPanelContent({
                   ? 'var(--ob-tone-indigo-soft)'
                   : 'var(--ob-tone-indigo)',
                 workspace: active,
-                canShare: active.role === 'owner' || active.scope === 'admin',
+                canShare:
+                  (active.role === 'owner' || active.scope === 'admin') &&
+                  active.keyScheme !== 'legacy',
               })}
 
             {workspaces
@@ -320,7 +332,9 @@ function EcosystemPanelContent({
                     ? 'var(--ob-tone-indigo-soft)'
                     : 'var(--ob-tone-indigo)',
                   workspace,
-                  canShare: workspace.role === 'owner' || workspace.scope === 'admin',
+                  canShare:
+                    (workspace.role === 'owner' || workspace.scope === 'admin') &&
+                    workspace.keyScheme !== 'legacy',
                 }),
               )}
 

@@ -125,7 +125,9 @@ import {
   revokeUserWorkspaceAccess,
   revokeWorkspaceInviteLink,
   setWorkspaceMemberPermissions,
+  assertWorkspaceCollaborationEnabled,
   assertWorkspaceKeyReadyForKeychain,
+  LEGACY_WORKSPACE_COLLABORATION_DISABLED_MESSAGE,
   updateWorkspaceInviteLink,
   workspaceKeychainIds,
   workspaceRecipientIds,
@@ -6444,6 +6446,17 @@ export async function apiListWorkspaceCollaborators(userId: string, id: string) 
   }))
 }
 
+async function assertApiWorkspaceCollaborationEnabled(workspaceId: string): Promise<void> {
+  try {
+    await assertWorkspaceCollaborationEnabled(workspaceId)
+  } catch (caught) {
+    throw new ApiError(
+      403,
+      caught instanceof Error ? caught.message : LEGACY_WORKSPACE_COLLABORATION_DISABLED_MESSAGE,
+    )
+  }
+}
+
 export async function apiAddWorkspaceCollaborator(
   userId: string,
   id: string,
@@ -6452,6 +6465,7 @@ export async function apiAddWorkspaceCollaborator(
   if (!(await canManageWorkspace(userId, id))) {
     throw new ApiError(403, 'Only workspace owners can add members')
   }
+  await assertApiWorkspaceCollaborationEnabled(id)
   const identifier = (str(body.identifier, 320) || str(body.email, 320) || str(body.username, 320) || str(body.userId, 320)).trim()
   if (!identifier) throw new ApiError(400, 'Enter an email or username')
 
@@ -6558,6 +6572,7 @@ export async function apiUpdateWorkspaceCollaborator(
   if (!(await canManageWorkspace(userId, id))) {
     throw new ApiError(403, 'Only workspace admins can update members')
   }
+  await assertApiWorkspaceCollaborationEnabled(id)
   const workspaceRows = await db
     .select({ creatorId: workspaces.creatorId, ownerId: workspaces.ownerId })
     .from(workspaces)
@@ -6705,12 +6720,16 @@ async function assertWorkspaceInviteAdmin(
       name: workspaces.name,
       creatorId: workspaces.creatorId,
       ownerId: workspaces.ownerId,
+      keyScheme: workspaces.keyScheme,
     })
     .from(workspaces)
     .where(eq(workspaces.id, workspaceId))
     .limit(1)
   const row = rows.at(0)
   if (!row) throw new ApiError(404, 'Workspace not found')
+  if (row.keyScheme === 'legacy') {
+    throw new ApiError(403, LEGACY_WORKSPACE_COLLABORATION_DISABLED_MESSAGE)
+  }
   if (actor) {
     const resource = {
       type: 'workspace' as const,

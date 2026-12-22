@@ -85,7 +85,7 @@ export const getMyIdentityKey = createServerFn({ method: 'GET' }).handler(
       userId,
       identity: {
         keyId: row.keyId,
-        publicKey: parseJsonObject(row.publicKey) as JsonWebKey,
+        publicKey: parseJsonObject(row.publicKey),
         algorithm: row.algorithm,
         wrappedPrivateKey,
         createdAt: row.createdAt,
@@ -97,10 +97,10 @@ export const getMyIdentityKey = createServerFn({ method: 'GET' }).handler(
 export const registerIdentityKey = createServerFn({ method: 'POST' })
   .validator(
     (input: {
-      keyId: string
-      publicKey: string
+      keyId?: string
+      publicKey?: string
       algorithm?: string
-      wrappedPrivateKey: string
+      wrappedPrivateKey?: string
     }) => ({
       keyId: String(input.keyId ?? '').trim().slice(0, 128),
       publicKey: String(input.publicKey ?? '').slice(0, 16_000),
@@ -193,7 +193,7 @@ export type WorkspaceKeyState = {
 }
 
 export const getWorkspaceKeyState = createServerFn({ method: 'GET' })
-  .validator((input: { workspaceId: string }) => ({
+  .validator((input: { workspaceId?: string }) => ({
     workspaceId: String(input.workspaceId ?? '').trim().slice(0, 128),
   }))
   .handler(async ({ data }): Promise<WorkspaceKeyState> => {
@@ -300,7 +300,7 @@ export const getWorkspaceKeyState = createServerFn({ method: 'GET' })
 
 export const beginWorkspaceKeyEpoch = createServerFn({ method: 'POST' })
   .validator(
-    (input: { workspaceId: string; id: string; retireActive?: boolean }) => ({
+    (input: { workspaceId?: string; id?: string; retireActive?: boolean }) => ({
       workspaceId: String(input.workspaceId ?? '').trim().slice(0, 128),
       id: String(input.id ?? '').trim().slice(0, 128),
       retireActive: input.retireActive === true,
@@ -379,7 +379,7 @@ export type WorkspaceKeyFanout = {
 }
 
 export const getWorkspaceKeyFanout = createServerFn({ method: 'GET' })
-  .validator((input: { workspaceId: string }) => ({
+  .validator((input: { workspaceId?: string }) => ({
     workspaceId: String(input.workspaceId ?? '').trim().slice(0, 128),
   }))
   .handler(async ({ data }): Promise<WorkspaceKeyFanout> => {
@@ -474,7 +474,7 @@ export const getWorkspaceKeyFanout = createServerFn({ method: 'GET' })
       recipients.push({
         userId: identity.userId,
         keyId: identity.keyId,
-        publicKey: parseJsonObject(identity.publicKey) as JsonWebKey,
+        publicKey: parseJsonObject(identity.publicKey),
         algorithm: identity.algorithm,
       })
     }
@@ -484,11 +484,11 @@ export const getWorkspaceKeyFanout = createServerFn({ method: 'GET' })
 export const putWorkspaceKeyEnvelope = createServerFn({ method: 'POST' })
   .validator(
     (input: {
-      workspaceId: string
-      workspaceKeyId: string
-      recipientUserId: string
-      recipientKeyId: string
-      wrappedWdek: string
+      workspaceId?: string
+      workspaceKeyId?: string
+      recipientUserId?: string
+      recipientKeyId?: string
+      wrappedWdek?: string
     }) => ({
       workspaceId: String(input.workspaceId ?? '').trim().slice(0, 128),
       workspaceKeyId: String(input.workspaceKeyId ?? '').trim().slice(0, 128),

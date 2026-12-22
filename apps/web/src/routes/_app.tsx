@@ -102,10 +102,9 @@ function WorkspaceKeyBootstrapper() {
   const { mek, ensureWorkspaceKey } = useVaultSession()
   const workspaceId = active?.id ?? null
   const keyScheme = active?.keyScheme ?? null
-  const personal = active?.isPersonal === true
   useEffect(() => {
-    if (!mek || !workspaceId || personal || !keyScheme || keyScheme === 'legacy') return
+    if (!mek || !workspaceId || !keyScheme || keyScheme === 'legacy') return
     void ensureWorkspaceKey(workspaceId).catch(() => undefined)
-  }, [mek, workspaceId, keyScheme, personal, ensureWorkspaceKey])
+  }, [mek, workspaceId, keyScheme, ensureWorkspaceKey])
   return null
 }

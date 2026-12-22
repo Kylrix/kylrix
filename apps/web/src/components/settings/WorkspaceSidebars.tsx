@@ -49,6 +49,7 @@ import {
   workspaceScopedInvitesCacheKey,
 } from '../../lib/local-first/connection-cache'
 import { readCacheSync, writeCache } from '../../lib/offline/store'
+import { useVaultSession } from '../vault/VaultSession'
 
 const INDIGO = '#6366F1'
 const TEAL = '#14B8A6'
@@ -216,7 +217,9 @@ function AddCollaboratorContent({
   workspaceId: string
   onAdded: (notice: string) => void
 }) {
+  const { ensureWorkspaceKey } = useVaultSession()
   const [identifier, setIdentifier] = useState('')
+  const [keychainScope, setKeychainScope] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -226,7 +229,10 @@ function AddCollaboratorContent({
     setBusy(true)
     setError(null)
     try {
-      await addWorkspaceMember({ data: { workspaceId, identifier: value } })
+      await addWorkspaceMember({ data: { workspaceId, identifier: value, keychainScope } })
+      if (keychainScope) {
+        void ensureWorkspaceKey(workspaceId, { force: true }).catch(() => undefined)
+      }
       onAdded('Collaborator added.')
       api.close()
     } catch (caught) {
@@ -294,6 +300,8 @@ function AddCollaboratorContent({
             account and gain access right away.
           </p>
         </div>
+
+        <KeychainToggle checked={keychainScope} onChange={setKeychainScope} surface="surface" />
 
         {error && (
           <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs leading-5 font-medium text-white">
@@ -364,12 +372,12 @@ function KeychainToggle({
       <span className="min-w-0">
         <span className="flex items-center gap-1.5 text-xs font-bold text-white">
           <KeyRound size={12} />
-          Keychain access
+          Workspace key access
         </span>
         <span className="mt-1 block text-[11px] leading-4 font-medium text-white">
-          Independent of the role above: lets the recipient decrypt and view items secured by your
-          managed keychain (Secrets, Auth codes, encrypted Ideas/Goals) within the chosen role. It
-          never grants keychain management.
+          Independent of the role above: gives the recipient this workspace’s key so they can
+          decrypt items secured to this workspace (Secrets, Auth codes, encrypted Ideas/Goals).
+          They receive only the workspace key, never your personal vault key.
         </span>
       </span>
     </label>
@@ -387,8 +395,8 @@ function PermissionSummary({
     <p className="text-[11px] leading-4 font-medium text-white">
       {SCOPES.find((entry) => entry.value === scope)?.description}{' '}
       {keychainScope
-        ? 'Also decrypts and views items secured by the managed keychain.'
-        : 'Items secured by the keychain stay excluded.'}
+        ? 'Also decrypts and views items secured by the workspace key.'
+        : 'Items secured by the workspace key stay excluded.'}
     </p>
   )
 }
@@ -436,6 +444,7 @@ function EditCollaboratorContent({
   member: WorkspaceMemberView
   onUpdated: (notice: string) => void
 }) {
+  const { ensureWorkspaceKey } = useVaultSession()
   const [scope, setScope] = useState<WorkspaceAccessScope>(member.scope)
   const [keychainScope, setKeychainScope] = useState(member.keychainScope)
   const [busy, setBusy] = useState(false)
@@ -451,6 +460,9 @@ function EditCollaboratorContent({
       await updateWorkspaceMember({
         data: { workspaceId, userId: member.userId, scope, keychainScope },
       })
+      if (keychainScope) {
+        void ensureWorkspaceKey(workspaceId, { force: true }).catch(() => undefined)
+      }
       onUpdated('Collaborator permissions updated.')
       api.close()
     } catch (caught) {

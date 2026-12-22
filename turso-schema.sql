@@ -1126,7 +1126,7 @@ CREATE TABLE workspaces (
     invite_access_scope TEXT NOT NULL DEFAULT 'read',
     invite_keychain_scope INTEGER NOT NULL DEFAULT 0,
     invite_expires_at TEXT,
-    key_scheme TEXT NOT NULL DEFAULT 'legacy',
+    key_scheme TEXT NOT NULL DEFAULT 'pending',
     is_public INTEGER DEFAULT 0,
     is_agentic INTEGER DEFAULT 0,
     is_locked INTEGER DEFAULT 0,

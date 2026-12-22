@@ -93,7 +93,7 @@ type VaultSessionValue = {
     workspaceId: string | null,
     options?: { keyId?: string | null; epoch?: number | null },
   ) => Promise<ResolvedVaultKey>
-  ensureWorkspaceKey: (workspaceId: string) => Promise<void>
+  ensureWorkspaceKey: (workspaceId: string, options?: { force?: boolean }) => Promise<void>
   keychain: VaultKeychainEntry[]
   status: VaultSecurityStatus | null
   refreshKeychain: () => Promise<VaultKeychainEntry[]>
@@ -649,7 +649,7 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
       const requestedEpoch = options?.epoch ?? null
       const entry = requestedId
         ? ring.byId.get(requestedId)
-        : requestedEpoch !== null && requestedEpoch !== undefined
+        : requestedEpoch !== null
           ? ring.byEpoch.get(requestedEpoch)
           : ring.state.activeKey
             ? ring.byId.get(ring.state.activeKey.id)
@@ -669,12 +669,15 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
   )
 
   const ensureWorkspaceKey = useCallback(
-    async (workspaceId: string): Promise<void> => {
+    async (workspaceId: string, options?: { force?: boolean }): Promise<void> => {
       if (!workspaceId || !mekRef.current) return
-      const ring = await loadWorkspaceKeyring(workspaceId)
-      if (ring.state.scheme === 'legacy') return
+      const ring = await loadWorkspaceKeyring(workspaceId, options?.force === true)
+      if (ring.state.scheme === 'legacy' || !ring.state.activeKey) return
+      const activeEntry = ring.byId.get(ring.state.activeKey.id)
+      if (!activeEntry) return
+      await fanoutWorkspaceKey(workspaceId, ring.state.activeKey, activeEntry.wdek)
     },
-    [loadWorkspaceKeyring],
+    [fanoutWorkspaceKey, loadWorkspaceKeyring],
   )
 
   const requireVaultUnlocked = useCallback(

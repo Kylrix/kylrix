@@ -135,7 +135,7 @@ function JoinWorkspacePage() {
                 {preview.scope} access
               </span>
               <span className="rounded-full border border-[var(--ob-border)] px-2.5 py-1 text-white">
-                {preview.keychainScope ? 'Keychain access enabled' : 'No keychain access'}
+                {preview.keychainScope ? 'Workspace key access enabled' : 'No workspace key access'}
               </span>
               {preview.scoped && preview.label && (
                 <span className="rounded-full border border-[var(--ob-border)] px-2.5 py-1 text-white">
@@ -145,8 +145,8 @@ function JoinWorkspacePage() {
             </div>
             <p className="mt-2 text-xs leading-5 text-white">
               {preview.keychainScope
-                ? 'You will be able to view encrypted items pinned to this workspace through the owner’s managed keychain.'
-                : 'Encrypted items such as Secrets, Auth codes, and encrypted Ideas and Goals stay hidden without keychain access.'}
+                ? 'You will be able to view encrypted items pinned to this workspace through the workspace key.'
+                : 'Encrypted items such as Secrets, Auth codes, and encrypted Ideas and Goals stay hidden without workspace key access.'}
             </p>
 
             {error && (
@@ -167,6 +167,23 @@ function JoinWorkspacePage() {
                   >
                     Open workspace
                   </button>
+                </div>
+              ) : preview.collaborationDisabled ? (
+                <div className="flex flex-col gap-3">
+                  <p className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-sm leading-6 text-white">
+                    Collaboration is temporarily disabled for this legacy workspace because it does
+                    not have a workspace key. Ask the owner to create a new workspace to share it.
+                  </p>
+                  {preview.signedIn && (preview.isOwner || preview.alreadyMember) && (
+                    <button
+                      type="button"
+                      onClick={() => void openWorkspace()}
+                      disabled={opening}
+                      className="inline-flex w-fit items-center justify-center rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-colors hover:bg-[var(--ob-primary-dark)] disabled:opacity-50"
+                    >
+                      Open workspace
+                    </button>
+                  )}
                 </div>
               ) : preview.isOwner ? (
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
