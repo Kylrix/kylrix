@@ -751,7 +751,7 @@ export const getPasskeyLoginOptions = createServerFn({ method: 'POST' })
       | { success: false; error: string }
     > => {
       try {
-        const headers = new Headers(getRequestHeaders() as Record<string, string>)
+        const headers = new Headers(getRequestHeaders())
         if (loginOptionsThrottled(`passkey-options:${trustedClientIpFromHeaders(headers)}`)) {
           return { success: false, error: 'Too many attempts. Wait a minute and try again.' }
         }

@@ -335,7 +335,7 @@ export function connectRealtime(userId: string | null): () => void {
       scheduleReconnect()
       return
     }
-    if (closed || !verifyKey) return
+    if (!verifyKey) return
     try {
       const socketUrl = realtimeSocketUrl(roomId)
       if (!socketUrl) return

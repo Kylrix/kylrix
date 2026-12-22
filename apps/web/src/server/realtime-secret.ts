@@ -1,5 +1,6 @@
 import { createHmac, randomBytes } from 'node:crypto'
-import { canonicalRealtimePayload, type RealtimeSignatureFields } from '../lib/realtime-signature'
+import { canonicalRealtimePayload } from '../lib/realtime-signature'
+import type { RealtimeSignatureFields } from '../lib/realtime-signature'
 
 // Process-local fallback keeps the signing scheme closed when a deployment has
 // not configured BETTER_AUTH_SECRET (development/self-host test instances).

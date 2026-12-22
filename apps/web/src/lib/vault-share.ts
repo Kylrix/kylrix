@@ -199,7 +199,7 @@ export async function rotateTotpShareDek(
     url: '',
     wrappedDek: prepared.dek,
     metadata: prepared.metadata,
-    fields: prepared.fields as Record<string, string | null>,
+    fields: prepared.fields,
   }
 }
 

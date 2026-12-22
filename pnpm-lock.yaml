@@ -319,6 +319,9 @@ importers:
       '@clack/prompts':
         specifier: ^0.9.1
         version: 0.9.1
+      '@noble/hashes':
+        specifier: ^2.5.0
+        version: 2.5.0
       commander:
         specifier: ^13.1.0
         version: 13.1.0

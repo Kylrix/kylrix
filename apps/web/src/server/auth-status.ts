@@ -120,7 +120,7 @@ export const checkEmailAuthStatus = createServerFn({ method: 'GET' })
     })
     if (!cleanEmail) return unavailable('Email is required')
 
-    const headers = new Headers(getRequestHeaders() as Record<string, string>)
+    const headers = new Headers(getRequestHeaders())
     const ip = trustedClientIpFromHeaders(headers)
     if (
       statusThrottled(`status:ip:${ip}`, STATUS_IP_MAX) ||

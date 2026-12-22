@@ -1534,7 +1534,7 @@ function randomShareToken(): string {
 
 export const createTotpTempShare = createServerFn({ method: 'POST' })
   .validator((input: { id: string; ciphertext: string }) => ({
-    id: String(input.id ?? '').slice(0, 64),
+    id: String(input.id).slice(0, 64),
     ciphertext: typeof input.ciphertext === 'string' ? input.ciphertext : '',
   }))
   .handler(async ({ data }): Promise<{ token: string; expiresAt: number }> => {
@@ -1572,7 +1572,7 @@ export const createTotpTempShare = createServerFn({ method: 'POST' })
 
 export const consumeTotpTempShare = createServerFn({ method: 'POST' })
   .validator((input: { token: string }) => ({
-    token: String(input.token ?? '').slice(0, 128),
+    token: String(input.token).slice(0, 128),
   }))
   .handler(async ({ data }): Promise<{ ciphertext: string; expiresAt: number } | null> => {
     if (!/^[0-9a-f]{64}$/.test(data.token)) return null

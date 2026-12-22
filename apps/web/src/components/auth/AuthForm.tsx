@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from '@tanstack/react-router'
-import { Fingerprint, KeyRound, Mail, Send } from 'lucide-react'
+import { Fingerprint, KeyRound, Mail } from 'lucide-react'
 import { authClient } from '../../lib/auth-client'
 import { performNativePasskeyAuthentication } from '../../lib/webauthn-utils'
 import {
@@ -362,13 +362,12 @@ export function AuthForm({
   const canUsePasswordSignin =
     status?.exists === true && status.emailPasswordSignin && !status.passwordless
   const showPasswordField = Boolean(status && canUsePasswordSignin)
-  const canSendTelegram = false
   const passwordPlaceholder = 'Enter your account password'
 
-  const sendOtp = async (requestedChannel: 'email' | 'telegram') => {
+  const sendOtp = async () => {
     const cleanEmail = email.trim()
     if (!cleanEmail || busy) return
-    const channel = requestedChannel === 'telegram' && canSendTelegram ? 'telegram' : 'email'
+    const channel = 'email'
     setError(null)
     setBusy(true)
     try {
@@ -423,7 +422,7 @@ export function AuthForm({
   const submitEmailStep = async (event: React.FormEvent) => {
     event.preventDefault()
     if (!showPasswordField) {
-      await sendOtp('email')
+      await sendOtp()
       return
     }
     if (!email.trim() || !password) return
@@ -619,27 +618,16 @@ export function AuthForm({
               <div className="h-px flex-1 bg-[var(--ob-line)]" />
             </div>
 
-            <div className={`grid gap-2 ${canSendTelegram ? 'grid-cols-2' : 'grid-cols-1'}`}>
+            <div className="grid gap-2 grid-cols-1">
               <button
                 type="button"
-                onClick={() => void sendOtp('email')}
+                onClick={() => void sendOtp()}
                 disabled={busy || !email}
                 className="flex h-[48px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-white/12 bg-[var(--ob-canvas)] text-xs font-extrabold text-white transition-all hover:border-white/20 hover:text-white disabled:opacity-50"
               >
                 <Mail className="h-4 w-4" />
                 <span>Email code</span>
               </button>
-              {canSendTelegram && (
-                <button
-                  type="button"
-                  onClick={() => void sendOtp('telegram')}
-                  disabled={busy || !email}
-                  className="flex h-[48px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-white/12 bg-[var(--ob-canvas)] text-xs font-extrabold text-white transition-all hover:border-white/20 hover:text-white disabled:opacity-50"
-                >
-                  <Send className="h-4 w-4" />
-                  <span>Telegram code</span>
-                </button>
-              )}
             </div>
           </>
         ) : (
@@ -658,17 +646,6 @@ export function AuthForm({
                 </>
               )}
             </button>
-            {canSendTelegram && (
-              <button
-                type="button"
-                onClick={() => void sendOtp('telegram')}
-                disabled={busy || !email}
-                className="flex h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-white/12 bg-[var(--ob-canvas)] text-xs font-extrabold text-white transition-all hover:border-white/20 hover:text-white disabled:opacity-50"
-              >
-                <Send className="h-4 w-4" />
-                <span>Send code to Telegram instead</span>
-              </button>
-            )}
           </>
         )}
 
@@ -711,27 +688,16 @@ export function AuthForm({
       )}
       {error && <ErrorBanner error={error} />}
       {!busy && (
-        <div className={`grid gap-2 ${canSendTelegram ? 'grid-cols-2' : 'grid-cols-1'}`}>
+        <div className="grid gap-2 grid-cols-1">
           <button
             type="button"
-            onClick={() => void sendOtp('email')}
+            onClick={() => void sendOtp()}
             disabled={!email}
             className="flex h-[42px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-white/12 bg-[var(--ob-canvas)] text-[11px] font-bold text-white transition-all hover:border-white/20 hover:text-white disabled:opacity-50"
           >
             <Mail className="h-3.5 w-3.5" />
             <span>New email code</span>
           </button>
-          {canSendTelegram && (
-            <button
-              type="button"
-              onClick={() => void sendOtp('telegram')}
-              disabled={!email}
-              className="flex h-[42px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-white/12 bg-[var(--ob-canvas)] text-[11px] font-bold text-white transition-all hover:border-white/20 hover:text-white disabled:opacity-50"
-            >
-              <Send className="h-3.5 w-3.5" />
-              <span>New Telegram code</span>
-            </button>
-          )}
         </div>
       )}
     </div>
