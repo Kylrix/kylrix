@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { LocalStore } from '@/packages/cli/src/local/store';
 import { getClient, hasAuth } from '@/packages/cli/src/client';
 import { resolveEnvironment } from '@/packages/cli/src/config';
+import { openSafeExternalUrl } from './safe-open';
 
 export async function createFormCommand(refreshCb?: () => void) {
   try {
@@ -151,7 +152,9 @@ export async function shareResourceCommand() {
     await vscode.env.clipboard.writeText(shareUrl);
     const open = await vscode.window.showInformationMessage(`Share link copied:\n${shareUrl}`, 'Open link');
     if (open === 'Open link') {
-      await vscode.env.openExternal(vscode.Uri.parse(shareUrl));
+      if (!(await openSafeExternalUrl(shareUrl))) {
+        vscode.window.showWarningMessage('Refused to open an untrusted share link.');
+      }
     }
   } catch (err: any) {
     vscode.window.showErrorMessage(`Failed to build share link: ${err?.message || String(err)}`);

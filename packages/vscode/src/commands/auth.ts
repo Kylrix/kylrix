@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { resolveEnvironment, saveConfig, switchAccount, switchServer, listAccounts, listServers } from '@/packages/cli/src/config';
 import { getClient, hasAuth } from '@/packages/cli/src/client';
 import { autoSyncOnStartup } from './sync';
+import { openSafeExternalUrl } from './safe-open';
 
 export async function loginCommand(refreshCb?: () => void) {
   try {
@@ -76,7 +77,10 @@ export async function loginWithBrowser(refreshCb?: () => void) {
     session.verificationUriComplete ||
     `${baseWebUrl}/pair?code=${encodeURIComponent(session.userCode)}`;
 
-  await vscode.env.openExternal(vscode.Uri.parse(verificationUrl));
+  if (!(await openSafeExternalUrl(verificationUrl))) {
+    vscode.window.showErrorMessage('Kylrix refused to open an untrusted sign-in URL.');
+    return;
+  }
   const choice = await vscode.window.showInformationMessage(
     `Approve Kylrix in your browser, then return here. Code: ${session.userCode}`,
     'Copy code',

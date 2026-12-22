@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { getClient, hasAuth } from '@/packages/cli/src/client';
+import { openSafeExternalUrl } from './safe-open';
 
 function requireCloudClient() {
   if (!hasAuth()) {
@@ -111,7 +112,9 @@ export async function checkoutBillingCommand() {
       const msg = `Crypto deposit address copied:\n${res.depositAddress}\n\nAmount: ${res.cryptoAmount || ''} ${res.ticker || ticker || ''}`;
       const open = await vscode.window.showInformationMessage(msg, { modal: true }, 'Open QR');
       if (open === 'Open QR' && res.qrCodeUrl) {
-        await vscode.env.openExternal(vscode.Uri.parse(res.qrCodeUrl));
+        if (!(await openSafeExternalUrl(res.qrCodeUrl))) {
+          vscode.window.showWarningMessage('Refused to open an untrusted QR link.');
+        }
       }
     } else if (res.checkoutUrl) {
       const open = await vscode.window.showInformationMessage(
@@ -119,7 +122,9 @@ export async function checkoutBillingCommand() {
         'Open checkout',
       );
       if (open === 'Open checkout') {
-        await vscode.env.openExternal(vscode.Uri.parse(res.checkoutUrl));
+        if (!(await openSafeExternalUrl(res.checkoutUrl))) {
+          vscode.window.showWarningMessage('Refused to open an untrusted checkout link.');
+        }
       }
     } else {
       vscode.window.showInformationMessage('Checkout created. Continue in the Kylrix web app to finish payment.');
