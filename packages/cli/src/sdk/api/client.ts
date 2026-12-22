@@ -559,10 +559,12 @@ export class KylrixClient {
         headers: opts.mek ? { 'x-mek': opts.mek } : undefined,
       }),
     delete: (id: string) => this.request('DELETE', `/vault/${id}`),
-    unlockUserMek: (masterPassword?: string) =>
-      this.request<{ mek: string; rawBlob?: string }>('POST', '/vault/unlock', {
-        body: { masterPassword },
-      }),
+    unlockUserMek: () =>
+      this.request<{
+        success: boolean;
+        keychain: { wrappedKey: string; salt: string; params?: unknown; isArgon?: boolean };
+        isArgon?: boolean;
+      }>('POST', '/vault/unlock'),
     keychainStatus: () =>
       this.request<{
         managedEnabled: boolean;
@@ -572,8 +574,8 @@ export class KylrixClient {
       }>('GET', '/vault/keychain/status'),
     resolvePublic: (id: string, opts: { shareKey?: string; format?: string; pure?: boolean } = {}) =>
       this.request<any>('GET', `/vault/public/${id}`, {
+        headers: opts.shareKey ? { 'x-share-key': opts.shareKey } : undefined,
         query: {
-          shareKey: opts.shareKey,
           format: opts.format,
           pure: opts.pure,
         },

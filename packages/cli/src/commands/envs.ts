@@ -8,6 +8,7 @@ import { printError, printInfo, printJson, printSuccess, printTable, printWarnin
 import { getVaultSession } from '../crypto/session';
 import { LocalStore } from '../local/store';
 import { stripCliOptions } from '../lib/utils/args';
+import { buildChildEnv } from '../lib/security/child-env';
 import {
   shouldUseAetMode,
   resolveAetToken,
@@ -307,10 +308,12 @@ export async function resolveEnvSource(
     try {
       const publicEndpoint = `${env.apiUrl}/api/v1/vault/public/${encodeURIComponent(target)}`;
       const query = new URLSearchParams({ format: namesOnly ? 'names' : 'env' });
-      if (extractedKey) query.set('shareKey', extractedKey);
 
       const resp = await fetch(`${publicEndpoint}?${query.toString()}`, {
-        headers: { Accept: 'application/json' },
+        headers: {
+          Accept: 'application/json',
+          ...(extractedKey ? { 'x-share-key': extractedKey } : {}),
+        },
       });
 
       if (resp.ok) {
@@ -692,9 +695,7 @@ async function runAetEnvCommand(
       pc.dim(`⚡ Loaded ${varCount} environment variable(s) from ${sourceLabel} into process memory`),
     );
 
-    const childEnv = { ...process.env, ...resolved.variables };
-    delete childEnv.KYLRIX_AGENT_KEY;
-    delete childEnv.KYLRIX_TOKEN;
+    const childEnv = buildChildEnv(process.env, resolved.variables);
     const [bin, ...args] = commandArgs;
 
     const child = spawn(bin, args, {
@@ -936,9 +937,7 @@ export async function runEnvCommand(
 
     console.log(pc.dim(`⚡ Loaded ${varCount} environment variable(s) from ${sourceLabel} into process memory`));
 
-    const childEnv = { ...process.env, ...resolved.variables };
-    delete childEnv.KYLRIX_AGENT_KEY;
-    delete childEnv.KYLRIX_TOKEN;
+    const childEnv = buildChildEnv(process.env, resolved.variables);
     const [bin, ...args] = commandArgs;
 
     // No POSIX shell: arguments stay literal (no quoting/injection surface).

@@ -43,7 +43,12 @@ export function getVaultSession(): VaultSession | null {
 export function setVaultSession(mekHex: string, expiresInMinutes = 60): VaultSession {
   try {
     if (!fs.existsSync(SESSION_DIR)) {
-      fs.mkdirSync(SESSION_DIR, { recursive: true });
+      fs.mkdirSync(SESSION_DIR, { recursive: true, mode: 0o700 });
+    }
+    try {
+      fs.chmodSync(SESSION_DIR, 0o700);
+    } catch {
+      /* best effort */
     }
     const now = Date.now();
     const session: VaultSession = {
@@ -55,6 +60,12 @@ export function setVaultSession(mekHex: string, expiresInMinutes = 60): VaultSes
       encoding: 'utf-8',
       mode: 0o600,
     });
+    // `mode` is ignored when the file already exists, so tighten it explicitly.
+    try {
+      fs.chmodSync(SESSION_FILE, 0o600);
+    } catch {
+      /* best effort */
+    }
     return session;
   } catch (err: any) {
     throw new Error(`Failed to save vault session: ${err.message}`);

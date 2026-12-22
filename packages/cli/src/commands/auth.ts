@@ -1,4 +1,4 @@
-import { exec } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import pc from 'picocolors';
 import { toBearerCredential } from '@/lib/security/zero-exposure';
 import { getClient } from '../client';
@@ -44,13 +44,20 @@ function resolveIdentity(profile: any, env: ReturnType<typeof resolveEnvironment
 }
 
 function tryOpenBrowser(url: string) {
-  const start =
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return;
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return;
+  const [command, args] =
     process.platform === 'darwin'
-      ? 'open'
+      ? ['open', [url]]
       : process.platform === 'win32'
-      ? 'start'
-      : 'xdg-open';
-  exec(`${start} "${url}"`, () => {});
+        ? ['cmd', ['/c', 'start', '', url]]
+        : ['xdg-open', [url]];
+  execFile(command, args, { windowsHide: true }, () => {});
 }
 
 export async function loginCommand(opts: {

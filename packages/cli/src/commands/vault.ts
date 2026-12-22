@@ -4,6 +4,7 @@ import pc from 'picocolors';
 import { getClient, hasAuth } from '../client';
 import { printError, printJson, printSuccess, printTable, printWarning } from '../formatter';
 import { getVaultSession, setVaultSession, clearVaultSession } from '../crypto/session';
+import { bytesToHex, deriveMekFromMasterPassword } from '../crypto/mek';
 import { LocalStore } from '../local/store';
 import { formatEnvNamesLines, namesOnlyVariables, parseEnvContent } from './envs';
 import { formatEnvCustomFields } from './env-sync';
@@ -11,38 +12,46 @@ import { formatEnvCustomFields } from './env-sync';
 export async function unlockVaultCommand(opts: {
   url?: string;
   token?: string;
-  password?: string;
   expiryMinutes?: string;
   json?: boolean;
 }) {
   try {
     const isAuthed = hasAuth(opts);
-    let masterPassword = opts.password;
+    const passAnswer = await clack.password({
+      message: 'Enter your Master Password:',
+      validate: (val) => (!val ? 'Master Password cannot be empty' : undefined),
+    });
 
-    if (!masterPassword) {
-      const passAnswer = await clack.password({
-        message: 'Enter your Master Password:',
-        validate: (val) => (!val ? 'Master Password cannot be empty' : undefined),
-      });
-
-      if (clack.isCancel(passAnswer)) {
-        clack.cancel('Unlock cancelled.');
-        process.exit(0);
-      }
-      masterPassword = String(passAnswer);
+    if (clack.isCancel(passAnswer)) {
+      clack.cancel('Unlock cancelled.');
+      process.exit(0);
     }
+    const masterPassword = String(passAnswer);
 
     const spinner = clack.spinner();
     spinner.start('Deriving and unlocking Master Encryption Key (MEK)...');
 
     let mek = 'local_mek_active';
     if (isAuthed) {
-      const res = await getClient(opts).vault.unlockUserMek(masterPassword);
-      if (!res.mek) {
+      const res = await getClient(opts).vault.unlockUserMek();
+      const keychain = res.keychain;
+      if (!keychain?.wrappedKey || !keychain.salt) {
+        spinner.stop(pc.red('Unlock failed.'));
+        throw new Error('Set up a master password in the Kylrix app first.');
+      }
+      const derived = await deriveMekFromMasterPassword({
+        password: masterPassword,
+        salt: keychain.salt,
+        wrappedKey: keychain.wrappedKey,
+        params: keychain.params,
+        isArgon: keychain.isArgon,
+      });
+      if (!derived) {
         spinner.stop(pc.red('Unlock failed.'));
         throw new Error('Could not unwrap Master Encryption Key. Verify your Master Password.');
       }
-      mek = res.mek;
+      mek = bytesToHex(derived);
+      derived.fill(0);
     }
 
     const expiry = opts.expiryMinutes ? parseInt(opts.expiryMinutes, 10) : 60;
@@ -50,7 +59,7 @@ export async function unlockVaultCommand(opts: {
     spinner.stop(pc.green('Vault unlocked successfully!'));
 
     if (opts.json) {
-      printJson(session);
+      printJson({ unlocked: true, unlockedAt: session.unlockedAt, expiresAt: session.expiresAt });
       return;
     }
 

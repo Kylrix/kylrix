@@ -8,6 +8,12 @@ import {
 } from '../config';
 import { printError, printInfo, printJson, printSuccess } from '../formatter';
 
+/** Tokens stay on disk; command output is commonly captured in logs/CI. */
+function withoutToken<T extends { token?: string }>(account: T): Omit<T, 'token'> {
+  const { token: _token, ...rest } = account;
+  return rest;
+}
+
 export function listAccountsCommand(opts: { all?: boolean; json?: boolean; url?: string } = {}) {
   const env = resolveEnvironment({ url: opts.url });
 
@@ -21,7 +27,7 @@ export function listAccountsCommand(opts: { all?: boolean; json?: boolean; url?:
           serverUrl: server.baseUrl,
           partitionKey: server.partitionKey,
           activeAccountId: server.activeAccountId,
-          accounts: Object.values(server.accounts),
+          accounts: Object.values(server.accounts).map(withoutToken),
         });
       }
       printJson(result);
@@ -65,7 +71,7 @@ export function listAccountsCommand(opts: { all?: boolean; json?: boolean; url?:
       serverUrl,
       partitionKey,
       activeAccountId,
-      accounts,
+      accounts: accounts.map(withoutToken),
     });
     return;
   }

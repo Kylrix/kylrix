@@ -83,9 +83,19 @@ function saveFallback(data: any): void {
     const fallbackPath = env.siloFallbackPath;
     const dir = path.dirname(fallbackPath);
     if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
+      fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    }
+    try {
+      fs.chmodSync(dir, 0o700);
+    } catch {
+      /* best effort on platforms without POSIX modes */
     }
     fs.writeFileSync(fallbackPath, JSON.stringify(data, null, 2), { encoding: 'utf-8', mode: 0o600 });
+    try {
+      fs.chmodSync(fallbackPath, 0o600);
+    } catch {
+      /* best effort */
+    }
   } catch {}
 }
 

@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process';
 import pc from 'picocolors';
 import { getConfigDir, switchServer } from '../config';
 import { printError, printInfo, printJson, printSuccess, printWarning } from '../formatter';
+import { buildChildEnv } from '../lib/security/child-env';
 
 const DEFAULT_PORT = 5003;
 const DEFAULT_IMAGE = 'ghcr.io/kylrix/kylrix:latest';
@@ -81,6 +82,7 @@ function runContainer(args: string[], capture = false): { ok: boolean; output: s
   const result = spawnSync(containerRuntime, args, {
     encoding: 'utf8',
     stdio: capture ? ['ignore', 'pipe', 'pipe'] : ['ignore', 'inherit', 'inherit'],
+    env: buildChildEnv(process.env),
   });
   return {
     ok: result.status === 0,
@@ -93,7 +95,10 @@ function requireContainerRuntime(): void {
   const candidates = preferred ? [preferred] : ['docker', 'podman'];
 
   for (const runtime of candidates) {
-    const probe = spawnSync(runtime, ['--version'], { encoding: 'utf8' });
+    const probe = spawnSync(runtime, ['--version'], {
+      encoding: 'utf8',
+      env: buildChildEnv(process.env),
+    });
     if (probe.status !== 0) continue;
     containerRuntime = runtime;
     const info = runContainer(['info'], true);
@@ -293,7 +298,6 @@ export async function selfhostCommand(opts: SelfhostOptions): Promise<void> {
     }
   } else {
     if (!opts.json) printInfo(`Starting ${pc.cyan(name)} on port ${pc.bold(String(port))}...`);
-    const envArgs = Object.entries(values).flatMap(([key, value]) => ['-e', `${key}=${value}`]);
     const run = runContainer([
       'run',
       '-d',
@@ -305,7 +309,8 @@ export async function selfhostCommand(opts: SelfhostOptions): Promise<void> {
       `${port}:3000`,
       '-v',
       `${volume}:/app/data`,
-      ...envArgs,
+      '--env-file',
+      getEnvFile(),
       image,
     ], quiet);
     if (!run.ok) {

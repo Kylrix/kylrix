@@ -13,6 +13,30 @@ const CANONICAL_HOST_ALIASES = new Set([
   'www.kylrix.space',
 ]);
 
+function isLoopbackHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  return (
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host === '::1' ||
+    host === '0.0.0.0' ||
+    /^127(?:\.\d{1,3}){3}$/.test(host)
+  );
+}
+
+/**
+ * Bearer credentials and vault material must never cross a cleartext network.
+ * Plain HTTP is allowed only for loopback development targets.
+ */
+function assertSecureBaseUrl(url: URL): void {
+  if (url.protocol !== 'http:') return;
+  if (isLoopbackHost(url.hostname)) return;
+  if (process.env.KYLRIX_ALLOW_INSECURE_HTTP === '1') return;
+  throw new Error(
+    `Refusing to use insecure HTTP base URL "${url.origin}". Use HTTPS for remote hosts, or set KYLRIX_ALLOW_INSECURE_HTTP=1 for a trusted local network.`,
+  );
+}
+
 export interface CliAccountRecord {
   userId: string;
   email?: string;
@@ -82,10 +106,14 @@ export function normalizeBaseUrl(rawUrl?: string): string {
   url = url.replace(/\/api\/v1$/, '').replace(/\/api$/, '');
   try {
     const parsed = new URL(url);
+    assertSecureBaseUrl(parsed);
     if (!parsed.port && CANONICAL_HOST_ALIASES.has(parsed.hostname.toLowerCase())) {
       return DEFAULT_API_URL;
     }
-  } catch {}
+  } catch (err: any) {
+    if (err instanceof TypeError) return url;
+    throw err;
+  }
   return url;
 }
 
@@ -134,7 +162,12 @@ export function getSiloDir(baseUrl?: string, userId?: string): string {
   const accountSlug = getAccountSlug(userId);
   const dir = path.join(getConfigDir(), 'silos', partition, accountSlug);
   if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  }
+  try {
+    fs.chmodSync(dir, 0o700);
+  } catch {
+    /* best effort on platforms without POSIX modes */
   }
   return dir;
 }
@@ -318,9 +351,20 @@ export function loadConfig(): CliMasterConfig {
 export function saveMasterConfig(config: CliMasterConfig): void {
   try {
     if (!fs.existsSync(getConfigDir())) {
-      fs.mkdirSync(getConfigDir(), { recursive: true });
+      fs.mkdirSync(getConfigDir(), { recursive: true, mode: 0o700 });
+    }
+    try {
+      fs.chmodSync(getConfigDir(), 0o700);
+    } catch {
+      /* best effort on platforms without POSIX modes */
     }
     fs.writeFileSync(getConfigFileLocation(), JSON.stringify(config, null, 2), { encoding: 'utf-8', mode: 0o600 });
+    // `mode` is ignored when the file already exists.
+    try {
+      fs.chmodSync(getConfigFileLocation(), 0o600);
+    } catch {
+      /* best effort */
+    }
   } catch (err: any) {
     throw new Error(`Failed to save config to ${getConfigFileLocation()}: ${err.message}`);
   }
@@ -555,6 +599,8 @@ export function resolveEnvironment(cliOptions: { url?: string; token?: string; w
 
   const server = config.servers[apiUrl];
   const account = server?.activeAccountId ? server.accounts[server.activeAccountId] : undefined;
+  const configuredUrl = normalizeBaseUrl(config.currentServer || config.apiUrl || DEFAULT_API_URL);
+  const usingConfiguredServer = apiUrl === configuredUrl;
 
   let token =
     cliOptions.token ||
@@ -565,28 +611,11 @@ export function resolveEnvironment(cliOptions: { url?: string; token?: string; w
       ? toBearerCredential(process.env.KYLRIX_AGENT_KEY as string)
       : undefined) ||
     account?.token ||
-    config.token;
+    (usingConfiguredServer ? config.token : undefined);
 
-  // Multi-source token fallback if not found under active server
-  if (!token && config.servers) {
-    // Check other registered servers for any cached account token.
-    for (const s of Object.values(config.servers)) {
-      if (s.activeAccountId && s.accounts[s.activeAccountId]?.token) {
-        token = s.accounts[s.activeAccountId].token;
-        break;
-      }
-      for (const acc of Object.values(s.accounts || {})) {
-        if (acc.token) {
-          token = acc.token;
-          break;
-        }
-      }
-      if (token) break;
-    }
-  }
-
-  // Check sovereign credentials files
-  if (!token) {
+  // Never reuse credentials stored for a different server, or global legacy
+  // credential files, when the caller targets an explicit cross-server URL.
+  if (!token && usingConfiguredServer) {
     try {
       const userKeyPath = path.join(getConfigDir(), 'credentials', 'user.key');
       if (fs.existsSync(userKeyPath)) {
@@ -595,7 +624,7 @@ export function resolveEnvironment(cliOptions: { url?: string; token?: string; w
       }
     } catch {}
   }
-  if (!token) {
+  if (!token && usingConfiguredServer) {
     try {
       const patKeyPath = path.join(getConfigDir(), 'credentials', 'pat.key');
       if (fs.existsSync(patKeyPath)) {
@@ -604,7 +633,7 @@ export function resolveEnvironment(cliOptions: { url?: string; token?: string; w
       }
     } catch {}
   }
-  if (!token) {
+  if (!token && usingConfiguredServer) {
     try {
       const wsKeyPath = path.join(getConfigDir(), 'credentials', 'workspace.key');
       if (fs.existsSync(wsKeyPath)) {
@@ -613,7 +642,7 @@ export function resolveEnvironment(cliOptions: { url?: string; token?: string; w
       }
     } catch {}
   }
-  if (!token) {
+  if (!token && usingConfiguredServer) {
     try {
       const agentsDir = path.join(getConfigDir(), 'agents');
       if (fs.existsSync(agentsDir)) {

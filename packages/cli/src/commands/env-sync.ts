@@ -1,6 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { buildChildEnv } from '../lib/security/child-env';
 
 export interface RepoIdentity {
   /** Normalized host/owner/repo (no scheme, no .git). */
@@ -71,6 +72,7 @@ function readGit(cwd: string, args: string[]): string | null {
         cwd,
         encoding: 'utf-8',
         stdio: ['ignore', 'pipe', 'ignore'],
+        env: buildChildEnv(process.env),
       }).trim() || null
     );
   } catch {

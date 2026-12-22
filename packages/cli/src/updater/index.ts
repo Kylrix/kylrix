@@ -4,6 +4,7 @@ import * as os from 'node:os';
 import { spawn } from 'node:child_process';
 import pc from 'picocolors';
 import * as clack from '@clack/prompts';
+import { buildChildEnv } from '../lib/security/child-env';
 
 export const PACKAGE_NAME = '@kylrix/cli';
 export const CURRENT_VERSION = '1.0.58';
@@ -110,7 +111,10 @@ export async function executeUpgrade(targetVersion = 'latest', opts: { silent?: 
   const args = installArgs[pm] || installArgs.npm;
 
   return new Promise((resolve, reject) => {
-    const child = spawn(pm, args, { stdio: opts.silent ? 'ignore' : 'inherit' });
+    const child = spawn(pm, args, {
+      stdio: opts.silent ? 'ignore' : 'inherit',
+      env: buildChildEnv(process.env),
+    });
 
     child.on('close', (code) => {
       if (code === 0) {
@@ -144,14 +148,15 @@ function shouldSkipAutoUpdate(): boolean {
 }
 
 /**
- * Silently check the registry and install a newer CLI in a detached process.
- * The current invocation keeps running untouched; the next `kylrix` run uses
- * the upgraded binary. Failures are swallowed so offline/permission errors
- * never break normal commands.
+ * Background self-upgrade is opt-in. Silently installing whatever the registry
+ * currently serves as `latest` on every invocation is a supply-chain risk, so a
+ * user must explicitly set `KYLRIX_AUTO_UPDATE=1` to allow it. Updates are
+ * pinned to the exact version observed when the check ran.
  */
 function launchSilentUpdate(): void {
   if (updateLaunched) return;
   updateLaunched = true;
+  if (process.env.KYLRIX_AUTO_UPDATE !== '1') return;
 
   const pm = detectPackageManager();
   const installArgs: Record<string, string[]> = {
@@ -182,7 +187,10 @@ const { execFile } = require('node:child_process');
       if ((a[i] || 0) < (b[i] || 0)) break;
     }
     if (!newer) return;
-    execFile(${JSON.stringify(pm)}, ${JSON.stringify(args)}, { stdio: 'ignore' }, () => process.exit(0));
+    // Pin to the resolved version instead of the floating @latest tag.
+    const template = ${JSON.stringify(args)};
+    const pinned = template.slice(0, -1).concat(template[template.length - 1].replace(/@latest$/, '@' + latest));
+    execFile(${JSON.stringify(pm)}, pinned, { stdio: 'ignore' }, () => process.exit(0));
   } catch {}
 })();
 `;
@@ -191,7 +199,7 @@ const { execFile } = require('node:child_process');
     spawn(process.execPath, ['-e', script], {
       detached: true,
       stdio: 'ignore',
-      env: { ...process.env, KYLRIX_AUTO_UPDATE_CHILD: '1' },
+      env: buildChildEnv(process.env, { KYLRIX_AUTO_UPDATE_CHILD: '1' }),
     }).unref();
   } catch {}
 }

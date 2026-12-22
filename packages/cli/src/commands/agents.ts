@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { spawn, spawnSync } from 'node:child_process';
 import pc from 'picocolors';
 import { zeroClearBytes, type AetResourceKey } from '@/lib/security/zero-exposure';
+import { buildChildEnv } from '@/lib/security/child-env';
 import {
   resolveAetToken,
   warnIfAetFromFlag,
@@ -133,8 +134,8 @@ export async function connectAgentCommand(
       if (opts.check || bin.length === 0) return;
     }
 
-    const childEnv = { ...process.env, KYLRIX_AGENT_KEY: raw };
-    delete childEnv.KYLRIX_TOKEN; // the child signs in with the agent key only
+    // The child signs in with the agent key only.
+    const childEnv = buildChildEnv(process.env, { KYLRIX_AGENT_KEY: raw }, ['KYLRIX_AGENT_KEY']);
     enclave.close(); // the parent no longer needs the unlock bytes
     const child = spawn(bin[0], bin.slice(1), { stdio: 'inherit', env: childEnv });
     child.on('error', (e) => {

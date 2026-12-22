@@ -12,6 +12,7 @@ import {
 import { resolveEnvInvocationTargets, resolveEnvSources } from './envs';
 import { printError, printJson } from '../formatter';
 import { stripCliOptions } from '../lib/utils/args';
+import { buildChildEnv } from '../lib/security/child-env';
 
 export { buildAetEnvVars };
 
@@ -123,10 +124,8 @@ async function execAetMode(
       console.log(pc.dim(`Loaded ${names.length} secret(s) from your agent key`));
     }
 
-    const childEnv = { ...process.env, ...vars };
     // The child gets the secrets, not the key that unlocks everything else.
-    delete childEnv.KYLRIX_AGENT_KEY;
-    delete childEnv.KYLRIX_TOKEN;
+    const childEnv = buildChildEnv(process.env, vars);
 
     const [bin, ...args] = commandArgs;
     const child = spawn(bin, args, { stdio: 'inherit', env: childEnv, shell: process.platform === 'win32' });
@@ -193,9 +192,7 @@ export async function execCommand(
     console.log(pc.dim(`⚡ [kylrix exec] Injected ${varCount} zero-leak variable(s) from ${sourceLabel} into process RAM`));
 
     // Transient memory allocation for child process env
-    const childEnv = { ...process.env, ...resolved.variables };
-    delete childEnv.KYLRIX_AGENT_KEY;
-    delete childEnv.KYLRIX_TOKEN;
+    const childEnv = buildChildEnv(process.env, resolved.variables);
     const [bin, ...args] = commandArgs;
 
     // No POSIX shell: arguments stay literal (no quoting/injection surface).

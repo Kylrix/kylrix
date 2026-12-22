@@ -632,7 +632,6 @@ const vault = program.command('vault').alias('secrets').description('Secure encr
 vault
   .command('unlock')
   .description('Unlock vault Master Encryption Key (MEK) for temporary session')
-  .option('-p, --password <password>', 'Master Password')
   .option('--expiry <minutes>', 'Session expiry in minutes', '60')
   .action((cmdOpts) => unlockVaultCommand({ ...program.opts(), ...cmdOpts }));
 

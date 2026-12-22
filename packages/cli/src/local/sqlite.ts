@@ -63,12 +63,25 @@ export function getDatabase(targetDbPath?: string, cliOptions?: { url?: string; 
 
   const dir = path.dirname(dbPath);
   if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  }
+  try {
+    fs.chmodSync(dir, 0o700);
+  } catch {
+    /* best effort on platforms without POSIX modes */
   }
 
   const DatabaseSync = getNativeSqlite();
   if (DatabaseSync) {
+    const existed = fs.existsSync(dbPath);
     const db = new DatabaseSync(dbPath);
+    if (!existed) {
+      try {
+        fs.chmodSync(dbPath, 0o600);
+      } catch {
+        /* best effort */
+      }
+    }
     initSqliteSchema(db);
     dbInstances.set(dbPath, db);
     return db;
