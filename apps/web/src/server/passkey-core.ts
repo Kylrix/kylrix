@@ -1,5 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import { getRequestHeaders } from '@tanstack/react-start/server'
+import { configuredPublicOrigin } from '../lib/deployment-mode'
 import { resolvePasskeyRpId } from '../lib/passkey-webauthn-options'
 import { db } from './db/client'
 import { verification } from './db/schema'
@@ -36,14 +37,36 @@ function requestHost(): string {
   }
 }
 
+function loopbackRequestOrigin(): string | null {
+  if (process.env.NODE_ENV === 'production') return null
+  const host = requestHost()
+  if (!host) return null
+  const hostname = host.startsWith('[') ? host.slice(1, host.indexOf(']')) : host.split(':')[0]
+  if (hostname !== 'localhost' && hostname !== '127.0.0.1' && hostname !== '::1') return null
+  return `http://${host}`
+}
+
+/**
+ * WebAuthn RP ID and expected origin come from trusted configuration, never
+ * from the request Host/X-Forwarded-Host. Only loopback dev servers are allowed
+ * to use their own origin.
+ */
 export function resolveOrigin(): { rpID: string; origin: string } {
-  const host = requestHost() || 'localhost'
-  const hostname = host.startsWith('[')
-    ? host.slice(1, host.indexOf(']'))
-    : host.split(':')[0]
-  const rpID = resolvePasskeyRpId(hostname || 'localhost')
-  const protocol = hostname === 'localhost' || hostname.startsWith('127.') ? 'http' : 'https'
-  return { rpID, origin: `${protocol}://${host}` }
+  const origin = loopbackRequestOrigin() || (() => {
+    const configured = configuredPublicOrigin().replace(/\/+$/, '')
+    try {
+      return new URL(configured).origin
+    } catch {
+      return configured
+    }
+  })()
+  let hostname = 'localhost'
+  try {
+    hostname = new URL(origin).hostname
+  } catch {
+    /* keep localhost default */
+  }
+  return { rpID: resolvePasskeyRpId(hostname || 'localhost'), origin }
 }
 
 export function createChallengeToken(challenge: string, expiresAt: number): string {

@@ -147,17 +147,20 @@ export function parsePasskeyMeta(row: PasskeyKeychainRowLike): ParsedPasskeyMeta
   }
 }
 
+const TRUSTED_PARENT_HOSTS: Record<string, string> = {
+  'kylrix.tech': 'kylrix.tech',
+  'www.kylrix.tech': 'kylrix.tech',
+  'kylrix.space': 'kylrix.space',
+  'www.kylrix.space': 'kylrix.space',
+}
+
 export function resolvePasskeyRpId(hostname: string): string {
   const normalized = hostname.trim().toLowerCase().replace(/\.$/, '')
   if (!normalized) return 'localhost'
   if (normalized === 'localhost' || normalized === '127.0.0.1') return normalized
-  if (normalized === 'kylrix.tech' || normalized.endsWith('.kylrix.tech')) {
-    return 'kylrix.tech'
-  }
-  if (normalized === 'kylrix.space' || normalized.endsWith('.kylrix.space')) {
-    return 'kylrix.space'
-  }
-  return normalized
+  // Only the exact known hosts may share a parent RP ID. Arbitrary subdomains
+  // of a parent domain are separate trust boundaries.
+  return TRUSTED_PARENT_HOSTS[normalized] ?? normalized
 }
 
 export function isLocalPasskeyHostname(hostname: string): boolean {
@@ -174,12 +177,8 @@ export function passkeyMatchesHostname(
   const host = hostname.trim().toLowerCase().replace(/\.$/, '')
   if (!host) return false
   if (isLocalPasskeyHostname(host)) return rp === 'localhost' || rp === '127.0.0.1'
-  if (rp === 'kylrix.tech' && (host === 'kylrix.tech' || host.endsWith('.kylrix.tech'))) {
-    return true
-  }
-  if (rp === 'kylrix.space' && (host === 'kylrix.space' || host.endsWith('.kylrix.space'))) {
-    return true
-  }
+  if (rp === 'kylrix.tech') return host === 'kylrix.tech' || host === 'www.kylrix.tech'
+  if (rp === 'kylrix.space') return host === 'kylrix.space' || host === 'www.kylrix.space'
   return rp === host
 }
 
