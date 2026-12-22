@@ -1,0 +1,138 @@
+import { createServerFn } from '@tanstack/react-start'
+import { getRequestHeaders } from '@tanstack/react-start/server'
+import { and, asc, desc, eq, gt, inArray, lte, or } from 'drizzle-orm'
+import { rawAuth } from './auth'
+import { db } from './db/client'
+import { ensureRealtimeEventsSchema } from './db/migrate-realtime'
+import { realtimeEvents, workspaceMembers, workspaces } from './db/schema'
+
+const POLL_LIMIT = 250
+const WORKSPACE_SCOPE_LIMIT = 1_000
+
+export type PolledRealtimeEvent = {
+  type: 'mutation' | 'delete'
+  action: 'create' | 'update' | 'delete'
+  channel: string
+  kind: string
+  id: string
+  rowId: string
+  workspaceId: string | null
+  projectId: string | null
+  tableId: string
+  timestamp: number
+  payload: Record<string, unknown> | null
+  data: Record<string, unknown> | null
+}
+
+export type PollRealtimeResult = {
+  cursor: number | null
+  events: PolledRealtimeEvent[]
+}
+
+function parsePayload(raw: string | null): Record<string, unknown> | null {
+  if (!raw) return null
+  try {
+    const value = JSON.parse(raw)
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+    return value as Record<string, unknown>
+  } catch {
+    return null
+  }
+}
+
+export const pollRealtimeEvents = createServerFn({ method: 'GET' })
+  .validator((input: { cursor?: number | null } | undefined) => {
+    const raw = input?.cursor
+    return {
+      cursor:
+        typeof raw === 'number' && Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : null,
+    }
+  })
+  .handler(async ({ data }): Promise<PollRealtimeResult> => {
+    const session = await rawAuth!.api.getSession({ headers: getRequestHeaders() })
+    if (!session) return { cursor: null, events: [] }
+    const userId = session.user.id
+
+    await ensureRealtimeEventsSchema()
+
+    const [latest] = await db
+      .select({ seq: realtimeEvents.seq })
+      .from(realtimeEvents)
+      .orderBy(desc(realtimeEvents.seq))
+      .limit(1)
+    const maxSeq = latest?.seq ?? 0
+
+    // First poll establishes a cursor without replaying history.
+    const cursor = data.cursor
+    if (cursor === null) return { cursor: maxSeq, events: [] }
+    if (maxSeq <= cursor) return { cursor: maxSeq, events: [] }
+
+    const [memberships, ownedWorkspaces] = await Promise.all([
+      db
+        .select({ workspaceId: workspaceMembers.workspaceId })
+        .from(workspaceMembers)
+        .where(eq(workspaceMembers.userId, userId))
+        .limit(WORKSPACE_SCOPE_LIMIT),
+      db
+        .select({ id: workspaces.id })
+        .from(workspaces)
+        .where(or(eq(workspaces.creatorId, userId), eq(workspaces.ownerId, userId)))
+        .limit(WORKSPACE_SCOPE_LIMIT),
+    ])
+
+    const workspaceIds = Array.from(
+      new Set([
+        ...memberships.map((row) => row.workspaceId).filter((id): id is string => Boolean(id)),
+        ...ownedWorkspaces.map((row) => row.id).filter((id): id is string => Boolean(id)),
+      ]),
+    )
+
+    const scope =
+      workspaceIds.length > 0
+        ? or(eq(realtimeEvents.userId, userId), inArray(realtimeEvents.workspaceId, workspaceIds))
+        : eq(realtimeEvents.userId, userId)
+
+    const rows = await db
+      .select()
+      .from(realtimeEvents)
+      .where(
+        and(
+          gt(realtimeEvents.seq, cursor),
+          lte(realtimeEvents.seq, maxSeq),
+          scope,
+        ),
+      )
+      .orderBy(asc(realtimeEvents.seq))
+      .limit(POLL_LIMIT)
+
+    const lastSeq = rows.at(-1)?.seq
+    const nextCursor =
+      rows.length === POLL_LIMIT && lastSeq !== undefined && lastSeq < maxSeq ? lastSeq : maxSeq
+
+    const events = rows.map((row): PolledRealtimeEvent => {
+      const payload = parsePayload(row.payload)
+      const workspaceId =
+        row.workspaceId ??
+        (typeof payload?.workspaceId === 'string' ? payload.workspaceId : null) ??
+        (typeof payload?.projectId === 'string' ? payload.projectId : null)
+      const action: PolledRealtimeEvent['action'] =
+        row.action === 'delete' ? 'delete' : row.action === 'create' ? 'create' : 'update'
+      const tableId = row.tableId ?? row.kind
+      return {
+        type: action === 'delete' ? 'delete' : 'mutation',
+        action,
+        channel: tableId,
+        kind: row.kind,
+        id: row.rowId,
+        rowId: row.rowId,
+        workspaceId,
+        projectId: workspaceId,
+        tableId,
+        timestamp: row.createdAt,
+        payload,
+        data: payload,
+      }
+    })
+
+    return { cursor: nextCursor, events }
+  })

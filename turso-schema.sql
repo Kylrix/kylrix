@@ -1758,3 +1758,20 @@ CREATE TABLE IF NOT EXISTS public_vault_reports (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS public_vault_reports_item_reporter_idx ON public_vault_reports(item_id, reporter_key);
 CREATE INDEX IF NOT EXISTS public_vault_reports_item_idx ON public_vault_reports(item_id);
+
+-- Lightweight durable realtime feed. Used as a polling fallback when the
+-- WebSocket relay is unreachable or disabled (self-hosted).
+CREATE TABLE IF NOT EXISTS realtime_events (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id TEXT,
+  kind TEXT NOT NULL,
+  row_id TEXT NOT NULL DEFAULT '',
+  action TEXT NOT NULL DEFAULT 'update',
+  workspace_id TEXT,
+  table_id TEXT,
+  payload TEXT,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS realtime_events_user_seq_idx ON realtime_events(user_id, seq);
+CREATE INDEX IF NOT EXISTS realtime_events_workspace_seq_idx ON realtime_events(workspace_id, seq);
+CREATE INDEX IF NOT EXISTS realtime_events_created_idx ON realtime_events(created_at);

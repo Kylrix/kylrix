@@ -17,6 +17,7 @@ import {
 } from './db/schema'
 import { ensureWorkspaceInviteSchema } from './db/migrate-workspaces'
 import { createNotification, notifyWorkspaceCollaborator } from './notifications-send'
+import { broadcastRealtimeEvent } from './realtime'
 import { assertCanCreateWorkspace, assertWorkspaceMemberCapacity } from './billing/entitlements'
 
 export type WorkspaceAccessScope = 'read' | 'write' | 'admin'
@@ -734,6 +735,31 @@ export const listWorkspaces = createServerFn({ method: 'GET' }).handler(
   },
 )
 
+export async function workspaceRecipientIds(workspaceId: string): Promise<string[]> {
+  const ids = new Set<string>()
+  try {
+    const [members, ownerRows] = await Promise.all([
+      db
+        .select({ userId: workspaceMembers.userId })
+        .from(workspaceMembers)
+        .where(eq(workspaceMembers.workspaceId, workspaceId))
+        .limit(500),
+      db
+        .select({ creatorId: workspaces.creatorId, ownerId: workspaces.ownerId })
+        .from(workspaces)
+        .where(eq(workspaces.id, workspaceId))
+        .limit(1),
+    ])
+    for (const member of members) ids.add(member.userId)
+    const owner = ownerRows.at(0)
+    if (owner?.creatorId) ids.add(owner.creatorId)
+    if (owner?.ownerId) ids.add(owner.ownerId)
+  } catch {
+    /* best effort */
+  }
+  return Array.from(ids)
+}
+
 export const createWorkspace = createServerFn({ method: 'POST' })
   .validator((input: { name?: string; description?: string }) => ({
     name: String(input.name ?? '').trim().slice(0, 120),
@@ -772,6 +798,16 @@ export const createWorkspace = createServerFn({ method: 'POST' })
       accessScope: 'admin',
       keychainScope: true,
       createdAt: now,
+    })
+
+    await broadcastRealtimeEvent({
+      userId,
+      kind: 'workspace',
+      rowId: id,
+      action: 'create',
+      workspaceId: id,
+      tableId: 'workspaces',
+      payload: { id, name: data.name, description: data.description },
     })
 
     return { id, name: data.name }
@@ -813,6 +849,21 @@ export async function setWorkspaceMemberPermissions(input: {
         eq(workspaceMembers.userId, input.userId),
       ),
     )
+  await broadcastRealtimeEvent({
+    kind: 'workspace',
+    rowId: input.workspaceId,
+    action: 'update',
+    workspaceId: input.workspaceId,
+    tableId: 'workspaces',
+    payload: {
+      id: input.workspaceId,
+      workspaceId: input.workspaceId,
+      memberUserId: input.userId,
+      scope: input.scope,
+      keychainScope: input.keychainScope,
+      permissionsUpdated: true,
+    },
+  })
 }
 
 export const listWorkspaceMembers = createServerFn({ method: 'GET' })
@@ -952,6 +1003,24 @@ export const addWorkspaceMember = createServerFn({ method: 'POST' })
       createdAt: new Date().toISOString(),
     })
 
+    await broadcastRealtimeEvent({
+      userId,
+      kind: 'workspace',
+      rowId: data.workspaceId,
+      action: 'update',
+      workspaceId: data.workspaceId,
+      tableId: 'workspaces',
+      payload: {
+        id: data.workspaceId,
+        workspaceId: data.workspaceId,
+        name: workspaceRow?.name,
+        memberUserId: found.id,
+        added: true,
+        scope: 'write',
+        keychainScope: true,
+      },
+    })
+
     try {
       const inviterRows = await db
         .select({ name: user.name, username: user.username })
@@ -1085,6 +1154,10 @@ export const removeWorkspaceMember = createServerFn({ method: 'POST' })
     }
     await ensureWorkspaceInviteSchema()
 
+    const recipients = await workspaceRecipientIds(data.workspaceId)
+    if (!recipients.includes(data.userId)) recipients.push(data.userId)
+    if (!recipients.includes(userId)) recipients.push(userId)
+
     await db
       .delete(workspaceMembers)
       .where(
@@ -1093,6 +1166,22 @@ export const removeWorkspaceMember = createServerFn({ method: 'POST' })
           eq(workspaceMembers.userId, data.userId),
         ),
       )
+
+    await broadcastRealtimeEvent({
+      userId,
+      recipientIds: recipients,
+      kind: 'workspace',
+      rowId: data.workspaceId,
+      action: 'update',
+      workspaceId: data.workspaceId,
+      tableId: 'workspaces',
+      payload: {
+        id: data.workspaceId,
+        workspaceId: data.workspaceId,
+        memberUserId: data.userId,
+        removed: true,
+      },
+    })
 
     return { ok: true }
   })
@@ -1882,6 +1971,24 @@ export const joinWorkspaceByCode = createServerFn({ method: 'POST' })
       joined: true,
     })
 
+    await broadcastRealtimeEvent({
+      userId,
+      kind: 'workspace',
+      rowId: invite.workspaceId,
+      action: 'update',
+      workspaceId: invite.workspaceId,
+      tableId: 'workspaces',
+      payload: {
+        id: invite.workspaceId,
+        workspaceId: invite.workspaceId,
+        name: invite.name,
+        memberUserId: userId,
+        joined: true,
+        scope: invite.scope,
+        keychainScope: invite.keychainScope,
+      },
+    })
+
     try {
       const ownerId = invite.ownerId ?? invite.creatorId
       if (ownerId && ownerId !== userId) {
@@ -1944,6 +2051,21 @@ export const updateWorkspace = createServerFn({ method: 'POST' })
     }
     if (data.description !== undefined) patch.description = data.description
     await db.update(workspaces).set(patch).where(eq(workspaces.id, data.id))
+    await broadcastRealtimeEvent({
+      userId,
+      kind: 'workspace',
+      rowId: data.id,
+      action: 'update',
+      workspaceId: data.id,
+      tableId: 'workspaces',
+      payload: {
+        id: data.id,
+        workspaceId: data.id,
+        ...(data.name !== undefined ? { name: data.name } : {}),
+        ...(data.description !== undefined ? { description: data.description } : {}),
+        updatedAt: patch.updatedAt,
+      },
+    })
     return { id: data.id }
   })
 
@@ -1957,12 +2079,24 @@ export const deleteWorkspace = createServerFn({ method: 'POST' })
       throw new Error('Only the workspace owner can delete it')
     }
     await ensureWorkspaceInviteSchema()
+    const recipients = await workspaceRecipientIds(data.id)
+    if (!recipients.includes(userId)) recipients.push(userId)
     await db.delete(workspaceInviteUses).where(eq(workspaceInviteUses.workspaceId, data.id))
     await db.delete(workspaceScopedInvites).where(eq(workspaceScopedInvites.workspaceId, data.id))
     await db.delete(workspaceObjects).where(eq(workspaceObjects.workspaceId, data.id))
     await db.delete(workspaceMembers).where(eq(workspaceMembers.workspaceId, data.id))
     await db.delete(collaborators).where(eq(collaborators.resourceId, data.id))
     await db.delete(workspaces).where(eq(workspaces.id, data.id))
+    await broadcastRealtimeEvent({
+      userId,
+      recipientIds: recipients,
+      kind: 'workspace',
+      rowId: data.id,
+      action: 'delete',
+      workspaceId: data.id,
+      tableId: 'workspaces',
+      payload: { id: data.id, workspaceId: data.id, deleted: true },
+    })
     return { id: data.id }
   })
 
@@ -1975,10 +2109,28 @@ export const leaveWorkspace = createServerFn({ method: 'POST' })
       throw new Error('Owners must delete the workspace instead of leaving it')
     }
     await ensureWorkspaceInviteSchema()
+    const recipients = await workspaceRecipientIds(data.id)
+    if (!recipients.includes(userId)) recipients.push(userId)
     await db
       .delete(workspaceMembers)
       .where(
         and(eq(workspaceMembers.workspaceId, data.id), eq(workspaceMembers.userId, userId)),
       )
+    await broadcastRealtimeEvent({
+      userId,
+      recipientIds: recipients,
+      kind: 'workspace',
+      rowId: data.id,
+      action: 'update',
+      workspaceId: data.id,
+      tableId: 'workspaces',
+      payload: {
+        id: data.id,
+        workspaceId: data.id,
+        memberUserId: userId,
+        removed: true,
+        left: true,
+      },
+    })
     return { id: data.id }
   })

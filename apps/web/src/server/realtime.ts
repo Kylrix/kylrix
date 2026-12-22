@@ -1,12 +1,14 @@
-import { eq } from 'drizzle-orm'
+import { eq, lt } from 'drizzle-orm'
 import { configuredRealtimeHost } from '../lib/deployment-mode'
 import { db } from './db/client'
-import { workspaceMembers, workspaces } from './db/schema'
+import { ensureRealtimeEventsSchema } from './db/migrate-realtime'
+import { realtimeEvents, workspaceMembers, workspaces } from './db/schema'
 
 export type RealtimeAction = 'create' | 'update' | 'delete'
 
 export type RealtimeBroadcastInput = {
   userId?: string | null
+  recipientIds?: string[]
   kind: string
   rowId: string
   action: RealtimeAction
@@ -19,8 +21,42 @@ const DEFAULT_REALTIME_HOST = 'realtime.kylrix.space'
 const DEAD_HOSTS = new Set(['kylrix-party.kylrix.workers.dev'])
 const BROADCAST_TIMEOUT_MS = 1_500
 const FAILURE_COOLDOWN_MS = 30_000
+const EVENT_TTL_MS = 24 * 60 * 60 * 1000
+const PRUNE_INTERVAL_MS = 60_000
+
+const SENSITIVE_KINDS = new Set([
+  'vault',
+  'vault_item',
+  'vault_items',
+  'passwords',
+  'password',
+  'credentials',
+  'credential',
+  'secret',
+  'secrets',
+  'totp',
+  'totp_secret',
+  'totp_secrets',
+  'totpsecrets',
+])
+const SAFE_SENSITIVE_KEYS = new Set([
+  'id',
+  '$id',
+  'kind',
+  'workspaceId',
+  'projectId',
+  'isTrashed',
+  'isTrash',
+  'isDeleted',
+  'deletedAt',
+  'restored',
+  'purged',
+  'updatedAt',
+  'createdAt',
+])
 
 let lastFailureAt = 0
+let lastPruneAt = 0
 
 function resolveRealtimeHost(): string {
   // Empty means realtime is disabled (self-host default): never phone home.
@@ -31,9 +67,23 @@ function roomFor(userId?: string | null): string {
   return userId ? `user-${userId}` : 'global'
 }
 
+function durablePayload(input: RealtimeBroadcastInput, normalized: Record<string, unknown>) {
+  if (!SENSITIVE_KINDS.has(input.kind.toLowerCase())) return normalized
+  const safe: Record<string, unknown> = {}
+  for (const key of SAFE_SENSITIVE_KEYS) {
+    if (key in normalized) safe[key] = normalized[key]
+  }
+  return Object.keys(safe).length > 0 ? safe : null
+}
+
 async function broadcastRecipients(input: RealtimeBroadcastInput): Promise<string[]> {
   const ids = new Set<string>()
   if (input.userId) ids.add(input.userId)
+  if (input.recipientIds) {
+    for (const id of input.recipientIds) {
+      if (id) ids.add(id)
+    }
+  }
   if (input.workspaceId) {
     try {
       const [members, ownerRows] = await Promise.all([
@@ -59,15 +109,74 @@ async function broadcastRecipients(input: RealtimeBroadcastInput): Promise<strin
   return Array.from(ids)
 }
 
+async function persistRealtimeEvent(
+  input: RealtimeBroadcastInput,
+  normalized: Record<string, unknown>,
+  tableId: string,
+  now: number,
+): Promise<void> {
+  const payload = durablePayload(input, normalized)
+  const serialized = payload ? JSON.stringify(payload) : null
+  const explicitRecipients = input.recipientIds
+    ? Array.from(new Set(input.recipientIds.filter((id) => Boolean(id))))
+    : null
+
+  let rows: Array<{
+    userId: string | null
+    kind: string
+    rowId: string
+    action: string
+    workspaceId: string | null
+    tableId: string
+    payload: string | null
+    createdAt: number
+  }> = []
+
+  if (explicitRecipients) {
+    // Direct rows target exactly these users (including members being removed).
+    // Routing stays null so the removed user gets this event but no future ones.
+    rows = explicitRecipients.map((userId) => ({
+      userId,
+      kind: input.kind,
+      rowId: input.rowId,
+      action: input.action,
+      workspaceId: null,
+      tableId,
+      payload: serialized,
+      createdAt: now,
+    }))
+  } else if (input.userId || input.workspaceId) {
+    rows = [
+      {
+        userId: input.userId ?? null,
+        kind: input.kind,
+        rowId: input.rowId,
+        action: input.action,
+        workspaceId: input.workspaceId ?? null,
+        tableId,
+        payload: serialized,
+        createdAt: now,
+      },
+    ]
+  }
+
+  if (rows.length === 0) return
+
+  await ensureRealtimeEventsSchema()
+  await db.insert(realtimeEvents).values(rows)
+
+  if (now - lastPruneAt >= PRUNE_INTERVAL_MS) {
+    lastPruneAt = now
+    try {
+      await db.delete(realtimeEvents).where(lt(realtimeEvents.createdAt, now - EVENT_TTL_MS))
+    } catch {
+      /* pruning is best-effort */
+    }
+  }
+}
+
 export async function broadcastRealtimeEvent(input: RealtimeBroadcastInput): Promise<void> {
-  if (typeof fetch !== 'function') return
   const now = Date.now()
-  if (lastFailureAt > 0 && now - lastFailureAt < FAILURE_COOLDOWN_MS) return
-
-  let host = resolveRealtimeHost()
-  if (!host) return
-  if (DEAD_HOSTS.has(host)) host = DEFAULT_REALTIME_HOST
-
   const normalized: Record<string, unknown> = {
     ...(input.payload ?? {}),
     $id: input.rowId,
@@ -80,6 +189,23 @@ export async function broadcastRealtimeEvent(input: RealtimeBroadcastInput): Pro
   }
 
   const tableId = input.tableId ?? input.kind
+
+  try {
+    await persistRealtimeEvent(input, normalized, tableId, now)
+  } catch (error) {
+    console.warn(
+      '[realtime] Failed to persist event:',
+      error instanceof Error ? error.message : error,
+    )
+  }
+
+  if (typeof fetch !== 'function') return
+  if (lastFailureAt > 0 && now - lastFailureAt < FAILURE_COOLDOWN_MS) return
+
+  let host = resolveRealtimeHost()
+  if (!host) return
+  if (DEAD_HOSTS.has(host)) host = DEFAULT_REALTIME_HOST
+
   const channels = Array.from(new Set([tableId, input.kind, `${tableId}:${input.rowId}`]))
   const events = Array.from(
     new Set([

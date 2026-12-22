@@ -68,7 +68,7 @@ const preservedRules = existingRules
 const redirectRule = {
   ref: RULE_REF,
   description: `Redirect ${zoneName} to ${targetOrigin} preserving path and query`,
-  expression: `(http.host eq "${zoneName}" or ends_with(http.host, ".${zoneName}"))`,
+  expression: `(http.host eq "${zoneName}" or (ends_with(http.host, ".${zoneName}") and http.host ne "realtime.${zoneName}"))`,
   action: 'redirect',
   enabled: true,
   action_parameters: {

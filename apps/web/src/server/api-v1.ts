@@ -105,6 +105,7 @@ import {
   setWorkspaceMemberPermissions,
   updateWorkspaceInviteLink,
   workspaceKeychainIds,
+  workspaceRecipientIds,
 } from './workspaces'
 import { ensureGoalEncryptionSchema, ensureWorkspaceInviteSchema } from './db/migrate-workspaces'
 import { notifyWorkspaceCollaborator } from './notifications-send'
@@ -5901,6 +5902,15 @@ export async function apiUpdateWorkspace(
     patch.isPublic = visibility === 'public'
   }
   await db.update(workspaces).set(patch).where(eq(workspaces.id, id))
+  await broadcastRealtimeEvent({
+    userId,
+    kind: 'workspace',
+    rowId: id,
+    action: 'update',
+    workspaceId: id,
+    tableId: 'workspaces',
+    payload: { id, workspaceId: id, ...patch },
+  })
   return apiGetWorkspace(userId, id, actor)
 }
 
@@ -5919,11 +5929,23 @@ export async function apiDeleteWorkspace(userId: string, id: string) {
     throw new ApiError(400, 'Your personal workspace cannot be deleted')
   }
   await ensureWorkspaceInviteSchema()
+  const recipients = await workspaceRecipientIds(id)
+  if (!recipients.includes(userId)) recipients.push(userId)
   await db.delete(workspaceInviteUses).where(eq(workspaceInviteUses.workspaceId, id))
   await db.delete(workspaceScopedInvites).where(eq(workspaceScopedInvites.workspaceId, id))
   await db.delete(workspaceMembers).where(eq(workspaceMembers.workspaceId, id))
   await db.delete(workspaceObjects).where(eq(workspaceObjects.workspaceId, id))
   await db.delete(workspaces).where(eq(workspaces.id, id))
+  await broadcastRealtimeEvent({
+    userId,
+    recipientIds: recipients,
+    kind: 'workspace',
+    rowId: id,
+    action: 'delete',
+    workspaceId: id,
+    tableId: 'workspaces',
+    payload: { id, workspaceId: id, deleted: true },
+  })
   return { id, deleted: true, success: true }
 }
 
@@ -6133,6 +6155,23 @@ export async function apiAddWorkspaceCollaborator(
     keychainScope,
     createdAt: new Date().toISOString(),
   })
+  await broadcastRealtimeEvent({
+    userId,
+    kind: 'workspace',
+    rowId: id,
+    action: 'update',
+    workspaceId: id,
+    tableId: 'workspaces',
+    payload: {
+      id,
+      workspaceId: id,
+      name: workspaceRow?.name,
+      memberUserId: found.id,
+      added: true,
+      scope: accessScope,
+      keychainScope,
+    },
+  })
   try {
     const inviterRows = await db
       .select({ name: user.name, username: user.username })
@@ -6248,9 +6287,22 @@ export async function apiRemoveWorkspaceCollaborator(
   if (targetUserId === workspace.creatorId || targetUserId === workspace.ownerId) {
     throw new ApiError(400, 'The workspace owner cannot be removed')
   }
+  const recipients = await workspaceRecipientIds(id)
+  if (!recipients.includes(targetUserId)) recipients.push(targetUserId)
+  if (!recipients.includes(userId)) recipients.push(userId)
   await db
     .delete(workspaceMembers)
     .where(and(eq(workspaceMembers.workspaceId, id), eq(workspaceMembers.userId, targetUserId)))
+  await broadcastRealtimeEvent({
+    userId,
+    recipientIds: recipients,
+    kind: 'workspace',
+    rowId: id,
+    action: 'update',
+    workspaceId: id,
+    tableId: 'workspaces',
+    payload: { id, workspaceId: id, memberUserId: targetUserId, removed: true },
+  })
   return { userId: targetUserId, removed: true, success: true }
 }
 
@@ -6430,12 +6482,13 @@ export async function apiCreateWorkspace(userId: string, body: Record<string, un
   }
   const now = new Date().toISOString()
   const id = resolveId(body.id)
+  const description = (str(body.description, 500) || str(body.summary, 500)).trim()
   await db.insert(workspaces).values({
     id,
     creatorId: userId,
     ownerId: userId,
     name,
-    description: (str(body.description, 500) || str(body.summary, 500)).trim(),
+    description,
     inviteCode: ulid().replace(/-/g, ''),
     isPublic: visibility === 'public',
     isAgentic: bool(body.isAgentic),
@@ -6451,6 +6504,15 @@ export async function apiCreateWorkspace(userId: string, body: Record<string, un
     accessScope: 'admin',
     keychainScope: true,
     createdAt: now,
+  })
+  await broadcastRealtimeEvent({
+    userId,
+    kind: 'workspace',
+    rowId: id,
+    action: 'create',
+    workspaceId: id,
+    tableId: 'workspaces',
+    payload: { id, name, description },
   })
   return apiGetWorkspace(userId, id)
 }

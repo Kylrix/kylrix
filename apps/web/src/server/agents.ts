@@ -507,6 +507,26 @@ export const createAgentSession = createServerFn({ method: 'POST' })
         })
         .onConflictDoNothing()
     }
+    if (!existing[0]) {
+      await broadcastRealtimeEvent({
+        userId,
+        kind: 'agent',
+        rowId: id,
+        action: 'create',
+        tableId: 'agentic_sessions',
+        payload: {
+          id,
+          title: data.title || 'New session',
+          harness: 'kylrix',
+          status: 'active',
+          isPinned: false,
+          isPublic: false,
+          workspaceId: data.workspaceId,
+          createdAt: now,
+          updatedAt: now,
+        },
+      })
+    }
     return { id, updatedAt: existing[0]?.updatedAt ?? now }
   })
 
@@ -536,6 +556,19 @@ export const updateAgentSession = createServerFn({ method: 'POST' })
       .update(agenticSessions)
       .set(patch)
       .where(and(eq(agenticSessions.id, data.id), eq(agenticSessions.userId, userId), eq(agenticSessions.isTrash, false)))
+    await broadcastRealtimeEvent({
+      userId,
+      kind: 'agent',
+      rowId: data.id,
+      action: 'update',
+      tableId: 'agentic_sessions',
+      payload: {
+        id: data.id,
+        ...(data.title ? { title: data.title } : {}),
+        ...(data.isPinned !== null ? { isPinned: data.isPinned } : {}),
+        updatedAt: now,
+      },
+    })
     return { id: data.id, updatedAt: now }
   })
 
@@ -565,6 +598,19 @@ export const setAgentSessionPublic = createServerFn({ method: 'POST' })
         updatedAt: now,
       })
       .where(and(eq(agenticSessions.id, data.id), eq(agenticSessions.userId, userId), eq(agenticSessions.isTrash, false)))
+    await broadcastRealtimeEvent({
+      userId,
+      kind: 'agent',
+      rowId: data.id,
+      action: 'update',
+      tableId: 'agentic_sessions',
+      payload: {
+        id: data.id,
+        isPublic: data.isPublic,
+        isGuest: data.isPublic,
+        updatedAt: now,
+      },
+    })
     return { id: data.id, isPublic: data.isPublic, updatedAt: now }
   })
 

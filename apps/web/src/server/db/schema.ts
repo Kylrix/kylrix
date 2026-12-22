@@ -1366,3 +1366,23 @@ export const tokenGrants = sqliteTable(
     index('token_grants_resource_idx').on(table.resourceType, table.resourceId),
   ],
 )
+
+export const realtimeEvents = sqliteTable(
+  'realtime_events',
+  {
+    seq: integer('seq').primaryKey({ autoIncrement: true }),
+    userId: text('user_id'),
+    kind: text('kind').notNull(),
+    rowId: text('row_id').notNull().default(''),
+    action: text('action').notNull().default('update'),
+    workspaceId: text('workspace_id'),
+    tableId: text('table_id'),
+    payload: text('payload'),
+    createdAt: integer('created_at').notNull(),
+  },
+  (table) => [
+    index('realtime_events_user_seq_idx').on(table.userId, table.seq),
+    index('realtime_events_workspace_seq_idx').on(table.workspaceId, table.seq),
+    index('realtime_events_created_idx').on(table.createdAt),
+  ],
+)

@@ -1,6 +1,7 @@
 import { applyRemoteTrashChange } from './local-first/trash-cache'
 import { applyRemoteObjectChange } from './local-first/remote-cache'
 import { configuredRealtimeHost } from './deployment-mode'
+import { pollRealtimeEvents } from '../server/realtime-feed'
 
 export type RemoteRealtimeAction = 'create' | 'update' | 'delete'
 
@@ -15,6 +16,9 @@ export type RemoteRealtimeDetail = {
 const DEAD_HOSTS = new Set(['kylrix-party.kylrix.workers.dev'])
 const RECONNECT_MIN_MS = 1_000
 const RECONNECT_MAX_MS = 15_000
+const POLL_INTERVAL_MS = 1_500
+const POLL_FAILURE_MAX_MS = 5_000
+const SEEN_LIMIT = 400
 
 const KIND_ALIASES: Record<string, string> = {
   note: 'idea',
@@ -141,13 +145,18 @@ function dispatchRemote(detail: RemoteRealtimeDetail): void {
 }
 
 export function connectRealtime(userId: string | null): () => void {
-  if (typeof window === 'undefined' || typeof WebSocket === 'undefined') return () => {}
-  if (!userId || !realtimeHost()) return () => {}
+  if (typeof window === 'undefined' || !userId) return () => {}
 
   let closed = false
   let socket: WebSocket | null = null
   let reconnectTimer: number | null = null
+  let pollTimer: number | null = null
   let attempts = 0
+  let pollAttempts = 0
+  let pollInFlight = false
+  let cursor: number | null = null
+  let announced = false
+  const seen = new Map<string, number>()
 
   const clearReconnect = () => {
     if (reconnectTimer !== null) {
@@ -155,10 +164,90 @@ export function connectRealtime(userId: string | null): () => void {
       reconnectTimer = null
     }
   }
+  const clearPoll = () => {
+    if (pollTimer !== null) {
+      window.clearTimeout(pollTimer)
+      pollTimer = null
+    }
+  }
+
+  const roomId = `user-${userId}`
+
+  const announceConnected = () => {
+    if (announced) return
+    announced = true
+    window.dispatchEvent(
+      new CustomEvent('kylrix:realtime:connected', {
+        detail: { userId, roomId },
+      }),
+    )
+  }
+  const resetAnnounced = () => {
+    announced = false
+  }
+
+  const seenBefore = (parsed: unknown, detail: RemoteRealtimeDetail): boolean => {
+    const message = asRecord(parsed)
+    const timestamp = typeof message?.timestamp === 'number' ? message.timestamp : null
+    if (timestamp === null) return false
+    const key = `${detail.kind}:${detail.id ?? ''}:${detail.action}:${timestamp}`
+    if (seen.has(key)) return true
+    seen.set(key, Date.now())
+    if (seen.size > SEEN_LIMIT) {
+      const oldest = seen.keys().next().value
+      if (oldest !== undefined) seen.delete(oldest)
+    }
+    return false
+  }
+
+  const emitParsed = (parsed: unknown) => {
+    const detail = parseDetail(parsed)
+    if (!detail) return
+    if (seenBefore(parsed, detail)) return
+    window.dispatchEvent(
+      new CustomEvent('kylrix:realtime:message', {
+        detail: { roomId, message: parsed },
+      }),
+    )
+    dispatchRemote(detail)
+  }
+
+  const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false
+
+  const schedulePoll = (delay: number) => {
+    if (closed || pollTimer !== null || isOffline()) return
+    pollTimer = window.setTimeout(() => {
+      pollTimer = null
+      void poll()
+    }, delay)
+  }
+
+  const poll = async () => {
+    if (closed || pollInFlight || isOffline()) return
+    pollInFlight = true
+    try {
+      const result = await pollRealtimeEvents({ data: { cursor } })
+      if (closed) return
+      if (typeof result?.cursor === 'number') cursor = result.cursor
+      const events = Array.isArray(result?.events) ? result.events : []
+      for (const event of events) emitParsed(event)
+      pollAttempts = 0
+      announceConnected()
+      schedulePoll(POLL_INTERVAL_MS)
+    } catch {
+      if (closed) return
+      pollAttempts += 1
+      resetAnnounced()
+      schedulePoll(Math.min(POLL_FAILURE_MAX_MS, POLL_INTERVAL_MS * 2 ** Math.min(pollAttempts, 2)))
+    } finally {
+      pollInFlight = false
+    }
+  }
 
   const scheduleReconnect = () => {
     if (closed || reconnectTimer !== null) return
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) return
+    if (isOffline()) return
+    if (typeof WebSocket === 'undefined' || !realtimeHost()) return
     const delay = Math.min(RECONNECT_MAX_MS, RECONNECT_MIN_MS * 2 ** Math.min(attempts, 4))
     attempts += 1
     reconnectTimer = window.setTimeout(() => {
@@ -169,7 +258,8 @@ export function connectRealtime(userId: string | null): () => void {
 
   const open = () => {
     if (closed) return
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) return
+    if (isOffline()) return
+    if (typeof WebSocket === 'undefined') return
     try {
       const socketUrl = realtimeSocketUrl(userId)
       if (!socketUrl) return
@@ -177,13 +267,7 @@ export function connectRealtime(userId: string | null): () => void {
       socket = next
       next.onopen = () => {
         attempts = 0
-        if (typeof window !== 'undefined') {
-          window.dispatchEvent(
-            new CustomEvent('kylrix:realtime:connected', {
-              detail: { userId, roomId: `user-${userId}` },
-            }),
-          )
-        }
+        announceConnected()
       }
       next.onmessage = (event) => {
         if (typeof event.data !== 'string') return
@@ -193,16 +277,7 @@ export function connectRealtime(userId: string | null): () => void {
         } catch {
           return
         }
-        const detail = parseDetail(parsed)
-        if (!detail) return
-        if (typeof window !== 'undefined') {
-          window.dispatchEvent(
-            new CustomEvent('kylrix:realtime:message', {
-              detail: { roomId: `user-${userId}`, message: parsed },
-            }),
-          )
-        }
-        dispatchRemote(detail)
+        emitParsed(parsed)
       }
       next.onerror = () => {
         try {
@@ -222,13 +297,19 @@ export function connectRealtime(userId: string | null): () => void {
 
   const onOnline = () => {
     clearReconnect()
+    clearPoll()
+    attempts = 0
+    pollAttempts = 0
+    resetAnnounced()
     if (!socket || socket.readyState === WebSocket.CLOSED || socket.readyState === WebSocket.CLOSING) {
-      attempts = 0
       open()
     }
+    void poll()
   }
   const onOffline = () => {
     clearReconnect()
+    clearPoll()
+    resetAnnounced()
     if (socket) {
       try {
         socket.close()
@@ -242,10 +323,12 @@ export function connectRealtime(userId: string | null): () => void {
   window.addEventListener('online', onOnline)
   window.addEventListener('offline', onOffline)
   open()
+  void poll()
 
   return () => {
     closed = true
     clearReconnect()
+    clearPoll()
     window.removeEventListener('online', onOnline)
     window.removeEventListener('offline', onOffline)
     if (socket) {

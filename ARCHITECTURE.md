@@ -13,7 +13,7 @@ Appwrite, its `passwordManagerDb`, realtime service, and SDK are gone. The subst
 - **Data**: `@libsql/client` 0.18 + Drizzle 0.45. `turso-schema.sql` at the repo root is the single source of truth (~101 tables); Drizzle in `apps/web/src/server/db/schema.ts` mirrors it and exports aliases (`projects = workspaces`, `projectObjects = workspace_objects`).
 - **Auth**: Better Auth 1.7 with `emailOTP`, `bearer`, `jwt`, `multiSession`, `lastLoginMethod`, `twoFactor`, `username`, `genericOAuth`, `passkey`, `oauthProvider` (OIDC provider), and `agentid` plugins, plus trusted-origin and social-provider configuration.
 - **Local substrate**: RxDB 17 over IndexedDB via the `LocalEngine`; structured app data never lives in `localStorage`.
-- **Realtime**: Cloudflare Durable Objects worker at `realtime.kylrix.space`.
+- **Realtime**: Cloudflare Durable Objects worker at `realtime.kylrix.space` (WebSocket accelerator) plus a durable `realtime_events` polling fallback.
 - **Deployables**: TanStack Start app/API on Cloudflare Workers + Turso Cloud; or a single self-hosted Node container with local SQLite.
 
 ---
@@ -125,7 +125,7 @@ Rate limits come from `apps/web/src/server/rate-limits.ts` and workspace/member/
 
 ## 11. Realtime
 
-Cloudflare Durable Objects at `realtime.kylrix.space` host per-user rooms (`user-<userId>`, fallback `global`) on Cloud deployments. Server mutations broadcast through the relay; the client subscribes once per room and fans out locally. Broadcasts are awaited with a 1.5 s abort, and relays are cooled down for 30 s per user to avoid amplification. Self-hosted deployments disable outbound cloud realtime by default (`configuredRealtimeHost()` returns empty) unless `REALTIME_HOST` is set. Realtime is an accelerator, never the source of truth — clients reconcile via pulls.
+Cloudflare Durable Objects at `realtime.kylrix.space` host per-user rooms (`user-<userId>`, fallback `global`) on Cloud deployments. Server mutations persist sanitized event rows to `realtime_events` (24 h retention; vault/TOTP payloads stripped to non-secret flags) and broadcast through the relay. Clients poll the cursor-based `pollRealtimeEvents` server function every 1.5 s, scoped to their user id plus accessible workspaces; polling runs even when the WebSocket relay is unreachable or disabled, and the WebSocket remains an accelerator for instant delivery. Broadcasts are awaited with a 1.5 s abort, and relays are cooled down for 30 s per user to avoid amplification. Self-hosted deployments disable outbound cloud realtime by default (`configuredRealtimeHost()` returns empty) unless `REALTIME_HOST` is set, while DB polling still works. Realtime is an accelerator, never the source of truth — clients reconcile via pulls.
 
 ---
 

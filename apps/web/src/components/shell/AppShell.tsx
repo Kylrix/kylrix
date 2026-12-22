@@ -28,6 +28,7 @@ import { WorkspaceSwitcher } from '../workspace/WorkspaceSwitcher'
 import { flushPendingTrashRestores } from '../../lib/offline/trash-restore-queue'
 import { flushPendingNow, initSyncEngine, setSyncEnabled } from '../../lib/local-first/sync'
 import { connectRealtime } from '../../lib/realtime'
+import { refreshShell } from '../../lib/local-first/shell-store'
 import type { RemoteRealtimeDetail } from '../../lib/realtime'
 import {
   applyRemotePreferences,
@@ -475,6 +476,7 @@ export function AppShell({
         if (timer !== null) window.clearTimeout(timer)
         timer = window.setTimeout(() => {
           timer = null
+          void refreshShell({ force: true }).catch(() => undefined)
           void router.invalidate()
         }, 200)
       }
