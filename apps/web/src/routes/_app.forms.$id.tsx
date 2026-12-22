@@ -221,8 +221,11 @@ function FormDetailPage() {
     const state = { cancelled: false }
     const isCancelled = () => state.cancelled
     void (async () => {
-      const detail = await readCacheEntry<FormDetail>(`form:${id}`).catch(() => null)
-      const list = await readCacheEntry<Form>('forms').catch(() => null)
+      const [detail, list, responsesEntry] = await Promise.all([
+        readCacheEntry<FormDetail>(`form:${id}`).catch(() => null),
+        readCacheEntry<Form>('forms').catch(() => null),
+        readCacheEntry<FormResponse>(`form-responses:${id}`).catch(() => null),
+      ])
       if (isCancelled()) return
       const detailCached = detail?.items.find((row) => row.id === id) ?? null
       const listHit = list?.items.find((row) => row.id === id) ?? null
@@ -233,12 +236,17 @@ function FormDetailPage() {
       } else if (cached && !form) {
         setForm(cached)
       }
+      if (responsesEntry && responses.length === 0) setResponses(responsesEntry.items)
       const savedAt = detail?.savedAt ? Date.parse(detail.savedAt) : 0
+      const responsesSavedAt = responsesEntry?.savedAt ? Date.parse(responsesEntry.savedAt) : 0
       const fresh =
         revalidateTick === 0 &&
         Boolean(detail?.savedAt) &&
         Number.isFinite(savedAt) &&
-        Date.now() - savedAt < LOCAL_FIRST_TTL_MS
+        Date.now() - savedAt < LOCAL_FIRST_TTL_MS &&
+        Boolean(responsesEntry?.savedAt) &&
+        Number.isFinite(responsesSavedAt) &&
+        Date.now() - responsesSavedAt < LOCAL_FIRST_TTL_MS
       if (fresh && detailCached) {
         setOffline(false)
         return
@@ -253,6 +261,7 @@ function FormDetailPage() {
           setResponses(nextResponses)
           setHasDetail(true)
           void writeCache(`form:${id}`, [remote]).catch(() => undefined)
+          void writeCache(`form-responses:${id}`, nextResponses).catch(() => undefined)
           const rows = list?.items ?? []
           const nextRows = rows.some((row) => row.id === remote.id)
             ? rows.map((row) => (row.id === remote.id ? remote : row))
@@ -278,8 +287,17 @@ function FormDetailPage() {
       setPendingForm(null)
       setRevalidateTick((tick) => tick + 1)
     }
+    const onRemote = (event: Event) => {
+      const detail = (event as CustomEvent<{ kind?: string; id?: string } | null>).detail
+      if (!detail || detail.kind !== 'form' || detail.id !== id) return
+      setRevalidateTick((tick) => tick + 1)
+    }
     window.addEventListener('kylrix-local-synced', onSynced)
-    return () => window.removeEventListener('kylrix-local-synced', onSynced)
+    window.addEventListener('kylrix-remote-change', onRemote)
+    return () => {
+      window.removeEventListener('kylrix-local-synced', onSynced)
+      window.removeEventListener('kylrix-remote-change', onRemote)
+    }
   }, [id, router])
 
   const current: FormDetail | null = pendingForm

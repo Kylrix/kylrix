@@ -1,4 +1,7 @@
+import { eq } from 'drizzle-orm'
 import { configuredRealtimeHost } from '../lib/deployment-mode'
+import { db } from './db/client'
+import { workspaceMembers, workspaces } from './db/schema'
 
 export type RealtimeAction = 'create' | 'update' | 'delete'
 
@@ -26,6 +29,34 @@ function resolveRealtimeHost(): string {
 
 function roomFor(userId?: string | null): string {
   return userId ? `user-${userId}` : 'global'
+}
+
+async function broadcastRecipients(input: RealtimeBroadcastInput): Promise<string[]> {
+  const ids = new Set<string>()
+  if (input.userId) ids.add(input.userId)
+  if (input.workspaceId) {
+    try {
+      const [members, ownerRows] = await Promise.all([
+        db
+          .select({ userId: workspaceMembers.userId })
+          .from(workspaceMembers)
+          .where(eq(workspaceMembers.workspaceId, input.workspaceId))
+          .limit(500),
+        db
+          .select({ creatorId: workspaces.creatorId, ownerId: workspaces.ownerId })
+          .from(workspaces)
+          .where(eq(workspaces.id, input.workspaceId))
+          .limit(1),
+      ])
+      for (const member of members) ids.add(member.userId)
+      const owner = ownerRows.at(0)
+      if (owner?.creatorId) ids.add(owner.creatorId)
+      if (owner?.ownerId) ids.add(owner.ownerId)
+    } catch {
+      /* fall back to the acting user's room */
+    }
+  }
+  return Array.from(ids)
 }
 
 export async function broadcastRealtimeEvent(input: RealtimeBroadcastInput): Promise<void> {
@@ -75,20 +106,26 @@ export async function broadcastRealtimeEvent(input: RealtimeBroadcastInput): Pro
     data: normalized,
   }
 
+  const recipients = await broadcastRecipients(input)
+  const rooms = recipients.length > 0 ? recipients.map((id) => roomFor(id)) : [roomFor(input.userId)]
+
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), BROADCAST_TIMEOUT_MS)
   const protocol = host.startsWith('localhost') || host.startsWith('127.0.0.1') ? 'http' : 'https'
   try {
-    const response = await fetch(
-      `${protocol}://${host}/room/${encodeURIComponent(roomFor(input.userId))}`,
-      {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(body),
-        signal: controller.signal,
-      },
+    const results = await Promise.allSettled(
+      rooms.map((room) =>
+        fetch(`${protocol}://${host}/room/${encodeURIComponent(room)}`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+          signal: controller.signal,
+        }).then((response) => response.ok),
+      ),
     )
-    if (!response.ok) lastFailureAt = Date.now()
+    if (!results.some((result) => result.status === 'fulfilled' && result.value)) {
+      lastFailureAt = Date.now()
+    }
   } catch {
     lastFailureAt = Date.now()
   } finally {

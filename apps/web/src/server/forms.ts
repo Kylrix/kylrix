@@ -856,6 +856,8 @@ export const submitFormResponse = createServerFn({ method: 'POST' })
     throttleFormSubmit(data.formId, submitClientIp(getRequestHeaders()))
     const rows = await db
       .select({
+        userId: forms.userId,
+        workspaceId: forms.workspaceId,
         fields: forms.fields,
         schemaJson: forms.schemaJson,
         isPublic: forms.isPublic,
@@ -886,6 +888,25 @@ export const submitFormResponse = createServerFn({ method: 'POST' })
       respondentId: userId,
       dataJson: JSON.stringify(data.answers),
       createdAt: now,
+    })
+
+    const [{ total }] = await db
+      .select({ total: count() })
+      .from(formResponses)
+      .where(eq(formResponses.formId, data.formId))
+
+    await broadcastRealtimeEvent({
+      userId: form.userId,
+      kind: 'form',
+      rowId: data.formId,
+      action: 'update',
+      workspaceId: form.workspaceId,
+      tableId: 'forms',
+      payload: {
+        id: data.formId,
+        responseCount: Number(total),
+        responseAdded: true,
+      },
     })
 
     return { ok: true }

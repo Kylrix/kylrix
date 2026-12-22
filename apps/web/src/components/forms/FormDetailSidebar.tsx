@@ -97,6 +97,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   const [responses, setResponses] = useState<FormResponse[]>(initialResponses)
   const [loading, setLoading] = useState(!initialCached)
   const [tab, setTab] = useState<Tab>('responses')
+  const [refreshTick, setRefreshTick] = useState(0)
   const [editing, setEditing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
@@ -154,12 +155,19 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
         setForm(cached)
         setLoading(false)
       }
-      if (responsesEntry) setResponses(responsesEntry.items)
+      if (responsesEntry && responses.length === 0) setResponses(responsesEntry.items)
       const savedAt = detailEntry?.savedAt ? Date.parse(detailEntry.savedAt) : 0
+      const responsesSavedAt = responsesEntry?.savedAt
+        ? Date.parse(responsesEntry.savedAt)
+        : 0
       const fresh =
+        refreshTick === 0 &&
         Boolean(detailEntry?.savedAt) &&
         Number.isFinite(savedAt) &&
-        Date.now() - savedAt < LOCAL_FIRST_TTL_MS
+        Date.now() - savedAt < LOCAL_FIRST_TTL_MS &&
+        Boolean(responsesEntry?.savedAt) &&
+        Number.isFinite(responsesSavedAt) &&
+        Date.now() - responsesSavedAt < LOCAL_FIRST_TTL_MS
       if (fresh && detailCached) return
       let remote: FormDetail | null = null
       let remoteResponses: FormResponse[] = []
@@ -186,6 +194,16 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     return () => {
       state.cancelled = true
     }
+  }, [id, refreshTick])
+
+  useEffect(() => {
+    const onRemote = (event: Event) => {
+      const detail = (event as CustomEvent<{ kind?: string; id?: string } | null>).detail
+      if (!detail || detail.kind !== 'form' || detail.id !== id) return
+      setRefreshTick((tick) => tick + 1)
+    }
+    window.addEventListener('kylrix-remote-change', onRemote)
+    return () => window.removeEventListener('kylrix-remote-change', onRemote)
   }, [id])
 
   const labelById = useMemo(() => {

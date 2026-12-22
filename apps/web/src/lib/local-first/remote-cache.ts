@@ -142,7 +142,9 @@ export async function applyRemoteObjectChange(detail: RemoteRealtimeDetail): Pro
   if (!KINDS.has(kind) || !id) return
   const cacheName = CACHE_BY_KIND[kind as keyof typeof CACHE_BY_KIND]
   if (!cacheName) return
-  const payload = detail.payload ? asRecord(detail.payload) : null
+  const payloadRecord = detail.payload ? asRecord(detail.payload) : null
+  const payload = payloadRecord ? { ...payloadRecord } : null
+  if (payload) delete payload.responseAdded
   const now = new Date().toISOString()
 
   if (detail.action === 'delete' || isTrashedPayload(payload)) {
