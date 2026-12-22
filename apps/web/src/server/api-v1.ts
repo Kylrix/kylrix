@@ -85,6 +85,7 @@ import {
   resolveManagedMek,
 } from './seal-keys'
 import { dispatchServerFlowEvent } from './flow-runtime'
+import { broadcastRealtimeEvent } from './realtime'
 import {
   canAccessPersonalWorkspaceEntity,
   canManageWorkspace,
@@ -128,9 +129,110 @@ const LIST_LIMIT = 200
 const TOTP_SEALED_FIELDS = ['issuer', 'accountName', 'url', 'secretKey'] as const
 
 type FlowWriteSurface = 'api' | 'mcp'
+type ApiRealtimeKind = 'idea' | 'goal' | 'event' | 'form'
 
-/** API/MCP writes fire installed flows; web writes are handled client-side. */
-function emitFlowWrite(
+const API_REALTIME_TARGET: Record<string, { kind: ApiRealtimeKind; tableId: string }> = {
+  note: { kind: 'idea', tableId: 'ideas' },
+  goal: { kind: 'goal', tableId: 'goals' },
+  event: { kind: 'event', tableId: 'events' },
+  form: { kind: 'form', tableId: 'forms' },
+}
+
+function realtimeTags(raw: unknown): string[] {
+  if (Array.isArray(raw)) return raw.filter((tag): tag is string => typeof tag === 'string')
+  if (typeof raw === 'string') return parseTags(raw)
+  return []
+}
+
+function buildApiRealtimePayload(
+  kind: ApiRealtimeKind,
+  action: 'created' | 'updated' | 'deleted',
+  row: Record<string, unknown>,
+  id: string,
+): Record<string, unknown> {
+  const deleted =
+    action === 'deleted'
+      ? {
+          isTrashed: true,
+          ...(kind === 'event' ? { isTrash: true, isDeleted: true } : {}),
+          deletedAt: row.deletedAt ?? row.updatedAt ?? null,
+        }
+      : {}
+  if (kind === 'idea') {
+    return {
+      id,
+      title: typeof row.title === 'string' ? row.title : '',
+      content: typeof row.content === 'string' ? row.content : '',
+      summary: typeof row.summary === 'string' ? row.summary : null,
+      tags: realtimeTags(row.tags),
+      isPinned: Boolean(row.isPinned),
+      isLocked: Boolean(row.isLocked),
+      isEncrypted: Boolean(row.isEncrypted),
+      isPublic: Boolean(row.isPublic ?? row.isPublished),
+      workspaceId: row.workspaceId ?? null,
+      createdAt: row.createdAt ?? null,
+      updatedAt: row.updatedAt ?? null,
+      ...deleted,
+    }
+  }
+  if (kind === 'goal') {
+    return {
+      id,
+      title: typeof row.title === 'string' ? row.title : '',
+      description: typeof row.description === 'string' ? row.description : '',
+      status: typeof row.status === 'string' ? row.status : 'todo',
+      priority: typeof row.priority === 'string' ? row.priority : 'medium',
+      dueDate: row.dueDate ?? null,
+      completedAt: row.completedAt ?? null,
+      tags: realtimeTags(row.tags),
+      isEncrypted: Boolean(row.isEncrypted),
+      reminderEnabled: row.reminderEnabled !== false,
+      workspaceId: row.workspaceId ?? null,
+      createdAt: row.createdAt ?? null,
+      updatedAt: row.updatedAt ?? null,
+      ...deleted,
+    }
+  }
+  if (kind === 'event') {
+    const startTime = row.startTime ?? null
+    return {
+      id,
+      title: typeof row.title === 'string' ? row.title : '',
+      description: typeof row.description === 'string' ? row.description : '',
+      startTime,
+      endTime: row.endTime ?? startTime,
+      location: row.location ?? null,
+      meetingUrl: row.meetingUrl ?? null,
+      isAllDay: Boolean(row.isAllDay),
+      isPublic: Boolean(row.isPublic),
+      reminderEnabled: row.reminderEnabled !== false,
+      workspaceId: row.workspaceId ?? null,
+      createdAt: row.createdAt ?? null,
+      updatedAt: row.updatedAt ?? null,
+      ...deleted,
+    }
+  }
+  const fields = Array.isArray(row.fields) ? row.fields : null
+  return {
+    id,
+    title: typeof row.title === 'string' ? row.title : '',
+    description: typeof row.description === 'string' ? row.description : '',
+    isPublished: Boolean(row.isPublished),
+    isClosed: Boolean(row.isClosed),
+    status: typeof row.status === 'string' ? row.status : 'draft',
+    workspaceId: row.workspaceId ?? null,
+    fieldCount:
+      typeof row.fieldCount === 'number' ? row.fieldCount : fields ? fields.length : 0,
+    responseCount: typeof row.responseCount === 'number' ? row.responseCount : 0,
+    ...(fields ? { fields, schema: fields } : {}),
+    createdAt: row.createdAt ?? null,
+    updatedAt: row.updatedAt ?? null,
+    ...deleted,
+  }
+}
+
+/** API/MCP writes fire installed flows and push live updates to open clients. */
+async function emitFlowWrite(
   surface: FlowWriteSurface,
   userId: string,
   kind: string,
@@ -138,7 +240,7 @@ function emitFlowWrite(
   id: string,
   row: Record<string, unknown>,
   workspaceId?: string | null,
-): void {
+): Promise<void> {
   void dispatchServerFlowEvent({
     userId,
     surface,
@@ -147,6 +249,18 @@ function emitFlowWrite(
     id,
     row,
     workspaceId: workspaceId ?? null,
+  })
+  const target = API_REALTIME_TARGET[kind]
+  if (!target) return
+  const realtimeAction = action === 'created' ? 'create' : action === 'updated' ? 'update' : 'delete'
+  await broadcastRealtimeEvent({
+    userId,
+    kind: target.kind,
+    rowId: id,
+    action: realtimeAction,
+    workspaceId: workspaceId ?? null,
+    tableId: target.tableId,
+    payload: buildApiRealtimePayload(target.kind, action, row, id),
   })
 }
 const SEARCH_LIMIT = 25
@@ -1185,13 +1299,25 @@ export async function apiCreateIdea(
       createdAt: now,
     })
   }
-  emitFlowWrite(
+  await emitFlowWrite(
     surface,
     userId,
     'note',
     'created',
     id,
-    { id, title: resolvedTitle, content, tags, workspaceId },
+    {
+      id,
+      title: resolvedTitle,
+      content,
+      tags,
+      isPinned: false,
+      isLocked: false,
+      isEncrypted: false,
+      isPublic: false,
+      workspaceId,
+      createdAt: now,
+      updatedAt: now,
+    },
     workspaceId,
   )
   return { id, title: resolvedTitle, content, tags, workspaceId, createdAt: now, updatedAt: now }
@@ -1325,7 +1451,7 @@ export async function apiUpdateIdea(
     patch.tags = JSON.stringify(tags)
   }
   await db.update(ideas).set(patch).where(eq(ideas.id, id))
-  emitFlowWrite(surface, row.userId, 'note', 'updated', id, { ...row, ...patch }, row.workspaceId)
+  await emitFlowWrite(surface, row.userId, 'note', 'updated', id, { ...row, ...patch }, row.workspaceId)
   return { id, updatedAt: patch.updatedAt }
 }
 
@@ -1336,11 +1462,17 @@ export async function apiDeleteIdea(
   actor?: BearerAuth | null,
 ) {
   const row = await loadWritableIdea(userId, id, actor)
-  await db
-    .update(ideas)
-    .set({ isTrashed: true, deletedAt: new Date().toISOString(), updatedAt: new Date().toISOString() })
-    .where(eq(ideas.id, id))
-  emitFlowWrite(surface, row.userId, 'note', 'deleted', id, { ...row, isTrashed: true }, row.workspaceId)
+  const now = new Date().toISOString()
+  await db.update(ideas).set({ isTrashed: true, deletedAt: now, updatedAt: now }).where(eq(ideas.id, id))
+  await emitFlowWrite(
+    surface,
+    row.userId,
+    'note',
+    'deleted',
+    id,
+    { ...row, isTrashed: true, deletedAt: now, updatedAt: now },
+    row.workspaceId,
+  )
   return { id, trashed: true, success: true }
 }
 
@@ -1417,14 +1549,16 @@ export async function apiCreateGoal(
 
   const now = new Date().toISOString()
   const id = resolveId(body.id)
+  const description = str(body.description, 20_000)
+  const dueDate = optionalStr(body.dueDate, 60)
   await db.insert(goals).values({
     id,
     userId,
     title,
-    description: str(body.description, 20_000),
+    description,
     status,
     priority,
-    dueDate: optionalStr(body.dueDate, 60),
+    dueDate,
     isWorkspace: Boolean(workspaceId),
     workspaceId,
     tags: tags.length > 0 ? JSON.stringify(tags) : null,
@@ -1442,13 +1576,27 @@ export async function apiCreateGoal(
     })
   }
   await syncGoalReminder(userId, id)
-  emitFlowWrite(
+  await emitFlowWrite(
     surface,
     userId,
     'goal',
     'created',
     id,
-    { id, title, status, priority, workspaceId },
+    {
+      id,
+      title,
+      description,
+      status,
+      priority,
+      dueDate,
+      completedAt: null,
+      tags,
+      isEncrypted: false,
+      reminderEnabled: true,
+      workspaceId,
+      createdAt: now,
+      updatedAt: now,
+    },
     workspaceId,
   )
   return { id, title, status, priority, workspaceId, createdAt: now, updatedAt: now }
@@ -1593,7 +1741,7 @@ export async function apiUpdateGoal(
   }
   await db.update(goals).set(patch).where(eq(goals.id, id))
   await syncGoalReminder(row.userId, id)
-  emitFlowWrite(surface, row.userId, 'goal', 'updated', id, { ...row, ...patch }, row.workspaceId)
+  await emitFlowWrite(surface, row.userId, 'goal', 'updated', id, { ...row, ...patch }, row.workspaceId)
   return { id, title: row.title, updatedAt: now }
 }
 
@@ -1604,12 +1752,18 @@ export async function apiDeleteGoal(
   actor?: BearerAuth | null,
 ) {
   const row = await loadWritableGoal(userId, id, actor)
-  await db
-    .update(goals)
-    .set({ isTrashed: true, deletedAt: new Date().toISOString(), updatedAt: new Date().toISOString() })
-    .where(eq(goals.id, id))
+  const now = new Date().toISOString()
+  await db.update(goals).set({ isTrashed: true, deletedAt: now, updatedAt: now }).where(eq(goals.id, id))
   await syncGoalReminder(row.userId, id)
-  emitFlowWrite(surface, row.userId, 'goal', 'deleted', id, { ...row, isTrashed: true }, row.workspaceId)
+  await emitFlowWrite(
+    surface,
+    row.userId,
+    'goal',
+    'deleted',
+    id,
+    { ...row, isTrashed: true, deletedAt: now, updatedAt: now },
+    row.workspaceId,
+  )
   return { id, trashed: true, success: true }
 }
 
@@ -1668,16 +1822,21 @@ export async function apiCreateEvent(
   }
   const now = new Date().toISOString()
   const id = resolveId(body.id)
+  const description = str(body.description, 20_000)
+  const endTime = optionalStr(body.endTime, 60) ?? startTime
+  const location = optionalStr(body.location, 300)
+  const meetingUrl = optionalExternalUrl(body.meetingUrl, 500)
+  const isAllDay = bool(body.isAllDay)
   await db.insert(events).values({
     id,
     creatorId: userId,
     title,
-    description: str(body.description, 20_000),
+    description,
     startTime,
-    endTime: optionalStr(body.endTime, 60) ?? startTime,
-    location: optionalStr(body.location, 300),
-    meetingUrl: optionalExternalUrl(body.meetingUrl, 500),
-    isAllDay: bool(body.isAllDay),
+    endTime,
+    location,
+    meetingUrl,
+    isAllDay,
     isWorkspace: Boolean(workspaceId),
     workspaceId,
     isDeleted: false,
@@ -1696,13 +1855,27 @@ export async function apiCreateEvent(
     })
   }
   await syncEventReminder(userId, id)
-  emitFlowWrite(
+  await emitFlowWrite(
     surface,
     userId,
     'event',
     'created',
     id,
-    { id, title, startTime, workspaceId },
+    {
+      id,
+      title,
+      description,
+      startTime,
+      endTime,
+      location,
+      meetingUrl,
+      isAllDay,
+      isPublic: false,
+      reminderEnabled: true,
+      workspaceId,
+      createdAt: now,
+      updatedAt: now,
+    },
     workspaceId,
   )
   return { id, title, startTime, workspaceId, createdAt: now, updatedAt: now }
@@ -1811,7 +1984,7 @@ export async function apiUpdateEvent(
   await db.update(events).set(patch).where(eq(events.id, existing.id))
   await syncEventReminder(existing.creatorId, existing.id)
   const updated = await apiGetEvent(userId, existing.id, actor)
-  emitFlowWrite(surface, existing.creatorId, 'event', 'updated', existing.id, updated, existing.workspaceId)
+  await emitFlowWrite(surface, existing.creatorId, 'event', 'updated', existing.id, updated, existing.workspaceId)
   return updated
 }
 
@@ -1822,18 +1995,19 @@ export async function apiDeleteEvent(
   actor?: BearerAuth | null,
 ) {
   const existing = await loadEventForWrite(userId, id, actor)
+  const now = new Date().toISOString()
   await db
     .update(events)
-    .set({ isTrash: true, isDeleted: true, deletedAt: new Date().toISOString(), updatedAt: new Date().toISOString() })
+    .set({ isTrash: true, isDeleted: true, deletedAt: now, updatedAt: now })
     .where(eq(events.id, existing.id))
   await syncEventReminder(existing.creatorId, existing.id)
-  emitFlowWrite(
+  await emitFlowWrite(
     surface,
     existing.creatorId,
     'event',
     'deleted',
     existing.id,
-    { ...existing, isTrash: true, isDeleted: true },
+    { ...existing, isTrash: true, isDeleted: true, deletedAt: now, updatedAt: now },
     existing.workspaceId,
   )
   return { id: existing.id, trashed: true, success: true }
@@ -2960,7 +3134,7 @@ export async function apiCreateForm(
     })
   }
   const created = await apiGetForm(userId, id)
-  emitFlowWrite(surface, userId, 'form', 'created', id, created, workspaceId)
+  await emitFlowWrite(surface, userId, 'form', 'created', id, created, workspaceId)
   return created
 }
 
@@ -3010,7 +3184,7 @@ export async function apiUpdateForm(
 
   await db.update(forms).set(patch).where(eq(forms.id, row.id))
   const updated = await apiGetForm(userId, row.id, actor)
-  emitFlowWrite(surface, row.userId, 'form', 'updated', row.id, updated, row.workspaceId)
+  await emitFlowWrite(surface, row.userId, 'form', 'updated', row.id, updated, row.workspaceId)
   return updated
 }
 
@@ -3022,17 +3196,18 @@ export async function apiDeleteForm(
 ) {
   const { row, canEdit } = await loadFormForUser(userId, id, actor, true)
   if (!canEdit) throw new ApiError(403, 'You do not have access to this form')
+  const now = new Date().toISOString()
   await db
     .update(forms)
-    .set({ isTrash: true, deletedAt: new Date().toISOString(), updatedAt: new Date().toISOString() })
+    .set({ isTrash: true, deletedAt: now, updatedAt: now })
     .where(eq(forms.id, row.id))
-  emitFlowWrite(
+  await emitFlowWrite(
     surface,
     row.userId,
     'form',
     'deleted',
     row.id,
-    { ...row, isTrash: true },
+    { ...row, isTrash: true, deletedAt: now, updatedAt: now },
     row.workspaceId,
   )
   return { id: row.id, trashed: true, success: true }

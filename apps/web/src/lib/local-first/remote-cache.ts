@@ -1,6 +1,8 @@
 import type { RemoteRealtimeDetail } from '../realtime'
 import { invalidateCacheFreshness, readCache, readCacheEntry, writeCache } from '../offline/store'
-import { CACHE_BY_KIND } from './registry'
+import { CACHE_BY_KIND, getLocalRow, isDeletedRow, isPendingRow, saveLocalRow } from './registry'
+import type { ObjectKind } from './queue'
+import type { LocalRow } from './registry'
 import { rowVersion } from './merge'
 
 const KINDS = new Set(['idea', 'goal', 'event', 'form', 'flow', 'agent'])
@@ -136,11 +138,45 @@ function isOk(row: Record<string, unknown>): boolean {
   return typeof row.id === 'string' && row.id.length > 0
 }
 
+async function mergeRemoteIntoPendingLocal(
+  kind: ObjectKind,
+  id: string,
+  payload: Record<string, unknown>,
+  remoteUpdatedAt: string,
+): Promise<void> {
+  const local = await getLocalRow(kind, id).catch(() => null)
+  if (!local || !isPendingRow(local) || isDeletedRow(local)) return
+  const localRecord = local as Record<string, unknown>
+  if (localRecord.pendingAction === 'create' || localRecord.pendingKind === 'create') return
+  const rawPatch = localRecord.pendingPatch
+  const patch =
+    rawPatch && typeof rawPatch === 'object' && !Array.isArray(rawPatch)
+      ? (rawPatch as Record<string, unknown>)
+      : null
+  const mergedLocal: Record<string, unknown> = { ...localRecord, ...payload, id }
+  if (patch) {
+    for (const key of Object.keys(patch)) {
+      mergedLocal[key] = Object.prototype.hasOwnProperty.call(localRecord, key)
+        ? localRecord[key]
+        : patch[key]
+    }
+  }
+  const remoteStamp =
+    remoteUpdatedAt ||
+    (typeof payload.updatedAt === 'string' && payload.updatedAt ? payload.updatedAt : '')
+  if (remoteStamp) {
+    mergedLocal.pendingBaseUpdatedAt = remoteStamp
+    const localStamp = typeof localRecord.updatedAt === 'string' ? localRecord.updatedAt : ''
+    if (!localStamp || remoteStamp.localeCompare(localStamp) > 0) mergedLocal.updatedAt = remoteStamp
+  }
+  await saveLocalRow(kind, mergedLocal as LocalRow)
+}
+
 export async function applyRemoteObjectChange(detail: RemoteRealtimeDetail): Promise<void> {
-  const kind = detail.kind
+  const kind = detail.kind as ObjectKind
   const id = detail.id
   if (!KINDS.has(kind) || !id) return
-  const cacheName = CACHE_BY_KIND[kind as keyof typeof CACHE_BY_KIND]
+  const cacheName = CACHE_BY_KIND[kind]
   if (!cacheName) return
   const payloadRecord = detail.payload ? asRecord(detail.payload) : null
   const payload = payloadRecord ? { ...payloadRecord } : null
@@ -175,6 +211,7 @@ export async function applyRemoteObjectChange(detail: RemoteRealtimeDetail): Pro
   const payloadUpdatedAt =
     typeof payload?.updatedAt === 'string' && payload.updatedAt ? payload.updatedAt : ''
   if (current && payloadUpdatedAt && rowVersion(current) > payloadUpdatedAt) return
+  if (payload) await mergeRemoteIntoPendingLocal(kind, id, payload, payloadUpdatedAt)
   const merged: Record<string, unknown> = {
     ...base,
     ...(payload ?? {}),

@@ -49,6 +49,10 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   const [error, setError] = useState<string | null>(null)
   const ideaRef = useRef<IdeaView | null>(idea)
   ideaRef.current = idea
+  const titleRef = useRef(title)
+  titleRef.current = title
+  const contentRef = useRef(content)
+  contentRef.current = content
   const timerRef = useRef<number | null>(null)
   const pendingPatchRef = useRef<IdeaPatch | null>(null)
   const dirtyRef = useRef(false)
@@ -116,7 +120,6 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   useEffect(() => {
     if (!liveIdea) return
     const current = ideaRef.current
-    if (current && String(liveIdea.updatedAt) <= String(current.updatedAt)) return
     const dirty =
       dirtyRef.current ||
       Boolean(timerRef.current) ||
@@ -124,6 +127,23 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     if (dirty) {
       ideaRef.current = liveIdea
       setIdea(liveIdea)
+      const pending = pendingPatchRef.current
+      const titleDirty = pending
+        ? 'title' in pending
+        : titleRef.current !== (current?.title ?? '')
+      const contentDirty = pending
+        ? 'content' in pending
+        : contentRef.current !== (current?.content ?? '')
+      if (!titleDirty) setTitle(liveIdea.title)
+      if (!contentDirty) setContent(liveIdea.content)
+      return
+    }
+    if (
+      current &&
+      current.title === liveIdea.title &&
+      current.content === liveIdea.content &&
+      current.updatedAt === liveIdea.updatedAt
+    ) {
       return
     }
     applyIdea(liveIdea)
@@ -159,8 +179,11 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       }
       return
     }
+    const patch: IdeaPatch = {}
+    if (title !== idea.title) patch.title = title
+    if (content !== idea.content) patch.content = content
     dirtyRef.current = true
-    pendingPatchRef.current = { title, content }
+    pendingPatchRef.current = patch
     if (timerRef.current) window.clearTimeout(timerRef.current)
     timerRef.current = window.setTimeout(() => {
       timerRef.current = null
@@ -216,7 +239,10 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
 
   const saveContent = async () => {
     if (!idea) return
-    if (title === idea.title && content === idea.content) {
+    const patch: IdeaPatch = {}
+    if (title !== idea.title) patch.title = title
+    if (content !== idea.content) patch.content = content
+    if (Object.keys(patch).length === 0) {
       setSaved(true)
       return
     }
@@ -226,7 +252,7 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     }
     pendingPatchRef.current = null
     dirtyRef.current = false
-    await persistIdea({ title, content })
+    await persistIdea(patch)
   }
 
   const openTagPicker = () => {
