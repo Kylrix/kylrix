@@ -23,6 +23,8 @@ const STORES: Record<string, string> = {
 }
 
 let dbPromise: Promise<IDBDatabase | null> | null = null
+let dbHandle: IDBDatabase | null = null
+let hydrationPromise: Promise<void> | null = null
 const changeChannel =
   typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('kylrix-local-change') : null
 
@@ -49,18 +51,76 @@ function clearAccountScopedLocalStorage(): void {
   }
 }
 
-function deleteLocalDatabase(): Promise<void> {
-  if (typeof indexedDB === 'undefined') return Promise.resolve()
+function writeTransitionMarker(): void {
+  if (typeof window === 'undefined') return
+  try {
+    if (!window.localStorage.getItem(ACCOUNT_TRANSITION_MARKER_KEY)) {
+      window.localStorage.setItem(ACCOUNT_TRANSITION_MARKER_KEY, 'pending')
+    }
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+function deleteLocalDatabase(timeoutMs = 1000): Promise<boolean> {
+  if (typeof indexedDB === 'undefined') return Promise.resolve(true)
   return new Promise((resolve) => {
+    let settled = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const finish = (deleted: boolean) => {
+      if (settled) return
+      settled = true
+      if (timer !== undefined) clearTimeout(timer)
+      resolve(deleted)
+    }
+    timer = setTimeout(() => finish(false), timeoutMs)
     try {
       const request = indexedDB.deleteDatabase(DB_NAME)
-      request.onsuccess = () => resolve()
-      request.onerror = () => resolve()
-      request.onblocked = () => resolve()
+      request.onsuccess = () => finish(true)
+      request.onerror = () => finish(false)
+      request.onblocked = () => finish(false)
     } catch {
-      resolve()
+      finish(false)
     }
   })
+}
+
+function closeDbHandle(): void {
+  const handle = dbHandle
+  dbHandle = null
+  if (!handle) return
+  try {
+    handle.close()
+  } catch {
+    /* already closed */
+  }
+}
+
+function resetDbConnection(): void {
+  const handle = dbHandle
+  const pending = dbPromise
+  dbHandle = null
+  dbPromise = null
+  if (handle) {
+    try {
+      handle.close()
+    } catch {
+      /* already closed */
+    }
+  }
+  if (pending) {
+    void pending
+      .then((db) => {
+        if (db && db !== handle) {
+          try {
+            db.close()
+          } catch {
+            /* already closed */
+          }
+        }
+      })
+      .catch(() => undefined)
+  }
 }
 
 let transitionPurgePending = false
@@ -73,18 +133,31 @@ if (typeof window !== 'undefined') {
   if (transitionPurgePending) clearAccountScopedLocalStorage()
 }
 
-async function runTransitionPurgeIfNeeded(): Promise<void> {
-  if (!transitionPurgePending || typeof window === 'undefined') return
-  transitionPurgePending = false
-  clearAccountScopedLocalStorage()
-  try {
-    window.localStorage.removeItem(ACCOUNT_TRANSITION_MARKER_KEY)
-  } catch {
-    /* storage unavailable */
-  }
-  memoryCache.clear()
-  for (const records of storeMemories.values()) records.clear()
-  await deleteLocalDatabase()
+let transitionPurgeInFlight: Promise<boolean> | null = null
+
+async function runTransitionPurgeIfNeeded(): Promise<boolean> {
+  if (!transitionPurgePending || typeof window === 'undefined') return true
+  if (transitionPurgeInFlight) return transitionPurgeInFlight
+  transitionPurgeInFlight = (async () => {
+    writeTransitionMarker()
+    clearAccountScopedLocalStorage()
+    memoryCache.clear()
+    for (const records of storeMemories.values()) records.clear()
+    hydrationPromise = null
+    closeDbHandle()
+    const deleted = await deleteLocalDatabase(1000)
+    if (!deleted) return false
+    transitionPurgePending = false
+    try {
+      window.localStorage.removeItem(ACCOUNT_TRANSITION_MARKER_KEY)
+    } catch {
+      /* storage unavailable */
+    }
+    return true
+  })().finally(() => {
+    transitionPurgeInFlight = null
+  })
+  return transitionPurgeInFlight
 }
 
 export async function ensureAccountTransitionPurge(): Promise<void> {
@@ -94,26 +167,21 @@ export async function ensureAccountTransitionPurge(): Promise<void> {
 
 export async function purgeLocalAccountData(): Promise<void> {
   if (typeof window === 'undefined') return
-  transitionPurgePending = false
+  writeTransitionMarker()
+  transitionPurgePending = true
   clearAccountScopedLocalStorage()
+  memoryCache.clear()
+  for (const records of storeMemories.values()) records.clear()
+  hydrationPromise = null
+  resetDbConnection()
+  const deleted = await deleteLocalDatabase(400)
+  if (!deleted) return
+  transitionPurgePending = false
   try {
     window.localStorage.removeItem(ACCOUNT_TRANSITION_MARKER_KEY)
   } catch {
     /* storage unavailable */
   }
-  memoryCache.clear()
-  for (const records of storeMemories.values()) records.clear()
-  const existing = dbPromise
-  dbPromise = null
-  if (existing) {
-    try {
-      const db = await existing
-      db?.close()
-    } catch {
-      /* ignore */
-    }
-  }
-  await deleteLocalDatabase()
 }
 
 export type LocalChangeDetail = {
@@ -160,8 +228,9 @@ export function subscribeLocalChanges(listener: (change: LocalChangeDetail) => v
 function openDb(): Promise<IDBDatabase | null> {
   if (typeof indexedDB === 'undefined') return Promise.resolve(null)
   if (!dbPromise) {
-    dbPromise = (async () => {
-      await runTransitionPurgeIfNeeded()
+    const next = (async () => {
+      const purged = await runTransitionPurgeIfNeeded()
+      if (!purged) return null
       return new Promise<IDBDatabase | null>((resolve) => {
         const request = indexedDB.open(DB_NAME, DB_VERSION)
         request.onupgradeneeded = () => {
@@ -172,10 +241,31 @@ function openDb(): Promise<IDBDatabase | null> {
             }
           }
         }
-        request.onsuccess = () => resolve(request.result)
+        request.onsuccess = () => {
+          const db = request.result
+          db.onversionchange = () => {
+            try {
+              db.close()
+            } catch {
+              /* already closed */
+            }
+            if (dbHandle === db) dbHandle = null
+          }
+          dbHandle = db
+          resolve(db)
+        }
         request.onerror = () => resolve(null)
       })
     })()
+    dbPromise = next
+    void next.then(
+      (db) => {
+        if (db === null && dbPromise === next) dbPromise = null
+      },
+      () => {
+        if (dbPromise === next) dbPromise = null
+      },
+    )
   }
   return dbPromise
 }
@@ -454,8 +544,6 @@ function readStoreRows<T>(db: IDBDatabase, storeName: string): Promise<T[]> {
     }
   })
 }
-
-let hydrationPromise: Promise<void> | null = null
 
 // Load Disk-backed rows into RAM once at app boot so route components can read
 // their first render synchronously without waiting on IndexedDB per page.

@@ -91,13 +91,11 @@ export function ShellSessionProvider({
     window.addEventListener('online', onOnline)
     window.addEventListener('kylrix:auth:login', forceRefresh)
     window.addEventListener('kylrix:auth:logout', forceRefresh)
-    window.addEventListener('kylrix:auth:account-switched', forceRefresh)
     document.addEventListener('visibilitychange', onVisible)
     return () => {
       window.removeEventListener('online', onOnline)
       window.removeEventListener('kylrix:auth:login', forceRefresh)
       window.removeEventListener('kylrix:auth:logout', forceRefresh)
-      window.removeEventListener('kylrix:auth:account-switched', forceRefresh)
       document.removeEventListener('visibilitychange', onVisible)
     }
   }, [])

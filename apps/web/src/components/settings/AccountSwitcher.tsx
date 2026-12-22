@@ -146,7 +146,6 @@ export function AccountSwitcher({ compact = false }: { compact?: boolean }) {
         setError(result.error ?? 'Could not switch account.')
         return
       }
-      window.dispatchEvent(new Event('kylrix:auth:account-switched'))
       await purgeLocalAccountData()
       window.location.reload()
     } catch (caught) {
