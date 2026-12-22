@@ -255,13 +255,15 @@ function FormDetailPage() {
         const remote = await getFormDetail({ data: { id } }).catch(() => null)
         if (isCancelled()) return
         if (remote) {
-          const nextResponses = await listFormResponses({ data: { formId: id } }).catch(() => [])
+          const nextResponses = await listFormResponses({ data: { formId: id } }).catch(() => null)
           if (isCancelled()) return
           setForm(remote)
-          setResponses(nextResponses)
+          if (nextResponses) {
+            setResponses(nextResponses)
+            void writeCache(`form-responses:${id}`, nextResponses).catch(() => undefined)
+          }
           setHasDetail(true)
           void writeCache(`form:${id}`, [remote]).catch(() => undefined)
-          void writeCache(`form-responses:${id}`, nextResponses).catch(() => undefined)
           const rows = list?.items ?? []
           const nextRows = rows.some((row) => row.id === remote.id)
             ? rows.map((row) => (row.id === remote.id ? remote : row))

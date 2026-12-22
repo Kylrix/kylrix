@@ -170,11 +170,11 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
         Date.now() - responsesSavedAt < LOCAL_FIRST_TTL_MS
       if (fresh && detailCached) return
       let remote: FormDetail | null = null
-      let remoteResponses: FormResponse[] = []
+      let remoteResponses: FormResponse[] | null = null
       try {
         remote = await getFormDetail({ data: { id } }).catch(() => null)
         if (remote) {
-          remoteResponses = await listFormResponses({ data: { formId: id } }).catch(() => [])
+          remoteResponses = await listFormResponses({ data: { formId: id } }).catch(() => null)
         }
       } catch {
         remote = null
@@ -182,9 +182,11 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       if (isCancelled()) return
       if (remote) {
         setForm(remote)
-        setResponses(remoteResponses)
+        if (remoteResponses) {
+          setResponses(remoteResponses)
+          void writeCache(`form-responses:${id}`, remoteResponses).catch(() => undefined)
+        }
         void writeCache(`form:${id}`, [remote]).catch(() => undefined)
-        void writeCache(`form-responses:${id}`, remoteResponses).catch(() => undefined)
       } else if (!cached) {
         setForm(null)
         setResponses([])
