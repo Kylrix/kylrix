@@ -78,10 +78,11 @@ const PLANS = [
 export function PricingSection({ onSelectPlan }: { onSelectPlan: (plan: LandingPlan) => void }) {
   return (
     <section id="pricing" className="relative isolate overflow-hidden border-b border-white/[0.12]">
+      <div aria-hidden="true" className="landing-section-aura" />
       <div className="mx-auto max-w-[1280px] px-4 py-16 sm:px-6 sm:py-20 lg:py-24">
         <div className="mb-10 flex flex-col justify-between gap-6 sm:mb-14 lg:flex-row lg:items-end">
           <div className="max-w-2xl">
-            <p className="mb-3 inline-flex items-center gap-2.5 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-white">
+            <p className="mb-3 inline-flex items-center gap-2.5 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#A8A29E]">
               <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#10B981] shadow-[0_0_14px_rgba(16,185,129,0.9)]" />
               03. Transparent Pricing
             </p>
@@ -94,7 +95,7 @@ export function PricingSection({ onSelectPlan }: { onSelectPlan: (plan: LandingP
             </h2>
           </div>
 
-          <p className="max-w-sm text-sm leading-relaxed text-white">
+          <p className="max-w-sm text-sm leading-relaxed text-[#A8A29E]">
             Zero-exposure agent secrets (raw values never enter prompts or agent context) and
             persistent memory on every tier. Vaults are encrypted client-side; default managed
             accounts can be server-unwrapped until you set a master password or passkey, after
@@ -109,7 +110,7 @@ export function PricingSection({ onSelectPlan }: { onSelectPlan: (plan: LandingP
           {PLANS.map((plan) => (
             <div
               key={plan.id}
-              className={`flex min-w-0 flex-col justify-between gap-6 rounded-3xl bg-[var(--ob-surface)] p-5 sm:gap-8 sm:p-8 ${
+              className={`flex min-w-0 flex-col justify-between gap-6 rounded-3xl bg-[#000000] p-5 sm:gap-8 sm:p-8 ${
                 plan.highlight
                   ? 'landing-plan-highlight border border-[#6366F1]/60'
                   : 'landing-card border border-white/[0.14]'
@@ -119,7 +120,7 @@ export function PricingSection({ onSelectPlan }: { onSelectPlan: (plan: LandingP
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                   <h3 className="font-display text-xl font-bold text-white">{plan.name}</h3>
                   {plan.highlight && (
-                    <span className="landing-chip-purple rounded-full px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-white">
+                    <span className="landing-chip-purple rounded-full px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-[#DDD6FE]">
                       {plan.id === 'teams' ? 'Best for Teams' : 'Most Popular'}
                     </span>
                   )}
@@ -129,18 +130,18 @@ export function PricingSection({ onSelectPlan }: { onSelectPlan: (plan: LandingP
                   <span className="font-display text-4xl font-bold tabular-nums text-white sm:text-5xl">
                     {plan.price}
                   </span>
-                  <span className="text-sm text-white">{plan.cadence}</span>
+                  <span className="text-sm text-[#A8A29E]">{plan.cadence}</span>
                 </div>
 
-                <p className="mb-6 text-sm leading-relaxed text-white">{plan.description}</p>
+                <p className="mb-6 text-sm leading-relaxed text-[#D6D3D1]">{plan.description}</p>
 
-                <dl className="mb-6 divide-y divide-white/[0.1] overflow-hidden rounded-xl border border-white/[0.12] bg-[var(--ob-canvas)] px-3">
+                <dl className="mb-6 divide-y divide-white/[0.1] border-y border-white/[0.12]">
                   {plan.specs.map((spec) => (
                     <div
                       key={spec.label}
                       className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 py-2.5 text-xs"
                     >
-                      <dt className="text-white">{spec.label}</dt>
+                      <dt className="text-[#A8A29E]">{spec.label}</dt>
                       <dd className="text-right font-mono font-semibold tabular-nums text-white">
                         {spec.value}
                       </dd>
@@ -150,7 +151,7 @@ export function PricingSection({ onSelectPlan }: { onSelectPlan: (plan: LandingP
 
                 <ul className="space-y-3">
                   {plan.features.map((feat) => (
-                    <li key={feat} className="flex items-start gap-2.5 text-[13px] leading-relaxed text-white sm:text-sm">
+                    <li key={feat} className="flex items-start gap-2.5 text-[13px] leading-relaxed text-[#D6D3D1] sm:text-sm">
                       <Check
                         className="mt-0.5 h-4 w-4 shrink-0"
                         style={{ color: plan.highlight ? 'var(--ob-tone-indigo)' : 'var(--ob-tone-emerald)' }}
@@ -164,10 +165,10 @@ export function PricingSection({ onSelectPlan }: { onSelectPlan: (plan: LandingP
               <button
                 type="button"
                 onClick={() => onSelectPlan(plan.id)}
-                className={`inline-flex min-h-[44px] w-auto cursor-pointer items-center justify-center gap-2 self-start whitespace-nowrap rounded-xl px-5 py-2.5 text-[13px] font-semibold transition-all hover:-translate-y-0.5 sm:min-h-[48px] sm:w-full sm:py-3 sm:text-sm ${
+                className={`inline-flex min-h-[44px] w-auto cursor-pointer items-center justify-center gap-2 self-start whitespace-nowrap rounded-xl px-5 py-2.5 text-[13px] font-semibold text-white transition-all hover:-translate-y-0.5 sm:min-h-[48px] sm:w-full sm:py-3 sm:text-sm ${
                   plan.highlight
-                    ? 'landing-cta text-[var(--ob-on-primary)]'
-                    : 'landing-secondary-btn bg-[var(--ob-canvas)] text-white'
+                    ? 'landing-cta'
+                    : 'landing-secondary-btn'
                 }`}
               >
                 <span>{plan.cta}</span>
@@ -177,15 +178,15 @@ export function PricingSection({ onSelectPlan }: { onSelectPlan: (plan: LandingP
           ))}
         </div>
 
-        <div className="landing-card-warm flex flex-col justify-between gap-5 rounded-3xl border border-white/[0.14] bg-[var(--ob-surface)] p-5 sm:gap-6 sm:p-8 lg:flex-row lg:items-center">
+        <div className="landing-card-warm flex flex-col justify-between gap-5 rounded-3xl border border-white/[0.14] bg-[#000000] p-5 shadow-[0_40px_120px_-70px_rgba(245,158,11,0.45)] sm:gap-6 sm:p-8 lg:flex-row lg:items-center">
           <div className="max-w-2xl">
-            <p className="landing-chip-warm mb-2 inline-flex rounded-full px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-white">
+            <p className="landing-chip-warm mb-2 inline-flex rounded-full px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#FDE68A]">
               Self-Hosted Open Source (AGPL-3.0) · $0
             </p>
             <h3 className="mb-2 font-display text-lg font-bold text-white sm:text-2xl">
               Run agent-isolated secrets and persistent memory on your own server.
             </h3>
-            <p className="text-sm leading-relaxed text-white">
+            <p className="text-sm leading-relaxed text-[#D6D3D1]">
               When <code className="font-mono text-white">SELFHOSTED=true</code>, Kylrix unlocks
               unlimited workspaces, high-throughput limits, and team features directly on your own
               infrastructure. Pair to a Pro or Teams cloud account anytime for remote account
@@ -196,7 +197,7 @@ export function PricingSection({ onSelectPlan }: { onSelectPlan: (plan: LandingP
           <button
             type="button"
             onClick={() => onSelectPlan('selfhost')}
-            className="landing-secondary-btn min-h-[44px] w-auto shrink-0 cursor-pointer self-start whitespace-nowrap rounded-xl bg-[var(--ob-canvas)] px-5 py-2.5 text-[13px] font-semibold text-white transition-all hover:-translate-y-0.5 sm:min-h-[48px] sm:py-3 sm:text-sm lg:self-center"
+            className="landing-secondary-btn min-h-[44px] w-auto shrink-0 cursor-pointer self-start whitespace-nowrap rounded-xl px-5 py-2.5 text-[13px] font-semibold text-white transition-all hover:-translate-y-0.5 sm:min-h-[48px] sm:py-3 sm:text-sm lg:self-center"
           >
             View Self-Host Guide
           </button>

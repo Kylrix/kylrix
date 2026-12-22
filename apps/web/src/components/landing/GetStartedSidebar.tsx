@@ -50,7 +50,7 @@ export function GetStartedSidebar({
   const copiedLabel = (id: string) =>
     copiedId === id ? (
       <>
-        <Check className="h-3.5 w-3.5 text-white" />
+        <Check className="h-3.5 w-3.5 text-[#10B981]" />
         <span>Copied</span>
       </>
     ) : (
@@ -75,7 +75,7 @@ export function GetStartedSidebar({
             >
               Continue with {selectedPlan.charAt(0).toUpperCase() + selectedPlan.slice(1)} Workspace
             </SidebarPrimaryButton>
-            <p className="text-[11px] leading-relaxed text-white">
+            <p className="text-[11px] leading-relaxed text-[#A8A29E]">
               Sign in with your email or a passkey to create the workspace. Set a master password
               or passkey to make your vault self-custodial and zero-knowledge; until then, managed
               unlock keeps it usable and can be unwrapped by the server.
@@ -85,14 +85,12 @@ export function GetStartedSidebar({
       }
       bodyClassName="space-y-4 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
     >
-      <div className="grid grid-cols-2 gap-1.5 rounded-[18px] border border-white/[0.14] bg-[var(--ob-canvas)] p-1">
+      <div className="grid grid-cols-2 gap-1.5 rounded-[18px] border border-white/[0.14] bg-[#000000] p-1">
         <button
           type="button"
           onClick={() => setMode('cloud')}
-          className={`min-h-[44px] cursor-pointer rounded-xl border px-2 py-2 text-[11px] font-semibold leading-tight transition-colors ${
-            mode === 'cloud'
-              ? 'border-transparent bg-[#6366F1] text-[var(--ob-on-primary)]'
-              : 'border-white/[0.12] bg-[var(--ob-surface)] text-white hover:border-white/30'
+          className={`min-h-[44px] cursor-pointer rounded-xl px-2 py-2 text-[11px] font-semibold leading-tight transition-colors ${
+            mode === 'cloud' ? 'bg-[#6366F1] text-white' : 'text-[#D6D3D1] hover:text-white'
           }`}
         >
           Cloud + MCP Quickstart
@@ -100,10 +98,8 @@ export function GetStartedSidebar({
         <button
           type="button"
           onClick={() => setMode('selfhost')}
-          className={`min-h-[44px] cursor-pointer rounded-xl border px-2 py-2 text-[11px] font-semibold leading-tight transition-colors ${
-            mode === 'selfhost'
-              ? 'border-transparent bg-[#F59E0B] text-[var(--ob-on-tone-fill)]'
-              : 'border-white/[0.12] bg-[var(--ob-surface)] text-white hover:border-white/30'
+          className={`min-h-[44px] cursor-pointer rounded-xl px-2 py-2 text-[11px] font-semibold leading-tight transition-colors ${
+            mode === 'selfhost' ? 'bg-[#F59E0B] text-black' : 'text-[#D6D3D1] hover:text-white'
           }`}
         >
           Self-Host on Docker
@@ -116,7 +112,7 @@ export function GetStartedSidebar({
             <div className="flex items-center justify-between gap-2">
               <SidebarLabel>Connect with MCP</SidebarLabel>
               <div className="flex shrink-0 items-center gap-1.5">
-                <span className="rounded-md border border-[#10B981]/40 bg-[var(--ob-surface)] px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-[0.1em] text-white">
+                <span className="rounded-md border border-[#10B981]/40 px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-[0.1em] text-[#A7F3D0]">
                   Recommended
                 </span>
                 <SidebarGhostButton
@@ -127,10 +123,10 @@ export function GetStartedSidebar({
                 </SidebarGhostButton>
               </div>
             </div>
-            <pre className="select-text overflow-x-auto whitespace-pre-wrap break-all rounded-lg border border-white/[0.08] bg-[var(--ob-surface)] p-2.5 font-mono text-[11px] leading-relaxed text-white">
+            <pre className="select-text overflow-x-auto whitespace-pre-wrap break-all rounded-lg border border-white/[0.08] bg-[#0A0908] p-2.5 font-mono text-[11px] leading-relaxed text-white">
               {mcpUri}
             </pre>
-            <p className="text-[11px] leading-relaxed text-white">
+            <p className="text-[11px] leading-relaxed text-[#A8A29E]">
               Paste into Claude Code, Codex, Cursor, or any MCP client. OAuth opens in your browser
               on first connect — no install or token needed.
             </p>
@@ -146,7 +142,7 @@ export function GetStartedSidebar({
                 {copiedLabel('sidebar-cli')}
               </SidebarGhostButton>
             </div>
-            <pre className="select-text overflow-x-auto whitespace-pre-wrap break-words rounded-lg border border-white/[0.08] bg-[var(--ob-surface)] p-2.5 font-mono text-[11px] leading-relaxed text-white">
+            <pre className="select-text overflow-x-auto whitespace-pre-wrap break-words rounded-lg border border-white/[0.08] bg-[#0A0908] p-2.5 font-mono text-[11px] leading-relaxed text-[#D6D3D1]">
               {CLI_SNIPPET}
             </pre>
           </SidebarCard>
@@ -161,12 +157,12 @@ export function GetStartedSidebar({
                   onClick={() => setSelectedPlan(tier.id)}
                   className={`flex min-h-[48px] cursor-pointer flex-col items-center justify-center rounded-xl border px-2 py-2 text-center transition-colors ${
                     selectedPlan === tier.id
-                      ? 'border-[#6366F1] bg-[var(--ob-surface)] text-white'
-                      : 'border-white/[0.14] bg-[var(--ob-surface)] text-white hover:border-white/[0.24]'
+                      ? 'border-[#6366F1] bg-[#1C1917] text-white'
+                      : 'border-white/[0.14] bg-[#000000] text-[#A8A29E] hover:border-white/[0.24] hover:text-white'
                   }`}
                 >
                   <span className="text-xs font-bold">{tier.label}</span>
-                  <span className="font-mono text-[9px] text-white">{tier.meta}</span>
+                  <span className="font-mono text-[9px] opacity-75">{tier.meta}</span>
                 </button>
               ))}
             </div>
@@ -184,12 +180,12 @@ export function GetStartedSidebar({
                 {copiedLabel('sidebar-docker')}
               </SidebarGhostButton>
             </div>
-            <pre className="select-text overflow-x-auto whitespace-pre-wrap break-words rounded-lg border border-white/[0.08] bg-[var(--ob-surface)] p-2.5 font-mono text-[11px] leading-relaxed text-white">
+            <pre className="select-text overflow-x-auto whitespace-pre-wrap break-words rounded-lg border border-white/[0.08] bg-[#0A0908] p-2.5 font-mono text-[11px] leading-relaxed text-[#D6D3D1]">
               {DOCKER_SNIPPET}
             </pre>
           </SidebarCard>
 
-          <SidebarCard className="space-y-2 text-xs leading-relaxed text-white">
+          <SidebarCard className="space-y-2 text-xs leading-relaxed text-[#D6D3D1]">
             <p>
               1. Open{' '}
               <code className="break-all font-mono text-white">http://localhost:5003</code> to
@@ -202,7 +198,7 @@ export function GetStartedSidebar({
               </code>
               .
             </p>
-            <p className="border-t border-white/[0.12] pt-2 text-white">
+            <p className="border-t border-white/[0.12] pt-2 text-[#A8A29E]">
               Full walkthrough lives in the docs under Self-Hosting.
             </p>
           </SidebarCard>
