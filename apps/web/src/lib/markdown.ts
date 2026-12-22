@@ -27,6 +27,17 @@ function isSafeUrl(raw: string, allowDataImage = false): string | null {
 }
 
 class SafeRenderer extends Renderer {
+  constructor() {
+    super()
+    // marked copies enumerable own properties from a renderer instance, so
+    // prototype methods would be dropped. Bind each override as an own method.
+    Object.assign(this, {
+      html: this.html.bind(this),
+      link: this.link.bind(this),
+      image: this.image.bind(this),
+    })
+  }
+
   override html({ text }: Tokens.HTML | Tokens.Tag): string {
     return escapeHtml(text)
   }

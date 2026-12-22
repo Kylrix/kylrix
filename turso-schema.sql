@@ -1759,6 +1759,18 @@ CREATE TABLE IF NOT EXISTS public_vault_reports (
 CREATE UNIQUE INDEX IF NOT EXISTS public_vault_reports_item_reporter_idx ON public_vault_reports(item_id, reporter_key);
 CREATE INDEX IF NOT EXISTS public_vault_reports_item_idx ON public_vault_reports(item_id);
 
+-- Short-lived, one-time encrypted payloads backing temporary TOTP share links.
+-- The decryption key stays in the URL fragment and never reaches the server.
+CREATE TABLE IF NOT EXISTS totp_temp_shares (
+  id TEXT PRIMARY KEY,
+  totp_id TEXT NOT NULL,
+  ciphertext TEXT NOT NULL,
+  expires_at INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  consumed_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS totp_temp_shares_expires_idx ON totp_temp_shares(expires_at);
+
 -- Lightweight durable realtime feed. Used as a polling fallback when the
 -- WebSocket relay is unreachable or disabled (self-hosted).
 CREATE TABLE IF NOT EXISTS realtime_events (

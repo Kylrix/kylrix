@@ -16,7 +16,7 @@ import {
 } from './db/schema'
 import { FlowBindingService, resolveFlowBinding } from './flow-bindings'
 import type { FlowSurface } from './flow-bindings'
-import { FlowInstallService } from './flow-installs'
+import { FlowInstallService, hashFlowContent } from './flow-installs'
 import { canWriteToWorkspace } from './workspaces'
 import { isUserLocked } from './account-lock-store'
 import { assertProFeature, resolveUserPlanContext } from './billing/entitlements'
@@ -47,6 +47,8 @@ export type FlowDefinition = {
   id: string
   workflowId: string
   name: string
+  version: number
+  contentHash: string
   manifest: FlowManifest
 }
 
@@ -159,6 +161,8 @@ function toDefinition(row: typeof workflows.$inferSelect): FlowDefinition {
     id: row.id,
     workflowId: row.workflowId,
     name: row.name,
+    version: Number(row.version ?? 1),
+    contentHash: hashFlowContent(row),
     manifest: manifestFromRow(row),
   }
 }
@@ -363,18 +367,26 @@ async function loadActiveFlows(
   target: { workspaceId?: string | null; entityKind?: string | null; entityId?: string | null },
 ): Promise<Array<{ flow: FlowDefinition; config: Record<string, unknown> }>> {
   const installs = await FlowInstallService.listForInstaller(userId)
-  const installedIds = [...new Set(installs.map((row) => String(row.flowId)))]
-  if (installedIds.length === 0) return []
+  if (installs.length === 0) return []
 
   const [definitions, bindings] = await Promise.all([
-    loadDefinitions(installedIds),
+    loadDefinitions(installs.map((row) => String(row.flowId))),
     FlowBindingService.listForUser(userId),
   ])
 
   const out: Array<{ flow: FlowDefinition; config: Record<string, unknown> }> = []
-  for (const id of installedIds) {
-    const flow = definitions.get(id)
-    if (!flow) continue
+  const seen = new Set<string>()
+  for (const install of installs) {
+    const flow = definitions.get(String(install.flowId))
+    if (!flow || seen.has(flow.id)) continue
+    if (!install.autoUpdate) {
+      const pinned = install.pinnedVersion
+      const sameVersion = flow.version === pinned
+      const sameContent = install.installedHash
+        ? install.installedHash === flow.contentHash
+        : true
+      if (!sameVersion || !sameContent) continue
+    }
     const resolved = resolveFlowBinding(bindings, flow.id, target)
     if (!resolved.enabled) continue
     const surfaces =
@@ -384,6 +396,7 @@ async function loadActiveFlows(
           ? flow.manifest.surfaces
           : DEFAULT_SURFACES
     if (!surfaces.includes(surface)) continue
+    seen.add(flow.id)
     out.push({ flow, config: resolved.config })
   }
   return out
@@ -443,28 +456,24 @@ async function sendInboxMessage(
 
   let conversationId = await findDirectConversation(scope.userId, recipientId)
   if (!conversationId) {
-    const mine = await db
-      .select({ workspaceId: workspaceMembers.workspaceId })
+    // New conversations require the recipient to share the workspace that
+    // triggered this flow; otherwise an installed flow could exfiltrate data
+    // to anyone the actor happens to share any unrelated workspace with.
+    if (!scope.workspaceId) {
+      throw new Error('inbox.send: start a direct conversation before messaging this person')
+    }
+    const shared = await db
+      .select({ userId: workspaceMembers.userId })
       .from(workspaceMembers)
-      .where(eq(workspaceMembers.userId, scope.userId))
-    const mineIds = mine
-      .map((row) => row.workspaceId)
-      .filter((value): value is string => Boolean(value))
-    const shared =
-      mineIds.length === 0
-        ? []
-        : await db
-            .select({ userId: workspaceMembers.userId })
-            .from(workspaceMembers)
-            .where(
-              and(
-                inArray(workspaceMembers.workspaceId, mineIds),
-                eq(workspaceMembers.userId, recipientId),
-              ),
-            )
-            .limit(1)
+      .where(
+        and(
+          eq(workspaceMembers.workspaceId, scope.workspaceId),
+          eq(workspaceMembers.userId, recipientId),
+        ),
+      )
+      .limit(1)
     if (shared.length === 0) {
-      throw new Error('inbox.send: you can only message people who share a workspace with you')
+      throw new Error('inbox.send: recipient is not a member of the triggering workspace')
     }
     conversationId = ulid()
     const now = new Date().toISOString()

@@ -86,7 +86,6 @@ import {
   apiUpdateGoal,
   apiUpdateIdea,
   apiUpdateTotp,
-  apiUnlockVault,
   apiUpdateVaultItem,
   apiPruneVaultEnvItem,
   apiUpdateWorkspace,
@@ -223,7 +222,22 @@ const TOOLS: ToolDef[] = [
     resource: 'profile',
     field: 'read',
     inputSchema: { type: 'object', properties: {} },
-    run: (auth) => exportAccountDataForUser(auth.userId),
+    run: async (auth) => {
+      const required = [
+        'profile:read',
+        'notes:read',
+        'goals:read',
+        'events:read',
+        'forms:read',
+        'flows:read',
+        'vault:read',
+      ]
+      const missing = required.filter((scope) => !auth.scopes.includes(scope))
+      if (missing.length > 0) {
+        throw new Error(`Exporting account data requires: ${missing.join(', ')}`)
+      }
+      return exportAccountDataForUser(auth.userId)
+    },
   },
   {
     name: 'list_workspaces',
@@ -887,10 +901,17 @@ const TOOLS: ToolDef[] = [
       },
       required: ['toolId', 'runAt'],
     },
-    run: (auth, args) =>
-      createScheduledJob({
+    run: (auth, args) => {
+      const toolId = String(args.toolId || '').trim()
+      if (toolId === 'agent.run' && !auth.scopes.includes('agents:write')) {
+        throw new Error('Scheduling agent tasks requires the agents:write permission')
+      }
+      if (toolId === 'flow.run' && !auth.scopes.includes('flows:write')) {
+        throw new Error('Scheduling flow runs requires the flows:write permission')
+      }
+      return createScheduledJob({
         userId: auth.userId,
-        toolId: String(args.toolId || ''),
+        toolId,
         params:
           args.params && typeof args.params === 'object'
             ? (args.params as Record<string, unknown>)
@@ -898,7 +919,8 @@ const TOOLS: ToolDef[] = [
         runAt: String(args.runAt || ''),
         intervalSeconds: typeof args.intervalSeconds === 'number' ? args.intervalSeconds : undefined,
         maxAttempts: typeof args.maxAttempts === 'number' ? args.maxAttempts : undefined,
-      }),
+      })
+    },
   },
   {
     name: 'list_scheduled_jobs',
@@ -910,8 +932,21 @@ const TOOLS: ToolDef[] = [
       type: 'object',
       properties: { limit: numberProp('Max jobs to return (default 50, max 100)') },
     },
-    run: (auth, args) =>
-      listScheduledJobs(auth.userId, typeof args.limit === 'number' ? args.limit : 50),
+    run: async (auth, args) => {
+      const jobs = await listScheduledJobs(
+        auth.userId,
+        typeof args.limit === 'number' ? args.limit : 50,
+      )
+      return jobs.map((job) => {
+        if (job.toolId === 'agent.run' && !auth.scopes.includes('agents:write')) {
+          return { ...job, params: {}, result: null }
+        }
+        if (job.toolId === 'flow.run' && !auth.scopes.includes('flows:write')) {
+          return { ...job, params: {}, result: null }
+        }
+        return job
+      })
+    },
   },
   {
     name: 'cancel_scheduled_job',
@@ -1213,20 +1248,6 @@ const TOOLS: ToolDef[] = [
         format: typeof args.format === 'string' ? args.format : null,
         pure: args.pure === true,
       }),
-  },
-  {
-    name: 'unlock_vault_mek',
-    description: 'Unlock the vault with the master password and return a short-lived vault key.',
-    resource: 'vault',
-    field: 'read',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        masterPassword: stringProp('Vault master password'),
-      },
-      required: ['masterPassword'],
-    },
-    run: (auth, args) => apiUnlockVault(auth.userId, String(args.masterPassword)),
   },
   {
     name: 'create_vault_item',
@@ -2045,6 +2066,10 @@ const TOOLS: ToolDef[] = [
       properties: {
         id: stringProp('Workspace id'),
         identifier: stringProp('Email, username, or user id'),
+        keychainScope: {
+          type: 'boolean',
+          description: 'Opt the member into managed-keychain decryption (default false)',
+        },
       },
       required: ['id', 'identifier'],
     },
@@ -2325,20 +2350,94 @@ const TOOLS: ToolDef[] = [
   },
 ]
 
+// Scope ceiling for in-app and scheduled agents. This is intentionally much
+// narrower than a user token: no vault, tokens, collaborators, security,
+// billing, admin, provisioning, installs, or scheduled-job spawning.
+export const AGENT_TOOL_SCOPES: readonly PatScope[] = [
+  'profile:read',
+  'notes:read',
+  'notes:write',
+  'goals:read',
+  'goals:write',
+  'events:read',
+  'events:write',
+  'forms:read',
+  'forms:write',
+  'flows:read',
+  'flows:write',
+  'chats:read',
+  'chats:write',
+  'tags:read',
+  'tags:write',
+  'moments:read',
+  'moments:write',
+  'objects:read',
+  'objects:write',
+  'workspaces:read',
+  'agents:read',
+  'agents:write',
+]
+
+const AGENT_BLOCKED_TOOLS = new Set<string>([
+  'export_user_data',
+  'unlock_vault_mek',
+  'purge_trash',
+  'restore_trash',
+  'install_flow',
+  'uninstall_flow',
+  'set_flow_binding',
+  'schedule_job',
+  'cancel_scheduled_job',
+  'reschedule_scheduled_job',
+  'refresh_token_scopes',
+  'get_token_info',
+  'get_security_manager',
+  'scan_key_activity',
+  'report_leaked_key',
+  'restrict_key_scopes',
+  'revoke_key_remotely',
+  'create_billing_checkout',
+  'claim_billing_coupon',
+  'delete_idea',
+  'delete_goal',
+  'delete_event',
+  'delete_form',
+  'delete_flow',
+  'delete_tag',
+  'delete_workspace',
+  'delete_vault_item',
+  'delete_agent_session',
+])
+
+type AgentToolShape = {
+  name: string
+  resource: string
+  field: 'read' | 'write'
+  scope?: string
+}
+
+export function isAgentToolAllowed(tool: AgentToolShape): boolean {
+  if (AGENT_BLOCKED_TOOLS.has(tool.name)) return false
+  if (tool.scope) return (AGENT_TOOL_SCOPES as readonly string[]).includes(tool.scope)
+  return scopeOk(AGENT_TOOL_SCOPES, tool.resource, tool.field)
+}
+
 export function listAgentToolDescriptors(): AgentToolDescriptor[] {
-  return TOOLS.map(({ name, description, resource, field, scope, inputSchema }) => ({
-    name,
-    description,
-    resource,
-    field,
-    ...(scope ? { scope } : {}),
-    inputSchema,
-  }))
+  return TOOLS.filter((tool) => isAgentToolAllowed(tool)).map(
+    ({ name, description, resource, field, scope, inputSchema }) => ({
+      name,
+      description,
+      resource,
+      field,
+      ...(scope ? { scope } : {}),
+      inputSchema,
+    }),
+  )
 }
 
 export function getAgentToolDescriptor(name: string): AgentToolDescriptor | null {
   const tool = TOOLS.find((entry) => entry.name === name)
-  if (!tool) return null
+  if (!tool || !isAgentToolAllowed(tool)) return null
   return {
     name: tool.name,
     description: tool.description,
@@ -2356,11 +2455,14 @@ export async function executeAgentToolAsUser(
 ): Promise<unknown> {
   const tool = TOOLS.find((entry) => entry.name === name)
   if (!tool) throw new Error(`Unknown tool: ${name}`)
+  if (!isAgentToolAllowed(tool)) {
+    throw new Error(`This tool is not available to agents: ${name}`)
+  }
   const auth: BearerAuth = {
     userId,
-    scopes: [...PAT_SCOPES],
+    scopes: [...AGENT_TOOL_SCOPES],
     tokenId: 'in-app-agent',
-    category: null,
+    category: 'agentic_pat',
     agentId: null,
     workspaceId: null,
     kind: 'pat',

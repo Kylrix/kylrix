@@ -82,8 +82,14 @@ import {
   normalizeCollaboratorPermission,
   resolveResourceAccess,
 } from './access'
-import { createTokenForUser, isGrantActive, PAT_SCOPES } from './pats'
+import {
+  createTokenForUser,
+  isGrantActive,
+  PAT_SCOPES,
+  revokeWorkspaceAccessTokensForUser,
+} from './pats'
 import type { BearerAuth } from './pats'
+import { isUserLocked } from './account-lock-store'
 import {
   assertCanCreateWorkspace,
   assertProFeature,
@@ -126,7 +132,6 @@ import {
 import { ensureGoalEncryptionSchema, ensureWorkspaceInviteSchema } from './db/migrate-workspaces'
 import { notifyWorkspaceCollaborator } from './notifications-send'
 import {
-  deriveMekFromMasterPassword,
   looksEncrypted,
   parseKeyToBytes,
   sealFields,
@@ -471,8 +476,17 @@ function authThrottleBlocked(key: string, max: number): number {
 }
 
 function authThrottle(key: string, max: number, windowMs: number): number {
-  if (authAttempts.size > 5000) authAttempts.clear()
   const now = Date.now()
+  if (authAttempts.size > 5000) {
+    for (const [other, entry] of authAttempts) {
+      if (entry.resetAt <= now) authAttempts.delete(other)
+    }
+    while (authAttempts.size > 5000) {
+      const oldest = authAttempts.keys().next().value
+      if (oldest === undefined) break
+      authAttempts.delete(oldest)
+    }
+  }
   const entry = authAttempts.get(key)
   if (!entry || entry.resetAt <= now) {
     authAttempts.set(key, { count: 1, resetAt: now + windowMs })
@@ -482,12 +496,17 @@ function authThrottle(key: string, max: number, windowMs: number): number {
   return entry.count > max ? Math.ceil((entry.resetAt - now) / 1000) : 0
 }
 
-export async function apiAuthStatus(email?: string | null) {
+export async function apiAuthStatus(email?: string | null, clientKey?: string | null) {
   if (!email) {
     return { signupEnabled: true, authMethods: ['pat', 'oauth2', 'email_password'] }
   }
   const normalized = email.trim().toLowerCase()
-  const retry = authThrottle(`status:${normalized}`, 10, 60_000)
+  // Both dimensions are bounded: an attacker cannot rotate either the address
+  // or the source to enumerate accounts without hitting a wall.
+  const ipKey = clientKey ? `status:ip:${clientKey}` : 'status:ip:unknown'
+  const retry =
+    authThrottle(ipKey, 30, 60_000) ||
+    authThrottle(`status:${normalized}`, 10, 60_000)
   if (retry > 0) throw new ApiError(429, 'Too many attempts. Wait a minute and try again.')
   const rows = await db
     .select({ id: user.id })
@@ -670,7 +689,14 @@ export async function apiSyncAccount(userId: string, body: Record<string, unknow
     const salt = str(entry.nonce) || str(entry.salt)
     if (!wrapped || !salt) continue
 
-    const type = (str(entry.type, 40) || 'password').trim()
+    const type = (str(entry.type, 40) || 'password').trim().toLowerCase()
+    if (!/^[a-z][a-z0-9_-]{0,39}$/.test(type)) continue
+    // Authentication factors (master password, login passkeys, managed escrow)
+    // must never be writable through the generic sync endpoint: a low-scope
+    // token could otherwise inject a login passkey or overwrite the vault wrap.
+    if (type === 'passkey' || type === 'password' || type === 'managed') {
+      throw new Error('Keychain authentication factors cannot be synced through this endpoint.')
+    }
     const account = (str(entry.account, 120) || type).trim()
     const params =
       typeof entry.params === 'string'
@@ -1015,6 +1041,7 @@ export async function apiRemoveCollaborator(userId: string, body: Record<string,
     )
     .returning({ id: collaborators.id })
   if (rows.length === 0) throw new ApiError(404, 'Collaborator not found')
+  await revokeWorkspaceAccessTokensForUser(targetUserId, resourceId)
   return { success: true, removed: rows.length }
 }
 
@@ -1075,6 +1102,9 @@ export async function apiSignIn(body: Record<string, unknown>) {
   }
   const userId = signedIn.user.id
   if (!userId) throw new ApiError(401, 'Invalid email or password.')
+  if (await isUserLocked(userId)) {
+    throw new ApiError(423, 'This account is locked. Unlock it from the app before signing in.')
+  }
 
   const name = signedIn.user.name || email
   await ensureUsernameSchema()
@@ -2632,8 +2662,9 @@ async function loadAgentSessionForAction(
   const sessionWorkspaceId = row.workspaceId ?? row.projectId ?? null
   if (sessionWorkspaceId) {
     const capabilities = await getWorkspaceCapabilities(userId)
-    if (!capabilities.readIds.includes(sessionWorkspaceId)) {
-      throw new ApiError(404, 'Session not found')
+    const workspaceIds = mode === 'write' ? capabilities.writeIds : capabilities.readIds
+    if (!workspaceIds.includes(sessionWorkspaceId)) {
+      throw new ApiError(mode === 'write' ? 403 : 404, 'Session not found')
     }
   }
   if (actor) {
@@ -5484,11 +5515,7 @@ export async function apiGetPublicVaultItem(
   let cleanId = idOrShareUrl.trim()
   let shareKey = opts.shareKey?.trim() || null
 
-  if (cleanId.includes('/vault/')) {
-    const parts = cleanId.split('/vault/')[1].split(/[#/?]/)
-    cleanId = parts[0]
-    if (parts[1] && !shareKey) shareKey = parts[1]
-  } else if (cleanId.includes('#')) {
+  if (cleanId.includes('#')) {
     const [rawId, rawKey] = cleanId.split('#')
     cleanId = rawId
     if (rawKey && !shareKey) shareKey = rawKey
@@ -6048,14 +6075,16 @@ export async function apiVaultKeychainStatus(userId: string): Promise<VaultKeych
   }
 }
 
-export async function apiUnlockVault(userId: string, masterPassword?: string | null) {
+export async function apiUnlockVault(userId: string) {
+  // Returns only the wrapped keychain blob. The server never derives, sees,
+  // or returns the MEK; clients unlock locally with the user's factor.
   const rows = await db
     .select()
     .from(keychain)
-    .where(eq(keychain.userId, userId))
-    .limit(20)
-  const passwordRow = rows.find((row) => row.type === 'password') ?? rows.at(0)
-  if (!passwordRow) throw new ApiError(404, 'Keychain entry not found for user')
+    .where(and(eq(keychain.userId, userId), eq(keychain.type, 'password')))
+    .limit(1)
+  const passwordRow = rows.at(0)
+  if (!passwordRow) throw new ApiError(404, 'Set up a master password in the app first')
 
   const salt = passwordRow.nonce ?? metaString(parseJsonMeta(passwordRow.metadata), 'salt') ?? ''
   const wrappedKey = passwordRow.encryptedPayload
@@ -6067,40 +6096,10 @@ export async function apiUnlockVault(userId: string, masterPassword?: string | n
       : Boolean(params && typeof params === 'object' && 'algo' in params && (params as { algo?: unknown }).algo === 'Argon2id')
   const isArgon = saltIsArgon || paramsIsArgon
 
-  if (!masterPassword) {
-    return {
-      success: true,
-      unlocked: false,
-      keychain: { wrappedKey, salt, params, isArgon },
-    }
-  }
-
-  const throttleKey = `vault-unlock:${userId}`
-  if (authThrottleBlocked(throttleKey, 10) > 0) {
-    throw new ApiError(429, 'Too many attempts. Wait a minute and try again.')
-  }
-  const mek = await deriveMekFromMasterPassword({
-    password: masterPassword,
-    salt,
-    wrappedKey,
-    params,
-    isArgon,
-  })
-  if (!mek) {
-    authThrottle(throttleKey, 10, 60_000)
-    throw new ApiError(401, 'Invalid master password', 'invalid_master_password')
-  }
-  authAttempts.delete(throttleKey)
-
-  let binary = ''
-  for (const byte of mek) binary += String.fromCharCode(byte)
-  const mekHex = Array.from(mek, (byte) => byte.toString(16).padStart(2, '0')).join('')
   return {
     success: true,
-    unlocked: true,
-    mek: mekHex,
-    mekHex,
-    mekBase64: btoa(binary),
+    unlocked: false,
+    keychain: { wrappedKey, salt, params, isArgon },
     isArgon,
   }
 }
@@ -6196,9 +6195,6 @@ export async function apiUpdateWorkspace(
 }
 
 export async function apiDeleteWorkspace(userId: string, id: string) {
-  if (!(await canManageWorkspace(userId, id))) {
-    throw new ApiError(403, 'Only workspace owners can delete this workspace')
-  }
   const target = (
     await db
       .select({ creatorId: workspaces.creatorId, ownerId: workspaces.ownerId })
@@ -6206,7 +6202,12 @@ export async function apiDeleteWorkspace(userId: string, id: string) {
       .where(eq(workspaces.id, id))
       .limit(1)
   ).at(0)
-  if (target && id === (target.ownerId ?? target.creatorId)) {
+  // Admin-scoped members can manage content but must never be able to destroy
+  // the owner's workspace and every member's access along with it.
+  if (!target || (target.creatorId !== userId && target.ownerId !== userId)) {
+    throw new ApiError(403, 'Only workspace owners can delete this workspace')
+  }
+  if (id === (target.ownerId ?? target.creatorId)) {
     throw new ApiError(400, 'Your personal workspace cannot be deleted')
   }
   await ensureWorkspaceInviteSchema()
@@ -6461,7 +6462,7 @@ export async function apiAddWorkspaceCollaborator(
         ? 'admin'
         : 'write'
   const keychainScope =
-    body.keychainScope === undefined ? true : bool(body.keychainScope)
+    body.keychainScope === undefined ? false : bool(body.keychainScope)
   await db.insert(workspaceMembers).values({
     id: ulid(),
     workspaceId: id,
@@ -6798,7 +6799,9 @@ export async function apiCreateWorkspace(userId: string, body: Record<string, un
     throw new ApiError(400, 'Visibility must be private, public, or team')
   }
   const now = new Date().toISOString()
-  const id = resolveId(body.id)
+  // Workspace IDs are authorization-bearing: a caller-supplied id equal to a
+  // user's personal scope id could shadow that user's personal workspace.
+  const id = ulid()
   const description = (str(body.description, 500) || str(body.summary, 500)).trim()
   await db.insert(workspaces).values({
     id,

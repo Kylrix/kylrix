@@ -179,6 +179,15 @@ export const publicVaultReports = sqliteTable(
   ],
 )
 
+export const totpTempShares = sqliteTable('totp_temp_shares', {
+  id: text('id').primaryKey(),
+  totpId: text('totp_id').notNull(),
+  ciphertext: text('ciphertext').notNull(),
+  expiresAt: integer('expires_at').notNull(),
+  createdAt: integer('created_at').notNull(),
+  consumedAt: integer('consumed_at'),
+})
+
 export const keychain = sqliteTable(
   'keychain',
   {

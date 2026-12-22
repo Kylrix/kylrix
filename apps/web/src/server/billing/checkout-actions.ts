@@ -12,7 +12,12 @@ import { PaymentMethod } from './types'
 import type { CheckoutGiftDetails } from './types'
 import { resolveBillingNotifyUrl, resolveBillingSuccessUrl } from './urls'
 import { normalizeTeamSeats } from './pricing-math'
-import { recordCouponRedemption, validateCouponForUser } from './coupons'
+import {
+  finalizeCouponRedemption,
+  releaseCouponRedemption,
+  reserveCouponRedemption,
+  validateCouponForUser,
+} from './coupons'
 import type { ValidatedCoupon } from './coupons'
 import { activatePaidSubscription } from './fulfillment'
 import { normalizePlanMonths } from './period'
@@ -127,6 +132,18 @@ export async function startCheckoutForUser(
     return redirect.toString()
   }
 
+  let couponReserved = false
+  if (coupon) {
+    const reservation = await reserveCouponRedemption(coupon.offer.couponId, user.id)
+    if (reservation === 'already') {
+      return { ok: true, url: successUrl(), id: coupon.offer.couponId }
+    }
+    if (reservation !== 'reserved') {
+      return { ok: false, error: 'Coupon is no longer valid' }
+    }
+    couponReserved = true
+  }
+
   if (coupon && amountUsd <= 0.00001) {
     const activation = await activatePaidSubscription({
       paymentId: ulid(),
@@ -141,18 +158,19 @@ export async function startCheckoutForUser(
       metadata: { couponCode: coupon.offer.couponId, source: 'coupon_checkout', seats: teamSeats },
     })
     if (!activation.ok) {
+      await releaseCouponRedemption(coupon.offer.couponId).catch(() => undefined)
+      couponReserved = false
       return { ok: false, error: 'This pass could not be applied to your account.' }
     }
-    await recordCouponRedemption({
+    await finalizeCouponRedemption({
       couponId: coupon.offer.couponId,
       userId: user.id,
       subscriptionId: activation.subscriptionId,
-      redemptionCount: coupon.redemptionCount,
-      redemptionLimit: coupon.redemptionLimit,
       metadata: coupon.metadata,
     }).catch((error: unknown) => {
-      console.error('[Billing] Failed to record coupon redemption', error)
+      console.error('[Billing] Failed to finalize coupon redemption', error)
     })
+    couponReserved = false
     return { ok: true, url: successUrl(), id: activation.subscriptionId }
   }
 
@@ -249,6 +267,9 @@ export async function startCheckoutForUser(
 
     return { ok: true, url: checkout.url, id: checkout.id }
   } catch (error) {
+    if (couponReserved && coupon) {
+      await releaseCouponRedemption(coupon.offer.couponId).catch(() => undefined)
+    }
     const message = error instanceof Error ? error.message : 'Could not start checkout.'
     console.error('[Billing] Checkout start failed', error)
     return { ok: false, error: message }

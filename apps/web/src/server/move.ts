@@ -618,9 +618,25 @@ export const moveObjectToWorkspace = createServerFn({ method: 'POST' })
     if (!canonicalKind) throw new Error('Unsupported object type')
     if (!data.id) throw new Error('Missing object id')
     const targetWorkspaceId = normalizeTargetWorkspace(data.targetWorkspaceId, userId)
-    if (targetWorkspaceId && !(await canWriteToWorkspace(userId, targetWorkspaceId))) {
-      throw new Error('You do not have access to that workspace')
+    if (targetWorkspaceId) {
+      const needsKeychain = canonicalKind === 'credential' || canonicalKind === 'totp'
+      const permitted = needsKeychain
+        ? await canWriteWithWorkspaceKeychain(userId, targetWorkspaceId)
+        : await canWriteToWorkspace(userId, targetWorkspaceId)
+      if (!permitted) {
+        throw new Error(
+          needsKeychain
+            ? 'You do not have keychain access to that workspace'
+            : 'You do not have access to that workspace',
+        )
+      }
     }
+
+    const previousKnown = await oldWorkspaceIdForEntity(
+      data.id,
+      canonicalKind,
+      data.sourceWorkspaceId,
+    )
 
     const entity = await moveWorkspaceObjectRow(
       canonicalKind,
@@ -631,20 +647,20 @@ export const moveObjectToWorkspace = createServerFn({ method: 'POST' })
     )
     const entityId = String(entity.id ?? data.id)
     const updatedAt = String(entity.updatedAt ?? new Date().toISOString())
-    const previousKnown = await oldWorkspaceIdForEntity(
-      entityId,
-      canonicalKind,
-      data.sourceWorkspaceId,
-    )
 
-    await db
-      .delete(workspaceObjects)
-      .where(
-        and(
-          eq(workspaceObjects.entityId, entityId),
-          inArray(workspaceObjects.entityKind, JOIN_KINDS[canonicalKind]),
-        ),
-      )
+    // Move the object out of its source workspace only. Other joins (other
+    // workspaces, external links) must survive a move.
+    if (previousKnown) {
+      await db
+        .delete(workspaceObjects)
+        .where(
+          and(
+            eq(workspaceObjects.entityId, entityId),
+            inArray(workspaceObjects.entityKind, JOIN_KINDS[canonicalKind]),
+            eq(workspaceObjects.workspaceId, previousKnown),
+          ),
+        )
+    }
 
     if (targetWorkspaceId) {
       await db.insert(workspaceObjects).values({

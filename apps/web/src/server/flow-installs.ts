@@ -1,4 +1,5 @@
 import { ulid } from '@kylrix/protocol'
+import * as nodeCrypto from 'node:crypto'
 import { and, eq, or, sql } from 'drizzle-orm'
 import { db } from './db/client'
 import { flowInstalls, workflows } from './db/schema'
@@ -60,6 +61,8 @@ export type FlowInstallView = {
   scopeType: FlowScopeType
   status: 'active'
   autoUpdate: boolean
+  pinnedVersion: number
+  installedHash: string | null
   createdAt: string | null
   updatedAt: string | null
 }
@@ -73,9 +76,28 @@ function toView(row: typeof flowInstalls.$inferSelect): FlowInstallView {
     scopeType: row.scopeType as FlowScopeType,
     status: 'active',
     autoUpdate: Boolean(row.autoUpdate),
+    pinnedVersion: Number(row.pinnedVersion ?? 1),
+    installedHash: row.installedHash ?? null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   }
+}
+
+export function hashFlowContent(input: {
+  version?: number | null
+  name?: string | null
+  description?: string | null
+  steps?: string | null
+  triggers?: string | null
+}): string {
+  const payload = JSON.stringify([
+    Number(input.version ?? 1),
+    input.name ?? '',
+    input.description ?? '',
+    input.steps ?? '[]',
+    input.triggers ?? '[]',
+  ])
+  return nodeCrypto.createHash('sha256').update(payload).digest('hex')
 }
 
 type FlowHeader = {
@@ -83,6 +105,8 @@ type FlowHeader = {
   isPublic: boolean
   ownerId: string | null
   installCount: number | null
+  version: number
+  contentHash: string
 }
 
 async function loadFlowHeader(flowId: string): Promise<FlowHeader | null> {
@@ -92,6 +116,11 @@ async function loadFlowHeader(flowId: string): Promise<FlowHeader | null> {
       isPublic: workflows.isPublic,
       ownerId: workflows.ownerId,
       installCount: workflows.installCount,
+      version: workflows.version,
+      name: workflows.name,
+      description: workflows.description,
+      steps: workflows.steps,
+      triggers: workflows.triggers,
     })
     .from(workflows)
     .where(or(eq(workflows.id, flowId), eq(workflows.workflowId, flowId)))
@@ -103,6 +132,8 @@ async function loadFlowHeader(flowId: string): Promise<FlowHeader | null> {
     isPublic: Boolean(row.isPublic),
     ownerId: row.ownerId,
     installCount: row.installCount,
+    version: Number(row.version ?? 1),
+    contentHash: hashFlowContent(row),
   }
 }
 
@@ -167,8 +198,10 @@ export const FlowInstallService = {
       scopeKey,
       scopeType: scope.type,
       status: 'installed',
-      pinnedVersion: 1,
-      autoUpdate: true,
+      pinnedVersion: flow.version,
+      // Third-party public flows stay pinned to the reviewed install snapshot.
+      autoUpdate: flow.ownerId === userId,
+      installedHash: flow.contentHash,
       createdAt: now,
       updatedAt: now,
       userId,

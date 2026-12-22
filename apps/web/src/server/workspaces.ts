@@ -51,8 +51,9 @@ function normalizeAccessScope(role: string, raw: string | null | undefined): Wor
 
 function normalizeKeychainScope(role: string, raw: unknown): boolean {
   if (role === 'owner') return true
-  if (raw === null || raw === undefined) return true
-  return Boolean(raw)
+  // Shared-keychain decryption is opt-in only. Members never inherit access
+  // to the owner's account-wide key just by joining.
+  return raw === null || raw === undefined ? false : Boolean(raw)
 }
 
 async function currentUserId(): Promise<string | null> {
@@ -365,11 +366,22 @@ export async function ensurePersonalWorkspace(userId: string): Promise<void> {
   await ensureWorkspaceInviteSchema()
   const existing = (
     await db
-      .select({ id: workspaces.id, inviteCode: workspaces.inviteCode })
+      .select({
+        id: workspaces.id,
+        inviteCode: workspaces.inviteCode,
+        creatorId: workspaces.creatorId,
+        ownerId: workspaces.ownerId,
+      })
       .from(workspaces)
       .where(eq(workspaces.id, userId))
       .limit(1)
   ).at(0)
+  if (existing && existing.creatorId !== userId && existing.ownerId !== userId) {
+    // A row keyed by this user's id but owned by someone else is an attempted
+    // personal-workspace takeover. Refuse to grant or upgrade membership.
+    console.error('[workspaces] personal workspace id collision', { userId })
+    throw new Error('Personal workspace is unavailable. Contact support.')
+  }
   const now = new Date().toISOString()
   if (!existing) {
     try {
@@ -479,7 +491,18 @@ export async function getWorkspaceAccess(
   workspaceId: string,
 ): Promise<WorkspaceAccess | null> {
   await ensureWorkspaceInviteSchema()
-  if (workspaceId === userId) await ensurePersonalWorkspace(userId)
+  if (workspaceId === userId) {
+    await ensurePersonalWorkspace(userId)
+    const personalRow = (
+      await db
+        .select({ creatorId: workspaces.creatorId, ownerId: workspaces.ownerId })
+        .from(workspaces)
+        .where(eq(workspaces.id, workspaceId))
+        .limit(1)
+    ).at(0)
+    if (!personalRow) return null
+    if (personalRow.creatorId !== userId && personalRow.ownerId !== userId) return null
+  }
   const owned = await db
     .select({ role: workspaceMembers.role })
     .from(workspaces)
@@ -630,16 +653,14 @@ export async function getPersonalWorkspaceGrants(
 export async function canAccessPersonalWorkspaceEntity(
   userId: string,
   ownerId: string,
-  mode: 'read' | 'write',
-  encrypted = false,
+  _mode: 'read' | 'write',
+  _encrypted = false,
 ): Promise<boolean> {
   if (!userId || !ownerId) return false
-  if (userId === ownerId) return true
-  const access = await getWorkspaceAccess(userId, ownerId)
-  if (!access) return false
-  if (mode === 'write' && access.scope !== 'write' && access.scope !== 'admin') return false
-  if (encrypted && !access.keychainScope) return false
-  return true
+  // Personal-scope objects are keyed by their owner's user id. Cross-user
+  // workspace rows must never impersonate that scope id, so only the owner
+  // can access personal entities here; shared access is resolved elsewhere.
+  return userId === ownerId
 }
 
 export async function getWorkspaceOwnerId(workspaceId: string): Promise<string | null> {

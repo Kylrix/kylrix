@@ -163,6 +163,7 @@ import {
   publicVaultReporterKeyFromRequest,
   reportPublicVaultItem,
 } from '../../../server/public-vault-safety'
+import { trustedClientIp } from '../../../server/client-ip'
 import { claimCouponForUser } from '../../../server/billing/coupons'
 import { exportAccountDataForUser } from '../../../server/data-transfer'
 import { readPublicIdea } from '../../../server/public'
@@ -238,22 +239,7 @@ const PUBLIC_SHARE_WINDOW_MS = 60_000
 const PUBLIC_SHARE_MAX = 60
 const PUBLIC_SHARE_TRACKED_IPS = 5_000
 
-function routeClientIp(request: Request): string {
-  const cf = request.headers.get('cf-connecting-ip')?.trim()
-  if (cf) return cf.slice(0, 64)
-  const realIp = request.headers.get('x-real-ip')?.trim()
-  if (realIp) return realIp.slice(0, 64)
-  const chain = request.headers.get('x-forwarded-for')
-  if (chain) {
-    const last = chain
-      .split(',')
-      .map((part) => part.trim())
-      .filter(Boolean)
-      .pop()
-    if (last) return last.slice(0, 64)
-  }
-  return 'unknown'
-}
+const routeClientIp = trustedClientIp
 
 function publicShareRetryAfter(request: Request): number | null {
   const key = routeClientIp(request)
@@ -282,6 +268,63 @@ const publicReportHits = new Map<string, number[]>()
 const PUBLIC_REPORT_WINDOW_MS = 10 * 60_000
 const PUBLIC_REPORT_MAX = 10
 const PUBLIC_REPORT_TRACKED_IPS = 5_000
+
+const publicReadHits = new Map<string, number[]>()
+const PUBLIC_READ_WINDOW_MS = 60_000
+const PUBLIC_READ_MAX = 120
+const PUBLIC_READ_TRACKED_IPS = 5_000
+
+function publicReadRetryAfter(request: Request): number | null {
+  const key = routeClientIp(request)
+  const now = Date.now()
+  const recent = (publicReadHits.get(key) ?? []).filter((t) => now - t < PUBLIC_READ_WINDOW_MS)
+  if (recent.length >= PUBLIC_READ_MAX) {
+    publicReadHits.set(key, recent)
+    return Math.max(1, Math.ceil((PUBLIC_READ_WINDOW_MS - (now - recent[0])) / 1000))
+  }
+  recent.push(now)
+  publicReadHits.set(key, recent)
+  if (publicReadHits.size > PUBLIC_READ_TRACKED_IPS) {
+    for (const [other, hits] of publicReadHits) {
+      if (hits.every((t) => now - t >= PUBLIC_READ_WINDOW_MS)) publicReadHits.delete(other)
+    }
+    while (publicReadHits.size > PUBLIC_READ_TRACKED_IPS) {
+      const oldest = publicReadHits.keys().next().value
+      if (oldest === undefined) break
+      publicReadHits.delete(oldest)
+    }
+  }
+  return null
+}
+
+const publicReportTargetHits = new Map<string, number[]>()
+const PUBLIC_REPORT_TARGET_MAX = 20
+
+function publicReportTargetRetryAfter(itemId: string): number | null {
+  const now = Date.now()
+  const recent = (publicReportTargetHits.get(itemId) ?? []).filter(
+    (t) => now - t < PUBLIC_REPORT_WINDOW_MS,
+  )
+  if (recent.length >= PUBLIC_REPORT_TARGET_MAX) {
+    publicReportTargetHits.set(itemId, recent)
+    return Math.max(1, Math.ceil((PUBLIC_REPORT_WINDOW_MS - (now - recent[0])) / 1000))
+  }
+  recent.push(now)
+  publicReportTargetHits.set(itemId, recent)
+  if (publicReportTargetHits.size > 20_000) {
+    for (const [other, hits] of publicReportTargetHits) {
+      if (hits.every((t) => now - t >= PUBLIC_REPORT_WINDOW_MS)) {
+        publicReportTargetHits.delete(other)
+      }
+    }
+    while (publicReportTargetHits.size > 20_000) {
+      const oldest = publicReportTargetHits.keys().next().value
+      if (oldest === undefined) break
+      publicReportTargetHits.delete(oldest)
+    }
+  }
+  return null
+}
 
 function publicReportRetryAfter(request: Request): number | null {
   const key = routeClientIp(request)
@@ -452,7 +495,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
     if (method === 'GET' && (sub === 'status' || !sub)) {
       const email = new URL(request.url).searchParams.get('email')
       try {
-        return json(await apiAuthStatus(email))
+        return json(await apiAuthStatus(email, routeClientIp(request)))
       } catch (error) {
         return errorResponse(error)
       }
@@ -530,11 +573,26 @@ async function handle(request: Request, method: string, splat: string): Promise<
     ((segments[0] === 'vault' && segments[1] === 'public') ||
       (segments[0] === 'public' && segments[1] === 'vault'))
   ) {
+    const readRetryAfter = publicReadRetryAfter(request)
+    if (readRetryAfter !== null) {
+      return json(
+        {
+          ok: false,
+          error: {
+            code: 'rate_limited',
+            message: 'Too many public reads. Slow down and try again.',
+            retry_after_sec: readRetryAfter,
+          },
+        },
+        429,
+        { 'retry-after': String(readRetryAfter) },
+      )
+    }
     const url = new URL(request.url)
     const format = url.searchParams.get('format')
     try {
       const result = await apiGetPublicVaultItem(segments.slice(2).join('/'), {
-        shareKey: url.searchParams.get('shareKey') ?? request.headers.get('x-share-key'),
+        shareKey: request.headers.get('x-share-key'),
         format,
         pure: url.searchParams.get('pure') === '1' || url.searchParams.get('pure') === 'true',
       })
@@ -603,6 +661,21 @@ async function handle(request: Request, method: string, splat: string): Promise<
       )
     }
     const itemId = segments.slice(2, -1).join('/')
+    const targetRetryAfter = publicReportTargetRetryAfter(itemId)
+    if (targetRetryAfter !== null) {
+      return json(
+        {
+          ok: false,
+          error: {
+            code: 'rate_limited',
+            message: 'Too many reports for this item. Try again later.',
+            retry_after_sec: targetRetryAfter,
+          },
+        },
+        429,
+        { 'retry-after': String(targetRetryAfter) },
+      )
+    }
     try {
       const body = await bodyOf(request)
       const session = await rawAuth!.api
@@ -613,7 +686,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
         .map((part) => part.trim())
       const outcome = await reportPublicVaultItem({
         itemId,
-        reporterKey: publicVaultReporterKeyFromRequest(request),
+        reporterKey: publicVaultReporterKeyFromRequest(request, session?.user.id ?? null),
         reason: reasonParts.join(' — ') || undefined,
         reporterUserId: session?.user.id ?? null,
       })
@@ -678,6 +751,21 @@ async function handle(request: Request, method: string, splat: string): Promise<
       }
     }
     if (method === 'GET' && sub === 'verify') {
+      const retryAfter = publicShareRetryAfter(request)
+      if (retryAfter !== null) {
+        return json(
+          {
+            ok: false,
+            error: {
+              code: 'rate_limited',
+              message: 'Too many pairing lookups. Wait a minute and try again.',
+              retry_after_sec: retryAfter,
+            },
+          },
+          429,
+          { 'retry-after': String(retryAfter) },
+        )
+      }
       const code = new URL(request.url).searchParams.get('code') ?? ''
       if (!code) return json({ ok: false, error: { code: 'bad_request', message: 'Pairing code is required' } }, 400)
       try {
@@ -695,12 +783,14 @@ async function handle(request: Request, method: string, splat: string): Promise<
         if (!code) {
           return json({ ok: false, error: { code: 'bad_request', message: 'userCode is required' } }, 400)
         }
+        // Approval is a browser action: only the cookie session that completed
+        // the authorize gate may hand out a pairing credential. Bearer tokens
+        // are explicitly not accepted here.
         const session = await betterAuth.api
           .getSession({ headers: request.headers })
           .catch(() => null)
-        const bearer = session ? null : await authenticate(request).catch(() => null)
-        const userId = session?.user.id ?? bearer?.userId ?? null
-        if (!userId) {
+        const userId = session?.user.id ?? null
+        if (!userId || !session) {
           return json(
             {
               ok: false,
@@ -717,7 +807,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
           userId,
           action,
           grantedScopes: body.grantedScopes,
-          sessionId: session?.session.id ?? null,
+          sessionId: session.session.id,
         })
         if (!result.ok) {
           return json(
@@ -984,7 +1074,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
     }
 
     if (resource === 'sync' && id === 'account' && method === 'POST') {
-      requireScope(auth, 'profile', 'read')
+      requireScope(auth, 'profile', 'write')
       return json(await apiSyncAccount(auth.userId, await bodyOf(request)))
     }
 
@@ -1851,7 +1941,6 @@ async function handle(request: Request, method: string, splat: string): Promise<
     if (resource === 'vault') {
       const url = new URL(request.url)
       const mek = resolveMek(request.headers.get('x-mek'))
-      const masterPassword = request.headers.get('x-master-password')
       const sealed = url.searchParams.get('sealed') === '1' || url.searchParams.get('sealed') === 'true'
       const workspaceId = url.searchParams.get('workspaceId') ?? undefined
       const format = url.searchParams.get('format')
@@ -1862,12 +1951,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
       if ((id === 'unlock' || id === 'mek') && !segments[2]) {
         if (method === 'GET' || method === 'POST') {
           requireScope(auth, 'vault', 'read')
-          const body = method === 'POST' ? await bodyOf(request) : {}
-          const password =
-            masterPassword ||
-            (typeof body.masterPassword === 'string' ? body.masterPassword : null) ||
-            (typeof body.password === 'string' ? body.password : null)
-          return json(await apiUnlockVault(auth.userId, password))
+          return json(await apiUnlockVault(auth.userId))
         }
       }
       if (id === 'keychain' && segments[2] === 'status' && !segments[3] && method === 'GET') {

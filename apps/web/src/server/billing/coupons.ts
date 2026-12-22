@@ -1,7 +1,7 @@
 import { ulid } from '@kylrix/protocol'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
-import { desc, eq } from 'drizzle-orm'
+import { and, desc, eq, gt, isNull, lt, or, sql } from 'drizzle-orm'
 import { auth } from '../auth'
 import { db, schema } from '../db/client'
 import { activatePaidSubscription } from './fulfillment'
@@ -143,22 +143,101 @@ export async function validateCouponForUser(
   }
 }
 
-export async function recordCouponRedemption(params: {
-  couponId: string
-  userId: string
-  subscriptionId: string
-  redemptionCount: number
-  redemptionLimit: number
-  metadata: Record<string, unknown>
-}): Promise<void> {
+export type CouponReservation = 'reserved' | 'already' | 'unavailable'
+
+/**
+ * Atomically reserves one redemption slot before any activation/payment work.
+ * The conditional UPDATE is the only place the counter increments, so two
+ * concurrent claims can never both pass validation.
+ */
+export async function reserveCouponRedemption(
+  couponId: string,
+  userId: string,
+): Promise<CouponReservation> {
+  const id = couponId.trim()
+  if (!id) return 'unavailable'
   const now = new Date().toISOString()
-  const count = params.redemptionCount + 1
+  const result = await db
+    .update(schema.coupons)
+    .set({
+      redemptionCount: sql`COALESCE(${schema.coupons.redemptionCount}, 0) + 1`,
+      usedCount: sql`COALESCE(${schema.coupons.usedCount}, 0) + 1`,
+      status: sql`CASE WHEN COALESCE(${schema.coupons.redemptionCount}, 0) + 1 >= COALESCE(${schema.coupons.redemptionLimit}, 1) THEN 'depleted' ELSE 'active' END`,
+      updatedAt: now,
+    })
+    .where(
+      and(
+        eq(schema.coupons.id, id),
+        or(isNull(schema.coupons.status), eq(schema.coupons.status, 'active')),
+        or(isNull(schema.coupons.expiresAt), gt(schema.coupons.expiresAt, now)),
+        lt(
+          sql`COALESCE(${schema.coupons.redemptionCount}, 0)`,
+          sql`COALESCE(${schema.coupons.redemptionLimit}, 1)`,
+        ),
+        or(isNull(schema.coupons.targetUserId), eq(schema.coupons.targetUserId, userId)),
+      ),
+    )
+    .returning({ id: schema.coupons.id })
+
+  if (result.length > 0) {
+    const rows = await db
+      .select({ metadata: schema.coupons.metadata })
+      .from(schema.coupons)
+      .where(eq(schema.coupons.id, id))
+      .limit(1)
+    const metadata = parseMetadata(rows.at(0)?.metadata ?? null)
+    const claimedBy = String(metadata.claimedBy ?? '').trim()
+    if (claimedBy === userId && metadata.claimState !== 'reserved') {
+      await releaseCouponRedemption(id)
+      return 'already'
+    }
+    await db
+      .update(schema.coupons)
+      .set({
+        metadata: JSON.stringify({
+          ...metadata,
+          claimedBy: userId,
+          reservedAt: now,
+          claimState: 'reserved',
+        }),
+      })
+      .where(eq(schema.coupons.id, id))
+    return 'reserved'
+  }
+
+  const rows = await db
+    .select({ metadata: schema.coupons.metadata })
+    .from(schema.coupons)
+    .where(eq(schema.coupons.id, id))
+    .limit(1)
+  const metadata = parseMetadata(rows.at(0)?.metadata ?? null)
+  if (String(metadata.claimedBy ?? '').trim() === userId) return 'already'
+  return 'unavailable'
+}
+
+export async function releaseCouponRedemption(couponId: string): Promise<void> {
+  const now = new Date().toISOString()
   await db
     .update(schema.coupons)
     .set({
-      status: count >= params.redemptionLimit ? 'depleted' : 'active',
-      redemptionCount: count,
-      usedCount: count,
+      redemptionCount: sql`MAX(COALESCE(${schema.coupons.redemptionCount}, 0) - 1, 0)`,
+      usedCount: sql`MAX(COALESCE(${schema.coupons.usedCount}, 0) - 1, 0)`,
+      status: 'active',
+      updatedAt: now,
+    })
+    .where(eq(schema.coupons.id, couponId))
+}
+
+export async function finalizeCouponRedemption(params: {
+  couponId: string
+  userId: string
+  subscriptionId: string
+  metadata: Record<string, unknown>
+}): Promise<void> {
+  const now = new Date().toISOString()
+  await db
+    .update(schema.coupons)
+    .set({
       metadata: JSON.stringify({
         ...params.metadata,
         claimedBy: params.userId,
@@ -191,12 +270,18 @@ export async function consumeCouponForCheckout(params: {
   const metadata = parseMetadata(row.metadata)
   if (metadata.subscriptionId === params.subscriptionId) return
 
-  await recordCouponRedemption({
+  const reservedByThisUser =
+    String(metadata.claimedBy ?? '').trim() === params.userId &&
+    metadata.claimState === 'reserved'
+  if (!reservedByThisUser) {
+    const reservation = await reserveCouponRedemption(params.couponId, params.userId)
+    if (reservation !== 'reserved') return
+  }
+
+  await finalizeCouponRedemption({
     couponId: params.couponId,
     userId: params.userId,
     subscriptionId: params.subscriptionId,
-    redemptionCount: Number(row.redemptionCount ?? 0),
-    redemptionLimit: Number(row.redemptionLimit ?? 1),
     metadata,
   })
 }
@@ -302,6 +387,23 @@ export async function claimCouponForUser(userId: string, couponId: string): Prom
     }
   }
 
+  const reservation = await reserveCouponRedemption(value.offer.couponId, userId)
+  if (reservation === 'already') {
+    return {
+      ...value.offer,
+      ok: true,
+      alreadyClaimed: true,
+      requiresPayment: false,
+      currentPeriodEnd:
+        typeof value.metadata.currentPeriodEnd === 'string'
+          ? value.metadata.currentPeriodEnd
+          : undefined,
+    }
+  }
+  if (reservation !== 'reserved') {
+    return { ok: false, error: 'Coupon is no longer valid' }
+  }
+
   const result = await activatePaidSubscription({
     paymentId: ulid(),
     payerUserId: userId,
@@ -315,17 +417,16 @@ export async function claimCouponForUser(userId: string, couponId: string): Prom
   })
 
   if (!result.ok) {
+    await releaseCouponRedemption(value.offer.couponId).catch(() => undefined)
     return { ok: false, error: 'This pass could not be applied to your account.' }
   }
 
-  await recordCouponRedemption({
+  await finalizeCouponRedemption({
     couponId: value.offer.couponId,
     userId,
     subscriptionId: result.subscriptionId,
-    redemptionCount: value.redemptionCount,
-    redemptionLimit: value.redemptionLimit,
     metadata: value.metadata,
-  })
+  }).catch(() => undefined)
 
   return {
     ...value.offer,
