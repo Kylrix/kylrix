@@ -90,6 +90,9 @@ function asRows(value: unknown): Row[] {
 }
 
 const MAX_FIELD_LENGTH = 200_000
+const MAX_IMPORT_BODY_BYTES = 8 * 1024 * 1024
+const MAX_IMPORT_TOTAL_ROWS = 10_000
+const MAX_IMPORT_ROW_FIELDS = 200
 
 function str(value: unknown, fallback = ''): string {
   return typeof value === 'string' ? value.slice(0, MAX_FIELD_LENGTH) : fallback
@@ -124,6 +127,33 @@ export const importAccountData = createServerFn({ method: 'POST' })
     }
     const source = payload.data as Record<string, unknown> | undefined
     if (!source || typeof source !== 'object') throw new Error('This file has no data section')
+
+    let serialized = ''
+    try {
+      serialized = JSON.stringify(payload)
+    } catch {
+      throw new Error('That file is not valid JSON')
+    }
+    if (serialized.length > MAX_IMPORT_BODY_BYTES) {
+      throw new Error('Import is too large. Split it into smaller files.')
+    }
+
+    let totalRows = 0
+    for (const kind of STRING_KINDS) {
+      const rawRows = Array.isArray(source[kind]) ? (source[kind] as unknown[]) : []
+      totalRows += rawRows.length
+      if (rawRows.length > ROW_LIMIT) {
+        throw new Error(`Import contains too many ${kind} rows (limit ${ROW_LIMIT}).`)
+      }
+      for (const row of rawRows) {
+        if (row && typeof row === 'object' && Object.keys(row).length > MAX_IMPORT_ROW_FIELDS) {
+          throw new Error(`Import contains an oversized ${kind} row.`)
+        }
+      }
+    }
+    if (totalRows > MAX_IMPORT_TOTAL_ROWS) {
+      throw new Error(`Import contains too many rows (limit ${MAX_IMPORT_TOTAL_ROWS}).`)
+    }
 
     const summary: ImportSummary = {}
 
