@@ -65,7 +65,20 @@ import {
 } from './commands/goals';
 import { listEventsCommand, createEventCommand, deleteEventCommand } from './commands/events';
 import { listFormsCommand, getFormCommand, createFormCommand, deleteFormCommand } from './commands/forms';
-import { listFlowsCommand, getFlowCommand, createFlowCommand, deleteFlowCommand } from './commands/flows';
+import {
+  listFlowsCommand,
+  getFlowCommand,
+  createFlowCommand,
+  updateFlowCommand,
+  deleteFlowCommand,
+  listFlowTemplatesCommand,
+  listFlowPrimitivesCommand,
+  draftFlowCommand,
+  runFlowCommand,
+  listFlowRunsCommand,
+  installFlowCommand,
+  uninstallFlowCommand,
+} from './commands/flows';
 import {
   listChatsCommand,
   getChatCommand,
@@ -134,7 +147,22 @@ import {
   checkoutBillingCommand,
   claimCouponCommand,
 } from './commands/billing';
-import { adminStatusCommand } from './commands/admin';
+import {
+  adminStatusCommand,
+  adminStatsCommand,
+  adminUsersCommand,
+  adminCouponsListCommand,
+  adminCouponCreateCommand,
+  adminCouponRevokeCommand,
+  adminCouponDeleteCommand,
+  adminEmailsCommand,
+  adminBillingCommand,
+  adminSealCommand,
+  adminExportCommand,
+  adminDocumentCommand,
+  adminAiCommand,
+  adminAuditCommand,
+} from './commands/admin';
 import { listTagsCommand, createTagCommand, deleteTagCommand } from './commands/tags';
 import { listTrashCommand, restoreTrashCommand, purgeTrashCommand } from './commands/trash';
 import { exportDataCommand } from './commands/export';
@@ -973,15 +1001,71 @@ flows
   .action((id, cmdOpts) => getFlowCommand(id, { ...program.opts(), ...cmdOpts }));
 
 flows
-  .command('create <title>')
+  .command('create [title]')
   .description('Create a workflow automation')
   .option('-d, --description <text>', 'Workflow description')
+  .option('-t, --template <id>', 'Start from a flow template')
+  .option('-k, --kind <kind>', 'automation | agent | template')
+  .option('-w, --workspace <id>', 'Workspace id (or "none" for personal)')
+  .option('--steps <json>', 'Steps as JSON or @file.json')
+  .option('--triggers <json>', 'Triggers as JSON or @file.json')
   .action((title, cmdOpts) => createFlowCommand(title, { ...program.opts(), ...cmdOpts }));
+
+flows
+  .command('update <id>')
+  .description('Update a workflow')
+  .option('-n, --name <text>', 'Flow name')
+  .option('-d, --description <text>', 'Workflow description')
+  .option('-k, --kind <kind>', 'automation | agent | template')
+  .option('-w, --workspace <id>', 'Workspace id (or "none" for personal)')
+  .option('--steps <json>', 'Steps as JSON or @file.json')
+  .option('--triggers <json>', 'Triggers as JSON or @file.json')
+  .option('--status <status>', 'Local status label')
+  .action((id, cmdOpts) => updateFlowCommand(id, { ...program.opts(), ...cmdOpts }));
 
 flows
   .command('delete <id>')
   .description('Delete a workflow')
   .action((id, cmdOpts) => deleteFlowCommand(id, { ...program.opts(), ...cmdOpts }));
+
+flows
+  .command('templates')
+  .description('List built-in flow templates')
+  .action((cmdOpts) => listFlowTemplatesCommand({ ...program.opts(), ...cmdOpts }));
+
+flows
+  .command('primitives')
+  .description('List available trigger and action primitives')
+  .action((cmdOpts) => listFlowPrimitivesCommand({ ...program.opts(), ...cmdOpts }));
+
+flows
+  .command('draft <prompt>')
+  .description('Draft a flow from a plain-language request')
+  .option('-w, --workspace <id>', 'Workspace id')
+  .option('--save', 'Create the draft immediately')
+  .action((prompt, cmdOpts) => draftFlowCommand(prompt, { ...program.opts(), ...cmdOpts }));
+
+flows
+  .command('run <id>')
+  .description('Run a flow now')
+  .option('-p, --payload <json>', 'Trigger payload as JSON or @file.json')
+  .action((id, cmdOpts) => runFlowCommand(id, { ...program.opts(), ...cmdOpts }));
+
+flows
+  .command('runs <id>')
+  .description('List recent flow runs')
+  .option('-l, --limit <number>', 'Maximum runs (default 25)')
+  .action((id, cmdOpts) => listFlowRunsCommand(id, { ...program.opts(), ...cmdOpts }));
+
+flows
+  .command('install <id>')
+  .description('Install a flow for the current account')
+  .action((id, cmdOpts) => installFlowCommand(id, { ...program.opts(), ...cmdOpts }));
+
+flows
+  .command('uninstall <id>')
+  .description('Remove a flow installation')
+  .action((id, cmdOpts) => uninstallFlowCommand(id, { ...program.opts(), ...cmdOpts }));
 
 // ── 13. Chats & Hangouts ──
 const chats = program.command('hangouts').alias('chats').description('Discussions and real-time hangouts');
@@ -1217,10 +1301,111 @@ program
   .action((cmdOpts) => whoamiCommand({ ...program.opts(), ...cmdOpts }));
 
 // ── 16. Admin & Health Check ──
-program
+const admin = program
   .command('admin')
-  .description('Verify server status, admin entitlements, and Edge Shield health')
+  .description('Admin operations (ADMINS allowlist + personal security:write token)')
   .action((cmdOpts) => adminStatusCommand({ ...program.opts(), ...cmdOpts }));
+
+admin
+  .command('status')
+  .description('Verify admin access, token scopes, and Edge Shield health')
+  .action((cmdOpts) => adminStatusCommand({ ...program.opts(), ...cmdOpts }));
+
+admin
+  .command('stats')
+  .description('Platform stats (users, content, revenue, health)')
+  .action((cmdOpts) => adminStatsCommand({ ...program.opts(), ...cmdOpts }));
+
+admin
+  .command('users')
+  .description('List platform users')
+  .option('-s, --search <text>', 'Search id, name, email, or username')
+  .option('--verified', 'Only verified emails')
+  .option('-l, --limit <number>', 'Maximum rows (default 100, max 200)')
+  .action((cmdOpts) => adminUsersCommand({ ...program.opts(), ...cmdOpts }));
+
+const adminCoupons = admin
+  .command('coupons')
+  .description('List coupons')
+  .action((cmdOpts) => adminCouponsListCommand({ ...program.opts(), ...cmdOpts }));
+
+adminCoupons
+  .command('create')
+  .description('Create a coupon (open or targeted)')
+  .option('-d, --discount <percent>', 'Discount percent (required)')
+  .option('-u, --users <ids>', 'Comma-separated user ids for targeted coupons')
+  .option('--title <text>', 'Coupon title')
+  .option('--note <text>', 'Internal note')
+  .option('-l, --limit <number>', 'Redemption limit (default 1)')
+  .option('-m, --months <number>', 'Prepaid months (default 1)')
+  .option('--plan <id>', 'Plan id (default PRO_MONTH)')
+  .option('--expires <iso>', 'Expiry timestamp')
+  .action((cmdOpts) => adminCouponCreateCommand({ ...program.opts(), ...cmdOpts }));
+
+adminCoupons
+  .command('revoke <id>')
+  .description('Revoke a coupon')
+  .action((id, cmdOpts) => adminCouponRevokeCommand(id, { ...program.opts(), ...cmdOpts }));
+
+adminCoupons
+  .command('delete <id>')
+  .description('Delete a coupon')
+  .action((id, cmdOpts) => adminCouponDeleteCommand(id, { ...program.opts(), ...cmdOpts }));
+
+admin
+  .command('emails')
+  .description('Send a templated admin email to verified users')
+  .option('-i, --ids <ids>', 'Comma-separated user ids (required)')
+  .option('-t, --template <id>', 'welcome | security-alert | maintenance | subscription-update')
+  .action((cmdOpts) => adminEmailsCommand({ ...program.opts(), ...cmdOpts }));
+
+admin
+  .command('billing')
+  .description('Billing overview and recent transactions')
+  .option('-s, --search <text>', 'Search transactions or users')
+  .option('--provider <provider>', 'Filter by payment provider')
+  .option('--status <status>', 'Filter by transaction status')
+  .option('-l, --limit <number>', 'Maximum transactions')
+  .action((cmdOpts) => adminBillingCommand({ ...program.opts(), ...cmdOpts }));
+
+admin
+  .command('seal')
+  .description('Seal key status and managed-user counts')
+  .action((cmdOpts) => adminSealCommand({ ...program.opts(), ...cmdOpts }));
+
+admin
+  .command('export')
+  .description('Generate a platform export')
+  .option('-k, --kind <kind>', 'platform | users | transactions | webhooks | coupons | audit | subscriptions | sponsorships')
+  .option('-f, --format <format>', 'csv | json')
+  .option('-o, --out <path>', 'Write the export to a file (mode 0600)')
+  .action((cmdOpts) => adminExportCommand({ ...program.opts(), ...cmdOpts }));
+
+admin
+  .command('document')
+  .description('Generate a compliance document')
+  .option('-k, --kind <kind>', 'platform | transaction')
+  .option('-t, --transaction <id>', 'Transaction id (for kind=transaction)')
+  .option('-o, --out <path>', 'Write the document to a file (mode 0600)')
+  .action((cmdOpts) => adminDocumentCommand({ ...program.opts(), ...cmdOpts }));
+
+admin
+  .command('ai [question]')
+  .description('Run an aggregate-only AI operations briefing')
+  .action((question, cmdOpts) => adminAiCommand(question, { ...program.opts(), ...cmdOpts }));
+
+admin
+  .command('audit')
+  .description('Read platform audit logs')
+  .option('--action <action>', 'Exact audit action')
+  .option('--prefix <prefix>', 'Audit action prefix')
+  .option('--status <status>', 'success | error | denied')
+  .option('--source <source>', 'web | api | mcp | system')
+  .option('--actor <userId>', 'Filter by actor user id')
+  .option('--resource <type>', 'Filter by resource type')
+  .option('-l, --limit <number>', 'Maximum entries')
+  .option('--before <iso>', 'Only entries before this timestamp')
+  .action((cmdOpts) => adminAuditCommand({ ...program.opts(), ...cmdOpts }));
 
 // ── 17. Tags & Trash ──
 const tags = program.command('tags').description('Organize resources with tags');

@@ -1,18 +1,46 @@
+import fs from 'node:fs';
 import pc from 'picocolors';
 import { requireAuthClient } from '../client';
-import { printError, printJson } from '../formatter';
+import { printError, printJson, printSuccess, printTable } from '../formatter';
 
-export async function adminStatusCommand(opts: { url?: string; token?: string; json?: boolean }) {
+type AdminOpts = { url?: string; token?: string; json?: boolean };
+
+function client(opts: AdminOpts) {
+  return requireAuthClient(opts);
+}
+
+function parseIds(value: string | undefined): string[] {
+  return String(value || '')
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+}
+
+function writeIfRequested(content: string, filename: string, out: string | undefined): string | null {
+  if (!out) return null;
+  fs.writeFileSync(out, content, { encoding: 'utf8', mode: 0o600 });
+  return out;
+}
+
+export async function adminStatusCommand(opts: AdminOpts) {
   try {
-    const client = requireAuthClient(opts);
-    const profile = await client.auth.me();
-    const tokenInfo = await client.auth.tokenInfo();
+    const api = client(opts);
+    const profile = await api.auth.me();
+    const tokenInfo = await api.auth.tokenInfo();
 
-    const isAdmin = profile.scopes?.includes('admin') || profile.scopes?.includes('*') || profile.tier === 'ADMIN';
+    let authorized = false;
+    let accessError: string | null = null;
+    try {
+      await api.admin.operation('seal.status');
+      authorized = true;
+    } catch (err: any) {
+      accessError = err?.message || 'Admin access check failed';
+    }
 
     if (opts.json) {
       printJson({
-        isAdmin,
+        isAdmin: authorized,
+        accessError,
         userId: profile.id,
         email: profile.email,
         scopes: profile.scopes,
@@ -23,7 +51,17 @@ export async function adminStatusCommand(opts: { url?: string; token?: string; j
     }
 
     console.log('\n' + pc.bold('Kylrix Instance & Admin Verification:'));
-    console.log(`  Admin Status:     ${isAdmin ? pc.green(pc.bold('AUTHORIZED ADMIN')) : pc.yellow('Standard User')}`);
+    console.log(
+      `  Admin Status:     ${
+        authorized ? pc.green(pc.bold('AUTHORIZED ADMIN')) : pc.yellow('Not authorized')
+      }`,
+    );
+    if (!authorized) {
+      console.log(
+        pc.dim('                    Requires a personal PAT/OAuth token, ADMINS allowlist, and security:write.'),
+      );
+      if (accessError) console.log(pc.dim(`                    ${accessError}`));
+    }
     console.log(`  Actor User ID:    ${profile.id}`);
     console.log(`  Identity Email:   ${profile.email || 'N/A'}`);
     console.log(`  Account Tier:     ${profile.tier}`);
@@ -32,6 +70,370 @@ export async function adminStatusCommand(opts: { url?: string; token?: string; j
     console.log();
   } catch (err: any) {
     printError('Failed to verify admin status', err);
+    process.exit(1);
+  }
+}
+
+export async function adminStatsCommand(opts: AdminOpts) {
+  try {
+    const stats = await client(opts).admin.operation('stats');
+    if (opts.json) {
+      printJson(stats);
+      return;
+    }
+    const rows = [
+      { metric: 'Users', value: stats.totalUsers },
+      { metric: 'New users (7d)', value: stats.newUsers7d },
+      { metric: 'Active sessions', value: stats.activeSessions },
+      { metric: 'Pro users', value: stats.proUsers },
+      { metric: 'Teams users', value: stats.teamsUsers },
+      { metric: 'Workspaces', value: stats.workspaces },
+      { metric: 'Ideas', value: stats.ideas },
+      { metric: 'Goals', value: stats.goals },
+      { metric: 'Events', value: stats.events },
+      { metric: 'Forms', value: stats.forms },
+      { metric: 'Flows', value: stats.workflows },
+      { metric: 'Vault items', value: stats.vaultItems },
+      { metric: 'Revenue USD', value: stats.revenueUsd },
+      { metric: 'Revenue (30d)', value: stats.revenue30dUsd },
+      { metric: 'Webhook failures (24h)', value: stats.webhookFailures24h },
+      { metric: 'Audit events (24h)', value: stats.auditEvents24h },
+      { metric: 'Generated at', value: stats.generatedAt },
+    ];
+    printTable(rows, ['metric', 'value']);
+  } catch (err: any) {
+    printError('Failed to load admin stats', err);
+    process.exit(1);
+  }
+}
+
+export async function adminUsersCommand(
+  opts: AdminOpts & { search?: string; verified?: boolean; limit?: string },
+) {
+  try {
+    const result = await client(opts).admin.operation('users.list', {
+      search: opts.search || '',
+      verifiedOnly: Boolean(opts.verified),
+      limit: opts.limit ? parseInt(opts.limit, 10) : 100,
+    });
+    if (opts.json) {
+      printJson(result);
+      return;
+    }
+    const rows = (result.users || []).map((user: any) => ({
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      verified: user.emailVerification ? 'yes' : 'no',
+      joined: user.joinDate,
+    }));
+    printTable(rows, ['id', 'name', 'email', 'role', 'verified', 'joined']);
+    if (result.hasMore) {
+      console.log(pc.dim(`\nShowing ${rows.length} of ${result.rawTotal} users.`));
+    }
+  } catch (err: any) {
+    printError('Failed to list admin users', err);
+    process.exit(1);
+  }
+}
+
+export async function adminCouponsListCommand(opts: AdminOpts) {
+  try {
+    const coupons = await client(opts).admin.operation('coupons.list');
+    if (opts.json) {
+      printJson(coupons);
+      return;
+    }
+    const rows = (coupons || []).map((coupon: any) => ({
+      id: coupon.id,
+      status: coupon.status,
+      discount: `${coupon.discountPercent}%`,
+      used: `${coupon.redemptionCount}/${coupon.redemptionLimit}`,
+      target: coupon.targetUserId || 'open',
+      expires: coupon.expiresAt || 'never',
+      title: coupon.title || '',
+    }));
+    printTable(rows, ['id', 'status', 'discount', 'used', 'target', 'expires', 'title']);
+  } catch (err: any) {
+    printError('Failed to list admin coupons', err);
+    process.exit(1);
+  }
+}
+
+export async function adminCouponCreateCommand(
+  opts: AdminOpts & {
+    discount?: string;
+    users?: string;
+    title?: string;
+    note?: string;
+    limit?: string;
+    months?: string;
+    plan?: string;
+    expires?: string;
+  },
+) {
+  try {
+    const discount = Number(opts.discount);
+    if (!Number.isFinite(discount)) throw new Error('Pass --discount <percent>');
+    const input = {
+      userIds: parseIds(opts.users),
+      discountPercent: discount,
+      title: opts.title,
+      note: opts.note,
+      redemptionLimit: opts.limit ? parseInt(opts.limit, 10) : 1,
+      months: opts.months ? parseInt(opts.months, 10) : 1,
+      planId: opts.plan || 'PRO_MONTH',
+      expiresAt: opts.expires,
+    };
+    const result = await client(opts).admin.operation('coupons.create', input);
+    if (opts.json) {
+      printJson(result);
+      return;
+    }
+    printSuccess(`Created ${result.count} coupon(s)`);
+    printTable(
+      (result.coupons || []).map((coupon: any) => ({
+        id: coupon.id,
+        discount: `${coupon.discountPercent}%`,
+        target: coupon.targetUserId || 'open',
+        expires: coupon.expiresAt || 'never',
+      })),
+      ['id', 'discount', 'target', 'expires'],
+    );
+  } catch (err: any) {
+    printError('Failed to create admin coupon', err);
+    process.exit(1);
+  }
+}
+
+export async function adminCouponRevokeCommand(id: string, opts: AdminOpts) {
+  try {
+    const result = await client(opts).admin.operation('coupons.revoke', { couponId: id });
+    if (opts.json) printJson(result);
+    else printSuccess(`Revoked coupon "${id}"`);
+  } catch (err: any) {
+    printError(`Failed to revoke coupon "${id}"`, err);
+    process.exit(1);
+  }
+}
+
+export async function adminCouponDeleteCommand(id: string, opts: AdminOpts) {
+  try {
+    const result = await client(opts).admin.operation('coupons.delete', { couponId: id });
+    if (opts.json) printJson(result);
+    else printSuccess(`Deleted coupon "${id}"`);
+  } catch (err: any) {
+    printError(`Failed to delete coupon "${id}"`, err);
+    process.exit(1);
+  }
+}
+
+export async function adminEmailsCommand(
+  opts: AdminOpts & { ids?: string; template?: string },
+) {
+  try {
+    const recipientIds = parseIds(opts.ids);
+    if (recipientIds.length === 0) throw new Error('Pass --ids <comma-separated user ids>');
+    const result = await client(opts).admin.operation('emails.send', {
+      recipientIds,
+      templateId: opts.template || 'welcome',
+    });
+    if (opts.json) {
+      printJson(result);
+      return;
+    }
+    printSuccess(`Sent ${result.sent} admin email(s)`);
+    printTable(result.results || [], ['email', 'status']);
+  } catch (err: any) {
+    printError('Failed to send admin emails', err);
+    process.exit(1);
+  }
+}
+
+export async function adminBillingCommand(
+  opts: AdminOpts & { search?: string; provider?: string; status?: string; limit?: string },
+) {
+  try {
+    const result = await client(opts).admin.operation('billing.overview', {
+      search: opts.search,
+      provider: opts.provider,
+      status: opts.status,
+      limit: opts.limit ? parseInt(opts.limit, 10) : 100,
+    });
+    if (opts.json) {
+      printJson(result);
+      return;
+    }
+    const summary = result.summary || {};
+    printTable(
+      [
+        { metric: 'Transactions', value: summary.totalTransactions },
+        { metric: 'Completed', value: summary.completedTransactions },
+        { metric: 'Pending', value: summary.pendingTransactions },
+        { metric: 'Failed', value: summary.failedTransactions },
+        { metric: 'Revenue USD', value: summary.revenueUsd },
+        { metric: 'Revenue (30d)', value: summary.revenue30dUsd },
+        { metric: 'Active subscriptions', value: summary.activeSubscriptions },
+        { metric: 'Webhook failures (24h)', value: summary.webhookFailures24h },
+      ],
+      ['metric', 'value'],
+    );
+    const rows = (result.transactions || []).map((tx: any) => ({
+      id: tx.id,
+      user: tx.userEmail || tx.userName || tx.userId,
+      plan: tx.plan,
+      amount: tx.amountUsd,
+      status: tx.status,
+      provider: tx.provider,
+      created: tx.createdAt,
+    }));
+    printTable(rows, ['id', 'user', 'plan', 'amount', 'status', 'provider', 'created']);
+    if (result.hasMore) console.log(pc.dim(`\nMore transactions available (${result.filteredTotal} total).`));
+  } catch (err: any) {
+    printError('Failed to load admin billing overview', err);
+    process.exit(1);
+  }
+}
+
+export async function adminSealCommand(opts: AdminOpts) {
+  try {
+    const result = await client(opts).admin.operation('seal.status');
+    if (opts.json) {
+      printJson(result);
+      return;
+    }
+    printTable(
+      [
+        { metric: 'Active version', value: result.version ?? 'none' },
+        { metric: 'Status', value: result.status ?? 'unknown' },
+        { metric: 'Origin', value: result.origin ?? 'unknown' },
+        { metric: 'Rotated at', value: result.rotatedAt ?? 'never' },
+        { metric: 'Superseded roots', value: result.supersededRoots },
+        { metric: 'Seal-key users', value: result.sealKeyUsers },
+        { metric: 'Managed users', value: result.managedUsers },
+      ],
+      ['metric', 'value'],
+    );
+  } catch (err: any) {
+    printError('Failed to load seal key status', err);
+    process.exit(1);
+  }
+}
+
+export async function adminExportCommand(
+  opts: AdminOpts & { kind?: string; format?: string; out?: string },
+) {
+  try {
+    const result = await client(opts).admin.operation('exports.generate', {
+      kind: opts.kind || 'platform',
+      format: opts.format === 'json' ? 'json' : 'csv',
+    });
+    const written = writeIfRequested(result.content, result.filename, opts.out);
+    if (opts.json) {
+      printJson({ ...result, content: written ? undefined : result.content, written });
+      return;
+    }
+    printSuccess(
+      `Generated ${result.filename} (${result.recordCount} record(s), ${result.format.toUpperCase()})`,
+    );
+    if (written) {
+      console.log(pc.dim(`Wrote ${written} with mode 0600.`));
+    } else {
+      console.log(pc.dim('Pass --out <path> to save the file.'));
+      const preview = String(result.content || '').slice(0, 2000);
+      if (preview) console.log('\n' + preview + (result.content.length > preview.length ? '\n…' : ''));
+    }
+  } catch (err: any) {
+    printError('Failed to generate admin export', err);
+    process.exit(1);
+  }
+}
+
+export async function adminDocumentCommand(
+  opts: AdminOpts & { kind?: string; transaction?: string; out?: string },
+) {
+  try {
+    const result = await client(opts).admin.operation('documents.generate', {
+      kind: opts.kind === 'transaction' ? 'transaction' : 'platform',
+      transactionId: opts.transaction,
+    });
+    const written = writeIfRequested(result.content, result.filename, opts.out);
+    if (opts.json) {
+      printJson({ ...result, content: written ? undefined : result.content, written });
+      return;
+    }
+    printSuccess(`Generated ${result.filename}`);
+    if (written) console.log(pc.dim(`Wrote ${written} with mode 0600.`));
+    else console.log(pc.dim('Pass --out <path> to save the document.'));
+  } catch (err: any) {
+    printError('Failed to generate admin document', err);
+    process.exit(1);
+  }
+}
+
+export async function adminAiCommand(
+  question: string | undefined,
+  opts: AdminOpts,
+) {
+  try {
+    const result = await client(opts).admin.operation('ai.analyze', {
+      question: question || '',
+    });
+    if (opts.json) {
+      printJson(result);
+      return;
+    }
+    console.log('\n' + pc.bold('Admin AI briefing'));
+    console.log(pc.dim('─'.repeat(40)));
+    console.log(result.analysis);
+    console.log(pc.dim(`\nSource: ${result.provider}${result.configured ? '' : ' (deterministic rules)'}`));
+    if (result.note) console.log(pc.dim(result.note));
+  } catch (err: any) {
+    printError('Failed to run admin AI analysis', err);
+    process.exit(1);
+  }
+}
+
+export async function adminAuditCommand(
+  opts: AdminOpts & {
+    action?: string;
+    prefix?: string;
+    status?: string;
+    source?: string;
+    actor?: string;
+    resource?: string;
+    limit?: string;
+    before?: string;
+  },
+) {
+  try {
+    const result = await client(opts).admin.audit({
+      action: opts.action,
+      actionPrefix: opts.prefix,
+      status: opts.status,
+      source: opts.source,
+      actorUserId: opts.actor,
+      resourceType: opts.resource,
+      limit: opts.limit ? parseInt(opts.limit, 10) : 50,
+      before: opts.before,
+    });
+    if (opts.json) {
+      printJson(result);
+      return;
+    }
+    const rows = (result.entries || []).map((entry: any) => ({
+      at: entry.createdAt,
+      action: entry.action,
+      status: entry.status,
+      actor: entry.actorEmail || entry.actorUserId || '',
+      resource: `${entry.resourceType || ''}${entry.resourceId ? ':' + entry.resourceId : ''}`,
+      source: entry.source,
+    }));
+    printTable(rows, ['at', 'action', 'status', 'actor', 'resource', 'source']);
+    if (result.nextCursor) console.log(pc.dim(`\nNext cursor: ${result.nextCursor}`));
+  } catch (err: any) {
+    printError('Failed to load admin audit logs', err);
     process.exit(1);
   }
 }

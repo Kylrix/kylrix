@@ -416,8 +416,23 @@ export class KylrixClient {
     get: (id: string): Promise<FlowRecord> => this.request('GET', `/flows/${id}`),
     create: (data: FlowCreateInput): Promise<FlowRecord> =>
       this.request('POST', '/flows', { body: data }),
+    update: (id: string, data: Partial<FlowCreateInput>): Promise<FlowRecord> =>
+      this.request('PATCH', `/flows/${id}`, { body: data }),
     delete: (id: string): Promise<{ success: boolean }> =>
       this.request('DELETE', `/flows/${id}`),
+    templates: (): Promise<{ items: any[] }> => this.request('GET', '/flows/templates'),
+    primitives: (): Promise<{ actions: any[]; triggers: any[]; templates: any[] }> =>
+      this.request('GET', '/flows/primitives'),
+    draft: (prompt: string, workspaceId?: string | null): Promise<any> =>
+      this.request('POST', '/flows/draft', { body: { prompt, workspaceId } }),
+    run: (id: string, data: Record<string, unknown> = {}): Promise<any> =>
+      this.request('POST', `/flows/${id}/run`, { body: data }),
+    runs: (id: string, limit = 25): Promise<any> =>
+      this.request('GET', `/flows/${id}/runs`, { query: { limit } }),
+    install: (id: string): Promise<any> =>
+      this.request('POST', `/flows/${id}/installations`, { body: {} }),
+    uninstall: (id: string): Promise<any> =>
+      this.request('DELETE', `/flows/${id}/installations`),
   };
 
   // ── 8. Chats & Hangouts ──
@@ -668,6 +683,44 @@ export class KylrixClient {
     coins: () => this.request<any[]>('GET', '/billing/coins'),
     claimCoupon: (couponId: string) =>
       this.request<any>('POST', '/billing/coupon', { body: { couponId } }),
+  };
+
+  // ── 15a. Platform admin (ADMINS allowlist + security:write) ──
+  public admin = {
+    operation: (operation: string, input: Record<string, unknown> = {}): Promise<any> => {
+      switch (operation) {
+        case 'stats':
+          return this.request('GET', '/admin/stats');
+        case 'users.list':
+          return this.request('POST', '/admin/users', { body: input });
+        case 'coupons.list':
+          return this.request('GET', '/admin/coupons');
+        case 'coupons.create':
+          return this.request('POST', '/admin/coupons', { body: input });
+        case 'coupons.revoke':
+          return this.request('POST', `/admin/coupons/${encodeURIComponent(String(input.couponId || ''))}/revoke`);
+        case 'coupons.delete':
+          return this.request('DELETE', `/admin/coupons/${encodeURIComponent(String(input.couponId || ''))}`);
+        case 'emails.send':
+          return this.request('POST', '/admin/emails', { body: input });
+        case 'seal.status':
+          return this.request('GET', '/admin/seal-key');
+        case 'billing.overview':
+          return this.request('POST', '/admin/billing', { body: input });
+        case 'exports.generate':
+          return this.request('POST', '/admin/exports', { body: input });
+        case 'documents.generate':
+          return this.request('POST', '/admin/documents', { body: input });
+        case 'ai.analyze':
+          return this.request('POST', '/admin/ai', { body: input });
+        default:
+          throw new Error(`Unsupported admin operation: ${operation}`);
+      }
+    },
+    audit: (input: Record<string, unknown> = {}): Promise<any> =>
+      this.request('GET', '/admin/audit', {
+        query: input as Record<string, string | number | boolean | null | undefined>,
+      }),
   };
 
   // ── 15b. Universal Collaboration ──

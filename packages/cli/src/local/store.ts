@@ -1120,6 +1120,34 @@ export const LocalStore = {
     }
   },
 
+  updateFlow(id: string, patch: any): any {
+    const db = getDatabase();
+    const current = this.getFlow(id);
+    const next = {
+      ...current,
+      ...('title' in patch ? { title: patch.title } : {}),
+      ...('description' in patch ? { description: patch.description } : {}),
+      ...('status' in patch ? { status: patch.status } : {}),
+    };
+    if (db) {
+      const row = db.prepare('SELECT id FROM flows WHERE id = ? OR cloud_id = ?').get(id, id) as any;
+      if (!row) throw new Error(`Flow not found: ${id}`);
+      db.prepare('UPDATE flows SET title = ?, description = ?, status = ? WHERE id = ?').run(
+        next.title,
+        next.description || '',
+        next.status || 'draft',
+        row.id,
+      );
+      return { ...next, id: row.id };
+    }
+    const store = loadFallback();
+    const idx = (store.flows || []).findIndex((f: any) => f.id === id || f.cloudId === id);
+    if (idx === -1) throw new Error(`Flow not found: ${id}`);
+    store.flows[idx] = { ...store.flows[idx], ...patch };
+    saveFallback(store);
+    return store.flows[idx];
+  },
+
   deleteFlow(id: string): { success: boolean } {
     const db = getDatabase();
     if (db) {
