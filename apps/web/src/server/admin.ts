@@ -1867,7 +1867,7 @@ async function generateAdminExportCore(
           terms: `${publicBaseUrl()}/terms-of-service`,
           privacy: `${publicBaseUrl()}/privacy-policy`,
           refunds: `${publicBaseUrl()}/refund-policy`,
-          supportEmail: 'support@kylrix.space',
+          feedbackForm: `${publicBaseUrl()}/form/6aae3dab003a7247b90a`,
           paymentMerchantOfRecord: 'Bachs (card payments)',
           cryptoProcessor: 'BlockBee',
         },
@@ -2071,7 +2071,7 @@ function buildAdminDocumentHtml(input: {
   </header>
   ${input.sections}
   <footer>
-    Internal compliance evidence · Policies: <a href="${escapeHtml(base)}/terms-of-service">Terms</a> · <a href="${escapeHtml(base)}/privacy-policy">Privacy</a> · <a href="${escapeHtml(base)}/refund-policy">Refunds</a> · <a href="${escapeHtml(base)}/pricing">Pricing</a> · support@kylrix.space
+    Internal compliance evidence · Policies: <a href="${escapeHtml(base)}/terms-of-service">Terms</a> · <a href="${escapeHtml(base)}/privacy-policy">Privacy</a> · <a href="${escapeHtml(base)}/refund-policy">Refunds</a> · <a href="${escapeHtml(base)}/pricing">Pricing</a> · Feedback: <a href="${escapeHtml(base)}/form/6aae3dab003a7247b90a">${escapeHtml(base)}/form/6aae3dab003a7247b90a</a>
   </footer>
 </div>
 </body>
@@ -2218,7 +2218,7 @@ async function buildTransactionDocument(
         <dt>Refund policy</dt><dd><a href="${escapeHtml(publicBaseUrl())}/refund-policy">${escapeHtml(publicBaseUrl())}/refund-policy</a></dd>
         <dt>Terms of service</dt><dd><a href="${escapeHtml(publicBaseUrl())}/terms-of-service">${escapeHtml(publicBaseUrl())}/terms-of-service</a></dd>
         <dt>Pricing</dt><dd><a href="${escapeHtml(publicBaseUrl())}/pricing">${escapeHtml(publicBaseUrl())}/pricing</a></dd>
-        <dt>Support contact</dt><dd><a href="mailto:support@kylrix.space">support@kylrix.space</a></dd>
+        <dt>Feedback form</dt><dd><a href="${escapeHtml(publicBaseUrl())}/form/6aae3dab003a7247b90a">${escapeHtml(publicBaseUrl())}/form/6aae3dab003a7247b90a</a></dd>
         <dt>Card merchant of record</dt><dd>Bachs</dd>
         <dt>Crypto processor</dt><dd>BlockBee</dd>
       </dl>
@@ -2285,9 +2285,9 @@ async function buildPlatformDocument(
       detail: `${stats.transactionsCompleted} completed transaction(s); ${stats.activeSubscriptions} active subscription row(s) present. Use per-transaction dossiers to verify individual fulfillment chains.`,
     },
     {
-      label: 'Public policies & support surface',
+      label: 'Public policies & feedback surface',
       status: 'pass',
-      detail: 'Terms of service, privacy policy, refund policy, pricing, and support@kylrix.space are published for customer and processor review.',
+      detail: 'Terms of service, privacy policy, refund policy, pricing, and the Kylrix Feedback Form are published for customer and processor review.',
     },
     {
       label: 'Data minimization',
@@ -2373,7 +2373,7 @@ async function buildPlatformDocument(
         <dt>Privacy Policy</dt><dd><a href="${escapeHtml(publicBaseUrl())}/privacy-policy">${escapeHtml(publicBaseUrl())}/privacy-policy</a></dd>
         <dt>Refund Policy</dt><dd><a href="${escapeHtml(publicBaseUrl())}/refund-policy">${escapeHtml(publicBaseUrl())}/refund-policy</a></dd>
         <dt>Pricing</dt><dd><a href="${escapeHtml(publicBaseUrl())}/pricing">${escapeHtml(publicBaseUrl())}/pricing</a></dd>
-        <dt>Support</dt><dd><a href="mailto:support@kylrix.space">support@kylrix.space</a></dd>
+        <dt>Feedback</dt><dd><a href="${escapeHtml(publicBaseUrl())}/form/6aae3dab003a7247b90a">Kylrix Feedback Form</a></dd>
         <dt>Data stores</dt><dd>Turso/libSQL: user, billing_transactions, billing_webhook_logs, subscriptions, coupons, team_audit_logs</dd>
       </dl>
     </section>`

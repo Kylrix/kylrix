@@ -23,11 +23,16 @@ const SECTIONS: LegalSection[] = [
       <p>
         {'Card payments are processed by '}
         <Em>Bachs</Em>
-        {', which acts as the merchant of record for those transactions. If you believe you were charged in error, or you are unsatisfied with a paid plan, contact us within 14 days of the charge at '}
-        <a href="mailto:support@kylrix.space" className="text-white underline-offset-2 hover:underline">
-          support@kylrix.space
+        {', which acts as the merchant of record for those transactions. If you believe you were charged in error, or you are unsatisfied with a paid plan, submit a request through the '}
+        <a
+          href="https://kylrix.space/form/6aae3dab003a7247b90a"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-white underline-offset-2 hover:underline"
+        >
+          Kylrix Feedback Form
         </a>
-        {' with your receipt or order ID. Approved refunds are returned to the original card within 5–10 business days.'}
+        {' within 14 days of the charge, including your receipt or order ID. Approved refunds are returned to the original card within 5–10 business days.'}
       </p>
     ),
   },
@@ -107,8 +112,13 @@ function LegalFooter({ current }: { current: 'privacy' | 'terms' | 'refund' }) {
       <Link to="/pricing" className="transition-colors hover:text-[var(--ob-text)]">
         Plans &amp; Pricing
       </Link>
-      <a href="mailto:support@kylrix.space" className="transition-colors hover:text-[var(--ob-text)]">
-        Contact support
+      <a
+        href="https://kylrix.space/form/6aae3dab003a7247b90a"
+        target="_blank"
+        rel="noopener noreferrer"
+        className="transition-colors hover:text-[var(--ob-text)]"
+      >
+        Send feedback
       </a>
     </nav>
   )

@@ -236,8 +236,13 @@ function LegalFooter({ current }: { current: 'privacy' | 'terms' | 'refund' }) {
       <Link to="/pricing" className="transition-colors hover:text-[var(--ob-text)]">
         Plans &amp; Pricing
       </Link>
-      <a href="mailto:support@kylrix.space" className="transition-colors hover:text-[var(--ob-text)]">
-        Contact support
+      <a
+        href="https://kylrix.space/form/6aae3dab003a7247b90a"
+        target="_blank"
+        rel="noopener noreferrer"
+        className="transition-colors hover:text-[var(--ob-text)]"
+      >
+        Send feedback
       </a>
     </nav>
   )
@@ -268,7 +273,7 @@ function TermsOfServicePage() {
         <p className="mt-3 max-w-2xl text-sm leading-6 text-white sm:text-base sm:leading-7">
           These terms apply to our cloud service, the open-source software, and any self-hosted copy you
           run yourself. Kylrix is provided strictly as-is and as-available, with no support SLA and no
-          obligation to answer support emails.
+          obligation to answer support requests or feedback submissions.
         </p>
 
         <div className="mt-8 rounded-2xl border border-[var(--ob-primary)]/30 bg-[var(--ob-primary)]/10 p-4 text-center text-xs font-semibold leading-6 text-white sm:text-sm">

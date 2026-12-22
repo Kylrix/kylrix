@@ -156,7 +156,16 @@ const SECTIONS: LegalSection[] = [
     body: (
       <>
         <p>
-          {'Depending on your location, you may have rights to access, correct, delete, or restrict processing of personal data. Contact us to submit a request. We may need to verify your identity before acting.'}
+          {'Depending on your location, you may have rights to access, correct, delete, or restrict processing of personal data. Submit a request through the '}
+          <a
+            href="https://kylrix.space/form/6aae3dab003a7247b90a"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-white underline underline-offset-2"
+          >
+            Kylrix Feedback Form
+          </a>
+          {'. We may need to verify your identity before acting.'}
         </p>
         <p>
           {'Self-hosted users should exercise rights directly through their instance administrator (often yourself).'}
@@ -238,8 +247,13 @@ function LegalFooter({ current }: { current: 'privacy' | 'terms' | 'refund' }) {
       <Link to="/pricing" className="transition-colors hover:text-[var(--ob-text)]">
         Plans &amp; Pricing
       </Link>
-      <a href="mailto:support@kylrix.space" className="transition-colors hover:text-[var(--ob-text)]">
-        Contact support
+      <a
+        href="https://kylrix.space/form/6aae3dab003a7247b90a"
+        target="_blank"
+        rel="noopener noreferrer"
+        className="transition-colors hover:text-[var(--ob-text)]"
+      >
+        Send feedback
       </a>
     </nav>
   )

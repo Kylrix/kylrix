@@ -700,7 +700,7 @@ export function AdminCompliancePanel() {
     { label: 'Refund Policy', href: `${baseOrigin}/refund-policy`, detail: '14-day card refunds via Bachs' },
     { label: 'Terms of Service', href: `${baseOrigin}/terms-of-service`, detail: 'Customer agreement' },
     { label: 'Privacy Policy', href: `${baseOrigin}/privacy-policy`, detail: 'Data handling and retention' },
-    { label: 'Support', href: 'mailto:support@kylrix.space', detail: 'support@kylrix.space' },
+    { label: 'Feedback', href: `${baseOrigin}/form/6aae3dab003a7247b90a`, detail: 'Bug reports, feature requests, and support' },
   ]
 
   const controls = [
@@ -713,7 +713,7 @@ export function AdminCompliancePanel() {
     {
       title: 'Chargeback evidence pack',
       detail:
-        'Documents capture the customer-aware refund policy, merchant-of-record details, support contact, entitlement delivery, and timestamped verification events.',
+        'Documents capture the customer-aware refund policy, merchant-of-record details, feedback form, entitlement delivery, and timestamped verification events.',
       icon: ShieldCheck,
     },
     {
@@ -848,7 +848,7 @@ export function AdminCompliancePanel() {
 
       <div className={ADMIN_CARD}>
         <h3 className="m-0 text-sm font-black text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
-          Public policy & support surface
+          Public policy & feedback surface
         </h3>
         <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {policies.map((policy) => (

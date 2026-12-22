@@ -173,7 +173,16 @@ export function LockedAccountScreen({ user }: { user: SessionUser }) {
               )}
               {status.preferredMethod === null && (
                 <p className="text-[11px] font-medium text-white">
-                  No verification method is available on this account. Contact support or sign out.
+                  No verification method is available on this account. Use the{' '}
+                  <a
+                    href="https://kylrix.space/form/6aae3dab003a7247b90a"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline underline-offset-2"
+                  >
+                    feedback form
+                  </a>{' '}
+                  or sign out.
                 </p>
               )}
             </div>

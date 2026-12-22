@@ -26,7 +26,7 @@ Agents can interact through the high-performance Model Context Protocol (MCP) st
     pricing_url: `${site}/pricing`,
     refund_policy_url: `${site}/refund-policy`,
     logo_url: `${site}/favicon.ico`,
-    contact_email: 'support@kylrix.space',
+    feedback_url: `${site}/form/6aae3dab003a7247b90a`,
     b2a_manifest: {
       tagline: 'Zero-exposure agent secrets and persistent memory for agents.',
       architecture: 'B2A-First (Business-to-Agent & Agent-to-Agent)',

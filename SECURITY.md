@@ -4,7 +4,7 @@
 
 Please report suspected vulnerabilities privately. Do **not** open a public GitHub issue, discussion, or pull request for a security problem.
 
-- Email **support@kylrix.tech** with the subject `[SECURITY] <short summary>`, or
+- Submit the report through the [Kylrix Feedback Form](https://kylrix.space/form/6aae3dab003a7247b90a) (also available in the app under **Settings → General → Feature Request & Bug Report**), or
 - Use GitHub's private vulnerability reporting for the [`Kylrix/kylrix`](https://github.com/Kylrix/kylrix) repository (Repository → Security → Report a vulnerability).
 
 Include affected surface (`kylrix.space`, `/api/v1`, MCP, CLI, SDK, web app), reproduction steps, impact, and any suggested fix. Never include real secrets, credentials, vault plaintext, or other people's personal data in a report—use synthetic test data.

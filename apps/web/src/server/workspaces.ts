@@ -426,7 +426,7 @@ export async function ensurePersonalWorkspace(userId: string): Promise<void> {
     // A row keyed by this user's id but owned by someone else is an attempted
     // personal-workspace takeover. Refuse to grant or upgrade membership.
     console.error('[workspaces] personal workspace id collision', { userId })
-    throw new Error('Personal workspace is unavailable. Contact support.')
+    throw new Error('Personal workspace is unavailable. Submit a report via Settings → General → Feature Request & Bug Report.')
   }
   const now = new Date().toISOString()
   if (!existing) {
