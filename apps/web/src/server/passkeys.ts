@@ -10,8 +10,10 @@ import {
 } from '@simplewebauthn/server'
 import { auth } from './auth'
 import { db } from './db/client'
+import { isUserLocked } from './account-lock-store'
 import { keychain, passkey, user, verification } from './db/schema'
 import { parsePasskeyMeta } from '../lib/passkey-webauthn-options'
+import { trustedClientIpFromHeaders } from './client-ip'
 import type { PasskeySummary } from '../lib/passkey-webauthn-options'
 import {
   burnChallenge,
@@ -28,17 +30,6 @@ import type { BetterAuthPasskeyRow, KeychainRow } from './passkey-core'
 async function currentUserId(): Promise<string | null> {
   const session = await auth.api.getSession({ headers: getRequestHeaders() })
   return session?.user.id ?? null
-}
-
-async function findUserIdByEmail(email: string): Promise<string | null> {
-  const normalized = email.trim().toLowerCase()
-  if (!normalized) return null
-  const rows = await db
-    .select({ id: user.id })
-    .from(user)
-    .where(sql`lower(${user.email}) = ${normalized}`)
-    .limit(1)
-  return rows[0]?.id ?? null
 }
 
 async function mirrorPasskeyIntoBetterAuth(
@@ -717,6 +708,31 @@ export type PasskeyLoginOptionsInput = {
   hostHeader?: string
 }
 
+const LOGIN_OPTIONS_WINDOW_MS = 60_000
+const LOGIN_OPTIONS_MAX = 30
+const loginOptionsAttempts = new Map<string, { count: number; resetAt: number }>()
+
+function loginOptionsThrottled(key: string): boolean {
+  const now = Date.now()
+  if (loginOptionsAttempts.size > 5_000) {
+    for (const [other, entry] of loginOptionsAttempts) {
+      if (entry.resetAt <= now) loginOptionsAttempts.delete(other)
+    }
+    while (loginOptionsAttempts.size > 5_000) {
+      const oldest = loginOptionsAttempts.keys().next().value
+      if (oldest === undefined) break
+      loginOptionsAttempts.delete(oldest)
+    }
+  }
+  const entry = loginOptionsAttempts.get(key)
+  if (!entry || entry.resetAt <= now) {
+    loginOptionsAttempts.set(key, { count: 1, resetAt: now + LOGIN_OPTIONS_WINDOW_MS })
+    return false
+  }
+  entry.count += 1
+  return entry.count > LOGIN_OPTIONS_MAX
+}
+
 export const getPasskeyLoginOptions = createServerFn({ method: 'POST' })
   .validator((input: PasskeyLoginOptionsInput | undefined) => ({
     email: typeof input?.email === 'string' ? input.email.trim().toLowerCase() : '',
@@ -735,49 +751,17 @@ export const getPasskeyLoginOptions = createServerFn({ method: 'POST' })
       | { success: false; error: string }
     > => {
       try {
-        let allowCredentials: { id: string; type: 'public-key' }[] = []
-
-        if (data.email) {
-          const userId = await findUserIdByEmail(data.email)
-          if (userId) {
-            const keychainRows = await db
-              .select({
-                account: keychain.account,
-                metadata: keychain.metadata,
-                nonce: keychain.nonce,
-              })
-              .from(keychain)
-              .where(and(eq(keychain.userId, userId), eq(keychain.type, 'passkey')))
-            const parsedRows = keychainRows.map(parsePasskeyMeta)
-            const disabled = new Set(
-              parsedRows
-                .filter((meta) => !meta.authPasskey && meta.credentialId)
-                .map((meta) => meta.credentialId as string),
-            )
-            const allowed = new Set<string>()
-            for (const meta of parsedRows) {
-              if (meta.authPasskey && meta.credentialId) allowed.add(meta.credentialId)
-            }
-            const baRows = await db
-              .select({ credentialID: passkey.credentialID })
-              .from(passkey)
-              .where(eq(passkey.userId, userId))
-            for (const row of baRows) {
-              if (row.credentialID && !disabled.has(row.credentialID)) {
-                allowed.add(row.credentialID)
-              }
-            }
-            allowCredentials = Array.from(allowed).map((id) => ({
-              id,
-              type: 'public-key' as const,
-            }))
-          }
+        const headers = new Headers(getRequestHeaders() as Record<string, string>)
+        if (loginOptionsThrottled(`passkey-options:${trustedClientIpFromHeaders(headers)}`)) {
+          return { success: false, error: 'Too many attempts. Wait a minute and try again.' }
         }
 
+        // Discoverable credentials only: an arbitrary email must never reveal
+        // which credential IDs exist for that account.
         const { rpID } = resolveOrigin()
         const options = await generateAuthenticationOptions({
           rpID,
-          allowCredentials,
+          allowCredentials: [],
           userVerification: 'preferred',
         })
 
@@ -842,10 +826,24 @@ export const verifyPasskeyLogin = createServerFn({ method: 'POST' })
           return { success: false, error: 'Invalid challenge token.' }
         }
 
+        // The Better Auth passkey table is the authentication source of truth.
+        // Keychain metadata is only a client-cached vault wrap; a keychain-only
+        // passkey row (for example one injected via account sync) must never be
+        // sufficient to start a login session.
+        const baMatches = await db
+          .select()
+          .from(passkey)
+          .where(eq(passkey.credentialID, authRespId))
+          .limit(1)
+        const baOnlyRow: BetterAuthPasskeyRow | null = baMatches.at(0) ?? null
+        if (!baOnlyRow) return { success: false, error: 'Credential not found.' }
+
         const keychainRows = await db
           .select()
           .from(keychain)
-          .where(eq(keychain.type, 'passkey'))
+          .where(
+            and(eq(keychain.type, 'passkey'), eq(keychain.userId, baOnlyRow.userId)),
+          )
         let keychainRow: KeychainRow | null = null
         let parsed: ReturnType<typeof parsePasskeyMeta> | null = null
         for (const row of keychainRows) {
@@ -856,66 +854,18 @@ export const verifyPasskeyLogin = createServerFn({ method: 'POST' })
             break
           }
         }
-
-        let baOnlyRow: BetterAuthPasskeyRow | null = null
-        if (!keychainRow) {
-          const baMatches = await db
-            .select()
-            .from(passkey)
-            .where(eq(passkey.credentialID, authRespId))
-            .limit(1)
-          baOnlyRow = baMatches.at(0) ?? null
-          if (!baOnlyRow) return { success: false, error: 'Credential not found.' }
+        if (parsed && parsed.authPasskey === false) {
+          return { success: false, error: 'This passkey is not authorized for login.' }
         }
 
-        let credentialOwnerId: string
-        let credentialId: string
-        let publicKeyBase64: string
-        let storedCounter: number
-        let transports: string[]
-
-        if (keychainRow && parsed) {
-          if (!parsed.credentialId) {
-            return { success: false, error: 'Credential not found.' }
-          }
-          if (!parsed.authPasskey) {
-            return { success: false, error: 'This passkey is not authorized for login.' }
-          }
-          if (!parsed.publicKey) {
-            return {
-              success: false,
-              error: 'This passkey is missing its public key. Please add it again.',
-            }
-          }
-          credentialOwnerId = keychainRow.userId
-          credentialId = parsed.credentialId
-          publicKeyBase64 = parsed.publicKey
-          storedCounter = parsed.counter
-          transports = parsed.transports
-          try {
-            const mirroredCounter = await db
-              .select({ counter: passkey.counter })
-              .from(passkey)
-              .where(eq(passkey.credentialID, credentialId))
-              .limit(1)
-            if (mirroredCounter.length > 0) {
-              storedCounter = Math.max(
-                storedCounter,
-                Number(mirroredCounter[0].counter) || 0,
-              )
-            }
-          } catch {
-            /* use keychain counter */
-          }
-        } else if (baOnlyRow) {
-          credentialOwnerId = baOnlyRow.userId
-          credentialId = baOnlyRow.credentialID
-          publicKeyBase64 = baOnlyRow.publicKey
-          storedCounter = Number(baOnlyRow.counter) || 0
-          transports = parseTransportList(baOnlyRow.transports)
-        } else {
-          return { success: false, error: 'Credential not found.' }
-        }
+        const credentialOwnerId = baOnlyRow.userId
+        const credentialId = baOnlyRow.credentialID
+        const publicKeyBase64 = baOnlyRow.publicKey
+        const storedCounter = Math.max(
+          Number(baOnlyRow.counter) || 0,
+          parsed?.counter ?? 0,
+        )
+        const transports = parseTransportList(baOnlyRow.transports)
 
         const publicKeyBytes = Buffer.from(publicKeyBase64, 'base64')
         if (publicKeyBytes.length === 0) {
@@ -989,15 +939,14 @@ export const verifyPasskeyLogin = createServerFn({ method: 'POST' })
           } catch (error) {
             console.warn('Failed to update passkey counter:', error)
           }
-        } else if (baOnlyRow) {
-          try {
-            await db
-              .update(passkey)
-              .set({ counter: newCounter })
-              .where(eq(passkey.id, baOnlyRow.id))
-          } catch (error) {
-            console.warn('Failed to update passkey counter:', error)
-          }
+        }
+        try {
+          await db
+            .update(passkey)
+            .set({ counter: newCounter })
+            .where(eq(passkey.id, baOnlyRow.id))
+        } catch (error) {
+          console.warn('Failed to update passkey counter:', error)
         }
 
         const userRows = await db
@@ -1009,21 +958,10 @@ export const verifyPasskeyLogin = createServerFn({ method: 'POST' })
           return { success: false, error: 'No account is linked to this passkey.' }
         }
 
-        if (keychainRow && parsed) {
-          try {
-            await mirrorPasskeyIntoBetterAuth({
-              userId: credentialOwnerId,
-              credentialId,
-              publicKey: publicKeyBase64,
-              counter: newCounter,
-              name: parsed.name,
-              deviceType: parsed.deviceType,
-              backedUp: parsed.backedUp ?? undefined,
-              transports: parsed.transports,
-              aaguid: parsed.aaguid,
-            })
-          } catch (error) {
-            console.warn('[passkeys] Better Auth passkey mirror failed:', error)
+        if (await isUserLocked(credentialOwnerId)) {
+          return {
+            success: false,
+            error: 'This account is locked. Unlock it before signing in.',
           }
         }
 

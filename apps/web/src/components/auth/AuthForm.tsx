@@ -215,7 +215,7 @@ export function AuthForm({
           if (!active) return
           if (res.success) {
             setStatus(res)
-            setOtpChannel(res.exists && res.telegramAvailable ? 'telegram' : 'email')
+            setOtpChannel('email')
           } else {
             setStatus(null)
           }
@@ -360,14 +360,10 @@ export function AuthForm({
   }
 
   const canUsePasswordSignin =
-    status?.exists === true &&
-    status.emailPasswordSignin &&
-    (status.vaultSynced || (status.hasPassword && !status.hasMasterpass))
-  const showPasswordField = Boolean(status && !status.passwordless && canUsePasswordSignin)
-  const canSendTelegram = status?.exists === true && status.telegramAvailable
-  const passwordPlaceholder = status?.vaultSynced
-    ? 'Enter your vault password'
-    : 'Enter your account password'
+    status?.exists === true && status.emailPasswordSignin && !status.passwordless
+  const showPasswordField = Boolean(status && canUsePasswordSignin)
+  const canSendTelegram = false
+  const passwordPlaceholder = 'Enter your account password'
 
   const sendOtp = async (requestedChannel: 'email' | 'telegram') => {
     const cleanEmail = email.trim()

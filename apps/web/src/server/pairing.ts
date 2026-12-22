@@ -9,7 +9,7 @@ import { verification } from './db/schema'
 import { createTokenForUser, normalizeScopes } from './pats'
 import type { PatScope } from './pats'
 import { isUserLocked } from './account-lock-store'
-import { isAuthorizeGateFresh, isAuthorizeGateFreshForUser } from './authorize-gate-store'
+import { isAuthorizeGateFresh } from './authorize-gate-store'
 
 const PAIRING_EXPIRY_SECONDS = 900
 const POLLING_INTERVAL_SECONDS = 5
@@ -277,9 +277,15 @@ export async function decidePairing(params: {
     return { ok: true }
   }
 
+  if (await isUserLocked(params.userId)) {
+    return { ok: false, error: 'This account is locked. Unlock it before approving clients.' }
+  }
+  // Approval must come from this browser session and its own fresh gate.
+  // A bearer token (or any other session's gate) is never enough to hand out
+  // a long-lived credential.
   const fresh = params.sessionId
     ? await isAuthorizeGateFresh(params.userId, params.sessionId)
-    : await isAuthorizeGateFreshForUser(params.userId)
+    : false
   if (!fresh) {
     return {
       ok: false,
@@ -321,6 +327,33 @@ export type PairingExchange =
   | { status: 'access_denied'; error: string }
   | { status: 'approved'; token: string; userId: string; scopes: PatScope[] }
 
+const exchangeClaims = new Set<string>()
+
+async function claimPairingExchange(deviceCode: string): Promise<boolean> {
+  if (exchangeClaims.has(deviceCode)) return false
+  exchangeClaims.add(deviceCode)
+  try {
+    const now = new Date()
+    const inserted = await db
+      .insert(verification)
+      .values({
+        id: `pairclaim_${ulid()}`,
+        identifier: `pairing:exchange:${deviceCode}`,
+        value: now.toISOString(),
+        expiresAt: new Date(now.getTime() + PAIRING_EXPIRY_SECONDS * 1000),
+        createdAt: now,
+        updatedAt: now,
+      })
+      .onConflictDoNothing()
+      .returning({ id: verification.id })
+    return inserted.length > 0
+  } catch {
+    // Verification storage is degraded; the in-memory claim still holds for
+    // this instance, matching the pairing record's own fallback behavior.
+    return true
+  }
+}
+
 export async function exchangePairingDeviceCode(deviceCode: string): Promise<PairingExchange> {
   const clean = deviceCode.trim()
   if (!clean) return { status: 'access_denied', error: 'device_code is required' }
@@ -349,6 +382,14 @@ export async function exchangePairingDeviceCode(deviceCode: string): Promise<Pai
   if (!userId) return { status: 'access_denied', error: 'Pairing grant has no owner' }
   if (await isUserLocked(userId)) {
     return { status: 'access_denied', error: 'Account is locked' }
+  }
+
+  // Atomically claim the one-time grant before minting. Two concurrent
+  // exchanges on different instances race here; the verification
+  // identifier's primary key decides exactly one winner.
+  const claimed = await claimPairingExchange(clean)
+  if (!claimed) {
+    return { status: 'access_denied', error: 'Pairing grant has already been exchanged' }
   }
 
   const clientType = record.clientType.trim().toLowerCase()

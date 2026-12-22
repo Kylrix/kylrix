@@ -313,6 +313,16 @@ function createAuth() {
         : {}),
     },
     databaseHooks: {
+      session: {
+        create: {
+          async before(session) {
+            const userId = (session as { userId?: string }).userId
+            if (userId && (await isUserLocked(userId))) {
+              return false
+            }
+          },
+        },
+      },
       account: {
         create: {
           async after(account) {

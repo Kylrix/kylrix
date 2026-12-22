@@ -1,23 +1,51 @@
 import { createServerFn } from '@tanstack/react-start'
+import { getRequestHeaders } from '@tanstack/react-start/server'
 import { and, eq, sql } from 'drizzle-orm'
 import * as nodeCrypto from 'node:crypto'
 import { db } from './db/client'
-import { account, keychain, telegramConnections, user } from './db/schema'
+import { account, keychain, user } from './db/schema'
 import { getAuthMethodPolicy } from './auth-policy'
+import { trustedClientIpFromHeaders } from './client-ip'
 
 export type EmailAuthStatus = {
   success: boolean
   error?: string
   exists: boolean
-  hasMasterpass: boolean
-  hasPassword: boolean
-  vaultSynced: boolean
-  telegramAvailable: boolean
-  userId?: string
   emailPasswordSignup: boolean
   emailPasswordSignin: boolean
   passkeySignup: boolean
   passwordless: boolean
+}
+
+const STATUS_WINDOW_MS = 60_000
+const STATUS_IP_MAX = 30
+const STATUS_EMAIL_MAX = 10
+const STATUS_TRACKED_KEYS = 10_000
+const statusAttempts = new Map<string, { count: number; resetAt: number }>()
+
+function statusThrottled(key: string, max: number): boolean {
+  const now = Date.now()
+  if (statusAttempts.size > STATUS_TRACKED_KEYS) {
+    for (const [other, entry] of statusAttempts) {
+      if (entry.resetAt <= now) statusAttempts.delete(other)
+    }
+    while (statusAttempts.size > STATUS_TRACKED_KEYS) {
+      const oldest = statusAttempts.keys().next().value
+      if (oldest === undefined) break
+      statusAttempts.delete(oldest)
+    }
+  }
+  const entry = statusAttempts.get(key)
+  if (!entry || entry.resetAt <= now) {
+    statusAttempts.set(key, { count: 1, resetAt: now + STATUS_WINDOW_MS })
+    return false
+  }
+  entry.count += 1
+  return entry.count > max
+}
+
+function emailThrottleKey(email: string): string {
+  return nodeCrypto.createHash('sha256').update(email).digest('hex')
 }
 
 function parseKeychainMetadata(raw: unknown): Record<string, unknown> {
@@ -84,17 +112,21 @@ export const checkEmailAuthStatus = createServerFn({ method: 'GET' })
   .handler(async ({ data }): Promise<EmailAuthStatus> => {
     const policy = getAuthMethodPolicy()
     const cleanEmail = data.email.trim().toLowerCase()
-    if (!cleanEmail) {
-      return {
-        success: false,
-        error: 'Email is required',
-        exists: false,
-        hasMasterpass: false,
-        hasPassword: false,
-        vaultSynced: false,
-        telegramAvailable: false,
-        ...policy,
-      }
+    const unavailable = (error: string): EmailAuthStatus => ({
+      success: false,
+      error,
+      exists: false,
+      ...policy,
+    })
+    if (!cleanEmail) return unavailable('Email is required')
+
+    const headers = new Headers(getRequestHeaders() as Record<string, string>)
+    const ip = trustedClientIpFromHeaders(headers)
+    if (
+      statusThrottled(`status:ip:${ip}`, STATUS_IP_MAX) ||
+      statusThrottled(`status:email:${emailThrottleKey(cleanEmail)}`, STATUS_EMAIL_MAX)
+    ) {
+      return unavailable('Too many attempts. Wait a minute and try again.')
     }
 
     try {
@@ -103,66 +135,15 @@ export const checkEmailAuthStatus = createServerFn({ method: 'GET' })
         .from(user)
         .where(sql`lower(${user.email}) = ${cleanEmail}`)
         .limit(1)
-
-      if (usersList.length === 0) {
-        return {
-          success: true,
-          exists: false,
-          hasMasterpass: false,
-          hasPassword: false,
-          vaultSynced: false,
-          telegramAvailable: false,
-          ...policy,
-        }
-      }
-
-      const userId = usersList[0].id
-      let hasMasterpass = false
-      let hasPassword = false
-      let vaultSynced = false
-      let telegramAvailable = false
-
-      try {
-        const telegramRows = await db
-          .select({ id: telegramConnections.id })
-          .from(telegramConnections)
-          .where(and(eq(telegramConnections.id, userId), eq(telegramConnections.isVerified, true)))
-          .limit(1)
-        telegramAvailable = telegramRows.length > 0
-      } catch (error) {
-        console.warn('Error checking telegram connection:', error)
-      }
-
-      try {
-        const status = await getMasterpassSyncStatus(userId)
-        hasMasterpass = status.hasVault
-        hasPassword = status.hasCredential
-        vaultSynced = status.synced
-      } catch (error) {
-        console.warn('Error checking masterpass sync status:', error)
-      }
-
+      // Only existence is exposed. Account factors, sync state, linked Telegram
+      // and internal user IDs stay behind authentication to prevent enumeration.
       return {
         success: true,
-        exists: true,
-        hasMasterpass,
-        hasPassword,
-        vaultSynced,
-        telegramAvailable,
-        userId,
+        exists: usersList.length > 0,
         ...policy,
       }
-    } catch (error) {
-      console.error('Error checking email auth status:', error)
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Could not check that email',
-        exists: false,
-        hasMasterpass: false,
-        hasPassword: false,
-        vaultSynced: false,
-        telegramAvailable: false,
-        ...policy,
-      }
+    } catch {
+      console.error('Error checking email auth status')
+      return unavailable('Could not check that email')
     }
   })

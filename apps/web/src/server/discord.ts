@@ -21,6 +21,7 @@ import { runAgentTask } from './agent-runner'
 import { peekPairingStatus, requestPairing } from './pairing'
 import { isBoundCollaboratorToken } from './access'
 import { TokenRateLimitError, verifyBearer } from './pats'
+import { isUserLocked } from './account-lock-store'
 
 const BRAND = 'Kylrix'
 
@@ -2373,6 +2374,12 @@ async function handleCommand(
                 '❌ Invalid or expired token.\n' +
                 `Generate a Personal Access Token in **Settings > Developer Tokens** at ${appOrigin()}/app, then try \`/link <token>\`.`,
             },
+          }
+        }
+        if (await isUserLocked(verified.userId)) {
+          return {
+            type: 4,
+            data: { content: '🔒 This account is locked. Unlock it from the app first.' },
           }
         }
         await linkDiscordUserAccount(callerId, verified.userId, callerName)

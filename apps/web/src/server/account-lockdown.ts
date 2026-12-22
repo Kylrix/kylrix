@@ -182,19 +182,21 @@ export const getAccountLockdownStatus = createServerFn({ method: 'GET' }).handle
   },
 )
 
-export const activateAccountLockdown = createServerFn({ method: 'POST' }).handler(async () => {
-  const headers = getRequestHeaders()
-  const session = await requireSession(headers)
-  const userId = session.user.id
-  const currentSessionId = session.session.id
-  const existing = await getAccountLockdown(userId)
-  if (existing) return { ok: true as const, lockedAt: existing.lockedAt }
-
-  // Keep the current browser session for recovery, revoke everything else.
+/**
+ * Revoke every credential the account holds except the recovery session.
+ * Run on lock and again on unlock: anything minted through a path that missed
+ * the lockdown gate (pairing exchange, OAuth refresh, legacy token table) is
+ * destroyed before the account becomes usable again.
+ */
+async function revokeAccountCredentials(userId: string, keepSessionId: string | null): Promise<void> {
   try {
     await db
       .delete(authSession)
-      .where(and(eq(authSession.userId, userId), ne(authSession.id, currentSessionId)))
+      .where(
+        keepSessionId
+          ? and(eq(authSession.userId, userId), ne(authSession.id, keepSessionId))
+          : eq(authSession.userId, userId),
+      )
   } catch {
     /* continue revoking other credentials */
   }
@@ -242,6 +244,18 @@ export const activateAccountLockdown = createServerFn({ method: 'POST' }).handle
   } catch {
     /* pairing state is best-effort during revocation */
   }
+}
+
+export const activateAccountLockdown = createServerFn({ method: 'POST' }).handler(async () => {
+  const headers = getRequestHeaders()
+  const session = await requireSession(headers)
+  const userId = session.user.id
+  const currentSessionId = session.session.id
+  const existing = await getAccountLockdown(userId)
+  if (existing) return { ok: true as const, lockedAt: existing.lockedAt }
+
+  // Keep the current browser session for recovery, revoke everything else.
+  await revokeAccountCredentials(userId, currentSessionId)
 
   await lockAccount(userId, currentSessionId)
   const lockedAt = new Date().toISOString()
@@ -271,6 +285,8 @@ export const activateAccountLockdown = createServerFn({ method: 'POST' }).handle
 
 async function completeUnlock(session: RawSession, method: LockdownFactor) {
   const userId = session.user.id
+  // Only the session that completed recovery survives.
+  await revokeAccountCredentials(userId, session.session.id)
   await clearAccountLockdown(userId)
   await resetUnlockFailures(userId)
   await recordAuditEvent({

@@ -496,20 +496,23 @@ export async function resolveResourceAccess(
         : grantHasResource(grant, type, resourceId)
     if (!matches) return makeDecision(null, true, null)
     const loaded = resource === undefined ? await loadCollabResource(type, resourceId) : resource
+    let effective = grant.permission
     if (loaded) {
       if (type === 'workspace') {
-        if (!(await getWorkspaceAccess(actor.userId, resourceId))) {
-          return makeDecision(null, true, loaded)
-        }
+        const access = await getWorkspaceAccess(actor.userId, resourceId)
+        if (!access) return makeDecision(null, true, loaded)
+        const current = workspaceRolePermission(access.role, access.scope)
+        if (PERMISSION_RANK[current] < PERMISSION_RANK[effective]) effective = current
       } else if ((loaded.workspaceIds ?? []).filter(Boolean).length > 0) {
         const membership = await workspaceMembershipPermission(
           actor.userId,
           loaded.workspaceIds,
         )
         if (!membership) return makeDecision(null, true, loaded)
+        if (PERMISSION_RANK[membership] < PERMISSION_RANK[effective]) effective = membership
       }
     }
-    return makeDecision(grant.permission, true, loaded ?? null)
+    return makeDecision(effective, true, loaded ?? null)
   }
   if (actor.category === 'collaborator_token') return makeDecision(null, true, null)
   return resolveUserResourceAccess(actor.userId, type, resourceId, resource)
@@ -962,9 +965,25 @@ export async function apiUpdateCollaboratorToken(
   if (!isGrantActive(token.grant)) {
     throw new AccessError(400, 'This scoped key is no longer active')
   }
-  const permission = normalizeTokenPermission(
+  // A key can never be raised above its creator's own current permission on
+  // every object it covers. This stops an admin collaborator from keeping an
+  // elevated key after being downgraded.
+  let ceiling: CollaboratorPermission | null = null
+  for (const target of grantResources(token.grant)) {
+    const type = canonicalCollaboratorType(target.resourceType)
+    const loaded = await loadCollabResource(type, target.resourceId)
+    if (!loaded) throw new AccessError(404, 'One of this key\'s objects is no longer available')
+    const current = await userResourcePermission(userId, loaded, target.resourceId)
+    if (!current) {
+      throw new AccessError(403, 'You no longer have access to every object this key covers')
+    }
+    if (!ceiling || PERMISSION_RANK[current] < PERMISSION_RANK[ceiling]) ceiling = current
+  }
+  const requested = normalizeTokenPermission(
     body.permission ?? body.access ?? body.role,
   )
+  const permission: TokenGrantPermission =
+    ceiling && PERMISSION_RANK[requested] > PERMISSION_RANK[ceiling] ? ceiling : requested
   const scopes = scopesForGrants(grantResources(token.grant), permission)
   const updated = await updateCollaboratorGrantForUser(userId, tokenId, permission, scopes)
   const primary = grantPrimary(token.grant)

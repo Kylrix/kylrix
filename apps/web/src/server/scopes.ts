@@ -52,8 +52,29 @@ export const GEMINI_COMPATIBILITY_SCOPES = [
 
 export type GeminiCompatibilityScope = (typeof GEMINI_COMPATIBILITY_SCOPES)[number]
 
-// OAuth tokens carrying Gemini compatibility scopes are granted the full MCP
-// tool surface (everything except Kylrix personal-token management).
-export const MCP_COMPATIBILITY_PAT_SCOPES: PatScope[] = PAT_SCOPES.filter(
-  (scope) => !scope.startsWith('pats:'),
-)
+// OAuth tokens carrying Gemini compatibility scopes get only first-party
+// workspace content access. Secrets, tokens, collaborators, security, billing,
+// admin, and destructive tools require an explicit user consent on their own
+// scopes — a vendor compatibility label is never authority to grant them.
+export const MCP_COMPATIBILITY_PAT_SCOPES: PatScope[] = [
+  'profile:read',
+  'notes:read',
+  'notes:write',
+  'goals:read',
+  'goals:write',
+  'events:read',
+  'events:write',
+  'forms:read',
+  'forms:write',
+  'flows:read',
+  'flows:write',
+  'chats:read',
+  'chats:write',
+  'tags:read',
+  'tags:write',
+  'moments:read',
+  'moments:write',
+  'objects:read',
+  'workspaces:read',
+  'agents:read',
+]

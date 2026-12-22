@@ -7,21 +7,24 @@ import { createTokenForUser, ensureTokenSchema, normalizeScopes } from './pats'
 import type { CreatedToken } from './pats'
 import { FREE_AGENT_KEY_LIMIT, PlanLimitError, resolveUserPlanContext } from './billing/entitlements'
 
+// Scopes an agent provisioning key may hand to an agent. Deliberately excludes
+// vault, tokens, collaborators, security, billing, trash purging, workspace
+// provisioning, and every other account-level authority.
 export const AGENT_DEFAULT_SCOPES = [
   'workspaces:read',
-  'workspaces:write',
   'notes:read',
   'notes:write',
   'goals:read',
   'goals:write',
-  'vault:read',
-  'vault:write',
-  'trash:read',
-  'trash:write',
+  'events:read',
+  'events:write',
   'chats:read',
   'chats:write',
+  'tags:read',
+  'tags:write',
+  'forms:read',
+  'flows:read',
   'agents:read',
-  'agents:write',
 ] as const
 
 export type AgentIdentity = {
@@ -123,11 +126,7 @@ function parseJson(raw: string | null): Record<string, unknown> {
 }
 
 function hasProvisionScope(scopes: readonly string[]): boolean {
-  return (
-    scopes.includes('agents:provision') ||
-    scopes.includes('agents:write') ||
-    scopes.includes('pats:write')
-  )
+  return scopes.includes('agents:provision')
 }
 
 function requireProvisionScope(scopes: readonly string[]) {
@@ -318,7 +317,7 @@ export async function apiProvisionAgent(
     Array.isArray(body.scopes) && body.scopes.length > 0 ? normalizeScopes(body.scopes) : []
   let scopes: ReturnType<typeof normalizeScopes>
   if (requestedScopes.length > 0) {
-    const allowed = new Set<string>([...actorScopes, ...AGENT_DEFAULT_SCOPES])
+    const allowed = new Set<string>(AGENT_DEFAULT_SCOPES)
     const disallowed = requestedScopes.filter((scope) => !allowed.has(scope))
     if (disallowed.length > 0) {
       throw new ApiError(
