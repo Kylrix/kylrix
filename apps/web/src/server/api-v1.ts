@@ -4195,15 +4195,23 @@ function parseJsonRecord(raw: string | null): Record<string, unknown> {
   return {}
 }
 
-async function resolveAgentMek(agentId: string): Promise<Uint8Array<ArrayBuffer> | null> {
+/**
+ * Only the agent's owning account may resolve its identity MEK. Without the
+ * owner predicate a caller could name any agent id and use this as a
+ * cross-account decryption oracle.
+ */
+async function resolveAgentMek(
+  agentId: string,
+  ownerId: string,
+): Promise<Uint8Array<ArrayBuffer> | null> {
   const clean = agentId.trim().replace(/^agent_/, '')
-  if (!clean) return null
+  if (!clean || !ownerId) return null
   const ids = Array.from(new Set([clean, `agent_${clean}`]))
   try {
     const rows = await db
       .select({ config: agents.config })
       .from(agents)
-      .where(inArray(agents.id, ids))
+      .where(and(inArray(agents.id, ids), eq(agents.ownerId, ownerId)))
       .limit(1)
     const cfg = parseJsonRecord(rows.at(0)?.config ?? null)
     const raw =
@@ -4226,6 +4234,7 @@ async function resolveAgentMek(agentId: string): Promise<Uint8Array<ArrayBuffer>
       .where(inArray(profiles.id, profileIds))
       .limit(1)
     const prefs = parseJsonRecord(rows.at(0)?.preferences ?? null)
+    if (prefs.ownerId !== ownerId) return null
     const raw =
       (typeof prefs.mekHex === 'string' && prefs.mekHex) ||
       (typeof prefs.mek === 'string' && prefs.mek) ||
@@ -4333,7 +4342,7 @@ async function resolveMekForActor(
   }
   if (agentBound) {
     if (targetAgentId) {
-      const agentMek = await resolveAgentMek(targetAgentId)
+      const agentMek = await resolveAgentMek(targetAgentId, userId)
       if (agentMek) return agentMek
     }
     return null
@@ -6389,6 +6398,8 @@ export async function apiListWorkspaceCollaborators(userId: string, id: string) 
   if (!(await canReadWorkspace(userId, id))) {
     throw new ApiError(404, 'Workspace not found')
   }
+  // Read-only collaborators only need identity + role, not everyone's PII.
+  const canSeeContactDetails = await canManageWorkspace(userId, id)
   const rows = await db
     .select({
       userId: workspaceMembers.userId,
@@ -6405,8 +6416,8 @@ export async function apiListWorkspaceCollaborators(userId: string, id: string) 
   return rows.map((row) => ({
     userId: row.userId,
     name: row.name,
-    email: row.email,
-    username: row.username ?? null,
+    email: canSeeContactDetails || row.userId === userId ? row.email : null,
+    username: canSeeContactDetails || row.userId === userId ? (row.username ?? null) : null,
     role: row.role,
     scope:
       row.role === 'owner' || row.role === 'admin' || row.accessScope === 'admin'
