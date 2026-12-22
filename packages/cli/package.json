@@ -1,6 +1,6 @@
 {
   "name": "@kylrix/cli",
-  "version": "1.0.56",
+  "version": "1.0.57",
   "mcpName": "io.github.kylrix/cli",
   "description": "Zero-exposure secrets, persistent memory for terminal agents, and native MCP for Cursor, Claude Code, Codex, and VS Code.",
   "homepage": "https://kylrix.tech",
@@ -29,14 +29,14 @@
   "dependencies": {
     "@clack/prompts": "^0.9.1",
     "commander": "^13.1.0",
-    "picocolors": "^1.1.1",
-    "@kylrix/protocol": "workspace:*"
+    "picocolors": "^1.1.1"
   },
   "devDependencies": {
     "@types/node": "^25.3.0",
     "tsup": "^8.4.0",
     "typescript": "^5.9.3",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "@kylrix/protocol": "workspace:*"
   },
   "engines": {
     "node": ">=18.0.0"
