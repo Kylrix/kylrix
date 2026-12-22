@@ -113,7 +113,6 @@ function WorkspaceKeyBootstrapper() {
   useEffect(() => {
     if (!mek) return
     for (const workspace of workspaces) {
-      if (workspace.keyScheme === 'legacy' || !workspace.keyScheme) continue
       if (workspace.keychainScope === false) continue
       void ensureWorkspaceKey(workspace.id).catch(() => undefined)
     }

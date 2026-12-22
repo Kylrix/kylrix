@@ -4,12 +4,21 @@ import { getRequestHeaders } from '@tanstack/react-start/server'
 import { and, desc, eq, gt, inArray, isNull, lt, or } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
-import { totpSecrets, keychain, totpTempShares, vaultItems, workspaceObjects } from './db/schema'
+import {
+  totpSecrets,
+  keychain,
+  totpTempShares,
+  vaultItems,
+  workspaceKeys,
+  workspaceObjects,
+  workspaces,
+} from './db/schema'
 import {
   canAccessPersonalWorkspaceEntity,
   canUseWorkspaceKeychain,
   canWriteWithWorkspaceKeychain,
   getPersonalWorkspaceGrants,
+  getWorkspaceAccess,
   getWorkspaceCapabilities,
   myWorkspaceIds,
   workspaceKeychainIds,
@@ -34,6 +43,7 @@ import {
 
 export type TotpSecretRow = {
   id: string
+  userId?: string
   createdAt: string
   updatedAt: string
   account: string
@@ -327,6 +337,7 @@ export const getTotpSecrets = createServerFn({ method: 'GET' }).handler(
       const workspaceIds = Array.from(membership.get(row.id) ?? [])
       return {
         id: row.id,
+        userId: row.userId,
         createdAt: row.createdAt,
         updatedAt: metadataString(meta, 'updatedAt') ?? row.createdAt,
         account: row.account || metadataString(meta, 'accountName') || 'Authenticator',
@@ -673,6 +684,17 @@ function stripLegacyVaultMetadata(meta: Record<string, unknown>): Record<string,
   return next
 }
 
+function staleLegacyWriteAgainstWorkspaceKey(
+  existingRaw: string | null,
+  incomingMeta: Record<string, unknown> | null,
+  incomingMetadataRaw: string | null,
+  touchesEncryptedData: boolean,
+): boolean {
+  if (!parseWorkspaceObjectKeyMeta(existingRaw)) return false
+  if (incomingMeta) return !parseWorkspaceObjectKeyMeta(incomingMetadataRaw)
+  return touchesEncryptedData
+}
+
 function normalizeVaultFields(
   input: Record<string, unknown> | undefined,
 ): Partial<Record<VaultFieldKey, string | null>> {
@@ -755,8 +777,18 @@ export const createVaultSecret = createServerFn({ method: 'POST' })
           return conflictResult(id, 'trashed', existing.updatedAt)
         }
         const previousMeta = parseMetadata(existing.metadata)
-        const incomingMeta = data.metadata ? parseMetadata(data.metadata) : {}
-        let mergedMeta = { ...previousMeta, ...incomingMeta }
+        const incomingMeta = data.metadata ? parseMetadata(data.metadata) : null
+        if (
+          staleLegacyWriteAgainstWorkspaceKey(
+            existing.metadata,
+            incomingMeta,
+            data.metadata,
+            true,
+          )
+        ) {
+          return conflictResult(id, 'stale', existing.updatedAt)
+        }
+        let mergedMeta = incomingMeta ? { ...previousMeta, ...incomingMeta } : previousMeta
         if (data.workspaceId !== undefined && data.workspaceId !== null) {
           mergedMeta.isWorkspace = true
         }
@@ -911,6 +943,18 @@ export const updateVaultSecret = createServerFn({ method: 'POST' })
       return conflictResult(data.id, 'stale', row.updatedAt)
     }
 
+    const incomingMeta = data.metadata ? parseMetadata(data.metadata) : null
+    if (
+      staleLegacyWriteAgainstWorkspaceKey(
+        row.metadata,
+        incomingMeta,
+        data.metadata,
+        Object.keys(data.fields).length > 0,
+      )
+    ) {
+      return conflictResult(data.id, 'stale', row.updatedAt)
+    }
+
     if (data.workspaceId && !(await canWriteWithWorkspaceKeychain(userId, data.workspaceId))) {
       throw new Error('You cannot write encrypted items in this workspace')
     }
@@ -923,7 +967,6 @@ export const updateVaultSecret = createServerFn({ method: 'POST' })
     }
 
     const previousMeta = parseMetadata(row.metadata)
-    const incomingMeta = data.metadata ? parseMetadata(data.metadata) : null
     let mergedMeta = incomingMeta ? { ...previousMeta, ...incomingMeta } : previousMeta
     if (data.workspaceId !== undefined && data.workspaceId !== null) {
       mergedMeta.isWorkspace = true
@@ -1237,8 +1280,20 @@ export const createTotpSecret = createServerFn({ method: 'POST' })
           return conflictResult(id, 'trashed', totpRowVersion(existing))
         }
         const previousMeta = parseMetadata(existing.metadata)
-        const incomingMeta = data.metadata ? parseMetadata(data.metadata) : {}
-        const mergedMeta = { ...previousMeta, ...incomingMeta, updatedAt: now }
+        const incomingMeta = data.metadata ? parseMetadata(data.metadata) : null
+        if (
+          staleLegacyWriteAgainstWorkspaceKey(
+            existing.metadata,
+            incomingMeta,
+            data.metadata,
+            true,
+          )
+        ) {
+          return conflictResult(id, 'stale', totpRowVersion(existing))
+        }
+        const mergedMeta = incomingMeta
+          ? { ...previousMeta, ...incomingMeta, updatedAt: now }
+          : { ...previousMeta, updatedAt: now }
         if (workspaceId) mergedMeta.isWorkspace = true
         await db
           .update(totpSecrets)
@@ -1331,6 +1386,17 @@ export const updateTotpSecret = createServerFn({ method: 'POST' })
     if (isStaleExpected(data.expectedUpdatedAt, currentVersion)) {
       return conflictResult(data.id, 'stale', currentVersion)
     }
+    const incoming = data.metadata ? parseMetadata(data.metadata) : null
+    if (
+      staleLegacyWriteAgainstWorkspaceKey(
+        existing.metadata,
+        incoming,
+        data.metadata,
+        data.encryptedSecret !== undefined,
+      )
+    ) {
+      return conflictResult(data.id, 'stale', currentVersion)
+    }
     if (data.account !== undefined && !data.account) {
       throw new Error('Give the authenticator an account name')
     }
@@ -1343,7 +1409,6 @@ export const updateTotpSecret = createServerFn({ method: 'POST' })
 
     const now = new Date().toISOString()
     const previous = parseMetadata(existing.metadata)
-    const incoming = data.metadata ? parseMetadata(data.metadata) : null
     const merged = incoming ? { ...previous, ...incoming, updatedAt: now } : { ...previous, updatedAt: now }
     if (data.workspaceId) merged.isWorkspace = true
 
@@ -1370,6 +1435,227 @@ export const updateTotpSecret = createServerFn({ method: 'POST' })
       payload: { id: data.id, ...patch, updatedAt: now },
     })
     return { id: data.id, updatedAt: now }
+  })
+
+export const migrateLegacyWorkspaceObject = createServerFn({ method: 'POST' })
+  .validator(
+    (input: {
+      workspaceId?: string
+      kind?: string
+      id?: string
+      keyId?: string
+      epoch?: number
+      expectedMetadata?: string | null
+      metadata?: string
+      title?: string
+      fields?: Record<string, string | null>
+      encryptedSecret?: string
+    }) => ({
+      workspaceId: String(input.workspaceId ?? '').trim().slice(0, 128),
+      kind: String(input.kind ?? '').trim(),
+      id: String(input.id ?? '').trim().slice(0, 128),
+      keyId: String(input.keyId ?? '').trim().slice(0, 128),
+      epoch: Number(input.epoch),
+      expectedMetadata:
+        input.expectedMetadata === null || input.expectedMetadata === undefined
+          ? null
+          : String(input.expectedMetadata),
+      metadata: String(input.metadata ?? ''),
+      title: input.title !== undefined ? String(input.title).slice(0, 32_000) : undefined,
+      fields: normalizeVaultFields(input.fields),
+      encryptedSecret:
+        input.encryptedSecret !== undefined ? String(input.encryptedSecret) : undefined,
+    }),
+  )
+  .handler(async ({ data }): Promise<{ updated: boolean }> => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to upgrade workspace items')
+    if (!data.workspaceId || !data.id) throw new Error('Workspace item details are invalid')
+    if (data.kind !== 'vault' && data.kind !== 'totp') throw new Error('Unsupported object kind')
+    if (!data.keyId || !Number.isInteger(data.epoch) || data.epoch < 1) {
+      throw new Error('Workspace key details are invalid')
+    }
+    const access = await getWorkspaceAccess(userId, data.workspaceId)
+    if (
+      !access ||
+      !access.keychainScope ||
+      (access.scope !== 'write' && access.scope !== 'admin')
+    ) {
+      throw new Error('You do not have keychain write access to this workspace')
+    }
+    const workspaceRow = (
+      await db
+        .select({
+          keyScheme: workspaces.keyScheme,
+          creatorId: workspaces.creatorId,
+          ownerId: workspaces.ownerId,
+        })
+        .from(workspaces)
+        .where(eq(workspaces.id, data.workspaceId))
+        .limit(1)
+    ).at(0)
+    if (!workspaceRow || workspaceRow.keyScheme !== 'wdek_v1') return { updated: false }
+    const activeKey = (
+      await db
+        .select({ id: workspaceKeys.id, epoch: workspaceKeys.epoch })
+        .from(workspaceKeys)
+        .where(
+          and(eq(workspaceKeys.workspaceId, data.workspaceId), eq(workspaceKeys.status, 'active')),
+        )
+        .orderBy(desc(workspaceKeys.epoch))
+        .limit(1)
+    ).at(0)
+    if (!activeKey || activeKey.id !== data.keyId || activeKey.epoch !== data.epoch) {
+      return { updated: false }
+    }
+
+    const incomingMeta = parseMetadata(data.metadata)
+    const incomingKeyMeta = parseWorkspaceObjectKeyMeta(data.metadata)
+    if (
+      !incomingKeyMeta ||
+      incomingKeyMeta.version !== 2 ||
+      incomingKeyMeta.workspaceId !== data.workspaceId ||
+      incomingKeyMeta.workspaceKeyId !== activeKey.id ||
+      incomingKeyMeta.epoch !== activeKey.epoch ||
+      !metadataString(incomingMeta, 'dek')
+    ) {
+      throw new Error('Workspace item key metadata is invalid')
+    }
+
+    const personalOwnerId = workspaceRow.ownerId ?? workspaceRow.creatorId
+    const isPersonalWorkspace = data.workspaceId === personalOwnerId
+    const now = new Date().toISOString()
+
+    if (data.kind === 'vault') {
+      const row = (
+        await db.select().from(vaultItems).where(eq(vaultItems.id, data.id)).limit(1)
+      ).at(0)
+      if (!row || row.isTrashed) return { updated: false }
+      if (row.metadata !== data.expectedMetadata) return { updated: false }
+      if (parseWorkspaceObjectKeyMeta(row.metadata)) return { updated: false }
+      if (row.workspaceId && row.workspaceId !== data.workspaceId) return { updated: false }
+      const links = await db
+        .select({ workspaceId: workspaceObjects.workspaceId })
+        .from(workspaceObjects)
+        .where(
+          and(
+            eq(workspaceObjects.entityKind, 'credential'),
+            eq(workspaceObjects.entityId, data.id),
+          ),
+        )
+        .limit(20)
+      const linkedIds = new Set(links.map((link) => link.workspaceId))
+      for (const id of linkedIds) {
+        if (id !== data.workspaceId) return { updated: false }
+      }
+      const currentMeta = parseMetadata(row.metadata)
+      for (const key of ['workspaceId', 'projectId']) {
+        const attached = metadataString(currentMeta, key)
+        if (attached && attached !== data.workspaceId) return { updated: false }
+      }
+      if (isPersonalWorkspace) {
+        if (row.userId !== personalOwnerId) return { updated: false }
+      } else if (row.workspaceId !== data.workspaceId && !linkedIds.has(data.workspaceId)) {
+        return { updated: false }
+      }
+      const patch: Record<string, unknown> = {
+        title: data.title || row.title,
+        metadata: metadataStringify(stripLegacyVaultMetadata(incomingMeta)),
+        storageVersion: 2,
+        encryptedData: '',
+        updatedAt: now,
+      }
+      for (const key of VAULT_FIELD_KEYS) {
+        patch[key] = data.fields[key] ?? null
+      }
+      const metadataWhere =
+        data.expectedMetadata === null
+          ? isNull(vaultItems.metadata)
+          : eq(vaultItems.metadata, data.expectedMetadata)
+      const updated = await db
+        .update(vaultItems)
+        .set(patch)
+        .where(
+          and(
+            eq(vaultItems.id, data.id),
+            eq(vaultItems.isTrashed, false),
+            metadataWhere,
+          ),
+        )
+        .returning({ id: vaultItems.id })
+      if (updated.length === 0) return { updated: false }
+      await broadcastRealtimeEvent({
+        kind: 'vault',
+        rowId: data.id,
+        action: 'update',
+        workspaceId: data.workspaceId,
+        tableId: 'vault_items',
+        payload: { id: data.id, workspaceId: data.workspaceId, updatedAt: now },
+      })
+      return { updated: true }
+    }
+
+    const row = (
+      await db.select().from(totpSecrets).where(eq(totpSecrets.id, data.id)).limit(1)
+    ).at(0)
+    if (!row || row.isTrashed) return { updated: false }
+    if (row.metadata !== data.expectedMetadata) return { updated: false }
+    if (parseWorkspaceObjectKeyMeta(row.metadata)) return { updated: false }
+    if (!data.encryptedSecret) throw new Error('Missing encrypted secret')
+    const links = await db
+      .select({ workspaceId: workspaceObjects.workspaceId })
+      .from(workspaceObjects)
+      .where(
+        and(eq(workspaceObjects.entityKind, 'totp'), eq(workspaceObjects.entityId, data.id)),
+      )
+      .limit(20)
+    const linkedIds = new Set(links.map((link) => link.workspaceId))
+    for (const id of linkedIds) {
+      if (id !== data.workspaceId) return { updated: false }
+    }
+    const currentMeta = parseMetadata(row.metadata)
+    const attachedIds = new Set<string>()
+    for (const key of ['workspaceId', 'projectId']) {
+      const attached = metadataString(currentMeta, key)
+      if (attached) attachedIds.add(attached)
+    }
+    for (const id of attachedIds) {
+      if (id !== data.workspaceId) return { updated: false }
+    }
+    if (isPersonalWorkspace) {
+      if (row.userId !== personalOwnerId) return { updated: false }
+    } else if (!linkedIds.has(data.workspaceId) && !attachedIds.has(data.workspaceId)) {
+      return { updated: false }
+    }
+    const nextMeta = { ...incomingMeta, updatedAt: now }
+    const metadataWhere =
+      data.expectedMetadata === null
+        ? isNull(totpSecrets.metadata)
+        : eq(totpSecrets.metadata, data.expectedMetadata)
+    const updated = await db
+      .update(totpSecrets)
+      .set({
+        encryptedSecret: data.encryptedSecret,
+        metadata: metadataStringify(nextMeta),
+      })
+      .where(
+        and(
+          eq(totpSecrets.id, data.id),
+          eq(totpSecrets.isTrashed, false),
+          metadataWhere,
+        ),
+      )
+      .returning({ id: totpSecrets.id })
+    if (updated.length === 0) return { updated: false }
+    await broadcastRealtimeEvent({
+      kind: 'totp',
+      rowId: data.id,
+      action: 'update',
+      workspaceId: data.workspaceId,
+      tableId: 'totp_secrets',
+      payload: { id: data.id, workspaceId: data.workspaceId, updatedAt: now },
+    })
+    return { updated: true }
   })
 
 export const deleteTotpSecret = createServerFn({ method: 'POST' })

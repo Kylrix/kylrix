@@ -147,7 +147,7 @@ export function VaultEnvPruneSidebar({
       try {
         const meta = parseWorkspaceObjectKeyMeta(row.pendingMetadata ?? row.metadata)
         const resolved = await resolveScopeKey(
-          meta?.workspaceId ?? row.workspaceId ?? null,
+          meta?.workspaceId ?? null,
           meta ? { keyId: meta.workspaceKeyId, epoch: meta.epoch } : undefined,
         )
         const aads = meta ? workspaceObjectAadsForMeta(meta, row.id) : undefined

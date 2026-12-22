@@ -318,10 +318,8 @@ function TrashSecretPreview({
               typeof payload.pendingMetadata === 'string' ? payload.pendingMetadata : null,
           }
           const workspaceMeta = parseWorkspaceObjectKeyMeta(row.pendingMetadata ?? row.metadata)
-          const rowWorkspaceId =
-            typeof payload.workspaceId === 'string' ? payload.workspaceId : null
           const resolved = await resolveScopeKey(
-            workspaceMeta?.workspaceId ?? rowWorkspaceId,
+            workspaceMeta?.workspaceId ?? null,
             workspaceMeta
               ? { keyId: workspaceMeta.workspaceKeyId, epoch: workspaceMeta.epoch }
               : undefined,

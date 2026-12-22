@@ -261,16 +261,6 @@ export const getWorkspaceKeyState = createServerFn({ method: 'GET' })
         .limit(1)
     ).at(0)
     const scheme = normalizeScheme(workspaceRow?.keyScheme)
-    if (scheme === 'legacy') {
-      return {
-        workspaceId: data.workspaceId,
-        scheme,
-        isOwner: access.isOwner,
-        canManage: access.scope === 'admin',
-        activeKey: null,
-        keys: [],
-      }
-    }
     const keyRows = await db
       .select()
       .from(workspaceKeys)
@@ -373,11 +363,6 @@ export const bootstrapWorkspaceKey = createServerFn({ method: 'POST' })
     ).at(0)
     if (!workspaceRow) throw new Error('Workspace not found')
     const scheme = normalizeScheme(workspaceRow.keyScheme)
-    if (scheme === 'legacy') {
-      throw new Error(
-        'This workspace is legacy and cannot be converted in place. Create a new workspace to use workspace keys.',
-      )
-    }
     const existingKeys = await db
       .select()
       .from(workspaceKeys)
@@ -386,13 +371,23 @@ export const bootstrapWorkspaceKey = createServerFn({ method: 'POST' })
       .limit(64)
     const active = existingKeys.find((row) => row.status === 'active') ?? null
     const now = new Date().toISOString()
+    const promoteScheme = async () => {
+      if (scheme === 'wdek_v1') return
+      await db
+        .update(workspaces)
+        .set({ keyScheme: 'wdek_v1' })
+        .where(eq(workspaces.id, data.workspaceId))
+      await broadcastRealtimeEvent({
+        workspaceId: data.workspaceId,
+        kind: 'workspace',
+        rowId: data.workspaceId,
+        action: 'update',
+        tableId: 'workspaces',
+        payload: { id: data.workspaceId, workspaceId: data.workspaceId, keyScheme: 'wdek_v1' },
+      })
+    }
     if (active && (await activeKeyHasEnvelope(active.id))) {
-      if (scheme !== 'wdek_v1') {
-        await db
-          .update(workspaces)
-          .set({ keyScheme: 'wdek_v1' })
-          .where(eq(workspaces.id, data.workspaceId))
-      }
+      await promoteScheme()
       return { id: active.id, epoch: active.epoch, created: false }
     }
     if (active) {
@@ -470,12 +465,7 @@ export const bootstrapWorkspaceKey = createServerFn({ method: 'POST' })
       await db.delete(workspaceKeys).where(eq(workspaceKeys.id, data.id))
       throw error
     }
-    if (scheme !== 'wdek_v1') {
-      await db
-        .update(workspaces)
-        .set({ keyScheme: 'wdek_v1' })
-        .where(eq(workspaces.id, data.workspaceId))
-    }
+    await promoteScheme()
     return { id: data.id, epoch: data.epoch, created: true }
   })
 

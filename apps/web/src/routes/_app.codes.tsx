@@ -504,7 +504,7 @@ function TotpPage() {
           try {
             const meta = parseWorkspaceObjectKeyMeta(item.pendingMetadata ?? item.metadata)
             const resolved = await resolveScopeKey(
-              meta?.workspaceId ?? item.workspaceId ?? activeScope,
+              meta?.workspaceId ?? null,
               meta ? { keyId: meta.workspaceKeyId, epoch: meta.epoch } : undefined,
             )
             const aads = meta ? workspaceObjectAadsForMeta(meta, item.id) : undefined
@@ -531,7 +531,7 @@ function TotpPage() {
     return () => {
       state.cancelled = true
     }
-  }, [mek, scopedItems, keychainAllowed, activeScope, resolveScopeKey])
+  }, [mek, scopedItems, keychainAllowed, resolveScopeKey])
 
   useEffect(() => {
     if (!mek) return
@@ -632,7 +632,7 @@ function TotpPage() {
           try {
             const meta = parseWorkspaceObjectKeyMeta(item.pendingMetadata ?? item.metadata)
             const resolved = await resolveScopeKey(
-              meta?.workspaceId ?? item.workspaceId ?? activeScope,
+              meta?.workspaceId ?? null,
               meta ? { keyId: meta.workspaceKeyId, epoch: meta.epoch } : undefined,
             )
             const aads = meta ? workspaceObjectAadsForMeta(meta, item.id) : null
@@ -687,7 +687,7 @@ function TotpPage() {
             if (!seed) {
               const meta = parseWorkspaceObjectKeyMeta(item.pendingMetadata ?? item.metadata)
               const resolved = await resolveScopeKey(
-                meta?.workspaceId ?? item.workspaceId ?? activeScope,
+                meta?.workspaceId ?? null,
                 meta ? { keyId: meta.workspaceKeyId, epoch: meta.epoch } : undefined,
               )
               const aads = meta ? workspaceObjectAadsForMeta(meta, item.id) : undefined

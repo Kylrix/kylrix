@@ -11,7 +11,10 @@ import type { ReactNode } from 'react'
 import { useNativeSidebar } from '../sidebar/NativeSidebar'
 import {
   createVaultKeychain,
+  getTotpSecrets,
   getVaultKeychain,
+  getVaultSecrets,
+  migrateLegacyWorkspaceObject,
   saveVaultKeychain,
 } from '../../server/vault'
 import type { VaultKeychainEntry } from '../../server/vault'
@@ -25,15 +28,23 @@ import type { VaultSecurityStatus } from '../../server/vault-security'
 import {
   bytesToBase64,
   deriveMekFromMasterPassword,
+  looksEncrypted,
   rewrapDekBase64,
+  sealFields,
+  TOTP_FIELDS,
+  unsealFields,
+  VAULT_ENCRYPTED_FIELDS,
   wrapMekForPassword,
 } from '../../lib/vault-crypto'
 import {
   IDENTITY_KEY_ALGORITHM,
   generateIdentityKeyPair,
   generateWdek,
+  parseWorkspaceObjectKeyMeta,
   unwrapIdentityPrivateKey,
   unwrapWorkspaceKeyFromEnvelope,
+  workspaceKeyMetadataPatch,
+  workspaceObjectDataAad,
   workspaceObjectDekAad,
   wrapIdentityPrivateKey,
   wrapWorkspaceKeyForRecipient,
@@ -54,6 +65,9 @@ import { readCache, writeCache } from '../../lib/offline/store'
 import { unlockMekWithPasskey } from '../../lib/passkey-client'
 import { getCurrentSession } from '../../server/session'
 import type { RemoteRealtimeDetail } from '../../lib/realtime'
+import { listPending } from '../../lib/local-first/queue'
+import { flushPendingNow } from '../../lib/local-first/sync'
+import { refreshShell } from '../../lib/local-first/shell-store'
 import { SudoVaultPanel } from './SudoVaultPanel'
 
 export const VAULT_MIN_PASSWORD_LENGTH = 16
@@ -85,6 +99,7 @@ type CachedWorkspaceKeyring = {
   state: WorkspaceKeyState
   byId: Map<string, CachedWorkspaceKeyEntry>
   byEpoch: Map<number, CachedWorkspaceKeyEntry>
+  userId: string
 }
 
 type IdentityMaterial = {
@@ -167,6 +182,19 @@ function bytesFromBase64(value: string): Uint8Array<ArrayBuffer> {
   return bytes
 }
 
+function parseMetadataRecord(raw: string | null | undefined): Record<string, unknown> {
+  if (!raw) return {}
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed as Record<string, unknown>
+    }
+  } catch {
+    /* ignore malformed metadata */
+  }
+  return {}
+}
+
 function dispatchVaultEvent(unlocked: boolean) {
   if (typeof window === 'undefined') return
   const names = unlocked
@@ -192,6 +220,7 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
   const workspaceKeyInflightRef = useRef<Map<string, Promise<CachedWorkspaceKeyring>>>(new Map())
   const workspaceKeyRequestedRef = useRef<Map<string, string>>(new Map())
   const workspaceRewrapAttemptedRef = useRef<Map<string, string>>(new Map())
+  const workspaceLegacyMigrationRef = useRef<Map<string, string>>(new Map())
 
   const clearWorkspaceKeyCache = useCallback((workspaceId?: string) => {
     const wipe = (ring: CachedWorkspaceKeyring) => {
@@ -213,6 +242,7 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
       workspaceKeyInflightRef.current.delete(workspaceId)
       workspaceKeyRequestedRef.current.delete(workspaceId)
       workspaceRewrapAttemptedRef.current.delete(workspaceId)
+      workspaceLegacyMigrationRef.current.delete(workspaceId)
       return
     }
     for (const ring of workspaceKeyCacheRef.current.values()) wipe(ring)
@@ -220,6 +250,7 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
     workspaceKeyInflightRef.current.clear()
     workspaceKeyRequestedRef.current.clear()
     workspaceRewrapAttemptedRef.current.clear()
+    workspaceLegacyMigrationRef.current.clear()
   }, [])
 
   const applyMek = useCallback((next: Uint8Array<ArrayBuffer> | null) => {
@@ -591,15 +622,7 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
         const mekBytes = mekRef.current
         if (!mekBytes) throw new Error('Unlock your vault to access workspace keys')
         let state = await getWorkspaceKeyState({ data: { workspaceId } })
-        if (state.scheme === 'legacy') {
-          const ring: CachedWorkspaceKeyring = {
-            state,
-            byId: new Map(),
-            byEpoch: new Map(),
-          }
-          workspaceKeyCacheRef.current.set(workspaceId, ring)
-          return ring
-        }
+        const initialScheme = state.scheme
         const identity = await ensureIdentityMaterial(mekBytes)
         const byId = new Map<string, CachedWorkspaceKeyEntry>()
         const byEpoch = new Map<number, CachedWorkspaceKeyEntry>()
@@ -633,6 +656,9 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
             wdek.fill(0)
           }
           state = await getWorkspaceKeyState({ data: { workspaceId } })
+          if (state.scheme !== initialScheme) {
+            void refreshShell({ force: true }).catch(() => undefined)
+          }
         } else if (!state.activeKey && state.keys.length === 0) {
           throw new Error('An admin must initialize this workspace key before it can be used')
         }
@@ -667,7 +693,12 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
             'Waiting for a workspace keyholder to grant this device access to the workspace key',
           )
         }
-        const ring: CachedWorkspaceKeyring = { state, byId, byEpoch }
+        const ring: CachedWorkspaceKeyring = {
+          state,
+          byId,
+          byEpoch,
+          userId: identity.userId,
+        }
         workspaceKeyCacheRef.current.set(workspaceId, ring)
         return ring
       })()
@@ -794,6 +825,231 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
     [],
   )
 
+  const migrateLegacyWorkspaceObjects = useCallback(
+    async (workspaceId: string, ring: CachedWorkspaceKeyring): Promise<void> => {
+      const activeKey = ring.state.activeKey
+      if (!activeKey) return
+      const activeEntry = ring.byId.get(activeKey.id)
+      if (!activeEntry) return
+      const mekBytes = mekRef.current
+      if (!mekBytes) return
+      if (workspaceLegacyMigrationRef.current.get(workspaceId) === activeKey.id) return
+      workspaceLegacyMigrationRef.current.set(workspaceId, activeKey.id)
+      try {
+        await flushPendingNow().catch(() => undefined)
+        const pending = await listPending().catch(() => [])
+        const pendingKeys = new Set(pending.map((entry) => entry.key))
+        const [vaultRows, totpRows] = await Promise.all([getVaultSecrets(), getTotpSecrets()])
+        const dataAadFor = (id: string) =>
+          workspaceObjectDataAad({ workspaceId, objectId: id })
+        const dekAadFor = (id: string) =>
+          workspaceObjectDekAad({
+            workspaceId,
+            objectId: id,
+            workspaceKeyId: activeKey.id,
+            epoch: activeKey.epoch,
+          })
+        const keyPatch = workspaceKeyMetadataPatch({
+          scheme: 'wdek_v1',
+          workspaceId,
+          keyId: activeKey.id,
+          epoch: activeKey.epoch,
+        })
+        const isLocalPersonal = workspaceId === ring.userId
+        const belongs = (row: {
+          userId?: string
+          workspaceId?: string | null
+          workspaceIds?: string[]
+          metadata?: string | null
+        }): boolean => {
+          const meta = parseMetadataRecord(row.metadata)
+          const ids = new Set<string>()
+          if (row.workspaceId) ids.add(row.workspaceId)
+          for (const id of row.workspaceIds ?? []) {
+            if (id) ids.add(id)
+          }
+          for (const key of ['workspaceId', 'projectId']) {
+            const attached = meta[key]
+            if (typeof attached === 'string' && attached) ids.add(attached)
+          }
+          for (const id of ids) {
+            if (id !== workspaceId) return false
+          }
+          if (isLocalPersonal) return row.userId === workspaceId
+          return ids.has(workspaceId)
+        }
+        const rewrapExistingDek = async (
+          sourceDek: string | null,
+          id: string,
+          shared: boolean,
+        ): Promise<{ ok: boolean; wrapped: string | null }> => {
+          if (!sourceDek || !sourceDek.trim()) return { ok: true, wrapped: null }
+          try {
+            return {
+              ok: true,
+              wrapped: await rewrapDekBase64({
+                wrappedDek: sourceDek.trim(),
+                fromKey: mekBytes,
+                toKey: activeEntry.wdek,
+                toAad: dekAadFor(id),
+              }),
+            }
+          } catch {
+            return { ok: !shared, wrapped: null }
+          }
+        }
+        const legacyUnseal = async (
+          raw: Record<string, string | null>,
+          fields: readonly string[],
+          dek: string | null,
+        ): Promise<Record<string, string | null> | null> => {
+          const unsealed = await unsealFields(
+            { ...raw, dek: dek ?? null },
+            fields,
+            mekBytes,
+          )
+          for (const field of fields) {
+            const value = raw[field]
+            if (
+              typeof value === 'string' &&
+              value.trim() &&
+              looksEncrypted(value) &&
+              unsealed[field] === value
+            ) {
+              return null
+            }
+          }
+          return unsealed
+        }
+
+        let changedVault = false
+        for (const row of vaultRows) {
+          if (pendingKeys.has(`vault:${row.id}`)) continue
+          if (parseWorkspaceObjectKeyMeta(row.metadata)) continue
+          if (!belongs(row)) continue
+          try {
+            const rawFields: Record<string, string | null> = {
+              name: row.name,
+              username: row.username,
+              password: row.password,
+              url: row.url,
+              notes: row.notes,
+              customFields: row.customFields,
+              cardNumber: row.cardNumber,
+              cardholderName: row.cardholderName,
+              cardExpiry: row.cardExpiry,
+              cardCVV: row.cardCVV,
+              cardPIN: row.cardPIN,
+            }
+            const unsealed = await legacyUnseal(rawFields, VAULT_ENCRYPTED_FIELDS, row.dek)
+            if (!unsealed) continue
+            const shared = Boolean(row.isPublic || row.isGuest || row.isShared)
+            const preserved = await rewrapExistingDek(row.dek, row.id, shared)
+            if (!preserved.ok) continue
+            const sealed = await sealFields(
+              unsealed,
+              VAULT_ENCRYPTED_FIELDS,
+              activeEntry.wdek,
+              preserved.wrapped,
+              dataAadFor(row.id),
+              dekAadFor(row.id),
+            )
+            const nextMeta: Record<string, unknown> = {
+              ...parseMetadataRecord(row.metadata),
+              ...keyPatch,
+              dek: sealed.wrappedDek,
+            }
+            for (const field of VAULT_ENCRYPTED_FIELDS) delete nextMeta[field]
+            const fields: Record<string, string | null> = {}
+            for (const field of VAULT_ENCRYPTED_FIELDS) {
+              if (field === 'name') continue
+              fields[field] = sealed.encryptedFields[field] ?? null
+            }
+            const result = await migrateLegacyWorkspaceObject({
+              data: {
+                workspaceId,
+                kind: 'vault',
+                id: row.id,
+                keyId: activeKey.id,
+                epoch: activeKey.epoch,
+                expectedMetadata: row.metadata ?? null,
+                metadata: JSON.stringify(nextMeta),
+                title: sealed.encryptedFields.name ?? row.name,
+                fields,
+              },
+            })
+            if (result.updated) changedVault = true
+          } catch {
+            /* leave this legacy item readable via MEK until its next edit */
+          }
+        }
+
+        let changedTotp = false
+        for (const row of totpRows) {
+          if (pendingKeys.has(`totp:${row.id}`)) continue
+          if (parseWorkspaceObjectKeyMeta(row.metadata)) continue
+          if (!belongs(row)) continue
+          try {
+            const rawFields: Record<string, string | null> = {
+              issuer: row.issuer,
+              accountName: row.accountName,
+              url: row.url,
+              secretKey: row.encryptedSecret,
+            }
+            const unsealed = await legacyUnseal(rawFields, TOTP_FIELDS, row.dek)
+            if (!unsealed) continue
+            const shared = Boolean(row.isPublic || row.isGuest || row.isShared)
+            const preserved = await rewrapExistingDek(row.dek, row.id, shared)
+            if (!preserved.ok) continue
+            const sealed = await sealFields(
+              unsealed,
+              TOTP_FIELDS,
+              activeEntry.wdek,
+              preserved.wrapped,
+              dataAadFor(row.id),
+              dekAadFor(row.id),
+            )
+            const secret = sealed.encryptedFields.secretKey
+            if (!secret) continue
+            const nextMeta: Record<string, unknown> = {
+              ...parseMetadataRecord(row.metadata),
+              issuer: sealed.encryptedFields.issuer ?? null,
+              accountName: sealed.encryptedFields.accountName ?? null,
+              url: sealed.encryptedFields.url ?? null,
+              ...keyPatch,
+              dek: sealed.wrappedDek,
+            }
+            const result = await migrateLegacyWorkspaceObject({
+              data: {
+                workspaceId,
+                kind: 'totp',
+                id: row.id,
+                keyId: activeKey.id,
+                epoch: activeKey.epoch,
+                expectedMetadata: row.metadata ?? null,
+                metadata: JSON.stringify(nextMeta),
+                encryptedSecret: secret,
+              },
+            })
+            if (result.updated) changedTotp = true
+          } catch {
+            /* leave this legacy authenticator readable via MEK until its next edit */
+          }
+        }
+
+        if (changedVault && typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('kylrix:vault-changed'))
+        }
+        if (changedTotp && typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('kylrix:totp-changed'))
+        }
+      } catch {
+        workspaceLegacyMigrationRef.current.delete(workspaceId)
+      }
+    },
+    [],
+  )
+
   const ensureWorkspaceKey = useCallback(
     async (
       workspaceId: string,
@@ -805,13 +1061,19 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
         options?.force === true,
         options?.requestGrant !== false,
       )
-      if (ring.state.scheme === 'legacy' || !ring.state.activeKey) return
+      if (!ring.state.activeKey) return
       const activeEntry = ring.byId.get(ring.state.activeKey.id)
       if (!activeEntry) return
       await fanoutWorkspaceKey(workspaceId, ring.state.activeKey, activeEntry.wdek)
+      void migrateLegacyWorkspaceObjects(workspaceId, ring).catch(() => undefined)
       void rewrapWorkspaceObjects(workspaceId, ring).catch(() => undefined)
     },
-    [fanoutWorkspaceKey, loadWorkspaceKeyring, rewrapWorkspaceObjects],
+    [
+      fanoutWorkspaceKey,
+      loadWorkspaceKeyring,
+      migrateLegacyWorkspaceObjects,
+      rewrapWorkspaceObjects,
+    ],
   )
 
   const prepareWorkspaceKeyForAction = useCallback(

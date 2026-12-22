@@ -59,7 +59,7 @@ export async function reencryptEncryptedRowForMove(input: {
   const { kind, id, row } = input
   const rawMeta = rowMetadataRaw(row)
   const sourceMeta = parseWorkspaceObjectKeyMeta(rawMeta)
-  const sourceScopeId = sourceMeta?.workspaceId ?? input.sourceWorkspaceId
+  const sourceScopeId = sourceMeta?.workspaceId ?? null
   const sourceResolved = await input.resolveScopeKey(
     sourceScopeId,
     sourceMeta

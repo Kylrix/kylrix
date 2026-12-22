@@ -1267,9 +1267,15 @@ async function syncEntry(entry: PendingEntry): Promise<SyncEntryOutcome> {
       if (attempt < MAX_STALE_REBASES) {
         const latest = await getLocalRow(entry.kind, entry.id).catch(() => null)
         if (latest && !isUnsyncedCreate(entry.kind, latest)) {
+          const nextBase = result.currentUpdatedAt ?? null
+          const latestBase =
+            Object.prototype.hasOwnProperty.call(latest, 'pendingBaseUpdatedAt')
+              ? ((latest as Record<string, unknown>).pendingBaseUpdatedAt ?? null)
+              : undefined
+          if (latestBase === nextBase) return { snapshot, result }
           await saveLocalRow(entry.kind, {
             ...latest,
-            pendingBaseUpdatedAt: result.currentUpdatedAt ?? null,
+            pendingBaseUpdatedAt: nextBase,
           } as LocalRow)
           continue
         }

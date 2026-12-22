@@ -221,7 +221,7 @@ function VaultPage() {
           try {
             const meta = parseWorkspaceObjectKeyMeta(secret.pendingMetadata ?? secret.metadata)
             const resolved = await resolveScopeKey(
-              meta?.workspaceId ?? secret.workspaceId ?? activeScope,
+              meta?.workspaceId ?? null,
               meta ? { keyId: meta.workspaceKeyId, epoch: meta.epoch } : undefined,
             )
             const aads = meta ? workspaceObjectAadsForMeta(meta, secret.id) : undefined
@@ -243,7 +243,7 @@ function VaultPage() {
     return () => {
       state.cancelled = true
     }
-  }, [mek, allSecrets, keychainAllowed, activeScope, resolveScopeKey])
+  }, [mek, allSecrets, keychainAllowed, resolveScopeKey])
 
   const scoped = useMemo(
     () =>
@@ -378,7 +378,7 @@ function VaultPage() {
           try {
             const meta = parseWorkspaceObjectKeyMeta(item.pendingMetadata ?? item.metadata)
             const resolved = await resolveScopeKey(
-              meta?.workspaceId ?? item.workspaceId ?? activeScope,
+              meta?.workspaceId ?? null,
               meta ? { keyId: meta.workspaceKeyId, epoch: meta.epoch } : undefined,
             )
             const aads = meta ? workspaceObjectAadsForMeta(meta, item.id) : null
