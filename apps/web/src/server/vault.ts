@@ -23,7 +23,7 @@ import {
   VAULT_ENCRYPTED_FIELDS,
 } from '../lib/vault-crypto'
 import { parsePasskeyMeta } from '../lib/passkey-webauthn-options'
-import { parseWorkspaceObjectKeyMeta, workspaceObjectAad } from '../lib/workspace-keys'
+import { parseWorkspaceObjectKeyMeta, workspaceObjectAadsForMeta } from '../lib/workspace-keys'
 import { broadcastRealtimeEvent } from './realtime'
 import { conflictResult, isStaleExpected, parseExpectedUpdatedAt } from './sync-guard'
 import {
@@ -1145,12 +1145,7 @@ function publicSecretFromRow(row: typeof vaultItems.$inferSelect): PublicVaultSe
   return {
     id: row.id,
     keyAad: workspaceMeta
-      ? workspaceObjectAad({
-          workspaceId: workspaceMeta.workspaceId,
-          objectId: row.id,
-          workspaceKeyId: workspaceMeta.workspaceKeyId,
-          epoch: workspaceMeta.epoch,
-        })
+      ? workspaceObjectAadsForMeta(workspaceMeta, row.id).dataAad
       : null,
     itemType: readItemType(row.metadata, row.type),
     name: fields.name,
@@ -1499,12 +1494,7 @@ export const getPublicTotpSecret = createServerFn({ method: 'GET' })
     return {
       id: row.id,
       keyAad: workspaceMeta
-        ? workspaceObjectAad({
-            workspaceId: workspaceMeta.workspaceId,
-            objectId: row.id,
-            workspaceKeyId: workspaceMeta.workspaceKeyId,
-            epoch: workspaceMeta.epoch,
-          })
+        ? workspaceObjectAadsForMeta(workspaceMeta, row.id).dataAad
         : null,
       account: row.account,
       encryptedSecret: row.encryptedSecret,

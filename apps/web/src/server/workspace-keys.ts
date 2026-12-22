@@ -1,15 +1,18 @@
 import { ulid } from '@kylrix/protocol'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
-import { and, desc, eq, inArray, isNull } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull, or } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
 import {
   keychain,
+  totpSecrets,
   userIdentityKeys,
+  vaultItems,
   workspaceKeyEnvelopes,
   workspaceKeys,
   workspaceMembers,
+  workspaceObjects,
   workspaces,
 } from './db/schema'
 import { ensureWorkspaceInviteSchema } from './db/migrate-workspaces'
@@ -17,6 +20,7 @@ import { getWorkspaceAccess } from './workspaces'
 import { broadcastRealtimeEvent } from './realtime'
 import {
   IDENTITY_KEY_ALGORITHM,
+  parseWorkspaceObjectKeyMeta,
   workspaceKeyEnvelopeAad,
 } from '../lib/workspace-keys'
 import type { WorkspaceKeyScheme } from '../lib/workspace-keys'
@@ -823,4 +827,364 @@ export const putWorkspaceKeyEnvelope = createServerFn({ method: 'POST' })
       },
     })
     return { ok: true }
+  })
+
+const REWRAP_CANDIDATE_LIMIT = 200
+const REWRAP_LINK_LIMIT = 500
+
+export type WorkspaceObjectRewrapKind = 'vault' | 'totp'
+
+export type WorkspaceObjectRewrapCandidate = {
+  kind: WorkspaceObjectRewrapKind
+  id: string
+  workspaceKeyId: string
+  epoch: number
+  wrappedDek: string
+}
+
+export type WorkspaceObjectRewrapCandidates = {
+  activeKey: { id: string; epoch: number } | null
+  candidates: WorkspaceObjectRewrapCandidate[]
+}
+
+function metadataWrappedDek(raw: string | null | undefined): string | null {
+  if (!raw) return null
+  const parsed = parseJsonObject(raw)
+  return typeof parsed.dek === 'string' && parsed.dek.trim() ? parsed.dek.trim() : null
+}
+
+export const listWorkspaceObjectRewrapCandidates = createServerFn({ method: 'GET' })
+  .validator((input: { workspaceId?: string }) => ({
+    workspaceId: String(input.workspaceId ?? '').trim().slice(0, 128),
+  }))
+  .handler(async ({ data }): Promise<WorkspaceObjectRewrapCandidates> => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to inspect workspace object keys')
+    if (!data.workspaceId) throw new Error('Workspace is required')
+    await ensureWorkspaceInviteSchema()
+    const access = await getWorkspaceAccess(userId, data.workspaceId)
+    if (!access || !access.keychainScope) {
+      throw new Error('You do not have keychain access to this workspace')
+    }
+    const workspaceRow = (
+      await db
+        .select({ keyScheme: workspaces.keyScheme })
+        .from(workspaces)
+        .where(eq(workspaces.id, data.workspaceId))
+        .limit(1)
+    ).at(0)
+    if (!workspaceRow || normalizeScheme(workspaceRow.keyScheme) !== 'wdek_v1') {
+      return { activeKey: null, candidates: [] }
+    }
+    const activeKey = (
+      await db
+        .select({ id: workspaceKeys.id, epoch: workspaceKeys.epoch })
+        .from(workspaceKeys)
+        .where(
+          and(eq(workspaceKeys.workspaceId, data.workspaceId), eq(workspaceKeys.status, 'active')),
+        )
+        .orderBy(desc(workspaceKeys.epoch))
+        .limit(1)
+    ).at(0)
+    if (!activeKey) return { activeKey: null, candidates: [] }
+
+    const candidates: WorkspaceObjectRewrapCandidate[] = []
+    const consider = (
+      kind: WorkspaceObjectRewrapKind,
+      id: string,
+      metadata: string | null,
+    ) => {
+      if (candidates.length >= REWRAP_CANDIDATE_LIMIT) return
+      const meta = parseWorkspaceObjectKeyMeta(metadata)
+      if (!meta || meta.version !== 2 || meta.workspaceId !== data.workspaceId) return
+      if (meta.workspaceKeyId === activeKey.id && meta.epoch === activeKey.epoch) return
+      const wrappedDek = metadataWrappedDek(metadata)
+      if (!wrappedDek) return
+      candidates.push({
+        kind,
+        id,
+        workspaceKeyId: meta.workspaceKeyId,
+        epoch: meta.epoch,
+        wrappedDek,
+      })
+    }
+
+    const linkedVaultRows = await db
+      .select({ entityId: workspaceObjects.entityId })
+      .from(workspaceObjects)
+      .where(
+        and(
+          eq(workspaceObjects.workspaceId, data.workspaceId),
+          eq(workspaceObjects.entityKind, 'credential'),
+        ),
+      )
+      .limit(REWRAP_LINK_LIMIT)
+    const linkedVaultIds = Array.from(new Set(linkedVaultRows.map((row) => row.entityId)))
+    const vaultScope =
+      linkedVaultIds.length > 0
+        ? (or(
+            eq(vaultItems.workspaceId, data.workspaceId),
+            inArray(vaultItems.id, linkedVaultIds),
+          ) ?? eq(vaultItems.workspaceId, data.workspaceId))
+        : eq(vaultItems.workspaceId, data.workspaceId)
+    const vaultRows = await db
+      .select({
+        id: vaultItems.id,
+        metadata: vaultItems.metadata,
+        workspaceId: vaultItems.workspaceId,
+      })
+      .from(vaultItems)
+      .where(and(eq(vaultItems.isTrashed, false), vaultScope))
+      .orderBy(desc(vaultItems.updatedAt))
+      .limit(REWRAP_CANDIDATE_LIMIT)
+    for (const row of vaultRows) {
+      if (candidates.length >= REWRAP_CANDIDATE_LIMIT) break
+      if (row.workspaceId && row.workspaceId !== data.workspaceId) continue
+      consider('vault', row.id, row.metadata)
+    }
+
+    if (candidates.length < REWRAP_CANDIDATE_LIMIT) {
+      const linkedTotpRows = await db
+        .select({ entityId: workspaceObjects.entityId })
+        .from(workspaceObjects)
+        .where(
+          and(
+            eq(workspaceObjects.workspaceId, data.workspaceId),
+            eq(workspaceObjects.entityKind, 'totp'),
+          ),
+        )
+        .limit(REWRAP_LINK_LIMIT)
+      const linkedTotpIds = Array.from(new Set(linkedTotpRows.map((row) => row.entityId)))
+      if (linkedTotpIds.length > 0) {
+        const totpRows = await db
+          .select({ id: totpSecrets.id, metadata: totpSecrets.metadata })
+          .from(totpSecrets)
+          .where(and(eq(totpSecrets.isTrashed, false), inArray(totpSecrets.id, linkedTotpIds)))
+          .orderBy(desc(totpSecrets.createdAt))
+          .limit(REWRAP_CANDIDATE_LIMIT)
+        for (const row of totpRows) {
+          if (candidates.length >= REWRAP_CANDIDATE_LIMIT) break
+          consider('totp', row.id, row.metadata)
+        }
+      }
+    }
+
+    return { activeKey, candidates }
+  })
+
+export const rewrapWorkspaceObjectDek = createServerFn({ method: 'POST' })
+  .validator(
+    (input: {
+      workspaceId?: string
+      kind?: string
+      id?: string
+      fromKeyId?: string
+      fromEpoch?: number
+      fromWrappedDek?: string
+      toKeyId?: string
+      toEpoch?: number
+      wrappedDek?: string
+    }) => ({
+      workspaceId: String(input.workspaceId ?? '').trim().slice(0, 128),
+      kind: String(input.kind ?? '').trim(),
+      id: String(input.id ?? '').trim().slice(0, 128),
+      fromKeyId: String(input.fromKeyId ?? '').trim().slice(0, 128),
+      fromEpoch: Number(input.fromEpoch),
+      fromWrappedDek: String(input.fromWrappedDek ?? '').slice(0, 32_000),
+      toKeyId: String(input.toKeyId ?? '').trim().slice(0, 128),
+      toEpoch: Number(input.toEpoch),
+      wrappedDek: String(input.wrappedDek ?? '').slice(0, 32_000),
+    }),
+  )
+  .handler(async ({ data }): Promise<{ updated: boolean }> => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to rotate workspace object keys')
+    if (!data.workspaceId || !data.id) throw new Error('Workspace object details are invalid')
+    if (data.kind !== 'vault' && data.kind !== 'totp') throw new Error('Unsupported object kind')
+    if (
+      !data.fromKeyId ||
+      !data.toKeyId ||
+      !Number.isInteger(data.fromEpoch) ||
+      data.fromEpoch < 1 ||
+      !Number.isInteger(data.toEpoch) ||
+      data.toEpoch < 1 ||
+      !data.fromWrappedDek ||
+      !data.wrappedDek
+    ) {
+      throw new Error('Workspace object rewrap details are invalid')
+    }
+    if (data.fromKeyId === data.toKeyId) return { updated: false }
+    await ensureWorkspaceInviteSchema()
+    const access = await getWorkspaceAccess(userId, data.workspaceId)
+    if (
+      !access ||
+      !access.keychainScope ||
+      (access.scope !== 'write' && access.scope !== 'admin')
+    ) {
+      throw new Error('You do not have keychain write access to this workspace')
+    }
+    const workspaceRow = (
+      await db
+        .select({ keyScheme: workspaces.keyScheme })
+        .from(workspaces)
+        .where(eq(workspaces.id, data.workspaceId))
+        .limit(1)
+    ).at(0)
+    if (!workspaceRow || normalizeScheme(workspaceRow.keyScheme) !== 'wdek_v1') {
+      return { updated: false }
+    }
+    const activeKey = (
+      await db
+        .select({ id: workspaceKeys.id, epoch: workspaceKeys.epoch })
+        .from(workspaceKeys)
+        .where(
+          and(eq(workspaceKeys.workspaceId, data.workspaceId), eq(workspaceKeys.status, 'active')),
+        )
+        .orderBy(desc(workspaceKeys.epoch))
+        .limit(1)
+    ).at(0)
+    if (!activeKey || activeKey.id !== data.toKeyId || activeKey.epoch !== data.toEpoch) {
+      return { updated: false }
+    }
+    const sourceKey = (
+      await db
+        .select({ id: workspaceKeys.id })
+        .from(workspaceKeys)
+        .where(
+          and(
+            eq(workspaceKeys.workspaceId, data.workspaceId),
+            eq(workspaceKeys.id, data.fromKeyId),
+            eq(workspaceKeys.epoch, data.fromEpoch),
+          ),
+        )
+        .limit(1)
+    ).at(0)
+    if (!sourceKey) return { updated: false }
+
+    let currentMetadata: string | null = null
+    let tableId: string
+    let rowId: string
+    if (data.kind === 'vault') {
+      const row = (
+        await db
+          .select({
+            id: vaultItems.id,
+            metadata: vaultItems.metadata,
+            workspaceId: vaultItems.workspaceId,
+            isTrashed: vaultItems.isTrashed,
+          })
+          .from(vaultItems)
+          .where(eq(vaultItems.id, data.id))
+          .limit(1)
+      ).at(0)
+      if (!row || row.isTrashed) return { updated: false }
+      if (row.workspaceId && row.workspaceId !== data.workspaceId) return { updated: false }
+      if (!row.workspaceId) {
+        const link = (
+          await db
+            .select({ id: workspaceObjects.id })
+            .from(workspaceObjects)
+            .where(
+              and(
+                eq(workspaceObjects.workspaceId, data.workspaceId),
+                eq(workspaceObjects.entityKind, 'credential'),
+                eq(workspaceObjects.entityId, data.id),
+              ),
+            )
+            .limit(1)
+        ).at(0)
+        if (!link) return { updated: false }
+      }
+      currentMetadata = row.metadata
+      tableId = 'vault_items'
+      rowId = data.id
+    } else {
+      const row = (
+        await db
+          .select({
+            id: totpSecrets.id,
+            metadata: totpSecrets.metadata,
+            isTrashed: totpSecrets.isTrashed,
+          })
+          .from(totpSecrets)
+          .where(eq(totpSecrets.id, data.id))
+          .limit(1)
+      ).at(0)
+      if (!row || row.isTrashed) return { updated: false }
+      const link = (
+        await db
+          .select({ id: workspaceObjects.id })
+          .from(workspaceObjects)
+          .where(
+            and(
+              eq(workspaceObjects.workspaceId, data.workspaceId),
+              eq(workspaceObjects.entityKind, 'totp'),
+              eq(workspaceObjects.entityId, data.id),
+            ),
+          )
+          .limit(1)
+      ).at(0)
+      if (!link) return { updated: false }
+      currentMetadata = row.metadata
+      tableId = 'totp_secrets'
+      rowId = data.id
+    }
+
+    const meta = parseWorkspaceObjectKeyMeta(currentMetadata)
+    if (
+      !meta ||
+      meta.version !== 2 ||
+      meta.workspaceId !== data.workspaceId ||
+      meta.workspaceKeyId !== data.fromKeyId ||
+      meta.epoch !== data.fromEpoch
+    ) {
+      return { updated: false }
+    }
+    const currentDek = metadataWrappedDek(currentMetadata)
+    if (!currentDek || currentDek !== data.fromWrappedDek) return { updated: false }
+
+    const merged = {
+      ...parseJsonObject(currentMetadata ?? '{}'),
+      keyScheme: 'wdek_v1',
+      keyWorkspaceId: data.workspaceId,
+      keyId: data.toKeyId,
+      keyEpoch: data.toEpoch,
+      keyAadVersion: 2,
+      dek: data.wrappedDek,
+    }
+    const nextMetadata = JSON.stringify(merged)
+    const updated =
+      data.kind === 'vault'
+        ? await db
+            .update(vaultItems)
+            .set({ metadata: nextMetadata })
+            .where(
+              and(
+                eq(vaultItems.id, data.id),
+                eq(vaultItems.isTrashed, false),
+                eq(vaultItems.metadata, currentMetadata ?? ''),
+              ),
+            )
+            .returning({ id: vaultItems.id })
+        : await db
+            .update(totpSecrets)
+            .set({ metadata: nextMetadata })
+            .where(
+              and(
+                eq(totpSecrets.id, data.id),
+                eq(totpSecrets.isTrashed, false),
+                eq(totpSecrets.metadata, currentMetadata ?? ''),
+              ),
+            )
+            .returning({ id: totpSecrets.id })
+    if (updated.length === 0) return { updated: false }
+    await broadcastRealtimeEvent({
+      kind: data.kind === 'vault' ? 'vault' : 'totp',
+      rowId,
+      action: 'update',
+      workspaceId: data.workspaceId,
+      tableId,
+      payload: { id: rowId, workspaceId: data.workspaceId },
+    })
+    return { updated: true }
   })

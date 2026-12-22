@@ -83,7 +83,7 @@ const MOVE_VAULT_FIELD_KEYS = [
 ] as const
 
 const MOVE_VAULT_LEGACY_METADATA_KEYS = ['name', ...MOVE_VAULT_FIELD_KEYS] as const
-const MOVE_KEY_METADATA_KEYS = ['keyScheme', 'keyWorkspaceId', 'keyId', 'keyEpoch'] as const
+const MOVE_KEY_METADATA_KEYS = ['keyScheme', 'keyWorkspaceId', 'keyId', 'keyEpoch', 'keyAadVersion'] as const
 
 function parsePreparedMetadata(raw: unknown): Record<string, unknown> {
   let parsed: unknown = raw

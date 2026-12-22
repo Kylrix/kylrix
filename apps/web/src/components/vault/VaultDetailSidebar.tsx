@@ -50,7 +50,8 @@ import { customFieldPairs, normalizeCustomFields, vaultTypeLabel } from '../../l
 import {
   parseWorkspaceObjectKeyMeta,
   workspaceKeyMetadataPatch,
-  workspaceObjectAad,
+  workspaceObjectAadsForKey,
+  workspaceObjectAadsForMeta,
 } from '../../lib/workspace-keys'
 import {
   buildCredentialShareLink,
@@ -264,21 +265,15 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
           meta?.workspaceId ?? row.workspaceId ?? null,
           meta ? { keyId: meta.workspaceKeyId, epoch: meta.epoch } : undefined,
         )
-        const aad = meta
-          ? workspaceObjectAad({
-              workspaceId: meta.workspaceId,
-              objectId: row.id,
-              workspaceKeyId: meta.workspaceKeyId,
-              epoch: meta.epoch,
-            })
-          : undefined
+        const aads = meta ? workspaceObjectAadsForMeta(meta, row.id) : undefined
         const unsealed = await unsealVaultRow(
           {
             ...row,
             dek: readWrappedDek(row) ?? row.dek ?? null,
           },
           resolved.key,
-          aad,
+          aads?.dataAad,
+          aads?.dekAad,
         )
         if (!isCancelled()) setFields(unsealed)
       } catch {
@@ -338,20 +333,9 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
         .map((field) => ({ id: field.id, label: field.label.trim(), value: field.value }))
         .filter((field) => field.label || field.value.trim())
       const customJson = customPayload.length > 0 ? JSON.stringify(customPayload) : ''
-      const existingDek = readWrappedDek(row)
       const meta = parseWorkspaceObjectKeyMeta(row.pendingMetadata ?? row.metadata)
-      const resolved = await resolveScopeKey(
-        meta?.workspaceId ?? row.workspaceId ?? null,
-        meta ? { keyId: meta.workspaceKeyId, epoch: meta.epoch } : undefined,
-      )
-      const aad = meta
-        ? workspaceObjectAad({
-            workspaceId: meta.workspaceId,
-            objectId: row.id,
-            workspaceKeyId: meta.workspaceKeyId,
-            epoch: meta.epoch,
-          })
-        : undefined
+      const resolved = await resolveScopeKey(meta?.workspaceId ?? row.workspaceId ?? null)
+      const aads = workspaceObjectAadsForKey(resolved, row.id, 2)
       const { encryptedFields, wrappedDek } = await sealFields(
         {
           name: draft.name,
@@ -368,8 +352,9 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
         },
         VAULT_ENCRYPTED_FIELDS,
         resolved.key,
-        existingDek,
-        aad,
+        undefined,
+        aads?.dataAad,
+        aads?.dekAad,
       )
       const encryptedFieldsPayload = {
         username: encryptedFields.username ?? null,
@@ -435,14 +420,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
         meta?.workspaceId ?? row.workspaceId ?? null,
         meta ? { keyId: meta.workspaceKeyId, epoch: meta.epoch } : undefined,
       )
-      const aad = meta
-        ? workspaceObjectAad({
-            workspaceId: meta.workspaceId,
-            objectId: row.id,
-            workspaceKeyId: meta.workspaceKeyId,
-            epoch: meta.epoch,
-          })
-        : null
+      const aads = meta ? workspaceObjectAadsForMeta(meta, row.id) : null
       let wrappedDek = readWrappedDek(row) ?? row.dek
       let metadata = baseMeta
       let linkUrl: string | null = null
@@ -452,7 +430,8 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
         const prepared = await buildCredentialShareLink(
           { id: row.id, dek: wrappedDek, metadata: baseMeta },
           resolved.key,
-          aad,
+          aads?.dataAad ?? null,
+          aads?.dekAad ?? null,
         )
         if (prepared.fields) sealedPatch = sealedVaultFieldPatch(prepared.fields, row.name)
         wrappedDek = prepared.wrappedDek ?? wrappedDek
@@ -470,7 +449,12 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
         })
         linkUrl = prepared.url
       } else if (resolved.scheme === 'wdek_v1') {
-        const rotated = await rotateVaultShareDekWithKey(fields, resolved.key, aad)
+        const rotated = await rotateVaultShareDekWithKey(
+          fields,
+          resolved.key,
+          aads?.dataAad ?? null,
+          aads?.dekAad ?? null,
+        )
         if (!rotated) throw new Error('Unlock your vault to manage sharing')
         sealedPatch = sealedVaultFieldPatch(rotated.fields, row.name)
         wrappedDek = rotated.wrappedDek

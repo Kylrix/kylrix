@@ -125,6 +125,101 @@ export function workspaceObjectAad(input: {
   return `kylrix-workspace-object:v1:${input.workspaceId}:${input.objectId}:${input.workspaceKeyId}:${input.epoch}`
 }
 
+export type WorkspaceObjectKeyVersion = 1 | 2
+
+export type WorkspaceObjectKeyMeta = {
+  workspaceId: string
+  workspaceKeyId: string
+  epoch: number
+  version: WorkspaceObjectKeyVersion
+}
+
+export type WorkspaceObjectAads = {
+  dataAad: string
+  dekAad: string
+}
+
+export function workspaceObjectDataAad(input: {
+  workspaceId: string
+  objectId: string
+}): string {
+  return `kylrix-workspace-object-data:v2:${input.workspaceId}:${input.objectId}`
+}
+
+export function workspaceObjectDekAad(input: {
+  workspaceId: string
+  objectId: string
+  workspaceKeyId: string
+  epoch: number
+}): string {
+  return `kylrix-workspace-object-dek:v2:${input.workspaceId}:${input.objectId}:${input.workspaceKeyId}:${input.epoch}`
+}
+
+export function workspaceObjectAads(input: {
+  workspaceId: string
+  objectId: string
+  workspaceKeyId: string
+  epoch: number
+  version?: WorkspaceObjectKeyVersion
+}): WorkspaceObjectAads {
+  if (input.version === 2) {
+    return {
+      dataAad: workspaceObjectDataAad({
+        workspaceId: input.workspaceId,
+        objectId: input.objectId,
+      }),
+      dekAad: workspaceObjectDekAad({
+        workspaceId: input.workspaceId,
+        objectId: input.objectId,
+        workspaceKeyId: input.workspaceKeyId,
+        epoch: input.epoch,
+      }),
+    }
+  }
+  const legacy = workspaceObjectAad(input)
+  return { dataAad: legacy, dekAad: legacy }
+}
+
+export function workspaceObjectAadsForMeta(
+  meta: WorkspaceObjectKeyMeta,
+  objectId: string,
+): WorkspaceObjectAads {
+  return workspaceObjectAads({
+    workspaceId: meta.workspaceId,
+    objectId,
+    workspaceKeyId: meta.workspaceKeyId,
+    epoch: meta.epoch,
+    version: meta.version,
+  })
+}
+
+export function workspaceObjectAadsForKey(
+  resolved: {
+    scheme: string
+    workspaceId: string | null
+    keyId?: string
+    epoch?: number
+  },
+  objectId: string,
+  version: WorkspaceObjectKeyVersion = 2,
+): WorkspaceObjectAads | undefined {
+  if (
+    resolved.scheme !== WORKSPACE_KEY_SCHEME ||
+    !resolved.workspaceId ||
+    !resolved.keyId ||
+    resolved.epoch === undefined
+  ) {
+    return undefined
+  }
+  return workspaceObjectAads({
+    workspaceId: resolved.workspaceId,
+    objectId,
+    workspaceKeyId: resolved.keyId,
+    epoch: resolved.epoch,
+    version,
+  })
+}
+
 type WrappedWorkspaceEnvelope = {
   v: number
   alg: string
@@ -276,21 +371,6 @@ export async function unwrapWorkspaceKeyFromEnvelope(input: {
   }
 }
 
-export function workspaceObjectAadForRow(row: {
-  id: string
-  metadata?: string | null
-  pendingMetadata?: string | null
-}): string | null {
-  const meta = parseWorkspaceObjectKeyMeta(row.pendingMetadata ?? row.metadata)
-  if (!meta) return null
-  return workspaceObjectAad({
-    workspaceId: meta.workspaceId,
-    objectId: row.id,
-    workspaceKeyId: meta.workspaceKeyId,
-    epoch: meta.epoch,
-  })
-}
-
 export function workspaceKeyMetadataPatch(input: {
   scheme: string
   workspaceId: string | null
@@ -310,14 +390,13 @@ export function workspaceKeyMetadataPatch(input: {
     keyWorkspaceId: input.workspaceId,
     keyId: input.keyId,
     keyEpoch: input.epoch,
+    keyAadVersion: 2,
   }
 }
 
-export function parseWorkspaceObjectKeyMeta(metadata: string | null | undefined): {
-  workspaceId: string
-  workspaceKeyId: string
-  epoch: number
-} | null {
+export function parseWorkspaceObjectKeyMeta(
+  metadata: string | null | undefined,
+): WorkspaceObjectKeyMeta | null {
   if (!metadata) return null
   try {
     const parsed = JSON.parse(metadata) as Record<string, unknown>
@@ -329,6 +408,7 @@ export function parseWorkspaceObjectKeyMeta(metadata: string | null | undefined)
       workspaceId: parsed.keyWorkspaceId,
       workspaceKeyId: parsed.keyId,
       epoch: parsed.keyEpoch,
+      version: parsed.keyAadVersion === 2 ? 2 : 1,
     }
   } catch {
     return null

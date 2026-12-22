@@ -15,7 +15,7 @@ import {
 } from '../sidebar/SidebarChrome'
 import { TITLE_LIMITS, useAutoTitle } from '../sidebar/useAutoTitle'
 import { sealFields, VAULT_ENCRYPTED_FIELDS } from '../../lib/vault-crypto'
-import { workspaceKeyMetadataPatch, workspaceObjectAad } from '../../lib/workspace-keys'
+import { workspaceKeyMetadataPatch, workspaceObjectAadsForKey } from '../../lib/workspace-keys'
 import { buildLocalVaultItem, saveLocalVaultItem } from '../../lib/offline/vault-store'
 import { enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
@@ -131,15 +131,7 @@ function VaultComposerContent({
         const keyScopeId = active?.id ?? null
         const itemId = ulid()
         const resolved = await resolveScopeKey(keyScopeId)
-        const objectAad =
-          resolved.scheme === 'wdek_v1' && resolved.workspaceId && resolved.keyId !== undefined && resolved.epoch !== undefined
-            ? workspaceObjectAad({
-                workspaceId: resolved.workspaceId,
-                objectId: itemId,
-                workspaceKeyId: resolved.keyId,
-                epoch: resolved.epoch,
-              })
-            : undefined
+        const aads = workspaceObjectAadsForKey(resolved, itemId, 2)
         const { encryptedFields, wrappedDek } = await sealFields(
           {
             name,
@@ -157,7 +149,8 @@ function VaultComposerContent({
           VAULT_ENCRYPTED_FIELDS,
           resolved.key,
           undefined,
-          objectAad,
+          aads?.dataAad,
+          aads?.dekAad,
         )
         const metadata = JSON.stringify({
           itemType: type,

@@ -200,9 +200,10 @@ export async function sealFields(
   mekBytes: Uint8Array<ArrayBuffer>,
   existingWrappedDek?: string | null,
   aad?: string,
+  dekAad?: string,
 ): Promise<{ encryptedFields: Record<string, string | null>; wrappedDek: string }> {
   const mekKey = await importAesKey(mekBytes, ['encrypt', 'decrypt'])
-  const { dekKey, wrappedDek } = await resolveDek(mekKey, existingWrappedDek, aad)
+  const { dekKey, wrappedDek } = await resolveDek(mekKey, existingWrappedDek, dekAad ?? aad)
 
   const encryptedFields: Record<string, string | null> = {}
   for (const field of fields) {
@@ -260,9 +261,10 @@ export async function unsealFields(
   fields: readonly string[],
   mekBytes: Uint8Array<ArrayBuffer>,
   aad?: string,
+  dekAad?: string,
 ): Promise<UnsealedVaultItem> {
   const mekKey = await importAesKey(mekBytes, ['decrypt'])
-  const dekKey = await wrappedDekKey(row, mekKey, aad)
+  const dekKey = await wrappedDekKey(row, mekKey, dekAad ?? aad)
   const keys = dekKey ? [dekKey, mekKey] : [mekKey]
 
   const result: UnsealedVaultItem = {}
@@ -293,8 +295,9 @@ export async function unsealVaultRow(
   row: VaultSecretLike,
   mekBytes: Uint8Array<ArrayBuffer>,
   aad?: string,
+  dekAad?: string,
 ): Promise<UnsealedVaultItem> {
-  return unsealFields(row, VAULT_ENCRYPTED_FIELDS, mekBytes, aad)
+  return unsealFields(row, VAULT_ENCRYPTED_FIELDS, mekBytes, aad, dekAad)
 }
 
 export async function unsealFieldsStrict(
@@ -302,12 +305,15 @@ export async function unsealFieldsStrict(
   fields: readonly string[],
   keyBytes: Uint8Array<ArrayBuffer>,
   aad?: string,
+  dekAad?: string,
 ): Promise<UnsealedVaultItem> {
   const baseKey = await importAesKey(keyBytes, ['decrypt'])
   let dekKey: CryptoKey | null = null
   if (typeof row.dek === 'string' && row.dek.trim()) {
     try {
-      const rawDek = normalizeWrappedKeyBytes(await decryptBytes(row.dek.trim(), baseKey, aad))
+      const rawDek = normalizeWrappedKeyBytes(
+        await decryptBytes(row.dek.trim(), baseKey, dekAad ?? aad),
+      )
       dekKey = await importAesKey(rawDek, ['decrypt'])
     } catch {
       throw new Error('Could not unlock the existing item key')
@@ -508,6 +514,23 @@ export async function unwrapDekBase64(
   } catch {
     return null
   }
+}
+
+export async function rewrapDekBase64(input: {
+  wrappedDek: string
+  fromKey: Uint8Array<ArrayBuffer>
+  fromAad?: string
+  toKey: Uint8Array<ArrayBuffer>
+  toAad?: string
+}): Promise<string> {
+  const rawDek = await unwrapDekBase64(
+    { dek: input.wrappedDek },
+    input.fromKey,
+    input.fromAad,
+  )
+  if (!rawDek) throw new Error('Could not unlock the existing item key')
+  const toKey = await importAesKey(input.toKey, ['encrypt'])
+  return encryptFieldWithKey(rawDek, toKey, input.toAad)
 }
 
 export function encodeDekFragment(rawBase64: string): string {

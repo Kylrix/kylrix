@@ -54,7 +54,7 @@ import { TOTP_FIELDS, unsealFields, unsealVaultRow } from '../lib/vault-crypto'
 import { parseMetadataObject, readWrappedDek } from '../lib/vault-share'
 import {
   parseWorkspaceObjectKeyMeta,
-  workspaceObjectAad,
+  workspaceObjectAadsForMeta,
 } from '../lib/workspace-keys'
 import { useOnlineTick } from '../lib/offline/online'
 import { getCurrentSession } from '../server/session'
@@ -326,15 +326,15 @@ function TrashSecretPreview({
               ? { keyId: workspaceMeta.workspaceKeyId, epoch: workspaceMeta.epoch }
               : undefined,
           )
-          const aad = workspaceMeta
-            ? workspaceObjectAad({
-                workspaceId: workspaceMeta.workspaceId,
-                objectId: item.id,
-                workspaceKeyId: workspaceMeta.workspaceKeyId,
-                epoch: workspaceMeta.epoch,
-              })
+          const aads = workspaceMeta
+            ? workspaceObjectAadsForMeta(workspaceMeta, item.id)
             : undefined
-          const unsealed = await unsealVaultRow(row, resolved.key, aad)
+          const unsealed = await unsealVaultRow(
+            row,
+            resolved.key,
+            aads?.dataAad,
+            aads?.dekAad,
+          )
           if (!state.cancelled) setVaultFields(unsealed)
         } else if (item.kind === 'totp') {
           const meta = parseMetadataObject(
@@ -367,15 +367,16 @@ function TrashSecretPreview({
               ? { keyId: workspaceMeta.workspaceKeyId, epoch: workspaceMeta.epoch }
               : undefined,
           )
-          const aad = workspaceMeta
-            ? workspaceObjectAad({
-                workspaceId: workspaceMeta.workspaceId,
-                objectId: item.id,
-                workspaceKeyId: workspaceMeta.workspaceKeyId,
-                epoch: workspaceMeta.epoch,
-              })
+          const aads = workspaceMeta
+            ? workspaceObjectAadsForMeta(workspaceMeta, item.id)
             : undefined
-          const unsealed = await unsealFields(row, TOTP_FIELDS, resolved.key, aad)
+          const unsealed = await unsealFields(
+            row,
+            TOTP_FIELDS,
+            resolved.key,
+            aads?.dataAad,
+            aads?.dekAad,
+          )
           if (!state.cancelled) {
             setTotpFields(unsealed)
             const digits = Number(meta.digits)

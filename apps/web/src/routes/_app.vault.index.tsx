@@ -20,7 +20,7 @@ import { useShareSidebar } from '../components/share/ShareSidebarProvider'
 import { SyncStatusDot } from '../components/common/SyncStatusDot'
 import type { UnsealedVaultItem } from '../lib/vault-crypto'
 import { looksEncrypted, unsealVaultRow } from '../lib/vault-crypto'
-import { parseWorkspaceObjectKeyMeta, workspaceObjectAad } from '../lib/workspace-keys'
+import { parseWorkspaceObjectKeyMeta, workspaceObjectAadsForMeta } from '../lib/workspace-keys'
 import { customFieldPairs, vaultTypeLabel } from '../lib/vault-display'
 import {
   buildCredentialShareLink,
@@ -224,18 +224,12 @@ function VaultPage() {
               meta?.workspaceId ?? secret.workspaceId ?? activeScope,
               meta ? { keyId: meta.workspaceKeyId, epoch: meta.epoch } : undefined,
             )
-            const aad = meta
-              ? workspaceObjectAad({
-                  workspaceId: meta.workspaceId,
-                  objectId: secret.id,
-                  workspaceKeyId: meta.workspaceKeyId,
-                  epoch: meta.epoch,
-                })
-              : undefined
+            const aads = meta ? workspaceObjectAadsForMeta(meta, secret.id) : undefined
             const fields = await unsealVaultRow(
               { ...secret, dek: readWrappedDek(secret) ?? secret.dek },
               resolved.key,
-              aad,
+              aads?.dataAad,
+              aads?.dekAad,
             )
             return [secret.id, fields] as const
           } catch {
@@ -284,7 +278,8 @@ function VaultPage() {
     item: VaultView,
     nextPublic: boolean,
     activeKey: Uint8Array<ArrayBuffer>,
-    objectAad: string | null,
+    dataAad: string | null,
+    dekAad: string | null,
     scheme: 'mek' | 'legacy' | 'wdek_v1',
     plainFields: UnsealedVaultItem | undefined,
   ): Promise<string | null> => {
@@ -301,7 +296,8 @@ function VaultPage() {
         const prepared = await buildCredentialShareLink(
           { id: item.id, dek: wrappedDek, metadata: baseMeta },
           activeKey,
-          objectAad,
+          dataAad,
+          dekAad,
         )
         if (prepared.fields) sealedPatch = sealedVaultFieldPatch(prepared.fields, item.name)
         wrappedDek = prepared.wrappedDek ?? wrappedDek
@@ -319,7 +315,7 @@ function VaultPage() {
         })
         linkUrl = prepared.url
       } else if (scheme === 'wdek_v1') {
-        const rotated = await rotateVaultShareDekWithKey(plainFields, activeKey, objectAad)
+        const rotated = await rotateVaultShareDekWithKey(plainFields, activeKey, dataAad, dekAad)
         if (!rotated) throw new Error('Unlock your vault to manage sharing')
         sealedPatch = sealedVaultFieldPatch(rotated.fields, item.name)
         wrappedDek = rotated.wrappedDek
@@ -385,20 +381,14 @@ function VaultPage() {
               meta?.workspaceId ?? item.workspaceId ?? activeScope,
               meta ? { keyId: meta.workspaceKeyId, epoch: meta.epoch } : undefined,
             )
-            const aad = meta
-              ? workspaceObjectAad({
-                  workspaceId: meta.workspaceId,
-                  objectId: item.id,
-                  workspaceKeyId: meta.workspaceKeyId,
-                  epoch: meta.epoch,
-                })
-              : null
+            const aads = meta ? workspaceObjectAadsForMeta(meta, item.id) : null
             resolve(
               await runShareUpdate(
                 item,
                 nextPublic,
                 resolved.key,
-                aad,
+                aads?.dataAad ?? null,
+                aads?.dekAad ?? null,
                 resolved.scheme,
                 unsealed[item.id],
               ),

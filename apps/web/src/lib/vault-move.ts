@@ -8,7 +8,8 @@ import {
 import {
   parseWorkspaceObjectKeyMeta,
   workspaceKeyMetadataPatch,
-  workspaceObjectAad,
+  workspaceObjectAadsForKey,
+  workspaceObjectAadsForMeta,
 } from './workspace-keys'
 
 export class MovePreparationCancelled extends Error {
@@ -65,14 +66,7 @@ export async function reencryptEncryptedRowForMove(input: {
       ? { keyId: sourceMeta.workspaceKeyId, epoch: sourceMeta.epoch }
       : undefined,
   )
-  const sourceAad = sourceMeta
-    ? workspaceObjectAad({
-        workspaceId: sourceMeta.workspaceId,
-        objectId: id,
-        workspaceKeyId: sourceMeta.workspaceKeyId,
-        epoch: sourceMeta.epoch,
-      })
-    : undefined
+  const sourceAads = sourceMeta ? workspaceObjectAadsForMeta(sourceMeta, id) : undefined
   const wrappedDek = readWrappedDek({
     id,
     dek: stringOrNull(row.dek),
@@ -80,38 +74,30 @@ export async function reencryptEncryptedRowForMove(input: {
     pendingMetadata: stringOrNull(row.pendingMetadata),
   })
   const targetResolved = await input.resolveScopeKey(input.targetKeyScopeId)
-  const targetAad =
-    targetResolved.scheme === 'wdek_v1' &&
-    targetResolved.workspaceId &&
-    targetResolved.keyId &&
-    targetResolved.epoch !== undefined
-      ? workspaceObjectAad({
-          workspaceId: targetResolved.workspaceId,
-          objectId: id,
-          workspaceKeyId: targetResolved.keyId,
-          epoch: targetResolved.epoch,
-        })
-      : undefined
+  const targetAads = workspaceObjectAadsForKey(targetResolved, id, 2)
 
   const nextMeta = mergedRowMetadata(row)
   delete nextMeta.keyScheme
   delete nextMeta.keyWorkspaceId
   delete nextMeta.keyId
   delete nextMeta.keyEpoch
+  delete nextMeta.keyAadVersion
 
   if (kind === 'vault') {
     const unsealed = await unsealFieldsStrict(
       { ...row, dek: wrappedDek ?? null },
       VAULT_ENCRYPTED_FIELDS,
       sourceResolved.key,
-      sourceAad,
+      sourceAads?.dataAad,
+      sourceAads?.dekAad,
     )
     const sealed = await sealFields(
       unsealed,
       VAULT_ENCRYPTED_FIELDS,
       targetResolved.key,
       undefined,
-      targetAad,
+      targetAads?.dataAad,
+      targetAads?.dekAad,
     )
     const metadata = JSON.stringify({
       ...nextMeta,
@@ -144,14 +130,16 @@ export async function reencryptEncryptedRowForMove(input: {
     },
     TOTP_FIELDS,
     sourceResolved.key,
-    sourceAad,
+    sourceAads?.dataAad,
+    sourceAads?.dekAad,
   )
   const sealed = await sealFields(
     unsealed,
     TOTP_FIELDS,
     targetResolved.key,
     undefined,
-    targetAad,
+    targetAads?.dataAad,
+    targetAads?.dekAad,
   )
   nextMeta.issuer = sealed.encryptedFields.issuer ?? null
   nextMeta.accountName = sealed.encryptedFields.accountName ?? null

@@ -128,13 +128,14 @@ export async function buildCredentialShareLink(
   row: ShareRow,
   mek: Uint8Array<ArrayBuffer>,
   aad?: string | null,
+  dekAad?: string | null,
 ): Promise<PreparedShareLink> {
   const existingDek = readWrappedDek(row)
   let wrappedDek = existingDek
   let metadata: string | null = null
   let fields: Record<string, string | null> | null = null
   if (!wrappedDek) {
-    if (aad) {
+    if (aad || dekAad) {
       throw new Error('This workspace item is missing its encrypted data key')
     }
     const prepared = await prepareVaultShareDek({
@@ -144,7 +145,7 @@ export async function buildCredentialShareLink(
     metadata = prepared.metadata
     fields = prepared.fields
   }
-  const dekBase64 = await unwrapDekOrThrow(wrappedDek, mek, aad)
+  const dekBase64 = await unwrapDekOrThrow(wrappedDek, mek, dekAad ?? aad)
   const baseUrl = buildPublicOriginPath('vault', row.id)
   return {
     url: `${baseUrl}#${encodeDekFragment(dekBase64)}`,
@@ -158,13 +159,14 @@ export async function buildTotpShareLink(
   row: ShareRow,
   mek: Uint8Array<ArrayBuffer>,
   aad?: string | null,
+  dekAad?: string | null,
 ): Promise<PreparedShareLink> {
   const existingDek = readWrappedDek(row)
   let wrappedDek = existingDek
   let metadata: string | null = null
   let fields: Record<string, string | null> | null = null
   if (!wrappedDek) {
-    if (aad) {
+    if (aad || dekAad) {
       throw new Error('This workspace authenticator is missing its encrypted data key')
     }
     const prepared = await prepareTotpShareDek({
@@ -174,7 +176,7 @@ export async function buildTotpShareLink(
     metadata = prepared.metadata
     fields = prepared.fields
   }
-  const dekBase64 = await unwrapDekOrThrow(wrappedDek, mek, aad)
+  const dekBase64 = await unwrapDekOrThrow(wrappedDek, mek, dekAad ?? aad)
   const baseUrl = buildPublicOriginPath('totp', row.id)
   return {
     url: `${baseUrl}#${encodeDekFragment(dekBase64)}`,
@@ -248,6 +250,7 @@ export async function rotateVaultShareDekWithKey(
   fields: Record<string, string | null> | null | undefined,
   key: Uint8Array<ArrayBuffer>,
   aad?: string | null,
+  dekAad?: string | null,
 ): Promise<{ wrappedDek: string; fields: Record<string, string | null> } | null> {
   if (!fields) return null
   const input: Record<string, string | null> = {}
@@ -258,6 +261,7 @@ export async function rotateVaultShareDekWithKey(
     key,
     null,
     aad ?? undefined,
+    dekAad ?? aad ?? undefined,
   )
   return { wrappedDek, fields: encryptedFields }
 }
@@ -266,6 +270,7 @@ export async function rotateTotpShareDekWithKey(
   fields: Record<string, string | null> | null | undefined,
   key: Uint8Array<ArrayBuffer>,
   aad?: string | null,
+  dekAad?: string | null,
 ): Promise<{ wrappedDek: string; fields: Record<string, string | null> } | null> {
   if (!fields) return null
   const input: Record<string, string | null> = {}
@@ -276,6 +281,7 @@ export async function rotateTotpShareDekWithKey(
     key,
     null,
     aad ?? undefined,
+    dekAad ?? aad ?? undefined,
   )
   return { wrappedDek, fields: encryptedFields }
 }

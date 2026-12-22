@@ -25,6 +25,7 @@ import type { VaultSecurityStatus } from '../../server/vault-security'
 import {
   bytesToBase64,
   deriveMekFromMasterPassword,
+  rewrapDekBase64,
   wrapMekForPassword,
 } from '../../lib/vault-crypto'
 import {
@@ -33,6 +34,7 @@ import {
   generateWdek,
   unwrapIdentityPrivateKey,
   unwrapWorkspaceKeyFromEnvelope,
+  workspaceObjectDekAad,
   wrapIdentityPrivateKey,
   wrapWorkspaceKeyForRecipient,
 } from '../../lib/workspace-keys'
@@ -41,9 +43,11 @@ import {
   getMyIdentityKey,
   getWorkspaceKeyFanout,
   getWorkspaceKeyState,
+  listWorkspaceObjectRewrapCandidates,
   putWorkspaceKeyEnvelope,
   registerIdentityKey,
   requestWorkspaceKeyGrant,
+  rewrapWorkspaceObjectDek,
 } from '../../server/workspace-keys'
 import type { WorkspaceKeyState } from '../../server/workspace-keys'
 import { readCache, writeCache } from '../../lib/offline/store'
@@ -187,6 +191,7 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
   const workspaceKeyCacheRef = useRef<Map<string, CachedWorkspaceKeyring>>(new Map())
   const workspaceKeyInflightRef = useRef<Map<string, Promise<CachedWorkspaceKeyring>>>(new Map())
   const workspaceKeyRequestedRef = useRef<Map<string, string>>(new Map())
+  const workspaceRewrapAttemptedRef = useRef<Map<string, string>>(new Map())
 
   const clearWorkspaceKeyCache = useCallback((workspaceId?: string) => {
     const wipe = (ring: CachedWorkspaceKeyring) => {
@@ -207,12 +212,14 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
       workspaceKeyCacheRef.current.delete(workspaceId)
       workspaceKeyInflightRef.current.delete(workspaceId)
       workspaceKeyRequestedRef.current.delete(workspaceId)
+      workspaceRewrapAttemptedRef.current.delete(workspaceId)
       return
     }
     for (const ring of workspaceKeyCacheRef.current.values()) wipe(ring)
     workspaceKeyCacheRef.current.clear()
     workspaceKeyInflightRef.current.clear()
     workspaceKeyRequestedRef.current.clear()
+    workspaceRewrapAttemptedRef.current.clear()
   }, [])
 
   const applyMek = useCallback((next: Uint8Array<ArrayBuffer> | null) => {
@@ -714,6 +721,79 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
     [loadWorkspaceKeyring],
   )
 
+  const rewrapWorkspaceObjects = useCallback(
+    async (workspaceId: string, ring: CachedWorkspaceKeyring): Promise<void> => {
+      const activeKey = ring.state.activeKey
+      if (!activeKey || ring.state.keys.length <= 1) return
+      const activeEntry = ring.byId.get(activeKey.id)
+      if (!activeEntry) return
+      if (workspaceRewrapAttemptedRef.current.get(workspaceId) === activeKey.id) return
+      workspaceRewrapAttemptedRef.current.set(workspaceId, activeKey.id)
+      try {
+        const result = await listWorkspaceObjectRewrapCandidates({ data: { workspaceId } })
+        if (
+          !result.activeKey ||
+          result.activeKey.id !== activeKey.id ||
+          result.activeKey.epoch !== activeKey.epoch
+        ) {
+          workspaceRewrapAttemptedRef.current.delete(workspaceId)
+          return
+        }
+        let changed = 0
+        for (const candidate of result.candidates) {
+          if (candidate.workspaceKeyId === activeKey.id) continue
+          const oldEntry = ring.byId.get(candidate.workspaceKeyId)
+          if (!oldEntry || oldEntry.epoch !== candidate.epoch) continue
+          try {
+            const fromDekAad = workspaceObjectDekAad({
+              workspaceId,
+              objectId: candidate.id,
+              workspaceKeyId: candidate.workspaceKeyId,
+              epoch: candidate.epoch,
+            })
+            const toDekAad = workspaceObjectDekAad({
+              workspaceId,
+              objectId: candidate.id,
+              workspaceKeyId: activeKey.id,
+              epoch: activeKey.epoch,
+            })
+            const wrappedDek = await rewrapDekBase64({
+              wrappedDek: candidate.wrappedDek,
+              fromKey: oldEntry.wdek,
+              fromAad: fromDekAad,
+              toKey: activeEntry.wdek,
+              toAad: toDekAad,
+            })
+            if (wrappedDek === candidate.wrappedDek) continue
+            const applied = await rewrapWorkspaceObjectDek({
+              data: {
+                workspaceId,
+                kind: candidate.kind,
+                id: candidate.id,
+                fromKeyId: candidate.workspaceKeyId,
+                fromEpoch: candidate.epoch,
+                fromWrappedDek: candidate.wrappedDek,
+                toKeyId: activeKey.id,
+                toEpoch: activeKey.epoch,
+                wrappedDek,
+              },
+            })
+            if (applied.updated) changed += 1
+          } catch {
+            /* object will migrate on its next edit or share rotation */
+          }
+        }
+        if (changed > 0 && typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('kylrix:vault-changed'))
+          window.dispatchEvent(new CustomEvent('kylrix:totp-changed'))
+        }
+      } catch {
+        workspaceRewrapAttemptedRef.current.delete(workspaceId)
+      }
+    },
+    [],
+  )
+
   const ensureWorkspaceKey = useCallback(
     async (
       workspaceId: string,
@@ -729,8 +809,9 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
       const activeEntry = ring.byId.get(ring.state.activeKey.id)
       if (!activeEntry) return
       await fanoutWorkspaceKey(workspaceId, ring.state.activeKey, activeEntry.wdek)
+      void rewrapWorkspaceObjects(workspaceId, ring).catch(() => undefined)
     },
-    [fanoutWorkspaceKey, loadWorkspaceKeyring],
+    [fanoutWorkspaceKey, loadWorkspaceKeyring, rewrapWorkspaceObjects],
   )
 
   const prepareWorkspaceKeyForAction = useCallback(

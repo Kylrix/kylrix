@@ -144,7 +144,7 @@ import {
 } from '../lib/vault-crypto'
 import {
   parseWorkspaceObjectKeyMeta,
-  workspaceObjectAad,
+  workspaceObjectAadsForMeta,
 } from '../lib/workspace-keys'
 import {
   collectEnvPairs,
@@ -5589,15 +5589,10 @@ export async function apiGetPublicVaultItem(
   const keyBytes = parseKeyToBytes(shareKey)
   if (keyBytes.length !== 32) throw new ApiError(400, 'Invalid share key')
   const workspaceMeta = parseWorkspaceObjectKeyMeta(row.metadata)
-  const objectAad = workspaceMeta
-    ? workspaceObjectAad({
-        workspaceId: workspaceMeta.workspaceId,
-        objectId: row.id,
-        workspaceKeyId: workspaceMeta.workspaceKeyId,
-        epoch: workspaceMeta.epoch,
-      })
+  const dataAad = workspaceMeta
+    ? workspaceObjectAadsForMeta(workspaceMeta, row.id).dataAad
     : undefined
-  const unsealed = await unsealFields(fields, VAULT_ENCRYPTED_FIELDS, keyBytes, objectAad)
+  const unsealed = await unsealFields(fields, VAULT_ENCRYPTED_FIELDS, keyBytes, dataAad)
   const name = unsealed.name || row.title || 'Shared secret'
   if (isEnvNamesFormat(opts.format)) {
     const names = extractEnvKeys(unsealed, { fallbackTitle: name })

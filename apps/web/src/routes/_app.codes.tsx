@@ -25,7 +25,7 @@ import {
   TOTP_FIELDS,
   unsealFields,
 } from '../lib/vault-crypto'
-import { parseWorkspaceObjectKeyMeta, workspaceObjectAad } from '../lib/workspace-keys'
+import { parseWorkspaceObjectKeyMeta, workspaceObjectAadsForMeta } from '../lib/workspace-keys'
 import {
   buildTotpShareLink,
   buildTotpTempShareUrl,
@@ -507,14 +507,7 @@ function TotpPage() {
               meta?.workspaceId ?? item.workspaceId ?? activeScope,
               meta ? { keyId: meta.workspaceKeyId, epoch: meta.epoch } : undefined,
             )
-            const aad = meta
-              ? workspaceObjectAad({
-                  workspaceId: meta.workspaceId,
-                  objectId: item.id,
-                  workspaceKeyId: meta.workspaceKeyId,
-                  epoch: meta.epoch,
-                })
-              : undefined
+            const aads = meta ? workspaceObjectAadsForMeta(meta, item.id) : undefined
             const fields = await unsealFields(
               {
                 ...item,
@@ -523,7 +516,8 @@ function TotpPage() {
               },
               TOTP_FIELDS,
               resolved.key,
-              aad,
+              aads?.dataAad,
+              aads?.dekAad,
             )
             return [item.id, fields] as const
           } catch {
@@ -568,7 +562,8 @@ function TotpPage() {
     item: TotpView,
     nextPublic: boolean,
     activeKey: Uint8Array<ArrayBuffer>,
-    objectAad: string | null,
+    dataAad: string | null,
+    dekAad: string | null,
   ): Promise<string | null> => {
     const baseMeta = item.pendingMetadata ?? item.metadata
     let wrappedDek = readWrappedDek(item) ?? item.dek
@@ -580,7 +575,8 @@ function TotpPage() {
       const prepared = await buildTotpShareLink(
         { id: item.id, dek: wrappedDek, metadata: baseMeta },
         activeKey,
-        objectAad,
+        dataAad,
+        dekAad,
       )
       if (prepared.fields) sealedPatch = sealedTotpFieldPatch(prepared.fields)
       wrappedDek = prepared.wrappedDek ?? wrappedDek
@@ -639,15 +635,16 @@ function TotpPage() {
               meta?.workspaceId ?? item.workspaceId ?? activeScope,
               meta ? { keyId: meta.workspaceKeyId, epoch: meta.epoch } : undefined,
             )
-            const aad = meta
-              ? workspaceObjectAad({
-                  workspaceId: meta.workspaceId,
-                  objectId: item.id,
-                  workspaceKeyId: meta.workspaceKeyId,
-                  epoch: meta.epoch,
-                })
-              : null
-            resolve(await runShareUpdate(item, nextPublic, resolved.key, aad))
+            const aads = meta ? workspaceObjectAadsForMeta(meta, item.id) : null
+            resolve(
+              await runShareUpdate(
+                item,
+                nextPublic,
+                resolved.key,
+                aads?.dataAad ?? null,
+                aads?.dekAad ?? null,
+              ),
+            )
           } catch (caught) {
             reject(caught instanceof Error ? caught : new Error('Could not update sharing'))
           }
@@ -693,14 +690,7 @@ function TotpPage() {
                 meta?.workspaceId ?? item.workspaceId ?? activeScope,
                 meta ? { keyId: meta.workspaceKeyId, epoch: meta.epoch } : undefined,
               )
-              const aad = meta
-                ? workspaceObjectAad({
-                    workspaceId: meta.workspaceId,
-                    objectId: item.id,
-                    workspaceKeyId: meta.workspaceKeyId,
-                    epoch: meta.epoch,
-                  })
-                : undefined
+              const aads = meta ? workspaceObjectAadsForMeta(meta, item.id) : undefined
               const fresh = await unsealFields(
                 {
                   ...item,
@@ -709,7 +699,8 @@ function TotpPage() {
                 },
                 TOTP_FIELDS,
                 resolved.key,
-                aad,
+                aads?.dataAad,
+                aads?.dekAad,
               )
               seed = fresh.secretKey
             }
