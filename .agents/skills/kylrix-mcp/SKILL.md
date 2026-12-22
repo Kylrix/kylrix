@@ -15,16 +15,25 @@ to that workspace, so it appears where the human expects.
 ## Connect
 
 - Hosted endpoint (recommended): https://kylrix.tech/mcp (Streamable HTTP; OAuth opens in browser on first connect, PAT bearer fallback)
-- Optional local stdio bridge: `kylrix mcp`, written by `kylrix setup agent`. It reads credentials from the managed keychain.
+- Optional local stdio bridge: `kylrix mcp`, written by `kylrix setup agent`. It reads credentials from the managed keychain and serves `get_agent_guide` locally.
 - Optional CLI: `kylrix <domain> <command>` (same auth, local-first cache, then sync)
 - REST fallback: https://www.kylrix.space/api/v1
 - Sign in or rotate credentials: `kylrix login` · https://www.kylrix.space/settings?tab=developers
 
 ## Start of session
 
-1. Confirm auth and connectivity with MCP `whoami` and `list_workspaces`.
-2. Pass `workspaceId` to workspace-scoped tools for the workspace the work belongs to.
-3. Use MCP tools for all reads/writes. List before acting; do not guess IDs.
+1. Call MCP `get_agent_guide` and follow it. If its `version` is newer than the version in the `AGENTS.md` Kylrix block (or the block is missing), add or replace the block with its `instructionsBlock`.
+2. Default to one Kylrix workspace per repository or project; reuse an existing matching workspace before creating one.
+3. Confirm auth and connectivity with MCP `whoami` and `list_workspaces`.
+4. Pass `workspaceId` to workspace-scoped tools for the workspace the work belongs to.
+5. Use MCP tools for all reads/writes. List before acting; do not guess IDs.
+
+## Keeping memory current
+
+- Start/resume an agent session and checkpoint the plan before significant work.
+- After meaningful code, docs, or design changes, update the matching idea and goal, and add an agent session checkpoint describing what changed, decisions, verification, and blockers.
+- Never write secrets, tokens, env values, or vault payloads into Kylrix content.
+- If you worked offline, run `kylrix sync` before reporting success.
 
 ## Domains
 

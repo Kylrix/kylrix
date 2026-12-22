@@ -3,6 +3,12 @@ import * as path from 'node:path';
 import * as os from 'node:os';
 import pc from 'picocolors';
 import { normalizeBaseUrl, resolveEnvironment } from '../config';
+import {
+  AGENT_GUIDE_BLOCK_BEGIN,
+  AGENT_GUIDE_BLOCK_END,
+  AGENT_GUIDE_VERSION,
+  buildAgentInstructionsBlock,
+} from '@kylrix/protocol';
 import { loginCommand } from './auth';
 import { detectCodingTools } from './connect';
 import { printError, printInfo, printJson, printSuccess, printWarning } from '../formatter';
@@ -26,8 +32,8 @@ const VENDOR_ALIASES: Record<string, SetupVendor> = {
   codeium: 'windsurf',
 };
 
-const BLOCK_BEGIN = '<!-- kylrix:begin -->';
-const BLOCK_END = '<!-- kylrix:end -->';
+const BLOCK_BEGIN = AGENT_GUIDE_BLOCK_BEGIN;
+const BLOCK_END = AGENT_GUIDE_BLOCK_END;
 
 export interface SetupAgentOptions {
   directory?: string;
@@ -199,52 +205,8 @@ const AGENT_SKILL_ROUTES: Array<[string, string]> = [
   ['Human/agent contribution rules', 'invariants, guardrails'],
 ];
 
-function buildInstructionBlock(apiBase: string, mcpUrl: string): string {
-  return [
-    BLOCK_BEGIN,
-    '## Kylrix — the human workspace you operate',
-    '',
-    'Kylrix is a local-first workspace for zero-exposure secrets (with a personal keychain) and persistent memory across notes/ideas, goals, events, forms, flows, chats/inbox, workspaces, tags, and vault items.',
-    'Agents use it to capture plans, track work, talk to the human, and read/write shared project context.',
-    'Everything you create belongs to the signed-in human account; inside a workspace it is also linked to that workspace through the `project_objects` join.',
-    '',
-    '### Connect',
-    '- MCP — already wired through the local CLI bridge (`kylrix mcp`). It authenticates from the managed keychain; no token lives in config files.',
-    `- Direct endpoint (Streamable HTTP): ${mcpUrl}`,
-    '- CLI (local-first cache): `kylrix <domain> <command>`',
-    `- REST fallback (only if a capability is missing): ${apiBase}/api/v1`,
-    `- Sign in or rotate credentials: \`kylrix login\` · ${apiBase}/settings?tab=developers · Security Manager: ${apiBase}/settings?tab=security-manager`,
-    '- Health check: `kylrix sync --verify` · `kylrix workspaces list` · `kylrix --help`',
-    '',
-    '### Agent features to use',
-    '- Scoped keys (Pro and Teams plans): use `create_collaborator_token` to scope a `kyl_ct_...` key to one or more selected objects (`resourceType`: note | goal | event | form | vault | totp | flow | workspace | agent_session; pass a `resources` array of `{ resourceType, resourceId }` entries for multiple objects or a single `resourceId` shorthand — `resourceType` is optional and auto-detected; `permission`: read | write | admin). CLI: `kylrix collaborators key <itemId> --objects <id2,id3> --permission read|write|admin` (`--json` for `{ token, view }`), `kylrix collaborators keys`, `kylrix collaborators revoke-key <tokenId>`. Prefer these over broad standard agent keys whenever an agent only needs a few objects; manage with `list_collaborator_tokens` and `revoke_collaborator_token`. REST: `GET/POST /api/v1/collaborators/tokens`, `GET/DELETE /api/v1/collaborators/tokens/:id`.',
-    '- Security Manager (Teams/Organization only): inspect key health and incidents with `get_security_manager`, rescan with `scan_key_activity`, flag a compromised key with `report_leaked_key` (automatically reduces it to read-only scopes), limit scopes with `restrict_key_scopes`, and kill access instantly with `revoke_key_remotely`. REST: `GET /api/v1/security`, `POST /api/v1/security/scan`, `POST /api/v1/security/tokens/:id/report-leak|restrict|revoke`, `DELETE /api/v1/security/tokens/:id`. Requires `security:read` / `security:write`.',
-    '- On a suspected leak: report the key first so its scopes are cut to read-only, then revoke it remotely if it is confirmed compromised; the incident trail records every step.',
-    '- Workspace invite links: `create_workspace_invite` returns the existing active link when an exact `scope` + `keychainScope` match already exists (pass `noReuse: true` to force a new link); links stay valid forever unless `expiresAt`/`expiresInDays` is set; track viewers/joins with `list_workspace_invites` and adjust or revoke with `update_workspace_invite` / `revoke_workspace_invite`. CLI: `kylrix workspaces invites list|create|update|revoke`.',
-    '- Zero-knowledge secret injection: set `KYLRIX_AGENT_KEY` for `kylrix mcp` private mode, `kylrix agents connect`, `kylrix exec -- <cmd>`, or `kylrix env run -- <cmd>`. The key unlocks only granted DEKs locally; never print secret values or write them to files.',
-    '',
-    '### Getting started out of the box',
-    '1. `kylrix setup agent` writes the MCP config, this instruction block, and the `kylrix-mcp` skill.',
-    '2. Restart the IDE/agent so it reloads the MCP server.',
-    '3. `kylrix workspaces list`, then `kylrix ws switch <name>` to enter the right workspace.',
-    '4. Use MCP tools for reads/writes. If a capability is missing, use `kylrix <domain> …`; only then REST.',
-    '5. Writes are local-first. Run `kylrix sync` before finishing work done offline.',
-    '',
-    '### Domains and tools',
-    ...AGENT_DOMAINS.map(([domain, detail]) => `- ${domain}: ${detail}`),
-    '',
-    '### Where to learn more',
-    `- Docs hub: ${apiBase}/docs · api · mcp · agents · oauth2 · markdown. Repo docs/ and SELFHOST.md have the long form.`,
-    '- Skill catalog (inside the Kylrix repo): `.agents/skills/SKILLS.md`. Open only the skill matching the task:',
-    ...AGENT_SKILL_ROUTES.map(([goal, skills]) => `  - ${goal}: ${skills}`),
-    '- From another repository, the installed `kylrix-mcp` skill is enough for API usage.',
-    '',
-    '### Rules',
-    '- Prefer MCP. Never invent endpoints, IDs, or field names; list before you act.',
-    '- Ask before destructive deletes, bulk updates, or making something public.',
-    '- Generated MCP config files launch the local CLI bridge and hold no secrets; keep them out of version control.',
-    BLOCK_END,
-  ].join('\n');
+function buildInstructionBlock(): string {
+  return buildAgentInstructionsBlock();
 }
 
 export function upsertKylrixBlock(filePath: string, block: string): SetupResult['status'] {
@@ -316,10 +278,11 @@ where the human expects.
 
 ## Start of session
 
-1. \`kylrix sync --verify\` — confirms auth and connectivity.
-2. \`kylrix workspaces list\` — see available workspaces.
-3. \`kylrix ws switch <name>\` — enter the workspace the work belongs to.
-4. Use MCP tools for all reads/writes. List before acting; do not guess IDs.
+1. Call MCP \`get_agent_guide\` and apply its \`instructionsBlock\`. If its version differs from \`${AGENT_GUIDE_VERSION}\` in the AGENTS.md block, replace that block.
+2. \`kylrix sync --verify\` — confirms auth and connectivity.
+3. \`kylrix workspaces list\` — see available workspaces.
+4. \`kylrix ws switch <name>\` — enter the workspace the work belongs to.
+5. Use MCP tools for all reads/writes. List before acting; do not guess IDs.
 
 ## Domains
 
@@ -434,7 +397,7 @@ export async function setupAgentCommand(tool: string | undefined, opts: SetupAge
 
   let blockStatus: SetupResult['status'] | null = null;
   if (opts.block !== false) {
-    blockStatus = upsertKylrixBlock(instructionFile, buildInstructionBlock(apiBase, mcpUrl));
+    blockStatus = upsertKylrixBlock(instructionFile, buildInstructionBlock());
   }
 
   const skillFiles =

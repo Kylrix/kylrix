@@ -1,4 +1,6 @@
 import {
+  AGENT_GUIDE_JSON_SCHEMA,
+  MCP_AGENT_GUIDE_INPUT,
   AGENT_SESSION_CHECKPOINT_SCHEMA,
   AGENT_SESSION_JSON_SCHEMA,
   AGENT_SESSION_MESSAGE_SCHEMA,
@@ -141,6 +143,14 @@ export type { McpTool, McpToolAnnotation } from '@/lib/mcp/types';
 
 export const MCP_TOOL_ENTRIES: McpTool[] = [
   // ── 1. Profile / Authentication ──
+  {
+    name: 'get_agent_guide',
+    description:
+      'Read the versioned Kylrix agent guide: workspace-per-repo mapping, the exact AGENTS.md instruction block, and when to update ideas, goals, and agent session checkpoints. Call at session start and after MCP reconnect.',
+    inputSchema: MCP_AGENT_GUIDE_INPUT,
+    outputSchema: AGENT_GUIDE_JSON_SCHEMA,
+    annotations: { audience: ['user', 'assistant'], readOnly: true, idempotent: true, priority: 1.0 },
+  },
   {
     name: 'get_my_profile',
     description: 'Retrieve identity details, active permissions, and scopes for the currently authenticated actor (user or agent).',

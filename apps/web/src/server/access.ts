@@ -1107,6 +1107,8 @@ export async function assertBoundMcpTool(
   if (!grant || !isGrantActive(grant)) {
     throw new AccessError(403, 'This scoped key no longer has an active object scope')
   }
+  // API guide is static onboarding content, safe for any active scoped key.
+  if (toolName === 'get_agent_guide') return
   if (!Object.hasOwn(MCP_TOOL_TARGETS, toolName)) {
     throw new AccessError(403, 'This scoped key can only access its assigned objects')
   }

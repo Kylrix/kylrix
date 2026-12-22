@@ -1,5 +1,9 @@
 import * as readline from 'node:readline';
 import { getClient } from '../client';
+import {
+  AGENT_GUIDE_SERVER_INSTRUCTIONS,
+  buildAgentGuide,
+} from '@kylrix/protocol';
 import { MCP_TOOL_ENTRIES } from '@/lib/mcp/tool-catalog';
 import {
   shouldUseAetMode,
@@ -164,6 +168,7 @@ export async function runStdioMcpServer(opts: StdioMcpOptions) {
                 name: 'kylrix',
                 version: '1.0.0',
               },
+              instructions: AGENT_GUIDE_SERVER_INSTRUCTIONS,
             },
           });
           break;
@@ -204,7 +209,17 @@ export async function runStdioMcpServer(opts: StdioMcpOptions) {
 
           try {
             let resultData: any;
-            if (session && AET_READ_TOOLS.has(toolName)) {
+            if (toolName === 'get_agent_guide') {
+              resultData = buildAgentGuide({
+                workspaceId:
+                  typeof toolArgs.workspaceId === 'string' ? toolArgs.workspaceId : opts.workspace,
+                repo: typeof toolArgs.repo === 'string' ? toolArgs.repo : null,
+                existingVersion:
+                  typeof toolArgs.existingVersion === 'string'
+                    ? toolArgs.existingVersion
+                    : null,
+              });
+            } else if (session && AET_READ_TOOLS.has(toolName)) {
               resultData = await callAetReadTool(session, toolName, toolArgs, opts.workspace);
             } else {
               const rawResult = await client.mcp.callTool(toolName, toolArgs);

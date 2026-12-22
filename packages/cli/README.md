@@ -172,6 +172,8 @@ Start the MCP server to bridge your workspace into Cursor, Windsurf, Claude Code
 kylrix mcp
 ```
 
+MCP `get_agent_guide` is served locally in every auth mode and tells agents the workspace-per-repo convention, when to update ideas/goals/checkpoints, and the exact `AGENTS.md` block to keep in sync.
+
 With `KYLRIX_AGENT_KEY` set (or `--agent-token`), the local bridge runs in zero-knowledge private mode and decrypts granted vault/authenticator reads client-side:
 ```bash
 KYLRIX_AGENT_KEY="kyl_aet_..." kylrix mcp

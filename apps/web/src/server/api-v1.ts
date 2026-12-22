@@ -1,4 +1,4 @@
-import { resolveId, ulid } from '@kylrix/protocol'
+import { buildAgentGuide, resolveId, ulid } from '@kylrix/protocol'
 import { and, asc, count, desc, eq, inArray, isNull, like, or, sql } from 'drizzle-orm'
 import { db } from './db/client'
 import {
@@ -273,6 +273,14 @@ async function ensureObjectWrite(
     )
   }
   throw new ApiError(403, forbidden)
+}
+
+export function apiGetAgentGuide(opts: {
+  workspaceId?: string | null
+  repo?: string | null
+  existingVersion?: string | null
+} = {}) {
+  return buildAgentGuide(opts)
 }
 
 export async function apiProfile(

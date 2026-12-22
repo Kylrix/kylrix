@@ -221,6 +221,14 @@ export class KylrixClient {
       this.request<{ token: string; user: any }>('POST', '/auth/signup', { body: data }),
     status: () => this.request<{ authenticated: boolean; user?: any }>('GET', '/auth/status'),
     logout: () => this.request<{ success: boolean }>('DELETE', '/token'),
+    guide: (opts: { workspaceId?: string | null; repo?: string | null; existingVersion?: string | null } = {}) =>
+      this.request<Record<string, any>>('GET', '/agent/guide', {
+        query: {
+          workspaceId: opts.workspaceId ?? undefined,
+          repo: opts.repo ?? undefined,
+          existingVersion: opts.existingVersion ?? undefined,
+        },
+      }),
   };
 
   // ── 2. Workspaces ──

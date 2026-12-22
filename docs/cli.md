@@ -58,6 +58,8 @@ kylrix mcp
 
 *(Zero-install alternative: run with `npx @kylrix/cli <command>`)*
 
+The local MCP server advertises and serves `get_agent_guide` in every auth mode (including zero-knowledge agent-key mode), so connected agents can refresh the managed `AGENTS.md` block whenever the guide version changes.
+
 ---
 
 ## 🛡️ Architecture & Key Features

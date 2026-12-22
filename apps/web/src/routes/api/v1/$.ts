@@ -94,6 +94,7 @@ import {
   apiUpdateVaultItem,
   apiPruneVaultEnvItem,
   apiVaultKeychainStatus,
+  apiGetAgentGuide,
   apiSignIn,
   apiSignUp,
   apiSubmitFeedback,
@@ -871,6 +872,18 @@ async function handle(request: Request, method: string, splat: string): Promise<
     if (resource === 'me' && method === 'GET') {
       requireScope(auth, 'profile', 'read')
       return json(await apiProfile(auth.userId, auth))
+    }
+
+    if (resource === 'agent' && id === 'guide' && method === 'GET') {
+      requireScope(auth, 'profile', 'read')
+      const url = new URL(request.url)
+      return json(
+        apiGetAgentGuide({
+          workspaceId: url.searchParams.get('workspaceId'),
+          repo: url.searchParams.get('repo'),
+          existingVersion: url.searchParams.get('existingVersion'),
+        }),
+      )
     }
 
     if ((resource === 'export' || resource === 'export-data') && !id) {

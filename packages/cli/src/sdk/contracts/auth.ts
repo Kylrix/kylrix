@@ -162,3 +162,21 @@ export const MCP_TOKEN_REFRESH_INPUT = {
   },
   required: ['scopes'],
 } as const;
+
+export const AGENT_GUIDE_JSON_SCHEMA = {
+  type: 'object',
+  properties: {
+    version: { type: 'string' },
+    updatedAt: { type: 'string' },
+    existingVersion: { type: 'string', nullable: true },
+    upToDate: { type: 'boolean', nullable: true },
+    action: { type: 'string' },
+    workspaceId: { type: 'string', nullable: true },
+    repo: { type: 'string', nullable: true },
+    summary: { type: 'string' },
+    workspaceMapping: { type: 'array', items: { type: 'string' } },
+    whenToUpdate: { type: 'array', items: { type: 'string' } },
+    rules: { type: 'array', items: { type: 'string' } },
+    instructionsBlock: { type: 'string' },
+  },
+} as const;

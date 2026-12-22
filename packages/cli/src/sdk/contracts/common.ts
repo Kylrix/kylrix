@@ -48,3 +48,12 @@ export const mcpItemsOutput = (itemSchema: Record<string, unknown>) =>
 
 /** Wrap REST list payloads for MCP tools that declare an `items` output schema. */
 export const mcpListResult = (items: readonly unknown[]) => ({ items });
+
+export const MCP_AGENT_GUIDE_INPUT = {
+  type: 'object',
+  properties: {
+    workspaceId: { type: 'string', description: 'Optional workspace this session belongs to' },
+    repo: { type: 'string', description: 'Optional repository or project name' },
+    existingVersion: { type: 'string', description: 'Version from the current AGENTS.md Kylrix block, if any' },
+  },
+} as const;

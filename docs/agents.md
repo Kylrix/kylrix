@@ -57,6 +57,12 @@ When autonomous AI agents work within the Kylrix repository, they follow a stric
 
 ---
 
+## Agent onboarding guide
+
+Call MCP `get_agent_guide` (or `GET /api/v1/agent/guide`) before starting work. It returns the current guide version, workspace-per-repo guidance (default one workspace per repository/project), when to update ideas/goals/agent session checkpoints, and the exact `AGENTS.md` block to install. `kylrix setup agent` writes that same canonical block; hosted and local MCP `initialize` responses also point agents to the guide so it updates when Kylrix's instructions change.
+
+---
+
 ## Autonomous Agent Dogfooding
 
 CLI and API integrations target the official deployment `https://www.kylrix.space/api/v1` — see `AGENTS.md`. Use a local instance only when explicitly testing one; never hardcode `localhost:3005` as the base URI. MCP is at `/api/v1/mcp`.

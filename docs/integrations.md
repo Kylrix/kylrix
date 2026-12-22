@@ -32,8 +32,9 @@ kylrix setup agent            # auto-detect Claude/Cursor/Gemini/VS Code and con
 kylrix setup agent claude     # or target a vendor explicitly (CLAUDE.md + .mcp.json)
 ```
 
-`setup agent` writes the MCP client config, installs the `kylrix-mcp` skill, and adds a managed block to
-`AGENTS.md` (or the vendor's `CLAUDE.md`/`GEMINI.md`). It contains no secrets in shared files; the token
+`setup agent` writes the MCP client config, installs the `kylrix-mcp` skill, and adds the canonical versioned
+guide block to `AGENTS.md` (or the vendor's `CLAUDE.md`/`GEMINI.md`). Agents refresh it by calling MCP
+`get_agent_guide` and replacing the block when the returned version differs. It contains no secrets in shared files; the token
 lives only in the MCP config it creates. Add those files to `.gitignore`.
 
 Prefer the upstream skill instead:

@@ -10,6 +10,16 @@ export const PROTOCOL_VERSION = '0.0.0';
 
 export { ulid, isUlid, resolveId, setUlidRandomizer } from './ulid';
 export type { UlidRandomizer } from './ulid';
+export {
+  AGENT_GUIDE_VERSION,
+  AGENT_GUIDE_UPDATED_AT,
+  AGENT_GUIDE_BLOCK_BEGIN,
+  AGENT_GUIDE_BLOCK_END,
+  AGENT_GUIDE_SERVER_INSTRUCTIONS,
+  buildAgentInstructionsBlock,
+  buildAgentGuide,
+} from './agent-guide';
+export type { AgentGuide, AgentGuideInput } from './agent-guide';
 
 export const ENTITY_KINDS = [
   'note',

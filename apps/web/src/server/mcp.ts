@@ -1,3 +1,4 @@
+import { AGENT_GUIDE_SERVER_INSTRUCTIONS } from '@kylrix/protocol'
 import {
   apiBillingStatus,
   apiCreateAgentCheckpoint,
@@ -24,6 +25,7 @@ import {
   apiDeleteTotp,
   apiDeleteVaultItem,
   apiDeleteWorkspace,
+  apiGetAgentGuide,
   apiGetAgentBrief,
   apiGetAgentSession,
   apiGetEvent,
@@ -172,6 +174,27 @@ function listOpts(args: JsonObject) {
 }
 
 const TOOLS: ToolDef[] = [
+  {
+    name: 'get_agent_guide',
+    description:
+      'Read the versioned Kylrix agent guide: workspace-per-repo mapping, the exact AGENTS.md instruction block, and when to update ideas, goals, and agent session checkpoints. Call at session start and after MCP reconnect; pass existingVersion to detect staleness.',
+    resource: 'profile',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        workspaceId: stringProp('Optional workspace this session belongs to'),
+        repo: stringProp('Optional repository or project name'),
+        existingVersion: stringProp('Version from the current AGENTS.md Kylrix block, if any'),
+      },
+    },
+    run: (_auth, args) =>
+      apiGetAgentGuide({
+        workspaceId: typeof args.workspaceId === 'string' ? args.workspaceId : null,
+        repo: typeof args.repo === 'string' ? args.repo : null,
+        existingVersion: typeof args.existingVersion === 'string' ? args.existingVersion : null,
+      }),
+  },
   {
     name: 'whoami',
     description: 'Show the signed-in account behind this token.',
@@ -2307,7 +2330,7 @@ export async function handleMcp(request: Request, auth: BearerAuth): Promise<Res
       capabilities: { tools: {} },
       serverInfo: { name: 'kylrix', version: '1.0.0' },
       instructions:
-        'Kylrix is a local-first workspace for zero-exposure secrets and persistent memory. Use tools/list to discover available tools for ideas, goals, events, forms, flows, chats, workspaces, tags, vault, and trash. Use workspaceId arguments when working inside a workspace; omit it for personal items. Free plans include personal vault, sync, persistent memory, unlimited share links, and basic MCP/API access (30 req/min, 500/day), plus up to 3 workspaces, 2 people per workspace (owner + 1 member), and 1 active agent key. Pro raises limits (600 req/min, 50k/day), unlocks unlimited workspaces, agent keys, and share links, background flows, scheduled agent/flow jobs, managed AI agents, scoped keys, and up to 3 people per workspace (owner + 2 members). Scoped keys (create_collaborator_token / list_collaborator_tokens / update_collaborator_token / revoke_collaborator_token) access one or more selected objects (for example a note and a goal) with one shared read, write, or admin permission level on Pro and Teams plans, and multiple keys can exist per object. prune_vault_env prunes secret variables absent from a sample env list. Teams plans ($60/mo base with 5 seats total including the owner, +$10/mo per extra seat) unlock 3,000 req/min, roles, shared vaults, audit logs, and Security Manager tools (get_security_manager, scan_key_activity, report_leaked_key, restrict_key_scopes, revoke_key_remotely) for leak detection, automatic scope restriction, and instant remote revocation.',
+        `${AGENT_GUIDE_SERVER_INSTRUCTIONS} Kylrix is a local-first workspace for zero-exposure secrets and persistent memory. Use tools/list to discover available tools for ideas, goals, events, forms, flows, chats, workspaces, tags, vault, and trash. Use workspaceId arguments when working inside a workspace; omit it for personal items. Free plans include personal vault, sync, persistent memory, unlimited share links, and basic MCP/API access (30 req/min, 500/day), plus up to 3 workspaces, 2 people per workspace (owner + 1 member), and 1 active agent key. Pro raises limits (600 req/min, 50k/day), unlocks unlimited workspaces, agent keys, and share links, background flows, scheduled agent/flow jobs, managed AI agents, scoped keys, and up to 3 people per workspace (owner + 2 members). Scoped keys (create_collaborator_token / list_collaborator_tokens / update_collaborator_token / revoke_collaborator_token) access one or more selected objects (for example a note and a goal) with one shared read, write, or admin permission level on Pro and Teams plans, and multiple keys can exist per object. prune_vault_env prunes secret variables absent from a sample env list. Teams plans ($60/mo base with 5 seats total including the owner, +$10/mo per extra seat) unlock 3,000 req/min, roles, shared vaults, audit logs, and Security Manager tools (get_security_manager, scan_key_activity, report_leaked_key, restrict_key_scopes, revoke_key_remotely) for leak detection, automatic scope restriction, and instant remote revocation.`,
     }
     const clientInfo = clientInfoFrom(payload.params)
     try {
@@ -2391,7 +2414,11 @@ export async function handleMcp(request: Request, auth: BearerAuth): Promise<Res
       await auditToolCall('error', { error: 'Unknown tool', resourceType: 'mcp' })
       return new Response(JSON.stringify(rpcError(id, -32602, `Unknown tool: ${name}`)), { headers })
     }
-    if (tool.scope ? !auth.scopes.includes(tool.scope as PatScope) : !scopeOk(auth.scopes, tool.resource, tool.field)) {
+    const guideTool = tool.name === 'get_agent_guide'
+    if (
+      !guideTool &&
+      (tool.scope ? !auth.scopes.includes(tool.scope as PatScope) : !scopeOk(auth.scopes, tool.resource, tool.field))
+    ) {
       await auditToolCall('denied', { error: 'Insufficient token scope' })
       return new Response(
         JSON.stringify(

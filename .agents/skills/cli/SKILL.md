@@ -7,7 +7,7 @@ Official CLI, MCP stdio bridge, and local-first client for Kylrix.
 - `kylrix login` signs in; `kylrix whoami` shows the active account.
 - `whoami` caches the profile for 12h for offline use; `--refresh` forces a network lookup.
 - The official base URI is `https://www.kylrix.space`. Switch servers with `kylrix server switch <url>`.
-- `kylrix setup agent` onboards an agent: writes vendor MCP configs, a managed instruction block, and the `kylrix-mcp` skill. Options: `--no-skill`, `--no-block`, `--json`, or shorthand `--agent`.
+- `kylrix setup agent` onboards an agent: writes vendor MCP configs, the canonical versioned Kylrix `AGENTS.md` block, and the `kylrix-mcp` skill. Options: `--no-skill`, `--no-block`, `--json`, or shorthand `--agent`. Agents call MCP `get_agent_guide` to refresh that block when its version changes.
 
 ## Local-first behavior
 
@@ -34,7 +34,7 @@ Official CLI, MCP stdio bridge, and local-first client for Kylrix.
 - `env run`/`exec` spawn the child without a POSIX shell on Linux/macOS (a shell is used only on Windows for `.cmd` shims).
 - Vault-session mode routes plaintext through the server for the managed keychain. The agent-enclave path (`KYLRIX_AGENT_KEY` or `--agent-token` with `kylrix exec`, `kylrix env run`, `kylrix agents connect`, or `kylrix mcp`) decrypts per-granted-row client-side and is the strictly zero-exposure agent transport; the underlying vault is only server-blind once the user configures a personal master password or passkey (managed accounts stay server-unwrappable until then).
 - Agent key precedence is `--agent-token`, then an agent key passed via `--token`, then `KYLRIX_AGENT_KEY`; `KYLRIX_TOKEN` is never treated as an agent key. Prefer the environment variable so the key does not land in shell history. `exec` expands env bundles raw and injects other credentials as `KYLRIX_SECRET_<NAME>_{USERNAME,PASSWORD,URL}`, removes the key variables from the child environment, and clears injected values on exit.
-- `kylrix mcp` with an agent key runs in zero-knowledge private mode: `list_vault_items`, `get_vault_item`, `list_authenticators`, and `get_authenticator` fetch sealed ciphertext and decrypt granted rows locally; all other tools forward to hosted MCP with the key's bearer credential.
+- `kylrix mcp` serves `get_agent_guide` locally for every auth mode and advertises the guide in MCP `initialize` instructions. With an agent key it runs in zero-knowledge private mode: `list_vault_items`, `get_vault_item`, `list_authenticators`, and `get_authenticator` fetch sealed ciphertext and decrypt granted rows locally; all other tools forward to hosted MCP with the key's bearer credential.
 
 ## Concept mappings
 
