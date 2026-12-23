@@ -182,7 +182,6 @@ type AgentDirective =
 
 function extractJsonObject(text: string): Record<string, unknown> | null {
   const trimmed = text.trim()
-  if (!trimmed) return null
   const withoutFence = trimmed
     .replace(/^```(?:json)?\s*/i, '')
     .replace(/\s*```$/i, '')
@@ -324,7 +323,7 @@ export async function runWorkspaceAgent(
     const directive = parseAgentDirective(completion.text)
     if (!directive) {
       return {
-        reply: completion.text.trim() || 'Done.',
+        reply: completion.text.trim(),
         toolCalls,
         provider,
         steps: toolCalls.length + 1,
