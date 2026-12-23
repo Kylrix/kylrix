@@ -156,7 +156,7 @@ function PricingPage() {
                   {featured && (
                     <span className="inline-flex items-center gap-1 rounded-full border border-[var(--ob-primary)]/40 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-white">
                       <Sparkles size={10} />
-                      {plan.ledgerKey === 'TEAMS' ? 'Best for teams' : 'Popular'}
+                      Best for teams
                     </span>
                   )}
                 </div>
