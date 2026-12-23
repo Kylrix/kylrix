@@ -122,7 +122,9 @@ async function readRecord(identifier: string): Promise<PairingRecord | null> {
       return null
     }
     const parsed: unknown = JSON.parse(row.value)
-    return parsed && typeof parsed === 'object' ? (parsed as PairingRecord) : null
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as PairingRecord)
+      : null
   } catch {
     return null
   }
@@ -462,7 +464,7 @@ export const approvePairing = createServerFn({ method: 'POST' })
       grantedScopes: data.grantedScopes,
       sessionId: session.session.id,
     })
-    if (!result.ok) throw new Error(result.error ?? 'Pairing failed')
+    if (!result.ok) throw new Error(result.error)
     return { ok: true, action: data.action }
   })
 
