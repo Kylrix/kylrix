@@ -125,6 +125,41 @@ describe('enforceApiRateLimit', () => {
       return { rows: [] }
     })
     await enforceApiRateLimit(auth)
+    await enforceApiRateLimit({ ...auth, kind: 'oauth' } as never)
+  })
+
+  it('retries schema setup after a schema initialization failure', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.resetModules()
+    const { enforceApiRateLimit: freshEnforce } = await import('./rate-limits')
+    let failSchema = true
+    state.execute.mockImplementation(async (query: unknown) => {
+      const sql = typeof query === 'string' ? query : String((query as { sql?: string }).sql ?? '')
+      if (sql.includes('CREATE TABLE') && failSchema) {
+        failSchema = false
+        throw new Error('schema init failed')
+      }
+      if (sql.includes('RETURNING')) return { rows: [counterResult] }
+      return { rows: [] }
+    })
+    await freshEnforce(auth)
+    expect(warn).toHaveBeenCalledWith(
+      '[rate-limit] Failed to enforce API rate limit:',
+      'schema init failed',
+    )
+    await freshEnforce(auth)
+    expect(warn).toHaveBeenCalledTimes(1)
+  })
+
+  it('logs non-Error enforcement failures as strings', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    state.execute.mockImplementation(async (query: unknown) => {
+      const sql = typeof query === 'string' ? query : String((query as { sql?: string }).sql ?? '')
+      if (sql.includes('RETURNING')) throw 'boom'
+      return { rows: [] }
+    })
+    await enforceApiRateLimit(auth)
+    expect(warn).toHaveBeenCalledWith('[rate-limit] Failed to enforce API rate limit:', 'boom')
   })
 
   it('keeps the schema setup promise and retries after setup failures', async () => {
