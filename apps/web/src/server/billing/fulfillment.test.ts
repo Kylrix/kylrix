@@ -317,6 +317,13 @@ describe('activatePaidSubscription', () => {
     })
   })
 
+  it('stores empty plan ids when activation has no plan id', async () => {
+    mocks.selects = [{ preferences: '{}' }]
+    await activatePaidSubscription({ ...baseParams, planId: '' })
+    const sub = mocks.inserts.find((row) => row.table === schema.subscriptions)!.values
+    expect(JSON.parse(String(sub.metadata))).toMatchObject({ planId: '', months: 1 })
+  })
+
   it('caps team seats and normalizes pro seat counts to one', async () => {
     mocks.selects = [{ preferences: '{}' }]
     await activatePaidSubscription({ ...baseParams, planId: 'TEAMS_MONTH', seats: 500 })
