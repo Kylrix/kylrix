@@ -188,15 +188,11 @@ export const getAccountLockdownStatus = createServerFn({ method: 'GET' }).handle
  * the lockdown gate (pairing exchange, OAuth refresh, legacy token table) is
  * destroyed before the account becomes usable again.
  */
-async function revokeAccountCredentials(userId: string, keepSessionId: string | null): Promise<void> {
+async function revokeAccountCredentials(userId: string, keepSessionId: string): Promise<void> {
   try {
     await db
       .delete(authSession)
-      .where(
-        keepSessionId
-          ? and(eq(authSession.userId, userId), ne(authSession.id, keepSessionId))
-          : eq(authSession.userId, userId),
-      )
+      .where(and(eq(authSession.userId, userId), ne(authSession.id, keepSessionId)))
   } catch {
     /* continue revoking other credentials */
   }
