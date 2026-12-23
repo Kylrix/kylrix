@@ -106,9 +106,7 @@ function DiscordManageContent({
       applyStatus(next)
       if (manual) setError(null)
     } catch {
-      if (!statusRef.current || manual) {
-        setError('Could not refresh Discord connections. Try again.')
-      }
+      if (manual) setError('Could not refresh Discord connections. Try again.')
     } finally {
       if (manual) setRefreshing(false)
     }
@@ -139,7 +137,6 @@ function DiscordManageContent({
   }, [])
 
   const disconnect = async (connection: DiscordConnection) => {
-    if (busyId) return
     setBusyId(connection.id)
     setError(null)
     try {
@@ -148,22 +145,20 @@ function DiscordManageContent({
         setError(result.error)
         return
       }
-      const current = statusRef.current
-      if (current) {
-        const remaining = current.connections.filter(
-          (item) => item.id !== connection.id,
-        )
-        const latest = remaining.at(0) ?? null
-        applyStatus({
-          ...current,
-          connections: remaining,
-          connectionCount: remaining.length,
-          connected: remaining.length > 0,
-          discordName: latest?.discordName ?? null,
-          activeWorkspaceName: latest?.activeWorkspaceName ?? null,
-          connectedAt: latest?.createdAt ?? latest?.updatedAt ?? null,
-        })
-      }
+      const current = statusRef.current!
+      const remaining = current.connections.filter(
+        (item) => item.id !== connection.id,
+      )
+      const latest = remaining.at(0) ?? null
+      applyStatus({
+        ...current,
+        connections: remaining,
+        connectionCount: remaining.length,
+        connected: remaining.length > 0,
+        discordName: latest?.discordName ?? null,
+        activeWorkspaceName: latest?.activeWorkspaceName ?? null,
+        connectedAt: latest?.createdAt ?? latest?.updatedAt ?? null,
+      })
       void refresh(false)
     } catch {
       setError('Could not disconnect this Discord client. Try again.')
