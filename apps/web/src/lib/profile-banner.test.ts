@@ -43,6 +43,12 @@ describe('sanitizeProfileBanner', () => {
       to: '#000000',
       angle: 135,
     })
+    expect(sanitizeProfileBanner({ mode: 'split', from: '#000' })).toEqual({
+      mode: 'split',
+      from: '#000000',
+      to: '#000000',
+      angle: 135,
+    })
   })
 })
 
@@ -68,6 +74,12 @@ describe('parseProfileBannerCode', () => {
       from: '#111111',
       to: '#222222',
       angle: 90,
+    })
+    expect(parseProfileBannerCode('split(#000, #fff)')).toEqual({
+      mode: 'split',
+      from: '#000000',
+      to: '#FFFFFF',
+      angle: 180,
     })
     expect(parseProfileBannerCode('split(1deg)')).toBeNull()
     expect(parseProfileBannerCode('split(1deg, #000)')).toBeNull()
@@ -97,6 +109,12 @@ describe('bannerBackground and formatProfileBannerCode', () => {
       'data:image/svg+xml',
     )
     expect(bannerBackground({ mode: 'split', from: '#000', to: '#fff', angle: 90 })).toContain(
+      'data:image/svg+xml',
+    )
+    expect(bannerBackground({ mode: 'split', from: '#000', to: '#fff', angle: 70 })).toContain(
+      'data:image/svg+xml',
+    )
+    expect(bannerBackground({ mode: 'split', from: '#000', to: '#fff', angle: 20 })).toContain(
       'data:image/svg+xml',
     )
     expect(formatProfileBannerCode({ mode: 'solid', from: '#111', to: '#222', angle: 90 })).toBe(
