@@ -125,11 +125,6 @@ function SponsorPage() {
   const resolvedBadge = resolveBadgeForAmount(amount)
 
   const onSubmit = async () => {
-    if (submitting) return
-    if (amount < 1) {
-      setError('Minimum sponsorship amount is $1.00 USD.')
-      return
-    }
     setSubmitting(true)
     setError(null)
     try {
