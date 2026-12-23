@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Fingerprint } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { useSidebarPanel } from '../sidebar/NativeSidebar'
@@ -88,6 +88,7 @@ function PasskeyEditContent({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [supported, setSupported] = useState(true)
+  const savingRef = useRef(false)
 
   useEffect(() => {
     setSupported(isWebAuthnSupported())
@@ -101,7 +102,7 @@ function PasskeyEditContent({
   }, [isAdd, target.mode === 'rename' ? target.credentialId : 'add'])
 
   const save = () => {
-    if (busy) return
+    if (savingRef.current) return
     const trimmed = name.trim()
     if (!trimmed) {
       setError('Give your passkey a name.')
@@ -111,6 +112,7 @@ function PasskeyEditContent({
       setError('Passkeys are not supported in this browser.')
       return
     }
+    savingRef.current = true
     setBusy(true)
     setError(null)
 
@@ -124,6 +126,8 @@ function PasskeyEditContent({
         } catch (caught) {
           setError(caught instanceof Error ? caught.message : 'Could not rename the passkey.')
           setBusy(false)
+        } finally {
+          savingRef.current = false
         }
       })()
       return
@@ -160,9 +164,14 @@ function PasskeyEditContent({
           }
           setError(caught instanceof Error ? caught.message : 'Could not add your passkey.')
           setBusy(false)
+        } finally {
+          savingRef.current = false
         }
       },
-      () => setBusy(false),
+      () => {
+        savingRef.current = false
+        setBusy(false)
+      },
     )
   }
 
