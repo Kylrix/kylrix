@@ -17,6 +17,7 @@ import {
 import type { AdminAuditActor } from './admin-audit'
 import { runAgentCompletion } from './agent-runner'
 import { normalizePlanMonths } from './billing/period'
+import { decryptAtRestValue } from './at-rest'
 
 export type AdminSession = {
   id: string
@@ -271,6 +272,18 @@ function parseRecord(raw: unknown): Record<string, unknown> {
   }
 }
 
+function decryptRawText(value: unknown): string | null {
+  if (value == null) return null
+  const raw = String(value)
+  if (!raw) return null
+  return decryptAtRestValue(raw)
+}
+
+function decryptRawRecord(value: unknown): Record<string, unknown> {
+  const decrypted = decryptRawText(value)
+  return decrypted ? parseRecord(decrypted) : {}
+}
+
 function asString(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value.trim() : null
 }
@@ -404,15 +417,11 @@ async function collectAdminStats(): Promise<AdminStats> {
       `SELECT COUNT(*) FROM token_security_events WHERE datetime(created_at) >= datetime('now', '-1 day')`,
     ),
     scalar(`SELECT COUNT(*) FROM account_lockdowns`),
-    scalar(
-      `SELECT COUNT(DISTINCT user_id) FROM subscriptions WHERE UPPER(COALESCE(NULLIF(plan, ''), tier)) = 'PRO' AND status = 'active' AND COALESCE(metadata, '') NOT LIKE '%contributorGrant%'`,
-    ),
+    Promise.resolve(proUsersCount),
     scalar(
       `SELECT COUNT(DISTINCT user_id) FROM subscriptions WHERE UPPER(COALESCE(NULLIF(plan, ''), tier)) IN ('TEAMS', 'ORG') AND status = 'active'`,
     ),
-    scalar(
-      `SELECT COUNT(DISTINCT user_id) FROM subscriptions WHERE UPPER(COALESCE(NULLIF(plan, ''), tier)) IN ('PRO', 'TEAMS', 'ORG', 'LIFETIME') AND status = 'active' AND COALESCE(metadata, '') NOT LIKE '%contributorGrant%'`,
-    ),
+    Promise.resolve(paidUsersCount),
     scalar(`SELECT COUNT(*) FROM user WHERE COALESCE(is_contributor, 0) = 1`),
     scalar('SELECT COUNT(*) FROM billing_transactions'),
     scalar(
@@ -1325,7 +1334,7 @@ function billingStatusClause(status: string): { sql: string; args: Array<string 
 }
 
 function mapTransactionRow(row: Record<string, unknown>): AdminBillingTransaction {
-  const metadata = parseRecord(row.metadata)
+  const metadata = decryptRawRecord(row.metadata)
   const subscriptionId =
     asString(metadata.subscriptionId) || asString(metadata.subscription_id) || null
   return {
@@ -1348,14 +1357,14 @@ function mapTransactionRow(row: Record<string, unknown>): AdminBillingTransactio
 }
 
 function mapWebhookRow(row: Record<string, unknown>): AdminWebhookRow {
-  const payload = String(row.payload || '')
+  const payload = decryptRawText(row.payload) || ''
   return {
     id: String(row.id || ''),
     paymentId: row.payment_id ? String(row.payment_id) : null,
     provider: String(row.provider || 'unknown'),
     status: String(row.status || 'unknown'),
-    errorMessage: row.error_message ? String(row.error_message) : null,
-    metadata: parseRecord(row.metadata),
+    errorMessage: decryptRawText(row.error_message),
+    metadata: decryptRawRecord(row.metadata),
     payloadPreview: payload.slice(0, 600),
     createdAt: formatRecentDate(row.created_at),
   }
@@ -1365,6 +1374,32 @@ async function queryBillingSummary(): Promise<AdminBillingSummary> {
   const nowSec = Math.floor(Date.now() / 1000)
   const since7d = nowSec - 7 * 86_400
   const since30d = nowSec - 30 * 86_400
+  const activeSubscriptionRows = await db
+    .select({
+      userId: schema.subscriptions.userId,
+      plan: schema.subscriptions.plan,
+      tier: schema.subscriptions.tier,
+      status: schema.subscriptions.status,
+      metadata: schema.subscriptions.metadata,
+    })
+    .from(schema.subscriptions)
+    .where(eq(schema.subscriptions.status, 'active'))
+    .limit(20_000)
+  const nonContributorSubscriptionRows = activeSubscriptionRows.filter(
+    (row) => !String(row.metadata || '').includes('contributorGrant'),
+  )
+  const planLabel = (row: (typeof activeSubscriptionRows)[number]) =>
+    String(row.plan || row.tier || '').toUpperCase()
+  const proUsersCount = new Set(
+    nonContributorSubscriptionRows
+      .filter((row) => planLabel(row) === 'PRO')
+      .map((row) => row.userId),
+  ).size
+  const paidUsersCount = new Set(
+    nonContributorSubscriptionRows
+      .filter((row) => ['PRO', 'TEAMS', 'ORG', 'LIFETIME'].includes(planLabel(row)))
+      .map((row) => row.userId),
+  ).size
   const values = await Promise.all([
     scalar('SELECT COUNT(*) FROM billing_transactions'),
     scalar(`SELECT COUNT(*) FROM billing_transactions WHERE ${COMPLETED_STATUS_SQL}`),
@@ -1738,10 +1773,10 @@ async function collectExportRows(
       paymentId: row.payment_id ? String(row.payment_id) : null,
       provider: String(row.provider || ''),
       status: String(row.status || ''),
-      errorMessage: row.error_message ? String(row.error_message) : null,
+      errorMessage: decryptRawText(row.error_message),
       createdAt: formatRecentDate(row.created_at),
-      metadata: parseRecord(row.metadata),
-      payload: String(row.payload || ''),
+      metadata: decryptRawRecord(row.metadata),
+      payload: decryptRawText(row.payload) || '',
     }))
   }
   if (kind === 'coupons') {
@@ -1749,12 +1784,12 @@ async function collectExportRows(
       `SELECT id, code, title, note, status, discount_percent, discount_percentage, redemption_limit, redemption_count, target_user_id, expires_at, created_by, metadata, created_at, used_count FROM coupons ORDER BY created_at DESC LIMIT 5000`,
     )
     return rows.map((row) => {
-      const metadata = parseRecord(row.metadata)
+      const metadata = decryptRawRecord(row.metadata)
       return {
         id: String(row.id || ''),
         code: String(row.code || row.id || ''),
-        title: row.title ? String(row.title) : null,
-        note: row.note ? String(row.note) : null,
+        title: decryptRawText(row.title),
+        note: decryptRawText(row.note),
         status: String(row.status || 'active'),
         discountPercent: Number(row.discount_percent ?? row.discount_percentage ?? 0) || 0,
         redemptionLimit: Number(row.redemption_limit ?? 1) || 0,
@@ -1780,11 +1815,11 @@ async function collectExportRows(
       status: String(row.status || ''),
       source: row.source ? String(row.source) : null,
       method: row.method ? String(row.method) : null,
-      path: row.path ? String(row.path) : null,
-      ip: row.ip ? String(row.ip) : null,
-      userAgent: row.user_agent ? String(row.user_agent) : null,
+      path: decryptRawText(row.path),
+      ip: decryptRawText(row.ip),
+      userAgent: decryptRawText(row.user_agent),
       userId: String(row.user_id || ''),
-      actorEmail: row.actor_email ? String(row.actor_email) : null,
+      actorEmail: decryptRawText(row.actor_email),
       actorUserId: row.actor_user_id ? String(row.actor_user_id) : null,
       actorType: row.actor_type ? String(row.actor_type) : null,
       actorId: row.actor_id ? String(row.actor_id) : null,
@@ -1792,7 +1827,7 @@ async function collectExportRows(
       workspaceId: row.workspace_id ? String(row.workspace_id) : null,
       resourceType: row.resource_type ? String(row.resource_type) : null,
       resourceId: row.resource_id ? String(row.resource_id) : null,
-      metadata: parseRecord(row.metadata),
+      metadata: decryptRawRecord(row.metadata),
     }))
   }
   if (kind === 'subscriptions') {
@@ -1814,7 +1849,7 @@ async function collectExportRows(
       currentPeriodEnd: row.current_period_end ? formatRecentDate(row.current_period_end) : null,
       createdAt: formatRecentDate(row.created_at),
       updatedAt: row.updated_at ? formatRecentDate(row.updated_at) : null,
-      metadata: parseRecord(row.metadata),
+      metadata: decryptRawRecord(row.metadata),
     }))
   }
   const rows = await queryRows(
@@ -1823,16 +1858,16 @@ async function collectExportRows(
   return rows.map((row) => ({
     id: String(row.id || ''),
     userId: row.user_id ? String(row.user_id) : null,
-    sponsorName: row.sponsor_name ? String(row.sponsor_name) : null,
-    sponsorEmail: row.sponsor_email ? String(row.sponsor_email) : null,
+    sponsorName: decryptRawText(row.sponsor_name),
+    sponsorEmail: decryptRawText(row.sponsor_email),
     amount: Number(row.amount) || 0,
     currency: String(row.currency || 'USD'),
     provider: String(row.provider || ''),
     tier: String(row.tier || ''),
     status: String(row.status || ''),
-    txHash: row.tx_hash ? String(row.tx_hash) : null,
+    txHash: decryptRawText(row.tx_hash),
     createdAt: formatRecentDate(row.created_at),
-    metadata: parseRecord(row.metadata),
+    metadata: decryptRawRecord(row.metadata),
   }))
 }
 
@@ -2119,13 +2154,30 @@ async function buildTransactionDocument(
     `SELECT id, provider, status, error_message, metadata, created_at FROM billing_webhook_logs WHERE payment_id = ? ORDER BY created_at ASC LIMIT 100`,
     [paymentId],
   )
-  const escapedPaymentPattern = `%${paymentId.replace(/[\\%_]/g, '\\$&')}%`
-  const auditEvents = await queryRows(
-    `SELECT id, action, status, source, actor_email, path, ip, created_at FROM team_audit_logs
-     WHERE resource_id = ? OR metadata LIKE ? ESCAPE '\\'
-     ORDER BY created_at ASC LIMIT 50`,
-    [paymentId, escapedPaymentPattern],
-  )
+  const [resourceAuditRows, recentAuditRows] = await Promise.all([
+    queryRows(
+      `SELECT id, action, status, source, actor_email, path, ip, metadata, created_at FROM team_audit_logs
+       WHERE resource_id = ? ORDER BY created_at ASC LIMIT 50`,
+      [paymentId],
+    ),
+    queryRows(
+      `SELECT id, action, status, source, actor_email, path, ip, metadata, created_at FROM team_audit_logs
+       WHERE resource_id <> ? OR resource_id IS NULL ORDER BY created_at DESC LIMIT 1000`,
+      [paymentId],
+    ),
+  ])
+  const resourceAuditIds = new Set(resourceAuditRows.map((row) => String(row.id || '')))
+  const seenAuditIds = new Set<string>()
+  const auditEvents = [...resourceAuditRows, ...recentAuditRows]
+    .filter((row) => {
+      const auditRowId = String(row.id || '')
+      if (!auditRowId || seenAuditIds.has(auditRowId)) return false
+      seenAuditIds.add(auditRowId)
+      if (resourceAuditIds.has(auditRowId)) return true
+      return (decryptRawText(row.metadata) || '').includes(paymentId)
+    })
+    .sort((left, right) => String(left.created_at || '').localeCompare(String(right.created_at || '')))
+    .slice(0, 50)
 
   const statusClass = (status: string) => {
     const normalized = status.toLowerCase()
@@ -2183,8 +2235,8 @@ async function buildTransactionDocument(
       escapeHtml(formatDisplayDate(row.created_at ? formatRecentDate(row.created_at) : null)),
       escapeHtml(String(row.provider || '—')),
       `<span class="pill ${statusClass(String(row.status || ''))}">${escapeHtml(String(row.status || 'unknown'))}</span>`,
-      escapeHtml(String(row.error_message || '—')),
-      `<code>${escapeHtml(JSON.stringify(parseRecord(row.metadata)))}</code>`,
+      escapeHtml(decryptRawText(row.error_message) || '—'),
+      `<code>${escapeHtml(JSON.stringify(decryptRawRecord(row.metadata)))}</code>`,
     ]),
   )
 
@@ -2194,9 +2246,9 @@ async function buildTransactionDocument(
       escapeHtml(formatDisplayDate(row.created_at ? formatRecentDate(row.created_at) : null)),
       escapeHtml(String(row.action || '')),
       escapeHtml(String(row.status || '')),
-      escapeHtml(String(row.actor_email || '—')),
+      escapeHtml(decryptRawText(row.actor_email) || '—'),
       escapeHtml(String(row.source || '')),
-      escapeHtml(String(row.path || '')),
+      escapeHtml(decryptRawText(row.path) || ''),
     ]),
   )
 

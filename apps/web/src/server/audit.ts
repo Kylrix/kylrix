@@ -1,5 +1,6 @@
 import { ulid } from '@kylrix/protocol'
 import { db } from './db/client'
+import { decryptAtRestValue, encryptAtRestValue } from './at-rest'
 import type { BearerAuth } from './pats'
 
 export type AuditSource = 'web' | 'api' | 'mcp' | 'auth' | 'worker' | 'system' | 'public'
@@ -195,13 +196,14 @@ async function writeAuditRow(input: AuditEventInput): Promise<void> {
       metadata = null
     }
   }
+  const encryptedMetadata = metadata ? encryptAtRestValue(metadata) : null
   await db.$client.execute({
     sql: `INSERT INTO team_audit_logs (${AUDIT_COLUMNS.join(', ')}) VALUES (${AUDIT_COLUMNS.map(() => '?').join(', ')})`,
     args: [
       newAuditId(),
       input.workspaceId ? String(input.workspaceId).slice(0, 100) : null,
       accountUserId.slice(0, 128),
-      input.actorEmail ? String(input.actorEmail).slice(0, 320) : null,
+      input.actorEmail ? encryptAtRestValue(String(input.actorEmail).slice(0, 320)) : null,
       input.actorUserId ? String(input.actorUserId).slice(0, 128) : null,
       (input.actorType || 'unknown').slice(0, 32),
       input.actorId ? String(input.actorId).slice(0, 128) : null,
@@ -212,10 +214,10 @@ async function writeAuditRow(input: AuditEventInput): Promise<void> {
       (input.status || 'success').slice(0, 32),
       input.source ? String(input.source).slice(0, 32) : null,
       input.method ? String(input.method).slice(0, 16) : null,
-      input.path ? String(input.path).slice(0, 512) : null,
-      input.ip ? String(input.ip).slice(0, 64) : null,
-      input.userAgent ? String(input.userAgent).slice(0, 512) : null,
-      metadata,
+      input.path ? encryptAtRestValue(String(input.path).slice(0, 512)) : null,
+      input.ip ? encryptAtRestValue(String(input.ip).slice(0, 64)) : null,
+      input.userAgent ? encryptAtRestValue(String(input.userAgent).slice(0, 512)) : null,
+      encryptedMetadata,
       createdAt,
     ],
   })
@@ -397,12 +399,19 @@ export async function auditWorkspaceIdsForUser(userId: string): Promise<string[]
   }
 }
 
+function decryptAuditField(value: unknown): string | null {
+  if (value == null) return null
+  const raw = String(value)
+  if (!raw) return null
+  return decryptAtRestValue(raw)
+}
+
 function mapAuditRow(row: Record<string, unknown>): AuditLogEntry {
   return {
     id: String(row.id || ''),
     workspaceId: row.workspace_id ? String(row.workspace_id) : null,
     userId: String(row.user_id || ''),
-    actorEmail: row.actor_email ? String(row.actor_email) : null,
+    actorEmail: decryptAuditField(row.actor_email),
     actorUserId: row.actor_user_id ? String(row.actor_user_id) : null,
     actorType: row.actor_type ? String(row.actor_type) : null,
     actorId: row.actor_id ? String(row.actor_id) : null,
@@ -413,10 +422,10 @@ function mapAuditRow(row: Record<string, unknown>): AuditLogEntry {
     status: String(row.status || 'success'),
     source: row.source ? String(row.source) : null,
     method: row.method ? String(row.method) : null,
-    path: row.path ? String(row.path) : null,
-    ip: row.ip ? String(row.ip) : null,
-    userAgent: row.user_agent ? String(row.user_agent) : null,
-    metadata: row.metadata ? String(row.metadata) : null,
+    path: decryptAuditField(row.path),
+    ip: decryptAuditField(row.ip),
+    userAgent: decryptAuditField(row.user_agent),
+    metadata: decryptAuditField(row.metadata),
     createdAt: String(row.created_at || ''),
   }
 }

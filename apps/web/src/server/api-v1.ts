@@ -2549,49 +2549,46 @@ export async function apiSendThreadMessage(
 export async function apiSearch(userId: string, query: string) {
   const q = query.trim()
   if (!q) return { ideas: [], goals: [], events: [] }
-  const pattern = `%${q.replace(/[%_]/g, '')}%`
+  const needle = q.replace(/[%_]/g, '').toLowerCase()
+  const matches = (...values: Array<string | null | undefined>) =>
+    values.some((value) => typeof value === 'string' && value.toLowerCase().includes(needle))
+  const candidateLimit = Math.max(SEARCH_LIMIT, 250)
   const [ideasScope, goalsScope, eventsScope] = await Promise.all([
     ideaScope(userId),
     goalScope(userId),
     eventScope(userId),
   ])
-  const [capabilities, personal, ideaRows, goalRows, eventRows] = await Promise.all([
+  const [capabilities, personal, ideaCandidates, goalCandidates, eventCandidates] = await Promise.all([
     getWorkspaceCapabilities(userId),
     getPersonalWorkspaceGrants(userId),
     db
       .select()
       .from(ideas)
-      .where(
-        and(
-          ideasScope,
-          eq(ideas.isTrashed, false),
-          or(like(ideas.title, pattern), like(ideas.content, pattern)),
-        ),
-      )
-      .limit(SEARCH_LIMIT),
+      .where(and(ideasScope, eq(ideas.isTrashed, false)))
+      .orderBy(desc(ideas.updatedAt))
+      .limit(candidateLimit),
     db
       .select()
       .from(goals)
-      .where(
-        and(
-          goalsScope,
-          eq(goals.isTrashed, false),
-          or(like(goals.title, pattern), like(goals.description, pattern)),
-        ),
-      )
-      .limit(SEARCH_LIMIT),
+      .where(and(goalsScope, eq(goals.isTrashed, false)))
+      .orderBy(desc(goals.updatedAt))
+      .limit(candidateLimit),
     db
       .select()
       .from(events)
-      .where(
-        and(
-          eventsScope,
-          eq(events.isTrash, false),
-          or(like(events.title, pattern), like(events.description, pattern)),
-        ),
-      )
-      .limit(SEARCH_LIMIT),
+      .where(and(eventsScope, eq(events.isTrash, false)))
+      .orderBy(desc(events.updatedAt))
+      .limit(candidateLimit),
   ])
+  const ideaRows = ideaCandidates
+    .filter((row) => matches(row.title, row.content))
+    .slice(0, SEARCH_LIMIT)
+  const goalRows = goalCandidates
+    .filter((row) => matches(row.title, row.description))
+    .slice(0, SEARCH_LIMIT)
+  const eventRows = eventCandidates
+    .filter((row) => matches(row.title, row.description))
+    .slice(0, SEARCH_LIMIT)
   const keychainIds = new Set(capabilities.keychainIds)
   const readableWorkspaceIds = new Set(capabilities.readIds)
   const personalOwnerIds = new Set(personal.readOwnerIds)

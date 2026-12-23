@@ -3,6 +3,7 @@ import { and, count, desc, eq, inArray, sql } from 'drizzle-orm'
 import { argon2idAsync } from '@noble/hashes/argon2.js'
 import { db } from './db/client'
 import * as schema from './db/schema'
+import { fingerprintKey, getEnvRootKeyBuffer, parseKeyMaterial } from './env-key'
 
 const DDL = [
   `CREATE TABLE IF NOT EXISTS convenience_settings (
@@ -106,31 +107,6 @@ export async function ensureSealTables(): Promise<void> {
     })
   }
   return tablesReady
-}
-
-function parseKeyMaterial(raw: string): Buffer {
-  const clean = String(raw || '').trim()
-  if (/^[0-9a-fA-F]{64}$/.test(clean)) return Buffer.from(clean, 'hex')
-  if (clean.length === 44 && /^[A-Za-z0-9+/=]+$/.test(clean)) return Buffer.from(clean, 'base64')
-  return crypto.createHash('sha256').update(clean).digest()
-}
-
-function getEnvRootKeyBuffer(): Buffer {
-  const raw = (process.env.KYLRIX_MEK || '').trim()
-  if (!raw) {
-    if (process.env.NODE_ENV === 'production') {
-      throw new Error('KYLRIX_MEK must be configured in production')
-    }
-    return crypto
-      .createHash('sha256')
-      .update('kylrix-dev-master-encryption-key-local-only')
-      .digest()
-  }
-  return parseKeyMaterial(raw)
-}
-
-function fingerprintKey(key: Buffer): string {
-  return crypto.createHash('sha256').update(key).digest('hex').slice(0, 16)
 }
 
 function encryptEnvelope(plaintext: string, key: Buffer, aad: Buffer | null): string {

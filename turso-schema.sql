@@ -1828,3 +1828,10 @@ CREATE TABLE IF NOT EXISTS realtime_events (
 CREATE INDEX IF NOT EXISTS realtime_events_user_seq_idx ON realtime_events(user_id, seq);
 CREATE INDEX IF NOT EXISTS realtime_events_workspace_seq_idx ON realtime_events(workspace_id, seq);
 CREATE INDEX IF NOT EXISTS realtime_events_created_idx ON realtime_events(created_at);
+
+-- Tracks completion of the managed encryption-at-rest backfill for legacy plaintext rows.
+CREATE TABLE IF NOT EXISTS at_rest_backfill_state (
+  id TEXT PRIMARY KEY,
+  completed_at TEXT,
+  updated_at TEXT NOT NULL
+);

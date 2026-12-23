@@ -465,31 +465,28 @@ export const searchAll = createServerFn({ method: 'GET' })
       }
     }
     const ideaScope = ideaScopeParts.length > 1 ? or(...ideaScopeParts) : ideaScopeParts[0]
-    const ideaTokenConditions = patterns.map((pattern) =>
-      or(
-        like(ideas.title, pattern),
-        like(ideas.content, pattern),
-        like(ideas.summary, pattern),
-        like(ideas.tags, pattern),
-        like(ideas.category, pattern),
-        like(ideas.format, pattern),
-      ),
+    const ideaRows = (
+      await db
+        .select({
+          id: ideas.id,
+          title: ideas.title,
+          content: ideas.content,
+          summary: ideas.summary,
+          tags: ideas.tags,
+          category: ideas.category,
+          format: ideas.format,
+          userId: ideas.userId,
+          isEncrypted: ideas.isEncrypted,
+          updatedAt: ideas.updatedAt,
+          workspaceId: ideas.workspaceId,
+        })
+        .from(ideas)
+        .where(and(ideaScope, eq(ideas.isTrashed, false)))
+        .orderBy(desc(ideas.updatedAt))
+        .limit(MAX_FETCH_PER_KIND)
+    ).filter((row) =>
+      tokensMatchValues(tokens, [row.title, row.content, row.summary, row.tags, row.category, row.format]),
     )
-    const ideaRows = await db
-      .select({
-        id: ideas.id,
-        title: ideas.title,
-        content: ideas.content,
-        summary: ideas.summary,
-        userId: ideas.userId,
-        isEncrypted: ideas.isEncrypted,
-        updatedAt: ideas.updatedAt,
-        workspaceId: ideas.workspaceId,
-      })
-      .from(ideas)
-      .where(and(ideaScope, eq(ideas.isTrashed, false), ...ideaTokenConditions))
-      .orderBy(desc(ideas.updatedAt))
-      .limit(fetchLimit)
 
     for (const row of ideaRows) {
       if (row.workspaceId) {
@@ -527,30 +524,27 @@ export const searchAll = createServerFn({ method: 'GET' })
       }
     }
     const goalScope = goalScopeParts.length > 1 ? or(...goalScopeParts) : goalScopeParts[0]
-    const goalTokenConditions = patterns.map((pattern) =>
-      or(
-        like(goals.title, pattern),
-        like(goals.description, pattern),
-        like(goals.tags, pattern),
-        like(goals.status, pattern),
-        like(goals.priority, pattern),
-      ),
+    const goalRows = (
+      await db
+        .select({
+          id: goals.id,
+          title: goals.title,
+          description: goals.description,
+          tags: goals.tags,
+          status: goals.status,
+          priority: goals.priority,
+          userId: goals.userId,
+          isEncrypted: goals.isEncrypted,
+          updatedAt: goals.updatedAt,
+          workspaceId: goals.workspaceId,
+        })
+        .from(goals)
+        .where(and(goalScope, eq(goals.isTrashed, false)))
+        .orderBy(desc(goals.updatedAt))
+        .limit(MAX_FETCH_PER_KIND)
+    ).filter((row) =>
+      tokensMatchValues(tokens, [row.title, row.description, row.tags, row.status, row.priority]),
     )
-    const goalRows = await db
-      .select({
-        id: goals.id,
-        title: goals.title,
-        description: goals.description,
-        status: goals.status,
-        userId: goals.userId,
-        isEncrypted: goals.isEncrypted,
-        updatedAt: goals.updatedAt,
-        workspaceId: goals.workspaceId,
-      })
-      .from(goals)
-      .where(and(goalScope, eq(goals.isTrashed, false), ...goalTokenConditions))
-      .orderBy(desc(goals.updatedAt))
-      .limit(fetchLimit)
 
     for (const row of goalRows) {
       if (row.workspaceId) {
@@ -589,37 +583,33 @@ export const searchAll = createServerFn({ method: 'GET' })
       }
     }
     const eventScope = eventScopeParts.length > 1 ? or(...eventScopeParts) : eventScopeParts[0]
-    const eventTokenConditions = patterns.map((pattern) =>
-      or(
-        like(events.title, pattern),
-        like(events.description, pattern),
-        like(events.location, pattern),
-        like(events.meetingUrl, pattern),
-        like(events.status, pattern),
-      ),
+    const eventRows = (
+      await db
+        .select({
+          id: events.id,
+          creatorId: events.creatorId,
+          title: events.title,
+          description: events.description,
+          location: events.location,
+          meetingUrl: events.meetingUrl,
+          status: events.status,
+          startTime: events.startTime,
+          updatedAt: events.updatedAt,
+          workspaceId: events.workspaceId,
+        })
+        .from(events)
+        .where(
+          and(
+            eventScope,
+            eq(events.isDeleted, false),
+            eq(events.isTrash, false),
+          ),
+        )
+        .orderBy(desc(events.updatedAt))
+        .limit(MAX_FETCH_PER_KIND)
+    ).filter((row) =>
+      tokensMatchValues(tokens, [row.title, row.description, row.location, row.meetingUrl, row.status]),
     )
-    const eventRows = await db
-      .select({
-        id: events.id,
-        creatorId: events.creatorId,
-        title: events.title,
-        description: events.description,
-        location: events.location,
-        startTime: events.startTime,
-        updatedAt: events.updatedAt,
-        workspaceId: events.workspaceId,
-      })
-      .from(events)
-      .where(
-        and(
-          eventScope,
-          eq(events.isDeleted, false),
-          eq(events.isTrash, false),
-          ...eventTokenConditions,
-        ),
-      )
-      .orderBy(desc(events.updatedAt))
-      .limit(fetchLimit)
 
     for (const row of eventRows) {
       if (row.workspaceId && !readableWorkspaceIds.has(row.workspaceId)) continue
@@ -651,27 +641,25 @@ export const searchAll = createServerFn({ method: 'GET' })
       }
     }
     const formScope = formScopeParts.length > 1 ? or(...formScopeParts) : formScopeParts[0]
-    const formTokenConditions = patterns.map((pattern) =>
-      or(
-        like(forms.title, pattern),
-        like(forms.description, pattern),
-        like(forms.fields, pattern),
-        like(forms.schemaJson, pattern),
-      ),
+    const formRows = (
+      await db
+        .select({
+          id: forms.id,
+          userId: forms.userId,
+          title: forms.title,
+          description: forms.description,
+          fields: forms.fields,
+          schemaJson: forms.schemaJson,
+          updatedAt: forms.updatedAt,
+          workspaceId: forms.workspaceId,
+        })
+        .from(forms)
+        .where(and(formScope, eq(forms.isTrash, false)))
+        .orderBy(desc(forms.updatedAt))
+        .limit(MAX_FETCH_PER_KIND)
+    ).filter((row) =>
+      tokensMatchValues(tokens, [row.title, row.description, row.fields, row.schemaJson]),
     )
-    const formRows = await db
-      .select({
-        id: forms.id,
-        userId: forms.userId,
-        title: forms.title,
-        description: forms.description,
-        updatedAt: forms.updatedAt,
-        workspaceId: forms.workspaceId,
-      })
-      .from(forms)
-      .where(and(formScope, eq(forms.isTrash, false), ...formTokenConditions))
-      .orderBy(desc(forms.updatedAt))
-      .limit(fetchLimit)
 
     for (const row of formRows) {
       if (row.workspaceId && !readableWorkspaceIds.has(row.workspaceId)) continue
@@ -690,38 +678,41 @@ export const searchAll = createServerFn({ method: 'GET' })
     const flowJoinMap = requestedWorkspaceId
       ? await loadWorkspaceJoinMap(['flow', 'flows', 'workflow', 'workflows'], [requestedWorkspaceId])
       : new Map<string, string[]>()
-    const flowTokenConditions = patterns.map((pattern) =>
-      or(
-        like(workflows.name, pattern),
-        like(workflows.description, pattern),
-        like(workflows.niche, pattern),
-        like(workflows.flowKind, pattern),
-        like(workflows.steps, pattern),
-        like(workflows.triggers, pattern),
-      ),
+    const flowRows = (
+      await db
+        .select({
+          id: workflows.id,
+          ownerId: workflows.ownerId,
+          name: workflows.name,
+          description: workflows.description,
+          niche: workflows.niche,
+          flowKind: workflows.flowKind,
+          steps: workflows.steps,
+          triggers: workflows.triggers,
+          reviewStatus: workflows.reviewStatus,
+          metadata: workflows.metadata,
+          updatedAt: workflows.updatedAt,
+          createdAt: workflows.createdAt,
+        })
+        .from(workflows)
+        .where(
+          and(
+            eq(workflows.ownerId, userId),
+            eq(workflows.isTrash, false),
+          ),
+        )
+        .orderBy(desc(workflows.updatedAt))
+        .limit(MAX_FETCH_PER_KIND)
+    ).filter((row) =>
+      tokensMatchValues(tokens, [
+        row.name,
+        row.description,
+        row.niche,
+        row.flowKind,
+        row.steps,
+        row.triggers,
+      ]),
     )
-    const flowRows = await db
-      .select({
-        id: workflows.id,
-        ownerId: workflows.ownerId,
-        name: workflows.name,
-        description: workflows.description,
-        flowKind: workflows.flowKind,
-        reviewStatus: workflows.reviewStatus,
-        metadata: workflows.metadata,
-        updatedAt: workflows.updatedAt,
-        createdAt: workflows.createdAt,
-      })
-      .from(workflows)
-      .where(
-        and(
-          eq(workflows.ownerId, userId),
-          eq(workflows.isTrash, false),
-          ...flowTokenConditions,
-        ),
-      )
-      .orderBy(desc(workflows.updatedAt))
-      .limit(requestedWorkspaceId ? MAX_FETCH_PER_KIND : fetchLimit)
 
     for (const row of flowRows) {
       const metaWorkspaceId = flowWorkspaceFromMetadata(row.metadata)
@@ -749,15 +740,6 @@ export const searchAll = createServerFn({ method: 'GET' })
       })
     }
 
-    const sessionTokenConditions = patterns.map((pattern) =>
-      or(
-        like(agenticSessions.sessionTitle, pattern),
-        like(agenticSessions.harness, pattern),
-        like(agenticSessions.status, pattern),
-        like(agenticSessions.targetType, pattern),
-        like(agenticSessions.targetId, pattern),
-      ),
-    )
     let sessionScope = eq(agenticSessions.userId, userId)
     if (scopedPersonalOwner) {
       const personalMatch = or(
@@ -773,26 +755,37 @@ export const searchAll = createServerFn({ method: 'GET' })
         eq(agenticSessions.workspaceId, realRequested),
       )!
     }
-    const sessionRows = await db
-      .select({
-        id: agenticSessions.id,
-        userId: agenticSessions.userId,
-        title: agenticSessions.sessionTitle,
-        harness: agenticSessions.harness,
-        status: agenticSessions.status,
-        updatedAt: agenticSessions.updatedAt,
-        workspaceId: agenticSessions.workspaceId,
-      })
-      .from(agenticSessions)
-      .where(
-        and(
-          sessionScope,
-          eq(agenticSessions.isTrash, false),
-          ...sessionTokenConditions,
-        ),
-      )
-      .orderBy(desc(agenticSessions.updatedAt))
-      .limit(fetchLimit)
+    const sessionRows = (
+      await db
+        .select({
+          id: agenticSessions.id,
+          userId: agenticSessions.userId,
+          title: agenticSessions.sessionTitle,
+          harness: agenticSessions.harness,
+          status: agenticSessions.status,
+          targetType: agenticSessions.targetType,
+          targetId: agenticSessions.targetId,
+          updatedAt: agenticSessions.updatedAt,
+          workspaceId: agenticSessions.workspaceId,
+        })
+        .from(agenticSessions)
+        .where(
+          and(
+            sessionScope,
+            eq(agenticSessions.isTrash, false),
+          ),
+        )
+        .orderBy(desc(agenticSessions.updatedAt))
+        .limit(MAX_FETCH_PER_KIND)
+    ).filter((row) =>
+      tokensMatchValues(tokens, [
+        row.title,
+        row.harness,
+        row.status,
+        row.targetType,
+        row.targetId,
+      ]),
+    )
 
     for (const row of sessionRows) {
       if (row.workspaceId && !readableWorkspaceIds.has(row.workspaceId)) continue

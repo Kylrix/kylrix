@@ -5,6 +5,7 @@ import { ensureDatabaseReady } from './server/db/client'
 import { ensureTrashSchema } from './server/db/migrate-trash'
 import { purgeExpiredTrash } from './server/trash'
 import { purgeInactiveUnverifiedAccounts } from './server/unverified-cleanup'
+import { backfillEncryptedAtRestValues } from './server/at-rest-backfill'
 
 type RateLimitResult = { allowed: boolean; binding?: LimiterName }
 type RateLimitCheck = {
@@ -491,8 +492,23 @@ function isJobMessage(body: unknown): body is { type: typeof JOB_MESSAGE_TYPE; r
   return (body as { type?: unknown }).type === JOB_MESSAGE_TYPE
 }
 
+
+async function runAtRestBackfill(): Promise<void> {
+  try {
+    const result = await backfillEncryptedAtRestValues({ budgetMs: 4_000, batchLimit: 100 })
+    if (!result.completed || result.updated > 0) {
+      logEvent('info', 'at_rest.backfill', { ...result })
+    }
+  } catch (error) {
+    logEvent('error', 'at_rest.backfill_failed', {
+      message: error instanceof Error ? error.message : String(error),
+    })
+  }
+}
+
 async function handleScheduled(controller: ScheduledController, env: WorkerEnv): Promise<void> {
   await ensureTrashSchema().catch(() => undefined)
+  await runAtRestBackfill()
   const requestedAt = controller.scheduledTime ?? Date.now()
   const message = { type: JOB_MESSAGE_TYPE, requestedAt }
   let enqueued = false
@@ -544,6 +560,7 @@ async function handleScheduled(controller: ScheduledController, env: WorkerEnv):
 
 async function handleQueue(batch: QueueBatch, env: WorkerEnv): Promise<void> {
   await ensureTrashSchema().catch(() => undefined)
+  await runAtRestBackfill()
   const jobMessages: QueueMessage[] = []
   for (const message of batch.messages) {
     if (isJobMessage(message.body)) {
