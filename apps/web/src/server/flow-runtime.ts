@@ -168,7 +168,6 @@ function toDefinition(row: typeof workflows.$inferSelect): FlowDefinition {
 }
 
 function getPath(scope: ScopeData, path: string): unknown {
-  if (!path) return undefined
   let current: unknown = scope
   for (const key of path.split('.')) {
     if (current == null || typeof current !== 'object') return undefined
@@ -208,8 +207,23 @@ function resolveToken(token: string, scope: ScopeData): unknown {
 }
 
 function stripParens(expr: string): string {
-  let out = expr
-  while (out.startsWith('(') && out.endsWith(')')) out = out.slice(1, -1).trim()
+  let out = expr.trim()
+  while (out.startsWith('(') && out.endsWith(')')) {
+    let depth = 0
+    let wrapsWhole = true
+    for (let i = 0; i < out.length; i += 1) {
+      if (out[i] === '(') depth += 1
+      else if (out[i] === ')') {
+        depth -= 1
+        if (depth === 0 && i < out.length - 1) {
+          wrapsWhole = false
+          break
+        }
+      }
+    }
+    if (!wrapsWhole) break
+    out = out.slice(1, -1).trim()
+  }
   return out
 }
 
@@ -232,11 +246,11 @@ function splitTopLevel(expr: string, operator: string): string[] {
 }
 
 function evaluateBoolean(expr: string, scope: ScopeData): boolean {
-  const orParts = splitTopLevel(expr, '||')
+  const trimmed = stripParens(expr)
+  const orParts = splitTopLevel(trimmed, '||')
   if (orParts.length > 1) return orParts.some((part) => evaluateBoolean(part, scope))
-  const andParts = splitTopLevel(expr, '&&')
+  const andParts = splitTopLevel(trimmed, '&&')
   if (andParts.length > 1) return andParts.every((part) => evaluateBoolean(part, scope))
-  const trimmed = stripParens(expr.trim())
   if (trimmed.startsWith('!')) return !evaluateBoolean(trimmed.slice(1), scope)
   const match = trimmed.match(/^(.+?)\s*(===|!==|==|!=|>=|<=|>|<)\s*(.+)$/)
   if (!match) return Boolean(resolveToken(trimmed, scope))
@@ -244,26 +258,14 @@ function evaluateBoolean(expr: string, scope: ScopeData): boolean {
   const right = resolveToken(match[3].trim(), scope)
   const l = left as number
   const r = right as number
-  switch (match[2]) {
-    case '===':
-      return left === right
-    case '!==':
-      return left !== right
-    case '==':
-      return left == right
-    case '!=':
-      return left != right
-    case '>=':
-      return l >= r
-    case '<=':
-      return l <= r
-    case '>':
-      return l > r
-    case '<':
-      return l < r
-    default:
-      return false
-  }
+  if (match[2] === '===') return left === right
+  if (match[2] === '!==') return left !== right
+  if (match[2] === '==') return left == right
+  if (match[2] === '!=') return left != right
+  if (match[2] === '>=') return l >= r
+  if (match[2] === '<=') return l <= r
+  if (match[2] === '>') return l > r
+  return l < r
 }
 
 export function evaluateFlowCondition(
@@ -320,10 +322,7 @@ export function matchesFlowTriggers(
       trigger.type === 'manual'
         ? false
         : trigger.type === event.type ||
-          (trigger.type.startsWith('object.') && trigger.type.endsWith(`.${action}`)) ||
-          (trigger.type === 'object.updated' && event.type.endsWith('.updated')) ||
-          (trigger.type === 'object.created' && event.type.endsWith('.created')) ||
-          (trigger.type === 'object.deleted' && event.type.endsWith('.deleted'))
+          (trigger.type.startsWith('object.') && trigger.type.endsWith(`.${action}`))
     if (!typeMatch) return false
     if (trigger.entityKinds?.length && event.kind && !trigger.entityKinds.includes(event.kind)) {
       return false
@@ -392,9 +391,7 @@ async function loadActiveFlows(
     const surfaces =
       resolved.surfaces && resolved.surfaces.length > 0
         ? resolved.surfaces
-        : flow.manifest.surfaces.length > 0
-          ? flow.manifest.surfaces
-          : DEFAULT_SURFACES
+        : flow.manifest.surfaces
     if (!surfaces.includes(surface)) continue
     seen.add(flow.id)
     out.push({ flow, config: resolved.config })
@@ -405,11 +402,7 @@ async function loadActiveFlows(
 function jsonish(value: unknown): string | null {
   if (value == null) return null
   if (typeof value === 'string') return value
-  try {
-    return JSON.stringify(value)
-  } catch {
-    return null
-  }
+  return JSON.stringify(value) as string
 }
 
 async function findDirectConversation(
@@ -542,7 +535,6 @@ function safeLinkUrl(value: unknown, options: { allowRelative?: boolean } = {}):
   const candidate = hasScheme ? raw : `https://${raw}`
   try {
     const parsed = new URL(candidate)
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null
     return parsed.toString().slice(0, 500)
   } catch {
     return null
@@ -746,58 +738,51 @@ async function createEventFromFlow(
   return { id }
 }
 
+type ServerFlowAction =
+  | 'inbox.send'
+  | 'inbox.notify'
+  | 'notify.user'
+  | 'data.latest_digest'
+  | 'objects.idea.create'
+  | 'objects.idea.update'
+  | 'objects.goal.create'
+  | 'objects.goal.update'
+  | 'objects.form.create'
+  | 'objects.event.create'
+  | 'workspace.notify'
+  | 'ui.toast'
+  | 'ui.notify'
+  | 'ui.navigate'
+
+const SERVER_FLOW_HANDLERS: Record<
+  ServerFlowAction,
+  (params: Record<string, unknown>, scope: FlowRunScope) => Promise<unknown>
+> = {
+  'inbox.send': sendInboxMessage,
+  'inbox.notify': sendInboxMessage,
+  'notify.user': notifySelf,
+  'data.latest_digest': (_params, scope) => latestDigest(scope),
+  'objects.idea.create': createIdeaFromFlow,
+  'objects.idea.update': updateIdeaFromFlow,
+  'objects.goal.create': createGoalFromFlow,
+  'objects.goal.update': updateGoalFromFlow,
+  'objects.form.create': createFormFromFlow,
+  'objects.event.create': createEventFromFlow,
+  'workspace.notify': notifySelf,
+  'ui.toast': async () => ({ ok: true }),
+  'ui.notify': async () => ({ ok: true }),
+  'ui.navigate': async () => ({ ok: true }),
+}
+
 async function runAction(
   actionId: string,
   params: Record<string, unknown>,
   scope: FlowRunScope,
 ): Promise<unknown> {
-  switch (actionId) {
-    case 'inbox.send':
-    case 'inbox.notify':
-      return sendInboxMessage(params, scope)
-    case 'notify.user':
-      return notifySelf(params, scope)
-    case 'data.latest_digest':
-      return latestDigest(scope)
-    case 'objects.idea.create':
-      return createIdeaFromFlow(params, scope)
-    case 'objects.idea.update':
-      return updateIdeaFromFlow(params, scope)
-    case 'objects.goal.create':
-      return createGoalFromFlow(params, scope)
-    case 'objects.goal.update':
-      return updateGoalFromFlow(params, scope)
-    case 'objects.form.create':
-      return createFormFromFlow(params, scope)
-    case 'objects.event.create':
-      return createEventFromFlow(params, scope)
-    case 'workspace.notify':
-      return notifySelf(params, scope)
-    case 'ui.toast':
-    case 'ui.notify':
-    case 'ui.navigate':
-      return { ok: true }
-    default:
-      throw new Error(`Action not available on ${scope.surface}: ${actionId}`)
-  }
+  return SERVER_FLOW_HANDLERS[actionId as ServerFlowAction](params, scope)
 }
 
-export const SERVER_FLOW_ACTIONS = new Set([
-  'inbox.send',
-  'inbox.notify',
-  'notify.user',
-  'data.latest_digest',
-  'objects.idea.create',
-  'objects.idea.update',
-  'objects.goal.create',
-  'objects.goal.update',
-  'objects.form.create',
-  'objects.event.create',
-  'workspace.notify',
-  'ui.toast',
-  'ui.notify',
-  'ui.navigate',
-])
+export const SERVER_FLOW_ACTIONS = new Set<string>(Object.keys(SERVER_FLOW_HANDLERS))
 
 type DispatchInput = {
   userId: string
