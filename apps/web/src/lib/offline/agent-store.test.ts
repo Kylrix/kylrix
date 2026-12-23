@@ -66,9 +66,9 @@ describe('local agent session store', () => {
     const older = { ...sessionBase({ id: 'older', updatedAt: '2026-01-01T00:00:00.000Z' }) }
     const newer = { ...sessionBase({ id: 'newer', updatedAt: '2026-02-01T00:00:00.000Z' }) }
     const nullDates = { ...sessionBase({ id: 'nulls', updatedAt: null, createdAt: null }) }
-    await saveLocalAgentSession(older)
     await saveLocalAgentSession(newer)
     await saveLocalAgentSession(nullDates)
+    await saveLocalAgentSession(older)
     expect((await listLocalAgentSessions()).map((row) => row.id)).toEqual(['newer', 'older', 'nulls'])
     expect(await getLocalAgentSession('missing')).toBeNull()
     expect((await getLocalAgentSession('older'))?.id).toBe('older')
@@ -163,6 +163,27 @@ describe('local agent message store', () => {
     await saveLocalAgentMessage(sessionTwo)
     expect((await listLocalAgentMessages('s2')).map((row) => row.id)).toEqual([sessionTwo.id])
 
+    const dated = { ...buildLocalAgentMessage('s3', 'dated'), createdAt: '2026-01-02T00:00:00.000Z' }
+    const undated = { ...buildLocalAgentMessage('s3', 'undated'), createdAt: null }
+    await saveLocalAgentMessage(dated)
+    await saveLocalAgentMessage(undated)
+    expect((await listLocalAgentMessages('s3')).map((row) => row.id)).toEqual([
+      undated.id,
+      dated.id,
+    ])
+
+    const undatedFirst = { ...buildLocalAgentMessage('s4', 'undated'), createdAt: null }
+    const datedSecond = {
+      ...buildLocalAgentMessage('s4', 'dated'),
+      createdAt: '2026-01-02T00:00:00.000Z',
+    }
+    await saveLocalAgentMessage(undatedFirst)
+    await saveLocalAgentMessage(datedSecond)
+    expect((await listLocalAgentMessages('s4')).map((row) => row.id)).toEqual([
+      undatedFirst.id,
+      datedSecond.id,
+    ])
+
     await deleteLocalAgentMessage(sent.id)
     expect((await listLocalAgentMessages('s1')).map((row) => row.id)).toEqual([pending.id])
   })
@@ -201,6 +222,21 @@ describe('local agent checkpoint store', () => {
     expect((await listPendingAgentCheckpoints()).map((row) => row.id)).toHaveLength(3)
     const sessionOne = await listLocalAgentCheckpoints('s1')
     expect(sessionOne.map((row) => row.summary)).toEqual(['First', 'Second'])
+
+    const earliest = {
+      ...buildLocalAgentCheckpoint('s3', { summary: 'Earliest', kind: 'progress' }),
+      createdAt: '2026-01-01T00:00:00.000Z',
+    }
+    const latest = {
+      ...buildLocalAgentCheckpoint('s3', { summary: 'Latest', kind: 'progress' }),
+      createdAt: '2026-01-02T00:00:00.000Z',
+    }
+    await saveLocalAgentCheckpoint(earliest)
+    await saveLocalAgentCheckpoint(latest)
+    expect((await listLocalAgentCheckpoints('s3')).map((row) => row.summary)).toEqual([
+      'Earliest',
+      'Latest',
+    ])
     await deleteLocalAgentCheckpoint(first.id)
     expect((await listLocalAgentCheckpoints('s1')).map((row) => row.id)).toEqual([second.id])
   })
