@@ -259,6 +259,11 @@ describe('listEnabledPaymentMethods', () => {
     process.env.BILLING_ENABLED_METHODS = 'btc'
     expect(providers.listEnabledPaymentMethods()).toEqual([])
   })
+
+  it('hides card when no card adapter is configured', () => {
+    process.env.BILLING_ENABLED_METHODS = 'card'
+    expect(providers.listEnabledPaymentMethods()).toEqual([])
+  })
 })
 
 describe('BlockBeeBillingAdapter', () => {
@@ -330,6 +335,11 @@ describe('BlockBeeBillingAdapter', () => {
         `BlockBee API error: ${message}`,
       )
     }
+
+    fetchMock.mockResolvedValueOnce(jsonResponse(null))
+    await expect(blockbee.createCheckoutSession(input())).rejects.toThrow(
+      'BlockBee API error: {}',
+    )
 
     fetchMock.mockResolvedValueOnce(
       jsonResponse({ status: 'success', payment_id: 'pay-1' }),

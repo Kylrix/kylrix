@@ -254,8 +254,7 @@ export function getBillingAdapter(adapterId: string): BillingProviderAdapter | u
 }
 
 export function getSupportedBillingCoins() {
-  const blockbee = getBillingAdapter('blockbee')
-  return blockbee instanceof BlockBeeBillingAdapter ? blockbee.getSupportedCoins() : []
+  return (getBillingAdapter('blockbee') as BlockBeeBillingAdapter).getSupportedCoins()
 }
 
 export function resolveCryptoBillingAdapter(): BillingProviderAdapter {
@@ -270,9 +269,7 @@ export function resolveCryptoBillingAdapter(): BillingProviderAdapter {
   }
   const blockbee = getBillingAdapter('blockbee')
   if (blockbee?.isConfigured()) return blockbee
-  const stub = getBillingAdapter('stub')
-  if (!stub) throw new Error('Billing stub adapter is not registered')
-  return stub
+  return getBillingAdapter('stub') as BillingProviderAdapter
 }
 
 export function resolveCardBillingAdapter(): BillingProviderAdapter | null {
