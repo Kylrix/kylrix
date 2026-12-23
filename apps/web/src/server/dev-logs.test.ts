@@ -66,6 +66,26 @@ describe('DevLogStreamer', () => {
     expect(console.warn).toBe(originalWarn)
   })
 
+  it('handles missing process.env and process listeners', async () => {
+    const originalError = console.error
+    const originalWarn = console.warn
+    try {
+      vi.stubGlobal('process', {})
+      vi.resetModules()
+      await import('./dev-logs')
+      expect(console.error).toBe(originalError)
+
+      vi.stubGlobal('process', { env: { NODE_ENV: 'development' } })
+      vi.resetModules()
+      await import('./dev-logs')
+      expect(console.error).not.toBe(originalError)
+    } finally {
+      console.error = originalError
+      console.warn = originalWarn
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('hooks console and process events in development', async () => {
     process.env.NODE_ENV = 'development'
     const originalError = console.error
@@ -100,9 +120,12 @@ describe('DevLogStreamer', () => {
       handlers.get('unhandledRejection')?.('plain reason')
       handlers.get('uncaughtException')?.(new Error('uncaught'))
       handlers.get('uncaughtException')?.('plain exception')
+      const stackless = new Error('stackless')
+      stackless.stack = undefined
+      console.error(stackless)
 
       const logs = devLogStreamer.getRecentLogs(20)
-      expect(logs).toHaveLength(7)
+      expect(logs).toHaveLength(8)
       expect(logs[0]).toMatchObject({
         level: 'error',
         source: 'server',
@@ -128,6 +151,7 @@ describe('DevLogStreamer', () => {
         source: 'uncaughtException',
         message: 'UncaughtException: plain exception',
       })
+      expect(logs[7]).toMatchObject({ message: 'stackless\n', stack: undefined })
       expect(console.warn).not.toBe(originalWarn)
       expect(console.error).not.toBe(originalError)
     } finally {
