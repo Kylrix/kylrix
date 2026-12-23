@@ -193,6 +193,16 @@ describe('backfillEncryptedAtRestValues', () => {
     expect(state.insertCalls[0].args?.[1]).toBe(NOW.toISOString())
   })
 
+  it('treats non-Error missing schema failures as missing schema', async () => {
+    state.stateError = 'no such table: at_rest_backfill_state' as unknown as Error
+    await expect(mod.backfillEncryptedAtRestValues()).resolves.toEqual({
+      completed: true,
+      scanned: 0,
+      updated: 0,
+      skipped: 0,
+    })
+  })
+
   it('propagates non-schema state and table errors', async () => {
     state.stateError = new Error('database is locked')
     await expect(mod.backfillEncryptedAtRestValues()).rejects.toThrow('database is locked')
