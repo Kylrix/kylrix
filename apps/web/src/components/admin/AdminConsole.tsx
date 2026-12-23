@@ -167,6 +167,7 @@ export function AdminConsole({
   onSectionChange: (next: AdminSection) => void
 }) {
   const activeSection = ADMIN_SECTIONS.find((entry) => entry.key === section) ?? ADMIN_SECTIONS[0]
+  const activeKey = activeSection.key
 
   const signOut = async () => {
     try {
@@ -197,7 +198,6 @@ export function AdminConsole({
           <nav className="flex-1 overflow-y-auto px-3 py-4">
             {NAV_GROUPS.map((group) => {
               const items = ADMIN_SECTIONS.filter((entry) => entry.group === group)
-              if (items.length === 0) return null
               return (
                 <div key={group} className="mb-5">
                   <p className="mb-1.5 px-2 text-[9px] font-bold tracking-[0.14em] text-white uppercase">
@@ -205,7 +205,7 @@ export function AdminConsole({
                   </p>
                   <div className="flex flex-col gap-1">
                     {items.map(({ key, label, icon: Icon }) => {
-                      const active = section === key
+                      const active = activeKey === key
                       return (
                         <button
                           key={key}
@@ -301,7 +301,7 @@ export function AdminConsole({
             <div className="overflow-x-auto border-t border-[var(--ob-border)] px-3 py-2 lg:hidden">
               <div className="flex min-w-max items-center gap-1.5">
                 {ADMIN_SECTIONS.map(({ key, label, icon: Icon }) => {
-                  const active = section === key
+                  const active = activeKey === key
                   return (
                     <button
                       key={key}
@@ -324,20 +324,20 @@ export function AdminConsole({
           </header>
 
           <main className="px-4 py-5 sm:px-6 lg:px-8 lg:py-7">
-            {section === 'dashboard' && <AdminDashboard />}
-            {section === 'billing' && <AdminBillingPanel />}
-            {section === 'compliance' && <AdminCompliancePanel />}
-            {section === 'exports' && <AdminExportsPanel />}
-            {section === 'users' && <AdminUsersPanel />}
-            {section === 'email' && <AdminEmailPanel />}
-            {section === 'coupons' && <AdminCouponsPanel />}
-            {section === 'audit' && (
+            {activeKey === 'dashboard' && <AdminDashboard />}
+            {activeKey === 'billing' && <AdminBillingPanel />}
+            {activeKey === 'compliance' && <AdminCompliancePanel />}
+            {activeKey === 'exports' && <AdminExportsPanel />}
+            {activeKey === 'users' && <AdminUsersPanel />}
+            {activeKey === 'email' && <AdminEmailPanel />}
+            {activeKey === 'coupons' && <AdminCouponsPanel />}
+            {activeKey === 'audit' && (
               <div className="[&>div]:border-[var(--ob-border)] [&>div]:shadow-sm">
                 <AuditLogPanel mode="admin" />
               </div>
             )}
-            {section === 'seal' && <AdminSealPanel />}
-            {section === 'ai' && <AdminAiPanel />}
+            {activeKey === 'seal' && <AdminSealPanel />}
+            {activeKey === 'ai' && <AdminAiPanel />}
           </main>
         </div>
       </div>
@@ -354,7 +354,7 @@ function MetricCard({
 }: {
   label: string
   value: string
-  hint?: string
+  hint: string
   icon: LucideIcon
   accent?: string
 }) {
@@ -369,9 +369,7 @@ function MetricCard({
       <p className="m-0 mt-2 text-2xl font-black leading-none text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
         {value}
       </p>
-      {hint && (
-        <p className="m-0 mt-1.5 text-[10px] font-medium text-white">{hint}</p>
-      )}
+      <p className="m-0 mt-1.5 text-[10px] font-medium text-white">{hint}</p>
     </div>
   )
 }
@@ -556,9 +554,7 @@ function AdminDashboard() {
             value={`${stats.transactionsPending + stats.webhookFailures24h}`}
             hint={`${stats.transactionsPending} pending txn · ${stats.webhookFailures24h} webhook failure(s) / 24h`}
             icon={ShieldCheck}
-            accent={
-              healthIssues === 0 ? 'text-white' : 'text-white'
-            }
+            accent="text-white"
           />
         </div>
       </section>
