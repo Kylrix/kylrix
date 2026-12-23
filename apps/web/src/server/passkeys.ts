@@ -42,10 +42,9 @@ async function mirrorPasskeyIntoBetterAuth(
     name?: string | null
     deviceType?: string | null
     backedUp?: boolean
-    transports?: string[]
+    transports: string[]
     aaguid?: string | null
   },
-  options?: { updateMetadata?: boolean },
 ): Promise<string> {
   const existing = await db
     .select({ id: passkey.id, userId: passkey.userId })
@@ -57,25 +56,18 @@ async function mirrorPasskeyIntoBetterAuth(
     if (existing[0].userId !== entry.userId) {
       throw new Error('This passkey is already linked to another account.')
     }
-    if (options?.updateMetadata) {
-      await db
-        .update(passkey)
-        .set({
-          name: entry.name?.trim() || null,
-          publicKey: entry.publicKey,
-          counter: entry.counter,
-          deviceType: entry.deviceType || 'singleDevice',
-          backedUp: entry.backedUp ?? false,
-          transports: (entry.transports || []).join(','),
-          aaguid: entry.aaguid || null,
-        })
-        .where(eq(passkey.id, existing[0].id))
-    } else {
-      await db
-        .update(passkey)
-        .set({ counter: entry.counter })
-        .where(eq(passkey.id, existing[0].id))
-    }
+    await db
+      .update(passkey)
+      .set({
+        name: entry.name?.trim() || null,
+        publicKey: entry.publicKey,
+        counter: entry.counter,
+        deviceType: entry.deviceType || 'singleDevice',
+        backedUp: entry.backedUp ?? false,
+        transports: entry.transports.join(','),
+        aaguid: entry.aaguid || null,
+      })
+      .where(eq(passkey.id, existing[0].id))
     return existing[0].id
   }
 
@@ -91,7 +83,7 @@ async function mirrorPasskeyIntoBetterAuth(
       counter: entry.counter,
       deviceType: entry.deviceType || 'singleDevice',
       backedUp: entry.backedUp ?? false,
-      transports: (entry.transports || []).join(','),
+      transports: entry.transports.join(','),
       createdAt: new Date(),
       aaguid: entry.aaguid || null,
     })
@@ -235,13 +227,8 @@ export const registerPasskey = createServerFn({ method: 'POST' })
         )
       }
 
-      let wrappedBytes: Buffer
-      try {
-        const normalized = data.wrappedKey.replace(/-/g, '+').replace(/_/g, '/')
-        wrappedBytes = Buffer.from(normalized, 'base64')
-      } catch {
-        throw new Error('Vault key wrap for this passkey is invalid.')
-      }
+      const normalized = data.wrappedKey.replace(/-/g, '+').replace(/_/g, '/')
+      const wrappedBytes = Buffer.from(normalized, 'base64')
       if (wrappedBytes.length <= 28 || wrappedBytes.length > 512) {
         throw new Error('Vault key wrap for this passkey is invalid.')
       }
@@ -387,7 +374,6 @@ export const registerPasskey = createServerFn({ method: 'POST' })
               transports,
               aaguid,
             },
-            { updateMetadata: true },
           )
         } catch (error) {
           await db.delete(keychain).where(eq(keychain.id, keychainId)).catch(() => {})
@@ -526,7 +512,7 @@ export const updatePasskey = createServerFn({ method: 'POST' })
             await mirrorPasskeyIntoBetterAuth(
               {
                 userId,
-                credentialId: parsed.credentialId || data.credentialId,
+                credentialId: data.credentialId,
                 publicKey: parsed.publicKey,
                 counter: Math.max(
                   parsed.counter,
@@ -538,7 +524,6 @@ export const updatePasskey = createServerFn({ method: 'POST' })
                 transports: parsed.transports,
                 aaguid: parsed.aaguid,
               },
-              { updateMetadata: true },
             )
           } catch (error) {
             await db
@@ -719,8 +704,7 @@ function loginOptionsThrottled(key: string): boolean {
     }
     while (loginOptionsAttempts.size > 5_000) {
       const oldest = loginOptionsAttempts.keys().next().value
-      if (oldest === undefined) break
-      loginOptionsAttempts.delete(oldest)
+      loginOptionsAttempts.delete(oldest as string)
     }
   }
   const entry = loginOptionsAttempts.get(key)
