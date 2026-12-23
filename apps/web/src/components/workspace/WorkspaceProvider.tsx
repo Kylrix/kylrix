@@ -135,7 +135,7 @@ export function WorkspaceProvider({
         )
       : listed
     const hasPersonal = normalized.some(
-      (workspace) => workspace.role === 'owner' && (workspace.isPersonal || workspace.id === userId),
+      (workspace) => workspace.role === 'owner' && workspace.isPersonal,
     )
     if (!userId || hasPersonal) return normalized
     const fallback: Workspace = {
@@ -184,7 +184,6 @@ export function WorkspaceProvider({
   }, [workspaces, ownPersonalWorkspace?.id, userId])
 
   useEffect(() => {
-    if (typeof window === 'undefined') return
     const onStorage = (event: StorageEvent) => {
       if (event.key !== STORAGE_KEY) return
       const next = readStoredActiveWorkspaceId()
@@ -198,7 +197,6 @@ export function WorkspaceProvider({
   }, [workspaces, ownPersonalWorkspace?.id])
 
   useEffect(() => {
-    if (typeof window === 'undefined') return
     const onSynced = (event: Event) => {
       const detail = (event as CustomEvent<PreferencesSyncEventDetail | null>).detail
       if (!detail?.preferences) return
