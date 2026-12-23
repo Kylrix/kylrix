@@ -23,7 +23,6 @@ const STATEMENTS = [
 ]
 
 async function applyRealtimeSchema(): Promise<void> {
-  if (typeof window !== 'undefined') return
   for (const statement of STATEMENTS) {
     await db.run(sql.raw(statement))
   }
