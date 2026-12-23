@@ -604,11 +604,8 @@ export const requestAuthorizeGateCode = createServerFn({ method: 'POST' })
       }
     }
     if (!delivered && chosen === 'email') {
-      if (!email) {
-        return { ok: false as const, error: 'No email address is available on this account.' }
-      }
       const result = await sendLoopsEmail({
-        to: email,
+        to: email as string,
         template: 'twoFactor',
         subject: 'Your Kylrix authorization code',
         eyebrow: 'KYLRIX · CLIENT AUTHORIZATION',
