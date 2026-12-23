@@ -73,7 +73,6 @@ function PairPage() {
   }, [initialCode])
 
   const submitApprove = async () => {
-    if (deciding) return
     setDeciding(true)
     setError(null)
     try {
@@ -93,7 +92,6 @@ function PairPage() {
   }
 
   const decide = async (action: 'approve' | 'deny') => {
-    if (deciding) return
     if (action === 'deny') {
       setDeciding(true)
       setError(null)
