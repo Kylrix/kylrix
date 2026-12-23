@@ -1,0 +1,31 @@
+# Smithery Configuration for Kylrix MCP Server
+displayName: "Kylrix"
+description: "Model Context Protocol (MCP) server for Kylrix — zero-exposure secrets and persistent memory for agents. Give agents managed vault secrets that never enter prompts, plus durable memory, ideas, goals, and workspace objects."
+homepage: "https://kylrix.tech"
+iconUrl: "https://kylrix.tech/apple-touch-icon.png"
+repository: "https://github.com/Kylrix/kylrix"
+categories:
+  - "security"
+  - "secrets-management"
+  - "memory"
+  - "agentic"
+  - "developer-tools"
+
+startCommand:
+  type: "http"
+  url: "https://kylrix.tech/mcp"
+
+configSchema:
+  type: "object"
+  description: "Configuration options for connecting to the Kylrix MCP server."
+  properties:
+    apiKey:
+      type: "string"
+      description: "Kylrix Personal Access Token (PAT) with appropriate scopes (starts with 'kyl_pat_...')"
+      title: "API Key / PAT"
+    baseUrl:
+      type: "string"
+      description: "Base URL of the Kylrix deployment instance"
+      default: "https://kylrix.tech"
+      title: "Instance URL"
+  required: []
