@@ -62,7 +62,7 @@ export function useCachedRows<T>(name: string, fallbackName?: string) {
         const fallback = await readCacheEntry<T>(fallbackName).catch(() => null)
         const fallbackItems = cacheItems<T>(fallback)
         if (fallbackItems.length > 0) return fallbackItems
-        return entryItems.length > 0 ? entryItems : fallbackItems
+        return fallbackItems
       })
       .then((next) => setRows(next))
       .catch(() => {})
