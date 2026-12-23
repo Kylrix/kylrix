@@ -1,5 +1,5 @@
 import { staticPageHead } from '../lib/site-meta'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { ArrowLeft, Bitcoin, Check, CreditCard, Loader2, ShieldCheck } from 'lucide-react'
 import { Logo } from '../components/brand/Logo'
@@ -98,6 +98,7 @@ function BillingCheckoutPage() {
   const [method, setMethod] = useState<PaymentMethodId | null>(initialMethod)
   const [error, setError] = useState<string | null>(null)
   const [starting, setStarting] = useState(false)
+  const startingRef = useRef(false)
 
   const ledgerKey = appliedCoupon
     ? appliedCoupon.planId.replace(/_MONTH$/, '').replace(/_YEAR$/, '')
@@ -177,15 +178,16 @@ function BillingCheckoutPage() {
 
   const isTeamsPlan = plan.ledgerKey === 'TEAMS'
 
-  const onContinue = async () => {
-    if (!method || starting) return
+  const onContinue = async (selectedMethod: PaymentMethodId) => {
+    if (startingRef.current) return
+    startingRef.current = true
     setStarting(true)
     setError(null)
     try {
       const result = await startCheckout({
         data: {
           planId: `${plan.ledgerKey}_${months >= 12 ? 'YEAR' : 'MONTH'}`,
-          method,
+          method: selectedMethod,
           months,
           seats: isTeamsPlan ? seats : null,
           countryCode: 'US',
@@ -206,6 +208,7 @@ function BillingCheckoutPage() {
     } catch {
       setError('Could not reach the payment provider. Please try again.')
     } finally {
+      startingRef.current = false
       setStarting(false)
     }
   }
@@ -297,7 +300,7 @@ function BillingCheckoutPage() {
                   −
                 </button>
                 <span className="text-sm font-semibold text-[var(--ob-text-strong)]">
-                  {seats} seat{seats === 1 ? '' : 's'}
+                  {seats} seats
                 </span>
                 <button
                   type="button"
@@ -348,7 +351,7 @@ function BillingCheckoutPage() {
             <div className="flex items-center justify-between text-xs text-white">
               <span>
                 {plan.name} · {effectiveMonths} month{effectiveMonths > 1 ? 's' : ''}
-                {isTeamsPlan ? ` · ${seats} seat${seats === 1 ? '' : 's'}` : ''}
+                {isTeamsPlan ? ` · ${seats} seats` : ''}
               </span>
               <span>${formatUsdPrice(monthlyTotal)} / month</span>
             </div>
@@ -392,7 +395,7 @@ function BillingCheckoutPage() {
 
           <button
             type="button"
-            onClick={() => void onContinue()}
+            onClick={method ? () => void onContinue(method) : undefined}
             disabled={!method || starting}
             className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[var(--ob-primary)] text-xs font-semibold text-[var(--ob-on-primary)] transition-colors hover:bg-[var(--ob-primary-dark)] disabled:opacity-60"
           >
