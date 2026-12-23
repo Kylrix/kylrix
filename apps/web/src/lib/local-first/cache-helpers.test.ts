@@ -97,6 +97,16 @@ describe('trash cache normalization', () => {
       payload: { id: 't', account: 'Acme' },
     })
     expect(trashItemFromLocalRow('agent', { id: 'a' }).title).toBe('Untitled session')
+    expect(trashItemFromLocalRow('flow', { id: 'flow-empty' }).title).toBe('Untitled flow')
+    expect(trashItemFromLocalRow('totp', { id: 'totp-empty' }).title).toBe('Untitled authenticator')
+  })
+
+  it('breaks deletedAt ties by title', async () => {
+    await writeTrashCache([
+      { kind: 'idea', id: 'z', title: 'Zulu', deletedAt: '2026-01-01T00:00:00.000Z' },
+      { kind: 'idea', id: 'a', title: 'Alpha', deletedAt: '2026-01-01T00:00:00.000Z' },
+    ])
+    expect((await readTrashCache()).map((row) => row.id)).toEqual(['a', 'z'])
   })
 
   it('reads, writes, deduplicates and removes cache rows', async () => {

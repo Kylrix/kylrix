@@ -7,6 +7,16 @@ const state = vi.hoisted(() => ({
   failEntryKeys: new Set<string>(),
   failGetLocal: false,
   failInvalidate: false,
+  cacheByKind: {
+    goal: 'goals',
+    idea: 'ideas',
+    event: 'events',
+    form: 'forms',
+    flow: 'flows',
+    vault: 'vault:secrets',
+    totp: 'vault:totp',
+    agent: 'agent-sessions',
+  } as Record<string, string>,
   localRow: null as Record<string, unknown> | null,
   getCalls: [] as Array<{ kind: string; id: string }>,
   savedRows: [] as Array<{ kind: string; row: Record<string, unknown> }>,
@@ -37,16 +47,7 @@ vi.mock('../offline/store', () => ({
 }))
 
 vi.mock('./registry', () => ({
-  CACHE_BY_KIND: {
-    goal: 'goals',
-    idea: 'ideas',
-    event: 'events',
-    form: 'forms',
-    flow: 'flows',
-    vault: 'vault:secrets',
-    totp: 'vault:totp',
-    agent: 'agent-sessions',
-  },
+  CACHE_BY_KIND: state.cacheByKind,
   getLocalRow: async (kind: string, id: string) => {
     state.getCalls.push({ kind, id })
     if (state.failGetLocal) throw new Error('local read failed')
@@ -85,6 +86,14 @@ beforeEach(() => {
   state.getCalls = []
   state.savedRows = []
   state.invalidated = []
+  state.cacheByKind.goal = 'goals'
+  state.cacheByKind.idea = 'ideas'
+  state.cacheByKind.event = 'events'
+  state.cacheByKind.form = 'forms'
+  state.cacheByKind.flow = 'flows'
+  state.cacheByKind.vault = 'vault:secrets'
+  state.cacheByKind.totp = 'vault:totp'
+  state.cacheByKind.agent = 'agent-sessions'
 })
 
 describe('remote object cache updates', () => {
@@ -95,9 +104,10 @@ describe('remote object cache updates', () => {
   })
 
   it('ignores missing cache mapping', async () => {
+    delete state.cacheByKind.idea
     await applyRemoteObjectChange({
-      kind: 'archive' as never,
-      id: 'a1',
+      kind: 'idea',
+      id: 'i1',
       action: 'update',
       payload: {},
     })
@@ -244,6 +254,34 @@ describe('remote object cache updates', () => {
     })
     const rows = state.caches.get('events') as Array<{ id: string }>
     expect(rows.map((row) => row.id)).toEqual(['b', 'a', 'z'])
+
+    state.caches.set('events', [{ id: 'm2' }, { id: 'm1' }, { id: 'm3', startTime: '2026-01-01' }])
+    await applyRemoteObjectChange({
+      kind: 'event',
+      id: 'm1',
+      action: 'update',
+      payload: {},
+    })
+    expect((state.caches.get('events') as Array<{ id: string }>).map((row) => row.id)).toEqual([
+      'm1',
+      'm2',
+      'm3',
+    ])
+  })
+
+  it('sorts non-event rows that lack timestamps by id', async () => {
+    state.caches.set('ideas', [{ id: 'z' }, { id: 'y' }, { id: 'x' }])
+    await applyRemoteObjectChange({
+      kind: 'idea',
+      id: 'w',
+      action: 'update',
+      payload: {},
+    })
+    expect((state.caches.get('ideas') as Array<{ id: string }>).map((row) => row.id).slice(-3)).toEqual([
+      'x',
+      'y',
+      'z',
+    ])
   })
 
   it('drops malformed cache rows that lack ids', async () => {
@@ -372,6 +410,21 @@ describe('remote deletes and trash flags', () => {
     state.caches.set('ideas', [{ id: 'i1', updatedAt: '2026-03-01T00:00:00.000Z' }])
     await applyRemoteObjectChange({ kind: 'idea', id: 'i1', action: 'delete', payload: null })
     expect(state.caches.get('ideas')).toEqual([])
+    state.caches.set('ideas', [{ id: 'i2', updatedAt: '2026-03-01T00:00:00.000Z' }])
+    await applyRemoteObjectChange({
+      kind: 'idea',
+      id: 'i2',
+      action: 'delete',
+      payload: { updatedAt: '2026-02-01T00:00:00.000Z' },
+    })
+    expect((state.caches.get('ideas') as Array<{ id: string }>).map((row) => row.id)).toEqual(['i2'])
+    await applyRemoteObjectChange({
+      kind: 'idea',
+      id: 'i2',
+      action: 'delete',
+      payload: { updatedAt: '2026-04-01T00:00:00.000Z' },
+    })
+    expect(state.caches.get('ideas')).toEqual([])
   })
 
   it('handles detail cache lookup failures and missing entries', async () => {
@@ -464,6 +517,21 @@ describe('detail caches', () => {
       payload: { title: 'Agent' },
     })
     expect(state.entries.has('agent:session:a1')).toBe(false)
+  })
+
+  it('tolerates detail cache lookup failures on updates', async () => {
+    state.caches.set('forms', [])
+    state.failEntryKeys.add('form:f9')
+    await applyRemoteObjectChange({
+      kind: 'form',
+      id: 'f9',
+      action: 'update',
+      payload: { title: 'Still saved' },
+    })
+    expect((state.caches.get('forms') as Array<Record<string, unknown>>)[0]).toMatchObject({
+      id: 'f9',
+      title: 'Still saved',
+    })
   })
 
   it('keeps detail merges over current detail state', async () => {
@@ -588,6 +656,46 @@ describe('pending local merge', () => {
       pendingBaseUpdatedAt: '2026-02-02',
       updatedAt: '2026-02-02',
     })
+  })
+
+  it('drops nullish pending values when compared with existing server fields', async () => {
+    state.caches.set('ideas', [{ id: 'i1', title: 'Server', note: 'Server note' }])
+    state.localRow = {
+      id: 'i1',
+      title: null,
+      note: 'Local note',
+      pendingAction: 'update',
+      pendingPatch: { title: null, note: 'Local note' },
+    }
+    await applyRemoteObjectChange({
+      kind: 'idea',
+      id: 'i1',
+      action: 'update',
+      payload: { title: 'Server', note: 'Server note' },
+    })
+    expect(state.savedRows[0].row).toMatchObject({
+      id: 'i1',
+      title: null,
+      note: 'Local note',
+    })
+    expect(state.savedRows[0].row.pendingPatch).toEqual({ title: null, note: 'Local note' })
+
+    state.savedRows = []
+    state.localRow = {
+      id: 'i1',
+      title: 'Local title',
+      note: null,
+      pendingAction: 'update',
+      pendingPatch: { title: 'Local title', note: null },
+    }
+    state.caches.set('ideas', [{ id: 'i1', title: 'Server', note: 'Server note' }])
+    await applyRemoteObjectChange({
+      kind: 'idea',
+      id: 'i1',
+      action: 'update',
+      payload: { title: 'Server', note: 'Server note' },
+    })
+    expect(state.savedRows[0].row.pendingPatch).toEqual({ title: 'Local title', note: null })
   })
 
   it('handles object comparisons and unserializable values in patches', async () => {

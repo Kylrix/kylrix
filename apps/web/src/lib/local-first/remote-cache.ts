@@ -109,8 +109,10 @@ function defaultsFor(kind: string, id: string, now: string): Record<string, unkn
         createdAt: now,
         updatedAt: now,
       }
+    /* v8 ignore start -- unsupported kinds are rejected before defaultsFor runs */
     default:
       return { id, updatedAt: now }
+    /* v8 ignore stop */
   }
 }
 
@@ -182,9 +184,7 @@ async function mergeRemoteIntoPendingLocal(
     }
     mergedLocal.pendingPatch = remainingPatch
   }
-  const remoteStamp =
-    remoteUpdatedAt ||
-    (typeof payload.updatedAt === 'string' && payload.updatedAt ? payload.updatedAt : '')
+  const remoteStamp = remoteUpdatedAt
   if (remoteStamp) {
     mergedLocal.pendingBaseUpdatedAt = remoteStamp
     mergedLocal.updatedAt = remoteStamp

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   listPending: vi.fn(),
@@ -23,6 +23,10 @@ async function loadModule(): Promise<Module> {
   vi.resetModules()
   return import('./sync-status')
 }
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -108,6 +112,63 @@ describe('useSyncPending', () => {
     })
     await waitFor(() => expect(mocks.listPending).toHaveBeenCalledTimes(3))
     expect(result.current).toBe(true)
+  })
+
+  it('replaces same-sized pending sets, coalesces refreshes, and clears pending timers on stop', async () => {
+    mocks.listPending
+      .mockResolvedValueOnce([{ key: 'idea:i1' }])
+      .mockResolvedValueOnce([{ key: 'goal:g1' }])
+      .mockResolvedValueOnce([])
+    const { useSyncPending } = await loadModule()
+    const { result, unmount } = renderHook(() => useSyncPending('idea', 'i1'))
+    await waitFor(() => expect(result.current).toBe(true))
+    const goalHook = renderHook(() => useSyncPending('goal', 'g1'))
+    expect(goalHook.result.current).toBe(false)
+
+    act(() => {
+      mocks.changeCallback?.({ store: 'pending' })
+      mocks.changeCallback?.({ store: 'pending' })
+    })
+    await waitFor(() => expect(goalHook.result.current).toBe(true))
+    expect(result.current).toBe(false)
+    expect(mocks.listPending).toHaveBeenCalledTimes(2)
+
+    act(() => {
+      mocks.changeCallback?.({ store: 'pending' })
+    })
+    goalHook.unmount()
+    unmount()
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(mocks.listPending).toHaveBeenCalledTimes(2)
+    expect(mocks.unsubscribeChanges).toHaveBeenCalledTimes(1)
+  })
+
+  it('skips scheduling when window is unavailable', async () => {
+    const { useSyncPending } = await loadModule()
+    const { unmount } = renderHook(() => useSyncPending('idea', 'i1'))
+    await waitFor(() => expect(mocks.listPending).toHaveBeenCalledTimes(1))
+    vi.stubGlobal('window', undefined)
+    try {
+      act(() => {
+        mocks.changeCallback?.({ store: 'pending' })
+      })
+    } finally {
+      vi.unstubAllGlobals()
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(mocks.listPending).toHaveBeenCalledTimes(1)
+    unmount()
+  })
+
+  it('serves a false snapshot during server rendering', async () => {
+    const { useSyncPending } = await loadModule()
+    const { createElement } = await import('react')
+    const { renderToString } = await import('react-dom/server')
+    function Probe() {
+      const pending = useSyncPending('idea', 'i1')
+      return createElement('span', null, pending ? 'pending' : 'idle')
+    }
+    expect(renderToString(createElement(Probe))).toContain('idle')
   })
 
   it('returns false for missing identity, handles empty event details, and tolerates list errors', async () => {

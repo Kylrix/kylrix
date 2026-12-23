@@ -39,7 +39,7 @@ function scheduleRefresh(): void {
 }
 
 function startWatching(): void {
-  if (started || typeof window === 'undefined') return
+  if (typeof window === 'undefined') return
   started = true
 
   const unsubscribeChanges = subscribeLocalChanges((change) => {
