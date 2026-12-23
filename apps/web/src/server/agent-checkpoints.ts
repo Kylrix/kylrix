@@ -254,6 +254,7 @@ export async function createCheckpoint(
   if (refs && refs.length > CHECKPOINT_STATE_MAX) throw new Error('checkpoint refs too large')
 
   let inserted: CheckpointRow | null = null
+  let insertedAt = ''
   let lastError: unknown = null
 
   for (let attempt = 0; attempt < 3 && !inserted; attempt += 1) {
@@ -290,6 +291,7 @@ export async function createCheckpoint(
     try {
       await db.insert(agenticSessionCheckpoints).values(row)
       inserted = shapeCheckpoint(row as typeof agenticSessionCheckpoints.$inferSelect)
+      insertedAt = now
     } catch (error) {
       lastError = error
       if (!isUniqueViolation(error)) throw error
@@ -309,11 +311,11 @@ export async function createCheckpoint(
     }
   }
 
-  if (!inserted) throw lastError ?? new Error('could not allocate checkpoint sequence')
+  if (!inserted) throw lastError
 
   await db
     .update(agenticSessions)
-    .set({ updatedAt: inserted.createdAt ?? new Date().toISOString() })
+    .set({ updatedAt: insertedAt })
     .where(eq(agenticSessions.id, input.sessionId))
 
   return { checkpoint: inserted, deduped: false }
