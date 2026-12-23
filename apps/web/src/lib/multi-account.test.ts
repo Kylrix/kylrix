@@ -279,3 +279,101 @@ describe('storage failure resilience', () => {
     removeItem.mockRestore()
   })
 })
+
+describe('session result edge cases and non-browser guards', () => {
+  it('handles primitive results, missing data wrappers, and non-string errors', async () => {
+    mocks.authClient.multiSession = {
+      listDeviceSessions: vi.fn().mockResolvedValue(null),
+    }
+    expect(await listDeviceAccounts()).toEqual([])
+
+    mocks.authClient.multiSession = {
+      listDeviceSessions: vi.fn().mockResolvedValue({ error: 42 }),
+    }
+    expect(await listDeviceAccounts()).toEqual([])
+
+    mocks.authClient.multiSession = {
+      setActive: vi.fn().mockResolvedValue({}),
+    }
+    expect(await setActiveAccountSession('t')).toEqual({ ok: true })
+  })
+
+  it('normalizes entries with missing or non-string session fields', async () => {
+    const listDeviceSessions = vi.fn().mockResolvedValue({
+      data: [
+        {
+          session: { id: 1, token: 2, userId: 3 },
+          user: { id: 4 },
+        },
+        {
+          session: { id: 's3', token: 't3', userId: 'session-user', expiresAt: 123 },
+          user: { id: 5, name: 6, email: 7, image: 8 },
+        },
+      ],
+    })
+    mocks.authClient.multiSession = { listDeviceSessions }
+    await expect(listDeviceAccounts()).resolves.toEqual([
+      {
+        session: {
+          id: 's3',
+          token: 't3',
+          userId: 'session-user',
+          expiresAt: undefined,
+        },
+        user: {
+          id: 'session-user',
+          name: null,
+          email: null,
+          image: null,
+        },
+      },
+    ])
+  })
+
+  it('replaces remembered accounts with the same id', () => {
+    rememberKnownAccount({ id: 'same', email: 'first@example.test' }, { setActive: false })
+    rememberKnownAccount({ id: 'same', email: 'second@example.test' }, { setActive: false })
+    expect(readKnownAccounts()).toEqual([
+      { id: 'same', email: 'second@example.test', name: null, image: null },
+    ])
+  })
+
+  it('returns safe defaults when window is unavailable', async () => {
+    vi.stubGlobal('window', undefined)
+    try {
+      expect(readKnownAccounts()).toEqual([])
+      expect(() => rememberKnownAccount({ id: 'u', email: 'u@example.test' })).not.toThrow()
+      expect(() => forgetKnownAccount({ id: 'u' })).not.toThrow()
+      expect(getActiveAccountId()).toBeNull()
+      expect(markAccountTransitionPending('u')).toBeNull()
+      expect(getPendingAccountTransition()).toBeNull()
+      expect(() => clearAccountTransitionPending()).not.toThrow()
+      await expect(signOutAndReset()).resolves.toBeUndefined()
+      expect(mocks.purgeLocalAccountData).toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+})
+
+it('skips writing known accounts when window disappears mid-call', () => {
+  const originalWindow = window
+  const storage = {
+    getItem: vi.fn(() => null),
+    setItem: vi.fn(),
+    removeItem: vi.fn(),
+  }
+  const fakeWindow = {
+    get localStorage() {
+      vi.stubGlobal('window', undefined)
+      return storage
+    },
+  }
+  vi.stubGlobal('window', fakeWindow)
+  try {
+    rememberKnownAccount({ id: 'u', email: 'u@example.test' }, { setActive: false })
+    expect(storage.setItem).not.toHaveBeenCalled()
+  } finally {
+    vi.stubGlobal('window', originalWindow)
+  }
+})

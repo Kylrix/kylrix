@@ -237,9 +237,7 @@ export async function listDeviceAccounts(): Promise<DeviceAccountSession[]> {
       .map(normalizeDeviceSession)
       .filter((entry): entry is DeviceAccountSession => Boolean(entry))
       .map((entry) => {
-        if (entry.user.email || entry.user.id) {
-          rememberKnownAccount(entry.user, { setActive: false })
-        }
+        rememberKnownAccount(entry.user, { setActive: false })
         return entry
       })
   } catch {
