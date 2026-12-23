@@ -59,6 +59,9 @@ describe('renderMarkdownHtml', () => {
     expect(bad).not.toContain('<img')
     const noAlt = renderMarkdownHtml('![](javascript:x)')
     expect(noAlt).toBe('<p></p>\n')
+    const emptyAlt = renderMarkdownHtml('![](data:image/png;base64,AAAA)')
+    expect(emptyAlt).toContain('src="data:image/png;base64,AAAA"')
+    expect(emptyAlt).toContain('alt=""')
   })
 
   it('renders autolinks and inline formatting', () => {
