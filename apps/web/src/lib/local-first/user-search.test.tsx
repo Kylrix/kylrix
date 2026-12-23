@@ -209,6 +209,74 @@ describe('useLiveUserSearch', () => {
     expect(mocks.searchUsers).toHaveBeenCalledWith({ data: { query: 'alice', limit: 20 } })
   })
 
+  it('scores substring usernames, missing names and deterministic sort ties', () => {
+    vi.useFakeTimers()
+    setCache([
+      { id: 'u10', name: 'Same', username: 'xalice' },
+      { id: 'uB', name: 'Tie', username: 'xalice' },
+      { id: 'uA', name: 'Tie', username: 'xalice' },
+      { id: 'uD', username: 'xalice' },
+      { id: 'uC', username: 'xalice' },
+      { id: 'u12', username: 'alice' },
+    ])
+    const { result } = renderHook(() => useLiveUserSearch('alice', { limit: 20 }))
+    expect(result.current.results.map((row) => row.id)).toEqual([
+      'u12',
+      'uC',
+      'uD',
+      'u10',
+      'uA',
+      'uB',
+    ])
+    expect(result.current.results[0]).toMatchObject({ name: '@alice', username: 'alice' })
+    expect(result.current.results.find((row) => row.id === 'u10')).toMatchObject({
+      name: 'Same',
+      username: 'xalice',
+    })
+  })
+
+  it('ignores stale rejected searches', async () => {
+    vi.useFakeTimers()
+    let rejectFirst!: (error: unknown) => void
+    let resolveSecond!: (value: unknown[]) => void
+    mocks.searchUsers
+      .mockImplementationOnce(
+        () =>
+          new Promise((_resolve, reject) => {
+            rejectFirst = reject
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveSecond = resolve
+          }),
+      )
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const { result, rerender } = renderHook(({ query }) => useLiveUserSearch(query), {
+      initialProps: { query: 'al' },
+    })
+    act(() => {
+      vi.advanceTimersByTime(180)
+    })
+    rerender({ query: 'ali' })
+    act(() => {
+      vi.advanceTimersByTime(180)
+    })
+    await act(async () => {
+      rejectFirst(new Error('stale'))
+      await Promise.resolve()
+    })
+    expect(errorSpy).not.toHaveBeenCalled()
+    expect(result.current.loading).toBe(true)
+    await act(async () => {
+      resolveSecond([])
+      await Promise.resolve()
+    })
+    expect(result.current.loading).toBe(false)
+    errorSpy.mockRestore()
+  })
+
   it('ignores malformed cache shapes', async () => {
     vi.useFakeTimers()
     setCache('not-an-array')

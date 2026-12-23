@@ -24,7 +24,6 @@ function readCachedUsers(): SearchUserCacheRow[] {
 }
 
 function cachedUserSearch(needle: string, limit: number): UserSearchResult[] {
-  if (!needle) return []
   const tokens = needle.split(/\s+/).filter(Boolean)
   const scored: Array<{ row: SearchUserCacheRow; score: number }> = []
   for (const row of readCachedUsers()) {
@@ -61,7 +60,7 @@ function cachedUserSearch(needle: string, limit: number): UserSearchResult[] {
         typeof row.username === 'string' ? row.username.replace(/^@+/, '').trim() : ''
       return {
         id: row.id,
-        name: (name || (username ? `@${username}` : 'Kylrix user')).trim(),
+        name: (name || `@${username}`).trim(),
         username: username || null,
         image: typeof row.image === 'string' ? row.image : null,
         updatedAt: typeof row.updatedAt === 'string' ? row.updatedAt : '',
