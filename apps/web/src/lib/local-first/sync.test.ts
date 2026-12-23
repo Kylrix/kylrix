@@ -2702,3 +2702,966 @@ describe('agent sync', () => {
     expect(mocks.updateAgentSession).not.toHaveBeenCalled()
   })
 })
+
+function collectEvents(names: string[]) {
+  const events: Array<{ type: string; detail?: unknown }> = []
+  const listeners = names.map((name) => {
+    const listener = (event: Event) => {
+      events.push({ type: name, detail: (event as CustomEvent).detail })
+    }
+    window.addEventListener(name, listener)
+    return { name, listener }
+  })
+  return {
+    events,
+    stop() {
+      for (const { name, listener } of listeners) {
+        window.removeEventListener(name, listener)
+      }
+    },
+  }
+}
+
+const SYNC_EVENTS = [
+  'kylrix-local-synced',
+  'kylrix-local-sync-error',
+  'kylrix-local-sync-conflict',
+  'kylrix-local-restored',
+  'kylrix:vault-changed',
+  'kylrix:totp-changed',
+  'kylrix:trash-changed',
+]
+
+describe('restore sync and finalization', () => {
+  it('restores entities and re-queues pending updates', async () => {
+    await startSync()
+    const listener = collectEvents(SYNC_EVENTS)
+    try {
+      seedLocal('idea', {
+        id: 'i1',
+        title: 'Restored',
+        pendingAction: 'update',
+        pendingDelete: true,
+        pendingPatch: { title: true },
+        shareChanged: true,
+        pendingBaseUpdatedAt: 'base',
+        updatedAt: 'old',
+        deletedAt: 'trash-date',
+      })
+      queue(entry({ kind: 'idea', id: 'i1', action: 'restore', expectedUpdatedAt: 'trash-base' }))
+      await flush()
+    } finally {
+      listener.stop()
+    }
+    expect(dataOf(mocks.restoreTrashItem)).toEqual({
+      kind: 'idea',
+      id: 'i1',
+      expectedUpdatedAt: 'trash-base',
+    })
+    expect(mocks.removeTrashCacheItem).toHaveBeenCalledWith('idea', 'i1')
+    expect(mocks.saveLocalRow).toHaveBeenCalledWith(
+      'idea',
+      expect.objectContaining({
+        id: 'i1',
+        pendingAction: 'update',
+        pendingBaseUpdatedAt: SERVER_UPDATED_AT,
+      }),
+    )
+    const saved = localMap('idea').get('i1')
+    expect(saved).toMatchObject({
+      pendingBaseUpdatedAt: SERVER_UPDATED_AT,
+      pendingAction: 'update',
+    })
+    expect(saved).not.toHaveProperty('deletedAt')
+    expect(saved).not.toHaveProperty('pendingDelete')
+    expect(mocks.enqueuePending).toHaveBeenCalledWith('idea', 'i1', 'upsert')
+    expect(listener.events).toEqual(
+      expect.arrayContaining([
+        {
+          type: 'kylrix-local-restored',
+          detail: { kind: 'idea', id: 'i1' },
+        },
+        { type: 'kylrix-local-synced', detail: { kind: 'idea', id: 'i1' } },
+      ]),
+    )
+    expect(listener.events.some((event) => event.type === 'kylrix:trash-changed')).toBe(true)
+  })
+
+  it('restores pending vault creates locally without calling the server', async () => {
+    await startSync()
+    const listener = collectEvents(SYNC_EVENTS)
+    try {
+      seedLocal('vault', {
+        id: 'v1',
+        name: 'Vault',
+        pendingKind: 'create',
+        updatedAt: 'old',
+        isTrashed: true,
+      })
+      queue(entry({ kind: 'vault', id: 'v1', action: 'restore' }))
+      await flush()
+    } finally {
+      listener.stop()
+    }
+    expect(mocks.restoreTrashItem).not.toHaveBeenCalled()
+    expect(localMap('vault').get('v1')).toMatchObject({
+      pendingKind: 'create',
+      pendingBaseUpdatedAt: null,
+    })
+    expect(mocks.enqueuePending).toHaveBeenCalledWith('vault', 'v1', 'upsert')
+    expect(listener.events.some((event) => event.type === 'kylrix:vault-changed')).toBe(true)
+    expect(listener.events.some((event) => event.type === 'kylrix-local-restored')).toBe(true)
+  })
+
+  it('restores vault rows with pending fields as updates', async () => {
+    await startSync()
+    seedLocal('vault', {
+      id: 'v1',
+      name: 'Vault',
+      shareChanged: true,
+      pendingBaseUpdatedAt: 'base',
+    })
+    queue(entry({ kind: 'vault', id: 'v1', action: 'restore' }))
+    await flush()
+    expect(localMap('vault').get('v1')).toMatchObject({
+      pendingKind: 'update',
+      pendingBaseUpdatedAt: SERVER_UPDATED_AT,
+    })
+    expect(mocks.enqueuePending).toHaveBeenCalledWith('vault', 'v1', 'upsert')
+  })
+
+  it('keeps existing base versions when restore responses omit updatedAt', async () => {
+    await startSync()
+    mocks.restoreTrashItem.mockResolvedValue({})
+    seedLocal('goal', {
+      id: 'g1',
+      title: 'Goal',
+      pendingAction: 'update',
+      pendingBaseUpdatedAt: 'keep-base',
+      updatedAt: 'old',
+    })
+    queue(entry({ kind: 'goal', id: 'g1', action: 'restore' }))
+    await flush()
+    expect(localMap('goal').get('g1')).toMatchObject({
+      pendingAction: 'update',
+      pendingBaseUpdatedAt: 'keep-base',
+    })
+  })
+
+  it('writes restored snapshots to cache or clears local rows when no pending edits exist', async () => {
+    await startSync()
+    seedLocal('goal', {
+      id: 'g1',
+      title: 'Restored',
+      updatedAt: 'old',
+      deletedAt: 'trash-date',
+      isTrashed: true,
+      isTrash: true,
+      isDeleted: true,
+    })
+    queue(entry({ kind: 'goal', id: 'g1', action: 'restore' }))
+    await flush()
+    expect(mocks.removeLocalRow).toHaveBeenCalledWith('goal', 'g1')
+    expect(mocks.writeCache).toHaveBeenCalledWith(
+      'goals',
+      [
+        expect.objectContaining({
+          id: 'g1',
+          title: 'Restored',
+          updatedAt: SERVER_UPDATED_AT,
+        }),
+      ],
+    )
+    const cached = mocks.state.caches.get('goals')?.[0]
+    expect(cached).not.toHaveProperty('deletedAt')
+    expect(cached).not.toHaveProperty('isTrashed')
+    expect(cached).not.toHaveProperty('isTrash')
+    expect(cached).not.toHaveProperty('isDeleted')
+
+    mocks.removeLocalRow.mockClear()
+    mocks.writeCache.mockClear()
+    mocks.state.caches.clear()
+    mocks.state.pending = []
+    const snapshot = { id: 'g2', title: 'Snapshot', updatedAt: 'old', deletedAt: 'x' }
+    mocks.getLocalRow
+      .mockResolvedValueOnce(snapshot)
+      .mockResolvedValueOnce(snapshot)
+      .mockResolvedValueOnce(null)
+    queue(entry({ kind: 'goal', id: 'g2', action: 'restore', key: 'goal:g2' }))
+    await flush()
+    expect(mocks.removeLocalRow).not.toHaveBeenCalled()
+    expect(mocks.writeCache).toHaveBeenCalledWith(
+      'goals',
+      [expect.objectContaining({ id: 'g2', title: 'Snapshot', updatedAt: SERVER_UPDATED_AT })],
+    )
+  })
+
+  it('invalidates freshness when a restored row has no local snapshot', async () => {
+    await startSync()
+    queue(entry({ kind: 'goal', id: 'missing', action: 'restore' }))
+    await flush()
+    expect(mocks.invalidateCacheFreshness).toHaveBeenCalledWith('goals')
+
+    mocks.invalidateCacheFreshness.mockClear()
+    mocks.state.pending = []
+    queue(entry({ kind: 'vault', id: 'missing-v', action: 'restore', key: 'vault:missing-v' }))
+    await flush()
+    expect(mocks.invalidateCacheFreshness).not.toHaveBeenCalled()
+  })
+
+  it('returns early from restore finalization when ack fails', async () => {
+    await startSync()
+    const listener = collectEvents(SYNC_EVENTS)
+    try {
+      mocks.ackPending.mockResolvedValueOnce(false)
+      seedLocal('goal', {
+        id: 'g1',
+        title: 'Goal',
+        pendingAction: 'update',
+        updatedAt: 'old',
+      })
+      queue(entry({ kind: 'goal', id: 'g1', action: 'restore' }))
+      await flush()
+    } finally {
+      listener.stop()
+    }
+    expect(mocks.removeTrashCacheItem).not.toHaveBeenCalled()
+    expect(mocks.saveLocalRow).not.toHaveBeenCalled()
+    expect(mocks.enqueuePending).not.toHaveBeenCalled()
+    expect(listener.events).toEqual([])
+  })
+
+  it('treats not-found restore errors as trashed conflicts', async () => {
+    await startSync()
+    const listener = collectEvents(SYNC_EVENTS)
+    try {
+      mocks.restoreTrashItem.mockRejectedValue(new Error('Item not found'))
+      seedLocal('totp', {
+        id: 't1',
+        issuer: 'Issuer',
+        pendingKind: 'update',
+        updatedAt: 'old',
+      })
+      queue(entry({ kind: 'totp', id: 't1', action: 'restore' }))
+      await flush()
+    } finally {
+      listener.stop()
+    }
+    expect(mocks.removeLocalRow).toHaveBeenCalledWith('totp', 't1')
+    expect(mocks.removeTrashCacheItem).toHaveBeenCalledWith('totp', 't1')
+    expect(listener.events).toEqual(
+      expect.arrayContaining([
+        {
+          type: 'kylrix-local-sync-conflict',
+          detail: { kind: 'totp', id: 't1', conflict: 'trashed' },
+        },
+        { type: 'kylrix:vault-changed', detail: null },
+        { type: 'kylrix:totp-changed', detail: null },
+        { type: 'kylrix:trash-changed', detail: null },
+        {
+          type: 'kylrix-local-restored',
+          detail: { kind: 'totp', id: 't1' },
+        },
+        { type: 'kylrix-local-synced', detail: { kind: 'totp', id: 't1' } },
+      ]),
+    )
+  })
+
+  it('propagates non-not-found restore errors to retry handling', async () => {
+    await startSync()
+    const listener = collectEvents(SYNC_EVENTS)
+    try {
+      mocks.restoreTrashItem
+        .mockRejectedValueOnce(new Error('network down'))
+        .mockRejectedValueOnce('string failure')
+      seedLocal('goal', { id: 'g1', updatedAt: 'old' })
+      queue(entry({ kind: 'goal', id: 'g1', action: 'restore' }))
+      await flush()
+      expect(listener.events).toContainEqual({
+        type: 'kylrix-local-sync-error',
+        detail: { kind: 'goal', id: 'g1', message: 'network down' },
+      })
+      expect(mocks.updatePending).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'g1' }),
+        expect.objectContaining({ attempts: 1 }),
+      )
+
+      listener.events.length = 0
+      mocks.state.pending = []
+      mocks.updatePending.mockClear()
+      seedLocal('goal', { id: 'g2', updatedAt: 'old' })
+      queue(entry({ kind: 'goal', id: 'g2', action: 'restore', key: 'goal:g2' }))
+      await flush()
+      expect(listener.events).toContainEqual({
+        type: 'kylrix-local-sync-error',
+        detail: { kind: 'goal', id: 'g2', message: 'string failure' },
+      })
+    } finally {
+      listener.stop()
+    }
+  })
+})
+
+describe('conflict finalization', () => {
+  it('discards conflicting deletes and trashed cache rows', async () => {
+    await startSync()
+    const listener = collectEvents(SYNC_EVENTS)
+    try {
+      mocks.deleteGoal.mockResolvedValue({ conflict: 'trashed' })
+      mocks.state.caches.set('goals', [{ id: 'g1', title: 'Cache' }])
+      seedLocal('goal', { ...row({ id: 'g1', updatedAt: 'same' }) })
+      queue(entry({ kind: 'goal', id: 'g1', action: 'delete' }))
+      await flush()
+    } finally {
+      listener.stop()
+    }
+    expect(mocks.removeLocalRow).toHaveBeenCalledWith('goal', 'g1')
+    expect(mocks.writeCache).toHaveBeenCalledWith('goals', [])
+    expect(listener.events).toEqual(
+      expect.arrayContaining([
+        {
+          type: 'kylrix-local-sync-conflict',
+          detail: { kind: 'goal', id: 'g1', conflict: 'trashed' },
+        },
+        { type: 'kylrix-local-synced', detail: { kind: 'goal', id: 'g1' } },
+      ]),
+    )
+  })
+
+  it('preserves cache rows for stale delete conflicts and skips changed local rows', async () => {
+    await startSync()
+    mocks.deleteGoal.mockResolvedValue({ conflict: 'stale' })
+    mocks.state.caches.set('goals', [{ id: 'g1', title: 'Cache' }])
+    seedLocal('goal', { ...row({ id: 'g1', updatedAt: 'same' }) })
+    queue(entry({ kind: 'goal', id: 'g1', action: 'delete' }))
+    await flush()
+    expect(mocks.removeLocalRow).toHaveBeenCalledWith('goal', 'g1')
+    expect(mocks.writeCache).not.toHaveBeenCalled()
+
+    mocks.removeLocalRow.mockClear()
+    mocks.state.pending = []
+    const snapshot = row({ id: 'g2', updatedAt: 'old' })
+    const current = row({ id: 'g2', updatedAt: 'new' })
+    mocks.getLocalRow
+      .mockResolvedValueOnce(snapshot)
+      .mockResolvedValueOnce(snapshot)
+      .mockResolvedValueOnce(current)
+    queue(entry({ kind: 'goal', id: 'g2', action: 'delete', key: 'goal:g2' }))
+    await flush()
+    expect(mocks.removeLocalRow).not.toHaveBeenCalled()
+  })
+
+  it('discards conflicting upserts and removes vault cache rows', async () => {
+    await startSync()
+    mocks.updateTotpSecret.mockResolvedValue({ conflict: 'trashed' })
+    seedLocal('totp', {
+      id: 't1',
+      issuer: 'Issuer',
+      pendingKind: 'update',
+      updatedAt: 'same',
+    })
+    queue(entry({ kind: 'totp', id: 't1' }))
+    await flush()
+    expect(mocks.removeLocalRow).toHaveBeenCalledWith('totp', 't1')
+    expect(mocks.removeVaultTotpCacheRow).toHaveBeenCalledWith('t1')
+  })
+
+  it('skips conflicting upsert cleanup when ack fails and tolerates storage errors', async () => {
+    await startSync()
+    const listener = collectEvents(SYNC_EVENTS)
+    try {
+      mocks.updateGoal.mockResolvedValue({ conflict: 'trashed' })
+      mocks.ackPending.mockResolvedValueOnce(false)
+      seedLocal('goal', { ...row({ id: 'g1' }), pendingAction: 'update' })
+      queue(entry({ kind: 'goal', id: 'g1' }))
+      await flush()
+    } finally {
+      listener.stop()
+    }
+    expect(mocks.removeLocalRow).not.toHaveBeenCalled()
+    expect(mocks.writeCache).not.toHaveBeenCalled()
+    expect(listener.events).toEqual([])
+
+    mocks.state.pending = []
+    mocks.removeLocalRow.mockRejectedValueOnce(new Error('remove failed'))
+    mocks.writeCache.mockRejectedValueOnce(new Error('cache failed'))
+    seedLocal('goal', { ...row({ id: 'g2' }) })
+    mocks.state.caches.set('goals', [{ id: 'g2' }])
+    queue(entry({ kind: 'goal', id: 'g2', key: 'goal:g2' }))
+    await flush()
+    expect(mocks.removeLocalRow).toHaveBeenCalledWith('goal', 'g2')
+    expect(mocks.removeLocalRow).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('syncEntry stale rebase', () => {
+  it('saves the newer server base and retries an upsert', async () => {
+    await startSync()
+    seedLocal('goal', {
+      ...row({ id: 'g1' }),
+      pendingAction: 'update',
+      pendingBaseUpdatedAt: 'old',
+    })
+    mocks.updateGoal
+      .mockResolvedValueOnce({ conflict: 'stale', currentUpdatedAt: 'new' })
+      .mockResolvedValue({ updatedAt: 'v3' })
+    queue(entry({ kind: 'goal', id: 'g1' }))
+    await flush()
+    expect(mocks.updateGoal).toHaveBeenCalledTimes(2)
+    expect((dataOf(mocks.updateGoal, 0) as Record<string, unknown>).expectedUpdatedAt).toBe('old')
+    expect((dataOf(mocks.updateGoal, 1) as Record<string, unknown>).expectedUpdatedAt).toBe('new')
+    expect(mocks.saveLocalRow).toHaveBeenCalledWith(
+      'goal',
+      expect.objectContaining({ id: 'g1', pendingBaseUpdatedAt: 'new' }),
+    )
+  })
+
+  it('returns the conflict when the local base already matches the server version', async () => {
+    await startSync()
+    const listener = collectEvents(SYNC_EVENTS)
+    try {
+      seedLocal('goal', {
+        ...row({ id: 'g1' }),
+        pendingAction: 'update',
+        pendingBaseUpdatedAt: 'same',
+      })
+      mocks.updateGoal.mockResolvedValue({ conflict: 'stale', currentUpdatedAt: 'same' })
+      queue(entry({ kind: 'goal', id: 'g1' }))
+      await flush()
+    } finally {
+      listener.stop()
+    }
+    expect(mocks.updateGoal).toHaveBeenCalledTimes(1)
+    expect(mocks.saveLocalRow).not.toHaveBeenCalled()
+    expect(listener.events).toContainEqual({
+      type: 'kylrix-local-sync-conflict',
+      detail: { kind: 'goal', id: 'g1', conflict: 'stale' },
+    })
+  })
+
+  it('throws a sync version conflict when the latest row is missing or a new create', async () => {
+    await startSync()
+    const snapshot = { ...row({ id: 'g1' }), pendingAction: 'update' }
+    mocks.getLocalRow
+      .mockResolvedValueOnce(snapshot)
+      .mockResolvedValueOnce(snapshot)
+      .mockResolvedValueOnce(null)
+    mocks.updateGoal.mockResolvedValue({ conflict: 'stale', currentUpdatedAt: 'new' })
+    queue(entry({ kind: 'goal', id: 'g1' }))
+    await flush()
+    expect(mocks.updatePending).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'g1' }),
+      expect.objectContaining({ attempts: 1 }),
+    )
+
+    mocks.state.pending = []
+    mocks.updatePending.mockClear()
+    const latestCreate = { ...row({ id: 'g2' }), pendingAction: 'create' }
+    mocks.getLocalRow
+      .mockResolvedValueOnce({ ...row({ id: 'g2' }), pendingAction: 'update' })
+      .mockResolvedValueOnce({ ...row({ id: 'g2' }), pendingAction: 'update' })
+      .mockResolvedValueOnce(latestCreate)
+    queue(entry({ kind: 'goal', id: 'g2', key: 'goal:g2' }))
+    await flush()
+    expect(mocks.updatePending).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'g2' }),
+      expect.objectContaining({ attempts: 1 }),
+    )
+  })
+
+  it('gives up after three rebase attempts', async () => {
+    await startSync()
+    let version = 1
+    mocks.updateGoal.mockImplementation(async () => ({
+      conflict: 'stale',
+      currentUpdatedAt: `r${version++}`,
+    }))
+    seedLocal('goal', {
+      ...row({ id: 'g1' }),
+      pendingAction: 'update',
+      pendingBaseUpdatedAt: 'old',
+    })
+    queue(entry({ kind: 'goal', id: 'g1' }))
+    await flush()
+    expect(mocks.updateGoal).toHaveBeenCalledTimes(4)
+    expect(mocks.saveLocalRow).toHaveBeenCalledTimes(3)
+    expect(mocks.updatePending).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'g1' }),
+      expect.objectContaining({ attempts: 1 }),
+    )
+  })
+})
+
+describe('move sync', () => {
+  it('maps every object kind to its server move payload and finalizes locally', async () => {
+    await startSync()
+    const serverKinds: Record<string, string> = {
+      goal: 'goal',
+      idea: 'note',
+      event: 'event',
+      form: 'form',
+      flow: 'flow',
+      vault: 'credential',
+      totp: 'totp',
+      agent: 'agent_session',
+    }
+    for (const [index, kind] of Object.entries(serverKinds).map(([k], i) => [i, k] as const)) {
+      mocks.state.pending = []
+      mocks.moveObjectToWorkspace.mockClear()
+      mocks.finalizeWorkspaceMoveLocally.mockClear()
+      const local =
+        kind === 'vault'
+          ? {
+              id: 'm1',
+              name: 'Vault',
+              type: 'login',
+              fields: { password: 'pw' },
+              metadata: JSON.stringify({ itemType: 'login' }),
+              pendingMoveTarget: 'ws-target',
+              pendingMoveSource: 'ws-source',
+              pendingMove: true,
+            }
+          : kind === 'totp'
+            ? {
+                id: 'm1',
+                issuer: 'Issuer',
+                encryptedSecret: 'enc',
+                metadata: JSON.stringify({ issuer: 'Issuer' }),
+                pendingMoveTarget: 'ws-target',
+                pendingMoveSource: 'ws-source',
+                pendingMove: true,
+              }
+            : {
+                id: 'm1',
+                title: 'Title',
+                workspaceId: 'ws-old',
+                pendingMoveTarget: 'ws-target',
+                pendingMoveSource: 'ws-source',
+                pendingMove: true,
+              }
+      seedLocal(kind, local)
+      queue(entry({ kind, id: 'm1', action: 'move', key: `move:${kind}:m1` }))
+      await flush()
+      expect(mocks.moveObjectToWorkspace).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          kind: serverKinds[kind],
+          id: 'm1',
+          targetWorkspaceId: 'ws-target',
+          sourceWorkspaceId: 'ws-source',
+        }),
+      })
+      if (kind === 'vault') {
+        const data = dataOf(mocks.moveObjectToWorkspace) as Record<string, unknown>
+        expect(data.vault).toMatchObject({
+          title: 'Vault',
+          type: 'login',
+          fields: { password: 'pw' },
+        })
+        expect(JSON.parse((data.vault as Record<string, unknown>).metadata as string)).toMatchObject({
+          itemType: 'login',
+        })
+        expect(data.totp).toBeUndefined()
+      } else if (kind === 'totp') {
+        const data = dataOf(mocks.moveObjectToWorkspace) as Record<string, unknown>
+        expect(data.totp).toEqual({
+          account: 'Issuer',
+          encryptedSecret: 'enc',
+          metadata: JSON.stringify({
+            issuer: 'Issuer',
+            isPublic: false,
+            isGuest: false,
+            isShared: false,
+          }),
+        })
+        expect(data.vault).toBeUndefined()
+      } else {
+        const data = dataOf(mocks.moveObjectToWorkspace) as Record<string, unknown>
+        expect(data.vault).toBeUndefined()
+        expect(data.totp).toBeUndefined()
+      }
+      expect(mocks.finalizeWorkspaceMoveLocally).toHaveBeenCalledWith(
+        kind,
+        'm1',
+        {
+          title: 'Moved',
+          id: 'moved-id',
+          workspaceId: 'ws-target',
+          isWorkspace: true,
+          updatedAt: SERVER_UPDATED_AT,
+        },
+        'ws-prev',
+      )
+      expect(index).toBeGreaterThanOrEqual(0)
+    }
+  })
+
+  it('prefers explicit entry workspace ids and falls back to local move targets and workspace', async () => {
+    await startSync()
+    seedLocal('goal', {
+      id: 'g1',
+      title: 'Goal',
+      workspaceId: 'ws-local',
+      pendingMoveTarget: 'ws-pending-target',
+      pendingMoveSource: 'ws-pending-source',
+    })
+    queue(
+      entry({
+        kind: 'goal',
+        id: 'g1',
+        action: 'move',
+        key: 'move:goal:g1',
+        targetWorkspaceId: 'ws-entry-target',
+        sourceWorkspaceId: 'ws-entry-source',
+      }),
+    )
+    await flush()
+    expect(dataOf(mocks.moveObjectToWorkspace)).toMatchObject({
+      targetWorkspaceId: 'ws-entry-target',
+      sourceWorkspaceId: 'ws-entry-source',
+    })
+
+    mocks.state.pending = []
+    mocks.moveObjectToWorkspace.mockClear()
+    seedLocal('goal', {
+      id: 'g2',
+      title: 'Goal',
+      workspaceId: 'ws-local',
+      pendingMoveSource: 'ws-pending-source',
+    })
+    queue(
+      entry({
+        kind: 'goal',
+        id: 'g2',
+        action: 'move',
+        key: 'move:goal:g2',
+        targetWorkspaceId: null,
+      }),
+    )
+    await flush()
+    expect(dataOf(mocks.moveObjectToWorkspace)).toMatchObject({
+      targetWorkspaceId: null,
+      sourceWorkspaceId: 'ws-pending-source',
+    })
+
+    mocks.state.pending = []
+    mocks.moveObjectToWorkspace.mockClear()
+    seedLocal('goal', { id: 'g3', title: 'Goal', workspaceId: 'ws-local' })
+    queue(entry({ kind: 'goal', id: 'g3', action: 'move', key: 'move:goal:g3' }))
+    await flush()
+    expect(dataOf(mocks.moveObjectToWorkspace)).toMatchObject({
+      targetWorkspaceId: 'ws-local',
+      sourceWorkspaceId: null,
+    })
+
+    mocks.state.pending = []
+    mocks.moveObjectToWorkspace.mockClear()
+    seedLocal('goal', { id: 'g4', title: 'Goal' })
+    queue(entry({ kind: 'goal', id: 'g4', action: 'move', key: 'move:goal:g4' }))
+    await flush()
+    expect(dataOf(mocks.moveObjectToWorkspace)).toMatchObject({
+      targetWorkspaceId: null,
+      sourceWorkspaceId: null,
+    })
+  })
+
+  it('falls back to source workspace and handles empty server results', async () => {
+    await startSync()
+    mocks.moveObjectToWorkspace.mockResolvedValue({
+      entityId: 'moved-id',
+      workspaceId: null,
+      updatedAt: SERVER_UPDATED_AT,
+      entity: {},
+    })
+    seedLocal('idea', {
+      id: 'i1',
+      title: 'Idea',
+      pendingMoveSource: 'ws-source',
+      pendingMoveTarget: 'ws-target',
+    })
+    queue(entry({ kind: 'idea', id: 'i1', action: 'move', key: 'move:idea:i1' }))
+    await flush()
+    expect(mocks.finalizeWorkspaceMoveLocally).toHaveBeenCalledWith(
+      'idea',
+      'i1',
+      {
+        id: 'moved-id',
+        workspaceId: null,
+        isWorkspace: false,
+        updatedAt: SERVER_UPDATED_AT,
+      },
+      'ws-source',
+    )
+  })
+
+  it('handles local read failures while moving non-vault objects', async () => {
+    await startSync()
+    mocks.getLocalRow.mockRejectedValue(new Error('local unavailable'))
+    queue(entry({ kind: 'agent', id: 'a1', action: 'move', key: 'move:agent:a1' }))
+    await flush()
+    expect(dataOf(mocks.moveObjectToWorkspace)).toMatchObject({
+      kind: 'agent_session',
+      id: 'a1',
+      targetWorkspaceId: null,
+      sourceWorkspaceId: null,
+    })
+    expect(mocks.finalizeWorkspaceMoveLocally).toHaveBeenCalledWith(
+      'agent',
+      'a1',
+      expect.any(Object),
+      'ws-prev',
+    )
+  })
+
+  it('requires local vault and authenticator rows before moving', async () => {
+    await startSync()
+    queue(entry({ kind: 'vault', id: 'v-missing', action: 'move', key: 'move:vault:vm' }))
+    await flush()
+    expect(mocks.moveObjectToWorkspace).not.toHaveBeenCalled()
+    expect(mocks.updatePending).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'v-missing' }),
+      expect.objectContaining({ attempts: 1 }),
+    )
+
+    mocks.state.pending = []
+    mocks.updatePending.mockClear()
+    queue(entry({ kind: 'totp', id: 't-missing', action: 'move', key: 'move:totp:tm' }))
+    await flush()
+    expect(mocks.updatePending).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 't-missing' }),
+      expect.objectContaining({ attempts: 1 }),
+    )
+  })
+
+  it('skips local finalization when ack fails during a move', async () => {
+    await startSync()
+    const listener = collectEvents(SYNC_EVENTS)
+    try {
+      mocks.ackPending.mockResolvedValueOnce(false)
+      seedLocal('goal', { id: 'g1', title: 'Goal' })
+      queue(entry({ kind: 'goal', id: 'g1', action: 'move', key: 'move:goal:g1' }))
+      await flush()
+    } finally {
+      listener.stop()
+    }
+    expect(mocks.moveObjectToWorkspace).toHaveBeenCalled()
+    expect(mocks.finalizeWorkspaceMoveLocally).not.toHaveBeenCalled()
+    expect(listener.events).toEqual([])
+  })
+
+  it('dispatches move failures and computes capped retry delays', async () => {
+    await startSync()
+    const listener = collectEvents(SYNC_EVENTS)
+    try {
+      mocks.moveObjectToWorkspace.mockRejectedValueOnce(new Error('move failed'))
+      seedLocal('goal', { id: 'g1', title: 'Goal' })
+      queue(entry({ kind: 'goal', id: 'g1', action: 'move', key: 'move:goal:g1' }))
+      await flush()
+      expect(listener.events).toContainEqual({
+        type: 'kylrix-local-sync-error',
+        detail: { kind: 'goal', id: 'g1', message: 'move failed' },
+      })
+      expect(mocks.updatePending).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'g1' }),
+        expect.objectContaining({
+          attempts: 1,
+          nextAttemptAt: DEFAULT_NOW.getTime() + 1000,
+        }),
+      )
+
+      listener.events.length = 0
+      mocks.state.pending = []
+      mocks.updatePending.mockClear()
+      mocks.moveObjectToWorkspace.mockResolvedValueOnce({
+        entityId: 'moved-id',
+        workspaceId: 'ws-target',
+        updatedAt: SERVER_UPDATED_AT,
+        entity: {},
+      })
+      seedLocal('goal', { id: 'g2', title: 'Goal' })
+      queue(
+        entry({
+          kind: 'goal',
+          id: 'g2',
+          action: 'move',
+          key: 'move:goal:g2',
+          attempts: 10,
+        }),
+      )
+      await flush()
+    } finally {
+      listener.stop()
+    }
+  })
+})
+
+describe('success finalization', () => {
+  it('moves deleted rows to the trash cache and removes matching local rows', async () => {
+    await startSync()
+    const snapshot = {
+      ...row({ id: 'g1', title: 'Goal' }),
+      updatedAt: 'old',
+      pendingBaseUpdatedAt: 'base',
+    }
+    seedLocal('goal', snapshot)
+    queue(entry({ kind: 'goal', id: 'g1', action: 'delete' }))
+    await flush()
+    expect(mocks.upsertTrashCacheItem).toHaveBeenCalledWith({
+      kind: 'goal',
+      id: 'g1',
+      title: 'Goal',
+      deletedAt: SERVER_UPDATED_AT,
+    })
+    expect(mocks.removeLocalRow).toHaveBeenCalledWith('goal', 'g1')
+    expect(mocks.removeTrashCacheItem).not.toHaveBeenCalled()
+  })
+
+  it('skips trash inserts when trash conversion returns nothing', async () => {
+    await startSync()
+    mocks.trashItemFromLocalRow.mockReturnValueOnce(null)
+    mocks.deleteGoal.mockResolvedValue({})
+    seedLocal('goal', {
+      ...row({ id: 'g1' }),
+      pendingAction: 'update',
+      pendingBaseUpdatedAt: 'base',
+    })
+    queue(entry({ kind: 'goal', id: 'g1', action: 'delete' }))
+    await flush()
+    expect(mocks.upsertTrashCacheItem).not.toHaveBeenCalled()
+    expect(mocks.removeLocalRow).toHaveBeenCalledWith('goal', 'g1')
+  })
+
+  it('keeps local rows edited while a delete syncs and handles absent rows', async () => {
+    await startSync()
+    const snapshot = {
+      ...row({ id: 'g1', updatedAt: 'old' }),
+      pendingAction: 'update',
+    }
+    const current = { ...row({ id: 'g1', updatedAt: 'new' }) }
+    mocks.getLocalRow
+      .mockResolvedValueOnce(snapshot)
+      .mockResolvedValueOnce(snapshot)
+      .mockResolvedValueOnce(current)
+    queue(entry({ kind: 'goal', id: 'g1', action: 'delete' }))
+    await flush()
+    expect(mocks.removeLocalRow).not.toHaveBeenCalled()
+
+    mocks.state.pending = []
+    mocks.removeLocalRow.mockClear()
+    mocks.getLocalRow
+      .mockResolvedValueOnce(snapshot)
+      .mockResolvedValueOnce(snapshot)
+      .mockResolvedValueOnce(null)
+    queue(entry({ kind: 'goal', id: 'g1', action: 'delete', key: 'goal:g1' }))
+    await flush()
+    expect(mocks.removeLocalRow).toHaveBeenCalledWith('goal', 'g1')
+
+    mocks.state.pending = []
+    mocks.removeLocalRow.mockClear()
+    mocks.upsertTrashCacheItem.mockClear()
+    queue(entry({ kind: 'goal', id: 'missing', action: 'delete', key: 'goal:missing' }))
+    await flush()
+    expect(mocks.upsertTrashCacheItem).not.toHaveBeenCalled()
+    expect(mocks.removeLocalRow).toHaveBeenCalledWith('goal', 'missing')
+  })
+
+  it('cleans local and cache rows after successful upserts', async () => {
+    await startSync()
+    seedLocal('goal', { ...row({ id: 'g1' }), pendingAction: 'update' })
+    queue(entry({ kind: 'goal', id: 'g1' }))
+    await flush()
+    expect(mocks.writeCache).toHaveBeenCalledWith(
+      'goals',
+      [expect.objectContaining({ id: 'g1', updatedAt: SERVER_UPDATED_AT })],
+    )
+    expect(mocks.removeLocalRow).toHaveBeenCalledWith('goal', 'g1')
+
+    mocks.writeCache.mockClear()
+    mocks.removeLocalRow.mockClear()
+    mocks.state.pending = []
+    mocks.updateIdea.mockResolvedValue({})
+    seedLocal('idea', {
+      id: 'i1',
+      title: 'Idea',
+      updatedAt: 'old-version',
+      pendingAction: 'update',
+    })
+    queue(entry({ kind: 'idea', id: 'i1' }))
+    await flush()
+    expect(mocks.writeCache).toHaveBeenCalledWith(
+      'ideas',
+      [expect.objectContaining({ id: 'i1', updatedAt: 'old-version' })],
+    )
+    expect(mocks.removeLocalRow).toHaveBeenCalledWith('idea', 'i1')
+  })
+
+  it('skips upsert finalization when the local row changed or disappeared', async () => {
+    await startSync()
+    const listener = collectEvents(SYNC_EVENTS)
+    try {
+      const snapshot = { ...row({ id: 'g1', updatedAt: 'old' }), pendingAction: 'update' }
+      const current = { ...row({ id: 'g1', updatedAt: 'new' }) }
+      mocks.getLocalRow
+        .mockResolvedValueOnce(snapshot)
+        .mockResolvedValueOnce(snapshot)
+        .mockResolvedValueOnce(current)
+      queue(entry({ kind: 'goal', id: 'g1' }))
+      await flush()
+      expect(mocks.writeCache).not.toHaveBeenCalled()
+      expect(mocks.removeLocalRow).not.toHaveBeenCalled()
+      expect(listener.events).toEqual([])
+
+      mocks.state.pending = []
+      mocks.getLocalRow
+        .mockResolvedValueOnce(snapshot)
+        .mockResolvedValueOnce(snapshot)
+        .mockResolvedValueOnce(null)
+      queue(entry({ kind: 'goal', id: 'g1', key: 'goal:g1' }))
+      await flush()
+      expect(mocks.writeCache).toHaveBeenCalledWith(
+        'goals',
+        [expect.objectContaining({ id: 'g1' })],
+      )
+      expect(mocks.removeLocalRow).toHaveBeenCalledWith('goal', 'g1')
+    } finally {
+      listener.stop()
+    }
+  })
+
+  it('only dispatches synced when upsert snapshots are missing', async () => {
+    await startSync()
+    const listener = collectEvents(SYNC_EVENTS)
+    try {
+      queue(entry({ kind: 'goal', id: 'missing' }))
+      await flush()
+    } finally {
+      listener.stop()
+    }
+    expect(mocks.writeCache).not.toHaveBeenCalled()
+    expect(mocks.removeLocalRow).not.toHaveBeenCalled()
+    expect(listener.events).toEqual([
+      {
+        type: 'kylrix-local-synced',
+        detail: { kind: 'goal', id: 'missing' },
+      },
+    ])
+  })
+
+  it('restores local pending creates as creates without calling the server', async () => {
+    await startSync()
+    seedLocal('goal', {
+      id: 'g1',
+      title: 'New goal',
+      pendingAction: 'create',
+      deletedAt: 'trash',
+      updatedAt: 'old',
+    })
+    queue(entry({ kind: 'goal', id: 'g1', action: 'restore' }))
+    await flush()
+    expect(mocks.restoreTrashItem).not.toHaveBeenCalled()
+    expect(localMap('goal').get('g1')).toMatchObject({
+      pendingAction: 'create',
+      pendingBaseUpdatedAt: null,
+    })
+    expect(mocks.enqueuePending).toHaveBeenCalledWith('goal', 'g1', 'upsert')
+  })
+})
