@@ -43,7 +43,7 @@
     "@lezer/highlight": "^1.2.5",
     "@libsql/client": "^0.18.0",
     "@noble/hashes": "2.5.0",
-    "@simplewebauthn/browser": "^13.3.0",
+    "@simplewebauthn/browser": "^14.2.0",
     "@simplewebauthn/server": "^13.3.3",
     "@tailwindcss/vite": "^4.1.18",
     "@tanstack/react-devtools": "0.10.15",
