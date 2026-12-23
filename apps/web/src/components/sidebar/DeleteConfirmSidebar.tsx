@@ -21,7 +21,6 @@ export function DeleteConfirmSidebar({
   const [error, setError] = useState<string | null>(null)
 
   const confirm = async () => {
-    if (busy) return
     setBusy(true)
     setError(null)
     try {
