@@ -320,6 +320,13 @@ describe('handleBlockBeeWebhook', () => {
     })
     expect(mocks.getPending).not.toHaveBeenCalled()
 
+    mocks.verifyBlockBeePost.mockReturnValue(false)
+    const missingSignature = await handleBlockBeeWebhook(request(blockBeeBody()))
+    expect(missingSignature.status).toBe(401)
+    expect(mocks.logWebhook).toHaveBeenLastCalledWith(
+      expect.objectContaining({ headers: { signature: '' } }),
+    )
+
     mocks.verifyBlockBeePost.mockReturnValue(true)
     const accepted = await handleBlockBeeWebhook(
       request(blockBeeBody(), { 'x-ca-signature': 'good' }),
@@ -335,6 +342,11 @@ describe('handleBlockBeeWebhook', () => {
     expect(console.error).toHaveBeenCalledWith(
       '[BlockBee IPN] No pending checkout for payment_id=pay-1 — refusing fulfillment',
     )
+
+    const noAmountFields = await handleBlockBeeWebhook(
+      request('payment_id=pay-1&is_paid=1&confirmed=1'),
+    )
+    expect(await noAmountFields.text()).toBe('*ok*')
 
     for (const value of ['0', '-5', 'abc']) {
       const zeroPaid = await handleBlockBeeWebhook(
@@ -417,6 +429,22 @@ describe('handleBlockBeeWebhook', () => {
         seats: 7,
       }),
     )
+
+    mocks.activate.mockClear()
+    mocks.getPending.mockResolvedValueOnce(
+      pendingMeta({
+        expectedAmountUsd: 0,
+        planId: 'PRO_MONTH',
+        months: 1,
+        seats: null,
+      }),
+    )
+    mocks.calculatePrice.mockReturnValueOnce(0)
+    await handleBlockBeeWebhook(request(blockBeeBody({ paid_amount_fiat: '12' })))
+    expect(mocks.calculatePrice).toHaveBeenLastCalledWith('PRO_MONTH', 1, 'CRYPTO', undefined)
+    expect(mocks.activate).toHaveBeenLastCalledWith(
+      expect.objectContaining({ effectiveRatio: 1 }),
+    )
   })
 
   it('records sponsorships instead of activating subscriptions', async () => {
@@ -480,6 +508,19 @@ describe('handleBlockBeeWebhook', () => {
         isPublic: true,
         isAnonymous: false,
       }),
+    )
+
+    mocks.recordSponsorship.mockClear()
+    mocks.getPending.mockResolvedValueOnce(
+      pendingMeta({
+        planId: 'SPONSOR_GOLD',
+        payerUserId: 'guest_sponsor',
+        couponId: 'true',
+      }),
+    )
+    await handleBlockBeeWebhook(request(blockBeeBody()))
+    expect(mocks.recordSponsorship).toHaveBeenLastCalledWith(
+      expect.objectContaining({ tier: 'gold' }),
     )
 
     mocks.recordSponsorship.mockClear()
@@ -648,6 +689,14 @@ describe('handleKelviqWebhook', () => {
   })
 
   it('ignores unknown events, warns on failed invoices, and logs processing errors', async () => {
+    mocks.validateEvent.mockReturnValueOnce({ id: 'evt-notype' })
+    const noType = await handleKelviqWebhook(eventRequest())
+    expect(await noType.json()).toEqual({ received: true })
+    expect(console.log).toHaveBeenCalledWith('[Kelviq Webhook] Ignoring event type', {
+      eventType: '',
+      eventId: 'evt-notype',
+    })
+
     mocks.validateEvent.mockReturnValueOnce({ id: 'evt-unknown', type: 'Other.Event' })
     const ignored = await handleKelviqWebhook(eventRequest())
     expect(await ignored.json()).toEqual({ received: true })
@@ -671,6 +720,17 @@ describe('handleKelviqWebhook', () => {
       invoice: 'inv-1',
     })
 
+    mocks.validateEvent.mockReturnValueOnce({
+      id: 'evt-invoice-empty',
+      type: 'invoice.payment_failed',
+    })
+    const failedInvoiceNoData = await handleKelviqWebhook(eventRequest())
+    expect(await failedInvoiceNoData.json()).toEqual({ received: true })
+    expect(console.warn).toHaveBeenCalledWith('[Kelviq Webhook] Invoice payment failed', {
+      eventId: 'evt-invoice-empty',
+      invoice: undefined,
+    })
+
     mocks.logWebhook.mockClear()
     mocks.validateEvent.mockReturnValueOnce({
       id: 'evt-sub',
@@ -689,6 +749,20 @@ describe('handleKelviqWebhook', () => {
         metadata: { type: 'subscription.created' },
       }),
     )
+
+    mocks.logWebhook.mockClear()
+    mocks.validateEvent.mockReturnValueOnce({
+      id: 'evt-sub-string',
+      type: 'subscription.created',
+      data: { object: { customer_id: 'u1' } },
+    })
+    mocks.selectErrorOrdered = 'string db failure' as unknown as Error
+    const failedString = await handleKelviqWebhook(eventRequest())
+    expect(failedString.status).toBe(500)
+    expect(await failedString.json()).toEqual({ received: false, error: 'processing_failed' })
+    expect(mocks.logWebhook).toHaveBeenLastCalledWith(
+      expect.objectContaining({ errorMessage: 'string db failure' }),
+    )
   })
 
   it('fulfills checkout.completed with id fallbacks, metadata, and coupon consumption', async () => {
@@ -696,6 +770,7 @@ describe('handleKelviqWebhook', () => {
       [{ id: ' cs-1 ', metadata: { expectedAmountUsd: 12 } }, 'cs-1'],
       [{ checkout_session_id: 'cs-2', metadata: '{"expectedAmountUsd":12}' }, 'cs-2'],
       [{ checkoutSessionId: 'cs-3', metadata: 'not-json' }, 'cs-3'],
+      [{ id: 'cs-4', metadata: 'null' }, 'cs-4'],
       [{ metadata: null }, 'evt-1'],
     ]
     for (const [object, expectedId] of objects) {
@@ -756,9 +831,27 @@ describe('handleKelviqWebhook', () => {
         },
       }),
     )
+
+    mocks.getPending.mockResolvedValueOnce(pendingMeta({ paymentId: 'cs-no-event' }))
+    mocks.validateEvent.mockReturnValueOnce({
+      type: 'checkout.completed',
+      data: { object: { id: 'cs-no-event' } },
+    })
+    const noEventId = await handleKelviqWebhook(eventRequest())
+    expect(await noEventId.json()).toEqual({ received: true, fulfilled: true })
+    expect(mocks.activate).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        metadata: expect.objectContaining({ kelviqEventId: null }),
+      }),
+    )
   })
 
   it('covers checkout.completed edge cases and failures', async () => {
+    mocks.validateEvent.mockReturnValueOnce({ type: 'checkout.completed' })
+    const noData = await handleKelviqWebhook(eventRequest({ 'webhook-id': '' }))
+    expect(noData.status).toBe(400)
+    expect(await noData.text()).toBe('Missing checkout id')
+
     mocks.validateEvent.mockReturnValueOnce({ type: 'checkout.completed', data: { object: {} } })
     const missingId = await handleKelviqWebhook(eventRequest({ 'webhook-id': '' }))
     expect(missingId.status).toBe(400)
@@ -799,10 +892,12 @@ describe('handleKelviqWebhook', () => {
       type: 'checkout.completed',
       data: { object: { id: 'cs-zero', amount: 'invalid' } },
     })
-    mocks.getPending.mockResolvedValueOnce(pendingMeta({ expectedAmountUsd: 0 }))
+    mocks.getPending.mockResolvedValueOnce(
+      pendingMeta({ expectedAmountUsd: 0, providerAdapterId: '' }),
+    )
     await handleKelviqWebhook(eventRequest())
     expect(mocks.activate).toHaveBeenLastCalledWith(
-      expect.objectContaining({ amountUsd: 0 }),
+      expect.objectContaining({ amountUsd: 0, provider: 'kelviq' }),
     )
   })
 
@@ -857,6 +952,19 @@ describe('handleKelviqWebhook', () => {
     expect(mocks.logWebhook).toHaveBeenLastCalledWith(
       expect.objectContaining({ errorMessage: 'string failure' }),
     )
+
+    mocks.validateEvent.mockReturnValueOnce({
+      id: 'evt-throw-error',
+      type: 'checkout.completed',
+      data: { object: { id: 'cs-throw-error', amount: '12' } },
+    })
+    mocks.activate.mockRejectedValueOnce(new Error('error failure'))
+    const thrownError = await handleKelviqWebhook(eventRequest())
+    expect(thrownError.status).toBe(500)
+    expect(await thrownError.text()).toBe('Internal error')
+    expect(mocks.logWebhook).toHaveBeenLastCalledWith(
+      expect.objectContaining({ errorMessage: 'error failure' }),
+    )
   })
 
   it('applies active subscription updates with plan and period fallbacks', async () => {
@@ -902,6 +1010,14 @@ describe('handleKelviqWebhook', () => {
         },
         expected: { userId: 'u4', tier: 'TEAMS', sync: false },
       },
+      {
+        object: {
+          customer_id: 'u5',
+          plan: { identifier: 'pro' },
+          end_date: '2026-04-01',
+        },
+        expected: { userId: 'u5', tier: 'PRO', sync: true },
+      },
     ]
     for (const { object, expected } of events) {
       mocks.updates = []
@@ -933,9 +1049,17 @@ describe('handleKelviqWebhook', () => {
       const meta = JSON.parse(String(subscriptionUpdate?.values.metadata))
       expect(meta.provider).toBe('kelviq')
     }
+    const lastSubscriptionUpdate = mocks.updates.find(
+      (update) => update.table === sdk.schema.subscriptions,
+    )
+    expect(JSON.parse(String(lastSubscriptionUpdate?.values.metadata)).kelviqStatus).toBeNull()
   })
 
   it('handles cancelled, missing, and malformed subscription events', async () => {
+    mocks.validateEvent.mockReturnValueOnce({ type: 'subscription.updated' })
+    await handleKelviqWebhook(request({}, {}))
+    expect(mocks.updates).toHaveLength(0)
+
     mocks.validateEvent.mockReturnValueOnce({
       type: 'subscription.updated',
       data: { object: {} },
@@ -1041,6 +1165,12 @@ describe('handleBachsWebhook', () => {
       expect.objectContaining({ headers: { signature: 'legacy-sig' } }),
     )
 
+    mocks.verifyBachs.mockReturnValueOnce(false)
+    await handleBachsWebhook(bachsRequest({ type: 'x' }))
+    expect(mocks.logWebhook).toHaveBeenLastCalledWith(
+      expect.objectContaining({ headers: { signature: '' } }),
+    )
+
     for (const body of ['not json', 'null']) {
       const invalid = await handleBachsWebhook(bachsRequest(body))
       expect(invalid.status).toBe(400)
@@ -1114,7 +1244,9 @@ describe('handleBachsWebhook', () => {
       expect.objectContaining({ errorMessage: 'Underpaid checkout', status: 'failed' }),
     )
 
-    mocks.getPending.mockResolvedValueOnce(pendingMeta({ expectedAmountUsd: 10 }))
+    mocks.getPending.mockResolvedValueOnce(
+      pendingMeta({ expectedAmountUsd: 10, providerAdapterId: '' }),
+    )
     mocks.activate.mockClear()
     const missingAmount = await handleBachsWebhook(
       bachsRequest({
@@ -1123,7 +1255,31 @@ describe('handleBachsWebhook', () => {
       }),
     )
     expect(await missingAmount.json()).toEqual({ received: true, fulfilled: true })
-    expect(mocks.activate).toHaveBeenCalledWith(expect.objectContaining({ amountUsd: 10 }))
+    expect(mocks.activate).toHaveBeenCalledWith(
+      expect.objectContaining({ amountUsd: 10, provider: 'bachs' }),
+    )
+
+    mocks.getPending.mockResolvedValueOnce(pendingMeta({ expectedAmountUsd: 0 }))
+    mocks.activate.mockClear()
+    const zeroExpected = await handleBachsWebhook(
+      bachsRequest({
+        type: 'checkout.completed',
+        data: { checkout_id: 'chk-4', payment_status: 'paid', amount: '12' },
+      }),
+    )
+    expect(await zeroExpected.json()).toEqual({ received: true, fulfilled: true })
+    expect(mocks.activate).toHaveBeenCalledWith(expect.objectContaining({ amountUsd: 12 }))
+
+    mocks.getPending.mockResolvedValueOnce(pendingMeta({ expectedAmountUsd: 0 }))
+    mocks.activate.mockClear()
+    const invalidAmount = await handleBachsWebhook(
+      bachsRequest({
+        type: 'checkout.completed',
+        data: { checkout_id: 'chk-5', payment_status: 'paid', amount: 'invalid' },
+      }),
+    )
+    expect(await invalidAmount.json()).toEqual({ received: true, fulfilled: true })
+    expect(mocks.activate).toHaveBeenCalledWith(expect.objectContaining({ amountUsd: 0 }))
   })
 
   it('handles locks, sponsorships, coupons, credit failures, and errors', async () => {
@@ -1211,9 +1367,30 @@ describe('handleBachsWebhook', () => {
       }),
     )
 
+    mocks.recordSponsorship.mockClear()
+    mocks.getPending.mockResolvedValueOnce(
+      pendingMeta({
+        planId: 'SPONSOR_PLATINUM',
+        providerAdapterId: 'bachs',
+      }),
+    )
+    await handleBachsWebhook(
+      bachsRequest({
+        type: 'checkout.completed',
+        data: { checkout_id: 'chk-sponsor-3', payment_status: 'paid', amount: '12' },
+      }),
+    )
+    expect(mocks.recordSponsorship).toHaveBeenLastCalledWith(
+      expect.objectContaining({ tier: 'platinum' }),
+    )
+
     mocks.recordSponsorship.mockReset()
     mocks.getPending.mockResolvedValue(
-      pendingMeta({ providerAdapterId: 'bachs', couponId: 'coupon-1' }),
+      pendingMeta({
+        providerAdapterId: 'bachs',
+        couponId: 'coupon-1',
+        giftRecipientId: 'user-1',
+      }),
     )
     mocks.activate.mockResolvedValueOnce({
       ok: true,
