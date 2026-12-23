@@ -87,6 +87,20 @@ describe('parsePasskeyMeta', () => {
     expect(parsePasskeyMeta({ metadata: { backedUp: null, counter: '3' } }).counter).toBe(3)
     expect(parsePasskeyMeta({ metadata: { backedUp: 'other' } }).backedUp).toBeNull()
     expect(parsePasskeyMeta({ metadata: { params: { credentialId: 'p' } } }).created).toBeNull()
+    expect(
+      parsePasskeyMeta({
+        account: 'blank',
+        metadata: '   ',
+        params: '',
+        nonce: '  ',
+        createdAt: new Date('2026-02-02T00:00:00.000Z'),
+      }),
+    ).toMatchObject({ credentialId: 'blank', created: '2026-02-02T00:00:00.000Z' })
+    expect(
+      parsePasskeyMeta({ metadata: '[]', params: '"text"', nonce: '42' }),
+    ).toMatchObject({ credentialId: null, created: null })
+    expect(parsePasskeyMeta({ metadata: { backedUp: true } }).backedUp).toBe(true)
+    expect(parsePasskeyMeta({ metadata: { backedUp: false } }).backedUp).toBe(false)
   })
 })
 
