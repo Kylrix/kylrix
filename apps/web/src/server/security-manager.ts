@@ -330,7 +330,7 @@ async function saveState(state: TokenSecurityState): Promise<void> {
     restrictedAt: state.restrictedAt,
     revokedAt: state.revokedAt,
     scopesBeforeRestriction: JSON.stringify(state.scopesBeforeRestriction),
-    createdAt: state.createdAt ?? new Date().toISOString(),
+    createdAt: state.createdAt,
     updatedAt: new Date().toISOString(),
   }
   await db
@@ -490,7 +490,7 @@ function restrictedScopesForToken(token: TokenView): PatScope[] {
   }
   const safe = token.scopes.filter((scope) => SAFE_READ_SCOPES.has(scope))
   if (safe.length > 0) return safe
-  return token.scopes.includes('profile:read') ? ['profile:read'] : []
+  return []
 }
 
 async function applyRestriction(input: {
