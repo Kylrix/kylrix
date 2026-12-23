@@ -51,6 +51,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers()
+  vi.unstubAllGlobals()
 })
 
 describe('queuePreferencePatch and flush', () => {
@@ -295,5 +296,209 @@ describe('applyRemotePreferences and local events', () => {
     localStorage.setItem(THEME_STORAGE_KEY, 'dark')
     applyRemotePreferences('user-theme-mismatch', { preferences: { theme: 'light' } })
     expect(document.documentElement.getAttribute('data-theme')).toBe('light')
+  })
+})
+
+
+describe('retry lifecycle and mid-flight edge cases', () => {
+  it('reads malformed payload shapes and defaults invalid timestamps', async () => {
+    const key = 'kylrix_preferences_pending:user-shapes'
+    for (const raw of ['null', '[]', '5']) {
+      localStorage.setItem(key, raw)
+      await flushPendingPreferences('user-shapes')
+    }
+    expect(mocks.updateMyPreferences).not.toHaveBeenCalled()
+
+    localStorage.setItem(key, JSON.stringify({ preferences: { theme: 'light' }, at: 'x' }))
+    await flushPendingPreferences('user-shapes')
+    expect(mocks.updateMyPreferences).toHaveBeenCalledWith({
+      data: { preferences: { theme: 'light' } },
+    })
+  })
+
+  it('clears a pending retry timer when a later flush succeeds', async () => {
+    vi.useFakeTimers()
+    const key = 'kylrix_preferences_pending:user-clear-timer'
+    localStorage.setItem(key, JSON.stringify({ preferences: { theme: 'light' }, at: 10 }))
+    mocks.updateMyPreferences.mockRejectedValueOnce(new Error('fail'))
+    await flushPendingPreferences('user-clear-timer')
+    mocks.updateMyPreferences.mockResolvedValueOnce({
+      preferences: { theme: 'dark' },
+      updatedAt: null,
+      revision: 2,
+    })
+    await flushPendingPreferences('user-clear-timer')
+    expect(mocks.updateMyPreferences).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(mocks.updateMyPreferences).toHaveBeenCalledTimes(2)
+  })
+
+  it('skips duplicate retry scheduling and offline timer execution', async () => {
+    vi.useFakeTimers()
+    const onlineSpy = vi.spyOn(window.navigator, 'onLine', 'get')
+    onlineSpy.mockReturnValue(true)
+    const key = 'kylrix_preferences_pending:user-dup-timer'
+    localStorage.setItem(key, JSON.stringify({ preferences: { theme: 'light' }, at: 10 }))
+    mocks.updateMyPreferences.mockRejectedValue(new Error('fail'))
+    await flushPendingPreferences('user-dup-timer')
+    await flushPendingPreferences('user-dup-timer')
+    expect(mocks.updateMyPreferences).toHaveBeenCalledTimes(2)
+
+    onlineSpy.mockReturnValue(false)
+    await vi.advanceTimersByTimeAsync(600)
+    expect(mocks.updateMyPreferences).toHaveBeenCalledTimes(2)
+    onlineSpy.mockRestore()
+  })
+
+  it('does not schedule a retry when a failure happens offline', async () => {
+    const onlineSpy = vi.spyOn(window.navigator, 'onLine', 'get')
+    onlineSpy.mockReturnValue(true)
+    const key = 'kylrix_preferences_pending:user-offline-fail'
+    localStorage.setItem(key, JSON.stringify({ preferences: { theme: 'light' }, at: 10 }))
+    let rejectUpdate: ((error: unknown) => void) | undefined
+    mocks.updateMyPreferences.mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectUpdate = reject
+        }),
+    )
+    const flush = flushPendingPreferences('user-offline-fail')
+    await vi.waitFor(() => expect(rejectUpdate).toBeDefined())
+    onlineSpy.mockReturnValue(false)
+    rejectUpdate?.(new Error('offline'))
+    await flush
+    expect(localStorage.getItem(key)).not.toBeNull()
+    onlineSpy.mockRestore()
+  })
+
+  it('handles window removal during flush completion', async () => {
+    const key = 'kylrix_preferences_pending:user-windowless-success'
+    localStorage.setItem(key, JSON.stringify({ preferences: { theme: 'light' }, at: 10 }))
+    let resolveUpdate: ((value: unknown) => void) | undefined
+    mocks.updateMyPreferences.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveUpdate = resolve
+        }),
+    )
+    const flush = flushPendingPreferences('user-windowless-success')
+    await vi.waitFor(() => expect(resolveUpdate).toBeDefined())
+    vi.stubGlobal('window', undefined)
+    resolveUpdate?.({
+      preferences: { theme: 'dark' },
+      updatedAt: null,
+      revision: 2,
+    })
+    await flush
+    vi.unstubAllGlobals()
+  })
+
+  it('handles window removal while scheduling a retry', async () => {
+    const key = 'kylrix_preferences_pending:user-windowless-fail'
+    localStorage.setItem(key, JSON.stringify({ preferences: { theme: 'light' }, at: 10 }))
+    let rejectUpdate: ((error: unknown) => void) | undefined
+    mocks.updateMyPreferences.mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectUpdate = reject
+        }),
+    )
+    const flush = flushPendingPreferences('user-windowless-fail')
+    await vi.waitFor(() => expect(rejectUpdate).toBeDefined())
+    vi.stubGlobal('window', undefined)
+    rejectUpdate?.(new Error('fail'))
+    await flush
+    vi.unstubAllGlobals()
+  })
+
+  it('handles window removal before writing queued preferences', () => {
+    const originalWindow = window
+    const storage = {
+      getItem: vi.fn(() => null),
+      setItem: vi.fn(),
+      removeItem: vi.fn(),
+    }
+    const fakeWindow = {
+      get localStorage() {
+        vi.stubGlobal('window', undefined)
+        return storage
+      },
+    }
+    vi.stubGlobal('window', fakeWindow)
+    try {
+      queuePreferencePatch('user-windowless-queue', { theme: 'dark' })
+      expect(storage.setItem).not.toHaveBeenCalled()
+      expect(mocks.updateMyPreferences).not.toHaveBeenCalled()
+    } finally {
+      vi.stubGlobal('window', originalWindow)
+    }
+  })
+
+  it('stops applying a fetched snapshot when pending writes appear in flight', async () => {
+    let resolveFetch: ((value: unknown) => void) | undefined
+    mocks.getMyPreferences.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveFetch = resolve
+        }),
+    )
+    const listener = vi.fn()
+    window.addEventListener(PREFERENCES_SYNC_EVENT, listener)
+    const sync = syncPreferencesFromServer('user-pending-race')
+    await vi.waitFor(() => expect(resolveFetch).toBeDefined())
+    localStorage.setItem(
+      'kylrix_preferences_pending:user-pending-race',
+      JSON.stringify({ preferences: { theme: 'light' }, at: 1 }),
+    )
+    resolveFetch?.({ preferences: { theme: 'dark' }, updatedAt: null, revision: 1 })
+    await sync
+    expect(listener).not.toHaveBeenCalled()
+    window.removeEventListener(PREFERENCES_SYNC_EVENT, listener)
+  })
+
+  it('skips stale sync snapshots and applies snapshots without a positive revision', async () => {
+    vi.useFakeTimers()
+    mocks.getMyPreferences.mockResolvedValueOnce({
+      preferences: { theme: 'dark' },
+      updatedAt: null,
+      revision: 100,
+    })
+    await syncPreferencesFromServer('user-stale-sync')
+    vi.advanceTimersByTime(1300)
+    const listener = vi.fn()
+    window.addEventListener(PREFERENCES_SYNC_EVENT, listener)
+    mocks.getMyPreferences.mockResolvedValueOnce({
+      preferences: { theme: 'light' },
+      updatedAt: null,
+      revision: 90,
+    })
+    await syncPreferencesFromServer('user-stale-sync')
+    expect(listener).not.toHaveBeenCalled()
+    window.removeEventListener(PREFERENCES_SYNC_EVENT, listener)
+
+    mocks.getMyPreferences.mockResolvedValueOnce({
+      preferences: { theme: 'light' },
+      updatedAt: null,
+      revision: null,
+    })
+    await syncPreferencesFromServer('user-zero-rev')
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light')
+  })
+
+  it('skips applying empty preference snapshots', async () => {
+    localStorage.setItem(
+      'kylrix_preferences_pending:user-empty-snapshot',
+      JSON.stringify({ preferences: { theme: 'light' }, at: 10 }),
+    )
+    mocks.updateMyPreferences.mockResolvedValueOnce({
+      preferences: {},
+      updatedAt: null,
+      revision: null,
+    })
+    const listener = vi.fn()
+    window.addEventListener(PREFERENCES_SYNC_EVENT, listener)
+    await flushPendingPreferences('user-empty-snapshot')
+    expect(listener).not.toHaveBeenCalled()
+    window.removeEventListener(PREFERENCES_SYNC_EVENT, listener)
   })
 })
