@@ -24,7 +24,9 @@ const mocks = vi.hoisted(() => ({
   execute: vi.fn(),
   executeCalls: [] as unknown[],
   pragmaColumns: ['id', 'public_suspended'],
+  pragmaRows: null as Array<Record<string, unknown>> | null,
   stateRows: [] as Array<Record<string, unknown>>,
+  updateFailure: false,
   alterFailure: null as string | null,
   createFailure: false,
   ensureSchemaCalls: 0,
@@ -95,7 +97,9 @@ beforeEach(async () => {
   mocks.deleteError = null
   mocks.executeCalls = []
   mocks.pragmaColumns = ['id', 'public_suspended']
+  mocks.pragmaRows = null
   mocks.stateRows = []
+  mocks.updateFailure = false
   mocks.alterFailure = null
   mocks.createFailure = false
   mocks.ensureSchemaCalls = 0
@@ -109,7 +113,12 @@ beforeEach(async () => {
       throw new Error('migration failed')
     }
     if (sql.includes('PRAGMA table_info')) {
-      return { rows: mocks.pragmaColumns.map((name) => ({ name })) }
+      return {
+        rows: mocks.pragmaRows ?? mocks.pragmaColumns.map((name) => ({ name })),
+      }
+    }
+    if (sql.includes('UPDATE vault_items') && mocks.updateFailure) {
+      throw new Error('update failed')
     }
     if (sql.includes('ALTER TABLE vault_items')) {
       if (mocks.alterFailure && sql.includes(mocks.alterFailure)) {
@@ -180,6 +189,12 @@ describe('ensurePublicVaultSchema', () => {
     mocks.pragmaColumns = ['id']
     mocks.alterFailure = 'public_suspended_at'
     await fresh.ensurePublicVaultSchema()
+    expect(callsMatching('ALTER TABLE vault_items')).toHaveLength(4)
+  })
+
+  it('handles PRAGMA rows without column names', async () => {
+    mocks.pragmaRows = [{ name: null }, { name: undefined }, { name: 'id' }]
+    await mod.ensurePublicVaultSchema()
     expect(callsMatching('ALTER TABLE vault_items')).toHaveLength(4)
   })
 
@@ -270,6 +285,9 @@ describe('reportPublicVaultItem', () => {
   it('rejects invalid input, missing rows, and non-shared items', async () => {
     await expect(
       mod.reportPublicVaultItem({ itemId: '  ', reporterKey: 'key' }),
+    ).resolves.toMatchObject({ status: 'not_found' })
+    await expect(
+      mod.reportPublicVaultItem({ itemId: '', reporterKey: 'key' }),
     ).resolves.toMatchObject({ status: 'not_found' })
     await expect(
       mod.reportPublicVaultItem({ itemId: 'item-1', reporterKey: '' }),
@@ -475,6 +493,45 @@ describe('reportPublicVaultItem', () => {
       mod.reportPublicVaultItem({ itemId: 'item-1', reporterKey: 'key' }),
     ).resolves.toMatchObject({ status: 'recorded', reportCount: 0 })
   })
+
+  it('sanitizes blank reasons and tolerates counter update failures', async () => {
+    mocks.updateFailure = true
+    mocks.selectQueue.push([sharedRow])
+    mocks.selectQueue.push([{ value: 2 }])
+    await expect(
+      mod.reportPublicVaultItem({ itemId: 'item-1', reporterKey: 'key', reason: '   ' }),
+    ).resolves.toMatchObject({ status: 'recorded', reportCount: 2 })
+    expect(mocks.recordAuditEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        metadata: { reason: null, reportCount: 2, alreadyReported: false },
+      }),
+    )
+  })
+
+  it('suspends with null workspace and blank reason fallbacks', async () => {
+    mocks.selectQueue.push([{ ...sharedRow, workspaceId: null }])
+    mocks.selectQueue.push([{ value: 3 }])
+    const suspendedAt = NOW.toISOString()
+    await expect(
+      mod.reportPublicVaultItem({ itemId: 'item-1', reporterKey: 'key', reason: '   ' }),
+    ).resolves.toEqual({
+      status: 'suspended',
+      reportCount: 3,
+      threshold: 3,
+      suspended: true,
+      suspendedAt,
+    })
+    expect(mocks.recordAuditEvent).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        workspaceId: null,
+        action: 'vault.public.suspend',
+        metadata: { reportCount: 3, threshold: 3, reason: null },
+      }),
+    )
+    expect(mocks.broadcastRealtimeEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ workspaceId: null }),
+    )
+  })
 })
 
 describe('clearPublicVaultSuspension', () => {
@@ -484,6 +541,13 @@ describe('clearPublicVaultSuspension', () => {
     expect(mocks.delete).not.toHaveBeenCalled()
 
     mocks.execute.mockRejectedValueOnce(new Error('execute failed'))
+    mocks.deleteError = new Error('delete failed')
+    await expect(mod.clearPublicVaultSuspension('item-1')).resolves.toBeUndefined()
+    expect(mocks.deleteCalls).toHaveLength(1)
+  })
+
+  it('tolerates suspension update failures', async () => {
+    mocks.updateFailure = true
     mocks.deleteError = new Error('delete failed')
     await expect(mod.clearPublicVaultSuspension('item-1')).resolves.toBeUndefined()
     expect(mocks.deleteCalls).toHaveLength(1)
