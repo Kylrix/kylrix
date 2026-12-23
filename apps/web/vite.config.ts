@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs'
 import path from 'node:path'
+import { builtinModules } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import type { Plugin } from 'vite'
@@ -108,14 +110,14 @@ function serverOnlyClientStubs(): Plugin {
 
 // `workers-og` ships Cloudflare-style default wasm imports
 // (`import wasm from './*.wasm'`) that must resolve to a WebAssembly.Module.
-// Node's SSR loader cannot import bare `.wasm` files, so in dev we compile those
-// assets ourselves instead of externalizing the package.
-function workersOgWasmDev(): Plugin {
+// Node's SSR loader cannot import bare `.wasm` files, so compile those assets
+// into the server graph for dev and the portable self-host Node build.
+function workersOgWasm(selfHostBuild: boolean): Plugin {
   const prefix = '\0kylrix-wasm-module:'
   return {
-    name: 'kylrix:workers-og-wasm-dev',
+    name: 'kylrix:workers-og-wasm',
     enforce: 'pre',
-    apply: (_config, env) => env.command === 'serve',
+    apply: (_config, env) => env.command === 'serve' || selfHostBuild,
     resolveId(source, importer) {
       if (this.environment.name !== 'ssr') return null
       if (!importer || !source.endsWith('.wasm')) return null
@@ -125,9 +127,9 @@ function workersOgWasmDev(): Plugin {
     load(id) {
       if (!id.startsWith(prefix)) return null
       const filePath = id.slice(prefix.length)
+      const base64 = readFileSync(filePath).toString('base64')
       return [
-        "import { readFileSync } from 'node:fs'",
-        `const bytes = readFileSync(${JSON.stringify(filePath)})`,
+        `const bytes = Buffer.from(${JSON.stringify(base64)}, 'base64')`,
         'export default new WebAssembly.Module(bytes)',
       ].join('\n')
     },
@@ -200,21 +202,83 @@ export default defineConfig(({ command }) => {
       'process.env.TSS_ROUTER_BASEPATH': '""',
       ...(selfHostBuild ? { 'import.meta.env.VITE_SELFHOSTED': '"true"' } : {}),
     },
-    ...(command === 'serve'
-      ? { environments: { ssr: { resolve: { noExternal: ['workers-og'] } } } }
-      : {}),
+    environments: {
+      ...(command === 'serve' || selfHostBuild
+        ? { ssr: { resolve: { noExternal: ['workers-og'] } } }
+        : {}),
+      client: {
+        build: {
+          rolldownOptions: {
+            treeshake: {
+              moduleSideEffects(id: string) {
+                const normalized = id.replace(/\\/g, '/')
+                if (normalized.includes('/src/server/')) return false
+                if (normalized.includes('tanstack-start-import-protection:')) return false
+                if (normalized.includes('__vite-browser-external')) return false
+                if (normalized.includes('kylrix-server-only-stub:')) return false
+                return true
+              },
+            },
+            onLog(level, log, defaultHandler) {
+              const message = typeof log === 'string' ? log : log.message
+              if (level === 'warn' && message.includes('has been externalized for browser compatibility')) {
+                const importer = message.match(/imported by "([^"]+)"/)?.[1] ?? ''
+                const normalized = importer.replace(/\\/g, '/')
+                // Server-module imports are already intercepted and verified by
+                // TanStack Start's importProtection guard below; its diagnostic
+                // resolve still emits Vite's externalization warning.
+                if (normalized.includes('/src/server/') || normalized.includes('/src/routes/api/')) return
+                throw new Error(`[client-boundary] ${message}`)
+              }
+              defaultHandler(level, log)
+            },
+          },
+        },
+      },
+    },
     plugins: [
       devtools(),
       ...(command === 'build' && !selfHostBuild
         ? [cloudflare({ viteEnvironment: { name: 'ssr' } })]
         : []),
       tailwindcss(),
-      tanstackStart(),
+      tanstackStart({
+        importProtection: {
+          behavior: 'error',
+          client: {
+            specifiers: [
+              /^node:/,
+              new RegExp(
+                `^(?:${builtinModules.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})$`,
+              ),
+              /^@libsql\//,
+              /^drizzle-orm(?:\/|$)/,
+              /^better-auth(?:\/(?!react$|client(?:\/|$)).+)?$/,
+              /^@better-auth\/(?!.*\/client(?:\/|$)).*$/,
+              /^@kelviq\/node-sdk(?:\/|$)/,
+              /^ioredis(?:\/|$)/,
+              /^redis(?:\/|$)/,
+              /^@simplewebauthn\/server(?:\/|$)/,
+              /^workers-og(?:\/|$)/,
+            ],
+            files: [
+              'src/server/db/**',
+              'src/server/auth.ts',
+              'src/server/env-key.ts',
+              'src/server/seal-keys.ts',
+              'src/server/at-rest.ts',
+              'src/server/at-rest-init.ts',
+              'src/server/at-rest-backfill.ts',
+              'src/server/auth-policy.ts',
+            ],
+          },
+        },
+      }),
       viteReact(),
       startDefineFix(),
       cloudflareWorkersDevShim(selfHostBuild),
       ...(selfHostBuild ? [selfHostServerEntry()] : []),
-      workersOgWasmDev(),
+      workersOgWasm(selfHostBuild),
       serverOnlyClientStubs(),
     ],
   }

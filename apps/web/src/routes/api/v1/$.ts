@@ -42,6 +42,7 @@ import {
   apiUpdateForm,
   apiListChatMessages,
   apiListChats,
+  apiListFlowRuns,
   apiListFlows,
   apiListFlowPrimitives,
   apiListFlowTemplates,
@@ -166,7 +167,7 @@ import {
 import { trustedClientIp } from '../../../server/client-ip'
 import { claimCouponForUser } from '../../../server/billing/coupons'
 import { exportAccountDataForUser } from '../../../server/data-transfer'
-import { readPublicIdea } from '../../../server/public'
+import { readPublicIdea } from '../../../server/public.server'
 import {
   auditActorFromBearer,
   auditRequestMetaFromRequest,
