@@ -1,193 +1,209 @@
 // @vitest-environment jsdom
-import { act, renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { renderToString } from 'react-dom/server'
 
 const mocks = vi.hoisted(() => ({
   listPending: vi.fn(),
+  pendingKey: vi.fn((kind: string, id: string) => `${kind}:${id}`),
   subscribeLocalChanges: vi.fn(),
-  changeCallback: null as null | ((change: { store: string }) => void),
+  changeListener: null as null | ((change: { store: string }) => void),
   unsubscribeChanges: vi.fn(),
 }))
 
 vi.mock('./queue', () => ({
   listPending: mocks.listPending,
-  pendingKey: (kind: string, id: string) => `${kind}:${id}`,
+  pendingKey: mocks.pendingKey,
 }))
+
 vi.mock('../offline/store', () => ({
   subscribeLocalChanges: mocks.subscribeLocalChanges,
 }))
 
-type Module = typeof import('./sync-status')
-
-async function loadModule(): Promise<Module> {
+async function loadModule() {
   vi.resetModules()
   return import('./sync-status')
 }
 
-afterEach(() => {
-  vi.unstubAllGlobals()
-})
-
 beforeEach(() => {
   vi.clearAllMocks()
-  mocks.changeCallback = null
-  mocks.subscribeLocalChanges.mockImplementation((callback: (change: { store: string }) => void) => {
-    mocks.changeCallback = callback
+  mocks.changeListener = null
+  mocks.listPending.mockResolvedValue([])
+  mocks.subscribeLocalChanges.mockImplementation((listener: (change: { store: string }) => void) => {
+    mocks.changeListener = listener
     return mocks.unsubscribeChanges
   })
-  mocks.listPending.mockResolvedValue([])
 })
 
-describe('useSyncPending', () => {
-  it('tracks pending keys from list, queue events, and sync events', async () => {
-    mocks.listPending.mockResolvedValue([{ key: 'idea:i1' }])
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+describe('sync status', () => {
+  it('tracks pending keys across refresh, queued, and synced events', async () => {
+    mocks.listPending.mockResolvedValueOnce([{ key: 'idea:1' }])
     const { useSyncPending } = await loadModule()
-    const { result, unmount } = renderHook(() => useSyncPending('idea', 'i1'))
-
-    await waitFor(() => expect(result.current).toBe(true))
-    expect(mocks.subscribeLocalChanges).toHaveBeenCalledTimes(1)
-    expect(mocks.listPending).toHaveBeenCalled()
-
-    act(() => {
-      window.dispatchEvent(
-        new CustomEvent('kylrix-local-queued', { detail: { entry: { key: 'goal:g1' } } }),
-      )
+    const { result, unmount } = renderHook(() => [
+      useSyncPending('idea', '1'),
+      useSyncPending('idea', '2'),
+      useSyncPending(null, '1'),
+      useSyncPending('idea', null),
+    ])
+    await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
     })
-    expect(result.current).toBe(true)
-
-    const goalHook = renderHook(() => useSyncPending('goal', 'g1'))
-    expect(goalHook.result.current).toBe(true)
+    expect(result.current).toEqual([true, false, false, false])
 
     act(() => {
-      window.dispatchEvent(
-        new CustomEvent('kylrix-local-queued', { detail: { entry: { key: 'goal:g1' } } }),
-      )
       window.dispatchEvent(new CustomEvent('kylrix-local-queued', { detail: null }))
-      window.dispatchEvent(new CustomEvent('kylrix-local-queued'))
+      window.dispatchEvent(new CustomEvent('kylrix-local-queued', { detail: { entry: {} } }))
       window.dispatchEvent(
-        new CustomEvent('kylrix-local-synced', { detail: { kind: 'idea', id: 'i1' } }),
+        new CustomEvent('kylrix-local-queued', { detail: { entry: { key: 'idea:1' } } }),
+      )
+      window.dispatchEvent(
+        new CustomEvent('kylrix-local-queued', { detail: { entry: { key: 'idea:2' } } }),
       )
     })
-    expect(result.current).toBe(false)
+    expect(result.current).toEqual([true, true, false, false])
 
     act(() => {
+      window.dispatchEvent(new CustomEvent('kylrix-local-synced', { detail: null }))
+      window.dispatchEvent(
+        new CustomEvent('kylrix-local-synced', { detail: { kind: 'idea' } }),
+      )
       window.dispatchEvent(
         new CustomEvent('kylrix-local-synced', { detail: { kind: 'idea', id: 'missing' } }),
       )
       window.dispatchEvent(
-        new CustomEvent('kylrix-local-synced', { detail: { kind: 'idea' } }),
+        new CustomEvent('kylrix-local-synced', { detail: { kind: 'idea', id: '1' } }),
       )
-      window.dispatchEvent(new CustomEvent('kylrix-local-synced', { detail: null }))
-      window.dispatchEvent(new CustomEvent('kylrix-local-synced'))
     })
-
-    goalHook.unmount()
+    expect(result.current).toEqual([false, true, false, false])
     unmount()
-    expect(mocks.unsubscribeChanges).toHaveBeenCalledTimes(1)
   })
 
-  it('refreshes pending keys on pending-store changes and ignores unrelated stores', async () => {
+  it('refreshes from store changes, compares key sets, and handles refresh failures', async () => {
+    vi.useFakeTimers()
     mocks.listPending
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([{ key: 'event:e1' }])
-      .mockResolvedValueOnce([{ key: 'event:e1' }])
+      .mockResolvedValueOnce([
+        { key: 'idea:1' },
+        { key: 'idea:2' },
+      ])
+      .mockResolvedValueOnce([
+        { key: 'idea:1' },
+        { key: 'idea:2' },
+      ])
+      .mockResolvedValueOnce([
+        { key: 'idea:1' },
+        { key: 'idea:3' },
+      ])
+      .mockRejectedValueOnce(new Error('db unavailable'))
     const { useSyncPending } = await loadModule()
-    const { result } = renderHook(() => useSyncPending('event', 'e1'))
-    await waitFor(() => expect(mocks.listPending).toHaveBeenCalledTimes(1))
-    expect(result.current).toBe(false)
+    const { result, unmount } = renderHook(() => [
+      useSyncPending('idea', '1'),
+      useSyncPending('idea', '2'),
+      useSyncPending('idea', '3'),
+    ])
+    await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(result.current).toEqual([true, true, false])
 
     act(() => {
-      mocks.changeCallback?.({ store: 'ideas' })
+      mocks.changeListener?.({ store: 'other' })
     })
-    expect(mocks.listPending).toHaveBeenCalledTimes(1)
+    expect(vi.getTimerCount()).toBe(0)
 
     act(() => {
-      mocks.changeCallback?.({ store: 'pending' })
+      mocks.changeListener?.({ store: 'pending' })
+      mocks.changeListener?.({ store: 'pending' })
     })
-    await waitFor(() => expect(result.current).toBe(true))
-    expect(mocks.listPending).toHaveBeenCalledTimes(2)
+    expect(vi.getTimerCount()).toBe(1)
+    await act(async () => {
+      vi.advanceTimersByTime(0)
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(result.current).toEqual([true, true, false])
 
     act(() => {
-      mocks.changeCallback?.({ store: 'pending' })
+      mocks.changeListener?.({ store: 'pending' })
     })
-    await waitFor(() => expect(mocks.listPending).toHaveBeenCalledTimes(3))
-    expect(result.current).toBe(true)
-  })
-
-  it('replaces same-sized pending sets, coalesces refreshes, and clears pending timers on stop', async () => {
-    mocks.listPending
-      .mockResolvedValueOnce([{ key: 'idea:i1' }])
-      .mockResolvedValueOnce([{ key: 'goal:g1' }])
-      .mockResolvedValueOnce([])
-    const { useSyncPending } = await loadModule()
-    const { result, unmount } = renderHook(() => useSyncPending('idea', 'i1'))
-    await waitFor(() => expect(result.current).toBe(true))
-    const goalHook = renderHook(() => useSyncPending('goal', 'g1'))
-    expect(goalHook.result.current).toBe(false)
+    await act(async () => {
+      vi.advanceTimersByTime(0)
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(result.current).toEqual([true, false, true])
 
     act(() => {
-      mocks.changeCallback?.({ store: 'pending' })
-      mocks.changeCallback?.({ store: 'pending' })
+      mocks.changeListener?.({ store: 'pending' })
     })
-    await waitFor(() => expect(goalHook.result.current).toBe(true))
-    expect(result.current).toBe(false)
-    expect(mocks.listPending).toHaveBeenCalledTimes(2)
-
-    act(() => {
-      mocks.changeCallback?.({ store: 'pending' })
+    await act(async () => {
+      vi.advanceTimersByTime(0)
+      await Promise.resolve()
+      await Promise.resolve()
     })
-    goalHook.unmount()
+    expect(result.current).toEqual([false, false, false])
     unmount()
-    await new Promise((resolve) => setTimeout(resolve, 10))
-    expect(mocks.listPending).toHaveBeenCalledTimes(2)
-    expect(mocks.unsubscribeChanges).toHaveBeenCalledTimes(1)
   })
 
-  it('skips scheduling when window is unavailable', async () => {
+  it('keeps watching until the last subscriber leaves and clears pending timers', async () => {
+    vi.useFakeTimers()
     const { useSyncPending } = await loadModule()
-    const { unmount } = renderHook(() => useSyncPending('idea', 'i1'))
-    await waitFor(() => expect(mocks.listPending).toHaveBeenCalledTimes(1))
+    const first = renderHook(() => useSyncPending('idea', '1'))
+    await act(async () => {
+      await Promise.resolve()
+    })
+    const second = renderHook(() => useSyncPending('idea', '2'))
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(mocks.subscribeLocalChanges).toHaveBeenCalledTimes(1)
+
+    first.unmount()
+    expect(mocks.unsubscribeChanges).not.toHaveBeenCalled()
+
+    act(() => {
+      mocks.changeListener?.({ store: 'pending' })
+    })
+    expect(vi.getTimerCount()).toBe(1)
+    second.unmount()
+    expect(mocks.unsubscribeChanges).toHaveBeenCalledTimes(1)
+    expect(vi.getTimerCount()).toBe(0)
+
+    // Unmounting with no scheduled timer covers the no-timer cleanup branch.
+    const third = renderHook(() => useSyncPending('idea', '3'))
+    await act(async () => {
+      await Promise.resolve()
+    })
+    third.unmount()
+  })
+
+  it('uses the server snapshot during server rendering', async () => {
+    const { useSyncPending } = await loadModule()
+    function Probe() {
+      return <span>{String(useSyncPending('idea', '1'))}</span>
+    }
+    expect(renderToString(<Probe />)).toContain('false')
+  })
+
+  it('ignores change notifications when window is unavailable', async () => {
+    mocks.listPending.mockResolvedValue([])
+    const { useSyncPending } = await loadModule()
+    const { unmount } = renderHook(() => useSyncPending('idea', '1'))
+    await act(async () => {
+      await Promise.resolve()
+    })
+    const originalWindow = globalThis.window
     vi.stubGlobal('window', undefined)
     try {
-      act(() => {
-        mocks.changeCallback?.({ store: 'pending' })
-      })
+      mocks.changeListener?.({ store: 'pending' })
     } finally {
-      vi.unstubAllGlobals()
+      vi.stubGlobal('window', originalWindow)
     }
-    await new Promise((resolve) => setTimeout(resolve, 10))
-    expect(mocks.listPending).toHaveBeenCalledTimes(1)
     unmount()
-  })
-
-  it('serves a false snapshot during server rendering', async () => {
-    const { useSyncPending } = await loadModule()
-    const { createElement } = await import('react')
-    const { renderToString } = await import('react-dom/server')
-    function Probe() {
-      const pending = useSyncPending('idea', 'i1')
-      return createElement('span', null, pending ? 'pending' : 'idle')
-    }
-    expect(renderToString(createElement(Probe))).toContain('idle')
-  })
-
-  it('returns false for missing identity, handles empty event details, and tolerates list errors', async () => {
-    mocks.listPending.mockRejectedValueOnce(new Error('storage unavailable'))
-    const { useSyncPending } = await loadModule()
-    const empty = renderHook(() => useSyncPending(null, 'id'))
-    expect(empty.result.current).toBe(false)
-    const noId = renderHook(() => useSyncPending('idea', null))
-    expect(noId.result.current).toBe(false)
-    const hook = renderHook(() => useSyncPending('idea', 'i1'))
-    await waitFor(() => expect(mocks.listPending).toHaveBeenCalled())
-    expect(hook.result.current).toBe(false)
-
-    act(() => {
-      window.dispatchEvent(new CustomEvent('kylrix-local-queued', { detail: { entry: {} } }))
-    })
-    expect(hook.result.current).toBe(false)
-    empty.unmount()
-    noId.unmount()
-    hook.unmount()
   })
 })

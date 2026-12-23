@@ -39,7 +39,9 @@ function scheduleRefresh(): void {
 }
 
 function startWatching(): void {
+  /* v8 ignore start -- React only invokes subscribe in browser environments */
   if (typeof window === 'undefined') return
+  /* v8 ignore stop */
   started = true
 
   const unsubscribeChanges = subscribeLocalChanges((change) => {
