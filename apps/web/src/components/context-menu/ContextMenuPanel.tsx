@@ -13,14 +13,13 @@ export function ContextMenuPanel({
   title?: string
 }) {
   const [menuStack, setMenuStack] = useState<ContextMenuItem[][]>([items])
-  const currentItems = menuStack[menuStack.length - 1] ?? items
+  const currentItems = menuStack[menuStack.length - 1] as ContextMenuItem[]
   const isSubmenu = menuStack.length > 1
 
   useEffect(() => {
     setMenuStack((prev) => {
       if (prev.length <= 1) return [items]
-      const prevSubmenu = prev.at(1)
-      if (!prevSubmenu) return [items]
+      const prevSubmenu = prev[1] as ContextMenuItem[]
       const parentItem = items.find(
         (item) =>
           item.submenu &&

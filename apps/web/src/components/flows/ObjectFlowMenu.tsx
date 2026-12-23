@@ -62,20 +62,20 @@ export function ObjectFlowMenu({
   async function toggle(flow: ObjectFlowToggle) {
     const next = !flow.enabled
     setBusyId(flow.id)
-    setFlows(
-      (prev) =>
-        prev?.map((entry) => (entry.id === flow.id ? { ...entry, enabled: next } : entry)) ?? prev,
+    setFlows((prev) =>
+      (prev as ObjectFlowToggle[]).map((entry) =>
+        entry.id === flow.id ? { ...entry, enabled: next } : entry,
+      ),
     )
     try {
       await setObjectFlowEnabled({
         data: { kind, id, flowId: flow.id, enabled: next, workspaceId },
       })
     } catch {
-      setFlows(
-        (prev) =>
-          prev?.map((entry) =>
-            entry.id === flow.id ? { ...entry, enabled: flow.enabled } : entry,
-          ) ?? prev,
+      setFlows((prev) =>
+        (prev as ObjectFlowToggle[]).map((entry) =>
+          entry.id === flow.id ? { ...entry, enabled: flow.enabled } : entry,
+        ),
       )
     } finally {
       setBusyId(null)
