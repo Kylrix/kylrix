@@ -26,7 +26,6 @@ function CopyableValue({
   const [copied, setCopied] = useState(false)
 
   const copy = async () => {
-    if (!value) return
     try {
       await navigator.clipboard.writeText(value)
       setCopied(true)
