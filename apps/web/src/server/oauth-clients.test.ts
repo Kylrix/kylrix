@@ -82,6 +82,11 @@ describe('listOAuthClients', () => {
     expect(mocks.getOAuthClients).not.toHaveBeenCalled()
   })
 
+  it('returns empty when the API yields no client list', async () => {
+    mocks.getOAuthClients.mockResolvedValueOnce(null)
+    await expect(call(listOAuthClients)).resolves.toEqual([])
+  })
+
   it('maps raw Better Auth fields into summaries', async () => {
     mocks.getOAuthClients.mockResolvedValue([
       {
@@ -304,6 +309,9 @@ describe('updateOAuthClient', () => {
     await expect(call(updateOAuthClient, { ...mutation, clientId: '  ' })).rejects.toThrow(
       'OAuth client is missing',
     )
+    await expect(call(updateOAuthClient, { ...mutation, clientId: '' })).rejects.toThrow(
+      'OAuth client is missing',
+    )
     await expect(
       call(updateOAuthClient, { ...mutation, clientId: 'c1', name: '' }),
     ).rejects.toThrow('App name is required')
@@ -373,6 +381,9 @@ describe('rotate and delete OAuth clients', () => {
       'OAuth client is missing',
     )
     await expect(call(deleteOAuthClient, { clientId: ' ' })).rejects.toThrow(
+      'OAuth client is missing',
+    )
+    await expect(call(deleteOAuthClient, { clientId: '' })).rejects.toThrow(
       'OAuth client is missing',
     )
     mocks.getSession.mockResolvedValue(null)

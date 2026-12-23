@@ -187,7 +187,7 @@ export const updateOAuthClient = createServerFn({ method: 'POST' })
           client_id: data.clientId,
           update: {
             client_name: data.name,
-            client_uri: data.homepageUrl ?? '',
+            client_uri: data.homepageUrl,
             redirect_uris: data.redirectUris,
             scope: data.scopes.join(' '),
           },
