@@ -182,15 +182,11 @@ export function verifyBachsWebhookSignature(
       .digest('hex')
     const expectedBuffer = Buffer.from(expected)
     return signatures.some((sig) => {
-      try {
-        const candidate = Buffer.from(sig)
-        return (
-          candidate.length === expectedBuffer.length &&
-          nodeCrypto.timingSafeEqual(expectedBuffer, candidate)
-        )
-      } catch {
-        return false
-      }
+      const candidate = Buffer.from(sig)
+      return (
+        candidate.length === expectedBuffer.length &&
+        nodeCrypto.timingSafeEqual(expectedBuffer, candidate)
+      )
     })
   }
 

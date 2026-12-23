@@ -175,6 +175,11 @@ describe('BachsBillingAdapter', () => {
       await expect(adapter.createCheckoutSession({ amountUsd: 1, planId: 'P', userId: 'u', months: 1, countryCode: 'US', redirectUrl: 'https://x' } as never)).rejects.toThrow(expected)
     }
 
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 400, json: async () => null })
+    await expect(adapter.createCheckoutSession({ amountUsd: 1, planId: 'P', userId: 'u', months: 1, countryCode: 'US', redirectUrl: 'https://x' } as never)).rejects.toThrow(
+      'Bachs API error (400): {}',
+    )
+
     fetchMock.mockResolvedValueOnce({
       ok: false,
       status: 500,
@@ -278,6 +283,11 @@ describe('verifyBachsWebhookSignature', () => {
     expect(
       verifyBachsWebhookSignature(body, {
         'x-bachs-signature-v2': `t=${timestamp}`,
+      }),
+    ).toBe(false)
+    expect(
+      verifyBachsWebhookSignature(body, {
+        'x-bachs-signature-v2': `v1=${signature}`,
       }),
     ).toBe(false)
     expect(
