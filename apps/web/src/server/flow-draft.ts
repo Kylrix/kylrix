@@ -83,7 +83,7 @@ function normalizeAiDraft(raw: unknown, prompt: string): FlowDraft | null {
     .filter((entry): entry is FlowDraftStep => Boolean(entry))
   if (steps.filter((step) => step.actionId || step.flowId).length === 0) return null
   if (triggers.length === 0) triggers.push({ type: 'manual' })
-  const fallbackName = prompt.trim().slice(0, 60) || 'New flow'
+  const fallbackName = prompt.trim().slice(0, 60)
   return {
     name: clampText(record.name, 140) || fallbackName,
     description: clampText(record.description, 2_000) || prompt.trim(),
