@@ -104,7 +104,7 @@ function ConsentPage() {
   const [loading, setLoading] = useState(true)
   const [acting, setActing] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [request, setRequest] = useState<ConsentRequest | null>(null)
+  const [request, setRequest] = useState<ConsentRequest>({ clientId, scopes })
   const [selected, setSelected] = useState<string[]>(scopes)
   const [showAllScopes, setShowAllScopes] = useState(false)
   const [app, setApp] = useState<{ name: string; tagline: string; logoUri: string } | null>(null)
@@ -181,7 +181,6 @@ function ConsentPage() {
   }, [clientId, scopes, session, sessionPending])
 
   const toggleScope = (scope: string) => {
-    if (LOCKED_SCOPES.has(scope)) return
     setSelected((prev) =>
       prev.includes(scope) ? prev.filter((item) => item !== scope) : [...prev, scope],
     )
@@ -259,7 +258,6 @@ function ConsentPage() {
   }
 
   const approve = async () => {
-    if (acting) return
     const locked = scopes.filter((scope) => LOCKED_SCOPES.has(scope))
     const optional = selected.filter((scope) => !LOCKED_SCOPES.has(scope))
     const fullScope = Array.from(new Set([...locked, ...optional])).join(' ')
@@ -293,8 +291,7 @@ function ConsentPage() {
     setPendingAction(null)
     setPendingConsentScope(undefined)
     if (action === 'consent') {
-      if (scope) void submitConsent(true, scope)
-      else void approve()
+      void submitConsent(true, scope)
       return
     }
     void continueOAuth()
@@ -356,7 +353,7 @@ function ConsentPage() {
           <div className="mt-5 rounded-xl border border-[var(--ob-danger)]/40 bg-[var(--ob-danger-soft)] px-4 py-3 text-sm text-white">
             {error}
           </div>
-        ) : request ? (
+        ) : (
           <>
             <div className="mt-5 flex items-center justify-between gap-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-2.5">
               <div className="flex min-w-0 items-center gap-2.5">
@@ -459,8 +456,6 @@ function ConsentPage() {
               </button>
             </div>
           </>
-        ) : (
-          <p className="mt-6 text-center text-sm text-white">Nothing to review.</p>
         )}
       </div>
       <AuthorizeGate
