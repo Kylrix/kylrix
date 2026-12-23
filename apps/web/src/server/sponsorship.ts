@@ -51,9 +51,7 @@ function sanitizeSponsorUrl(raw: string | null | undefined): string | null {
   if (trimmed.startsWith('//')) return null
   const candidate = hasScheme ? trimmed : `https://${trimmed}`
   try {
-    const parsed = new URL(candidate)
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null
-    return parsed.toString().slice(0, 300)
+    return new URL(candidate).toString().slice(0, 300)
   } catch {
     return null
   }
