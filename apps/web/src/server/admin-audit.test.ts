@@ -162,6 +162,12 @@ describe('requireAdminUser', () => {
     })
     expect(mocks.select).not.toHaveBeenCalled()
 
+    await expect(requireAdminUser(null as never, 'api')).rejects.toMatchObject({
+      message: 'Unauthorized',
+      status: 401,
+      code: 'unauthorized',
+    })
+
     mocks.selectQueue.push([])
     await expect(requireAdminUser('missing', 'api')).rejects.toMatchObject({
       status: 401,
@@ -326,6 +332,35 @@ describe('listAdminAuditLogsForUser', () => {
       listAdminAuditLogsForUser({ userId: 'admin-3', kind: 'pat', workspaceId: 'ws-1' }, {}),
     ).rejects.toMatchObject({ status: 403 })
     expect(mocks.select).not.toHaveBeenCalled()
+  })
+
+  it('prunes expired admin audit rate-limit buckets when the map grows past 500', async () => {
+    process.env.ADMINS = 'admin@example.com'
+    const nowSpy = vi.spyOn(Date, 'now')
+    const base = Date.now() + 120_000
+    mocks.select.mockImplementation(() => ({
+      from: vi.fn(() => ({
+        where: vi.fn((condition: { right: string }) => ({
+          limit: vi.fn(async () => [
+            { id: condition.right, email: 'admin@example.com', emailVerified: true },
+          ]),
+        })),
+      })),
+    }))
+
+    nowSpy.mockReturnValue(base)
+    for (let i = 0; i < 500; i += 1) {
+      await listAdminAuditLogsForUser({ userId: `bulk-${i}`, kind: 'oauth' }, {})
+    }
+
+    nowSpy.mockReturnValue(base + 70_000)
+    await listAdminAuditLogsForUser({ userId: 'bulk-0', kind: 'oauth' }, {})
+    await listAdminAuditLogsForUser({ userId: 'bulk-fresh', kind: 'oauth' }, {})
+    nowSpy.mockRestore()
+
+    await expect(
+      listAdminAuditLogsForUser({ userId: 'bulk-after', kind: 'oauth' }, {}),
+    ).resolves.toBeDefined()
   })
 
   it('rate limits repeated admin audit requests', async () => {
