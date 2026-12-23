@@ -121,7 +121,7 @@ function parseEmailHtml(
   html: string,
   brandName: string,
 ): { title: string | null; paragraphs: string[]; ctaText: string; ctaUrl: string } {
-  let source = String(html || '')
+  let source = String(html)
     .replace(/<!--[\s\S]*?-->/g, ' ')
     .replace(/<style[\s\S]*?<\/style>/gi, ' ')
     .replace(/<script[\s\S]*?<\/script>/gi, ' ')
@@ -199,7 +199,7 @@ function normalizeOrigin(raw: string | undefined): string | null {
 
 function isLoopbackHost(hostname: string): boolean {
   const host = hostname.toLowerCase()
-  return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]'
+  return host === 'localhost' || host === '127.0.0.1' || host === '[::1]'
 }
 
 function isLegacyCloudHost(hostname: string): boolean {
