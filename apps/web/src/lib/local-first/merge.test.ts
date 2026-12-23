@@ -63,6 +63,7 @@ describe('merge preferences', () => {
       base,
     )).toBeGreaterThan(0)
     expect(compareMergePreference({ ...base, id: 'a' }, { ...base, id: 'b' })).toBeGreaterThan(0)
+    expect(compareMergePreference({ ...base, id: 'b' }, { ...base, id: 'a' })).toBeLessThan(0)
     expect(compareMergePreference(
       { ...base, title: 'Same', localOnly: true },
       { ...base, title: 'Same', pendingDelete: false },
@@ -73,6 +74,10 @@ describe('merge preferences', () => {
       { ...base, tags: ['a', { b: 1, a: 2 }] } as never,
       { ...base, tags: ['a', { a: 2, b: 1 }] } as never,
     )).toBe(0)
+    expect(compareMergePreference(
+      { ...base, extra: undefined, fn: () => undefined } as never,
+      { ...base, extra: 'set', fn: () => undefined } as never,
+    )).toBeGreaterThan(0)
   })
 
   it('chooses winners ignoring invalid candidates', () => {
