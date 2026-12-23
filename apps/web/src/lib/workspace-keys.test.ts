@@ -152,6 +152,17 @@ describe('workspace key helpers', () => {
         ...input,
       }),
     ).rejects.toThrow('Could not unlock the workspace key with this identity key')
+    const shortEnvelope = await wrapWorkspaceKeyForRecipient({
+      ...input,
+      wdek: new Uint8Array(16),
+    })
+    await expect(
+      unwrapWorkspaceKeyFromEnvelope({
+        wrappedEnvelope: shortEnvelope,
+        recipientPrivateKey: recipient.privateKey,
+        ...input,
+      }),
+    ).rejects.toThrow('Could not unlock the workspace key with this identity key')
   })
 
   it('validates malformed workspace key envelopes', async () => {
