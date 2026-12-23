@@ -27,7 +27,6 @@ async function ensureColumn(table: string, column: string, definition: string): 
 }
 
 async function migrateWorkspaceSchema(): Promise<void> {
-  if (typeof window !== 'undefined') return
   await db.$client.execute(`CREATE TABLE IF NOT EXISTS workspace_members (
     id TEXT PRIMARY KEY,
     workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
@@ -153,7 +152,6 @@ const globalForGoalSchema = globalThis as unknown as {
 }
 
 async function migrateGoalSchema(): Promise<void> {
-  if (typeof window !== 'undefined') return
   const existing = await columnNames('goals')
   if (!existing.has('is_encrypted')) {
     try {
