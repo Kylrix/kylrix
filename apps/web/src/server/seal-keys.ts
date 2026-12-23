@@ -72,8 +72,10 @@ async function sealTablesAlreadyPresent(): Promise<boolean> {
   const indexes = ['idx_seal_roots_version', 'idx_seal_roots_status', 'idx_seal_roots_active']
   if (!tables.every((table) => definitions.has(table))) return false
   if (!indexes.every((index) => definitions.has(index))) return false
-  if (!(definitions.get('seal_roots') ?? '').includes('origin')) return false
-  return (definitions.get('managed_key_seals') ?? '').includes('encrypted_mek')
+  const sealRootsSql = definitions.get('seal_roots') as string
+  if (!sealRootsSql.includes('origin')) return false
+  const managedKeySealsSql = definitions.get('managed_key_seals') as string
+  return managedKeySealsSql.includes('encrypted_mek')
 }
 
 export async function ensureSealTables(): Promise<void> {
@@ -109,11 +111,11 @@ export async function ensureSealTables(): Promise<void> {
   return tablesReady
 }
 
-function encryptEnvelope(plaintext: string, key: Buffer, aad: Buffer | null): string {
+function encryptEnvelope(plaintext: string, key: Buffer, aad: Buffer): string {
   if (!plaintext) return ''
   const iv = crypto.randomBytes(12)
   const cipher = crypto.createCipheriv('aes-256-gcm', key, iv)
-  if (aad) cipher.setAAD(aad)
+  cipher.setAAD(aad)
   let encrypted = cipher.update(plaintext, 'utf8', 'base64')
   encrypted += cipher.final('base64')
   const tag = cipher.getAuthTag()
@@ -772,7 +774,7 @@ export async function provisionManagedVaultForUser(
 
     const canonical = await resolveManagedMek(userId)
     if (canonical) {
-      if (canonical.mek !== mek) mek.fill(0)
+      mek.fill(0)
       return { mek: canonical.mek, source: canonical.source, created: true }
     }
     return { mek, source: 'created', created: true }
@@ -809,9 +811,7 @@ export async function disableManagedKeys(userId: string): Promise<void> {
       ...seals.map((row) => row.keychainId).filter(Boolean),
     ]),
   )
-  if (keychainIds.length > 0) {
-    await db.delete(schema.keychain).where(inArray(schema.keychain.id, keychainIds))
-  }
+  await db.delete(schema.keychain).where(inArray(schema.keychain.id, keychainIds))
   invalidateManagedMekCache(userId)
 }
 
