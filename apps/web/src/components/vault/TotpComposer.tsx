@@ -116,7 +116,7 @@ function TotpComposerContent({
           aads?.dataAad,
           aads?.dekAad,
         )
-        const account = issuer.trim() || accountName.trim() || 'Authenticator'
+        const account = issuer.trim()
         const metadata = JSON.stringify({
           issuer: encryptedFields.issuer ?? null,
           accountName: encryptedFields.accountName ?? null,
