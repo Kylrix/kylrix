@@ -3665,3 +3665,717 @@ describe('success finalization', () => {
     expect(mocks.enqueuePending).toHaveBeenCalledWith('goal', 'g1', 'upsert')
   })
 })
+
+describe('agent extras flush', () => {
+  it('syncs pending messages and checkpoints, skipping failures', async () => {
+    await startSync()
+    const listener = collectEvents(SYNC_EVENTS)
+    try {
+      mocks.listPendingAgentMessages.mockResolvedValue([
+        { id: 'm1', sessionId: 's1', content: 'hello' },
+        { id: 'm2', sessionId: 's2', content: 'fail' },
+      ])
+      mocks.runAgentTurn
+        .mockResolvedValueOnce({ ok: true })
+        .mockRejectedValueOnce(new Error('turn failed'))
+      mocks.listPendingAgentCheckpoints.mockResolvedValue([
+        { id: 'c1', sessionId: 's1', summary: 'sum', next: 'next', kind: 'note' },
+        { id: 'c2', sessionId: 's2', summary: 's', next: 'n', kind: 'note' },
+      ])
+      mocks.addAgentCheckpoint
+        .mockResolvedValueOnce({ ok: true })
+        .mockRejectedValueOnce(new Error('checkpoint failed'))
+      await flush()
+    } finally {
+      listener.stop()
+    }
+    expect(mocks.runAgentTurn).toHaveBeenNthCalledWith(1, {
+      data: { sessionId: 's1', content: 'hello' },
+    })
+    expect(mocks.runAgentTurn).toHaveBeenNthCalledWith(2, {
+      data: { sessionId: 's2', content: 'fail' },
+    })
+    expect(mocks.deleteLocalAgentMessage).toHaveBeenCalledTimes(1)
+    expect(mocks.deleteLocalAgentMessage).toHaveBeenCalledWith('m1')
+    expect(mocks.addAgentCheckpoint).toHaveBeenNthCalledWith(1, {
+      data: { id: 's1', summary: 'sum', next: 'next', kind: 'note' },
+    })
+    expect(mocks.deleteLocalAgentCheckpoint).toHaveBeenCalledTimes(1)
+    expect(mocks.deleteLocalAgentCheckpoint).toHaveBeenCalledWith('c1')
+    expect(listener.events).toEqual([
+      { type: 'kylrix-local-synced', detail: { kind: 'agent', id: 's1' } },
+      { type: 'kylrix-local-synced', detail: { kind: 'agent', id: 's1' } },
+    ])
+  })
+
+  it('stops message and checkpoint loops when going offline or disabled', async () => {
+    await startSync()
+    mocks.listPendingAgentMessages.mockResolvedValue([
+      { id: 'm1', sessionId: 's1', content: 'one' },
+      { id: 'm2', sessionId: 's1', content: 'two' },
+    ])
+    mocks.runAgentTurn.mockImplementationOnce(async () => {
+      mocks.state.online = false
+      return {}
+    })
+    mocks.listPendingAgentCheckpoints.mockResolvedValue([
+      { id: 'c1', sessionId: 's1', summary: 's', next: 'n', kind: 'note' },
+    ])
+    await flush()
+    expect(mocks.runAgentTurn).toHaveBeenCalledTimes(1)
+    expect(mocks.deleteLocalAgentMessage).toHaveBeenCalledWith('m1')
+    expect(mocks.addAgentCheckpoint).not.toHaveBeenCalled()
+
+    mocks.state.online = true
+    mocks.state.pending = []
+    mocks.listPendingAgentMessages.mockResolvedValue([
+      { id: 'm3', sessionId: 's2', content: 'one' },
+      { id: 'm4', sessionId: 's2', content: 'two' },
+    ])
+    mocks.runAgentTurn.mockImplementationOnce(async () => {
+      mod.setSyncEnabled(false)
+      return {}
+    })
+    mocks.listPendingAgentCheckpoints.mockResolvedValue([
+      { id: 'c2', sessionId: 's2', summary: 's', next: 'n', kind: 'note' },
+      { id: 'c3', sessionId: 's2', summary: 's', next: 'n', kind: 'note' },
+    ])
+    mocks.addAgentCheckpoint.mockImplementationOnce(async () => {
+      mocks.state.online = false
+      return {}
+    })
+    await flush()
+    expect(mocks.runAgentTurn).toHaveBeenCalledTimes(2)
+    expect(mocks.addAgentCheckpoint).not.toHaveBeenCalled()
+  })
+
+  it('stops checkpoint loops and ignores list failures', async () => {
+    await startSync()
+    mocks.listPendingAgentMessages.mockRejectedValue(new Error('list messages failed'))
+    mocks.listPendingAgentCheckpoints.mockRejectedValue(new Error('list checkpoints failed'))
+    await flush()
+    expect(mocks.runAgentTurn).not.toHaveBeenCalled()
+    expect(mocks.addAgentCheckpoint).not.toHaveBeenCalled()
+
+    mocks.state.pending = []
+    mocks.listPendingAgentMessages.mockResolvedValue([])
+    mocks.listPendingAgentCheckpoints.mockResolvedValue([
+      { id: 'c1', sessionId: 's1', summary: 's', next: 'n', kind: 'note' },
+      { id: 'c2', sessionId: 's1', summary: 's', next: 'n', kind: 'note' },
+    ])
+    mocks.addAgentCheckpoint.mockImplementationOnce(async () => {
+      mod.setSyncEnabled(false)
+      return {}
+    })
+    await flush()
+    expect(mocks.addAgentCheckpoint).toHaveBeenCalledTimes(1)
+    expect(mocks.deleteLocalAgentCheckpoint).toHaveBeenCalledTimes(1)
+    expect(mocks.deleteLocalAgentCheckpoint).toHaveBeenCalledWith('c1')
+  })
+})
+
+describe('orphan recovery', () => {
+  it('re-queues pending moves and mutations from local rows', async () => {
+    await startSync({ drain: false })
+    mocks.listPending.mockResolvedValueOnce([
+      { key: 'move:goal:gmove-queued', kind: 'goal', id: 'gmove-queued', action: 'move', revision: 1, attempts: 0, queuedAt: DEFAULT_NOW.getTime() },
+      { key: 'goal:gqueued', kind: 'goal', id: 'gqueued', action: 'upsert', revision: 1, attempts: 0, queuedAt: DEFAULT_NOW.getTime() },
+    ])
+    seedLocal('goal', {
+      id: 'gmove-queued',
+      pendingMove: true,
+      pendingMoveSource: 'ws-source',
+      pendingMoveTarget: undefined,
+    })
+    seedLocal('goal', {
+      id: 'gmove-new',
+      pendingMove: true,
+      pendingMoveSource: undefined,
+      pendingMoveTarget: 'ws-target',
+    })
+    seedLocal('goal', {
+      id: 'gmove-update',
+      pendingMove: true,
+      pendingMoveSource: 'ws-s',
+      pendingMoveTarget: 'ws-t',
+      pendingAction: 'update',
+    })
+    seedLocal('goal', { id: 'gqueued', pendingAction: 'update' })
+    seedLocal('goal', { id: 'gdelete', pendingAction: 'update', pendingDelete: true })
+    seedLocal('idea', { id: 'i1', pendingAction: 'update' })
+    seedLocal('event', { id: 'plain' })
+    seedLocal('vault', { id: 'v1', pendingKind: 'delete' })
+    seedLocal('vault', { id: 'v2', pendingKind: 'update' })
+    seedLocal('totp', { id: 't1', pendingKind: 'delete' })
+    await flush()
+    expect(mocks.enqueuePendingMove).not.toHaveBeenCalledWith(
+      'goal',
+      'gmove-queued',
+      expect.anything(),
+    )
+    expect(mocks.enqueuePendingMove).toHaveBeenCalledWith('goal', 'gmove-new', {
+      sourceWorkspaceId: null,
+      targetWorkspaceId: 'ws-target',
+    })
+    expect(mocks.enqueuePendingMove).toHaveBeenCalledWith('goal', 'gmove-update', {
+      sourceWorkspaceId: 'ws-s',
+      targetWorkspaceId: 'ws-t',
+    })
+    expect(mocks.enqueuePending).toHaveBeenCalledWith('goal', 'gmove-update', 'upsert')
+    expect(mocks.enqueuePending).not.toHaveBeenCalledWith('goal', 'gmove-queued', expect.anything())
+    expect(mocks.enqueuePending).not.toHaveBeenCalledWith('goal', 'gqueued', expect.anything())
+    expect(mocks.enqueuePending).toHaveBeenCalledWith('goal', 'gdelete', 'delete')
+    expect(mocks.enqueuePending).toHaveBeenCalledWith('idea', 'i1', 'upsert')
+    expect(mocks.enqueuePending).toHaveBeenCalledWith('vault', 'v1', 'delete')
+    expect(mocks.enqueuePending).toHaveBeenCalledWith('vault', 'v2', 'upsert')
+    expect(mocks.enqueuePending).toHaveBeenCalledWith('totp', 't1', 'delete')
+    expect(mocks.enqueuePending).not.toHaveBeenCalledWith('event', 'plain', expect.anything())
+  })
+
+  it('retries orphan recovery after enqueue failures', async () => {
+    await startSync({ drain: false })
+    mocks.enqueuePending.mockRejectedValueOnce(new Error('queue unavailable'))
+    seedLocal('goal', { id: 'g1', pendingAction: 'update' })
+    await flush()
+    expect(mocks.enqueuePending).toHaveBeenCalledTimes(1)
+
+    mocks.enqueuePending.mockClear()
+    mocks.listLocalRows.mockClear()
+    await flush()
+    expect(mocks.enqueuePending).toHaveBeenCalledWith('goal', 'g1', 'upsert')
+    expect(mocks.listLocalRows).toHaveBeenCalled()
+  })
+
+  it('ignores pending and local scan failures during recovery', async () => {
+    await startSync({ drain: false })
+    mocks.listPending.mockRejectedValueOnce(new Error('pending failed'))
+    mocks.state.failListLocal = true
+    seedLocal('goal', { id: 'g1', pendingAction: 'update' })
+    await flush()
+    expect(mocks.enqueuePending).not.toHaveBeenCalled()
+    expect(mocks.listLocalRows).toHaveBeenCalled()
+  })
+})
+
+describe('flush pass edge cases', () => {
+  it('honors future nextAttemptAt unless forced and schedules the earliest retry', async () => {
+    await startSync()
+    seedLocal('goal', { ...row({ id: 'g1' }), pendingAction: 'update' })
+    seedLocal('goal', { ...row({ id: 'g2' }), pendingAction: 'update' })
+    queue(
+      entry({
+        kind: 'goal',
+        id: 'g1',
+        nextAttemptAt: DEFAULT_NOW.getTime() + 5000,
+      }),
+      entry({
+        kind: 'goal',
+        id: 'g2',
+        key: 'goal:g2',
+        nextAttemptAt: DEFAULT_NOW.getTime() + 8000,
+      }),
+    )
+    mod.nudgeSync()
+    await vi.advanceTimersByTimeAsync(250)
+    expect(mocks.updateGoal).not.toHaveBeenCalled()
+
+    await vi.advanceTimersByTimeAsync(4750)
+    expect(mocks.updateGoal).toHaveBeenCalledTimes(1)
+    expect((dataOf(mocks.updateGoal, 0) as Record<string, unknown>).id).toBe('g1')
+
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(mocks.updateGoal).toHaveBeenCalledTimes(2)
+    expect((dataOf(mocks.updateGoal, 1) as Record<string, unknown>).id).toBe('g2')
+  })
+
+  it('forces future entries when flushing immediately', async () => {
+    await startSync()
+    seedLocal('goal', { ...row({ id: 'g1' }), pendingAction: 'update' })
+    queue(
+      entry({
+        kind: 'goal',
+        id: 'g1',
+        nextAttemptAt: DEFAULT_NOW.getTime() + 60_000,
+      }),
+    )
+    await flush()
+    expect(mocks.updateGoal).toHaveBeenCalledTimes(1)
+  })
+
+  it('updates pending attempts with exponential backoff and capped delay', async () => {
+    await startSync()
+    mocks.updateGoal.mockRejectedValueOnce(new Error('server down'))
+    seedLocal('goal', { ...row({ id: 'g1' }), pendingAction: 'update' })
+    queue(entry({ kind: 'goal', id: 'g1' }))
+    await flush()
+    expect(mocks.updatePending).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'g1' }),
+      {
+        attempts: 1,
+        nextAttemptAt: DEFAULT_NOW.getTime() + 1000,
+      },
+    )
+
+    mocks.state.pending = []
+    mocks.updatePending.mockClear()
+    mocks.updateGoal.mockRejectedValueOnce(new Error('still down'))
+    seedLocal('goal', { ...row({ id: 'g2' }), pendingAction: 'update' })
+    queue(entry({ kind: 'goal', id: 'g2', key: 'goal:g2', attempts: 10 }))
+    await flush()
+    expect(mocks.updatePending).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'g2' }),
+      {
+        attempts: 11,
+        nextAttemptAt: DEFAULT_NOW.getTime() + 10_000,
+      },
+    )
+  })
+
+  it('retries failed entries when the scheduled retry timer fires', async () => {
+    await startSync()
+    mocks.updateGoal.mockRejectedValueOnce(new Error('temporary'))
+    seedLocal('goal', { ...row({ id: 'g1' }), pendingAction: 'update' })
+    queue(entry({ kind: 'goal', id: 'g1' }))
+    await flush()
+    expect(mocks.updateGoal).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(mocks.updateGoal).toHaveBeenCalledTimes(2)
+  })
+
+  it('breaks the loop when disabled or offline mid-pass', async () => {
+    await startSync()
+    seedLocal('goal', { ...row({ id: 'g1' }), pendingAction: 'update' })
+    seedLocal('goal', { ...row({ id: 'g2' }), pendingAction: 'update' })
+    queue(
+      entry({ kind: 'goal', id: 'g1' }),
+      entry({ kind: 'goal', id: 'g2', key: 'goal:g2' }),
+    )
+    mocks.updateGoal.mockImplementationOnce(async () => {
+      mod.setSyncEnabled(false)
+      return { updatedAt: SERVER_UPDATED_AT }
+    })
+    await flush()
+    expect(mocks.updateGoal).toHaveBeenCalledTimes(1)
+
+    mocks.state.pending = []
+    mocks.updateGoal.mockClear()
+    mod.setSyncEnabled(true)
+    await flush()
+    mocks.state.pending = []
+    mocks.updateGoal.mockClear()
+    queue(
+      entry({ kind: 'goal', id: 'g1' }),
+      entry({ kind: 'goal', id: 'g2', key: 'goal:g2' }),
+    )
+    mocks.updateGoal.mockImplementationOnce(async () => {
+      mocks.state.online = false
+      return { updatedAt: SERVER_UPDATED_AT }
+    })
+    await flush()
+    expect(mocks.updateGoal).toHaveBeenCalledTimes(1)
+  })
+
+  it('finalizes unsynced deletes inline and skips when ack fails', async () => {
+    await startSync()
+    const listener = collectEvents(SYNC_EVENTS)
+    try {
+      seedLocal('goal', { id: 'g1', pendingAction: 'create' })
+      mocks.state.caches.set('goals', [{ id: 'g1' }])
+      queue(entry({ kind: 'goal', id: 'g1', action: 'delete' }))
+      await flush()
+    } finally {
+      listener.stop()
+    }
+    expect(mocks.deleteGoal).not.toHaveBeenCalled()
+    expect(mocks.removeLocalRow).toHaveBeenCalledWith('goal', 'g1')
+    expect(mocks.writeCache).toHaveBeenCalledWith('goals', [])
+    expect(mocks.removeTrashCacheItem).toHaveBeenCalledWith('goal', 'g1')
+    expect(listener.events).toEqual([
+      {
+        type: 'kylrix-local-synced',
+        detail: { kind: 'goal', id: 'g1' },
+      },
+    ])
+
+    const listener2 = collectEvents(SYNC_EVENTS)
+    try {
+      mocks.state.pending = []
+      mocks.removeLocalRow.mockClear()
+      mocks.removeTrashCacheItem.mockClear()
+      mocks.ackPending.mockResolvedValueOnce(false)
+      seedLocal('goal', { id: 'g2', pendingAction: 'create' })
+      queue(entry({ kind: 'goal', id: 'g2', action: 'delete', key: 'goal:g2' }))
+      await flush()
+    } finally {
+      listener2.stop()
+    }
+    expect(mocks.removeLocalRow).not.toHaveBeenCalled()
+    expect(mocks.removeTrashCacheItem).not.toHaveBeenCalled()
+    expect(listener2.events).toEqual([])
+  })
+
+  it('handles local row read errors before deletes', async () => {
+    await startSync()
+    const listener = collectEvents(SYNC_EVENTS)
+    try {
+      mocks.getLocalRow.mockRejectedValueOnce(new Error('read failed'))
+      mocks.getLocalRow.mockRejectedValueOnce(new Error('read failed again'))
+      queue(entry({ kind: 'goal', id: 'g1', action: 'delete' }))
+      await flush()
+    } finally {
+      listener.stop()
+    }
+    expect(mocks.updatePending).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'g1' }),
+      expect.objectContaining({ attempts: 1 }),
+    )
+    expect(listener.events).toContainEqual({
+      type: 'kylrix-local-sync-error',
+      detail: { kind: 'goal', id: 'g1', message: 'read failed again' },
+    })
+  })
+})
+
+function deferredEvent<T>() {
+  let resolve!: (value: T) => void
+  let reject!: (reason?: unknown) => void
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+describe('sync scheduling and engine lifecycle', () => {
+  it('returns no-op cleanup when initialized without a window', async () => {
+    vi.stubGlobal('window', undefined)
+    try {
+      const fresh = await import('./sync')
+      const cleanup = fresh.initSyncEngine()
+      expect(cleanup()).toBeUndefined()
+      fresh.nudgeSync()
+      await expect(fresh.flushPendingNow()).resolves.toBeUndefined()
+      fresh.flushImmediately()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('ignores nudges before the engine is started or enabled', async () => {
+    const fresh = await import('./sync')
+    fresh.nudgeSync()
+    fresh.nudgeSync({ typing: true })
+    fresh.flushImmediately()
+    await expect(fresh.flushPendingNow()).resolves.toBeUndefined()
+    mod = fresh
+    const cleanup = mod.initSyncEngine()
+    cleanups.push(cleanup)
+    mod.setSyncEnabled(true)
+    mod.setSyncEnabled(false)
+    mod.nudgeSync()
+    mod.flushImmediately()
+    await expect(mod.flushPendingNow()).resolves.toBeUndefined()
+    mod.setSyncEnabled(true)
+    await mod.flushPendingNow()
+    vi.clearAllMocks()
+  })
+
+  it('debounces queued events with typing, discrete, and hard ceiling delays', async () => {
+    await startSync()
+    seedLocal('goal', { ...row({ id: 'g1' }), pendingAction: 'update' })
+    queue(entry({ kind: 'goal', id: 'g1' }))
+    window.dispatchEvent(
+      new CustomEvent('kylrix-local-queued', {
+        detail: { entry: entry({ kind: 'goal', id: 'g1' }), typing: true },
+      }),
+    )
+    await vi.advanceTimersByTimeAsync(599)
+    expect(mocks.updateGoal).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(mocks.updateGoal).toHaveBeenCalledTimes(1)
+
+    mocks.state.pending = []
+    mocks.updateGoal.mockClear()
+    seedLocal('goal', { ...row({ id: 'g2' }), pendingAction: 'update' })
+    queue(entry({ kind: 'goal', id: 'g2', key: 'goal:g2' }))
+    window.dispatchEvent(
+      new CustomEvent('kylrix-local-queued', {
+        detail: {
+          entry: entry({ kind: 'goal', id: 'g2', key: 'goal:g2' }),
+          typing: false,
+        },
+      }),
+    )
+    await vi.advanceTimersByTimeAsync(249)
+    expect(mocks.updateGoal).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(mocks.updateGoal).toHaveBeenCalledTimes(1)
+  })
+
+  it('clamps queued event delays to the hard ceiling', async () => {
+    await startSync()
+    seedLocal('goal', { ...row({ id: 'g1' }), pendingAction: 'update' })
+    queue(entry({ kind: 'goal', id: 'g1' }))
+    const overdue = DEFAULT_NOW.getTime() - 3900
+    window.dispatchEvent(
+      new CustomEvent('kylrix-local-queued', {
+        detail: { entry: entry({ kind: 'goal', id: 'g1', queuedAt: overdue }), typing: true },
+      }),
+    )
+    await vi.advanceTimersByTimeAsync(99)
+    expect(mocks.updateGoal).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(mocks.updateGoal).toHaveBeenCalledTimes(1)
+
+    mocks.state.pending = []
+    mocks.updateGoal.mockClear()
+    seedLocal('goal', { ...row({ id: 'g2' }), pendingAction: 'update' })
+    queue(entry({ kind: 'goal', id: 'g2', key: 'goal:g2' }))
+    window.dispatchEvent(
+      new CustomEvent('kylrix-local-queued', {
+        detail: {
+          entry: entry({
+            kind: 'goal',
+            id: 'g2',
+            key: 'goal:g2',
+            queuedAt: DEFAULT_NOW.getTime() - 5000,
+          }),
+          typing: true,
+        },
+      }),
+    )
+    await vi.advanceTimersByTimeAsync(0)
+    expect(mocks.updateGoal).toHaveBeenCalledTimes(1)
+  })
+
+  it('ignores queued events without entries or while disabled', async () => {
+    await startSync()
+    window.dispatchEvent(new CustomEvent('kylrix-local-queued'))
+    window.dispatchEvent(
+      new CustomEvent('kylrix-local-queued', {
+        detail: { entry: entry({ kind: 'goal', id: 'g1' }) },
+      }),
+    )
+    mod.setSyncEnabled(false)
+    window.dispatchEvent(
+      new CustomEvent('kylrix-local-queued', {
+        detail: { entry: entry({ kind: 'goal', id: 'g1' }), typing: true },
+      }),
+    )
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(mocks.updateGoal).not.toHaveBeenCalled()
+  })
+
+  it('coalesces scheduled flushes to the earliest target', async () => {
+    await startSync()
+    seedLocal('goal', { ...row({ id: 'g1' }), pendingAction: 'update' })
+    queue(entry({ kind: 'goal', id: 'g1' }))
+    mocks.ackPending.mockResolvedValue(false)
+    mod.nudgeSync()
+    mod.nudgeSync({ typing: true })
+    await vi.advanceTimersByTimeAsync(250)
+    expect(mocks.updateGoal).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(350)
+    expect(mocks.updateGoal).toHaveBeenCalledTimes(1)
+
+    mocks.updateGoal.mockClear()
+    mod.setSyncEnabled(false)
+    mod.setSyncEnabled(true)
+    await mod.flushPendingNow()
+    vi.clearAllMocks()
+    mocks.ackPending.mockResolvedValue(false)
+    mod.nudgeSync({ typing: true })
+    mod.nudgeSync()
+    await vi.advanceTimersByTimeAsync(250)
+    expect(mocks.updateGoal).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(350)
+    expect(mocks.updateGoal).toHaveBeenCalledTimes(1)
+  })
+
+  it('reruns when nudged while a flush is in flight', async () => {
+    await startSync()
+    seedLocal('goal', { ...row({ id: 'g1' }), pendingAction: 'update' })
+    seedLocal('goal', { ...row({ id: 'g2' }), pendingAction: 'update' })
+    queue(entry({ kind: 'goal', id: 'g1' }))
+    const first = deferredEvent<unknown>()
+    mocks.updateGoal
+      .mockImplementationOnce(async () => {
+        queue(entry({ kind: 'goal', id: 'g2', key: 'goal:g2' }))
+        mod.nudgeSync()
+        return first.promise
+      })
+      .mockResolvedValue({ updatedAt: SERVER_UPDATED_AT })
+    const flushing = mod.flushPendingNow()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(mocks.updateGoal).toHaveBeenCalledTimes(1)
+    first.resolve({ updatedAt: SERVER_UPDATED_AT })
+    await flushing
+    expect(mocks.updateGoal).toHaveBeenCalledTimes(2)
+  })
+
+  it('awaits concurrent forced flushes and forces the rerun pass', async () => {
+    await startSync()
+    seedLocal('goal', { ...row({ id: 'g1' }), pendingAction: 'update' })
+    seedLocal('goal', { ...row({ id: 'g2' }), pendingAction: 'update' })
+    queue(entry({ kind: 'goal', id: 'g1' }))
+    const first = deferredEvent<unknown>()
+    mocks.updateGoal
+      .mockImplementationOnce(async () => {
+        queue(
+          entry({
+            kind: 'goal',
+            id: 'g2',
+            key: 'goal:g2',
+            nextAttemptAt: DEFAULT_NOW.getTime() + 60_000,
+          }),
+        )
+        return first.promise
+      })
+      .mockResolvedValue({ updatedAt: SERVER_UPDATED_AT })
+    const flushingOne = mod.flushPendingNow()
+    await vi.advanceTimersByTimeAsync(0)
+    const flushingTwo = mod.flushPendingNow()
+    await vi.advanceTimersByTimeAsync(0)
+    first.resolve({ updatedAt: SERVER_UPDATED_AT })
+    await Promise.all([flushingOne, flushingTwo])
+    expect(mocks.updateGoal).toHaveBeenCalledTimes(2)
+  })
+
+  it('clears pending flush timers for immediate and awaited flushes', async () => {
+    await startSync()
+    seedLocal('goal', { ...row({ id: 'g1' }), pendingAction: 'update' })
+    queue(entry({ kind: 'goal', id: 'g1' }))
+    mocks.ackPending.mockResolvedValue(false)
+    mod.nudgeSync()
+    mod.flushImmediately()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(mocks.updateGoal).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(500)
+    expect(mocks.updateGoal).toHaveBeenCalledTimes(1)
+
+    mocks.updateGoal.mockClear()
+    mod.nudgeSync()
+    await mod.flushPendingNow()
+    expect(mocks.updateGoal).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(500)
+    expect(mocks.updateGoal).toHaveBeenCalledTimes(1)
+  })
+
+  it('ignores online events while disabled and schedules immediate flushes while enabled', async () => {
+    await startSync()
+    seedLocal('goal', { ...row({ id: 'g1' }), pendingAction: 'update' })
+    queue(entry({ kind: 'goal', id: 'g1' }))
+    mod.setSyncEnabled(false)
+    window.dispatchEvent(new Event('online'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(mocks.updateGoal).not.toHaveBeenCalled()
+
+    mod.setSyncEnabled(true)
+    await mod.flushPendingNow()
+    vi.clearAllMocks()
+    mocks.ackPending.mockResolvedValue(false)
+    mod.setSyncEnabled(false)
+    seedLocal('goal', { ...row({ id: 'g2' }), pendingAction: 'update' })
+    queue(entry({ kind: 'goal', id: 'g2', key: 'goal:g2' }))
+    mod.setSyncEnabled(true)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(mocks.updateGoal).toHaveBeenCalledTimes(1)
+  })
+
+  it('offline events cancel scheduled flush and retry timers', async () => {
+    await startSync()
+    seedLocal('goal', { ...row({ id: 'g1' }), pendingAction: 'update' })
+    queue(entry({ kind: 'goal', id: 'g1' }))
+    mod.nudgeSync()
+    window.dispatchEvent(new Event('offline'))
+    await vi.advanceTimersByTimeAsync(300)
+    expect(mocks.updateGoal).not.toHaveBeenCalled()
+
+    mocks.updateGoal.mockRejectedValueOnce(new Error('retry me'))
+    await flush()
+    expect(mocks.updateGoal).toHaveBeenCalledTimes(1)
+    window.dispatchEvent(new Event('offline'))
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(mocks.updateGoal).toHaveBeenCalledTimes(1)
+    window.dispatchEvent(new Event('offline'))
+  })
+
+  it('resets recovery state and clears timers when toggling enabled', async () => {
+    await startSync()
+    seedLocal('goal', { ...row({ id: 'g1' }), pendingAction: 'update' })
+    queue(entry({ kind: 'goal', id: 'g1' }))
+    mocks.updateGoal.mockRejectedValueOnce(new Error('fail once'))
+    await flush()
+    mod.setSyncEnabled(false)
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(mocks.updateGoal).toHaveBeenCalledTimes(1)
+
+    mocks.state.pending = []
+    mocks.listLocalRows.mockClear()
+    mocks.enqueuePending.mockClear()
+    seedLocal('idea', { id: 'orphan', pendingAction: 'update' })
+    mod.setSyncEnabled(true)
+    mod.setSyncEnabled(true)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(mocks.enqueuePending).toHaveBeenCalledWith('idea', 'orphan', 'upsert')
+    expect(mocks.listLocalRows).toHaveBeenCalled()
+  })
+
+  it('returns the same cleanup for repeated initialization and stops listeners on cleanup', async () => {
+    const { cleanup } = await startSync()
+    expect(mod.initSyncEngine()).toBe(cleanup)
+    seedLocal('goal', { ...row({ id: 'g1' }), pendingAction: 'update' })
+    queue(entry({ kind: 'goal', id: 'g1' }))
+    mod.nudgeSync()
+    cleanup()
+    window.dispatchEvent(
+      new CustomEvent('kylrix-local-queued', {
+        detail: { entry: entry({ kind: 'goal', id: 'g1' }), typing: false },
+      }),
+    )
+    window.dispatchEvent(new Event('online'))
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(mocks.updateGoal).not.toHaveBeenCalled()
+    mod.nudgeSync()
+    mod.flushImmediately()
+    await expect(mod.flushPendingNow()).resolves.toBeUndefined()
+  })
+
+  it('handles navigator-less online checks', async () => {
+    await startSync()
+    seedLocal('goal', { ...row({ id: 'g1' }), pendingAction: 'update' })
+    queue(entry({ kind: 'goal', id: 'g1' }))
+    vi.stubGlobal('navigator', undefined)
+    try {
+      await flush()
+    } finally {
+      vi.unstubAllGlobals()
+      Object.defineProperty(navigator, 'onLine', {
+        configurable: true,
+        get: () => mocks.state.online,
+      })
+    }
+    expect(mocks.updateGoal).toHaveBeenCalledTimes(1)
+  })
+
+  it('suppresses DOM events when dispatch runs without a window', async () => {
+    await startSync()
+    mocks.listPendingAgentMessages.mockResolvedValue([
+      { id: 'm1', sessionId: 's1', content: 'hi' },
+    ])
+    mocks.runAgentTurn.mockResolvedValue({})
+    seedLocal('goal', {
+      ...row({ id: 'g1' }),
+      pendingAction: 'update',
+    })
+    queue(entry({ kind: 'goal', id: 'g1' }))
+    try {
+      vi.stubGlobal('window', undefined)
+      await mod.flushPendingNow()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+    expect(mocks.updateGoal).toHaveBeenCalled()
+    expect(mocks.runAgentTurn).toHaveBeenCalled()
+  })
+})
