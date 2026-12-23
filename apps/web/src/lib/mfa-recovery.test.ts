@@ -121,6 +121,10 @@ describe('persistMfaRecoveryCodes', () => {
 describe('loadMfaRecoveryCodes', () => {
   it('returns null without a recovery row', async () => {
     expect(await loadMfaRecoveryCodes(mek)).toBeNull()
+    mocks.getVaultSecrets.mockResolvedValue([{ id: 'other', name: 'Other', metadata: '[]' }])
+    expect(await loadMfaRecoveryCodes(mek)).toBeNull()
+    mocks.getVaultSecrets.mockResolvedValue([{ id: 'other', name: 'Other', metadata: 'null' }])
+    expect(await loadMfaRecoveryCodes(mek)).toBeNull()
   })
 
   it('unseals notes first and falls back to password', async () => {
