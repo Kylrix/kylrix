@@ -153,6 +153,7 @@ describe('resolveUserAvatars', () => {
       }),
       accountRow({ userId: 'malformed', accountId: '', fallbackImage: 'http://[bad' }),
       accountRow({ userId: 'nonstring', accountId: '', fallbackImage: 123 }),
+      accountRow({ userId: 'blank-fallback', accountId: '', fallbackImage: '   ' }),
       accountRow({ userId: 'unsafe-protocol', accountId: '', fallbackImage: 'javascript:x' }),
       accountRow({ userId: 'http', accountId: '', fallbackImage: 'http://githubusercontent.com/x' }),
     ])
@@ -161,6 +162,7 @@ describe('resolveUserAvatars', () => {
       'unsafe',
       'malformed',
       'nonstring',
+      'blank-fallback',
       'unsafe-protocol',
       'http',
     ])
@@ -168,6 +170,7 @@ describe('resolveUserAvatars', () => {
     expect(resolved.get('unsafe')).toBeNull()
     expect(resolved.get('malformed')).toBeNull()
     expect(resolved.get('nonstring')).toBeNull()
+    expect(resolved.get('blank-fallback')).toBeNull()
     expect(resolved.get('unsafe-protocol')).toBeNull()
     expect(resolved.get('http')).toBe('http://githubusercontent.com/x')
   })
@@ -366,7 +369,8 @@ describe('resolveUserAvatars', () => {
 
     vi.advanceTimersByTime(10 * 60 * 1000)
     fetchSpy.mockResolvedValueOnce(response({ picture: 'not-valid' }))
-    mocks.dbQueue.push([row])
+    mocks.dbQueue.push([row], [row])
+    expect((await mod.resolveUserAvatars(['google-cache'])).get('google-cache')).toBe(fallback)
     expect((await mod.resolveUserAvatars(['google-cache'])).get('google-cache')).toBe(fallback)
     expect(fetchSpy).toHaveBeenCalledTimes(2)
 
@@ -473,6 +477,11 @@ describe('syncUserImageForUser', () => {
     mocks.dbQueue.push([accountRow({ userId: 'user-1', accountId: '5' })], [])
     await expect(mod.syncUserImageForUser('user-1')).resolves.toBe(avatar)
     expect(mocks.updates).toEqual([])
+
+    mocks.updates = []
+    mocks.dbQueue.push([accountRow({ userId: 'user-1', accountId: '5' })], [{}])
+    await expect(mod.syncUserImageForUser('user-1')).resolves.toBe(avatar)
+    expect(mocks.updates).toEqual([{ image: avatar }])
   })
 
   it('logs sync failures and still returns the resolved avatar', async () => {

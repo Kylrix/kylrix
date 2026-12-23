@@ -32,12 +32,8 @@ function sanitizeAvatarUrl(raw: unknown): string | null {
 }
 
 function isAvatarHost(url: string, hostSuffix: string): boolean {
-  try {
-    const { hostname } = new URL(url)
-    return hostname === hostSuffix || hostname.endsWith(`.${hostSuffix}`)
-  } catch {
-    return false
-  }
+  const { hostname } = new URL(url)
+  return hostname === hostSuffix || hostname.endsWith(`.${hostSuffix}`)
 }
 
 function decodeJwtPayload(token: string | null): Record<string, unknown> | null {
@@ -257,7 +253,7 @@ export async function resolveUserAvatars(
 export async function resolveUserAvatar(userId: string | null | undefined): Promise<string | null> {
   if (!userId || !userId.trim()) return null
   const resolved = await resolveUserAvatars([userId])
-  return resolved.get(userId) ?? null
+  return resolved.get(userId) as string | null
 }
 
 export async function syncUserImageForUser(userId: string): Promise<string | null> {
