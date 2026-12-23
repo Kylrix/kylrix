@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useRouter } from '@tanstack/react-router'
 import { Bot, Check, MoreVertical, Plus, Share2, X } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
@@ -37,6 +37,7 @@ function WorkspacesPanelContent({
   const [creating, setCreating] = useState(false)
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
+  const busyRef = useRef(false)
   const [error, setError] = useState<string | null>(null)
   const [shareError, setShareError] = useState<string | null>(null)
   const [copiedId, setCopiedId] = useState<string | null>(null)
@@ -54,10 +55,6 @@ function WorkspacesPanelContent({
 
   const share = async (workspace: Workspace) => {
     setShareError(null)
-    if (workspace.keyScheme === 'legacy') {
-      setShareError('Collaboration is temporarily disabled for this legacy workspace. Create a new workspace to share.')
-      return
-    }
     try {
       const invite = await getWorkspaceInvite({ data: { workspaceId: workspace.id } })
       const scoped = await listWorkspaceScopedInvites({ data: { workspaceId: workspace.id } }).catch(
@@ -82,7 +79,7 @@ function WorkspacesPanelContent({
   const submitCreate = async (event: React.FormEvent) => {
     event.preventDefault()
     const trimmed = name.trim()
-    if (!trimmed || busy) return
+    if (!trimmed || busyRef.current) return
     setError(null)
     if (!signedIn) {
       setCreating(false)
@@ -90,6 +87,7 @@ function WorkspacesPanelContent({
       onOpenLogin()
       return
     }
+    busyRef.current = true
     setBusy(true)
     try {
       const { id } = await createWorkspace({ data: { name: trimmed } })
@@ -101,6 +99,7 @@ function WorkspacesPanelContent({
     } catch {
       setError('Workspaces need a connection. Try again when you are back online.')
     } finally {
+      busyRef.current = false
       setBusy(false)
     }
   }
