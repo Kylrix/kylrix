@@ -69,7 +69,7 @@ async function withRetry<T>(fn: () => Promise<T>, attempts = 3): Promise<T> {
 function trimJson(value: unknown, maxBytes: number): string {
   let text = ''
   try {
-    text = JSON.stringify(value ?? null)
+    text = JSON.stringify(value)
   } catch {
     text = JSON.stringify(String(value))
   }
@@ -298,17 +298,15 @@ async function deliverUserNotification(
     isRead: false,
     createdAt: new Date().toISOString(),
   })
-  if (body) {
-    void import('./telegram')
-      .then(({ dispatchTelegramNotification }) =>
-        dispatchTelegramNotification(userId, `<b>${title}</b>\n${body}`, {
-          title,
-          ctaUrl,
-          ctaText: 'Open',
-        }),
-      )
-      .catch(() => undefined)
-  }
+  void import('./telegram')
+    .then(({ dispatchTelegramNotification }) =>
+      dispatchTelegramNotification(userId, `<b>${title}</b>\n${body}`, {
+        title,
+        ctaUrl,
+        ctaText: 'Open',
+      }),
+    )
+    .catch(() => undefined)
 }
 
 async function executeScheduledJob(job: ScheduledJob): Promise<unknown> {
