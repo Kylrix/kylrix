@@ -207,6 +207,59 @@ describe('discord status', () => {
     })
   })
 
+  it('normalizes null, missing, and invalid numeric timestamps', async () => {
+    mocks.getSession.mockResolvedValue({ user: { id: 'user-1' } })
+    mocks.discordRows = [
+      {
+        id: 'null-times',
+        discordName: null,
+        activeWorkspaceId: null,
+        activeWorkspaceName: null,
+        createdAt: null,
+        updatedAt: undefined,
+      },
+      {
+        id: 'bad-number',
+        discordName: null,
+        activeWorkspaceId: null,
+        activeWorkspaceName: null,
+        createdAt: new Date('2026-01-01T00:00:00.000Z'),
+        updatedAt: Number.NaN,
+      },
+    ]
+    const result = await call(getDiscordStatus)
+    expect(result).toEqual({
+      signedIn: true,
+      configured: false,
+      applicationId: null,
+      connected: true,
+      discordName: null,
+      activeWorkspaceName: null,
+      connectedAt: '2026-01-01T00:00:00.000Z',
+      connectionCount: 2,
+      connections: [
+        {
+          id: 'bad-number',
+          discordName: null,
+          activeWorkspaceId: null,
+          activeWorkspaceName: null,
+          createdAt: '2026-01-01T00:00:00.000Z',
+          updatedAt: null,
+          source: 'discord',
+        },
+        {
+          id: 'null-times',
+          discordName: null,
+          activeWorkspaceId: null,
+          activeWorkspaceName: null,
+          createdAt: null,
+          updatedAt: null,
+          source: 'discord',
+        },
+      ],
+    })
+  })
+
   it('tolerates query failures when loading connections', async () => {
     mocks.getSession.mockResolvedValue({ user: { id: 'user-1' } })
     mocks.discordRows = Promise.reject(new Error('discord down'))
@@ -254,6 +307,10 @@ describe('disconnectDiscordConnection', () => {
       error: 'Missing Discord connection.',
     })
     await expect(call(null)).resolves.toEqual({
+      ok: false,
+      error: 'Missing Discord connection.',
+    })
+    await expect(call({ id: null })).resolves.toEqual({
       ok: false,
       error: 'Missing Discord connection.',
     })
