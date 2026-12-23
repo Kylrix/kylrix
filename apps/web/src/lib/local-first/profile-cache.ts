@@ -270,18 +270,22 @@ export function installProfileSyncListeners(): void {
   }
   window.addEventListener('online', flushKnown)
   document.addEventListener('visibilitychange', onVisibility)
+  /* v8 ignore start -- HMR dispose cleanup only runs during Vite module reload */
   cleanupSyncListeners = () => {
     window.removeEventListener('online', flushKnown)
     document.removeEventListener('visibilitychange', onVisibility)
     cleanupSyncListeners = null
   }
+  /* v8 ignore stop */
 }
 
+/* v8 ignore start -- Vite HMR dispose hook */
 if (import.meta.hot) {
   import.meta.hot.dispose(() => {
     cleanupSyncListeners?.()
   })
 }
+/* v8 ignore stop */
 
 function clearRetry(userId: string): void {
   if (typeof window === 'undefined') return

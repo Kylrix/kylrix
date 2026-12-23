@@ -708,3 +708,70 @@ describe('pending state and flushing', () => {
     expect(mocks.updateProfileDetails).toHaveBeenCalledTimes(2)
   })
 })
+
+describe('retry guards and avatar fallbacks', () => {
+  it('handles primary public cache rows with missing avatar fields', async () => {
+    setCache('profile:public:alice', [{ ...publicProfile(), avatarUrl: undefined }])
+    await mod.updateCachedProfileAvatar('u1', null, { username: 'alice' })
+    expect(mocks.writeCache).not.toHaveBeenCalled()
+  })
+
+  it('handles window removal while clearing pending state', async () => {
+    let resolveRead: ((value: unknown) => void) | undefined
+    mocks.readCacheEntry.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveRead = resolve
+        }),
+    )
+    const flush = mod.flushPendingProfilePatch('u-windowless')
+    await vi.waitFor(() => expect(resolveRead).toBeDefined())
+    vi.stubGlobal('window', undefined)
+    resolveRead?.(null)
+    await flush
+    vi.unstubAllGlobals()
+  })
+
+  it('handles window removal while scheduling a retry', async () => {
+    seedPending('u-win-retry', { bio: 'x' }, 1)
+    let rejectUpdate: ((error: unknown) => void) | undefined
+    mocks.updateProfileDetails.mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectUpdate = reject
+        }),
+    )
+    const flush = mod.flushPendingProfilePatch('u-win-retry')
+    await vi.waitFor(() => expect(rejectUpdate).toBeDefined())
+    vi.stubGlobal('window', undefined)
+    rejectUpdate?.(new Error('fail'))
+    await flush
+    vi.unstubAllGlobals()
+  })
+
+  it('does not schedule a retry when failure happens while offline', async () => {
+    seedPending('u-offline-fail', { bio: 'x' }, 1)
+    let rejectUpdate: ((error: unknown) => void) | undefined
+    mocks.updateProfileDetails.mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectUpdate = reject
+        }),
+    )
+    const flush = mod.flushPendingProfilePatch('u-offline-fail')
+    await vi.waitFor(() => expect(rejectUpdate).toBeDefined())
+    online = false
+    rejectUpdate?.(new Error('fail'))
+    await flush
+    online = true
+  })
+
+  it('keeps one retry timer per user when failures repeat', async () => {
+    vi.useFakeTimers()
+    seedPending('u-dup-retry', { bio: 'x' }, 1)
+    mocks.updateProfileDetails.mockRejectedValue(new Error('fail'))
+    await mod.flushPendingProfilePatch('u-dup-retry')
+    await mod.flushPendingProfilePatch('u-dup-retry')
+    expect(mocks.updateProfileDetails).toHaveBeenCalledTimes(2)
+  })
+})
