@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
   select: vi.fn(),
   update: vi.fn(),
   updates: [] as Array<{ values: Row; condition: unknown }>,
+  failUpdateCall: null as number | null,
   updateReturningQueue: [] as Row[][],
   getSession: vi.fn(),
   getRequestHeaders: vi.fn(() => ({ cookie: 'session=abc' })),
@@ -120,6 +121,7 @@ beforeEach(() => {
   mocks.selectQueue = []
   mocks.selectError = null
   mocks.updates = []
+  mocks.failUpdateCall = null
   mocks.updateReturningQueue = []
   mocks.getSession.mockResolvedValue({ user: { id: 'user-1' } })
   mocks.select.mockImplementation(() => ({
@@ -138,16 +140,24 @@ beforeEach(() => {
       })),
     })),
   }))
-  mocks.update.mockImplementation(() => ({
-    set: vi.fn((values: Row) => ({
-      where: vi.fn((condition: unknown) => {
-        mocks.updates.push({ values, condition })
-        return {
-          returning: vi.fn(async () => mocks.updateReturningQueue.shift() ?? []),
-        }
-      }),
-    })),
-  }))
+  let updateCall = 0
+  mocks.update.mockImplementation(() => {
+    updateCall += 1
+    const callIndex = updateCall
+    return {
+      set: vi.fn((values: Row) => ({
+        where: vi.fn((condition: unknown) => {
+          mocks.updates.push({ values, condition })
+          if (mocks.failUpdateCall === callIndex) {
+            return Promise.reject(new Error('update failed'))
+          }
+          return {
+            returning: vi.fn(async () => mocks.updateReturningQueue.shift() ?? []),
+          }
+        }),
+      })),
+    }
+  })
 })
 
 afterEach(() => {
@@ -288,6 +298,8 @@ describe('validateCouponForUser', () => {
         error: 'Coupon is no longer valid',
       })
     }
+    mocks.selectQueue.push([row({ status: null })])
+    expect((await validateCouponForUser('user-1', 'coupon-1')).ok).toBe(true)
 
     mocks.selectQueue.push([row({ expiresAt: PAST })])
     await expect(validateCouponForUser('user-1', 'coupon-1')).resolves.toEqual({
@@ -349,6 +361,18 @@ describe('coupon redemption lifecycle', () => {
     expect(JSON.parse(String(claim.values.metadata))).toEqual({
       keep: 'yes',
       claimedBy: 'user-1',
+      reservedAt: NOW.toISOString(),
+      claimState: 'reserved',
+    })
+  })
+
+  it('reserves with fallback metadata when the coupon row disappears', async () => {
+    mocks.updateReturningQueue.push([{ id: 'coupon-1' }])
+    mocks.selectQueue.push([])
+    await expect(reserveCouponRedemption('coupon-1', 'user-2')).resolves.toBe('reserved')
+    expect(mocks.updates).toHaveLength(2)
+    expect(JSON.parse(String(mocks.updates[1].values.metadata))).toEqual({
+      claimedBy: 'user-2',
       reservedAt: NOW.toISOString(),
       claimState: 'reserved',
     })
@@ -532,6 +556,13 @@ describe('listMyCoupons', () => {
         expiresAt: null,
         metadata: JSON.stringify({ gift: { planId: 'lifetime_x' } }),
       }),
+      row({
+        id: 'null-fields',
+        status: null,
+        redemptionLimit: null,
+        redemptionCount: null,
+        metadata: '{}',
+      }),
     ])
     const result = (await call(listMyCoupons)) as Array<Record<string, unknown>>
     expect(result).toEqual([
@@ -563,6 +594,16 @@ describe('listMyCoupons', () => {
         months: 1,
         isLifetime: true,
         createdAt: null,
+        expiresAt: null,
+      },
+      {
+        couponId: 'null-fields',
+        title: 'Pro Pass',
+        discountPercent: 100,
+        planId: 'PRO_MONTH',
+        months: 1,
+        isLifetime: false,
+        createdAt: '2026-01-01T00:00:00.000Z',
         expiresAt: null,
       },
     ])
@@ -626,6 +667,10 @@ describe('coupon server functions and claims', () => {
       ok: false,
       error: 'No pass code specified.',
     })
+    await expect(call(inspectCoupon, { couponId: null })).resolves.toEqual({
+      ok: false,
+      error: 'No pass code specified.',
+    })
   })
 
   it('claimCoupon requires authentication and delegates to the claim service', async () => {
@@ -644,6 +689,10 @@ describe('coupon server functions and claims', () => {
 
     mocks.selectQueue.push([row({ discountPercent: 25 })])
     await expect(call(claimCoupon, null)).resolves.toEqual({
+      ok: false,
+      error: 'No pass code specified.',
+    })
+    await expect(call(claimCoupon, { couponId: undefined })).resolves.toEqual({
       ok: false,
       error: 'No pass code specified.',
     })
@@ -751,6 +800,19 @@ describe('coupon server functions and claims', () => {
     })
   })
 
+  it('claimCouponForUser returns already without a period end when metadata lacks one', async () => {
+    mocks.selectQueue.push([row({ metadata: JSON.stringify({ claimedBy: 'user-1' }) })])
+    mocks.updateReturningQueue.push([])
+    mocks.selectQueue.push([row({ metadata: JSON.stringify({ claimedBy: 'user-1' }) })])
+    const result = await claimCouponForUser('user-1', 'coupon-1')
+    expect(result).toMatchObject({
+      ok: true,
+      alreadyClaimed: true,
+      requiresPayment: false,
+    })
+    expect((result as { currentPeriodEnd?: string }).currentPeriodEnd).toBeUndefined()
+  })
+
   it('claimCouponForUser reports unavailable and failed activations', async () => {
     mocks.selectQueue.push([row({})])
     mocks.updateReturningQueue.push([])
@@ -768,11 +830,28 @@ describe('coupon server functions and claims', () => {
       ok: false,
       reason: 'credit_too_small',
     })
+    mocks.failUpdateCall = 4
     await expect(claimCouponForUser('user-1', 'coupon-1')).resolves.toEqual({
       ok: false,
       error: 'This pass could not be applied to your account.',
     })
     // release updates status back to active
     expect(mocks.updates.at(-1)?.values).toMatchObject({ status: 'active' })
+
+    mocks.failUpdateCall = 7
+    mocks.selectQueue.push([row({})])
+    mocks.updateReturningQueue.push([{ id: 'coupon-1' }])
+    mocks.selectQueue.push([row({})])
+    mocks.activatePaidSubscription.mockResolvedValue({
+      ok: true,
+      subscriptionId: 'sub-2',
+      targetUserId: 'user-1',
+      currentPeriodEnd: FUTURE,
+      isGift: false,
+    })
+    await expect(claimCouponForUser('user-1', 'coupon-1')).resolves.toMatchObject({
+      ok: true,
+      subscriptionId: 'sub-2',
+    })
   })
 })
