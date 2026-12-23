@@ -1,8 +1,14 @@
 import { db } from './db/client'
-import { encryptAtRestValue, isAtRestEncrypted } from './at-rest'
+import {
+  decryptAtRestValue,
+  encryptAtRestValue,
+  isCurrentAtRestEncrypted,
+  isLegacyAtRestEncrypted,
+} from './at-rest'
+import { ensureAtRestKeyReady } from './at-rest-init'
 
-const STATE_ID = 'columns_v1'
-const PREFIX_PATTERN = 'kenc1:%'
+const STATE_ID = 'columns_v2'
+const PREFIX_PATTERN = 'kenc2:%'
 
 type TableSpec = {
   table: string
@@ -156,6 +162,7 @@ export async function backfillEncryptedAtRestValues(
   options: { budgetMs?: number; batchLimit?: number } = {},
 ): Promise<AtRestBackfillResult> {
   await ensureStateTable()
+  await ensureAtRestKeyReady()
   const state = await stateRow()
   if (state?.completed_at) {
     return { completed: true, scanned: 0, updated: 0, skipped: 0 }
@@ -203,8 +210,9 @@ export async function backfillEncryptedAtRestValues(
       scanned += 1
       for (const column of spec.columns) {
         const value = row[column]
-        if (typeof value !== 'string' || value === '' || isAtRestEncrypted(value)) continue
-        const encrypted = encryptAtRestValue(value)
+        if (typeof value !== 'string' || value === '' || isCurrentAtRestEncrypted(value)) continue
+        const plaintext = isLegacyAtRestEncrypted(value) ? decryptAtRestValue(value) : value
+        const encrypted = encryptAtRestValue(plaintext)
         const update = await db.$client.execute({
           sql: `UPDATE "${spec.table}" SET "${column}" = ? WHERE "${spec.key}" = ? AND "${column}" = ?`,
           args: [encrypted, row[spec.key], value] as never[],

@@ -5,6 +5,7 @@ import { ensureDatabaseReady } from './server/db/client'
 import { ensureTrashSchema } from './server/db/migrate-trash'
 import { purgeExpiredTrash } from './server/trash'
 import { purgeInactiveUnverifiedAccounts } from './server/unverified-cleanup'
+import { ensureAtRestKeyReady } from './server/at-rest-init'
 import { backfillEncryptedAtRestValues } from './server/at-rest-backfill'
 
 type RateLimitResult = { allowed: boolean; binding?: LimiterName }
@@ -429,6 +430,11 @@ async function handleFetch(
     })
     await ensureTrashSchema().catch((error) => {
       logEvent('error', 'trash_schema.ensure_failed', {
+        message: error instanceof Error ? error.message : String(error),
+      })
+    })
+    await ensureAtRestKeyReady().catch((error) => {
+      logEvent('error', 'at_rest.key_init_failed', {
         message: error instanceof Error ? error.message : String(error),
       })
     })
