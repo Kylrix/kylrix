@@ -85,7 +85,6 @@ async function trashSchemaAlreadyApplied(): Promise<boolean> {
 }
 
 async function applyTrashSchema(): Promise<void> {
-  if (typeof window !== 'undefined') return
   const ready = await trashSchemaAlreadyApplied().catch(() => false)
   if (ready) return
   for (const statement of COLUMN_STATEMENTS) {
