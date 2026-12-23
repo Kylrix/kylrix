@@ -68,7 +68,7 @@ function BillingSection({
 }: {
   icon: LucideIcon
   title: string
-  description?: string
+  description: string
   children: React.ReactNode
   action?: React.ReactNode
 }) {
@@ -83,9 +83,7 @@ function BillingSection({
             <h2 className="text-base font-black tracking-tight text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
               {title}
             </h2>
-            {description && (
-              <p className="mt-1 text-xs leading-5 text-white">{description}</p>
-            )}
+            <p className="mt-1 text-xs leading-5 text-white">{description}</p>
           </div>
         </div>
         {action}
@@ -239,11 +237,7 @@ export function BillingPanel({
             <p className="mt-0.5 text-2xl font-black tracking-tight text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
               {label.toUpperCase()} PLAN
             </p>
-            <p
-              className={`mt-1 font-mono text-[11px] font-bold ${
-                isContributor ? 'text-white' : 'text-white'
-              }`}
-            >
+            <p className="mt-1 font-mono text-[11px] font-bold text-white">
               {planPriceLine(tier, isContributor)}
             </p>
             {billing.expiresAt && !isLifetime && (
@@ -508,15 +502,7 @@ export function BillingPanel({
                   {tx.createdAt ? ` · ${formatDateLabel(tx.createdAt)}` : ''}
                 </span>
                 <span className="flex shrink-0 items-center gap-2">
-                  <span
-                    className={
-                      tx.status === 'completed'
-                        ? 'text-white'
-                        : 'text-white'
-                    }
-                  >
-                    {tx.status}
-                  </span>
+                  <span className="text-white">{tx.status}</span>
                   <span className="font-mono font-semibold text-[var(--ob-text-strong)]">
                     {tx.amountUsd}
                   </span>
