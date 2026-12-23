@@ -12,7 +12,7 @@ function splitTitleBody(raw: string): ParsedBody {
   const match = trimmed.match(/^([^\n|]+)(?:[\n|]+([\s\S]+))?$/)
   const title = (match?.[1] ?? trimmed).trim().slice(0, 200)
   const body = (match?.[2] ?? '').trim()
-  return { title: title || 'Untitled', body }
+  return { title, body }
 }
 
 function parseEventArgs(raw: string): Record<string, unknown> {
@@ -263,11 +263,9 @@ export function planAgentTurn(prompt: string): AgentPlan | null {
     /^(?:list|show|view|see)\s+(?:me\s+)?(?:all\s+|my\s+|the\s+)?(ideas?|notes?|goals?|tasks?|events?|calendar|forms?|flows?|automations?|vault|secrets?|passwords?|env|authenticators?|totp|2fa|sessions?|agents?|chats?|workspaces?|tags?|trash|threads?)(?:\s+(.*))?$/i,
   )
   if (listMatch) {
-    const tool = mapListKind(listMatch[1])
-    if (tool) {
-      const [, , filter = ''] = listMatch
-      return { type: 'tool', tool, args: listArgsFor(tool, filter) }
-    }
+    const tool = mapListKind(listMatch[1])!
+    const [, , filter = ''] = listMatch
+    return { type: 'tool', tool, args: listArgsFor(tool, filter) }
   }
 
   return null
