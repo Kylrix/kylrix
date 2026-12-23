@@ -23,6 +23,13 @@ describe('generateTotp', () => {
     expect(generateTotp(SECRET, { timestamp: 59_000, step: 0, digits: 0 })).toHaveLength(6)
   })
 
+  it('skips invalid base32 characters and defaults the timestamp', () => {
+    expect(generateTotp(SECRET + '1!')).toMatch(/^\d{6}$/)
+    expect(generateTotp(SECRET + '1!', { timestamp: 59_000 })).toBe(
+      generateTotp(SECRET, { timestamp: 59_000 }),
+    )
+  })
+
   it('returns dashes for missing secrets', () => {
     expect(generateTotp(null)).toBe('------')
     expect(generateTotp('', { digits: 8 })).toBe('--------')
