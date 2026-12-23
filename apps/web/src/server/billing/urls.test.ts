@@ -44,6 +44,8 @@ describe('billing URLs', () => {
     delete process.env.NEXT_PUBLIC_APP_URL
     process.env.APP_URL = 'https://other.test'
     expect(resolveBillingSuccessUrl()).toBe('https://other.test/billing/success')
+    process.env.APP_URL = 'https://other.test/billing'
+    expect(resolveBillingNotifyUrl()).toBe('https://other.test/billing/notify')
   })
 
   it('honors explicit billing base urls', () => {
