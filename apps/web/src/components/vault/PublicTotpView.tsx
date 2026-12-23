@@ -115,12 +115,11 @@ export function PublicTotpView({
     if (!secret || isTemp) return
     let cancelled = false
     const run = async (activeKey: string | null) => {
-      if (activeKey !== key) setKey(activeKey)
+      setKey(activeKey)
       const next = await unlockSeed(secret, activeKey)
       if (!cancelled) setUnlocked(next)
     }
-    const initialKey =
-      typeof window !== 'undefined' ? window.location.hash.replace(/^#/, '') || null : null
+    const initialKey = window.location.hash.replace(/^#/, '') || null
     void run(initialKey)
     const onHashChange = () => {
       void run(window.location.hash.replace(/^#/, '') || null)
