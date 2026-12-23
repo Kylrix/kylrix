@@ -212,7 +212,7 @@ export const Route = createFileRoute('/terms-of-service')({
   component: TermsOfServicePage,
 })
 
-function LegalFooter({ current }: { current: 'privacy' | 'terms' | 'refund' }) {
+export function LegalFooter({ current }: { current: 'privacy' | 'terms' | 'refund' }) {
   return (
     <nav
       className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-white"
