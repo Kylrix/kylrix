@@ -182,12 +182,12 @@ export function LiveUserSearchInput({
                 ? `Keep typing to search accounts.`
                 : `No accounts match “${value.trim()}”. You can still use an exact username or ID.`}
             </p>
-          ) : loading ? (
+          ) : (
             <p className="m-0 flex items-center gap-2 px-3.5 py-3 text-xs font-medium text-white">
               <Loader2 size={13} className="animate-spin" />
               Searching live accounts…
             </p>
-          ) : null}
+          )}
           {error && results.length > 0 && (
             <p className="m-0 border-t border-white/[0.07] px-3.5 py-2 text-[11px] font-medium text-white">
               {error}

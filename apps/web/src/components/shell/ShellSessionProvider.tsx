@@ -76,7 +76,9 @@ export function ShellSessionProvider({
   }, [currentUserId, currentUserUsername, currentUserImage])
 
   useEffect(() => {
+    /* v8 ignore start -- React effects only run in browser environments */
     if (typeof window === 'undefined') return
+    /* v8 ignore stop */
     if (!getShellState()) seedShell(initialRef.current)
     void refreshShell({ throttleMs: 5_000 })
     const forceRefresh = () => {
