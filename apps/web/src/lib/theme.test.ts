@@ -68,4 +68,15 @@ describe('theme helpers', () => {
     localStorage.setItem(THEME_STORAGE_KEY, 'invalid')
     expect(readThemeChoice()).toBe('dark')
   })
+
+  it('handles missing window safely', () => {
+    vi.stubGlobal('window', undefined)
+    try {
+      expect(resolveTheme('system')).toBe('dark')
+      expect(() => applyTheme('dark')).not.toThrow()
+      expect(readThemeChoice()).toBe('dark')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
 })
