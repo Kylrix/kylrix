@@ -14,6 +14,7 @@ import {
   TOTP_FIELDS,
   unsealFields,
   unsealFieldsStrict,
+  unsealVaultRow,
   unwrapDekBase64,
   unwrapMekWithPasskeySeed,
   VAULT_ENCRYPTED_FIELDS,
@@ -37,6 +38,8 @@ describe('looksEncrypted', () => {
     expect(looksEncrypted('A'.repeat(44))).toBe(true)
     expect(looksEncrypted(btoa('hello this is readable text for a public post'))).toBe(false)
     expect(looksEncrypted(btoa('\x00\x01' + 'x'.repeat(40)))).toBe(true)
+    expect(looksEncrypted(btoa('x'.repeat(31)))).toBe(false)
+    expect(looksEncrypted('A'.repeat(45))).toBe(false)
   })
 })
 
@@ -106,6 +109,28 @@ describe('sealFields and unsealFields', () => {
     ).rejects.toThrow('Could not unlock the existing item key')
   })
 
+  it('normalizes quoted, unquoted and malformed legacy wrapped DEKs', async () => {
+    const base64Dek = bytesToBase64(new Uint8Array(32).fill(11))
+    const mekBase64 = bytesToBase64(MEK)
+    for (const variant of [JSON.stringify(base64Dek), `'${base64Dek}'`, base64Dek]) {
+      const wrapped = await encryptWithDek(variant, mekBase64)
+      const sealed = await sealFields({ name: 'variant' }, ['name'], MEK, wrapped)
+      expect(sealed.wrappedDek).toBe(wrapped)
+      const unsealed = await unsealFields(
+        { ...sealed.encryptedFields, dek: sealed.wrappedDek },
+        ['name'],
+        MEK,
+      )
+      expect(unsealed.name).toBe('variant')
+    }
+    for (const variant of ['   ', bytesToBase64(new Uint8Array(16))]) {
+      const wrapped = await encryptWithDek(variant, mekBase64)
+      await expect(
+        sealFields({ name: 'bad' }, ['name'], MEK, wrapped),
+      ).rejects.toThrow('Could not unlock the existing item key')
+    }
+  })
+
   it('falls back to legacy plaintext and unwraps base64-wrapped DEKs', async () => {
     const unsealed = await unsealFields(
       { name: 'plain', url: ' ', dek: 'bad-dek' },
@@ -122,6 +147,23 @@ describe('sealFields and unsealFields', () => {
     const quoted = await legacyEncrypt(JSON.stringify('quoted legacy'), MEK)
     const decoded = await unsealFields({ name: quoted }, ['name'], MEK)
     expect(decoded.name).toBe('quoted legacy')
+    const malformed = await legacyEncrypt('"bad"json"', MEK)
+    expect((await unsealFields({ name: malformed }, ['name'], MEK)).name).toBe('"bad"json"')
+  })
+
+  it('unseals full vault rows through unsealVaultRow', async () => {
+    const sealed = await sealFields(
+      { name: 'Row', password: 'pw', notes: null },
+      VAULT_ENCRYPTED_FIELDS,
+      MEK,
+    )
+    const unsealed = await unsealVaultRow(
+      { ...sealed.encryptedFields, dek: sealed.wrappedDek },
+      MEK,
+    )
+    expect(unsealed.name).toBe('Row')
+    expect(unsealed.password).toBe('pw')
+    expect(unsealed.notes).toBeNull()
   })
 
   it('strict unseal rejects invalid DEKs and undecryptable values', async () => {
@@ -171,6 +213,10 @@ describe('DEK and fragment wrappers', () => {
     expect(await decryptWithDek(encrypted, dek)).toBe('hello')
     expect(await decryptWithDek(encrypted, dek, 'other-aad')).toBeNull()
     expect(await decryptWithDek('', dek)).toBeNull()
+    for (let index = 1; index <= 34; index += 1) {
+      const cachedDek = bytesToBase64(new Uint8Array(32).fill(index))
+      expect(await decryptWithDek('', cachedDek)).toBeNull()
+    }
 
     const wrapped = await sealFields({ name: 'x' }, ['name'], MEK, null, 'from-aad', 'from-aad')
     const unwrapped = await unwrapDekBase64({ dek: wrapped.wrappedDek }, MEK, 'from-aad')
@@ -201,6 +247,9 @@ describe('master password and passkey wrapping', () => {
     expect(await unwrapMekWithPasskeySeed(seed.buffer, wrapped)).toEqual(MEK)
     expect(await unwrapMekWithPasskeySeed(new Uint8Array(32), wrapped)).toBeNull()
     expect(await unwrapMekWithPasskeySeed(seed, 'short')).toBeNull()
+    expect(
+      await unwrapMekWithPasskeySeed(seed, bytesToBase64(new Uint8Array(12))),
+    ).toBeNull()
   })
 
   it('derives the MEK from a PBKDF2 password wrap', async () => {
@@ -255,6 +304,59 @@ describe('master password and passkey wrapping', () => {
         password,
         salt: 'not-hex',
         wrappedKey: 'AAAA',
+      }),
+    ).toBeNull()
+  })
+
+  it('handles hex, text and invalid salts in password derivation', async () => {
+    expect(
+      await deriveMekFromMasterPassword({
+        password: 'password',
+        salt: 'ab'.repeat(16),
+        wrappedKey: 'AAAA',
+      }),
+    ).toBeNull()
+    expect(
+      await deriveMekFromMasterPassword({
+        password: 'password',
+        salt: '   ',
+        wrappedKey: 'AAAA',
+      }),
+    ).toBeNull()
+    expect(
+      await deriveMekFromMasterPassword({
+        password: 'password',
+        salt: '%ZZ',
+        wrappedKey: 'AAAA',
+      }),
+    ).toBeNull()
+  })
+
+  it('detects Argon params across string and object formats', async () => {
+    for (const params of [
+      'Argon2id',
+      'PBKDF2',
+      { algo: 'Argon2id' },
+      { algo: 'PBKDF2' },
+      {},
+      null,
+      42,
+    ]) {
+      expect(
+        await deriveMekFromMasterPassword({
+          password: 'password',
+          salt: 'not-hex',
+          wrappedKey: 'AAAA',
+          params,
+        }),
+      ).toBeNull()
+    }
+    expect(
+      await deriveMekFromMasterPassword({
+        password: 'password',
+        salt: 'not-hex',
+        wrappedKey: 'AAAA',
+        isArgon: true,
       }),
     ).toBeNull()
   })

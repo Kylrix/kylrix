@@ -153,8 +153,7 @@ function normalizeWrappedKeyBytes(raw: Uint8Array<ArrayBuffer>): Uint8Array<Arra
       (text.startsWith("'") && text.endsWith("'"))
     ) {
       try {
-        const parsed: unknown = JSON.parse(text)
-        if (typeof parsed === 'string') text = parsed.trim()
+        text = (JSON.parse(text) as string).trim()
       } catch {
         text = text.slice(1, -1).trim()
       }
@@ -231,8 +230,7 @@ function decodeLegacyMekString(value: string): string {
   const trimmed = value.trim()
   if (!trimmed.startsWith('"') || !trimmed.endsWith('"')) return value
   try {
-    const parsed: unknown = JSON.parse(trimmed)
-    return typeof parsed === 'string' ? parsed : value
+    return JSON.parse(trimmed) as string
   } catch {
     return value
   }
@@ -557,8 +555,7 @@ function importDecryptKeyCached(dekBase64: string): Promise<CryptoKey> {
   const pending = importAesKey(base64ToBytes(dekBase64), ['decrypt'])
   decryptKeyCache.set(dekBase64, pending)
   if (decryptKeyCache.size > 32) {
-    const oldest = decryptKeyCache.keys().next().value
-    if (oldest && oldest !== dekBase64) decryptKeyCache.delete(oldest)
+    decryptKeyCache.delete(decryptKeyCache.keys().next().value as string)
   }
   pending.catch(() => decryptKeyCache.delete(dekBase64))
   return pending
