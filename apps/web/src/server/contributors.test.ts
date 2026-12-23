@@ -116,6 +116,10 @@ describe('getContributorOverviewForUser', () => {
             commit: { message: 'Old' },
             html_url: '',
           },
+          {
+            html_url: 'https://github.com/Kylrix/kylrix/commit/no-sha',
+            commit: { message: 'No sha' },
+          },
         ]),
       )
 
@@ -183,6 +187,7 @@ describe('getContributorOverviewForUser', () => {
         { metadata: null },
         { metadata: 'not-json' },
         { metadata: '[]' },
+        { metadata: 'null' },
         { metadata: JSON.stringify({ contributorGrant: false }) },
         {
           metadata: JSON.stringify({
@@ -237,6 +242,17 @@ describe('getContributorOverviewForUser', () => {
     )
   })
 
+  it('ignores unparseable last-checked timestamps', async () => {
+    mocks.dbQueue.push([{ isContributor: 0, lastChecked: 'invalid-date' }], [], [])
+    await expect(mod.getContributorOverviewForUser('user-invalid-check')).resolves.toEqual({
+      isContributor: false,
+      githubUsername: null,
+      recentCommits: [],
+      graceEndsAt: null,
+      checkedAt: 'invalid-date',
+    })
+  })
+
   it('returns null when database queries fail', async () => {
     mocks.select.mockImplementation(() => {
       throw new Error('db down')
@@ -282,6 +298,7 @@ describe('getMyContributorOverview', () => {
 describe('getContributorOverviewForUsername', () => {
   it('rejects missing or whitespace usernames', async () => {
     await expect(mod.getContributorOverviewForUsername({ data: null })).resolves.toBeNull()
+    await expect(mod.getContributorOverviewForUsername({ data: {} })).resolves.toBeNull()
     await expect(
       mod.getContributorOverviewForUsername({ data: { username: '  @  ' } }),
     ).resolves.toBeNull()
