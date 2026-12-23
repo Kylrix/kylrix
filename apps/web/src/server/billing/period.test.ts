@@ -120,6 +120,22 @@ describe('period helpers', () => {
         months: 12,
       }),
     ).toBeNull()
+    expect(
+      correctedPeriodEnd({
+        currentPeriodEnd: '2026-02-01T00:00:00.000Z',
+        currentPeriodStart: '2026-01-01T00:00:00.000Z',
+        planId: 'CUSTOM',
+        months: 1e308,
+      }),
+    ).toBe('2026-02-01T00:00:00.000Z')
+    expect(
+      correctedPeriodEnd({
+        currentPeriodEnd: null,
+        currentPeriodStart: '2026-01-01T00:00:00.000Z',
+        planId: 'CUSTOM',
+        months: 1e308,
+      }),
+    ).toBeNull()
   })
 })
 
@@ -143,6 +159,7 @@ describe('loadSubscriptionPlanHints', () => {
       { plan: 'PRO', metadata: '[1]' },
       { plan: 'PRO', metadata: '{bad' },
       { plan: 'PRO', metadata: JSON.stringify({ subscriptionId: '  ' }) },
+      { plan: 'PRO', metadata: JSON.stringify({ subscriptionId: 42 }) },
       { plan: 'PRO', metadata: JSON.stringify({ subscriptionId: 'sub-1', months: 12.8 }) },
       { plan: 'TEAMS', metadata: JSON.stringify({ subscriptionId: 'sub-1', months: 1 }) },
       { plan: 'TEAMS', metadata: JSON.stringify({ subscriptionId: 'sub-2', months: 'bad' }) },

@@ -66,7 +66,7 @@ export function correctedPeriodEnd(params: {
   if (!Number.isFinite(startMs)) {
     return hasCurrent ? new Date(currentMs).toISOString() : null
   }
-  const durationMonths = yearly ? 12 : Math.floor(params.months ?? 12)
+  const durationMonths = yearly ? 12 : Math.floor(params.months as number)
   const expectedMs = startMs + monthsDurationMs(durationMonths)
   if (!Number.isFinite(expectedMs)) {
     return hasCurrent ? new Date(currentMs).toISOString() : null
