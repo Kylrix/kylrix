@@ -80,10 +80,12 @@ export function subscribeShell(listener: Listener): () => void {
 
 export function seedShell(state: ShellState, syncedAt?: number): void {
   if (typeof window === 'undefined') return
-  if (typeof syncedAt === 'number' && Number.isFinite(syncedAt) && syncedAt > 0) {
+  const safeState = normalizeShell(state)
+  if (!safeState.user) {
+    shellSyncedAt = 0
+  } else if (typeof syncedAt === 'number' && Number.isFinite(syncedAt) && syncedAt > 0) {
     shellSyncedAt = syncedAt
   }
-  const safeState = normalizeShell(state)
   if (currentShell && sameShell(currentShell, safeState)) {
     currentShell = { ...currentShell, ...safeState }
     return
@@ -205,8 +207,8 @@ export async function refreshShell(options?: {
         notifications = []
       }
       if (!sessionFailed) {
-        shellSyncedAt = Date.now()
-        lastRefreshAt = shellSyncedAt
+        lastRefreshAt = Date.now()
+        shellSyncedAt = user ? lastRefreshAt : 0
       }
       updateShell({ user, workspaces, notifications })
       await persistShellCache(currentShell ?? { user, workspaces, notifications })

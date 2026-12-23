@@ -332,6 +332,35 @@ describe('refreshShell', () => {
     expect(mocks.writeCache).toHaveBeenCalledWith('notifications', [])
   })
 
+  it('revalidates immediately after a signed-out session instead of treating it as fresh', async () => {
+    mod.seedShell(state())
+    mocks.getCurrentSession.mockResolvedValueOnce(null)
+    mocks.listWorkspaces.mockResolvedValue([])
+    mocks.listNotifications.mockResolvedValue([])
+
+    await mod.refreshShell()
+    expect(mod.getShellState()?.user).toBeNull()
+
+    mocks.getCurrentSession.mockResolvedValueOnce(user)
+    mocks.listWorkspaces.mockResolvedValue([ws1])
+    mocks.listNotifications.mockResolvedValue([notification])
+    await mod.refreshShell()
+
+    expect(mocks.getCurrentSession).toHaveBeenCalledTimes(2)
+    expect(mod.getShellState()).toEqual(state())
+  })
+
+  it('does not seed a fresh sync timestamp from a signed-out cached shell', async () => {
+    mod.seedShell({ user: null, workspaces: [], notifications: [] }, Date.now())
+    mocks.getCurrentSession.mockResolvedValue(user)
+    mocks.listWorkspaces.mockResolvedValue([ws1])
+    mocks.listNotifications.mockResolvedValue([notification])
+
+    await mod.refreshShell()
+    expect(mocks.getCurrentSession).toHaveBeenCalledTimes(1)
+    expect(mod.getShellState()).toEqual(state())
+  })
+
   it('keeps prior collections when fulfilled responses are not arrays', async () => {
     mod.seedShell(state())
     mocks.getCurrentSession.mockResolvedValue(user)
