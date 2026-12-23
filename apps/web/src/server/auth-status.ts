@@ -30,8 +30,7 @@ function statusThrottled(key: string, max: number): boolean {
       if (entry.resetAt <= now) statusAttempts.delete(other)
     }
     while (statusAttempts.size > STATUS_TRACKED_KEYS) {
-      const oldest = statusAttempts.keys().next().value
-      if (oldest === undefined) break
+      const oldest = statusAttempts.keys().next().value as string
       statusAttempts.delete(oldest)
     }
   }

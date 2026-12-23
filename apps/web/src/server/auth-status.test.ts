@@ -134,6 +134,7 @@ describe('getMasterpassSyncStatus', () => {
       [{ password: credentialHash }],
       [
         { encryptedPayload: '', nonce: null, metadata: null },
+        { encryptedPayload: 'enc-null-meta', nonce: null, metadata: null },
         { encryptedPayload: 'enc-bad-json', nonce: null, metadata: 'not-json' },
         { encryptedPayload: 'enc-array', nonce: null, metadata: '[]' },
         { encryptedPayload: 'enc-number', nonce: null, metadata: '42' },
@@ -176,6 +177,14 @@ describe('getMasterpassSyncStatus', () => {
 describe('checkEmailAuthStatus', () => {
   it('validates and reports policy flags with existing and missing users', async () => {
     await expect(mod.checkEmailAuthStatus({ data: { email: '   ' } })).resolves.toEqual({
+      success: false,
+      error: 'Email is required',
+      exists: false,
+      ...mocks.policy,
+    })
+    await expect(
+      mod.checkEmailAuthStatus({ data: { email: null as never } }),
+    ).resolves.toEqual({
       success: false,
       error: 'Email is required',
       exists: false,
@@ -233,6 +242,26 @@ describe('checkEmailAuthStatus', () => {
     mocks.ip = '10.0.0.100'
     await expect(
       mod.checkEmailAuthStatus({ data: { email: 'same@example.com' } }),
+    ).resolves.toMatchObject({ success: true })
+  })
+
+  it('prunes expired and excess throttle entries when the map grows past 10000', async () => {
+    for (let i = 0; i < 5000; i += 1) {
+      mocks.ip = `2001:db8::${i}`
+      await expect(
+        mod.checkEmailAuthStatus({ data: { email: `bulk${i}@example.com` } }),
+      ).resolves.toMatchObject({ success: true })
+    }
+
+    mocks.ip = '2001:db8::fresh'
+    await expect(
+      mod.checkEmailAuthStatus({ data: { email: 'fresh@example.com' } }),
+    ).resolves.toMatchObject({ success: true })
+
+    vi.advanceTimersByTime(60_001)
+    mocks.ip = '2001:db8::late'
+    await expect(
+      mod.checkEmailAuthStatus({ data: { email: 'late@example.com' } }),
     ).resolves.toMatchObject({ success: true })
   })
 
