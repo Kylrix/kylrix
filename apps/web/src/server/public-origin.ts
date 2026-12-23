@@ -3,16 +3,12 @@ import { configuredPublicOrigin } from '../lib/deployment-mode'
 export const MCP_ENDPOINT_PATHS = ['/mcp', '/api/v1/mcp', '/api/mcp'] as const
 
 function isLoopbackOrigin(origin: string): boolean {
-  try {
-    const host = new URL(origin).hostname.toLowerCase().replace(/^\[|\]$/g, '')
-    return (
-      host === 'localhost' ||
-      host === '::1' ||
-      /^127(?:\.\d{1,3}){3}$/.test(host)
-    )
-  } catch {
-    return false
-  }
+  const host = new URL(origin).hostname.toLowerCase().replace(/^\[|\]$/g, '')
+  return (
+    host === 'localhost' ||
+    host === '::1' ||
+    /^127(?:\.\d{1,3}){3}$/.test(host)
+  )
 }
 
 function isProductionRuntime(): boolean {

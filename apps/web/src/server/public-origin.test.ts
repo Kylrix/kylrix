@@ -43,6 +43,22 @@ describe('publicOrigin', () => {
     expect(publicOrigin(new Request('https://example.test/mcp'))).toBe('https://example.test')
     vi.unstubAllGlobals()
   })
+
+  it('treats a throwing process accessor as non-production', () => {
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'process')
+    vi.mocked(configuredPublicOrigin).mockReturnValue('https://kylrix.tech')
+    Object.defineProperty(globalThis, 'process', {
+      configurable: true,
+      get() {
+        throw new Error('process unavailable')
+      },
+    })
+    try {
+      expect(publicOrigin(new Request('https://example.test/mcp'))).toBe('https://kylrix.tech')
+    } finally {
+      if (descriptor) Object.defineProperty(globalThis, 'process', descriptor)
+    }
+  })
 })
 
 describe('canonicalMcpPath', () => {
