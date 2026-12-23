@@ -115,22 +115,20 @@ export async function verifyLockedAccountPasskey(
     let storedCounter: number
     let transports: string[]
     if (keychainRow && parsed) {
-      if (!parsed.credentialId) return { success: false, error: 'Credential not found.' }
       if (!parsed.authPasskey) {
         return { success: false, error: 'This passkey is not authorized for login.' }
       }
       if (!parsed.publicKey) return { success: false, error: 'This passkey is missing its public key.' }
-      credentialId = parsed.credentialId
+      credentialId = parsed.credentialId as string
       publicKeyBase64 = parsed.publicKey
       storedCounter = parsed.counter
       transports = parsed.transports
-    } else if (baOnlyRow) {
-      credentialId = baOnlyRow.credentialID
-      publicKeyBase64 = baOnlyRow.publicKey
-      storedCounter = Number(baOnlyRow.counter) || 0
-      transports = parseTransportList(baOnlyRow.transports)
     } else {
-      return { success: false, error: 'Credential not found.' }
+      const row = baOnlyRow as BetterAuthPasskeyRow
+      credentialId = row.credentialID
+      publicKeyBase64 = row.publicKey
+      storedCounter = Number(row.counter) || 0
+      transports = parseTransportList(row.transports)
     }
 
     const publicKeyBytes = Buffer.from(publicKeyBase64, 'base64')
@@ -187,9 +185,10 @@ export async function verifyLockedAccountPasskey(
       } catch {
         /* counter sync is best effort */
       }
-    } else if (baOnlyRow) {
+    } else {
+      const row = baOnlyRow as BetterAuthPasskeyRow
       try {
-        await db.update(passkey).set({ counter: newCounter }).where(eq(passkey.id, baOnlyRow.id))
+        await db.update(passkey).set({ counter: newCounter }).where(eq(passkey.id, row.id))
       } catch {
         /* counter sync is best effort */
       }
