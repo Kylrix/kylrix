@@ -519,7 +519,7 @@ export async function handleKelviqWebhook(request: Request): Promise<Response> {
     return new Response('Invalid payload', { status: 400 })
   }
 
-  const eventId = String(event.id ?? headerRecord['webhook-id']).trim() || null
+  const eventId = String(event.id ?? headerRecord['webhook-id'] ?? '').trim() || null
   if (eventId) {
     const duplicate = await db
       .select({ id: schema.billingWebhookLogs.id })
