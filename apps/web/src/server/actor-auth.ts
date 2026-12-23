@@ -57,9 +57,7 @@ export function consumeActorThrottle(
       if (now - last >= entry.windowMs) actorThrottleBuckets.delete(other)
     }
     while (actorThrottleBuckets.size > ACTOR_THROTTLE_MAX_KEYS) {
-      const oldest = actorThrottleBuckets.keys().next().value
-      if (oldest === undefined) break
-      actorThrottleBuckets.delete(oldest)
+      actorThrottleBuckets.delete(actorThrottleBuckets.keys().next().value as string)
     }
   }
   const existing = actorThrottleBuckets.get(key)
@@ -106,10 +104,8 @@ export function isValidEmail(raw: string): boolean {
 }
 
 function maskEmail(email: string): string {
-  const [local, domain] = email.split('@')
-  if (!local || !domain) return 'your email'
-  const head = local.slice(0, 1) || '*'
-  return `${head}***@${domain}`
+  const at = email.indexOf('@')
+  return `${email.slice(0, 1)}***@${email.slice(at + 1)}`
 }
 
 function readString(value: unknown): string {
