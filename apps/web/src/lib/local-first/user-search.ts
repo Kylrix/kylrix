@@ -55,14 +55,19 @@ function cachedUserSearch(needle: string, limit: number): UserSearchResult[] {
         a.row.id.localeCompare(b.row.id),
     )
     .slice(0, limit)
-    .map(({ row }) => ({
-      id: row.id,
-      name: (row.name || (row.username ? `@${row.username}` : 'Kylrix user')).trim(),
-      username: row.username?.replace(/^@+/, '').trim() || null,
-      image: row.image ?? null,
-      updatedAt: row.updatedAt ?? '',
-      isSelf: Boolean(row.isSelf),
-    }))
+    .map(({ row }) => {
+      const name = typeof row.name === 'string' ? row.name : ''
+      const username =
+        typeof row.username === 'string' ? row.username.replace(/^@+/, '').trim() : ''
+      return {
+        id: row.id,
+        name: (name || (username ? `@${username}` : 'Kylrix user')).trim(),
+        username: username || null,
+        image: typeof row.image === 'string' ? row.image : null,
+        updatedAt: typeof row.updatedAt === 'string' ? row.updatedAt : '',
+        isSelf: Boolean(row.isSelf),
+      }
+    })
 }
 
 export function useLiveUserSearch(
