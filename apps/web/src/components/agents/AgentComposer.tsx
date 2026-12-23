@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from '@tanstack/react-router'
 import { Bot, Pin } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
@@ -74,6 +74,7 @@ function AgentComposerContent({
   const [cachedSessions, setCachedSessions] = useState<AgentSession[]>([])
   const [goal, setGoal] = useState('')
   const [busy, setBusy] = useState(false)
+  const creatingRef = useRef(false)
   const [error, setError] = useState<string | null>(null)
   const {
     title: name,
@@ -104,7 +105,8 @@ function AgentComposerContent({
   }
 
   const create = async () => {
-    if (busy) return
+    if (creatingRef.current) return
+    creatingRef.current = true
     setBusy(true)
     setError(null)
     const title = name.trim() || 'New session'
@@ -122,6 +124,7 @@ function AgentComposerContent({
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not create the agent')
     } finally {
+      creatingRef.current = false
       setBusy(false)
     }
   }
