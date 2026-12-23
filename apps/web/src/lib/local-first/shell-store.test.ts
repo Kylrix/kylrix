@@ -443,6 +443,34 @@ describe('refreshShell', () => {
     expect(mod.getShellState()).toEqual(state())
   })
 
+  it('persists synthesized defaults when refresh keeps the empty initial shell', async () => {
+    mocks.getCurrentSession.mockResolvedValue(null)
+    mocks.listWorkspaces.mockResolvedValue([])
+    mocks.listNotifications.mockResolvedValue([])
+
+    await mod.refreshShell({ force: true })
+    expect(mod.getShellState()).toBeNull()
+    expect(mocks.writeCache).toHaveBeenCalledWith('shell', [
+      { user: null, workspaces: [] },
+    ])
+    expect(mocks.writeCache).toHaveBeenCalledWith('notifications', [])
+  })
+
+  it('tolerates the window disappearing while workspace cleanup is applied', async () => {
+    mod.seedShell(state({ workspaces: [ws1, ws2] }))
+    const workspaces = deferred<unknown>()
+    mocks.getCurrentSession.mockResolvedValue(user)
+    mocks.listWorkspaces.mockReturnValueOnce(workspaces.promise)
+    mocks.listNotifications.mockResolvedValue([notification])
+
+    const refresh = mod.refreshShell({ force: true })
+    vi.stubGlobal('window', undefined)
+    workspaces.resolve([ws2])
+    await expect(refresh).resolves.toBeUndefined()
+    vi.unstubAllGlobals()
+    expect(mocks.purgeLocalWorkspaceData).toHaveBeenCalledWith('ws1')
+  })
+
   it('queues a single forced refresh behind an in-flight refresh', async () => {
     mod.seedShell(state())
     const workspaces = deferred<unknown>()

@@ -32,11 +32,10 @@ function emitShell(): void {
 }
 
 function sameShell(a: ShellState, b: ShellState): boolean {
-  if (a === b) return true
-  const aWorkspaces = Array.isArray(a.workspaces) ? a.workspaces : []
-  const bWorkspaces = Array.isArray(b.workspaces) ? b.workspaces : []
-  const aNotifications = Array.isArray(a.notifications) ? a.notifications : []
-  const bNotifications = Array.isArray(b.notifications) ? b.notifications : []
+  const aWorkspaces = a.workspaces
+  const bWorkspaces = b.workspaces
+  const aNotifications = a.notifications
+  const bNotifications = b.notifications
   return (
     a.user?.id === b.user?.id &&
     a.user?.name === b.user?.name &&
