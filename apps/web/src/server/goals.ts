@@ -88,8 +88,7 @@ export const listGoals = createServerFn({ method: 'GET' }).handler(async (): Pro
   const scopeParts = [eq(goals.userId, userId)]
   if (wsIds.length > 0) scopeParts.push(inArray(goals.workspaceId, wsIds))
   if (personalReadOwnerIds.length > 0) {
-    const personalScope = and(isNull(goals.workspaceId), inArray(goals.userId, personalReadOwnerIds))
-    if (personalScope) scopeParts.push(personalScope)
+    scopeParts.push(and(isNull(goals.workspaceId), inArray(goals.userId, personalReadOwnerIds))!)
   }
   const scope = scopeParts.length > 1 ? or(...scopeParts) : scopeParts[0]
 
@@ -505,8 +504,7 @@ export const getGoal = createServerFn({ method: 'GET' })
     const scopeParts = [eq(goals.userId, userId)]
     if (wsIds.length > 0) scopeParts.push(inArray(goals.workspaceId, wsIds))
     if (personalReadOwnerIds.length > 0) {
-      const personalScope = and(isNull(goals.workspaceId), inArray(goals.userId, personalReadOwnerIds))
-      if (personalScope) scopeParts.push(personalScope)
+      scopeParts.push(and(isNull(goals.workspaceId), inArray(goals.userId, personalReadOwnerIds))!)
     }
     const scope = scopeParts.length > 1 ? or(...scopeParts) : scopeParts[0]
 
