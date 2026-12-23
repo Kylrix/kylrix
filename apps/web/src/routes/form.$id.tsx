@@ -49,6 +49,7 @@ function isMultiField(field: FormField) {
 function PublicFormPage() {
   const { signedIn, form, comments } = Route.useLoaderData()
   const [answers, setAnswers] = useState<Partial<Record<string, string>>>({})
+  const answersRef = useRef<Partial<Record<string, string>>>({})
   const [step, setStep] = useState(0)
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(false)
@@ -56,7 +57,7 @@ function PublicFormPage() {
   const advanceTimer = useRef<number | null>(null)
 
   const fields = useMemo(() => form?.fields ?? [], [form?.fields])
-  const current = fields.at(step)
+  const current = fields.at(step)!
 
   if (!form) {
     return (
@@ -74,11 +75,12 @@ function PublicFormPage() {
   const progress = done || total === 0 ? 100 : Math.round(((step + 1) / total) * 100)
 
   const setAnswer = (fieldId: string, value: string) => {
-    setAnswers((prev) => ({ ...prev, [fieldId]: value }))
+    const next = { ...answersRef.current, [fieldId]: value }
+    answersRef.current = next
+    setAnswers(next)
   }
 
   const validateCurrent = (): boolean => {
-    if (!current) return true
     const value = (answers[current.id] ?? '').trim()
     if (current.required && !value) {
       setError(`Please answer “${current.label}”`)
@@ -93,7 +95,9 @@ function PublicFormPage() {
     setBusy(true)
     setError(null)
     try {
-      await submitFormResponse({ data: { formId: form.id, answers: answers as Record<string, string> } })
+      await submitFormResponse({
+        data: { formId: form.id, answers: answersRef.current as Record<string, string> },
+      })
       setDone(true)
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not submit the form')
@@ -187,6 +191,7 @@ function PublicFormPage() {
               <button
                 type="button"
                 onClick={() => {
+                  answersRef.current = {}
                   setAnswers({})
                   setStep(0)
                   setDone(false)
