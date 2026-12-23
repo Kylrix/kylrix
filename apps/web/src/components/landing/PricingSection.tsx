@@ -121,7 +121,7 @@ export function PricingSection({ onSelectPlan }: { onSelectPlan: (plan: LandingP
                   <h3 className="font-display text-xl font-bold text-white">{plan.name}</h3>
                   {plan.highlight && (
                     <span className="landing-chip-purple rounded-full px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-[#DDD6FE]">
-                      {plan.id === 'teams' ? 'Best for Teams' : 'Most Popular'}
+                      Best for Teams
                     </span>
                   )}
                 </div>
