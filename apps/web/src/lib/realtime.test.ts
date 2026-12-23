@@ -450,6 +450,27 @@ describe('connectRealtime parsing and polling', () => {
     expect(messages).toHaveLength(403)
   })
 
+  it('handles window removal while dispatching', async () => {
+    const messages = capture<CustomEvent>('kylrix:realtime:message')
+    const { socket } = await connectSocket()
+    const originalWindow = window
+    const originalDispatch = window.dispatchEvent.bind(window)
+    const dispatchSpy = vi.spyOn(window, 'dispatchEvent').mockImplementationOnce(
+      function (this: Window, event: Event) {
+        const result = originalDispatch(event)
+        vi.stubGlobal('window', undefined)
+        return result
+      },
+    )
+    socket.onmessage?.({ data: JSON.stringify(signedMessage()) })
+    await flush()
+    vi.stubGlobal('window', originalWindow)
+    dispatchSpy.mockRestore()
+    expect(messages).toHaveLength(1)
+    expect(mocks.applyRemoteTrashChange).not.toHaveBeenCalled()
+    expect(mocks.applyRemoteObjectChange).not.toHaveBeenCalled()
+  })
+
   it('swallows remote cache rejection failures', async () => {
     const messages = capture<CustomEvent>('kylrix:realtime:message')
     mocks.applyRemoteTrashChange.mockRejectedValueOnce(new Error('trash failed'))
@@ -989,6 +1010,18 @@ describe('connectRealtime websocket', () => {
     await vi.advanceTimersByTimeAsync(5000)
     await flush()
     expect(sockets).toHaveLength(1)
+  })
+
+  it('ignores reconnect timers that fire after cleanup', async () => {
+    const clearTimeoutSpy = vi.spyOn(window, 'clearTimeout').mockImplementation(() => {})
+    const { socket, stop } = await connectSocket()
+    socket.onclose?.()
+    stop()
+    await vi.advanceTimersByTimeAsync(1000)
+    await flush()
+    clearTimeoutSpy.mockRestore()
+    expect(sockets).toHaveLength(1)
+    expect(mocks.getRealtimeAuth).toHaveBeenCalledTimes(1)
   })
 
   it('handles close throwing during offline and reconnects on restore', async () => {

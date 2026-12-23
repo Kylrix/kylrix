@@ -254,8 +254,7 @@ export function connectRealtime(userId: string | null): () => void {
     if (seen.has(key)) return true
     seen.set(key, Date.now())
     if (seen.size > SEEN_LIMIT) {
-      const oldest = seen.keys().next().value
-      if (oldest !== undefined) seen.delete(oldest)
+      seen.delete(seen.keys().next().value as string)
     }
     return false
   }
@@ -337,6 +336,7 @@ export function connectRealtime(userId: string | null): () => void {
       return
     }
     if (!verifyKey) return
+    const signingKey = verifyKey
     try {
       const socketUrl = realtimeSocketUrl(roomId)
       if (!socketUrl) return
@@ -354,12 +354,10 @@ export function connectRealtime(userId: string | null): () => void {
         } catch {
           return
         }
-        const key = verifyKey
-        if (!key) return
         // Preserve arrival order while WebCrypto verifies asynchronously.
         socketVerifyChain = socketVerifyChain
           .then(async () => {
-            if (closed || !(await verifySocketEvent(parsed, key))) return
+            if (closed || !(await verifySocketEvent(parsed, signingKey))) return
             emitParsed(parsed)
           })
           .catch(() => undefined)
