@@ -62,6 +62,7 @@ describe('listMyScheduledJobs', () => {
       job({ id: 'late', nextRunAt: 300, toolId: 'agent.run', intervalSeconds: 60 }),
       job({ id: 'early', nextRunAt: 50, status: 'running', toolId: 'unknown.tool', params: { title: 'Named' } }),
       job({ id: 'empty-title', nextRunAt: 25, toolId: 'notify.email', params: { title: '' } }),
+      job({ id: 'unknown-title', nextRunAt: 60, toolId: 'custom.tool', params: {} }),
       ...Array.from({ length: 25 }, (_, index) =>
         job({ id: `extra-${index}`, nextRunAt: 1000 + index }),
       ),
@@ -85,7 +86,15 @@ describe('listMyScheduledJobs', () => {
       nextRunAt: 50,
       repeats: false,
     })
-    expect(result[2]).toMatchObject({
+    expect(result[2]).toEqual({
+      id: 'unknown-title',
+      toolId: 'custom.tool',
+      title: 'custom.tool',
+      status: 'pending',
+      nextRunAt: 60,
+      repeats: false,
+    })
+    expect(result[3]).toMatchObject({
       id: 'late',
       title: 'Agent task',
       repeats: true,
