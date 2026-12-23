@@ -30,11 +30,12 @@ class SafeRenderer extends Renderer {
   constructor() {
     super()
     // marked copies enumerable own properties from a renderer instance, so
-    // prototype methods would be dropped. Bind each override as an own method.
+    // prototype methods would be dropped. Keep unbound so marked can apply
+    // them with its parser-bound renderer as `this`.
     Object.assign(this, {
-      html: this.html.bind(this),
-      link: this.link.bind(this),
-      image: this.image.bind(this),
+      html: this.html,
+      link: this.link,
+      image: this.image,
     })
   }
 

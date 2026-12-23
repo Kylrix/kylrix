@@ -23,3 +23,6 @@ todos.json
 
 # self-host local data directory
 /data/
+
+# test coverage output
+coverage/

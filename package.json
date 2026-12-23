@@ -13,7 +13,9 @@
     "deploy": "pnpm --filter @kylrix/web deploy",
     "typecheck": "pnpm --filter @kylrix/web typecheck",
     "bundle:report": "pnpm --filter @kylrix/web bundle:report",
-    "e2e": "pnpm --filter @kylrix/web e2e"
+    "e2e": "pnpm --filter @kylrix/web e2e",
+    "test": "pnpm --filter @kylrix/web test",
+    "test:coverage": "pnpm --filter @kylrix/web test:coverage"
   },
   "pnpm": {
     "onlyBuiltDependencies": [
