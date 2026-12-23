@@ -55,7 +55,6 @@ import {
 import type { LocalTotpItem } from '../offline/totp-store'
 import {
   removeTrashCacheItem,
-  isTrashableKind,
   trashItemFromLocalRow,
   upsertTrashCacheItem,
 } from './trash-cache'
@@ -160,11 +159,6 @@ function sortCache(kind: ObjectKind, rows: Record<string, unknown>[]) {
         const start = String(a.startTime ?? '').localeCompare(String(b.startTime ?? ''))
         return start !== 0 ? start : tieBreak(a, b)
       })
-    case 'totp':
-      return rows.sort((a, b) => {
-        const created = String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? ''))
-        return created !== 0 ? created : tieBreak(a, b)
-      })
     default:
       return rows.sort((a, b) => {
         const version = rowVersion(b as LocalRow).localeCompare(rowVersion(a as LocalRow))
@@ -229,8 +223,7 @@ type SyncResult = {
 
 type LocalPatch = Record<string, unknown> | null
 
-function pendingPatchOf(row: LocalRow | null): LocalPatch {
-  if (!row) return null
+function pendingPatchOf(row: LocalRow): LocalPatch {
   const patch = (row as Record<string, unknown>).pendingPatch
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return null
   return patch as Record<string, unknown>
@@ -1533,7 +1526,7 @@ async function runFlushPass(force: boolean): Promise<void> {
       if (await ackPending(entry.key, entry.revision)) {
         await removeLocalRow(entry.kind, entry.id)
         await removeCacheRow(entry.kind, entry.id)
-        if (isTrashableKind(entry.kind)) await removeTrashCacheItem(entry.kind, entry.id)
+        await removeTrashCacheItem(entry.kind, entry.id)
         dispatchSynced(entry)
       }
       continue
@@ -1573,7 +1566,7 @@ async function flushQueue(force = false): Promise<void> {
   if (flushing) {
     rerunRequested = true
     if (force) flushForceRequested = true
-    if (activeFlushPromise) await activeFlushPromise
+    await activeFlushPromise
     return
   }
   flushForceRequested = force
@@ -1668,7 +1661,7 @@ export function setSyncEnabled(next: boolean): void {
 
 export function initSyncEngine(): () => void {
   if (typeof window === 'undefined') return () => {}
-  if (started) return cleanupListeners ?? (() => {})
+  if (started) return cleanupListeners as () => void
   started = true
 
   const onQueued = (event: Event) => {
