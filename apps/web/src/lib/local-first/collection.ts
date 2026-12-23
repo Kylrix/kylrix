@@ -219,11 +219,12 @@ export function useLocalFirstCollection<T>(options: LocalFirstCollectionOptions<
     previousRevalidateKeyRef.current = revalidateKey
     const run = async () => {
       const scopeMatcher = optionsRef.current.hasScopedRows
+      const seededRows = initialRows ?? []
       const seededFresh =
         initialFromServer &&
         seededKeyRef.current === cacheName &&
-        (initialRows?.length ?? 0) > 0 &&
-        (!scopeMatcher || scopeMatcher(initialRows ?? []))
+        seededRows.length > 0 &&
+        (!scopeMatcher || scopeMatcher(seededRows))
       if (!retry.force && !revalidateChanged && seededFresh) {
         setOffline(false)
         setError(null)
@@ -356,8 +357,7 @@ export function useLocalFirstCollection<T>(options: LocalFirstCollectionOptions<
               continue
             }
             const mergedRow = merged[index] as unknown as LocalRow
-            const picked = chooseMergeRow<LocalRow>(mergedRow, localRecord) as unknown as T | null
-            if (picked) merged[index] = picked
+            merged[index] = chooseMergeRow<LocalRow>(mergedRow, localRecord) as unknown as T
           }
           if (removedIds.size > 0) {
             for (let index = merged.length - 1; index >= 0; index -= 1) {

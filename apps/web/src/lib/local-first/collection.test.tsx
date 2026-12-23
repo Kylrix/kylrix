@@ -1048,6 +1048,23 @@ describe('useLocalFirstCollection fetching', () => {
     unmount()
   })
 
+  it('uses fallback sync cache rows when a failed refresh has no primary entry', async () => {
+    state.sync.set('goals', { items: [{ id: 'goal-sync' }], savedAt: new Date().toISOString() })
+    const { result, unmount } = renderHook(() =>
+      useLocalFirstCollection({
+        cacheName: 'sync-fallback-path',
+        fallbackName: 'goals',
+        fetchRemote: async () => {
+          throw new Error('offline')
+        },
+      }),
+    )
+    await flush()
+    expect(result.current.rows).toEqual([{ id: 'goal-sync' }])
+    expect(result.current.offline).toBe(true)
+    unmount()
+  })
+
   it('backs off after a recent failure and resets on online', async () => {
     const cache = 'backoff-cache'
     putCache(cache, [{ id: 'cached' }], new Date(Date.now() - 60 * 60_000).toISOString())
