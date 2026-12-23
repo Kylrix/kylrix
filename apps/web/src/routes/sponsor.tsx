@@ -17,14 +17,11 @@ import {
   Sparkles,
   User,
 } from 'lucide-react'
-import {
-  SPONSOR_BADGE_DEFINITIONS,
-  createSponsorshipCheckout,
-  getSponsorPageData,
-  resolveBadgeForAmount,
-} from '../server/sponsorship'
+import { createSponsorshipCheckout, getSponsorPageData } from '../server/sponsorship'
 import { Topbar } from '../components/shell/Topbar'
-import type { BadgeTier, UserBadge } from '../server/sponsorship'
+import type { UserBadge } from '../server/sponsorship'
+import { SPONSOR_BADGE_DEFINITIONS, resolveBadgeForAmount } from '../lib/sponsorship-badges'
+import type { BadgeTier } from '../lib/sponsorship-badges'
 
 export const Route = createFileRoute('/sponsor')({
   head: () => staticPageHead('sponsor'),

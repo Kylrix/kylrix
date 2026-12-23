@@ -1,4 +1,5 @@
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import type { Plugin } from 'vite'
 import { devtools } from '@tanstack/devtools-vite'
@@ -42,6 +43,22 @@ function startDefineFix(): Plugin {
 // hydration before click handlers attach.
 function serverOnlyClientStubs(): Plugin {
   const stubPrefix = '\0kylrix-server-only-stub:'
+  const atRestServerFile = path.resolve(
+    path.dirname(fileURLToPath(import.meta.url)),
+    'src/server/at-rest.ts',
+  )
+  const atRestClientStub = `
+    const unavailable = () => {
+      throw new Error('At-rest encryption is server-only')
+    }
+    export const setAtRestRootKey = unavailable
+    export const isAtRestEncrypted = () => false
+    export const isCurrentAtRestEncrypted = () => false
+    export const isLegacyAtRestEncrypted = () => false
+    export const encryptAtRestValue = unavailable
+    export const decryptAtRestValue = unavailable
+    export const decryptNullableAtRestValue = unavailable
+  `
   const stubs: Record<string, string> = {
     '@better-auth/passkey': `
       const unavailable = () => {
@@ -70,14 +87,21 @@ function serverOnlyClientStubs(): Plugin {
   return {
     name: 'kylrix:server-only-client-stubs',
     enforce: 'pre',
-    resolveId(source) {
+    resolveId(source, importer) {
       if (this.environment.name !== 'client') return null
-      if (!(source in stubs)) return null
-      return `${stubPrefix}${source}`
+      if (source in stubs) return `${stubPrefix}${source}`
+      if (!importer || !source.startsWith('.')) return null
+      const importerPath = importer.split('?')[0]
+      const resolved = path.resolve(path.dirname(importerPath), source)
+      const resolvedFile = resolved.endsWith('.ts') ? resolved : `${resolved}.ts`
+      if (resolvedFile === atRestServerFile) return `${stubPrefix}server/at-rest`
+      return null
     },
     load(id) {
       if (!id.startsWith(stubPrefix)) return null
-      return stubs[id.slice(stubPrefix.length)] ?? null
+      const key = id.slice(stubPrefix.length)
+      if (key === 'server/at-rest') return atRestClientStub
+      return stubs[key] ?? null
     },
   }
 }

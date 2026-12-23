@@ -15,13 +15,10 @@ import {
 } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { useSidebarPanel } from '../sidebar/NativeSidebar'
-import {
-  SPONSOR_BADGE_DEFINITIONS,
-  createSponsorshipCheckout,
-  getSponsorPageData,
-  resolveBadgeForAmount,
-} from '../../server/sponsorship'
-import type { BadgeTier, SponsorPageData } from '../../server/sponsorship'
+import { createSponsorshipCheckout, getSponsorPageData } from '../../server/sponsorship'
+import type { SponsorPageData } from '../../server/sponsorship'
+import { SPONSOR_BADGE_DEFINITIONS, resolveBadgeForAmount } from '../../lib/sponsorship-badges'
+import type { BadgeTier } from '../../lib/sponsorship-badges'
 
 const PRESET_TIERS: Array<{
   tier: BadgeTier
