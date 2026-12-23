@@ -45,6 +45,27 @@ function parseTags(raw: string | null): string[] {
   }
 }
 
+async function canModifyIdea(
+  userId: string,
+  existing: { userId: string; isEncrypted: boolean; workspaceId: string | null },
+): Promise<boolean> {
+  if (existing.workspaceId) {
+    return (
+      (await canWriteToWorkspace(userId, existing.workspaceId)) &&
+      (!existing.isEncrypted || (await canUseWorkspaceKeychain(userId, existing.workspaceId)))
+    )
+  }
+  return (
+    existing.userId === userId ||
+    (await canAccessPersonalWorkspaceEntity(
+      userId,
+      existing.userId,
+      'write',
+      Boolean(existing.isEncrypted),
+    ))
+  )
+}
+
 async function currentUserId(): Promise<string | null> {
   const session = await auth.api.getSession({ headers: getRequestHeaders() })
   return session?.user.id ?? null
@@ -394,18 +415,8 @@ export const updateIdea = createServerFn({ method: 'POST' })
       .limit(1)
     const existing = rows.at(0)
     if (!existing) throw new Error('Idea not found')
-    {
-      const allowed = existing.workspaceId
-        ? (await canWriteToWorkspace(userId, existing.workspaceId)) &&
-          (!existing.isEncrypted || (await canUseWorkspaceKeychain(userId, existing.workspaceId)))
-        : existing.userId === userId ||
-          (await canAccessPersonalWorkspaceEntity(
-            userId,
-            existing.userId,
-            'write',
-            Boolean(existing.isEncrypted),
-          ))
-      if (!allowed) throw new Error('You do not have access to this idea')
+    if (!(await canModifyIdea(userId, existing))) {
+      throw new Error('You do not have access to this idea')
     }
     if (existing.isTrashed || existing.deletedAt) {
       return conflictResult(data.id, 'trashed', existing.updatedAt)
@@ -480,18 +491,8 @@ export const deleteIdea = createServerFn({ method: 'POST' })
       .limit(1)
     const existing = rows.at(0)
     if (!existing) throw new Error('Idea not found')
-    {
-      const allowed = existing.workspaceId
-        ? (await canWriteToWorkspace(userId, existing.workspaceId)) &&
-          (!existing.isEncrypted || (await canUseWorkspaceKeychain(userId, existing.workspaceId)))
-        : existing.userId === userId ||
-          (await canAccessPersonalWorkspaceEntity(
-            userId,
-            existing.userId,
-            'write',
-            Boolean(existing.isEncrypted),
-          ))
-      if (!allowed) throw new Error('You do not have access to this idea')
+    if (!(await canModifyIdea(userId, existing))) {
+      throw new Error('You do not have access to this idea')
     }
     if (existing.isTrashed || existing.deletedAt) {
       return { id: data.id, updatedAt: existing.updatedAt }
