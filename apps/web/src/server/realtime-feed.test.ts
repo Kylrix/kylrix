@@ -147,6 +147,12 @@ describe('pollRealtimeEvents', () => {
       cursor: 7,
       events: [],
     })
+
+    mocks.dbQueue.push([])
+    await expect(pollRealtimeEvents({ data: {} })).resolves.toEqual({
+      cursor: 0,
+      events: [],
+    })
   })
 
   it('maps events, parses payloads, and falls back for missing fields', async () => {
