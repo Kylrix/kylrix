@@ -224,6 +224,20 @@ describe('unlock attempt state', () => {
     mockSelectRows([
       {
         ...row,
+        failedAttempts: 2,
+        attemptWindowStartedAt: null,
+        lockedUntil: null,
+      },
+    ])
+    await expect(store.getUnlockAttemptState('user-1')).resolves.toEqual({
+      retryAfterSeconds: 0,
+      attemptsRemaining: 6,
+      lockedUntil: null,
+    })
+
+    mockSelectRows([
+      {
+        ...row,
         failedAttempts: 9,
         attemptWindowStartedAt: new Date(now - 10 * 60_000).toISOString(),
         lockedUntil: 'not-a-date',
@@ -304,6 +318,27 @@ describe('unlock attempt state', () => {
       failedAttempts: 0,
       attemptWindowStartedAt: null,
       lockedUntil: cooldownUntil,
+      updatedAt: '2026-03-01T00:00:00.000Z',
+    })
+
+    mockSelectRows([
+      {
+        ...row,
+        failedAttempts: 0,
+        attemptWindowStartedAt: null,
+        lockedUntil: null,
+      },
+    ])
+    update = mockUpdate()
+    await expect(store.registerUnlockFailure('user-1')).resolves.toEqual({
+      retryAfterSeconds: 0,
+      attemptsRemaining: 5,
+      lockedUntil: null,
+    })
+    expect(update.set).toHaveBeenCalledWith({
+      failedAttempts: 1,
+      attemptWindowStartedAt: '2026-03-01T00:00:00.000Z',
+      lockedUntil: null,
       updatedAt: '2026-03-01T00:00:00.000Z',
     })
 
