@@ -89,6 +89,18 @@ describe('trash restore queue', () => {
     expect(rows).toEqual([])
   })
 
+  it('flushes queued restores without a window object', async () => {
+    rows = [{ kind: 'idea', trashId: 'i1' }]
+    mocks.getPending.mockResolvedValueOnce({ action: 'restore' })
+    vi.stubGlobal('window', undefined)
+    try {
+      await expect(flushPendingTrashRestores()).resolves.toBe(1)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+    expect(rows).toEqual([])
+  })
+
   it('returns zero for an empty queue and leaves failures queued', async () => {
     await expect(flushPendingTrashRestores()).resolves.toBe(0)
     rows = [{ kind: 'idea', trashId: 'fail' }]
