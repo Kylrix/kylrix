@@ -4,8 +4,10 @@ name: Deploy TanStack app to Cloudflare
 # kylrix.space redirecting to it). The self-host image publish job depends only on
 # the verified build job, so deployment failures do not block image publishing.
 # Gated on the repository (or environment) variable SUCCESSFUL_BUILD == 'true'.
-# Only set SUCCESSFUL_BUILD=true after the user explicitly asks for verification
-# and both `pnpm lint` and `pnpm build` pass with zero errors.
+# The build job runs the full verification lane (typecheck, lint, boundary-guarded
+# build, bundle budgets, self-host build, Playwright smoke). Deploy jobs depend on
+# that job passing. Only set SUCCESSFUL_BUILD=true after the user explicitly asks
+# for verification and the lane passes with zero errors.
 # Agents must never run build (or flip this flag) unless the user explicitly asks.
 
 on:
@@ -42,11 +44,26 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Typecheck
+        run: pnpm typecheck
+
       - name: Lint
         run: pnpm lint
 
       - name: Build
         run: pnpm build
+
+      - name: Bundle budget and diff
+        run: pnpm bundle:report
+
+      - name: Build self-host bundle
+        run: pnpm build:selfhost
+
+      - name: Install Playwright Chromium
+        run: pnpm --filter @kylrix/web exec playwright install --with-deps chromium
+
+      - name: Playwright smoke
+        run: pnpm --filter @kylrix/web e2e
 
       - name: Upload Cloudflare build
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

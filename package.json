@@ -10,7 +10,10 @@
     "start:selfhost": "pnpm --filter @kylrix/web start:selfhost",
     "lint": "pnpm --filter @kylrix/web lint",
     "check": "pnpm --filter @kylrix/web check",
-    "deploy": "pnpm --filter @kylrix/web deploy"
+    "deploy": "pnpm --filter @kylrix/web deploy",
+    "typecheck": "pnpm --filter @kylrix/web typecheck",
+    "bundle:report": "pnpm --filter @kylrix/web bundle:report",
+    "e2e": "pnpm --filter @kylrix/web e2e"
   },
   "pnpm": {
     "onlyBuiltDependencies": [
