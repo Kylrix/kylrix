@@ -86,6 +86,7 @@ describe('pricing plans', () => {
     } = await loadPricing()
     expect(getPricingPlanByLedger(' pro ')).toMatchObject({ ledgerKey: 'PRO' })
     expect(getPricingPlanByLedger('missing')).toBeUndefined()
+    expect(getPricingPlanByLedger('')).toBeUndefined()
 
     expect(resolveCheckoutPlan('pro_month')).toEqual({
       planId: 'pro_month',
@@ -95,10 +96,12 @@ describe('pricing plans', () => {
     expect(resolveCheckoutPlan('PRO_YEAR')).toMatchObject({ ledgerKey: 'PRO' })
     expect(resolveCheckoutPlan('free')).toBeNull()
     expect(resolveCheckoutPlan('unknown')).toBeNull()
+    expect(resolveCheckoutPlan('')).toBeNull()
     expect(resolveCheckoutPlan('   ')).toBeNull()
 
     expect(monthsFromPlanId('pro_year')).toBe(12)
     expect(monthsFromPlanId('PRO_MONTH')).toBe(1)
+    expect(monthsFromPlanId('')).toBe(1)
 
     expect(calculateTotalSubscriptionPrice('unknown', 1)).toBe(0)
     expect(calculateTotalSubscriptionPrice('free', 1)).toBe(0)
