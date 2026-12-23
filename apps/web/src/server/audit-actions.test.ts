@@ -99,6 +99,13 @@ describe('getMyAuditLogs', () => {
     })
   })
 
+  it('treats blank string filters as null', async () => {
+    await invoke({ action: '   ', workspaceId: '\t' })
+    expect(mocks.queryAuditLogs).toHaveBeenLastCalledWith(
+      expect.objectContaining({ action: null, workspaceId: null }),
+    )
+  })
+
   it('truncates oversized filters and handles non-object and empty input', async () => {
     await invoke('not-an-object')
     expect(mocks.queryAuditLogs).toHaveBeenLastCalledWith(
