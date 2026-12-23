@@ -550,12 +550,73 @@ describe('startCheckoutForUser', () => {
       ok: false,
       reason: 'credit_too_small',
     })
+    mocks.releaseCouponRedemption.mockRejectedValueOnce(new Error('release failed'))
     const failed = await startCheckoutForUser(user, { ...baseData, couponId: 'coupon-1' })
     expect(failed).toEqual({
       ok: false,
       error: 'This pass could not be applied to your account.',
     })
     expect(mocks.releaseCouponRedemption).toHaveBeenLastCalledWith('coupon-1')
+  })
+
+  it('passes teams seats through free coupon activation', async () => {
+    mocks.validateCouponForUser.mockResolvedValueOnce(
+      couponValue({
+        offer: {
+          couponId: 'coupon-1',
+          discountPercent: 100,
+          planId: 'TEAMS_MONTH',
+          months: 1,
+          isLifetime: false,
+          targetUserId: null,
+        },
+      }),
+    )
+    mocks.resolveCheckoutPlan.mockReturnValueOnce(
+      plan({ planId: 'TEAMS_MONTH', ledgerKey: 'TEAMS' }),
+    )
+    const success = await startCheckoutForUser(user, {
+      ...baseData,
+      couponId: 'coupon-1',
+      seats: 8,
+    })
+    expect(success.ok).toBe(true)
+    expect(mocks.activatePaidSubscription).toHaveBeenCalledWith(
+      expect.objectContaining({ seats: 8 }),
+    )
+  })
+
+  it('passes null coupon title and expiry metadata to adapters', async () => {
+    const provider = adapter()
+    mocks.resolveAdapterForMethod.mockReturnValueOnce(provider)
+    mocks.validateCouponForUser.mockResolvedValueOnce(
+      couponValue({
+        row: { id: 'coupon-1', title: null, expiresAt: null },
+      }),
+    )
+    await startCheckoutForUser(user, { ...baseData, couponId: 'coupon-1' })
+    expect(provider.createCheckoutSession).toHaveBeenCalledWith(
+      expect.objectContaining({
+        options: expect.objectContaining({
+          couponTitle: null,
+          couponExpiresAt: null,
+        }),
+      }),
+    )
+  })
+
+  it('does not release a coupon when a non-coupon checkout fails', async () => {
+    const provider = adapter({
+      createCheckoutSession: vi.fn(async () => {
+        throw new Error('down')
+      }),
+    })
+    mocks.resolveAdapterForMethod.mockReturnValueOnce(provider)
+    await expect(startCheckoutForUser(user, baseData)).resolves.toEqual({
+      ok: false,
+      error: 'down',
+    })
+    expect(mocks.releaseCouponRedemption).not.toHaveBeenCalled()
   })
 
   it('releases reservations and maps checkout errors', async () => {
