@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Check, Copy, KeyRound } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { useSidebarPanel } from '../sidebar/NativeSidebar'
@@ -91,6 +91,7 @@ function CreateTokenContent({
   const [busy, setBusy] = useState(false)
   const [copied, setCopied] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const creatingRef = useRef(false)
 
   const toggleScope = (scope: string) => {
     setScopes((current) =>
@@ -99,7 +100,8 @@ function CreateTokenContent({
   }
 
   const create = async () => {
-    if (busy || !name.trim() || scopes.length === 0) return
+    if (creatingRef.current || !name.trim() || scopes.length === 0) return
+    creatingRef.current = true
     setBusy(true)
     setError(null)
     setCopied(false)
@@ -112,14 +114,14 @@ function CreateTokenContent({
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not create the token')
     } finally {
+      creatingRef.current = false
       setBusy(false)
     }
   }
 
-  const copy = async () => {
-    if (!created) return
+  const copy = async (token: string) => {
     try {
-      await navigator.clipboard.writeText(created)
+      await navigator.clipboard.writeText(token)
       setCopied(true)
     } catch {
       // clipboard may be unavailable
@@ -152,7 +154,7 @@ function CreateTokenContent({
               {created}
             </code>
           </div>
-          <SidebarGhostButton onClick={() => void copy()} className="w-full">
+          <SidebarGhostButton onClick={() => void copy(created)} className="w-full">
             {copied ? <Check size={14} /> : <Copy size={14} />}
             {copied ? 'Copied' : 'Copy key'}
           </SidebarGhostButton>
