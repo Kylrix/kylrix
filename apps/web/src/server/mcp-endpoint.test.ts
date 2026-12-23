@@ -202,6 +202,10 @@ describe('mcpGet', () => {
     )
     expect(discovered.status).toBe(200)
     expect((await discovered.json()).name).toBe('kylrix')
+
+    const noAccept = await mcpGet(new Request('https://kylrix.example/api/mcp'))
+    expect(noAccept.status).toBe(200)
+    expect((await noAccept.json()).name).toBe('kylrix')
   })
 })
 
