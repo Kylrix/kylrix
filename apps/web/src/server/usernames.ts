@@ -76,8 +76,6 @@ function fitWithSuffix(base: string, suffix: string): string {
 }
 
 function fallbackBase(seed: UsernameSeed): string {
-  const fromName = fitBase(lettersOnly(seed.name ?? ''))
-  if (isValidUsername(fromName)) return fromName
   const idPart = normalizeText(seed.userId ?? '')
     .replace(/[^a-z0-9]/g, '')
     .slice(-8)
@@ -89,7 +87,7 @@ function randomToken(length = 8): string {
 }
 
 export function buildUsernameCandidates(seed: UsernameSeed): string[] {
-  const local = (seed.email ?? '').split('@')[0]?.split('+')[0] ?? ''
+  const local = (seed.email ?? '').split('@')[0]!.split('+')[0]!
   const stripped = fitBase(lettersOnly(local))
   const full = fitBase(sanitizeEmailLocal(local))
   const nameBase = fitBase(lettersOnly(seed.name ?? ''))
@@ -102,7 +100,6 @@ export function buildUsernameCandidates(seed: UsernameSeed): string[] {
   addBase(full)
   addBase(nameBase)
   if (bases.length === 0) addBase(fallbackBase(seed))
-  if (bases.length === 0) bases.push('user')
 
   const candidates: string[] = []
   const push = (value: string) => {
@@ -121,7 +118,7 @@ export function buildUsernameCandidates(seed: UsernameSeed): string[] {
     }
   }
 
-  const primary = bases[0] ?? 'user'
+  const primary = bases[0]!
   for (let suffix = 2; suffix <= 50; suffix++) {
     push(fitWithSuffix(primary, String(suffix)))
   }
@@ -159,7 +156,7 @@ export async function pickAvailableUsername(
     if (!(await usernameTaken(candidate, seed.userId))) return candidate
   }
 
-  const primary = candidates[0] ?? fallbackBase(seed)
+  const primary = candidates[0]!
   const idPart = normalizeText(seed.userId ?? '')
     .replace(/[^a-z0-9]/g, '')
     .slice(-6)
