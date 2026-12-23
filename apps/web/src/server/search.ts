@@ -193,7 +193,6 @@ async function loadWorkspaceJoinMapByEntity(
   entityIds: string[],
 ): Promise<Map<string, string[]>> {
   const map = new Map<string, string[]>()
-  if (entityIds.length === 0 || kinds.length === 0) return map
   const rows = await db
     .select({
       entityId: workspaceObjects.entityId,
@@ -248,33 +247,29 @@ async function loadSearchUsers(
       : Promise.resolve([])
 
   const [workspaceRows, memberRows, selfRow, directoryRows] = await Promise.all([
-    accessibleIds.length > 0
-      ? db
-          .select({ id: workspaces.id, name: workspaces.name })
-          .from(workspaces)
-          .where(inArray(workspaces.id, accessibleIds))
-          .limit(500)
-      : Promise.resolve([]),
-    accessibleIds.length > 0
-      ? db
-          .select({
-            userId: workspaceMembers.userId,
-            workspaceId: workspaceMembers.workspaceId,
-            name: user.name,
-            username: user.username,
-            image: user.image,
-            updatedAt: sql<unknown>`${user.updatedAt}`,
-          })
-          .from(workspaceMembers)
-          .innerJoin(user, eq(user.id, workspaceMembers.userId))
-          .where(
-            and(
-              inArray(workspaceMembers.workspaceId, accessibleIds),
-              ...tokenConditions,
-            ),
-          )
-          .limit(USER_DIRECTORY_LIMIT)
-      : Promise.resolve([]),
+    db
+      .select({ id: workspaces.id, name: workspaces.name })
+      .from(workspaces)
+      .where(inArray(workspaces.id, accessibleIds))
+      .limit(500),
+    db
+      .select({
+        userId: workspaceMembers.userId,
+        workspaceId: workspaceMembers.workspaceId,
+        name: user.name,
+        username: user.username,
+        image: user.image,
+        updatedAt: sql<unknown>`${user.updatedAt}`,
+      })
+      .from(workspaceMembers)
+      .innerJoin(user, eq(user.id, workspaceMembers.userId))
+      .where(
+        and(
+          inArray(workspaceMembers.workspaceId, accessibleIds),
+          ...tokenConditions,
+        ),
+      )
+      .limit(USER_DIRECTORY_LIMIT),
     db
       .select({
         id: user.id,
@@ -423,7 +418,6 @@ export const searchAll = createServerFn({ method: 'GET' })
     if (!userId) return { hits: [], hasMore: false }
 
     const tokens = queryTokens(data.query)
-    if (tokens.length === 0) return { hits: [], hasMore: false }
     const patterns = tokens.map((token) => `%${token}%`)
     await ensureGoalEncryptionSchema()
 
@@ -451,8 +445,7 @@ export const searchAll = createServerFn({ method: 'GET' })
 
     const ideaScopeParts = []
     if (scopedPersonalOwner) {
-      const legacy = and(isNull(ideas.workspaceId), eq(ideas.userId, scopedPersonalOwner))
-      if (legacy) ideaScopeParts.push(legacy)
+      ideaScopeParts.push(and(isNull(ideas.workspaceId), eq(ideas.userId, scopedPersonalOwner))!)
       ideaScopeParts.push(eq(ideas.workspaceId, scopedPersonalOwner))
     } else if (realRequested) {
       ideaScopeParts.push(eq(ideas.workspaceId, realRequested))
@@ -460,8 +453,7 @@ export const searchAll = createServerFn({ method: 'GET' })
       ideaScopeParts.push(eq(ideas.userId, userId))
       if (workspaceIds.length > 0) ideaScopeParts.push(inArray(ideas.workspaceId, workspaceIds))
       if (personalOwners.length > 0) {
-        const personalScope = and(isNull(ideas.workspaceId), inArray(ideas.userId, personalOwners))
-        if (personalScope) ideaScopeParts.push(personalScope)
+        ideaScopeParts.push(and(isNull(ideas.workspaceId), inArray(ideas.userId, personalOwners))!)
       }
     }
     const ideaScope = ideaScopeParts.length > 1 ? or(...ideaScopeParts) : ideaScopeParts[0]
@@ -510,8 +502,7 @@ export const searchAll = createServerFn({ method: 'GET' })
 
     const goalScopeParts = []
     if (scopedPersonalOwner) {
-      const legacy = and(isNull(goals.workspaceId), eq(goals.userId, scopedPersonalOwner))
-      if (legacy) goalScopeParts.push(legacy)
+      goalScopeParts.push(and(isNull(goals.workspaceId), eq(goals.userId, scopedPersonalOwner))!)
       goalScopeParts.push(eq(goals.workspaceId, scopedPersonalOwner))
     } else if (realRequested) {
       goalScopeParts.push(eq(goals.workspaceId, realRequested))
@@ -519,8 +510,7 @@ export const searchAll = createServerFn({ method: 'GET' })
       goalScopeParts.push(eq(goals.userId, userId))
       if (workspaceIds.length > 0) goalScopeParts.push(inArray(goals.workspaceId, workspaceIds))
       if (personalOwners.length > 0) {
-        const personalScope = and(isNull(goals.workspaceId), inArray(goals.userId, personalOwners))
-        if (personalScope) goalScopeParts.push(personalScope)
+        goalScopeParts.push(and(isNull(goals.workspaceId), inArray(goals.userId, personalOwners))!)
       }
     }
     const goalScope = goalScopeParts.length > 1 ? or(...goalScopeParts) : goalScopeParts[0]
@@ -569,8 +559,7 @@ export const searchAll = createServerFn({ method: 'GET' })
 
     const eventScopeParts = []
     if (scopedPersonalOwner) {
-      const legacy = and(isNull(events.workspaceId), eq(events.creatorId, scopedPersonalOwner))
-      if (legacy) eventScopeParts.push(legacy)
+      eventScopeParts.push(and(isNull(events.workspaceId), eq(events.creatorId, scopedPersonalOwner))!)
       eventScopeParts.push(eq(events.workspaceId, scopedPersonalOwner))
     } else if (realRequested) {
       eventScopeParts.push(eq(events.workspaceId, realRequested))
@@ -578,8 +567,7 @@ export const searchAll = createServerFn({ method: 'GET' })
       eventScopeParts.push(eq(events.creatorId, userId))
       if (workspaceIds.length > 0) eventScopeParts.push(inArray(events.workspaceId, workspaceIds))
       if (personalOwners.length > 0) {
-        const personalScope = and(isNull(events.workspaceId), inArray(events.creatorId, personalOwners))
-        if (personalScope) eventScopeParts.push(personalScope)
+        eventScopeParts.push(and(isNull(events.workspaceId), inArray(events.creatorId, personalOwners))!)
       }
     }
     const eventScope = eventScopeParts.length > 1 ? or(...eventScopeParts) : eventScopeParts[0]
@@ -627,8 +615,7 @@ export const searchAll = createServerFn({ method: 'GET' })
 
     const formScopeParts = []
     if (scopedPersonalOwner) {
-      const legacy = and(isNull(forms.workspaceId), eq(forms.userId, scopedPersonalOwner))
-      if (legacy) formScopeParts.push(legacy)
+      formScopeParts.push(and(isNull(forms.workspaceId), eq(forms.userId, scopedPersonalOwner))!)
       formScopeParts.push(eq(forms.workspaceId, scopedPersonalOwner))
     } else if (realRequested) {
       formScopeParts.push(eq(forms.workspaceId, realRequested))
@@ -636,8 +623,7 @@ export const searchAll = createServerFn({ method: 'GET' })
       formScopeParts.push(eq(forms.userId, userId))
       if (workspaceIds.length > 0) formScopeParts.push(inArray(forms.workspaceId, workspaceIds))
       if (personalOwners.length > 0) {
-        const personalScope = and(isNull(forms.workspaceId), inArray(forms.userId, personalOwners))
-        if (personalScope) formScopeParts.push(personalScope)
+        formScopeParts.push(and(isNull(forms.workspaceId), inArray(forms.userId, personalOwners))!)
       }
     }
     const formScope = formScopeParts.length > 1 ? or(...formScopeParts) : formScopeParts[0]
@@ -716,7 +702,9 @@ export const searchAll = createServerFn({ method: 'GET' })
 
     for (const row of flowRows) {
       const metaWorkspaceId = flowWorkspaceFromMetadata(row.metadata)
-      const joined = Boolean(flowJoinMap.get(row.id)?.includes(requestedWorkspaceId ?? ''))
+      const joined = requestedWorkspaceId
+        ? Boolean(flowJoinMap.get(row.id)?.includes(requestedWorkspaceId))
+        : false
       if (scopedPersonalOwner) {
         const matches = metaWorkspaceId
           ? metaWorkspaceId === scopedPersonalOwner
@@ -725,9 +713,7 @@ export const searchAll = createServerFn({ method: 'GET' })
       } else if (realRequested) {
         if (metaWorkspaceId !== realRequested && !joined) continue
       } else {
-        const linked = flowJoinMap.get(row.id) ?? []
         if (metaWorkspaceId && !readableWorkspaceIds.has(metaWorkspaceId)) continue
-        if (linked.length > 0 && !linked.some((id) => readableWorkspaceIds.has(id))) continue
       }
       hits.push({
         kind: 'flow',
@@ -745,10 +731,8 @@ export const searchAll = createServerFn({ method: 'GET' })
       const personalMatch = or(
         eq(agenticSessions.workspaceId, scopedPersonalOwner),
         and(isNull(agenticSessions.workspaceId), eq(agenticSessions.userId, scopedPersonalOwner)),
-      )
-      sessionScope = personalMatch
-        ? and(eq(agenticSessions.userId, userId), personalMatch)!
-        : eq(agenticSessions.userId, userId)
+      )!
+      sessionScope = and(eq(agenticSessions.userId, userId), personalMatch)!
     } else if (realRequested) {
       sessionScope = and(
         eq(agenticSessions.userId, userId),
@@ -829,12 +813,10 @@ export const searchAll = createServerFn({ method: 'GET' })
         const legacy = and(
           isNull(vaultItems.workspaceId),
           eq(vaultItems.userId, scopedPersonalOwner),
-        )
-        const parts = []
-        if (legacy) parts.push(legacy)
-        parts.push(eq(vaultItems.workspaceId, scopedPersonalOwner))
+        )!
+        const parts = [legacy, eq(vaultItems.workspaceId, scopedPersonalOwner)]
         if (joinIds.length > 0) parts.push(inArray(vaultItems.id, joinIds))
-        vaultScope = parts.length > 1 ? or(...parts) : parts[0]
+        vaultScope = or(...parts)
       }
     } else {
       const joinIds = Array.from(vaultJoinMap.keys())
@@ -842,11 +824,12 @@ export const searchAll = createServerFn({ method: 'GET' })
       if (keychainIds.size > 0) parts.push(inArray(vaultItems.workspaceId, Array.from(keychainIds)))
       if (joinIds.length > 0) parts.push(inArray(vaultItems.id, joinIds))
       if (personalKeychainOwners.length > 0) {
-        const personalScope = and(
-          isNull(vaultItems.workspaceId),
-          inArray(vaultItems.userId, personalKeychainOwners),
+        parts.push(
+          and(
+            isNull(vaultItems.workspaceId),
+            inArray(vaultItems.userId, personalKeychainOwners),
+          )!,
         )
-        if (personalScope) parts.push(personalScope)
       }
       vaultScope = parts.length > 1 ? or(...parts) : parts[0]
     }
@@ -992,8 +975,6 @@ export const searchAll = createServerFn({ method: 'GET' })
         totpRows.length > 0
           ? await totpEntityLinks(totpRows.map((row) => row.id))
           : new Map<string, string[]>()
-      const scopedLinks: Map<string, string[]> | null =
-        totpScopedPersonalOwner && totpRows.length > 0 ? allLinks : null
       for (const row of totpRows) {
         const joinedWorkspaces = totpJoinMap.get(row.id) ?? []
         const rowLinkWorkspaces = allLinks.get(row.id) ?? []
@@ -1015,9 +996,9 @@ export const searchAll = createServerFn({ method: 'GET' })
         }
         if (totpScopedPersonalOwner) {
           const owner = totpScopedPersonalOwner
-          const rowLinks = scopedLinks?.get(row.id) ?? []
           const belongsToPersonal =
-            rowLinks.includes(owner) || (row.userId === owner && rowLinks.length === 0)
+            rowLinkWorkspaces.includes(owner) ||
+            (row.userId === owner && rowLinkWorkspaces.length === 0)
           if (!belongsToPersonal) continue
         }
         const meta = parseRecord(row.metadata)
@@ -1041,7 +1022,7 @@ export const searchAll = createServerFn({ method: 'GET' })
           kind: 'totp',
           id: row.id,
           title,
-          snippet: [accountName, account].filter(Boolean).join(' · ') || 'Authenticator code',
+          snippet: [accountName, account].filter(Boolean).join(' · '),
           updatedAt: metadataString(meta, 'updatedAt') ?? row.createdAt,
           workspaceId:
             requestedWorkspaceId ??
