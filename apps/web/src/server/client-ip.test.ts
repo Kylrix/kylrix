@@ -40,6 +40,10 @@ describe('trustedClientIpFromHeaders', () => {
     expect(trustedClientIpFromHeaders(headers({}))).toBe('unknown')
     expect(trustedClientIpFromHeaders(headers({ 'x-forwarded-for': 'bad value' }))).toBe('unknown')
     expect(trustedClientIpFromHeaders(headers({ 'cf-connecting-ip': ':::' }))).toBe(':::')
+    expect(trustedClientIpFromHeaders(headers({ 'cf-connecting-ip': 'deadbeef' }))).toBe('unknown')
+    expect(
+      trustedClientIpFromHeaders(headers({ 'x-forwarded-for': '1.2.3.4,   , 5.6.7.8' })),
+    ).toBe('5.6.7.8')
   })
 })
 
