@@ -86,6 +86,7 @@ function ProfileEditContent({
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const closeTimer = useRef<number | null>(null)
+  const busyRef = useRef(false)
   const onBannerPreviewRef = useRef(onBannerPreview)
   onBannerPreviewRef.current = onBannerPreview
 
@@ -116,14 +117,15 @@ function ProfileEditContent({
 
   const save = async (event: React.FormEvent) => {
     event.preventDefault()
-    if (busy || !dirty || !name.trim()) return
+    if (busyRef.current || !dirty || !name.trim()) return
+    busyRef.current = true
     setBusy(true)
     setError(null)
     setSaved(false)
     try {
       if (accountChanged) {
         const payload: { name?: string; username?: string } = {}
-        if (name.trim() && name.trim() !== user.name) payload.name = name.trim()
+        if (name.trim() !== user.name) payload.name = name.trim()
         const nextUsername = username.trim()
         if (nextUsername && nextUsername !== (user.username ?? '')) {
           payload.username = nextUsername
@@ -164,6 +166,7 @@ function ProfileEditContent({
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not update your profile')
     } finally {
+      busyRef.current = false
       setBusy(false)
     }
   }
