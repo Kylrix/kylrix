@@ -45,12 +45,11 @@ function WorkspaceInvitePage() {
   const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
   const [joined, setJoined] = useState(false)
-  const [resultNote, setResultNote] = useState<string | null>(null)
+  const [resultNote, setResultNote] = useState('You are in.')
   const [opening, setOpening] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const join = async () => {
-    if (busy || !preview) return
     setBusy(true)
     setError(null)
     try {
@@ -64,10 +63,8 @@ function WorkspaceInvitePage() {
             : 'You are in.',
       )
       setJoined(true)
-      {
-        localStorage.setItem('kylrix_active_workspace', result.workspaceId)
-        window.dispatchEvent(new CustomEvent('kylrix:active-workspace-changed'))
-      }
+      localStorage.setItem('kylrix_active_workspace', result.workspaceId)
+      window.dispatchEvent(new CustomEvent('kylrix:active-workspace-changed'))
       await router.invalidate()
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not join this workspace')
@@ -76,12 +73,11 @@ function WorkspaceInvitePage() {
     }
   }
 
-  const openWorkspace = async () => {
-    if (!preview || opening) return
+  const openWorkspace = async (workspaceId: string) => {
     setOpening(true)
     try {
       await refreshShell({ force: true }).catch(() => undefined)
-      localStorage.setItem('kylrix_active_workspace', preview.workspaceId)
+      localStorage.setItem('kylrix_active_workspace', workspaceId)
       window.dispatchEvent(new CustomEvent('kylrix:active-workspace-changed'))
       await navigate({ to: '/ideas' })
     } finally {
@@ -161,10 +157,10 @@ function WorkspaceInvitePage() {
             <div className="mt-6">
               {joined ? (
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                  <p className="text-sm text-white">{resultNote ?? 'You are in.'}</p>
+                  <p className="text-sm text-white">{resultNote}</p>
                   <button
                     type="button"
-                    onClick={() => void openWorkspace()}
+                    onClick={() => void openWorkspace(preview.workspaceId)}
                     disabled={opening}
                     className="inline-flex items-center justify-center rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-colors hover:bg-[var(--ob-primary-dark)] disabled:opacity-50"
                   >
@@ -180,7 +176,7 @@ function WorkspaceInvitePage() {
                   {preview.signedIn && (preview.isOwner || preview.alreadyMember) && (
                     <button
                       type="button"
-                      onClick={() => void openWorkspace()}
+                      onClick={() => void openWorkspace(preview.workspaceId)}
                       disabled={opening}
                       className="inline-flex w-fit items-center justify-center rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-colors hover:bg-[var(--ob-primary-dark)] disabled:opacity-50"
                     >
@@ -195,7 +191,7 @@ function WorkspaceInvitePage() {
                   </p>
                   <button
                     type="button"
-                    onClick={() => void openWorkspace()}
+                    onClick={() => void openWorkspace(preview.workspaceId)}
                     disabled={opening}
                     className="inline-flex items-center justify-center rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-colors hover:bg-[var(--ob-primary-dark)] disabled:opacity-50"
                   >
@@ -227,7 +223,7 @@ function WorkspaceInvitePage() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => void openWorkspace()}
+                      onClick={() => void openWorkspace(preview.workspaceId)}
                       disabled={opening}
                       className="inline-flex items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-4 py-2 text-sm font-medium text-white transition-colors hover:border-[var(--ob-border-strong)] disabled:opacity-50"
                     >
