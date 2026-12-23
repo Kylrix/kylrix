@@ -96,8 +96,8 @@ export function collectEnvPairs(
 ): EnvPairCollection {
   const pairs: EnvPair[] = []
   const seen = new Set<string>()
-  const push = (labelRaw: unknown, valueRaw: unknown, id?: string) => {
-    const label = String(labelRaw ?? '').trim()
+  const push = (labelRaw: string, valueRaw: unknown, id?: string) => {
+    const label = String(labelRaw).trim()
     if (!label || label === 'SECRETS_ID' || seen.has(label)) return
     seen.add(label)
     pairs.push({ ...(id ? { id } : {}), label, value: String(valueRaw ?? '') })

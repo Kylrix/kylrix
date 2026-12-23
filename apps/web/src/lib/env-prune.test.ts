@@ -28,6 +28,7 @@ describe('parseEnvSampleKeys', () => {
           { name: 'QUX' },
           'SECRETS_ID',
           null,
+          {},
         ]),
       ),
     ).toEqual(['FOO', 'BAR', 'BAZ', 'QUX'])
@@ -74,27 +75,34 @@ describe('collectEnvPairs', () => {
       null,
       { label: 'FOO', value: 'dup' },
       { label: 'SECRETS_ID', value: 'skip' },
+      { label: 'NOVAL' },
+      {},
     ])
     const result = collectEnvPairs({ customFields })
     expect(result.pairs).toEqual([
       { id: 'a', label: 'FOO', value: '1' },
       { id: 'cf-1', label: 'BAR', value: '2' },
       { id: 'cf-2', label: 'BAZ', value: '3' },
+      { id: 'cf-6', label: 'NOVAL', value: '' },
     ])
     expect(result.sources).toEqual({ customFields: true, notes: false, password: false })
   })
 
   it('collects custom field JSON objects', () => {
-    const result = collectEnvPairs({ customFields: JSON.stringify({ FOO: 'one', BAR: 2 }) })
+    const result = collectEnvPairs({
+      customFields: JSON.stringify({ FOO: 'one', BAR: 2, EMPTY: null }),
+    })
     expect(result.pairs).toEqual([
       { id: 'cf-0', label: 'FOO', value: 'one' },
       { id: 'cf-1', label: 'BAR', value: '2' },
+      { id: 'cf-2', label: 'EMPTY', value: '' },
     ])
   })
 
   it('collects dotenv custom fields and notes, preserving first value', () => {
     const result = collectEnvPairs({
-      customFields: '# c\nFOO="quoted value"\nexport BAR=\'raw\'\nINVALID LINE\n=no\n',
+      customFields:
+        '# c\nFOO="quoted value"\nexport BAR=\'raw\'\nINVALID LINE\n=no\nBAD KEY=1\nSECRETS_ID=skip\nFOO=duplicate\n',
       notes: 'FOO=from-notes\nBAZ=3',
       password: 'ignored',
     })
@@ -140,7 +148,7 @@ describe('filterEnvNotes', () => {
       '',
       '',
     ].join('\n')
-    expect(filterEnvNotes(raw, ['KEEP', 'ALSO'])).toBe(
+    expect(filterEnvNotes(raw, ['KEEP', '  ', '', 'ALSO'])).toBe(
       ['# comment', '', 'KEEP=1', 'export ALSO=2', 'FLAG_ONLY', 'SECRETS_ID=abc'].join('\n'),
     )
   })
