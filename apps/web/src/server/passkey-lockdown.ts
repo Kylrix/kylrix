@@ -39,7 +39,9 @@ export async function getLockedAccountPasskeyOptions(userId: string): Promise<
     )
     const allowed = new Set<string>()
     for (const meta of parsedRows) {
-      if (meta.authPasskey && meta.credentialId) allowed.add(meta.credentialId)
+      if (meta.authPasskey && meta.credentialId && !disabled.has(meta.credentialId)) {
+        allowed.add(meta.credentialId)
+      }
     }
     const baRows = await db
       .select({ credentialID: passkey.credentialID })

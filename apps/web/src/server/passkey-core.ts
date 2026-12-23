@@ -66,6 +66,7 @@ export function resolveOrigin(): { rpID: string; origin: string } {
   } catch {
     /* keep localhost default */
   }
+  if (hostname.startsWith('[') && hostname.endsWith(']')) hostname = hostname.slice(1, -1)
   return { rpID: resolvePasskeyRpId(hostname || 'localhost'), origin }
 }
 
