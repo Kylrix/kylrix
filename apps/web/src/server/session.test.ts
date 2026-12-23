@@ -1,17 +1,17 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   getSession: vi.fn(),
   getRequestHeaders: vi.fn(() => ({ cookie: 'session=abc' })),
-  ensureUsernameSchema: vi.fn(),
-  ensureUsernameForUser: vi.fn(),
   isUserLocked: vi.fn(),
   resolveUserAvatar: vi.fn(),
+  ensureUsernameForUser: vi.fn(),
+  ensureUsernameSchema: vi.fn(),
 }))
 
 vi.mock('@tanstack/react-start', () => ({
   createServerFn: () => ({
-    handler: (handler: unknown) => handler,
+    handler: (handler: () => unknown) => () => handler(),
   }),
 }))
 vi.mock('@tanstack/react-start/server', () => ({
@@ -20,119 +20,117 @@ vi.mock('@tanstack/react-start/server', () => ({
 vi.mock('./auth', () => ({
   rawAuth: { api: { getSession: mocks.getSession } },
 }))
+vi.mock('./account-lock-store', () => ({ isUserLocked: mocks.isUserLocked }))
+vi.mock('./avatars', () => ({ resolveUserAvatar: mocks.resolveUserAvatar }))
 vi.mock('./usernames', () => ({
-  ensureUsernameSchema: mocks.ensureUsernameSchema,
   ensureUsernameForUser: mocks.ensureUsernameForUser,
-}))
-vi.mock('./account-lock-store', () => ({
-  isUserLocked: mocks.isUserLocked,
-}))
-vi.mock('./avatars', () => ({
-  resolveUserAvatar: mocks.resolveUserAvatar,
+  ensureUsernameSchema: mocks.ensureUsernameSchema,
 }))
 
 import { getCurrentSession } from './session'
 
+const call = () => (getCurrentSession as unknown as () => Promise<unknown>)()
+
+const user = (overrides: Record<string, unknown> = {}) => ({
+  id: 'u-1',
+  name: 'Alice',
+  email: 'alice@example.com',
+  emailVerified: true,
+  username: 'alice',
+  ...overrides,
+})
+
 beforeEach(() => {
   vi.clearAllMocks()
+  mocks.getSession.mockReset()
+  mocks.ensureUsernameSchema.mockReset()
   mocks.ensureUsernameSchema.mockResolvedValue(undefined)
-  mocks.ensureUsernameForUser.mockResolvedValue('assigned')
+  mocks.ensureUsernameForUser.mockReset()
+  mocks.ensureUsernameForUser.mockResolvedValue('ensured')
+  mocks.resolveUserAvatar.mockReset()
+  mocks.resolveUserAvatar.mockResolvedValue('https://cdn.example/a.png')
+  mocks.isUserLocked.mockReset()
   mocks.isUserLocked.mockResolvedValue(false)
-  mocks.resolveUserAvatar.mockResolvedValue('https://avatar.test/u.png')
-  vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
 })
 
 describe('getCurrentSession', () => {
-  it('returns null without a session', async () => {
+  it('returns null when there is no session', async () => {
     mocks.getSession.mockResolvedValue(null)
-    expect(await (getCurrentSession as () => Promise<unknown>)()).toBeNull()
-    expect(mocks.getRequestHeaders).toHaveBeenCalled()
+    await expect(call()).resolves.toBeNull()
+    expect(mocks.ensureUsernameSchema).not.toHaveBeenCalled()
   })
 
-  it('returns verified sessions with an existing username', async () => {
-    mocks.getSession.mockResolvedValue({
-      user: {
-        id: 'u1',
-        name: 'Ada',
-        email: 'ada@example.test',
-        username: '  ada  ',
-        emailVerified: true,
-      },
-    })
-    await expect((getCurrentSession as () => Promise<unknown>)()).resolves.toEqual({
-      id: 'u1',
-      name: 'Ada',
-      email: 'ada@example.test',
-      username: 'ada',
-      image: 'https://avatar.test/u.png',
+  it('returns a verified session with its existing trimmed username', async () => {
+    mocks.getSession.mockResolvedValue({ user: user({ username: '  alice  ' }) })
+    mocks.isUserLocked.mockResolvedValue(true)
+    await expect(call()).resolves.toEqual({
+      id: 'u-1',
+      name: 'Alice',
+      email: 'alice@example.com',
+      username: 'alice',
+      image: 'https://cdn.example/a.png',
       emailVerified: true,
-      locked: false,
+      locked: true,
+    })
+    expect(mocks.ensureUsernameSchema).toHaveBeenCalledTimes(1)
+    expect(mocks.ensureUsernameForUser).not.toHaveBeenCalled()
+  })
+
+  it('treats missing emailVerified as unverified and skips username assignment', async () => {
+    const { emailVerified: _omit, ...base } = user()
+    mocks.getSession.mockResolvedValue({ user: base })
+    await expect(call()).resolves.toMatchObject({
+      username: null,
+      emailVerified: false,
     })
     expect(mocks.ensureUsernameForUser).not.toHaveBeenCalled()
   })
 
-  it('assigns a username for verified sessions without one', async () => {
-    mocks.getSession.mockResolvedValue({
-      user: {
-        id: 'u2',
-        name: 'Grace',
-        email: 'grace@example.test',
-        username: ' ',
-        emailVerified: true,
-      },
-    })
-    const session = await (getCurrentSession as () => Promise<unknown>)() as { username: string | null }
-    expect(session.username).toBe('assigned')
+  it.each([
+    ['missing', undefined],
+    ['non-string', 123],
+    ['blank', '   '],
+  ])('assigns a username for a verified user with %s username', async (_label, username) => {
+    const raw = user()
+    if (username === undefined) delete (raw as Record<string, unknown>).username
+    else raw.username = username
+    mocks.getSession.mockResolvedValue({ user: raw })
+    mocks.ensureUsernameForUser.mockResolvedValue('assigned')
+    await expect(call()).resolves.toMatchObject({ username: 'assigned' })
     expect(mocks.ensureUsernameForUser).toHaveBeenCalledWith({
-      id: 'u2',
-      email: 'grace@example.test',
-      name: 'Grace',
+      id: 'u-1',
+      email: 'alice@example.com',
+      name: 'Alice',
     })
   })
 
-  it('falls back to null username and logs failures', async () => {
-    mocks.getSession.mockResolvedValue({
-      user: { id: 'u3', name: 'Lin', email: 'lin@example.test', emailVerified: true },
-    })
-    mocks.ensureUsernameSchema.mockRejectedValueOnce(new Error('schema missing'))
-    mocks.ensureUsernameForUser.mockRejectedValueOnce('plain error')
-    const session = await (getCurrentSession as () => Promise<unknown>)() as { username: string | null }
-    expect(session.username).toBeNull()
-    expect(console.warn).toHaveBeenCalledWith(
-      '[session] Failed to ensure username schema:',
-      'schema missing',
-    )
-    expect(console.warn).toHaveBeenCalledWith('[session] Failed to assign username:', 'plain error')
+  it('logs schema failures and continues with Error and non-Error values', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    mocks.getSession.mockResolvedValue({ user: user() })
+
+    mocks.ensureUsernameSchema.mockRejectedValueOnce(new Error('boom'))
+    await call()
+    expect(warn).toHaveBeenCalledWith('[session] Failed to ensure username schema:', 'boom')
+
+    mocks.ensureUsernameSchema.mockRejectedValueOnce('plain')
+    await call()
+    expect(warn).toHaveBeenCalledWith('[session] Failed to ensure username schema:', 'plain')
   })
 
-  it('logs non-Error schema failures and Error username failures', async () => {
-    mocks.getSession.mockResolvedValue({
-      user: { id: 'u5', name: 'Sam', email: 'sam@example.test', emailVerified: true },
-    })
-    mocks.ensureUsernameSchema.mockRejectedValueOnce('schema string')
-    mocks.ensureUsernameForUser.mockRejectedValueOnce(new Error('assign failed'))
-    const session = await (getCurrentSession as () => Promise<unknown>)() as { username: string | null }
-    expect(session.username).toBeNull()
-    expect(console.warn).toHaveBeenCalledWith(
-      '[session] Failed to ensure username schema:',
-      'schema string',
-    )
-    expect(console.warn).toHaveBeenCalledWith(
-      '[session] Failed to assign username:',
-      'assign failed',
-    )
-  })
+  it('logs username assignment failures and returns null username', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    mocks.getSession.mockResolvedValue({ user: user({ username: null }) })
 
-  it('skips username assignment for unverified users and supports missing flags', async () => {
-    mocks.getSession.mockResolvedValue({
-      user: { id: 'u4', name: 'New', email: 'new@example.test' },
-    })
-    const session = await (getCurrentSession as () => Promise<unknown>)() as {
-      emailVerified: boolean
-      username: string | null
-    }
-    expect(session.emailVerified).toBe(false)
-    expect(session.username).toBeNull()
-    expect(mocks.ensureUsernameForUser).not.toHaveBeenCalled()
+    mocks.ensureUsernameForUser.mockRejectedValueOnce(new Error('nope'))
+    await expect(call()).resolves.toMatchObject({ username: null })
+    expect(warn).toHaveBeenCalledWith('[session] Failed to assign username:', 'nope')
+
+    mocks.ensureUsernameForUser.mockRejectedValueOnce({ code: 'x' })
+    await expect(call()).resolves.toMatchObject({ username: null })
+    expect(warn).toHaveBeenCalledWith('[session] Failed to assign username:', { code: 'x' })
   })
 })
