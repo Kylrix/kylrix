@@ -325,6 +325,139 @@ describe('resolveUserPlanContext', () => {
     expect(teams.seats).toBeNull()
   })
 
+  it('handles active free subscriptions, malformed metadata, invalid dates, and metadata plan ids', async () => {
+    const future = new Date(Date.now() + 86_400_000).toISOString()
+    const start = new Date(Date.now() - 60_000).toISOString()
+    state.results.push(
+      [{ isContributor: false, lastChecked: null, emailVerified: true }],
+      [
+        {
+          id: 'sub-canceled-first',
+          status: 'canceled',
+          tier: 'PRO',
+          plan: '',
+          metadata: null,
+          currentPeriodEnd: null,
+          currentPeriodStart: null,
+          seats: null,
+        },
+        {
+          id: 'sub-free',
+          status: 'active',
+          tier: '',
+          plan: '',
+          metadata: '42',
+          currentPeriodEnd: null,
+          currentPeriodStart: null,
+          seats: null,
+        },
+        {
+          id: 'sub-invalid-date',
+          status: 'active',
+          tier: 'PRO',
+          plan: '',
+          metadata: JSON.stringify({ expiresAt: 'not-a-date' }),
+          currentPeriodEnd: 'not-a-date',
+          currentPeriodStart: null,
+          seats: null,
+        },
+        {
+          id: 'sub-no-expiry',
+          status: 'active',
+          tier: 'PRO',
+          plan: '',
+          metadata: null,
+          currentPeriodEnd: null,
+          currentPeriodStart: null,
+          seats: null,
+        },
+        {
+          id: 'sub-meta-plan',
+          status: 'active',
+          tier: '',
+          plan: '',
+          metadata: JSON.stringify({
+            planId: 'PRO_YEAR',
+            currentPeriodStart: start,
+            expiresAt: future,
+          }),
+          currentPeriodEnd: null,
+          currentPeriodStart: null,
+          seats: null,
+        },
+      ],
+    )
+    const context = await resolveUserPlanContext('user-mixed')
+    expect(context.tier).toBe('PRO')
+    expect(context.expiresAt).toBeTruthy()
+  })
+
+  it('keeps the latest expiry across same-tier subscriptions', async () => {
+    const base = Date.now()
+    const t0 = new Date(base + 60_000).toISOString()
+    const t1 = new Date(base + 120_000).toISOString()
+    const t2 = new Date(base + 180_000).toISOString()
+    const sub = (id: string, end: string | null) => ({
+      id,
+      status: 'active',
+      tier: 'PRO',
+      plan: '',
+      metadata: null,
+      currentPeriodEnd: end,
+      currentPeriodStart: null,
+      seats: null,
+    })
+    state.results.push(
+      [{ isContributor: false, lastChecked: null, emailVerified: true }],
+      [sub('first', null), sub('second', t0), sub('third', t2), sub('earlier', t1)],
+    )
+    const context = await resolveUserPlanContext('user-same-tier')
+    expect(context.tier).toBe('PRO')
+    expect(context.expiresAt).toBe(t2)
+  })
+
+  it('treats a teams subscription with missing seats as legacy unlimited seats', async () => {
+    const future = new Date(Date.now() + 86_400_000).toISOString()
+    state.results.push(
+      [{ isContributor: false, lastChecked: null, emailVerified: true }],
+      [
+        {
+          id: 'sub-team-null',
+          status: 'active',
+          tier: 'TEAMS',
+          plan: '',
+          metadata: null,
+          currentPeriodEnd: future,
+          currentPeriodStart: null,
+          seats: null,
+        },
+      ],
+    )
+    const context = await resolveUserPlanContext('user-team-null')
+    expect(context.tier).toBe('TEAMS')
+    expect(context.seats).toBeNull()
+  })
+
+  it('prunes expired plan context cache entries past the size cap', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'))
+      const userRow = { isContributor: false, lastChecked: null, emailVerified: true }
+      for (let i = 0; i < 5_000; i += 1) {
+        state.results.push([userRow], [])
+        await resolveUserPlanContext(`fill-user-${i}`)
+      }
+      vi.advanceTimersByTime(31_000)
+      state.results.push([userRow], [])
+      await resolveUserPlanContext('fresh-user')
+      state.results.push([userRow], [])
+      const trigger = await resolveUserPlanContext('trigger-user')
+      expect(trigger.tier).toBe('FREE')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('falls back to free when billing lookup throws and returns billing tier', async () => {
     state.results.push(new Error('db down'))
     expect((await resolveUserPlanContext('user-error')).tier).toBe('FREE')
@@ -356,6 +489,15 @@ describe('workspace and seat guards', () => {
       [],
     )
     await expect(assertCanCreateWorkspace('user-pro')).resolves.toBeUndefined()
+  })
+
+  it('allows workspace membership below the free capacity limit', async () => {
+    state.results.push(
+      [{ isContributor: false, lastChecked: null, emailVerified: true }],
+      [],
+      [{ id: 'm1' }],
+    )
+    await expect(assertWorkspaceMemberCapacity('user-free-ok', 'ws')).resolves.toBeUndefined()
   })
 
   it('enforces workspace member capacities and explains each upgrade path', async () => {

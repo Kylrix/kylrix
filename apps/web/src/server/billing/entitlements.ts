@@ -313,7 +313,7 @@ export async function assertWorkspaceMemberCapacity(
     .where(eq(workspaceMembers.workspaceId, workspaceId))
   if (members.length >= limit) {
     const message = context.proAccess && !context.teamsAccess
-      ? `Pro workspaces include up to ${limit} people total (owner + ${limit - 1} member${limit - 1 === 1 ? '' : 's'}). Upgrade to Teams for up to ${TEAM_INCLUDED_SEATS} seats total, roles, and audit logs.`
+      ? `Pro workspaces include up to ${limit} people total (owner + ${limit - 1} members). Upgrade to Teams for up to ${TEAM_INCLUDED_SEATS} seats total, roles, and audit logs.`
       : context.teamsAccess
         ? `This Team plan includes ${limit} seats total (owner included). Add more seats on Team billing to invite more members.`
         : `Free workspaces include up to ${limit} people total (owner + 1 member). Upgrade to Pro for up to ${PRO_WORKSPACE_MEMBER_LIMIT} people (owner + ${PRO_WORKSPACE_MEMBER_LIMIT - 1}), or Teams for more seats.`
