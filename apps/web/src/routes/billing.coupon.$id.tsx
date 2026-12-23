@@ -1,5 +1,5 @@
 import { staticPageHead } from '../lib/site-meta'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import {
   AlertCircle,
@@ -63,6 +63,7 @@ function CouponPage() {
 
   const [attempt, setAttempt] = useState<string>(id)
   const [claiming, setClaiming] = useState(false)
+  const claimingRef = useRef(false)
   const [customError, setCustomError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -82,12 +83,13 @@ function CouponPage() {
   const state = customError ? 'error' : initialState
   const errorMessage = customError ?? (coupon && !coupon.ok ? formatFriendlyError(coupon.error) : '')
 
-  const onClaim = async () => {
-    if (!offer || claiming) return
+  const onClaim = async (target: Extract<CouponCheck, { ok: true }>) => {
+    if (claimingRef.current) return
+    claimingRef.current = true
     setClaiming(true)
     setCustomError(null)
     try {
-      const result = await claimCoupon({ data: { couponId: offer.couponId } })
+      const result = await claimCoupon({ data: { couponId: target.couponId } })
       if (!result.ok) {
         setCustomError(formatFriendlyError(result.error))
         return
@@ -107,6 +109,7 @@ function CouponPage() {
     } catch {
       setCustomError('We could not reach the billing service. Please try again.')
     } finally {
+      claimingRef.current = false
       setClaiming(false)
     }
   }
@@ -205,7 +208,7 @@ function CouponPage() {
 
               <button
                 type="button"
-                onClick={() => void onClaim()}
+                onClick={() => void onClaim(offer)}
                 disabled={claiming}
                 className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[var(--ob-primary)] text-xs font-semibold text-[var(--ob-on-primary)] transition-colors hover:bg-[var(--ob-primary-dark)] disabled:opacity-60"
               >
