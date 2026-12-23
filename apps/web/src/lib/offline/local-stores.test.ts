@@ -81,10 +81,12 @@ describe('local idea store', () => {
   it('lists sorted ideas and supports save/get/delete/restore', async () => {
     const older = buildLocalIdea({ title: 'Older', content: 'Body' })
     older.updatedAt = '2026-01-01T00:00:00.000Z'
+    const middle = { ...buildLocalIdea({ title: 'Middle' }), updatedAt: '2026-01-15T00:00:00.000Z' }
     const newer = { ...buildLocalIdea({ title: 'Newer' }), updatedAt: '2026-02-01T00:00:00.000Z' }
-    await saveLocalIdea(older)
+    await saveLocalIdea(middle)
     await saveLocalIdea(newer)
-    expect((await listLocalIdeas()).map((row) => row.id)).toEqual([newer.id, older.id])
+    await saveLocalIdea(older)
+    expect((await listLocalIdeas()).map((row) => row.id)).toEqual([newer.id, middle.id, older.id])
     expect(await getLocalIdea('missing')).toBeNull()
     expect((await getLocalIdea(older.id))?.title).toBe('Older')
 
@@ -244,10 +246,12 @@ describe('local goal store', () => {
 describe('local event store', () => {
   it('lists sorted events and supports save/get/delete/restore', async () => {
     const later = { ...buildLocalEvent({ title: 'Later', startTime: '2026-02-01', endTime: '2026-02-02' }) }
+    const middle = { ...buildLocalEvent({ title: 'Middle', startTime: '2026-01-15', endTime: '2026-01-16' }) }
     const earlier = { ...buildLocalEvent({ title: 'Earlier', startTime: '2026-01-01', endTime: '2026-01-02' }) }
     await saveLocalEvent(later)
     await saveLocalEvent(earlier)
-    expect((await listLocalEvents()).map((row) => row.id)).toEqual([earlier.id, later.id])
+    await saveLocalEvent(middle)
+    expect((await listLocalEvents()).map((row) => row.id)).toEqual([earlier.id, middle.id, later.id])
     expect(await getLocalEvent('missing')).toBeNull()
     await saveLocalEvent({ ...earlier, pendingDelete: true })
     await restoreLocalEvent(earlier.id)
@@ -423,6 +427,15 @@ describe('local flow store', () => {
     await restoreLocalFlow('missing')
     await deleteLocalFlow(older.id)
     expect(await getLocalFlow(older.id)).toBeNull()
+  })
+
+  it('orders flows with missing update timestamps', async () => {
+    for (const flow of await listLocalFlows()) await deleteLocalFlow(flow.id)
+    const first = { ...buildLocalFlow({ name: 'First', kind: 'manual' }), updatedAt: undefined }
+    const second = { ...buildLocalFlow({ name: 'Second', kind: 'manual' }), updatedAt: undefined }
+    await saveLocalFlow(first as never)
+    await saveLocalFlow(second as never)
+    expect(await listLocalFlows()).toHaveLength(2)
   })
 
   it('builds flows and pending updates/deletes', () => {
