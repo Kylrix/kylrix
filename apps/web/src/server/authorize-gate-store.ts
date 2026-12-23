@@ -199,10 +199,10 @@ export async function registerAuthorizeGateFailure(
     ? new Date(row.attemptWindowStartedAt).getTime()
     : 0
   const inWindow = Number.isFinite(windowStart) && now - windowStart < ATTEMPT_WINDOW_MS
-  const failedAttempts = (inWindow ? (row?.failedAttempts ?? 0) : 0) + 1
+  const failedAttempts = (inWindow ? row!.failedAttempts : 0) + 1
   const cooldown = failedAttempts >= MAX_FAILED_ATTEMPTS
   const lockedUntil = cooldown ? new Date(now + ATTEMPT_COOLDOWN_MS).toISOString() : null
-  const nextWindowStart = inWindow ? (row?.attemptWindowStartedAt ?? nowIso) : nowIso
+  const nextWindowStart = inWindow ? row!.attemptWindowStartedAt! : nowIso
   const values = {
     failedAttempts: cooldown ? 0 : failedAttempts,
     attemptWindowStartedAt: cooldown ? null : nextWindowStart,
