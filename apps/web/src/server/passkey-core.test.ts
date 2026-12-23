@@ -101,7 +101,7 @@ describe('resolveOrigin', () => {
   })
 
   it('rejects malformed hosts and production loopback hosts', () => {
-    for (const host of ['', '   ', 'bad/host', 'bad host', 'user@host', 'a?b', 'x'.repeat(254)]) {
+    for (const host of ['', '   ', 'bad/host', 'bad host', 'user@host', 'a?b', 'x'.repeat(254), 'localhost:abc']) {
       mocks.getRequestHeaders.mockReturnValue(headersFor(host))
       expect(resolveOrigin()).toEqual({ rpID: 'kylrix.tech', origin: 'https://kylrix.tech' })
     }
@@ -278,6 +278,12 @@ describe('keychain metadata helpers', () => {
       {},
     )
     expect(nonObjectParams.nonce).toBe('{}')
+
+    const blankMetadata = updateKeychainPasskeyMetadata(
+      { ...baseRow, metadata: '   ' } as never,
+      {},
+    )
+    expect(blankMetadata.nonce).toBe('{}')
   })
 
   it('parses transport lists and challenge TTL', () => {

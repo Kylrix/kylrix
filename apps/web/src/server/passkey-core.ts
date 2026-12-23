@@ -67,7 +67,7 @@ export function resolveOrigin(): { rpID: string; origin: string } {
     /* keep localhost default */
   }
   if (hostname.startsWith('[') && hostname.endsWith(']')) hostname = hostname.slice(1, -1)
-  return { rpID: resolvePasskeyRpId(hostname || 'localhost'), origin }
+  return { rpID: resolvePasskeyRpId(hostname), origin }
 }
 
 export function createChallengeToken(challenge: string, expiresAt: number): string {
