@@ -64,8 +64,7 @@ function formatTimestamp(value: string): string {
   return parsed.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 }
 
-function shortId(value: string | null): string {
-  if (!value) return ''
+function shortId(value: string): string {
   return value.length > 14 ? `${value.slice(0, 10)}…` : value
 }
 
