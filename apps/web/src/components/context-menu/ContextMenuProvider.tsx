@@ -144,7 +144,7 @@ export function ContextMenuProvider({ children }: { children: ReactNode }) {
     setState(null)
     const current = sidebarRef.current
     if (current.layers.some((layer) => layer.key === MENU_KEY)) {
-      current.close(MENU_KEY)
+      current.remove(MENU_KEY)
     }
   }, [])
 
