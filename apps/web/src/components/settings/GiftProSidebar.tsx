@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { ArrowRight, Check, Gift, Loader2, LockKeyhole, UserCheck, X } from 'lucide-react'
 import { useNavigate } from '@tanstack/react-router'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
@@ -53,10 +53,12 @@ function GiftProContent({ api }: { api: SidebarLayerApi }) {
   const [selected, setSelected] = useState<UserSearchResult | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const submittingRef = useRef(false)
 
   const submit = async () => {
-    if (busy) return
+    if (submittingRef.current) return
     if (selected) {
+      submittingRef.current = true
       setBusy(true)
       setError(null)
       try {
@@ -76,6 +78,7 @@ function GiftProContent({ api }: { api: SidebarLayerApi }) {
       } catch {
         setError('Could not open checkout for that recipient. Please try again.')
       } finally {
+        submittingRef.current = false
         setBusy(false)
       }
       return
@@ -86,6 +89,7 @@ function GiftProContent({ api }: { api: SidebarLayerApi }) {
       setError('Choose a recipient first.')
       return
     }
+    submittingRef.current = true
     setBusy(true)
     setError(null)
     try {
@@ -107,6 +111,7 @@ function GiftProContent({ api }: { api: SidebarLayerApi }) {
     } catch {
       setError('Could not find that recipient. Please try again.')
     } finally {
+      submittingRef.current = false
       setBusy(false)
     }
   }
