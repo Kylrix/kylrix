@@ -428,10 +428,12 @@ describe('agents index page', () => {
     expect(screen.getByRole('button', { name: 'personal (0)' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'all (3)' })).toBeInTheDocument()
 
-    mocks.collectionRows = [sessionRow({ id: 'missing-a', updatedAt: undefined })]
+    mocks.collectionRows = [
+      sessionRow({ id: 'missing-a', title: 'Missing date', workspaceId: 'w1', updatedAt: undefined }),
+    ]
     mocks.mergedRows = [
-      sessionRow({ id: 'missing-a', updatedAt: undefined }),
-      sessionRow({ id: 'missing-b', updatedAt: undefined }),
+      sessionRow({ id: 'missing-a', title: 'Missing date', workspaceId: 'w1', updatedAt: undefined }),
+      sessionRow({ id: 'missing-b', workspaceId: 'w1', updatedAt: undefined }),
     ]
     view.rerender(<Route.component />)
     expect(screen.getByText('Missing date')).toBeInTheDocument()
