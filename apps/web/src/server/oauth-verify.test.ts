@@ -279,6 +279,47 @@ describe('verifyOAuthAccessToken JWT fallback', () => {
     })
   })
 
+  it('falls back to the public app URL and default issuer in production', async () => {
+    process.env.NODE_ENV = 'production'
+    delete process.env.BETTER_AUTH_URL
+    process.env.NEXT_PUBLIC_APP_URL = 'https://app.kylrix.test/'
+    mockDb({
+      jwksRows: [{ publicKey }],
+      clientRows: [{ disabled: false }],
+    })
+    mocks.jwtVerify.mockResolvedValue({
+      protectedHeader: { typ: 'at+jwt' },
+      payload: { sub: 'user-1', client_id: 'client-1', scope: 'profile:read' },
+    })
+    await expect(verifyOAuthAccessToken('jwt-token')).resolves.toEqual({
+      userId: 'user-1',
+      clientId: 'client-1',
+      scopes: ['profile:read'],
+    })
+    expect(mocks.jwtVerify).toHaveBeenCalledWith(
+      'jwt-token',
+      { key: true },
+      expect.objectContaining({
+        issuer: ['https://app.kylrix.test/', 'https://app.kylrix.test'],
+      }),
+    )
+
+    delete process.env.NEXT_PUBLIC_APP_URL
+    mocks.jwtVerify.mockClear()
+    await expect(verifyOAuthAccessToken('jwt-token')).resolves.toEqual({
+      userId: 'user-1',
+      clientId: 'client-1',
+      scopes: ['profile:read'],
+    })
+    expect(mocks.jwtVerify).toHaveBeenCalledWith(
+      'jwt-token',
+      { key: true },
+      expect.objectContaining({
+        issuer: ['https://kylrix.tech'],
+      }),
+    )
+  })
+
   it('uses explicit key algs, payload algs, curve inference, and falls back to azp', async () => {
     mockDb({
       jwksRows: [
