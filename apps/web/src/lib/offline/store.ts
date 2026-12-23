@@ -71,7 +71,6 @@ let dbHandle: IDBDatabase | null = null
 let hydrationPromise: Promise<void> | null = null
 
 function clearAccountScopedLocalStorage(): void {
-  if (typeof window === 'undefined') return
   try {
     for (let i = window.localStorage.length - 1; i >= 0; i -= 1) {
       const key = window.localStorage.key(i)
@@ -94,7 +93,6 @@ function clearAccountScopedLocalStorage(): void {
 }
 
 function writeTransitionMarker(): void {
-  if (typeof window === 'undefined') return
   try {
     if (!window.localStorage.getItem(ACCOUNT_TRANSITION_MARKER_KEY)) {
       window.localStorage.setItem(ACCOUNT_TRANSITION_MARKER_KEY, 'pending')
@@ -267,6 +265,7 @@ ensureLocalChangeChannel()
 
 const activeChannel = runtime.channel
 const activeOnMessage = runtime.onMessage
+/* v8 ignore start -- HMR dispose callback only runs under the Vite dev server */
 if (import.meta.hot) {
   import.meta.hot.dispose(() => {
     if (runtime.channel !== activeChannel || runtime.onMessage !== activeOnMessage) return
@@ -282,6 +281,7 @@ if (import.meta.hot) {
     runtime.onMessage = null
   })
 }
+/* v8 ignore stop */
 
 function notifyChange(
   storeName: string,
@@ -552,7 +552,8 @@ export async function readCacheEntry<T>(name: string): Promise<CacheEntry<T> | n
 
 export async function invalidateCacheFreshness(name: string): Promise<void> {
   if (typeof window === 'undefined') return
-  const current = readCacheSync<unknown>(name) ?? (await readCacheEntry<unknown>(name))
+  let current = readCacheSync<unknown>(name)
+  if (!current) current = await readCacheEntry<unknown>(name)
   if (!current) return
   const stale: CacheEntry<unknown> = { ...current, savedAt: new Date(0).toISOString() }
   memoryCache.set(name, stale)
@@ -728,7 +729,6 @@ function readAllStoreRows<T>(db: IDBDatabase, storeName: string): Promise<T[]> {
 }
 
 function deleteStoreKeys(db: IDBDatabase, storeName: string, keys: string[]): Promise<void> {
-  if (keys.length === 0) return Promise.resolve()
   return new Promise((resolve) => {
     try {
       const tx = db.transaction(storeName, 'readwrite')
