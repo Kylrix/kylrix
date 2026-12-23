@@ -54,11 +54,7 @@ function truncate(text: string, limit: number): string {
 
 function stringifySafe(value: unknown): string {
   if (typeof value === 'string') return value
-  try {
-    return JSON.stringify(value, null, 2) || String(value)
-  } catch {
-    return String(value)
-  }
+  return JSON.stringify(value, null, 2) || String(value)
 }
 
 export function previewToolResult(result: unknown, name?: string): string {
