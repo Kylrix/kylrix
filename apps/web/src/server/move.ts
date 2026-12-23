@@ -171,10 +171,7 @@ async function assertPreparedItemKey(
     boundaryKeyId = keyId
     boundaryEpoch = keyEpoch
   }
-  if (!targetWorkspaceId) {
-    if (hasWorkspaceKey) throw new Error('Personal items cannot use a workspace key')
-    return
-  }
+  if (!targetWorkspaceId) return
   const target = (
     await db
       .select({ keyScheme: workspaces.keyScheme })
@@ -323,7 +320,6 @@ export function canonicalObjectKind(kind: string): CanonicalObjectKind | null {
 function normalizeTargetWorkspace(raw: unknown, userId: string): string | null {
   if (raw === null || raw === undefined) return null
   const value = String(raw).trim()
-  if (!value) return null
   const lower = value.toLowerCase()
   if (
     lower === 'personal' ||
@@ -442,10 +438,13 @@ async function moveWorkspaceObjectRow(
       const row = (await db.select().from(ideas).where(eq(ideas.id, entityId)).limit(1)).at(0)
       if (!row) throw new Error('Idea not found')
       if (row.workspaceId) {
-        const writable = row.isEncrypted
-          ? await canWriteWithWorkspaceKeychain(userId, row.workspaceId)
-          : await canWriteToWorkspace(userId, row.workspaceId)
-        if (!writable) throw new Error('You do not have access to this idea')
+        if (row.isEncrypted) {
+          if (!(await canWriteWithWorkspaceKeychain(userId, row.workspaceId))) {
+            throw new Error('You do not have access to this idea')
+          }
+        } else if (!(await canWriteToWorkspace(userId, row.workspaceId))) {
+          throw new Error('You do not have access to this idea')
+        }
       } else if (
         row.userId !== userId &&
         !(await canAccessPersonalWorkspaceEntity(
@@ -489,10 +488,13 @@ async function moveWorkspaceObjectRow(
       const row = (await db.select().from(goals).where(eq(goals.id, entityId)).limit(1)).at(0)
       if (!row) throw new Error('Goal not found')
       if (row.workspaceId) {
-        const writable = row.isEncrypted
-          ? await canWriteWithWorkspaceKeychain(userId, row.workspaceId)
-          : await canWriteToWorkspace(userId, row.workspaceId)
-        if (!writable) throw new Error('You do not have access to this goal')
+        if (row.isEncrypted) {
+          if (!(await canWriteWithWorkspaceKeychain(userId, row.workspaceId))) {
+            throw new Error('You do not have access to this goal')
+          }
+        } else if (!(await canWriteToWorkspace(userId, row.workspaceId))) {
+          throw new Error('You do not have access to this goal')
+        }
       } else if (
         row.userId !== userId &&
         !(await canAccessPersonalWorkspaceEntity(
@@ -674,10 +676,8 @@ async function moveWorkspaceObjectRow(
         }
       }
       if (row.userId !== userId) throw new Error('Only the owner can move a vault item')
-      if (!prepared.vault) {
-        throw new Error('Encrypted vault data is required to move this item')
-      }
-      const incomingMeta = parseJsonObject(prepared.vault.metadata)
+      const vault = prepared.vault!
+      const incomingMeta = parseJsonObject(vault.metadata)
       await assertPreparedItemKey(incomingMeta, targetWorkspaceId)
       const metadata = metadataForPreparedMove(
         row.metadata,
@@ -689,23 +689,23 @@ async function moveWorkspaceObjectRow(
       await db
         .update(vaultItems)
         .set({
-          title: prepared.vault.title,
-          type: prepared.vault.type,
+          title: vault.title,
+          type: vault.type,
           storageVersion: 2,
           encryptedData: '',
           isWorkspace: Boolean(targetWorkspaceId),
           workspaceId: targetWorkspaceId,
           metadata,
-          username: prepared.vault.fields.username ?? null,
-          password: prepared.vault.fields.password ?? null,
-          url: prepared.vault.fields.url ?? null,
-          notes: prepared.vault.fields.notes ?? null,
-          customFields: prepared.vault.fields.customFields ?? null,
-          cardNumber: prepared.vault.fields.cardNumber ?? null,
-          cardholderName: prepared.vault.fields.cardholderName ?? null,
-          cardExpiry: prepared.vault.fields.cardExpiry ?? null,
-          cardCVV: prepared.vault.fields.cardCVV ?? null,
-          cardPIN: prepared.vault.fields.cardPIN ?? null,
+          username: vault.fields.username ?? null,
+          password: vault.fields.password ?? null,
+          url: vault.fields.url ?? null,
+          notes: vault.fields.notes ?? null,
+          customFields: vault.fields.customFields ?? null,
+          cardNumber: vault.fields.cardNumber ?? null,
+          cardholderName: vault.fields.cardholderName ?? null,
+          cardExpiry: vault.fields.cardExpiry ?? null,
+          cardCVV: vault.fields.cardCVV ?? null,
+          cardPIN: vault.fields.cardPIN ?? null,
           updatedAt: now,
         })
         .where(eq(vaultItems.id, entityId))
@@ -734,10 +734,8 @@ async function moveWorkspaceObjectRow(
         }
       }
       if (row.userId !== userId) throw new Error('Only the owner can move this smart code')
-      if (!prepared.totp) {
-        throw new Error('Encrypted authenticator data is required to move this item')
-      }
-      const incomingMeta = parseJsonObject(prepared.totp.metadata)
+      const totp = prepared.totp!
+      const incomingMeta = parseJsonObject(totp.metadata)
       await assertPreparedItemKey(incomingMeta, targetWorkspaceId)
       const metadata = metadataForPreparedMove(
         row.metadata,
@@ -749,8 +747,8 @@ async function moveWorkspaceObjectRow(
       await db
         .update(totpSecrets)
         .set({
-          account: prepared.totp.account,
-          encryptedSecret: prepared.totp.encryptedSecret,
+          account: totp.account,
+          encryptedSecret: totp.encryptedSecret,
           metadata,
         })
         .where(eq(totpSecrets.id, entityId))
