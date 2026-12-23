@@ -105,6 +105,24 @@ describe('getCurrentSession', () => {
     expect(console.warn).toHaveBeenCalledWith('[session] Failed to assign username:', 'plain error')
   })
 
+  it('logs non-Error schema failures and Error username failures', async () => {
+    mocks.getSession.mockResolvedValue({
+      user: { id: 'u5', name: 'Sam', email: 'sam@example.test', emailVerified: true },
+    })
+    mocks.ensureUsernameSchema.mockRejectedValueOnce('schema string')
+    mocks.ensureUsernameForUser.mockRejectedValueOnce(new Error('assign failed'))
+    const session = await (getCurrentSession as () => Promise<unknown>)() as { username: string | null }
+    expect(session.username).toBeNull()
+    expect(console.warn).toHaveBeenCalledWith(
+      '[session] Failed to ensure username schema:',
+      'schema string',
+    )
+    expect(console.warn).toHaveBeenCalledWith(
+      '[session] Failed to assign username:',
+      'assign failed',
+    )
+  })
+
   it('skips username assignment for unverified users and supports missing flags', async () => {
     mocks.getSession.mockResolvedValue({
       user: { id: 'u4', name: 'New', email: 'new@example.test' },
