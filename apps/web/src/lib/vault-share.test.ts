@@ -113,6 +113,24 @@ describe('metadata and fields helpers', () => {
       cardPIN: '0000',
     })
     expect(sealedVaultFieldPatch({ password: null }, 'N')).toEqual({ password: null })
+    expect(
+      sealedVaultFieldPatch(
+        {
+          username: null,
+          notes: null,
+          cardNumber: null,
+          cardExpiry: null,
+          cardPIN: null,
+        },
+        'N',
+      ),
+    ).toEqual({
+      username: null,
+      notes: null,
+      cardNumber: null,
+      cardExpiry: null,
+      cardPIN: null,
+    })
 
     expect(sealedTotpFieldPatch(null)).toEqual({})
     expect(
@@ -127,11 +145,25 @@ describe('metadata and fields helpers', () => {
       issuer: 'Iss',
       url: null,
     })
+    expect(sealedTotpFieldPatch({ url: 'https://example', accountName: null })).toEqual({
+      url: 'https://example',
+      accountName: null,
+    })
   })
 
   it('builds public origin paths for vault and authenticators', () => {
     expect(buildPublicOriginPath('vault', 'id-1')).toBe(`${window.location.origin}/vault/id-1`)
     expect(buildPublicOriginPath('totp', 'id-2')).toBe(`${window.location.origin}/code/id-2`)
+  })
+
+  it('builds relative origin paths without a window object', () => {
+    vi.stubGlobal('window', undefined)
+    try {
+      expect(buildPublicOriginPath('vault', 'id-1')).toBe('/vault/id-1')
+      expect(buildPublicOriginPath('totp', 'id-2')).toBe('/code/id-2')
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })
 
@@ -244,6 +276,15 @@ describe('rotation helpers', () => {
     const totp = await rotateTotpShareDekWithKey({ secretKey: 'seed' }, mek, 'aad', 'dek-aad')
     expect(totp?.wrappedDek).toBeTruthy()
     expect(totp?.fields.secretKey).not.toBe('seed')
+
+    const vaultAad = await rotateVaultShareDekWithKey({ name: 'Site' }, mek, 'aad')
+    expect(vaultAad?.wrappedDek).toBeTruthy()
+    const vaultNoAad = await rotateVaultShareDekWithKey({ name: 'Site' }, mek)
+    expect(vaultNoAad?.wrappedDek).toBeTruthy()
+    const totpAad = await rotateTotpShareDekWithKey({ secretKey: 'seed' }, mek, 'aad')
+    expect(totpAad?.wrappedDek).toBeTruthy()
+    const totpNoAad = await rotateTotpShareDekWithKey({ secretKey: 'seed' }, mek)
+    expect(totpNoAad?.wrappedDek).toBeTruthy()
   })
 })
 
