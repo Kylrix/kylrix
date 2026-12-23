@@ -36,7 +36,6 @@ export function useLongPress(onLongPress?: () => void) {
   const start = useCallback(
     (source: ActivePress['source'], x: number, y: number) => {
       if (!onLongPressRef.current) return
-      if (active.current && active.current.source === 'pointer' && source === 'touch') return
       clear()
       if (clickResetTimer.current !== null) {
         window.clearTimeout(clickResetTimer.current)
