@@ -38,9 +38,10 @@ describe('normalizeCustomFields', () => {
       { id: 'cf-1', label: 'KeyOnly', value: '3' },
       { id: 'cf-2', label: '', value: '' },
     ].filter((field) => field.label.trim() || field.value.trim()))
-    expect(normalizeCustomFields({ first: 'one', second: 2 })).toEqual([
+    expect(normalizeCustomFields({ first: 'one', second: 2, empty: null })).toEqual([
       { id: 'cf-0', label: 'first', value: 'one' },
       { id: 'cf-1', label: 'second', value: '2' },
+      { id: 'cf-2', label: 'empty', value: '' },
     ])
   })
 

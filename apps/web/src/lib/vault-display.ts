@@ -41,7 +41,7 @@ function parseEnvCustomFieldPairs(raw: string): { label: string; value: string }
   return pairs
 }
 
-function normalizeParsedCustomFields(parsed: unknown): VaultCustomField[] {
+function normalizeParsedCustomFields(parsed: object): VaultCustomField[] {
   if (Array.isArray(parsed)) {
     return parsed
       .map((entry, index) => {
@@ -55,14 +55,11 @@ function normalizeParsedCustomFields(parsed: unknown): VaultCustomField[] {
       })
       .filter((field) => field.label.trim() || field.value.trim())
   }
-  if (parsed && typeof parsed === 'object') {
-    return Object.entries(parsed as Record<string, unknown>).map(([label, value], index) => ({
-      id: `cf-${index}`,
-      label,
-      value: String(value ?? ''),
-    }))
-  }
-  return []
+  return Object.entries(parsed as Record<string, unknown>).map(([label, value], index) => ({
+    id: `cf-${index}`,
+    label,
+    value: String(value ?? ''),
+  }))
 }
 
 export function normalizeCustomFields(raw: unknown): VaultCustomField[] {

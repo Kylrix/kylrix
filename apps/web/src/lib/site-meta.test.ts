@@ -18,6 +18,9 @@ import {
 describe('site-meta', () => {
   it('builds origins, images and absolute urls', () => {
     expect(siteOrigin()).toBe('https://kylrix.tech')
+    vi.stubGlobal('window', { location: { origin: 'https://app.example.test///' } })
+    expect(siteOrigin()).toBe('https://app.example.test')
+    vi.unstubAllGlobals()
     expect(siteMetaImagePath()).toBe('https://kylrix.tech/og-image-card.png')
     expect(absoluteSiteUrl('/docs')).toBe('https://kylrix.tech/docs')
     expect(absoluteSiteUrl('docs')).toBe('https://kylrix.tech/docs')
@@ -47,6 +50,13 @@ describe('site-meta', () => {
     expect(safePublicText('[DECRYPTION_FAILED]')).toBe('')
     expect(safePublicText('{"ct":"abc"}')).toBe('')
     expect(safePublicText('{"iv":"abc"}')).toBe('')
+    expect(safePublicText('{"ciphertext":"abc"}')).toBe('')
+    expect(safePublicText('A'.repeat(30) + '==')).toBe('A'.repeat(30) + '==')
+    const shortBase64 = btoa('a'.repeat(24))
+    expect(safePublicText(shortBase64)).toBe(shortBase64)
+    expect(safePublicText(btoa('a'.repeat(33)))).toBe('')
+    const urlVariant = btoa('>'.repeat(33)).replace(/\+/g, '-').replace(/\//g, '_')
+    expect(safePublicText(urlVariant)).toBe(urlVariant)
     expect(safePublicText('short')).toBe('short')
     expect(safePublicText('hello this is readable text for a public post')).toBe(
       'hello this is readable text for a public post',
@@ -86,5 +96,7 @@ describe('site-meta', () => {
     expect(head.meta.some((entry) => entry.property === 'og:image' && entry.content.includes('slug=ideas'))).toBe(true)
     const override = staticPageHead('ideas', '/custom')
     expect(override.meta).toContainEqual({ property: 'og:url', content: 'https://kylrix.tech/custom' })
+    const admin = staticPageHead('admin')
+    expect(admin.meta).toContainEqual({ name: 'robots', content: 'noindex, nofollow, noarchive' })
   })
 })

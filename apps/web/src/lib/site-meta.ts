@@ -64,7 +64,6 @@ export function plainExcerpt(input: string | null | undefined, fallback: string,
 
 function looksEncryptedPublicText(value: string): boolean {
   const trimmed = value.trim()
-  if (!trimmed) return false
   const lower = trimmed.toLowerCase()
   if (
     lower.startsWith('aes-gcm:') ||

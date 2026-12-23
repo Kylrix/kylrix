@@ -58,6 +58,15 @@ describe('mfa helpers', () => {
       passkey: false,
       mfaEnabled: false,
     })
+    authClient.getSession.mockImplementationOnce(() => {
+      throw new Error('session unavailable')
+    })
+    expect(await listCurrentMfaFactors()).toEqual({
+      email: false,
+      totp: false,
+      passkey: false,
+      mfaEnabled: false,
+    })
   })
 
   it('refreshes the session and ignores failures', async () => {
@@ -137,6 +146,10 @@ describe('mfa helpers', () => {
     await expect(generateMfaRecoveryCodes()).rejects.toThrow('Nope')
     authClient.twoFactor.generateBackupCodes.mockResolvedValueOnce({
       data: { backupCodes: [] },
+    })
+    await expect(generateMfaRecoveryCodes()).rejects.toThrow('No recovery codes were returned.')
+    authClient.twoFactor.generateBackupCodes.mockResolvedValueOnce({
+      data: { backupCodes: 'not-an-array' },
     })
     await expect(generateMfaRecoveryCodes()).rejects.toThrow('No recovery codes were returned.')
   })
