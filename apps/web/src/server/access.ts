@@ -318,10 +318,9 @@ function workspaceRolePermission(role: string, accessScope: string | null | unde
 
 async function workspaceMembershipPermission(
   userId: string,
-  workspaceIds: readonly string[] | undefined,
+  workspaceIds: readonly string[],
 ): Promise<CollaboratorPermission | null> {
-  const ids = Array.from(new Set((workspaceIds ?? []).filter(Boolean)))
-  if (ids.length === 0) return null
+  const ids = Array.from(new Set(workspaceIds))
   await ensureWorkspaceInviteSchema()
   const [rows, owned] = await Promise.all([
     db
@@ -459,16 +458,13 @@ export async function resolveUserResourceAccess(
   return makeDecision(permission, false, loaded)
 }
 
-function grantResources(
-  grant: { resourceType: string; resourceId: string; resources?: TokenGrantResource[] } | null | undefined,
-): TokenGrantResource[] {
-  if (grant?.resources?.length) return grant.resources
-  if (!grant) return []
+function grantResources(grant: TokenGrantView): TokenGrantResource[] {
+  if (grant.resources?.length) return grant.resources
   return [{ resourceType: grant.resourceType, resourceId: grant.resourceId }]
 }
 
 function grantPrimary(grant: TokenGrantView): TokenGrantResource {
-  return grantResources(grant)[0] ?? { resourceType: grant.resourceType, resourceId: grant.resourceId }
+  return grantResources(grant)[0]
 }
 
 function grantHasResource(grant: TokenGrantView, resourceType: string, resourceId: string): boolean {
@@ -503,18 +499,17 @@ export async function resolveResourceAccess(
         if (!access) return makeDecision(null, true, loaded)
         const current = workspaceRolePermission(access.role, access.scope)
         if (PERMISSION_RANK[current] < PERMISSION_RANK[effective]) effective = current
-      } else if ((loaded.workspaceIds ?? []).filter(Boolean).length > 0) {
-        const membership = await workspaceMembershipPermission(
-          actor.userId,
-          loaded.workspaceIds,
-        )
-        if (!membership) return makeDecision(null, true, loaded)
-        if (PERMISSION_RANK[membership] < PERMISSION_RANK[effective]) effective = membership
+      } else {
+        const linked = (loaded.workspaceIds ?? []).filter(Boolean)
+        if (linked.length > 0) {
+          const membership = await workspaceMembershipPermission(actor.userId, linked)
+          if (!membership) return makeDecision(null, true, loaded)
+          if (PERMISSION_RANK[membership] < PERMISSION_RANK[effective]) effective = membership
+        }
       }
     }
     return makeDecision(effective, true, loaded ?? null)
   }
-  if (actor.category === 'collaborator_token') return makeDecision(null, true, null)
   return resolveUserResourceAccess(actor.userId, type, resourceId, resource)
 }
 
@@ -561,7 +556,6 @@ const RESOURCE_SCOPE: Record<string, string> = {
 
 function scopesForGrant(resourceType: string, permission: ResourcePermission): PatScope[] {
   const resource = RESOURCE_SCOPE[canonicalCollaboratorType(resourceType)]
-  if (!resource) return []
   const scopes: string[] = [`${resource}:read`]
   if (permission !== 'viewer') scopes.push(`${resource}:write`)
   return scopes as PatScope[]
@@ -706,10 +700,6 @@ export async function apiCreateCollaboratorToken(
       title: selected.resource.title || canonicalId,
     })
   }
-  if (selectedTargets.length === 0) {
-    throw new AccessError(400, 'Provide resources (at least one object) for this scoped key')
-  }
-
   const primary = selectedTargets[0]
   const permission = normalizeTokenPermission(body.permission)
   const name =
