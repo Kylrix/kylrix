@@ -211,6 +211,20 @@ describe('reencryptEncryptedRowForMove vault rows', () => {
     })
   })
 
+  it('moves vault rows with no fields or wrapped DEK', async () => {
+    const moved = await reencryptEncryptedRowForMove({
+      kind: 'vault',
+      id: 'vault-empty',
+      row: {},
+      sourceWorkspaceId: null,
+      targetKeyScopeId: null,
+      resolveScopeKey: async () => plainSource,
+    })
+    expect(moved.name).toBe('')
+    expect(moved.password).toBeNull()
+    expect(moved.dek).toBeTruthy()
+  })
+
   it('handles partial vault rows', async () => {
     const sealed = await sealFields({ password: 'pw' }, VAULT_ENCRYPTED_FIELDS, sourceKey)
     const moved = await reencryptEncryptedRowForMove({
@@ -332,6 +346,19 @@ describe('reencryptEncryptedRowForMove totp rows', () => {
       issuer: 'Acme',
       accountName: 'alice@example.test',
     })
+  })
+
+  it('moves empty TOTP rows with no wrapped DEK', async () => {
+    const moved = await reencryptEncryptedRowForMove({
+      kind: 'totp',
+      id: 'totp-empty',
+      row: {},
+      sourceWorkspaceId: null,
+      targetKeyScopeId: null,
+      resolveScopeKey: async () => plainSource,
+    })
+    expect(moved.encryptedSecret).toBe('')
+    expect(moved.dek).toBeTruthy()
   })
 
   it('does not overwrite existing algorithm metadata and uses plain targets', async () => {
