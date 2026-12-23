@@ -264,7 +264,6 @@ function sanitizeProfileWebsite(raw: string): string | null {
   const candidate = hasScheme ? trimmed : `https://${trimmed}`
   try {
     const parsed = new URL(candidate)
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null
     return parsed.toString().slice(0, 300)
   } catch {
     return null
