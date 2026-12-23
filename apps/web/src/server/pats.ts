@@ -487,7 +487,7 @@ export async function listFirstPartyClientsForUser(
     const rawName = String(row.name ?? '').trim()
     const legacyGrant = !stamp && /\s\(Punch Grant\)$/.test(rawName)
     if (!stamp && !legacyGrant) continue
-    const displayName = stamp?.clientName || rawName.replace(/\s\(Punch Grant\)$/, '') || 'Kylrix CLI'
+    const displayName = stamp?.clientName || rawName.replace(/\s\(Punch Grant\)$/, '')
     sessions.push({
       id: row.id,
       name: displayName,
@@ -563,10 +563,9 @@ export async function getTokenViewById(tokenId: string): Promise<TokenView | nul
 
 const TOKEN_REFRESH_HINT = 'New scopes apply on the next request with this same token (no re-mint).'
 
-function tokenError(message: string, status: number, code?: string) {
-  const err = new Error(message) as Error & { status: number; code?: string }
+function tokenError(message: string, status: number) {
+  const err = new Error(message) as Error & { status: number }
   err.status = status
-  if (code) err.code = code
   return err
 }
 
@@ -1137,7 +1136,7 @@ export async function verifyBearer(rawToken: string): Promise<BearerAuth | null>
   }
 
   return {
-    userId: row.referenceId ?? '',
+    userId: row.referenceId,
     scopes: permissionsToScopes(row.permissions),
     tokenId: row.id,
     category,
