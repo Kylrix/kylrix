@@ -129,6 +129,9 @@ describe('user search helpers', () => {
     expect(toIsoTimestamp('1772323200000')).toBe(iso)
     expect(toIsoTimestamp(null)).toBe('')
     expect(toIsoTimestamp({})).toBe('')
+    expect(toIsoTimestamp(1e308)).toBe('')
+    expect(toIsoTimestamp('9'.repeat(200))).toBe('')
+    expect(toIsoTimestamp('9'.repeat(400))).toBe('')
   })
 
   it('normalizes query tokens and caps them', () => {
@@ -287,6 +290,61 @@ describe('searchUsers server function', () => {
         isSelf: false,
       },
     ])
+  })
+
+  it('scores username and name exact, prefix, and contains matches', async () => {
+    const base = {
+      displayUsername: null,
+      image: null,
+      profileUsername: null,
+      profileDisplayName: null,
+      profileAvatar: null,
+      updatedAt: null,
+    }
+    mockDirectory([
+      { ...base, id: 'name-includes', name: 'The Alice Files', username: 'n1' },
+      { ...base, id: 'name-starts', name: 'Alice In Wonderland', username: 'n2' },
+      { ...base, id: 'name-exact', name: 'Alice', username: 'n3' },
+      { ...base, id: 'username-starts', name: 'Zed', username: 'alice-handle' },
+    ])
+    const results = await call({ query: 'alice', limit: 10 })
+    expect(results.map((row) => row.id)).toEqual([
+      'username-starts',
+      'name-exact',
+      'name-starts',
+      'name-includes',
+    ])
+  })
+
+  it('breaks score ties by username, profile username, empty fallback, and name', async () => {
+    const base = {
+      displayUsername: null,
+      image: null,
+      profileDisplayName: null,
+      profileAvatar: null,
+      updatedAt: null,
+    }
+
+    mockDirectory([
+      { ...base, id: 'u-bob', name: 'Row B', username: 'bob', profileUsername: null },
+      { ...base, id: 'u-amy', name: 'Row A', username: 'amy', profileUsername: null },
+    ])
+    const byUsername = await call({ query: 'qqq', limit: 10 })
+    expect(byUsername.map((row) => row.id)).toEqual(['u-amy', 'u-bob'])
+
+    mockDirectory([
+      { ...base, id: 'p-zeta', name: 'Row B', username: null, profileUsername: 'zeta' },
+      { ...base, id: 'p-alpha', name: 'Row A', username: null, profileUsername: 'alpha' },
+    ])
+    const byProfile = await call({ query: 'qqq', limit: 10 })
+    expect(byProfile.map((row) => row.id)).toEqual(['p-alpha', 'p-zeta'])
+
+    mockDirectory([
+      { ...base, id: 'n-b', name: 'Name B', username: null, profileUsername: null },
+      { ...base, id: 'n-a', name: 'Name A', username: null, profileUsername: null },
+    ])
+    const byName = await call({ query: 'qqq', limit: 10 })
+    expect(byName.map((row) => row.id)).toEqual(['n-a', 'n-b'])
   })
 
   it('matches exact ids, returns empty rows early, and defaults names', async () => {
