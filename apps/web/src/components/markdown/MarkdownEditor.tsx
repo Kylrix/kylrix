@@ -223,7 +223,7 @@ export function MarkdownEditor({
   }, [onChange, onKeyDown])
 
   useEffect(() => {
-    if (!containerRef.current) return
+    const container = containerRef.current!
     const state = EditorState.create({
       doc: value,
       extensions: [
@@ -264,7 +264,7 @@ export function MarkdownEditor({
 
     const view = new EditorView({
       state,
-      parent: containerRef.current,
+      parent: container,
     })
     viewRef.current = view
     if (autoFocus) view.focus()
@@ -276,16 +276,14 @@ export function MarkdownEditor({
   }, [])
 
   useEffect(() => {
-    const view = viewRef.current
-    if (!view) return
+    const view = viewRef.current!
     view.dispatch({
       effects: editableCompartmentRef.current.reconfigure(EditorView.editable.of(!readOnly)),
     })
   }, [readOnly])
 
   useEffect(() => {
-    const view = viewRef.current
-    if (!view) return
+    const view = viewRef.current!
     if (value === lastEmittedValueRef.current) return
     if (view.hasFocus && Date.now() - lastEditAtRef.current < 2500) return
     const currentDoc = view.state.doc.toString()
