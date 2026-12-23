@@ -401,6 +401,16 @@ describe('enableManagedConvenience', () => {
     ).resolves.toEqual({ success: true, expiresAt: null })
     expect(captured).not.toBeNull()
     expect(Array.from(captured as unknown as Uint8Array)).toEqual(new Array(32).fill(0))
+
+    mocks.dbQueue.push([])
+    const rawMek = mekBase64(bytes)
+    const fromSpy = vi.spyOn(Buffer, 'from').mockImplementationOnce(() => {
+      throw new Error('decode failed')
+    })
+    await expect(
+      mod.enableManagedConvenience({ data: { rawUserMekBase64: rawMek } }),
+    ).rejects.toThrow('Unlock your vault first')
+    fromSpy.mockRestore()
   })
 
   it('normalizes validator input and propagates seal setup failures', async () => {

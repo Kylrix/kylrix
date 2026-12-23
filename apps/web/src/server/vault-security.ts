@@ -21,8 +21,7 @@ async function currentUserId(): Promise<string | null> {
   return session?.user.id ?? null
 }
 
-function decodeMekBase64(value: unknown): Uint8Array | null {
-  if (typeof value !== 'string') return null
+function decodeMekBase64(value: string): Uint8Array | null {
   const trimmed = value.trim()
   if (!trimmed) return null
   try {
