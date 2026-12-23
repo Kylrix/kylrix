@@ -49,6 +49,7 @@ const state = {
   createError: null as unknown,
   pragmaError: null as unknown,
   pragmaColumns: FULL_COLUMNS,
+  pragmaRows: null as Array<Record<string, unknown>> | null,
   insertFailures: 0,
   insertError: null as unknown,
   insertCalls: [] as Exec[],
@@ -71,6 +72,7 @@ function resetState() {
   state.createError = null
   state.pragmaError = null
   state.pragmaColumns = FULL_COLUMNS
+  state.pragmaRows = null
   state.insertFailures = 0
   state.insertError = null
   state.insertCalls = []
@@ -95,7 +97,10 @@ beforeEach(async () => {
     }
     if (call.sql.startsWith('PRAGMA table_info(team_audit_logs)')) {
       if (state.pragmaError !== null) throw state.pragmaError
-      return { rows: state.pragmaColumns.map((name) => ({ name })), rowsAffected: 0 }
+      return {
+        rows: state.pragmaRows ?? state.pragmaColumns.map((name) => ({ name })),
+        rowsAffected: 0,
+      }
     }
     if (call.sql.startsWith('ALTER TABLE team_audit_logs')) {
       return { rows: [], rowsAffected: 0 }
@@ -156,6 +161,12 @@ describe('ensureAuditSchema', () => {
       'ALTER TABLE team_audit_logs ADD COLUMN path TEXT',
     ])
     expect(sqls.filter((sql) => sql.startsWith('CREATE INDEX'))).toHaveLength(12)
+  })
+
+  it('tolerates pragma rows without column names', async () => {
+    state.pragmaRows = [{ name: null }, { name: 'id' }]
+    await mod.ensureAuditSchema()
+    expect(state.calls.some((call) => call.sql.startsWith('ALTER TABLE'))).toBe(true)
   })
 
   it('retries migration after a failure', async () => {
@@ -439,6 +450,14 @@ describe('auditActorFromBearer', () => {
         tokenId: 'token-2',
       } as never),
     ).toMatchObject({ actorType: 'pat', actorId: 'token-2' })
+    expect(
+      mod.auditActorFromBearer({
+        kind: 'pat',
+        userId: 'u4',
+        agentId: null,
+        tokenId: null,
+      } as never),
+    ).toMatchObject({ actorType: 'pat', actorId: null })
   })
 })
 
