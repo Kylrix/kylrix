@@ -198,6 +198,18 @@ describe('vault cache read and write', () => {
       savedAt: '2026-01-03',
       fromFallback: false,
     })
+
+    setEntry(vaultTotpFallbackKey('u2'), [{ id: 't-undated' }])
+    await expect(readVaultTotpCache('u2')).resolves.toEqual({
+      items: [{ id: 't-undated' }],
+      savedAt: null,
+      fromFallback: true,
+    })
+    await expect(readVaultSecretsCache('u3')).resolves.toEqual({
+      items: [],
+      savedAt: null,
+      fromFallback: false,
+    })
   })
 
   it('writes scoped and fallback caches with dedupe and sorting', async () => {
@@ -224,6 +236,14 @@ describe('vault cache read and write', () => {
     ] as never)
     expect(totpScoped).toEqual([{ id: 't2', workspaceIds: ['team'], updatedAt: '2026-01-01' }])
     expect(state.caches.get(vaultTotpFallbackKey('u1'))).toHaveLength(2)
+  })
+
+  it('keeps the first duplicate when an older row follows', async () => {
+    const result = await writeVaultSecretsCache('u1', null, [
+      vaultRow({ id: 'p1', title: 'Newer', updatedAt: '2026-02-01T00:00:00.000Z' }),
+      vaultRow({ id: 'p1', title: 'Older', updatedAt: '2026-01-01T00:00:00.000Z' }),
+    ])
+    expect(result).toEqual([expect.objectContaining({ id: 'p1', title: 'Newer' })])
   })
 
   it('writes empty caches for non-array inputs', async () => {
@@ -325,6 +345,37 @@ describe('vault secret cache mutations', () => {
     ])
   })
 
+  it('handles invalid row ids when merging fallback and scoped caches', async () => {
+    const personalKey = vaultSecretsCacheKey('u1', 'personal')
+    const totpKey = vaultTotpCacheKey('u1', 'personal')
+    state.keys.add(personalKey)
+    state.keys.add(totpKey)
+    seedCache(personalKey, [vaultRow({ id: 'keep' })])
+    seedCache(totpKey, [{ id: 'keep-t' }])
+
+    await putVaultCacheRow(vaultRow({ id: '', workspaceId: 'team' }), 'u1')
+    await putVaultTotpCacheRow(
+      { id: '', userId: 'u1', workspaceId: 'team' } as never,
+      'u1',
+    )
+    expect((state.caches.get(personalKey) as Array<{ id: string }>).map((row) => row.id)).toEqual([
+      'keep',
+    ])
+    expect((state.caches.get(totpKey) as Array<{ id: string }>).map((row) => row.id)).toEqual([
+      'keep-t',
+    ])
+  })
+
+  it('removes rows using a shelf-resolved user', async () => {
+    seedCache('shell', [{ user: { id: 'shelf-remove' } }])
+    seedCache(vaultSecretsFallbackKey('shelf-remove'), [vaultRow({ id: 'r1' })])
+    seedCache(vaultTotpFallbackKey('shelf-remove'), [{ id: 'r1' }])
+    await removeVaultCacheRow('r1')
+    await removeVaultTotpCacheRow('r1')
+    expect(state.caches.get(vaultSecretsFallbackKey('shelf-remove'))).toEqual([])
+    expect(state.caches.get(vaultTotpFallbackKey('shelf-remove'))).toEqual([])
+  })
+
   it('resolves the shelf user when no hint is provided', async () => {
     seedCache('shell', [{ user: { id: 'shelf-user' } }])
     await putVaultCacheRow(vaultRow({ userId: '' }))
@@ -424,6 +475,17 @@ describe('vault totp cache mutations', () => {
     )
   })
 
+  it('falls back to empty totp fallback storage when reads fail', async () => {
+    const fallbackKey = vaultTotpFallbackKey('u1')
+    state.failCacheKeys.add(fallbackKey)
+    await putVaultTotpCacheRow({ id: 'recovered', userId: 'u1' } as never, 'u1')
+    expect(
+      (state.caches.get(fallbackKey) as Array<{ id: string }>).some(
+        (row) => row.id === 'recovered',
+      ),
+    ).toBe(true)
+  })
+
   it('resolves shelf users for totp mutation helpers', async () => {
     seedCache('shell', [{ user: { id: 'shelf-user' } }])
     await putVaultTotpCacheRow({ id: 't-shelf', userId: '' } as never)
@@ -474,5 +536,31 @@ describe('finding cached vault rows', () => {
       savedAt: '2026-03-01',
     })
     await expect(findCachedTotpSecret('missing')).resolves.toBeNull()
+
+    state.keys.clear()
+    state.entries.clear()
+    state.failEntryKeys.clear()
+    const failingKey = vaultSecretsCacheKey('u3', 'personal')
+    state.keys.add(failingKey)
+    state.failEntryKeys.add(failingKey)
+    await expect(findCachedVaultSecret('missing')).resolves.toBeNull()
+
+    state.keys.clear()
+    state.entries.clear()
+    state.failEntryKeys.clear()
+    const undatedSecretKey = vaultSecretsCacheKey('u4', 'personal')
+    const undatedTotpKey = vaultTotpCacheKey('u4', 'personal')
+    state.keys.add(undatedSecretKey)
+    state.keys.add(undatedTotpKey)
+    setEntry(undatedSecretKey, [{ id: 'v-undated' }])
+    setEntry(undatedTotpKey, [{ id: 't-undated' }])
+    await expect(findCachedVaultSecret('v-undated')).resolves.toEqual({
+      row: { id: 'v-undated' },
+      savedAt: null,
+    })
+    await expect(findCachedTotpSecret('t-undated')).resolves.toEqual({
+      row: { id: 't-undated' },
+      savedAt: null,
+    })
   })
 })

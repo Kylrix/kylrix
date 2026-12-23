@@ -66,7 +66,6 @@ function scopeableRows<T extends LocalRow & ScopeableRow>(rows: unknown): T[] {
 function dedupeById<T extends LocalRow>(rows: T[]): T[] {
   const byId = new Map<string, T>()
   for (const row of scopeableRows<T & ScopeableRow>(rows) as T[]) {
-    if (typeof row.id !== 'string' || !row.id) continue
     const previous = byId.get(row.id)
     if (!previous || compareMergePreference(row, previous) > 0) {
       byId.set(row.id, row)
@@ -186,9 +185,8 @@ export async function resolveCachedShelfUserId(): Promise<string | null> {
   }
 }
 
-function parseScopedKey(key: string, prefix: string, userId: string): string | null {
+function parseScopedKey(key: string, prefix: string, userId: string): string {
   const head = `${prefix}${userId}_`
-  if (!key.startsWith(head)) return null
   return key.slice(head.length) || 'personal'
 }
 
@@ -208,7 +206,6 @@ async function upsertVaultCacheRow(userId: string, row: VaultSecretRow): Promise
   const keys = await listCacheKeys(`${VAULT_CACHE_PREFIX}${userId}_`)
   for (const key of keys) {
     const scope = parseScopedKey(key, VAULT_CACHE_PREFIX, userId)
-    if (scope === null) continue
     const existing = await readCache<VaultSecretRow>(key).catch(() => [])
     const winner =
       chooseMergeRow<LocalRow>(existing.find((item) => item.id === row.id), row) ?? row
@@ -266,7 +263,6 @@ async function upsertTotpCacheRow(userId: string, row: TotpSecretRow): Promise<v
   const keys = await listCacheKeys(`${TOTP_CACHE_PREFIX}${userId}_`)
   for (const key of keys) {
     const scope = parseScopedKey(key, TOTP_CACHE_PREFIX, userId)
-    if (scope === null) continue
     const existing = await readCache<TotpSecretRow>(key).catch(() => [])
     const winner =
       chooseMergeRow<LocalRow>(existing.find((item) => item.id === row.id), row) ?? row
