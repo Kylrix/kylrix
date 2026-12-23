@@ -36,7 +36,10 @@ function normalizeTrashRows(rows: Array<TrashItem | null | undefined>): TrashIte
     byKey.set(itemKey(row), {
       kind: row.kind,
       id: row.id,
-      title: row.title || fallbackTitle(row.kind, row),
+      title:
+        typeof row.title === 'string' && row.title
+          ? row.title
+          : fallbackTitle(row.kind, row),
       deletedAt: row.deletedAt || new Date().toISOString(),
       ...(payload ? { payload } : {}),
     })
