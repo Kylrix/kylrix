@@ -837,8 +837,7 @@ export type WorkspaceObjectRewrapCandidates = {
   candidates: WorkspaceObjectRewrapCandidate[]
 }
 
-function metadataWrappedDek(raw: string | null | undefined): string | null {
-  if (!raw) return null
+function metadataWrappedDek(raw: string): string | null {
   const parsed = parseJsonObject(raw)
   return typeof parsed.dek === 'string' && parsed.dek.trim() ? parsed.dek.trim() : null
 }
@@ -884,11 +883,10 @@ export const listWorkspaceObjectRewrapCandidates = createServerFn({ method: 'GET
       id: string,
       metadata: string | null,
     ) => {
-      if (candidates.length >= REWRAP_CANDIDATE_LIMIT) return
       const meta = parseWorkspaceObjectKeyMeta(metadata)
       if (!meta || meta.version !== 2 || meta.workspaceId !== data.workspaceId) return
       if (meta.workspaceKeyId === activeKey.id && meta.epoch === activeKey.epoch) return
-      const wrappedDek = metadataWrappedDek(metadata)
+      const wrappedDek = metadataWrappedDek(metadata!)
       if (!wrappedDek) return
       candidates.push({
         kind,
@@ -912,10 +910,10 @@ export const listWorkspaceObjectRewrapCandidates = createServerFn({ method: 'GET
     const linkedVaultIds = Array.from(new Set(linkedVaultRows.map((row) => row.entityId)))
     const vaultScope =
       linkedVaultIds.length > 0
-        ? (or(
+        ? or(
             eq(vaultItems.workspaceId, data.workspaceId),
             inArray(vaultItems.id, linkedVaultIds),
-          ) ?? eq(vaultItems.workspaceId, data.workspaceId))
+          )!
         : eq(vaultItems.workspaceId, data.workspaceId)
     const vaultRows = await db
       .select({
@@ -1130,11 +1128,11 @@ export const rewrapWorkspaceObjectDek = createServerFn({ method: 'POST' })
     ) {
       return { updated: false }
     }
-    const currentDek = metadataWrappedDek(currentMetadata)
+    const currentDek = metadataWrappedDek(currentMetadata!)
     if (!currentDek || currentDek !== data.fromWrappedDek) return { updated: false }
 
     const merged = {
-      ...parseJsonObject(currentMetadata ?? '{}'),
+      ...parseJsonObject(currentMetadata!),
       keyScheme: 'wdek_v1',
       keyWorkspaceId: data.workspaceId,
       keyId: data.toKeyId,
@@ -1152,7 +1150,7 @@ export const rewrapWorkspaceObjectDek = createServerFn({ method: 'POST' })
               and(
                 eq(vaultItems.id, data.id),
                 eq(vaultItems.isTrashed, false),
-                eq(vaultItems.metadata, currentMetadata ?? ''),
+                eq(vaultItems.metadata, currentMetadata!),
               ),
             )
             .returning({ id: vaultItems.id })
@@ -1163,18 +1161,20 @@ export const rewrapWorkspaceObjectDek = createServerFn({ method: 'POST' })
               and(
                 eq(totpSecrets.id, data.id),
                 eq(totpSecrets.isTrashed, false),
-                eq(totpSecrets.metadata, currentMetadata ?? ''),
+                eq(totpSecrets.metadata, currentMetadata!),
               ),
             )
             .returning({ id: totpSecrets.id })
-    if (updated.length === 0) return { updated: false }
-    await broadcastRealtimeEvent({
-      kind: data.kind === 'vault' ? 'vault' : 'totp',
-      rowId,
-      action: 'update',
-      workspaceId: data.workspaceId,
-      tableId,
-      payload: { id: rowId, workspaceId: data.workspaceId },
-    })
-    return { updated: true }
+    const changed = updated.length > 0
+    await (changed
+      ? broadcastRealtimeEvent({
+          kind: data.kind === 'vault' ? 'vault' : 'totp',
+          rowId,
+          action: 'update',
+          workspaceId: data.workspaceId,
+          tableId,
+          payload: { id: rowId, workspaceId: data.workspaceId },
+        })
+      : Promise.resolve())
+    return { updated: changed }
   })
