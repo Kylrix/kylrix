@@ -1,5 +1,5 @@
 import { staticPageHead } from '../lib/site-meta'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import {
   ArrowRight,
@@ -57,16 +57,12 @@ function DiscordConnectPage() {
   const config = Route.useLoaderData()
   const search = Route.useSearch()
   const autoRedirect = search.auto === 'true' || search.redirect === 'true'
-  const [applicationId, setApplicationId] = useState(
-    search.client_id || search.app_id || config.applicationId,
-  )
-  const [generatedUrl, setGeneratedUrl] = useState('')
+  const initialApplicationId = search.client_id || search.app_id || config.applicationId
+  const [applicationId, setApplicationId] = useState(initialApplicationId)
+  const [generatedUrl, setGeneratedUrl] = useState(() => installUrlFor(initialApplicationId))
   const [copiedCmd, setCopiedCmd] = useState<string | null>(null)
 
-  const effectiveInstallUrl = useMemo(
-    () => generatedUrl || installUrlFor(applicationId),
-    [generatedUrl, applicationId],
-  )
+  const effectiveInstallUrl = generatedUrl
 
   useEffect(() => {
     if (autoRedirect && effectiveInstallUrl) window.location.href = effectiveInstallUrl
