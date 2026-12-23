@@ -155,7 +155,13 @@ export const getAdminGate = createServerFn({ method: 'GET' }).handler(
   async (): Promise<AdminGateResult> => {
     const user = await loadSessionUser()
     if (!user) return { state: 'unauthenticated' }
-    if (!isAdminAccount(user)) {
+    if (
+      !isAdminAccount({
+        userId: user.id,
+        email: user.email,
+        emailVerified: user.emailVerified,
+      })
+    ) {
       await recordAdminAudit(user, 'admin.access.denied', {
         status: 'denied',
         metadata: {
@@ -177,7 +183,13 @@ async function requireAdmin(): Promise<AdminSession> {
   assertSameOriginAdminRequest()
   const user = await loadSessionUser()
   if (!user) throw new Error('Unauthorized')
-  if (!isAdminAccount(user)) {
+  if (
+    !isAdminAccount({
+      userId: user.id,
+      email: user.email,
+      emailVerified: user.emailVerified,
+    })
+  ) {
     await recordAdminAudit(user, 'admin.access.denied', {
       status: 'denied',
       metadata: {

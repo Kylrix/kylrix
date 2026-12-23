@@ -150,7 +150,13 @@ export async function requireAdminUser(userId: string, source: string): Promise<
   if (!user) {
     throw adminHttpError('Unauthorized', 401, 'unauthorized')
   }
-  if (!isAdminAccount(user)) {
+  if (
+    !isAdminAccount({
+      userId: user.id,
+      email: user.email,
+      emailVerified: user.emailVerified,
+    })
+  ) {
     await recordAuditEvent({
       accountUserId: user.id,
       actorUserId: user.id,
