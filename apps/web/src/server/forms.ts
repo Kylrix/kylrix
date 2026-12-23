@@ -110,8 +110,7 @@ async function formReadScope(userId: string) {
   const parts = [eq(forms.userId, userId)]
   if (wsIds.length > 0) parts.push(inArray(forms.workspaceId, wsIds))
   if (personalOwners.length > 0) {
-    const personalScope = and(isNull(forms.workspaceId), inArray(forms.userId, personalOwners))
-    if (personalScope) parts.push(personalScope)
+    parts.push(and(isNull(forms.workspaceId), inArray(forms.userId, personalOwners))!)
   }
   return parts.length > 1 ? or(...parts) : parts[0]
 }
@@ -119,16 +118,12 @@ async function formReadScope(userId: string) {
 async function formRowReadable(
   userId: string,
   row: { userId: string; workspaceId: string | null },
-  readableWorkspaceIds?: readonly string[],
-  personalReadOwners?: readonly string[],
 ): Promise<boolean> {
   if (row.workspaceId) {
-    const wsIds = readableWorkspaceIds ?? (await myWorkspaceIds(userId))
-    return wsIds.includes(row.workspaceId)
+    return (await myWorkspaceIds(userId)).includes(row.workspaceId)
   }
   if (row.userId === userId) return true
-  const owners = personalReadOwners ?? (await getPersonalWorkspaceGrants(userId)).readOwnerIds
-  return owners.includes(row.userId)
+  return (await getPersonalWorkspaceGrants(userId)).readOwnerIds.includes(row.userId)
 }
 
 export const listForms = createServerFn({ method: 'GET' }).handler(async (): Promise<Form[]> => {
