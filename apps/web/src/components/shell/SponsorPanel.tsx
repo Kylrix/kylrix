@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   Award,
   Check,
@@ -83,6 +83,7 @@ function SponsorPanelContent({ api, signedIn }: { api: SidebarLayerApi; signedIn
   const [isAnonymous, setIsAnonymous] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const submittingRef = useRef(false)
 
   useEffect(() => {
     let cancelled = false
@@ -90,7 +91,7 @@ function SponsorPanelContent({ api, signedIn }: { api: SidebarLayerApi; signedIn
       .then((next) => {
         if (cancelled) return
         setData(next)
-        if (next.viewerName) setName((current) => current || next.viewerName || '')
+        if (next.viewerName) setName((current) => current || next.viewerName)
       })
       .catch(() => undefined)
     return () => {
@@ -102,11 +103,8 @@ function SponsorPanelContent({ api, signedIn }: { api: SidebarLayerApi; signedIn
   const resolvedBadge = resolveBadgeForAmount(amount)
 
   const submit = async () => {
-    if (submitting) return
-    if (amount < 1) {
-      setError('Minimum sponsorship amount is $1.00 USD.')
-      return
-    }
+    if (submittingRef.current) return
+    submittingRef.current = true
     setSubmitting(true)
     setError(null)
     try {
@@ -130,6 +128,7 @@ function SponsorPanelContent({ api, signedIn }: { api: SidebarLayerApi; signedIn
     } catch {
       setError('Could not start sponsorship checkout. Please try again.')
     } finally {
+      submittingRef.current = false
       setSubmitting(false)
     }
   }
