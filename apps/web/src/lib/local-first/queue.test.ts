@@ -106,6 +106,18 @@ describe('pending upserts and deletes', () => {
     expect(keptRestore.expectedUpdatedAt).toBeNull()
   })
 
+  it('queues entries without touching window when unavailable', async () => {
+    vi.stubGlobal('window', undefined)
+    try {
+      const entry = await enqueuePending('idea', 'no-window', 'upsert')
+      const move = await enqueuePendingMove('idea', 'no-window')
+      expect(entry.id).toBe('no-window')
+      expect(move.action).toBe('move')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('handles move queue mutations and acknowledgements', async () => {
     const move = await enqueuePendingMove('event', 'e1')
     expect(move).toMatchObject({ key: 'move:event:e1', action: 'move', attempts: 0 })
