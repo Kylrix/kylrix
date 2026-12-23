@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useRouter } from '@tanstack/react-router'
 import {
   Activity,
@@ -74,6 +74,7 @@ export function SecurityManagerPanel({ hasTeams }: { hasTeams: boolean }) {
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState<string | null>(null)
   const [origin, setOrigin] = useState('')
+  const busyRef = useRef(false)
 
   useEffect(() => {
     setOrigin(window.location.origin)
@@ -97,7 +98,8 @@ export function SecurityManagerPanel({ hasTeams }: { hasTeams: boolean }) {
   }, [load])
 
   const runAction = async (key: string, action: () => Promise<unknown>) => {
-    if (busy) return
+    if (busyRef.current) return
+    busyRef.current = true
     setBusy(key)
     setError(null)
     try {
@@ -107,12 +109,14 @@ export function SecurityManagerPanel({ hasTeams }: { hasTeams: boolean }) {
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Action failed')
     } finally {
+      busyRef.current = false
       setBusy(null)
     }
   }
 
   const scan = async () => {
-    if (busy) return
+    if (busyRef.current) return
+    busyRef.current = true
     setBusy('scan')
     setError(null)
     try {
@@ -120,6 +124,7 @@ export function SecurityManagerPanel({ hasTeams }: { hasTeams: boolean }) {
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Scan failed')
     } finally {
+      busyRef.current = false
       setBusy(null)
     }
   }
