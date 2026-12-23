@@ -154,7 +154,7 @@ function clientFromUserAgent(userAgent: string | null | undefined): string | nul
   const value = userAgent?.trim() ?? ''
   if (!value) return null
   const product = value.split(/\s+/)[0]?.split('/')[0]?.trim()
-  return (product || value).slice(0, 80) || null
+  return (product || value).slice(0, 80)
 }
 
 function mergeScopes(target: Set<string>, raw: unknown) {
@@ -168,7 +168,6 @@ function updateActivity(
   lastClient: string | null,
 ) {
   for (const key of keys) {
-    if (!key) continue
     const previous = activityByKey.get(key)
     const previousAt = previous?.lastActiveAt ? epoch(previous.lastActiveAt) : 0
     const nextAt = lastActiveAt ? epoch(lastActiveAt) : 0
