@@ -28,6 +28,11 @@ describe('verifyBlockBeeWebhookPostSignature', () => {
     expect(verifyBlockBeeWebhookPostSignature(`${body} `, sig)).toBe(false)
   })
 
+  it('falls back to the default public key when no key is configured', () => {
+    delete process.env.BLOCKBEE_WEBHOOK_PUBLIC_KEY_PEM
+    expect(verifyBlockBeeWebhookPostSignature('body', 'YWJj')).toBe(false)
+  })
+
   it('rejects missing inputs and malformed signatures', () => {
     expect(verifyBlockBeeWebhookPostSignature('', 'sig')).toBe(false)
     expect(verifyBlockBeeWebhookPostSignature('body', '')).toBe(false)
@@ -88,5 +93,18 @@ describe('fetchBlockBeeCheckoutState', () => {
     expect(await fetchBlockBeeCheckoutState('p1')).toBe('unknown')
 
     expect(mockFetch.mock.calls[0]?.[0]).toContain('https://blockbee.test/checkout/logs/?apikey=key&token=p%201')
+  })
+
+  it('uses the default BlockBee API base when unset', async () => {
+    process.env.BLOCKBEE_API = 'key'
+    delete process.env.BLOCKBEE_API_BASE
+    const mockFetch = vi.fn().mockResolvedValueOnce(
+      new Response(JSON.stringify({ status: 'success', is_paid: true }), { status: 200 }),
+    )
+    vi.stubGlobal('fetch', mockFetch)
+    expect(await fetchBlockBeeCheckoutState('p1')).toBe('paid')
+    expect(mockFetch.mock.calls[0]?.[0]).toBe(
+      'https://api.blockbee.io/checkout/logs/?apikey=key&token=p1',
+    )
   })
 })
