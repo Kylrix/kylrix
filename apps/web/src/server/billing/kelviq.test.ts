@@ -75,6 +75,15 @@ describe('Kelviq configuration and exports', () => {
     const mod = await load()
     expect(mod.isKelviqConfigured()).toBe(false)
     expect(() => mod.getKelviqClient()).toThrow('KELVIQ_SERVER_API_KEY is not configured')
+    await expect(
+      mod.ensureKelviqDiscountCode({
+        couponId: 'save-10',
+        planIdentifier: 'pro',
+        discountPercent: 10,
+        redemptionLimit: 1,
+        redemptionCount: 0,
+      }),
+    ).rejects.toThrow('KELVIQ_SERVER_API_KEY is not configured')
   })
 
   it('maps plan identifiers and charge periods', async () => {
@@ -110,6 +119,14 @@ describe('Kelviq configuration and exports', () => {
     })
     expect(mod.resolveKelviqPlan('FREE')).toBeNull()
     expect(mod.resolveKelviqPlan('')).toBeNull()
+    expect(mod.resolveKelviqPlan('PRO_MONTH', 0)).toMatchObject({
+      chargePeriod: 'MONTHLY',
+      months: 1,
+    })
+    expect(mod.resolveKelviqPlan('PRO_MONTH', Number.NaN)).toMatchObject({
+      chargePeriod: 'MONTHLY',
+      months: 1,
+    })
 
     expect(mod.tierFromKelviqPlanIdentifier('Teams Yearly')).toBe('TEAMS')
     expect(mod.tierFromKelviqPlanIdentifier('team')).toBe('TEAMS')
@@ -152,6 +169,7 @@ describe('ensureKelviqDiscountCode', () => {
     fetchMock.mockResolvedValueOnce(
       response({
         results: [
+          {},
           { code: 'SAVE10', discountType: 'PERCENTAGE', percentageOff: 10, isActive: true },
         ],
       }),
@@ -270,6 +288,16 @@ describe('ensureKelviqDiscountCode', () => {
       redemptionCount: 1,
     })
     expect(JSON.parse(fetchMock.mock.calls[6][1].body).maxRedemptions).toBe(9)
+
+    fetchMock
+      .mockResolvedValueOnce(response([]))
+      .mockResolvedValueOnce(response({}))
+    await mod.ensureKelviqDiscountCode({
+      ...baseInput,
+      redemptionLimit: 10,
+      redemptionCount: 0,
+    })
+    expect(JSON.parse(fetchMock.mock.calls[8][1].body).maxRedemptions).toBe(10)
   })
 
   it('caches product ids per plan and rejects plans without products', async () => {
@@ -295,6 +323,13 @@ describe('ensureKelviqDiscountCode', () => {
       .mockResolvedValueOnce(response({ product: {} }))
     await expect(
       fresh.ensureKelviqDiscountCode({ ...baseInput, couponId: 'three' }),
+    ).rejects.toThrow('Kelviq plan "pro" has no product id')
+
+    fetchMock
+      .mockResolvedValueOnce(response([]))
+      .mockResolvedValueOnce(response({ product: null }))
+    await expect(
+      fresh.ensureKelviqDiscountCode({ ...baseInput, couponId: 'four' }),
     ).rejects.toThrow('Kelviq plan "pro" has no product id')
   })
 
@@ -360,6 +395,11 @@ describe('ensureKelviqDiscountCode', () => {
       'failed (400): not-json',
     )
 
+    fetchMock.mockResolvedValueOnce(response('', 503))
+    await expect(mod.ensureKelviqDiscountCode(baseInput)).rejects.toThrow(
+      'Kelviq API GET /discount/?search=SAVE10&page_size=100 failed (503)',
+    )
+
     fetchMock.mockRejectedValueOnce(new Error('network down'))
     await expect(mod.ensureKelviqDiscountCode(baseInput)).rejects.toThrow('network down')
   })
@@ -383,10 +423,20 @@ describe('ensureKelviqDiscountCode', () => {
     expect(fetchMock.mock.calls[0][0]).toContain(`search=${first}`)
   })
 
+  it('treats object responses without a results array as no matches', async () => {
+    const mod = await load()
+    process.env.KELVIQ_SERVER_API_KEY = 'key'
+    fetchMock
+      .mockResolvedValueOnce(response({ notResults: true }))
+      .mockResolvedValueOnce(response({ product: { id: 'prod' } }))
+      .mockResolvedValueOnce(response({}))
+    await expect(mod.ensureKelviqDiscountCode(baseInput)).resolves.toBe('SAVE10')
+  })
+
   it('uses default lookup paging with encoded coupon codes', async () => {
     const mod = await load()
     process.env.KELVIQ_SERVER_API_KEY = 'key'
-    fetchMock.mockResolvedValueOnce(response({ notResults: true })).mockResolvedValueOnce(response({ detail: 'bad' }, 500))
+    fetchMock.mockResolvedValueOnce(response('"plain"')).mockResolvedValueOnce(response({ detail: 'bad' }, 500))
     await expect(
       mod.ensureKelviqDiscountCode({ ...baseInput, couponId: 'abc-123' }),
     ).rejects.toThrow('Kelviq API GET /catalog/plans/pro/ failed (500): bad')
