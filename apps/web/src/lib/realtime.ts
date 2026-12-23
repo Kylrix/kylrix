@@ -94,8 +94,9 @@ function realtimeSocketUrl(room: string): string {
   return `${protocol}://${host}/room/${encodeURIComponent(room)}`
 }
 
-function hexToBytes(value: string): Uint8Array {
-  const bytes = new Uint8Array(value.length / 2)
+function hexToBytes(value: string): Uint8Array<ArrayBuffer> {
+  const buffer = new ArrayBuffer(value.length / 2)
+  const bytes = new Uint8Array(buffer)
   for (let index = 0; index < bytes.length; index += 1) {
     bytes[index] = Number.parseInt(value.slice(index * 2, index * 2 + 2), 16)
   }
@@ -287,8 +288,8 @@ export function connectRealtime(userId: string | null): () => void {
     try {
       const result = await pollRealtimeEvents({ data: { cursor } })
       if (isClosed()) return
-      if (typeof result?.cursor === 'number') cursor = result.cursor
-      const events = Array.isArray(result?.events) ? result.events : []
+      if (typeof result.cursor === 'number') cursor = result.cursor
+      const events = result.events
       for (const event of events) emitParsed(event)
       pollAttempts = 0
       announceConnected()

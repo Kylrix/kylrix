@@ -345,6 +345,7 @@ function CouponCopyButton({
   absolute = false,
   size = 'md',
   title,
+  nested = false,
 }: {
   value: string
   label?: string

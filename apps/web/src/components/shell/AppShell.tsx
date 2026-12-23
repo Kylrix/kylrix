@@ -178,7 +178,7 @@ function SidebarSupportLinks({
         onMouseLeave={(event) =>
           hover(event, {
             color: '#6366F1',
-            backgroundColor: 'var(--ob-canvas)',
+            background: 'var(--ob-canvas)',
             border: 'rgba(99, 102, 241, 0.2)',
           })
         }

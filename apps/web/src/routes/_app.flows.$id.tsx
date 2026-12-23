@@ -47,22 +47,6 @@ import { validateFlowDraft } from '../lib/flows/flow-catalog'
 import type { FlowDraftStep, FlowDraftTrigger, FlowParams } from '../lib/flows/flow-catalog'
 
 export const Route = createFileRoute('/_app/flows/$id')({
-  head: ({ loaderData, params }) => {
-    const flow = loaderData?.flow ?? null
-    const title = flow?.name || 'Flow'
-    return pageHead({
-      title: `${title} · Kylrix`,
-      description: plainExcerpt(flow?.description, 'Automate this workflow on Kylrix.', 160),
-      path: `/flows/${params.id}`,
-      image: ogImageUrl({
-        kind: 'flow',
-        id: params.id,
-        version: flow?.version ? String(flow.version) : null,
-      }),
-      imageAlt: title,
-      noindex: Boolean(flow) && !flow?.isPublic,
-    })
-  },
   loader: async ({ params }) => {
     if (typeof window !== 'undefined') {
       const snapshot = getShellState()
@@ -92,6 +76,22 @@ export const Route = createFileRoute('/_app/flows/$id')({
         fromServer: false,
       }
     }
+  },
+  head: ({ loaderData, params }) => {
+    const flow = loaderData?.flow ?? null
+    const title = flow?.name || 'Flow'
+    return pageHead({
+      title: `${title} · Kylrix`,
+      description: plainExcerpt(flow?.description, 'Automate this workflow on Kylrix.', 160),
+      path: `/flows/${params.id}`,
+      image: ogImageUrl({
+        kind: 'flow',
+        id: params.id,
+        version: flow?.version ? String(flow.version) : null,
+      }),
+      imageAlt: title,
+      noindex: Boolean(flow) && !flow?.isPublic,
+    })
   },
   component: FlowDetailPage,
 })

@@ -1,5 +1,6 @@
 import { ulid } from '@kylrix/protocol'
 import { createServerFn } from '@tanstack/react-start'
+import type { JsonObject } from '../lib/json-value'
 import { getRequestHeaders } from '@tanstack/react-start/server'
 import { and, desc, eq, inArray, or, sql } from 'drizzle-orm'
 import { auth } from './auth'
@@ -63,7 +64,7 @@ export type SecurityEvent = {
   path: string | null
   ip: string | null
   userAgent: string | null
-  metadata: Record<string, unknown> | null
+  metadata: JsonObject | null
   createdAt: string
 }
 
@@ -173,19 +174,19 @@ async function requireTeams(userId: string): Promise<void> {
   }
 }
 
-function parseRecord(raw: unknown): Record<string, unknown> {
+function parseRecord(raw: unknown): JsonObject {
   if (!raw) return {}
   if (typeof raw === 'string') {
     try {
       const parsed: unknown = JSON.parse(raw)
       return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-        ? (parsed as Record<string, unknown>)
+        ? (parsed as JsonObject)
         : {}
     } catch {
       return {}
     }
   }
-  if (typeof raw === 'object' && !Array.isArray(raw)) return { ...(raw as Record<string, unknown>) }
+  if (typeof raw === 'object' && !Array.isArray(raw)) return { ...(raw as JsonObject) }
   return {}
 }
 
@@ -409,7 +410,7 @@ async function insertEvent(input: {
     path: event.path,
     ip: event.ip,
     userAgent: event.userAgent,
-    metadata: input.metadata ?? null,
+    metadata: (input.metadata as JsonObject | null | undefined) ?? null,
     createdAt: event.createdAt,
   }
 }

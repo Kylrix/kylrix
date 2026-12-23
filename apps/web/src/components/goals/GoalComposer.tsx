@@ -68,7 +68,7 @@ function GoalComposerContent({
     () =>
       api.subscribe((payload) => {
         if (!payload || typeof payload !== 'object') return
-        const message = payload as Partial<DatePickerMessage & TagPickerMessage>
+        const message = payload as Partial<DatePickerMessage | TagPickerMessage>
         if (message.type === 'date-picked') {
           const value = message.value
           setDueDate(value ? new Date(`${value}T12:00:00`).toISOString() : '')

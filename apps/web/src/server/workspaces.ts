@@ -46,6 +46,14 @@ export type WorkspaceAccess = {
   isOwner: boolean
 }
 
+function normalizeWorkspaceKeyScheme(raw: unknown): Workspace['keyScheme'] {
+  return raw === 'pending' || raw === 'wdek_v1' ? raw : 'legacy'
+}
+
+function toWorkspaceAccessScope(value: string | undefined): WorkspaceAccessScope | undefined {
+  return value === 'read' || value === 'write' || value === 'admin' ? value : undefined
+}
+
 function normalizeAccessScope(role: string, raw: string | null | undefined): WorkspaceAccessScope {
   if (role === 'owner' || role === 'admin') return 'admin'
   if (raw === 'read' || raw === 'write' || raw === 'admin') return raw
@@ -787,10 +795,7 @@ export const listWorkspaces = createServerFn({ method: 'GET' }).handler(
         role: 'owner' as const,
         scope: 'admin' as const,
         keychainScope: true,
-        keyScheme:
-          row.keyScheme === 'pending' || row.keyScheme === 'wdek_v1'
-            ? row.keyScheme
-            : 'legacy',
+        keyScheme: normalizeWorkspaceKeyScheme(row.keyScheme),
       })),
       ...shared.map((row) => {
         const membership = memberById.get(row.id)
@@ -804,10 +809,7 @@ export const listWorkspaces = createServerFn({ method: 'GET' }).handler(
           role: 'member' as const,
           scope: normalizeAccessScope(role, membership?.accessScope),
           keychainScope: normalizeKeychainScope(role, membership?.keychainScope),
-          keyScheme:
-            row.keyScheme === 'pending' || row.keyScheme === 'wdek_v1'
-              ? row.keyScheme
-              : 'legacy',
+          keyScheme: normalizeWorkspaceKeyScheme(row.keyScheme),
         }
       }),
     ].sort((a, b) => a.name.localeCompare(b.name))
@@ -1154,10 +1156,7 @@ export const updateWorkspaceMember = createServerFn({ method: 'POST' })
     (input: { workspaceId: string; userId: string; scope?: string; keychainScope?: boolean }) => ({
       workspaceId: String(input.workspaceId),
       userId: String(input.userId),
-      scope:
-        input.scope === 'read' || input.scope === 'write' || input.scope === 'admin'
-          ? input.scope
-          : null,
+      scope: toWorkspaceAccessScope(input.scope) ?? null,
       keychainScope: Boolean(input.keychainScope),
     }),
   )
@@ -1818,10 +1817,7 @@ export const ensureWorkspaceInviteForPermissions = createServerFn({ method: 'POS
       noReuse?: boolean
     }) => ({
       workspaceId: String(input.workspaceId),
-      scope:
-        input.scope === 'write' || input.scope === 'admin' || input.scope === 'read'
-          ? input.scope
-          : ('read' as WorkspaceAccessScope),
+      scope: toWorkspaceAccessScope(input.scope) ?? 'read',
       keychainScope: Boolean(input.keychainScope),
       label: input.label === undefined ? null : String(input.label).trim().slice(0, 80) || null,
       ...normalizeExpiryValidatorInput(input),
@@ -1867,10 +1863,7 @@ export const updateWorkspaceScopedInvite = createServerFn({ method: 'POST' })
     }) => ({
       workspaceId: String(input.workspaceId),
       id: String(input.id),
-      scope:
-        input.scope === 'write' || input.scope === 'admin' || input.scope === 'read'
-          ? input.scope
-          : undefined,
+      scope: toWorkspaceAccessScope(input.scope),
       keychainScope:
         typeof input.keychainScope === 'boolean' ? input.keychainScope : undefined,
       label:
@@ -1918,10 +1911,7 @@ export const updateWorkspaceDefaultInvite = createServerFn({ method: 'POST' })
       expiresInDays?: number | null
     }) => ({
       workspaceId: String(input.workspaceId),
-      scope:
-        input.scope === 'write' || input.scope === 'admin' || input.scope === 'read'
-          ? input.scope
-          : undefined,
+      scope: toWorkspaceAccessScope(input.scope),
       keychainScope:
         typeof input.keychainScope === 'boolean' ? input.keychainScope : undefined,
       ...normalizeExpiryValidatorInput(input),

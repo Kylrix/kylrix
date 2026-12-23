@@ -13,6 +13,16 @@ import { getCurrentSession } from '../server/session'
 import { MarkdownContent } from '../components/markdown/MarkdownContent'
 
 export const Route = createFileRoute('/form/$id')({
+  loader: async ({ params }) => {
+    const [user, form] = await Promise.all([
+      getCurrentSession().catch(() => null),
+      getPublicForm({ data: { id: params.id } }).catch(() => null),
+    ])
+    const comments = form
+      ? await listObjectComments({ data: { targetType: 'form', targetId: form.id } }).catch(() => [])
+      : []
+    return { signedIn: Boolean(user), form, comments }
+  },
   head: ({ loaderData, params }) => {
     const form = loaderData?.form ?? null
     const title = form?.title || 'Form'
@@ -24,16 +34,6 @@ export const Route = createFileRoute('/form/$id')({
       imageAlt: title,
       type: 'article',
     })
-  },
-  loader: async ({ params }) => {
-    const [user, form] = await Promise.all([
-      getCurrentSession().catch(() => null),
-      getPublicForm({ data: { id: params.id } }).catch(() => null),
-    ])
-    const comments = form
-      ? await listObjectComments({ data: { targetType: 'form', targetId: form.id } }).catch(() => [])
-      : []
-    return { signedIn: Boolean(user), form, comments }
   },
   component: PublicFormPage,
 })

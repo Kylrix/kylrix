@@ -49,7 +49,7 @@ async function runDdl(ddl: string, tolerate?: RegExp): Promise<void> {
   try {
     await db.run(sql.raw(ddl))
   } catch (err: unknown) {
-    const e = err as { message?: string; cause?: { message?: string }; code?: string }
+    const e = err as { message?: string; cause?: { message?: string; code?: string }; code?: string }
     const message = [e.message, e.cause?.message, e.code, e.cause?.code]
       .filter(Boolean)
       .join(' | ')
@@ -136,10 +136,6 @@ function decryptEnvelope(envelope: string, key: Buffer, aad: Buffer | null): str
   let decrypted = decipher.update(ciphertextB64, 'base64', 'utf8')
   decrypted += decipher.final('utf8')
   return decrypted
-}
-
-function encryptWithKey(plaintext: string, key: Buffer): string {
-  return encryptEnvelope(plaintext, key, null)
 }
 
 function decryptWithKey(envelope: string, key: Buffer): string {

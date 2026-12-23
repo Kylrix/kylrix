@@ -708,6 +708,7 @@ function parseFirstPartyClient(value: unknown): FirstPartyClientStamp | null {
 
 type PluginKeyResult = {
   id: string
+  referenceId?: string | null
   name?: string | null
   prefix?: string | null
   start?: string | null

@@ -1,4 +1,5 @@
 import { createServerFn } from '@tanstack/react-start'
+import type { JsonObject } from '../lib/json-value'
 import { getRequestHeaders } from '@tanstack/react-start/server'
 import { and, asc, desc, eq, gt, inArray, lte, or } from 'drizzle-orm'
 import { rawAuth } from './auth'
@@ -22,8 +23,8 @@ export type PolledRealtimeEvent = {
   projectId: string | null
   tableId: string
   timestamp: number
-  payload: Record<string, unknown> | null
-  data: Record<string, unknown> | null
+  payload: JsonObject | null
+  data: JsonObject | null
 }
 
 export type PollRealtimeResult = {
@@ -31,12 +32,12 @@ export type PollRealtimeResult = {
   events: PolledRealtimeEvent[]
 }
 
-function parsePayload(raw: string | null): Record<string, unknown> | null {
+function parsePayload(raw: string | null): JsonObject | null {
   if (!raw) return null
   try {
     const value = JSON.parse(raw)
     if (!value || typeof value !== 'object' || Array.isArray(value)) return null
-    return value as Record<string, unknown>
+    return value as JsonObject
   } catch {
     return null
   }

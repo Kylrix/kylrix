@@ -489,12 +489,6 @@ export class ApiError extends Error {
 
 const authAttempts = new Map<string, { count: number; resetAt: number }>()
 
-function authThrottleBlocked(key: string, max: number): number {
-  const entry = authAttempts.get(key)
-  if (!entry || entry.resetAt <= Date.now()) return 0
-  return entry.count >= max ? entry.resetAt - Date.now() : 0
-}
-
 function authThrottle(key: string, max: number, windowMs: number): number {
   const now = Date.now()
   if (authAttempts.size > 5000) {
@@ -1257,7 +1251,7 @@ async function ensureTotpWorkspaceAccess(
     return
   }
   if (row.userId === userId) {
-    const meta = parseJsonMeta(row.metadata)
+    const meta = parseJsonMeta(row.metadata ?? null)
     const attached = typeof meta.workspaceId === 'string' ? meta.workspaceId : null
     if (attached) {
       const keychainWs = await workspaceKeychainIds(userId)
@@ -3951,7 +3945,7 @@ async function loadFlowActionRow(
   if (actor) {
     const resource = {
       type: 'flow',
-      ownerId: row.ownerId,
+      ownerId: row.ownerId ?? userId,
       title: row.name,
       canonicalId: row.workflowId,
     }
@@ -4202,10 +4196,6 @@ function actorIsAgent(actor?: BearerAuth | null): boolean {
       actor?.category === 'agent_provisioning_key' ||
       actor?.category === 'agent_enclave_token',
   )
-}
-
-function actorBlockedFromIdentityMek(actor?: BearerAuth | null): boolean {
-  return actorIsAgent(actor) || isBoundCollaboratorToken(actor)
 }
 
 function actorHasActiveGrant(
@@ -5562,7 +5552,7 @@ export async function apiGetVaultItem(
 
   return {
     ...shaped,
-    envText: envText ?? shaped.envText ?? null,
+    envText: envText ?? ('envText' in shaped ? shaped.envText : null),
     keyUsed,
   }
 }

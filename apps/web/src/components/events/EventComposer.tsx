@@ -95,7 +95,7 @@ function EventComposerContent({
     () =>
       api.subscribe((payload) => {
         if (!payload || typeof payload !== 'object') return
-        const message = payload as Partial<DateTimePickerMessage & LocationPickerMessage>
+        const message = payload as Partial<DateTimePickerMessage | LocationPickerMessage>
         if (message.type === 'datetime-picked') {
           if (message.start) setStartTime(message.start)
           if (message.end) setEndTime(message.end)

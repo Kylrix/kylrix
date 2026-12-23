@@ -56,7 +56,8 @@ async function deliverNotification(
   if (telegramDelivered) return
 
   const email = input.delivery?.email
-  const to = email?.to?.trim()
+  if (!email) return
+  const to = email.to?.trim()
   if (!to) return
   try {
     const { isLoopsConfigured, sendLoopsEmail } = await import('./email')

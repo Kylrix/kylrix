@@ -68,22 +68,22 @@ export function readKnownAccounts(): KnownAccount[] {
     if (!raw) return []
     const parsed: unknown = JSON.parse(raw)
     if (!Array.isArray(parsed)) return []
-    return parsed
-      .map((entry) => {
-        if (!entry || typeof entry !== 'object') return null
-        const record = entry as Record<string, unknown>
-        const id = typeof record.id === 'string' ? record.id.trim() : ''
-        const email = typeof record.email === 'string' ? record.email.trim() : ''
-        if (!id && !email) return null
-        return {
-          id: id || email.toLowerCase(),
-          email,
-          name: typeof record.name === 'string' ? record.name : null,
-          image: typeof record.image === 'string' ? record.image : null,
-        } satisfies KnownAccount
+    const accounts: KnownAccount[] = []
+    for (const entry of parsed) {
+      if (!entry || typeof entry !== 'object') continue
+      const record = entry as Record<string, unknown>
+      const id = typeof record.id === 'string' ? record.id.trim() : ''
+      const email = typeof record.email === 'string' ? record.email.trim() : ''
+      if (!id && !email) continue
+      accounts.push({
+        id: id || email.toLowerCase(),
+        email,
+        name: typeof record.name === 'string' ? record.name : null,
+        image: typeof record.image === 'string' ? record.image : null,
       })
-      .filter((entry): entry is KnownAccount => Boolean(entry))
-      .slice(0, 10)
+      if (accounts.length >= 10) break
+    }
+    return accounts
   } catch {
     return []
   }

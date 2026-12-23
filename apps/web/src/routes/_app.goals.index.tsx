@@ -110,7 +110,7 @@ function GoalsPage() {
   const cachedGoals = useCachedRows<Goal>('goals')
   const [composerOpen, setComposerOpen] = useState(search.new === true)
   const [filter, setFilter] = useState<GoalStatus | 'all'>('all')
-  const [busyId, setBusyId] = useState<string | null>(null)
+  const [, setBusyId] = useState<string | null>(null)
 
   useEffect(() => {
     if (search.new === true) setComposerOpen(true)

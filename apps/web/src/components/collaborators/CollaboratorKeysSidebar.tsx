@@ -34,14 +34,6 @@ const EXPIRY_OPTIONS: { days: number; label: string }[] = [
   { days: 90, label: '90 days' },
 ]
 
-function accessLabel(value?: string) {
-  const key = String(value || '').toLowerCase()
-  if (key === 'viewer' || key === 'read') return 'Read'
-  if (key === 'editor' || key === 'write') return 'Write'
-  if (key === 'admin' || key === 'manage' || key === 'owner') return 'Admin'
-  return key || 'Read'
-}
-
 function accessValue(value?: string): KeyAccess {
   const key = String(value || '').toLowerCase()
   if (key === 'editor' || key === 'write') return 'editor'

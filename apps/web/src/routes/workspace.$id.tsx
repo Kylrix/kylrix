@@ -15,17 +15,6 @@ type ShellSnapshot = {
 }
 
 export const Route = createFileRoute('/workspace/$id')({
-  head: ({ loaderData, params }) => {
-    const workspace = loaderData?.workspace ?? null
-    const title = workspace?.name || 'Shared workspace'
-    return pageHead({
-      title: `${title} · Kylrix`,
-      description: plainExcerpt(workspace?.description, 'A shared workspace on Kylrix.', 160),
-      path: `/workspace/${params.id}`,
-      image: ogImageUrl({ kind: 'workspace', id: params.id }),
-      imageAlt: title,
-    })
-  },
   loader: async ({ params }) => {
     try {
       const user = await getCurrentSession()
@@ -46,6 +35,17 @@ export const Route = createFileRoute('/workspace/$id')({
         offline: true,
       }
     }
+  },
+  head: ({ loaderData, params }) => {
+    const workspace = loaderData?.workspace ?? null
+    const title = workspace?.name || 'Shared workspace'
+    return pageHead({
+      title: `${title} · Kylrix`,
+      description: plainExcerpt(workspace?.description, 'A shared workspace on Kylrix.', 160),
+      path: `/workspace/${params.id}`,
+      image: ogImageUrl({ kind: 'workspace', id: params.id }),
+      imageAlt: title,
+    })
   },
   component: WorkspaceSharePage,
 })

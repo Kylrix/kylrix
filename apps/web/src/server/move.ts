@@ -1,5 +1,6 @@
 import { ulid } from '@kylrix/protocol'
 import { createServerFn } from '@tanstack/react-start'
+import type { JsonObject } from '../lib/json-value'
 import { getRequestHeaders } from '@tanstack/react-start/server'
 import { and, count, eq, inArray } from 'drizzle-orm'
 import { auth } from './auth'
@@ -242,8 +243,8 @@ export type MoveObjectResult = {
   isWorkspace: boolean
   updatedAt: string
   previousWorkspaceId: string | null
-  entity: Record<string, unknown>
-  row: Record<string, unknown>
+  entity: JsonObject
+  row: JsonObject
 }
 
 const KIND_ALIASES: Record<string, CanonicalObjectKind> = {
@@ -961,7 +962,7 @@ export const moveObjectToWorkspace = createServerFn({ method: 'POST' })
       isWorkspace: Boolean(workspaceId),
       updatedAt,
       previousWorkspaceId: previousKnown,
-      entity,
-      row: entity,
+      entity: entity as JsonObject,
+      row: entity as JsonObject,
     }
   })

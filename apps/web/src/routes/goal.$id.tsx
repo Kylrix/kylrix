@@ -11,6 +11,16 @@ import { getCurrentSession } from '../server/session'
 import { MarkdownContent } from '../components/markdown/MarkdownContent'
 
 export const Route = createFileRoute('/goal/$id')({
+  loader: async ({ params }) => {
+    const [user, goal] = await Promise.all([
+      getCurrentSession().catch(() => null),
+      getPublicGoal({ data: { id: params.id } }).catch(() => null),
+    ])
+    const comments = goal
+      ? await listObjectComments({ data: { targetType: 'goal', targetId: goal.id } }).catch(() => [])
+      : []
+    return { signedIn: Boolean(user), goal, comments }
+  },
   head: ({ loaderData, params }) => {
     const goal = loaderData?.goal ?? null
     const title = goal?.title || 'Shared goal'
@@ -22,16 +32,6 @@ export const Route = createFileRoute('/goal/$id')({
       imageAlt: title,
       type: 'article',
     })
-  },
-  loader: async ({ params }) => {
-    const [user, goal] = await Promise.all([
-      getCurrentSession().catch(() => null),
-      getPublicGoal({ data: { id: params.id } }).catch(() => null),
-    ])
-    const comments = goal
-      ? await listObjectComments({ data: { targetType: 'goal', targetId: goal.id } }).catch(() => [])
-      : []
-    return { signedIn: Boolean(user), goal, comments }
   },
   component: SharedGoalPage,
 })

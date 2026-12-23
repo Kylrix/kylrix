@@ -171,11 +171,13 @@ export function PublicTotpView({
   const unavailable = isTemp ? !tempLoading && (!tempParams || !tempAlive) : !secret
   const needsKey =
     !isTemp &&
-    Boolean(secret) &&
-    !key &&
-    (looksEncrypted(secret.encryptedSecret) ||
-      looksEncrypted(secret.issuer) ||
-      looksEncrypted(secret.accountName))
+    Boolean(
+      secret &&
+        !key &&
+        (looksEncrypted(secret.encryptedSecret) ||
+          looksEncrypted(secret.issuer) ||
+          looksEncrypted(secret.accountName)),
+    )
 
   if (isTemp && tempLoading) {
     return (

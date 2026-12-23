@@ -19,7 +19,6 @@ import type { CouponCheck } from '../server/billing/coupons'
 import { getCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/billing/coupon/$id')({
-  head: ({ params }) => staticPageHead('coupon', `/billing/coupon/${params.id}`),
   loader: async ({ params }) => {
     const user = await getCurrentSession()
     const coupon: CouponCheck | null = user
@@ -27,6 +26,7 @@ export const Route = createFileRoute('/billing/coupon/$id')({
       : null
     return { user, coupon }
   },
+  head: ({ params }) => staticPageHead('coupon', `/billing/coupon/${params.id}`),
   component: CouponPage,
 })
 

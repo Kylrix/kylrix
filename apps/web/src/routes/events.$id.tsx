@@ -57,22 +57,6 @@ function safeMeetingHref(raw: string | null | undefined): string | null {
 }
 
 export const Route = createFileRoute('/events/$id')({
-  head: ({ loaderData, params }) => {
-    const shared = loaderData?.shared ?? null
-    const event = loaderData?.event ?? null
-    const isPublic = Boolean(shared || event?.isPublic)
-    const title = shared?.title || event?.title || 'Shared event'
-    const description = shared?.description ?? event?.description ?? ''
-    return pageHead({
-      title: `${title} · Kylrix`,
-      description: plainExcerpt(description, 'A shared event on Kylrix.', 160),
-      path: `/events/${params.id}`,
-      image: isPublic ? ogImageUrl({ kind: 'event', id: params.id }) : undefined,
-      imageAlt: title,
-      type: 'article',
-      noindex: !isPublic && Boolean(event),
-    })
-  },
   loader: async ({ params }) => {
     if (typeof window !== 'undefined') {
       const snapshot = getShellState()
@@ -129,6 +113,22 @@ export const Route = createFileRoute('/events/$id')({
       : []
     return { signedIn: true, event, shared: null, comments, offline: false, fromServer: true }
   },
+  head: ({ loaderData, params }) => {
+    const shared = loaderData?.shared ?? null
+    const event = loaderData?.event ?? null
+    const isPublic = Boolean(shared || event?.isPublic)
+    const title = shared?.title || event?.title || 'Shared event'
+    const description = shared?.description ?? event?.description ?? ''
+    return pageHead({
+      title: `${title} · Kylrix`,
+      description: plainExcerpt(description, 'A shared event on Kylrix.', 160),
+      path: `/events/${params.id}`,
+      image: isPublic ? ogImageUrl({ kind: 'event', id: params.id }) : undefined,
+      imageAlt: title,
+      type: 'article',
+      noindex: !isPublic && Boolean(event),
+    })
+  },
   component: EventDetailPage,
 })
 
@@ -184,13 +184,13 @@ type EventRouteData = {
 }
 
 function EventDetailPage() {
-  const { openShare } = useShareSidebar()
   const { id } = Route.useParams()
   return <EventDetailContent key={id} />
 }
 
 function EventDetailContent() {
-  const loaderData = Route.useLoaderData<EventRouteData>()
+  const { openShare } = useShareSidebar()
+  const loaderData = Route.useLoaderData()
   const { id } = Route.useParams()
   const router = useRouter()
   const navigate = useNavigate()
@@ -822,10 +822,10 @@ function EventDetailContent() {
             </button>
             <ObjectOverflowButton
               kind="event"
-              id={event.id}
+              id={current.id}
               title={title || 'Untitled'}
-              workspaceId={event.workspaceId ?? null}
-              row={event}
+              workspaceId={current.workspaceId ?? null}
+              row={current}
               onDelete={remove}
               disabled={busy}
               className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/20 bg-[var(--ob-surface)] text-white transition-colors hover:border-white/40 disabled:opacity-50"

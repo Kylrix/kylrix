@@ -62,21 +62,11 @@ import { useLocalFirstCollection } from '../lib/local-first/collection'
 import { useShellSession } from '../components/shell/ShellSessionProvider'
 import { getShellState } from '../lib/local-first/shell-store'
 import { listTrash, purgeTrashItem } from '../server/trash'
+import type { JsonObject } from '../lib/json-value'
 import { flushPendingNow } from '../lib/local-first/sync'
 
 type TrashView = TrashItem & { local?: boolean; pendingAction?: 'create' | 'update' }
 type TrashCategory = 'all' | TrashKind
-
-const ALL_KINDS: TrashKind[] = [
-  'idea',
-  'goal',
-  'event',
-  'form',
-  'flow',
-  'vault',
-  'totp',
-  'agent',
-]
 
 const KIND_LABELS: Record<TrashKind, string> = {
   idea: 'Idea',
@@ -201,7 +191,7 @@ async function listLocalTrash(): Promise<TrashView[]> {
       kind: 'flow',
       id: flow.id,
       title: flow.name || 'Untitled flow',
-      deletedAt: flow.updatedAt,
+      deletedAt: flow.updatedAt ?? '',
       local: true,
       pendingAction: flow.pendingAction,
     })
@@ -212,7 +202,7 @@ async function listLocalTrash(): Promise<TrashView[]> {
       kind: 'agent',
       id: session.id,
       title: session.title || 'Untitled session',
-      deletedAt: session.updatedAt,
+      deletedAt: session.updatedAt ?? '',
       local: true,
       pendingAction: session.pendingAction,
     })
@@ -229,7 +219,7 @@ async function listLocalTrash(): Promise<TrashView[]> {
         ...item,
         name: item.name || '',
         isTrashed: true,
-      },
+      } as unknown as JsonObject,
     })
   }
   for (const item of totp) {
@@ -240,7 +230,7 @@ async function listLocalTrash(): Promise<TrashView[]> {
       title: item.account || 'Untitled authenticator',
       deletedAt: item.updatedAt,
       local: true,
-      payload: { ...item, isTrashed: true },
+      payload: { ...item, isTrashed: true } as unknown as JsonObject,
     })
   }
   return rows
@@ -312,7 +302,7 @@ function TrashSecretPreview({
                 : typeof payload.title === 'string'
                   ? payload.title
                   : '',
-            dek: readWrappedDek(payload),
+            dek: readWrappedDek({ ...payload, id: item.id }),
             metadata: typeof payload.metadata === 'string' ? payload.metadata : null,
             pendingMetadata:
               typeof payload.pendingMetadata === 'string' ? payload.pendingMetadata : null,
@@ -353,7 +343,7 @@ function TrashSecretPreview({
               typeof payload.encryptedSecret === 'string' ? payload.encryptedSecret : '',
             encryptedSecret:
               typeof payload.encryptedSecret === 'string' ? payload.encryptedSecret : '',
-            dek: readWrappedDek(payload),
+            dek: readWrappedDek({ ...payload, id: item.id }),
             metadata: typeof payload.metadata === 'string' ? payload.metadata : null,
             pendingMetadata:
               typeof payload.pendingMetadata === 'string' ? payload.pendingMetadata : null,

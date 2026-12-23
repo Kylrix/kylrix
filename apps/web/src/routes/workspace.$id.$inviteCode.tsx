@@ -14,6 +14,12 @@ function asWorkspaceJoinPreview(value: unknown): WorkspaceJoinPreview | null {
 }
 
 export const Route = createFileRoute('/workspace/$id/$inviteCode')({
+  loader: async ({ params }): Promise<WorkspaceJoinPreview | null> => {
+    const preview = await getWorkspaceJoinPreview({ data: { code: params.inviteCode } }).catch(
+      () => null,
+    )
+    return preview && preview.workspaceId === params.id ? preview : null
+  },
   head: ({ loaderData, params }) => {
     const preview = asWorkspaceJoinPreview(loaderData)
     const title = preview?.name ? `Join ${preview.name}` : 'Join workspace'
@@ -28,12 +34,6 @@ export const Route = createFileRoute('/workspace/$id/$inviteCode')({
       image: ogImageUrl({ kind: 'workspace-invite', id: params.inviteCode }),
       imageAlt: preview?.name || 'Join a workspace on Kylrix',
     })
-  },
-  loader: async ({ params }): Promise<WorkspaceJoinPreview | null> => {
-    const preview = await getWorkspaceJoinPreview({ data: { code: params.inviteCode } }).catch(
-      () => null,
-    )
-    return preview && preview.workspaceId === params.id ? preview : null
   },
   component: WorkspaceInvitePage,
 })

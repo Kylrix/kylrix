@@ -564,7 +564,7 @@ async function handleScheduled(controller: ScheduledController, env: WorkerEnv):
   }
 }
 
-async function handleQueue(batch: QueueBatch, env: WorkerEnv): Promise<void> {
+async function handleQueue(batch: QueueBatch, _env: WorkerEnv): Promise<void> {
   await ensureTrashSchema().catch(() => undefined)
   await runAtRestBackfill()
   const jobMessages: QueueMessage[] = []

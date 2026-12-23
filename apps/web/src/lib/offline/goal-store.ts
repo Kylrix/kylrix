@@ -90,7 +90,7 @@ export function buildPendingGoalUpdate(
     updatedAt: new Date().toISOString(),
     localOnly: true,
     pendingAction: goal.localOnly && goal.pendingAction === 'create' ? 'create' : 'update',
-    shareChanged: shareChanged || Boolean(goal.shareChanged),
+    shareChanged: shareChanged || Boolean((goal as LocalGoal).shareChanged),
     reminderChanged: reminderChanged || Boolean(goal.reminderChanged),
   }
 }

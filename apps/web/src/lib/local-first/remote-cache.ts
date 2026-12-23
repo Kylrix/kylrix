@@ -210,7 +210,7 @@ export async function applyRemoteObjectChange(detail: RemoteRealtimeDetail): Pro
       (typeof payload?.updatedAt === 'string' && payload.updatedAt) ||
       (typeof payload?.deletedAt === 'string' && payload.deletedAt) ||
       ''
-    if (current && deleteVersion && rowVersion(current) > deleteVersion) return
+    if (current && deleteVersion && rowVersion(current as LocalRow) > deleteVersion) return
     const next = existing.filter((row) => row.id !== id)
     if (next.length !== existing.length) await writeCache(cacheName, next)
     const detailKey = DETAIL_CACHE[kind]?.(id)
@@ -230,7 +230,7 @@ export async function applyRemoteObjectChange(detail: RemoteRealtimeDetail): Pro
   const base = current ?? defaultsFor(kind, id, now)
   const payloadUpdatedAt =
     typeof payload?.updatedAt === 'string' && payload.updatedAt ? payload.updatedAt : ''
-  if (current && payloadUpdatedAt && rowVersion(current) > payloadUpdatedAt) return
+  if (current && payloadUpdatedAt && rowVersion(current as LocalRow) > payloadUpdatedAt) return
   if (payload) await mergeRemoteIntoPendingLocal(kind, id, payload, payloadUpdatedAt, current)
   const merged: Record<string, unknown> = {
     ...base,

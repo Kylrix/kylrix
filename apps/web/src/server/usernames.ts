@@ -301,7 +301,7 @@ export async function assignUsernameForNewUser(
 
 async function loadUserRow(
   userId: string,
-  fallback?: { email?: string | null; name?: string | null },
+  _fallback?: { email?: string | null; name?: string | null },
 ): Promise<UserRow | null> {
   const row = (
     await db

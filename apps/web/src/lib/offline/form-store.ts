@@ -93,7 +93,7 @@ export function buildPendingFormUpdate(
     shareChanged:
       patch.isPublished !== undefined || patch.isClosed !== undefined
         ? true
-        : Boolean((form as LocalForm).shareChanged),
+        : Boolean((form as unknown as LocalForm).shareChanged),
   }
 }
 

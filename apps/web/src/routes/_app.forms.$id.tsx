@@ -66,18 +66,6 @@ type DraftField = {
 }
 
 export const Route = createFileRoute('/_app/forms/$id')({
-  head: ({ loaderData, params }) => {
-    const form = loaderData?.form ?? null
-    const title = form?.title || 'Form'
-    return pageHead({
-      title: `${title} · Kylrix`,
-      description: plainExcerpt(form?.description, 'Build and share this form on Kylrix.', 160),
-      path: `/forms/${params.id}`,
-      image: ogImageUrl({ kind: 'form', id: params.id, version: form?.updatedAt }),
-      imageAlt: title,
-      noindex: Boolean(form) && !form?.isPublished,
-    })
-  },
   loader: async ({ params }) => {
     if (typeof window !== 'undefined') {
       const snapshot = getShellState()
@@ -100,6 +88,18 @@ export const Route = createFileRoute('/_app/forms/$id')({
     } catch {
       return { signedIn: false, form: null, responses: [], offline: true, fromServer: false }
     }
+  },
+  head: ({ loaderData, params }) => {
+    const form = loaderData?.form ?? null
+    const title = form?.title || 'Form'
+    return pageHead({
+      title: `${title} · Kylrix`,
+      description: plainExcerpt(form?.description, 'Build and share this form on Kylrix.', 160),
+      path: `/forms/${params.id}`,
+      image: ogImageUrl({ kind: 'form', id: params.id, version: form?.updatedAt }),
+      imageAlt: title,
+      noindex: Boolean(form) && !form?.isPublished,
+    })
   },
   component: FormDetailPage,
 })

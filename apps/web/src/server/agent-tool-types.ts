@@ -1,4 +1,5 @@
 import { ulid } from '@kylrix/protocol'
+import type { JsonObject } from '../lib/json-value'
 
 export type AgentToolField = 'read' | 'write'
 
@@ -8,13 +9,13 @@ export type AgentToolDescriptor = {
   resource: string
   field: AgentToolField
   scope?: string
-  inputSchema: Record<string, unknown>
+  inputSchema: JsonObject
 }
 
 export type AgentToolCall = {
   id: string
   name: string
-  arguments: Record<string, unknown>
+  arguments: JsonObject
   status: 'ok' | 'error'
   resultPreview: string
   error?: string
@@ -37,7 +38,7 @@ export function sanitizeToolCalls(value: unknown): AgentToolCall[] {
     if (!name) continue
     const args =
       row.arguments && typeof row.arguments === 'object' && !Array.isArray(row.arguments)
-        ? (row.arguments as Record<string, unknown>)
+        ? (row.arguments as JsonObject)
         : {}
     calls.push({
       id: typeof row.id === 'string' && row.id ? row.id : ulid(),

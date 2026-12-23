@@ -2,6 +2,7 @@ import { ulid } from '@kylrix/protocol'
 import { recordAuditEvent, extractResourceId } from './audit'
 import { getAgentToolDescriptor, listAgentToolDescriptors, executeAgentToolAsUser } from './mcp'
 import type { AgentToolCall, AgentToolDescriptor } from './agent-tool-types'
+import type { JsonObject } from '../lib/json-value'
 
 const SENSITIVE_KEY =
   /(password|secret|secretkey|mek|token|accesstoken|refreshtoken|apikey|api_key|private|sharekey|share_key|authorization|cookie|credential|envtext|env_text|unsealed|plaintext|^value$)/i
@@ -42,8 +43,8 @@ function sanitizeValue(value: unknown, depth = 0): unknown {
   return String(value)
 }
 
-export function sanitizeAgentToolArguments(args: Record<string, unknown>): Record<string, unknown> {
-  return sanitizeValue(args, 0) as Record<string, unknown>
+export function sanitizeAgentToolArguments(args: Record<string, unknown>): JsonObject {
+  return sanitizeValue(args, 0) as JsonObject
 }
 
 function truncate(text: string, limit: number): string {

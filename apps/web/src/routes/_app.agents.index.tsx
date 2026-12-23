@@ -1,5 +1,5 @@
 import { staticPageHead } from '../lib/site-meta'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { Bot, Pin, Plus } from 'lucide-react'
 import { ObjectOverflowButton } from '../components/context-menu/ObjectOverflowButton'

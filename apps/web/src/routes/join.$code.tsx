@@ -14,6 +14,8 @@ function asWorkspaceJoinPreview(value: unknown): WorkspaceJoinPreview | null {
 }
 
 export const Route = createFileRoute('/join/$code')({
+  loader: async ({ params }): Promise<WorkspaceJoinPreview | null> =>
+    getWorkspaceJoinPreview({ data: { code: params.code } }).catch(() => null),
   head: ({ loaderData, params }) => {
     const preview = asWorkspaceJoinPreview(loaderData)
     const title = preview?.name ? `Join ${preview.name}` : 'Join workspace'
@@ -29,8 +31,6 @@ export const Route = createFileRoute('/join/$code')({
       imageAlt: preview?.name || 'Join a workspace on Kylrix',
     })
   },
-  loader: async ({ params }): Promise<WorkspaceJoinPreview | null> =>
-    getWorkspaceJoinPreview({ data: { code: params.code } }).catch(() => null),
   component: JoinWorkspacePage,
 })
 

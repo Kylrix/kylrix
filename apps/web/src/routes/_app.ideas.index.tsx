@@ -365,11 +365,9 @@ function IdeasPage() {
 
 function IdeaCard({
   idea,
-  deleting,
   onOpen,
   onShare,
   onContextMenu,
-  onDelete,
 }: {
   idea: IdeaView
   onOpen: () => void

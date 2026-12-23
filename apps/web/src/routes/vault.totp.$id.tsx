@@ -8,6 +8,18 @@ import { getPublicTotpSecret } from '../server/vault'
 // Legacy share links (/vault/totp/<id>#<key>) still carry the unlock fragment,
 // so they render in place instead of redirecting (a redirect would drop it).
 export const Route = createFileRoute('/vault/totp/$id')({
+  loader: async ({ params }) => {
+    const [user, secret] = await Promise.all([
+      getCurrentSession().catch(() => null),
+      getPublicTotpSecret({ data: { id: params.id } }).catch(() => null),
+    ])
+    const comments = secret
+      ? await listObjectComments({ data: { targetType: 'totp', targetId: secret.id } }).catch(
+          () => [],
+        )
+      : []
+    return { signedIn: Boolean(user), secret, comments }
+  },
   head: ({ loaderData, params }) => {
     const secret = loaderData?.secret ?? null
     const title =
@@ -27,18 +39,6 @@ export const Route = createFileRoute('/vault/totp/$id')({
       imageAlt: title,
       type: 'article',
     })
-  },
-  loader: async ({ params }) => {
-    const [user, secret] = await Promise.all([
-      getCurrentSession().catch(() => null),
-      getPublicTotpSecret({ data: { id: params.id } }).catch(() => null),
-    ])
-    const comments = secret
-      ? await listObjectComments({ data: { targetType: 'totp', targetId: secret.id } }).catch(
-          () => [],
-        )
-      : []
-    return { signedIn: Boolean(user), secret, comments }
   },
   component: PublicTotpPage,
 })

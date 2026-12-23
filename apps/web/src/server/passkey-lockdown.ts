@@ -1,4 +1,5 @@
 import { and, eq } from 'drizzle-orm'
+import type { JsonObject } from '../lib/json-value'
 import {
   generateAuthenticationOptions,
   verifyAuthenticationResponse,
@@ -18,7 +19,7 @@ import {
 import type { BetterAuthPasskeyRow, KeychainRow } from './passkey-core'
 
 export async function getLockedAccountPasskeyOptions(userId: string): Promise<
-  | { success: true; options: Record<string, unknown>; challengeToken: string }
+  | { success: true; options: JsonObject; challengeToken: string }
   | { success: false; error: string }
 > {
   try {
@@ -59,7 +60,7 @@ export async function getLockedAccountPasskeyOptions(userId: string): Promise<
     const expiresAt = Date.now() + CHALLENGE_TTL_MS
     return {
       success: true,
-      options: JSON.parse(JSON.stringify(options)) as Record<string, unknown>,
+      options: JSON.parse(JSON.stringify(options)) as JsonObject,
       challengeToken: createChallengeToken(options.challenge, expiresAt),
     }
   } catch (error) {

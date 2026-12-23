@@ -38,25 +38,6 @@ import { MarkdownContent } from '../components/markdown/MarkdownContent'
 import { MarkdownEditor } from '../components/markdown/MarkdownEditor'
 
 export const Route = createFileRoute('/idea/$id')({
-  head: ({ loaderData, params }) => {
-    const shared = loaderData?.shared ?? null
-    const idea = loaderData?.idea ?? null
-    const isPublic = Boolean(shared || idea?.isPublic)
-    const title = shared?.title || idea?.title || 'Shared idea'
-    const content = shared?.content ?? idea?.content ?? ''
-    const updated = shared?.updatedAt ?? idea?.updatedAt
-    return pageHead({
-      title: `${title} · Kylrix`,
-      description: plainExcerpt(content, 'Read this shared idea on Kylrix.', 170),
-      path: `/idea/${params.id}`,
-      image: isPublic
-        ? ogImageUrl({ kind: 'idea', id: shared?.id ?? idea?.id ?? params.id, version: updated })
-        : undefined,
-      imageAlt: title,
-      type: 'article',
-      noindex: !isPublic && Boolean(idea),
-    })
-  },
   loader: async ({ params }) => {
     if (typeof window !== 'undefined') {
       const snapshot = getShellState()
@@ -109,6 +90,25 @@ export const Route = createFileRoute('/idea/$id')({
       fromServer: true,
     }
   },
+  head: ({ loaderData, params }) => {
+    const shared = loaderData?.shared ?? null
+    const idea = loaderData?.idea ?? null
+    const isPublic = Boolean(shared || idea?.isPublic)
+    const title = shared?.title || idea?.title || 'Shared idea'
+    const content = shared?.content ?? idea?.content ?? ''
+    const updated = shared?.updatedAt ?? idea?.updatedAt
+    return pageHead({
+      title: `${title} · Kylrix`,
+      description: plainExcerpt(content, 'Read this shared idea on Kylrix.', 170),
+      path: `/idea/${params.id}`,
+      image: isPublic
+        ? ogImageUrl({ kind: 'idea', id: shared?.id ?? idea?.id ?? params.id, version: updated })
+        : undefined,
+      imageAlt: title,
+      type: 'article',
+      noindex: !isPublic && Boolean(idea),
+    })
+  },
   component: IdeaPage,
 })
 
@@ -128,7 +128,7 @@ function IdeaPage() {
 
 function IdeaPageContent() {
   const { openShare } = useShareSidebar()
-  const loaderData = Route.useLoaderData<IdeaRouteData>()
+  const loaderData = Route.useLoaderData()
   const { id } = Route.useParams()
   const router = useRouter()
   const navigate = useNavigate()

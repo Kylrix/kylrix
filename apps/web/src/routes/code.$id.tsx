@@ -6,6 +6,18 @@ import { getCurrentSession } from '../server/session'
 import { getPublicTotpSecret } from '../server/vault'
 
 export const Route = createFileRoute('/code/$id')({
+  loader: async ({ params }) => {
+    const [user, secret] = await Promise.all([
+      getCurrentSession().catch(() => null),
+      getPublicTotpSecret({ data: { id: params.id } }).catch(() => null),
+    ])
+    const comments = secret
+      ? await listObjectComments({ data: { targetType: 'totp', targetId: secret.id } }).catch(
+          () => [],
+        )
+      : []
+    return { signedIn: Boolean(user), secret, comments }
+  },
   head: ({ loaderData, params }) => {
     const secret = loaderData?.secret ?? null
     const title =
@@ -25,18 +37,6 @@ export const Route = createFileRoute('/code/$id')({
       imageAlt: title,
       type: 'article',
     })
-  },
-  loader: async ({ params }) => {
-    const [user, secret] = await Promise.all([
-      getCurrentSession().catch(() => null),
-      getPublicTotpSecret({ data: { id: params.id } }).catch(() => null),
-    ])
-    const comments = secret
-      ? await listObjectComments({ data: { targetType: 'totp', targetId: secret.id } }).catch(
-          () => [],
-        )
-      : []
-    return { signedIn: Boolean(user), secret, comments }
   },
   component: PublicTotpPage,
 })

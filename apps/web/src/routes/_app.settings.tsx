@@ -456,7 +456,7 @@ function SettingsPage() {
   const activeTab: SettingsTab = tab ?? 'general'
   const [origin, setOrigin] = useState('')
   const [copiedReferral, setCopiedReferral] = useState(false)
-  const [offline, setOffline] = useState(loaderData.offline)
+  const [, setOffline] = useState(loaderData.offline)
   const initialFromServer = loaderData.fromServer ? settingsDataFrom(loaderData) : null
   const [settingsData, setSettingsData] = useState<SettingsData>(() => {
     if (initialFromServer) return initialFromServer
@@ -510,7 +510,9 @@ function SettingsPage() {
       if (isCancelled()) return
       const rawCached = entry?.items[0] ?? null
       const cached: SettingsData | null = rawCached ? withSettingsDefaults(rawCached) : null
-      const fresh = Boolean(entry?.savedAt) && Date.now() - Date.parse(entry.savedAt) < LOCAL_FIRST_TTL_MS
+      const fresh =
+        Boolean(entry?.savedAt) &&
+        Date.now() - Date.parse(entry?.savedAt ?? '') < LOCAL_FIRST_TTL_MS
       if (cached) {
         setSettingsData(cached)
         setOffline(false)

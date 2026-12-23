@@ -525,7 +525,7 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       resourceType: 'smart code',
       resourceId: row.id,
       title,
-      isPublic: row.isPublic,
+      isPublic: Boolean(row.isPublic),
       accentColor: '#10B981',
       description:
         'A live link to this authenticator. The unlock key stays in the link itself and never touches the server.',

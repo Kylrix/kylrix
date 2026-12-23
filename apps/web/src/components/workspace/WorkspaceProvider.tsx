@@ -138,20 +138,18 @@ export function WorkspaceProvider({
       (workspace) => workspace.role === 'owner' && (workspace.isPersonal || workspace.id === userId),
     )
     if (!userId || hasPersonal) return normalized
-    return [
-      ...normalized,
-      {
-        id: userId,
-        name: defaultWorkspaceName,
-        description: '',
-        isAgentic: false,
-        isPersonal: true,
-        role: 'owner' as const,
-        scope: 'admin' as const,
-        keychainScope: true,
-        keyScheme: 'pending',
-      },
-    ]
+    const fallback: Workspace = {
+      id: userId,
+      name: defaultWorkspaceName,
+      description: '',
+      isAgentic: false,
+      isPersonal: true,
+      role: 'owner',
+      scope: 'admin',
+      keychainScope: true,
+      keyScheme: 'pending',
+    }
+    return [...normalized, fallback]
   }, [inputWorkspaces, userId, defaultWorkspaceName])
   const ownPersonalWorkspace =
     workspaces.find((workspace) => workspace.isPersonal && workspace.role === 'owner') ?? null

@@ -114,7 +114,6 @@ import { listAdminAuditLogsForUser } from './admin-audit'
 import { ADMIN_OPERATIONS, isAdminOperation, runAdminOperation } from './admin'
 import { getOwnedToken, scopeCatalog, updateTokenScopesForUser } from './pats'
 import type { BearerAuth } from './pats'
-import { PAT_SCOPES } from './scopes'
 import type { PatScope } from './scopes'
 import type { AgentToolDescriptor } from './agent-tool-types'
 import {
@@ -160,7 +159,7 @@ import {
   recordAuditEvent,
 } from './audit'
 
-type JsonObject = Record<string, unknown>
+import type { JsonObject } from '../lib/json-value'
 
 type McpToolContext = { request: Request }
 
@@ -313,7 +312,7 @@ const TOOLS: ToolDef[] = [
     field: 'read',
     inputSchema: { type: 'object', properties: {} },
     run: async (auth) => {
-      const required = [
+      const required: PatScope[] = [
         'profile:read',
         'notes:read',
         'goals:read',
@@ -2605,7 +2604,7 @@ export async function executeAgentToolAsUser(
     kind: 'pat',
     grant: null,
   }
-  return tool.run(auth, args)
+  return tool.run(auth, args as JsonObject)
 }
 
 function toolCatalog() {

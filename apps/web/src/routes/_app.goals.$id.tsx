@@ -50,18 +50,6 @@ const STATUS_OPTIONS: { value: GoalStatus; label: string }[] = [
 const PRIORITIES = ['low', 'medium', 'high'] as const
 
 export const Route = createFileRoute('/_app/goals/$id')({
-  head: ({ loaderData, params }) => {
-    const goal = loaderData?.goal ?? null
-    const title = goal?.title || 'Goal'
-    return pageHead({
-      title: `${title} · Kylrix`,
-      description: plainExcerpt(goal?.description, 'Track this goal on Kylrix.', 160),
-      path: `/goals/${params.id}`,
-      image: ogImageUrl({ kind: 'goal', id: params.id, version: goal?.updatedAt }),
-      imageAlt: title,
-      noindex: Boolean(goal) && !goal?.isPublic,
-    })
-  },
   loader: async ({ params }) => {
     if (typeof window !== 'undefined') {
       const snapshot = getShellState()
@@ -79,6 +67,18 @@ export const Route = createFileRoute('/_app/goals/$id')({
     } catch {
       return { signedIn: false, goal: null, offline: true, fromServer: false }
     }
+  },
+  head: ({ loaderData, params }) => {
+    const goal = loaderData?.goal ?? null
+    const title = goal?.title || 'Goal'
+    return pageHead({
+      title: `${title} · Kylrix`,
+      description: plainExcerpt(goal?.description, 'Track this goal on Kylrix.', 160),
+      path: `/goals/${params.id}`,
+      image: ogImageUrl({ kind: 'goal', id: params.id, version: goal?.updatedAt }),
+      imageAlt: title,
+      noindex: Boolean(goal) && !goal?.isPublic,
+    })
   },
   component: GoalDetailPage,
 })
@@ -173,7 +173,7 @@ function GoalDetailPage() {
   useEffect(() => {
     if (!liveGoal) return
     if (liveGoal.localOnly) {
-      setPendingGoal(liveGoal)
+      setPendingGoal(liveGoal as LocalGoal)
       setCachedGoal(liveGoal)
       return
     }
@@ -597,10 +597,10 @@ function GoalDetailPage() {
           </button>
           <ObjectOverflowButton
             kind="goal"
-            id={goal.id}
+            id={activeGoal.id}
             title={title || 'Untitled'}
-            workspaceId={goal.workspaceId ?? null}
-            row={goal}
+            workspaceId={activeGoal.workspaceId ?? null}
+            row={activeGoal}
             onDelete={remove}
             disabled={busy}
             className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white transition-colors hover:border-white/35 disabled:opacity-50"

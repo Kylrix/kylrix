@@ -28,22 +28,6 @@ import { ProfileSidebar } from '../components/settings/ProfileSidebar'
 import { NulrixComingSoonPanel } from '../components/shell/NulrixComingSoonPanel'
 
 export const Route = createFileRoute('/u/$username')({
-  head: ({ loaderData, params }) => {
-    const profile = loaderData?.profile ?? null
-    const title = profile?.displayName || (profile ? `@${profile.username}` : 'Profile')
-    return pageHead({
-      title: `${title} · Kylrix`,
-      description: plainExcerpt(
-        profile?.bio,
-        profile ? `@${profile.username} on Kylrix.` : 'A public profile on Kylrix.',
-        160,
-      ),
-      path: `/u/${params.username}`,
-      image: ogImageUrl({ kind: 'profile', id: profile?.username ?? params.username }),
-      imageAlt: title,
-      type: 'profile',
-    })
-  },
   loader: async ({ params }) => {
     if (typeof window !== 'undefined') {
       await hydrateOfflineMemory().catch(() => undefined)
@@ -98,6 +82,22 @@ export const Route = createFileRoute('/u/$username')({
       }
     }
     return { signedIn, profile, contributor, viewer, ownProfile, fromCache: false }
+  },
+  head: ({ loaderData, params }) => {
+    const profile = loaderData?.profile ?? null
+    const title = profile?.displayName || (profile ? `@${profile.username}` : 'Profile')
+    return pageHead({
+      title: `${title} · Kylrix`,
+      description: plainExcerpt(
+        profile?.bio,
+        profile ? `@${profile.username} on Kylrix.` : 'A public profile on Kylrix.',
+        160,
+      ),
+      path: `/u/${params.username}`,
+      image: ogImageUrl({ kind: 'profile', id: profile?.username ?? params.username }),
+      imageAlt: title,
+      type: 'profile',
+    })
   },
   component: PublicProfilePage,
 })

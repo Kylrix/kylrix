@@ -95,14 +95,14 @@ export function useLongPress(onLongPress?: () => void) {
     },
     onTouchStart: (event: TouchEvent<HTMLElement>) => {
       if (active.current?.source === 'pointer') return
-      const touch: Touch | undefined = event.touches[0]
-      if (!touch) return
+      if (event.touches.length === 0) return
+      const touch = event.touches[0]
       start('touch', touch.clientX, touch.clientY)
     },
     onTouchMove: (event: TouchEvent<HTMLElement>) => {
       if (active.current?.source !== 'touch') return
-      const touch: Touch | undefined = event.touches[0]
-      if (!touch) return
+      if (event.touches.length === 0) return
+      const touch = event.touches[0]
       move('touch', touch.clientX, touch.clientY)
     },
     onTouchEnd: () => end('touch'),

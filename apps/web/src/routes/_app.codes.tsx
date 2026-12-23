@@ -194,7 +194,7 @@ function TotpCard({
       items: buildObjectMenuItems({
         kind: 'totp',
         title: issuerTitle,
-        isPublic: item.isPublic,
+        isPublic: Boolean(item.isPublic),
         moveItems: getMoveItems({
           kind: 'totp',
           id: item.id,
@@ -338,7 +338,7 @@ function TotpCard({
             <Timer size={15} />
           </button>
           <ShareStatusButton
-            isPublic={item.isPublic}
+            isPublic={Boolean(item.isPublic)}
             accentColor="#10B981"
             busy={false}
             copied={shareCopied}
@@ -660,7 +660,7 @@ function TotpPage() {
       resourceType: 'smart code',
       resourceId: item.id,
       title,
-      isPublic: item.isPublic,
+      isPublic: Boolean(item.isPublic),
       accentColor: '#10B981',
       description:
         'A live link to this authenticator. The unlock key stays in the link itself and never touches the server.',

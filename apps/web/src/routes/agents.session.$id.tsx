@@ -11,6 +11,18 @@ import { getCurrentSession } from '../server/session'
 import { MarkdownContent } from '../components/markdown/MarkdownContent'
 
 export const Route = createFileRoute('/agents/session/$id')({
+  loader: async ({ params }) => {
+    const [user, session] = await Promise.all([
+      getCurrentSession().catch(() => null),
+      getPublicAgentSession({ data: { id: params.id } }).catch(() => null),
+    ])
+    const comments = session
+      ? await listObjectComments({
+          data: { targetType: 'agent_session', targetId: session.id },
+        }).catch(() => [])
+      : []
+    return { signedIn: Boolean(user), session, comments }
+  },
   head: ({ loaderData, params }) => {
     const session = loaderData?.session ?? null
     const title = session?.title || 'Shared chat'
@@ -32,18 +44,6 @@ export const Route = createFileRoute('/agents/session/$id')({
       imageAlt: title,
       type: 'article',
     })
-  },
-  loader: async ({ params }) => {
-    const [user, session] = await Promise.all([
-      getCurrentSession().catch(() => null),
-      getPublicAgentSession({ data: { id: params.id } }).catch(() => null),
-    ])
-    const comments = session
-      ? await listObjectComments({
-          data: { targetType: 'agent_session', targetId: session.id },
-        }).catch(() => [])
-      : []
-    return { signedIn: Boolean(user), session, comments }
   },
   component: PublicAgentSessionPage,
 })

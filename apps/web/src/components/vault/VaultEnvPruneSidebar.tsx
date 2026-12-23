@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Filter, Lock } from 'lucide-react'
+import { Filter } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import {
   SIDEBAR_TEXTAREA,

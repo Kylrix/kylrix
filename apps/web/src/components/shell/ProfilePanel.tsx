@@ -16,7 +16,7 @@ import { IdentityAvatar } from '../common/IdentityAvatar'
 import { AccountSwitcher } from '../settings/AccountSwitcher'
 import { signOutAndReset } from '../../lib/multi-account'
 import { getBillingStatus } from '../../server/billing'
-import type { BillingStatus } from '../../server/billing'
+import type { BillingStatus } from '../../server/api-v1'
 import { getMyProfileDetails } from '../../server/profiles'
 import type { SessionUser } from '../../server/session'
 

@@ -20,6 +20,7 @@ import type { OgPageKey, OgVisual } from '../lib/og-pages'
 import { plainExcerpt, safePublicText } from '../lib/site-meta'
 
 export type OgVisualData = {
+  description?: string
   status?: string
   priority?: string
   dueDate?: string

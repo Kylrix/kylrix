@@ -1,4 +1,5 @@
 import type { ThemeChoice } from './theme'
+import type { JsonValue } from './json-value'
 
 export const PREFERENCES_CHANGE_EVENT = 'kylrix:preferences-change'
 export const PREFERENCES_SYNC_EVENT = 'kylrix:preferences-synced'
@@ -12,7 +13,8 @@ const MAX_DEPTH = 6
 const MAX_ENTRIES = 100
 const MAX_STRING_LENGTH = 4_000
 
-export type SyncedPreferences = Record<string, unknown> & {
+export type SyncedPreferences = {
+  [key: string]: JsonValue
   theme?: ThemeChoice
   activeWorkspaceId?: string | null
 }
@@ -44,7 +46,7 @@ export function isThemePreference(value: unknown): value is ThemeChoice {
   return value === 'system' || value === 'light' || value === 'dark'
 }
 
-function sanitizeJsonValue(value: unknown, depth: number): unknown {
+function sanitizeJsonValue(value: unknown, depth: number): JsonValue {
   if (depth > MAX_DEPTH) return undefined
   if (value === null) return null
   if (typeof value === 'string') return value.slice(0, MAX_STRING_LENGTH)
@@ -56,9 +58,10 @@ function sanitizeJsonValue(value: unknown, depth: number): unknown {
       .map((entry) => sanitizeJsonValue(entry, depth + 1))
       .filter((entry) => entry !== undefined)
   }
-  if (asRecord(value)) {
-    const result: Record<string, unknown> = {}
-    for (const [key, entry] of Object.entries(value).slice(0, MAX_ENTRIES)) {
+  const record = asRecord(value)
+  if (record) {
+    const result: Record<string, JsonValue> = {}
+    for (const [key, entry] of Object.entries(record).slice(0, MAX_ENTRIES)) {
       if (!KEY_RE.test(key)) continue
       const clean = sanitizeJsonValue(entry, depth + 1)
       if (clean !== undefined) result[key] = clean
@@ -108,17 +111,17 @@ export function activeWorkspaceIdFromPreferences(
 }
 
 function mergeObjects(
-  base: Record<string, unknown>,
-  patch: Record<string, unknown>,
+  base: Record<string, JsonValue>,
+  patch: Record<string, JsonValue>,
   depth: number,
-): Record<string, unknown> {
-  const next: Record<string, unknown> = { ...base }
+): Record<string, JsonValue> {
+  const next: Record<string, JsonValue> = { ...base }
   for (const [key, value] of Object.entries(patch)) {
     const current = next[key]
     if (depth < MAX_DEPTH && asRecord(current) && asRecord(value)) {
       next[key] = mergeObjects(
-        current as Record<string, unknown>,
-        value as Record<string, unknown>,
+        current as Record<string, JsonValue>,
+        value as Record<string, JsonValue>,
         depth + 1,
       )
     } else {

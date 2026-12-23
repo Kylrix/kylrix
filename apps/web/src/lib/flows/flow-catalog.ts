@@ -831,7 +831,9 @@ export function cloneTemplate(template: FlowTemplate): {
     })),
     steps: template.steps.map((step) => ({
       ...step,
-      ...(step.params ? { params: JSON.parse(JSON.stringify(step.params)) as Record<string, unknown> } : {}),
+      ...(step.params
+        ? { params: JSON.parse(JSON.stringify(step.params)) as NonNullable<FlowDraftStep['params']> }
+        : {}),
     })),
   }
 }

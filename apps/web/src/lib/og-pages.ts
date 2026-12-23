@@ -16,6 +16,8 @@ export type OgVisual =
   | 'sponsor'
   | 'legal'
   | 'auth'
+  | 'profile'
+  | 'search'
 
 export type OgPageConfig = {
   title: string

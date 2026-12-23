@@ -585,7 +585,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
       resourceType: 'vault item',
       resourceId: row.id,
       title: shareTitle,
-      isPublic: row.isPublic,
+      isPublic: Boolean(row.isPublic),
       accentColor: '#6366F1',
       description:
         'A link to this encrypted item. The unlock key stays in the link itself and is never stored on the server.',

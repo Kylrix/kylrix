@@ -1,4 +1,5 @@
 import type { TrashItem, TrashKind } from '../../server/trash'
+import type { JsonObject } from '../json-value'
 import { readCache, writeCache } from '../offline/store'
 
 const TRASH_CACHE = 'trash'
@@ -22,9 +23,9 @@ function itemKey(item: { kind: TrashKind; id: string }): string {
   return `${item.kind}:${item.id}`
 }
 
-function payloadRecord(value: unknown): Record<string, unknown> | undefined {
+function payloadRecord(value: unknown): JsonObject | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
-  return value as Record<string, unknown>
+  return value as JsonObject
 }
 
 function normalizeTrashRows(rows: Array<TrashItem | null | undefined>): TrashItem[] {
@@ -65,8 +66,6 @@ function fallbackTitle(kind: TrashKind, record: Record<string, unknown>): string
       return 'Untitled form'
     case 'flow':
       return 'Untitled flow'
-    case 'vault':
-      return 'Encrypted item'
     case 'totp':
       return 'Untitled authenticator'
     case 'agent':
@@ -125,7 +124,7 @@ export async function applyRemoteTrashChange(detail: {
 }): Promise<boolean> {
   if (!isTrashableKind(detail.kind) || !detail.id) return false
   const kind = detail.kind
-  const payload = detail.payload ?? {}
+  const payload = payloadRecord(detail.payload) ?? {}
   const purged = payload.purged === true
   const restored = payload.restored === true
   const trashedFlag =

@@ -407,7 +407,7 @@ function VaultPage() {
       resourceType: 'vault item',
       resourceId: item.id,
       title,
-      isPublic: item.isPublic,
+      isPublic: Boolean(item.isPublic),
       accentColor: '#6366F1',
       description:
         'A link to this encrypted item. The unlock key stays in the link itself and is never stored on the server.',
@@ -443,7 +443,7 @@ function VaultPage() {
       items: buildObjectMenuItems({
         kind: 'vault',
         title,
-        isPublic: item.isPublic,
+        isPublic: Boolean(item.isPublic),
         moveItems: getMoveItems({
           kind: 'vault',
           id: item.id,
@@ -665,7 +665,7 @@ function VaultPage() {
                         onClick={(event) => event.stopPropagation()}
                       >
                         <ShareStatusButton
-                          isPublic={item.isPublic}
+                          isPublic={Boolean(item.isPublic)}
                           accentColor="#6366F1"
                           busy={isShareBusy}
                           onClick={() => shareItem(item, title)}

@@ -80,9 +80,9 @@ export function parseTelegramNotificationPreferences(
   if (!raw || typeof raw !== 'object') return defaults
 
   const input = raw as Partial<TelegramNotificationPreferences>
-  const actions =
+  const actions: Partial<Record<TelegramNotificationAction, boolean>> =
     input.actions && typeof input.actions === 'object' ? input.actions : {}
-  const objects =
+  const objects: Partial<Record<TelegramNotificationObject, boolean>> =
     input.objects && typeof input.objects === 'object' ? input.objects : {}
 
   return {

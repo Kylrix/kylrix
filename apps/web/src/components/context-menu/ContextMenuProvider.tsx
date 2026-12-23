@@ -305,7 +305,9 @@ export function ContextMenuProvider({ children }: { children: ReactNode }) {
             {
               label: 'Open Image Full View',
               icon: <ExternalLink size={16} />,
-              onClick: () => window.open(src, '_blank', 'noopener,noreferrer'),
+              onClick: () => {
+                window.open(src, '_blank', 'noopener,noreferrer')
+              },
             },
             {
               label: 'Copy Image URL',

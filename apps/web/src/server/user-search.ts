@@ -121,7 +121,7 @@ export async function queryUserDirectory(input: {
       profileUsername: profiles.username,
       profileDisplayName: profiles.displayName,
       profileAvatar: profiles.avatar,
-      updatedAt: sql<unknown>`${user.updatedAt}`,
+      updatedAt: user.updatedAt,
     })
     .from(user)
     .leftJoin(profiles, eq(profiles.userId, user.id))

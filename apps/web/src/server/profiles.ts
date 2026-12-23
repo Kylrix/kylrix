@@ -378,6 +378,7 @@ export const getPublicProfileForUsername = createServerFn({ method: 'GET' })
             email: session.user.email,
             username: viewerUsername,
             image: await resolveUserAvatar(session.user.id),
+            emailVerified: Boolean(session.user.emailVerified),
           }
         : null
       const ownProfile =

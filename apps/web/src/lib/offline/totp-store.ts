@@ -55,6 +55,7 @@ export function buildLocalTotpItem(input: {
     updatedAt: now,
     account: input.pendingAccount ?? input.issuer ?? input.accountName ?? 'Authenticator',
     encryptedSecret: input.encryptedSecret,
+    metadata: input.metadata ?? null,
     accountName: input.accountName,
     issuer: input.issuer,
     url: input.url ?? null,

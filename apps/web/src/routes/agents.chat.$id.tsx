@@ -9,6 +9,13 @@ import { getCurrentSession } from '../server/session'
 import { MarkdownContent } from '../components/markdown/MarkdownContent'
 
 export const Route = createFileRoute('/agents/chat/$id')({
+  loader: async ({ params }) => {
+    const [user, payload] = await Promise.all([
+      getCurrentSession().catch(() => null),
+      getPublicAgentMessage({ data: { id: params.id } }).catch(() => null),
+    ])
+    return { signedIn: Boolean(user), payload }
+  },
   head: ({ loaderData, params }) => {
     const payload = loaderData?.payload ?? null
     const safeContent =
@@ -22,13 +29,6 @@ export const Route = createFileRoute('/agents/chat/$id')({
       imageAlt: title,
       type: 'article',
     })
-  },
-  loader: async ({ params }) => {
-    const [user, payload] = await Promise.all([
-      getCurrentSession().catch(() => null),
-      getPublicAgentMessage({ data: { id: params.id } }).catch(() => null),
-    ])
-    return { signedIn: Boolean(user), payload }
   },
   component: PublicAgentMessagePage,
 })

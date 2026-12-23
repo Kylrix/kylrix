@@ -1,7 +1,8 @@
 import { ulid } from '@kylrix/protocol'
 import { createServerFn } from '@tanstack/react-start'
+import type { JsonObject } from '../lib/json-value'
 import { getRequestHeaders, setCookie } from '@tanstack/react-start/server'
-import { and, eq, inArray, sql } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
 import { createHmac } from 'node:crypto'
 import {
   generateAuthenticationOptions,
@@ -11,7 +12,7 @@ import {
 import { auth } from './auth'
 import { db } from './db/client'
 import { isUserLocked } from './account-lock-store'
-import { keychain, passkey, user, verification } from './db/schema'
+import { keychain, passkey, user } from './db/schema'
 import { parsePasskeyMeta } from '../lib/passkey-webauthn-options'
 import { trustedClientIpFromHeaders } from './client-ip'
 import type { PasskeySummary } from '../lib/passkey-webauthn-options'
@@ -211,9 +212,7 @@ export const registerPasskey = createServerFn({ method: 'POST' })
     prf: input.prf === true,
   }))
   .handler(
-    async ({
-      data,
-    }): Promise<{
+    async ({ data }): Promise<{
       success: true
       credentialId: string
       publicKey: string
@@ -740,12 +739,10 @@ export const getPasskeyLoginOptions = createServerFn({ method: 'POST' })
     hostHeader: typeof input?.hostHeader === 'string' ? input.hostHeader.trim() : '',
   }))
   .handler(
-    async ({
-      data,
-    }): Promise<
+    async (): Promise<
       | {
           success: true
-          options: Record<string, unknown>
+          options: JsonObject
           challengeToken: string
         }
       | { success: false; error: string }
@@ -770,7 +767,7 @@ export const getPasskeyLoginOptions = createServerFn({ method: 'POST' })
 
         return {
           success: true,
-          options: JSON.parse(JSON.stringify(options)) as Record<string, unknown>,
+          options: JSON.parse(JSON.stringify(options)) as JsonObject,
           challengeToken,
         }
       } catch (error) {

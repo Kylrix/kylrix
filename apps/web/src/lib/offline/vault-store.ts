@@ -85,7 +85,7 @@ export function buildLocalVaultItem(input: {
 }
 
 export function buildPendingVaultUpdate(
-  item: VaultSecretRow & { localOnly?: boolean; pendingKind?: 'create' | 'update' | 'delete'; pendingMetadata?: string | null; shareChanged?: boolean },
+  item: VaultSecretRow & { localOnly?: boolean; pendingKind?: 'create' | 'update' | 'delete'; pendingType?: string; pendingMetadata?: string | null; shareChanged?: boolean },
   patch: Partial<
     Pick<
       VaultSecretRow,

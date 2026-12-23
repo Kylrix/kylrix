@@ -870,7 +870,6 @@ export async function purgeLocalWorkspaceData(workspaceId: string): Promise<void
     const source = (record as { sourceWorkspaceId?: unknown }).sourceWorkspaceId
     const target = (record as { targetWorkspaceId?: unknown }).targetWorkspaceId
     if (source === workspaceId || target === workspaceId) return true
-    const kind = typeof record.kind === 'string' ? record.kind : ''
     const id = typeof record.id === 'string' ? record.id : ''
     return Boolean(id && removedAllIds.has(id))
   }

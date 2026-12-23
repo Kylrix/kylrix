@@ -222,7 +222,6 @@ export function LockedAccountScreen({ user }: { user: SessionUser }) {
 }
 
 function UnlockDrawerContent({
-  api,
   status,
   onClose,
   onUnlocked,

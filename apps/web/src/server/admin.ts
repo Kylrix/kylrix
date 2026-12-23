@@ -2,6 +2,7 @@ import { ulid } from '@kylrix/protocol'
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
 import { desc, eq, inArray } from 'drizzle-orm'
+import type { JsonObject } from '../lib/json-value'
 import { auth } from './auth'
 import { db, schema } from './db/client'
 import { appBaseUrl, appUrl, sendLoopsEmail } from './email'
@@ -95,7 +96,7 @@ async function recordAdminAudit(
     status?: string
     resourceType?: string
     resourceId?: string | null
-    metadata?: Record<string, unknown> | null
+    metadata?: JsonObject | null
     source?: string
     path?: string
     method?: string
@@ -138,7 +139,7 @@ async function requirePersonalAdmin(
 ): Promise<AdminSession> {
   await assertPersonalAdminActor(actor, source)
   const user = await requireAdminUser(actor.userId, source)
-  return { id: user.id, name: user.email, email: user.email }
+  return { id: user.id, name: user.email, email: user.email, emailVerified: Boolean(user.emailVerified) }
 }
 
 export type AdminGateResult =
@@ -257,15 +258,15 @@ function formatRecentDate(raw: unknown): string {
   return new Date().toISOString()
 }
 
-function parseRecord(raw: unknown): Record<string, unknown> {
+function parseRecord(raw: unknown): JsonObject {
   if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-    return { ...(raw as Record<string, unknown>) }
+    return { ...(raw as JsonObject) }
   }
   if (typeof raw !== 'string' || !raw.trim()) return {}
   try {
     const parsed: unknown = JSON.parse(raw)
     return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
+      ? (parsed as JsonObject)
       : {}
   } catch {
     return {}
@@ -279,7 +280,7 @@ function decryptRawText(value: unknown): string | null {
   return decryptAtRestValue(raw)
 }
 
-function decryptRawRecord(value: unknown): Record<string, unknown> {
+function decryptRawRecord(value: unknown): JsonObject {
   const decrypted = decryptRawText(value)
   return decrypted ? parseRecord(decrypted) : {}
 }
@@ -379,6 +380,32 @@ async function collectAdminStats(): Promise<AdminStats> {
   const nowSec = Math.floor(Date.now() / 1000)
   const since7d = nowSec - 7 * 86_400
   const since30d = nowSec - 30 * 86_400
+  const activeSubscriptionRows = await db
+    .select({
+      userId: schema.subscriptions.userId,
+      plan: schema.subscriptions.plan,
+      tier: schema.subscriptions.tier,
+      status: schema.subscriptions.status,
+      metadata: schema.subscriptions.metadata,
+    })
+    .from(schema.subscriptions)
+    .where(eq(schema.subscriptions.status, 'active'))
+    .limit(20_000)
+  const nonContributorSubscriptionRows = activeSubscriptionRows.filter(
+    (row) => !String(row.metadata || '').includes('contributorGrant'),
+  )
+  const planLabel = (row: (typeof activeSubscriptionRows)[number]) =>
+    String(row.plan || row.tier || '').toUpperCase()
+  const proUsersCount = new Set(
+    nonContributorSubscriptionRows
+      .filter((row) => planLabel(row) === 'PRO')
+      .map((row) => row.userId),
+  ).size
+  const paidUsersCount = new Set(
+    nonContributorSubscriptionRows
+      .filter((row) => ['PRO', 'TEAMS', 'ORG', 'LIFETIME'].includes(planLabel(row)))
+      .map((row) => row.userId),
+  ).size
 
   const counts = await Promise.all([
     scalar('SELECT COUNT(*) FROM user'),
@@ -1262,7 +1289,7 @@ export type AdminBillingTransaction = {
   provider: string
   couponId: string | null
   subscriptionId: string | null
-  metadata: Record<string, unknown>
+  metadata: JsonObject
   createdAt: string
   updatedAt: string | null
 }
@@ -1273,7 +1300,7 @@ export type AdminWebhookRow = {
   provider: string
   status: string
   errorMessage: string | null
-  metadata: Record<string, unknown>
+  metadata: JsonObject
   payloadPreview: string
   createdAt: string
 }
@@ -1374,32 +1401,6 @@ async function queryBillingSummary(): Promise<AdminBillingSummary> {
   const nowSec = Math.floor(Date.now() / 1000)
   const since7d = nowSec - 7 * 86_400
   const since30d = nowSec - 30 * 86_400
-  const activeSubscriptionRows = await db
-    .select({
-      userId: schema.subscriptions.userId,
-      plan: schema.subscriptions.plan,
-      tier: schema.subscriptions.tier,
-      status: schema.subscriptions.status,
-      metadata: schema.subscriptions.metadata,
-    })
-    .from(schema.subscriptions)
-    .where(eq(schema.subscriptions.status, 'active'))
-    .limit(20_000)
-  const nonContributorSubscriptionRows = activeSubscriptionRows.filter(
-    (row) => !String(row.metadata || '').includes('contributorGrant'),
-  )
-  const planLabel = (row: (typeof activeSubscriptionRows)[number]) =>
-    String(row.plan || row.tier || '').toUpperCase()
-  const proUsersCount = new Set(
-    nonContributorSubscriptionRows
-      .filter((row) => planLabel(row) === 'PRO')
-      .map((row) => row.userId),
-  ).size
-  const paidUsersCount = new Set(
-    nonContributorSubscriptionRows
-      .filter((row) => ['PRO', 'TEAMS', 'ORG', 'LIFETIME'].includes(planLabel(row)))
-      .map((row) => row.userId),
-  ).size
   const values = await Promise.all([
     scalar('SELECT COUNT(*) FROM billing_transactions'),
     scalar(`SELECT COUNT(*) FROM billing_transactions WHERE ${COMPLETED_STATUS_SQL}`),

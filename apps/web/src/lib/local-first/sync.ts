@@ -552,7 +552,7 @@ async function syncForm(entry: PendingEntry, row: LocalForm | null): Promise<Syn
   const detailFields =
     row.detailFields && row.detailFields.length > 0
       ? row.detailFields
-      : row.fields.map((label) => ({ label, type: 'text', required: false }))
+      : row.fields.map((label) => ({ id: label, label, type: 'text', required: false, options: [] }))
   const fields = detailFields.map((field) => ({
     id: field.id,
     label: field.label,
@@ -802,18 +802,6 @@ function vaultSyncMetadata(row: LocalVaultItem): string {
   })
 }
 
-const VAULT_FIELD_KEYS = [
-  'username',
-  'password',
-  'url',
-  'notes',
-  'customFields',
-  'cardNumber',
-  'cardholderName',
-  'cardExpiry',
-  'cardCVV',
-  'cardPIN',
-] as const
 
 async function syncVault(entry: PendingEntry, row: LocalVaultItem | null): Promise<SyncResult> {
   const expected = expectedBaseOf(row)
@@ -1189,14 +1177,14 @@ async function syncMove(entry: PendingEntry): Promise<{
       totp,
     },
   })
-  const entity = (result.entity ?? result.row ?? {}) as Record<string, unknown>
+  const entity = result.entity as Record<string, unknown>
   return {
     row: {
       ...entity,
-      id: result.entityId ?? entity.id ?? entry.id,
+      id: result.entityId,
       workspaceId: result.workspaceId ?? null,
       isWorkspace: Boolean(result.workspaceId),
-      updatedAt: result.updatedAt ?? entity.updatedAt,
+      updatedAt: result.updatedAt,
     },
     previousWorkspaceId: result.previousWorkspaceId ?? source,
   }

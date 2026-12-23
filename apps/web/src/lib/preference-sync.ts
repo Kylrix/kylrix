@@ -126,7 +126,6 @@ function applyThemeFromPreferences(preferences: SyncedPreferences): void {
 }
 
 function applySyncedPreferences(
-  userId: string,
   preferences: SyncedPreferences,
   meta: { updatedAt: string | null; revision: number | null; source: 'server' | 'realtime' },
 ): void {
@@ -184,7 +183,7 @@ export async function flushPendingPreferences(userId: string): Promise<void> {
       retryAttempts.delete(userId)
       const revision = snapshotRevision(snapshot)
       if (revision > 0) lastAppliedRevision.set(userId, revision)
-      applySyncedPreferences(userId, snapshot.preferences, {
+      applySyncedPreferences(snapshot.preferences, {
         updatedAt: snapshot.updatedAt,
         revision: snapshot.revision,
         source: 'server',
@@ -223,7 +222,7 @@ export async function syncPreferencesFromServer(userId: string): Promise<void> {
     const revision = snapshotRevision(snapshot)
     if (isStaleForUser(userId, revision)) return
     if (revision > 0) lastAppliedRevision.set(userId, revision)
-    applySyncedPreferences(userId, snapshot.preferences, {
+    applySyncedPreferences(snapshot.preferences, {
       updatedAt: snapshot.updatedAt,
       revision: snapshot.revision,
       source: 'server',
@@ -252,7 +251,7 @@ export function applyRemotePreferences(
     lastAppliedRevision.set(userId, revision)
   }
   const updatedAt = typeof payload.updatedAt === 'string' ? payload.updatedAt : null
-  applySyncedPreferences(userId, preferences, {
+  applySyncedPreferences(preferences, {
     updatedAt,
     revision,
     source: 'realtime',

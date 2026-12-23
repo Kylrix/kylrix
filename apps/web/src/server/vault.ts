@@ -1291,7 +1291,7 @@ export const createTotpSecret = createServerFn({ method: 'POST' })
         ) {
           return conflictResult(id, 'stale', totpRowVersion(existing))
         }
-        const mergedMeta = incomingMeta
+        const mergedMeta: Record<string, unknown> = incomingMeta
           ? { ...previousMeta, ...incomingMeta, updatedAt: now }
           : { ...previousMeta, updatedAt: now }
         if (workspaceId) mergedMeta.isWorkspace = true
@@ -1409,7 +1409,7 @@ export const updateTotpSecret = createServerFn({ method: 'POST' })
 
     const now = new Date().toISOString()
     const previous = parseMetadata(existing.metadata)
-    const merged = incoming ? { ...previous, ...incoming, updatedAt: now } : { ...previous, updatedAt: now }
+    const merged: Record<string, unknown> = incoming ? { ...previous, ...incoming, updatedAt: now } : { ...previous, updatedAt: now }
     if (data.workspaceId) merged.isWorkspace = true
 
     const patch: Record<string, unknown> = {}
@@ -2056,8 +2056,9 @@ export const prepareVaultShareDek = createServerFn({ method: 'POST' })
     const existingFields = await unsealFields(vaultSource, VAULT_ENCRYPTED_FIELDS, mekBytes)
     assertUnsealedForReseal(vaultSource, existingFields, VAULT_ENCRYPTED_FIELDS)
     const payload: Record<string, string | null | undefined> = { ...existingFields }
+    const fields = data.fields as Record<string, string | null | undefined>
     for (const key of VAULT_ENCRYPTED_FIELDS) {
-      if (data.fields[key] !== undefined) payload[key] = data.fields[key]
+      if (fields[key] !== undefined) payload[key] = fields[key]
     }
     const { encryptedFields, wrappedDek } = await sealFields(
       payload,

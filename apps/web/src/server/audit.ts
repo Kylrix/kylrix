@@ -511,7 +511,7 @@ export async function queryAuditLogs(input: AuditQueryInput): Promise<AuditQuery
 
 export function serverFnActionAndResource(
   meta: { name?: string | null; filename?: string | null; id?: string | null } | null | undefined,
-  method?: string | null,
+  _method?: string | null,
 ): { action: string; resourceType: string } {
   const filename = String(meta?.filename || '')
   const base = filename.split(/[\\/]/).pop() || ''

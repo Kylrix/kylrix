@@ -1,5 +1,6 @@
 import { ulid } from '@kylrix/protocol'
 import { createServerFn } from '@tanstack/react-start'
+import type { JsonObject } from '../lib/json-value'
 import { getRequestHeaders } from '@tanstack/react-start/server'
 import { and, asc, desc, eq } from 'drizzle-orm'
 import { auth } from './auth'
@@ -40,7 +41,7 @@ export type AgentMessage = {
   author: string | null
   createdAt: string | null
   isPublic?: boolean
-  metadata?: Record<string, unknown> | null
+  metadata?: JsonObject | null
   toolCalls?: AgentToolCall[]
 }
 
@@ -68,11 +69,11 @@ function shapeOwnedMessage(row: {
   }
 }
 
-function parseMessageMetadata(raw: string | null): Record<string, unknown> {
+function parseMessageMetadata(raw: string | null): JsonObject {
   if (!raw) return {}
   try {
     const parsed: unknown = JSON.parse(raw)
-    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {}
+    return parsed && typeof parsed === 'object' ? (parsed as JsonObject) : {}
   } catch {
     return {}
   }
@@ -316,7 +317,7 @@ export async function appendAgentAssistantMessage(
   sessionId: string,
   content: string,
   source = 'kylrix-sidekick',
-  metadata?: Record<string, unknown> | null,
+  metadata?: JsonObject | null,
   sessionOwnerId?: string,
 ): Promise<{ id: string; createdAt: string }> {
   return appendAgentRow({

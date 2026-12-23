@@ -1,4 +1,5 @@
 import { createServerFn } from '@tanstack/react-start'
+import type { JsonObject } from '../lib/json-value'
 import { getRequestHeaders } from '@tanstack/react-start/server'
 import { and, desc, eq, inArray, isNotNull, isNull, lt, or } from 'drizzle-orm'
 import { auth } from './auth'
@@ -37,7 +38,7 @@ export type TrashItem = {
   id: string
   title: string
   deletedAt: string
-  payload?: Record<string, unknown>
+  payload?: JsonObject
 }
 
 export const TRASH_RETENTION_DAYS = 30
@@ -167,7 +168,7 @@ function effectiveDeletedAt(deletedAt: string | null | undefined, fallback: stri
   return currentTimestamp()
 }
 
-function vaultPayload(row: typeof vaultItems.$inferSelect): Record<string, unknown> {
+function vaultPayload(row: typeof vaultItems.$inferSelect): JsonObject {
   return {
     id: row.id,
     title: row.title,
@@ -194,12 +195,12 @@ function vaultPayload(row: typeof vaultItems.$inferSelect): Record<string, unkno
   }
 }
 
-function parseTotpMetadata(raw: string | null): Record<string, unknown> {
+function parseTotpMetadata(raw: string | null): JsonObject {
   if (!raw) return {}
   try {
     const parsed: unknown = JSON.parse(raw)
     return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
+      ? (parsed as JsonObject)
       : {}
   } catch {
     return {}
@@ -213,7 +214,7 @@ function totpVersion(row: { metadata: string | null; createdAt: string | null })
     : row.createdAt
 }
 
-function totpPayload(row: typeof totpSecrets.$inferSelect): Record<string, unknown> {
+function totpPayload(row: typeof totpSecrets.$inferSelect): JsonObject {
   return {
     id: row.id,
     account: row.account,

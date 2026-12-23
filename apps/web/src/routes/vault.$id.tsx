@@ -6,6 +6,21 @@ import { getCurrentSession } from '../server/session'
 import { getPublicVaultShareView } from '../server/vault'
 
 export const Route = createFileRoute('/vault/$id')({
+  loader: async ({ params }) => {
+    const [user, view] = await Promise.all([
+      getCurrentSession().catch(() => null),
+      getPublicVaultShareView({ data: { id: params.id } }).catch(
+        () => ({ state: 'unavailable' as const }),
+      ),
+    ])
+    const comments =
+      view.state === 'active'
+        ? await listObjectComments({
+            data: { targetType: 'vault', targetId: view.secret.id },
+          }).catch(() => [])
+        : []
+    return { signedIn: Boolean(user), view, comments }
+  },
   head: ({ loaderData, params }) => {
     const view = loaderData?.view
     const secret = view?.state === 'active' ? view.secret : null
@@ -21,21 +36,6 @@ export const Route = createFileRoute('/vault/$id')({
       imageAlt: title,
       type: 'article',
     })
-  },
-  loader: async ({ params }) => {
-    const [user, view] = await Promise.all([
-      getCurrentSession().catch(() => null),
-      getPublicVaultShareView({ data: { id: params.id } }).catch(
-        () => ({ state: 'unavailable' as const }),
-      ),
-    ])
-    const comments =
-      view.state === 'active'
-        ? await listObjectComments({
-            data: { targetType: 'vault', targetId: view.secret.id },
-          }).catch(() => [])
-        : []
-    return { signedIn: Boolean(user), view, comments }
   },
   component: PublicVaultPage,
 })

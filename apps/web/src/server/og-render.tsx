@@ -291,52 +291,6 @@ function PanelShell({
   )
 }
 
-function PanelFooter({
-  text,
-  accentA,
-}: {
-  text: string
-  accentA: string
-}) {
-  return (
-    <div
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        paddingTop: 13,
-        paddingLeft: 4,
-        paddingRight: 4,
-      }}
-    >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-        <div
-          style={{
-            width: 6,
-            height: 6,
-            borderRadius: 999,
-            background: accentA,
-          }}
-        />
-        <div style={{ color: WHITE, fontSize: 11, fontFamily: 'Satoshi' }}>
-          {text}
-        </div>
-      </div>
-      <div
-        style={{
-          color: WHITE,
-          fontSize: 10,
-          fontWeight: 700,
-          letterSpacing: 1.2,
-          fontFamily: 'Satoshi',
-        }}
-      >
-        LOCAL-FIRST
-      </div>
-    </div>
-  )
-}
-
 function SectionLabel({ children }: { children: ReactNode }) {
   return (
     <div
@@ -1862,6 +1816,8 @@ function VisualPanel({ model }: { model: OgCardModel }) {
       return <VaultPanel model={model} />
     case 'workspace':
       return <WorkspacePanel model={model} />
+    case 'profile':
+      return <ProfilePanel model={model} />
     case 'agent':
       return <AgentPanel model={model} />
     case 'settings':

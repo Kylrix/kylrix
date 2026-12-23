@@ -5,7 +5,6 @@ import {
   Loader2,
   Lock,
   Mail,
-  Send,
   ShieldCheck,
   Smartphone,
 } from 'lucide-react'

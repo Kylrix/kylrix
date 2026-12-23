@@ -19,6 +19,16 @@ import { getCurrentSession } from '../server/session'
 import { MarkdownContent } from '../components/markdown/MarkdownContent'
 
 export const Route = createFileRoute('/flow/$id')({
+  loader: async ({ params }) => {
+    const [user, flow] = await Promise.all([
+      getCurrentSession().catch(() => null),
+      getPublicFlow({ data: { id: params.id } }).catch(() => null),
+    ])
+    const comments = flow
+      ? await listObjectComments({ data: { targetType: 'flow', targetId: flow.id } }).catch(() => [])
+      : []
+    return { signedIn: Boolean(user), flow, comments }
+  },
   head: ({ loaderData, params }) => {
     const flow = loaderData?.flow ?? null
     const title = flow?.name || 'Shared flow'
@@ -30,16 +40,6 @@ export const Route = createFileRoute('/flow/$id')({
       imageAlt: title,
       type: 'article',
     })
-  },
-  loader: async ({ params }) => {
-    const [user, flow] = await Promise.all([
-      getCurrentSession().catch(() => null),
-      getPublicFlow({ data: { id: params.id } }).catch(() => null),
-    ])
-    const comments = flow
-      ? await listObjectComments({ data: { targetType: 'flow', targetId: flow.id } }).catch(() => [])
-      : []
-    return { signedIn: Boolean(user), flow, comments }
   },
   component: PublicFlowPage,
 })
