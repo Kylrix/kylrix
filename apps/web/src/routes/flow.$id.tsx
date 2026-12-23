@@ -78,7 +78,6 @@ function PublicFlowPage() {
   }
 
   const install = async () => {
-    if (installing) return
     if (!signedIn) {
       openLogin()
       return

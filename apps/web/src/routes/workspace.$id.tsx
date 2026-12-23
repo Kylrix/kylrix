@@ -63,12 +63,11 @@ function WorkspaceSharePage() {
       }),
   })
 
-  const open = async () => {
-    if (!workspace || opening) return
+  const open = async (workspaceId: string) => {
     setOpening(true)
     try {
       await refreshShell({ force: true }).catch(() => undefined)
-      localStorage.setItem('kylrix_active_workspace', workspace.id)
+      localStorage.setItem('kylrix_active_workspace', workspaceId)
       window.dispatchEvent(new CustomEvent('kylrix:active-workspace-changed'))
       await navigate({ to: '/ideas' })
     } finally {
@@ -116,7 +115,7 @@ function WorkspaceSharePage() {
               )}
               <button
                 type="button"
-                onClick={() => void open()}
+                onClick={() => void open(workspace.id)}
                 disabled={opening}
                 className="mt-6 inline-flex items-center gap-2 rounded-xl bg-[var(--ob-primary)] px-4 py-2.5 text-sm font-semibold text-[var(--ob-on-primary)] transition-colors hover:bg-[var(--ob-primary-dark)] disabled:opacity-50"
               >
