@@ -109,6 +109,7 @@ describe('legacy key fallback', () => {
     const legacy = encryptLegacy('legacy secret', getEnvRootKeyBuffer())
     expect(mod.isLegacyAtRestEncrypted(legacy)).toBe(true)
     expect(mod.decryptAtRestValue(legacy)).toBe('legacy secret')
+    expect(mod.decryptAtRestValue(legacy)).toBe('legacy secret')
 
     process.env.KYLRIX_MEK = 'rotated-root-material'
     const rotated = encryptLegacy('rotated secret', getEnvRootKeyBuffer())

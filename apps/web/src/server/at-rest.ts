@@ -78,11 +78,7 @@ function encryptEnvelope(value: string, key: Buffer): string {
 }
 
 function decryptEnvelope(value: string, prefix: string, key: Buffer): string {
-  const parts = value.slice(prefix.length).split(':')
-  if (parts.length !== 3 || parts.some((part) => !part)) {
-    throw new Error('Malformed encrypted at-rest value')
-  }
-  const [ivPart, tagPart, ciphertextPart] = parts
+  const [ivPart, tagPart, ciphertextPart] = value.slice(prefix.length).split(':')
   try {
     const decipher = crypto.createDecipheriv(
       'aes-256-gcm',
