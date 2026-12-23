@@ -33,13 +33,9 @@ export function LandingShell({ user, mcpUri }: { user: SessionUser | null; mcpUr
           initialPlan={plan}
           mcpUri={mcpUri}
           onClose={() => api.close()}
-          onContinue={(nextPlan) => {
+          onContinue={() => {
             api.close()
-            if (!user) {
-              openLogin()
-              return
-            }
-            void navigate({ to: nextPlan === 'free' ? '/app' : '/pricing' })
+            openLogin()
           }}
         />
       ),

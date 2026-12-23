@@ -79,7 +79,7 @@ export function IdentityAvatar({
     >
       {showImage ? (
         <img
-          src={src ?? ''}
+          src={src as string}
           alt={alt}
           onError={() => setFailed(true)}
           className="block h-full w-full object-cover"
