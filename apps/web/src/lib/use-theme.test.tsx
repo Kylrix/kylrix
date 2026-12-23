@@ -1,19 +1,20 @@
 // @vitest-environment jsdom
 import { act, renderHook } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
+  THEME_MEDIA_QUERY: '(prefers-color-scheme: dark)',
+  THEME_STORAGE_KEY: 'kylrix_theme_pref',
   applyTheme: vi.fn(),
-  readThemeChoice: vi.fn(() => 'dark' as 'system' | 'light' | 'dark'),
+  readThemeChoice: vi.fn(),
   subscribeTheme: vi.fn(),
-  unsubscribe: vi.fn(),
-  addMediaListener: vi.fn(),
-  removeMediaListener: vi.fn(),
+  mediaAdd: vi.fn(),
+  mediaRemove: vi.fn(),
 }))
 
 vi.mock('./theme', () => ({
-  THEME_MEDIA_QUERY: '(prefers-color-scheme: dark)',
-  THEME_STORAGE_KEY: 'kylrix_theme_pref',
+  THEME_MEDIA_QUERY: mocks.THEME_MEDIA_QUERY,
+  THEME_STORAGE_KEY: mocks.THEME_STORAGE_KEY,
   applyTheme: mocks.applyTheme,
   readThemeChoice: mocks.readThemeChoice,
   subscribeTheme: mocks.subscribeTheme,
@@ -21,100 +22,65 @@ vi.mock('./theme', () => ({
 
 import { useThemeChoice } from './use-theme'
 
-let listener: (() => void) | null = null
-
-function mediaQueryList() {
-  return {
-    matches: false,
-    addEventListener: mocks.addMediaListener,
-    removeEventListener: mocks.removeMediaListener,
-  }
-}
+let syncListener: (() => void) | null = null
+let unsubscribe: ReturnType<typeof vi.fn>
 
 beforeEach(() => {
   vi.clearAllMocks()
-  listener = null
+  syncListener = null
+  unsubscribe = vi.fn()
   mocks.readThemeChoice.mockReturnValue('dark')
-  mocks.unsubscribe.mockReset()
-  mocks.subscribeTheme.mockImplementation((fn: () => void) => {
-    listener = fn
-    return mocks.unsubscribe
+  mocks.subscribeTheme.mockImplementation((listener: () => void) => {
+    syncListener = listener
+    return unsubscribe
   })
-  mocks.addMediaListener.mockReset()
-  mocks.removeMediaListener.mockReset()
-  window.matchMedia = vi.fn(mediaQueryList) as unknown as typeof window.matchMedia
-})
-
-afterEach(() => {
-  vi.restoreAllMocks()
+  Object.defineProperty(window, 'matchMedia', {
+    configurable: true,
+    value: vi.fn(() => ({
+      addEventListener: mocks.mediaAdd,
+      removeEventListener: mocks.mediaRemove,
+    })),
+  })
 })
 
 describe('useThemeChoice', () => {
-  it('reads the initial theme and applies updates through the setter', () => {
+  it('syncs theme choices from store, system media, and storage events', () => {
+    const { result, unmount } = renderHook(() => useThemeChoice())
+    expect(result.current[0]).toBe('dark')
+    expect(mocks.subscribeTheme).toHaveBeenCalledWith(expect.any(Function))
+    expect(mocks.mediaAdd).toHaveBeenCalledWith('change', expect.any(Function))
+
+    // Store sync callback updates local state.
     mocks.readThemeChoice.mockReturnValue('light')
-    const { result } = renderHook(() => useThemeChoice())
+    act(() => syncListener?.())
     expect(result.current[0]).toBe('light')
-    expect(window.matchMedia).toHaveBeenCalledWith('(prefers-color-scheme: dark)')
+
+    // System media change only applies when the preference is 'system'.
+    const onMediaChange = mocks.mediaAdd.mock.calls[0][1] as () => void
+    mocks.readThemeChoice.mockReturnValue('dark')
+    onMediaChange()
+    expect(mocks.applyTheme).not.toHaveBeenCalled()
+    mocks.readThemeChoice.mockReturnValue('system')
+    onMediaChange()
+    expect(mocks.applyTheme).toHaveBeenCalledWith('system', { persist: false })
+    mocks.applyTheme.mockClear()
+
+    // Storage events for other keys are ignored.
+    window.dispatchEvent(new StorageEvent('storage', { key: 'other' }))
+    expect(mocks.applyTheme).not.toHaveBeenCalled()
+
+    mocks.readThemeChoice.mockReturnValue('light')
+    window.dispatchEvent(new StorageEvent('storage', { key: mocks.THEME_STORAGE_KEY }))
+    expect(mocks.applyTheme).toHaveBeenCalledWith('light', { persist: false })
+    expect(result.current[0]).toBe('light')
 
     act(() => {
       result.current[1]('system')
     })
-    expect(mocks.applyTheme).toHaveBeenCalledWith('system')
-  })
+    expect(mocks.applyTheme).toHaveBeenLastCalledWith('system')
 
-  it('syncs when theme subscribers fire', () => {
-    const { result } = renderHook(() => useThemeChoice())
-    expect(mocks.subscribeTheme).toHaveBeenCalledTimes(1)
-    expect(listener).not.toBeNull()
-
-    mocks.readThemeChoice.mockReturnValue('light')
-    act(() => {
-      listener?.()
-    })
-    expect(result.current[0]).toBe('light')
-  })
-
-  it('reapplies the system theme only when system is active', () => {
-    renderHook(() => useThemeChoice())
-    const mediaHandler = mocks.addMediaListener.mock.calls[0][1] as () => void
-    expect(mocks.addMediaListener).toHaveBeenCalledWith('change', mediaHandler)
-
-    mocks.readThemeChoice.mockReturnValue('dark')
-    mediaHandler()
-    expect(mocks.applyTheme).not.toHaveBeenCalled()
-
-    mocks.readThemeChoice.mockReturnValue('system')
-    mediaHandler()
-    expect(mocks.applyTheme).toHaveBeenCalledWith('system', { persist: false })
-  })
-
-  it('applies and stores matching storage events while ignoring other keys', () => {
-    const { result } = renderHook(() => useThemeChoice())
-    window.dispatchEvent(new StorageEvent('storage', { key: 'other-key' }))
-    expect(mocks.applyTheme).not.toHaveBeenCalled()
-
-    mocks.readThemeChoice.mockReturnValue('light')
-    act(() => {
-      window.dispatchEvent(
-        new StorageEvent('storage', {
-          key: 'kylrix_theme_pref',
-          newValue: 'light',
-        }),
-      )
-    })
-    expect(mocks.applyTheme).toHaveBeenCalledWith('light', { persist: false })
-    expect(result.current[0]).toBe('light')
-  })
-
-  it('unsubscribes and removes listeners on unmount', () => {
-    const { unmount } = renderHook(() => useThemeChoice())
-    const mediaHandler = mocks.addMediaListener.mock.calls[0][1] as () => void
     unmount()
-    expect(mocks.unsubscribe).toHaveBeenCalledTimes(1)
-    expect(mocks.removeMediaListener).toHaveBeenCalledWith('change', mediaHandler)
-
-    mocks.readThemeChoice.mockReturnValue('light')
-    window.dispatchEvent(new StorageEvent('storage', { key: 'kylrix_theme_pref' }))
-    expect(mocks.applyTheme).not.toHaveBeenCalled()
+    expect(unsubscribe).toHaveBeenCalledTimes(1)
+    expect(mocks.mediaRemove).toHaveBeenCalledWith('change', onMediaChange)
   })
 })

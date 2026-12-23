@@ -1,15 +1,16 @@
 // @vitest-environment jsdom
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
+
 import { ObjectSidebarContext, useObjectSidebar } from './object-sidebar-context'
 
 function Consumer() {
   const value = useObjectSidebar()
-  return <span data-testid="kind">{value.openDetail ? 'ready' : 'missing'}</span>
+  return <div>{value.openDetail ? 'available' : 'missing'}</div>
 }
 
-describe('object sidebar context', () => {
-  it('provides the context value to consumers', () => {
+describe('useObjectSidebar', () => {
+  it('returns the provided context value', () => {
     const value = {
       openDetail: vi.fn(),
       openCollaboratorKeys: vi.fn(),
@@ -21,17 +22,14 @@ describe('object sidebar context', () => {
         <Consumer />
       </ObjectSidebarContext.Provider>,
     )
-    expect(screen.getByTestId('kind')).toHaveTextContent('ready')
+    expect(screen.getByText('available')).toBeInTheDocument()
   })
 
-  it('throws when used outside a provider', () => {
-    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    try {
-      expect(() => render(<Consumer />)).toThrow(
-        'useObjectSidebar must be used inside ObjectSidebarProvider',
-      )
-    } finally {
-      error.mockRestore()
-    }
+  it('throws outside the provider', () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect(() => render(<Consumer />)).toThrow(
+      'useObjectSidebar must be used inside ObjectSidebarProvider',
+    )
+    spy.mockRestore()
   })
 })
