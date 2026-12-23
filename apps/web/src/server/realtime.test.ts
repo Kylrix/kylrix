@@ -443,6 +443,77 @@ describe('broadcastRealtimeEvent', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
+  it('aborts broadcasts that exceed the request timeout', async () => {
+    let resolveFetch: (value: { ok: boolean }) => void = () => undefined
+    let signal: AbortSignal | undefined
+    fetchMock.mockImplementationOnce((_url: unknown, init: { signal?: AbortSignal }) => {
+      signal = init.signal
+      return new Promise<{ ok: boolean }>((resolve) => {
+        resolveFetch = resolve
+      })
+    })
+    const pending = realtime.broadcastRealtimeEvent({
+      userId: 'user-1',
+      kind: 'ideas',
+      rowId: 'row-1',
+      action: 'update',
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(signal).toBeDefined()
+    await vi.advanceTimersByTimeAsync(1_500)
+    expect(signal?.aborted).toBe(true)
+    resolveFetch({ ok: true })
+    await pending
+  })
+
+  it('routes independently to workspace creator and owner ids', async () => {
+    const rooms = () =>
+      fetchMock.mock.calls
+        .map(([url]) =>
+          decodeURIComponent(new URL(String(url)).pathname.split('/').pop()!),
+        )
+        .sort()
+
+    mocks.dbQueue.push([], [{ ownerId: 'owner-only' }])
+    await realtime.broadcastRealtimeEvent({
+      userId: 'actor',
+      workspaceId: 'ws-1',
+      kind: 'ideas',
+      rowId: 'row-1',
+      action: 'update',
+    })
+    expect(rooms()).toEqual(['room:actor', 'room:owner-only'])
+
+    fetchMock.mockClear()
+    mocks.dbQueue.push([], [{ creatorId: 'creator-only' }])
+    await realtime.broadcastRealtimeEvent({
+      userId: 'actor',
+      workspaceId: 'ws-1',
+      kind: 'ideas',
+      rowId: 'row-2',
+      action: 'update',
+    })
+    expect(rooms()).toEqual(['room:actor', 'room:creator-only'])
+  })
+
+  it('persists workspace events without an acting user', async () => {
+    mocks.dbQueue.push([], [])
+    await realtime.broadcastRealtimeEvent({
+      workspaceId: 'ws-1',
+      kind: 'ideas',
+      rowId: 'row-1',
+      action: 'update',
+      payload: { title: 'Scoped' },
+    })
+    expect(mocks.inserts[0].values).toEqual([
+      expect.objectContaining({
+        userId: null,
+        workspaceId: 'ws-1',
+      }),
+    ])
+    expect(fetchMock.mock.calls[0][0]).toBe('https://realtime.example/room/global')
+  })
+
   it('logs persist errors and swallows serialization failures', async () => {
     mocks.insertError = 'insert exploded'
     await expect(

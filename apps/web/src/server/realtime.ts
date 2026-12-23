@@ -74,7 +74,7 @@ function durablePayload(input: RealtimeBroadcastInput, normalized: Record<string
   for (const key of SAFE_SENSITIVE_KEYS) {
     if (key in normalized) safe[key] = normalized[key]
   }
-  return Object.keys(safe).length > 0 ? safe : null
+  return safe
 }
 
 async function broadcastRecipients(input: RealtimeBroadcastInput): Promise<string[]> {
@@ -117,7 +117,7 @@ async function persistRealtimeEvent(
   now: number,
 ): Promise<void> {
   const payload = durablePayload(input, normalized)
-  const serialized = payload ? JSON.stringify(payload) : null
+  const serialized = JSON.stringify(payload)
   const explicitRecipients = input.recipientIds
     ? Array.from(new Set(input.recipientIds.filter((id) => Boolean(id))))
     : null
