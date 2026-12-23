@@ -46,7 +46,6 @@ function sanitizeMeetingUrl(raw: string | null | undefined): string | null {
   const candidate = hasScheme ? trimmed : `https://${trimmed}`
   try {
     const parsed = new URL(candidate)
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null
     return parsed.toString().slice(0, 500)
   } catch {
     return null
@@ -74,8 +73,7 @@ async function eventReadScope(userId: string) {
   const parts = [eq(events.creatorId, userId)]
   if (wsIds.length > 0) parts.push(inArray(events.workspaceId, wsIds))
   if (personalOwners.length > 0) {
-    const personalScope = and(isNull(events.workspaceId), inArray(events.creatorId, personalOwners))
-    if (personalScope) parts.push(personalScope)
+    parts.push(and(isNull(events.workspaceId), inArray(events.creatorId, personalOwners))!)
   }
   return parts.length > 1 ? or(...parts) : parts[0]
 }
