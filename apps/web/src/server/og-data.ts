@@ -190,7 +190,7 @@ function formatEventDate(startTime: string, allDay: boolean): {
     return { dateMonth: 'EVENT', dateDay: '--', dateTime: '' }
   }
   const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']
-  const month = months[date.getUTCMonth()] ?? 'EVENT'
+  const month = months[date.getUTCMonth()]
   const day = String(date.getUTCDate()).padStart(2, '0')
   if (allDay) return { dateMonth: month, dateDay: day, dateTime: 'All day' }
   const hours = date.getUTCHours()
@@ -307,8 +307,6 @@ function pageData(slug: OgPageKey): OgVisualData {
       return {
         counts: ['Passkeys', 'OAuth 2.1', 'PKCE'],
       }
-    default:
-      return {}
   }
 }
 
@@ -745,12 +743,11 @@ async function resolveAgentSession(id: string): Promise<OgCardModel | null> {
 
   const firstUser = messages.find((message) => message.role === 'user')
   const firstAssistant = messages.find((message) => message.role === 'assistant')
-  const title =
-    plainExcerpt(
-      firstUser?.content || session.sessionTitle || 'Shared chat with Kylie',
-      'Shared chat with Kylie',
-      78,
-    ) || 'Shared chat with Kylie'
+  const title = plainExcerpt(
+    firstUser?.content || session.sessionTitle || 'Shared chat with Kylie',
+    'Shared chat with Kylie',
+    78,
+  )
   const assistantExcerpt = plainExcerpt(
     firstAssistant?.content,
     'A shared conversation with Kylie on Kylrix.',
@@ -815,9 +812,7 @@ async function resolveAgentMessage(id: string): Promise<OgCardModel | null> {
   const sessionIsPublic = Boolean(session.isPublic) || Boolean(session.isGuest)
   if (!sessionIsPublic && !metadataIsShared(parseJsonRecord(message.metadata))) return null
   const contentExcerpt = plainExcerpt(message.content, 'A message shared from Kylrix.', 150)
-  const title =
-    plainExcerpt(session.sessionTitle || message.content, 'Shared message', 78) ||
-    'Shared message'
+  const title = plainExcerpt(session.sessionTitle || message.content, 'Shared message', 78)
   return {
     kind: 'agent-message',
     eyebrow: 'AGENT INBOX · SHARED MESSAGE',
