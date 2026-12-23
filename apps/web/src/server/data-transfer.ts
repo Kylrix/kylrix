@@ -158,7 +158,6 @@ export const importAccountData = createServerFn({ method: 'POST' })
     const summary: ImportSummary = {}
 
     const findById = async (kindName: Kind, id: string) => {
-      if (!id) return []
       if (kindName === 'ideas') return db.select({ id: ideas.id }).from(ideas).where(eq(ideas.id, id)).limit(1)
       if (kindName === 'goals') return db.select({ id: goals.id }).from(goals).where(eq(goals.id, id)).limit(1)
       if (kindName === 'events') return db.select({ id: events.id }).from(events).where(eq(events.id, id)).limit(1)
@@ -184,10 +183,6 @@ export const importAccountData = createServerFn({ method: 'POST' })
           const dates = stampDates(row)
           if (kind === 'ideas') {
             const id = await nextId('ideas', str(row.id))
-            if (!id) {
-              skipped += 1
-              continue
-            }
             await db.insert(ideas).values({
               id,
               userId,
