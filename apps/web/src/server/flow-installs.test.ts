@@ -150,6 +150,8 @@ describe('flow scope helpers', () => {
     expect(mod.buildFlowScopeKey({ type: 'object', kind: ' Goal ', id: ' g-1 ' })).toBe(
       'object:goal:g-1',
     )
+    expect(mod.buildFlowScopeKey({ type: 'kind', kind: '' })).toBe('kind:')
+    expect(mod.buildFlowScopeKey({ type: 'object', kind: '', id: '' })).toBe('object::')
     expect(mod.buildFlowScopeKey({ type: 'unknown' } as never)).toBe('user')
   })
 
@@ -181,6 +183,7 @@ describe('flow scope helpers', () => {
       type: 'kind',
       kind: '42',
     })
+    expect(mod.normalizeScope({ type: 'kind' })).toEqual({ type: 'kind', kind: '' })
     expect(mod.normalizeScope({ type: 'object' })).toEqual({
       type: 'object',
       kind: '',
@@ -258,6 +261,9 @@ describe('FlowInstallService.findActive', () => {
 describe('FlowInstallService.install', () => {
   it('validates flow ids, existence, and visibility', async () => {
     await expect(
+      mod.FlowInstallService.install('user-1', '', { type: 'user' }),
+    ).rejects.toMatchObject({ status: 400, message: 'flow id required in URL path' })
+    await expect(
       mod.FlowInstallService.install('user-1', '  ', { type: 'user' }),
     ).rejects.toMatchObject({ status: 400, message: 'flow id required in URL path' })
 
@@ -288,6 +294,19 @@ describe('FlowInstallService.install', () => {
     })
     expect(mocks.insert).not.toHaveBeenCalled()
     expect(mocks.update).not.toHaveBeenCalled()
+
+    mocks.dbQueue.push(
+      [flowRow({ installCount: null })],
+      [installRow({ id: 'existing-without-count' })],
+    )
+    await expect(
+      mod.FlowInstallService.install('user-1', 'flow-1', { type: 'all' }),
+    ).resolves.toEqual({
+      created: false,
+      installId: 'existing-without-count',
+      installCount: null,
+      scopeKey: 'all',
+    })
   })
 
   it('creates installs, pins reviewed hashes, and increments install counts', async () => {
