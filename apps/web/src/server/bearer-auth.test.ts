@@ -197,6 +197,20 @@ describe('authenticateBearerRequest', () => {
     expect(noCompat?.scopes).toEqual(['profile:read'])
   })
 
+  it('treats root URLs as non-MCP', async () => {
+    mocks.verifyOAuthAccessToken.mockResolvedValue({
+      userId: 'oauth-user',
+      clientId: 'gemini',
+      scopes: ['ACCESS_VIEW_MANAGE_MCP_CONTENT', 'notes:read'],
+    })
+    const result = await authenticateBearerRequest(
+      new Request('https://kylrix.test', {
+        headers: { authorization: 'Bearer oauth-token' },
+      }),
+    )
+    expect(result?.scopes).toEqual(['notes:read'])
+  })
+
   it('treats malformed request URLs as non-MCP', async () => {
     mocks.verifyOAuthAccessToken.mockResolvedValue({
       userId: 'oauth-user',
