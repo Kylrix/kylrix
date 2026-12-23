@@ -110,6 +110,10 @@ describe('resolveGiftRecipient', () => {
       ok: false,
       error: 'Enter a recipient username or user ID.',
     })
+    await expect(call(resolveGiftRecipient, {})).resolves.toEqual({
+      ok: false,
+      error: 'Enter a recipient username or user ID.',
+    })
   })
 
   it('resolves by profile username first', async () => {
