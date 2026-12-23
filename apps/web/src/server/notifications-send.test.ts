@@ -190,6 +190,21 @@ describe('createNotification', () => {
       awaitDelivery: true,
     })
     expect(mocks.sendLoopsEmail).not.toHaveBeenCalled()
+
+    mocks.dispatchTelegramNotification.mockClear()
+    await createNotification({
+      userId: 'recipient',
+      originatorId: 'origin',
+      title: '',
+      body: '',
+      type: 'workspace',
+      awaitDelivery: true,
+    })
+    expect(mocks.dispatchTelegramNotification).toHaveBeenCalledWith(
+      'recipient',
+      '<b></b>\n',
+      expect.objectContaining({ title: '', ctaText: 'Open' }),
+    )
   })
 
   it('swallows delivery errors and supports fire-and-forget delivery', async () => {
@@ -220,6 +235,22 @@ describe('createNotification', () => {
       },
     })
     await vi.waitFor(() => expect(mocks.sendLoopsEmail).toHaveBeenCalled())
+
+    await expect(
+      createNotification({
+        userId: 'recipient',
+        originatorId: 'origin',
+        title: 'Title',
+        body: 'Body',
+        type: 'workspace',
+        awaitDelivery: true,
+        delivery: {
+          get ctaUrl() {
+            throw new Error('delivery exploded')
+          },
+        } as never,
+      }),
+    ).resolves.toBeUndefined()
   })
 })
 
@@ -270,6 +301,30 @@ describe('notifyWorkspaceCollaborator', () => {
         paragraphs: [
           'Hi collab,',
           'A workspace admin added you to the workspace "a workspace" on Kylrix with write access and keychain access.',
+          'Open Kylrix to start collaborating in the workspace.',
+        ],
+      }),
+    )
+  })
+
+  it('uses a generic greeting when no recipient name is known', async () => {
+    await notifyWorkspaceCollaborator({
+      recipientId: 'recipient',
+      recipientName: null,
+      recipientEmail: 'unknown@example.test',
+      inviterId: 'inviter',
+      inviterName: 'Ada',
+      workspaceId: 'ws-3',
+      workspaceName: 'Team Workspace',
+      scope: 'read',
+      keychainScope: false,
+    })
+    expect(mocks.sendLoopsEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        recipientName: undefined,
+        paragraphs: [
+          'Hi there,',
+          'Ada added you to the workspace "Team Workspace" on Kylrix with read access without keychain access.',
           'Open Kylrix to start collaborating in the workspace.',
         ],
       }),
