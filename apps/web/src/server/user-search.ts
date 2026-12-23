@@ -106,9 +106,15 @@ export async function queryUserDirectory(input: {
 
   const primary = tokens[0] ?? ''
   const prefix = `${primary}%`
+  const requestedLimit = input.fetchLimit ?? DEFAULT_FETCH_LIMIT
   const fetchLimit = Math.max(
     1,
-    Math.min(MAX_FETCH_LIMIT, Math.floor(input.fetchLimit ?? DEFAULT_FETCH_LIMIT)),
+    Math.min(
+      MAX_FETCH_LIMIT,
+      Number.isFinite(requestedLimit)
+        ? Math.floor(requestedLimit)
+        : DEFAULT_FETCH_LIMIT,
+    ),
   )
 
   return db
