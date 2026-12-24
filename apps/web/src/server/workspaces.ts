@@ -1245,19 +1245,17 @@ export async function revokeUserWorkspaceAccess(
     ? Array.from(new Set(linkedObjectIds.filter(Boolean)))
     : await workspaceLinkedObjectIds(workspaceId)
   const resourceIds = Array.from(new Set([workspaceId, ...objectIds]))
-  if (resourceIds.length > 0) {
-    try {
-      await db
-        .delete(collaborators)
-        .where(
-          and(
-            eq(collaborators.userId, targetUserId),
-            inArray(collaborators.resourceId, resourceIds),
-          ),
-        )
-    } catch {
-      /* tables may not exist on older databases */
-    }
+  try {
+    await db
+      .delete(collaborators)
+      .where(
+        and(
+          eq(collaborators.userId, targetUserId),
+          inArray(collaborators.resourceId, resourceIds),
+        ),
+      )
+  } catch {
+    /* tables may not exist on older databases */
   }
   await revokeWorkspaceAccessTokensForUser(targetUserId, workspaceId, objectIds)
 }
@@ -1322,7 +1320,6 @@ export async function cleanupWorkspaceRemoval(
 export async function deleteWorkspaceLinkedCollaborators(workspaceId: string): Promise<void> {
   const linkedIds = await workspaceLinkedObjectIds(workspaceId)
   const resourceIds = Array.from(new Set([workspaceId, ...linkedIds]))
-  if (resourceIds.length === 0) return
   try {
     await db.delete(collaborators).where(inArray(collaborators.resourceId, resourceIds))
   } catch {
@@ -1665,6 +1662,24 @@ export async function ensureWorkspaceInviteLink(input: {
 export async function updateWorkspaceInviteLink(input: {
   workspaceId: string
   actorUserId: string
+  inviteId: 'default'
+  scope?: WorkspaceAccessScope
+  keychainScope?: boolean
+  label?: string | null
+  expiresAt?: string | null
+}): Promise<WorkspaceInvite>
+export async function updateWorkspaceInviteLink(input: {
+  workspaceId: string
+  actorUserId: string
+  inviteId: string
+  scope?: WorkspaceAccessScope
+  keychainScope?: boolean
+  label?: string | null
+  expiresAt?: string | null
+}): Promise<WorkspaceInviteLink>
+export async function updateWorkspaceInviteLink(input: {
+  workspaceId: string
+  actorUserId: string
   inviteId: string
   scope?: WorkspaceAccessScope
   keychainScope?: boolean
@@ -1932,7 +1947,7 @@ export const updateWorkspaceDefaultInvite = createServerFn({ method: 'POST' })
       expiresInDays: data.expiresInDays,
     })
     if (expiry.error) throw new Error(expiry.error)
-    const updated = await updateWorkspaceInviteLink({
+    return updateWorkspaceInviteLink({
       workspaceId: data.workspaceId,
       actorUserId: userId,
       inviteId: 'default',
@@ -1940,8 +1955,6 @@ export const updateWorkspaceDefaultInvite = createServerFn({ method: 'POST' })
       keychainScope: data.keychainScope,
       expiresAt: expiry.value,
     })
-    if (updated.kind !== 'default') throw new Error('Workspace not found')
-    return updated
   })
 
 export const revokeWorkspaceScopedInvite = createServerFn({ method: 'POST' })
