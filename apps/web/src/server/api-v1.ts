@@ -2544,6 +2544,7 @@ export async function apiSearch(userId: string, query: string) {
   const q = query.trim()
   if (!q) return { ideas: [], goals: [], events: [] }
   const needle = q.replace(/[%_]/g, '').toLowerCase()
+  if (!needle) return { ideas: [], goals: [], events: [] }
   const matches = (...values: Array<string | null | undefined>) =>
     values.some((value) => typeof value === 'string' && value.toLowerCase().includes(needle))
   const candidateLimit = Math.max(SEARCH_LIMIT, 250)

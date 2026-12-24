@@ -478,15 +478,18 @@ export async function ensurePersonalWorkspace(userId: string): Promise<void> {
       .limit(1)
   ).at(0)
   if (!member) {
-    await db.insert(workspaceMembers).values({
-      id: ulid(),
-      workspaceId: userId,
-      userId,
-      role: 'owner',
-      accessScope: 'admin',
-      keychainScope: true,
-      createdAt: now,
-    })
+    await db
+      .insert(workspaceMembers)
+      .values({
+        id: ulid(),
+        workspaceId: userId,
+        userId,
+        role: 'owner',
+        accessScope: 'admin',
+        keychainScope: true,
+        createdAt: now,
+      })
+      .onConflictDoNothing()
   } else if (
     member.role !== 'owner' ||
     member.accessScope !== 'admin' ||
