@@ -164,8 +164,7 @@ export function NativeSidebarProvider({ children }: { children: ReactNode }) {
   const closeAt = useCallback(
     (index: number, result?: unknown) => {
       const current = layersRef.current
-      const target = current.at(index)
-      if (!target) return
+      const target = current.at(index)!
       if (result !== undefined) target.onResult?.(result)
       const next = current.slice(0, index)
       const removed = current.slice(index)
@@ -212,7 +211,7 @@ export function NativeSidebarProvider({ children }: { children: ReactNode }) {
       record.mobileHeight =
         input.mobileHeight ??
         (record.presentation === 'top' ? 64 : record.presentation === 'bottom' ? 60 : 100)
-      record.originPath = typeof window !== 'undefined' ? window.location.pathname : ''
+      record.originPath = window.location.pathname
       record.render = input.render
       record.api = api
       record.onResult = input.onResult
