@@ -4750,7 +4750,15 @@ describe('api-v1 edge coverage: realtime payloads, profile auth, and shared visi
     await expect(api.apiUpdateIdea('rt-user', 'rt-idea', { title: 'Updated legacy' })).resolves.toBeTruthy()
     await expect(api.apiDeleteIdea('rt-user', 'rt-idea')).resolves.toMatchObject({ trashed: true })
 
-    await seedGoal('rt-goal', 'rt-user', { status: '', priority: null })
+    const noTags = await api.apiCreateIdea('rt-user', { title: 'No tags' })
+    expect(noTags.id).toBeTruthy()
+
+    await seedGoal('rt-goal', 'rt-user', { status: '', priority: null, description: null })
+    await expect(api.apiGetGoal('rt-user', 'rt-goal')).resolves.toMatchObject({
+      description: '',
+      priority: 'medium',
+      status: '',
+    })
     await expect(api.apiUpdateGoal('rt-user', 'rt-goal', { title: 'Updated goal' })).resolves.toBeTruthy()
     await expect(api.apiDeleteGoal('rt-user', 'rt-goal')).resolves.toMatchObject({ trashed: true })
 
@@ -4936,5 +4944,276 @@ describe('api-v1 edge coverage: realtime payloads, profile auth, and shared visi
     await expect(api.apiGetTotp('vis-direct', 'vis-totp-attached')).rejects.toMatchObject({
       status: 404,
     })
+  })
+})
+
+describe('api-v1 edge coverage: actor write guards and bound scoped tokens', () => {
+  it('exercises collaborator actor writes, workspace guards, and event get/update edges', async () => {
+    for (const id of [
+      'wr-owner',
+      'wr-other',
+      'wr-writer',
+      'wr-direct',
+      'wr-ws-writer',
+      'wr-ws-nokey',
+    ]) {
+      await seedUser(id)
+    }
+    await seedWorkspace('wr-owner', 'wr-owner')
+    await seedWorkspace('wr-ws', 'wr-owner')
+    await seedWorkspace('unreadable-ws', 'wr-other')
+    await seedWorkspaceMember('wr-owner', 'wr-writer', {
+      accessScope: 'read',
+      keychainScope: false,
+    })
+    await seedWorkspaceMember('wr-ws', 'wr-ws-writer', {
+      accessScope: 'write',
+      keychainScope: true,
+    })
+    await seedWorkspaceMember('wr-ws', 'wr-ws-nokey', {
+      accessScope: 'write',
+      keychainScope: false,
+    })
+
+    await seedIdea('wr-idea-enc', 'wr-owner', { isEncrypted: true })
+    await seedIdea('wr-idea-open', 'wr-owner')
+    await seedIdea('wr-ws-idea-enc', 'wr-owner', {
+      workspaceId: 'wr-ws',
+      isWorkspace: true,
+      isEncrypted: true,
+    })
+    await seedIdea('wr-ws-idea-open', 'wr-owner', {
+      workspaceId: 'wr-ws',
+      isWorkspace: true,
+    })
+    await seedIdea('wr-unreadable-idea', 'wr-owner', {
+      workspaceId: 'unreadable-ws',
+      isWorkspace: true,
+    })
+    await seedGoal('wr-goal-enc', 'wr-owner', { isEncrypted: true })
+    await seedGoal('wr-goal-open', 'wr-owner')
+    await seedGoal('wr-ws-goal-enc', 'wr-owner', {
+      workspaceId: 'wr-ws',
+      isWorkspace: true,
+      isEncrypted: true,
+    })
+    await seedGoal('wr-ws-goal-open', 'wr-owner', {
+      workspaceId: 'wr-ws',
+      isWorkspace: true,
+    })
+    await seedGoal('wr-unreadable-goal', 'wr-owner', {
+      workspaceId: 'unreadable-ws',
+      isWorkspace: true,
+    })
+    await seedEvent('wr-event', 'wr-owner')
+    await seedEvent('wr-event-null', 'wr-owner', { description: null })
+    await seedEvent('wr-ws-event', 'wr-owner', {
+      workspaceId: 'wr-ws',
+      isWorkspace: true,
+    })
+    await seedEvent('wr-unreadable-event', 'wr-owner', {
+      workspaceId: 'unreadable-ws',
+      isWorkspace: true,
+    })
+
+    const acceptedRows: Array<{
+      id: string
+      resourceType: string
+      resourceId: string
+      userId: string
+      permission: string
+    }> = [
+      { id: 'wr-c-idea-1', resourceType: 'note', resourceId: 'wr-idea-enc', userId: 'wr-writer', permission: 'editor' },
+      { id: 'wr-c-idea-2', resourceType: 'note', resourceId: 'wr-idea-enc', userId: 'wr-direct', permission: 'editor' },
+      { id: 'wr-c-idea-3', resourceType: 'note', resourceId: 'wr-ws-idea-enc', userId: 'wr-ws-writer', permission: 'editor' },
+      { id: 'wr-c-idea-4', resourceType: 'note', resourceId: 'wr-ws-idea-enc', userId: 'wr-ws-nokey', permission: 'editor' },
+      { id: 'wr-c-goal-1', resourceType: 'goal', resourceId: 'wr-goal-enc', userId: 'wr-writer', permission: 'editor' },
+      { id: 'wr-c-goal-2', resourceType: 'goal', resourceId: 'wr-goal-enc', userId: 'wr-direct', permission: 'editor' },
+      { id: 'wr-c-goal-3', resourceType: 'goal', resourceId: 'wr-ws-goal-enc', userId: 'wr-ws-writer', permission: 'editor' },
+      { id: 'wr-c-goal-4', resourceType: 'goal', resourceId: 'wr-ws-goal-enc', userId: 'wr-ws-nokey', permission: 'editor' },
+      { id: 'wr-c-goal-open', resourceType: 'goal', resourceId: 'wr-goal-open', userId: 'wr-direct', permission: 'viewer' },
+    ]
+    await testDb.insert(schema.collaborators).values(
+      acceptedRows.map((row) => ({
+        ...row,
+        inviterId: 'wr-owner',
+        status: 'accepted',
+        accepted: true,
+        invitedAt: now,
+      })),
+    )
+
+    const actor = (userId: string, scopes: string[]) => ({
+      userId,
+      scopes: scopes as never,
+      tokenId: `wr-token-${userId}`,
+    })
+    const noteActor = (userId: string) => actor(userId, ['notes:read', 'notes:write'])
+    const goalActor = (userId: string) => actor(userId, ['goals:read', 'goals:write'])
+    const eventActor = (userId: string) => actor(userId, ['events:read', 'events:write'])
+
+    await expect(
+      api.apiGetIdea('wr-owner', 'missing-wr-idea', noteActor('wr-owner')),
+    ).rejects.toMatchObject({ status: 404 })
+    await expect(
+      api.apiGetGoal('wr-owner', 'missing-wr-goal', goalActor('wr-owner')),
+    ).rejects.toMatchObject({ status: 404 })
+    await expect(
+      api.apiGetEvent('wr-owner', 'missing-wr-event', eventActor('wr-owner')),
+    ).rejects.toMatchObject({ status: 404 })
+
+    await expect(api.apiGetGoal('wr-direct', 'wr-goal-enc', goalActor('wr-direct'))).rejects.toMatchObject({
+      status: 404,
+    })
+    await expect(api.apiGetGoal('wr-direct', 'wr-goal-open', goalActor('wr-direct'))).resolves.toMatchObject({
+      id: 'wr-goal-open',
+    })
+    await expect(api.apiGetGoal('wr-writer', 'wr-goal-enc')).rejects.toMatchObject({ status: 404 })
+    await expect(api.apiGetGoal('wr-owner', 'wr-unreadable-goal')).rejects.toMatchObject({
+      status: 404,
+    })
+    await expect(api.apiGetEvent('wr-owner', 'wr-event-null')).resolves.toMatchObject({
+      id: 'wr-event-null',
+      description: '',
+    })
+    await expect(api.apiGetEvent('wr-owner', 'wr-unreadable-event')).rejects.toMatchObject({
+      status: 404,
+    })
+    await expect(api.apiGetEvent('wr-direct', 'wr-ws-event', eventActor('wr-direct'))).rejects.toMatchObject({
+      status: 404,
+    })
+
+    await expect(
+      api.apiUpdateIdea('wr-owner', 'wr-idea-enc', { title: 'Same actor' }, 'api', noteActor('wr-owner')),
+    ).resolves.toBeTruthy()
+    await expect(
+      api.apiUpdateIdea('wr-writer', 'wr-idea-enc', { title: 'No key' }, 'api', noteActor('wr-writer')),
+    ).rejects.toMatchObject({ status: 403 })
+    await expect(
+      api.apiUpdateIdea('wr-direct', 'wr-idea-enc', { title: 'Direct' }, 'api', noteActor('wr-direct')),
+    ).resolves.toBeTruthy()
+    await expect(
+      api.apiUpdateIdea('wr-ws-writer', 'wr-ws-idea-enc', { title: 'Ws actor' }, 'api', noteActor('wr-ws-writer')),
+    ).resolves.toBeTruthy()
+    await expect(
+      api.apiUpdateIdea('wr-ws-nokey', 'wr-ws-idea-enc', { title: 'No key ws' }, 'api', noteActor('wr-ws-nokey')),
+    ).rejects.toMatchObject({ status: 403 })
+    await expect(
+      api.apiUpdateIdea('wr-ws-nokey', 'wr-ws-idea-enc', { title: 'No key ws' }),
+    ).rejects.toMatchObject({ status: 403 })
+    await expect(
+      api.apiUpdateIdea('wr-ws-writer', 'wr-ws-idea-enc', { title: 'Writer ws' }),
+    ).resolves.toBeTruthy()
+    await expect(
+      api.apiUpdateIdea('wr-ws-writer', 'wr-ws-idea-open', { title: 'Writer open' }),
+    ).resolves.toBeTruthy()
+    await expect(
+      api.apiUpdateIdea('wr-direct', 'wr-ws-idea-open', { title: 'Deny ws' }),
+    ).rejects.toMatchObject({ status: 403 })
+    await expect(
+      api.apiUpdateIdea('wr-direct', 'wr-idea-enc', { title: 'No actor' }),
+    ).rejects.toMatchObject({ status: 403 })
+    await expect(
+      api.apiUpdateIdea('wr-owner', 'wr-idea-enc', { title: 'Owner' }),
+    ).resolves.toBeTruthy()
+
+    await expect(
+      api.apiUpdateGoal('wr-owner', 'wr-goal-enc', { title: 'Same actor' }, 'api', goalActor('wr-owner')),
+    ).resolves.toBeTruthy()
+    await expect(
+      api.apiUpdateGoal('wr-writer', 'wr-goal-enc', { title: 'No key' }, 'api', goalActor('wr-writer')),
+    ).rejects.toMatchObject({ status: 403 })
+    await expect(
+      api.apiUpdateGoal('wr-direct', 'wr-goal-enc', { title: 'Direct' }, 'api', goalActor('wr-direct')),
+    ).resolves.toBeTruthy()
+    await expect(
+      api.apiUpdateGoal('wr-ws-writer', 'wr-ws-goal-enc', { title: 'Ws actor' }, 'api', goalActor('wr-ws-writer')),
+    ).resolves.toBeTruthy()
+    await expect(
+      api.apiUpdateGoal('wr-ws-nokey', 'wr-ws-goal-enc', { title: 'No key ws' }, 'api', goalActor('wr-ws-nokey')),
+    ).rejects.toMatchObject({ status: 403 })
+    await expect(
+      api.apiUpdateGoal('wr-ws-nokey', 'wr-ws-goal-enc', { title: 'No key ws' }),
+    ).rejects.toMatchObject({ status: 403 })
+    await expect(
+      api.apiUpdateGoal('wr-ws-writer', 'wr-ws-goal-enc', { title: 'Writer ws' }),
+    ).resolves.toBeTruthy()
+    await expect(
+      api.apiUpdateGoal('wr-ws-writer', 'wr-ws-goal-open', { title: 'Writer open' }),
+    ).resolves.toBeTruthy()
+    await expect(
+      api.apiUpdateGoal('wr-direct', 'wr-ws-goal-open', { title: 'Deny ws' }),
+    ).rejects.toMatchObject({ status: 403 })
+    await expect(
+      api.apiUpdateGoal('wr-direct', 'wr-goal-enc', { title: 'No actor' }),
+    ).rejects.toMatchObject({ status: 403 })
+    await expect(
+      api.apiUpdateGoal('wr-owner', 'wr-goal-enc', { title: 'Owner' }),
+    ).resolves.toBeTruthy()
+
+    await expect(
+      api.apiUpdateEvent('wr-owner', 'wr-event', { title: 'Actor event' }, 'api', eventActor('wr-owner')),
+    ).resolves.toMatchObject({ title: 'Actor event' })
+    await expect(
+      api.apiUpdateEvent('wr-direct', 'wr-ws-event', { title: 'Deny ws' }),
+    ).rejects.toMatchObject({ status: 403 })
+    await expect(
+      api.apiUpdateEvent('wr-ws-writer', 'wr-ws-event', { title: 'Writer ws' }),
+    ).resolves.toMatchObject({ title: 'Writer ws' })
+    await expect(
+      api.apiUpdateEvent('wr-owner', 'wr-event', { title: 'Personal event' }),
+    ).resolves.toMatchObject({ title: 'Personal event' })
+    await expect(
+      api.apiUpdateEvent('wr-direct', 'wr-event', { title: 'Deny personal' }),
+    ).rejects.toMatchObject({ status: 403 })
+
+    const grant = (
+      resourceId: string,
+      permission: 'viewer' | 'editor' | 'admin',
+      resourceType = 'note',
+    ) => ({
+      id: `wr-grant-${resourceId}`,
+      tokenId: 'wr-bound-token',
+      resourceType,
+      resourceId,
+      resources: [],
+      permission,
+      createdAt: now,
+      expiresAt: null,
+      revokedAt: null,
+    })
+    const boundActor = (
+      resourceId: string,
+      permission: 'viewer' | 'editor' | 'admin',
+      resourceType = 'note',
+    ) => ({
+      userId: 'wr-owner',
+      scopes: ['notes:read', 'notes:write'] as never,
+      tokenId: 'wr-bound-token',
+      category: 'collaborator_token' as const,
+      grant: grant(resourceId, permission, resourceType),
+    })
+
+    await expect(
+      api.apiGetIdea('wr-owner', 'wr-idea-open', boundActor('other-idea', 'viewer')),
+    ).rejects.toMatchObject({ status: 403, message: 'This scoped key can only access its assigned objects' })
+    await expect(
+      api.apiUpdateIdea(
+        'wr-owner',
+        'wr-ws-idea-open',
+        { title: 'Bound deny' },
+        'api',
+        boundActor('other-idea', 'viewer'),
+      ),
+    ).rejects.toMatchObject({ status: 403, message: 'This scoped key can only access its assigned objects' })
+    await expect(
+      api.apiUpdateIdea(
+        'wr-owner',
+        'wr-idea-open',
+        { title: 'Bound read only' },
+        'api',
+        boundActor('wr-idea-open', 'viewer'),
+      ),
+    ).rejects.toMatchObject({ status: 403, message: 'This scoped key has read-only access' })
   })
 })
