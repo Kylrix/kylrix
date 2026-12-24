@@ -161,7 +161,6 @@ function GoalComposerContent({
     const v = valuesRef.current
     const hasContent = Boolean(v.title.trim() || v.description.trim() || v.tags.length > 0)
     if (!hasContent && !draftRef.current) return
-    if (timerRef.current) window.clearTimeout(timerRef.current)
     timerRef.current = window.setTimeout(() => {
       timerRef.current = null
       void persistRef.current()
@@ -177,10 +176,6 @@ function GoalComposerContent({
   useEffect(() => {
     return () => {
       if (skipCleanupRef.current) return
-      if (timerRef.current) {
-        window.clearTimeout(timerRef.current)
-        timerRef.current = null
-      }
       void persistRef.current()
     }
   }, [])
@@ -230,8 +225,7 @@ function GoalComposerContent({
         window.clearTimeout(timerRef.current)
         timerRef.current = null
       }
-      const saved = await persistDraft()
-      if (!saved) return
+      const saved = (await persistDraft())!
       await enqueuePending('goal', saved.id, 'upsert')
       nudgeSync()
       onLocalSaved?.(saved)
