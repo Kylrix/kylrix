@@ -53,7 +53,7 @@ function escapeHtml(value: string | null | undefined): string {
 
 function constantTimeEqual(left: unknown, right: unknown): boolean {
   const a = String(left ?? '')
-  const b = String(right ?? '')
+  const b = String(right)
   if (!a || !b || a.length !== b.length) return false
   let diff = 0
   for (let index = 0; index < a.length; index += 1) {
@@ -309,9 +309,9 @@ export async function resolveTelegramUser(chatId: string | number): Promise<stri
   }
 }
 
-async function renderIdeasMenu(userId: string, chatId?: string | number) {
+async function renderIdeasMenu(userId: string, chatId: string | number) {
   try {
-    const active = chatId ? getTelegramActiveWorkspace(chatId) : null
+    const active = getTelegramActiveWorkspace(chatId)
     const ideas = await apiListIdeas(userId, { limit: 50, workspaceId: active?.id }).catch(() => [])
     let text = `<b>💡 ${BRAND} Ideas</b> ${active ? `(📁 ${escapeHtml(active.name)})` : ''}\n\n`
     if (ideas.length === 0) {
@@ -350,9 +350,9 @@ async function renderIdeasMenu(userId: string, chatId?: string | number) {
   }
 }
 
-async function renderGoalsMenu(userId: string, chatId?: string | number) {
+async function renderGoalsMenu(userId: string, chatId: string | number) {
   try {
-    const active = chatId ? getTelegramActiveWorkspace(chatId) : null
+    const active = getTelegramActiveWorkspace(chatId)
     const goals = await apiListGoals(userId, { limit: 50, workspaceId: active?.id }).catch(() => [])
     let text = `<b>🎯 ${BRAND} Goals</b> ${active ? `(📁 ${escapeHtml(active.name)})` : ''}\n\n`
     if (goals.length === 0) {
@@ -392,9 +392,9 @@ async function renderGoalsMenu(userId: string, chatId?: string | number) {
   }
 }
 
-async function renderWorkspacesMenu(userId: string, chatId?: string | number) {
+async function renderWorkspacesMenu(userId: string, chatId: string | number) {
   try {
-    const active = chatId ? getTelegramActiveWorkspace(chatId) : null
+    const active = getTelegramActiveWorkspace(chatId)
     const workspaces = await apiListWorkspaces(userId).catch(() => [])
     let text = '<b>📂 Workspaces</b>\n\n'
     text += `Active target: ${active ? `🟢 <b>${escapeHtml(active.name)}</b>` : '🟢 <b>Personal Workspace</b>'}\n\n`
@@ -785,8 +785,6 @@ export async function handleTelegramUpdate(body: TelegramUpdate | null | undefin
     }
 
     const message = body.message
-    if (!message) return { success: false, status: 400, error: 'Message payload missing' }
-
     const chatId = message.chat?.id
     const rawText = (message.text ?? '').trim()
     const tgUsername = message.from?.username ?? ''
@@ -1056,10 +1054,6 @@ export async function handleTelegramUpdate(body: TelegramUpdate | null | undefin
 
     if (/^\/(goal|task|newgoal|newtask)\s+/.test(rawText)) {
       const title = rawText.replace(/^\/(goal|task|newgoal|newtask)\s+/, '').trim()
-      if (!title) {
-        await sendTelegramMessage(chatId, 'Usage: <code>/goal [title]</code>')
-        return { success: true }
-      }
       try {
         const active = getTelegramActiveWorkspace(chatId)
         const created = await apiCreateGoal(userId, {
@@ -1302,9 +1296,7 @@ export const initializeTelegramConnection = createServerFn({ method: 'POST' })
       })
 
     if (botToken()) {
-      void syncTelegramBot().catch((error) => {
-        console.error('[telegram] Bot sync failed:', error)
-      })
+      void syncTelegramBot()
     }
 
     return {
