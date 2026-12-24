@@ -4289,9 +4289,8 @@ async function resolveMekForActor(
       const candidates = [actor?.agentId, ws.ownerId, ws.creatorId].filter(
         (value): value is string => typeof value === 'string' && value.trim().length > 0,
       )
-      for (const candidate of candidates) {
-        if (!targetAgentId) targetAgentId = candidate.trim().replace(/^agent_/, '')
-        break
+      if (candidates.length > 0) {
+        targetAgentId = candidates[0].trim().replace(/^agent_/, '')
       }
     }
   }
@@ -4884,8 +4883,8 @@ type VaultReadOptions = {
   managedResolved?: boolean
 }
 
-function envKeyFromTitle(title?: string | null): string {
-  const base = (title ?? '')
+function envKeyFromTitle(title: string): string {
+  const base = title
     .toUpperCase()
     .replace(/[^A-Z0-9_]/g, '_')
     .replace(/^_+|_+$/g, '')
@@ -4911,22 +4910,18 @@ function formatEnvLine(key: string, val: string): string {
 
 function formatSecretEnv(
   unsealed: Record<string, string | null>,
-  opts: { pure?: boolean; fallbackTitle?: string | null } = {},
+  opts: { pure?: boolean; fallbackTitle: string },
 ): string | null {
   const lines: string[] = []
 
   if (unsealed.customFields) {
     let parsedOk = false
     let parsed: unknown = unsealed.customFields
-    if (typeof unsealed.customFields === 'string') {
-      try {
-        parsed = JSON.parse(unsealed.customFields)
-        parsedOk = true
-      } catch {
-        parsedOk = false
-      }
-    } else {
+    try {
+      parsed = JSON.parse(unsealed.customFields)
       parsedOk = true
+    } catch {
+      parsedOk = false
     }
     if (parsedOk && Array.isArray(parsed)) {
       for (const entry of parsed) {
@@ -4940,7 +4935,7 @@ function formatSecretEnv(
       for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
         if (key.trim()) lines.push(formatEnvLine(key.trim(), String(value ?? '')))
       }
-    } else if (!parsedOk && typeof unsealed.customFields === 'string' && unsealed.customFields.trim()) {
+    } else if (!parsedOk && unsealed.customFields.trim()) {
       const raw = unsealed.customFields
       if (/(^|\n)\s*(?:#|export\s+)?[A-Za-z_][A-Za-z0-9_]*\s*=/.test(raw)) {
         return raw
@@ -4948,7 +4943,7 @@ function formatSecretEnv(
     }
   }
 
-  if (unsealed.notes && typeof unsealed.notes === 'string') {
+  if (unsealed.notes) {
     for (const line of unsealed.notes.split(/\r?\n/)) {
       const trimmed = line.trim()
       if (!trimmed || trimmed.startsWith('#')) continue
@@ -4967,7 +4962,7 @@ function formatSecretEnv(
   }
 
   if (lines.length === 0 && unsealed.password) {
-    const key = envKeyFromTitle(opts.fallbackTitle || unsealed.name || 'SECRET')
+    const key = envKeyFromTitle(opts.fallbackTitle)
     lines.push(formatEnvLine(key, String(unsealed.password)))
   }
 
@@ -4988,7 +4983,7 @@ function isEnvNamesFormat(format?: string | null): boolean {
 
 function extractEnvKeys(
   unsealed: Record<string, string | null>,
-  opts: { fallbackTitle?: string | null } = {},
+  opts: { fallbackTitle: string },
 ): string[] {
   const keys: string[] = []
   const seen = new Set<string>()
@@ -5002,15 +4997,11 @@ function extractEnvKeys(
   if (unsealed.customFields) {
     let parsedOk = false
     let parsed: unknown = unsealed.customFields
-    if (typeof unsealed.customFields === 'string') {
-      try {
-        parsed = JSON.parse(unsealed.customFields)
-        parsedOk = true
-      } catch {
-        parsedOk = false
-      }
-    } else {
+    try {
+      parsed = JSON.parse(unsealed.customFields)
       parsedOk = true
+    } catch {
+      parsedOk = false
     }
     if (parsedOk && Array.isArray(parsed)) {
       for (const entry of parsed) {
@@ -5020,7 +5011,7 @@ function extractEnvKeys(
       }
     } else if (parsedOk && parsed && typeof parsed === 'object') {
       for (const key of Object.keys(parsed)) push(key)
-    } else if (!parsedOk && typeof unsealed.customFields === 'string' && unsealed.customFields.trim()) {
+    } else if (!parsedOk && unsealed.customFields.trim()) {
       for (const line of unsealed.customFields.split(/\r?\n/)) {
         const trimmed = line.trim()
         if (!trimmed || trimmed.startsWith('#')) continue
@@ -5030,7 +5021,7 @@ function extractEnvKeys(
     }
   }
 
-  if (unsealed.notes && typeof unsealed.notes === 'string') {
+  if (unsealed.notes) {
     for (const line of unsealed.notes.split(/\r?\n/)) {
       const trimmed = line.trim()
       if (!trimmed || trimmed.startsWith('#')) continue
@@ -5040,7 +5031,7 @@ function extractEnvKeys(
   }
 
   if (keys.length === 0 && unsealed.password) {
-    push(envKeyFromTitle(opts.fallbackTitle || unsealed.name || 'SECRET'))
+    push(envKeyFromTitle(opts.fallbackTitle))
   }
 
   return keys
@@ -5054,17 +5045,19 @@ function namesOnlyView(
   base: ReturnType<typeof vaultViewBase>,
   row: typeof vaultItems.$inferSelect,
   ctx: VaultFieldContext,
-  opts?: { fallbackName?: string | null; extra?: Record<string, unknown> },
+  opts: { fallbackName: string; extra: Record<string, unknown> },
 ) {
-  const name = opts?.fallbackName || row.title || 'Untitled'
+  const name = opts.fallbackName
   const names = ctx.hasPlaintext ? extractEnvKeys(ctx.unsealed, { fallbackTitle: name }) : []
-  const meta = parseJsonMeta(row.metadata)
-  const itemType = metaString(meta, 'itemType') ?? (row.type || 'login')
   return {
     ...base,
     name,
-    itemType,
-    isEnv: Boolean(base.isEnv || itemType === 'env' || itemType === 'environment' || names.length > 0),
+    isEnv: Boolean(
+      base.isEnv ||
+        base.itemType === 'env' ||
+        base.itemType === 'environment' ||
+        names.length > 0,
+    ),
     hasSecret: !!(ctx.fields.password || ctx.fields.cardNumber),
     format: 'names' as const,
     names,
@@ -5073,7 +5066,7 @@ function namesOnlyView(
     envText: encodeEnvNamesText(names),
     keyUsed: ctx.keyUsed || ctx.ownerEscrow,
     locked: !ctx.hasPlaintext,
-    ...(opts?.extra ?? {}),
+    ...opts.extra,
   }
 }
 
@@ -5101,7 +5094,7 @@ function vaultRowFields(row: typeof vaultItems.$inferSelect): Record<string, str
   const pick = (key: string, column: string | null): string | null =>
     nonEmpty(isV2 ? column : metaString(meta, key))
   return {
-    name: (isV2 ? row.title : metaString(meta, 'name') || row.title) || '',
+    name: isV2 ? row.title : metaString(meta, 'name') || row.title,
     username: pick('username', row.username),
     password: isV2
       ? nonEmpty(row.password)
@@ -5320,20 +5313,10 @@ async function loadVaultItem(
     if (!bound) {
       const workspaceAccess = actor ? await getWorkspaceAccess(userId, row.userId) : true
       if (workspaceAccess) {
-        const allowed = await canAccessPersonalWorkspaceEntity(
-          userId,
-          row.userId,
-          requireWrite ? 'write' : 'read',
-          true,
+        throw new ApiError(
+          requireWrite ? 403 : 404,
+          requireWrite ? 'You cannot edit this vault item' : 'Vault item not found',
         )
-        if (!allowed) {
-          throw new ApiError(
-            requireWrite ? 403 : 404,
-            requireWrite ? 'You cannot edit this vault item' : 'Vault item not found',
-          )
-        }
-      } else if (!actor) {
-        throw new ApiError(404, 'Vault item not found')
       }
     }
   }
