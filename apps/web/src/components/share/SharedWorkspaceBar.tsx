@@ -247,8 +247,7 @@ export function SharedWorkspaceBar({
   sidebarRef.current = sidebar
   const openedRef = useRef(false)
 
-  const pageUrl = () =>
-    typeof window !== 'undefined' ? window.location.href : (itemData?.url ?? '')
+  const pageUrl = () => window.location.href
 
   const generateMarkdown = useCallback(() => {
     const title = itemData?.title || `Shared ${objectType}`
@@ -296,8 +295,7 @@ export function SharedWorkspaceBar({
   }
 
   const openAgent = () => {
-    const isDesktop =
-      typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches
+    const isDesktop = window.matchMedia('(min-width: 768px)').matches
     if (!isDesktop && !desktop) {
       setMobileAgentOpen(true)
       return
