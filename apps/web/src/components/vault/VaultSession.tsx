@@ -204,6 +204,18 @@ function dispatchVaultEvent(unlocked: boolean) {
   }
 }
 
+async function fetchWorkspaceKeyState(workspaceId: string): Promise<WorkspaceKeyState> {
+  const raw: unknown = await getWorkspaceKeyState({ data: { workspaceId } })
+  if (!raw || typeof raw !== 'object') {
+    throw new Error('Could not load workspace key state. Try again.')
+  }
+  const record = raw as Record<string, unknown>
+  if (typeof record.scheme !== 'string' || !Array.isArray(record.keys)) {
+    throw new Error('Could not load workspace key state. Try again.')
+  }
+  return raw as WorkspaceKeyState
+}
+
 export function VaultSessionProvider({ children }: { children: ReactNode }) {
   const sidebar = useNativeSidebar()
   const [mek, setMekState] = useState<Uint8Array<ArrayBuffer> | null>(null)
@@ -604,7 +616,7 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
       }
       const run = (async (): Promise<CachedWorkspaceKeyring> => {
         const mekBytes = mekRef.current as Uint8Array<ArrayBuffer>
-        let state = await getWorkspaceKeyState({ data: { workspaceId } })
+        let state = await fetchWorkspaceKeyState(workspaceId)
         const initialScheme = state.scheme
         const identity = await ensureIdentityMaterial(mekBytes)
         const byId = new Map<string, CachedWorkspaceKeyEntry>()
@@ -638,7 +650,7 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
           } else {
             wdek.fill(0)
           }
-          state = await getWorkspaceKeyState({ data: { workspaceId } })
+          state = await fetchWorkspaceKeyState(workspaceId)
           if (state.scheme !== initialScheme) {
             void refreshShell({ force: true }).catch(() => undefined)
           }
@@ -1062,7 +1074,7 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
       if (active) {
         let hasActiveKey = false
         try {
-          const state = await getWorkspaceKeyState({ data: { workspaceId } })
+          const state = await fetchWorkspaceKeyState(workspaceId)
           hasActiveKey = state.scheme === 'wdek_v1' && Boolean(state.activeKey)
         } catch {
           hasActiveKey = false
@@ -1075,7 +1087,7 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
         return true
       }
       try {
-        const state = await getWorkspaceKeyState({ data: { workspaceId } })
+        const state = await fetchWorkspaceKeyState(workspaceId)
         if (state.scheme === 'wdek_v1' && state.activeKey) return true
       } catch {
         /* unlock below so we can initialize or surface the real error */

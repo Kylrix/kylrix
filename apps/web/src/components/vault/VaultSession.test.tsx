@@ -1439,6 +1439,19 @@ describe('VaultSessionProvider', () => {
     )
   })
 
+  it('rejects malformed workspace key state payloads with a clear error', async () => {
+    await mountProvider()
+    await setMek(makeBytes(35))
+    await primeIdentity()
+
+    const malformed: unknown[] = [undefined, 'not-an-object', {}, { scheme: 'wdek_v1' }]
+    for (const [index, payload] of malformed.entries()) {
+      mocks.getWorkspaceKeyState.mockResolvedValueOnce(payload)
+      const error = await callReject(() => currentApi().ensureWorkspaceKey(`ws-invalid-${index}`))
+      expect((error as Error).message).toBe('Could not load workspace key state. Try again.')
+    }
+  })
+
   it('bootstraps workspace keys, fans out envelopes, caches rings, and wipes on lock', async () => {
     const { api } = await mountProvider()
     const mek = makeBytes(31)
