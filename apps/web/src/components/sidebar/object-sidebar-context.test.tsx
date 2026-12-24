@@ -6,7 +6,7 @@ import { ObjectSidebarContext, useObjectSidebar } from './object-sidebar-context
 
 function Consumer() {
   const value = useObjectSidebar()
-  return <div>{value.openDetail ? 'available' : 'missing'}</div>
+  return <div>{typeof value.openDetail === 'function' ? 'available' : 'missing'}</div>
 }
 
 describe('useObjectSidebar', () => {

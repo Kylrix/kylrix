@@ -3,8 +3,10 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 
+const RouteComponent = (Route as any).component
+
 const mocks = vi.hoisted(() => ({
-  search: {} as Record<string, unknown>,
+  search: {},
   loaderData: {} as {
     user: { id: string } | null
     options: Record<string, unknown>
@@ -122,7 +124,7 @@ const setView = (
 const renderPage = (data?: Parameters<typeof setView>[0], search: Record<string, unknown> = {}) => {
   setView(data)
   mocks.search = search
-  return render(<Route.component />)
+  return render(<RouteComponent />)
 }
 
 const wait = async () => {
@@ -150,11 +152,11 @@ beforeEach(() => {
 
 describe('checkout loader, search, and head', () => {
   it('builds head, validates search, and derives loader deps', () => {
-    expect(Route.head()).toEqual({ kind: 'head', key: 'checkout' })
-    expect(Route.loaderDeps({ search: { couponId: 'pass123' } } as never)).toEqual({
+    expect((Route as any).head()).toEqual({ kind: 'head', key: 'checkout' })
+    expect((Route as any).loaderDeps({ search: { couponId: 'pass123' } })).toEqual({
       couponId: 'pass123',
     })
-    const validate = Route.validateSearch as (search: Record<string, unknown>) => Record<string, unknown>
+    const validate = (Route as any).validateSearch as (search: Record<string, unknown>) => Record<string, unknown>
     expect(
       validate({
         planId: 'TEAMS',
@@ -202,7 +204,7 @@ describe('checkout loader, search, and head', () => {
     mocks.getCurrentSession.mockResolvedValueOnce({ id: 'u1' })
     mocks.getBillingOptions.mockResolvedValueOnce(options())
     mocks.inspectCoupon.mockResolvedValueOnce(coupon())
-    await expect(Route.loader({ deps: { couponId: 'pass123' } } as never)).resolves.toEqual({
+    await expect((Route as any).loader({ deps: { couponId: 'pass123' } })).resolves.toEqual({
       user: { id: 'u1' },
       options: options(),
       coupon: coupon(),
@@ -212,7 +214,7 @@ describe('checkout loader, search, and head', () => {
     mocks.getCurrentSession.mockResolvedValueOnce({ id: 'u1' })
     mocks.getBillingOptions.mockResolvedValueOnce(options())
     mocks.inspectCoupon.mockClear()
-    await expect(Route.loader({ deps: {} } as never)).resolves.toEqual({
+    await expect((Route as any).loader({ deps: {} })).resolves.toEqual({
       user: { id: 'u1' },
       options: options(),
       coupon: null,
@@ -222,7 +224,7 @@ describe('checkout loader, search, and head', () => {
     mocks.getCurrentSession.mockResolvedValueOnce(null)
     mocks.getBillingOptions.mockResolvedValueOnce(options())
     mocks.inspectCoupon.mockClear()
-    await expect(Route.loader({ deps: { couponId: 'pass123' } } as never)).resolves.toEqual({
+    await expect((Route as any).loader({ deps: { couponId: 'pass123' } })).resolves.toEqual({
       user: null,
       options: options(),
       coupon: null,
@@ -232,7 +234,7 @@ describe('checkout loader, search, and head', () => {
     mocks.getCurrentSession.mockResolvedValueOnce({ id: 'u1' })
     mocks.getBillingOptions.mockResolvedValueOnce(options())
     mocks.inspectCoupon.mockRejectedValueOnce(new Error('bad coupon'))
-    await expect(Route.loader({ deps: { couponId: 'bad' } } as never)).resolves.toEqual({
+    await expect((Route as any).loader({ deps: { couponId: 'bad' } })).resolves.toEqual({
       user: { id: 'u1' },
       options: options(),
       coupon: null,

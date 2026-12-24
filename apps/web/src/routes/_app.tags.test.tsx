@@ -3,6 +3,8 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 
+const RouteComponent = (Route as any).component
+
 const mocks = vi.hoisted(() => ({
   shellState: null as { user?: { id: string } | null } | null,
   shellUser: null as { id: string } | null,
@@ -181,8 +183,8 @@ beforeEach(() => {
 
 describe('tags route loader', () => {
   it('returns shell data in the browser without server calls', async () => {
-    expect(Route.head()).toEqual({ kind: 'head', key: 'tags' })
-    await expect(Route.loader()).resolves.toEqual({
+    expect((Route as any).head()).toEqual({ kind: 'head', key: 'tags' })
+    await expect((Route as any).loader()).resolves.toEqual({
       signedIn: false,
       tags: [],
       offline: false,
@@ -191,14 +193,14 @@ describe('tags route loader', () => {
     expect(mocks.getCurrentSession).not.toHaveBeenCalled()
 
     mocks.shellState = { user: { id: 'u1' } }
-    await expect(Route.loader()).resolves.toMatchObject({ signedIn: true })
+    await expect((Route as any).loader()).resolves.toMatchObject({ signedIn: true })
   })
 
   it('loads session and tags on the server and falls back offline on failure', async () => {
     const originalWindow = globalThis.window
     vi.stubGlobal('window', undefined)
     try {
-      await expect(Route.loader()).resolves.toEqual({
+      await expect((Route as any).loader()).resolves.toEqual({
         signedIn: true,
         tags: [{ tag: 'Remote', ideas: 1, goals: 0, total: 1 }],
         offline: false,
@@ -207,10 +209,10 @@ describe('tags route loader', () => {
       expect(mocks.listTags).toHaveBeenCalled()
 
       mocks.getCurrentSession.mockResolvedValueOnce(null)
-      await expect(Route.loader()).resolves.toMatchObject({ signedIn: false })
+      await expect((Route as any).loader()).resolves.toMatchObject({ signedIn: false })
 
       mocks.listTags.mockRejectedValueOnce(new Error('down'))
-      await expect(Route.loader()).resolves.toEqual({
+      await expect((Route as any).loader()).resolves.toEqual({
         signedIn: false,
         tags: [],
         offline: true,
@@ -225,7 +227,7 @@ describe('tags route loader', () => {
 describe('tags page', () => {
   it('renders empty state with sign-in action when signed out', async () => {
     mocks.shellUser = null
-    render(<Route.component />)
+    render(<RouteComponent />)
     expect(screen.getByText('Tags')).toBeInTheDocument()
     expect(screen.getByText('No tags yet')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument()
@@ -245,7 +247,7 @@ describe('tags page', () => {
 
   it('renders empty state without sign-in button when signed in', () => {
     mocks.shellUser = { id: 'u1' }
-    render(<Route.component />)
+    render(<RouteComponent />)
     expect(screen.getByText('No tags yet')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Sign in' })).not.toBeInTheDocument()
   })
@@ -264,7 +266,7 @@ describe('tags page', () => {
       { id: 'i2', tags: ['Gamma'] },
     ]
     mocks.localGoals = [{ id: 'g1', tags: ['alpha'] }]
-    render(<Route.component />)
+    render(<RouteComponent />)
 
     const cards = screen.getAllByTestId('tag-card')
     expect(cards).toHaveLength(3)
@@ -288,7 +290,7 @@ describe('tags page', () => {
     mocks.localIdeas = [{ id: 'i2', tags: ['Fresh'] }]
     mocks.cachedGoals = [{ id: 'g1', tags: ['GoalCached'] }]
     mocks.localGoals = [{ id: 'g2', tags: ['GoalLocal'] }]
-    render(<Route.component />)
+    render(<RouteComponent />)
     expect(screen.getByText('#CachedOnly')).toBeInTheDocument()
     expect(screen.getByText('#Fresh')).toBeInTheDocument()
     expect(screen.queryByText('#Overridden')).not.toBeInTheDocument()
@@ -301,14 +303,14 @@ describe('tags page', () => {
     // Signed in but offline also uses cached rows.
     mocks.shellUser = { id: 'u1' }
     mocks.collection = { rows: [], offline: true }
-    render(<Route.component />)
+    render(<RouteComponent />)
     expect(screen.getAllByText('#CachedOnly').length).toBe(2)
   })
 
   it('handles card clicks, keyboard navigation, context menu actions, and clipboard copy', () => {
     mocks.shellUser = { id: 'u1' }
     mocks.localIdeas = [{ id: 'i1', tags: ['Work'] }]
-    render(<Route.component />)
+    render(<RouteComponent />)
     const card = screen.getByTestId('tag-card')
     const writeText = (navigator.clipboard as unknown as { writeText: ReturnType<typeof vi.fn> })
       .writeText

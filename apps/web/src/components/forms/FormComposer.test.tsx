@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 
@@ -234,7 +234,7 @@ describe('FormComposer', () => {
       workspaceId: 'ws-1',
     })
     expect(mocks.saveLocalForm).toHaveBeenCalledTimes(1)
-    const firstDraft = mocks.saveLocalForm.mock.calls[0]![0]
+    const firstDraft = mocks.saveLocalForm.mock.calls[0][0]
     expect(firstDraft.detailFields).toEqual([
       {
         id: 'existing-field',
@@ -268,7 +268,7 @@ describe('FormComposer', () => {
     })
     await flush()
 
-    const secondDraft = mocks.saveLocalForm.mock.calls[1]![0]
+    const secondDraft = mocks.saveLocalForm.mock.calls[1][0]
     expect(secondDraft.title).toBe('Custom')
     expect(secondDraft.detailFields.map((field: { label: string; id: string }) => [field.label, field.id])).toEqual([
       ['Renamed', 'existing-field'],
@@ -282,8 +282,8 @@ describe('FormComposer', () => {
       vi.advanceTimersByTime(180)
     })
     await flush()
-    expect(mocks.saveLocalForm.mock.calls[2]![0].description).toHaveLength(20_000)
-    expect(mocks.saveLocalForm.mock.calls[2]![0].detailFields[0].required).toBe(true)
+    expect(mocks.saveLocalForm.mock.calls[2][0].description).toHaveLength(20_000)
+    expect(mocks.saveLocalForm.mock.calls[2][0].detailFields[0].required).toBe(true)
 
     fireEvent.change(titleInput(), { target: { value: '' } })
     fireEvent.change(questionsBox(), { target: { value: '' } })
@@ -413,7 +413,7 @@ describe('FormComposer', () => {
     view.unmount()
     await flush()
     expect(mocks.saveLocalForm).toHaveBeenCalledTimes(1)
-    expect(mocks.saveLocalForm.mock.calls[0]![0].description).toBe('Unsaved title 2')
+    expect(mocks.saveLocalForm.mock.calls[0][0].description).toBe('Unsaved title 2')
 
     const second = renderComposer()
     fireEvent.change(descriptionEditor(), { target: { value: 'Only title' } })

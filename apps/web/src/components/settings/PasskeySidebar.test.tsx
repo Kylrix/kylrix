@@ -71,7 +71,8 @@ vi.mock('../../server/passkeys', () => ({
   updatePasskey: mocks.updatePasskey,
 }))
 
-import { PasskeySidebar, type PasskeySidebarTarget } from './PasskeySidebar'
+import { PasskeySidebar  } from './PasskeySidebar'
+import type {PasskeySidebarTarget} from './PasskeySidebar';
 
 const flush = async () => {
   await act(async () => {
@@ -120,7 +121,7 @@ beforeEach(() => {
       onUnlocked: (mek: Uint8Array) => Promise<void> | void,
       onCancel?: () => void,
     ) => {
-      mocks.requireVaultUnlocked.pending = { onUnlocked, onCancel }
+      (mocks.requireVaultUnlocked as any).pending = { onUnlocked, onCancel }
     },
   ) as unknown as ReturnType<typeof vi.fn> & {
     pending?: {
@@ -128,7 +129,7 @@ beforeEach(() => {
       onCancel?: () => void
     }
   }
-  delete mocks.requireVaultUnlocked.pending
+  delete (mocks.requireVaultUnlocked as any).pending
 })
 
 describe('PasskeySidebar', () => {
@@ -271,7 +272,7 @@ describe('PasskeySidebar', () => {
     expect(mocks.requireVaultUnlocked.mock.calls[0][0]).toBe('Unlock your vault to add a passkey')
     expect(screen.getByRole('button', { name: 'Waiting for your device…' })).toBeDisabled()
     act(() => {
-      mocks.requireVaultUnlocked.pending?.onCancel?.()
+      (mocks.requireVaultUnlocked as any).pending?.onCancel?.()
     })
     expect(screen.getByRole('button', { name: 'Create passkey' })).toBeEnabled()
     supported.content.unmount()
@@ -294,7 +295,7 @@ describe('PasskeySidebar', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Create passkey' }))
     })
     expect(mocks.requireVaultUnlocked).toHaveBeenCalledTimes(1)
-    const pending = mocks.requireVaultUnlocked.pending!
+    const pending = (mocks.requireVaultUnlocked as any).pending!
     mocks.refreshKeychain.mockRejectedValueOnce(new Error('refresh failed'))
     await act(async () => {
       await pending.onUnlocked(new Uint8Array([1, 2, 3]))
@@ -328,7 +329,7 @@ describe('PasskeySidebar', () => {
         target: { value: 'Laptop' },
       })
       fireEvent.click(screen.getByRole('button', { name: 'Create passkey' }))
-      const pending = mocks.requireVaultUnlocked.pending!
+      const pending = (mocks.requireVaultUnlocked as any).pending!
       await act(async () => {
         await pending.onUnlocked(new Uint8Array([1]))
       })

@@ -625,7 +625,7 @@ describe('runAgentTurn', () => {
       [],
       [],
     )
-    const result = await callFn(runAgentTurn, { sessionId: 's1', content: 'Next' })
+    const result: any = await callFn(runAgentTurn, { sessionId: 's1', content: 'Next' })
     expect(result.reply).not.toHaveProperty('toolCalls')
     expect(result.reply.metadata).toEqual({ provider: 'test', steps: 1 })
     expect(mocks.runWorkspaceAgent).toHaveBeenCalledWith(
@@ -745,7 +745,7 @@ describe('createAgentSession', () => {
 
   it('creates a workspace session with custom id and title', async () => {
     pushSelect([])
-    const result = await callFn(createAgentSession, {
+    const result: any = await callFn(createAgentSession, {
       id: ' custom-id ',
       title: '  My chat  ',
       workspaceId: ' ws1 ',
@@ -1039,7 +1039,7 @@ describe('getPublicAgentSession', () => {
       ],
       [],
     )
-    const history = await callFn(getPublicAgentSession, { id: 's2' })
+    const history: any = await callFn(getPublicAgentSession, { id: 's2' })
     expect(history?.title).toBe('No role')
     expect(history?.messages).toEqual([
       {
@@ -1066,7 +1066,7 @@ describe('getPublicAgentSession', () => {
       ],
       [],
     )
-    const defaultTitle = await callFn(getPublicAgentSession, { id: 's3' })
+    const defaultTitle: any = await callFn(getPublicAgentSession, { id: 's3' })
     expect(defaultTitle?.title).toBe('Shared chat with Kylie')
     expect(defaultTitle?.messages).toEqual([])
   })

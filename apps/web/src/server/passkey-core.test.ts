@@ -224,7 +224,7 @@ describe('keychain metadata helpers', () => {
       {
         ...baseRow,
         metadata: JSON.stringify({ name: 'Old', params: JSON.stringify({ keep: true }) }),
-      } as never,
+      },
       { name: 'New', authPasskey: false, counter: 3 },
     )
     expect(result.nonce).toBe(JSON.stringify({ keep: true, name: 'New', authPasskey: false, counter: 3 }))
@@ -240,11 +240,11 @@ describe('keychain metadata helpers', () => {
 
   it('handles string/object/array/malformed metadata and nonce fallbacks', () => {
     expect(
-      JSON.parse(updateKeychainPasskeyMetadata({ ...baseRow } as never, {}).metadata),
+      JSON.parse(updateKeychainPasskeyMetadata({ ...baseRow }, {}).metadata),
     ).toEqual({ params: '{}' })
 
     const invalidMeta = updateKeychainPasskeyMetadata(
-      { ...baseRow, metadata: 'not-json', nonce: '{"fromNonce":1}' } as never,
+      { ...baseRow, metadata: 'not-json', nonce: '{"fromNonce":1}' },
       { counter: 1 },
     )
     expect(JSON.parse(invalidMeta.nonce)).toEqual({ fromNonce: 1, counter: 1 })
@@ -254,7 +254,7 @@ describe('keychain metadata helpers', () => {
     })
 
     const arrayMeta = updateKeychainPasskeyMetadata(
-      { ...baseRow, metadata: '[1,2]', nonce: '[3]' } as never,
+      { ...baseRow, metadata: '[1,2]', nonce: '[3]' },
       { name: 'Only Name' },
     )
     expect(JSON.parse(arrayMeta.nonce)).toEqual({ name: 'Only Name' })
@@ -267,20 +267,20 @@ describe('keychain metadata helpers', () => {
       {
         ...baseRow,
         metadata: { existing: 'yes', params: { inner: 1 } } as never,
-      } as never,
+      },
       { authPasskey: true },
     )
     expect(JSON.parse(objectValue.metadata).existing).toBe('yes')
     expect(JSON.parse(objectValue.nonce)).toEqual({ inner: 1, authPasskey: true })
 
     const nonObjectParams = updateKeychainPasskeyMetadata(
-      { ...baseRow, metadata: JSON.stringify({ params: '[]' }) } as never,
+      { ...baseRow, metadata: JSON.stringify({ params: '[]' }) },
       {},
     )
     expect(nonObjectParams.nonce).toBe('{}')
 
     const blankMetadata = updateKeychainPasskeyMetadata(
-      { ...baseRow, metadata: '   ' } as never,
+      { ...baseRow, metadata: '   ' },
       {},
     )
     expect(blankMetadata.nonce).toBe('{}')

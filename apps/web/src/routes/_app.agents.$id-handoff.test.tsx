@@ -4,6 +4,8 @@ import type { ReactNode } from 'react'
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+const RouteComponent = (Route as any).component
+
 const mocks = vi.hoisted(() => ({
   loaderData: {
     signedIn: true,
@@ -498,7 +500,7 @@ describe('agent session handoff panel and live state', () => {
     const addCheckpointDeferred = deferred<void>()
     mocks.addAgentCheckpoint.mockReturnValueOnce(addCheckpointDeferred.promise)
 
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
 
     expect(screen.getAllByText('Start here').length).toBeGreaterThan(0)
@@ -588,7 +590,7 @@ describe('agent session handoff panel and live state', () => {
       fromServer: true,
       messages: [],
     }
-    const first = render(<Route.component />)
+    const first = render(<RouteComponent />)
     await flush()
     expect(screen.getByText('1 checkpoint')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /Handoff/ }))
@@ -603,7 +605,7 @@ describe('agent session handoff panel and live state', () => {
         checkpoints: [],
       }),
     }
-    const second = render(<Route.component />)
+    const second = render(<RouteComponent />)
     await flush()
     expect(screen.getByText('0 checkpoints')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /Handoff/ }))
@@ -618,7 +620,7 @@ describe('agent session handoff panel and live state', () => {
         checkpoints: [],
       }),
     }
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     fireEvent.click(screen.getByRole('button', { name: /0 checkpoints/ }))
     expect(screen.getByRole('button', { name: /Copy handoff/ })).toBeInTheDocument()
@@ -636,7 +638,7 @@ describe('agent session handoff panel and live state', () => {
       messages: [],
     }
     mocks.saveLocalAgentCheckpoint.mockRejectedValueOnce(new Error('Save failed'))
-    const first = render(<Route.component />)
+    const first = render(<RouteComponent />)
     await flush()
     fireEvent.click(screen.getByRole('button', { name: /Record checkpoint/ }))
     fireEvent.change(screen.getByPlaceholderText('What changed since the last checkpoint?'), {
@@ -649,7 +651,7 @@ describe('agent session handoff panel and live state', () => {
     first.unmount()
 
     mocks.saveLocalAgentCheckpoint.mockRejectedValueOnce('unknown failure')
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     fireEvent.click(screen.getByRole('button', { name: /Record checkpoint/ }))
     fireEvent.change(screen.getByPlaceholderText('What changed since the last checkpoint?'), {
@@ -671,27 +673,27 @@ describe('agent session handoff panel and live state', () => {
       fromServer: true,
       messages: [],
     }
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     await flush()
     expect(screen.getByPlaceholderText('Session name')).toHaveValue('Base session')
 
     mocks.liveSession = makeSession({ title: 'Local live', localOnly: true })
-    view.rerender(<Route.component />)
+    view.rerender(<RouteComponent />)
     await flush()
     expect(screen.getByPlaceholderText('Session name')).toHaveValue('Base session')
 
     mocks.liveSession = makeSession({ title: 'Live newer', updatedAt: '2026-02-01T00:00:00.000Z' })
-    view.rerender(<Route.component />)
+    view.rerender(<RouteComponent />)
     await flush()
     expect(screen.getByPlaceholderText('Session name')).toHaveValue('Live newer')
 
     mocks.liveSession = makeSession({ title: 'Live older', updatedAt: '2026-01-01T00:00:00.000Z' })
-    view.rerender(<Route.component />)
+    view.rerender(<RouteComponent />)
     await flush()
     expect(screen.getByPlaceholderText('Session name')).toHaveValue('Live newer')
 
     mocks.liveSession = makeSession({ title: 'No timestamp', updatedAt: undefined })
-    view.rerender(<Route.component />)
+    view.rerender(<RouteComponent />)
     await flush()
     expect(screen.getByPlaceholderText('Session name')).toHaveValue('Live newer')
     view.unmount()
@@ -705,7 +707,7 @@ describe('agent session handoff panel and live state', () => {
       key === 'agent:session:s1' ? Promise.resolve({ items: [cached] }) : Promise.resolve(null),
     )
     mocks.liveSession = makeSession({ title: 'Live over cached', updatedAt: '2026-03-01T00:00:00.000Z' })
-    const second = render(<Route.component />)
+    const second = render(<RouteComponent />)
     await flush()
     expect(screen.getByPlaceholderText('Session name')).toHaveValue('Live over cached')
     second.unmount()
@@ -735,7 +737,7 @@ describe('agent session handoff panel and live state', () => {
         localOnly: true,
       },
     ])
-    const first = render(<Route.component />)
+    const first = render(<RouteComponent />)
     await flush()
     expect(screen.getByPlaceholderText('Session name')).toHaveValue('Pending local')
     expect(screen.getByText('Local pending message')).toBeInTheDocument()
@@ -749,7 +751,7 @@ describe('agent session handoff panel and live state', () => {
     mocks.getLocalAgentSession.mockReturnValue(pendingReads.promise)
     mocks.listLocalAgentMessages.mockReturnValue(pendingReads.promise)
     mocks.listLocalAgentCheckpoints.mockReturnValue(pendingReads.promise)
-    const second = render(<Route.component />)
+    const second = render(<RouteComponent />)
     second.unmount()
     pendingReads.resolve([pendingLocal, [], []])
     await flush()
@@ -761,7 +763,7 @@ describe('agent session handoff panel and live state', () => {
     mocks.listLocalAgentCheckpoints.mockReset().mockResolvedValue([])
     mocks.readCacheSync.mockReturnValue(null)
     mocks.readCacheEntry.mockReset().mockRejectedValue(new Error('cache failed'))
-    const third = render(<Route.component />)
+    const third = render(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'This session is not available' })).toBeInTheDocument()
     third.unmount()
@@ -769,7 +771,7 @@ describe('agent session handoff panel and live state', () => {
     // local mode cache read cancellation
     const cacheRead = deferred<any>()
     mocks.readCacheEntry.mockReset().mockReturnValue(cacheRead.promise)
-    const fourth = render(<Route.component />)
+    const fourth = render(<RouteComponent />)
     fourth.unmount()
     cacheRead.resolve([
       { items: [cachedSession] },
@@ -791,7 +793,7 @@ describe('agent session handoff panel and live state', () => {
       key === 'agent:session:s1' ? Promise.resolve({ items: [cachedSession] }) : Promise.resolve(null),
     )
     mocks.readCacheSync.mockReturnValue(null)
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Nothing here yet' })).toBeInTheDocument()
   })

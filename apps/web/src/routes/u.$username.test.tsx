@@ -3,9 +3,11 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 
+const RouteComponent = (Route as any).component
+
 const mocks = vi.hoisted(() => ({
-  loaderData: {} as Record<string, unknown>,
-  params: { username: 'ada' } as Record<string, string>,
+  loaderData: {},
+  params: { username: 'ada' },
   hydrateOfflineMemory: vi.fn(),
   readCacheSync: vi.fn(),
   subscribeLocalChanges: vi.fn(),
@@ -264,7 +266,7 @@ describe('public profile loader and head', () => {
     mocks.readCachedContributorSync.mockReturnValue(cachedContributor)
 
     mocks.hydrateOfflineMemory.mockRejectedValueOnce(new Error('idb unavailable'))
-    await expect(Route.loader({ params: { username: 'ada' } } as never)).resolves.toEqual({
+    await expect((Route as any).loader({ params: { username: 'ada' } })).resolves.toEqual({
       signedIn: true,
       profile: { ...cachedProfile, isSelf: true },
       contributor: cachedContributor,
@@ -279,7 +281,7 @@ describe('public profile loader and head', () => {
     mocks.readCacheSync.mockReturnValue({ items: [{ user: { ...viewer, id: 'u2' } }] })
     mocks.readCachedOwnProfileSync.mockReturnValue(null)
     const otherUser = { ...viewer, id: 'u2' }
-    await expect(Route.loader({ params: { username: 'ada' } } as never)).resolves.toEqual({
+    await expect((Route as any).loader({ params: { username: 'ada' } })).resolves.toEqual({
       signedIn: true,
       profile: { ...cachedProfile, isSelf: false },
       contributor: cachedContributor,
@@ -294,7 +296,7 @@ describe('public profile loader and head', () => {
     mocks.readCachedPublicProfileSync.mockReturnValue(cachedProfile)
     mocks.readCacheSync.mockReturnValue(null)
 
-    await expect(Route.loader({ params: { username: 'ada' } } as never)).resolves.toEqual({
+    await expect((Route as any).loader({ params: { username: 'ada' } })).resolves.toEqual({
       signedIn: false,
       profile: { ...cachedProfile, isSelf: true },
       contributor: null,
@@ -307,7 +309,7 @@ describe('public profile loader and head', () => {
       items: [{ user: { ...viewer } }],
     })
     mocks.readCachedOwnProfileSync.mockReturnValue(null)
-    await expect(Route.loader({ params: { username: 'ada' } } as never)).resolves.toEqual({
+    await expect((Route as any).loader({ params: { username: 'ada' } })).resolves.toEqual({
       signedIn: true,
       profile: { ...cachedProfile, isSelf: true },
       contributor: null,
@@ -338,7 +340,7 @@ describe('public profile loader and head', () => {
     mocks.writeCachedPublicProfile.mockResolvedValue(effectiveProfile)
     mocks.writeCachedOwnProfile.mockResolvedValue(effectiveOwn)
 
-    await expect(Route.loader({ params: { username: 'ada' } } as never)).resolves.toEqual({
+    await expect((Route as any).loader({ params: { username: 'ada' } })).resolves.toEqual({
       signedIn: true,
       profile: effectiveProfile,
       contributor: overview,
@@ -358,7 +360,7 @@ describe('public profile loader and head', () => {
       viewer: null,
       ownProfile: null,
     })
-    await expect(Route.loader({ params: { username: 'nobody' } } as never)).resolves.toEqual({
+    await expect((Route as any).loader({ params: { username: 'nobody' } })).resolves.toEqual({
       signedIn: false,
       profile: null,
       contributor: null,
@@ -380,7 +382,7 @@ describe('public profile loader and head', () => {
     mocks.getContributorOverviewForUsername.mockRejectedValue(new Error('github down'))
     mocks.writeCachedPublicProfile.mockResolvedValue(profile)
     mocks.writeCachedOwnProfile.mockResolvedValue(ownProfile)
-    await expect(Route.loader({ params: { username: 'ada' } } as never)).resolves.toEqual({
+    await expect((Route as any).loader({ params: { username: 'ada' } })).resolves.toEqual({
       signedIn: true,
       profile,
       contributor: null,
@@ -397,7 +399,7 @@ describe('public profile loader and head', () => {
       ownProfile: null,
     })
     mocks.getContributorOverviewForUsername.mockResolvedValue(null)
-    await expect(Route.loader({ params: { username: 'ada' } } as never)).resolves.toEqual({
+    await expect((Route as any).loader({ params: { username: 'ada' } })).resolves.toEqual({
       signedIn: true,
       profile,
       contributor: null,
@@ -406,7 +408,7 @@ describe('public profile loader and head', () => {
       fromCache: false,
     })
     mocks.writeCachedOwnProfile.mockClear()
-    await Route.loader({ params: { username: 'ada' } } as never)
+    await (Route as any).loader({ params: { username: 'ada' } })
     expect(mocks.writeCachedOwnProfile).not.toHaveBeenCalled()
   })
 
@@ -420,7 +422,7 @@ describe('public profile loader and head', () => {
     })
     vi.stubGlobal('window', undefined)
     try {
-      await expect(Route.loader({ params: { username: 'ada' } } as never)).resolves.toEqual({
+      await expect((Route as any).loader({ params: { username: 'ada' } })).resolves.toEqual({
         signedIn: false,
         profile,
         contributor: null,
@@ -439,10 +441,10 @@ describe('public profile loader and head', () => {
     mocks.loaderData = {
       profile: freshProfile({ displayName: '', bio: null }),
     }
-    const fallbackTitle = Route.head({
+    const fallbackTitle = (Route as any).head({
       loaderData: mocks.loaderData,
       params: { username: 'ada' },
-    } as never)
+    })
     expect(fallbackTitle).toMatchObject({
       title: '@ada · Kylrix',
       description: '@ada on Kylrix.',
@@ -455,10 +457,10 @@ describe('public profile loader and head', () => {
     mocks.loaderData = {
       profile: freshProfile({ displayName: 'Ada', bio: 'Bio' }),
     }
-    const named = Route.head({
+    const named = (Route as any).head({
       loaderData: mocks.loaderData,
       params: { username: 'ada' },
-    } as never)
+    })
     expect(named).toMatchObject({
       title: 'Ada · Kylrix',
       description: 'Bio',
@@ -466,10 +468,10 @@ describe('public profile loader and head', () => {
     })
 
     mocks.loaderData = {}
-    const missing = Route.head({
+    const missing = (Route as any).head({
       loaderData: {},
       params: { username: 'ghost' },
-    } as never)
+    })
     expect(missing).toMatchObject({
       title: 'Profile · Kylrix',
       description: 'A public profile on Kylrix.',
@@ -489,7 +491,7 @@ describe('public profile page', () => {
       ownProfile: null,
       fromCache: false,
     }
-    render(<Route.component />)
+    render(<RouteComponent />)
     expect(screen.getByText('No one here by that name')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Settings' })).not.toBeInTheDocument()
@@ -504,7 +506,7 @@ describe('public profile page', () => {
       ownProfile: null,
       fromCache: false,
     }
-    render(<Route.component />)
+    render(<RouteComponent />)
     expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings')
     expect(screen.getByText('Ada Lovelace')).toBeInTheDocument()
     expect(screen.getByText('@ada')).toBeInTheDocument()
@@ -552,7 +554,7 @@ describe('public profile page', () => {
       fromCache: false,
     }
     mocks.readCachedPublicProfileSync.mockReturnValue(null)
-    const { rerender } = render(<Route.component />)
+    const { rerender } = render(<RouteComponent />)
     expect(screen.queryByText('Recent commits')).not.toBeInTheDocument()
     expect(screen.queryByText(/Joined/)).not.toBeInTheDocument()
     expect(screen.getByTestId('avatar').getAttribute('src')).toBeNull()
@@ -577,7 +579,7 @@ describe('public profile page', () => {
       ownProfile: null,
       fromCache: false,
     }
-    rerender(<Route.component />)
+    rerender(<RouteComponent />)
     expect(screen.getByText('Recent commits')).toBeInTheDocument()
     expect(screen.queryByText('Contributor')).not.toBeInTheDocument()
     expect(screen.queryByText('@adalovelace')).not.toBeInTheDocument()
@@ -591,7 +593,7 @@ describe('public profile page', () => {
       ownProfile: null,
       fromCache: false,
     }
-    rerender(<Route.component />)
+    rerender(<RouteComponent />)
     expect(screen.getByText('No recent commits on the run branch yet.')).toBeInTheDocument()
 
     // Null contributor hides the card entirely.
@@ -603,7 +605,7 @@ describe('public profile page', () => {
       ownProfile: null,
       fromCache: false,
     }
-    rerender(<Route.component />)
+    rerender(<RouteComponent />)
     expect(screen.queryByText('Recent commits')).not.toBeInTheDocument()
   })
 
@@ -616,7 +618,7 @@ describe('public profile page', () => {
       ownProfile: null,
       fromCache: false,
     }
-    render(<Route.component />)
+    render(<RouteComponent />)
     expect(screen.getByTestId('profile-sidebar')).toHaveAttribute('data-open', 'false')
     expect(screen.getByTestId('own-profile').textContent).toContain('Ada Lovelace')
 
@@ -666,7 +668,7 @@ describe('public profile page', () => {
       viewer: null,
       ownProfile: null,
     })
-    render(<Route.component />)
+    render(<RouteComponent />)
     const callback = mocks.profileUpdatedCallback
     expect(callback).toBeTypeOf('function')
     await waitFor(() => expect(screen.getByText('No one here by that name')).toBeInTheDocument())
@@ -695,7 +697,7 @@ describe('public profile page', () => {
       },
       fromCache: false,
     }
-    render(<Route.component />)
+    render(<RouteComponent />)
     expect(screen.getByTestId('own-profile').textContent).toContain('Own Details')
   })
 
@@ -712,7 +714,7 @@ describe('public profile page', () => {
     mocks.readCachedPublicProfileSync.mockReturnValue(
       freshProfile({ displayName: 'Cached Display', bio: 'Cached bio' }),
     )
-    const { rerender } = render(<Route.component />)
+    const { rerender } = render(<RouteComponent />)
     await waitFor(() => expect(screen.getByText('Cached Display')).toBeInTheDocument())
     expect(mocks.flushPendingProfilePatch).toHaveBeenCalledWith('u1')
     expect(mocks.writeCachedPublicProfile).toHaveBeenCalledWith(fetched)
@@ -727,7 +729,7 @@ describe('public profile page', () => {
       ownProfile: null,
       fromCache: false,
     }
-    rerender(<Route.component />)
+    rerender(<RouteComponent />)
     await waitFor(() => expect(screen.getByText('Direct Display')).toBeInTheDocument())
   })
 
@@ -742,7 +744,7 @@ describe('public profile page', () => {
       ownProfile,
       fromCache: false,
     }
-    render(<Route.component />)
+    render(<RouteComponent />)
     await waitFor(() => {
       expect(mocks.writeCachedOwnProfile).toHaveBeenCalledWith('u1', ownProfile, {
         username: 'ada',
@@ -760,7 +762,7 @@ describe('public profile page', () => {
       ownProfile: null,
       fromCache: false,
     }
-    render(<Route.component />)
+    render(<RouteComponent />)
     await act(async () => {
       await Promise.resolve()
     })
@@ -777,7 +779,7 @@ describe('public profile page', () => {
       ownProfile: null,
       fromCache: false,
     }
-    render(<Route.component />)
+    render(<RouteComponent />)
     expect(mocks.subscribeLocalChanges).toHaveBeenCalled()
     let listener = mocks.changeListener!
 
@@ -837,7 +839,7 @@ describe('public profile page', () => {
       ownProfile: null,
       fromCache: false,
     }
-    render(<Route.component />)
+    render(<RouteComponent />)
     expect(screen.queryByRole('link', { name: 'not-http.example' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Weird' })).not.toBeInTheDocument()
     act(() => {
@@ -853,7 +855,7 @@ describe('public profile page', () => {
       ownProfile: null,
       fromCache: false,
     }
-    render(<Route.component />)
+    render(<RouteComponent />)
     act(() => {
       mocks.changeListener!({ store: 'cache', id: 'profile:public:ada' })
     })
@@ -875,7 +877,7 @@ describe('public profile page', () => {
       website: null,
       banner: null,
     })
-    render(<Route.component />)
+    render(<RouteComponent />)
     act(() => {
       mocks.changeListener!({ store: 'cache', id: 'profile:own:u1' })
     })
@@ -891,14 +893,14 @@ describe('public profile page', () => {
       ownProfile: null,
       fromCache: false,
     }
-    const { rerender } = render(<Route.component />)
+    const { rerender } = render(<RouteComponent />)
     mocks.readCachedOwnProfileSync.mockReturnValue({
       displayName: 'Own Updated',
       bio: 'Own bio',
       website: null,
       banner: null,
     })
-    rerender(<Route.component />)
+    rerender(<RouteComponent />)
     act(() => {
       mocks.changeListener!({ store: 'cache', id: 'profile:own:u1' })
     })
@@ -930,7 +932,7 @@ describe('public profile page', () => {
     mocks.writeCachedOwnProfile.mockResolvedValue(effectiveOwn)
     mocks.getContributorOverviewForUsername.mockResolvedValue(overview)
 
-    render(<Route.component />)
+    render(<RouteComponent />)
     await waitFor(() => expect(screen.getByText('Effective Ada')).toBeInTheDocument())
     expect(mocks.writeCachedPublicProfile).toHaveBeenCalledWith(fresh)
     expect(mocks.writeCachedOwnProfile).toHaveBeenCalledWith('u1', ownProfile, { username: 'ada' })
@@ -958,7 +960,7 @@ describe('public profile page', () => {
     mocks.writeCachedPublicProfile.mockResolvedValue(fresh)
     mocks.getContributorOverviewForUsername.mockRejectedValue(new Error('nope'))
 
-    const first = render(<Route.component />)
+    const first = render(<RouteComponent />)
     await waitFor(() => expect(mocks.getPublicProfileForUsername).toHaveBeenCalled())
     expect(mocks.writeCachedContributor).not.toHaveBeenCalled()
     await waitFor(() => expect(mocks.getContributorOverviewForUsername).toHaveBeenCalled())
@@ -984,7 +986,7 @@ describe('public profile page', () => {
       viewer: null,
       ownProfile: null,
     })
-    const cleared = render(<Route.component />)
+    const cleared = render(<RouteComponent />)
     await waitFor(() => expect(screen.getByText('No one here by that name')).toBeInTheDocument())
     cleared.unmount()
 
@@ -998,7 +1000,7 @@ describe('public profile page', () => {
       fromCache: true,
     }
     mocks.getPublicProfileForUsername.mockRejectedValue(new Error('network'))
-    render(<Route.component />)
+    render(<RouteComponent />)
     await act(async () => {
       await Promise.resolve()
       await Promise.resolve()
@@ -1021,7 +1023,7 @@ describe('public profile page', () => {
         resolveFirst = resolve
       }),
     )
-    const first = render(<Route.component />)
+    const first = render(<RouteComponent />)
     first.unmount()
     await act(async () => {
       resolveFirst({
@@ -1047,7 +1049,7 @@ describe('public profile page', () => {
         resolveContributor = resolve
       }),
     )
-    const second = render(<Route.component />)
+    const second = render(<RouteComponent />)
     await waitFor(() => expect(mocks.getContributorOverviewForUsername).toHaveBeenCalled())
     second.unmount()
     await act(async () => {

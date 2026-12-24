@@ -102,7 +102,7 @@ const secret = (overrides: Record<string, unknown> = {}): PublicTotpSecret =>
     digits: 6,
     period: 30,
     ...overrides,
-  }) as PublicTotpSecret
+  })
 
 const textEncoding = (text: string) =>
   Array.from(new TextEncoder().encode(text))
@@ -198,7 +198,7 @@ describe('PublicTotpView', () => {
     expect(screen.getByText('New code in 15s')).toBeInTheDocument()
     expect(screen.getByText('Refreshes automatically')).toBeInTheDocument()
     const circles = view.container.querySelectorAll('circle')
-    expect(circles[1]!.getAttribute('style')).toContain('var(--ob-primary)')
+    expect(circles[1].getAttribute('style')).toContain('var(--ob-primary)')
     expect(mocks.workspaceBarProps.at(-1)).toMatchObject({
       objectType: 'smart code',
       signedIn: true,
@@ -226,7 +226,7 @@ describe('PublicTotpView', () => {
       vi.advanceTimersByTime(1000)
     })
     expect(screen.getByText('New code in 4s')).toBeInTheDocument()
-    expect(view.container.querySelectorAll('circle')[1]!.getAttribute('style')).toContain(
+    expect(view.container.querySelectorAll('circle')[1].getAttribute('style')).toContain(
       'var(--ob-danger)',
     )
     expect(view.container.querySelector('[data-icon="check"]')).toBeTruthy()

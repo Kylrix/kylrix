@@ -3,6 +3,8 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 
+const RouteComponent = (Route as any).component
+
 const mocks = vi.hoisted(() => ({
   loaderData: {
     signedIn: true,
@@ -410,8 +412,8 @@ beforeEach(() => {
 
 describe('flows loader and search', () => {
   it('builds head, validates search, and loads browser or server data', async () => {
-    expect(Route.head()).toEqual({ kind: 'head', key: 'flows' })
-    const validate = Route.validateSearch as (search: Record<string, unknown>) => {
+    expect((Route as any).head()).toEqual({ kind: 'head', key: 'flows' })
+    const validate = (Route as any).validateSearch as (search: Record<string, unknown>) => {
       new?: boolean
     }
     expect(validate({ new: true })).toEqual({ new: true })
@@ -421,7 +423,7 @@ describe('flows loader and search', () => {
     expect(validate({})).toEqual({ new: undefined })
 
     mocks.getShellState.mockReturnValueOnce(null)
-    await expect(Route.loader()).resolves.toEqual({
+    await expect((Route as any).loader()).resolves.toEqual({
       signedIn: false,
       flows: [],
       installedIds: [],
@@ -430,7 +432,7 @@ describe('flows loader and search', () => {
       fromServer: false,
     })
     mocks.getShellState.mockReturnValueOnce({ user: { id: 'u1' } })
-    await expect(Route.loader()).resolves.toEqual({
+    await expect((Route as any).loader()).resolves.toEqual({
       signedIn: true,
       flows: [],
       installedIds: [],
@@ -446,7 +448,7 @@ describe('flows loader and search', () => {
       mocks.listFlows.mockResolvedValueOnce([flowRow({ id: 'remote' })])
       mocks.listInstalledFlowIds.mockResolvedValueOnce(['remote'])
       mocks.listSharedFlows.mockResolvedValueOnce([flowRow({ id: 'shared' })])
-      await expect(Route.loader()).resolves.toEqual({
+      await expect((Route as any).loader()).resolves.toEqual({
         signedIn: true,
         flows: [flowRow({ id: 'remote' })],
         installedIds: ['remote'],
@@ -458,9 +460,9 @@ describe('flows loader and search', () => {
       mocks.listFlows.mockResolvedValueOnce([])
       mocks.listInstalledFlowIds.mockResolvedValueOnce([])
       mocks.listSharedFlows.mockResolvedValueOnce([])
-      await expect(Route.loader()).resolves.toMatchObject({ signedIn: false })
+      await expect((Route as any).loader()).resolves.toMatchObject({ signedIn: false })
       mocks.listFlows.mockRejectedValueOnce(new Error('offline'))
-      await expect(Route.loader()).resolves.toEqual({
+      await expect((Route as any).loader()).resolves.toEqual({
         signedIn: false,
         flows: [],
         installedIds: [],
@@ -486,7 +488,7 @@ describe('flows page', () => {
       flowRow({ id: 'newer', name: 'Newer', workspaceId: 'w1', updatedAt: '2025-06-01' }),
       flowRow({ id: 'excluded', workspaceId: 'excluded' }),
     ]
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     const calls = mocks.useLocalFirstCollection.mock.calls
     const flowsOptions = calls.find(([options]) => options.cacheName === 'flows')![0] as {
       fetchRemote: () => Promise<unknown>
@@ -520,12 +522,12 @@ describe('flows page', () => {
       flowRow({ id: 'missing-a', name: 'Missing A', workspaceId: 'w1', updatedAt: undefined }),
       flowRow({ id: 'missing-b', name: 'Missing B', workspaceId: 'w1', updatedAt: undefined }),
     ]
-    view.rerender(<Route.component />)
+    view.rerender(<RouteComponent />)
     expect(screen.getByText('Missing A')).toBeInTheDocument()
   })
 
   it('handles empty state, templates, composer search flow, and blank creation', () => {
-    const empty = render(<Route.component />)
+    const empty = render(<RouteComponent />)
     expect(screen.getByText('No flows yet')).toBeInTheDocument()
     expect(screen.getByText('Start from a template')).toBeInTheDocument()
     expect(
@@ -552,7 +554,7 @@ describe('flows page', () => {
     empty.unmount()
 
     mocks.search = { new: true }
-    const searched = render(<Route.component />)
+    const searched = render(<RouteComponent />)
     expect(screen.getByTestId('flow-composer')).toHaveAttribute('data-open', 'true')
     fireEvent.click(screen.getByRole('button', { name: 'Close composer' }))
     expect(mocks.navigate).toHaveBeenCalledWith({
@@ -563,10 +565,10 @@ describe('flows page', () => {
     searched.unmount()
 
     mocks.search = {}
-    const fromSearch = render(<Route.component />)
+    const fromSearch = render(<RouteComponent />)
     expect(screen.getByTestId('flow-composer')).toHaveAttribute('data-open', 'false')
     mocks.search = { new: true }
-    fromSearch.rerender(<Route.component />)
+    fromSearch.rerender(<RouteComponent />)
     expect(screen.getByTestId('flow-composer')).toHaveAttribute('data-open', 'true')
   })
 
@@ -596,7 +598,7 @@ describe('flows page', () => {
       flowRow({ id: 'installed', name: 'Installed Flow' }),
       flowRow({ id: 'excluded', name: 'Excluded', workspaceId: 'excluded' }),
     ]
-    render(<Route.component />)
+    render(<RouteComponent />)
     expect(screen.getByText('Public Flow')).toBeInTheDocument()
     expect(screen.getByText('Visible desc')).toBeInTheDocument()
     expect(screen.getByText('1 step')).toBeInTheDocument()
@@ -635,7 +637,7 @@ describe('flows page', () => {
       flowRow({ id: 'f3', name: 'Three' }),
       flowRow({ id: 'f4', name: 'Four' }),
     ]
-    render(<Route.component />)
+    render(<RouteComponent />)
     expect(screen.queryByTestId('template-gallery')).not.toBeInTheDocument()
     fireEvent.click(screen.getAllByRole('button', { name: 'Share flow' })[0])
     expect(mocks.openLogin).toHaveBeenCalledTimes(1)
@@ -669,7 +671,7 @@ describe('flows page', () => {
         detailTriggers: [6],
       }),
     ]
-    render(<Route.component />)
+    render(<RouteComponent />)
 
     fireEvent.click(screen.getByRole('button', { name: 'Manage sharing' }))
     const published = mocks.openShare.mock.calls.at(-1)![0] as {
@@ -773,7 +775,7 @@ describe('flows page', () => {
         detailTriggers: ['t'],
       }),
     ]
-    render(<Route.component />)
+    render(<RouteComponent />)
     const writeText = (navigator.clipboard as unknown as { writeText: ReturnType<typeof vi.fn> })
       .writeText
 
@@ -888,7 +890,7 @@ describe('flows page', () => {
       }),
     ]
     mocks.installedRows = ['installed']
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     expect(screen.getByText('Discover')).toBeInTheDocument()
     expect(
       screen.getByText('Public flows shared by others. Install one to let it run here.'),
@@ -948,26 +950,26 @@ describe('flows page', () => {
   it('hides discover for signed-out or offline or empty sources', () => {
     mocks.discoverRows = [flowRow({ id: 'shared', name: 'Shared' })]
     mocks.shellUser = null
-    const signedOut = render(<Route.component />)
+    const signedOut = render(<RouteComponent />)
     expect(screen.queryByText('Discover')).not.toBeInTheDocument()
     signedOut.unmount()
 
     mocks.shellUser = { id: 'u1' }
     mocks.offline = true
-    const offline = render(<Route.component />)
+    const offline = render(<RouteComponent />)
     expect(screen.queryByText('Discover')).not.toBeInTheDocument()
     offline.unmount()
 
     mocks.offline = false
     mocks.discoverRows = []
-    render(<Route.component />)
+    render(<RouteComponent />)
     expect(screen.queryByText('Discover')).not.toBeInTheDocument()
   })
 
   it('falls back personal revalidation key when no workspace is stored', () => {
     mocks.activeWorkspace = null
     mocks.storedWorkspaceId = null
-    render(<Route.component />)
+    render(<RouteComponent />)
     const flowsOptions = mocks.useLocalFirstCollection.mock.calls.find(
       ([options]) => options.cacheName === 'flows',
     )![0] as { revalidateKey: string }

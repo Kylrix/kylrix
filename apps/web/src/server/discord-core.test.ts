@@ -94,7 +94,7 @@ vi.mock('./pats', () => ({
 }))
 vi.mock('./account-lock-store', () => ({ isUserLocked: mocks.isUserLocked }))
 
-import { DISCORD_SLASH_COMMANDS, computeFuzzyMatchScore, constantTimeEqual, createIdeaForDiscord, extractTitleSnippet, getDiscordActiveWorkspace, handleDiscordGet, handleDiscordPost, isValidDiscordWebhookUrl, linkDiscordUserAccount, listGoalsForDiscord, listIdeasForDiscord, registerDiscordCommands, resolveActorForDiscordUser, searchAndRankWorkspaceItems, setDiscordActiveWorkspace, unlinkDiscordUserAccount, verifyDiscordSignature } from './discord'
+import { DISCORD_SLASH_COMMANDS, computeFuzzyMatchScore, constantTimeEqual, createIdeaForDiscord, extractTitleSnippet, getDiscordActiveWorkspace, isValidDiscordWebhookUrl, linkDiscordUserAccount, listGoalsForDiscord, listIdeasForDiscord, registerDiscordCommands, resolveActorForDiscordUser, searchAndRankWorkspaceItems, setDiscordActiveWorkspace, unlinkDiscordUserAccount, verifyDiscordSignature } from './discord'
 
 const envKeys = [
   'DISCORD_BOT_TOKEN',

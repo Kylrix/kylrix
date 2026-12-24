@@ -45,68 +45,68 @@ function thrownRedirect(fn: () => unknown): unknown {
 
 describe('redirect routes', () => {
   it('redirects legacy paths to their canonical routes', () => {
-    expect(thrownRedirect(() => appIndex.Route.beforeLoad())).toEqual({
+    expect(thrownRedirect(() => (appIndex.Route as any).beforeLoad())).toEqual({
       redirect: { to: '/ideas' },
     })
-    expect(thrownRedirect(() => settingsAgents.Route.beforeLoad())).toEqual({
+    expect(thrownRedirect(() => (settingsAgents.Route as any).beforeLoad())).toEqual({
       redirect: { to: '/settings', search: { tab: 'agents' } },
     })
-    expect(thrownRedirect(() => totp.Route.beforeLoad())).toEqual({
+    expect(thrownRedirect(() => (totp.Route as any).beforeLoad())).toEqual({
       redirect: { to: '/codes' },
     })
-    expect(thrownRedirect(() => vaultTotp.Route.beforeLoad())).toEqual({
+    expect(thrownRedirect(() => (vaultTotp.Route as any).beforeLoad())).toEqual({
       redirect: { to: '/codes' },
     })
-    expect(thrownRedirect(() => workspacesIndex.Route.beforeLoad())).toEqual({
+    expect(thrownRedirect(() => (workspacesIndex.Route as any).beforeLoad())).toEqual({
       redirect: { to: '/app' },
     })
   })
 
   it('redirects parameterized routes preserving identifiers', () => {
     expect(
-      thrownRedirect(() => workspacesProject.Route.beforeLoad({ params: { projectId: 'ws-1' } })),
+      thrownRedirect(() => (workspacesProject.Route as any).beforeLoad({ params: { projectId: 'ws-1' } })),
     ).toEqual({
       redirect: { to: '/workspace/$id', params: { id: 'ws-1' } },
     })
-    expect(thrownRedirect(() => eId.Route.beforeLoad({ params: { id: 'event-1' } }))).toEqual({
+    expect(thrownRedirect(() => (eId.Route as any).beforeLoad({ params: { id: 'event-1' } }))).toEqual({
       redirect: { to: '/events/$id', params: { id: 'event-1' } },
     })
-    expect(thrownRedirect(() => fId.Route.beforeLoad({ params: { id: 'form-1' } }))).toEqual({
+    expect(thrownRedirect(() => (fId.Route as any).beforeLoad({ params: { id: 'form-1' } }))).toEqual({
       redirect: { to: '/form/$id', params: { id: 'form-1' } },
     })
-    expect(thrownRedirect(() => gId.Route.beforeLoad({ params: { id: 'goal-1' } }))).toEqual({
+    expect(thrownRedirect(() => (gId.Route as any).beforeLoad({ params: { id: 'goal-1' } }))).toEqual({
       redirect: { to: '/goal/$id', params: { id: 'goal-1' } },
     })
-    expect(thrownRedirect(() => loginCode.Route.beforeLoad({ params: { code: 'abc' } }))).toEqual({
+    expect(thrownRedirect(() => (loginCode.Route as any).beforeLoad({ params: { code: 'abc' } }))).toEqual({
       redirect: { to: '/pair', search: { code: 'abc' } },
     })
-    expect(thrownRedirect(() => pairCode.Route.beforeLoad({ params: { code: 'xyz' } }))).toEqual({
+    expect(thrownRedirect(() => (pairCode.Route as any).beforeLoad({ params: { code: 'xyz' } }))).toEqual({
       redirect: { to: '/pair', search: { code: 'xyz' } },
     })
   })
 
   it('builds pair page head metadata', () => {
-    expect(pairCode.Route.head({ params: { code: 'xyz' } })).toEqual({
+    expect((pairCode.Route as any).head({ params: { code: 'xyz' } })).toEqual({
       head: ['pair', '/pair/xyz'],
     })
     expect(mocks.staticPageHead).toHaveBeenCalledWith('pair', '/pair/xyz')
   })
 
   it('redirects known docs slugs and falls back to the docs tree', () => {
-    expect(docsSplat.Route.beforeLoad({ params: {} })).toBeUndefined()
-    expect(docsSplat.Route.beforeLoad({ params: { _splat: '' } })).toBeUndefined()
-    expect(docsSplat.Route.beforeLoad({ params: { _splat: '///' } })).toBeUndefined()
+    expect((docsSplat.Route as any).beforeLoad({ params: {} })).toBeUndefined()
+    expect((docsSplat.Route as any).beforeLoad({ params: { _splat: '' } })).toBeUndefined()
+    expect((docsSplat.Route as any).beforeLoad({ params: { _splat: '///' } })).toBeUndefined()
 
-    expect(thrownRedirect(() => docsSplat.Route.beforeLoad({ params: { _splat: 'api' } }))).toEqual({
+    expect(thrownRedirect(() => (docsSplat.Route as any).beforeLoad({ params: { _splat: 'api' } }))).toEqual({
       redirect: { href: 'https://github.com/Kylrix/kylrix/blob/master/docs/api.md' },
     })
     expect(
-      thrownRedirect(() => docsSplat.Route.beforeLoad({ params: { _splat: 'mcp/sub' } })),
+      thrownRedirect(() => (docsSplat.Route as any).beforeLoad({ params: { _splat: 'mcp/sub' } })),
     ).toEqual({
       redirect: { href: 'https://github.com/Kylrix/kylrix/blob/master/docs/mcp.md' },
     })
     expect(
-      thrownRedirect(() => docsSplat.Route.beforeLoad({ params: { _splat: 'unknown' } })),
+      thrownRedirect(() => (docsSplat.Route as any).beforeLoad({ params: { _splat: 'unknown' } })),
     ).toEqual({
       redirect: { href: 'https://github.com/Kylrix/kylrix/tree/master/docs' },
     })

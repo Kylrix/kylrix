@@ -60,7 +60,7 @@ describe('NulrixComingSoonPanel', () => {
     render(element)
     expect(screen.getByRole('heading', { name: 'Inbox' })).toBeInTheDocument()
     expect(screen.getByText('Talk to people and their agents')).toBeInTheDocument()
-    expect(mocks.frameProps?.accent).toBe('#6366F1')
+    expect((mocks.frameProps as any)?.accent).toBe('#6366F1')
 
     mocks.frameProps!.onClose()
     expect(api.close).toHaveBeenCalledTimes(1)
@@ -72,7 +72,7 @@ describe('NulrixComingSoonPanel', () => {
     render(walletConfig.render(api))
     expect(screen.getByRole('heading', { name: 'Wallet' })).toBeInTheDocument()
     expect(screen.getByText('Get your agents paid')).toBeInTheDocument()
-    expect(mocks.frameProps?.accent).toBe('#10B981')
+    expect((mocks.frameProps as any)?.accent).toBe('#10B981')
   })
 
   it('closes and notifies when the content closes itself', () => {

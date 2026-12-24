@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { createClient, type Client } from '@libsql/client'
+import { createClient  } from '@libsql/client'
+import type {Client} from '@libsql/client';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import * as schema from './db/schema'
 
@@ -630,8 +631,8 @@ describe('api-v1 collaborators, auth lifecycle, workspaces', () => {
     const signInMock = vi.fn()
     const originalSignUp = auth.api.signUpEmail
     const originalSignIn = auth.api.signInEmail
-    auth.api.signUpEmail = signUpMock as never
-    auth.api.signInEmail = signInMock as never
+    ;(auth.api as any).signUpEmail = signUpMock as never
+    ;(auth.api as any).signInEmail = signInMock as never
     try {
       await expect(api.apiSignUp({ email: 'bad', password: 'password1' })).rejects.toMatchObject({
         status: 400,
@@ -753,8 +754,8 @@ describe('api-v1 collaborators, auth lifecycle, workspaces', () => {
         api.apiSignIn({ email: 'signin-throttle@example.com', password: 'password1' }),
       ).rejects.toMatchObject({ status: 429 })
     } finally {
-      auth.api.signUpEmail = originalSignUp
-      auth.api.signInEmail = originalSignIn
+      (auth.api as any).signUpEmail = originalSignUp
+      ;(auth.api as any).signInEmail = originalSignIn
     }
   })
 

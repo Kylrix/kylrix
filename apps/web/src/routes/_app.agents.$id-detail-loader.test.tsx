@@ -4,6 +4,8 @@ import type { ReactNode } from 'react'
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+const RouteComponent = (Route as any).component
+
 const mocks = vi.hoisted(() => ({
   loaderData: {
     signedIn: true,
@@ -614,7 +616,7 @@ describe('agent session detail loader and head', () => {
 describe('agent session rendering and cache hydration', () => {
   it('renders local and signed-in unavailable or missing states', async () => {
     mocks.shellUser = null
-    const local = render(<Route.component />)
+    const local = render(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Session' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'This session is not available' })).toBeInTheDocument()
@@ -623,7 +625,7 @@ describe('agent session rendering and cache hydration', () => {
 
     mocks.shellUser = { id: 'u1' }
     mocks.loaderData.offline = false
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Session not found' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Back to sessions/i })).toHaveAttribute('href', '/agents')
@@ -646,7 +648,7 @@ describe('agent session rendering and cache hydration', () => {
       if (key === 'agent:handoff:s1') return Promise.resolve({ items: [cachedHandoff] })
       return Promise.resolve(null)
     })
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(screen.getByDisplayValue('Cached session')).toBeInTheDocument()
     expect(screen.getByText('Cached message')).toBeInTheDocument()
@@ -669,7 +671,7 @@ describe('agent session rendering and cache hydration', () => {
       offline: false,
       fromServer: true,
     }
-    const first = render(<Route.component />)
+    const first = render(<RouteComponent />)
     await flush()
     expect(screen.getByText('Loader message')).toBeInTheDocument()
     expect(screen.queryByText('Cached message')).not.toBeInTheDocument()
@@ -680,7 +682,7 @@ describe('agent session rendering and cache hydration', () => {
       fromServer: false,
       messages: [loaderMessage],
     }
-    const second = render(<Route.component />)
+    const second = render(<RouteComponent />)
     await flush()
     expect(screen.getByText('Loader message')).toBeInTheDocument()
     second.unmount()
@@ -690,7 +692,7 @@ describe('agent session rendering and cache hydration', () => {
       fromServer: false,
       messages: [],
     }
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(screen.getByText('Cached message')).toBeInTheDocument()
   })
@@ -735,7 +737,7 @@ describe('agent session rendering and cache hydration', () => {
         }),
       ],
     }
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
 
     expect(screen.getByDisplayValue('Chat session')).toBeInTheDocument()
@@ -785,7 +787,7 @@ describe('agent session rendering and cache hydration', () => {
         localOnly: true,
       },
     ])
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(screen.getByPlaceholderText('Session name')).toHaveValue('')
     expect(screen.getByRole('button', { name: 'Pin session' })).toBeInTheDocument()

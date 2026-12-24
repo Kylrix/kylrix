@@ -94,7 +94,7 @@ vi.mock('./pats', () => ({
 }))
 vi.mock('./account-lock-store', () => ({ isUserLocked: mocks.isUserLocked }))
 
-import { DISCORD_SLASH_COMMANDS, computeFuzzyMatchScore, getDiscordActiveWorkspace, handleDiscordGet, handleDiscordPost, linkDiscordUserAccount, resolveMessageForSave, searchAndRankWorkspaceItems, unlinkDiscordUserAccount } from './discord'
+import { DISCORD_SLASH_COMMANDS, computeFuzzyMatchScore, getDiscordActiveWorkspace, handleDiscordGet, handleDiscordPost, linkDiscordUserAccount, resolveMessageForSave, searchAndRankWorkspaceItems } from './discord'
 
 const envKeys = [
   'DISCORD_BOT_TOKEN',
@@ -404,7 +404,7 @@ describe('discord HTTP entry points', () => {
       ok: false,
       status: 503,
       text: () => Promise.reject(new Error('cannot read')),
-    } as unknown as Response)
+    })
     const failedDispatchNoText = await postJson({ action: 'notify', webhookUrl: validUrl })
     expect(failedDispatchNoText.status).toBe(502)
     expect(failedDispatchNoText.body).toEqual({ ok: false, status: 503, error: '' })

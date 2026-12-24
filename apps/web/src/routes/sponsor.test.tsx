@@ -135,7 +135,7 @@ describe('sponsor route', () => {
       viewerName: 'Viewer',
       signedIn: true,
     }
-    const { container } = render(<Page />)
+    render(<Page />)
     expect(mocks.topbarSignedIn).toBe(true)
     expect(screen.getByText('My Badge')).toBeInTheDocument()
     expect(screen.getAllByText('Kylrix Supporter').length).toBeGreaterThan(0)

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
@@ -25,7 +25,7 @@ beforeEach(() => {
 describe('SyncStatus components', () => {
   it('renders pending state from the hook and explicit overrides', () => {
     mocks.useSyncPending.mockReturnValue(true)
-    const { rerender } = render(<SyncStatusDot kind="notes" id="n1" className="extra" />)
+    const { rerender } = render(<SyncStatusDot kind={"notes" as any} id="n1" className="extra" />)
     expect(mocks.useSyncPending).toHaveBeenCalledWith('notes', 'n1')
     const dot = screen.getByRole('status')
     expect(dot).toHaveAttribute('aria-label', 'Syncing changes...')
@@ -33,7 +33,7 @@ describe('SyncStatus components', () => {
     expect(dot.className).toContain('animate-pulse')
     expect(dot.className).toContain('extra')
 
-    rerender(<SyncStatusDot kind="notes" id="n1" pending={false} />)
+    rerender(<SyncStatusDot kind={"notes" as any} id="n1" pending={false} />)
     expect(screen.getByRole('status')).toHaveAttribute('aria-label', 'Synced to cloud')
     expect(screen.getByRole('status').className).toContain('bg-emerald-500')
 

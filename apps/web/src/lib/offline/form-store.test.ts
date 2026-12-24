@@ -101,7 +101,7 @@ describe('form store', () => {
 
     const closed = buildPendingFormUpdate(
       { ...base, localOnly: false, shareChanged: true } as never,
-      { isClosed: false, detailFields: [{ id: 'f2', label: 'New' }] },
+      { isClosed: false, detailFields: [{ id: 'f2', label: 'New', type: 'text', required: false, options: [] }] },
     )
     expect(closed).toMatchObject({
       pendingAction: 'update',

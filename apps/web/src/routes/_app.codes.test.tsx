@@ -3,6 +3,8 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+const RouteComponent = (Route as any).component
+
 const mocks = vi.hoisted(() => ({
   loaderData: {
     signedIn: true,
@@ -27,8 +29,8 @@ const mocks = vi.hoisted(() => ({
   remaining: 20,
   totpCode: '123456' as string,
   consumeClickResult: false,
-  longPressCallback: null as undefined | (() => void),
-  intervalCallback: null as undefined | (() => void),
+  longPressCallback: null as (() => void) | null | undefined,
+  intervalCallback: null as null | (() => void),
   sidebarConfig: null as any,
   sidebarElement: null as any,
   clipboardWrite: vi.fn(),
@@ -539,7 +541,7 @@ describe('auth codes loader and session', () => {
   })
 
   it('syncs shell user changes and resets when signed out', async () => {
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(mocks.vaultTotpCacheKey).toHaveBeenCalledWith('u1', 'scope:w1')
     expect(mocks.vaultTotpFallbackKey).toHaveBeenCalledWith('u1')
@@ -547,13 +549,13 @@ describe('auth codes loader and session', () => {
     expect(mocks.useLocalRows).toHaveBeenCalledWith('totp')
 
     mocks.shellUser = { id: 'u2' }
-    const second = render(<Route.component />)
+    const second = render(<RouteComponent />)
     await flush()
     expect(mocks.vaultTotpCacheKey).toHaveBeenCalledWith('u2', 'scope:w1')
     second.unmount()
 
     mocks.shellUser = null
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(mocks.useCachedRows).toHaveBeenLastCalledWith('__totp_empty__', undefined)
     expect(screen.getByText('Sign in to see your authenticators')).toBeInTheDocument()
@@ -565,7 +567,7 @@ describe('auth codes loader and session', () => {
       mocks.loaderData = { signedIn: false, userId: null, offline: false }
       mocks.shellUser = null
       mocks.getCurrentSession.mockResolvedValueOnce({ id: 'u9' })
-      const server = render(<Route.component />)
+      const server = render(<RouteComponent />)
       await flush()
       expect(mocks.vaultTotpCacheKey).toHaveBeenCalledWith('u9', 'scope:w1')
       expect(mocks.getTotpSecrets).toHaveBeenCalled()
@@ -577,7 +579,7 @@ describe('auth codes loader and session', () => {
       mocks.resolveCachedShelfUserId.mockResolvedValueOnce('cached-offline')
       mocks.getTotpSecrets.mockClear()
       setOnLine(false)
-      const offline = render(<Route.component />)
+      const offline = render(<RouteComponent />)
       await flush()
       expect(mocks.vaultTotpCacheKey).toHaveBeenCalledWith('cached-offline', 'scope:w1')
       expect(mocks.getTotpSecrets).not.toHaveBeenCalled()
@@ -588,7 +590,7 @@ describe('auth codes loader and session', () => {
       mocks.getCurrentSession.mockResolvedValueOnce(null)
       mocks.resolveCachedShelfUserId.mockResolvedValueOnce('cached-online')
       setOnLine(true)
-      const online = render(<Route.component />)
+      const online = render(<RouteComponent />)
       await flush()
       expect(mocks.getTotpSecrets).toHaveBeenCalled()
       online.unmount()
@@ -597,7 +599,7 @@ describe('auth codes loader and session', () => {
       mocks.shellUser = null
       mocks.getCurrentSession.mockResolvedValueOnce(null)
       mocks.resolveCachedShelfUserId.mockResolvedValueOnce(null)
-      render(<Route.component />)
+      render(<RouteComponent />)
       await flush()
       expect(screen.getByText('Sign in to see your authenticators')).toBeInTheDocument()
     } finally {
@@ -611,7 +613,7 @@ describe('auth codes loader and session', () => {
     mocks.shellUser = null
     mocks.getCurrentSession.mockReturnValueOnce(pending.promise)
     mocks.resolveCachedShelfUserId.mockResolvedValueOnce('cached-cancel')
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     view.unmount()
     await act(async () => {
       pending.resolve({ id: 'late' })
@@ -622,7 +624,7 @@ describe('auth codes loader and session', () => {
 
     mocks.loaderData = { signedIn: true, userId: 'u1', offline: false }
     mocks.shellUser = { id: 'u1' }
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(mocks.getTotpSecrets).toHaveBeenCalledTimes(1)
     await act(async () => {
@@ -635,7 +637,7 @@ describe('auth codes loader and session', () => {
     mocks.getCurrentSession.mockReturnValueOnce(pending2.promise)
     mocks.loaderData = { signedIn: false, userId: null, offline: true }
     mocks.shellUser = null
-    const second = render(<Route.component />)
+    const second = render(<RouteComponent />)
     second.unmount()
     await act(async () => {
       window.dispatchEvent(new Event('online'))
@@ -650,7 +652,7 @@ describe('auth codes loader and session', () => {
     try {
       const row = totpRow()
       mocks.getTotpSecrets.mockResolvedValueOnce([row])
-      const first = render(<Route.component />)
+      const first = render(<RouteComponent />)
       await flush()
       expect(mocks.writeVaultTotpCache).toHaveBeenCalledWith('u1', 'scope:w1', [row])
       expect(mocks.mergeArgs?.[0]).toEqual([row])
@@ -658,14 +660,14 @@ describe('auth codes loader and session', () => {
 
       mocks.writeVaultTotpCache.mockClear()
       mocks.getTotpSecrets.mockResolvedValueOnce(undefined)
-      const nonArray = render(<Route.component />)
+      const nonArray = render(<RouteComponent />)
       await flush()
       expect(mocks.writeVaultTotpCache).not.toHaveBeenCalled()
       nonArray.unmount()
 
       const cancelled = deferred<any>()
       mocks.getTotpSecrets.mockReturnValueOnce(cancelled.promise)
-      const cancelView = render(<Route.component />)
+      const cancelView = render(<RouteComponent />)
       await flush()
       cancelView.unmount()
       await act(async () => {
@@ -676,7 +678,7 @@ describe('auth codes loader and session', () => {
       mocks.getTotpSecrets.mockClear()
       mocks.ensureVaultReadyForUse.mockClear()
       mocks.loaderData = { signedIn: true, userId: 'u1', offline: true }
-      const offline = render(<Route.component />)
+      const offline = render(<RouteComponent />)
       await flush()
       expect(mocks.getTotpSecrets).not.toHaveBeenCalled()
       expect(mocks.ensureVaultReadyForUse).not.toHaveBeenCalled()
@@ -684,7 +686,7 @@ describe('auth codes loader and session', () => {
 
       mocks.loaderData = { signedIn: true, userId: null, offline: false }
       mocks.shellUser = undefined
-      const noUser = render(<Route.component />)
+      const noUser = render(<RouteComponent />)
       await flush()
       expect(mocks.getTotpSecrets).not.toHaveBeenCalled()
       noUser.unmount()
@@ -693,7 +695,7 @@ describe('auth codes loader and session', () => {
       mocks.shellUser = null
       mocks.ensureVaultReadyForUse.mockClear()
       mocks.getTotpSecrets.mockClear()
-      const signedOut = render(<Route.component />)
+      const signedOut = render(<RouteComponent />)
       await flush()
       expect(mocks.getTotpSecrets).not.toHaveBeenCalled()
       expect(mocks.ensureVaultReadyForUse).not.toHaveBeenCalled()
@@ -703,19 +705,19 @@ describe('auth codes loader and session', () => {
       mocks.loaderData = { signedIn: true, userId: 'u1', offline: false }
       mocks.shellUser = { id: 'u1' }
       mocks.getTotpSecrets.mockRejectedValueOnce(new Error('offline'))
-      const offlineError = render(<Route.component />)
+      const offlineError = render(<RouteComponent />)
       await flush()
       offlineError.unmount()
 
       setOnLine(true)
       mocks.getTotpSecrets.mockRejectedValueOnce(new Error('online'))
-      const onlineError = render(<Route.component />)
+      const onlineError = render(<RouteComponent />)
       await flush()
       onlineError.unmount()
 
       const failPending = deferred<any>()
       mocks.getTotpSecrets.mockReturnValueOnce(failPending.promise)
-      const failView = render(<Route.component />)
+      const failView = render(<RouteComponent />)
       await flush()
       failView.unmount()
       await act(async () => {
@@ -725,7 +727,7 @@ describe('auth codes loader and session', () => {
 
       const noNavPending = deferred<any>()
       mocks.getTotpSecrets.mockReturnValueOnce(noNavPending.promise)
-      const noNav = render(<Route.component />)
+      const noNav = render(<RouteComponent />)
       await flush()
       vi.stubGlobal('navigator', undefined)
       await act(async () => {
@@ -737,7 +739,7 @@ describe('auth codes loader and session', () => {
 
       mocks.getTotpSecrets.mockResolvedValueOnce([row])
       mocks.writeVaultTotpCache.mockRejectedValueOnce(new Error('cache'))
-      const writeFail = render(<Route.component />)
+      const writeFail = render(<RouteComponent />)
       await flush()
       writeFail.unmount()
     } finally {
@@ -760,7 +762,7 @@ describe('auth codes loader and session', () => {
       })
       window.setInterval = mocks.setIntervalSpy as any
       window.clearInterval = mocks.clearIntervalSpy as any
-      const view = render(<Route.component />)
+      const view = render(<RouteComponent />)
       await flush()
       expect(mocks.ensureVaultReadyForUse).toHaveBeenCalledTimes(1)
 
@@ -801,7 +803,7 @@ describe('auth codes loader and session', () => {
       vi.stubGlobal('navigator', originalNavigator)
 
       mocks.ensureVaultReadyForUse.mockRejectedValueOnce(new Error('fail'))
-      const rejected = render(<Route.component />)
+      const rejected = render(<RouteComponent />)
       await flush()
       rejected.unmount()
       view.unmount()
@@ -809,7 +811,7 @@ describe('auth codes loader and session', () => {
       mocks.mek = new Uint8Array([5])
       mocks.remaining = 4
       mocks.ensureVaultReadyForUse.mockClear()
-      const unlocked = render(<Route.component />)
+      const unlocked = render(<RouteComponent />)
       await flush()
       expect(screen.getByText('Codes are generated on this device. Lock when you are done.')).toBeInTheDocument()
       expect(mocks.setIntervalSpy).toHaveBeenCalled()
@@ -870,7 +872,7 @@ describe('auth codes unsealing and empty states', () => {
       if (row.id === 't2') throw new Error('broken seal')
       return row.__fields
     })
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
 
     expect(mocks.parseWorkspaceObjectKeyMeta).toHaveBeenCalledWith('meta-1')
@@ -911,7 +913,7 @@ describe('auth codes unsealing and empty states', () => {
     mocks.mek = new Uint8Array([8])
     const pending = deferred<any>()
     mocks.unsealFields.mockReturnValueOnce(pending.promise)
-    const second = render(<Route.component />)
+    const second = render(<RouteComponent />)
     await flush()
     second.unmount()
     await act(async () => {
@@ -923,7 +925,7 @@ describe('auth codes unsealing and empty states', () => {
     mocks.activeWorkspace = { id: 'w1', keychainScope: false }
     mocks.unsealFields.mockClear()
     mocks.mergedItems = [totpRow()]
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(mocks.unsealFields).not.toHaveBeenCalled()
     expect(screen.getByText('No auth codes in this workspace')).toBeInTheDocument()
@@ -944,7 +946,7 @@ describe('auth codes unsealing and empty states', () => {
       }),
     ]
     mocks.unsealFields.mockImplementation(async (row: any) => row.__fields)
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     const card = cardFor('t1')
     expect(within(card).getByText('Field Issuer')).toBeInTheDocument()
@@ -962,7 +964,7 @@ describe('auth codes unsealing and empty states', () => {
   it('renders signed-out, missing workspace, and empty states', async () => {
     mocks.loaderData = { signedIn: false, userId: null, offline: false }
     mocks.shellUser = null
-    const signedOutEmpty = render(<Route.component />)
+    const signedOutEmpty = render(<RouteComponent />)
     await flush()
     expect(screen.getByText('Sign in to see your authenticators')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument()
@@ -971,7 +973,7 @@ describe('auth codes unsealing and empty states', () => {
     mocks.loaderData = { signedIn: false, userId: null, offline: false }
     mocks.shellUser = null
     mocks.mergedItems = [totpRow({ id: 'ts' })]
-    const signedOutWithItems = render(<Route.component />)
+    const signedOutWithItems = render(<RouteComponent />)
     await flush()
     expect(screen.getByText('Sign in to see your authenticators')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument()
@@ -981,7 +983,7 @@ describe('auth codes unsealing and empty states', () => {
     mocks.shellUser = { id: 'u1' }
     mocks.mergedItems = []
     mocks.getTotpSecrets.mockResolvedValueOnce([totpRow()])
-    const emptySignedIn = render(<Route.component />)
+    const emptySignedIn = render(<RouteComponent />)
     await flush()
     expect(screen.getByText('No authenticators yet')).toBeInTheDocument()
     expect(screen.getByText('Add an authenticator to generate codes.')).toBeInTheDocument()
@@ -990,7 +992,7 @@ describe('auth codes unsealing and empty states', () => {
     mocks.mergedItems = [totpRow()]
     mocks.activeWorkspace = { id: 'w1', keychainScope: true }
     mocks.vaultItemMatchesScope.mockReturnValueOnce(false)
-    const noScoped = render(<Route.component />)
+    const noScoped = render(<RouteComponent />)
     await flush()
     expect(screen.getByText('No auth codes in this workspace')).toBeInTheDocument()
     expect(
@@ -1002,7 +1004,7 @@ describe('auth codes unsealing and empty states', () => {
 
     mocks.activeWorkspace = null
     mocks.mergedItems = [totpRow()]
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(mocks.useCachedRows).toHaveBeenLastCalledWith('totp:u1:all', 'totp:u1')
   })
@@ -1052,7 +1054,7 @@ describe('auth code cards', () => {
       }),
     ]
     mocks.getTotpSecrets.mockResolvedValue(mocks.mergedItems)
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
 
     const card1 = cardFor('t1')
@@ -1109,7 +1111,7 @@ describe('auth code cards', () => {
     fireEvent.keyDown(copyButton, { key: 'Enter' })
     expect(mocks.sidebarOpen).toHaveBeenCalledTimes(3)
 
-    const second = render(<Route.component />)
+    const second = render(<RouteComponent />)
     await flush()
     expect(second).toBeTruthy()
     mocks.remaining = 20
@@ -1132,7 +1134,7 @@ describe('auth code cards', () => {
       ]
       mocks.getTotpSecrets.mockResolvedValue(mocks.mergedItems)
       mocks.unsealFields.mockImplementation(async (row: any) => row.__fields)
-      render(<Route.component />)
+      render(<RouteComponent />)
       await flush()
 
       const card = cardFor('t1')
@@ -1198,7 +1200,7 @@ describe('auth code cards', () => {
     mocks.unsealFields.mockImplementation(async (row: any) => row.__fields)
     const pending = deferred<string>()
     mocks.buildTotpTempShareUrl.mockReturnValueOnce(pending.promise)
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     const card = cardFor('tb')
     const button = within(card).getByRole('button', { name: 'Copy 90 second link' })
@@ -1237,7 +1239,7 @@ describe('auth code cards', () => {
       }),
     ]
     mocks.getTotpSecrets.mockResolvedValue(mocks.mergedItems)
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
 
     const card1 = cardFor('t1')
@@ -1291,7 +1293,7 @@ describe('auth code cards', () => {
       }),
     ]
     mocks.getTotpSecrets.mockResolvedValue(mocks.mergedItems)
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     fireEvent.contextMenu(cardFor('t1'))
     mocks.menuConfigs.at(-1).onCollaboratorKeys()
@@ -1326,7 +1328,7 @@ describe('auth code sharing and removal', () => {
     mocks.workspaceObjectAadsForMeta.mockReturnValue({ dataAad: 'data-ad', dekAad: 'dek-ad' })
     mocks.readWrappedDek.mockReturnValue('old-wrapped')
     mocks.sealedTotpFieldPatch.mockReturnValue({ issuer: 'Patched' })
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
 
     const card = cardFor('t1')
@@ -1412,7 +1414,7 @@ describe('auth code sharing and removal', () => {
       metadata: null,
       fields: null,
     })
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     fireEvent.click(
       within(cardFor('t2')).getByRole('button', { name: 'Share authenticator' }),
@@ -1450,7 +1452,7 @@ describe('auth code sharing and removal', () => {
       metadata: null,
       fields: null,
     })
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     fireEvent.click(
       within(cardFor('t3')).getByRole('button', { name: 'Share authenticator' }),
@@ -1471,7 +1473,7 @@ describe('auth code sharing and removal', () => {
     mocks.mergedItems = [item]
     mocks.getTotpSecrets.mockResolvedValue([item])
     mocks.parseWorkspaceObjectKeyMeta.mockReturnValue(null)
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     fireEvent.click(
       within(cardFor('t4')).getByRole('button', { name: 'Share authenticator' }),
@@ -1518,7 +1520,7 @@ describe('auth code sharing and removal', () => {
     mocks.workspaceObjectAadsForMeta.mockReturnValue({ dataAad: 'aad', dekAad: 'dek' })
     mocks.readWrappedDek.mockReturnValue(null)
     mocks.unsealFields.mockResolvedValueOnce({ secretKey: 'FRESH' })
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
 
     const card = cardFor('t5')
@@ -1574,7 +1576,7 @@ describe('auth code sharing and removal', () => {
     mocks.mergedItems = [item]
     mocks.getTotpSecrets.mockResolvedValue([item])
     mocks.unsealFields.mockImplementation(async (row: any) => row.__fields)
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     const card = cardFor('t6')
     fireEvent.click(within(card).getByRole('button', { name: 'Copy 90 second link' }))
@@ -1602,7 +1604,7 @@ describe('auth code sharing and removal', () => {
     mocks.confirmDelete.mockImplementation((config: any) => {
       ;(mocks.confirmDelete as any).lastConfig = config
     })
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
 
     fireEvent.contextMenu(cardFor('t7'))
@@ -1630,7 +1632,7 @@ describe('auth code sharing and removal', () => {
     mocks.confirmDelete.mockImplementation((config: any) => {
       ;(mocks.confirmDelete as any).lastConfig = config
     })
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     fireEvent.contextMenu(cardFor('t9'))
     ;(mocks.menuConfigs.at(-1).onDelete as any)()

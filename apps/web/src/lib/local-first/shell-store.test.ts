@@ -36,7 +36,7 @@ vi.mock('../preferences', () => ({
 type ShellModule = typeof import('./shell-store')
 let mod: ShellModule
 
-const user = {
+const user: any = {
   id: 'u1',
   name: 'Alice',
   email: 'alice@example.com',
@@ -45,7 +45,7 @@ const user = {
   locked: false,
 }
 
-const otherUser = {
+const otherUser: any = {
   id: 'u2',
   name: 'Bob',
   email: 'bob@example.com',
@@ -54,10 +54,10 @@ const otherUser = {
   locked: true,
 }
 
-const ws1 = { id: 'ws1', name: 'Workspace One' }
-const ws2 = { id: 'ws2', name: 'Workspace Two' }
-const notification = { id: 'n1', title: 'Notice' }
-const otherNotification = { id: 'n2', title: 'Other notice' }
+const ws1: any = { id: 'ws1', name: 'Workspace One' }
+const ws2: any = { id: 'ws2', name: 'Workspace Two' }
+const notification: any = { id: 'n1', title: 'Notice' }
+const otherNotification: any = { id: 'n2', title: 'Other notice' }
 
 function deferred<T>() {
   let resolve!: (value: T) => void
@@ -485,7 +485,7 @@ describe('refreshShell', () => {
     const first = mod.refreshShell({ force: true })
     const firstOutcome = first.catch((error: unknown) => error)
     const second = mod.refreshShell({ force: true })
-    const third = mod.refreshShell({ force: true })
+    mod.refreshShell({ force: true })
     expect(mocks.getCurrentSession).toHaveBeenCalledTimes(1)
 
     workspaces.resolve([ws2])

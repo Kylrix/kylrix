@@ -240,7 +240,7 @@ describe('assertPersonalAdminActor', () => {
   it('audits and rejects delegated, workspace-scoped, or non-personal actors', async () => {
     await expect(
       assertPersonalAdminActor(
-        { userId: 'u1', kind: 'pat', category: 'collaborator' },
+        { userId: 'u1', kind: 'pat', category: 'collaborator' as any },
         'api',
       ),
     ).rejects.toMatchObject({
@@ -285,7 +285,7 @@ describe('assertPersonalAdminActor', () => {
 })
 
 describe('listAdminAuditLogsForUser', () => {
-  const actor = { userId: 'admin-1', kind: 'pat', category: 'user_pat' }
+  const actor = { userId: 'admin-1', kind: 'pat', category: 'user_pat' } as any
 
   it('validates actor, admin, and forwards normalized filters', async () => {
     process.env.ADMIN_USER_IDS = 'admin-1'

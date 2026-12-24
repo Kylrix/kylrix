@@ -254,7 +254,7 @@ describe('ensureManagedConvenience', () => {
     const bytes = Array.from({ length: 32 }, (_, index) => index + 1)
     mocks.dbQueue.push([])
     let captured: Buffer | null = null
-    mocks.mintManagedKey.mockImplementationOnce(async (_userId, mek: Buffer) => {
+    ;(mocks.mintManagedKey as any)?.mockImplementationOnce(async (_userId: unknown, mek: Buffer) => {
       captured = mek
     })
     await expect(
@@ -393,7 +393,7 @@ describe('enableManagedConvenience', () => {
     const bytes = Array.from({ length: 32 }, (_, index) => index)
     mocks.dbQueue.push([])
     let captured: Buffer | null = null
-    mocks.mintManagedKey.mockImplementationOnce(async (_userId, mek: Buffer) => {
+    ;(mocks.mintManagedKey as any)?.mockImplementationOnce(async (_userId: unknown, mek: Buffer) => {
       captured = mek
     })
     await expect(

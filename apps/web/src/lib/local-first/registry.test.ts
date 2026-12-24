@@ -5,11 +5,11 @@ const mocks = vi.hoisted(() => {
     getLocalStoreRecordSync: vi.fn(),
     listLocalStoreSync: vi.fn(),
   }
-  const make = (prefix: string) => ({
-    list: vi.fn(async () => []),
-    get: vi.fn(async () => null),
-    save: vi.fn(async () => undefined),
-    remove: vi.fn(async () => undefined),
+  const make = (_prefix: string) => ({
+    list: vi.fn(async (..._args: any[]): Promise<any[]> => []),
+    get: vi.fn(async (..._args: any[]): Promise<any> => null),
+    save: vi.fn(async (..._args: any[]): Promise<any> => undefined),
+    remove: vi.fn(async (..._args: any[]): Promise<any> => undefined),
   })
   return {
     store,
@@ -202,17 +202,17 @@ describe('async registry accessors', () => {
 
 describe('row marker helpers', () => {
   it('detects pending and deleted rows', () => {
-    expect(isPendingRow({ id: 'a' })).toBe(false)
-    expect(isPendingRow({ id: 'a', pendingAction: 'create' })).toBe(true)
-    expect(isPendingRow({ id: 'a', pendingDelete: true })).toBe(true)
-    expect(isPendingRow({ id: 'a', pendingKind: 'update' })).toBe(true)
-    expect(isPendingRow({ id: 'a', pendingSend: true })).toBe(true)
-    expect(isPendingRow({ id: 'a', pendingMove: true })).toBe(true)
+    expect((isPendingRow as any)({ id: 'a' })).toBe(false)
+    expect((isPendingRow as any)({ id: 'a', pendingAction: 'create' })).toBe(true)
+    expect((isPendingRow as any)({ id: 'a', pendingDelete: true })).toBe(true)
+    expect((isPendingRow as any)({ id: 'a', pendingKind: 'update' })).toBe(true)
+    expect((isPendingRow as any)({ id: 'a', pendingSend: true })).toBe(true)
+    expect((isPendingRow as any)({ id: 'a', pendingMove: true })).toBe(true)
 
-    expect(isDeletedRow({ id: 'a' })).toBe(false)
-    expect(isDeletedRow({ id: 'a', pendingDelete: true })).toBe(true)
-    expect(isDeletedRow({ id: 'a', pendingKind: 'delete' })).toBe(true)
-    expect(isDeletedRow({ id: 'a', pendingKind: 'update' })).toBe(false)
+    expect((isDeletedRow as any)({ id: 'a' })).toBe(false)
+    expect((isDeletedRow as any)({ id: 'a', pendingDelete: true })).toBe(true)
+    expect((isDeletedRow as any)({ id: 'a', pendingKind: 'delete' })).toBe(true)
+    expect((isDeletedRow as any)({ id: 'a', pendingKind: 'update' })).toBe(false)
   })
 
   it('strips local-only markers without mutating the input', () => {

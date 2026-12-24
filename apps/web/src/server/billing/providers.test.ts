@@ -273,7 +273,7 @@ describe('BlockBeeBillingAdapter', () => {
     await expect(blockbee.createCheckoutSession(input())).rejects.toThrow(
       'BLOCKBEE_API is not configured',
     )
-    await expect(blockbee.verifyTransaction('tx')).resolves.toBe(true)
+    await expect(blockbee.verifyTransaction!('tx')).resolves.toBe(true)
 
     process.env.BLOCKBEE_API = ' key '
     expect(blockbee.isConfigured()).toBe(true)
@@ -545,16 +545,16 @@ describe('KelviqBillingAdapter', () => {
       subscriptions: { list },
     })
     const kelviq = providers.getBillingAdapter('kelviq')!
-    await expect(kelviq.verifyTransaction('sub-1')).resolves.toBe(true)
-    await expect(kelviq.verifyTransaction('ext-1')).resolves.toBe(true)
-    await expect(kelviq.verifyTransaction('missing')).resolves.toBe(false)
+    await expect(kelviq.verifyTransaction!('sub-1')).resolves.toBe(true)
+    await expect(kelviq.verifyTransaction!('ext-1')).resolves.toBe(true)
+    await expect(kelviq.verifyTransaction!('missing')).resolves.toBe(false)
     expect(list).toHaveBeenCalledWith({ status: ['active', 'trialing'] })
 
     list.mockResolvedValueOnce({ results: null as never })
-    await expect(kelviq.verifyTransaction('sub-1')).resolves.toBe(false)
+    await expect(kelviq.verifyTransaction!('sub-1')).resolves.toBe(false)
 
     list.mockRejectedValueOnce(new Error('network'))
-    await expect(kelviq.verifyTransaction('sub-1')).resolves.toBe(false)
+    await expect(kelviq.verifyTransaction!('sub-1')).resolves.toBe(false)
   })
 })
 

@@ -45,7 +45,7 @@ describe('ObjectCard', () => {
         leading={<span data-testid="leading">L</span>}
         title="An idea"
         titleClassName="custom-title"
-        syncKind="notes"
+        syncKind={"notes" as any}
         syncId="n1"
         subtitle="A subtitle"
         trailing={<span data-testid="trailing">T</span>}

@@ -21,9 +21,9 @@ describe('encryptedText', () => {
   it('declares text storage and encrypts/decrypts through at-rest helpers', () => {
     const table = sqliteTable('test', { value: encryptedText('value') })
     const column = table.value as unknown as {
-      getSQLType(): string
-      mapToDriverValue(value: string): string
-      mapFromDriverValue(value: string): string
+      getSQLType: () => string
+      mapToDriverValue: (value: string) => string
+      mapFromDriverValue: (value: string) => string
     }
     expect(column.getSQLType()).toBe('text')
     expect(column.mapToDriverValue('secret')).toBe('enc:secret')

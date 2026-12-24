@@ -26,7 +26,7 @@ const mocks = vi.hoisted(() => {
     ),
     publicOrigin: vi.fn((request: Request) => new URL(request.url).origin),
     consumeActorThrottle: vi.fn<(...args: unknown[]) => number | null>(() => null),
-    trustedClientIp: vi.fn((request: Request) => '203.0.113.5'),
+    trustedClientIp: vi.fn((_request: Request) => '203.0.113.5'),
   }
 })
 

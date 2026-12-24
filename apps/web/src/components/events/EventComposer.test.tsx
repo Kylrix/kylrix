@@ -256,7 +256,7 @@ describe('EventComposer shell and subscriptions', () => {
 
   it('handles picker messages, auto title, picker layers, and clear resets fields', async () => {
     const { content } = renderComposer()
-    const listener = mocks.subscribe.mock.calls[0]![0] as (payload: unknown) => void
+    const listener = mocks.subscribe.mock.calls[0][0] as (payload: unknown) => void
 
     act(() => {
       listener(null)
@@ -288,7 +288,7 @@ describe('EventComposer shell and subscriptions', () => {
         render: expect.any(Function),
       }),
     )
-    const dateLayer = mocks.sidebar.push.mock.calls[0]![0] as {
+    const dateLayer = mocks.sidebar.push.mock.calls[0][0] as {
       render: (api: { key: string; close: () => void }) => React.ReactNode
     }
     const dateView = render(<>{dateLayer.render({ key: 'datetime-picker', close: vi.fn() })}</>)
@@ -359,7 +359,7 @@ describe('EventComposer draft persistence', () => {
       }),
     )
     expect(mocks.saveLocalEvent).toHaveBeenCalledTimes(1)
-    const firstDraft = mocks.saveLocalEvent.mock.calls[0]![0] as Record<string, unknown>
+    const firstDraft = mocks.saveLocalEvent.mock.calls[0][0] as Record<string, unknown>
     expect(firstDraft).toMatchObject({
       id: 'local-1',
       title: 'Planning session',
@@ -382,14 +382,14 @@ describe('EventComposer draft persistence', () => {
     await advance(180)
     expect(mocks.buildLocalEvent).toHaveBeenCalledTimes(1)
     expect(mocks.saveLocalEvent).toHaveBeenCalledTimes(2)
-    const secondDraft = mocks.saveLocalEvent.mock.calls[1]![0] as Record<string, unknown>
+    const secondDraft = mocks.saveLocalEvent.mock.calls[1][0] as Record<string, unknown>
     expect(secondDraft).toMatchObject({
       id: 'local-1',
       location: 'Room 1',
       meetingUrl: null,
     })
 
-    const listener = mocks.subscribe.mock.calls[0]![0] as (payload: unknown) => void
+    const listener = mocks.subscribe.mock.calls[0][0] as (payload: unknown) => void
     act(() => {
       listener({ type: 'location-picked', location: 'Room 1', meetingUrl: '  https://meet  ' })
     })
@@ -468,7 +468,7 @@ describe('EventComposer draft persistence', () => {
 
   it('persists pending content on unmount and handles invalid dates', async () => {
     const { content } = renderComposer()
-    const listener = mocks.subscribe.mock.calls[0]![0] as (payload: unknown) => void
+    const listener = mocks.subscribe.mock.calls[0][0] as (payload: unknown) => void
     act(() => {
       listener({ type: 'datetime-picked', start: 'not-a-date', end: 'also-bad' })
     })
@@ -478,7 +478,7 @@ describe('EventComposer draft persistence', () => {
     content!.unmount()
     await flush()
     expect(mocks.saveLocalEvent).toHaveBeenCalledTimes(1)
-    const draft = mocks.saveLocalEvent.mock.calls[0]![0] as Record<string, unknown>
+    const draft = mocks.saveLocalEvent.mock.calls[0][0] as Record<string, unknown>
     expect(draft.startTime).toBe('2026-01-15T10:30:00.000Z')
     expect(draft.endTime).toBe('2026-01-15T10:30:00.000Z')
   })

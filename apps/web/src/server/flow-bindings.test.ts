@@ -115,7 +115,7 @@ describe('flow binding scope keys and resolution', () => {
         config: { wrong: true },
       },
     ]
-    const result = resolveFlowBinding(bindings, 'flow-1', {
+    const result = resolveFlowBinding(bindings as any, 'flow-1', {
       workspaceId: ' ws-1 ',
       entityKind: 'Note',
       entityId: ' n1 ',

@@ -422,7 +422,7 @@ describe('DiscordManageSidebar', () => {
     const view = renderPanel(onStatusChange)
     await flush()
 
-    const firstButton = screen.getAllByRole('button', { name: 'Disconnect client' })[0]!
+    const firstButton = screen.getAllByRole('button', { name: 'Disconnect client' })[0]
     fireEvent.click(firstButton)
     expect(screen.getByRole('button', { name: /Disconnecting/ })).toBeDisabled()
     expect(

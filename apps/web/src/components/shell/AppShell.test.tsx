@@ -411,7 +411,7 @@ describe('AppShell side effects', () => {
     ) => {
       if (type === 'online') onlineHandlers.push(listener as EventListener)
       return originalAdd(type as any, listener as any, options)
-    }) as any)
+    }))
 
     const view = render(<AppShell user={makeUser()} notifications={[]} />)
     expect(mocks.initSyncEngine).toHaveBeenCalledTimes(1)

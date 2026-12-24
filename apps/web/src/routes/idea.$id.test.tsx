@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({
   loaderData: null as any,
   paramsId: 'i1',
-  shellUser: { id: 'u1' } as { id: string } | null,
+  shellUser: { id: 'u1' },
   snapshot: undefined as any,
   cacheSync: null as any,
   cacheEntry: { items: [] as any[] } as any,
@@ -186,6 +186,8 @@ vi.mock('../lib/local-first/sync', () => ({
 
 import { Route } from './idea.$id'
 
+const RouteComponent = (Route as any).component
+
 const flush = async () => {
   await act(async () => {
     await Promise.resolve()
@@ -239,9 +241,9 @@ const makeLocal = (overrides: Record<string, any> = {}) => ({
 const renderPage = (loaderData: any, paramsId = 'i1') => {
   mocks.loaderData = loaderData
   mocks.paramsId = paramsId
-  Route.useLoaderData = () => mocks.loaderData
-  Route.useParams = () => ({ id: mocks.paramsId })
-  return render(<Route.component />)
+  ;(Route as any).useLoaderData = () => mocks.loaderData
+  ;(Route as any).useParams = () => ({ id: mocks.paramsId })
+  return render(<RouteComponent />)
 }
 
 beforeEach(() => {
@@ -288,7 +290,7 @@ describe('idea detail route loader and head', () => {
     mocks.snapshot = { user: { id: 'u1' } }
     mocks.getShellState.mockReturnValue(mocks.snapshot)
     mocks.readCacheSync.mockReturnValue({ items: [cached] })
-    await expect(Route.loader({ params: { id: 'i1' } } as any)).resolves.toEqual({
+    await expect((Route as any).loader({ params: { id: 'i1' } } as any)).resolves.toEqual({
       signedIn: true,
       idea: cached,
       shared: null,
@@ -299,17 +301,17 @@ describe('idea detail route loader and head', () => {
     expect(mocks.readCacheSync).toHaveBeenCalledWith('ideas')
 
     mocks.readCacheSync.mockReturnValue({ items: [makeIdea({ id: 'other' })] })
-    await expect(Route.loader({ params: { id: 'i1' } } as any)).resolves.toEqual(
+    await expect((Route as any).loader({ params: { id: 'i1' } } as any)).resolves.toEqual(
       expect.objectContaining({ signedIn: true, idea: null }),
     )
 
     mocks.readCacheSync.mockReturnValue(undefined)
-    await expect(Route.loader({ params: { id: 'i1' } } as any)).resolves.toEqual(
+    await expect((Route as any).loader({ params: { id: 'i1' } } as any)).resolves.toEqual(
       expect.objectContaining({ signedIn: true, idea: null }),
     )
 
     mocks.getShellState.mockReturnValue({ user: null })
-    await expect(Route.loader({ params: { id: 'i1' } } as any)).resolves.toEqual(
+    await expect((Route as any).loader({ params: { id: 'i1' } } as any)).resolves.toEqual(
       expect.objectContaining({ signedIn: false, idea: null }),
     )
     expect(mocks.readCacheSync).toHaveBeenCalledTimes(3)
@@ -329,7 +331,7 @@ describe('idea detail route loader and head', () => {
     mocks.getCurrentSession.mockRejectedValueOnce(new Error('session'))
     mocks.getPublicIdea.mockResolvedValueOnce(makeShared())
     mocks.listNoteComments.mockRejectedValueOnce(new Error('comments'))
-    await expect(withSsr(() => Route.loader({ params: { id: 'i1' } } as any))).resolves.toEqual({
+    await expect(withSsr(() => (Route as any).loader({ params: { id: 'i1' } } as any))).resolves.toEqual({
       signedIn: false,
       idea: null,
       shared: makeShared(),
@@ -343,7 +345,7 @@ describe('idea detail route loader and head', () => {
     mocks.getCurrentSession.mockResolvedValueOnce({ id: 'u1' })
     mocks.getIdea.mockResolvedValueOnce(publicIdea)
     mocks.listNoteComments.mockResolvedValueOnce([{ id: 'c1' }])
-    await expect(withSsr(() => Route.loader({ params: { id: 'i1' } } as any))).resolves.toEqual({
+    await expect(withSsr(() => (Route as any).loader({ params: { id: 'i1' } } as any))).resolves.toEqual({
       signedIn: true,
       idea: publicIdea,
       shared: null,
@@ -357,7 +359,7 @@ describe('idea detail route loader and head', () => {
     mocks.getCurrentSession.mockResolvedValueOnce({ id: 'u1' })
     mocks.getIdea.mockResolvedValueOnce(publicIdea)
     mocks.listNoteComments.mockRejectedValueOnce(new Error('comments'))
-    await expect(withSsr(() => Route.loader({ params: { id: 'i1' } } as any))).resolves.toEqual({
+    await expect(withSsr(() => (Route as any).loader({ params: { id: 'i1' } } as any))).resolves.toEqual({
       signedIn: true,
       idea: publicIdea,
       shared: null,
@@ -371,7 +373,7 @@ describe('idea detail route loader and head', () => {
     mocks.getCurrentSession.mockResolvedValueOnce({ id: 'u1' })
     mocks.getIdea.mockResolvedValueOnce(privateIdea)
     mocks.listNoteComments.mockClear()
-    await expect(withSsr(() => Route.loader({ params: { id: 'i1' } } as any))).resolves.toEqual({
+    await expect(withSsr(() => (Route as any).loader({ params: { id: 'i1' } } as any))).resolves.toEqual({
       signedIn: true,
       idea: privateIdea,
       shared: null,
@@ -386,7 +388,7 @@ describe('idea detail route loader and head', () => {
     mocks.getIdea.mockRejectedValueOnce(new Error('idea'))
     mocks.getPublicIdea.mockResolvedValueOnce(makeShared())
     mocks.listNoteComments.mockRejectedValueOnce(new Error('comments'))
-    await expect(withSsr(() => Route.loader({ params: { id: 'i1' } } as any))).resolves.toEqual({
+    await expect(withSsr(() => (Route as any).loader({ params: { id: 'i1' } } as any))).resolves.toEqual({
       signedIn: true,
       idea: null,
       shared: makeShared(),
@@ -399,7 +401,7 @@ describe('idea detail route loader and head', () => {
     mocks.getCurrentSession.mockResolvedValueOnce({ id: 'u1' })
     mocks.getIdea.mockRejectedValueOnce(new Error('idea'))
     mocks.getPublicIdea.mockRejectedValueOnce(new Error('public'))
-    await expect(withSsr(() => Route.loader({ params: { id: 'i1' } } as any))).resolves.toEqual({
+    await expect(withSsr(() => (Route as any).loader({ params: { id: 'i1' } } as any))).resolves.toEqual({
       signedIn: true,
       idea: null,
       shared: null,
@@ -412,7 +414,7 @@ describe('idea detail route loader and head', () => {
     mocks.getCurrentSession.mockResolvedValueOnce({ id: 'u1' })
     mocks.getIdea.mockResolvedValueOnce(null)
     mocks.getPublicIdea.mockResolvedValueOnce(null)
-    await expect(withSsr(() => Route.loader({ params: { id: 'i1' } } as any))).resolves.toEqual({
+    await expect(withSsr(() => (Route as any).loader({ params: { id: 'i1' } } as any))).resolves.toEqual({
       signedIn: true,
       idea: null,
       shared: null,
@@ -423,7 +425,7 @@ describe('idea detail route loader and head', () => {
   })
 
   it('builds head metadata for all fallback branches', () => {
-    Route.head({ loaderData: undefined, params: { id: 'p1' } } as any)
+    (Route as any).head({ loaderData: undefined, params: { id: 'p1' } } as any)
     expect(mocks.pageHead).toHaveBeenLastCalledWith({
       title: 'Shared idea · Kylrix',
       description: 'Read this shared idea on Kylrix.',
@@ -435,7 +437,7 @@ describe('idea detail route loader and head', () => {
     })
 
     const shared = makeShared({ title: '', content: '', updatedAt: undefined })
-    Route.head({
+    ;(Route as any).head({
       loaderData: { shared, idea: null },
       params: { id: 'p1' },
     } as any)
@@ -450,7 +452,7 @@ describe('idea detail route loader and head', () => {
     })
 
     const idea = makeIdea({ id: 'i2', title: 'Private', content: 'Body', isPublic: false, updatedAt: 'u2' })
-    Route.head({
+    ;(Route as any).head({
       loaderData: { shared: null, idea },
       params: { id: 'p1' },
     } as any)
@@ -465,7 +467,7 @@ describe('idea detail route loader and head', () => {
     })
 
     const publicIdea = makeIdea({ id: 'i3', title: '', content: '', isPublic: true, updatedAt: 'u3' })
-    Route.head({
+    ;(Route as any).head({
       loaderData: { shared: null, idea: publicIdea },
       params: { id: 'p1' },
     } as any)
@@ -480,7 +482,7 @@ describe('idea detail route loader and head', () => {
     )
 
     // shared title/content precedence and shared image id
-    Route.head({
+    ;(Route as any).head({
       loaderData: {
         shared: makeShared({ id: 's1', title: 'Shared', content: 'Shared body' }),
         idea: makeIdea({ id: 'i4', title: 'Idea', content: 'Idea body', isPublic: true }),
@@ -497,7 +499,7 @@ describe('idea detail route loader and head', () => {
     )
 
     // shared falls back to idea title/content/updated when its fields are missing
-    Route.head({
+    ;(Route as any).head({
       loaderData: {
         shared: makeShared({ id: 's2', title: '', content: undefined, updatedAt: undefined }),
         idea: makeIdea({ id: 'i5', title: 'Idea fallback', content: 'Idea fallback body', isPublic: true, updatedAt: 'u5' }),
@@ -514,7 +516,7 @@ describe('idea detail route loader and head', () => {
     )
 
     // shared id missing falls back to param id
-    Route.head({
+    ;(Route as any).head({
       loaderData: {
         shared: makeShared({ id: undefined, updatedAt: 'u6' }),
         idea: null,

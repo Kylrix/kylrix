@@ -163,39 +163,6 @@ const member = (overrides: Record<string, unknown> = {}) =>
     ...overrides,
   }) as any
 
-({
-    kind: 'default',
-    id: 'default',
-    workspaceId: 'ws-1',
-    name: 'Alpha',
-    code: 'def-code',
-    label: null,
-    scope: 'read',
-    keychainScope: false,
-    expiresAt: null,
-    expired: false,
-    createdAt: '2025-01-01T00:00:00.000Z',
-    createdByYou: true,
-    uses: [],
-    ...overrides,
-  }) as any
-
-({
-    kind: 'scoped',
-    id: 'inv-1',
-    workspaceId: 'ws-1',
-    code: 'scoped-code',
-    label: 'Contractor',
-    scope: 'write',
-    keychainScope: true,
-    expiresAt: null,
-    expired: false,
-    createdAt: '2025-01-01T00:00:00.000Z',
-    createdByYou: true,
-    uses: [],
-    ...overrides,
-  }) as any
-
 const renderDetails = (props: {
   open?: boolean
   workspace?: any

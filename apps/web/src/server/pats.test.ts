@@ -158,7 +158,6 @@ vi.mock('@tanstack/react-start', () => ({
           })
       },
     }
-    builder.handler = builder.handler
     const base = {
       validator: builder.validator,
       handler: (handler: (context: { data: any }) => unknown) => {

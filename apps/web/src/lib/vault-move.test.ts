@@ -7,10 +7,11 @@ vi.mock('../server/vault', () => ({
 }))
 import {
   MovePreparationCancelled,
-  reencryptEncryptedRowForMove,
-  type MoveScopeResolver,
-  type MoveScopeResolvedKey,
+  reencryptEncryptedRowForMove
+  
+  
 } from './vault-move'
+import type {MoveScopeResolver, MoveScopeResolvedKey} from './vault-move';
 import {
   sealFields,
   TOTP_FIELDS,
@@ -104,7 +105,7 @@ describe('reencryptEncryptedRowForMove vault rows', () => {
         cardExpiry: moved.cardExpiry,
         cardCVV: moved.cardCVV,
         cardPIN: moved.cardPIN,
-        dek: moved.dek,
+        dek: moved.dek as string | null | undefined,
       },
       VAULT_ENCRYPTED_FIELDS,
       targetKey,
@@ -151,7 +152,7 @@ describe('reencryptEncryptedRowForMove vault rows', () => {
       metadata: JSON.stringify({ ...sourceMeta, dek: sealed.wrappedDek }),
       pendingMetadata: JSON.stringify({ ...sourceMeta, note: 'pending' }),
     }
-    const resolveScopeKey: MoveScopeResolver = vi.fn(async (scopeId, options) => {
+    const resolveScopeKey: MoveScopeResolver = vi.fn(async (scopeId, options): Promise<MoveScopeResolvedKey> => {
       if (scopeId === 'ws-source') {
         expect(options).toEqual({ keyId: 'source-key-1', epoch: 3 })
         return {
@@ -181,7 +182,7 @@ describe('reencryptEncryptedRowForMove vault rows', () => {
       keyId: 'target-key-9',
       keyEpoch: 7,
       keyAadVersion: 2,
-      dek: moved.dek,
+      dek: moved.dek as string | null | undefined,
     })
 
     const unsealed = await unsealFieldsStrict(
@@ -197,7 +198,7 @@ describe('reencryptEncryptedRowForMove vault rows', () => {
         cardExpiry: moved.cardExpiry,
         cardCVV: moved.cardCVV,
         cardPIN: moved.cardPIN,
-        dek: moved.dek,
+        dek: moved.dek as string | null | undefined,
       },
       VAULT_ENCRYPTED_FIELDS,
       targetKey,
@@ -291,7 +292,7 @@ describe('reencryptEncryptedRowForMove totp rows', () => {
         dek: sealed.wrappedDek,
       }),
     }
-    const resolveScopeKey: MoveScopeResolver = vi.fn(async (scopeId, options) => {
+    const resolveScopeKey: MoveScopeResolver = vi.fn(async (scopeId, options): Promise<MoveScopeResolvedKey> => {
       if (scopeId === 'ws-source') {
         expect(options).toEqual({ keyId: 'source-key', epoch: 1 })
         return {
@@ -323,7 +324,7 @@ describe('reencryptEncryptedRowForMove totp rows', () => {
       keyId: 'target-key',
       keyEpoch: 4,
       keyAadVersion: 2,
-      dek: moved.dek,
+      dek: moved.dek as string | null | undefined,
     })
     expect(moved.encryptedSecret).not.toBe('JBSWY3DPEHPK3PXP')
     expect(moved.issuer).not.toBe('Acme')
@@ -334,7 +335,7 @@ describe('reencryptEncryptedRowForMove totp rows', () => {
         issuer: moved.issuer,
         accountName: moved.accountName,
         url: moved.url,
-        dek: moved.dek,
+        dek: moved.dek as string | null | undefined,
       },
       TOTP_FIELDS,
       targetKey,

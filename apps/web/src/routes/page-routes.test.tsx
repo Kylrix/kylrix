@@ -80,15 +80,6 @@ import { Route as SignInRoute } from './sign-in'
 import { Route as AdminRoute } from './admin'
 import { Route as DocsRoute } from './docs'
 
-function thrownRedirect(fn: () => unknown): unknown {
-  try {
-    fn()
-  } catch (error) {
-    return error
-  }
-  throw new Error('Expected a redirect to be thrown')
-}
-
 const originalLocationDescriptor = Object.getOwnPropertyDescriptor(window, 'location')
 
 beforeEach(() => {
@@ -116,18 +107,18 @@ describe('login and sign-in routes', () => {
     ['login', LoginRoute, 'signin'],
     ['sign-in', SignInRoute, 'signup'],
   ] as const)('%s route handles head, sessions, and rendering', async (_name, route, headKey) => {
-    expect(route.head()).toEqual({ head: [headKey] })
+    expect((route as any).head()).toEqual({ head: [headKey] })
     expect(mocks.staticPageHead).toHaveBeenCalledWith(headKey)
 
-    await expect(route.beforeLoad()).resolves.toBeUndefined()
+    await expect((route as any).beforeLoad()).resolves.toBeUndefined()
 
     mocks.getCurrentSession.mockRejectedValueOnce(new Error('network'))
-    await expect(route.beforeLoad()).resolves.toBeUndefined()
+    await expect((route as any).beforeLoad()).resolves.toBeUndefined()
 
     mocks.getCurrentSession.mockResolvedValueOnce({ user: { id: 'u1' } })
-    await expect(route.beforeLoad()).rejects.toEqual({ redirect: { to: '/app' } })
+    await expect((route as any).beforeLoad()).rejects.toEqual({ redirect: { to: '/app' } })
 
-    const Component = route.component as () => ReactNode
+    const Component = (route as any).component as () => ReactNode
     const { unmount } = render(Component())
     const panel = screen.getByRole('button', { name: 'login-panel' })
     expect(panel).toHaveAttribute('data-inline', 'true')
@@ -139,28 +130,28 @@ describe('login and sign-in routes', () => {
 
 describe('admin route', () => {
   it('validates search, builds head, and gates access', async () => {
-    expect(AdminRoute.validateSearch({ section: 'security' })).toEqual({ section: 'security' })
-    expect(AdminRoute.validateSearch({ section: 'unknown' })).toEqual({ section: undefined })
-    expect(AdminRoute.validateSearch({})).toEqual({ section: undefined })
-    expect(AdminRoute.head()).toEqual({ head: ['admin'] })
+    expect((AdminRoute as any).validateSearch({ section: 'security' })).toEqual({ section: 'security' })
+    expect((AdminRoute as any).validateSearch({ section: 'unknown' })).toEqual({ section: undefined })
+    expect((AdminRoute as any).validateSearch({})).toEqual({ section: undefined })
+    expect((AdminRoute as any).head()).toEqual({ head: ['admin'] })
     expect(mocks.staticPageHead).toHaveBeenCalledWith('admin')
 
     mocks.getAdminGate.mockResolvedValueOnce({ state: 'unauthenticated' })
-    await expect(AdminRoute.loader()).rejects.toEqual({ redirect: { to: '/login' } })
+    await expect((AdminRoute as any).loader()).rejects.toEqual({ redirect: { to: '/login' } })
 
     mocks.getAdminGate.mockResolvedValueOnce({ state: 'forbidden' })
-    await expect(AdminRoute.loader()).rejects.toEqual({ redirect: { to: '/' } })
+    await expect((AdminRoute as any).loader()).rejects.toEqual({ redirect: { to: '/' } })
 
     mocks.getAdminGate.mockResolvedValueOnce({
       state: 'authorized',
       admin: { role: 'owner' },
     })
-    await expect(AdminRoute.loader()).resolves.toEqual({ admin: { role: 'owner' } })
+    await expect((AdminRoute as any).loader()).resolves.toEqual({ admin: { role: 'owner' } })
   })
 
   it('renders the admin console and handles section changes', () => {
     mocks.loaderData = { admin: { role: 'admin' } }
-    const Component = AdminRoute.component as () => ReactNode
+    const Component = (AdminRoute as any).component as () => ReactNode
     const { container, unmount } = render(Component())
     expect(screen.getByTestId('admin-console')).toBeInTheDocument()
     expect(container.querySelector('[data-section="dashboard"]')).toBeInTheDocument()
@@ -179,14 +170,14 @@ describe('admin route', () => {
 
 describe('docs route', () => {
   it('loads session state and renders documentation for both auth states', async () => {
-    expect(DocsRoute.head()).toEqual({ head: ['docs'] })
+    expect((DocsRoute as any).head()).toEqual({ head: ['docs'] })
     expect(mocks.staticPageHead).toHaveBeenCalledWith('docs')
 
     mocks.getCurrentSession.mockResolvedValueOnce({ user: { id: 'u1' } })
-    await expect(DocsRoute.loader()).resolves.toEqual({ user: { id: 'u1' } })
+    await expect((DocsRoute as any).loader()).resolves.toEqual({ user: { id: 'u1' } })
 
     mocks.loaderData = { user: { id: 'u1' } }
-    const Component = DocsRoute.component as () => ReactNode
+    const Component = (DocsRoute as any).component as () => ReactNode
     const { unmount } = render(Component())
     expect(screen.getByTestId('topbar')).toHaveAttribute('data-signed-in', 'true')
     expect(screen.getByRole('heading', { name: 'Build on Kylrix' })).toBeInTheDocument()

@@ -968,7 +968,7 @@ describe('vault helpers', () => {
       writeOwnerIds: ['user-1', 'owner-2'],
       keychainOwnerIds: ['user-1', 'owner-2'],
     })
-    mocks.and.mockReturnValueOnce(undefined)
+    ;(mocks.and as any).mockReturnValueOnce(undefined)
     queue('vaultItems', [
       vaultRow({ id: 'v-filtered-ws', workspaceId: 'ws-x' }),
       vaultRow({ id: 'v-personal', workspaceId: null }),

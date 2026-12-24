@@ -16,10 +16,11 @@ import {
   summarizeFlowStep,
   summarizeFlowTrigger,
   triggerLabel,
-  validateFlowDraft,
-  type FlowActionDef,
-  type FlowTemplate,
+  validateFlowDraft
+  
+  
 } from './flow-catalog'
+import type {FlowActionDef, FlowTemplate} from './flow-catalog';
 
 const testAction: FlowActionDef = {
   id: 'test.types',
@@ -162,7 +163,7 @@ describe('sanitizeFlowParams', () => {
       tags: [null, '  one ', 123, '', 'x'.repeat(80), ...Array.from({ length: 25 }, (_, i) => `t${i}`)],
     })
     expect(list.params.tags).toHaveLength(20)
-    expect(list.params.tags?.slice(0, 5)).toEqual(['one', '123', 'x'.repeat(60), 't0', 't1'])
+    expect((list.params.tags as string[] | undefined)?.slice(0, 5)).toEqual(['one', '123', 'x'.repeat(60), 't0', 't1'])
 
     expect(
       sanitizeFlowParams('objects.goal.create', { tags: 42 }).params,

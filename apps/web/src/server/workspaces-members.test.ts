@@ -320,15 +320,6 @@ const personalMemberRow = (userId = 'user-1') => ({
 
 })
 
-const setupExistingPersonal = (
-  userId = 'user-1',
-  ownedRows: unknown[] = [{ id: userId }],
-  membershipRows: unknown[] = [],
-) => {
-  queue('workspaces', [personalWorkspaceRow(userId)], ownedRows)
-  queue('workspaceMembers', [personalMemberRow(userId)], membershipRows)
-}
-
 beforeEach(() => {
   state.tables = {}
   state.updates = []

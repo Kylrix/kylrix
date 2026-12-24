@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const RouteComponent = (Route as any).component
 
 const mocks = vi.hoisted(() => ({
   loaderData: {
@@ -476,7 +478,7 @@ describe('form detail rendering and caching', () => {
     ]
     mocks.loaderData.form = form
     mocks.loaderData.responses = responses
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
 
     expect(screen.getByRole('heading', { name: 'Loaded form' })).toBeInTheDocument()
@@ -549,7 +551,7 @@ describe('form detail rendering and caching', () => {
       fields: [],
     })
     mocks.loaderData.form = form
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
 
     expect(screen.getByRole('heading', { name: 'Untitled form' })).toBeInTheDocument()
@@ -601,7 +603,7 @@ describe('form detail rendering and caching', () => {
   it('shows local unavailable and signed-in not-found states', async () => {
     mocks.shellUser = null
     mocks.loaderData.signedIn = false
-    const first = render(<Route.component />)
+    const first = render(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Form' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'This form is not available' })).toBeInTheDocument()
@@ -610,7 +612,7 @@ describe('form detail rendering and caching', () => {
 
     mocks.shellUser = { id: 'u1' }
     mocks.loaderData.offline = false
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Form not found' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Back to forms/i })).toHaveAttribute('href', '/forms')
@@ -628,7 +630,7 @@ describe('form detail rendering and caching', () => {
     mocks.readCacheEntry.mockImplementation((key: string) =>
       Promise.resolve(key === 'form:f1' ? { items: [detail] } : null),
     )
-    const first = render(<Route.component />)
+    const first = render(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Cached detail' })).toBeInTheDocument()
     expect(screen.getByText('Cached answer')).toBeInTheDocument()
@@ -641,7 +643,7 @@ describe('form detail rendering and caching', () => {
     mocks.readCacheEntry.mockImplementation((key: string) =>
       Promise.resolve(key === 'forms' ? { items: [summary] } : null),
     )
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Cached list' })).toBeInTheDocument()
     expect(screen.getByText('No responses yet')).toBeInTheDocument()
@@ -653,7 +655,7 @@ describe('form detail rendering and caching', () => {
     mocks.readCacheEntry.mockImplementation((key: string) =>
       Promise.resolve(key === 'form:f1' ? { items: [detail] } : null),
     )
-    const first = render(<Route.component />)
+    const first = render(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Local detail cache' })).toBeInTheDocument()
     first.unmount()
@@ -665,14 +667,14 @@ describe('form detail rendering and caching', () => {
         key === 'forms' ? { items: [{ id: 'other', title: 'Other' }, summary] } : { items: [] },
       ),
     )
-    const second = render(<Route.component />)
+    const second = render(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Local list cache' })).toBeInTheDocument()
     second.unmount()
 
     mocks.readCacheEntry.mockReset().mockRejectedValue(new Error('bad cache'))
     mocks.readCacheSync.mockReturnValue(null)
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'This form is not available' })).toBeInTheDocument()
   })
@@ -681,7 +683,7 @@ describe('form detail rendering and caching', () => {
     mocks.shellUser = null
     const detail = deferred<any>()
     mocks.readCacheEntry.mockReturnValueOnce(detail.promise)
-    const first = render(<Route.component />)
+    const first = render(<RouteComponent />)
     first.unmount()
     detail.resolve({ items: [makeForm({ title: 'Ignored' })] })
     await flush()
@@ -691,7 +693,7 @@ describe('form detail rendering and caching', () => {
     mocks.readCacheEntry.mockImplementation((key: string) =>
       key === 'form:f1' ? Promise.resolve({ items: [] }) : list.promise,
     )
-    const second = render(<Route.component />)
+    const second = render(<RouteComponent />)
     await flush()
     second.unmount()
     list.resolve({ items: [makeForm({ title: 'Ignored list' })] })
@@ -701,7 +703,7 @@ describe('form detail rendering and caching', () => {
   it('handles local live form fields with detail fields or legacy label arrays', async () => {
     mocks.shellUser = null
     mocks.readCacheEntry.mockResolvedValue(null)
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     await flush()
 
     mocks.liveForm = {
@@ -710,7 +712,7 @@ describe('form detail rendering and caching', () => {
       detailFields: [makeField({ id: 'lf1', label: 'Live question' })],
       fields: ['Live question'],
     }
-    view.rerender(<Route.component />)
+    view.rerender(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Local live detail' })).toBeInTheDocument()
     expect(screen.getByText('Live question')).toBeInTheDocument()
@@ -720,7 +722,7 @@ describe('form detail rendering and caching', () => {
       title: 'Legacy local',
       fields: ['Legacy one', 'Legacy two'],
     }
-    view.rerender(<Route.component />)
+    view.rerender(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Legacy local' })).toBeInTheDocument()
     expect(screen.getByText('Legacy one')).toBeInTheDocument()
@@ -731,7 +733,7 @@ describe('form detail rendering and caching', () => {
       title: 'Non string fields',
       fields: [makeField({ id: 'o1', label: 'Object field' })],
     }
-    view.rerender(<Route.component />)
+    view.rerender(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Non string fields' })).toBeInTheDocument()
     expect(screen.getByText('Object field')).toBeInTheDocument()
@@ -740,7 +742,7 @@ describe('form detail rendering and caching', () => {
   it('handles local live pending rows, local non-local rows, and update ordering', async () => {
     const base = makeForm({ title: 'Base form' })
     mocks.loaderData.form = base
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     await flush()
 
     mocks.liveForm = {
@@ -748,7 +750,7 @@ describe('form detail rendering and caching', () => {
       title: 'Pending local',
       detailFields: [makeField({ id: 'p1', label: 'Pending field' })],
     }
-    view.rerender(<Route.component />)
+    view.rerender(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Pending local' })).toBeInTheDocument()
     expect(screen.getByText('Pending field')).toBeInTheDocument()
@@ -757,10 +759,10 @@ describe('form detail rendering and caching', () => {
     mocks.shellUser = null
     mocks.loaderData.form = null
     mocks.readCacheEntry.mockResolvedValue(null)
-    const localView = render(<Route.component />)
+    const localView = render(<RouteComponent />)
     await flush()
     mocks.liveForm = makeForm({ title: 'Local mode live', fields: [makeField({ label: 'Local q' })] })
-    localView.rerender(<Route.component />)
+    localView.rerender(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Local mode live' })).toBeInTheDocument()
     localView.unmount()
@@ -768,7 +770,7 @@ describe('form detail rendering and caching', () => {
     mocks.shellUser = { id: 'u1' }
     mocks.liveForm = null
     mocks.loaderData.form = null
-    const second = render(<Route.component />)
+    const second = render(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Form not found' })).toBeInTheDocument()
 
@@ -776,21 +778,21 @@ describe('form detail rendering and caching', () => {
       title: 'Live newer',
       updatedAt: '2026-02-01T00:00:00.000Z',
     })
-    second.rerender(<Route.component />)
+    second.rerender(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Live newer' })).toBeInTheDocument()
     mocks.liveForm = makeForm({
       title: 'Live older',
       updatedAt: '2026-01-01T00:00:00.000Z',
     })
-    second.rerender(<Route.component />)
+    second.rerender(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Live newer' })).toBeInTheDocument()
     mocks.liveForm = makeForm({
       title: 'Live newest',
       updatedAt: '2026-03-01T00:00:00.000Z',
     })
-    second.rerender(<Route.component />)
+    second.rerender(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Live newest' })).toBeInTheDocument()
   })
@@ -804,7 +806,7 @@ describe('form detail rendering and caching', () => {
     }
     mocks.loaderData.form = makeForm({ title: 'Loader form' })
     mocks.getLocalForm.mockResolvedValueOnce(local)
-    const first = render(<Route.component />)
+    const first = render(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Pending form' })).toBeInTheDocument()
     expect(screen.getByText('Pending question')).toBeInTheDocument()
@@ -813,7 +815,7 @@ describe('form detail rendering and caching', () => {
     mocks.getLocalForm.mockReset()
     const pending = deferred<any>()
     mocks.getLocalForm.mockReturnValueOnce(pending.promise)
-    const second = render(<Route.component />)
+    const second = render(<RouteComponent />)
     second.unmount()
     pending.resolve(local)
     await flush()
@@ -836,7 +838,7 @@ describe('form detail revalidation, sync, editing, and actions', () => {
       }
       return Promise.resolve(null)
     })
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Fresh detail' })).toBeInTheDocument()
     expect(screen.getByText('Fresh answer')).toBeInTheDocument()
@@ -896,7 +898,7 @@ describe('form detail revalidation, sync, editing, and actions', () => {
       mocks.readCacheEntry.mockReset().mockImplementation((key: string) =>
         Promise.resolve(entries[key] ?? null),
       )
-      const view = render(<Route.component />)
+      const view = render(<RouteComponent />)
       await flush()
       expect(mocks.getFormDetail).toHaveBeenCalledWith({ data: { id: 'f1' } })
       view.unmount()
@@ -916,7 +918,7 @@ describe('form detail revalidation, sync, editing, and actions', () => {
       return Promise.resolve(null)
     })
     mocks.getFormDetail.mockResolvedValue(null)
-    const withDetail = render(<Route.component />)
+    const withDetail = render(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Loader form' })).toBeInTheDocument()
     expect(mocks.getFormDetail).not.toHaveBeenCalled()
@@ -936,7 +938,7 @@ describe('form detail revalidation, sync, editing, and actions', () => {
       return Promise.resolve(null)
     })
     mocks.getFormDetail.mockReset().mockResolvedValue(null)
-    const fromList = render(<Route.component />)
+    const fromList = render(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'List summary' })).toBeInTheDocument()
     fromList.unmount()
@@ -949,7 +951,7 @@ describe('form detail revalidation, sync, editing, and actions', () => {
       return Promise.resolve(null)
     })
     mocks.getFormDetail.mockReset().mockResolvedValue(null)
-    const withForm = render(<Route.component />)
+    const withForm = render(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Loader form' })).toBeInTheDocument()
     withForm.unmount()
@@ -958,7 +960,7 @@ describe('form detail revalidation, sync, editing, and actions', () => {
     mocks.loaderData.form = null
     mocks.readCacheEntry.mockReset().mockRejectedValue(new Error('cache down'))
     mocks.getFormDetail.mockReset().mockResolvedValue(null)
-    const failedReads = render(<Route.component />)
+    const failedReads = render(<RouteComponent />)
     await flush()
     expect(mocks.getFormDetail).toHaveBeenCalled()
     failedReads.unmount()
@@ -991,7 +993,7 @@ describe('form detail revalidation, sync, editing, and actions', () => {
       return Promise.resolve(undefined)
     })
 
-    const first = render(<Route.component />)
+    const first = render(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Remote form' })).toBeInTheDocument()
     expect(screen.getByText('Remote answer')).toBeInTheDocument()
@@ -1006,7 +1008,7 @@ describe('form detail revalidation, sync, editing, and actions', () => {
     mocks.getFormDetail.mockReset().mockResolvedValue(remote)
     mocks.listFormResponses.mockReset().mockResolvedValue(nextResponses)
     mocks.writeCache.mockReset().mockResolvedValue(undefined)
-    const second = render(<Route.component />)
+    const second = render(<RouteComponent />)
     await flush()
     expect(mocks.writeCache).toHaveBeenCalledWith('forms', [remote, existingOther])
     second.unmount()
@@ -1016,7 +1018,7 @@ describe('form detail revalidation, sync, editing, and actions', () => {
     mocks.getFormDetail.mockReset().mockResolvedValue(remote)
     mocks.listFormResponses.mockReset().mockRejectedValue(new Error('no responses'))
     mocks.writeCache.mockReset().mockResolvedValue(undefined)
-    const third = render(<Route.component />)
+    const third = render(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Remote form' })).toBeInTheDocument()
     expect(mocks.writeCache).toHaveBeenCalledWith('forms', [remote])
@@ -1026,7 +1028,7 @@ describe('form detail revalidation, sync, editing, and actions', () => {
     // getFormDetail rejection and null both resolve with offline=false
     mocks.getFormDetail.mockReset().mockRejectedValue(new Error('network'))
     mocks.listFormResponses.mockReset()
-    const fourth = render(<Route.component />)
+    const fourth = render(<RouteComponent />)
     await flush()
     expect(mocks.listFormResponses).not.toHaveBeenCalled()
     fourth.unmount()
@@ -1037,7 +1039,7 @@ describe('form detail revalidation, sync, editing, and actions', () => {
 
     const reads = deferred<any>()
     mocks.readCacheEntry.mockReturnValueOnce(reads.promise).mockReturnValue(reads.promise).mockReturnValue(reads.promise)
-    const first = render(<Route.component />)
+    const first = render(<RouteComponent />)
     first.unmount()
     reads.resolve(null)
     await flush()
@@ -1046,7 +1048,7 @@ describe('form detail revalidation, sync, editing, and actions', () => {
     mocks.readCacheEntry.mockReset().mockResolvedValue(null)
     const remoteDeferred = deferred<any>()
     mocks.getFormDetail.mockReturnValueOnce(remoteDeferred.promise)
-    const second = render(<Route.component />)
+    const second = render(<RouteComponent />)
     await flush()
     second.unmount()
     remoteDeferred.resolve(makeForm({ title: 'Ignored remote' }))
@@ -1056,7 +1058,7 @@ describe('form detail revalidation, sync, editing, and actions', () => {
     const responsesDeferred = deferred<any>()
     mocks.getFormDetail.mockReset().mockResolvedValueOnce(makeForm({ title: 'Remote before responses' }))
     mocks.listFormResponses.mockReset().mockReturnValueOnce(responsesDeferred.promise)
-    const third = render(<Route.component />)
+    const third = render(<RouteComponent />)
     await flush()
     third.unmount()
     responsesDeferred.resolve([makeResponse()])
@@ -1069,19 +1071,19 @@ describe('form detail revalidation, sync, editing, and actions', () => {
     })
     vi.stubGlobal('navigator', undefined)
     try {
-      const first = render(<Route.component />)
+      const first = render(<RouteComponent />)
       await flush()
       expect(screen.getByRole('heading', { name: 'Form not found' })).toBeInTheDocument()
       first.unmount()
 
       vi.stubGlobal('navigator', { onLine: true })
-      const second = render(<Route.component />)
+      const second = render(<RouteComponent />)
       await flush()
       expect(screen.getByRole('heading', { name: 'Form not found' })).toBeInTheDocument()
       second.unmount()
 
       vi.stubGlobal('navigator', { onLine: false })
-      const third = render(<Route.component />)
+      const third = render(<RouteComponent />)
       await flush()
       expect(screen.getByRole('heading', { name: 'This form is not available' })).toBeInTheDocument()
       third.unmount()
@@ -1090,6 +1092,7 @@ describe('form detail revalidation, sync, editing, and actions', () => {
     }
 
     // catch after unmount: throw from rows.some while unmounting
+    // eslint-disable-next-line prefer-const
     let view: ReturnType<typeof render>
     mocks.loaderData.form = makeForm({ title: 'Before rows' })
     mocks.getFormDetail.mockReset().mockResolvedValue(makeForm({ title: 'Remote rows' }))
@@ -1109,7 +1112,7 @@ describe('form detail revalidation, sync, editing, and actions', () => {
       return Promise.resolve(null)
     })
     mocks.writeCache.mockReset().mockResolvedValue(undefined)
-    view = render(<Route.component />)
+    view = render(<RouteComponent />)
     await flush()
   })
 
@@ -1124,7 +1127,7 @@ describe('form detail revalidation, sync, editing, and actions', () => {
       return Promise.resolve(null)
     })
     mocks.getFormDetail.mockResolvedValue(null)
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(mocks.getFormDetail).not.toHaveBeenCalled()
 
@@ -1162,7 +1165,7 @@ describe('form detail revalidation, sync, editing, and actions', () => {
     mocks.getLocalForm.mockResolvedValueOnce(local)
     mocks.readCacheEntry.mockResolvedValue(null)
     mocks.getFormDetail.mockResolvedValue(null)
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Local pending' })).toBeInTheDocument()
 
@@ -1189,7 +1192,7 @@ describe('form detail revalidation, sync, editing, and actions', () => {
     }
     mocks.loaderData.form = makeForm({ title: 'Base' })
     mocks.getLocalForm.mockResolvedValueOnce(local)
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'No detail fields' })).toBeInTheDocument()
     expect(screen.queryByText('Plain field')).not.toBeInTheDocument()
@@ -1198,7 +1201,7 @@ describe('form detail revalidation, sync, editing, and actions', () => {
   it('removes created and existing forms and navigates to the list', async () => {
     const form = makeForm({ title: 'To delete' })
     mocks.loaderData.form = form
-    const first = render(<Route.component />)
+    const first = render(<RouteComponent />)
     await flush()
     fireEvent.click(screen.getByRole('button', { name: 'overflow' }))
     await flush()
@@ -1222,7 +1225,7 @@ describe('form detail revalidation, sync, editing, and actions', () => {
     }
     mocks.loaderData.form = null
     mocks.getLocalForm.mockResolvedValueOnce(created)
-    const second = render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     fireEvent.click(screen.getByRole('button', { name: 'overflow' }))
     await flush()
@@ -1245,7 +1248,7 @@ describe('form detail revalidation, sync, editing, and actions', () => {
     mocks.loaderData.form = form
     const pendingSave = deferred<void>()
     mocks.saveLocalForm.mockReturnValueOnce(pendingSave.promise)
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     await flush()
     fireEvent.click(screen.getByRole('button', { name: /Edit/ }))
     expect(screen.getByRole('heading', { name: 'Edit form' })).toBeInTheDocument()
@@ -1325,7 +1328,7 @@ describe('form detail revalidation, sync, editing, and actions', () => {
   it('cancels editing from top and bottom cancel buttons and keeps draft title for overflow', async () => {
     const form = makeForm({ title: 'Cancel source' })
     mocks.loaderData.form = form
-    const first = render(<Route.component />)
+    const first = render(<RouteComponent />)
     await flush()
     fireEvent.click(screen.getByRole('button', { name: /Edit/ }))
     fireEvent.change(screen.getByPlaceholderText('Form title'), { target: { value: 'Draft title' } })
@@ -1335,7 +1338,7 @@ describe('form detail revalidation, sync, editing, and actions', () => {
     first.unmount()
 
     mocks.loaderData.form = form
-    const second = render(<Route.component />)
+    const second = render(<RouteComponent />)
     await flush()
     fireEvent.click(screen.getByRole('button', { name: /Edit/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
@@ -1353,7 +1356,7 @@ describe('form detail revalidation, sync, editing, and actions', () => {
       ],
     })
     mocks.loaderData.form = form
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(mocks.overflowProps.title).toBe('Untitled')
     fireEvent.click(screen.getByRole('button', { name: /Edit/ }))

@@ -816,7 +816,7 @@ describe('DataTransfer', () => {
     exportDeferred.resolve()
     await flush()
     await waitFor(() => expect(mocks.downloadClicks).toHaveLength(1))
-    expect(mocks.downloadClicks[0]!.download).toMatch(/^kylrix-device-export-/)
+    expect(mocks.downloadClicks[0].download).toMatch(/^kylrix-device-export-/)
 
     // Guest import is ignored because the label is pointer-events-none and guard returns.
     expect(input.value).toBe('')
@@ -835,7 +835,7 @@ describe('DataTransfer', () => {
     fireEvent.click(exportButton)
     await waitFor(() => expect(mocks.downloadClicks).toHaveLength(1))
     expect(mocks.exportAccountData).toHaveBeenCalled()
-    expect(mocks.downloadClicks[0]!.download).toBe('kylrix-export-2025-06-15.json')
+    expect(mocks.downloadClicks[0].download).toBe('kylrix-export-2025-06-15.json')
 
     mocks.exportAccountData.mockRejectedValueOnce(new Error('Export denied'))
     fireEvent.click(exportButton)

@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { createClient, type Client } from '@libsql/client'
+import { createClient  } from '@libsql/client'
+import type {Client} from '@libsql/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import * as schema from './db/schema'
 
@@ -13,7 +14,7 @@ process.env.BETTER_AUTH_URL = 'http://localhost:3000'
 process.env.PUBLIC_ORIGIN = 'http://localhost:3000'
 
 let client: Client
-let api: typeof import('./api-v1')
+let api: any
 let testDb: typeof import('./db/client').db
 
 const now = '2026-01-01T00:00:00.000Z'
@@ -265,8 +266,8 @@ describe('api-v1 threads, search, agent sessions', () => {
       updatedAt: now,
     })
     const allThreads = await api.apiListThreads('thread-user')
-    expect(allThreads.some((t) => t.id === 'hidden-thread')).toBe(false)
-    expect(allThreads.some((t) => t.id === userThread.thread.id)).toBe(true)
+    expect(allThreads.some((t: any) => t.id === 'hidden-thread')).toBe(false)
+    expect(allThreads.some((t: any) => t.id === userThread.thread.id)).toBe(true)
 
     await expect(api.apiGetThread('thread-user', 'missing-thread')).rejects.toMatchObject({
       status: 404,
@@ -330,11 +331,11 @@ describe('api-v1 threads, search, agent sessions', () => {
 
     expect(await api.apiSearch('search-user', '   ')).toEqual({ ideas: [], goals: [], events: [] })
     const result = await api.apiSearch('search-user', 'needle')
-    expect(result.ideas.map((x) => x.id).sort()).toEqual(
+    expect(result.ideas.map((x: any) => x.id).sort()).toEqual(
       ['search-idea', 'search-idea-content'].sort(),
     )
-    expect(result.goals.map((x) => x.id)).toEqual(['search-goal'])
-    expect(result.events.map((x) => x.id)).toEqual(['search-event'])
+    expect(result.goals.map((x: any) => x.id)).toEqual(['search-goal'])
+    expect(result.events.map((x: any) => x.id)).toEqual(['search-event'])
     const wildcard = await api.apiSearch('search-user', '%_')
     expect(wildcard.ideas).toHaveLength(0)
   })
@@ -374,18 +375,18 @@ describe('api-v1 threads, search, agent sessions', () => {
       },
     ])
 
-    expect((await api.apiListAgentSessions('agent-user')).map((x) => x.id).sort()).toEqual(
+    expect((await api.apiListAgentSessions('agent-user')).map((x: any) => x.id).sort()).toEqual(
       ['agent-sess-personal', 'agent-sess-ws'].sort(),
     )
     expect(
-      (await api.apiListAgentSessions('agent-user', { scope: 'personal' })).map((x) => x.id),
+      (await api.apiListAgentSessions('agent-user', { scope: 'personal' })).map((x: any) => x.id),
     ).toEqual(['agent-sess-personal'])
     expect(
-      (await api.apiListAgentSessions('agent-user', { scope: 'workspace' })).map((x) => x.id),
+      (await api.apiListAgentSessions('agent-user', { scope: 'workspace' })).map((x: any) => x.id),
     ).toEqual(['agent-sess-ws'])
     expect(
       (await api.apiListAgentSessions('agent-user', { scope: 'workspace', workspaceId: 'agent-ws' })).map(
-        (x) => x.id,
+        (x: any) => x.id,
       ),
     ).toEqual(['agent-sess-ws'])
     await expect(
@@ -397,7 +398,7 @@ describe('api-v1 threads, search, agent sessions', () => {
           harness: 'claude',
           limit: 5,
         })
-      ).map((x) => x.id),
+      ).map((x: any) => x.id),
     ).toEqual(['agent-sess-ws'])
 
     const created = await api.apiCreateAgentSession('agent-user', {})
@@ -655,7 +656,7 @@ describe('api-v1 forms and chats', () => {
       workspaceId: 'form-ws',
     })
     const parsed = await api.apiGetForm('form-user', created.id)
-    expect(parsed.fields.map((f) => f.label)).toEqual(['Plain string label', 'Age', 'Title fallback'])
+    expect(parsed.fields.map((f: any) => f.label)).toEqual(['Plain string label', 'Age', 'Title fallback'])
     expect(parsed.fields[1]).toMatchObject({
       id: 'age',
       type: 'number',
@@ -787,10 +788,10 @@ describe('api-v1 forms and chats', () => {
     expect(byConversation.sent).toBeTruthy()
 
     const chats = await api.apiListChats('chat-user')
-    expect(chats.map((c) => c.id)).toContain(notes.id)
-    expect(chats.map((c) => c.id)).toContain(direct.conversationId)
+    expect(chats.map((c: any) => c.id)).toContain(notes.id)
+    expect(chats.map((c: any) => c.id)).toContain(direct.conversationId)
     const otherChats = await api.apiListChats('chat-other')
-    expect(otherChats.map((c) => c.id)).toContain(direct.conversationId)
+    expect(otherChats.map((c: any) => c.id)).toContain(direct.conversationId)
 
     await expect(
       api.apiListChatMessages('chat-other', notes.id),
@@ -810,7 +811,7 @@ describe('api-v1 forms and chats', () => {
     expect(sent.id).toBeTruthy()
     const msgs = await api.apiListChatMessages('chat-user', direct.conversationId)
     expect(msgs.length).toBeGreaterThanOrEqual(3)
-    expect(msgs.some((m) => m.mine)).toBe(true)
+    expect(msgs.some((m: any) => m.mine)).toBe(true)
 
     await expect(api.apiGetChat('chat-other', notes.id)).rejects.toMatchObject({ status: 404 })
     const chat = await api.apiGetChat('chat-user', direct.conversationId)
@@ -842,7 +843,7 @@ describe('api-v1 forms and chats', () => {
     const channel2 = await api.apiCreateChatChannel('chat-user', typed.id, { name: 'Random' })
     expect(channel2.position).toBe(2)
     const channelList = await api.apiListChatChannels('chat-user', typed.id)
-    expect(channelList.map((c) => c.slug)).toEqual(['design-talk', 'random'])
+    expect(channelList.map((c: any) => c.slug)).toEqual(['design-talk', 'random'])
 
     await expect(
       api.apiRenameChatChannel('chat-user', typed.id, channel1.id, { name: '' }),

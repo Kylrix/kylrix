@@ -22,7 +22,7 @@ vi.mock('../server/db/schema', () => ({
 
 import { Route } from './[.]well-known/jwks[.]json'
 
-const GET = Route.server.handlers.GET
+const GET = (Route as any).server.handlers.GET
 
 beforeEach(() => {
   vi.clearAllMocks()

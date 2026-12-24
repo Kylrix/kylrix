@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   params: { id: 'w1' },
-  loaderData: { userId: 'u1' as string | null },
+  loaderData: { userId: 'u1' },
   navigate: vi.fn(),
   setActive: vi.fn(),
   useWorkspace: vi.fn(),

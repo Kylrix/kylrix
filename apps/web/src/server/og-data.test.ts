@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => {
 
   const toPromise = (entry: unknown) => {
     if (entry && typeof entry === 'object' && '__reject' in entry) {
-      return Promise.reject((entry as { __reject: unknown }).__reject)
+      return Promise.reject((entry).__reject)
     }
     return Promise.resolve(entry === undefined ? [] : entry)
   }

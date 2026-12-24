@@ -103,8 +103,8 @@ beforeEach(async () => {
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
-  window.addEventListener = nativeWindowAdd as typeof window.addEventListener
-  window.removeEventListener = nativeWindowRemove as typeof window.removeEventListener
+  window.addEventListener = nativeWindowAdd
+  window.removeEventListener = nativeWindowRemove
 })
 
 describe('searchLocalEverythingSync indexing', () => {
@@ -946,7 +946,7 @@ describe('search caching and invalidation', () => {
     vi.resetModules()
     mocks.localListeners.clear()
     vi.stubGlobal('window', undefined)
-    const nodeMod = (await import('./quick-search')) as QuickSearchModule
+    const nodeMod = (await import('./quick-search'))
     setLocal('ideas', [{ id: 'i1', title: 'No Window Search' }])
     expect(nodeMod.searchLocalEverythingSync('window')).toHaveLength(1)
     expect(mocks.subscribeLocalChanges).not.toHaveBeenCalled()

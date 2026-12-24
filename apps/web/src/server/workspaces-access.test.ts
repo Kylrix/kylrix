@@ -728,10 +728,10 @@ describe('workspace access and capabilities', () => {
   })
 
   it('checks personal entity access and owner ids', async () => {
-    await expect(ws.canAccessPersonalWorkspaceEntity('', 'u')).resolves.toBe(false)
-    await expect(ws.canAccessPersonalWorkspaceEntity('u', '')).resolves.toBe(false)
-    await expect(ws.canAccessPersonalWorkspaceEntity('u', 'u')).resolves.toBe(true)
-    await expect(ws.canAccessPersonalWorkspaceEntity('u', 'v')).resolves.toBe(false)
+    await expect(ws.canAccessPersonalWorkspaceEntity('', 'u', 'read')).resolves.toBe(false)
+    await expect(ws.canAccessPersonalWorkspaceEntity('u', '', 'read')).resolves.toBe(false)
+    await expect(ws.canAccessPersonalWorkspaceEntity('u', 'u', 'read')).resolves.toBe(true)
+    await expect(ws.canAccessPersonalWorkspaceEntity('u', 'v', 'read')).resolves.toBe(false)
 
     queue('workspaces', [])
     await expect(ws.getWorkspaceOwnerId('ws-1')).resolves.toBeNull()

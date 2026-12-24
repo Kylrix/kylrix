@@ -124,7 +124,7 @@ describe('local idea store', () => {
     expect(buildLocalIdea({ title: '  Trimmed  ' }).title).toBe('Trimmed')
     expect(buildLocalIdea({ content: ['x'.repeat(300)].join('') }).title).toHaveLength(206)
 
-    const existing = { ...local, localOnly: false, pendingAction: undefined } as never
+    const existing = { ...local, localOnly: false, pendingAction: undefined } as any
     const updated = buildPendingIdeaUpdate(existing, {
       title: 'Changed',
       tags: ['a'],
@@ -208,7 +208,7 @@ describe('local goal store', () => {
       tags: [],
     })
 
-    const existing = { ...local, localOnly: false, pendingAction: undefined } as never
+    const existing = { ...local, localOnly: false, pendingAction: undefined } as any
     const updated = buildPendingGoalUpdate(existing, {
       title: 'Updated',
       reminderEnabled: false,
@@ -225,13 +225,13 @@ describe('local goal store', () => {
     expect(buildPendingGoalUpdate(local, { title: 'Creating' }).pendingAction).toBe('create')
 
     const unchangedReminder = buildPendingGoalUpdate(
-      { ...existing, reminderChanged: true } as never,
+      { ...existing, reminderChanged: true },
       { title: 'No reminder change' },
     )
     expect(unchangedReminder.reminderChanged).toBe(true)
 
     const withShare = buildPendingGoalUpdate(
-      { ...existing, shareChanged: true } as never,
+      { ...existing, shareChanged: true },
       { reminderEnabled: true },
       true,
     )
@@ -298,7 +298,7 @@ describe('local event store', () => {
       workspaceId: null,
     })
 
-    const existing = { ...local, localOnly: false, pendingAction: undefined } as never
+    const existing = { ...local, localOnly: false, pendingAction: undefined } as any
     const updated = buildPendingEventUpdate(existing, {
       title: 'Updated',
       reminderEnabled: false,
@@ -314,12 +314,12 @@ describe('local event store', () => {
     expect(buildPendingEventUpdate(local, { title: 'Creating' }).pendingAction).toBe('create')
     expect(
       buildPendingEventUpdate(
-        { ...existing, reminderChanged: true, shareChanged: true } as never,
+        { ...existing, reminderChanged: true, shareChanged: true },
         { title: 'Keep flags' },
       ),
     ).toMatchObject({ reminderChanged: true, shareChanged: true })
     expect(
-      buildPendingEventUpdate({ ...existing } as never, { reminderEnabled: true }, true),
+      buildPendingEventUpdate({ ...existing }, { reminderEnabled: true }, true),
     ).toMatchObject({ reminderChanged: false, shareChanged: true })
     expect(buildPendingEventDelete(local)).toMatchObject({
       pendingDelete: true,
@@ -377,7 +377,7 @@ describe('local form store', () => {
       localOnly: false,
       pendingAction: undefined,
       fields: local.detailFields ?? [],
-    } as never
+    } as any
     const updated = buildPendingFormUpdate(existing, {
       title: 'Updated',
       detailFields,
@@ -392,11 +392,11 @@ describe('local form store', () => {
       pendingPatch: { title: 'Updated', detailFields },
     })
     expect(
-      buildPendingFormUpdate(local, { isPublished: true }).pendingAction,
+      (buildPendingFormUpdate as any)(local, { isPublished: true }).pendingAction,
     ).toBe('create')
-    expect(buildPendingFormUpdate(local, { isClosed: true }).shareChanged).toBe(true)
+    expect((buildPendingFormUpdate as any)(local, { isClosed: true }).shareChanged).toBe(true)
     expect(
-      buildPendingFormUpdate({ ...existing, shareChanged: true } as never, { title: 'Keep' })
+      buildPendingFormUpdate({ ...existing, shareChanged: true }, { title: 'Keep' })
         .shareChanged,
     ).toBe(true)
 
@@ -470,7 +470,7 @@ describe('local flow store', () => {
       pendingAction: undefined,
       steps: [],
       triggers: [],
-    } as never
+    } as any
     const updated = buildPendingFlowUpdate(existing, {
       name: 'Updated',
       steps,
@@ -486,17 +486,17 @@ describe('local flow store', () => {
       pendingPatch: { name: 'Updated', steps },
     })
     expect(
-      buildPendingFlowUpdate({ ...local, steps: [], triggers: [] } as never, { isPublic: true, triggers, steps }).pendingAction,
+      buildPendingFlowUpdate({ ...local, steps: [], triggers: [] } as any, { isPublic: true, triggers, steps }).pendingAction,
     ).toBe('create')
     expect(
-      buildPendingFlowUpdate({ ...existing, shareChanged: true } as never, { name: 'Keep' })
+      buildPendingFlowUpdate({ ...existing, shareChanged: true }, { name: 'Keep' })
         .shareChanged,
     ).toBe(true)
     expect(
-      buildPendingFlowUpdate({ ...existing } as never, { isPublic: false }).shareChanged,
+      buildPendingFlowUpdate({ ...existing }, { isPublic: false }).shareChanged,
     ).toBe(true)
 
-    const deleted = buildPendingFlowDelete(local)
+    const deleted = (buildPendingFlowDelete as any)(local)
     expect(deleted).toMatchObject({
       pendingDelete: true,
       pendingBaseUpdatedAt: local.updatedAt,

@@ -149,7 +149,7 @@ const callServerFn = async (fn: unknown, data?: unknown) => {
   return data === undefined ? wrapped() : wrapped({ data })
 }
 
-const queue = (...rows: unknown[][]) => {
+const queue = (...rows: unknown[]) => {
   mocks.selectQueue.push(...rows)
 }
 
@@ -252,7 +252,7 @@ describe('listNoteComments', () => {
         createdAt: '',
       },
     ])
-    expect(mocks.selectCalls[1]!.joins).toHaveLength(2)
+    expect(mocks.selectCalls[1].joins).toHaveLength(2)
 
     queue(
       [{ ownerId: 'u1', isPublished: false, isPublic: true }],
@@ -335,7 +335,7 @@ describe('addNoteComment', () => {
     await expect(
       callServerFn(addNoteComment, { noteId: 'n1', content: 'a'.repeat(10050) }),
     ).resolves.toEqual({ id: 'comment-1', createdAt: '2026-05-01T02:03:04.000Z' })
-    expect(mocks.insertCalls[0]!.values.content).toHaveLength(10000)
+    expect(mocks.insertCalls[0].values.content).toHaveLength(10000)
   })
 })
 
@@ -346,7 +346,7 @@ describe('listObjectComments', () => {
     row: Record<string, unknown>
     sharedRows: Record<string, unknown>[]
     missingRows?: Record<string, unknown>[][]
-    privateOwnerRows?: Record<string, unknown>[][]
+    privateOwnerRows?: Record<string, unknown>[]
   }> = [
     {
       targetType: 'vault',
@@ -607,12 +607,12 @@ describe('addObjectComment', () => {
         content: 'hello',
       })
       expect(result).toEqual({ id: 'comment-1', createdAt: '2026-05-01T02:03:04.000Z' })
-      expect(mocks.insertCalls[0]!.values).toMatchObject({
+      expect(mocks.insertCalls[0].values).toMatchObject({
         targetType: entry.resolvedType,
         resourceType: entry.resolvedType,
         content: 'hello',
       })
-      expect(mocks.selectCalls[1]!.table).toBe(tableByType[entry.resolvedType])
+      expect(mocks.selectCalls[1].table).toBe(tableByType[entry.resolvedType])
       expect(mocks.createNotification).toHaveBeenCalledWith(
         expect.objectContaining({
           type: entry.resolvedType,
@@ -649,7 +649,7 @@ describe('addObjectComment', () => {
       targetId: 'x1',
       content: 'b'.repeat(10050),
     })
-    expect(mocks.insertCalls[0]!.values).toMatchObject({
+    expect(mocks.insertCalls[0].values).toMatchObject({
       targetType: 'goal',
       resourceType: 'goal',
       content: 'b'.repeat(10000),

@@ -4,6 +4,8 @@ import type { ReactNode } from 'react'
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+const RouteComponent = (Route as any).component
+
 const mocks = vi.hoisted(() => ({
   loaderData: {
     signedIn: true,
@@ -15,7 +17,7 @@ const mocks = vi.hoisted(() => ({
     fromServer: false,
   },
   params: { id: 's1' },
-  shellUser: { id: 'u1' } as { id: string } | null,
+  shellUser: { id: 'u1' },
   liveSession: null as any,
   onlineTick: 0,
   msgCounter: 0,
@@ -477,7 +479,7 @@ describe('agent session revalidation, events, polling, and offline sync', () => 
       if (key === 'agent:handoff:s1') return Promise.resolve({ items: [] })
       return Promise.resolve(null)
     })
-    const first = render(<Route.component />)
+    const first = render(<RouteComponent />)
     await flush()
     expect(screen.getByPlaceholderText('Session name')).toHaveValue('Fresh session')
     expect(screen.getByText('Cached body')).toBeInTheDocument()
@@ -501,7 +503,7 @@ describe('agent session revalidation, events, polling, and offline sync', () => 
       mocks.getAgentSession.mockReset().mockResolvedValue(null)
       mocks.listAgentMessages.mockReset().mockResolvedValue([])
       mocks.getAgentSessionHandoff.mockReset().mockResolvedValue(null)
-      const view = render(<Route.component />)
+      const view = render(<RouteComponent />)
       await flush()
       expect(mocks.getAgentSession).toHaveBeenCalledWith({ data: { id: 's1' } })
       view.unmount()
@@ -518,7 +520,7 @@ describe('agent session revalidation, events, polling, and offline sync', () => 
       if (key === 'agent:handoff:s1') return Promise.resolve({ items: [cachedHandoff] })
       return Promise.resolve(null)
     })
-    const first = render(<Route.component />)
+    const first = render(<RouteComponent />)
     await flush()
     expect(screen.getByPlaceholderText('Session name')).toHaveValue('Hydrated session')
     expect(screen.getByText('Hydrated message')).toBeInTheDocument()
@@ -543,7 +545,7 @@ describe('agent session revalidation, events, polling, and offline sync', () => 
       if (key === 'agent:handoff:s1') return Promise.resolve({ items: [cachedHandoff] })
       return Promise.resolve(null)
     })
-    const second = render(<Route.component />)
+    const second = render(<RouteComponent />)
     await flush()
     expect(screen.getByPlaceholderText('Session name')).toHaveValue('Loader value')
     expect(screen.getByText('Loader body')).toBeInTheDocument()
@@ -563,7 +565,7 @@ describe('agent session revalidation, events, polling, and offline sync', () => 
       if (key === 'agent:handoff:s1') return Promise.resolve({ items: [] })
       return Promise.resolve(null)
     })
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Session not found' })).toBeInTheDocument()
   })
@@ -582,7 +584,7 @@ describe('agent session revalidation, events, polling, and offline sync', () => 
       if (writeCounts[key] === 1) return Promise.reject(new Error('write fail'))
       return Promise.resolve(undefined)
     })
-    const first = render(<Route.component />)
+    const first = render(<RouteComponent />)
     await flush()
     expect(screen.getByPlaceholderText('Session name')).toHaveValue('Remote session')
     expect(screen.getByText('Remote message')).toBeInTheDocument()
@@ -597,7 +599,7 @@ describe('agent session revalidation, events, polling, and offline sync', () => 
     mocks.getAgentSession.mockReset().mockResolvedValue(remoteSession)
     mocks.getAgentSessionHandoff.mockReset().mockResolvedValue(null)
     mocks.writeCache.mockReset().mockResolvedValue(undefined)
-    const second = render(<Route.component />)
+    const second = render(<RouteComponent />)
     await flush()
     expect(mocks.writeCache).toHaveBeenCalledWith('agent:handoff:s1', [])
     second.unmount()
@@ -607,7 +609,7 @@ describe('agent session revalidation, events, polling, and offline sync', () => 
     mocks.getAgentSession.mockReset().mockResolvedValue(remoteSession)
     mocks.getAgentSessionHandoff.mockReset().mockResolvedValue(undefined)
     mocks.writeCache.mockReset().mockResolvedValue(undefined)
-    const third = render(<Route.component />)
+    const third = render(<RouteComponent />)
     await flush()
     expect(screen.getByText('Remote message')).toBeInTheDocument()
     third.unmount()
@@ -619,7 +621,7 @@ describe('agent session revalidation, events, polling, and offline sync', () => 
     mocks.getAgentSession.mockRejectedValue(new Error('session rejected'))
     mocks.getAgentSessionHandoff.mockRejectedValue(new Error('handoff rejected'))
     mocks.getPublicAgentSession.mockResolvedValue(null)
-    const rejected = render(<Route.component />)
+    const rejected = render(<RouteComponent />)
     await flush()
     expect(mocks.getPublicAgentSession).not.toHaveBeenCalled()
     rejected.unmount()
@@ -629,7 +631,7 @@ describe('agent session revalidation, events, polling, and offline sync', () => 
     mocks.getAgentSession.mockReset().mockResolvedValue(null)
     mocks.getAgentSessionHandoff.mockReset().mockResolvedValue(null)
     mocks.getPublicAgentSession.mockReset().mockResolvedValue({ id: 's1' })
-    const publicRedirect = render(<Route.component />)
+    const publicRedirect = render(<RouteComponent />)
     await flush()
     expect(mocks.getPublicAgentSession).toHaveBeenCalledWith({ data: { id: 's1' } })
     expect(mocks.navigate).toHaveBeenCalledWith({
@@ -642,13 +644,13 @@ describe('agent session revalidation, events, polling, and offline sync', () => 
     // shared session null -> navigate false; public fetch error catch -> null
     mocks.navigate.mockClear()
     mocks.getPublicAgentSession.mockReset().mockResolvedValue(null)
-    const publicNone = render(<Route.component />)
+    const publicNone = render(<RouteComponent />)
     await flush()
     expect(mocks.navigate).not.toHaveBeenCalled()
     publicNone.unmount()
 
     mocks.getPublicAgentSession.mockReset().mockRejectedValue(new Error('public down'))
-    const publicError = render(<Route.component />)
+    const publicError = render(<RouteComponent />)
     await flush()
     expect(mocks.navigate).not.toHaveBeenCalled()
     publicError.unmount()
@@ -663,7 +665,7 @@ describe('agent session revalidation, events, polling, and offline sync', () => 
     mocks.getAgentSessionHandoff.mockReset().mockResolvedValue(null)
     mocks.getPublicAgentSession.mockReset().mockResolvedValue({ id: 's1' })
     mocks.navigate.mockClear()
-    const cached = render(<Route.component />)
+    const cached = render(<RouteComponent />)
     await flush()
     expect(mocks.getPublicAgentSession).not.toHaveBeenCalled()
     expect(mocks.navigate).not.toHaveBeenCalled()
@@ -674,7 +676,7 @@ describe('agent session revalidation, events, polling, and offline sync', () => 
     const publicDeferred = deferred<any>()
     mocks.getPublicAgentSession.mockReset().mockReturnValueOnce(publicDeferred.promise)
     mocks.navigate.mockClear()
-    const cancelledPublic = render(<Route.component />)
+    const cancelledPublic = render(<RouteComponent />)
     await flush()
     cancelledPublic.unmount()
     publicDeferred.resolve({ id: 's1' })
@@ -685,7 +687,7 @@ describe('agent session revalidation, events, polling, and offline sync', () => 
   it('cancels revalidation at read, remote, and remote-session phases and handles catch offline states', async () => {
     const reads = deferred<any>()
     mocks.readCacheEntry.mockReturnValue(reads.promise)
-    const first = render(<Route.component />)
+    const first = render(<RouteComponent />)
     first.unmount()
     reads.resolve([null, null, null])
     await flush()
@@ -696,7 +698,7 @@ describe('agent session revalidation, events, polling, and offline sync', () => 
     mocks.getAgentSession.mockReset().mockReturnValueOnce(remoteSession.promise)
     mocks.listAgentMessages.mockReset().mockResolvedValue([])
     mocks.getAgentSessionHandoff.mockReset().mockResolvedValue(null)
-    const second = render(<Route.component />)
+    const second = render(<RouteComponent />)
     await flush()
     second.unmount()
     remoteSession.resolve(makeSession({ title: 'Ignored remote' }))
@@ -712,19 +714,19 @@ describe('agent session revalidation, events, polling, and offline sync', () => 
     mocks.getAgentSessionHandoff.mockReset().mockResolvedValue(null)
     vi.stubGlobal('navigator', undefined)
     try {
-      const noNavigator = render(<Route.component />)
+      const noNavigator = render(<RouteComponent />)
       await flush()
       expect(screen.getByRole('heading', { name: 'Session not found' })).toBeInTheDocument()
       noNavigator.unmount()
 
       vi.stubGlobal('navigator', { onLine: true })
-      const online = render(<Route.component />)
+      const online = render(<RouteComponent />)
       await flush()
       expect(screen.getByRole('heading', { name: 'Session not found' })).toBeInTheDocument()
       online.unmount()
 
       vi.stubGlobal('navigator', { onLine: false })
-      const offline = render(<Route.component />)
+      const offline = render(<RouteComponent />)
       await flush()
       expect(screen.getByRole('heading', { name: 'This session is not available' })).toBeInTheDocument()
       offline.unmount()
@@ -733,12 +735,13 @@ describe('agent session revalidation, events, polling, and offline sync', () => 
     }
 
     // throw after unmount inside catch, so isCancelled short-circuits
+    // eslint-disable-next-line prefer-const
     let view: ReturnType<typeof render>
     mocks.listAgentMessages.mockReset().mockImplementation(() => {
       view.unmount()
       throw new Error('after unmount')
     })
-    view = render(<Route.component />)
+    view = render(<RouteComponent />)
     await flush()
   })
 
@@ -765,7 +768,7 @@ describe('agent session revalidation, events, polling, and offline sync', () => 
     mocks.listLocalAgentMessages.mockResolvedValue([
       makeMessage({ id: 'local-sync', content: 'Synced local message' }),
     ])
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     await flush()
     mocks.getAgentSession.mockClear()
     mocks.listLocalAgentMessages.mockClear()
@@ -828,7 +831,7 @@ describe('agent session revalidation, events, polling, and offline sync', () => 
     })
     try {
       mocks.listAgentMessages.mockResolvedValue([])
-      const view = render(<Route.component />)
+      const view = render(<RouteComponent />)
       await flush()
       expect(intervalCallback).not.toBeNull()
       expect(mocks.listAgentMessages).not.toHaveBeenCalled()
@@ -908,7 +911,7 @@ describe('agent session revalidation, events, polling, and offline sync', () => 
       localOnly: true,
       pendingDelete: true,
     })
-    const deleteView = render(<Route.component />)
+    const deleteView = render(<RouteComponent />)
     await flush()
     expect(mocks.deleteAgentSession).toHaveBeenCalledWith({ data: { id: 's1' } })
     expect(mocks.deleteLocalAgentSession).toHaveBeenCalledWith('s1')
@@ -923,7 +926,7 @@ describe('agent session revalidation, events, polling, and offline sync', () => 
       pendingAction: 'create',
       isPublic: true,
     })
-    const createView = render(<Route.component />)
+    const createView = render(<RouteComponent />)
     await flush()
     expect(mocks.createAgentSession).toHaveBeenCalledWith({
       data: { id: 's1', title: session.title, workspaceId: session.workspaceId },
@@ -944,7 +947,7 @@ describe('agent session revalidation, events, polling, and offline sync', () => 
       pendingAction: 'create',
       isPublic: false,
     })
-    const privateCreate = render(<Route.component />)
+    const privateCreate = render(<RouteComponent />)
     await flush()
     expect(mocks.createAgentSession).toHaveBeenCalled()
     expect(mocks.setAgentSessionPublic).not.toHaveBeenCalled()
@@ -959,7 +962,7 @@ describe('agent session revalidation, events, polling, and offline sync', () => 
       localOnly: true,
       pendingAction: 'update',
     })
-    const updateView = render(<Route.component />)
+    const updateView = render(<RouteComponent />)
     await flush()
     expect(mocks.updateAgentSession).toHaveBeenCalledWith({
       data: { id: 's1', title: 'Updated title', isPinned: true },
@@ -973,7 +976,7 @@ describe('agent session revalidation, events, polling, and offline sync', () => 
 
     // pending messages alone trigger tick; checkpoints sync individually
     mocks.listLocalAgentMessages.mockResolvedValueOnce([makeMessage({ id: 'pm', localOnly: true })])
-    const messageView = render(<Route.component />)
+    const messageView = render(<RouteComponent />)
     await flush()
     expect(mocks.getAgentSession).toHaveBeenCalled()
     messageView.unmount()
@@ -983,7 +986,7 @@ describe('agent session revalidation, events, polling, and offline sync', () => 
       { id: 'cp1', sessionId: 's1', summary: 'One', kind: 'progress', createdAt: '2026-01-01', localOnly: true },
       { id: 'cp2', sessionId: 's1', summary: 'Two', kind: 'decision', createdAt: '2026-01-02', localOnly: true },
     ])
-    const checkpointView = render(<Route.component />)
+    const checkpointView = render(<RouteComponent />)
     await flush()
     expect(mocks.addAgentCheckpoint).toHaveBeenCalledTimes(2)
     expect(mocks.deleteLocalAgentCheckpoint).toHaveBeenCalledWith('cp1')
@@ -998,7 +1001,7 @@ describe('agent session revalidation, events, polling, and offline sync', () => 
       { id: 'cp-err', sessionId: 's1', summary: 'Err', kind: 'progress', createdAt: '2026-01-01', localOnly: true },
     ])
     mocks.addAgentCheckpoint.mockRejectedValueOnce(new Error('sync failed'))
-    const errorView = render(<Route.component />)
+    const errorView = render(<RouteComponent />)
     await flush()
     expect(mocks.addAgentCheckpoint).toHaveBeenCalledTimes(1)
     expect(mocks.deleteLocalAgentCheckpoint).not.toHaveBeenCalled()
@@ -1012,11 +1015,11 @@ describe('agent session revalidation, events, polling, and offline sync', () => 
       { id: 'cp-wait', sessionId: 's1', summary: 'Wait', kind: 'progress', createdAt: '2026-01-01', localOnly: true },
     ])
     mocks.addAgentCheckpoint.mockReturnValueOnce(checkpointDeferred.promise)
-    const syncingView = render(<Route.component />)
+    const syncingView = render(<RouteComponent />)
     await flush()
     expect(mocks.addAgentCheckpoint).toHaveBeenCalledTimes(1)
     mocks.onlineTick = 1
-    syncingView.rerender(<Route.component />)
+    syncingView.rerender(<RouteComponent />)
     await flush()
     expect(mocks.addAgentCheckpoint).toHaveBeenCalledTimes(1)
     checkpointDeferred.resolve()

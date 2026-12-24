@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
     onClose: () => void
     render: (api: SidebarLayerApi) => ReactNode
   },
-  api: { close: vi.fn(), back: vi.fn(), send: vi.fn(), subscribe: vi.fn() } as SidebarLayerApi,
+  api: { close: vi.fn(), back: vi.fn(), send: vi.fn(), subscribe: vi.fn() } as unknown as SidebarLayerApi,
   vault: {
     mek: null as Uint8Array | null,
     ensureVaultReadyForUse: vi.fn(),

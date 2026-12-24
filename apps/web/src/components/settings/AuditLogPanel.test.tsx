@@ -596,7 +596,7 @@ describe('AuditLogPanel', () => {
     await flush()
     expect(screen.getByText('Could not load audit events.')).toBeInTheDocument()
 
-    const pendingRefresh = deferred<typeof emptyResult>()
+    const pendingRefresh = deferred<any>()
     mocks.getMyAuditLogs.mockReturnValueOnce(pendingRefresh.promise)
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
     expect(screen.queryByText('Could not load audit events.')).not.toBeInTheDocument()

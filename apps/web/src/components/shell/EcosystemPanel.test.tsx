@@ -288,7 +288,7 @@ describe('EcosystemPanel', () => {
     mocks.navigate.mockClear()
     mocks.api.close.mockClear()
     mocks.onClose.mockClear()
-    fireEvent.click(screen.getAllByRole('button', { name: 'Agent workspace settings' })[0]!)
+    fireEvent.click(screen.getAllByRole('button', { name: 'Agent workspace settings' })[0])
     expect(mocks.navigate).toHaveBeenCalledWith({
       to: '/settings',
       search: { tab: 'workspace' },

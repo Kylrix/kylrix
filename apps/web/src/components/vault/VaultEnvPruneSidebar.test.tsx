@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
-  api: { close: vi.fn() },
+  api: { close: vi.fn() } as any,
   session: {
     mek: null as Uint8Array | null,
     ensureVaultReadyForUse: vi.fn(),
@@ -199,7 +199,7 @@ describe('VaultEnvPruneSidebar unlock and loading', () => {
       reason: 'Unlock your vault to prune variables on this device',
       onCancel: expect.any(Function),
     })
-    mocks.session.requestSudo.mock.calls[0]![0].onCancel()
+    mocks.session.requestSudo.mock.calls[0][0].onCancel()
     expect(mocks.api.close).toHaveBeenCalledTimes(2)
     view.unmount()
 

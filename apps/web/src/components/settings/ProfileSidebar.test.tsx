@@ -76,12 +76,6 @@ const sunsetBanner = PROFILE_BANNER_PRESETS.find(
   (preset) => preset.name === 'Sunset',
 )!.style
 
-const flush = async (ticks = 4) => {
-  await act(async () => {
-    for (let index = 0; index < ticks; index += 1) await Promise.resolve()
-  })
-}
-
 const createDeferred = <T,>() => {
   let resolve!: (value: T) => void
   let reject!: (reason?: unknown) => void

@@ -143,7 +143,7 @@ describe('pollRealtimeEvents', () => {
     })
 
     mocks.dbQueue.push([{ seq: 7 }])
-    await expect(pollRealtimeEvents({ data: { cursor: '3' } })).resolves.toEqual({
+    await expect(pollRealtimeEvents({ data: { cursor: '3' as any } })).resolves.toEqual({
       cursor: 7,
       events: [],
     })

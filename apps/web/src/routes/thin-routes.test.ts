@@ -110,7 +110,7 @@ const token = await import('./api/v1/oauth/token')
 const messages = await import('./api/v1/mcp/messages')
 const userinfo = await import('./api/v1/oauth/userinfo')
 
-function handlers(route: { server?: { handlers?: Record<string, Function> } }) {
+function handlers(route: any) {
   return route.server?.handlers ?? {}
 }
 

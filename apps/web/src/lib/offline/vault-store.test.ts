@@ -210,12 +210,12 @@ describe('local vault store', () => {
     )
     expect(existingFallback.pendingType).toBe('login')
     const pendingFallback = buildPendingVaultUpdate(
-      { ...row, pendingType: 'passkey' } as never,
+      { ...row, pendingType: 'passkey' },
       { name: 'keep-type' },
     )
     expect(pendingFallback.pendingType).toBe('passkey')
     const explicitSharePreserved = buildPendingVaultUpdate(
-      { ...row, shareChanged: true } as never,
+      { ...row, shareChanged: true },
       { notes: 'changed' },
     )
     expect(explicitSharePreserved.shareChanged).toBe(true)

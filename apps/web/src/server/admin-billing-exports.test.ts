@@ -25,7 +25,7 @@ const mocks = vi.hoisted(() => {
     insertError: null as unknown,
     executeCalls: [] as Array<{ sql: string; args: unknown[] }>,
     executeImpl: ((_sql: string, _args: unknown[]) => ({ rows: [] })) as (sql: string, args: unknown[]) => any,
-    sendLoopsImpl: (input: any) => ({ success: true }) as any,
+    sendLoopsImpl: (_input: any) => ({ success: true }) as any,
     sendLoopsCalls: [] as any[],
     aiCompletion: undefined as any,
     aiError: null as unknown,
@@ -118,7 +118,6 @@ const mocks = vi.hoisted(() => {
     },
   }
 
-  const field = (name: string) => ({ __field: name })
   const table = (name: string) =>
     new Proxy({}, { get: (_target, prop) => ({ __table: name, __field: String(prop) }) })
   const schema = {
@@ -864,7 +863,7 @@ describe('admin exports', () => {
     state.executeImpl = richRowsExecute
     const result = await generateAdminExport({ data: { kind: 'bad', format: 'xml' } })
     expect(result.kind).toBe('platform')
-    expect(result.platform).toBeUndefined()
+    expect((result as any).platform).toBeUndefined()
 
     resetState()
     state.executeImpl = richRowsExecute
@@ -1389,7 +1388,7 @@ describe('admin compliance documents', () => {
     state.executeImpl = (sql) => {
       if (sql.includes('FROM billing_transactions WHERE') && sql.includes('COUNT(*)')) return { rows: [{ v: 2 }] }
       if (sql.includes('FROM billing_webhook_logs') && sql.includes('COUNT(*)')) return { rows: [{ v: 2 }] }
-      return baseExecute(sql)
+      return baseExecute(sql, [])
     }
     const alert = await generateAdminDocument({ data: { kind: 'platform' } })
     expect(alert.content).toContain('webhook event(s) in the last 24 hours require reconciliation review')

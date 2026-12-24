@@ -3,6 +3,8 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 
+const RouteComponent = (Route as any).component
+
 const mocks = vi.hoisted(() => ({
   loaderData: {
     signedIn: true,
@@ -275,13 +277,6 @@ const eventRow = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 })
 
-const flush = async () => {
-  await act(async () => {
-    await Promise.resolve()
-    await Promise.resolve()
-  })
-}
-
 const cardFor = (id: string) =>
   document.querySelector(`[data-search-hit="event:${id}"]`) as HTMLElement
 
@@ -336,8 +331,8 @@ beforeEach(() => {
 
 describe('events index loader and search', () => {
   it('builds head and validates search values', () => {
-    expect(Route.head()).toEqual({ kind: 'head', key: 'events' })
-    const validate = Route.validateSearch as (search: Record<string, unknown>) => {
+    expect((Route as any).head()).toEqual({ kind: 'head', key: 'events' })
+    const validate = (Route as any).validateSearch as (search: Record<string, unknown>) => {
       new?: boolean
     }
     expect(validate({ new: true })).toEqual({ new: true })
@@ -349,14 +344,14 @@ describe('events index loader and search', () => {
 
   it('loads shell state in browser and session/events on server', async () => {
     mocks.getShellState.mockReturnValueOnce(null)
-    await expect(Route.loader()).resolves.toEqual({
+    await expect((Route as any).loader()).resolves.toEqual({
       signedIn: false,
       events: [],
       offline: false,
       fromServer: false,
     })
     mocks.getShellState.mockReturnValueOnce({ user: { id: 'u1' } })
-    await expect(Route.loader()).resolves.toEqual({
+    await expect((Route as any).loader()).resolves.toEqual({
       signedIn: true,
       events: [],
       offline: false,
@@ -367,7 +362,7 @@ describe('events index loader and search', () => {
     vi.stubGlobal('window', undefined)
     try {
       mocks.listEvents.mockResolvedValueOnce([eventRow({ id: 'remote' })])
-      await expect(Route.loader()).resolves.toEqual({
+      await expect((Route as any).loader()).resolves.toEqual({
         signedIn: true,
         events: [eventRow({ id: 'remote' })],
         offline: false,
@@ -375,9 +370,9 @@ describe('events index loader and search', () => {
       })
       mocks.getCurrentSession.mockResolvedValueOnce(null)
       mocks.listEvents.mockResolvedValueOnce([])
-      await expect(Route.loader()).resolves.toMatchObject({ signedIn: false })
+      await expect((Route as any).loader()).resolves.toMatchObject({ signedIn: false })
       mocks.listEvents.mockRejectedValueOnce(new Error('offline'))
-      await expect(Route.loader()).resolves.toEqual({
+      await expect((Route as any).loader()).resolves.toEqual({
         signedIn: false,
         events: [],
         offline: true,
@@ -392,7 +387,7 @@ describe('events index loader and search', () => {
 describe('events index page', () => {
   it('renders empty states, composer controls, and workspace collection options', async () => {
     mocks.storedWorkspaceId = null
-    render(<Route.component />)
+    render(<RouteComponent />)
     expect(screen.getByText('No events yet')).toBeInTheDocument()
     expect(screen.getByTestId('event-composer')).toHaveAttribute('data-open', 'false')
     expect(screen.getByTestId('event-composer')).toHaveAttribute('data-workspace', 'null')
@@ -417,7 +412,7 @@ describe('events index page', () => {
   it('opens composer from search, navigates on close, and reacts to search changes', () => {
     mocks.search = { new: true }
     mocks.collectionRows = [eventRow()]
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     expect(screen.getByTestId('event-composer')).toHaveAttribute('data-open', 'true')
     fireEvent.click(screen.getByRole('button', { name: 'Close composer' }))
     expect(mocks.navigate).toHaveBeenCalledWith({
@@ -430,7 +425,7 @@ describe('events index page', () => {
 
     mocks.search = {}
     mocks.activeWorkspace = { id: 'w9' }
-    const activeView = render(<Route.component />)
+    const activeView = render(<RouteComponent />)
     const options = mocks.useLocalFirstCollection.mock.calls.at(-1)![0] as {
       revalidateKey: string
     }
@@ -438,7 +433,7 @@ describe('events index page', () => {
     expect(screen.getByTestId('event-composer')).toHaveAttribute('data-workspace', 'scope:w9')
     expect(screen.getByTestId('event-composer')).toHaveAttribute('data-open', 'false')
     mocks.search = { new: true }
-    activeView.rerender(<Route.component />)
+    activeView.rerender(<RouteComponent />)
     expect(screen.getByTestId('event-composer')).toHaveAttribute('data-open', 'true')
   })
 
@@ -487,7 +482,7 @@ describe('events index page', () => {
       }),
       eventRow({ id: 'hidden', workspaceId: 'excluded' }),
     ]
-    render(<Route.component />)
+    render(<RouteComponent />)
 
     expect(screen.getAllByTestId('event-card')).toHaveLength(4)
     expect(screen.getByText('Today Event')).toBeInTheDocument()
@@ -526,7 +521,7 @@ describe('events index page', () => {
       eventRow({ id: 'draft', title: 'Draft', isPublic: false }),
       eventRow({ id: 'untitled', title: '', isPublic: false }),
     ]
-    render(<Route.component />)
+    render(<RouteComponent />)
 
     fireEvent.click(within(cardFor('published')).getByRole('button', { name: 'Manage sharing' }))
     const publishedArgs = mocks.openShare.mock.calls.at(-1)![0] as {
@@ -576,7 +571,7 @@ describe('events index page', () => {
   it('opens login when signed out instead of sharing', () => {
     mocks.shellUser = null
     mocks.mergedRows = [eventRow({ id: 'e1', isPublic: false })]
-    render(<Route.component />)
+    render(<RouteComponent />)
     fireEvent.click(screen.getByRole('button', { name: 'Share event' }))
     expect(mocks.openLogin).toHaveBeenCalledTimes(1)
     expect(mocks.openShare).not.toHaveBeenCalled()
@@ -618,7 +613,7 @@ describe('events index page', () => {
       }),
       eventRow({ id: 'untitled-menu', title: '' }),
     ]
-    render(<Route.component />)
+    render(<RouteComponent />)
     const writeText = (navigator.clipboard as unknown as { writeText: ReturnType<typeof vi.fn> })
       .writeText
 

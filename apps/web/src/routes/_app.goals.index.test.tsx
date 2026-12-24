@@ -3,6 +3,8 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 
+const RouteComponent = (Route as any).component
+
 const mocks = vi.hoisted(() => ({
   loaderData: {
     signedIn: true,
@@ -302,13 +304,6 @@ const goalRow = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 })
 
-const flush = async () => {
-  await act(async () => {
-    await Promise.resolve()
-    await Promise.resolve()
-  })
-}
-
 const cardFor = (id: string) =>
   document.querySelector(`[data-search-hit="goal:${id}"]`) as HTMLElement
 
@@ -363,8 +358,8 @@ beforeEach(() => {
 
 describe('goals index loader and search', () => {
   it('builds head and validates search values', () => {
-    expect(Route.head()).toEqual({ kind: 'head', key: 'goals' })
-    const validate = Route.validateSearch as (search: Record<string, unknown>) => {
+    expect((Route as any).head()).toEqual({ kind: 'head', key: 'goals' })
+    const validate = (Route as any).validateSearch as (search: Record<string, unknown>) => {
       new?: boolean
     }
     expect(validate({ new: true })).toEqual({ new: true })
@@ -376,14 +371,14 @@ describe('goals index loader and search', () => {
 
   it('loads shell state in browser and session/goals on server', async () => {
     mocks.getShellState.mockReturnValueOnce(null)
-    await expect(Route.loader()).resolves.toEqual({
+    await expect((Route as any).loader()).resolves.toEqual({
       signedIn: false,
       goals: [],
       offline: false,
       fromServer: false,
     })
     mocks.getShellState.mockReturnValueOnce({ user: { id: 'u1' } })
-    await expect(Route.loader()).resolves.toEqual({
+    await expect((Route as any).loader()).resolves.toEqual({
       signedIn: true,
       goals: [],
       offline: false,
@@ -394,7 +389,7 @@ describe('goals index loader and search', () => {
     vi.stubGlobal('window', undefined)
     try {
       mocks.listGoals.mockResolvedValueOnce([goalRow({ id: 'remote' })])
-      await expect(Route.loader()).resolves.toEqual({
+      await expect((Route as any).loader()).resolves.toEqual({
         signedIn: true,
         goals: [goalRow({ id: 'remote' })],
         offline: false,
@@ -402,9 +397,9 @@ describe('goals index loader and search', () => {
       })
       mocks.getCurrentSession.mockResolvedValueOnce(null)
       mocks.listGoals.mockResolvedValueOnce([])
-      await expect(Route.loader()).resolves.toMatchObject({ signedIn: false })
+      await expect((Route as any).loader()).resolves.toMatchObject({ signedIn: false })
       mocks.listGoals.mockRejectedValueOnce(new Error('offline'))
-      await expect(Route.loader()).resolves.toEqual({
+      await expect((Route as any).loader()).resolves.toEqual({
         signedIn: false,
         goals: [],
         offline: true,
@@ -419,7 +414,7 @@ describe('goals index loader and search', () => {
 describe('goals index page', () => {
   it('renders all-filter empty states, composer controls, and workspace options', async () => {
     mocks.storedWorkspaceId = null
-    render(<Route.component />)
+    render(<RouteComponent />)
     expect(screen.getByText('No goals yet')).toBeInTheDocument()
     expect(screen.getByText('Start with one goal and track your progress.')).toBeInTheDocument()
     expect(screen.getByTestId('goal-composer')).toHaveAttribute('data-open', 'false')
@@ -449,7 +444,7 @@ describe('goals index page', () => {
   it('opens composer from search and navigates when closing it', () => {
     mocks.search = { new: true }
     mocks.collectionRows = [goalRow()]
-    render(<Route.component />)
+    render(<RouteComponent />)
     expect(screen.getByTestId('goal-composer')).toHaveAttribute('data-open', 'true')
     fireEvent.click(screen.getByRole('button', { name: 'Close composer' }))
     expect(mocks.navigate).toHaveBeenCalledWith({
@@ -475,7 +470,7 @@ describe('goals index page', () => {
       goalRow({ id: 'done', title: 'Done Goal', status: 'done', updatedAt: '2025-06-15' }),
       goalRow({ id: 'progress', title: 'Progress Goal', status: 'in_progress' }),
     ]
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     const options = mocks.useLocalFirstCollection.mock.calls.at(-1)![0] as {
       revalidateKey: string
     }
@@ -501,7 +496,7 @@ describe('goals index page', () => {
     expect(screen.getByText('Done Goal')).toBeInTheDocument()
 
     mocks.search = { new: true }
-    view.rerender(<Route.component />)
+    view.rerender(<RouteComponent />)
     expect(screen.getByTestId('goal-composer')).toHaveAttribute('data-open', 'true')
   })
 
@@ -512,7 +507,7 @@ describe('goals index page', () => {
       goalRow({ id: 'own-encrypted', title: 'Secret Own', isEncrypted: true, userId: 'u1' }),
       goalRow({ id: 'other-plain', title: 'Plain Other', isEncrypted: false, userId: 'u2' }),
     ]
-    render(<Route.component />)
+    render(<RouteComponent />)
     expect(screen.queryByText('Secret Other')).not.toBeInTheDocument()
     expect(screen.getByText('Secret Own')).toBeInTheDocument()
     expect(screen.getByText('Plain Other')).toBeInTheDocument()
@@ -549,7 +544,7 @@ describe('goals index page', () => {
       }),
       goalRow({ id: 'hidden', workspaceId: 'excluded' }),
     ]
-    render(<Route.component />)
+    render(<RouteComponent />)
 
     expect(screen.getAllByTestId('object-card')).toHaveLength(2)
     expect(screen.getByText('Todo Goal')).toBeInTheDocument()
@@ -588,7 +583,7 @@ describe('goals index page', () => {
       goalRow({ id: 'draft', title: 'Draft', isPublic: false }),
       goalRow({ id: 'untitled', title: '', isPublic: false }),
     ]
-    render(<Route.component />)
+    render(<RouteComponent />)
 
     fireEvent.click(within(cardFor('published')).getByRole('button', { name: 'Manage sharing' }))
     const publishedArgs = mocks.openShare.mock.calls.at(-1)![0] as {
@@ -638,7 +633,7 @@ describe('goals index page', () => {
   it('opens login when signed out instead of sharing', () => {
     mocks.shellUser = null
     mocks.mergedRows = [goalRow({ id: 'g1', isPublic: false })]
-    render(<Route.component />)
+    render(<RouteComponent />)
     fireEvent.click(screen.getByRole('button', { name: 'Share goal' }))
     expect(mocks.openLogin).toHaveBeenCalledTimes(1)
     expect(mocks.openShare).not.toHaveBeenCalled()
@@ -676,7 +671,7 @@ describe('goals index page', () => {
       }),
       goalRow({ id: 'untitled-menu', title: '' }),
     ]
-    render(<Route.component />)
+    render(<RouteComponent />)
     const writeText = (navigator.clipboard as unknown as { writeText: ReturnType<typeof vi.fn> })
       .writeText
 

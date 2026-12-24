@@ -229,14 +229,24 @@ vi.mock('./passkey-core', () => ({
 }))
 
 import {
-  deletePasskey,
-  getPasskeyLoginOptions,
-  getPasskeyLoginStrategy,
-  listPasskeys,
-  registerPasskey,
-  updatePasskey,
-  verifyPasskeyLogin,
+  deletePasskey as deletePasskeyRaw,
+  getPasskeyLoginOptions as getPasskeyLoginOptionsRaw,
+  getPasskeyLoginStrategy as getPasskeyLoginStrategyRaw,
+  listPasskeys as listPasskeysRaw,
+  registerPasskey as registerPasskeyRaw,
+  updatePasskey as updatePasskeyRaw,
+  verifyPasskeyLogin as verifyPasskeyLoginRaw,
 } from './passkeys'
+
+const listPasskeys = (input?: any): Promise<any> => (listPasskeysRaw as any)(input)
+const registerPasskey = (input?: any): Promise<any> => (registerPasskeyRaw as any)(input)
+const updatePasskey = (input?: any): Promise<any> => (updatePasskeyRaw as any)(input)
+const deletePasskey = (input?: any): Promise<any> => (deletePasskeyRaw as any)(input)
+const getPasskeyLoginStrategy = (input?: any): Promise<any> =>
+  (getPasskeyLoginStrategyRaw as any)(input)
+const getPasskeyLoginOptions = (input?: any): Promise<any> =>
+  (getPasskeyLoginOptionsRaw as any)(input)
+const verifyPasskeyLogin = (input?: any): Promise<any> => (verifyPasskeyLoginRaw as any)(input)
 
 const meta = mocks.parsedMeta
 
@@ -282,7 +292,7 @@ function registrationResponse(overrides: Record<string, unknown> = {}) {
   }
 }
 
-function validRegisterInput(overrides: Record<string, unknown> = {}) {
+function validRegisterInput(overrides: Record<string, unknown> = {}): any {
   return {
     registrationResponse: registrationResponse(),
     expectedChallenge: 'challenge-1',
@@ -493,13 +503,13 @@ describe('listPasskeys', () => {
     ])
 
     const result = await listPasskeys()
-    expect(result.map((row) => row.credentialId)).toEqual([
+    expect(result.map((row: any) => row.credentialId)).toEqual([
       'cred-ba-date',
       'cred-full',
       'cred-fallback',
       'cred-date',
     ])
-    expect(result.find((row) => row.credentialId === 'cred-full')).toMatchObject({
+    expect(result.find((row: any) => row.credentialId === 'cred-full')).toMatchObject({
       keychainId: 'kc-full',
       betterAuthId: 'ba-full',
       name: 'Keychain name',
@@ -513,18 +523,18 @@ describe('listPasskeys', () => {
       hasLogin: true,
       hasVaultKey: true,
     })
-    expect(result.find((row) => row.credentialId === 'cred-fallback')).toMatchObject({
+    expect(result.find((row: any) => row.credentialId === 'cred-fallback')).toMatchObject({
       name: 'BA fallback',
       transports: ['usb'],
       counter: 2,
       createdAt: '2026-01-02T00:00:00.000Z',
       betterAuthId: 'ba-fallback',
     })
-    expect(result.find((row) => row.credentialId === 'cred-date')).toMatchObject({
+    expect(result.find((row: any) => row.credentialId === 'cred-date')).toMatchObject({
       betterAuthId: null,
       createdAt: '2026-01-01T00:00:00.000Z',
     })
-    expect(result.find((row) => row.credentialId === 'cred-ba-date')).toMatchObject({
+    expect(result.find((row: any) => row.credentialId === 'cred-ba-date')).toMatchObject({
       keychainId: 'kc-ba-date',
       betterAuthId: 'ba-date',
       createdAt: '2026-01-05T00:00:00.000Z',
@@ -1261,14 +1271,14 @@ describe('deletePasskey', () => {
     ])
     expect(await deletePasskey({ keychainId: 'kc-only' })).toEqual({ success: true })
     expect(mocks.state.deletes).toHaveLength(1)
-    expect(mocks.state.deletes[0].args[0]).toBeTruthy()
+    expect((mocks.state.deletes[0] as any).args[0]).toBeTruthy()
   })
 
   it('does nothing when no rows or credential ids match', async () => {
     mocks.state.selectQueue.push([])
     expect(await deletePasskey({ credentialId: 'cred-ghost' })).toEqual({ success: true })
     expect(mocks.state.deletes).toHaveLength(1)
-    expect(mocks.state.deletes[0].table).toBe(mocks.schema.passkey)
+    expect((mocks.state.deletes[0] as any).table).toBe(mocks.schema.passkey)
     expect(mocks.inArray).toHaveBeenCalledTimes(1)
 
     mocks.state.selectQueue.push([

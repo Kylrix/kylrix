@@ -799,7 +799,7 @@ describe('telegram menus', () => {
       { id: 'i4', title: 'Fourth', content: 'body' },
     ])
     await callbackUpdate('menu_notes', 7102)
-    let payload = lastFetchPayload()
+    const payload = lastFetchPayload()
     expect(payload.text).toContain('Alpha &lt;&amp;&gt;')
     expect(payload.text).toContain('Untitled Idea')
     expect(payload.text).toContain('Empty body')
@@ -841,7 +841,7 @@ describe('telegram menus', () => {
       { id: 'g2', title: 'Open goal', status: 'todo' },
     ])
     await callbackUpdate('menu_goals', 7202)
-    let payload = lastFetchPayload()
+    const payload = lastFetchPayload()
     expect(payload.text).toContain('Work &amp; Play')
     expect(payload.text).toContain('✅')
     expect(payload.text).toContain('⏳')
@@ -883,7 +883,7 @@ describe('telegram menus', () => {
       { id: 'ws-2', name: 'Beta' },
     ])
     await callbackUpdate('menu_workspaces', 7302)
-    let payload = lastFetchPayload()
+    const payload = lastFetchPayload()
     expect(payload.text).toContain('Active target: 🟢 <b>Alpha</b>')
     expect(payload.text).toContain('1. 🟢 <b>Alpha</b>')
     expect(payload.text).toContain('2. 📁 <b>Beta</b>')
@@ -1485,10 +1485,10 @@ describe('telegram server functions', () => {
       [{ isVerified: false, pairCode: '123456', createdAt: new Date(Date.now() - 10 * 60 * 1000).toISOString() }],
     ]
     for (const rows of cases) {
-      process.env.TELEGRAM_BOT_USERNAME = undefined as any
+      process.env.TELEGRAM_BOT_USERNAME = undefined
       delete process.env.TELEGRAM_BOT_USERNAME
       mocks.state.selectQueue.push(rows)
-      const result = (await (tg.initializeTelegramConnection as any)({ data: {} })) as any
+      const result = (await (tg.initializeTelegramConnection as any)({ data: {} }))
       expect(result.ok).toBe(true)
       expect(result.pairCode).toMatch(/^\d{6}$/)
       expect(result.isVerified).toBe(false)
@@ -1503,7 +1503,7 @@ describe('telegram server functions', () => {
     ])
     const forced = (await (tg.initializeTelegramConnection as any)({
       data: { force: true },
-    })) as any
+    }))
     expect(forced.ok).toBe(true)
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(fetchMock).toHaveBeenCalledWith(

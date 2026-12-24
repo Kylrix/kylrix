@@ -368,7 +368,7 @@ describe('markAuthorizeGateVerified', () => {
       updatedAt: NOW.toISOString(),
     })
     expect(mocks.conflict).toEqual({
-      target: mocks.schema.authorizeGateVerifications.id,
+      target: (mocks.schema.authorizeGateVerifications as any).id,
       set: {
         verifiedAt: NOW.toISOString(),
         expiresAt,

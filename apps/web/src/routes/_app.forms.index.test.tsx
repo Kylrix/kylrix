@@ -3,6 +3,8 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 
+const RouteComponent = (Route as any).component
+
 const mocks = vi.hoisted(() => ({
   loaderData: {
     signedIn: true,
@@ -279,13 +281,6 @@ const formRow = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 })
 
-const flush = async () => {
-  await act(async () => {
-    await Promise.resolve()
-    await Promise.resolve()
-  })
-}
-
 const cardFor = (id: string) =>
   document.querySelector(`[data-search-hit="form:${id}"]`) as HTMLElement
 
@@ -341,8 +336,8 @@ beforeEach(() => {
 
 describe('forms index loader and search', () => {
   it('builds head and validates search values', () => {
-    expect(Route.head()).toEqual({ kind: 'head', key: 'forms' })
-    const validate = Route.validateSearch as (search: Record<string, unknown>) => {
+    expect((Route as any).head()).toEqual({ kind: 'head', key: 'forms' })
+    const validate = (Route as any).validateSearch as (search: Record<string, unknown>) => {
       new?: boolean
     }
     expect(validate({ new: true })).toEqual({ new: true })
@@ -354,14 +349,14 @@ describe('forms index loader and search', () => {
 
   it('loads shell state in browser and session/forms on server', async () => {
     mocks.getShellState.mockReturnValueOnce(null)
-    await expect(Route.loader()).resolves.toEqual({
+    await expect((Route as any).loader()).resolves.toEqual({
       signedIn: false,
       forms: [],
       offline: false,
       fromServer: false,
     })
     mocks.getShellState.mockReturnValueOnce({ user: { id: 'u1' } })
-    await expect(Route.loader()).resolves.toEqual({
+    await expect((Route as any).loader()).resolves.toEqual({
       signedIn: true,
       forms: [],
       offline: false,
@@ -373,7 +368,7 @@ describe('forms index loader and search', () => {
     vi.stubGlobal('window', undefined)
     try {
       mocks.listForms.mockResolvedValueOnce([formRow({ id: 'remote' })])
-      await expect(Route.loader()).resolves.toEqual({
+      await expect((Route as any).loader()).resolves.toEqual({
         signedIn: true,
         forms: [formRow({ id: 'remote' })],
         offline: false,
@@ -382,10 +377,10 @@ describe('forms index loader and search', () => {
 
       mocks.getCurrentSession.mockResolvedValueOnce(null)
       mocks.listForms.mockResolvedValueOnce([])
-      await expect(Route.loader()).resolves.toMatchObject({ signedIn: false })
+      await expect((Route as any).loader()).resolves.toMatchObject({ signedIn: false })
 
       mocks.listForms.mockRejectedValueOnce(new Error('offline'))
-      await expect(Route.loader()).resolves.toEqual({
+      await expect((Route as any).loader()).resolves.toEqual({
         signedIn: false,
         forms: [],
         offline: true,
@@ -401,7 +396,7 @@ describe('forms index page', () => {
   it('renders empty states, composer controls, and workspace collection options', async () => {
     mocks.search = { new: false }
     mocks.storedWorkspaceId = null
-    render(<Route.component />)
+    render(<RouteComponent />)
     expect(screen.getByText('No forms yet')).toBeInTheDocument()
     expect(screen.getByTestId('form-composer')).toHaveAttribute('data-open', 'false')
     expect(screen.getByTestId('form-composer')).toHaveAttribute('data-workspace', 'null')
@@ -430,7 +425,7 @@ describe('forms index page', () => {
   it('opens composer from search and navigates on close when search new is set', () => {
     mocks.search = { new: true }
     mocks.collectionRows = [formRow()]
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     expect(screen.getByTestId('form-composer')).toHaveAttribute('data-open', 'true')
     fireEvent.click(screen.getByRole('button', { name: 'Close composer' }))
     expect(mocks.navigate).toHaveBeenCalledWith({
@@ -441,7 +436,7 @@ describe('forms index page', () => {
     view.unmount()
 
     mocks.search = {}
-    const rerendered = render(<Route.component />)
+    const rerendered = render(<RouteComponent />)
     expect(rerendered.getByTestId('form-composer')).toHaveAttribute('data-open', 'false')
   })
 
@@ -449,7 +444,7 @@ describe('forms index page', () => {
     mocks.search = {}
     mocks.activeWorkspace = { id: 'w9' }
     mocks.collectionRows = [formRow()]
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     const options = mocks.useLocalFirstCollection.mock.calls.at(-1)![0] as {
       revalidateKey: string
     }
@@ -459,7 +454,7 @@ describe('forms index page', () => {
     expect(screen.getByTestId('form-composer')).toHaveAttribute('data-open', 'false')
 
     mocks.search = { new: true }
-    view.rerender(<Route.component />)
+    view.rerender(<RouteComponent />)
     expect(screen.getByTestId('form-composer')).toHaveAttribute('data-open', 'true')
   })
 
@@ -486,7 +481,7 @@ describe('forms index page', () => {
       }),
       formRow({ id: 'hidden', workspaceId: 'excluded' }),
     ]
-    render(<Route.component />)
+    render(<RouteComponent />)
 
     expect(screen.getAllByTestId('form-card')).toHaveLength(3)
     expect(screen.getByText('Alpha')).toBeInTheDocument()
@@ -541,7 +536,7 @@ describe('forms index page', () => {
         fields: [{ id: 'field1' }],
       }),
     ]
-    render(<Route.component />)
+    render(<RouteComponent />)
     expect(screen.getAllByRole('button', { name: 'Manage sharing' }).length).toBe(1)
 
     fireEvent.click(screen.getByRole('button', { name: 'Manage sharing' }))
@@ -605,7 +600,7 @@ describe('forms index page', () => {
   it('opens login when signed out instead of sharing', () => {
     mocks.shellUser = null
     mocks.mergedRows = [formRow({ id: 'f1', isPublished: false })]
-    render(<Route.component />)
+    render(<RouteComponent />)
     fireEvent.click(screen.getByRole('button', { name: 'Share form' }))
     expect(mocks.openLogin).toHaveBeenCalledTimes(1)
     expect(mocks.openShare).not.toHaveBeenCalled()
@@ -643,7 +638,7 @@ describe('forms index page', () => {
       }),
       formRow({ id: 'untitled-menu', title: '' }),
     ]
-    render(<Route.component />)
+    render(<RouteComponent />)
     const writeText = (navigator.clipboard as unknown as { writeText: ReturnType<typeof vi.fn> })
       .writeText
 

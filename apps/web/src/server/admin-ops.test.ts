@@ -25,7 +25,7 @@ const mocks = vi.hoisted(() => {
     insertError: null as unknown,
     executeCalls: [] as Array<{ sql: string; args: unknown[] }>,
     executeImpl: ((_sql: string, _args: unknown[]) => ({ rows: [] })) as (sql: string, args: unknown[]) => any,
-    sendLoopsImpl: (input: any) => ({ success: true }) as any,
+    sendLoopsImpl: (_input: any) => ({ success: true }) as any,
     sendLoopsCalls: [] as any[],
     aiCompletion: undefined as any,
     aiError: null as unknown,
@@ -118,7 +118,6 @@ const mocks = vi.hoisted(() => {
     },
   }
 
-  const field = (name: string) => ({ __field: name })
   const table = (name: string) =>
     new Proxy({}, { get: (_target, prop) => ({ __table: name, __field: String(prop) }) })
   const schema = {
@@ -1021,7 +1020,7 @@ describe('admin operations', () => {
   })
 
   it('runs every admin operation through the sessionless entrypoint', async () => {
-    const actor = { userId: 'admin-1', kind: 'pat', category: 'user_pat' }
+    const actor = { userId: 'admin-1', kind: 'pat', category: 'user_pat' } as any
     state.executeImpl = richRowsExecute
     state.isAdminImpl = (input) => input.email === 'admin@example.com'
 
@@ -1079,7 +1078,7 @@ describe('admin operations', () => {
   })
 
   it('evicts expired admin rate buckets when the bucket map grows large', async () => {
-    const actor = { userId: 'expired-actor', kind: 'pat', category: 'user_pat' }
+    const actor = { userId: 'expired-actor', kind: 'pat', category: 'user_pat' } as any
     await expect(runAdminOperation(actor, 'coupons.revoke', {})).rejects.toThrow(
       'Coupon ID is required',
     )
@@ -1090,7 +1089,7 @@ describe('admin operations', () => {
       emailVerified: true,
     })
     for (let index = 0; index < 260; index += 1) {
-      const userActor = { userId: `bulk-${index}`, kind: 'pat', category: 'user_pat' }
+      const userActor = { userId: `bulk-${index}`, kind: 'pat', category: 'user_pat' } as any
       await expect(runAdminOperation(userActor, 'coupons.revoke', {})).rejects.toThrow(
         'Coupon ID is required',
       )
@@ -1099,7 +1098,7 @@ describe('admin operations', () => {
   })
 
   it('uses mcp/api defaults for audit metadata and handles coupon id extraction', async () => {
-    const actor = { userId: 'admin-1', kind: 'oauth' }
+    const actor = { userId: 'admin-1', kind: 'oauth' } as any
     state.executeImpl = (sql) => {
       if (sql.includes('FROM billing_transactions t')) return { rows: [] }
       if (sql.includes('SELECT COUNT(*)')) return { rows: [] }

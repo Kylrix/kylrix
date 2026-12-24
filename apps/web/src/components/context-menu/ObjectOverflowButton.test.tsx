@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
     form: 'form-cache',
     flow: 'flow-cache',
     agent: 'agent-cache',
-  } as Record<string, string>,
+  },
 }))
 
 vi.mock('./ContextMenuProvider', () => ({
@@ -62,7 +62,7 @@ describe('ObjectOverflowButton', () => {
     )
     const button = screen.getByRole('button', { name: 'More actions' })
     expect(button).toHaveAttribute('title', 'More actions')
-    expect(button.disabled).toBe(false)
+    expect((button as HTMLButtonElement).disabled).toBe(false)
     fireEvent.click(button)
     expect(parentClick).not.toHaveBeenCalled()
     expect(mocks.openMenu).toHaveBeenCalledTimes(1)

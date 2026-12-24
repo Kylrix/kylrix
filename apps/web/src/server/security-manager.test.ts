@@ -1377,7 +1377,7 @@ describe('security manager server functions', () => {
     await expect(revokeTokenRemotely({ data: {} })).rejects.toMatchObject({ status: 404 })
     queue('apiKeys', [{ id: 'tok-1', referenceId: 'user-1', metadata: null }])
     queue('tokenSecurityStates', [])
-    const revoked = await revokeTokenRemotely({
+    await revokeTokenRemotely({
       data: { id: ' tok-1 ', reason: '  gone  ' },
     })
     expect(mocks.state.upserts.at(-1)?.values.reason).toBe('gone')

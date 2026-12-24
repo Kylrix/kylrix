@@ -3,6 +3,8 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+const RouteComponent = (Route as any).component
+
 const mocks = vi.hoisted(() => ({
   loaderData: {
     signedIn: true,
@@ -563,7 +565,7 @@ describe('vault index loader and head', () => {
 
 describe('vault index session, recovery, and sync', () => {
   it('syncs shell user changes and resets when signed out', async () => {
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(mocks.vaultSecretsCacheKey).toHaveBeenCalledWith('u1', 'scope:w1')
     expect(mocks.vaultSecretsFallbackKey).toHaveBeenCalledWith('u1')
@@ -571,14 +573,14 @@ describe('vault index session, recovery, and sync', () => {
     expect(mocks.useLocalRows).toHaveBeenCalledWith('vault')
 
     mocks.shellUser = { id: 'u2' }
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     await flush()
     expect(mocks.vaultSecretsCacheKey).toHaveBeenCalledWith('u2', 'scope:w1')
     view.unmount()
 
     mocks.shellUser = null
     mocks.loaderData = { signedIn: true, userId: 'u1', offline: false }
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(mocks.useCachedRows).toHaveBeenLastCalledWith('__vault_empty__', undefined)
     expect(screen.getByText('Sign in to see your vault')).toBeInTheDocument()
@@ -588,7 +590,7 @@ describe('vault index session, recovery, and sync', () => {
     mocks.loaderData = { signedIn: false, userId: null, offline: false }
     mocks.shellUser = null
     mocks.getCurrentSession.mockResolvedValueOnce({ id: 'u9' })
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(mocks.getCurrentSession).toHaveBeenCalled()
     expect(mocks.vaultSecretsCacheKey).toHaveBeenCalledWith('u9', 'scope:w1')
@@ -604,7 +606,7 @@ describe('vault index session, recovery, and sync', () => {
       mocks.getCurrentSession.mockRejectedValueOnce(new Error('offline'))
       mocks.resolveCachedShelfUserId.mockResolvedValueOnce('cached-offline')
       setOnLine(false)
-      const offlineView = render(<Route.component />)
+      const offlineView = render(<RouteComponent />)
       await flush()
       expect(mocks.vaultSecretsCacheKey).toHaveBeenCalledWith('cached-offline', 'scope:w1')
       expect(mocks.getVaultSecrets).not.toHaveBeenCalled()
@@ -615,7 +617,7 @@ describe('vault index session, recovery, and sync', () => {
       mocks.getCurrentSession.mockResolvedValueOnce(null)
       mocks.resolveCachedShelfUserId.mockResolvedValueOnce('cached-online')
       setOnLine(true)
-      render(<Route.component />)
+      render(<RouteComponent />)
       await flush()
       expect(mocks.vaultSecretsCacheKey).toHaveBeenCalledWith('cached-online', 'scope:w1')
       expect(mocks.getVaultSecrets).toHaveBeenCalled()
@@ -629,7 +631,7 @@ describe('vault index session, recovery, and sync', () => {
     mocks.shellUser = null
     mocks.getCurrentSession.mockResolvedValueOnce(null)
     mocks.resolveCachedShelfUserId.mockResolvedValueOnce(null)
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(screen.getByText('Sign in to see your vault')).toBeInTheDocument()
     expect(mocks.getVaultSecrets).not.toHaveBeenCalled()
@@ -641,7 +643,7 @@ describe('vault index session, recovery, and sync', () => {
     const pending = deferred<any>()
     mocks.getCurrentSession.mockReturnValueOnce(pending.promise)
     mocks.resolveCachedShelfUserId.mockResolvedValueOnce('cached-cancel')
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     view.unmount()
     await act(async () => {
       pending.resolve({ id: 'u-late' })
@@ -652,7 +654,7 @@ describe('vault index session, recovery, and sync', () => {
   })
 
   it('recovers and refreshes on online events and ignores cancelled online work', async () => {
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(mocks.getVaultSecrets).toHaveBeenCalledTimes(1)
     await act(async () => {
@@ -666,7 +668,7 @@ describe('vault index session, recovery, and sync', () => {
     mocks.getCurrentSession.mockReturnValueOnce(pending.promise)
     mocks.loaderData = { signedIn: false, userId: null, offline: true }
     mocks.shellUser = null
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     view.unmount()
     await act(async () => {
       window.dispatchEvent(new Event('online'))
@@ -678,7 +680,7 @@ describe('vault index session, recovery, and sync', () => {
   it('fetches vault rows, ignores non-array responses, and cancels stale fetches', async () => {
     const row = vaultRow()
     mocks.getVaultSecrets.mockResolvedValueOnce([row])
-    const first = render(<Route.component />)
+    const first = render(<RouteComponent />)
     await flush()
     expect(mocks.writeVaultSecretsCache).toHaveBeenCalledWith('u1', 'scope:w1', [row])
     expect(mocks.mergeArgs?.[0]).toEqual([row])
@@ -686,14 +688,14 @@ describe('vault index session, recovery, and sync', () => {
 
     mocks.writeVaultSecretsCache.mockClear()
     mocks.getVaultSecrets.mockResolvedValueOnce(undefined)
-    const second = render(<Route.component />)
+    const second = render(<RouteComponent />)
     await flush()
     expect(mocks.writeVaultSecretsCache).not.toHaveBeenCalled()
     second.unmount()
 
     const pending = deferred<any>()
     mocks.getVaultSecrets.mockReturnValueOnce(pending.promise)
-    const third = render(<Route.component />)
+    const third = render(<RouteComponent />)
     await flush()
     third.unmount()
     await act(async () => {
@@ -705,7 +707,7 @@ describe('vault index session, recovery, and sync', () => {
 
   it('skips fetching when signed out, missing a user, or offline', async () => {
     mocks.loaderData = { signedIn: true, userId: 'u1', offline: true }
-    const offline = render(<Route.component />)
+    const offline = render(<RouteComponent />)
     await flush()
     expect(mocks.getVaultSecrets).not.toHaveBeenCalled()
     expect(mocks.ensureVaultReadyForUse).not.toHaveBeenCalled()
@@ -713,7 +715,7 @@ describe('vault index session, recovery, and sync', () => {
 
     mocks.loaderData = { signedIn: true, userId: null, offline: false }
     mocks.shellUser = undefined
-    const noUser = render(<Route.component />)
+    const noUser = render(<RouteComponent />)
     await flush()
     expect(mocks.getVaultSecrets).not.toHaveBeenCalled()
     noUser.unmount()
@@ -721,7 +723,7 @@ describe('vault index session, recovery, and sync', () => {
     mocks.loaderData = { signedIn: false, userId: null, offline: false }
     mocks.shellUser = null
     mocks.ensureVaultReadyForUse.mockClear()
-    const signedOut = render(<Route.component />)
+    const signedOut = render(<RouteComponent />)
     await flush()
     expect(mocks.getVaultSecrets).not.toHaveBeenCalled()
     expect(mocks.ensureVaultReadyForUse).not.toHaveBeenCalled()
@@ -734,19 +736,19 @@ describe('vault index session, recovery, and sync', () => {
     try {
       setOnLine(false)
       mocks.getVaultSecrets.mockRejectedValueOnce(new Error('offline'))
-      const offline = render(<Route.component />)
+      const offline = render(<RouteComponent />)
       await flush()
       offline.unmount()
 
       setOnLine(true)
       mocks.getVaultSecrets.mockRejectedValueOnce(new Error('online'))
-      const online = render(<Route.component />)
+      const online = render(<RouteComponent />)
       await flush()
       online.unmount()
 
       const cancelled = deferred<any>()
       mocks.getVaultSecrets.mockReturnValueOnce(cancelled.promise)
-      const pending = render(<Route.component />)
+      const pending = render(<RouteComponent />)
       await flush()
       pending.unmount()
       await act(async () => {
@@ -756,7 +758,7 @@ describe('vault index session, recovery, and sync', () => {
 
       const noNavigator = deferred<any>()
       mocks.getVaultSecrets.mockReturnValueOnce(noNavigator.promise)
-      const noNavView = render(<Route.component />)
+      const noNavView = render(<RouteComponent />)
       await flush()
       vi.stubGlobal('navigator', undefined)
       await act(async () => {
@@ -768,7 +770,7 @@ describe('vault index session, recovery, and sync', () => {
 
       mocks.getVaultSecrets.mockResolvedValueOnce([vaultRow()])
       mocks.writeVaultSecretsCache.mockRejectedValueOnce(new Error('cache write'))
-      const writeFail = render(<Route.component />)
+      const writeFail = render(<RouteComponent />)
       await flush()
       writeFail.unmount()
     } finally {
@@ -783,7 +785,7 @@ describe('vault index session, recovery, and sync', () => {
     try {
       mocks.mergedSecrets = [vaultRow()]
       mocks.getVaultSecrets.mockResolvedValue([vaultRow()])
-      render(<Route.component />)
+      render(<RouteComponent />)
       await flush()
       expect(mocks.ensureVaultReadyForUse).toHaveBeenCalledTimes(1)
 
@@ -824,7 +826,7 @@ describe('vault index session, recovery, and sync', () => {
       vi.stubGlobal('navigator', originalNavigator)
 
       mocks.ensureVaultReadyForUse.mockRejectedValueOnce(new Error('unlock fail'))
-      const rejected = render(<Route.component />)
+      const rejected = render(<RouteComponent />)
       await flush()
       rejected.unmount()
     } finally {
@@ -886,7 +888,7 @@ describe('vault index unsealing and display', () => {
       if (row.id === 'v2') throw new Error('broken seal')
       return row.__fields
     })
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
 
     expect(mocks.parseWorkspaceObjectKeyMeta).toHaveBeenCalledWith('meta-1')
@@ -928,7 +930,7 @@ describe('vault index unsealing and display', () => {
     mocks.mergedSecrets = [vaultRow()]
     const pending = deferred<any>()
     mocks.unsealVaultRow.mockReturnValueOnce(pending.promise)
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     await flush()
     view.unmount()
     await act(async () => {
@@ -940,7 +942,7 @@ describe('vault index unsealing and display', () => {
     mocks.activeWorkspace = { id: 'w1', keychainScope: false }
     mocks.mergedSecrets = [vaultRow()]
     mocks.unsealVaultRow.mockClear()
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(mocks.unsealVaultRow).not.toHaveBeenCalled()
     expect(screen.getByText('No items in this workspace')).toBeInTheDocument()
@@ -1033,7 +1035,7 @@ describe('vault index unsealing and display', () => {
       }),
     ]
     mocks.getVaultSecrets.mockResolvedValue(mocks.mergedSecrets)
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
 
     const card1 = screen.getByTestId('vault-card-vault:v1')
@@ -1097,7 +1099,7 @@ describe('vault index unsealing and display', () => {
     mocks.shellUser = null
     mocks.loaderData = { signedIn: false, userId: null, offline: false }
     mocks.mergedSecrets = [vaultRow()]
-    const signedOut = render(<Route.component />)
+    const signedOut = render(<RouteComponent />)
     await flush()
     expect(screen.getByText('Sign in to see your vault')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument()
@@ -1107,7 +1109,7 @@ describe('vault index unsealing and display', () => {
     mocks.shellUser = { id: 'u1' }
     mocks.mergedSecrets = []
     mocks.getVaultSecrets.mockResolvedValueOnce([vaultRow()])
-    const noMerged = render(<Route.component />)
+    const noMerged = render(<RouteComponent />)
     await flush()
     expect(screen.getByText('No items yet')).toBeInTheDocument()
     expect(
@@ -1120,7 +1122,7 @@ describe('vault index unsealing and display', () => {
     mocks.mergedSecrets = [vaultRow()]
     mocks.vaultItemMatchesScope.mockReturnValueOnce(false)
     mocks.getVaultSecrets.mockResolvedValueOnce([])
-    const noScoped = render(<Route.component />)
+    const noScoped = render(<RouteComponent />)
     await flush()
     expect(screen.getByText('No items in this workspace')).toBeInTheDocument()
     expect(
@@ -1130,7 +1132,7 @@ describe('vault index unsealing and display', () => {
 
     mocks.activeWorkspace = null
     mocks.mergedSecrets = []
-    const emptySignedIn = render(<Route.component />)
+    const emptySignedIn = render(<RouteComponent />)
     await flush()
     expect(screen.getByText('No vault items yet')).toBeInTheDocument()
     expect(screen.getByText('Add an item to get started.')).toBeInTheDocument()
@@ -1148,7 +1150,7 @@ describe('vault index unsealing and display', () => {
     const nullWorkspace = vaultRow({ id: 'vws', name: 'No workspace', workspaceId: null })
     mocks.mergedSecrets = [item, nullWorkspace]
     mocks.getVaultSecrets.mockResolvedValue(mocks.mergedSecrets)
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
 
     const card = screen.getByTestId('vault-card-vault:v1')
@@ -1225,7 +1227,7 @@ describe('vault index sharing and removal', () => {
     mocks.workspaceObjectAadsForMeta.mockReturnValue({ dataAad: 'data-ad', dekAad: 'dek-ad' })
     mocks.readWrappedDek.mockReturnValue('old-wrapped')
     mocks.sealedVaultFieldPatch.mockReturnValue({ name: 'Patched' })
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
 
     const card = screen.getByTestId('vault-card-vault:v1')
@@ -1302,7 +1304,7 @@ describe('vault index sharing and removal', () => {
       metadata: null,
       fields: null,
     })
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     fireEvent.click(
       within(screen.getByTestId('vault-card-vault:v2')).getByRole('button', {
@@ -1349,7 +1351,7 @@ describe('vault index sharing and removal', () => {
       metadata: null,
       fields: null,
     })
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     fireEvent.click(
       within(screen.getByTestId('vault-card-vault:v3')).getByRole('button', {
@@ -1415,7 +1417,7 @@ describe('vault index sharing and removal', () => {
         wrappedDek: null,
       })
       .mockResolvedValueOnce(null)
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     fireEvent.click(
       within(screen.getByTestId('vault-card-vault:v4')).getByRole('button', {
@@ -1506,7 +1508,7 @@ describe('vault index sharing and removal', () => {
         wrappedDek: null,
         metadata: 'rotated-meta',
       })
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     fireEvent.click(
       within(screen.getByTestId('vault-card-vault:v5')).getByRole('button', {
@@ -1545,7 +1547,7 @@ describe('vault index sharing and removal', () => {
     mocks.mergedSecrets = [item]
     mocks.getVaultSecrets.mockResolvedValue([item])
     mocks.parseWorkspaceObjectKeyMeta.mockReturnValue(null)
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     fireEvent.click(
       within(screen.getByTestId('vault-card-vault:v6')).getByRole('button', {
@@ -1597,7 +1599,7 @@ describe('vault index sharing and removal', () => {
     mocks.parseWorkspaceObjectKeyMeta.mockReturnValue(null)
     const pendingSave = deferred<void>()
     mocks.saveLocalVaultItem.mockImplementationOnce(() => pendingSave.promise)
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
 
     fireEvent.click(
@@ -1645,9 +1647,9 @@ describe('vault index sharing and removal', () => {
     mocks.mergedSecrets = [localCreate, synced]
     mocks.getVaultSecrets.mockResolvedValue(mocks.mergedSecrets)
     mocks.confirmDelete.mockImplementation((config: any) => {
-      mocks.confirmDelete.lastConfig = config
+      ;(mocks.confirmDelete as any).lastConfig = config
     })
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
 
     fireEvent.contextMenu(screen.getByTestId('vault-card-vault:v9'))
@@ -1689,7 +1691,7 @@ describe('vault index sharing and removal', () => {
     })
     mocks.mergedSecrets = [envItem, legacyEnv]
     mocks.getVaultSecrets.mockResolvedValue(mocks.mergedSecrets)
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
 
     fireEvent.contextMenu(screen.getByTestId('vault-card-vault:v11'))
@@ -1725,7 +1727,7 @@ describe('vault index sharing and removal', () => {
     })
     mocks.mergedSecrets = [typedEnv, blankType]
     mocks.getVaultSecrets.mockResolvedValue(mocks.mergedSecrets)
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
 
     fireEvent.contextMenu(screen.getByTestId('vault-card-vault:v13'))
@@ -1743,7 +1745,7 @@ describe('vault index sharing and removal', () => {
     mocks.mek = new Uint8Array([4])
     mocks.mergedSecrets = [vaultRow()]
     mocks.getVaultSecrets.mockResolvedValue(mocks.mergedSecrets)
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(screen.getByText('Decrypted on this device. Lock when you are done.')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Lock vault' }))

@@ -136,9 +136,9 @@ describe('compactToolCatalog', () => {
     expect(lines[2]).toContain('- three() [ideas:title]')
 
     expect(compactToolCatalog(10)).toBe('')
-    const exact = compactToolCatalog(lines[0]!.length)
+    const exact = compactToolCatalog(lines[0].length)
     expect(exact).toBe(lines[0])
-    expect(compactToolCatalog(lines[0]!.length + 1)).toBe(lines[0])
+    expect(compactToolCatalog(lines[0].length + 1)).toBe(lines[0])
   })
 })
 

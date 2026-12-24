@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { getTableConfig, type SQLiteTable } from 'drizzle-orm/sqlite-core'
+import { getTableConfig  } from 'drizzle-orm/sqlite-core'
+import type {SQLiteTable} from 'drizzle-orm/sqlite-core';
 import * as schema from './schema'
 
 const isTable = (value: unknown): value is SQLiteTable =>

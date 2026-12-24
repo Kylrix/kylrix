@@ -156,7 +156,7 @@ const renderComposer = (props: {
     />,
   )
   const panel = mocks.panelConfig!
-  const content = render(<>{panel.render(api)}</>)
+  const content = render(<>{panel.render(api as any)}</>)
   return {
     outer,
     content,

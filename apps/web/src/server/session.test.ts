@@ -97,7 +97,7 @@ describe('getCurrentSession', () => {
   ])('assigns a username for a verified user with %s username', async (_label, username) => {
     const raw = user()
     if (username === undefined) delete (raw as Record<string, unknown>).username
-    else raw.username = username
+    else raw.username = username as string
     mocks.getSession.mockResolvedValue({ user: raw })
     mocks.ensureUsernameForUser.mockResolvedValue('assigned')
     await expect(call()).resolves.toMatchObject({ username: 'assigned' })

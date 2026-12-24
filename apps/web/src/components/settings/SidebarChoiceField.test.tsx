@@ -28,7 +28,7 @@ beforeEach(() => {
 describe('useSidebarChoice', () => {
   it('pushes a picker and selects string results', () => {
     const onSelect = vi.fn()
-    let open: ReturnType<ReturnType<typeof useSidebarChoice>> | null = null
+    let open: (() => void) | null = null
     function Host() {
       const choose = useSidebarChoice()
       open = () =>
@@ -73,7 +73,7 @@ describe('useSidebarChoice', () => {
   })
 
   it('uses default options when optional config is omitted', () => {
-    let open: ReturnType<ReturnType<typeof useSidebarChoice>> | null = null
+    let open: (() => void) | null = null
     function Host() {
       const choose = useSidebarChoice()
       open = () => choose({ title: 'X', options: [], value: '', onSelect: vi.fn() })

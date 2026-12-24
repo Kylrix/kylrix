@@ -86,7 +86,7 @@ describe('oauth metadata helpers', () => {
     })
     const response = await wellKnownMetadataHead(headRequest, handler)
     expect(handler).toHaveBeenCalledTimes(1)
-    const passed = handler.mock.calls[0][0] as Request
+    const passed = handler.mock.calls[0][0]
     expect(passed.method).toBe('GET')
     expect(passed.headers.get('x-custom')).toBe('yes')
     expect(response.status).toBe(200)

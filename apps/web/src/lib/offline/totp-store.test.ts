@@ -199,7 +199,7 @@ describe('local totp store', () => {
     })
 
     const preserved = buildPendingTotpUpdate(
-      { ...remote, shareChanged: true, pendingAccount: 'old' } as never,
+      { ...(remote as any), shareChanged: true, pendingAccount: 'old' },
       { digits: 6 },
     )
     expect(preserved).toMatchObject({

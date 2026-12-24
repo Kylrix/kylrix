@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => {
     failAgentMessages: false,
     failAgentCheckpoints: false,
   }
-  const fns: Record<string, ReturnType<typeof vi.fn>> = {
+  const fns = {
     ackPending: vi.fn(),
     enqueuePending: vi.fn(),
     enqueuePendingMove: vi.fn(),

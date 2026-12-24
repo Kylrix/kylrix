@@ -3,6 +3,8 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 
+const RouteComponent = (Route as any).component
+
 const mocks = vi.hoisted(() => ({
   loaderData: { signedIn: false, status: null as Record<string, unknown> | null },
   search: { sponsor: false },
@@ -77,26 +79,26 @@ afterEach(() => {
 
 describe('billing success route', () => {
   it('builds head, validates sponsor search, and loads billing status', async () => {
-    expect(Route.head()).toEqual({ kind: 'head', key: 'subscription' })
-    expect(Route.validateSearch({ sponsor: '1' })).toEqual({ sponsor: true })
-    expect(Route.validateSearch({ sponsor: '0' })).toEqual({ sponsor: false })
-    expect(Route.validateSearch({})).toEqual({ sponsor: false })
+    expect((Route as any).head()).toEqual({ kind: 'head', key: 'subscription' })
+    expect((Route as any).validateSearch({ sponsor: '1' })).toEqual({ sponsor: true })
+    expect((Route as any).validateSearch({ sponsor: '0' })).toEqual({ sponsor: false })
+    expect((Route as any).validateSearch({})).toEqual({ sponsor: false })
 
     mocks.getCurrentSession.mockResolvedValueOnce(null)
-    await expect(Route.loader()).resolves.toEqual({ signedIn: false, status: null })
+    await expect((Route as any).loader()).resolves.toEqual({ signedIn: false, status: null })
     expect(mocks.getBillingStatus).not.toHaveBeenCalled()
 
     mocks.getCurrentSession.mockResolvedValueOnce({ id: 'u1' })
     mocks.getBillingStatus.mockResolvedValueOnce(status())
-    await expect(Route.loader()).resolves.toEqual({ signedIn: true, status: status() })
+    await expect((Route as any).loader()).resolves.toEqual({ signedIn: true, status: status() })
 
     mocks.getBillingStatus.mockRejectedValueOnce(new Error('down'))
-    await expect(Route.loader()).resolves.toEqual({ signedIn: true, status: null })
+    await expect((Route as any).loader()).resolves.toEqual({ signedIn: true, status: null })
   })
 
   it('renders sponsor, sign-in, active, and confirming states', () => {
     mocks.search = { sponsor: true }
-    const sponsorRender = render(<Route.component />)
+    const sponsorRender = render(<RouteComponent />)
     expect(screen.getByText('Thank you for sponsoring')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Back to sponsors' })).toHaveAttribute(
       'href',
@@ -110,26 +112,26 @@ describe('billing success route', () => {
 
     mocks.search = { sponsor: false }
     mocks.loaderData = { signedIn: false, status: null }
-    render(<Route.component />)
+    render(<RouteComponent />)
     expect(screen.getByText('Sign in to confirm')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument()
   })
 
   it('renders active status with and without expiry and confirming state', () => {
     mocks.loaderData = { signedIn: true, status: status() }
-    const active = render(<Route.component />)
+    const active = render(<RouteComponent />)
     expect(screen.getByText("You're on pro")).toBeInTheDocument()
     expect(screen.getByText(/Current period ends/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Launch workspace' })).toHaveAttribute('href', '/app')
     active.unmount()
 
     mocks.loaderData = { signedIn: true, status: status({ expiresAt: null }) }
-    const noExpiry = render(<Route.component />)
+    const noExpiry = render(<RouteComponent />)
     expect(screen.queryByText(/Current period ends/)).not.toBeInTheDocument()
     noExpiry.unmount()
 
     mocks.loaderData = { signedIn: true, status: status({ active: false }) }
-    render(<Route.component />)
+    render(<RouteComponent />)
     expect(screen.getByText('Confirming your payment')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Return to workspace' })).toHaveAttribute('href', '/app')
     expect(screen.getByRole('link', { name: 'View pricing' })).toHaveAttribute('href', '/pricing')
@@ -139,7 +141,7 @@ describe('billing success route', () => {
     vi.useFakeTimers()
     mocks.loaderData = { signedIn: true, status: status({ active: false }) }
     mocks.getBillingStatus.mockResolvedValueOnce(status({ tier: 'teams' }))
-    render(<Route.component />)
+    render(<RouteComponent />)
     expect(screen.getByText('Confirming your payment')).toBeInTheDocument()
 
     await act(async () => {
@@ -163,7 +165,7 @@ describe('billing success route', () => {
     mocks.getBillingStatus
       .mockRejectedValueOnce(new Error('offline'))
       .mockResolvedValueOnce(null)
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
 
     await act(async () => {
       vi.advanceTimersByTime(5000)
@@ -195,7 +197,7 @@ describe('billing success route', () => {
     // After MAX_POLLS the interval clears without further fetches.
     mocks.getBillingStatus.mockReset()
     mocks.getBillingStatus.mockResolvedValue(null)
-    render(<Route.component />)
+    render(<RouteComponent />)
     await act(async () => {
       vi.advanceTimersByTime(5000 * 30)
       await flush()
@@ -207,7 +209,7 @@ describe('billing success route', () => {
     vi.useFakeTimers()
     mocks.search = { sponsor: true }
     mocks.loaderData = { signedIn: true, status: null }
-    const sponsor = render(<Route.component />)
+    const sponsor = render(<RouteComponent />)
     await act(async () => {
       vi.advanceTimersByTime(15000)
       await flush()
@@ -217,7 +219,7 @@ describe('billing success route', () => {
 
     mocks.search = { sponsor: false }
     mocks.loaderData = { signedIn: false, status: null }
-    const signedOut = render(<Route.component />)
+    const signedOut = render(<RouteComponent />)
     await act(async () => {
       vi.advanceTimersByTime(15000)
       await flush()
@@ -226,7 +228,7 @@ describe('billing success route', () => {
     signedOut.unmount()
 
     mocks.loaderData = { signedIn: true, status: status() }
-    render(<Route.component />)
+    render(<RouteComponent />)
     await act(async () => {
       vi.advanceTimersByTime(15000)
       await flush()
@@ -242,7 +244,7 @@ describe('billing success route', () => {
         resolveCheck = resolve
       }),
     )
-    render(<Route.component />)
+    render(<RouteComponent />)
     const button = screen.getByRole('button', { name: 'Check again' })
     fireEvent.click(button)
     expect(button).toBeDisabled()
@@ -256,7 +258,7 @@ describe('billing success route', () => {
     // Confirming stays interactive when a refresh returns no status or fails.
     mocks.loaderData = { signedIn: true, status: status({ active: false }) }
     mocks.getBillingStatus.mockResolvedValueOnce(null)
-    const noUpdate = render(<Route.component />)
+    const noUpdate = render(<RouteComponent />)
     const check = noUpdate.getAllByRole('button', { name: 'Check again' })[0]
     await act(async () => {
       fireEvent.click(check)

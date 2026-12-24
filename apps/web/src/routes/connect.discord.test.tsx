@@ -4,8 +4,8 @@ import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
-  loaderData: { applicationId: '' } as { applicationId: string },
-  search: {} as Record<string, string | undefined>,
+  loaderData: { applicationId: '' },
+  search: {},
   getDiscordConfig: vi.fn(),
   staticPageHead: vi.fn((key: string) => ({ head: key })),
 }))

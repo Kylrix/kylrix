@@ -336,10 +336,10 @@ describe('VaultComposer types, auto title, and custom fields', () => {
     expect(screen.getAllByPlaceholderText('KEY')).toHaveLength(2)
     const labels = screen.getAllByPlaceholderText('KEY')
     const values = screen.getAllByPlaceholderText('Value')
-    fireEvent.change(labels[1]!, { target: { value: 'SECOND' } })
-    fireEvent.change(values[1]!, { target: { value: 'two' } })
+    fireEvent.change(labels[1], { target: { value: 'SECOND' } })
+    fireEvent.change(values[1], { target: { value: 'two' } })
     expect(title()).toHaveValue('DATABASEURL')
-    fireEvent.click(screen.getAllByRole('button', { name: 'Remove custom field' })[1]!)
+    fireEvent.click(screen.getAllByRole('button', { name: 'Remove custom field' })[1])
     expect(screen.getAllByPlaceholderText('KEY')).toHaveLength(1)
 
     fireEvent.click(screen.getByRole('button', { name: 'Login' }))
@@ -388,8 +388,8 @@ describe('VaultComposer submit', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add' }))
     const labels = screen.getAllByPlaceholderText('Label')
     const values = screen.getAllByPlaceholderText('Value')
-    fireEvent.change(labels[0]!, { target: { value: ' Recovery  ' } })
-    fireEvent.change(values[1]!, { target: { value: ' value two ' } })
+    fireEvent.change(labels[0], { target: { value: ' Recovery  ' } })
+    fireEvent.change(values[1], { target: { value: ' value two ' } })
 
     fireEvent.click(screen.getByRole('button', { name: 'Save item' }))
     await flush()
@@ -405,7 +405,7 @@ describe('VaultComposer submit', () => {
       'id-4',
       2,
     )
-    const sealArgs = mocks.sealFields.mock.calls[0]!
+    const sealArgs = mocks.sealFields.mock.calls[0]
     expect(sealArgs[0]).toMatchObject({
       name: 'alice',
       username: 'alice',
@@ -430,7 +430,7 @@ describe('VaultComposer submit', () => {
     pendingSave.resolve()
     await flush()
     const metadata = JSON.parse(
-      (mocks.buildLocalVaultItem.mock.calls[0]![0] as { metadata: string }).metadata,
+      (mocks.buildLocalVaultItem.mock.calls[0][0] as { metadata: string }).metadata,
     )
     expect(metadata).toEqual({
       itemType: 'login',
@@ -496,7 +496,7 @@ describe('VaultComposer submit', () => {
     await flush()
 
     expect(mocks.session.resolveScopeKey).toHaveBeenCalledWith(null)
-    const sealArgs = mocks.sealFields.mock.calls[0]!
+    const sealArgs = mocks.sealFields.mock.calls[0]
     expect(sealArgs[0]).toMatchObject({
       name: 'Jane',
       username: '',

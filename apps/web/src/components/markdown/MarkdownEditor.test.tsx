@@ -301,7 +301,7 @@ describe('MarkdownEditor', () => {
     expect(mocks.cmPlaceholder).toHaveBeenCalledWith('Write in markdown…')
     expect(mocks.editableOf).toHaveBeenCalledWith(true)
     expect(mocks.stateCreate).toHaveBeenCalledTimes(1)
-    expect(mocks.stateCreate.mock.calls[0]![0].doc).toBe('hello')
+    expect(mocks.stateCreate.mock.calls[0][0].doc).toBe('hello')
     expect(mocks.history).toHaveBeenCalledTimes(1)
     expect(mocks.keymapOf).toHaveBeenCalledTimes(1)
     expect(mocks.markdown).toHaveBeenCalledWith({ base: { name: 'markdown' } })

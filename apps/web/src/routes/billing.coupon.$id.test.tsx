@@ -3,6 +3,8 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 
+const RouteComponent = (Route as any).component
+
 const mocks = vi.hoisted(() => ({
   params: { id: 'pass123' },
   loaderData: { user: { id: 'u1' } as { id: string } | null, coupon: null as Record<string, unknown> | null },
@@ -81,7 +83,7 @@ const errorCoupon = (error: string) => ({ ok: false, error })
 
 const renderWithCoupon = (coupon: Record<string, unknown> | null) => {
   mocks.loaderData = { user: { id: 'u1' }, coupon }
-  return render(<Route.component />)
+  return render(<RouteComponent />)
 }
 
 beforeEach(() => {
@@ -102,13 +104,13 @@ beforeEach(() => {
 
 describe('coupon loader and head', () => {
   it('loads user and inspects coupon only when signed in', async () => {
-    expect(Route.head({ params: { id: 'abc' } } as never)).toEqual({
+    expect((Route as any).head({ params: { id: 'abc' } })).toEqual({
       key: 'coupon',
       path: '/billing/coupon/abc',
     })
 
     mocks.getCurrentSession.mockResolvedValueOnce(null)
-    await expect(Route.loader({ params: { id: 'abc' } } as never)).resolves.toEqual({
+    await expect((Route as any).loader({ params: { id: 'abc' } })).resolves.toEqual({
       user: null,
       coupon: null,
     })
@@ -116,7 +118,7 @@ describe('coupon loader and head', () => {
 
     mocks.getCurrentSession.mockResolvedValueOnce({ id: 'u1' })
     mocks.inspectCoupon.mockResolvedValueOnce(offer())
-    await expect(Route.loader({ params: { id: 'abc' } } as never)).resolves.toEqual({
+    await expect((Route as any).loader({ params: { id: 'abc' } })).resolves.toEqual({
       user: { id: 'u1' },
       coupon: offer(),
     })
@@ -124,7 +126,7 @@ describe('coupon loader and head', () => {
 
     mocks.getCurrentSession.mockResolvedValueOnce({ id: 'u1' })
     mocks.inspectCoupon.mockRejectedValueOnce(new Error('not found'))
-    await expect(Route.loader({ params: { id: 'abc' } } as never)).resolves.toEqual({
+    await expect((Route as any).loader({ params: { id: 'abc' } })).resolves.toEqual({
       user: { id: 'u1' },
       coupon: null,
     })
@@ -134,7 +136,7 @@ describe('coupon loader and head', () => {
 describe('coupon page states', () => {
   it('shows signed-out state and opens the login drawer', () => {
     mocks.loaderData = { user: null, coupon: null }
-    render(<Route.component />)
+    render(<RouteComponent />)
     expect(mocks.openLogin).toHaveBeenCalledTimes(1)
     expect(screen.getByText('Sign in to claim')).toBeInTheDocument()
     expect(screen.getByText('pass123')).toBeInTheDocument()
@@ -177,7 +179,7 @@ describe('coupon page states', () => {
       view.unmount()
     }
 
-    const missing = renderWithCoupon(null)
+    renderWithCoupon(null)
     expect(screen.getByText('This pass is no longer active.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Verify' })).toBeEnabled()
     const input = screen.getByPlaceholderText('Enter code') as HTMLInputElement

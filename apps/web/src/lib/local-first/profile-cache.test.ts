@@ -45,7 +45,7 @@ const EMPTY_DETAILS = {
   banner: null,
 }
 
-function publicProfile(overrides: Record<string, unknown> = {}) {
+function publicProfile(overrides: Record<string, unknown> = {}): any {
   return {
     userId: 'u1',
     username: 'Alice',
@@ -178,10 +178,10 @@ beforeEach(async () => {
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
-  window.addEventListener = nativeWindowAdd as typeof window.addEventListener
-  window.removeEventListener = nativeWindowRemove as typeof window.removeEventListener
-  document.addEventListener = nativeDocumentAdd as typeof document.addEventListener
-  document.removeEventListener = nativeDocumentRemove as typeof document.removeEventListener
+  window.addEventListener = nativeWindowAdd
+  window.removeEventListener = nativeWindowRemove
+  document.addEventListener = nativeDocumentAdd
+  document.removeEventListener = nativeDocumentRemove
 })
 
 describe('profile cache keys and patch application', () => {
@@ -194,7 +194,7 @@ describe('profile cache keys and patch application', () => {
   })
 
   it('applies own profile patches with trim, clamping, empty-to-null, and banner sanitization', () => {
-    const base = {
+    const base: any = {
       displayName: 'Base',
       bio: 'Base bio',
       website: 'https://base',
@@ -573,7 +573,7 @@ describe('pending state and flushing', () => {
 
   it('dedupes concurrent flushes for the same user', async () => {
     seedPending('u1', { bio: 'x' }, 1)
-    let resolveUpdate: (() => void) | null = null
+    let resolveUpdate: (() => void) | undefined
     mocks.updateProfileDetails.mockImplementationOnce(
       () =>
         new Promise<void>((resolve) => {
@@ -583,7 +583,7 @@ describe('pending state and flushing', () => {
     const first = mod.flushPendingProfilePatch('u1')
     const second = mod.flushPendingProfilePatch('u1')
     await vi.waitFor(() => expect(mocks.updateProfileDetails).toHaveBeenCalledTimes(1))
-    resolveUpdate?.()
+    ;(resolveUpdate as (() => void))()
     await Promise.all([first, second])
     expect(mocks.updateProfileDetails).toHaveBeenCalledTimes(1)
   })
@@ -717,7 +717,7 @@ describe('retry guards and avatar fallbacks', () => {
   })
 
   it('handles window removal while clearing pending state', async () => {
-    let resolveRead: ((value: unknown) => void) | undefined
+    let resolveRead: ((value: any) => void) | undefined
     mocks.readCacheEntry.mockImplementationOnce(
       () =>
         new Promise((resolve) => {
@@ -727,7 +727,7 @@ describe('retry guards and avatar fallbacks', () => {
     const flush = mod.flushPendingProfilePatch('u-windowless')
     await vi.waitFor(() => expect(resolveRead).toBeDefined())
     vi.stubGlobal('window', undefined)
-    resolveRead?.(null)
+    ;(resolveRead as (value: any) => void)(null)
     await flush
     vi.unstubAllGlobals()
   })

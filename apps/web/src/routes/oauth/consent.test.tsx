@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ReactNode } from 'react'
+
+const RouteComponent = (Route as any).component
 
 const mocks = vi.hoisted(() => ({
-  search: {} as Record<string, unknown>,
+  search: {},
   session: {
     data: null as null | { user: { id: string; name?: string; email?: string } },
     isPending: false,
@@ -146,16 +147,16 @@ afterEach(() => {
 
 describe('oauth consent route metadata', () => {
   it('builds head and validates search fields', () => {
-    expect(Route.head()).toEqual({ kind: 'head', key: 'consent' })
+    expect((Route as any).head()).toEqual({ kind: 'head', key: 'consent' })
     expect(
-      Route.validateSearch({
+      (Route as any).validateSearch({
         client_id: 'a',
         clientId: 'b',
         scope: 'openid',
         prompt: 'consent',
       }),
     ).toEqual({ client_id: 'a', clientId: 'b', scope: 'openid', prompt: 'consent' })
-    expect(Route.validateSearch({ client_id: 1, clientId: null, scope: [], prompt: {} })).toEqual({
+    expect((Route as any).validateSearch({ client_id: 1, clientId: null, scope: [], prompt: {} })).toEqual({
       client_id: undefined,
       clientId: undefined,
       scope: undefined,
@@ -167,7 +168,7 @@ describe('oauth consent route metadata', () => {
 describe('oauth consent page states', () => {
   it('shows loading while the session is pending', () => {
     mocks.session = { data: null, isPending: true }
-    render(<Route.component />)
+    render(<RouteComponent />)
     expect(screen.getByText('Loading request…')).toBeInTheDocument()
     expect(screen.getByText('Allow this app?')).toBeInTheDocument()
     expect(screen.getByText('This app wants permission to use your Kylrix account.')).toBeInTheDocument()
@@ -177,7 +178,7 @@ describe('oauth consent page states', () => {
 
   it('shows an incomplete-request error when no client id is present', async () => {
     mocks.search = {}
-    render(<Route.component />)
+    render(<RouteComponent />)
     await waitFor(() =>
       expect(
         screen.getByText('This permission request is incomplete. Open it again from the app.'),
@@ -189,7 +190,7 @@ describe('oauth consent page states', () => {
 
   it('shows sign-in prompt for signed-out visitors', async () => {
     mocks.session = { data: null, isPending: false }
-    render(<Route.component />)
+    render(<RouteComponent />)
     await waitFor(() =>
       expect(screen.getByText('Sign in to continue. You will return here to review permissions.')).toBeInTheDocument(),
     )
@@ -203,7 +204,7 @@ describe('oauth consent page states', () => {
       scope:
         'openid profile email offline_access phone notes:read goals:write unknown:scope extra:scope',
     }
-    const { container } = render(<Route.component />)
+    const { container } = render(<RouteComponent />)
     await waitForConsentRequest()
     expect(screen.getByText('Allow Acme?')).toBeInTheDocument()
     expect(screen.getByText('acme.example')).toBeInTheDocument()
@@ -245,7 +246,7 @@ describe('oauth consent page states', () => {
     mocks.metadataHandler.mockImplementation(async () =>
       okJson({ name: 'Alt App', uri: 'https://alt.example', icon: 'https://alt.example/icon.png' }),
     )
-    const { container, unmount } = render(<Route.component />)
+    const { container, unmount } = render(<RouteComponent />)
     await waitForConsentRequest()
     expect(screen.getByText('Allow Alt App?')).toBeInTheDocument()
     expect(screen.getByText('https://alt.example')).toBeInTheDocument()
@@ -255,7 +256,7 @@ describe('oauth consent page states', () => {
 
     mocks.session = { data: { user: { id: 'u1', name: '', email: '' } }, isPending: false }
     mocks.metadataHandler.mockImplementation(async () => badJson({}))
-    const failed = render(<Route.component />)
+    const failed = render(<RouteComponent />)
     await waitForConsentRequest()
     expect(screen.getByText('Allow Unnamed app?')).toBeInTheDocument()
     expect(screen.getByText('Connected app')).toBeInTheDocument()
@@ -265,7 +266,7 @@ describe('oauth consent page states', () => {
 
     mocks.metadataHandler.mockRejectedValueOnce(new Error('network'))
     mocks.session = { data: { user: { id: 'u1' } }, isPending: false }
-    render(<Route.component />)
+    render(<RouteComponent />)
     await waitForConsentRequest()
     expect(screen.getByText('Allow Unnamed app?')).toBeInTheDocument()
     expect(screen.getByText('Your account')).toBeInTheDocument()
@@ -275,7 +276,7 @@ describe('oauth consent page states', () => {
     mocks.metadataHandler.mockImplementationOnce(async () =>
       okJson({ client_name: '   ', client_uri: '   ' }),
     )
-    render(<Route.component />)
+    render(<RouteComponent />)
     await waitForConsentRequest()
     expect(screen.getByText('Allow this app?')).toBeInTheDocument()
 
@@ -283,7 +284,7 @@ describe('oauth consent page states', () => {
       ok: true,
       json: vi.fn().mockRejectedValue(new Error('bad json')),
     }))
-    render(<Route.component />)
+    render(<RouteComponent />)
     await waitForConsentRequest()
     expect(screen.getAllByText('Allow Unnamed app?').length).toBeGreaterThan(0)
   })
@@ -295,7 +296,7 @@ describe('oauth consent page states', () => {
         resolveMeta = resolve
       }),
     )
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     await waitFor(() => expect(mocks.fetch).toHaveBeenCalled())
     view.unmount()
     await act(async () => {
@@ -308,7 +309,7 @@ describe('oauth consent page states', () => {
 
 describe('oauth consent responses and actions', () => {
   it('submits deny and handles redirect field variants and errors', async () => {
-    const first = render(<Route.component />)
+    const first = render(<RouteComponent />)
     await waitForConsentRequest()
     fireEvent.click(screen.getByRole('button', { name: 'Deny' }))
     await waitFor(() => expect(location.assign).toHaveBeenCalledWith('/done'))
@@ -325,7 +326,7 @@ describe('oauth consent responses and actions', () => {
     // redirectUrl fallback
     location.assign.mockClear()
     mocks.consentHandler.mockImplementationOnce(async () => okJson({ redirectUrl: '/next' }))
-    const second = render(<Route.component />)
+    const second = render(<RouteComponent />)
     await waitForConsentRequest()
     fireEvent.click(screen.getByRole('button', { name: 'Deny' }))
     await waitFor(() => expect(location.assign).toHaveBeenCalledWith('/next'))
@@ -334,7 +335,7 @@ describe('oauth consent responses and actions', () => {
     // url fallback
     location.assign.mockClear()
     mocks.consentHandler.mockImplementationOnce(async () => okJson({ url: '/url-next' }))
-    const third = render(<Route.component />)
+    const third = render(<RouteComponent />)
     await waitForConsentRequest()
     fireEvent.click(screen.getByRole('button', { name: 'Deny' }))
     await waitFor(() => expect(location.assign).toHaveBeenCalledWith('/url-next'))
@@ -342,7 +343,7 @@ describe('oauth consent responses and actions', () => {
 
     // Successful response without a redirect throws the message.
     mocks.consentHandler.mockImplementationOnce(async () => okJson({ message: 'No redirect' }))
-    const fourth = render(<Route.component />)
+    const fourth = render(<RouteComponent />)
     await waitForConsentRequest()
     fireEvent.click(screen.getByRole('button', { name: 'Deny' }))
     await waitFor(() => expect(screen.getByText('No redirect')).toBeInTheDocument())
@@ -351,7 +352,7 @@ describe('oauth consent responses and actions', () => {
     mocks.consentHandler.mockImplementationOnce(async () =>
       okJson({ error_description: 'No redirect description' }),
     )
-    const fifth = render(<Route.component />)
+    const fifth = render(<RouteComponent />)
     await waitForConsentRequest()
     fireEvent.click(screen.getByRole('button', { name: 'Deny' }))
     await waitFor(() =>
@@ -360,7 +361,7 @@ describe('oauth consent responses and actions', () => {
     fifth.unmount()
 
     mocks.consentHandler.mockImplementationOnce(async () => okJson({}))
-    render(<Route.component />)
+    render(<RouteComponent />)
     await waitForConsentRequest()
     fireEvent.click(screen.getByRole('button', { name: 'Deny' }))
     await waitFor(() => expect(screen.getByText('Consent processing failed')).toBeInTheDocument())
@@ -368,7 +369,7 @@ describe('oauth consent responses and actions', () => {
 
   it('surfaces consent error variants and non-Error failures', async () => {
     mocks.consentHandler.mockImplementationOnce(async () => badJson({ error_description: 'Denied.' }))
-    const first = render(<Route.component />)
+    const first = render(<RouteComponent />)
     await waitForConsentRequest()
     fireEvent.click(screen.getByRole('button', { name: 'Deny' }))
     await waitFor(() => expect(screen.getByText('Denied.')).toBeInTheDocument())
@@ -378,7 +379,7 @@ describe('oauth consent responses and actions', () => {
       ok: false,
       json: vi.fn().mockRejectedValue(new Error('bad body')),
     }))
-    const second = render(<Route.component />)
+    const second = render(<RouteComponent />)
     await waitForConsentRequest()
     fireEvent.click(screen.getByRole('button', { name: 'Deny' }))
     await waitFor(() => expect(screen.getByText('Consent processing failed')).toBeInTheDocument())
@@ -387,7 +388,7 @@ describe('oauth consent responses and actions', () => {
     mocks.consentHandler.mockImplementationOnce(async () => {
       throw 'raw failure'
     })
-    render(<Route.component />)
+    render(<RouteComponent />)
     await waitForConsentRequest()
     fireEvent.click(screen.getByRole('button', { name: 'Deny' }))
     await waitFor(() =>
@@ -397,7 +398,7 @@ describe('oauth consent responses and actions', () => {
 
   it('approves with fresh gate and deduplicates locked and selected scopes', async () => {
     mocks.search = { client_id: 'client-1', scope: 'openid notes:read goals:write' }
-    render(<Route.component />)
+    render(<RouteComponent />)
     await waitForConsentRequest()
     const notes = screen.getByRole('checkbox', { name: /Read your ideas/ })
     fireEvent.click(notes)
@@ -413,7 +414,7 @@ describe('oauth consent responses and actions', () => {
 
   it('disables approve when no scopes remain selected and shows acting state', async () => {
     mocks.search = { client_id: 'client-1', scope: 'notes:read' }
-    render(<Route.component />)
+    render(<RouteComponent />)
     await waitForConsentRequest()
     const notes = screen.getByRole('checkbox', { name: /Read your ideas/ })
     fireEvent.click(notes)
@@ -442,7 +443,7 @@ describe('oauth consent responses and actions', () => {
     mocks.getAuthorizeGateStatus
       .mockResolvedValueOnce({ authenticated: true, fresh: true })
       .mockResolvedValueOnce({ authenticated: false })
-    const first = render(<Route.component />)
+    const first = render(<RouteComponent />)
     await waitForConsentRequest()
     fireEvent.click(screen.getByRole('button', { name: 'Allow Acme' }))
     await waitFor(() => expect(screen.getByText('Sign in to continue.')).toBeInTheDocument())
@@ -452,7 +453,7 @@ describe('oauth consent responses and actions', () => {
     mocks.getAuthorizeGateStatus
       .mockResolvedValueOnce({ authenticated: true, fresh: true })
       .mockResolvedValueOnce({ authenticated: true, fresh: false })
-    const second = render(<Route.component />)
+    const second = render(<RouteComponent />)
     await waitForConsentRequest()
     fireEvent.click(screen.getByRole('button', { name: 'Allow Acme' }))
     await waitFor(() => expect(screen.getByTestId('authorize-gate')).toBeInTheDocument())
@@ -470,7 +471,7 @@ describe('oauth consent responses and actions', () => {
     mocks.getAuthorizeGateStatus
       .mockResolvedValueOnce({ authenticated: true, fresh: true })
       .mockRejectedValueOnce(new Error('offline'))
-    render(<Route.component />)
+    render(<RouteComponent />)
     await waitForConsentRequest()
     fireEvent.click(screen.getByRole('button', { name: 'Allow Acme' }))
     await waitFor(() => expect(location.assign).toHaveBeenCalledTimes(2))
@@ -482,7 +483,7 @@ describe('oauth consent responses and actions', () => {
         badJson({ error: 'authorize_gate_required', message: 'gate needed' }),
       )
       .mockImplementationOnce(async () => okJson({ redirect_uri: '/retried' }))
-    render(<Route.component />)
+    render(<RouteComponent />)
     await waitForConsentRequest()
     fireEvent.click(screen.getByRole('button', { name: 'Allow Acme' }))
     await waitFor(() => expect(screen.getByTestId('authorize-gate')).toBeInTheDocument())
@@ -499,7 +500,7 @@ describe('oauth consent responses and actions', () => {
 
   it('closes the gate on cancel and resets pending state', async () => {
     mocks.getAuthorizeGateStatus.mockResolvedValue({ authenticated: true, fresh: false })
-    render(<Route.component />)
+    render(<RouteComponent />)
     await waitForConsentRequest()
     await waitFor(() => expect(screen.getByTestId('authorize-gate')).toBeInTheDocument())
     fireEvent.click(screen.getByRole('button', { name: 'close-gate' }))
@@ -510,7 +511,7 @@ describe('oauth consent responses and actions', () => {
 describe('oauth continue flow', () => {
   it('continues authorization from initial stale gate and handles redirect variants', async () => {
     mocks.getAuthorizeGateStatus.mockResolvedValue({ authenticated: true, fresh: false })
-    const first = render(<Route.component />)
+    const first = render(<RouteComponent />)
     await waitFor(() => expect(screen.getByTestId('authorize-gate')).toBeInTheDocument())
     fireEvent.click(screen.getByRole('button', { name: 'verify-gate' }))
     await waitFor(() => expect(location.assign).toHaveBeenCalledWith('/continued'))
@@ -526,7 +527,7 @@ describe('oauth continue flow', () => {
 
     location.assign.mockClear()
     mocks.continueHandler.mockImplementationOnce(async () => okJson({ redirect_uri: '/by-uri' }))
-    const second = render(<Route.component />)
+    const second = render(<RouteComponent />)
     await waitFor(() => expect(screen.getByTestId('authorize-gate')).toBeInTheDocument())
     fireEvent.click(screen.getByRole('button', { name: 'verify-gate' }))
     await waitFor(() => expect(location.assign).toHaveBeenCalledWith('/by-uri'))
@@ -534,7 +535,7 @@ describe('oauth continue flow', () => {
 
     location.assign.mockClear()
     mocks.continueHandler.mockImplementationOnce(async () => okJson({ redirectUrl: '/by-url' }))
-    render(<Route.component />)
+    render(<RouteComponent />)
     await waitFor(() => expect(screen.getByTestId('authorize-gate')).toBeInTheDocument())
     fireEvent.click(screen.getByRole('button', { name: 'verify-gate' }))
     await waitFor(() => expect(location.assign).toHaveBeenCalledWith('/by-url'))
@@ -544,7 +545,7 @@ describe('oauth continue flow', () => {
     mocks.getAuthorizeGateStatus.mockResolvedValue({ authenticated: true, fresh: false })
 
     mocks.continueHandler.mockImplementationOnce(async () => badJson({ message: 'Nope' }))
-    const first = render(<Route.component />)
+    const first = render(<RouteComponent />)
     await waitFor(() => expect(screen.getByTestId('authorize-gate')).toBeInTheDocument())
     fireEvent.click(screen.getByRole('button', { name: 'verify-gate' }))
     await waitFor(() => expect(screen.getByText('Nope')).toBeInTheDocument())
@@ -553,7 +554,7 @@ describe('oauth continue flow', () => {
     mocks.continueHandler.mockImplementationOnce(async () =>
       badJson({ error_description: 'Desc failure' }),
     )
-    const second = render(<Route.component />)
+    const second = render(<RouteComponent />)
     await waitFor(() => expect(screen.getByTestId('authorize-gate')).toBeInTheDocument())
     fireEvent.click(screen.getByRole('button', { name: 'verify-gate' }))
     await waitFor(() => expect(screen.getByText('Desc failure')).toBeInTheDocument())
@@ -563,7 +564,7 @@ describe('oauth continue flow', () => {
       ok: true,
       json: vi.fn().mockRejectedValue(new Error('bad json')),
     }))
-    const third = render(<Route.component />)
+    const third = render(<RouteComponent />)
     await waitFor(() => expect(screen.getByTestId('authorize-gate')).toBeInTheDocument())
     fireEvent.click(screen.getByRole('button', { name: 'verify-gate' }))
     await waitFor(() =>
@@ -574,7 +575,7 @@ describe('oauth continue flow', () => {
     mocks.continueHandler.mockImplementationOnce(async () => {
       throw new Error('Network down')
     })
-    const fourth = render(<Route.component />)
+    const fourth = render(<RouteComponent />)
     await waitFor(() => expect(screen.getByTestId('authorize-gate')).toBeInTheDocument())
     fireEvent.click(screen.getByRole('button', { name: 'verify-gate' }))
     await waitFor(() => expect(screen.getByText('Network down')).toBeInTheDocument())
@@ -583,7 +584,7 @@ describe('oauth continue flow', () => {
     mocks.continueHandler.mockImplementationOnce(async () => {
       throw 'bad'
     })
-    render(<Route.component />)
+    render(<RouteComponent />)
     await waitFor(() => expect(screen.getByTestId('authorize-gate')).toBeInTheDocument())
     fireEvent.click(screen.getByRole('button', { name: 'verify-gate' }))
     await waitFor(() =>
@@ -593,14 +594,14 @@ describe('oauth continue flow', () => {
 
   it('ignores gate status results when authenticated or fresh, errors, or unmounts', async () => {
     mocks.getAuthorizeGateStatus.mockResolvedValueOnce({ authenticated: false })
-    const first = render(<Route.component />)
+    const first = render(<RouteComponent />)
     await waitForConsentRequest()
     await flush()
     expect(screen.getByTestId('authorize-gate-closed')).toBeInTheDocument()
     first.unmount()
 
     mocks.getAuthorizeGateStatus.mockRejectedValueOnce(new Error('status down'))
-    const second = render(<Route.component />)
+    const second = render(<RouteComponent />)
     await waitForConsentRequest()
     await flush()
     expect(screen.getByTestId('authorize-gate-closed')).toBeInTheDocument()
@@ -612,7 +613,7 @@ describe('oauth continue flow', () => {
         resolveStatus = resolve
       }),
     )
-    const third = render(<Route.component />)
+    const third = render(<RouteComponent />)
     await waitFor(() => expect(mocks.getAuthorizeGateStatus).toHaveBeenCalled())
     third.unmount()
     await act(async () => {

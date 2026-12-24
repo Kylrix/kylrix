@@ -314,7 +314,7 @@ async function call(
   path: string,
   opts: CallOptions = {},
 ): Promise<Response> {
-  if (method === 'OPTIONS') return await handlers.OPTIONS() as Response
+  if (method === 'OPTIONS') return await handlers.OPTIONS()
   const init: RequestInit = { method, headers: { ...(opts.headers ?? {}) } }
   if (opts.rawBody !== undefined) {
     init.body = opts.rawBody
@@ -324,7 +324,7 @@ async function call(
   }
   const request = new Request(opts.url ?? `https://kylrix.tech/api/v1/${path}`, init)
   const splat = path.split('?')[0]
-  return await handlers[method]({ request, params: opts.noParams ? {} : { _splat: splat } }) as Response
+  return await handlers[method]({ request, params: opts.noParams ? {} : { _splat: splat } })
 }
 
 async function body(response: Response) {
@@ -432,7 +432,7 @@ describe('v1 route shell and public endpoints', () => {
       expect(payload.endpoints).toContain('/vault')
     }
     // Explicit OPTIONS handler ignores its args and still responds.
-    const direct = await handlers.OPTIONS({ request: new Request('http://localhost/'), params: {} }) as Response
+    const direct = await handlers.OPTIONS({ request: new Request('http://localhost/'), params: {} })
     expect(direct.status).toBe(200)
   })
 

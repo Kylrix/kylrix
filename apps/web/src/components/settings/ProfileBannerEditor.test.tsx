@@ -28,7 +28,7 @@ describe('ProfileBannerEditor', () => {
     expect(screen.getByDisplayValue('split(135deg, #6366F1, #4F46E5)')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Sunset banner' }))
-    expect(JSON.parse(screen.getByTestId('value').textContent!)).toMatchObject({
+    expect(JSON.parse(screen.getByTestId('value').textContent)).toMatchObject({
       mode: 'split',
       from: '#F97316',
       to: '#EC4899',
@@ -38,7 +38,7 @@ describe('ProfileBannerEditor', () => {
     const toInput = fieldTextInput('To')
     fireEvent.change(fromInput, { target: { value: '#abc' } })
     fireEvent.blur(fromInput)
-    expect(JSON.parse(screen.getByTestId('value').textContent!).from).toBe('#AABBCC')
+    expect(JSON.parse(screen.getByTestId('value').textContent).from).toBe('#AABBCC')
 
     fireEvent.change(toInput, { target: { value: 'not-a-color' } })
     fireEvent.blur(toInput)
@@ -47,17 +47,17 @@ describe('ProfileBannerEditor', () => {
     fireEvent.change(toInput, { target: { value: '#123456' } })
     fireEvent.keyDown(toInput, { key: 'a' })
     fireEvent.keyDown(toInput, { key: 'Enter' })
-    expect(JSON.parse(screen.getByTestId('value').textContent!).to).toBe('#123456')
+    expect(JSON.parse(screen.getByTestId('value').textContent).to).toBe('#123456')
 
     const picker = screen.getByLabelText('From color picker') as HTMLInputElement
     fireEvent.change(picker, { target: { value: '#ff00ff' } })
-    expect(JSON.parse(screen.getByTestId('value').textContent!).from).toBe('#FF00FF')
+    expect(JSON.parse(screen.getByTestId('value').textContent).from).toBe('#FF00FF')
     Object.defineProperty(picker, 'value', { configurable: true, writable: true, value: 'invalid' })
     fireEvent.change(picker)
-    expect(JSON.parse(screen.getByTestId('value').textContent!).from).toBe('#FF00FF')
+    expect(JSON.parse(screen.getByTestId('value').textContent).from).toBe('#FF00FF')
 
     fireEvent.change(screen.getByRole('slider'), { target: { value: '90' } })
-    expect(JSON.parse(screen.getByTestId('value').textContent!).angle).toBe(90)
+    expect(JSON.parse(screen.getByTestId('value').textContent).angle).toBe(90)
     expect(screen.getByText('90°')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'solid' }))
@@ -65,7 +65,7 @@ describe('ProfileBannerEditor', () => {
     const colorInput = fieldTextInput('Color')
     fireEvent.change(colorInput, { target: { value: '#00ff00' } })
     fireEvent.keyDown(colorInput, { key: 'Enter' })
-    expect(JSON.parse(screen.getByTestId('value').textContent!)).toMatchObject({
+    expect(JSON.parse(screen.getByTestId('value').textContent)).toMatchObject({
       mode: 'solid',
       from: '#00FF00',
       to: '#00FF00',
@@ -74,7 +74,7 @@ describe('ProfileBannerEditor', () => {
     expect(screen.getByText('Direction')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: /Reset/ }))
-    expect(JSON.parse(screen.getByTestId('value').textContent!)).toEqual(DEFAULT_PROFILE_BANNER)
+    expect(JSON.parse(screen.getByTestId('value').textContent)).toEqual(DEFAULT_PROFILE_BANNER)
   })
 
   it('validates and applies banner code input and keyboard submission', () => {
@@ -91,7 +91,7 @@ describe('ProfileBannerEditor', () => {
     fireEvent.change(codeInput, { target: { value: 'split(45deg, #ff0000, #00ff00)' } })
     expect(screen.queryByText('Check format')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
-    expect(JSON.parse(screen.getByTestId('value').textContent!)).toEqual({
+    expect(JSON.parse(screen.getByTestId('value').textContent)).toEqual({
       mode: 'split',
       from: '#FF0000',
       to: '#00FF00',
@@ -101,7 +101,7 @@ describe('ProfileBannerEditor', () => {
 
     fireEvent.change(codeInput, { target: { value: '#abc' } })
     fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
-    expect(JSON.parse(screen.getByTestId('value').textContent!)).toMatchObject({
+    expect(JSON.parse(screen.getByTestId('value').textContent)).toMatchObject({
       mode: 'solid',
       from: '#AABBCC',
       to: '#AABBCC',

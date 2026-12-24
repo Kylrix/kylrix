@@ -79,26 +79,26 @@ describe('trash cache normalization', () => {
       title: 'Untitled goal',
       deletedAt: '2026-01-02',
     })
-    expect(trashItemFromLocalRow('event', { id: 'e', createdAt: '2026-01-03' }).title).toBe(
+    expect(trashItemFromLocalRow('event', { id: 'e', createdAt: '2026-01-03' })!.title).toBe(
       'Untitled event',
     )
-    expect(trashItemFromLocalRow('form', { id: 'f' }).title).toBe('Untitled form')
+    expect(trashItemFromLocalRow('form', { id: 'f' })!.title).toBe('Untitled form')
     expect(trashItemFromLocalRow('flow', { id: 'fl', name: 'Flow Name' })).toMatchObject({
       title: 'Flow Name',
       payload: { id: 'fl', name: 'Flow Name' },
     })
-    expect(trashItemFromLocalRow('vault', { id: 'v', type: 'login' }).title).toBe(
+    expect(trashItemFromLocalRow('vault', { id: 'v', type: 'login' })!.title).toBe(
       'Encrypted login',
     )
-    expect(trashItemFromLocalRow('vault', { id: 'v2', title: '  Bank  ' }).title).toBe('Bank')
-    expect(trashItemFromLocalRow('vault', { id: 'v3' }).title).toBe('Encrypted item')
+    expect(trashItemFromLocalRow('vault', { id: 'v2', title: '  Bank  ' })!.title).toBe('Bank')
+    expect(trashItemFromLocalRow('vault', { id: 'v3' })!.title).toBe('Encrypted item')
     expect(trashItemFromLocalRow('totp', { id: 't', account: 'Acme' })).toMatchObject({
       title: 'Acme',
       payload: { id: 't', account: 'Acme' },
     })
-    expect(trashItemFromLocalRow('agent', { id: 'a' }).title).toBe('Untitled session')
-    expect(trashItemFromLocalRow('flow', { id: 'flow-empty' }).title).toBe('Untitled flow')
-    expect(trashItemFromLocalRow('totp', { id: 'totp-empty' }).title).toBe('Untitled authenticator')
+    expect(trashItemFromLocalRow('agent', { id: 'a' })!.title).toBe('Untitled session')
+    expect(trashItemFromLocalRow('flow', { id: 'flow-empty' })!.title).toBe('Untitled flow')
+    expect(trashItemFromLocalRow('totp', { id: 'totp-empty' })!.title).toBe('Untitled authenticator')
   })
 
   it('breaks deletedAt ties by title', async () => {

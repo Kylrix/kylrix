@@ -94,7 +94,7 @@ vi.mock('./pats', () => ({
 }))
 vi.mock('./account-lock-store', () => ({ isUserLocked: mocks.isUserLocked }))
 
-import { getDiscordActiveWorkspace, handleDiscordGet, handleDiscordPost, linkDiscordUserAccount, resolveMessageForSave, setDiscordActiveWorkspace } from './discord'
+import { getDiscordActiveWorkspace, handleDiscordPost, linkDiscordUserAccount, resolveMessageForSave, setDiscordActiveWorkspace } from './discord'
 
 const envKeys = [
   'DISCORD_BOT_TOKEN',
@@ -629,7 +629,7 @@ describe('discord component interactions', () => {
     )
     expect(switchByName.body.data.embeds[0].fields[0].name).toContain('[ACTIVE]')
 
-    const switchById = await component(
+    await component(
       { custom_id: 'ws_switch:ws3' },
       { callerId: 'ws-comp' },
     )

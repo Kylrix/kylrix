@@ -6,8 +6,8 @@ const mocks = vi.hoisted(() => ({
   getAdminGate: vi.fn(),
   staticPageHead: vi.fn((page: string) => ({ page })),
   navigate: vi.fn(),
-  loaderData: { admin: { id: 'admin-1' } } as { admin: { id: string } },
-  search: {} as { section?: string },
+  loaderData: { admin: { id: 'admin-1' } },
+  search: {},
 }))
 
 vi.mock('@tanstack/react-router', () => ({

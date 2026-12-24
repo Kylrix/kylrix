@@ -60,7 +60,7 @@ const mocks = vi.hoisted(() => {
       limit: () => query,
       catch: (onRejected: (error: unknown) => unknown) => {
         if (next && typeof next === 'object' && '__reject' in next) {
-          return Promise.reject((next as { __reject: unknown }).__reject).catch(onRejected)
+          return Promise.reject((next).__reject).catch(onRejected)
         }
         return Promise.resolve(next ?? [])
       },
@@ -72,7 +72,7 @@ const mocks = vi.hoisted(() => {
     state.selectCalls.push(fields)
     const next = state.selectQueue.shift()
     if (next && typeof next === 'object' && '__throw' in next) {
-      throw (next as { __throw: unknown }).__throw
+      throw (next).__throw
     }
     return buildSelectQuery(next)
   })
@@ -95,7 +95,7 @@ const mocks = vi.hoisted(() => {
     set: (values: unknown) => {
       state.updateCalls.push({ table, values })
       return {
-        where: (condition: unknown) => ({
+        where: (_condition: unknown) => ({
           catch: (onRejected: (error: unknown) => unknown) => {
             if (state.failUpdate) {
               return Promise.reject(new Error('update failed')).catch(onRejected)
@@ -400,11 +400,6 @@ describe('listMcpClientsForUser', () => {
       { clientId: 'c5', resourceId: 'https://registered.example/mcp///' },
       { clientId: 'c6', resourceId: 'https://registered.example/other' },
       { clientId: 'c-empty-resource', resourceId: '   ' },
-    ]
-    const clientRows = [
-      { clientId: 'c1', name: 'Client One', uri: 'https://c1.example' },
-      { clientId: 'c8', name: '   ', uri: null },
-      { clientId: 'c-raw-date', name: null, uri: null },
     ]
     mocks.state.selectQueue = [
       accessRows,

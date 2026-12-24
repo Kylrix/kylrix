@@ -55,7 +55,7 @@ const mocks = vi.hoisted(() => {
 
   const rejection = (entry: unknown) =>
     entry && typeof entry === 'object' && '__reject' in entry
-      ? Promise.reject((entry as { __reject: unknown }).__reject)
+      ? Promise.reject((entry).__reject)
       : null
 
   const toPromise = (entry: unknown, fallback: unknown) => {
@@ -88,7 +88,7 @@ const mocks = vi.hoisted(() => {
       state.inserts.push({ table, values })
       const entry = state.insertQueue.shift()
       if (entry && typeof entry === 'object' && '__reject' in entry) {
-        throw (entry as { __reject: unknown }).__reject
+        throw (entry).__reject
       }
       return entry
     }),
@@ -175,12 +175,13 @@ const checkpointRow = (overrides: Record<string, unknown> = {}) => ({
   refs: null,
   repo: null,
   branch: null,
+  commit: null,
   commitRef: null,
   harness: null,
   author: null,
   createdAt: '2026-01-01T00:00:00.000Z',
   ...overrides,
-})
+} as any)
 
 const sessionRow = (overrides: Record<string, unknown> = {}) => ({
   id: 's1',
@@ -446,7 +447,7 @@ describe('createCheckpoint', () => {
       state: { status: 'active' },
       refs: { idea: 'i1' },
     })
-    expect(mocks.state.inserts[0]!.values).toMatchObject({
+    expect(mocks.state.inserts[0].values).toMatchObject({
       kind: 'handoff',
       workspaceId: 'ws1',
     })
@@ -710,8 +711,8 @@ describe('session briefs', () => {
       checkpointCount: 3,
     })
     expect(result.brief?.summary).toContain('Next: Add tests')
-    expect(mocks.state.updates[0]!.values.metadata).toContain('"keep":true')
-    expect(mocks.state.updates[0]!.values.metadata).toContain('"agentBriefVersion":3')
+    expect(mocks.state.updates[0].values.metadata).toContain('"keep":true')
+    expect(mocks.state.updates[0].values.metadata).toContain('"agentBriefVersion":3')
   })
 
   it('handles empty latest state, explicit empty lists, and missing previous brief fields', async () => {

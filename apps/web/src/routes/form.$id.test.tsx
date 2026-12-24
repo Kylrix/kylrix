@@ -3,8 +3,10 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 
+const RouteComponent = (Route as any).component
+
 const mocks = vi.hoisted(() => ({
-  loaderData: {} as Record<string, unknown>,
+  loaderData: {},
   getCurrentSession: vi.fn(),
   getPublicForm: vi.fn(),
   submitFormResponse: vi.fn(),
@@ -143,7 +145,7 @@ describe('public form loader and head', () => {
   it('loads session, form, and comments with fallback handling', async () => {
     mocks.getPublicForm.mockResolvedValueOnce(form({ id: 'form9' }))
     mocks.listObjectComments.mockResolvedValueOnce([{ id: 'c1' }])
-    await expect(Route.loader({ params: { id: 'form9' } } as never)).resolves.toEqual({
+    await expect((Route as any).loader({ params: { id: 'form9' } })).resolves.toEqual({
       signedIn: true,
       form: form({ id: 'form9' }),
       comments: [{ id: 'c1' }],
@@ -155,7 +157,7 @@ describe('public form loader and head', () => {
     mocks.getCurrentSession.mockRejectedValueOnce(new Error('session'))
     mocks.getPublicForm.mockResolvedValueOnce(form({ id: 'form8' }))
     mocks.listObjectComments.mockRejectedValueOnce(new Error('comments'))
-    await expect(Route.loader({ params: { id: 'form8' } } as never)).resolves.toEqual({
+    await expect((Route as any).loader({ params: { id: 'form8' } })).resolves.toEqual({
       signedIn: false,
       form: form({ id: 'form8' }),
       comments: [],
@@ -163,7 +165,7 @@ describe('public form loader and head', () => {
 
     mocks.getPublicForm.mockRejectedValueOnce(new Error('closed'))
     mocks.listObjectComments.mockReset()
-    await expect(Route.loader({ params: { id: 'bad' } } as never)).resolves.toEqual({
+    await expect((Route as any).loader({ params: { id: 'bad' } })).resolves.toEqual({
       signedIn: true,
       form: null,
       comments: [],
@@ -172,10 +174,10 @@ describe('public form loader and head', () => {
   })
 
   it('builds head metadata with form and fallback values', () => {
-    Route.head({
+    (Route as any).head({
       loaderData: { form: form({ title: 'Feedback', description: 'Share thoughts' }) },
       params: { id: 'form1' },
-    } as never)
+    })
     expect(mocks.pageHead).toHaveBeenLastCalledWith({
       title: 'Feedback · Kylrix',
       description: 'Share thoughts',
@@ -185,10 +187,10 @@ describe('public form loader and head', () => {
       type: 'article',
     })
 
-    Route.head({
+    ;(Route as any).head({
       loaderData: { form: form({ title: '', description: '' }) },
       params: { id: 'form2' },
-    } as never)
+    })
     expect(mocks.pageHead).toHaveBeenLastCalledWith(
       expect.objectContaining({
         title: 'Form · Kylrix',
@@ -197,7 +199,7 @@ describe('public form loader and head', () => {
       }),
     )
 
-    Route.head({ loaderData: null, params: { id: 'x' } } as never)
+    ;(Route as any).head({ loaderData: null, params: { id: 'x' } })
     expect(mocks.pageHead).toHaveBeenLastCalledWith(
       expect.objectContaining({
         title: 'Form · Kylrix',
@@ -211,7 +213,7 @@ describe('public form loader and head', () => {
 describe('public form page states', () => {
   it('renders unavailable, closed, and empty form states', () => {
     mocks.loaderData = { signedIn: false, form: null, comments: [] }
-    const unavailable = render(<Route.component />)
+    const unavailable = render(<RouteComponent />)
     expect(screen.getByText('This form is not open')).toBeInTheDocument()
     expect(
       screen.getByText('It may be a draft, closed, or the link is wrong.'),
@@ -224,7 +226,7 @@ describe('public form page states', () => {
       form: form({ isClosed: true }),
       comments: [],
     }
-    const closed = render(<Route.component />)
+    const closed = render(<RouteComponent />)
     expect(screen.getByText('This form is closed')).toBeInTheDocument()
     expect(screen.getByText('The owner is no longer accepting responses.')).toBeInTheDocument()
     expect(screen.getByTestId('workspace-bar')).toBeInTheDocument()
@@ -235,7 +237,7 @@ describe('public form page states', () => {
       form: form({ title: 'Empty Form', description: 'Details' }),
       comments: [],
     }
-    const empty = render(<Route.component />)
+    const empty = render(<RouteComponent />)
     expect(screen.getByRole('heading', { name: 'Empty Form' })).toBeInTheDocument()
     expect(screen.getByTestId('markdown')).toHaveTextContent('Details')
     expect(screen.getByText('This form has no questions yet.')).toBeInTheDocument()
@@ -247,7 +249,7 @@ describe('public form page states', () => {
       form: form({ title: 'Empty Form', description: '' }),
       comments: [],
     }
-    render(<Route.component />)
+    render(<RouteComponent />)
     expect(screen.queryByTestId('markdown')).not.toBeInTheDocument()
     expect(mocks.workspaceBar).toHaveBeenLastCalledWith(
       expect.objectContaining({
@@ -268,7 +270,7 @@ describe('public form page states', () => {
       }),
       comments: [],
     }
-    render(<Route.component />)
+    render(<RouteComponent />)
     expect(screen.getByText('Required question')).toBeInTheDocument()
     fireEvent.submit(screen.getByRole('button', { name: 'Continue' }).closest('form')!)
     expect(screen.getByText('Please answer “Name”')).toBeInTheDocument()
@@ -298,7 +300,7 @@ describe('public form page states', () => {
       }),
       comments: [],
     }
-    render(<Route.component />)
+    render(<RouteComponent />)
     fireEvent.click(screen.getByRole('button', { name: 'B' }))
     fireEvent.click(screen.getByRole('button', { name: 'A' }))
     await act(async () => {
@@ -334,7 +336,7 @@ describe('public form page states', () => {
       }),
       comments: [],
     }
-    render(<Route.component />)
+    render(<RouteComponent />)
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
     expect(screen.getByText('2 of 2')).toBeInTheDocument()
     fireEvent.submit(screen.getByRole('button', { name: 'Submit' }).closest('form')!)
@@ -370,7 +372,7 @@ describe('public form page states', () => {
       }),
       comments: [],
     }
-    render(<Route.component />)
+    render(<RouteComponent />)
     fireEvent.click(screen.getByRole('button', { name: '' }))
     fireEvent.click(screen.getByRole('button', { name: 'Red' }))
     fireEvent.click(screen.getByRole('button', { name: 'Blue' }))
@@ -399,7 +401,7 @@ describe('public form page states', () => {
         comments: [],
       }
       mocks.submitFormResponse.mockClear()
-      const view = render(<Route.component />)
+      const view = render(<RouteComponent />)
       const input = fieldInput()
       expect(input.tagName).toBe('INPUT')
       expect((input as HTMLInputElement).type).toBe(
@@ -430,7 +432,7 @@ describe('public form page states', () => {
       }),
       comments: [],
     }
-    render(<Route.component />)
+    render(<RouteComponent />)
     const first = fieldInput()
     expect(first.tagName).toBe('TEXTAREA')
     fireEvent.change(first, { target: { value: 'Some notes' } })
@@ -456,7 +458,7 @@ describe('public form page states', () => {
       comments: [{ id: 'c1' }],
     }
     mocks.submitFormResponse.mockRejectedValueOnce(new Error('Form is closed'))
-    render(<Route.component />)
+    render(<RouteComponent />)
     fireEvent.change(fieldInput(), { target: { value: 'Hello' } })
     fireEvent.click(screen.getByRole('button', { name: 'Submit' }))
     await wait()

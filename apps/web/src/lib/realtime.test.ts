@@ -260,7 +260,7 @@ describe('connectRealtime parsing and polling', () => {
     const remotes = capture<CustomEvent>('kylrix-remote-change')
     const connected = capture<CustomEvent>('kylrix:realtime:connected')
 
-    const events = [
+    const events: any[] = [
       {
         kind: 'notes',
         action: 'create',
@@ -787,7 +787,7 @@ describe('connectRealtime websocket', () => {
       room: 'room-1',
       signingKey: SIGNING_HEX,
     })
-    mocks.importKey.mockResolvedValueOnce(null as never)
+    mocks.importKey.mockResolvedValueOnce(null)
     connect()
     await flush()
     expect(sockets).toHaveLength(0)

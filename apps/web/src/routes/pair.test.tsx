@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   loaderData: { signedIn: true },
-  search: {} as { code?: string },
+  search: {},
   verifyPairing: vi.fn(),
   approvePairing: vi.fn(),
   getAuthorizeGateStatus: vi.fn(),

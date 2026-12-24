@@ -188,12 +188,12 @@ describe('applyWorkspaceMoveFields', () => {
 
   it('normalizes target workspace ids and rejects non-workspace scopes', () => {
     for (const value of [null, undefined, '', '   ', 'personal', 'INBOX', 'Default', 'guest']) {
-      const moved = applyWorkspaceMoveFields('idea', { id: 'i1' }, value as never, updatedAt)
+      const moved: any = applyWorkspaceMoveFields('idea', { id: 'i1' }, value as never, updatedAt)
       expect(moved.workspaceId).toBeNull()
       expect(moved.isWorkspace).toBe(false)
       expect(moved.updatedAt).toBe(updatedAt)
     }
-    const moved = applyWorkspaceMoveFields('idea', { id: 'i1' }, '  ws-1  ', updatedAt)
+    const moved: any = applyWorkspaceMoveFields('idea', { id: 'i1' }, '  ws-1  ', updatedAt)
     expect(moved.workspaceId).toBe('ws-1')
     expect(moved.isWorkspace).toBe(true)
   })

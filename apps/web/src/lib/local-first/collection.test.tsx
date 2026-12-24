@@ -2,7 +2,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-type Entry<T = Record<string, unknown>> = { items: T[]; savedAt?: string | null }
+type Entry<T = unknown> = { items: T[]; savedAt?: string | null }
 type LocalChange = { store: string; id?: string }
 
 const state = vi.hoisted(() => ({
@@ -333,7 +333,7 @@ describe('useLocalFirstCollection local state', () => {
           initialFromServer: Boolean(initialRows),
           initialOffline: cacheName === 'ideas',
         }),
-      { initialProps: { cacheName: 'ideas' as string, initialRows: undefined as unknown[] | undefined } },
+      { initialProps: { cacheName: 'ideas', initialRows: undefined as unknown[] | undefined } },
     )
     await flush()
     expect(result.current.rows).toEqual([])
@@ -722,7 +722,8 @@ describe('useLocalFirstCollection fetching', () => {
     expect(fetchRemote).toHaveBeenCalledTimes(1)
     unmount()
 
-    state.caches?.clear?.()
+    state.entries.clear()
+    state.sync.clear()
     const mapped = 'ideas'
     const fetchMapped = vi.fn(async () => [{ id: 'remote-mapped' }])
     const view = renderHook(() =>
@@ -1160,7 +1161,7 @@ describe('useLocalFirstCollection fetching', () => {
       .fn<() => Promise<unknown[]>>()
       .mockReturnValueOnce(first.promise)
       .mockReturnValueOnce(second.promise)
-    const { result, unmount } = renderHook(() =>
+    const { result } = renderHook(() =>
       useLocalFirstCollection({ cacheName: cache, fetchRemote }),
     )
     await flush()

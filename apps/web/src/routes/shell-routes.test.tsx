@@ -41,7 +41,7 @@ beforeEach(() => {
 describe('layout routes', () => {
   it('renders an outlet for each section layout', () => {
     for (const route of [EventsRoute, FormsRoute, GoalsRoute, VaultRoute]) {
-      const Component = route.component as () => ReactNode
+      const Component = (route as any).component as () => ReactNode
       render(Component())
       expect(screen.getAllByTestId('outlet').length).toBeGreaterThan(0)
     }

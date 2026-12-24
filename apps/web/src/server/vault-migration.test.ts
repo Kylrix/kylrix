@@ -592,7 +592,7 @@ describe('migrateLegacyWorkspaceObject', () => {
     for (const mutation of invalidMutations) {
       queueMigrationBase()
       const meta = migrationMeta(mutation)
-      if (mutation.dek === undefined) delete meta.dek
+      if (mutation.dek === undefined) delete (meta as any).dek
       await expect(
         (migrateLegacyWorkspaceObject as any)({
           data: migrationInput({ metadata: JSON.stringify(meta) }),

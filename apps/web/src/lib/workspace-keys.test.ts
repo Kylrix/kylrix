@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  bytesToBase64,
-  parseKeyToBytes,
-  sealFields,
-  unwrapDekBase64,
-  unsealFieldsStrict,
-} from './vault-crypto'
+import { bytesToBase64 } from './vault-crypto'
 import {
   decodeWdek,
   encodeWdek,

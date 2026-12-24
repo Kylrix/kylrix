@@ -6,9 +6,10 @@ import {
   resolveTheme,
   subscribeTheme,
   THEME_COLORS,
-  THEME_STORAGE_KEY,
-  type ThemeChoice,
+  THEME_STORAGE_KEY
+  
 } from './theme'
+import type {ThemeChoice} from './theme';
 
 describe('theme helpers', () => {
   beforeEach(() => {
@@ -24,9 +25,9 @@ describe('theme helpers', () => {
   it('resolves explicit and system theme choices', () => {
     expect(resolveTheme('light')).toBe('light')
     expect(resolveTheme('dark')).toBe('dark')
-    window.matchMedia = vi.fn().mockReturnValue({ matches: true }) as unknown as typeof window.matchMedia
+    window.matchMedia = vi.fn().mockReturnValue({ matches: true })
     expect(resolveTheme('system')).toBe('dark')
-    window.matchMedia = vi.fn().mockReturnValue({ matches: false }) as unknown as typeof window.matchMedia
+    window.matchMedia = vi.fn().mockReturnValue({ matches: false })
     expect(resolveTheme('system')).toBe('light')
   })
 

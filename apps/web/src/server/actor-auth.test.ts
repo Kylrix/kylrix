@@ -480,7 +480,6 @@ describe('bootstrapActor', () => {
     expect(result.recovery).not.toHaveProperty('warning')
     expect(result.nextSteps).toHaveLength(5)
 
-    mocks.records.records
     mocks.provisionManagedVaultForUser.mockResolvedValueOnce({
       mek: Buffer.alloc(32, 2),
     })
@@ -542,7 +541,7 @@ describe('bootstrapActor', () => {
       },
       { clientKey: 'ip-3' },
     )
-    expect(managedAndPersonal.keychain.mode).toBe('self_custodial')
+    expect((managedAndPersonal as any).keychain.mode).toBe('self_custodial')
 
     mocks.provisionManagedVaultForUser.mockResolvedValueOnce({
       mek: Buffer.alloc(32, 6),
@@ -555,7 +554,7 @@ describe('bootstrapActor', () => {
       },
       { clientKey: 'ip-4' },
     )
-    expect(third.keychain.mode).toBe('self_custodial')
+    expect((third as any).keychain.mode).toBe('self_custodial')
     expect(mocks.upsertPersonalPasswordKeychain).toHaveBeenCalledTimes(3)
 
     mocks.provisionManagedVaultForUser.mockResolvedValueOnce({
@@ -566,7 +565,7 @@ describe('bootstrapActor', () => {
       { masterPass: 'master-password-4' },
       { clientKey: 'ip-5' },
     )
-    expect(personalOnly.keychain.mode).toBe('managed_and_personal')
+    expect((personalOnly as any).keychain.mode).toBe('managed_and_personal')
     expect(mocks.disableManagedKeys).toHaveBeenCalledTimes(3)
   })
 
@@ -1234,7 +1233,7 @@ describe('setActorMasterPassword', () => {
       'new-master-password',
       currentMek,
     )
-    expect(changed.keychain.mode).toBe('managed_and_personal')
+    expect((changed as any).keychain.mode).toBe('managed_and_personal')
 
     mocks.queues.select.push([{ id: 'u1' }])
     mocks.resolveManagedMek.mockResolvedValueOnce(null)
@@ -1440,7 +1439,7 @@ describe('recoverActor', () => {
       emailVerified: false,
       username: null,
     })
-    expect(unverified.keychain.managedEnabled).toBe(false)
+    expect((unverified as any).keychain.managedEnabled).toBe(false)
   })
 
   it('handles credential aliases, missing inputs, and bad accounts or passwords', async () => {

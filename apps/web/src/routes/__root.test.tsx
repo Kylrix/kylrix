@@ -102,7 +102,7 @@ beforeEach(() => {
 
 describe('root route head and error pages', () => {
   it('builds document meta and links with configured realtime host', () => {
-    const head = (Route.head as () => Record<string, unknown>)()
+    const head = ((Route as any).head as () => Record<string, unknown>)()
     const meta = head.meta as Array<Record<string, string>>
     expect(meta).toContainEqual({ charSet: 'utf-8' })
     expect(meta).toContainEqual({
@@ -118,14 +118,14 @@ describe('root route head and error pages', () => {
   })
 
   it('falls back to none when no realtime host is configured', () => {
-    mocks.configuredRealtimeHost.mockReturnValue(null)
-    const head = (Route.head as () => Record<string, unknown>)()
+    mocks.configuredRealtimeHost.mockReturnValue(null as any)
+    const head = ((Route as any).head as () => Record<string, unknown>)()
     const meta = head.meta as Array<Record<string, string>>
     expect(meta).toContainEqual({ name: 'kylrix-realtime-host', content: 'none' })
   })
 
   it('renders the not found page', () => {
-    const NotFound = Route.notFoundComponent as () => ReactNode
+    const NotFound = (Route as any).notFoundComponent as () => ReactNode
     render(<NotFound />)
     expect(screen.getByText('404')).toBeInTheDocument()
     expect(screen.getByText('That page does not exist or has moved.')).toBeInTheDocument()
@@ -133,7 +133,7 @@ describe('root route head and error pages', () => {
   })
 
   it('renders error messages and reset actions', () => {
-    const ErrorPage = Route.errorComponent as (props: {
+    const ErrorPage = (Route as any).errorComponent as (props: {
       error: unknown
       reset: () => void
     }) => ReactNode
@@ -158,7 +158,7 @@ describe('root route head and error pages', () => {
 
 describe('root document shell', () => {
   it('renders providers, theme bootstrap, layout margin, devtools, and purge effect', () => {
-    const Shell = Route.shellComponent as (props: { children: ReactNode }) => ReactNode
+    const Shell = (Route as any).shellComponent as (props: { children: ReactNode }) => ReactNode
     const { container, rerender } = render(
       <Shell>
         <main>Page content</main>

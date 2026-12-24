@@ -25,7 +25,7 @@ const mocks = vi.hoisted(() => {
     insertError: null as unknown,
     executeCalls: [] as Array<{ sql: string; args: unknown[] }>,
     executeImpl: ((_sql: string, _args: unknown[]) => ({ rows: [] })) as (sql: string, args: unknown[]) => any,
-    sendLoopsImpl: (input: any) => ({ success: true }) as any,
+    sendLoopsImpl: (_input: any) => ({ success: true }) as any,
     sendLoopsCalls: [] as any[],
     aiCompletion: undefined as any,
     aiError: null as unknown,
@@ -118,7 +118,6 @@ const mocks = vi.hoisted(() => {
     },
   }
 
-  const field = (name: string) => ({ __field: name })
   const table = (name: string) =>
     new Proxy({}, { get: (_target, prop) => ({ __table: name, __field: String(prop) }) })
   const schema = {

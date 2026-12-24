@@ -104,7 +104,7 @@ describe('flow store', () => {
 
     const updated = buildPendingFlowUpdate(
       { ...base, localOnly: false, shareChanged: true } as never,
-      { steps: [{ id: 's2' }, { id: 's3' }], triggers: [{ id: 't2' }], isPublic: undefined },
+      { steps: [{ id: 's2' }, { id: 's3' }] as any, triggers: [{ id: 't2' }] as any, isPublic: undefined },
     )
     expect(updated).toMatchObject({
       pendingAction: 'update',

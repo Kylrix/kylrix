@@ -138,19 +138,6 @@ const invokeDisabledClick = (element: HTMLElement) => {
   })
 }
 
-const member = (overrides: Record<string, unknown> = {}) =>
-
-({
-    userId: 'user-1',
-    name: 'Alice Member',
-    email: 'alice@example.com',
-    username: 'alice',
-    role: 'member',
-    scope: 'read',
-    keychainScope: false,
-    ...overrides,
-  }) as any
-
 const defaultInvite = (overrides: Record<string, unknown> = {}) =>
 
 ({

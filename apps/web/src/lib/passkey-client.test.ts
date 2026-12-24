@@ -36,12 +36,13 @@ vi.mock('./vault-crypto', () => ({
 
 import {
   performPasskeyRegistration,
-  unlockMekWithPasskey,
-  type PasskeyUnlockEntry,
+  unlockMekWithPasskey
+  
 } from './passkey-client'
+import type {PasskeyUnlockEntry} from './passkey-client';
 
 const PRF_SALT = new TextEncoder().encode('kylrix-unified-salt-v1')
-const MEK = new Uint8Array([10, 11, 12]) as Uint8Array<ArrayBuffer>
+const MEK = new Uint8Array([10, 11, 12])
 
 function parsedMeta(overrides: Record<string, unknown> = {}) {
   return {
@@ -305,7 +306,7 @@ describe('unlockMekWithPasskey', () => {
     mocks.startAuthentication.mockReturnValueOnce(
       new Promise((resolve) => {
         resolveAuth = resolve
-      }) as never,
+      }),
     )
     const midAbort = new AbortController()
     const pending = unlockMekWithPasskey({
@@ -315,7 +316,7 @@ describe('unlockMekWithPasskey', () => {
     await Promise.resolve()
     midAbort.abort()
     await expect(pending).resolves.toEqual({ ok: false, reason: 'cancelled' })
-    resolveAuth?.(authResponse(new Uint8Array([1]).buffer))
+    ;(resolveAuth as ((value: unknown) => void) | null)?.(authResponse(new Uint8Array([1]).buffer))
 
     const abortError = Object.assign(new Error('aborted'), { name: 'AbortError' })
     mocks.startAuthentication.mockRejectedValueOnce(abortError)

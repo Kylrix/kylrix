@@ -669,7 +669,7 @@ describe('createSponsorshipCheckout', () => {
     const fn = castServer(createSponsorshipCheckout)
     const adapter = {
       id: 'crypto-provider',
-      createCheckoutSession: vi.fn(async () => ({
+      createCheckoutSession: vi.fn(async (..._args: any[]) => ({
         id: 'checkout-guest',
         url: 'https://checkout.example/guest',
       })),
@@ -711,7 +711,7 @@ describe('createSponsorshipCheckout', () => {
         }),
       },
     })
-    const checkoutOptions = adapter.createCheckoutSession.mock.calls[0]![0]
+    const checkoutOptions = adapter.createCheckoutSession.mock.calls[0][0]
     const notify = new URL(checkoutOptions.notifyUrl)
     expect(notify.origin + notify.pathname).toBe('https://notify.example/pay')
     expect(notify.searchParams.get('existing')).toBe('1')

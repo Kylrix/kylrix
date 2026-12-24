@@ -188,7 +188,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-const triggerContextMenu = (target: EventTarget) => {
+const triggerContextMenu = (target: Node) => {
   fireEvent.contextMenu(target)
 }
 
@@ -291,7 +291,7 @@ describe('ContextMenuProvider core', () => {
       }),
     )
     expect(screen.queryByTestId('menu-panel')).not.toBeInTheDocument()
-    const pushed = mocks.sidebar.push.mock.calls[0]![0] as {
+    const pushed = mocks.sidebar.push.mock.calls[0][0] as {
       render: (api: { close: () => void }) => ReactNode
     }
     const api = { close: vi.fn() }
@@ -316,7 +316,7 @@ describe('ContextMenuProvider core', () => {
       'object-context-actions',
       expect.objectContaining({ render: expect.any(Function) }),
     )
-    const updatePatch = mocks.sidebar.update.mock.calls[0]![1] as {
+    const updatePatch = mocks.sidebar.update.mock.calls[0][1] as {
       render: (api: { close: () => void }) => ReactNode
     }
     const updateView = render(<>{updatePatch.render({ close: vi.fn() })}</>)
@@ -337,7 +337,7 @@ describe('ContextMenuProvider core', () => {
     const view = renderProvider()
     await flush()
     expect(mocks.mediaListeners.length).toBe(1)
-    const firstListener = mocks.mediaListeners[0]!
+    const firstListener = mocks.mediaListeners[0]
     mocks.mediaMatches = true
     act(() => {
       firstListener()
@@ -347,7 +347,7 @@ describe('ContextMenuProvider core', () => {
     fireEvent.click(screen.getByRole('button', { name: 'open-custom' }))
     await flush()
     expect(mocks.sidebar.push).toHaveBeenCalled()
-    const activeListener = mocks.mediaListeners[mocks.mediaListeners.length - 1]!
+    const activeListener = mocks.mediaListeners[mocks.mediaListeners.length - 1]
     mocks.mediaMatches = false
     act(() => {
       activeListener()
@@ -626,7 +626,7 @@ describe('ContextMenuProvider global context menu', () => {
 
 describe('ContextMenuProvider region text', () => {
   const openAndCopy = async (
-    view: ReturnType<typeof renderProvider>,
+    _view: ReturnType<typeof renderProvider>,
     element: HTMLElement,
     expected: string | null,
   ) => {

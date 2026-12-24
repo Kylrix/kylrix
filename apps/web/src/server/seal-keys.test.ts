@@ -398,16 +398,12 @@ function sekRow(
 function userSealEnvelope(
   plaintext: string,
   userId: string,
-  sekKey = Buffer.alloc(32, 0x33),
+  sekKey: Buffer = Buffer.alloc(32, 0x33),
 ) {
   return `sek1:${encryptEnvelope(plaintext, sekKey, `kylrix:sek:${userId}`)}`
 }
 
-function queueSelect(...entries: unknown[]) {
-  mocks.queues.select.push(...entries)
-}
-
-function pushSelectResult(...results: unknown[][]) {
+function pushSelectResult(...results: any[]) {
   for (const result of results) mocks.queues.select.push(result)
 }
 
@@ -436,7 +432,7 @@ describe('ensureSealTables', () => {
   })
 
   it('treats present definitions with null sql as empty and rejects partial schemas', async () => {
-    const scenarios: Array<Record<string, string | null>> = [
+    const scenarios: Array<Record<string, string | null | undefined>> = [
       { convenience_settings: undefined },
       { idx_seal_roots_active: undefined },
       { seal_roots: 'CREATE TABLE seal_roots (id TEXT, sealed_root TEXT)' },
@@ -661,7 +657,7 @@ describe('master password and envelope primitives', () => {
     const generated = mod.generateManagedPassword(64)
     expect(generated).toHaveLength(64)
     expect(generated).toMatch(
-      /^[a-zA-Z0-9!@#$%^&*()\-_=+\[\]{};:,.<>?]+$/,
+      /^[a-zA-Z0-9!@#$%^&*()\-_=+[\]{};:,.<>?]+$/,
     )
 
     // no personal keychain: convenience is enabled, management requires a seal row

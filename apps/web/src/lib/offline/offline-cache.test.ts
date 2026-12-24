@@ -24,7 +24,7 @@ vi.mock('./store', () => ({
   createLocalStore: (name: string) => ({
     list: async () => [...getMap(name).values()],
     save: async (row: { id: string }) => {
-      getMap(name).set(row.id, row as unknown as Record<string, unknown>)
+      getMap(name).set(row.id, row)
     },
     remove: async (id: string) => {
       getMap(name).delete(id)
@@ -231,7 +231,7 @@ describe('notification-reads', () => {
 describe('trash-restore-queue', () => {
   it('queues, settles and flushes pending restores', async () => {
     expect(await listPendingTrashRestores()).toEqual([])
-    await queueTrashRestore('note', 'del-1')
+    await queueTrashRestore('note' as any, 'del-1')
     await queueTrashRestore('goal', 'del-2', '2026-01-01T00:00:00.000Z')
     expect(state.enqueued).toHaveLength(2)
     expect(state.enqueued[1]?.extra).toEqual({ expectedUpdatedAt: '2026-01-01T00:00:00.000Z' })
@@ -275,7 +275,7 @@ describe('trash-restore-queue', () => {
   })
 
   it('ignores settling missing entries', async () => {
-    await settleTrashRestore('note', 'none')
+    await settleTrashRestore('note' as any, 'none')
     expect(state.cache.has('trash-restores')).toBe(false)
   })
 })
@@ -317,7 +317,7 @@ describe('idea store', () => {
     await saveLocalIdea(deleted)
     await restoreLocalIdea('missing')
     const remote = { ...built, id: 'remote', localOnly: false, pendingAction: undefined as never }
-    await saveLocalIdea({ ...remote, pendingDelete: true, updatedAt: '2026-03-01T00:00:00.000Z' })
+    await saveLocalIdea({ ...remote, pendingDelete: true, updatedAt: '2026-03-01T00:00:00.000Z' } as any)
     await restoreLocalIdea('remote')
     expect((await getLocalIdea('remote'))?.pendingDelete).toBeUndefined()
     await restoreLocalIdea(deleted.id)
@@ -395,7 +395,7 @@ describe('goal store', () => {
     expect(await getLocalGoal('x')).toBeNull()
 
     expect(buildPendingGoalUpdate(goal, { reminderEnabled: false }, true)).toMatchObject({ pendingAction: 'create', reminderChanged: true, shareChanged: true })
-    expect(buildPendingGoalUpdate({ ...goal, localOnly: false, pendingAction: undefined, reminderChanged: true } as never, { title: 'x' })).toMatchObject({ pendingAction: 'update', reminderChanged: true })
+    expect(buildPendingGoalUpdate({ ...goal, localOnly: false, pendingAction: undefined, reminderChanged: true }, { title: 'x' })).toMatchObject({ pendingAction: 'update', reminderChanged: true })
     expect(buildPendingGoalUpdate({ ...goal, localOnly: false, pendingAction: undefined }, { reminderEnabled: true }).reminderChanged).toBe(false)
 
     await saveLocalGoal(buildPendingGoalDelete(goal))
@@ -421,11 +421,11 @@ describe('flow store', () => {
     expect(await getLocalFlow(flow.id)).toEqual(flow)
     expect(await getLocalFlow('missing')).toBeNull()
 
-    const detail = { ...flow, steps: [{ id: 's1' }], triggers: [{ id: 't1' }] } as never
-    const updated = buildPendingFlowUpdate(detail, { name: 'New', steps: [{ id: 's2' }, { id: 's3' }], isPublic: true })
+    const detail: any = { ...flow, steps: [{ id: 's1' }], triggers: [{ id: 't1' }] }
+    const updated = buildPendingFlowUpdate(detail, { name: 'New', steps: [{ id: 's2' }, { id: 's3' }] as any, isPublic: true })
     expect(updated).toMatchObject({ stepCount: 2, triggerCount: 1, detailSteps: [{ id: 's2' }, { id: 's3' }], detailTriggers: [{ id: 't1' }], pendingAction: 'create', shareChanged: true })
     const remoteUpdate = buildPendingFlowUpdate(
-      { ...detail, localOnly: false, pendingAction: undefined, shareChanged: true } as never,
+      { ...detail, localOnly: false, pendingAction: undefined, shareChanged: true },
       {},
     )
     expect(remoteUpdate).toMatchObject({ pendingAction: 'update', shareChanged: true, stepCount: 1, triggerCount: 1 })

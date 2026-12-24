@@ -1,6 +1,45 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+function collectEvents(names: string[]) {
+  const events: Array<{ type: string; detail?: unknown }> = []
+  const listeners = names.map((name) => {
+    const listener = (event: Event) => {
+      events.push({ type: name, detail: (event as CustomEvent).detail })
+    }
+    window.addEventListener(name, listener)
+    return { name, listener }
+  })
+  return {
+    events,
+    stop() {
+      for (const { name, listener } of listeners) {
+        window.removeEventListener(name, listener)
+      }
+    },
+  }
+}
+
+const SYNC_EVENTS = [
+  'kylrix-local-synced',
+  'kylrix-local-sync-error',
+  'kylrix-local-sync-conflict',
+  'kylrix-local-restored',
+  'kylrix:vault-changed',
+  'kylrix:totp-changed',
+  'kylrix:trash-changed',
+]
+
+function deferredEvent<T>() {
+  let resolve!: (value: T) => void
+  let reject!: (reason?: unknown) => void
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
 const mocks = vi.hoisted(() => {
   const state = {
     pending: [] as Array<Record<string, unknown>>,
@@ -14,7 +53,7 @@ const mocks = vi.hoisted(() => {
     failAgentMessages: false,
     failAgentCheckpoints: false,
   }
-  const fns: Record<string, ReturnType<typeof vi.fn>> = {
+  const fns = {
     ackPending: vi.fn(),
     enqueuePending: vi.fn(),
     enqueuePendingMove: vi.fn(),

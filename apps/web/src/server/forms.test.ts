@@ -540,7 +540,7 @@ describe('createForm', () => {
           { id: '   ', label: 'Blank id', type: 'email', options: 'nope' },
           {},
         ],
-      },
+      } as any,
     })
     expect(result).toMatchObject({
       id: 'new-id',
@@ -1164,7 +1164,7 @@ describe('submitFormResponse', () => {
             bool: false,
             list: ['a', 'b'],
           },
-        },
+        } as any,
       }),
     ).toEqual({ ok: true })
 

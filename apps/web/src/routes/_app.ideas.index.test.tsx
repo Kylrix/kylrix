@@ -3,6 +3,8 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 
+const RouteComponent = (Route as any).component
+
 const mocks = vi.hoisted(() => ({
   loaderData: {
     signedIn: true,
@@ -350,8 +352,8 @@ beforeEach(() => {
 
 describe('ideas index loader and search', () => {
   it('builds head and validates search values', () => {
-    expect(Route.head()).toEqual({ kind: 'head', key: 'ideas' })
-    const validate = Route.validateSearch as (search: Record<string, unknown>) => {
+    expect((Route as any).head()).toEqual({ kind: 'head', key: 'ideas' })
+    const validate = (Route as any).validateSearch as (search: Record<string, unknown>) => {
       new?: boolean
     }
     expect(validate({ new: true })).toEqual({ new: true })
@@ -363,14 +365,14 @@ describe('ideas index loader and search', () => {
 
   it('loads shell state in browser and session/ideas on server', async () => {
     mocks.getShellState.mockReturnValueOnce(null)
-    await expect(Route.loader()).resolves.toEqual({
+    await expect((Route as any).loader()).resolves.toEqual({
       signedIn: false,
       ideas: [],
       offline: false,
       fromServer: false,
     })
     mocks.getShellState.mockReturnValueOnce({ user: { id: 'u1' } })
-    await expect(Route.loader()).resolves.toEqual({
+    await expect((Route as any).loader()).resolves.toEqual({
       signedIn: true,
       ideas: [],
       offline: false,
@@ -381,7 +383,7 @@ describe('ideas index loader and search', () => {
     vi.stubGlobal('window', undefined)
     try {
       mocks.listIdeas.mockResolvedValueOnce([ideaRow({ id: 'remote' })])
-      await expect(Route.loader()).resolves.toEqual({
+      await expect((Route as any).loader()).resolves.toEqual({
         signedIn: true,
         ideas: [ideaRow({ id: 'remote' })],
         offline: false,
@@ -389,9 +391,9 @@ describe('ideas index loader and search', () => {
       })
       mocks.getCurrentSession.mockResolvedValueOnce(null)
       mocks.listIdeas.mockResolvedValueOnce([])
-      await expect(Route.loader()).resolves.toMatchObject({ signedIn: false })
+      await expect((Route as any).loader()).resolves.toMatchObject({ signedIn: false })
       mocks.listIdeas.mockRejectedValueOnce(new Error('offline'))
-      await expect(Route.loader()).resolves.toEqual({
+      await expect((Route as any).loader()).resolves.toEqual({
         signedIn: false,
         ideas: [],
         offline: true,
@@ -406,7 +408,7 @@ describe('ideas index loader and search', () => {
 describe('ideas index page', () => {
   it('renders empty state, composer controls, and workspace options', async () => {
     mocks.storedWorkspaceId = null
-    render(<Route.component />)
+    render(<RouteComponent />)
     expect(screen.getByText('No ideas yet')).toBeInTheDocument()
     expect(screen.getByText('Start typing now to capture your first idea.')).toBeInTheDocument()
     expect(screen.getByTestId('idea-composer')).toHaveAttribute('data-open', 'false')
@@ -438,7 +440,7 @@ describe('ideas index page', () => {
       ideaRow({ id: 'one', title: 'One', tags: ['alpha', 'beta'] }),
       ideaRow({ id: 'two', title: 'Two', tags: ['beta'], isPinned: true }),
     ]
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     expect(screen.getByTestId('idea-composer')).toHaveAttribute('data-open', 'true')
     expect(screen.getByText('Pinned')).toBeInTheDocument()
     expect(screen.getByText('All Ideas (1)')).toBeInTheDocument()
@@ -468,7 +470,7 @@ describe('ideas index page', () => {
     // Removing all scoped ideas while a tag is selected shows the tag-empty state.
     mocks.collectionRows = [ideaRow({ id: 'two' })]
     mocks.mergedRows = []
-    view.rerender(<Route.component />)
+    view.rerender(<RouteComponent />)
     expect(screen.getByText('Nothing under this tag')).toBeInTheDocument()
     expect(screen.getByText('Try another tag or clear the filter.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Create your first idea' })).not.toBeInTheDocument()
@@ -482,7 +484,7 @@ describe('ideas index page', () => {
       ideaRow({ id: 'many', tags: manyTags }),
       ideaRow({ id: 'dupe', tags: ['t1', 'extra'] }),
     ]
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     const options = mocks.useLocalFirstCollection.mock.calls.at(-1)![0] as {
       revalidateKey: string
     }
@@ -493,7 +495,7 @@ describe('ideas index page', () => {
     expect(screen.queryByRole('button', { name: 'extra' })).not.toBeInTheDocument()
 
     mocks.search = { new: true }
-    view.rerender(<Route.component />)
+    view.rerender(<RouteComponent />)
     expect(screen.getByTestId('idea-composer')).toHaveAttribute('data-open', 'true')
   })
 
@@ -504,7 +506,7 @@ describe('ideas index page', () => {
       ideaRow({ id: 'own-encrypted', title: 'Secret Own', isEncrypted: true, userId: 'u1' }),
       ideaRow({ id: 'other-plain', title: 'Plain Other', isEncrypted: false, userId: 'u2' }),
     ]
-    render(<Route.component />)
+    render(<RouteComponent />)
     expect(cardFor('other-encrypted')).toBeNull()
     expect(cardFor('own-encrypted')).not.toBeNull()
     expect(cardFor('other-plain')).not.toBeNull()
@@ -576,7 +578,7 @@ describe('ideas index page', () => {
       }),
       ideaRow({ id: 'hidden', workspaceId: 'excluded', isPublic: false }),
     ]
-    render(<Route.component />)
+    render(<RouteComponent />)
 
     expect(screen.getAllByTestId('object-card')).toHaveLength(8)
     expect(screen.getByText('Normal Idea')).toBeInTheDocument()
@@ -621,7 +623,7 @@ describe('ideas index page', () => {
       ideaRow({ id: 'draft', title: 'Draft', isPublic: false }),
       ideaRow({ id: 'untitled', title: '', isPublic: false }),
     ]
-    render(<Route.component />)
+    render(<RouteComponent />)
 
     fireEvent.click(within(cardFor('published')).getByRole('button', { name: 'Manage sharing' }))
     const publishedArgs = mocks.openShare.mock.calls.at(-1)![0] as {
@@ -669,7 +671,7 @@ describe('ideas index page', () => {
   it('opens login for share and pin actions when signed out', () => {
     mocks.shellUser = null
     mocks.mergedRows = [ideaRow({ id: 'i1', isPublic: false })]
-    render(<Route.component />)
+    render(<RouteComponent />)
     fireEvent.click(screen.getByRole('button', { name: 'Share idea' }))
     expect(mocks.openLogin).toHaveBeenCalledTimes(1)
     expect(mocks.openShare).not.toHaveBeenCalled()
@@ -725,7 +727,7 @@ describe('ideas index page', () => {
       }),
       ideaRow({ id: 'untitled-menu', title: '' }),
     ]
-    render(<Route.component />)
+    render(<RouteComponent />)
     const writeText = (navigator.clipboard as unknown as { writeText: ReturnType<typeof vi.fn> })
       .writeText
 

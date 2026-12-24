@@ -161,7 +161,7 @@ describe('syncGoalReminder', () => {
     ]
     await syncGoalReminder('user-1', 'g-1')
     expect(mocks.cancelScheduledJob).toHaveBeenCalledWith('user-1', 'job-old')
-    expect(metaOf(mocks.updates[0]!)).toEqual({ keep: 'yes', scheduled: false })
+    expect(metaOf(mocks.updates[0])).toEqual({ keep: 'yes', scheduled: false })
 
     mocks.updates = []
     mocks.selectQueue = [
@@ -178,7 +178,7 @@ describe('syncGoalReminder', () => {
     ]
     await syncGoalReminder('user-1', 'g-2')
     expect(mocks.cancelScheduledJob).toHaveBeenLastCalledWith('user-1', 'job-2')
-    expect(metaOf(mocks.updates[0]!)).toEqual({})
+    expect(metaOf(mocks.updates[0])).toEqual({})
   })
 
   it('creates, skips unchanged, and refreshes changed active goal reminders', async () => {
@@ -197,7 +197,7 @@ describe('syncGoalReminder', () => {
       },
       runAt: Date.parse('2026-01-01T11:50:00.000Z'),
     })
-    expect(metaOf(mocks.updates[0]!)).toEqual({
+    expect(metaOf(mocks.updates[0])).toEqual({
       scheduled: true,
       reminderJobId: 'job-new',
       reminderDueMs: Date.parse('2026-01-01T12:00:00.000Z'),
@@ -281,7 +281,7 @@ describe('syncEventReminder', () => {
     ]
     await syncEventReminder('user-1', 'e-1')
     expect(mocks.cancelScheduledJob).toHaveBeenCalledWith('user-1', 'job-event')
-    expect(metaOf(mocks.updates[0]!)).toEqual({ scheduled: false })
+    expect(metaOf(mocks.updates[0])).toEqual({ scheduled: false })
 
     mocks.updates = []
     mocks.selectQueue = [
@@ -304,7 +304,7 @@ describe('syncEventReminder', () => {
     expect(mocks.updates).toHaveLength(0)
     await syncEventReminder('user-1', 'e-3')
     expect(mocks.cancelScheduledJob).toHaveBeenLastCalledWith('user-1', 'deleted-job')
-    expect(metaOf(mocks.updates[0]!)).toEqual({})
+    expect(metaOf(mocks.updates[0])).toEqual({})
     await syncEventReminder('user-1', 'e-4')
     expect(mocks.updates).toHaveLength(1)
   })
@@ -324,7 +324,7 @@ describe('syncEventReminder', () => {
       },
       runAt: Date.parse('2026-01-01T11:50:00.000Z'),
     })
-    expect(metaOf(mocks.updates[0]!)).toEqual({
+    expect(metaOf(mocks.updates[0])).toEqual({
       scheduled: true,
       reminderJobId: 'job-new',
       reminderDueMs: Date.parse('2026-01-01T12:00:00.000Z'),
@@ -402,7 +402,7 @@ describe('reminder toggles', () => {
     ]
     await setGoalReminderEnabled('user-1', 'g-1', false)
     expect(mocks.cancelScheduledJob).toHaveBeenCalledWith('user-1', 'job-1')
-    expect(metaOf(mocks.updates[0]!)).toEqual({ keep: 'yes', scheduled: false })
+    expect(metaOf(mocks.updates[0])).toEqual({ keep: 'yes', scheduled: false })
 
     mocks.updates = []
     mocks.cancelScheduledJob.mockClear()
@@ -420,7 +420,7 @@ describe('reminder toggles', () => {
     ]
     await setGoalReminderEnabled('user-1', 'g-2', true)
     expect(mocks.cancelScheduledJob).toHaveBeenCalledWith('user-1', 'job-2')
-    expect(metaOf(mocks.updates[0]!)).toEqual({})
+    expect(metaOf(mocks.updates[0])).toEqual({})
     expect(mocks.selectQueue).toHaveLength(0)
     expect(mocks.updates).toHaveLength(1)
 
@@ -429,7 +429,7 @@ describe('reminder toggles', () => {
     mocks.selectQueue = [[{ metadata: JSON.stringify({ reminderJobId: 123, keep: true }) }]]
     await setGoalReminderEnabled('user-1', 'g-3', false)
     expect(mocks.cancelScheduledJob).not.toHaveBeenCalled()
-    expect(metaOf(mocks.updates[0]!)).toEqual({ keep: true, scheduled: false })
+    expect(metaOf(mocks.updates[0])).toEqual({ keep: true, scheduled: false })
   })
 
   it('handles missing events and disables or enables event reminders', async () => {
@@ -451,7 +451,7 @@ describe('reminder toggles', () => {
     ]
     await setEventReminderEnabled('user-1', 'e-1', false)
     expect(mocks.cancelScheduledJob).toHaveBeenCalledWith('user-1', 'job-1')
-    expect(metaOf(mocks.updates[0]!)).toEqual({ keep: 'yes', scheduled: false })
+    expect(metaOf(mocks.updates[0])).toEqual({ keep: 'yes', scheduled: false })
 
     mocks.updates = []
     mocks.cancelScheduledJob.mockClear()
@@ -469,7 +469,7 @@ describe('reminder toggles', () => {
     ]
     await setEventReminderEnabled('user-1', 'e-2', true)
     expect(mocks.cancelScheduledJob).toHaveBeenCalledWith('user-1', 'job-2')
-    expect(metaOf(mocks.updates[0]!)).toEqual({})
+    expect(metaOf(mocks.updates[0])).toEqual({})
     expect(mocks.selectQueue).toHaveLength(0)
     expect(mocks.updates).toHaveLength(1)
 
@@ -478,6 +478,6 @@ describe('reminder toggles', () => {
     mocks.selectQueue = [[{ metadata: JSON.stringify({ reminderJobId: 456, keep: true }) }]]
     await setEventReminderEnabled('user-1', 'e-3', false)
     expect(mocks.cancelScheduledJob).not.toHaveBeenCalled()
-    expect(metaOf(mocks.updates[0]!)).toEqual({ keep: true, scheduled: false })
+    expect(metaOf(mocks.updates[0])).toEqual({ keep: true, scheduled: false })
   })
 })

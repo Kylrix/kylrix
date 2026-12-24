@@ -181,7 +181,7 @@ function pushSelect(...results: unknown[]) {
 }
 
 function move(data: Record<string, unknown>) {
-  return moveObjectToWorkspace({ data })
+  return moveObjectToWorkspace({ data } as any)
 }
 
 function ideaRow(overrides: Record<string, unknown> = {}) {

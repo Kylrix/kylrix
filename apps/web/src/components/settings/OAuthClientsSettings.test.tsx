@@ -62,9 +62,7 @@ beforeEach(() => {
 describe('OAuthClientsSettings', () => {
   it('creates clients, updates lists, manages, and deletes clients', () => {
     const onClientsChange = vi.fn()
-    const { rerender } = render(
-      <OAuthClientsSettings initialClients={[]} onClientsChange={onClientsChange} />,
-    )
+    render(<OAuthClientsSettings initialClients={[]} onClientsChange={onClientsChange} />)
 
     expect(screen.getByText('No OAuth clients yet')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /Create your first OAuth client/ }))

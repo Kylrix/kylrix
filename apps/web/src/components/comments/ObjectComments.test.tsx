@@ -93,7 +93,7 @@ describe('ObjectComments', () => {
       }),
     )
     const { container } = render(
-      <ObjectComments targetType="idea" targetId="i1" signedIn={true} comments={[]} />,
+      <ObjectComments targetType={"idea" as any} targetId="i1" signedIn={true} comments={[]} />,
     )
     const editor = screen.getByLabelText('object comment editor')
     const form = container.querySelector('form') as HTMLFormElement

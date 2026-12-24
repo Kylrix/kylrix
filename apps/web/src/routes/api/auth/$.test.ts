@@ -477,7 +477,7 @@ describe('auth route auditing', () => {
       }),
     )
     await call('POST', 'https://app.example/api/auth/update-user')
-    event = mocks.recordAuditEvent.mock.calls.at(-1)[0]
+    event = mocks.recordAuditEvent.mock.calls.at(-1)![0]
     expect(event).toMatchObject({
       actorUserId: 'u2',
       actorEmail: 'keep@example.com',
@@ -495,7 +495,7 @@ describe('auth route auditing', () => {
       }),
     )
     await call('POST', 'https://app.example/api/auth/update-user')
-    event = mocks.recordAuditEvent.mock.calls.at(-1)[0]
+    event = mocks.recordAuditEvent.mock.calls.at(-1)![0]
     expect(event).toMatchObject({
       actorUserId: 's3',
       actorEmail: 'new@example.com',
@@ -509,7 +509,7 @@ describe('auth route auditing', () => {
       new Response('{bad', { status: 200, headers: { 'content-type': 'application/json' } }),
     )
     await call('POST', 'https://app.example/api/auth/update-user')
-    event = mocks.recordAuditEvent.mock.calls.at(-1)[0]
+    event = mocks.recordAuditEvent.mock.calls.at(-1)![0]
     expect(event).toMatchObject({
       actorUserId: 's4',
       actorEmail: 'fallback@example.com',
@@ -520,7 +520,7 @@ describe('auth route auditing', () => {
     mocks.rawAuth.handler.mockResolvedValueOnce(new Response('ok', { status: 200 }))
     response = await call('POST', 'https://app.example/api/auth/sign-in/email')
     expect(response.status).toBe(200)
-    event = mocks.recordAuditEvent.mock.calls.at(-1)[0]
+    event = mocks.recordAuditEvent.mock.calls.at(-1)![0]
     expect(event).toMatchObject({
       actorUserId: null,
       actorEmail: null,

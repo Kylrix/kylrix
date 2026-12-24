@@ -182,7 +182,7 @@ describe('user search helpers', () => {
 
 describe('searchUsers server function', () => {
   const call = (input?: unknown) =>
-    (searchUsers as unknown as (options?: { data?: unknown }) => Promise<unknown>)({ data: input })
+    (searchUsers as unknown as (options?: { data?: unknown }) => Promise<any[]>)({ data: input })
 
   it('returns empty results without a session or meaningful query', async () => {
     mocks.getSession.mockResolvedValue(null)

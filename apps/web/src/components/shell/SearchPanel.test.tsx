@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
   onClose: vi.fn(),
   onOpenAgent: vi.fn(),
   active: null as any,
-  live: { results: [] as any[], loading: false } as { results: any[]; loading: boolean },
+  live: { results: [] as any[], loading: false },
   lastLive: null as any,
   searchLocal: vi.fn((..._args: any[]) => [] as any[]),
   invalidateSearch: vi.fn(),
@@ -78,7 +78,6 @@ import { SearchPanel } from './SearchPanel'
 let rafQueue: FrameRequestCallback[] = []
 let rafId = 0
 const cancelRafMock = vi.fn()
-const mediaListeners = new Set<() => void>()
 
 const stubBrowser = () => {
   rafQueue = []
@@ -90,7 +89,7 @@ const stubBrowser = () => {
   })
   vi.stubGlobal('requestAnimationFrame', raf)
   vi.stubGlobal('cancelAnimationFrame', cancelRafMock)
-  window.requestAnimationFrame = raf as typeof requestAnimationFrame
+  window.requestAnimationFrame = raf
   window.cancelAnimationFrame = cancelRafMock as typeof cancelAnimationFrame
   vi.stubGlobal(
     'matchMedia',
@@ -183,15 +182,6 @@ const typeQuery = (value: string) => {
   const input = screen.getByLabelText('Search your workspace')
   fireEvent.change(input, { target: { value } })
   return input
-}
-
-const invokeOnClick = (element: HTMLElement) => {
-  const key = Object.keys(element).find((item) => item.startsWith('__reactProps$'))
-  const props = key ? (element as any)[key] : null
-  if (!props?.onClick) throw new Error('missing onClick')
-  act(() => {
-    props.onClick({ preventDefault() {} })
-  })
 }
 
 beforeEach(() => {
@@ -304,7 +294,7 @@ describe('SearchPanel static views and navigation', () => {
     const view3 = renderPanel({ preset: { query: 'preset query', nonce: 1 } })
     const input = screen.getByLabelText('Search your workspace')
     expect(input).toHaveValue('preset query')
-    const selectSpy = vi.spyOn(input, 'select')
+    const selectSpy = vi.spyOn(input as HTMLInputElement, 'select')
     act(() => {
       vi.advanceTimersByTime(40)
     })
@@ -1137,7 +1127,7 @@ describe('SearchPanel effects and data refresh', () => {
     const view = renderPanel()
     typeQuery('ab')
     const callsBefore = mocks.searchLocal.mock.calls.length
-    const listener = mocks.subscribeLocal.mock.calls.at(-1)![0] as () => void
+    const listener = mocks.subscribeLocal.mock.calls.at(-1)![0]
     act(() => {
       listener()
     })

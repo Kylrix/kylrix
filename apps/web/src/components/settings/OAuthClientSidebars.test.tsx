@@ -585,7 +585,7 @@ describe('ManageOAuthClientSidebar', () => {
     let resolveDelete!: () => void
     mocks.deleteOAuthClient.mockImplementationOnce(
       () =>
-        new Promise((resolve) => {
+        new Promise<void>((resolve) => {
           resolveDelete = resolve
         }),
     )

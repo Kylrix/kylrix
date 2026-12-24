@@ -14,7 +14,7 @@ vi.mock('@tanstack/react-router', () => ({
     'aria-label'?: string
     'aria-current'?: string
   }) => (
-    <a href={to} {...rest}>
+    <a href={to} {...(rest as any)}>
       {children}
     </a>
   ),

@@ -221,7 +221,7 @@ describe('GoalComposer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'medium' }))
 
     fireEvent.click(datePickerButton())
-    const dateLayer = mocks.push.mock.calls[0]![0]
+    const dateLayer = mocks.push.mock.calls[0][0]
     expect(dateLayer).toMatchObject({
       key: 'date-picker',
       width: 460,
@@ -240,7 +240,7 @@ describe('GoalComposer', () => {
     dateView.unmount()
 
     fireEvent.click(screen.getByRole('button', { name: /No tags selected/ }))
-    const tagLayer = mocks.push.mock.calls[1]![0]
+    const tagLayer = mocks.push.mock.calls[1][0]
     expect(tagLayer).toMatchObject({
       key: 'tag-picker',
       width: 440,
@@ -256,7 +256,7 @@ describe('GoalComposer', () => {
     })
     tagView.unmount()
 
-    const subscriber = view.api.subscribe.mock.calls[0]![0] as (payload: unknown) => void
+    const subscriber = view.api.subscribe.mock.calls[0][0] as (payload: unknown) => void
     subscriber(null)
     subscriber('bad')
     subscriber({ type: 'other' })
@@ -279,7 +279,7 @@ describe('GoalComposer', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Add Tag' }))
     expect(mocks.push).toHaveBeenCalledTimes(3)
-    expect(mocks.push.mock.calls[2]![0]).toMatchObject({ key: 'tag-picker' })
+    expect(mocks.push.mock.calls[2][0]).toMatchObject({ key: 'tag-picker' })
 
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
@@ -289,7 +289,7 @@ describe('GoalComposer', () => {
   it('derives titles from tags and persists debounced drafts with all fields', async () => {
     mocks.buildLocalGoal.mockReturnValueOnce(baseGoal({ id: 'draft-1' }))
     const view = renderComposer()
-    const subscriber = view.api.subscribe.mock.calls[0]![0] as (payload: unknown) => void
+    const subscriber = view.api.subscribe.mock.calls[0][0] as (payload: unknown) => void
     subscriber({ type: 'tags-picked', tags: ['work', 'urgent'] })
     await flush()
     expect(titleField()).toHaveValue('work urgent')
@@ -311,7 +311,7 @@ describe('GoalComposer', () => {
       tags: ['work', 'urgent'],
     })
     expect(mocks.saveLocalGoal).toHaveBeenCalledTimes(1)
-    const first = mocks.saveLocalGoal.mock.calls[0]![0]
+    const first = mocks.saveLocalGoal.mock.calls[0][0]
     expect(first).toMatchObject({
       id: 'draft-1',
       title: 'Description',
@@ -331,7 +331,7 @@ describe('GoalComposer', () => {
       vi.advanceTimersByTime(180)
     })
     await flush()
-    const second = mocks.saveLocalGoal.mock.calls[1]![0]
+    const second = mocks.saveLocalGoal.mock.calls[1][0]
     expect(second.id).toBe('draft-1')
     expect(second.description).toHaveLength(20_000)
     expect(second.title).toHaveLength(206)

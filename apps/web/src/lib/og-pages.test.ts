@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { OG_PAGE_SLUGS, OG_PAGES, type OgVisual } from './og-pages'
+import { OG_PAGE_SLUGS, OG_PAGES  } from './og-pages'
+import type {OgVisual} from './og-pages';
 
 const VISUALS: OgVisual[] = [
   'idea',

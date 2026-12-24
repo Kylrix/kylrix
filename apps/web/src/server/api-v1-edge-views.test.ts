@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { createClient, type Client } from '@libsql/client'
+import { createClient  } from '@libsql/client'
+import type {Client} from '@libsql/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import * as schema from './db/schema'
 
@@ -13,7 +14,7 @@ process.env.BETTER_AUTH_URL = 'http://localhost:3000'
 process.env.PUBLIC_ORIGIN = 'http://localhost:3000'
 
 let client: Client
-let api: typeof import('./api-v1')
+let api: any
 let testDb: typeof import('./db/client').db
 
 const now = '2026-01-01T00:00:00.000Z'
@@ -270,7 +271,6 @@ describe('api-v1 edge coverage: shared visibility, session, and chat branches', 
 describe('api-v1 edge coverage: vault views, public shares, and workspace fallbacks', () => {
   it('covers vault view fallbacks, plaintext detection, escrow without secrets, and public share edges', async () => {
     const mekV = new Uint8Array(32).fill(13)
-    const mekVB64 = Buffer.from(mekV).toString('base64')
     await seedUser('cov-vault-owner')
     await seedUser('cov-vault-viewer')
     await seedUser('cov-vault-escrow-owner')
@@ -542,7 +542,7 @@ describe('api-v1 edge coverage: vault views, public shares, and workspace fallba
       format: 'names',
       limit: 200,
     })
-    expect(plainList.some((item) => item.id === 'cov-vault-plain-untitled' && item.name === 'Untitled'))
+    expect(plainList.some((item: any) => item.id === 'cov-vault-plain-untitled' && item.name === 'Untitled'))
       .toBe(true)
 
     const escrowNoSecret = await api.apiCreateVaultItem(
@@ -899,9 +899,9 @@ describe('api-v1 edge coverage: vault views, public shares, and workspace fallba
         managedAvailable: false,
       })
       const ownList = await api.apiListTotp('cov-drop-user')
-      expect(ownList.some((row) => row.id === 'cov-drop-own')).toBe(true)
+      expect(ownList.some((row: any) => row.id === 'cov-drop-own')).toBe(true)
       const sharedList = await api.apiListTotp('cov-drop-viewer')
-      expect(sharedList.some((row) => row.id === 'cov-drop-shared')).toBe(true)
+      expect(sharedList.some((row: any) => row.id === 'cov-drop-shared')).toBe(true)
     } finally {
       await client.execute(restore)
     }

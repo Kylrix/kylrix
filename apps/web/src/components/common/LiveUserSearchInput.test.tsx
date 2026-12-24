@@ -127,9 +127,7 @@ describe('LiveUserSearchInput', () => {
       }),
     )
     const onSelect = vi.fn()
-    const { rerender } = render(
-      <LiveUserSearchInput value="al" onChange={vi.fn()} onSelect={onSelect} />,
-    )
+    render(<LiveUserSearchInput value="al" onChange={vi.fn()} onSelect={onSelect} />)
     expect(screen.getByText('You')).toBeInTheDocument()
     expect(screen.getByText('@ada')).toBeInTheDocument()
     expect(screen.getByText('No username')).toBeInTheDocument()

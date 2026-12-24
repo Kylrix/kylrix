@@ -166,7 +166,7 @@ vi.mock('./user-search', () => ({
   toIsoTimestamp: mocks.toIsoTimestamp,
 }))
 
-import { listSearchUsers, type SearchResponse } from './search'
+import { listSearchUsers } from './search'
 
 function queue(tableName: string, ...batches: unknown[][]) {
   const existing = mocks.state.tables[tableName] ?? []

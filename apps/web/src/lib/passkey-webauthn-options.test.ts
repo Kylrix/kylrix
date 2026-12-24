@@ -6,9 +6,10 @@ import {
   passkeyUseLabels,
   parsePasskeyMeta,
   resolvePasskeyRpId,
-  transportsForPasskeyEntry,
-  type PasskeyTransport,
+  transportsForPasskeyEntry
+  
 } from './passkey-webauthn-options'
+import type {PasskeyTransport} from './passkey-webauthn-options';
 
 describe('parsePasskeyMeta', () => {
   it('parses JSON metadata and params with fallbacks', () => {

@@ -183,7 +183,7 @@ import {
   updateCollaboratorToken,
   userResourcePermission,
 } from './access'
-import type { AccessDecision, CollabResource } from './access'
+import type { CollabResource } from './access'
 import type { BearerAuth, TokenGrantView, TokenView } from './pats'
 
 function queue(tableName: string, ...batches: unknown[][]) {
@@ -241,18 +241,6 @@ function resource(overrides: Partial<CollabResource> = {}): CollabResource {
   return { type: 'note', ownerId: 'owner-1', title: 'Idea', ...overrides }
 }
 
-function decision(overrides: Partial<AccessDecision> = {}): AccessDecision {
-  return {
-    permission: 'admin',
-    bound: true,
-    allowed: true,
-    canRead: true,
-    canWrite: true,
-    canManage: true,
-    resource: resource(),
-    ...overrides,
-  }
-}
 
 async function signInAs(userId = 'user-1') {
   mocks.authApi.getSession.mockResolvedValue({ user: { id: userId } })
@@ -472,7 +460,7 @@ describe('loadCollabResource', () => {
       { id: 'wf-3', ownerId: 'u1', title: 'Null meta', workflowId: 'wid-3', metadata: null },
     ])
     queue('workspaceObjects', [])
-    expect(await loadCollabResource('flow', 'wf-3')?.workspaceIds).toBeUndefined()
+    expect((await loadCollabResource('flow', 'wf-3'))?.workspaceIds).toBeUndefined()
   })
 
   it('swallows database failures', async () => {

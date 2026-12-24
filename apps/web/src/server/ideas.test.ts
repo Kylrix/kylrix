@@ -15,10 +15,10 @@ const mocks = vi.hoisted(() => {
   }
   const resolveEntry = (entry: unknown) =>
     entry && typeof entry === 'object' && '__reject' in entry
-      ? Promise.reject((entry as { __reject: unknown }).__reject)
+      ? Promise.reject((entry).__reject)
       : Promise.resolve(entry)
   const makeChain = (getEntry: () => unknown) => {
-    const chain = {
+    const chain: any = {
       from: () => chain,
       where: () => chain,
       orderBy: () => chain,
@@ -39,7 +39,7 @@ const mocks = vi.hoisted(() => {
     state,
     ulid: vi.fn(),
     getRequestHeaders: vi.fn(),
-    and: vi.fn((...items: unknown[]) => ({ op: 'and', items })),
+    and: vi.fn((...items: unknown[]): any => ({ op: 'and', items })),
     desc: vi.fn((left: unknown) => ({ op: 'desc', left })),
     eq: vi.fn((left: unknown, right: unknown) => ({ op: 'eq', left, right })),
     inArray: vi.fn((left: unknown, right: unknown) => ({ op: 'inArray', left, right })),
@@ -376,7 +376,7 @@ describe('createIdea', () => {
     const result = await createIdea({
       data: {
         content: 'First line title\nsecond line',
-        tags: [' a ', 3, 'b', '', 'x'.repeat(50)],
+        tags: [' a ', 3, 'b', '', 'x'.repeat(50)] as any,
         isPinned: true,
       },
     })

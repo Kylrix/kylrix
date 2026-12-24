@@ -976,7 +976,7 @@ describe('Discord and Telegram connection cards', () => {
     ).toBeTruthy()
 
     // Apply status via manage sidebar and close it.
-    fireEvent.click(screen.getAllByRole('button', { name: 'Manage' })[0]!)
+    fireEvent.click(screen.getAllByRole('button', { name: 'Manage' })[0])
     expect(screen.getByTestId('discord-manage-sidebar').getAttribute('data-open')).toBe('true')
     fireEvent.click(screen.getByRole('button', { name: 'discord-apply' }))
     await flush()
@@ -1000,7 +1000,7 @@ describe('Discord and Telegram connection cards', () => {
     await flush()
 
     // Telegram apply status and close.
-    fireEvent.click(screen.getAllByRole('button', { name: 'Manage' })[1]!)
+    fireEvent.click(screen.getAllByRole('button', { name: 'Manage' })[1])
     expect(screen.getByTestId('telegram-manage-sidebar').getAttribute('data-open')).toBe('true')
     fireEvent.click(screen.getByRole('button', { name: 'telegram-apply' }))
     await flush()

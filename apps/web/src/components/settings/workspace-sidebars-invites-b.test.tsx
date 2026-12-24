@@ -146,31 +146,6 @@ const invokeChange = (element: Element, value: string) => {
   })
 }
 
-const workspace = (overrides: Record<string, unknown> = {}) => ({
-  id: 'ws-1',
-  name: 'Alpha',
-  description: 'Workspace description',
-  isAgentic: false,
-  isPersonal: false,
-  role: 'owner',
-  scope: 'admin',
-  keychainScope: true,
-  ...overrides,
-}) as any
-
-const member = (overrides: Record<string, unknown> = {}) =>
-
-({
-    userId: 'user-1',
-    name: 'Alice Member',
-    email: 'alice@example.com',
-    username: 'alice',
-    role: 'member',
-    scope: 'read',
-    keychainScope: false,
-    ...overrides,
-  }) as any
-
 const defaultInvite = (overrides: Record<string, unknown> = {}) =>
 
 ({

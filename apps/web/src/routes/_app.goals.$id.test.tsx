@@ -3,6 +3,8 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+const RouteComponent = (Route as any).component
+
 const mocks = vi.hoisted(() => ({
   loaderData: {
     signedIn: true,
@@ -441,7 +443,7 @@ describe('goals detail loader and head', () => {
 describe('goals detail local mode', () => {
   it('shows the unavailable state when signed out with no cache', async () => {
     mocks.shellUser = null
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(screen.getByTestId('empty-state')).toBeInTheDocument()
     expect(screen.getByText('This goal is not available')).toBeInTheDocument()
@@ -464,7 +466,7 @@ describe('goals detail local mode', () => {
     }
     mocks.cacheSync = cached
     mocks.cacheEntry = cached
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(screen.getByRole('button', { name: 'Done' })).toBeInTheDocument()
     expect(screen.getByText('date:2025-05-06T00:00:00.000Z')).toBeInTheDocument()
@@ -488,7 +490,7 @@ describe('goals detail local mode', () => {
     }
     mocks.cacheSync = cached
     mocks.cacheEntry = cached
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(screen.getByRole('button', { name: 'cancelled' })).toBeInTheDocument()
     expect(screen.getByText('No due date')).toBeInTheDocument()
@@ -514,7 +516,7 @@ describe('goals detail local mode', () => {
     }
     mocks.cacheSync = cached
     mocks.cacheEntry = cached
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
 
     fireEvent.click(screen.getByRole('button', { name: 'To do' }))
@@ -594,7 +596,7 @@ describe('goals detail local mode', () => {
     mocks.cacheEntry = cached
     const pending = deferred<void>()
     mocks.saveLocalGoal.mockImplementationOnce(() => pending.promise)
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     await flush()
@@ -628,7 +630,7 @@ describe('goals detail local mode', () => {
       }),
       localOnly: true,
     }
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     await flush()
     expect(screen.getByDisplayValue('Local goal')).toBeInTheDocument()
     expect(screen.getByDisplayValue('Local description')).toBeInTheDocument()
@@ -641,14 +643,14 @@ describe('goals detail local mode', () => {
     mocks.cacheEntry = {
       items: [goalRow({ id: 'g1', title: 'From entry', status: 'in_progress' })],
     }
-    const first = render(<Route.component />)
+    const first = render(<RouteComponent />)
     await flush()
     expect(screen.getByDisplayValue('From entry')).toBeInTheDocument()
     first.unmount()
 
     mocks.cacheEntry = { items: [], savedAt: '' }
     mocks.readCacheEntry.mockRejectedValueOnce(new Error('cache unavailable'))
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(screen.getByText('This goal is not available')).toBeInTheDocument()
   })
@@ -657,7 +659,7 @@ describe('goals detail local mode', () => {
     mocks.shellUser = null
     const pending = deferred<any>()
     mocks.getLocalGoal.mockReturnValueOnce(pending.promise)
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     view.unmount()
     await act(async () => {
       pending.resolve(goalRow())
@@ -669,7 +671,7 @@ describe('goals detail local mode', () => {
     mocks.shellUser = null
     mocks.cacheSync = { items: [goalRow({ id: 'other' })] }
     mocks.getLocalGoal.mockResolvedValueOnce(goalRow({ id: 'g1', dueDate: null }))
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     fireEvent.click(screen.getByRole('button', { name: 'No due date' }))
     const config = mocks.sidebarPush.mock.calls.at(-1)![0]
@@ -688,7 +690,7 @@ describe('goals detail local mode', () => {
     }
     mocks.cacheSync = cached
     mocks.cacheEntry = cached
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(screen.getByDisplayValue('Loader offline')).toBeInTheDocument()
   })
@@ -697,7 +699,7 @@ describe('goals detail local mode', () => {
 describe('goals detail signed-in flow', () => {
   it('shows not found when no goal exists', async () => {
     mocks.loaderData = { signedIn: true, goal: null, offline: false, fromServer: false }
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(screen.getByText('Goal not found')).toBeInTheDocument()
     expect(screen.getByText('It may have been moved to trash.')).toBeInTheDocument()
@@ -714,7 +716,7 @@ describe('goals detail signed-in flow', () => {
       items: [goalRow()],
       savedAt: new Date().toISOString(),
     }
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(mocks.getGoal).not.toHaveBeenCalled()
     expect(screen.getByDisplayValue('Ship tests')).toBeInTheDocument()
@@ -726,7 +728,7 @@ describe('goals detail signed-in flow', () => {
       items: [goalRow({ title: 'Cached goal' })],
       savedAt: new Date().toISOString(),
     }
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(mocks.getGoal).not.toHaveBeenCalled()
     expect(screen.getByDisplayValue('Cached goal')).toBeInTheDocument()
@@ -749,7 +751,7 @@ describe('goals detail signed-in flow', () => {
     for (const entry of cases) {
       mocks.cacheEntry = entry
       mocks.getGoal.mockClear()
-      const view = render(<Route.component />)
+      const view = render(<RouteComponent />)
       await flush()
       expect(mocks.getGoal).toHaveBeenCalledTimes(1)
       view.unmount()
@@ -765,7 +767,7 @@ describe('goals detail signed-in flow', () => {
     }
     mocks.readCacheEntry.mockRejectedValueOnce(new Error('cache failed'))
     mocks.remoteGoal = null
-    const first = render(<Route.component />)
+    const first = render(<RouteComponent />)
     await flush()
     expect(mocks.getGoal).toHaveBeenCalledTimes(1)
     first.unmount()
@@ -773,7 +775,7 @@ describe('goals detail signed-in flow', () => {
     mocks.getGoal.mockClear()
     const pending = deferred<any>()
     mocks.readCacheEntry.mockReturnValueOnce(pending.promise)
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     view.unmount()
     await act(async () => {
       pending.resolve({ items: [], savedAt: '' })
@@ -802,7 +804,7 @@ describe('goals detail signed-in flow', () => {
       updatedAt: '2025-02-01T00:00:00.000Z',
     })
     mocks.writeCache.mockRejectedValueOnce(new Error('write failed'))
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(mocks.getGoal).toHaveBeenCalledWith({ data: { id: 'g1' } })
     expect(mocks.writeCache).toHaveBeenCalledWith('goals', [
@@ -825,7 +827,7 @@ describe('goals detail signed-in flow', () => {
       title: 'Older remote',
       updatedAt: '2025-02-01T00:00:00.000Z',
     })
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(screen.getByDisplayValue('Newer local')).toBeInTheDocument()
   })
@@ -834,7 +836,7 @@ describe('goals detail signed-in flow', () => {
     mocks.loaderData = { signedIn: true, goal: null, offline: false, fromServer: false }
     mocks.cacheEntry = null
     mocks.remoteGoal = goalRow({ title: 'New remote' })
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(screen.getByDisplayValue('New remote')).toBeInTheDocument()
     expect(mocks.writeCache).toHaveBeenCalledWith('goals', [mocks.remoteGoal])
@@ -850,7 +852,7 @@ describe('goals detail signed-in flow', () => {
     mocks.cacheEntry = { items: [], savedAt: '' }
     const pending = deferred<any>()
     mocks.getGoal.mockReturnValueOnce(pending.promise)
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     await flush()
     view.unmount()
     await act(async () => {
@@ -863,7 +865,7 @@ describe('goals detail signed-in flow', () => {
     const online = Object.getOwnPropertyDescriptor(navigator, 'onLine')
     Object.defineProperty(navigator, 'onLine', { configurable: true, value: false })
     try {
-      const second = render(<Route.component />)
+      const second = render(<RouteComponent />)
       await flush()
       await act(async () => {
         rejected.reject(new Error('offline'))
@@ -877,7 +879,7 @@ describe('goals detail signed-in flow', () => {
     }
 
     mocks.getGoal.mockRejectedValueOnce(new Error('online failure'))
-    const third = render(<Route.component />)
+    const third = render(<RouteComponent />)
     await flush()
     expect(third.getByDisplayValue('Ship tests')).toBeInTheDocument()
     third.unmount()
@@ -893,7 +895,7 @@ describe('goals detail signed-in flow', () => {
     mocks.cacheEntry = { items: [], savedAt: '' }
     const pending = deferred<any>()
     mocks.getGoal.mockReturnValueOnce(pending.promise)
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     await flush()
     view.unmount()
     await act(async () => {
@@ -903,7 +905,7 @@ describe('goals detail signed-in flow', () => {
 
     mocks.getGoal.mockRejectedValueOnce(new Error('no navigator'))
     mocks.cacheEntry = { items: [], savedAt: '' }
-    const second = render(<Route.component />)
+    const second = render(<RouteComponent />)
     await flush()
     const originalNavigator = globalThis.navigator
     try {
@@ -941,7 +943,7 @@ describe('goals detail signed-in flow', () => {
       localOnly: true,
       pendingAction: 'update',
     }
-    const first = render(<Route.component />)
+    const first = render(<RouteComponent />)
     await flush()
     expect(screen.getByDisplayValue('Pending local')).toBeInTheDocument()
     await act(async () => {
@@ -963,7 +965,7 @@ describe('goals detail signed-in flow', () => {
       localOnly: true,
       pendingAction: 'update',
     }
-    const second = render(<Route.component />)
+    const second = render(<RouteComponent />)
     await flush()
     expect(second.getByRole('button', { name: 'No due date' })).toBeInTheDocument()
     second.unmount()
@@ -979,7 +981,7 @@ describe('goals detail signed-in flow', () => {
     mocks.cacheEntry = { items: [], savedAt: '' }
     const pending = deferred<any>()
     mocks.getLocalGoal.mockReturnValueOnce(pending.promise)
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     await flush()
     view.unmount()
     await act(async () => {
@@ -988,7 +990,7 @@ describe('goals detail signed-in flow', () => {
     })
 
     mocks.getLocalGoal.mockResolvedValueOnce(null)
-    const second = render(<Route.component />)
+    const second = render(<RouteComponent />)
     await flush()
     expect(second.getByDisplayValue('Ship tests')).toBeInTheDocument()
     second.unmount()
@@ -1004,7 +1006,7 @@ describe('goals detail signed-in flow', () => {
     mocks.cacheEntry = { items: [], savedAt: '' }
     mocks.localGoal = null
     mocks.remoteGoal = null
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(mocks.getGoal).toHaveBeenCalledTimes(1)
 
@@ -1035,21 +1037,21 @@ describe('goals detail signed-in flow', () => {
     mocks.liveGoal = {
       ...goalRow({ id: 'g1', title: 'Live remote', updatedAt: '2025-02-01' }),
     }
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     await flush()
     expect(screen.getByDisplayValue('Live remote')).toBeInTheDocument()
 
     mocks.liveGoal = {
       ...goalRow({ id: 'g1', title: 'Older live', updatedAt: '2025-01-01' }),
     }
-    view.rerender(<Route.component />)
+    view.rerender(<RouteComponent />)
     await flush()
     expect(screen.getByDisplayValue('Live remote')).toBeInTheDocument()
 
     mocks.liveGoal = {
       ...goalRow({ id: 'g1', title: 'Newer live', updatedAt: '2025-03-01' }),
     }
-    view.rerender(<Route.component />)
+    view.rerender(<RouteComponent />)
     await flush()
     expect(screen.getByDisplayValue('Newer live')).toBeInTheDocument()
     view.unmount()
@@ -1063,7 +1065,7 @@ describe('goals detail signed-in flow', () => {
     mocks.cacheSync = { items: [localLive] }
     mocks.cacheEntry = { items: [localLive] }
     mocks.liveGoal = localLive
-    const localView = render(<Route.component />)
+    const localView = render(<RouteComponent />)
     await flush()
     expect(localView.getByDisplayValue('Local live')).toBeInTheDocument()
     localView.unmount()
@@ -1073,7 +1075,7 @@ describe('goals detail signed-in flow', () => {
     mocks.cacheSync = { items: [liveLocal] }
     mocks.cacheEntry = { items: [liveLocal] }
     mocks.liveGoal = liveLocal
-    const localRemoteView = render(<Route.component />)
+    const localRemoteView = render(<RouteComponent />)
     await flush()
     expect(localRemoteView.getByDisplayValue('Live local mode')).toBeInTheDocument()
     localRemoteView.unmount()
@@ -1089,7 +1091,7 @@ describe('goals detail signed-in flow', () => {
     })
     mocks.loaderData = { signedIn: true, goal: remote, offline: false, fromServer: true }
     mocks.cacheEntry = { items: [], savedAt: '' }
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(screen.getByText('Completed date:2025-06-08T00:00:00.000Z')).toBeInTheDocument()
     expect(screen.getByText('alpha')).toBeInTheDocument()
@@ -1216,7 +1218,7 @@ describe('goals detail signed-in flow', () => {
       fromServer: true,
     }
     mocks.cacheEntry = { items: [], savedAt: '' }
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     fireEvent.click(screen.getByRole('button', { name: 'Share publicly' }))
     const share = mocks.openShare.mock.calls.at(-1)![0]
@@ -1238,7 +1240,7 @@ describe('goals detail signed-in flow', () => {
       fromServer: true,
     }
     mocks.cacheEntry = { items: [], savedAt: '' }
-    const first = render(<Route.component />)
+    const first = render(<RouteComponent />)
     await flush()
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     await flush()
@@ -1253,7 +1255,7 @@ describe('goals detail signed-in flow', () => {
     mocks.saveLocalGoal.mockClear()
     mocks.enqueuePending.mockClear()
     mocks.navigate.mockClear()
-    const second = render(<Route.component />)
+    const second = render(<RouteComponent />)
     await flush()
     fireEvent.click(screen.getByRole('button', { name: 'Delete goal' }))
     await flush()
@@ -1271,7 +1273,7 @@ describe('goals detail signed-in flow', () => {
     mocks.deleteLocalGoal.mockClear()
     mocks.cancelPending.mockClear()
     mocks.navigate.mockClear()
-    const third = render(<Route.component />)
+    const third = render(<RouteComponent />)
     await flush()
     fireEvent.click(screen.getByRole('button', { name: 'Delete goal' }))
     await flush()
@@ -1287,7 +1289,7 @@ describe('goals detail signed-in flow', () => {
     mocks.deleteLocalGoal.mockClear()
     mocks.cancelPending.mockClear()
     mocks.navigate.mockClear()
-    const fourth = render(<Route.component />)
+    const fourth = render(<RouteComponent />)
     await flush()
     fireEvent.click(screen.getByRole('button', { name: 'Delete goal' }))
     await flush()
@@ -1314,7 +1316,7 @@ describe('goals detail signed-in flow', () => {
       fromServer: true,
     }
     mocks.cacheEntry = { items: [], savedAt: '' }
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(screen.getByRole('button', { name: 'cancelled' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Low' })).toBeInTheDocument()
@@ -1334,7 +1336,7 @@ describe('goals detail signed-in flow', () => {
       ...goalRow({ id: 'g1', title: 'Pending existing' }),
       localOnly: true,
     }
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     await flush()
     expect(view.getByDisplayValue('Pending existing')).toBeInTheDocument()
     view.unmount()

@@ -21,13 +21,13 @@ const mocks = vi.hoisted(() => {
 
   const resolveEntry = (entry: unknown) => {
     if (entry && typeof entry === 'object' && '__reject' in entry) {
-      return Promise.reject((entry as { __reject: unknown }).__reject)
+      return Promise.reject((entry).__reject)
     }
     return Promise.resolve(entry)
   }
 
   const makeChain = (getEntry: () => unknown) => {
-    const chain = {
+    const chain: Record<string, any> = {
       from: () => chain,
       where: () => chain,
       limit: () => chain,
@@ -230,11 +230,11 @@ describe('requestPairing', () => {
     expect(mocks.state.inserts).toHaveLength(1)
     expect(mocks.state.deletes).toHaveLength(1)
 
-    const row = mocks.state.inserts[0]!.values as Array<Record<string, unknown>>
+    const row = mocks.state.inserts[0].values as Array<Record<string, unknown>>
     expect(row).toHaveLength(2)
-    expect(row[0]!.identifier).toBe(`pairing:user:${result.userCode}`)
-    expect(row[1]!.identifier).toBe(`pairing:device:${result.deviceCode}`)
-    expect(JSON.parse(String(row[0]!.value))).toMatchObject({
+    expect(row[0].identifier).toBe(`pairing:user:${result.userCode}`)
+    expect(row[1].identifier).toBe(`pairing:device:${result.deviceCode}`)
+    expect(JSON.parse(String(row[0].value))).toMatchObject({
       clientName: 'Kylrix Client',
       pairingMetadata: { app: 'cli', version: 2, flag: true, empty: null },
     })
@@ -254,7 +254,7 @@ describe('requestPairing', () => {
     const emptyMeta = await requestPairing({ pairingMetadata: { bad: {} } }, 'https://x')
     expect(emptyMeta.status).toBe('pending')
     expect(mocks.state.inserts).toHaveLength(3)
-    expect((mocks.state.inserts[2]!.values as Array<Record<string, unknown>>)[0]!.value).toContain(
+    expect((mocks.state.inserts[2].values as Array<Record<string, unknown>>)[0].value).toContain(
       '"pairingMetadata":null',
     )
   })
@@ -353,7 +353,7 @@ describe('decidePairing', () => {
       ok: true,
     })
     const denied = mocks.state.inserts.at(-1)!.values as Array<Record<string, unknown>>
-    const saved = JSON.parse(String(denied[0]!.value))
+    const saved = JSON.parse(String(denied[0].value))
     expect(saved.status).toBe('denied')
     expect(saved.decidedAt).toBeTruthy()
   })
@@ -417,7 +417,7 @@ describe('decidePairing', () => {
     })
     expect(approved).toEqual({ ok: true })
     const row = mocks.state.inserts.at(-1)!.values as Array<Record<string, unknown>>
-    const saved = JSON.parse(String(row[0]!.value))
+    const saved = JSON.parse(String(row[0].value))
     expect(saved).toMatchObject({ status: 'approved', userId: 'u1' })
     expect(saved.statusMeta.grantedScopes).toEqual(['ideas:read'])
 
@@ -433,7 +433,7 @@ describe('decidePairing', () => {
     })
     expect(defaultScopes).toEqual({ ok: true })
     const row2 = mocks.state.inserts.at(-1)!.values as Array<Record<string, unknown>>
-    expect(JSON.parse(String(row2[0]!.value)).statusMeta.grantedScopes).toEqual([
+    expect(JSON.parse(String(row2[0].value)).statusMeta.grantedScopes).toEqual([
       'ideas:read',
       'ideas:write',
     ])
@@ -580,7 +580,7 @@ describe('exchangePairingDeviceCode', () => {
     )
     const saved = JSON.parse(
       String(
-        (mocks.state.inserts.at(-1)!.values as Array<Record<string, unknown>>)[0]!.value,
+        (mocks.state.inserts.at(-1)!.values as Array<Record<string, unknown>>)[0].value,
       ),
     )
     expect(saved.statusMeta.exchangedAt).toBeTruthy()
@@ -653,7 +653,7 @@ describe('server functions', () => {
     mocks.state.deleteQueue = [undefined]
     mocks.state.insertQueue = [undefined]
     expect(
-      await approvePairing({ data: { code: 'ABCD-EFGH', action: 'other', grantedScopes: 'not-array' } }),
+      await approvePairing({ data: { code: 'ABCD-EFGH', action: 'other', grantedScopes: 'not-array' as any } }),
     ).toEqual({ ok: true, action: 'approve' })
 
     mocks.state.selectQueue = [[persistedRow(record())]]
@@ -726,7 +726,7 @@ describe('invalidatePairingsForUser', () => {
     expect(internal.decidedAt).toBeTruthy()
     expect(unmatchedInternal.status).toBe('approved')
     expect(mocks.state.updates).toHaveLength(2)
-    expect(JSON.parse(String(mocks.state.updates[0]!.values.value)).status).toBe('denied')
+    expect(JSON.parse(String(mocks.state.updates[0].values.value)).status).toBe('denied')
   })
 
   it('swallows storage failures after memory invalidation', async () => {

@@ -15,10 +15,10 @@ const mocks = vi.hoisted(() => {
   }
   const resolveEntry = (entry: unknown) =>
     entry && typeof entry === 'object' && '__reject' in entry
-      ? Promise.reject((entry as { __reject: unknown }).__reject)
+      ? Promise.reject((entry).__reject)
       : Promise.resolve(entry)
   const makeChain = (getEntry: () => unknown) => {
-    const chain = {
+    const chain: Record<string, any> = {
       from: () => chain,
       where: () => chain,
       orderBy: () => chain,
@@ -282,7 +282,7 @@ describe('createGoal', () => {
         status: 'bogus',
         priority: 'urgent',
         dueDate: '2026-01-01',
-        tags: [' one ', 4, '', 'two'],
+        tags: [' one ', 4, '', 'two'] as any,
       },
     })
     expect(result).toMatchObject({
@@ -604,7 +604,7 @@ describe('updateGoal', () => {
         description: 'Desc',
         priority: 'high',
         dueDate: '2026-03-01',
-        tags: [' a ', 'b', 2],
+        tags: [' a ', 'b', 2] as any,
         status: 'done',
         expectedUpdatedAt: 't1',
       },

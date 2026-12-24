@@ -73,7 +73,9 @@ vi.mock('./merge', () => ({
     String(row.updatedAt ?? row.createdAt ?? ''),
 }))
 
-import { applyRemoteObjectChange } from './remote-cache'
+import { applyRemoteObjectChange as applyRemoteObjectChangeRaw } from './remote-cache'
+
+const applyRemoteObjectChange = (detail: any) => applyRemoteObjectChangeRaw(detail)
 
 beforeEach(() => {
   state.caches.clear()

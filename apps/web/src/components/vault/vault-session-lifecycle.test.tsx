@@ -79,8 +79,6 @@ vi.mock('../../server/vault-security', () => ({
 
 const VAULT_FIELDS = ['name', 'url', 'username', 'password', 'notes', 'customFields', 'cardNumber', 'cardholderName', 'cardExpiry', 'cardCVV', 'cardPIN']
 
-const TOTP_FIELDS = ['issuer', 'accountName', 'secretKey', 'url']
-
 vi.mock('../../lib/vault-crypto', () => ({
   bytesToBase64: mocks.bytesToBase64,
   deriveMekFromMasterPassword: mocks.deriveMekFromMasterPassword,
@@ -148,7 +146,8 @@ vi.mock('./SudoVaultPanel', () => ({
   SudoVaultPanel: () => null,
 }))
 
-import { useVaultSession, VaultSessionProvider, type VaultSessionValue } from './VaultSession'
+import { useVaultSession, VaultSessionProvider  } from './VaultSession'
+import type {VaultSessionValue} from './VaultSession';
 
 const KEYCHAIN_CACHE = 'vault:keychain'
 const PASSKEY_PREF_CACHE = 'vault:passkey-preference'
@@ -696,7 +695,7 @@ describe('VaultSessionProvider', () => {
       active: true,
       rawUserMekBase64: MEK_B64,
     })
-    let created: Uint8Array<ArrayBuffer> | null = null
+    let created: any = null
     await act(async () => {
       created = await currentApi().setupVault('long enough password here')
     })

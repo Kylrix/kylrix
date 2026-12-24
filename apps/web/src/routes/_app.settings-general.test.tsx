@@ -568,7 +568,7 @@ describe('SettingsPage general and navigation', () => {
 
     const themeButtons = screen.getAllByRole('button', { name: /System|Light|Dark/ })
     expect(themeButtons).toHaveLength(3)
-    fireEvent.click(themeButtons[2]!)
+    fireEvent.click(themeButtons[2])
     expect(mocks.setTheme).toHaveBeenCalledWith('dark')
 
     // Back falls back to ideas when there is no same-origin referrer/history.
@@ -585,7 +585,7 @@ describe('SettingsPage general and navigation', () => {
 
     fireEvent.click(screen.getByText('Settings section'))
     expect(mocks.openChoice).toHaveBeenCalled()
-    const choiceConfig = mocks.openChoice.mock.calls[0]![0]
+    const choiceConfig = mocks.openChoice.mock.calls[0][0]
     expect(choiceConfig.options).toHaveLength(9)
     choiceConfig.onSelect('billing')
     expect(mocks.router.navigate).toHaveBeenLastCalledWith({
@@ -604,7 +604,7 @@ describe('SettingsPage general and navigation', () => {
     mocks.readCache.mockImplementation(async (key: string) => [{ cached: key }])
     fireEvent.click(screen.getByRole('button', { name: /Export this device/ }))
     await waitFor(() => expect(downloads.length).toBe(1))
-    expect(downloads[0]!.download).toMatch(/^kylrix-device-export-\d{4}-\d{2}-\d{2}\.json$/)
+    expect(downloads[0].download).toMatch(/^kylrix-device-export-\d{4}-\d{2}-\d{2}\.json$/)
     expect(mocks.listLocalIdeas).toHaveBeenCalled()
     expect(mocks.readCache).toHaveBeenCalledWith('ideas')
     expect(mocks.readCache).toHaveBeenCalledWith('flows')

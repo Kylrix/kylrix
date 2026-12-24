@@ -114,7 +114,7 @@ describe('useCachedRows', () => {
 
     const { result, rerender, unmount } = renderHook(
       ({ name, fallback }: { name: string; fallback?: string }) => useCachedRows(name, fallback),
-      { initialProps: { name: 'primary', fallback: 'fallback' } },
+      { initialProps: { name: 'primary', fallback: 'fallback' as string | undefined } },
     )
     expect(result.current).toEqual([{ id: 'p1' }])
     await flush()

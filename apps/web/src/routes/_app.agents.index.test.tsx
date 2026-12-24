@@ -3,6 +3,8 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 
+const RouteComponent = (Route as any).component
+
 const mocks = vi.hoisted(() => ({
   loaderData: {
     signedIn: true,
@@ -297,13 +299,6 @@ const menuItem = (
   return item
 }
 
-const wait = async () => {
-  await act(async () => {
-    await Promise.resolve()
-    await Promise.resolve()
-  })
-}
-
 beforeEach(() => {
   vi.resetAllMocks()
   mocks.loaderData = { signedIn: true, sessions: [], offline: false, fromServer: true }
@@ -339,17 +334,17 @@ beforeEach(() => {
 
 describe('agents index loader', () => {
   it('builds head and loads shell or server data', async () => {
-    expect(Route.head()).toEqual({ kind: 'head', key: 'agents' })
+    expect((Route as any).head()).toEqual({ kind: 'head', key: 'agents' })
 
     mocks.getShellState.mockReturnValueOnce(null)
-    await expect(Route.loader()).resolves.toEqual({
+    await expect((Route as any).loader()).resolves.toEqual({
       signedIn: false,
       sessions: [],
       offline: false,
       fromServer: false,
     })
     mocks.getShellState.mockReturnValueOnce({ user: { id: 'u1' } })
-    await expect(Route.loader()).resolves.toEqual({
+    await expect((Route as any).loader()).resolves.toEqual({
       signedIn: true,
       sessions: [],
       offline: false,
@@ -361,7 +356,7 @@ describe('agents index loader', () => {
     try {
       mocks.getCurrentSession.mockResolvedValueOnce({ id: 'u1' })
       mocks.listAgentSessions.mockResolvedValueOnce([sessionRow({ id: 'remote' })])
-      await expect(Route.loader()).resolves.toEqual({
+      await expect((Route as any).loader()).resolves.toEqual({
         signedIn: true,
         sessions: [sessionRow({ id: 'remote' })],
         offline: false,
@@ -369,9 +364,9 @@ describe('agents index loader', () => {
       })
       mocks.getCurrentSession.mockResolvedValueOnce(null)
       mocks.listAgentSessions.mockResolvedValueOnce([])
-      await expect(Route.loader()).resolves.toMatchObject({ signedIn: false })
+      await expect((Route as any).loader()).resolves.toMatchObject({ signedIn: false })
       mocks.listAgentSessions.mockRejectedValueOnce(new Error('offline'))
-      await expect(Route.loader()).resolves.toEqual({
+      await expect((Route as any).loader()).resolves.toEqual({
         signedIn: false,
         sessions: [],
         offline: true,
@@ -387,7 +382,7 @@ describe('agents index page', () => {
   it('renders signed-out empty state and offline composer behavior', async () => {
     mocks.shellUser = null
     mocks.loaderData = { signedIn: false, sessions: [], offline: false, fromServer: false }
-    const signedOut = render(<Route.component />)
+    const signedOut = render(<RouteComponent />)
     expect(screen.getByText('No agent sessions yet')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'New session' })).not.toBeInTheDocument()
@@ -395,7 +390,7 @@ describe('agents index page', () => {
     signedOut.unmount()
 
     mocks.offline = true
-    render(<Route.component />)
+    render(<RouteComponent />)
     expect(screen.getByRole('button', { name: 'New session' })).toBeInTheDocument()
   })
 
@@ -413,7 +408,7 @@ describe('agents index page', () => {
         updatedAt: undefined,
       }),
     ]
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
 
     const options = mocks.useLocalFirstCollection.mock.calls[0][0] as {
       fetchRemote: () => Promise<unknown>
@@ -435,7 +430,7 @@ describe('agents index page', () => {
       sessionRow({ id: 'missing-a', title: 'Missing date', workspaceId: 'w1', updatedAt: undefined }),
       sessionRow({ id: 'missing-b', workspaceId: 'w1', updatedAt: undefined }),
     ]
-    view.rerender(<Route.component />)
+    view.rerender(<RouteComponent />)
     expect(screen.getByText('Missing date')).toBeInTheDocument()
   })
 
@@ -444,13 +439,13 @@ describe('agents index page', () => {
       sessionRow({ id: 'personal', title: 'Personal session', workspaceId: null }),
       sessionRow({ id: 'ws', title: 'Workspace session', workspaceId: 'w1' }),
     ]
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     expect(screen.getByText('Personal session')).toBeInTheDocument()
     expect(screen.queryByText('Workspace session')).not.toBeInTheDocument()
 
     // Empty personal scope in an active workspace offers "Show all sessions".
     mocks.activeWorkspace = { id: 'w9', name: 'Other Workspace' }
-    view.rerender(<Route.component />)
+    view.rerender(<RouteComponent />)
     expect(screen.getByText('No sessions in this workspace yet')).toBeInTheDocument()
     const showAll = screen.getByRole('button', { name: 'Show all sessions' })
     fireEvent.click(showAll)
@@ -461,7 +456,7 @@ describe('agents index page', () => {
     mocks.activeWorkspace = null
     mocks.collectionRows = [sessionRow({ id: 'ws', title: 'Workspace session', workspaceId: 'w1' })]
     mocks.mergedRows = [sessionRow({ id: 'ws', title: 'Workspace session', workspaceId: 'w1' })]
-    view.rerender(<Route.component />)
+    view.rerender(<RouteComponent />)
     fireEvent.click(screen.getByRole('button', { name: /personal \(0\)/ }))
     expect(screen.getByText('No personal sessions yet')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /Show all sessions/ }))
@@ -477,7 +472,7 @@ describe('agents index page', () => {
   it('shows all-empty state for each scope when there are no sessions', () => {
     mocks.activeWorkspace = null
     mocks.mergedRows = []
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     expect(screen.getByText('No personal sessions yet')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'workspace (0)' }))
@@ -515,7 +510,7 @@ describe('agents index page', () => {
         status: '',
       }),
     ]
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     expect(screen.getByText('Pinned session')).toBeInTheDocument()
     expect(screen.queryByText('Untitled session')).not.toBeInTheDocument()
     expect(screen.getByText('running')).toBeInTheDocument()
@@ -557,7 +552,7 @@ describe('agents index page', () => {
     mocks.activeWorkspace = null
     mocks.collectionRows = [sessionRow({ id: 'ws', workspaceId: 'w1' })]
     mocks.mergedRows = [sessionRow({ id: 'ws', workspaceId: 'w1' })]
-    view.rerender(<Route.component />)
+    view.rerender(<RouteComponent />)
     expect(screen.getByTestId('agent-composer')).toHaveAttribute('data-workspace', 'null')
   })
 
@@ -567,7 +562,7 @@ describe('agents index page', () => {
       sessionRow({ id: 's1', title: 'Named', workspaceId: 'w1', isPinned: true }),
       sessionRow({ id: 's2', title: '', workspaceId: null, isPinned: false }),
     ]
-    render(<Route.component />)
+    render(<RouteComponent />)
     const writeText = (navigator.clipboard as unknown as { writeText: ReturnType<typeof vi.fn> })
       .writeText
     fireEvent.click(screen.getByRole('button', { name: /all \(2\)/ }))
@@ -635,7 +630,7 @@ describe('agents index page', () => {
     ]
     mocks.deleteLocalAgentSession.mockRejectedValueOnce(new Error('delete failed'))
     mocks.saveLocalAgentSession.mockRejectedValueOnce(new Error('save failed'))
-    render(<Route.component />)
+    render(<RouteComponent />)
 
     await act(async () => {
       fireEvent.click(screen.getByTestId('overflow-local-new'))
@@ -662,7 +657,7 @@ describe('agents index page', () => {
     mocks.activeWorkspace = null
     mocks.storedWorkspaceId = null
     mocks.mergedRows = [sessionRow({ id: 's1' })]
-    render(<Route.component />)
+    render(<RouteComponent />)
     const options = mocks.useLocalFirstCollection.mock.calls[0][0] as {
       hasScopedRows: (rows: Array<Record<string, unknown>>) => boolean
       revalidateKey: string

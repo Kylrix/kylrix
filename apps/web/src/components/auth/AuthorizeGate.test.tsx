@@ -3,7 +3,7 @@ import { StrictMode } from 'react'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
-import type { AuthorizeGateMethod, AuthorizeGateStatus } from '../../server/authorize-gate'
+import type { AuthorizeGateStatus } from '../../server/authorize-gate'
 
 const mocks = vi.hoisted(() => ({
   panelConfig: null as null | {
@@ -74,6 +74,14 @@ async function flush(times = 12) {
 }
 
 function makeStatus(overrides: Partial<AuthorizeGateStatus> = {}): AuthorizeGateStatus {
+  const factors = {
+    passkey: true,
+    masterpass: true,
+    twoFactor: true,
+    telegramCode: true,
+    emailCode: true,
+    ...(overrides.factors ?? {}),
+  }
   return {
     authenticated: true,
     fresh: false,
@@ -81,30 +89,12 @@ function makeStatus(overrides: Partial<AuthorizeGateStatus> = {}): AuthorizeGate
     expiresAt: null,
     method: null,
     windowSeconds: 7200,
-    factors: {
-      passkey: true,
-      masterpass: true,
-      twoFactor: true,
-      telegramCode: true,
-      emailCode: true,
-    },
     email: 'user@example.com',
     attemptsRemaining: 5,
     retryAfterSeconds: 0,
     lockedUntil: null,
     ...overrides,
-    ...(overrides.factors
-      ? {
-          factors: {
-            passkey: true,
-            masterpass: true,
-            twoFactor: true,
-            telegramCode: true,
-            emailCode: true,
-            ...overrides.factors,
-          },
-        }
-      : {}),
+    factors,
   }
 }
 
@@ -487,7 +477,7 @@ describe('AuthorizeGate', () => {
   })
 
   it('sends and verifies telegram and email codes including resend and failure states', async () => {
-    const { onVerified, view } = renderDrawer()
+    const { view } = renderDrawer()
     await flush()
     await choose('Telegram code')
     const send = () => screen.getByRole('button', { name: /Send code|Resend/ })

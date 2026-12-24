@@ -1,7 +1,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { createClient, type Client } from '@libsql/client'
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { createClient  } from '@libsql/client'
+import type {Client} from '@libsql/client';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import * as schema from './db/schema'
 
 const dbFile = `/tmp/kylrix-api-v1-workspaces-${process.pid}-${Date.now()}.sqlite`

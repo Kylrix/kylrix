@@ -1245,7 +1245,7 @@ describe('oauth provider post-login hook', () => {
 describe('auth wrappers', () => {
   it('hides locked sessions and throws on locked API calls with headers', async () => {
     const mod = await loadAuth()
-    const { auth } = mod
+    const auth: any = mod.auth
 
     mocks.getSessionImpl = async () => null
     expect(await auth.api.getSession()).toBeNull()
@@ -1292,7 +1292,8 @@ describe('auth wrappers', () => {
 
   it('binds instance functions and exposes raw properties through the proxy', async () => {
     const mod = await loadAuth()
-    const { auth, rawAuth } = mod
+    const auth: any = mod.auth
+    const rawAuth: any = mod.rawAuth
     expect(rawAuth?.marker).toBe('instance-marker')
     expect(auth?.marker).toBe('instance-marker')
     expect(auth?.boundEcho()).toBe(true)

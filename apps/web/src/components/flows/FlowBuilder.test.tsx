@@ -5,9 +5,10 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   FlowBuilder,
   FlowRecipeSummary,
-  FlowTemplateGallery,
-  type FlowBuilderValue,
+  FlowTemplateGallery
+  
 } from './FlowBuilder'
+import type {FlowBuilderValue} from './FlowBuilder';
 import { FLOW_TEMPLATES } from '../../lib/flows/flow-catalog'
 
 const invokeOnClick = (element: HTMLElement) => {
@@ -262,7 +263,7 @@ describe('FlowBuilder steps and parameters', () => {
 
     // Condition field and error policy toggle.
     const conditionInputs = screen.getAllByPlaceholderText("object.status == 'done'")
-    const stepCondition = conditionInputs[1]!
+    const stepCondition = conditionInputs[1]
     fireEvent.change(stepCondition, { target: { value: 'bad;' } })
     expect(screen.getByText('Conditions support simple comparisons and && / || only.')).toBeInTheDocument()
     fireEvent.change(stepCondition, { target: { value: "object.status == 'done'" } })
@@ -545,7 +546,7 @@ describe('FlowBuilder steps and parameters', () => {
       <FlowBuilder
         value={{
           triggers: [baseTrigger],
-          steps: [{ actionId: 'flow.run', params: { flowId: 42 as any } }],
+          steps: [{ actionId: 'flow.run', params: { flowId: 42 } }],
         }}
         onChange={jsonOnChange}
       />,
@@ -580,7 +581,7 @@ describe('FlowBuilder steps and parameters', () => {
       <FlowBuilder
         value={{
           triggers: [baseTrigger],
-          steps: [{ actionId: 'flow.run', params: { flowId: 42 as any } }],
+          steps: [{ actionId: 'flow.run', params: { flowId: 42 } }],
         }}
         onChange={jsonOnChange}
         flowOptions={[{ id: 'other', name: 'Other' }]}
@@ -592,7 +593,7 @@ describe('FlowBuilder steps and parameters', () => {
       <FlowBuilder
         value={{
           triggers: [baseTrigger],
-          steps: [{ actionId: 'flow.run', params: { flowId: 42 as any } }],
+          steps: [{ actionId: 'flow.run', params: { flowId: 42 } }],
         }}
         onChange={jsonOnChange}
         flowOptions={[{ id: 'current', name: 'Current' }]}

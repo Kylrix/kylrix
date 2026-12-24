@@ -3,7 +3,7 @@ import type { BearerAuth } from './pats'
 import type { PatScope } from './scopes'
 
 const h = vi.hoisted(() => {
-  const fn = () => vi.fn(async (..._args: unknown[]) => ({ ok: true }))
+  const fn = () => vi.fn(async (..._args: unknown[]): Promise<any> => ({ ok: true }))
   const apiFn = fn()
   const apiCheckpoint = vi.fn(async () => ({ checkpoint: { id: 'cp-1' } }))
   const scopeOk = vi.fn(() => true)
@@ -28,7 +28,7 @@ const h = vi.hoisted(() => {
     lastUsedAt: null,
   }))
   const resolveBillingEmail = vi.fn(async () => 'user@example.com' as string | null)
-  const recordAuditEvent = vi.fn(async () => undefined)
+  const recordAuditEvent = vi.fn(async (..._args: any[]) => undefined)
   const auditActorFromBearer = vi.fn((auth: BearerAuth | null) => ({
     userId: auth?.userId ?? null,
     workspaceId: 'actor-ws',
@@ -520,7 +520,7 @@ beforeEach(() => {
     lastUsedAt: null,
   }))
   h.resolveBillingEmail.mockImplementation(async () => 'user@example.com')
-  h.recordAuditEvent.mockImplementation(async () => undefined)
+  h.recordAuditEvent.mockImplementation(async (..._args: any[]) => undefined)
   h.auditActorFromBearer.mockImplementation((auth: BearerAuth | null) => ({
     userId: auth?.userId ?? null,
     workspaceId: 'actor-ws',
@@ -680,7 +680,7 @@ describe('MCP transport and protocol', () => {
         protocolVersion: '2024-11-05',
         clientInfo: { name: `  ${'n'.repeat(150)}  `, version: `  ${'v'.repeat(80)}  ` },
       },
-      fullAuth({ kind: 'oauth', category: 'oauth' }),
+      fullAuth({ kind: 'oauth', category: 'oauth' } as any),
       'init-1',
     )
     expect(older.body.result.protocolVersion).toBe('2024-11-05')
@@ -718,7 +718,7 @@ describe('MCP transport and protocol', () => {
   })
 
   it('ignores audit failures during initialize', async () => {
-    h.recordAuditEvent.mockImplementation(async () => {
+    h.recordAuditEvent.mockImplementation(async (..._args: any[]) => {
       throw new Error('audit down')
     })
     const response = await rpc('initialize', undefined, null, 8)
@@ -843,7 +843,7 @@ describe('MCP tools/call dispatch', () => {
     const raw = await callTool('list_ideas', {}, fullAuth())
     expect(raw.body.result.content[0].text).toBe('Tool call failed')
 
-    h.recordAuditEvent.mockImplementation(async () => {
+    h.recordAuditEvent.mockImplementation(async (..._args: any[]) => {
       throw new Error('audit failed')
     })
     const auditFailed = await callTool('list_ideas', {}, fullAuth())
@@ -931,7 +931,7 @@ describe('MCP tool handlers', () => {
     h.auditActorFromBearer.mockImplementation(() => ({
       userId: 'user-1',
       workspaceId: null,
-    }))
+    }) as any)
     const result = await callTool('list_ideas', {}, fullAuth())
     expect(result.body.result.isError).toBeUndefined()
     expect(h.recordAuditEvent).toHaveBeenCalledWith(

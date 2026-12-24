@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => ({
     onClose: () => void
     render: (api: SidebarLayerApi) => ReactNode
   },
-  api: { close: vi.fn(), back: vi.fn(), send: vi.fn(), subscribe: vi.fn() } as SidebarLayerApi,
+  api: { close: vi.fn(), back: vi.fn(), send: vi.fn(), subscribe: vi.fn() } as unknown as SidebarLayerApi,
   getStatus: vi.fn(),
   getPasskeyOptions: vi.fn(),
   requestEmailCode: vi.fn(),
@@ -278,7 +278,7 @@ describe('LockedAccountScreen', () => {
     ).toBeInTheDocument()
     fallback.unmount()
 
-    mocks.getStatus.mockResolvedValueOnce(null as unknown as AccountLockdownStatus)
+    mocks.getStatus.mockResolvedValueOnce(null)
     const nullStatus = render(<LockedAccountScreen user={makeUser()} />)
     await flush()
     expect(within(nullStatus.container).queryByText('Boom')).not.toBeInTheDocument()
@@ -297,7 +297,6 @@ describe('LockedAccountScreen', () => {
     expect(ui.getByText('Send code to')).toBeInTheDocument()
     fireEvent.click(ui.getByRole('button', { name: 'Authenticator app' }))
 
-    const input = ui.getByPlaceholderText('000000')
     fireEvent.click(ui.getByRole('button', { name: 'Unlock account' }))
     await flush()
     expect(ui.getByText('Enter your 6-digit code.')).toBeInTheDocument()

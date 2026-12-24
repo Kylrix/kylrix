@@ -54,7 +54,7 @@ const mocks = vi.hoisted(() => ({
   createObjectURL: vi.fn(),
   revokeObjectURL: vi.fn(),
   lastBlob: null as any,
-  downloadName: '' as string,
+  downloadName: '',
 }))
 
 vi.mock('@tanstack/react-router', () => ({
@@ -194,6 +194,8 @@ vi.mock('../lib/local-first/sync', () => ({
 
 import { Route } from './events.$id'
 
+const RouteComponent = (Route as any).component
+
 const flush = async () => {
   await act(async () => {
     await Promise.resolve()
@@ -260,9 +262,9 @@ const makeLocal = (overrides: Record<string, any> = {}) => ({
 const renderPage = (loaderData: any, paramsId = 'e1') => {
   mocks.loaderData = loaderData
   mocks.paramsId = paramsId
-  Route.useLoaderData = () => mocks.loaderData
-  Route.useParams = () => ({ id: mocks.paramsId })
-  return render(<Route.component />)
+  ;(Route as any).useLoaderData = () => mocks.loaderData
+  ;(Route as any).useParams = () => ({ id: mocks.paramsId })
+  return render(<RouteComponent />)
 }
 
 const renderOwner = (
@@ -343,7 +345,7 @@ describe('event detail route loader and head', () => {
     mocks.snapshot = { user: { id: 'u1' } }
     mocks.getShellState.mockReturnValue(mocks.snapshot)
     mocks.readCacheSync.mockReturnValue({ items: [cached] })
-    await expect(Route.loader({ params: { id: 'e1' } } as any)).resolves.toEqual({
+    await expect((Route as any).loader({ params: { id: 'e1' } } as any)).resolves.toEqual({
       signedIn: true,
       event: cached,
       shared: null,
@@ -354,17 +356,17 @@ describe('event detail route loader and head', () => {
     expect(mocks.readCacheSync).toHaveBeenCalledWith('events')
 
     mocks.readCacheSync.mockReturnValue({ items: [makeEvent({ id: 'other' })] })
-    await expect(Route.loader({ params: { id: 'e1' } } as any)).resolves.toEqual(
+    await expect((Route as any).loader({ params: { id: 'e1' } } as any)).resolves.toEqual(
       expect.objectContaining({ signedIn: true, event: null }),
     )
 
     mocks.readCacheSync.mockReturnValue(undefined)
-    await expect(Route.loader({ params: { id: 'e1' } } as any)).resolves.toEqual(
+    await expect((Route as any).loader({ params: { id: 'e1' } } as any)).resolves.toEqual(
       expect.objectContaining({ signedIn: true, event: null }),
     )
 
     mocks.getShellState.mockReturnValue({ user: null })
-    await expect(Route.loader({ params: { id: 'e1' } } as any)).resolves.toEqual(
+    await expect((Route as any).loader({ params: { id: 'e1' } } as any)).resolves.toEqual(
       expect.objectContaining({ signedIn: false, event: null }),
     )
     expect(mocks.readCacheSync).toHaveBeenCalledTimes(3)
@@ -384,7 +386,7 @@ describe('event detail route loader and head', () => {
     mocks.getCurrentSession.mockRejectedValueOnce(new Error('session'))
     mocks.getPublicEvent.mockResolvedValueOnce(makeShared())
     mocks.listObjectComments.mockRejectedValueOnce(new Error('comments'))
-    await expect(withSsr(() => Route.loader({ params: { id: 'e1' } } as any))).resolves.toEqual({
+    await expect(withSsr(() => (Route as any).loader({ params: { id: 'e1' } } as any))).resolves.toEqual({
       signedIn: false,
       event: null,
       shared: makeShared(),
@@ -398,7 +400,7 @@ describe('event detail route loader and head', () => {
     mocks.getCurrentSession.mockResolvedValueOnce({ id: 'u1' })
     mocks.getEvent.mockResolvedValueOnce(publicEvent)
     mocks.listObjectComments.mockResolvedValueOnce([{ id: 'c1' }])
-    await expect(withSsr(() => Route.loader({ params: { id: 'e1' } } as any))).resolves.toEqual({
+    await expect(withSsr(() => (Route as any).loader({ params: { id: 'e1' } } as any))).resolves.toEqual({
       signedIn: true,
       event: publicEvent,
       shared: null,
@@ -414,7 +416,7 @@ describe('event detail route loader and head', () => {
     mocks.getCurrentSession.mockResolvedValueOnce({ id: 'u1' })
     mocks.getEvent.mockResolvedValueOnce(publicEvent)
     mocks.listObjectComments.mockRejectedValueOnce(new Error('comments'))
-    await expect(withSsr(() => Route.loader({ params: { id: 'e1' } } as any))).resolves.toEqual({
+    await expect(withSsr(() => (Route as any).loader({ params: { id: 'e1' } } as any))).resolves.toEqual({
       signedIn: true,
       event: publicEvent,
       shared: null,
@@ -428,7 +430,7 @@ describe('event detail route loader and head', () => {
     mocks.getCurrentSession.mockResolvedValueOnce({ id: 'u1' })
     mocks.getEvent.mockResolvedValueOnce(privateEvent)
     mocks.listObjectComments.mockClear()
-    await expect(withSsr(() => Route.loader({ params: { id: 'e1' } } as any))).resolves.toEqual({
+    await expect(withSsr(() => (Route as any).loader({ params: { id: 'e1' } } as any))).resolves.toEqual({
       signedIn: true,
       event: privateEvent,
       shared: null,
@@ -443,7 +445,7 @@ describe('event detail route loader and head', () => {
     mocks.getEvent.mockRejectedValueOnce(new Error('event'))
     mocks.getPublicEvent.mockResolvedValueOnce(makeShared())
     mocks.listObjectComments.mockRejectedValueOnce(new Error('comments'))
-    await expect(withSsr(() => Route.loader({ params: { id: 'e1' } } as any))).resolves.toEqual({
+    await expect(withSsr(() => (Route as any).loader({ params: { id: 'e1' } } as any))).resolves.toEqual({
       signedIn: true,
       event: null,
       shared: makeShared(),
@@ -456,7 +458,7 @@ describe('event detail route loader and head', () => {
     mocks.getCurrentSession.mockResolvedValueOnce({ id: 'u1' })
     mocks.getEvent.mockRejectedValueOnce(new Error('event'))
     mocks.getPublicEvent.mockRejectedValueOnce(new Error('public'))
-    await expect(withSsr(() => Route.loader({ params: { id: 'e1' } } as any))).resolves.toEqual({
+    await expect(withSsr(() => (Route as any).loader({ params: { id: 'e1' } } as any))).resolves.toEqual({
       signedIn: true,
       event: null,
       shared: null,
@@ -469,7 +471,7 @@ describe('event detail route loader and head', () => {
     mocks.getCurrentSession.mockResolvedValueOnce({ id: 'u1' })
     mocks.getEvent.mockResolvedValueOnce(null)
     mocks.getPublicEvent.mockResolvedValueOnce(null)
-    await expect(withSsr(() => Route.loader({ params: { id: 'e1' } } as any))).resolves.toEqual({
+    await expect(withSsr(() => (Route as any).loader({ params: { id: 'e1' } } as any))).resolves.toEqual({
       signedIn: true,
       event: null,
       shared: null,
@@ -480,7 +482,7 @@ describe('event detail route loader and head', () => {
   })
 
   it('builds head metadata for all fallback branches', () => {
-    Route.head({ loaderData: undefined, params: { id: 'p1' } } as any)
+    (Route as any).head({ loaderData: undefined, params: { id: 'p1' } } as any)
     expect(mocks.pageHead).toHaveBeenLastCalledWith({
       title: 'Shared event · Kylrix',
       description: 'A shared event on Kylrix.',
@@ -491,7 +493,7 @@ describe('event detail route loader and head', () => {
       noindex: false,
     })
 
-    Route.head({
+    ;(Route as any).head({
       loaderData: { shared: makeShared({ title: '', description: '' }), event: null },
       params: { id: 'p1' },
     } as any)
@@ -510,7 +512,7 @@ describe('event detail route loader and head', () => {
       description: 'Body',
       isPublic: false,
     })
-    Route.head({
+    ;(Route as any).head({
       loaderData: { shared: null, event: privateEvent },
       params: { id: 'p1' },
     } as any)
@@ -529,7 +531,7 @@ describe('event detail route loader and head', () => {
       description: '',
       isPublic: true,
     })
-    Route.head({
+    ;(Route as any).head({
       loaderData: { shared: null, event: publicEvent },
       params: { id: 'p1' },
     } as any)
@@ -543,7 +545,7 @@ describe('event detail route loader and head', () => {
       }),
     )
 
-    Route.head({
+    ;(Route as any).head({
       loaderData: {
         shared: makeShared({ title: 'Shared', description: 'Shared body' }),
         event: makeEvent({ title: 'Idea', description: 'Event body', isPublic: true }),
@@ -559,7 +561,7 @@ describe('event detail route loader and head', () => {
       }),
     )
 
-    Route.head({
+    ;(Route as any).head({
       loaderData: {
         shared: makeShared({ title: '', description: undefined }),
         event: makeEvent({ title: 'Event fallback', description: 'Event fallback body', isPublic: true }),
@@ -1471,7 +1473,7 @@ describe('event owner editing and sharing', () => {
 
     // when already public, getShareUrl returns the shared url directly
     fireEvent.click(screen.getByRole('button', { name: 'Manage sharing' }))
-    const publicConfig = mocks.openShare.mock.calls.at(-1)[0]
+    const publicConfig = mocks.openShare.mock.calls.at(-1)![0]
     expect(publicConfig.isPublic).toBe(true)
     mocks.buildPendingEventUpdate.mockClear()
     await expect(publicConfig.getShareUrl()).resolves.toBe(`${window.location.origin}/events/e1`)

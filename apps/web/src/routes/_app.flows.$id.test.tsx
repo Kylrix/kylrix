@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const RouteComponent = (Route as any).component
 
 const mocks = vi.hoisted(() => ({
   loaderData: {
@@ -533,7 +535,7 @@ describe('flow detail rendering and caching', () => {
         ? { items: [{ id: 'f1', name: 'One' }, { id: 'f2', name: 'Two' }] }
         : null,
     )
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     await flush()
 
     expect(screen.getByRole('heading', { name: 'Untitled flow' })).toBeInTheDocument()
@@ -587,7 +589,7 @@ describe('flow detail rendering and caching', () => {
     mocks.buildPendingFlowUpdate.mockClear()
     mocks.saveLocalFlow.mockClear()
     mocks.openShare.mockClear()
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Public flow' })).toBeInTheDocument()
     expect(screen.getByText(/1 step · 1 trigger/)).toBeInTheDocument()
@@ -610,7 +612,7 @@ describe('flow detail rendering and caching', () => {
   it('shows local unavailable and signed-in not-found states', async () => {
     mocks.shellUser = null
     mocks.loaderData.signedIn = false
-    const first = render(<Route.component />)
+    const first = render(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Flow' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'This flow is not available' })).toBeInTheDocument()
@@ -619,7 +621,7 @@ describe('flow detail rendering and caching', () => {
 
     mocks.shellUser = { id: 'u1' }
     mocks.loaderData.offline = false
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Flow not found' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Back to flows/i })).toHaveAttribute('href', '/flows')
@@ -634,7 +636,7 @@ describe('flow detail rendering and caching', () => {
     mocks.readCacheEntry.mockImplementation((key: string) =>
       Promise.resolve(key === 'flow:f1' ? { items: [detail] } : null),
     )
-    const first = render(<Route.component />)
+    const first = render(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Cached detail' })).toBeInTheDocument()
     first.unmount()
@@ -651,7 +653,7 @@ describe('flow detail rendering and caching', () => {
     mocks.readCacheEntry.mockImplementation((key: string) =>
       Promise.resolve(key === 'flows' ? { items: [summary] } : null),
     )
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Cached list' })).toBeInTheDocument()
     expect(screen.getByText('No description yet. Use Edit to add one.')).toBeInTheDocument()
@@ -663,7 +665,7 @@ describe('flow detail rendering and caching', () => {
     mocks.readCacheEntry.mockImplementation((key: string) =>
       Promise.resolve(key === 'flow:f1' ? { items: [detail] } : null),
     )
-    const first = render(<Route.component />)
+    const first = render(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Local detail cache' })).toBeInTheDocument()
     expect(mocks.readCacheEntry).toHaveBeenCalledTimes(1)
@@ -679,7 +681,7 @@ describe('flow detail rendering and caching', () => {
     mocks.readCacheEntry.mockImplementation((key: string) =>
       Promise.resolve(key === 'flows' ? { items: [{ id: 'other', name: 'Other' }, summary] } : { items: [] }),
     )
-    const second = render(<Route.component />)
+    const second = render(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Local list cache' })).toBeInTheDocument()
     expect(screen.getByText('0 steps / 0 triggers')).toBeInTheDocument()
@@ -687,7 +689,7 @@ describe('flow detail rendering and caching', () => {
 
     mocks.readCacheEntry.mockReset().mockRejectedValue(new Error('bad cache'))
     mocks.readCacheSync.mockReturnValue(null)
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'This flow is not available' })).toBeInTheDocument()
     expect(mocks.readCacheEntry).toHaveBeenCalledTimes(2)
@@ -697,7 +699,7 @@ describe('flow detail rendering and caching', () => {
     mocks.shellUser = null
     const detail = deferred<any>()
     mocks.readCacheEntry.mockReturnValueOnce(detail.promise)
-    const first = render(<Route.component />)
+    const first = render(<RouteComponent />)
     expect(mocks.readCacheEntry).toHaveBeenCalledTimes(1)
     first.unmount()
     detail.resolve({ items: [makeFlow({ name: 'Ignored detail' })] })
@@ -708,7 +710,7 @@ describe('flow detail rendering and caching', () => {
     mocks.readCacheEntry.mockImplementation((key: string) =>
       key === 'flow:f1' ? Promise.resolve({ items: [] }) : list.promise,
     )
-    const second = render(<Route.component />)
+    const second = render(<RouteComponent />)
     await flush()
     expect(mocks.readCacheEntry).toHaveBeenCalledTimes(2)
     second.unmount()
@@ -719,7 +721,7 @@ describe('flow detail rendering and caching', () => {
   it('applies live local and non-local rows including update ordering', async () => {
     const base = makeFlow({ name: 'Base flow' })
     mocks.loaderData.flow = base
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     await flush()
 
     mocks.liveFlow = {
@@ -728,7 +730,7 @@ describe('flow detail rendering and caching', () => {
       detailSteps: [{ title: 'Live step' }],
       detailTriggers: [{ title: 'Live trigger' }],
     }
-    view.rerender(<Route.component />)
+    view.rerender(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Local live' })).toBeInTheDocument()
     expect(mocks.builderProps).toBeNull()
@@ -738,7 +740,7 @@ describe('flow detail rendering and caching', () => {
       name: 'Local pending action',
       pendingAction: 'update',
     }
-    view.rerender(<Route.component />)
+    view.rerender(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Local pending action' })).toBeInTheDocument()
 
@@ -747,7 +749,7 @@ describe('flow detail rendering and caching', () => {
       name: 'Local only',
       localOnly: true,
     }
-    view.rerender(<Route.component />)
+    view.rerender(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Local only' })).toBeInTheDocument()
     view.unmount()
@@ -755,7 +757,7 @@ describe('flow detail rendering and caching', () => {
     mocks.liveFlow = null
     mocks.loaderData.flow = null
     mocks.shellUser = { id: 'u1' }
-    const second = render(<Route.component />)
+    const second = render(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Flow not found' })).toBeInTheDocument()
 
@@ -764,7 +766,7 @@ describe('flow detail rendering and caching', () => {
       description: 'desc',
       updatedAt: '2026-02-01T00:00:00.000Z',
     })
-    second.rerender(<Route.component />)
+    second.rerender(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Live newer' })).toBeInTheDocument()
 
@@ -773,7 +775,7 @@ describe('flow detail rendering and caching', () => {
       description: 'desc',
       updatedAt: '2026-01-01T00:00:00.000Z',
     })
-    second.rerender(<Route.component />)
+    second.rerender(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Live newer' })).toBeInTheDocument()
 
@@ -782,7 +784,7 @@ describe('flow detail rendering and caching', () => {
       description: 'desc',
       updatedAt: '2026-03-01T00:00:00.000Z',
     })
-    second.rerender(<Route.component />)
+    second.rerender(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Live newest' })).toBeInTheDocument()
   })
@@ -790,13 +792,13 @@ describe('flow detail rendering and caching', () => {
   it('uses non-local live rows in local mode and clears pending rows', async () => {
     mocks.shellUser = null
     mocks.readCacheEntry.mockResolvedValue(null)
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'This flow is not available' })).toBeInTheDocument()
 
     const live = makeFlow({ name: 'Local mode live', description: 'live' })
     mocks.liveFlow = live
-    view.rerender(<Route.component />)
+    view.rerender(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Local mode live' })).toBeInTheDocument()
   })
@@ -811,7 +813,7 @@ describe('flow detail rendering and caching', () => {
     }
     mocks.loaderData.flow = makeFlow({ name: 'Loader flow' })
     mocks.getLocalFlow.mockResolvedValueOnce(local)
-    const first = render(<Route.component />)
+    const first = render(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Pending flow' })).toBeInTheDocument()
     first.unmount()
@@ -819,7 +821,7 @@ describe('flow detail rendering and caching', () => {
     mocks.getLocalFlow.mockReset()
     const pending = deferred<any>()
     mocks.getLocalFlow.mockReturnValueOnce(pending.promise)
-    const second = render(<Route.component />)
+    const second = render(<RouteComponent />)
     second.unmount()
     pending.resolve(local)
     await flush()
@@ -828,7 +830,7 @@ describe('flow detail rendering and caching', () => {
   it('writes detail cache only for fresh signed-in data and skips when offline', async () => {
     const flow = makeFlow()
     mocks.loaderData.flow = flow
-    const first = render(<Route.component />)
+    const first = render(<RouteComponent />)
     await flush()
     expect(mocks.writeCache).toHaveBeenCalledWith('flow:f1', [flow])
     first.unmount()
@@ -840,7 +842,7 @@ describe('flow detail rendering and caching', () => {
     mocks.readCacheSync.mockImplementation((key: string) =>
       key === 'flow:f1' ? { items: [flow] } : null,
     )
-    const second = render(<Route.component />)
+    const second = render(<RouteComponent />)
     await flush()
     expect(mocks.writeCache).not.toHaveBeenCalled()
     second.unmount()
@@ -886,7 +888,7 @@ describe('flow detail revalidation', () => {
         createdAt: '2026-01-05T00:00:00.000Z',
       },
     ])
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
 
     expect(screen.getByRole('heading', { name: 'Fresh cache' })).toBeInTheDocument()
@@ -910,7 +912,7 @@ describe('flow detail revalidation', () => {
         : Promise.resolve(null),
     )
     mocks.listFlowRuns.mockResolvedValueOnce([])
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Loader detail' })).toBeInTheDocument()
     expect(mocks.getFlow).not.toHaveBeenCalled()
@@ -939,7 +941,7 @@ describe('flow detail revalidation', () => {
       if (key === 'flows') return Promise.reject(new Error('list cache failed'))
       return Promise.resolve(undefined)
     })
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
 
     expect(screen.getByRole('heading', { name: 'Remote flow' })).toBeInTheDocument()
@@ -957,7 +959,7 @@ describe('flow detail revalidation', () => {
       surfaces: ['web'],
     })
     mocks.listFlowRuns.mockResolvedValueOnce([])
-    const first = render(<Route.component />)
+    const first = render(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Remote new' })).toBeInTheDocument()
     expect(mocks.writeCache).toHaveBeenCalledWith('flows', [remote])
@@ -968,7 +970,7 @@ describe('flow detail revalidation', () => {
     mocks.getFlow.mockRejectedValueOnce(new Error('remote failed'))
     mocks.getFlowActivation.mockResolvedValueOnce({ installed: true, enabled: true, surfaces: ['web'] })
     mocks.listFlowRuns.mockClear()
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Flow not found' })).toBeInTheDocument()
     expect(mocks.listFlowRuns).not.toHaveBeenCalled()
@@ -979,7 +981,7 @@ describe('flow detail revalidation', () => {
     mocks.readCacheEntry.mockImplementation((key: string) =>
       key === 'flow:f1' ? detailRead.promise : Promise.resolve(null),
     )
-    const first = render(<Route.component />)
+    const first = render(<RouteComponent />)
     first.unmount()
     detailRead.resolve({ items: [] })
     await flush()
@@ -987,7 +989,7 @@ describe('flow detail revalidation', () => {
     mocks.readCacheEntry.mockReset().mockResolvedValue(null)
     const remoteRead = deferred<any>()
     mocks.getFlow.mockReturnValueOnce(remoteRead.promise)
-    const second = render(<Route.component />)
+    const second = render(<RouteComponent />)
     await flush()
     expect(mocks.getFlow).toHaveBeenCalledTimes(1)
     second.unmount()
@@ -1007,7 +1009,7 @@ describe('flow detail revalidation', () => {
     const runs = deferred<any>()
     mocks.getFlowActivation.mockReturnValueOnce(activation.promise)
     mocks.listFlowRuns.mockReturnValueOnce(runs.promise)
-    const third = render(<Route.component />)
+    const third = render(<RouteComponent />)
     await flush()
     expect(mocks.getFlowActivation).toHaveBeenCalledWith({ data: { id: 'f1' } })
     expect(mocks.listFlowRuns).toHaveBeenCalledWith({ data: { id: 'f1' } })
@@ -1024,7 +1026,7 @@ describe('flow detail revalidation', () => {
     mocks.getFlow.mockImplementationOnce(() => {
       throw new Error('sync fail')
     })
-    const first = render(<Route.component />)
+    const first = render(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Base' })).toBeInTheDocument()
     first.unmount()
@@ -1034,7 +1036,7 @@ describe('flow detail revalidation', () => {
       mocks.getFlow.mockImplementationOnce(() => {
         throw new Error('sync fail no navigator')
       })
-      const second = render(<Route.component />)
+      const second = render(<RouteComponent />)
       await flush()
       expect(screen.getByRole('heading', { name: 'Base' })).toBeInTheDocument()
       second.unmount()
@@ -1047,7 +1049,7 @@ describe('flow detail revalidation', () => {
       mocks.getFlow.mockImplementationOnce(() => {
         throw new Error('offline sync fail')
       })
-      const third = render(<Route.component />)
+      const third = render(<RouteComponent />)
       await flush()
       expect(screen.getByRole('heading', { name: 'This flow is not available' })).toBeInTheDocument()
       third.unmount()
@@ -1060,7 +1062,7 @@ describe('flow detail revalidation', () => {
     mocks.getFlow.mockImplementationOnce(() => {
       throw new Error('cancelled sync fail')
     })
-    const fourth = render(<Route.component />)
+    const fourth = render(<RouteComponent />)
     fourth.unmount()
     read.resolve(null)
     await flush()
@@ -1075,7 +1077,7 @@ describe('flow detail revalidation', () => {
     )
     mocks.getFlow.mockResolvedValueOnce(makeFlow({ name: 'After sync' }))
     mocks.getFlowActivation.mockResolvedValue({ installed: true, enabled: true, surfaces: ['web'] })
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(mocks.getFlow).not.toHaveBeenCalled()
 
@@ -1113,7 +1115,7 @@ describe('flow detail editing and removal', () => {
       triggers: [{ title: 'Trigger A', tags: ['tag'] }],
     })
     mocks.loaderData.flow = flow
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
@@ -1208,7 +1210,7 @@ describe('flow detail editing and removal', () => {
     mocks.loaderData.flow = makeFlow({ name: 'Busy flow' })
     const pendingSave = deferred<void>()
     mocks.saveLocalFlow.mockReturnValueOnce(pendingSave.promise)
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
@@ -1239,7 +1241,7 @@ describe('flow detail editing and removal', () => {
 
   it('removes synced flows and local pending flows through the right paths', async () => {
     mocks.loaderData.flow = makeFlow({ name: 'To remove' })
-    const first = render(<Route.component />)
+    const first = render(<RouteComponent />)
     await flush()
     fireEvent.click(screen.getByRole('button', { name: 'overflow' }))
     await flush()
@@ -1263,7 +1265,7 @@ describe('flow detail editing and removal', () => {
       detailSteps: [],
       detailTriggers: [],
     })
-    const second = render(<Route.component />)
+    const second = render(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Local create' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'overflow' }))
@@ -1281,7 +1283,7 @@ describe('flow detail editing and removal', () => {
       detailSteps: [],
       detailTriggers: [],
     })
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     fireEvent.click(screen.getByRole('button', { name: 'overflow' }))
     await flush()
@@ -1295,7 +1297,7 @@ describe('flow activation controls', () => {
     const activation = { installed: false, enabled: false, surfaces: ['web'] }
     mocks.loaderData.activation = activation
     mocks.getFlowActivation.mockResolvedValue(activation)
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(screen.getByText('Not installed')).toBeInTheDocument()
 
@@ -1329,7 +1331,7 @@ describe('flow activation controls', () => {
     mocks.uninstallFlow.mockImplementation(async () => {
       activation = { ...activation, installed: false }
     })
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(screen.getByText('Installed, paused')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Paused' })).toBeInTheDocument()
@@ -1413,7 +1415,7 @@ describe('flow activation controls', () => {
     mocks.readCacheEntry.mockImplementation((key: string) =>
       Promise.resolve(key === 'flow:f1' ? { items: [flow] } : null),
     )
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Local activation' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Active' }))
@@ -1431,7 +1433,7 @@ describe('flow detail remaining branches', () => {
   it('hydrates local-mode live detail rows with provided and fallback detail arrays', async () => {
     mocks.shellUser = null
     mocks.readCacheEntry.mockResolvedValue(null)
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     await flush()
 
     mocks.liveFlow = {
@@ -1440,7 +1442,7 @@ describe('flow detail remaining branches', () => {
       detailSteps: [{ title: 'Live step' }],
       detailTriggers: [{ title: 'Live trigger' }],
     }
-    view.rerender(<Route.component />)
+    view.rerender(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Local live detail' })).toBeInTheDocument()
     expect(screen.getByText('1 steps / 1 triggers')).toBeInTheDocument()
@@ -1450,7 +1452,7 @@ describe('flow detail remaining branches', () => {
       name: 'Local live fallback',
       localOnly: true,
     }
-    view.rerender(<Route.component />)
+    view.rerender(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Local live fallback' })).toBeInTheDocument()
     expect(screen.getByText('0 steps / 0 triggers')).toBeInTheDocument()
@@ -1462,7 +1464,7 @@ describe('flow detail remaining branches', () => {
     mocks.readCacheEntry.mockImplementation((key: string) =>
       Promise.resolve(key === 'flows' ? { items: [summary] } : null),
     )
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Cached list flow' })).toBeInTheDocument()
     expect(screen.getByTestId('markdown-content')).toHaveTextContent('list description')

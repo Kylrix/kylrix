@@ -263,9 +263,9 @@ describe('apiInitAgentIdentity', () => {
 
     expect(mocks.db.insert).not.toHaveBeenCalledWith(mocks.schema.agents)
     expect(mocks.updateCalls).toHaveLength(1)
-    expect(mocks.updateCalls[0]!.table).toBe(mocks.schema.agents)
-    expect(mocks.updateCalls[0]!.values.status).toBe('active')
-    const config = JSON.parse(String(mocks.updateCalls[0]!.values.config))
+    expect(mocks.updateCalls[0].table).toBe(mocks.schema.agents)
+    expect(mocks.updateCalls[0].values.status).toBe('active')
+    const config = JSON.parse(String(mocks.updateCalls[0].values.config))
     expect(config).toMatchObject({
       name: '!!!',
       agentType: 'helper',

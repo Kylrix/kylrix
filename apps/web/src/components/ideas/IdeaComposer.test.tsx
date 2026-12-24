@@ -207,7 +207,7 @@ describe('IdeaComposer', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Add Tag' }))
     expect(mocks.push).toHaveBeenCalledTimes(1)
-    const layer = mocks.push.mock.calls[0]![0]
+    const layer = mocks.push.mock.calls[0][0]
     expect(layer).toMatchObject({
       key: 'tag-picker',
       width: 440,
@@ -224,7 +224,7 @@ describe('IdeaComposer', () => {
     })
     pickerView.unmount()
 
-    const subscriber = view.api.subscribe.mock.calls[0]![0] as (payload: unknown) => void
+    const subscriber = view.api.subscribe.mock.calls[0][0] as (payload: unknown) => void
     subscriber(null)
     subscriber('bad')
     subscriber({ type: 'other', tags: ['x'] })
@@ -266,7 +266,7 @@ describe('IdeaComposer', () => {
       workspaceId: 'ws-1',
     })
     expect(mocks.saveLocalIdea).toHaveBeenCalledTimes(1)
-    const first = mocks.saveLocalIdea.mock.calls[0]![0]
+    const first = mocks.saveLocalIdea.mock.calls[0][0]
     expect(first).toMatchObject({
       id: 'draft-1',
       title: 'First draft',
@@ -283,7 +283,7 @@ describe('IdeaComposer', () => {
     expect(mocks.nudgeSync).toHaveBeenCalledWith({ typing: true })
 
     fireEvent.click(screen.getByRole('button', { name: /public/ }))
-    const subscriber = mocks.api!.subscribe.mock.calls[0]![0] as (payload: unknown) => void
+    const subscriber = mocks.api!.subscribe.mock.calls[0][0] as (payload: unknown) => void
     subscriber({ type: 'tags-picked', tags: ['work'] })
     fireEvent.change(titleField(), { target: { value: '' } })
     fireEvent.change(editor(), { target: { value: 'Updated body' } })
@@ -291,7 +291,7 @@ describe('IdeaComposer', () => {
       vi.advanceTimersByTime(180)
     })
     await flush()
-    const second = mocks.saveLocalIdea.mock.calls[1]![0]
+    const second = mocks.saveLocalIdea.mock.calls[1][0]
     expect(second.id).toBe('draft-1')
     expect(second.title).toBe('Untitled')
     expect(second.content).toBe('Updated body')

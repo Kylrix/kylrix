@@ -105,7 +105,7 @@ const captureTimeout = () => {
     delays.push(Number(ms))
     fn()
     return 0 as unknown as ReturnType<typeof setTimeout>
-  }) as typeof setTimeout)
+  }))
   return delays
 }
 
@@ -246,7 +246,7 @@ describe('sendLoopsEmail', () => {
     const result = await sendLoopsEmail({ to: ' ada@example.com ', subject: ' Hello ' })
     expect(result).toEqual({ success: true })
     expect(fetchMock).toHaveBeenCalledTimes(1)
-    const [url, init] = fetchMock.mock.calls[0]! as [string, RequestInit]
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
     expect(url).toBe('https://app.loops.so/api/v1/transactional')
     expect(init.method).toBe('POST')
     expect(init.headers).toEqual({
@@ -279,18 +279,18 @@ describe('sendLoopsEmail', () => {
     setEnv({ NAME: 'Acme' })
     mockFetch(response({}), response({}), response({}))
     await sendLoopsEmail({ to: 'a@example.com', subject: 'S' })
-    let payload = JSON.parse(String((vi.mocked(fetch).mock.calls[0]![1] as RequestInit).body))
+    let payload = JSON.parse(String((vi.mocked(fetch).mock.calls[0][1] as RequestInit).body))
     expect(payload.dataVariables.footerLabel).toContain('Acme')
     expect(payload.dataVariables.fromName).toBe('Acme')
 
     setEnv({ NAME: undefined, PRODUCT_NAME: 'Prody' })
     await sendLoopsEmail({ to: 'a@example.com', subject: 'S' })
-    payload = JSON.parse(String((vi.mocked(fetch).mock.calls[1]![1] as RequestInit).body))
+    payload = JSON.parse(String((vi.mocked(fetch).mock.calls[1][1] as RequestInit).body))
     expect(payload.dataVariables.fromName).toBe('Prody')
 
     setEnv({ NAME: '   ', PRODUCT_NAME: undefined })
     await sendLoopsEmail({ to: 'a@example.com', subject: 'S' })
-    payload = JSON.parse(String((vi.mocked(fetch).mock.calls[2]![1] as RequestInit).body))
+    payload = JSON.parse(String((vi.mocked(fetch).mock.calls[2][1] as RequestInit).body))
     expect(payload.dataVariables.fromName).toBe('Kylrix')
   })
 
@@ -304,7 +304,7 @@ describe('sendLoopsEmail', () => {
       template: 'loginCode',
       brandName: '   ',
     })
-    let payload = JSON.parse(String((vi.mocked(fetch).mock.calls[0]![1] as RequestInit).body))
+    let payload = JSON.parse(String((vi.mocked(fetch).mock.calls[0][1] as RequestInit).body))
     expect(payload.transactionalId).toBe('env-login')
     expect(payload.dataVariables).toMatchObject({
       fromName: 'Kylrix',
@@ -343,7 +343,7 @@ describe('sendLoopsEmail', () => {
       from: '"Ada Lovelace" <ada@example.com>',
       fromName: 'Sender',
     })
-    const [, init] = vi.mocked(fetch).mock.calls[1]! as [string, RequestInit]
+    const [, init] = vi.mocked(fetch).mock.calls[1] as [string, RequestInit]
     expect((init.headers as Record<string, string>)['Idempotency-Key']).toBe('custom-key')
     payload = JSON.parse(String(init.body))
     expect(payload.transactionalId).toBe('custom-id')
@@ -390,7 +390,7 @@ describe('sendLoopsEmail', () => {
       html,
       brandName: 'Kylrix',
     })
-    const payload = JSON.parse(String((vi.mocked(fetch).mock.calls[0]![1] as RequestInit).body))
+    const payload = JSON.parse(String((vi.mocked(fetch).mock.calls[0][1] as RequestInit).body))
     expect(payload.dataVariables).toMatchObject({
       title: 'Welcome & Hello',
       ctaText: 'Get Started',
@@ -414,7 +414,7 @@ describe('sendLoopsEmail', () => {
       previewText: '  spaced   preview  ',
       ctaUrl: 'login',
     })
-    let payload = JSON.parse(String((vi.mocked(fetch).mock.calls[0]![1] as RequestInit).body))
+    let payload = JSON.parse(String((vi.mocked(fetch).mock.calls[0][1] as RequestInit).body))
     expect(payload.dataVariables.paragraphs).toEqual([
       { text: 'One' },
       { text: 'Two' },
@@ -427,7 +427,7 @@ describe('sendLoopsEmail', () => {
       subject: 'S',
       text: 'Line  one\r\n\r\nLine   two\nLine three',
     })
-    payload = JSON.parse(String((vi.mocked(fetch).mock.calls[1]![1] as RequestInit).body))
+    payload = JSON.parse(String((vi.mocked(fetch).mock.calls[1][1] as RequestInit).body))
     expect(payload.dataVariables.paragraphs).toEqual([
       { text: 'Line one' },
       { text: 'Line two' },
@@ -440,7 +440,7 @@ describe('sendLoopsEmail', () => {
       body: '  explicit body  ',
       paragraphs: 'bad' as unknown as string[],
     })
-    payload = JSON.parse(String((vi.mocked(fetch).mock.calls[2]![1] as RequestInit).body))
+    payload = JSON.parse(String((vi.mocked(fetch).mock.calls[2][1] as RequestInit).body))
     expect(payload.dataVariables.paragraphs).toEqual([{ text: 'explicit body' }])
   })
 
@@ -453,7 +453,7 @@ describe('sendLoopsEmail', () => {
       subject: 'Subject',
       html: '<div><a href="">Empty</a><a href="   ">SpaceLink</a><h1> </h1><p>Body</p><br/></div>',
     })
-    let payload = JSON.parse(String((vi.mocked(fetch).mock.calls[0]![1] as RequestInit).body))
+    let payload = JSON.parse(String((vi.mocked(fetch).mock.calls[0][1] as RequestInit).body))
     expect(payload.dataVariables.fromName).toBe('Plain Name')
     expect(payload.dataVariables.ctaText).toBe('Open Kylrix')
     expect(payload.dataVariables.paragraphs).toEqual([
@@ -469,13 +469,13 @@ describe('sendLoopsEmail', () => {
       html: '<p>Only body</p>',
       fromName: undefined,
     })
-    payload = JSON.parse(String((vi.mocked(fetch).mock.calls[0]![1] as RequestInit).body))
+    payload = JSON.parse(String((vi.mocked(fetch).mock.calls[0][1] as RequestInit).body))
     expect(payload.dataVariables.fromName).toBe('Kylrix')
 
     process.env.EMAIL_FROM = '<bracketed@example.com>'
     mockFetch(response({}))
     await sendLoopsEmail({ to: 'a@example.com', subject: 'Subject' })
-    payload = JSON.parse(String((vi.mocked(fetch).mock.calls[0]![1] as RequestInit).body))
+    payload = JSON.parse(String((vi.mocked(fetch).mock.calls[0][1] as RequestInit).body))
     expect(payload.dataVariables.fromName).toBe('Kylrix')
   })
 

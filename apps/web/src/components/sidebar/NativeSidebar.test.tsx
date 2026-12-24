@@ -9,10 +9,11 @@ import {
   SidebarCloseButton,
   resolveSidebarWidth,
   useNativeSidebar,
-  useSidebarPanel,
-  type NativeSidebarContextValue,
-  type SidebarLayerInput,
+  useSidebarPanel
+  
+  
 } from './NativeSidebar'
+import type {NativeSidebarContextValue, SidebarLayerInput} from './NativeSidebar';
 
 type Sidebar = NativeSidebarContextValue
 
@@ -38,7 +39,7 @@ const stubBrowser = () => {
   })
   vi.stubGlobal('requestAnimationFrame', rafMock)
   vi.stubGlobal('cancelAnimationFrame', cancelAnimationFrameMock)
-  window.requestAnimationFrame = rafMock as typeof requestAnimationFrame
+  window.requestAnimationFrame = rafMock
   window.cancelAnimationFrame = cancelAnimationFrameMock as typeof cancelAnimationFrame
   vi.stubGlobal(
     'matchMedia',

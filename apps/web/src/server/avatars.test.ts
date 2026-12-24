@@ -123,7 +123,7 @@ describe('resolveUserAvatars', () => {
     mocks.dbQueue.push([], [])
     await mod.resolveUserAvatars(ids)
     expect(mocks.select).toHaveBeenCalledTimes(2)
-    expect(mocks.inArray.mock.calls.map(([, chunk]) => (chunk as unknown[]).length)).toEqual([
+    expect(mocks.inArray.mock.calls.map(([, chunk]) => (chunk).length)).toEqual([
       200, 1,
     ])
   })
@@ -486,14 +486,14 @@ describe('syncUserImageForUser', () => {
 
   it('logs sync failures and still returns the resolved avatar', async () => {
     const avatar = 'https://avatars.githubusercontent.com/u/6?v=4'
-    mocks.dbQueue.push([accountRow({ userId: 'user-1', accountId: '6' })], new Error('sync failed'))
+    mocks.dbQueue.push([accountRow({ userId: 'user-1', accountId: '6' })], new Error('sync failed') as any)
     await expect(mod.syncUserImageForUser('user-1')).resolves.toBe(avatar)
     expect(console.warn).toHaveBeenCalledWith(
       '[avatars] Failed to sync account image:',
       'sync failed',
     )
 
-    mocks.dbQueue.push([accountRow({ userId: 'user-2', accountId: '6' })], 'sync string')
+    mocks.dbQueue.push([accountRow({ userId: 'user-2', accountId: '6' })], 'sync string' as any)
     await expect(mod.syncUserImageForUser('user-2')).resolves.toBe(avatar)
     expect(console.warn).toHaveBeenCalledWith(
       '[avatars] Failed to sync account image:',

@@ -2,6 +2,8 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+const RouteComponent = (Route as any).component
+
 const mocks = vi.hoisted(() => ({
   loaderData: {
     signedIn: true,
@@ -58,7 +60,7 @@ const mocks = vi.hoisted(() => ({
   unsealFields: vi.fn(),
   parseMetadataObject: vi.fn((value: string | null) => (value ? JSON.parse(value) : {})),
   readWrappedDek: vi.fn(() => 'dek'),
-  parseWorkspaceObjectKeyMeta: vi.fn(() => null as any),
+  parseWorkspaceObjectKeyMeta: vi.fn((_meta: string | null) => null as any),
   workspaceObjectAadsForMeta: vi.fn(() => ({ dataAad: 'data-aad', dekAad: 'dek-aad' })),
   getCurrentSession: vi.fn(),
   getShellState: vi.fn(),
@@ -387,7 +389,7 @@ describe('trash page rendering and local trash listing', () => {
       offline: false,
       fromServer: true,
     }
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Trash' })).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: /All/ })).toHaveTextContent('7')
@@ -408,7 +410,7 @@ describe('trash page rendering and local trash listing', () => {
     view.unmount()
 
     mocks.loaderData = { ...mocks.loaderData, items: [] }
-    const signedInEmpty = render(<Route.component />)
+    const signedInEmpty = render(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Trash is empty' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Sign in' })).not.toBeInTheDocument()
@@ -416,7 +418,7 @@ describe('trash page rendering and local trash listing', () => {
 
     mocks.shellUser = null
     mocks.loaderData = { ...mocks.loaderData, signedIn: false }
-    const signedOutEmpty = render(<Route.component />)
+    const signedOutEmpty = render(<RouteComponent />)
     await flush()
     expect(screen.getByRole('heading', { name: 'Nothing waiting in trash' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument()
@@ -431,7 +433,7 @@ describe('trash page rendering and local trash listing', () => {
       offline: false,
       fromServer: false,
     }
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     await flush()
     expect(screen.getByRole('button', { name: 'Restore' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Restore' })).toHaveAttribute(
@@ -449,7 +451,7 @@ describe('trash page rendering and local trash listing', () => {
       ...mocks.loaderData,
       items: [makeItem({ id: 'local-item', local: true })],
     }
-    const localView = render(<Route.component />)
+    const localView = render(<RouteComponent />)
     await flush()
     expect(screen.getByRole('button', { name: 'Restore' })).toBeEnabled()
     expect(screen.getByRole('button', { name: 'Delete forever' })).toBeDisabled()
@@ -515,7 +517,7 @@ describe('trash page rendering and local trash listing', () => {
       { id: 'totp2', account: 'Person', updatedAt: '2026-01-10', pendingKind: 'delete' },
       { id: 'totp3', account: 'Kept', pendingKind: 'update' },
     ])
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     await flush()
     await waitLocalReload()
     expect(screen.queryByText('Remote idea')).not.toBeInTheDocument()
@@ -546,7 +548,7 @@ describe('trash page rendering and local trash listing', () => {
 
 describe('trash local subscriptions and pending restore flushing', () => {
   it('debounces local store changes, ignores unrelated stores, and unsubscribes on unmount', async () => {
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     await flush()
     await waitLocalReload()
     expect(mocks.subscribeCallback).not.toBeNull()
@@ -575,7 +577,7 @@ describe('trash local subscriptions and pending restore flushing', () => {
   it('skips late local trash updates after unmount', async () => {
     const pending = deferred<any[]>()
     mocks.listLocalIdeas.mockReturnValue(pending.promise)
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     await flush()
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 50))
@@ -586,14 +588,14 @@ describe('trash local subscriptions and pending restore flushing', () => {
   })
 
   it('flushes pending trash restores only while mounted, signed in, and online', async () => {
-    const first = render(<Route.component />)
+    const first = render(<RouteComponent />)
     await flush()
     expect(mocks.flushPendingTrashRestores).toHaveBeenCalledTimes(1)
     expect(mocks.flushPendingNow).not.toHaveBeenCalled()
     first.unmount()
 
     mocks.flushPendingTrashRestores.mockResolvedValueOnce(2)
-    const second = render(<Route.component />)
+    const second = render(<RouteComponent />)
     await flush()
     expect(mocks.flushPendingNow).toHaveBeenCalledTimes(1)
     expect(mocks.refresh).toHaveBeenCalledWith(true)
@@ -601,7 +603,7 @@ describe('trash local subscriptions and pending restore flushing', () => {
 
     const pendingRestores = deferred<number>()
     mocks.flushPendingTrashRestores.mockReturnValueOnce(pendingRestores.promise)
-    const third = render(<Route.component />)
+    const third = render(<RouteComponent />)
     await flush()
     third.unmount()
     pendingRestores.resolve(2)
@@ -610,7 +612,7 @@ describe('trash local subscriptions and pending restore flushing', () => {
 
     const unmountedPending = deferred<number>()
     mocks.flushPendingTrashRestores.mockReturnValueOnce(unmountedPending.promise)
-    const fourth = render(<Route.component />)
+    const fourth = render(<RouteComponent />)
     await flush()
     fourth.unmount()
     unmountedPending.resolve(0)
@@ -619,7 +621,7 @@ describe('trash local subscriptions and pending restore flushing', () => {
     const pendingFlush = deferred<void>()
     mocks.flushPendingTrashRestores.mockResolvedValueOnce(1)
     mocks.flushPendingNow.mockReturnValueOnce(pendingFlush.promise)
-    const fifth = render(<Route.component />)
+    const fifth = render(<RouteComponent />)
     await flush()
     fifth.unmount()
     pendingFlush.resolve()
@@ -628,13 +630,13 @@ describe('trash local subscriptions and pending restore flushing', () => {
 
     mocks.loaderData = { ...mocks.loaderData, offline: true }
     mocks.collectionOffline = true
-    const offline = render(<Route.component />)
+    const offline = render(<RouteComponent />)
     await flush()
     offline.unmount()
     mocks.shellUser = null
     mocks.loaderData = { ...mocks.loaderData, signedIn: false, offline: false }
     mocks.collectionOffline = null
-    const signedOut = render(<Route.component />)
+    const signedOut = render(<RouteComponent />)
     await flush()
     signedOut.unmount()
     expect(mocks.flushPendingTrashRestores).toHaveBeenCalledTimes(5)
@@ -668,7 +670,7 @@ describe('trash restore actions', () => {
       fromServer: true,
     }
     const restoredKinds = allKinds.filter((item) => item.kind !== 'vault')
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     await flush()
     try {
       for (const item of restoredKinds) {
@@ -717,7 +719,7 @@ describe('trash restore actions', () => {
     mocks.listLocalVaultItems.mockResolvedValue([
       { id: 'vault1', name: 'Vault', pendingKind: 'delete' },
     ])
-    const vaultView = render(<Route.component />)
+    const vaultView = render(<RouteComponent />)
     fireEvent.click(screen.getByRole('button', { name: 'Restore' }))
     await flush()
     expect(mocks.cancelPending).toHaveBeenCalledWith('vault', 'vault1')
@@ -743,7 +745,7 @@ describe('trash restore actions', () => {
     mocks.listLocalVaultItems.mockResolvedValue([
       { id: 'not-deleted', name: 'Row', pendingKind: 'update' },
     ])
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     await flush()
     for (const title of ['Missing vault', 'Not deleted vault']) {
       const row = screen.getByText(title).closest('li')!
@@ -786,7 +788,7 @@ describe('trash restore actions', () => {
       offline: false,
       fromServer: true,
     }
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     await flush()
     const vaultRow = screen.getByText('Vault preview').closest('li')!
     fireEvent.click(within(vaultRow).getByRole('button', { name: 'View' }))
@@ -828,7 +830,7 @@ describe('trash restore actions', () => {
     }
     const pendingRestore = deferred<void>()
     mocks.queueTrashRestore.mockReturnValueOnce(pendingRestore.promise)
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     await flush()
     const firstRow = screen.getByText('First item').closest('li')!
     const secondRow = screen.getByText('Second item').closest('li')!
@@ -851,7 +853,7 @@ describe('trash restore actions', () => {
         makeItem({ kind: 'idea', id: 'err2', title: 'Other error', deletedAt: '2026-01-01' }),
       ],
     }
-    const errorView = render(<Route.component />)
+    const errorView = render(<RouteComponent />)
     await flush()
     fireEvent.click(
       within(screen.getByText('Error item').closest('li')!).getByRole('button', { name: 'Restore' }),
@@ -875,7 +877,7 @@ describe('trash restore actions', () => {
       offline: false,
       items: [makeItem({ kind: 'idea', id: 'offline', title: 'Offline restore' })],
     }
-    const offlineView = render(<Route.component />)
+    const offlineView = render(<RouteComponent />)
     await flush()
     fireEvent.click(screen.getByRole('button', { name: 'Restore' }))
     await flush()
@@ -906,7 +908,7 @@ describe('trash purge actions', () => {
       offline: false,
       fromServer: true,
     }
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     await flush()
     try {
       for (const item of allKinds) {
@@ -954,7 +956,7 @@ describe('trash purge actions', () => {
       offline: false,
       fromServer: true,
     }
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     await flush()
     const serverRow = screen.getByText('Server item').closest('li')!
     fireEvent.click(within(serverRow).getByRole('button', { name: 'Delete forever' }))
@@ -997,7 +999,7 @@ describe('trash purge actions', () => {
     }
     const pendingRestore = deferred<void>()
     mocks.queueTrashRestore.mockReturnValueOnce(pendingRestore.promise)
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     await flush()
     const busyRow = screen.getByText('Busy restore').closest('li')!
     const blockedRow = screen.getByText('Blocked purge').closest('li')!
@@ -1028,7 +1030,7 @@ describe('trash purge actions', () => {
       fromServer: false,
     }
     mocks.shellUser = null
-    const offlineView = render(<Route.component />)
+    const offlineView = render(<RouteComponent />)
     await flush()
     const offlineRow = screen.getByText('Offline create purge').closest('li')!
     fireEvent.click(within(offlineRow).getByRole('button', { name: 'Delete forever' }))
@@ -1056,7 +1058,7 @@ describe('trash secret previews', () => {
       offline: false,
       fromServer: true,
     }
-    const locked = render(<Route.component />)
+    const locked = render(<RouteComponent />)
     await flush()
     const lockedRow = screen.getByText('Locked vault item').closest('li')!
     fireEvent.click(within(lockedRow).getByRole('button', { name: 'View' }))
@@ -1085,7 +1087,7 @@ describe('trash secret previews', () => {
     }
     const pending = deferred<any>()
     mocks.unsealVaultRow.mockReturnValueOnce(pending.promise)
-    const loading = render(<Route.component />)
+    const loading = render(<RouteComponent />)
     await flush()
     const loadingRow = screen.getByText('Loading vault item').closest('li')!
     fireEvent.click(within(loadingRow).getByRole('button', { name: 'View' }))
@@ -1150,7 +1152,7 @@ describe('trash secret previews', () => {
       offline: false,
       fromServer: true,
     }
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     await flush()
     const workspaceRow = screen.getByText('Workspace item').closest('li')!
     fireEvent.click(within(workspaceRow).getByRole('button', { name: 'View' }))
@@ -1232,7 +1234,7 @@ describe('trash secret previews', () => {
       offline: false,
       fromServer: true,
     }
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     await flush()
     const row = screen.getByText('Null vault item').closest('li')!
     fireEvent.click(within(row).getByRole('button', { name: 'View' }))
@@ -1274,7 +1276,7 @@ describe('trash secret previews', () => {
       offline: false,
       fromServer: true,
     }
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     await flush()
     const vaultRow = screen.getByText('Vault error item').closest('li')!
     fireEvent.click(within(vaultRow).getByRole('button', { name: 'View' }))
@@ -1362,7 +1364,7 @@ describe('trash secret previews', () => {
       offline: false,
       fromServer: true,
     }
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     await flush()
     const fullRow = screen.getByText('Full code').closest('li')!
     fireEvent.click(within(fullRow).getByRole('button', { name: 'View' }))
@@ -1472,7 +1474,7 @@ describe('trash secret previews', () => {
       offline: false,
       fromServer: true,
     }
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     await flush()
     const row = screen.getByText('Cancel code').closest('li')!
     fireEvent.click(within(row).getByRole('button', { name: 'View' }))
@@ -1498,7 +1500,7 @@ describe('trash secret previews', () => {
     }
     const pendingError = deferred<Record<string, string | null>>()
     mocks.unsealFields.mockReturnValueOnce(pendingError.promise)
-    const errorView = render(<Route.component />)
+    const errorView = render(<RouteComponent />)
     await flush()
     const errorRow = screen.getByText('Cancel error code').closest('li')!
     fireEvent.click(within(errorRow).getByRole('button', { name: 'View' }))
@@ -1514,7 +1516,7 @@ describe('trash collection and local retention behavior', () => {
     mocks.ensureVaultReadyForUse.mockRejectedValueOnce(new Error('vault init failed'))
     const items = [makeItem({ id: 'remote', title: 'Remote item' })]
     mocks.listTrash.mockResolvedValueOnce(items)
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     await flush()
     expect(mocks.ensureVaultReadyForUse).toHaveBeenCalledTimes(1)
     expect(mocks.collectionOptions.fetchRemote).toEqual(expect.any(Function))
@@ -1548,7 +1550,7 @@ describe('trash collection and local retention behavior', () => {
       offline: false,
       fromServer: false,
     }
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     await flush()
     await waitLocalReload()
     expect(screen.getByText('Untitled idea')).toBeInTheDocument()
@@ -1593,7 +1595,7 @@ describe('trash collection and local retention behavior', () => {
       offline: false,
       fromServer: true,
     }
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     await flush()
     const row = screen.getByText('Vault purge').closest('li')!
     fireEvent.click(within(row).getByRole('button', { name: 'View' }))

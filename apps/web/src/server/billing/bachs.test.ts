@@ -84,6 +84,7 @@ describe('BachsBillingAdapter', () => {
       seats: 3,
       countryCode: 'US',
       redirectUrl: 'https://kylrix.example/return',
+      notifyUrl: 'https://kylrix.example/notify',
       email: 'user@example.test',
       options: { couponId: 'SAVE10' },
       giftDetails: { recipientUserId: 'u2', recipientName: 'Gift User', giftMessage: 'Hi!' },
@@ -137,6 +138,7 @@ describe('BachsBillingAdapter', () => {
         months: 1,
         countryCode: 'GB',
         redirectUrl: 'https://kylrix.example/return',
+        notifyUrl: 'https://kylrix.example/notify',
       }),
     ).resolves.toMatchObject({ id: 'chk-2', url: 'https://pay.example/2' })
     const call = fetchMock.mock.calls[0][1]

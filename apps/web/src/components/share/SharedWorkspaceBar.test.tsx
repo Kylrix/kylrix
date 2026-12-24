@@ -121,7 +121,7 @@ describe('SharedWorkspaceBar', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Copy as Markdown' }))
     await flush()
-    const markdown = mocks.writeText.mock.calls[0]![0] as string
+    const markdown = mocks.writeText.mock.calls[0][0] as string
     expect(markdown).toContain('# Launch plan')
     expect(markdown).toContain('[Kylrix Shared idea](http://localhost:3000/share/abc)')
     expect(markdown).toContain('> **Status**: Active')
@@ -168,7 +168,7 @@ describe('SharedWorkspaceBar', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Copy as Markdown' }))
     await flush()
-    const markdown = mocks.writeText.mock.calls[2]![0] as string
+    const markdown = mocks.writeText.mock.calls[2][0] as string
     expect(markdown).toContain('# Shared goal')
     expect(markdown).toContain('## Details\n\nFallback description')
     expect(markdown).not.toContain('Status')
@@ -188,7 +188,7 @@ describe('SharedWorkspaceBar', () => {
     expect(screen.queryByRole('link', { name: 'Workspace' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Copy as Markdown' }))
     await flush()
-    const markdown = mocks.writeText.mock.calls[0]![0] as string
+    const markdown = mocks.writeText.mock.calls[0][0] as string
     expect(markdown).toContain('# Shared note')
     expect(markdown).not.toContain('## Details')
   })
@@ -253,7 +253,7 @@ describe('SharedWorkspaceBar', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Share with Agent' }))
     expect(mocks.sidebar.push).toHaveBeenCalledTimes(1)
-    const layer = mocks.sidebar.push.mock.calls[0]![0] as {
+    const layer = mocks.sidebar.push.mock.calls[0][0] as {
       key: string
       width: string
       title: string
@@ -326,7 +326,7 @@ describe('SharedWorkspaceBar', () => {
       />,
     )
     fireEvent.click(screen.getByRole('button', { name: 'Share with Agent' }))
-    const layer = mocks.sidebar.push.mock.calls[0]![0] as {
+    const layer = mocks.sidebar.push.mock.calls[0][0] as {
       render: (api: { close: () => void }) => ReactNode
     }
     render(<>{layer.render({ close: vi.fn() })}</>)
@@ -346,7 +346,7 @@ describe('SharedWorkspaceBar', () => {
     mocks.sidebar.push.mockClear()
     const noData = render(<SharedWorkspaceBar objectType="goal" signedIn />)
     fireEvent.click(within(noData.container).getByRole('button', { name: 'Share with Agent' }))
-    const noDataLayer = mocks.sidebar.push.mock.calls[0]![0] as {
+    const noDataLayer = mocks.sidebar.push.mock.calls[0][0] as {
       render: (api: { close: () => void }) => ReactNode
     }
     const panel = render(<>{noDataLayer.render({ close: vi.fn() })}</>)
@@ -359,7 +359,7 @@ describe('SharedWorkspaceBar', () => {
     mocks.mediaMatches = true
     render(<SharedWorkspaceBar objectType="idea" itemData={richItem} signedIn />)
     fireEvent.click(screen.getByRole('button', { name: 'Share with Agent' }))
-    const layer = mocks.sidebar.push.mock.calls[0]![0] as {
+    const layer = mocks.sidebar.push.mock.calls[0][0] as {
       render: (api: { close: () => void }) => ReactNode
     }
     const renderPanel = (itemData?: typeof richItem) => {

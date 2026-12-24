@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { workspaceKeyEnvelopeAad } from '../lib/workspace-keys'
 
 const mocks = vi.hoisted(() => {
   const table = (name: string) =>

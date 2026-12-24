@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { createClient, type Client } from '@libsql/client'
+import { createClient  } from '@libsql/client'
+import type {Client} from '@libsql/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import * as schema from './db/schema'
 
@@ -13,7 +14,7 @@ process.env.BETTER_AUTH_URL = 'http://localhost:3000'
 process.env.PUBLIC_ORIGIN = 'http://localhost:3000'
 
 let client: Client
-let api: typeof import('./api-v1')
+let api: any
 let testDb: typeof import('./db/client').db
 
 const now = '2026-01-01T00:00:00.000Z'
@@ -208,7 +209,7 @@ describe('api-v1 edge coverage: legacy threads and session branch edges', () => 
     await expect(
       api.apiGetThread('edge-th-user', 'edge-th-legacy-empty'),
     ).rejects.toMatchObject({ status: 404 })
-    expect((await api.apiListThreads('edge-th-user')).some((row) => row.id === generated.thread.id)).toBe(true)
+    expect((await api.apiListThreads('edge-th-user')).some((row: any) => row.id === generated.thread.id)).toBe(true)
 
     await seedUser('edge-sess-user')
     await seedUser('edge-sess-other')
@@ -417,7 +418,7 @@ describe('api-v1 edge coverage: forms, chats, and flows', () => {
     ).resolves.toMatchObject({ id: 'edge-form-owner-personal' })
     expect(
       (await api.apiListForms('edge-form-shared', { workspaceId: 'edge-form-user' })).some(
-        (row) => row.id === 'edge-form-owner-personal',
+        (row: any) => row.id === 'edge-form-owner-personal',
       ),
     ).toBe(true)
     await api.apiListForms('edge-form-user', { workspaceId: 'edge-form-ws' })
@@ -607,12 +608,12 @@ describe('api-v1 edge coverage: forms, chats, and flows', () => {
 
     expect(await api.apiListChats('edge-chat-empty')).toEqual([])
     const rawChats = await api.apiListChats('edge-chat-user')
-    expect(rawChats.find((row) => row.id === 'edge-chat-title-only')).toMatchObject({
+    expect(rawChats.find((row: any) => row.id === 'edge-chat-title-only')).toMatchObject({
       name: 'Only Title',
       participantCount: 1,
       lastMessage: '',
     })
-    expect(rawChats.find((row) => row.id === 'edge-chat-noname')).toMatchObject({ name: 'Chat' })
+    expect(rawChats.find((row: any) => row.id === 'edge-chat-noname')).toMatchObject({ name: 'Chat' })
     expect(await api.apiGetChat('edge-chat-user', 'edge-chat-title-only')).toMatchObject({
       name: 'Only Title',
       participantCount: 1,
@@ -771,7 +772,7 @@ describe('api-v1 edge coverage: forms, chats, and flows', () => {
     }
 
     const listed = await api.apiListFlows('edge-flow-user')
-    expect(listed.find((flow) => flow.id === 'edge-flow-draft')).toMatchObject({ status: 'draft' })
+    expect(listed.find((flow: any) => flow.id === 'edge-flow-draft')).toMatchObject({ status: 'draft' })
     expect(await api.apiGetFlow('edge-flow-user', 'edge-flow-draft')).toMatchObject({
       status: 'draft',
     })
@@ -1091,7 +1092,7 @@ describe('api-v1 edge coverage: TOTP linkage, grants, MEK resolution, and agent 
     ]
     for (const actor of cases) {
       const listed = await api.apiListTotp('cov-grant-user', { actor })
-      expect(listed.some((row) => row.id === 'cov-grant-own')).toBe(true)
+      expect(listed.some((row: any) => row.id === 'cov-grant-own')).toBe(true)
     }
     expect(await api.apiListTotp('')).toEqual([])
 
@@ -1138,7 +1139,7 @@ describe('api-v1 edge coverage: TOTP linkage, grants, MEK resolution, and agent 
       createdAt: now,
     })
     const inherited = await api.apiListTotp('cov-inh2-viewer')
-    expect(inherited.map((row) => row.id)).toContain('cov-inh2-free')
+    expect(inherited.map((row: any) => row.id)).toContain('cov-inh2-free')
   })
 
   it('covers agent identity MEK resolution and managed resolution guards', async () => {
@@ -1401,7 +1402,7 @@ describe('api-v1 edge coverage: TOTP linkage, grants, MEK resolution, and agent 
       const listed = await api.apiListTotp('cov-escrow-viewer', {
         actor: actor as never,
       })
-      expect(listed.some((row) => row.id === 'cov-escrow-shared')).toBe(true)
+      expect(listed.some((row: any) => row.id === 'cov-escrow-shared')).toBe(true)
     }
   })
 })

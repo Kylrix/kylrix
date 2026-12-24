@@ -277,22 +277,22 @@ describe('trashItemFromLocalRow', () => {
   })
 
   it('covers title fallback variants for local rows', () => {
-    expect(trashItemFromLocalRow('idea', { id: 'a', title: '   ' }).title).toBe('Untitled idea')
-    expect(trashItemFromLocalRow('idea', { id: 'b', title: 5, name: 'Name' }).title).toBe(
+    expect(trashItemFromLocalRow('idea', { id: 'a', title: '   ' })!.title).toBe('Untitled idea')
+    expect(trashItemFromLocalRow('idea', { id: 'b', title: 5, name: 'Name' })!.title).toBe(
       'Untitled idea',
     )
-    expect(trashItemFromLocalRow('goal', { id: 'c', name: '  Goal  ' }).title).toBe('Goal')
-    expect(trashItemFromLocalRow('goal', { id: 'd', name: 5, account: 'acct' }).title).toBe(
+    expect(trashItemFromLocalRow('goal', { id: 'c', name: '  Goal  ' })!.title).toBe('Goal')
+    expect(trashItemFromLocalRow('goal', { id: 'd', name: 5, account: 'acct' })!.title).toBe(
       'Untitled goal',
     )
-    expect(trashItemFromLocalRow('event', { id: 'e', account: '  acct  ' }).title).toBe('acct')
-    expect(trashItemFromLocalRow('vault', { id: 'f', title: '  Vault  ', type: 'login' }).title).toBe(
+    expect(trashItemFromLocalRow('event', { id: 'e', account: '  acct  ' })!.title).toBe('acct')
+    expect(trashItemFromLocalRow('vault', { id: 'f', title: '  Vault  ', type: 'login' })!.title).toBe(
       'Vault',
     )
-    expect(trashItemFromLocalRow('vault', { id: 'g', title: '   ', type: 'login' }).title).toBe(
+    expect(trashItemFromLocalRow('vault', { id: 'g', title: '   ', type: 'login' })!.title).toBe(
       'Encrypted login',
     )
-    expect(trashItemFromLocalRow('vault', { id: 'h', title: 5, itemType: 'card' }).title).toBe(
+    expect(trashItemFromLocalRow('vault', { id: 'h', title: 5, itemType: 'card' })!.title).toBe(
       'Encrypted card',
     )
   })

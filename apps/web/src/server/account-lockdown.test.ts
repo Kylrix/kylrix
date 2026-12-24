@@ -1,5 +1,5 @@
 import { createHmac } from 'node:crypto'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => {
   const table = (name: string) =>
@@ -23,13 +23,13 @@ const mocks = vi.hoisted(() => {
 
   const resolveEntry = (entry: unknown) => {
     if (entry && typeof entry === 'object' && '__reject' in entry) {
-      return Promise.reject((entry as { __reject: unknown }).__reject)
+      return Promise.reject((entry).__reject)
     }
     return Promise.resolve(entry)
   }
 
   const makeChain = (getEntry: () => unknown) => {
-    const chain = {
+    const chain: any = {
       from: () => chain,
       where: () => chain,
       limit: () => chain,
@@ -91,7 +91,7 @@ const mocks = vi.hoisted(() => {
     insert,
     update,
     schema,
-    execute: vi.fn((query: unknown) => resolveEntry(state.executeQueue.shift() ?? { rows: [] })),
+    execute: vi.fn((_query: unknown) => resolveEntry(state.executeQueue.shift() ?? { rows: [] })),
     and: vi.fn((...items: unknown[]) => ({ op: 'and', items })),
     eq: vi.fn((left: unknown, right: unknown) => ({ op: 'eq', left, right })),
     isNull: vi.fn((left: unknown) => ({ op: 'isNull', left })),
@@ -597,7 +597,7 @@ describe('two-factor, passkey, and master password unlock', () => {
     })
     expect(mocks.verifyLockedAccountPasskey).toHaveBeenCalledWith('u1', { id: 'p' }, 'tok')
 
-    expect(await verifyLockdownPasskey({ data: { authResp: [] } })).toMatchObject({
+    expect(await verifyLockdownPasskey({ data: { authResp: [] } } as any)).toMatchObject({
       ok: false,
       error: 'Bad passkey',
     })
@@ -732,10 +732,10 @@ describe('two-factor, passkey, and master password unlock', () => {
       { metadata: '[]', nonce: 'a'.repeat(32) },
       { metadata: '{}', nonce: '!!!invalid-base64!!!' },
     ]
-    for (let index = 0; index < inputs.length; index += 1) {
+    for (const input of inputs) {
       mocks.deriveMekFromMasterPassword.mockClear()
       mocks.state.selectQueue = [
-        [{ encryptedPayload: 'enc', ...inputs[index] }],
+        [{ encryptedPayload: 'enc', ...input }],
       ]
       mocks.state.deleteQueue = [undefined, undefined]
       mocks.state.updateQueue = [undefined, undefined, undefined, undefined]

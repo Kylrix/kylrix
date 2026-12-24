@@ -220,7 +220,7 @@ describe('PublicVaultView', () => {
   it('decrypts with a fragment, handles hash changes, and ignores results after unmount', async () => {
     window.history.replaceState(null, '', '/#dek1')
     const pending = deferred<string | null>()
-    mocks.decryptWithDek.mockReturnValueOnce(pending.promise)
+    mocks.decryptWithDek.mockReturnValueOnce(pending.promise as any)
     const secret = makeSecret({
       name: 'enc:name',
       keyAad: 'aad-1',
@@ -241,7 +241,7 @@ describe('PublicVaultView', () => {
 
     window.history.replaceState(null, '', '/#dek2')
     const next = deferred<string | null>()
-    mocks.decryptWithDek.mockReturnValueOnce(next.promise)
+    mocks.decryptWithDek.mockReturnValueOnce(next.promise as any)
     await act(async () => {
       window.dispatchEvent(new Event('hashchange'))
       await Promise.resolve()
@@ -266,7 +266,7 @@ describe('PublicVaultView', () => {
     // Cancellation after unmount skips state updates.
     window.history.replaceState(null, '', '/#late')
     const late = deferred<string | null>()
-    mocks.decryptWithDek.mockReturnValueOnce(late.promise)
+    mocks.decryptWithDek.mockReturnValueOnce(late.promise as any)
     const cancelled = render(
       <PublicVaultView view={activeView(makeSecret({ name: 'enc:late' }))} signedIn={true} comments={COMMENTS} />,
     )

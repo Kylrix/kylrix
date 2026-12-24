@@ -590,7 +590,7 @@ describe('FlowDetailSidebar', () => {
     await flush()
 
     // Stale or equal live row is ignored.
-    mocks.liveFlow = makeLocalFlow({ updatedAt: '2026-01-01T00:00:00.000Z' })
+    mocks.liveFlow = makeLocalFlow({ updatedAt: '2026-01-01T00:00:00.000Z' }) as any
     rerenderSidebar()
     await flush()
     expect(screen.getByText('Original Flow')).toBeInTheDocument()
@@ -603,7 +603,7 @@ describe('FlowDetailSidebar', () => {
       workspaceId: 'live-ws',
       createdAt: '2026-01-01T00:00:00.000Z',
       updatedAt: '2026-02-01T00:00:00.000Z',
-    })
+    }) as any
     rerenderSidebar()
     await flush()
     expect(screen.getByText('Live Local Detail')).toBeInTheDocument()
@@ -615,7 +615,7 @@ describe('FlowDetailSidebar', () => {
       pendingAction: 'update',
       updatedAt: '2026-02-02T00:00:00.000Z',
     })
-    mocks.liveFlow = pendingOnly
+    mocks.liveFlow = pendingOnly as any
     rerenderSidebar()
     await flush()
     expect(screen.getByText('Pending Action Flow')).toBeInTheDocument()
@@ -627,7 +627,7 @@ describe('FlowDetailSidebar', () => {
       localOnly: true,
       updatedAt: '2026-02-03T00:00:00.000Z',
     })
-    mocks.liveFlow = localOnly
+    mocks.liveFlow = localOnly as any
     rerenderSidebar()
     await flush()
     expect(screen.getByText('Local Only Flow')).toBeInTheDocument()

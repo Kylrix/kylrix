@@ -210,15 +210,6 @@ const invokeOnClick = (element: Element) => {
   })
 }
 
-const invokeOnKeyDown = (element: Element, event: AnyRow) => {
-  const key = Object.keys(element).find((item) => item.startsWith('__reactProps$'))
-  const props = key ? (element as any)[key] : null
-  if (!props?.onKeyDown) throw new Error('missing onKeyDown')
-  act(() => {
-    props.onKeyDown({ preventDefault() {}, stopPropagation() {}, ...event })
-  })
-}
-
 const mountPanel = (props: { open?: boolean; signedIn?: boolean } = {}) => {
   const onClose = vi.fn()
   render(

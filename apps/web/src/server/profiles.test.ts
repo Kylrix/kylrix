@@ -663,7 +663,7 @@ describe('updateProfileForUser', () => {
     mocks.updateCalls = []
     queueExistingProfile()
     mocks.selectQueue.push([{ metadata: '{bad json' }])
-    await updateProfileForUser('u-1', { banner: { invalid: true } })
+    await updateProfileForUser('u-1', { banner: { invalid: true } as any })
     expect(mocks.updateCalls[0]?.values.metadata).toBeNull()
   })
 })

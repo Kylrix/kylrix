@@ -354,7 +354,7 @@ describe('rate limiting and request classification', () => {
 
   it('enforces memory rate limits and windows in the Durable Object limiter', async () => {
     const server = await loadServer()
-    const limiter = new server.StrictRateLimiter()
+    const limiter = new server.StrictRateLimiter({}, {})
     const checks = [
       { binding: 'RL_AUTH' as const, limit: 2, windowMs: 1000 },
       { binding: 'RL_API' as const, limit: 10, windowMs: 1000 },
@@ -620,7 +620,7 @@ describe('caching and security headers', () => {
     const cachedResponse = await server.default.fetch(
       makeRequest('/robots.txt'),
       undefined,
-      ctx as any,
+      ctx,
     )
     expect(mocks.serverEntryFetch).not.toHaveBeenCalled()
     expect(await cachedResponse.text()).toBe('cached-body')
@@ -639,7 +639,7 @@ describe('caching and security headers', () => {
     const freshResponse = await server.default.fetch(
       makeRequest('/robots.txt'),
       undefined,
-      ctx as any,
+      ctx,
     )
     expect(await freshResponse.text()).toBe('fresh')
     expect(cache.put).toHaveBeenCalledTimes(1)
@@ -656,7 +656,7 @@ describe('caching and security headers', () => {
         },
       }),
     )
-    await server.default.fetch(makeRequest('/robots.txt'), undefined, ctx as any)
+    await server.default.fetch(makeRequest('/robots.txt'), undefined, ctx)
     await ctx.waitUntil.mock.calls[1][0]
     expect(consoleSpies.warn).toHaveBeenCalled()
     expect(logLines(consoleSpies.warn).pop()).toMatchObject({
@@ -675,7 +675,7 @@ describe('caching and security headers', () => {
         },
       }),
     )
-    await server.default.fetch(makeRequest('/robots.txt'), undefined, ctx as any)
+    await server.default.fetch(makeRequest('/robots.txt'), undefined, ctx)
     await ctx.waitUntil.mock.calls[2][0]
     expect(logLines(consoleSpies.warn).pop()).toMatchObject({
       event: 'cache.put_failed',

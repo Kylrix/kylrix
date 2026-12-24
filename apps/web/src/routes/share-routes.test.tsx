@@ -4,8 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   state: {
-    loaderData: {} as Record<string, unknown>,
-    params: {} as Record<string, string | undefined>,
+    loaderData: {},
+    params: {},
   },
   pageHead: vi.fn((value: unknown) => value),
   ogImageUrl: vi.fn((value: unknown) => value),
@@ -78,12 +78,12 @@ const secret = {
 const comments = [{ id: 'c1' }]
 
 const totpRoutes: Array<[string, AnyRoute, string, boolean]> = [
-  ['code', CodeRoute as AnyRoute, '/code/t1', false],
-  ['code-linked', CodeLinkedRoute as AnyRoute, '/code/t1', true],
-  ['totp', TotpRoute as AnyRoute, '/totp/t1', false],
-  ['totp-linked', TotpLinkedRoute as AnyRoute, '/totp/t1', true],
-  ['vault-totp', VaultTotpRoute as AnyRoute, '/vault/totp/t1', false],
-  ['vault-totp-linked', VaultTotpLinkedRoute as AnyRoute, '/vault/totp/t1', true],
+  ['code', CodeRoute, '/code/t1', false],
+  ['code-linked', CodeLinkedRoute, '/code/t1', true],
+  ['totp', TotpRoute, '/totp/t1', false],
+  ['totp-linked', TotpLinkedRoute, '/totp/t1', true],
+  ['vault-totp', VaultTotpRoute, '/vault/totp/t1', false],
+  ['vault-totp-linked', VaultTotpLinkedRoute, '/vault/totp/t1', true],
 ]
 
 beforeEach(() => {
@@ -213,8 +213,8 @@ describe.each(totpRoutes)('TOTP share route %s', (_name, route, path, linked) =>
 })
 
 const vaultRoutes: Array<[string, AnyRoute, boolean]> = [
-  ['vault', VaultRoute as AnyRoute, false],
-  ['vault-linked', VaultLinkedRoute as AnyRoute, true],
+  ['vault', VaultRoute, false],
+  ['vault-linked', VaultLinkedRoute, true],
 ]
 
 const activeView = {
@@ -222,7 +222,7 @@ const activeView = {
   secret: { id: 'v1', name: 'My Vault', itemType: 'login', updatedAt: 'v2026' },
 }
 
-describe.each(vaultRoutes)('Vault share route %s', (_name, route, linked) => {
+describe.each(vaultRoutes)('Vault share route %s', (_name, route, _linked) => {
   it('loads session, active share view, and comments with error fallbacks', async () => {
     await expect(route.loader!({ params: { id: 'v1' } })).resolves.toEqual({
       signedIn: true,

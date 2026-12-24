@@ -132,8 +132,8 @@ const numberInputs = () =>
     document.querySelectorAll<HTMLInputElement>('input[type="number"]'),
   ) as HTMLInputElement[]
 
-const digitsInput = () => numberInputs()[0]!
-const periodInput = () => numberInputs()[1]!
+const digitsInput = () => numberInputs()[0]
+const periodInput = () => numberInputs()[1]
 const algorithmSelect = () =>
   document.querySelector<HTMLSelectElement>('select') as HTMLSelectElement
 
@@ -387,7 +387,7 @@ describe('TotpComposer', () => {
       await Promise.resolve()
     })
 
-    const metadata = JSON.parse(mocks.buildLocalTotpItem.mock.calls[0]![0].metadata)
+    const metadata = JSON.parse(mocks.buildLocalTotpItem.mock.calls[0][0].metadata)
     expect(metadata).toEqual({
       issuer: 'enc-issuer',
       accountName: 'enc-account',
@@ -405,7 +405,7 @@ describe('TotpComposer', () => {
       keyAadVersion: 2,
     })
     expect(mocks.workspaceKeyMetadataPatch).toHaveBeenCalledWith(resolvedKey)
-    const builtCall = mocks.buildLocalTotpItem.mock.calls[0]![0]
+    const builtCall = mocks.buildLocalTotpItem.mock.calls[0][0]
     expect(builtCall).toMatchObject({
       id: 'item-1',
       issuer: 'enc-issuer',
@@ -454,7 +454,7 @@ describe('TotpComposer', () => {
       undefined,
       undefined,
     )
-    const metadata = JSON.parse(mocks.buildLocalTotpItem.mock.calls[0]![0].metadata)
+    const metadata = JSON.parse(mocks.buildLocalTotpItem.mock.calls[0][0].metadata)
     expect(metadata).toMatchObject({
       issuer: null,
       accountName: null,

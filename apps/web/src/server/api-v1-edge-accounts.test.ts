@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { createClient, type Client } from '@libsql/client'
+import { createClient  } from '@libsql/client'
+import type {Client} from '@libsql/client';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import * as schema from './db/schema'
 
@@ -354,7 +355,7 @@ describe('api-v1 edge coverage: realtime payloads, profile auth, and shared visi
       summary: 'Legacy summary',
       tags: null,
       isPublic: null,
-      isPublished: 1,
+      isPublished: 1 as any,
     })
     await expect(api.apiUpdateIdea('rt-user', 'rt-idea', { title: 'Updated legacy' })).resolves.toBeTruthy()
     await expect(api.apiDeleteIdea('rt-user', 'rt-idea')).resolves.toMatchObject({ trashed: true })
@@ -388,9 +389,9 @@ describe('api-v1 edge coverage: realtime payloads, profile auth, and shared visi
   it('ensures a username for verified sign-in when auth returns no email', async () => {
     const { auth } = await import('./auth')
     const originalSignIn = auth.api.signInEmail
-    auth.api.signInEmail = vi.fn(async () => ({
+    ;(auth.api as any).signInEmail = vi.fn(async () => ({
       user: { id: 'signin-ve', email: '', name: 'Verified Empty' },
-    })) as never
+    }))
     try {
       await seedUser('signin-ve', {
         email: 'signin-ve@example.com',
@@ -408,7 +409,7 @@ describe('api-v1 edge coverage: realtime payloads, profile auth, and shared visi
       })
       expect(result.user.username).toBeTruthy()
     } finally {
-      auth.api.signInEmail = originalSignIn
+      ;(auth.api as any).signInEmail = originalSignIn
     }
   })
 

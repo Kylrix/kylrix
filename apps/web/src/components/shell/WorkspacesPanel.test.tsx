@@ -240,7 +240,7 @@ describe('WorkspacesPanel', () => {
 
     mocks.api.close.mockClear()
     mocks.onClose.mockClear()
-    fireEvent.click(screen.getAllByRole('button', { name: /Settings/ })[0]!)
+    fireEvent.click(screen.getAllByRole('button', { name: /Settings/ })[0])
     expect(mocks.navigate).toHaveBeenCalledWith({
       to: '/settings',
       search: { tab: 'workspace' },
@@ -277,7 +277,7 @@ describe('WorkspacesPanel', () => {
       scopedInvite({ id: 'expired', code: 'expired-code', expired: true }),
       scopedInvite({ id: 'fresh', code: 'fresh-code', expired: false }),
     ])
-    fireEvent.click(screen.getAllByRole('button', { name: 'Share' })[0]!)
+    fireEvent.click(screen.getAllByRole('button', { name: 'Share' })[0])
     await flush()
     expect(mocks.getWorkspaceInvite).toHaveBeenCalledWith({ data: { workspaceId: 'w-1' } })
     expect(mocks.listWorkspaceScopedInvites).toHaveBeenCalledWith({
@@ -288,14 +288,14 @@ describe('WorkspacesPanel', () => {
     )
     expect(screen.getAllByRole('button', { name: 'Link copied' })).toHaveLength(1)
     expect(
-      screen.getAllByRole('button', { name: 'Link copied' })[0]!.className,
+      screen.getAllByRole('button', { name: 'Link copied' })[0].className,
     ).toContain('border-emerald-500/30')
 
     act(() => {
       vi.advanceTimersByTime(1000)
     })
     mocks.listWorkspaceScopedInvites.mockRejectedValueOnce(new Error('scoped offline'))
-    fireEvent.click(screen.getAllByRole('button', { name: 'Share' })[0]!)
+    fireEvent.click(screen.getAllByRole('button', { name: 'Share' })[0])
     await flush()
     expect(mocks.writeText).toHaveBeenLastCalledWith(
       `${window.location.origin}/workspace/w-2/default-code`,
@@ -323,7 +323,7 @@ describe('WorkspacesPanel', () => {
       scopedInvite({ id: 'expired-only', code: 'old', expired: true }),
     ])
     mocks.getWorkspaceInvite.mockResolvedValueOnce(invite({ expired: false, code: 'fallback' }))
-    fireEvent.click(screen.getAllByRole('button', { name: 'Share' })[0]!)
+    fireEvent.click(screen.getAllByRole('button', { name: 'Share' })[0])
     await flush()
     expect(mocks.writeText).toHaveBeenLastCalledWith(
       `${window.location.origin}/workspace/w-3/fallback`,
@@ -331,7 +331,7 @@ describe('WorkspacesPanel', () => {
 
     mocks.listWorkspaceScopedInvites.mockResolvedValueOnce([])
     mocks.getWorkspaceInvite.mockResolvedValueOnce(invite({ expired: true }))
-    fireEvent.click(screen.getAllByRole('button', { name: 'Share' })[0]!)
+    fireEvent.click(screen.getAllByRole('button', { name: 'Share' })[0])
     await flush()
     expect(
       screen.getByText('All invite links are expired. Adjust validity in workspace settings.'),
@@ -342,7 +342,7 @@ describe('WorkspacesPanel', () => {
     ])
     mocks.getWorkspaceInvite.mockResolvedValueOnce(invite())
     mocks.writeText.mockRejectedValueOnce('denied')
-    fireEvent.click(screen.getAllByRole('button', { name: 'Share' })[0]!)
+    fireEvent.click(screen.getAllByRole('button', { name: 'Share' })[0])
     await flush()
     expect(screen.getByText('Could not create invite link')).toBeInTheDocument()
 
@@ -350,7 +350,7 @@ describe('WorkspacesPanel', () => {
       scopedInvite({ id: 'fresh-clear', code: 'clear-code' }),
     ])
     mocks.getWorkspaceInvite.mockResolvedValueOnce(invite())
-    fireEvent.click(screen.getAllByRole('button', { name: 'Share' })[0]!)
+    fireEvent.click(screen.getAllByRole('button', { name: 'Share' })[0])
     await flush()
     expect(screen.queryByText('Could not create invite link')).not.toBeInTheDocument()
     view.unmount()

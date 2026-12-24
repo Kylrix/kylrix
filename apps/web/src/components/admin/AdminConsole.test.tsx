@@ -58,9 +58,10 @@ vi.mock('../settings/AuditLogPanel', () => ({
 import {
   ADMIN_SECTIONS,
   AdminConsole,
-  isAdminSection,
-  type AdminSection,
+  isAdminSection
+  
 } from './AdminConsole'
+import type {AdminSection} from './AdminConsole';
 
 const admin = { id: 'admin-1', name: 'Ada Admin', email: 'ada@example.com' }
 
@@ -210,19 +211,19 @@ describe('AdminConsole', () => {
       true,
     )
 
-    fireEvent.click(screen.getAllByRole('button', { name: /Billing & Payments/ })[0]!)
+    fireEvent.click(screen.getAllByRole('button', { name: /Billing & Payments/ })[0])
     expect(onSectionChange).toHaveBeenCalledWith('billing')
-    fireEvent.click(screen.getAllByRole('button', { name: /Coupons/ })[1]!)
+    fireEvent.click(screen.getAllByRole('button', { name: /Coupons/ })[1])
     expect(onSectionChange).toHaveBeenCalledWith('coupons')
 
-    fireEvent.click(screen.getAllByRole('button', { name: /Sign out/ })[0]!)
+    fireEvent.click(screen.getAllByRole('button', { name: /Sign out/ })[0])
     await flush()
     expect(mocks.signOutAndReset).toHaveBeenCalledTimes(1)
     expect(mocks.assign).toHaveBeenCalledWith('/login')
 
     mocks.signOutAndReset.mockClear()
     mocks.assign.mockClear()
-    fireEvent.click(screen.getAllByRole('button', { name: /Sign out/ })[1]!)
+    fireEvent.click(screen.getAllByRole('button', { name: /Sign out/ })[1])
     await flush()
     expect(mocks.signOutAndReset).toHaveBeenCalledTimes(1)
     expect(mocks.assign).toHaveBeenCalledWith('/login')

@@ -1,6 +1,35 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+function collectEvents(names: string[]) {
+  const events: Array<{ type: string; detail?: unknown }> = []
+  const listeners = names.map((name) => {
+    const listener = (event: Event) => {
+      events.push({ type: name, detail: (event as CustomEvent).detail })
+    }
+    window.addEventListener(name, listener)
+    return { name, listener }
+  })
+  return {
+    events,
+    stop() {
+      for (const { name, listener } of listeners) {
+        window.removeEventListener(name, listener)
+      }
+    },
+  }
+}
+
+const SYNC_EVENTS = [
+  'kylrix-local-synced',
+  'kylrix-local-sync-error',
+  'kylrix-local-sync-conflict',
+  'kylrix-local-restored',
+  'kylrix:vault-changed',
+  'kylrix:totp-changed',
+  'kylrix:trash-changed',
+]
+
 const mocks = vi.hoisted(() => {
   const state = {
     pending: [] as Array<Record<string, unknown>>,
@@ -14,7 +43,7 @@ const mocks = vi.hoisted(() => {
     failAgentMessages: false,
     failAgentCheckpoints: false,
   }
-  const fns: Record<string, ReturnType<typeof vi.fn>> = {
+  const fns = {
     ackPending: vi.fn(),
     enqueuePending: vi.fn(),
     enqueuePendingMove: vi.fn(),
@@ -312,24 +341,6 @@ function entry(overrides: Record<string, unknown> = {}) {
 
 function queue(...entries: Array<Record<string, unknown>>) {
   mocks.state.pending.push(...(entries as never[]))
-}
-
-function row(overrides: Record<string, unknown> = {}) {
-  return {
-    id: 'g1',
-    title: 'Title',
-    description: 'Description',
-    content: 'Content',
-    status: 'todo',
-    priority: 'medium',
-    dueDate: '',
-    tags: ['one'],
-    isPinned: false,
-    isPublic: false,
-    reminderEnabled: true,
-    updatedAt: '2026-01-01T00:00:00.000Z',
-    ...overrides,
-  }
 }
 
 function resetMocks() {

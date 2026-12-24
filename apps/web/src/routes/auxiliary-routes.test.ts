@@ -128,7 +128,7 @@ beforeEach(() => {
   mocks.upsertVectors.mockResolvedValue({ count: 1 })
 })
 
-function handlers(route: { server?: { handlers?: Record<string, Function> } }) {
+function handlers(route: any) {
   return route.server?.handlers ?? {}
 }
 

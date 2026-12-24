@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { createClient, type Client } from '@libsql/client'
+import { createClient  } from '@libsql/client'
+import type {Client} from '@libsql/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import * as schema from './db/schema'
 
@@ -13,7 +14,7 @@ process.env.BETTER_AUTH_URL = 'http://localhost:3000'
 process.env.PUBLIC_ORIGIN = 'http://localhost:3000'
 
 let client: Client
-let api: typeof import('./api-v1')
+let api: any
 let testDb: typeof import('./db/client').db
 
 const now = '2026-01-01T00:00:00.000Z'
@@ -117,7 +118,7 @@ describe('api-v1 flows', () => {
     const allRuns = await api.apiListFlowRuns('flow-user', { limit: 1 })
     expect(allRuns).toHaveLength(1)
     const flowRuns = await api.apiListFlowRuns('flow-user', { flowId: 'flow-1' })
-    expect(flowRuns.map((r) => r.id)).toEqual(['fr-1'])
+    expect(flowRuns.map((r: any) => r.id)).toEqual(['fr-1'])
     expect(flowRuns[0]).toMatchObject({ workspaceId: 'flow-ws', durationMs: 10 })
 
     const templates = api.apiListFlowTemplates().items
@@ -159,7 +160,7 @@ describe('api-v1 flows', () => {
     ).rejects.toMatchObject({ status: 402 })
 
     const list = await api.apiListFlows('flow-user')
-    expect(list.map((f) => f.id)).toContain(created.id)
+    expect(list.map((f: any) => f.id)).toContain(created.id)
     expect(list[0]).toHaveProperty('status')
 
     const got = await api.apiGetFlow('flow-user', created.id)
@@ -419,20 +420,20 @@ describe('api-v1 authenticators', () => {
     })
 
     const listed = await api.apiListTotp('totp-user', { limit: 100 })
-    const listedIds = listed.map((item) => item.id)
+    const listedIds = listed.map((item: any) => item.id)
     expect(listedIds).toContain(plain.id)
     expect(listedIds).toContain(sharedCreated.id)
     expect(listedIds).toContain(inheritedCreated.id)
     expect(listedIds).toContain('totp-meta-ok')
     expect(listedIds).not.toContain('totp-hidden-link')
     expect(listedIds).not.toContain('totp-hidden-attached')
-    const listedShared = listed.find((item) => item.id === sharedCreated.id)
+    const listedShared = listed.find((item: any) => item.id === sharedCreated.id)
     expect(listedShared).toMatchObject({ issuer: 'SharedIssuer', secretKey: 'SHARED' })
-    const listedInherited = listed.find((item) => item.id === inheritedCreated.id)
+    const listedInherited = listed.find((item: any) => item.id === inheritedCreated.id)
     expect(listedInherited).toMatchObject({ issuer: 'InheritedIssuer', secretKey: 'INHERITED' })
     const sealedList = await api.apiListTotp('totp-user', { sealed: true, limit: 3 })
     expect(sealedList.length).toBeLessThanOrEqual(3)
-    expect(sealedList.every((item) => item.name === 'Encrypted Code')).toBe(true)
+    expect(sealedList.every((item: any) => item.name === 'Encrypted Code')).toBe(true)
 
     const noRowsUser = await api.apiListTotp('totp-nobody')
     expect(noRowsUser).toEqual([])
@@ -477,14 +478,14 @@ describe('api-v1 authenticators', () => {
       plain.id,
       { secret: 'NOPE' },
       { mek: wrongMek },
-    ).catch((err) => err)
+    ).catch((err: any) => err)
     expect(wrongKeyUpdate).toMatchObject({ status: 400, code: 'mek_required' })
     const agentUpdate = await api.apiUpdateTotp(
       'totp-user',
       plain.id,
       { secret: 'NOPE' },
       { actor: agentActor },
-    ).catch((err) => err)
+    ).catch((err: any) => err)
     expect(agentUpdate).toMatchObject({ status: 400, code: 'mek_required' })
 
     const labelTotp = await api.apiCreateTotp('totp-user', { secret: 'D' }, { mek })
@@ -511,7 +512,7 @@ describe('api-v1 authenticators', () => {
     expect(blankLabel.id).toBe(labelTotp.id)
     const clearedEncrypted = await api.apiUpdateTotp('totp-user', plain.id, {
       encryptedSecret: '',
-    }).catch((err) => err)
+    }).catch((err: any) => err)
     expect(clearedEncrypted).toMatchObject({ status: 400 })
     const encryptedUpdated = await api.apiUpdateTotp(
       'totp-user',
@@ -983,16 +984,16 @@ describe('api-v1 vault items', () => {
     const personalList = await api.apiListVaultItems('vault-personal', {
       workspaceId: 'vault-personal',
     })
-    expect(personalList.map((item) => item.id)).toContain(personalItem.id)
+    expect(personalList.map((item: any) => item.id)).toContain(personalItem.id)
     const readerPersonalList = await api.apiListVaultItems('vault-reader', {
       workspaceId: 'vault-personal',
     })
-    expect(readerPersonalList.map((item) => item.id)).toContain(personalItem.id)
+    expect(readerPersonalList.map((item: any) => item.id)).toContain(personalItem.id)
 
     const listed = await api.apiListVaultItems('vault-user', { mek, workspaceId: 'vault-ws' })
-    expect(listed.map((item) => item.id)).toEqual(expect.arrayContaining([main.id, bodyMek.id]))
+    expect(listed.map((item: any) => item.id)).toEqual(expect.arrayContaining([main.id, bodyMek.id]))
     const listedNames = await api.apiListVaultItems('vault-user', { mek, format: 'names' })
-    const listedMain = listedNames.find((item) => item.id === main.id)
+    const listedMain = listedNames.find((item: any) => item.id === main.id)
     expect(listedMain).toMatchObject({ format: 'names', locked: false })
     expect(listedMain?.names).toContain('API_KEY')
     const listedSealedNames = await api.apiListVaultItems('vault-user', {
@@ -1000,12 +1001,12 @@ describe('api-v1 vault items', () => {
       format: 'keys',
       limit: 100,
     })
-    const sealedNameItem = listedSealedNames.find((item) => item.id === main.id)
+    const sealedNameItem = listedSealedNames.find((item: any) => item.id === main.id)
     expect(sealedNameItem).toMatchObject({ format: 'names', locked: true, names: [] })
     const listedNoMek = await api.apiListVaultItems('vault-user', { limit: 100 })
     expect(listedNoMek.length).toBeGreaterThan(0)
     const readerEscrowList = await api.apiListVaultItems('vault-reader', { limit: 100 })
-    const escrowListed = readerEscrowList.find((item) => item.id === escrowItem.id)
+    const escrowListed = readerEscrowList.find((item: any) => item.id === escrowItem.id)
     expect(escrowListed).toMatchObject({ name: 'Escrow Item', keyUsed: true })
 
     await expect(

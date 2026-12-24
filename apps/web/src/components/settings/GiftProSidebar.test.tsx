@@ -54,20 +54,20 @@ vi.mock('../common/LiveUserSearchInput', () => ({
         <button
           type="button"
           onClick={() =>
-            props.onSelect({ id: 'u2', name: 'Bob', username: 'bob', image: 'https://img' })
+            props.onSelect({ id: 'u2', name: 'Bob', username: 'bob', image: 'https://img' } as any)
           }
         >
           pick-full
         </button>
         <button
           type="button"
-          onClick={() => props.onSelect({ id: 'u3', name: '', username: '', image: null })}
+          onClick={() => props.onSelect({ id: 'u3', name: '', username: '', image: null } as any)}
         >
           pick-bare
         </button>
         <button
           type="button"
-          onClick={() => props.onSelect({ id: 'u4', name: '', username: 'carol', image: null })}
+          onClick={() => props.onSelect({ id: 'u4', name: '', username: 'carol', image: null } as any)}
         >
           pick-username
         </button>
@@ -91,7 +91,7 @@ const renderPanel = () => {
 
 const form = () => document.querySelector('form')!
 const submit = () => {
-  const element = form() as HTMLFormElement
+  const element = form()
   act(() => {
     element.requestSubmit()
   })
@@ -162,7 +162,7 @@ describe('GiftProSidebar', () => {
     expect(screen.getByText('@bob')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Continue to checkout/ })).toBeEnabled()
 
-    const element = form() as HTMLFormElement
+    const element = form()
     act(() => {
       element.requestSubmit()
       element.requestSubmit()
@@ -248,7 +248,7 @@ describe('GiftProSidebar', () => {
     renderPanel()
     const input = screen.getByLabelText('recipient-search')
     fireEvent.change(input, { target: { value: '  needle  ' } })
-    const element = form() as HTMLFormElement
+    const element = form()
     act(() => {
       element.requestSubmit()
       element.requestSubmit()
@@ -258,7 +258,7 @@ describe('GiftProSidebar', () => {
     expect(screen.getByRole('button', { name: /Checking recipient…/ })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled()
 
-    resolveLookup({ ok: false, error: 'No such user' })
+    resolveLookup({ ok: false, error: 'No such user' } as any)
     await flush()
     expect(screen.getByText('No such user')).toBeInTheDocument()
     expect(mocks.navigate).not.toHaveBeenCalled()

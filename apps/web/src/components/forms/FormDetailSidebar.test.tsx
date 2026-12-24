@@ -827,7 +827,7 @@ describe('FormDetailSidebar', () => {
       title: 'Live Remote',
       updatedAt: '2026-03-01T00:00:00.000Z',
       fields: [{ id: 'r1', label: 'Remote Question', type: 'text', required: false, options: [] }],
-    })
+    }) as any
     const liveRemote = renderSidebar()
     await flush()
     expect(screen.getByRole('heading', { name: 'Live Remote' })).toBeInTheDocument()
@@ -849,7 +849,7 @@ describe('FormDetailSidebar', () => {
       title: 'Ignored Empty',
       updatedAt: '2026-03-01T00:00:00.000Z',
       fields: [],
-    })
+    }) as any
     const ignoredEmpty = renderSidebar()
     await flush()
     expect(screen.getByRole('heading', { name: 'Current' })).toBeInTheDocument()

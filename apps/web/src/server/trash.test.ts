@@ -641,7 +641,7 @@ describe('listTrashForUser', () => {
 
   it('trims list limit extremes and handles null personal scope', async () => {
     setCapabilities([], [], ['user-1', 'owner-2'], ['user-1'])
-    mocks.and.mockReturnValueOnce(undefined)
+    ;(mocks.and as any).mockReturnValueOnce(undefined)
     for (const table of ['ideas', 'goals', 'events', 'forms', 'workflows', 'vaultItems', 'totpSecrets', 'agenticSessions']) {
       queue(table, [])
     }
@@ -651,7 +651,7 @@ describe('listTrashForUser', () => {
   it('handles null personal scope guards for every scoped kind', async () => {
     setCapabilities([], [], ['user-1', 'owner-2'], ['user-1', 'owner-2'])
     let calls = 0
-    mocks.and.mockImplementation((...items: unknown[]) => {
+    ;(mocks.and as any).mockImplementation((...items: unknown[]) => {
       calls += 1
       return calls === 3 || calls === 5 || calls === 7 || calls === 10 ? undefined : { op: 'and', items }
     })

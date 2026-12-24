@@ -27,7 +27,6 @@ import {
   signOutAndReset,
 } from './multi-account'
 import {
-  ACCOUNT_TRANSITION_MARKER_KEY,
   ACTIVE_ACCOUNT_ID_KEY,
   KNOWN_ACCOUNTS_KEY,
 } from './account-storage-keys'

@@ -98,7 +98,7 @@ const makeUpdateWhereResult = (entry: unknown) => {
   if (entry instanceof Error) {
     promise = Promise.reject(entry)
   } else if (entry && typeof entry === 'object' && '__throw' in entry) {
-    promise = Promise.reject((entry as { __throw: unknown }).__throw)
+    promise = Promise.reject((entry).__throw)
   } else {
     promise = Promise.resolve(entry)
   }
@@ -107,7 +107,7 @@ const makeUpdateWhereResult = (entry: unknown) => {
       const next = mocks.updateReturningQueue.shift()
       if (next instanceof Error) throw next
       if (next && typeof next === 'object' && '__throw' in next) {
-        throw (next as { __throw: unknown }).__throw
+        throw (next).__throw
       }
       return next ?? []
     }),
@@ -137,7 +137,7 @@ beforeEach(() => {
     const next = mocks.executeQueue.shift()
     if (next instanceof Error) throw next
     if (next && typeof next === 'object' && '__throw' in next) {
-      throw (next as { __throw: unknown }).__throw
+      throw (next).__throw
     }
     return next ?? { rows: [] }
   })

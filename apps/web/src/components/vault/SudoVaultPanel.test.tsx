@@ -299,11 +299,11 @@ describe('SudoVaultPanel change and setup flows', () => {
     expect(screen.getByPlaceholderText('Type it again')).toBeInTheDocument()
 
     const showButtons = screen.getAllByRole('button', { name: 'Show password' })
-    fireEvent.click(showButtons[0]!)
+    fireEvent.click(showButtons[0])
     expect(screen.getByPlaceholderText('Enter current master password')).toHaveAttribute('type', 'text')
     expect(screen.getByPlaceholderText('New master password')).toHaveAttribute('type', 'text')
     expect(screen.getByPlaceholderText('Type it again')).toHaveAttribute('type', 'text')
-    fireEvent.click(screen.getAllByRole('button', { name: 'Hide password' })[0]!)
+    fireEvent.click(screen.getAllByRole('button', { name: 'Hide password' })[0])
     expect(screen.getByPlaceholderText('Enter current master password')).toHaveAttribute('type', 'password')
 
     fireEvent.change(screen.getByPlaceholderText('Enter current master password'), { target: { value: 'old-pass' } })
@@ -455,15 +455,15 @@ describe('SudoVaultPanel passkey flows', () => {
     expect(screen.getByRole('button', { name: 'Waiting for your device…' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled()
     const signals = mocks.session.unlockWithPasskey.mock.calls.map((call) => call[0] as AbortSignal)
-    expect(signals[0]!.aborted).toBe(false)
+    expect(signals[0].aborted).toBe(false)
 
     fireEvent.click(screen.getByRole('button', { name: 'Use password' }))
-    expect(signals[0]!.aborted).toBe(true)
+    expect(signals[0].aborted).toBe(true)
     expect(screen.getByPlaceholderText('Enter master password')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Use passkey' }))
     await flush(3)
-    const secondSignal = mocks.session.unlockWithPasskey.mock.calls[1]![0] as AbortSignal
+    const secondSignal = mocks.session.unlockWithPasskey.mock.calls[1][0] as AbortSignal
     expect(secondSignal.aborted).toBe(false)
 
     await act(async () => {
@@ -561,7 +561,7 @@ describe('SudoVaultPanel passkey flows', () => {
     })
     await flush(3)
     expect(mocks.session.unlockWithPasskey).toHaveBeenCalledTimes(2)
-    const firstSignal = mocks.session.unlockWithPasskey.mock.calls[0]![0] as AbortSignal
+    const firstSignal = mocks.session.unlockWithPasskey.mock.calls[0][0] as AbortSignal
     expect(firstSignal.aborted).toBe(true)
     await act(async () => {
       first.resolve(true)

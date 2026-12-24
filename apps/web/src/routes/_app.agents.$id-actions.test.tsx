@@ -4,6 +4,8 @@ import type { ReactNode } from 'react'
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+const RouteComponent = (Route as any).component
+
 const mocks = vi.hoisted(() => ({
   loaderData: {
     signedIn: true,
@@ -476,7 +478,7 @@ describe('agent session actions and composer', () => {
       fromServer: true,
       messages: [makeMessage({ content: 'Still visible' })],
     }
-    render(<Route.component />)
+    render(<RouteComponent />)
     await flush()
     expect(mocks.getAgentSession).toHaveBeenCalled()
     expect(screen.getByText('Still visible')).toBeInTheDocument()
@@ -494,7 +496,7 @@ describe('agent session actions and composer', () => {
       messages: [],
     }
     freshCache(session)
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     await flush()
     const input = screen.getByPlaceholderText('Session name')
     expect(input).toHaveValue('Alpha')
@@ -562,7 +564,7 @@ describe('agent session actions and composer', () => {
         ? Promise.resolve({ items: [cachedSession] })
         : Promise.resolve(null),
     )
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     await flush()
     const input = screen.getByPlaceholderText('Session name')
     fireEvent.change(input, { target: { value: 'Local renamed' } })
@@ -609,7 +611,7 @@ describe('agent session actions and composer', () => {
       messages: [messageOne, messageTwo],
     }
     freshCache(session)
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     await flush()
 
     fireEvent.click(screen.getByRole('button', { name: 'Manage sharing' }))
@@ -671,7 +673,7 @@ describe('agent session actions and composer', () => {
       messages: [makeMessage({ id: 'm3', content: 'Solo message' })],
     }
     freshCache(makeSession({ title: '' }))
-    const untitled = render(<Route.component />)
+    const untitled = render(<RouteComponent />)
     await flush()
     fireEvent.click(screen.getByRole('button', { name: 'Share session publicly' }))
     expect(mocks.shareConfig.title).toBe('Untitled session')
@@ -695,7 +697,7 @@ describe('agent session actions and composer', () => {
       messages: [],
     }
     freshCache(session)
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     await flush()
     fireEvent.click(screen.getByRole('button', { name: 'overflow' }))
     await flush()
@@ -727,7 +729,7 @@ describe('agent session actions and composer', () => {
         : Promise.resolve(null),
     )
     mocks.deleteLocalAgentSession.mockRejectedValueOnce(new Error('local delete failed'))
-    const localView = render(<Route.component />)
+    const localView = render(<RouteComponent />)
     await flush()
     fireEvent.click(screen.getByRole('button', { name: 'overflow' }))
     await flush()
@@ -758,7 +760,7 @@ describe('agent session actions and composer', () => {
     mocks.getAgentSessionHandoff.mockResolvedValue(remoteHandoff)
     vi.stubGlobal('navigator', undefined)
     try {
-      const view = render(<Route.component />)
+      const view = render(<RouteComponent />)
       await flush()
       mocks.writeCache.mockClear()
       const counts: Record<string, number> = {}
@@ -804,7 +806,7 @@ describe('agent session actions and composer', () => {
     mocks.runAgentTurn.mockReset().mockRejectedValue(new Error('run broke'))
     mocks.saveLocalAgentMessage.mockClear()
     try {
-      const failed = render(<Route.component />)
+      const failed = render(<RouteComponent />)
       await flush()
       const editor = screen.getByPlaceholderText('Message this session')
       fireEvent.change(editor, { target: { value: 'Failing turn' } })
@@ -837,7 +839,7 @@ describe('agent session actions and composer', () => {
     const nav = { onLine: false }
     vi.stubGlobal('navigator', nav)
     try {
-      const offlineView = render(<Route.component />)
+      const offlineView = render(<RouteComponent />)
       await flush()
       const editor = screen.getByPlaceholderText('Message this session')
       fireEvent.change(editor, { target: { value: 'Offline note' } })
@@ -854,7 +856,7 @@ describe('agent session actions and composer', () => {
         nav.onLine = false
         return Promise.reject(new Error('dropped'))
       })
-      const dropView = render(<Route.component />)
+      const dropView = render(<RouteComponent />)
       await flush()
       const dropEditor = screen.getByPlaceholderText('Message this session')
       fireEvent.change(dropEditor, { target: { value: 'Drop fallback' } })
@@ -879,7 +881,7 @@ describe('agent session actions and composer', () => {
       }
       freshCache(localOnlySession)
       mocks.runAgentTurn.mockReset().mockResolvedValue(undefined)
-      const createView = render(<Route.component />)
+      const createView = render(<RouteComponent />)
       await flush()
       const createEditor = screen.getByPlaceholderText('Message this session')
       fireEvent.change(createEditor, { target: { value: 'Pending create text' } })
@@ -903,7 +905,7 @@ describe('agent session actions and composer', () => {
         localOnly: true,
         pendingAction: 'create',
       })
-      const pendingView = render(<Route.component />)
+      const pendingView = render(<RouteComponent />)
       await flush()
       expect(mocks.createAgentSession).toHaveBeenCalled()
       const pendingEditor = screen.getByPlaceholderText('Message this session')
@@ -937,7 +939,7 @@ describe('agent session actions and composer', () => {
     mocks.getAgentSessionHandoff.mockRejectedValue(new Error('handoff down'))
     vi.stubGlobal('navigator', { onLine: true })
     try {
-      const view = render(<Route.component />)
+      const view = render(<RouteComponent />)
       await flush()
       const editor = screen.getByPlaceholderText('Message this session')
       fireEvent.change(editor, { target: { value: 'Refresh fallback' } })
@@ -950,7 +952,7 @@ describe('agent session actions and composer', () => {
       expect(mocks.saveLocalAgentMessage).not.toHaveBeenCalled()
 
       mocks.liveSession = makeSession({ title: 'Live newer', updatedAt: '2026-02-01T00:00:00.000Z' })
-      view.rerender(<Route.component />)
+      view.rerender(<RouteComponent />)
       await flush()
       expect(screen.getByPlaceholderText('Session name')).toHaveValue('Live newer')
       view.unmount()
@@ -969,7 +971,7 @@ describe('agent session actions and composer', () => {
     )
     const saveDeferred = deferred<void>()
     mocks.saveLocalAgentMessage.mockReturnValueOnce(saveDeferred.promise)
-    const view = render(<Route.component />)
+    const view = render(<RouteComponent />)
     await flush()
     const editor = screen.getByPlaceholderText('Message this session')
     const sendButton = screen.getByRole('button', { name: 'Send message' })

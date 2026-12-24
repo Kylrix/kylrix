@@ -11,14 +11,12 @@ type FakeRequest = {
   onblocked?: (() => void) | null
 }
 
-type TxEvent = 'complete' | 'error' | 'abort'
-
 const idbState = vi.hoisted(() => ({
   dbs: new Map<string, FakeDb>(),
   preexistingStores: new Set<string>(),
   openError: false,
   throwOpen: false,
-  deleteMode: 'success' as 'success' | 'error' | 'blocked' | 'throw' | 'hang' | 'double',
+  deleteMode: 'success',
   closeThrows: false,
   throwTransaction: false,
   nextTxEvent: null as { store?: string; mode?: string; event: 'error' | 'abort' } | null,
@@ -171,7 +169,7 @@ function createFakeDb(): FakeDb {
       db.closed = true
     },
     triggerVersionChange: () => {
-      ;(db.onversionchange as (() => void) | null)?.()
+      ;(db.onversionchange)?.()
     },
   }
   idbState.createdDbs.push(db)
@@ -280,8 +278,8 @@ function clearRuntime() {
   delete (globalThis as Record<PropertyKey, unknown>)[RUNTIME_KEY]
 }
 
-function getRuntime() {
-  return (globalThis as Record<PropertyKey, { storeMemories: Map<string, Map<string, Record<string, unknown>>>; memoryCache: Map<string, unknown>; targets: Map<string, { records: Map<string, unknown>; removed: Set<string>; keyOf: (record: unknown) => string }>; channel: FakeBroadcastChannel | null; onMessage: unknown }>)[RUNTIME_KEY]
+function getRuntime(): any {
+  return (globalThis as unknown as Record<PropertyKey, any>)[RUNTIME_KEY]
 }
 
 function seedDisk(storeName: string, rows: Array<Record<string, unknown>>, keyPath = 'id') {
@@ -418,7 +416,7 @@ describe('local change runtime and subscriptions', () => {
       postMessage: () => {
         throw new Error('post failed')
       },
-    } as unknown as FakeBroadcastChannel
+    }
     await store.save({ id: 'i2' })
     expect(mod.listLocalStoreSync('ideas')).toHaveLength(2)
 
@@ -916,7 +914,7 @@ describe('cache storage', () => {
     await mod.writeCache('', [])
 
     const runtime = getRuntime()
-    runtime.memoryCache.set('broken', { name: 'broken', items: 'not-array', savedAt: 'x' } as never)
+    runtime.memoryCache.set('broken', { name: 'broken', items: 'not-array', savedAt: 'x' })
     await mod.writeCache('broken', [])
     expect(mod.readCacheSync('broken')?.items).toEqual([])
   })
@@ -1054,11 +1052,11 @@ describe('workspace purge', () => {
     void ideas
     runtime.storeMemories.get('ideas')!.set('ideas-mem', { id: 'ideas-mem', workspaceId: 'ws1' })
     runtime.storeMemories.get('ideas')!.set('ideas-mem-keep', { id: 'ideas-mem-keep', workspaceId: 'ws2' })
-    const pending = mod.createLocalStore<{ id?: string; key: string }>('pending', (record) =>
+    const pending = mod.createLocalStore<{ id: string; key: string }>('pending', (record) =>
       String(record.key),
     )
     void pending
-    const goals = mod.createLocalStore<{ id?: string; slug?: string; workspaceId?: string }>(
+    const goals = mod.createLocalStore<{ id: string; slug?: string; workspaceId?: string }>(
       'goals',
       (record) => String(record.id ?? record.slug ?? ''),
     )
@@ -1069,8 +1067,8 @@ describe('workspace purge', () => {
     })
     const eventsMap = runtime.storeMemories.get('events') ?? new Map()
     runtime.storeMemories.set('events', eventsMap)
-    eventsMap.set('null-row', null as never)
-    eventsMap.set('primitive-row', 'oops' as never)
+    eventsMap.set('null-row', null)
+    eventsMap.set('primitive-row', 'oops')
 
     seedStoreRows('ideas', [
       ['bad-row', 'oops'],

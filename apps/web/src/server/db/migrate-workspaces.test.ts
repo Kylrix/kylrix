@@ -105,7 +105,7 @@ describe('ensureWorkspaceInviteSchema', () => {
   })
 
   it('adds every column when the tables are incomplete and retries after failure', async () => {
-    let fail = true
+    const fail = true
     const added = new Set<string>()
     mocks.execute.mockImplementation(async (statement: string) => {
       if (statement.startsWith('PRAGMA table_info(')) {

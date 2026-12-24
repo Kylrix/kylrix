@@ -176,7 +176,7 @@ describe('webauthn buffer helpers', () => {
       allowCredentials: [],
     })
     expect(get.mock.calls[0][0].publicKey).not.toHaveProperty('allowCredentials')
-    expect(result.response.userHandle).toBeNull()
+    expect((result.response as any).userHandle).toBeNull()
     expect(result.authenticatorAttachment).toBeNull()
 
     await performNativePasskeyAuthentication({

@@ -4,6 +4,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 type AnyRow = Record<string, any>
 
+const EMPTY_STATUS = {
+  enabled: false,
+  managed: false,
+  legacy: false,
+  needsMint: false,
+  personalKeychain: false,
+  managedAvailable: false,
+  mode: 'none',
+}
+
 const mocks = vi.hoisted(() => ({
   sidebar: {
     push: vi.fn(),
@@ -79,7 +89,6 @@ vi.mock('../../server/vault-security', () => ({
 
 const VAULT_FIELDS = ['name', 'url', 'username', 'password', 'notes', 'customFields', 'cardNumber', 'cardholderName', 'cardExpiry', 'cardCVV', 'cardPIN']
 
-const TOTP_FIELDS = ['issuer', 'accountName', 'secretKey', 'url']
 
 vi.mock('../../lib/vault-crypto', () => ({
   bytesToBase64: mocks.bytesToBase64,
@@ -148,7 +157,8 @@ vi.mock('./SudoVaultPanel', () => ({
   SudoVaultPanel: () => null,
 }))
 
-import { useVaultSession, VaultSessionProvider, type VaultSessionValue } from './VaultSession'
+import { useVaultSession, VaultSessionProvider  } from './VaultSession'
+import type {VaultSessionValue} from './VaultSession';
 
 const MEK_B64 = btoa(String.fromCharCode(...new Array(32).fill(7)))
 

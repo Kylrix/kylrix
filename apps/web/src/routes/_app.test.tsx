@@ -4,11 +4,7 @@ import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
-  loaderData: { user: null, workspaces: [], notifications: [] } as {
-    user: unknown
-    workspaces: unknown[]
-    notifications: unknown[]
-  },
+  loaderData: { user: null, workspaces: [], notifications: [] },
   session: {
     user: null as null | { id: string; locked?: boolean },
     workspaces: [] as unknown[],

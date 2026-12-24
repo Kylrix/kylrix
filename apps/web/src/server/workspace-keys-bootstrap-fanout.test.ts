@@ -270,7 +270,7 @@ function queueBootstrapSuccess(options: {
   scheme?: string | null
   existing?: Array<Record<string, unknown>>
   identity?: Array<Record<string, unknown>>
-  activeEnvelope?: Array<Record<string, unknown>>
+  activeEnvelope?: unknown[][]
   raced?: Array<Record<string, unknown>>
 } = {}) {
   queue('workspaces', [{ keyScheme: options.scheme ?? 'legacy' }])

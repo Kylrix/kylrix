@@ -1109,7 +1109,7 @@ describe('flow runtime server actions', () => {
       expect(result).toEqual({ ran: true })
       expect(lastInsert('flowRuns')?.values).toMatchObject({
         status: 'error',
-        error: expected[0],
+        error: (expected as any)[0],
       })
     }
 

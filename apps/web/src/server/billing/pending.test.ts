@@ -72,7 +72,7 @@ describe('registerPendingCheckout', () => {
         updatedAt: expect.any(String),
       }),
     )
-    const payload = values.mock.calls[0][0] as { metadata: string }
+    const payload = (values.mock.calls as any)[0][0] as { metadata: string }
     expect(JSON.parse(payload.metadata)).toEqual({ ...meta, createdAt: expect.any(String) })
     expect(onConflictDoNothing).toHaveBeenCalled()
   })

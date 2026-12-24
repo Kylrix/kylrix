@@ -16,10 +16,10 @@ const mocks = vi.hoisted(() => {
   }
   const resolveEntry = (entry: unknown) =>
     entry && typeof entry === 'object' && '__reject' in entry
-      ? Promise.reject((entry as { __reject: unknown }).__reject)
+      ? Promise.reject((entry).__reject)
       : Promise.resolve(entry)
   const makeChain = (getEntry: () => unknown) => {
-    const chain = {
+    const chain: any = {
       from: () => chain,
       where: () => chain,
       limit: () => chain,
@@ -189,7 +189,7 @@ const attemptState = (overrides: Record<string, unknown> = {}) => ({
 })
 
 const queueFactors = ({
-  userRows = [{ email: 'alice@example.com', twoFactorEnabled: false }],
+  userRows = [{ email: 'alice@example.com', twoFactorEnabled: false }] as unknown[],
   twoFactorRows = [] as unknown[],
   keychainRows = [] as unknown[],
   passkeyRows = [] as unknown[],

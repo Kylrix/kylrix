@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render, renderHook, screen } from '@testing-library/react'
+import { act, render, renderHook, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 
@@ -42,7 +42,7 @@ describe('ShareSidebarProvider', () => {
     )
     expect(captured).toBeTruthy()
     act(() => {
-      captured!.openShare({ resourceType: '  My  Kind ', resourceId: 'res-1', title: 'Share it' })
+      captured!.openShare({ resourceType: '  My  Kind ', resourceId: 'res-1', title: 'Share it' } as any)
     })
     expect(mocks.push).toHaveBeenCalledTimes(1)
     const input = mocks.push.mock.calls[0][0]
