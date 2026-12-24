@@ -37,17 +37,6 @@ function ensureRateLimitSchema(): Promise<void> {
         hour_count INTEGER DEFAULT 0,
         updated_at TEXT
       )`)
-      await db.$client.execute(`CREATE TABLE IF NOT EXISTS pat_rate_state (
-        id TEXT PRIMARY KEY,
-        pat_id TEXT NOT NULL UNIQUE,
-        user_id TEXT NOT NULL,
-        minute_key TEXT NOT NULL,
-        minute_count INTEGER DEFAULT 0,
-        hour_key TEXT NOT NULL,
-        hour_count INTEGER DEFAULT 0,
-        updated_at TEXT
-      )`)
-      await db.$client.execute(`CREATE INDEX IF NOT EXISTS idx_pat_rate_state_user ON pat_rate_state(user_id)`)
     })().catch((error) => {
       rateSchemaReady = null
       throw error
@@ -57,34 +46,6 @@ function ensureRateLimitSchema(): Promise<void> {
 }
 
 type RateCounters = { minuteCount: number; dayCount: number }
-
-async function incrementPatCounters(
-  patId: string,
-  userId: string,
-  minuteKey: string,
-  dayKey: string,
-  nowIso: string,
-): Promise<RateCounters> {
-  const result = await db.$client.execute({
-    sql: `INSERT INTO pat_rate_state
-      (id, pat_id, user_id, minute_key, minute_count, hour_key, hour_count, updated_at)
-      VALUES (?, ?, ?, ?, 1, ?, 1, ?)
-      ON CONFLICT(pat_id) DO UPDATE SET
-        user_id = excluded.user_id,
-        minute_count = CASE WHEN pat_rate_state.minute_key = excluded.minute_key THEN pat_rate_state.minute_count + 1 ELSE 1 END,
-        minute_key = excluded.minute_key,
-        hour_count = CASE WHEN pat_rate_state.hour_key = excluded.hour_key THEN pat_rate_state.hour_count + 1 ELSE 1 END,
-        hour_key = excluded.hour_key,
-        updated_at = excluded.updated_at
-      RETURNING minute_count, hour_count`,
-    args: [ulid(), patId, userId, minuteKey, dayKey, nowIso],
-  })
-  const row = result.rows.at(0)
-  return {
-    minuteCount: Number(row?.minute_count ?? 1),
-    dayCount: Number(row?.hour_count ?? 1),
-  }
-}
 
 async function incrementUserCounters(
   userId: string,
@@ -137,10 +98,10 @@ export async function getUserDailyUsage(userId: string, now = new Date()): Promi
   try {
     await ensureRateLimitSchema()
     const result = await db.$client.execute({
-      sql: `SELECT
-        COALESCE((SELECT SUM(hour_count) FROM api_user_rate_state WHERE user_id = ? AND hour_key = ?), 0)
-        + COALESCE((SELECT SUM(hour_count) FROM pat_rate_state WHERE user_id = ? AND hour_key = ?), 0) AS used`,
-      args: [userId, dayKey, userId, dayKey],
+      sql: `SELECT COALESCE(SUM(hour_count), 0) AS used
+        FROM api_user_rate_state
+        WHERE user_id = ? AND hour_key = ?`,
+      args: [userId, dayKey],
     })
     return Number(result.rows.at(0)?.used ?? 0)
   } catch (error) {
@@ -152,6 +113,37 @@ export async function getUserDailyUsage(userId: string, now = new Date()): Promi
   }
 }
 
+async function incrementUserCountersWithRecovery(
+  userId: string,
+  minuteKey: string,
+  dayKey: string,
+  nowIso: string,
+): Promise<RateCounters> {
+  try {
+    await ensureRateLimitSchema()
+    return await incrementUserCounters(userId, minuteKey, dayKey, nowIso)
+  } catch {
+    // A failed schema setup or stale cached promise should not silently bypass limits.
+    rateSchemaReady = null
+    try {
+      await ensureRateLimitSchema()
+      return await incrementUserCounters(userId, minuteKey, dayKey, nowIso)
+    } catch (error) {
+      console.error(
+        '[rate-limit] Failed to enforce API rate limit:',
+        error instanceof Error ? error.message : String(error),
+      )
+      const unavailable = new TokenRateLimitError(
+        'Rate limiting is temporarily unavailable. Please try again shortly.',
+        'RATE_LIMIT_UNAVAILABLE',
+        5,
+      )
+      unavailable.status = 503
+      throw unavailable
+    }
+  }
+}
+
 export async function enforceApiRateLimit(auth: BearerAuth): Promise<void> {
   if (selfHostedUnlockEnabled()) return
   const context = await resolveUserPlanContext(auth.userId)
@@ -159,32 +151,28 @@ export async function enforceApiRateLimit(auth: BearerAuth): Promise<void> {
   const limits = unverified ? UNVERIFIED_RATE_LIMITS : rateLimitsForTier(context.tier)
   const now = new Date()
   const keys = rateKeys(now)
-  try {
-    await ensureRateLimitSchema()
-    const usePat = auth.kind !== 'oauth' && Boolean(auth.tokenId)
-    const counters = usePat
-      ? await incrementPatCounters(auth.tokenId, auth.userId, keys.minuteKey, keys.dayKey, now.toISOString())
-      : await incrementUserCounters(auth.userId, keys.minuteKey, keys.dayKey, now.toISOString())
-    if (counters.minuteCount > limits.perMinute) {
-      throw new TokenRateLimitError(
-        unverified
-          ? `Unverified actors are limited to ${limits.perMinute} requests per minute. Verify an email to unlock standard rate limits.`
-          : `Rate limit exceeded: ${limits.perMinute} requests per minute on your plan. Upgrade for higher limits.`,
-        'RATE_LIMITED',
-        keys.minuteRetryAfter,
-      )
-    }
-    if (counters.dayCount > limits.perDay) {
-      throw new TokenRateLimitError(
-        unverified
-          ? `Unverified actors are limited to ${limits.perDay} requests per day. Verify an email to unlock standard rate limits.`
-          : `Rate limit exceeded: ${limits.perDay} requests per day on your plan. Upgrade for higher limits.`,
-        'USAGE_EXCEEDED',
-        keys.dayRetryAfter,
-      )
-    }
-  } catch (error) {
-    if (error instanceof TokenRateLimitError) throw error
-    console.warn('[rate-limit] Failed to enforce API rate limit:', error instanceof Error ? error.message : String(error))
+  const counters = await incrementUserCountersWithRecovery(
+    auth.userId,
+    keys.minuteKey,
+    keys.dayKey,
+    now.toISOString(),
+  )
+  if (counters.minuteCount > limits.perMinute) {
+    throw new TokenRateLimitError(
+      unverified
+        ? `Unverified actors are limited to ${limits.perMinute} requests per minute. Verify an email to unlock standard rate limits.`
+        : `Rate limit exceeded: ${limits.perMinute} requests per minute on your plan. Upgrade for higher limits.`,
+      'RATE_LIMITED',
+      keys.minuteRetryAfter,
+    )
+  }
+  if (counters.dayCount > limits.perDay) {
+    throw new TokenRateLimitError(
+      unverified
+        ? `Unverified actors are limited to ${limits.perDay} requests per day. Verify an email to unlock standard rate limits.`
+        : `Rate limit exceeded: ${limits.perDay} requests per day on your plan. Upgrade for higher limits.`,
+      'USAGE_EXCEEDED',
+      keys.dayRetryAfter,
+    )
   }
 }

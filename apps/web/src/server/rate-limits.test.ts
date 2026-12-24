@@ -86,15 +86,17 @@ describe('enforceApiRateLimit', () => {
     expect(state.execute).not.toHaveBeenCalled()
   })
 
-  it('counts PAT, OAuth and tokenless actors and allows requests under limits', async () => {
+  it('counts PAT, OAuth and tokenless actors in one per-user bucket', async () => {
     await enforceApiRateLimit(auth)
-    expect(state.execute).toHaveBeenCalledWith(expect.objectContaining({ sql: expect.stringContaining('pat_rate_state') }))
-
-    await enforceApiRateLimit({ ...auth, kind: 'oauth', tokenId: 'token-1' } as never)
-    expect(state.execute).toHaveBeenCalledWith(expect.objectContaining({ sql: expect.stringContaining('api_user_rate_state') }))
-
+    await enforceApiRateLimit({ ...auth, tokenId: 'token-2' } as never)
+    await enforceApiRateLimit({ ...auth, kind: 'oauth', tokenId: 'oauth-client' } as never)
     await enforceApiRateLimit({ ...auth, kind: 'agent', tokenId: undefined } as never)
-    expect(state.execute).toHaveBeenCalledWith(expect.objectContaining({ sql: expect.stringContaining('api_user_rate_state') }))
+    const counterWrites = state.execute.mock.calls
+      .map(([query]) => String((query as { sql?: string } | string)?.sql ?? query))
+      .filter((sql) => sql.includes('RETURNING'))
+    expect(counterWrites).toHaveLength(4)
+    expect(counterWrites.every((sql) => sql.includes('api_user_rate_state'))).toBe(true)
+    expect(counterWrites.some((sql) => sql.includes('pat_rate_state'))).toBe(false)
   })
 
   it('enforces per-minute and per-day limits for verified actors', async () => {
@@ -128,60 +130,33 @@ describe('enforceApiRateLimit', () => {
     await enforceApiRateLimit({ ...auth, kind: 'oauth' } as never)
   })
 
-  it('retries schema setup after a schema initialization failure', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    vi.resetModules()
-    const { enforceApiRateLimit: freshEnforce } = await import('./rate-limits')
-    let failSchema = true
-    state.execute.mockImplementation(async (query: unknown) => {
-      const sql = typeof query === 'string' ? query : String((query as { sql?: string }).sql ?? '')
-      if (sql.includes('CREATE TABLE') && failSchema) {
-        failSchema = false
-        throw new Error('schema init failed')
-      }
-      if (sql.includes('RETURNING')) return { rows: [counterResult] }
-      return { rows: [] }
-    })
-    await freshEnforce(auth)
-    expect(warn).toHaveBeenCalledWith(
-      '[rate-limit] Failed to enforce API rate limit:',
-      'schema init failed',
-    )
-    await freshEnforce(auth)
-    expect(warn).toHaveBeenCalledTimes(1)
-  })
-
-  it('logs non-Error enforcement failures as strings', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    state.execute.mockImplementation(async (query: unknown) => {
-      const sql = typeof query === 'string' ? query : String((query as { sql?: string }).sql ?? '')
-      if (sql.includes('RETURNING')) throw 'boom'
-      return { rows: [] }
-    })
-    await enforceApiRateLimit(auth)
-    expect(warn).toHaveBeenCalledWith('[rate-limit] Failed to enforce API rate limit:', 'boom')
-  })
-
-  it('keeps the schema setup promise and retries after setup failures', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    vi.resetModules()
-    const { enforceApiRateLimit: freshEnforce } = await import('./rate-limits')
+  it('recovers from one transient storage failure without bypassing limits', async () => {
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {})
     let failOnce = true
     state.execute.mockImplementation(async (query: unknown) => {
       const sql = typeof query === 'string' ? query : String((query as { sql?: string }).sql ?? '')
       if (sql.includes('RETURNING') && failOnce) {
         failOnce = false
-        throw new Error('schema unavailable')
+        throw new Error('transient storage error')
       }
       if (sql.includes('RETURNING')) return { rows: [counterResult] }
       return { rows: [] }
     })
-    await freshEnforce(auth)
-    expect(warn).toHaveBeenCalledWith(
-      '[rate-limit] Failed to enforce API rate limit:',
-      'schema unavailable',
-    )
-    await freshEnforce(auth)
-    expect(warn).toHaveBeenCalledTimes(1)
+    await enforceApiRateLimit(auth)
+    expect(errorLog).not.toHaveBeenCalled()
+  })
+
+  it('fails closed with 503 when rate-limit storage keeps failing', async () => {
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {})
+    state.execute.mockImplementation(async (query: unknown) => {
+      const sql = typeof query === 'string' ? query : String((query as { sql?: string }).sql ?? '')
+      if (sql.includes('RETURNING')) throw 'boom'
+      return { rows: [] }
+    })
+    await expect(enforceApiRateLimit(auth)).rejects.toMatchObject({
+      code: 'RATE_LIMIT_UNAVAILABLE',
+      status: 503,
+    })
+    expect(errorLog).toHaveBeenCalledWith('[rate-limit] Failed to enforce API rate limit:', 'boom')
   })
 })
