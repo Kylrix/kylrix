@@ -391,8 +391,7 @@ function SettingsCard({
   )
 }
 
-const HEADING_TONES: Record<string, string> = {
-  indigo: 'var(--ob-tone-indigo)',
+const HEADING_TONES = {
   emerald: 'var(--ob-tone-emerald)',
   amber: 'var(--ob-tone-amber)',
   rose: 'var(--ob-tone-rose)',
@@ -408,22 +407,22 @@ function SettingsHeading({
   title,
   description,
   action,
-  tone = 'indigo',
+  tone,
 }: {
   icon: LucideIcon
   title: string
   description?: string
   action?: React.ReactNode
-  tone?: keyof typeof HEADING_TONES
+  tone: keyof typeof HEADING_TONES
 }) {
-  const accent = HEADING_TONES[tone] ?? HEADING_TONES.indigo
+  const accent = HEADING_TONES[tone]
   return (
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div className="flex min-w-0 items-start gap-3">
         <span
           className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border"
           style={{
-            color: `var(--ob-tone-${tone === 'indigo' ? 'indigo-soft' : tone})`,
+            color: `var(--ob-tone-${tone})`,
             backgroundColor: `color-mix(in srgb, ${accent} 14%, var(--ob-surface))`,
             borderColor: `color-mix(in srgb, ${accent} 32%, transparent)`,
           }}
@@ -480,6 +479,8 @@ function SettingsPage() {
     agentSessions,
   } = settingsData
   const visibleTabs = SETTINGS_TABS
+  const activeTabEntry = visibleTabs.find((entry) => entry.key === activeTab) as (typeof visibleTabs)[number]
+  const ActiveTabIcon = activeTabEntry.icon
 
   useEffect(() => {
     setOrigin(window.location.origin)
@@ -510,9 +511,9 @@ function SettingsPage() {
       if (isCancelled()) return
       const rawCached = entry?.items[0] ?? null
       const cached: SettingsData | null = rawCached ? withSettingsDefaults(rawCached) : null
-      const fresh =
-        Boolean(entry?.savedAt) &&
-        Date.now() - Date.parse(entry?.savedAt ?? '') < LOCAL_FIRST_TTL_MS
+      const fresh = entry?.savedAt
+        ? Date.now() - Date.parse(entry.savedAt) < LOCAL_FIRST_TTL_MS
+        : false
       if (cached) {
         setSettingsData(cached)
         setOffline(false)
@@ -579,10 +580,9 @@ function SettingsPage() {
   }
 
   const handleBack = () => {
-    const hasHistory = typeof window !== 'undefined' && window.history.length > 1
-    const referrer = typeof document !== 'undefined' ? document.referrer : ''
-    const sameOriginReferrer =
-      typeof window !== 'undefined' && !!referrer && referrer.startsWith(window.location.origin)
+    const hasHistory = window.history.length > 1
+    const referrer = document.referrer
+    const sameOriginReferrer = !!referrer && referrer.startsWith(window.location.origin)
     if (hasHistory && sameOriginReferrer) {
       router.history.back()
       return
@@ -600,7 +600,6 @@ function SettingsPage() {
       : ''
 
   const copyReferral = async () => {
-    if (!referralLink) return
     try {
       await navigator.clipboard.writeText(referralLink)
       setCopiedReferral(true)
@@ -660,7 +659,6 @@ function SettingsPage() {
             <nav aria-label="Settings" className="flex max-h-[calc(100dvh-220px)] flex-col gap-4 overflow-y-auto pr-0.5">
               {NAV_SECTION_ORDER.map((section) => {
                 const tabs = visibleTabs.filter((entry) => entry.section === section)
-                if (tabs.length === 0) return null
                 return (
                   <div key={section} className="flex flex-col gap-1">
                     <span className="px-2.5 pb-1 font-mono text-[9px] font-bold tracking-widest text-white uppercase">
@@ -727,18 +725,14 @@ function SettingsPage() {
           >
             <span className="flex min-w-0 items-center gap-3">
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[var(--ob-primary)]/25 bg-[var(--ob-primary)]/10 text-white">
-                {(() => {
-                  const ActiveIcon =
-                    visibleTabs.find((entry) => entry.key === activeTab)?.icon ?? Settings2
-                  return <ActiveIcon size={15} />
-                })()}
+                <ActiveTabIcon size={15} />
               </span>
               <span className="min-w-0">
                 <span className="block font-mono text-[9px] font-bold tracking-widest text-white uppercase">
                   Settings section
                 </span>
                 <span className="block truncate text-sm font-black text-[var(--ob-text-strong)]">
-                  {visibleTabs.find((entry) => entry.key === activeTab)?.label ?? 'General'}
+                  {activeTabEntry.label}
                 </span>
               </span>
             </span>
@@ -965,6 +959,7 @@ function SettingsPage() {
                     </span>
                     <button
                       type="button"
+                      disabled={!referralLink}
                       onClick={() => void copyReferral()}
                       className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--ob-primary)] bg-[var(--ob-primary)] px-3.5 text-xs font-bold text-white shadow-md transition-colors hover:bg-[var(--ob-primary-dark)]"
                     >
@@ -1666,12 +1661,12 @@ function DataTransfer({ signedIn }: { signedIn: boolean }) {
   )
 }
 
-const SIGN_IN_PROVIDERS: { key: 'google' | 'github'; name: string }[] = [
+const SIGN_IN_PROVIDERS: { key: 'google' | 'github'; name: 'Google' | 'GitHub' }[] = [
   { key: 'google', name: 'Google' },
   { key: 'github', name: 'GitHub' },
 ]
 
-function ProviderMark({ name }: { name: string }) {
+function ProviderMark({ name }: { name: 'Google' | 'GitHub' }) {
   if (name === 'Google') {
     return (
       <svg width={16} height={16} viewBox="0 0 24 24" aria-hidden>
@@ -1682,18 +1677,15 @@ function ProviderMark({ name }: { name: string }) {
       </svg>
     )
   }
-  if (name === 'GitHub') {
-    return (
-      <svg width={16} height={16} viewBox="0 0 24 24" fill="currentColor" aria-hidden>
-        <path
-          fillRule="evenodd"
-          d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.531 1.032 1.531 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"
-          clipRule="evenodd"
-        />
-      </svg>
-    )
-  }
-  return <AppWindow size={16} />
+  return (
+    <svg width={16} height={16} viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+      <path
+        fillRule="evenodd"
+        d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.531 1.032 1.531 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"
+        clipRule="evenodd"
+      />
+    </svg>
+  )
 }
 
 function ConnectedAccounts({
