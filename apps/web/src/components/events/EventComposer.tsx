@@ -146,8 +146,8 @@ function EventComposerContent({
     resetFields()
   }
 
-  const toIso = (value: string, fallback?: string) => {
-    const parsed = new Date(value || fallback || '')
+  const toIso = (value: string) => {
+    const parsed = new Date(value)
     return Number.isNaN(parsed.getTime()) ? new Date().toISOString() : parsed.toISOString()
   }
 
@@ -162,7 +162,7 @@ function EventComposerContent({
     )
     if (!hasContent && !existing) return null
     const start = toIso(v.startTime)
-    const end = toIso(v.endTime, v.startTime)
+    const end = toIso(v.endTime)
     const base =
       existing ??
       buildLocalEvent({
@@ -210,7 +210,6 @@ function EventComposerContent({
         v.meetingUrl.trim(),
     )
     if (!hasContent && !draftRef.current) return
-    if (timerRef.current) window.clearTimeout(timerRef.current)
     timerRef.current = window.setTimeout(() => {
       timerRef.current = null
       void persistRef.current()
@@ -226,10 +225,6 @@ function EventComposerContent({
   useEffect(() => {
     return () => {
       if (skipCleanupRef.current) return
-      if (timerRef.current) {
-        window.clearTimeout(timerRef.current)
-        timerRef.current = null
-      }
       void persistRef.current()
     }
   }, [])
@@ -281,8 +276,7 @@ function EventComposerContent({
         window.clearTimeout(timerRef.current)
         timerRef.current = null
       }
-      const saved = await persistDraft()
-      if (!saved) return
+      const saved = (await persistDraft())!
       await enqueuePending('event', saved.id, 'upsert')
       nudgeSync()
       onLocalSaved?.(saved)
