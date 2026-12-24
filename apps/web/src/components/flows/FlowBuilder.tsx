@@ -341,11 +341,10 @@ export function FlowBuilder({
 
   const updateParam = (index: number, key: string, next: unknown) => {
     const step = steps[index]
-    if (!step.actionId) return
     const candidate: FlowParams = { ...(step.params ?? {}) }
     if (next === undefined) delete candidate[key]
     else candidate[key] = next as FlowParams[string]
-    const { params } = sanitizeFlowParams(step.actionId, candidate)
+    const { params } = sanitizeFlowParams(step.actionId!, candidate)
     updateStep(index, { params })
   }
 
