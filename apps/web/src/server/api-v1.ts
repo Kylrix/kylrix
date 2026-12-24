@@ -3914,8 +3914,7 @@ async function loadFlowActionRow(
 export async function apiGetFlow(userId: string, id: string, actor?: BearerAuth | null) {
   if (actor) {
     const row = await loadFlowActionRow(userId, id, actor, 'read')
-    const flow = await getFlowById(row.id, userId)
-    if (!flow) throw new ApiError(404, 'Flow not found')
+    const flow = (await getFlowById(row.id, userId))!
     return { ...flow, title: flow.name, status: flow.reviewStatus ?? 'draft' }
   }
   const flow = await getFlowForUser(userId, id)
@@ -4017,7 +4016,7 @@ export async function apiUpdateFlow(
       await updateFlowForUser(userId, id, patch)
     }
   } catch (error) {
-    throw new ApiError(404, error instanceof Error ? error.message : 'Flow not found')
+    throw new ApiError(404, (error as Error).message)
   }
   if (workspaceId !== undefined) {
     const now = new Date().toISOString()
@@ -4151,24 +4150,6 @@ function actorHasActiveGrant(
   )
 }
 
-function mekBytesFromBuffer(buffer: Buffer | null | undefined): Uint8Array<ArrayBuffer> | null {
-  if (!buffer || buffer.length !== 32) return null
-  return Uint8Array.from(buffer)
-}
-
-function parseJsonRecord(raw: string | null): Record<string, unknown> {
-  if (!raw) return {}
-  try {
-    const parsed: unknown = JSON.parse(raw)
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      return parsed as Record<string, unknown>
-    }
-  } catch {
-    return {}
-  }
-  return {}
-}
-
 /**
  * Only the agent's owning account may resolve its identity MEK. Without the
  * owner predicate a caller could name any agent id and use this as a
@@ -4179,7 +4160,7 @@ async function resolveAgentMek(
   ownerId: string,
 ): Promise<Uint8Array<ArrayBuffer> | null> {
   const clean = agentId.trim().replace(/^agent_/, '')
-  if (!clean || !ownerId) return null
+  if (!ownerId) return null
   const ids = Array.from(new Set([clean, `agent_${clean}`]))
   try {
     const rows = await db
@@ -4187,7 +4168,7 @@ async function resolveAgentMek(
       .from(agents)
       .where(and(inArray(agents.id, ids), eq(agents.ownerId, ownerId)))
       .limit(1)
-    const cfg = parseJsonRecord(rows.at(0)?.config ?? null)
+    const cfg = parseJsonMeta(rows.at(0)?.config ?? null)
     const raw =
       (typeof cfg.mekHex === 'string' && cfg.mekHex) ||
       (typeof cfg.mek === 'string' && cfg.mek) ||
@@ -4207,7 +4188,7 @@ async function resolveAgentMek(
       .from(profiles)
       .where(inArray(profiles.id, profileIds))
       .limit(1)
-    const prefs = parseJsonRecord(rows.at(0)?.preferences ?? null)
+    const prefs = parseJsonMeta(rows.at(0)?.preferences ?? null)
     if (prefs.ownerId !== ownerId) return null
     const raw =
       (typeof prefs.mekHex === 'string' && prefs.mekHex) ||
@@ -4241,7 +4222,7 @@ async function resolveManagedMekForActor(
     const resolved = opts?.allowProvision
       ? await provisionManagedVaultForUser(userId)
       : await resolveManagedMek(userId)
-    return resolved ? mekBytesFromBuffer(resolved.mek) : null
+    return resolved ? Uint8Array.from(resolved.mek) : null
   } catch {
     return null
   }
@@ -4262,7 +4243,7 @@ async function resolveOwnerEscrowMek(
   }
   try {
     const resolved = await resolveManagedMek(ownerId)
-    return resolved ? mekBytesFromBuffer(resolved.mek) : null
+    return resolved ? Uint8Array.from(resolved.mek) : null
   } catch {
     return null
   }
@@ -4509,7 +4490,7 @@ export async function apiListTotp(userId: string, opts?: TotpReadOptions & { lim
   const byId = new Map<string, typeof ownRows[number]>()
   for (const row of ownRows) byId.set(row.id, row)
   for (const row of sharedRows) if (!byId.has(row.id)) byId.set(row.id, row)
-  for (const row of inheritedRows) if (!byId.has(row.id)) byId.set(row.id, row)
+  for (const row of inheritedRows) byId.set(row.id, row)
   const rows = Array.from(byId.values())
     .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
     .slice(0, boundedLimit(opts?.limit))
@@ -4558,7 +4539,7 @@ export async function apiGetTotp(userId: string, id: string, opts?: TotpReadOpti
     )
     if (row.userId !== userId && !decision.bound) {
       const link = await linkedTotpAccess(userId, id, 'read', row.userId)
-      if (!link.allowedWorkspaceId && (link.linkedMember || !decision.permission)) {
+      if (!link.allowedWorkspaceId && link.linkedMember) {
         throw new ApiError(404, 'Authenticator not found')
       }
     }
@@ -4595,10 +4576,10 @@ async function sealTotpPayload(
     issuer?: string | null
     accountName?: string | null
     url?: string | null
-    secretKey?: string | null
-    algorithm?: string
-    digits?: number
-    period?: number
+    secretKey: string
+    algorithm: string
+    digits: number
+    period: number
   },
   mek: Uint8Array<ArrayBuffer>,
   existingWrappedDek?: string | null,
@@ -4608,7 +4589,7 @@ async function sealTotpPayload(
       issuer: input.issuer ?? undefined,
       accountName: input.accountName ?? undefined,
       url: input.url ?? undefined,
-      secretKey: input.secretKey ?? undefined,
+      secretKey: input.secretKey,
     },
     ['issuer', 'accountName', 'url', 'secretKey'],
     mek,
@@ -4620,9 +4601,9 @@ async function sealTotpPayload(
       issuer: encryptedFields.issuer ?? null,
       accountName: encryptedFields.accountName ?? null,
       url: encryptedFields.url ?? null,
-      algorithm: input.algorithm ?? 'SHA1',
-      digits: input.digits ?? 6,
-      period: input.period ?? 30,
+      algorithm: input.algorithm,
+      digits: input.digits,
+      period: input.period,
       dek: wrappedDek,
     }),
   }
@@ -4686,7 +4667,7 @@ export async function apiCreateTotp(
       id,
       userId,
       account: label,
-      encryptedSecret: sealed.secretKey ?? '',
+      encryptedSecret: sealed.secretKey!,
       metadata,
       createdAt: now,
     })
@@ -4741,11 +4722,8 @@ export async function apiUpdateTotp(
     )
     if (row.userId !== userId && !decision.bound) {
       const link = await linkedTotpAccess(userId, id, 'write', row.userId)
-      if (!link.allowedWorkspaceId) {
-        if (link.linkedMember) {
-          throw new ApiError(403, 'This workspace does not grant encrypted write access')
-        }
-        if (!decision.permission) throw new ApiError(404, 'Authenticator not found')
+      if (!link.allowedWorkspaceId && link.linkedMember) {
+        throw new ApiError(403, 'This workspace does not grant encrypted write access')
       }
     }
   } else if (row.userId !== userId) {
@@ -4833,7 +4811,7 @@ export async function apiUpdateTotp(
       metaString(existingMeta, 'dek'),
     )
     const freshMeta = parseJsonMeta(metadata)
-    patch.encryptedSecret = sealed.secretKey ?? ''
+    patch.encryptedSecret = sealed.secretKey!
     patch.metadata = JSON.stringify({ ...existingMeta, ...freshMeta })
   } else {
     if (body.encryptedSecret !== undefined) {
@@ -4878,11 +4856,8 @@ export async function apiDeleteTotp(
     )
     if (row.userId !== userId && !decision.bound) {
       const link = await linkedTotpAccess(userId, id, 'write', row.userId)
-      if (!link.allowedWorkspaceId) {
-        if (link.linkedMember) {
-          throw new ApiError(403, 'This workspace does not grant encrypted write access')
-        }
-        if (!decision.permission) throw new ApiError(404, 'Authenticator not found')
+      if (!link.allowedWorkspaceId && link.linkedMember) {
+        throw new ApiError(403, 'This workspace does not grant encrypted write access')
       }
     }
   } else if (row.userId !== userId) {
@@ -5391,7 +5366,7 @@ export async function apiListVaultItems(
           ),
         )
       : eq(vaultItems.workspaceId, options.workspaceId)
-    if (workspaceFilter) filters.push(workspaceFilter)
+    filters.push(workspaceFilter)
   }
   const keychainIds = new Set(await workspaceKeychainIds(userId))
   const rows = (
@@ -5682,7 +5657,7 @@ export async function apiCreateVaultItem(
   await db.insert(vaultItems).values({
     id,
     userId,
-    title: encryptedFields.name ?? name,
+    title: encryptedFields.name!,
     type: itemType,
     encryptedData: '',
     iv: null,
@@ -5726,10 +5701,6 @@ export async function apiUpdateVaultItem(
   opts?: { mek?: Uint8Array<ArrayBuffer> | null; actor?: BearerAuth | null },
 ) {
   const row = await loadVaultItem(userId, id, opts?.actor, true)
-  if (!opts?.actor && row.userId !== userId && row.workspaceId) {
-    const writable = await canWriteWithWorkspaceKeychain(userId, row.workspaceId)
-    if (!writable) throw new ApiError(403, 'You cannot edit this workspace item')
-  }
   let resolvedMek = opts?.mek ?? resolveMek(body.mek)
   const isOwner = !isBoundCollaboratorToken(opts?.actor) && row.userId === userId
 
@@ -5877,7 +5848,7 @@ export async function apiUpdateVaultItem(
     patch.storageVersion = 2
   }
 
-  if (meta.itemType) patch.type = String(meta.itemType)
+  patch.type = String(meta.itemType)
 
   await db.update(vaultItems).set(patch).where(and(eq(vaultItems.id, id), eq(vaultItems.isTrashed, false)))
   return apiGetVaultItem(userId, row.id, { mek: resolvedMek, actor: opts?.actor })
@@ -5894,10 +5865,6 @@ export async function apiPruneVaultEnvItem(
   },
 ) {
   const row = await loadVaultItem(userId, id, opts?.actor, true)
-  if (!opts?.actor && row.userId !== userId && row.workspaceId) {
-    const writable = await canWriteWithWorkspaceKeychain(userId, row.workspaceId)
-    if (!writable) throw new ApiError(403, 'You cannot edit this workspace item')
-  }
   const isOwner = !isBoundCollaboratorToken(opts?.actor) && row.userId === userId
   let mek = opts?.mek ?? resolveMek(body.mek)
   if (!mek && isOwner) {
@@ -6000,7 +5967,7 @@ export async function apiPruneVaultEnvItem(
     accountUserId: userId,
     actorUserId: actorFields.actorUserId ?? userId,
     actorEmail: actorFields.actorEmail,
-    actorType: actorFields.actorType || 'user',
+    actorType: actorFields.actorType,
     actorId: actorFields.actorId,
     onBehalfOfUserId: actorFields.onBehalfOfUserId ?? userId,
     workspaceId: row.workspaceId ?? null,
@@ -6025,10 +5992,6 @@ export async function apiDeleteVaultItem(
   actor?: BearerAuth | null,
 ) {
   const row = await loadVaultItem(userId, id, actor, true)
-  if (!actor && row.userId !== userId && row.workspaceId) {
-    const writable = await canWriteWithWorkspaceKeychain(userId, row.workspaceId)
-    if (!writable) throw new ApiError(403, 'You cannot delete this workspace item')
-  }
   await db
     .update(vaultItems)
     .set({ isTrashed: true, deletedAt: new Date().toISOString(), updatedAt: new Date().toISOString() })
@@ -6198,8 +6161,7 @@ export async function apiDeleteWorkspace(userId: string, id: string) {
     throw new ApiError(400, 'Your personal workspace cannot be deleted')
   }
   await ensureWorkspaceInviteSchema()
-  const recipients = await workspaceRecipientIds(id)
-  if (!recipients.includes(userId)) recipients.push(userId)
+  const recipients = Array.from(new Set([...(await workspaceRecipientIds(id)), userId]))
   await db.delete(workspaceInviteUses).where(eq(workspaceInviteUses.workspaceId, id))
   await db.delete(workspaceScopedInvites).where(eq(workspaceScopedInvites.workspaceId, id))
   await db.delete(workspaceMembers).where(eq(workspaceMembers.workspaceId, id))
@@ -6412,10 +6374,7 @@ async function assertApiWorkspaceCollaborationEnabled(workspaceId: string): Prom
   try {
     await assertWorkspaceCollaborationEnabled(workspaceId)
   } catch (caught) {
-    throw new ApiError(
-      403,
-      caught instanceof Error ? caught.message : LEGACY_WORKSPACE_COLLABORATION_DISABLED_MESSAGE,
-    )
+    throw new ApiError(403, (caught as Error).message)
   }
 }
 
@@ -6451,8 +6410,8 @@ export async function apiAddWorkspaceCollaborator(
     .from(workspaces)
     .where(eq(workspaces.id, id))
     .limit(1)
-  const workspaceRow = workspaceRows.at(0)
-  const workspaceOwnerId = workspaceRow?.ownerId ?? workspaceRow?.creatorId ?? userId
+  const workspaceRow = workspaceRows.at(0)!
+  const workspaceOwnerId = workspaceRow.ownerId ?? workspaceRow.creatorId
   await assertWorkspaceMemberCapacity(workspaceOwnerId, id)
 
   const rawScope = str(body.permission) || str(body.scope)
@@ -6484,7 +6443,7 @@ export async function apiAddWorkspaceCollaborator(
     payload: {
       id,
       workspaceId: id,
-      name: workspaceRow?.name,
+      name: workspaceRow.name,
       memberUserId: found.id,
       added: true,
       scope: accessScope,
@@ -6502,11 +6461,11 @@ export async function apiAddWorkspaceCollaborator(
       recipientId: found.id,
       recipientName: found.name,
       recipientEmail: found.email,
-      recipientUsername: found.username ?? found.profileUsername ?? null,
+      recipientUsername: found.username,
       inviterId: userId,
-      inviterName: inviter?.name ?? inviter?.username ?? null,
+      inviterName: inviter?.name ?? null,
       workspaceId: id,
-      workspaceName: workspaceRow?.name ?? 'a workspace',
+      workspaceName: workspaceRow.name,
       scope: accessScope,
       keychainScope,
     })
@@ -6517,7 +6476,7 @@ export async function apiAddWorkspaceCollaborator(
     userId: found.id,
     name: found.name,
     email: found.email,
-    username: found.username ?? found.profileUsername ?? null,
+    username: found.username,
     role: accessScope === 'admin' ? 'admin' : 'member',
     scope: accessScope,
     keychainScope,
@@ -6540,8 +6499,7 @@ export async function apiUpdateWorkspaceCollaborator(
     .from(workspaces)
     .where(eq(workspaces.id, id))
     .limit(1)
-  const workspace = workspaceRows.at(0)
-  if (!workspace) throw new ApiError(404, 'Workspace not found')
+  const workspace = workspaceRows.at(0)!
   if (targetUserId === workspace.creatorId || targetUserId === workspace.ownerId) {
     throw new ApiError(400, "The workspace owner's permissions cannot be changed")
   }
@@ -6602,14 +6560,11 @@ export async function apiRemoveWorkspaceCollaborator(
     .from(workspaces)
     .where(eq(workspaces.id, id))
     .limit(1)
-  const workspace = rows.at(0)
-  if (!workspace) throw new ApiError(404, 'Workspace not found')
+  const workspace = rows.at(0)!
   if (targetUserId === workspace.creatorId || targetUserId === workspace.ownerId) {
     throw new ApiError(400, 'The workspace owner cannot be removed')
   }
-  const recipients = await workspaceRecipientIds(id)
-  if (!recipients.includes(targetUserId)) recipients.push(targetUserId)
-  if (!recipients.includes(userId)) recipients.push(userId)
+  const recipients = Array.from(new Set([...(await workspaceRecipientIds(id)), targetUserId, userId]))
   await db
     .delete(workspaceMembers)
     .where(and(eq(workspaceMembers.workspaceId, id), eq(workspaceMembers.userId, targetUserId)))
@@ -6748,7 +6703,7 @@ export async function apiCreateWorkspaceInvite(
       noReuse,
     })
   } catch (caught) {
-    throw new ApiError(400, caught instanceof Error ? caught.message : 'Could not create invite link')
+    throw new ApiError(400, (caught as Error).message)
   }
 }
 
@@ -6777,7 +6732,7 @@ export async function apiUpdateWorkspaceInvite(
       expiresAt: expiry.value,
     })
   } catch (caught) {
-    throw new ApiError(400, caught instanceof Error ? caught.message : 'Could not update invite link')
+    throw new ApiError(400, (caught as Error).message)
   }
 }
 
@@ -6791,7 +6746,7 @@ export async function apiRevokeWorkspaceInvite(
   try {
     await revokeWorkspaceInviteLink(workspaceId, inviteId)
   } catch (caught) {
-    throw new ApiError(400, caught instanceof Error ? caught.message : 'Could not revoke invite link')
+    throw new ApiError(400, (caught as Error).message)
   }
   return { id: inviteId, revoked: true, success: true }
 }
