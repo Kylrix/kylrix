@@ -1,0 +1,18 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.nathfavour/kylrix",
+  "title": "Kylrix",
+  "description": "Zero-exposure secrets vault and persistent memory for AI agents over MCP.",
+  "websiteUrl": "https://kylrix.tech",
+  "repository": {
+    "url": "https://github.com/Kylrix/kylrix",
+    "source": "github"
+  },
+  "version": "1.0.0",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://kylrix.tech/mcp"
+    }
+  ]
+}
