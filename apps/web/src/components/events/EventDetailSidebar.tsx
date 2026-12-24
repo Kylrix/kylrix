@@ -81,15 +81,11 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
   const [loading, setLoading] = useState(!initialCached)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const eventRef = useRef<EventView | null>(event)
   eventRef.current = event
   const timerRef = useRef<number | null>(null)
   const pendingPatchRef = useRef<EventPatch | null>(null)
   const dirtyRef = useRef(false)
-  const savePatchRef = useRef<
-    (patch: EventPatch, shareChanged?: boolean, typing?: boolean) => Promise<void>
-  >(async () => {})
 
   const applyEvent = (next: EventView | null) => {
     setEvent(next)
@@ -203,6 +199,9 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
     nudgeSync(typing ? { typing: true } : {})
     setSaved(true)
   }
+  const savePatchRef = useRef<
+    (patch: EventPatch, shareChanged?: boolean, typing?: boolean) => Promise<void>
+  >(patchLocal)
   savePatchRef.current = patchLocal
 
   useEffect(() => {
@@ -227,30 +226,23 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
       patch.title !== event.title ||
       patch.description !== event.description ||
       patch.startTime !== event.startTime ||
-      (patch.endTime ?? null) !== (event.endTime || event.startTime || null) ||
-      (patch.location ?? null) !== (event.location ?? null) ||
-      (patch.meetingUrl ?? null) !== (event.meetingUrl ?? null) ||
+      patch.endTime !== (event.endTime || event.startTime) ||
+      patch.location !== (event.location ?? null) ||
+      patch.meetingUrl !== (event.meetingUrl ?? null) ||
       Boolean(patch.isAllDay) !== Boolean(event.isAllDay) ||
       Boolean(patch.reminderEnabled) !== Boolean(event.reminderEnabled)
     if (!changed) {
       dirtyRef.current = false
       pendingPatchRef.current = null
-      if (timerRef.current) {
-        window.clearTimeout(timerRef.current)
-        timerRef.current = null
-      }
       return
     }
     dirtyRef.current = true
     pendingPatchRef.current = patch
-    if (timerRef.current) window.clearTimeout(timerRef.current)
     timerRef.current = window.setTimeout(() => {
       timerRef.current = null
-      const latest = pendingPatchRef.current
-      if (!latest) return
       pendingPatchRef.current = null
       void savePatchRef
-        .current(latest, Boolean(eventRef.current?.shareChanged), true)
+        .current(patch, Boolean(eventRef.current?.shareChanged), true)
         .finally(() => {
           if (!pendingPatchRef.current) dirtyRef.current = false
         })
@@ -276,10 +268,6 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
 
   useEffect(() => {
     return () => {
-      if (timerRef.current) {
-        window.clearTimeout(timerRef.current)
-        timerRef.current = null
-      }
       const pending = pendingPatchRef.current
       pendingPatchRef.current = null
       if (pending) {
@@ -289,8 +277,7 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
     }
   }, [])
 
-  const save = async () => {
-    if (!event || busy || !title.trim() || !startTime) return
+  const save = async (target: EventView) => {
     if (timerRef.current) {
       window.clearTimeout(timerRef.current)
       timerRef.current = null
@@ -298,7 +285,6 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
     pendingPatchRef.current = null
     dirtyRef.current = false
     setBusy(true)
-    setError(null)
     const patch = {
       title,
       description,
@@ -310,7 +296,7 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
       reminderEnabled,
     }
     try {
-      await patchLocal(patch, Boolean(event.shareChanged))
+      await patchLocal(patch, Boolean(target.shareChanged))
     } finally {
       setBusy(false)
     }
@@ -318,43 +304,39 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
 
   const shareUrl = (targetId: string) => `${window.location.origin}/events/${targetId}`
 
-  const setShared = async (next: boolean): Promise<string | null> => {
-    if (!event) return null
+  const setShared = async (target: EventView, next: boolean): Promise<string | null> => {
     await patchLocal({ isPublic: next }, true)
-    return next ? shareUrl(event.id) : null
+    return next ? shareUrl(target.id) : null
   }
 
-  const openSharePanel = () => {
-    if (!event) return
+  const openSharePanel = (target: EventView) => {
     openShare({
       resourceType: 'event',
-      resourceId: event.id,
-      title: event.title || 'Untitled',
-      isPublic: event.isPublic,
+      resourceId: target.id,
+      title: target.title || 'Untitled',
+      isPublic: target.isPublic,
       accentColor: '#22C55E',
       description: 'Share this event with a public link. Stop sharing anytime from this panel.',
-      getShareUrl: async () => (event.isPublic ? shareUrl(event.id) : setShared(true)),
-      enableShare: () => setShared(true),
+      getShareUrl: async () => (target.isPublic ? shareUrl(target.id) : setShared(target, true)),
+      enableShare: () => setShared(target, true),
       disableShare: async () => {
-        await setShared(false)
+        await setShared(target, false)
       },
     })
   }
 
-  const toggleReminder = async () => {
-    if (!event || busy) return
+  const toggleReminder = async (target: EventView) => {
     setBusy(true)
     try {
       const next = !reminderEnabled
       setReminderEnabled(next)
-      await patchLocal({ reminderEnabled: next }, Boolean(event.shareChanged))
+      await patchLocal({ reminderEnabled: next }, Boolean(target.shareChanged))
     } finally {
       setBusy(false)
     }
   }
 
-  const remove = async () => {
-    if (!event || busy) return
+  const remove = async (target: EventView) => {
     setBusy(true)
     try {
       if (timerRef.current) {
@@ -363,11 +345,11 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
       }
       pendingPatchRef.current = null
       dirtyRef.current = false
-      if (event.localOnly && event.pendingAction === 'create') {
+      if (target.localOnly && target.pendingAction === 'create') {
         await deleteLocalEvent(id).catch(() => {})
         await cancelPending('event', id)
       } else {
-        await saveLocalEvent(buildPendingEventDelete(event))
+        await saveLocalEvent(buildPendingEventDelete(target))
         await enqueuePending('event', id, 'delete')
         nudgeSync()
       }
@@ -428,7 +410,7 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
           <>
             <button
               type="button"
-              onClick={() => void toggleReminder()}
+              onClick={() => void toggleReminder(event)}
               disabled={busy}
               title={reminderEnabled ? 'Turn off reminder' : 'Remind me before it starts'}
               className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all disabled:opacity-40 ${
@@ -441,7 +423,7 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
             </button>
             <button
               type="button"
-              onClick={openSharePanel}
+              onClick={() => openSharePanel(event)}
               disabled={busy}
               title={event.isPublic ? 'Manage sharing' : 'Share publicly'}
               className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all disabled:opacity-40 ${
@@ -458,7 +440,7 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
   title={event.title || 'Untitled'}
   workspaceId={event.workspaceId ?? null}
   row={event}
-  onDelete={remove}
+  onDelete={() => void remove(event)}
   disabled={busy}
 />
           </>
@@ -472,7 +454,7 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
             </span>
             <div className="flex items-center gap-2">
               <SidebarDoneButton
-                onClick={() => void save()}
+                onClick={() => void save(event)}
                 busy={busy}
                 disabled={!title.trim() || !startTime}
                 label="Save event"
@@ -599,11 +581,6 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
             updatedAt={event.updatedAt}
           />
 
-          {error && (
-            <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-white">
-              {error}
-            </p>
-          )}
         </div>
       )}
     </SidebarFrame>
