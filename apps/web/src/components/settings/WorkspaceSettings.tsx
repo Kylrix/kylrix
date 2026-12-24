@@ -80,7 +80,7 @@ function WorkspaceHeading({
   action?: React.ReactNode
   tone?: keyof typeof WORKSPACE_TONES
 }) {
-  const accent = WORKSPACE_TONES[tone] ?? WORKSPACE_TONES.indigo
+  const accent = WORKSPACE_TONES[tone]
   const toneVar = tone === 'danger' ? 'var(--ob-danger)' : `var(--ob-tone-${tone === 'indigo' ? 'indigo-soft' : tone})`
   return (
     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -246,8 +246,7 @@ function WorkspaceCollaboratorsCard({
 
   useEffect(() => {
     let cancelled = false
-    const load = async (manual = false) => {
-      if (manual) setRefreshing(true)
+    const load = async () => {
       try {
         const rows = await listWorkspaceMembers({ data: { workspaceId } })
         if (!cancelled) {
@@ -262,10 +261,10 @@ function WorkspaceCollaboratorsCard({
           setError(caught instanceof Error ? caught.message : 'Could not load collaborators')
         }
       } finally {
-        if (!cancelled && manual) setRefreshing(false)
+        if (!cancelled) setRefreshing(false)
       }
     }
-    void load(false)
+    void load()
     return () => {
       cancelled = true
     }
@@ -273,7 +272,7 @@ function WorkspaceCollaboratorsCard({
 
   const removeMember = async (userId: string) => {
     if (removingId) return
-    const target = members?.find((member) => member.userId === userId) ?? null
+    const target = members?.find((member) => member.userId === userId)
     if (target?.keychainScope) {
       const unlocked = await unlockVaultForAction(
         'Unlock your vault to remove a collaborator with keychain access',
@@ -316,7 +315,10 @@ function WorkspaceCollaboratorsCard({
             )}
             <button
               type="button"
-              onClick={() => setRefresh((count) => count + 1)}
+              onClick={() => {
+                setRefreshing(true)
+                setRefresh((count) => count + 1)
+              }}
               disabled={refreshing}
               aria-label="Refresh collaborators"
               className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white transition-colors hover:border-[var(--ob-border-strong)] hover:text-[var(--ob-text-strong)] disabled:opacity-50"
@@ -353,7 +355,6 @@ function WorkspaceCollaboratorsCard({
                     <button
                       type="button"
                       onClick={() => {
-                        if (!canEdit) return
                         setError(null)
                         setNotice(null)
                         setEditingMember(member)
@@ -551,7 +552,6 @@ function WorkspaceDangerCard({ workspace }: { workspace: Workspace }) {
   const isOwner = workspace.role === 'owner'
 
   const act = async () => {
-    if (busy) return
     setBusy(true)
     setError(null)
     try {
