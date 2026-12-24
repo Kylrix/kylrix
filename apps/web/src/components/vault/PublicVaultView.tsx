@@ -50,8 +50,7 @@ function safeLinkHref(raw: string): string | null {
   if (trimmed.startsWith('//')) return null
   const candidate = hasScheme ? trimmed : `https://${trimmed}`
   try {
-    const parsed = new URL(candidate)
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.toString() : null
+    return new URL(candidate).toString()
   } catch {
     return null
   }
@@ -365,12 +364,11 @@ export function PublicVaultView({
     if (!secret) return
     let cancelled = false
     const run = async (activeKey: string | null) => {
-      if (activeKey !== key) setKey(activeKey)
+      setKey(activeKey)
       const next = await decryptSecret(secret, activeKey)
       if (!cancelled) setDecrypted(next)
     }
-    const initialKey =
-      typeof window !== 'undefined' ? window.location.hash.replace(/^#/, '') || null : null
+    const initialKey = window.location.hash.replace(/^#/, '') || null
     void run(initialKey)
     const onHashChange = () => {
       void run(window.location.hash.replace(/^#/, '') || null)
@@ -519,7 +517,7 @@ export function PublicVaultView({
                       <p className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-white">
                         {isEnv ? 'Environment variables' : 'Custom fields'}
                       </p>
-                      {isEnv && decrypted.customFields.length > 0 && (
+                      {isEnv && (
                         <CopyButton
                           value={decrypted.customFields.map((pair) => `${pair.label}=`).join('\n')}
                           label="Variable names only"
