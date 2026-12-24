@@ -10,7 +10,6 @@ import { useWorkspace, workspaceScopeId } from '../components/workspace/Workspac
 import { VaultComposer } from '../components/vault/VaultComposer'
 import { useVaultSession } from '../components/vault/VaultSession'
 import { useObjectSidebar } from '../components/sidebar/object-sidebar-context'
-import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
 import { useContextMenu } from '../components/context-menu/ContextMenuProvider'
 import { buildObjectMenuItems } from '../components/context-menu/ObjectMenu'
 import { useWorkspaceMove } from '../components/context-menu/WorkspaceMoveMenu'
@@ -88,7 +87,6 @@ function VaultPage() {
   const shell = useShellSession()
   const { active, defaultWorkspaceName } = useWorkspace()
   const { openDetail, openCollaboratorKeys, openEnvPrune, confirmDelete } = useObjectSidebar()
-  const { open: openLogin } = useLoginDrawer()
   const { openShare } = useShareSidebar()
   const { openMenu } = useContextMenu()
   const getMoveItems = useWorkspaceMove()
@@ -122,7 +120,6 @@ function VaultPage() {
   }, [shell.user?.id, shell.user])
 
   useEffect(() => {
-    if (typeof window === 'undefined') return
     let cancelled = false
     const recover = async () => {
       if (signedIn && userId) return
@@ -455,13 +452,7 @@ function VaultPage() {
         onCollaboratorKeys: () => openCollaboratorKeys('vault', item.id, title),
         onPruneEnv: isEnvItem ? () => openEnvPrune(item.id, title) : undefined,
         onCopyText: () => navigator.clipboard.writeText(title),
-        onToggleShare: () => {
-          if (!signedIn) {
-            openLogin()
-            return
-          }
-          shareItem(item, title)
-        },
+        onToggleShare: () => shareItem(item, title),
         onDelete: () => confirmDelete({ kind: 'vault', id: item.id, title, onConfirm: () => remove(item) }),
       }),
     })
@@ -611,7 +602,7 @@ function VaultPage() {
                         : rawUsername || vaultTypeLabel(item)
                   const initial = (title === 'Encrypted Secret' || title === 'Encrypted Env'
                     ? 'E'
-                    : title.charAt(0) || 'E'
+                    : title.charAt(0)
                   ).toUpperCase()
                   const isShareBusy = shareBusyId === item.id
 
