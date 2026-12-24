@@ -153,12 +153,7 @@ function FlowComposerContent({
   }
 
   const draftWithAi = async () => {
-    if (assistBusy || busy) return
     const prompt = assistPrompt.trim()
-    if (!prompt) {
-      setAssistNote('Describe the outcome you want first.')
-      return
-    }
     setAssistBusy(true)
     setAssistNote(null)
     setAssistIssues([])
@@ -184,11 +179,6 @@ function FlowComposerContent({
   }
 
   const submit = async () => {
-    if (busy) return
-    if (!name.trim()) {
-      setError('Give this flow a name, or write a description and we will name it.')
-      return
-    }
     const nextSteps = steps
       .map((step) => sanitizeFlowStep(step))
       .filter((step): step is FlowDraftStep => Boolean(step)) as FlowStep[]
