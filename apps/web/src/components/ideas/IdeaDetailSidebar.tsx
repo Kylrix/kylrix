@@ -37,6 +37,22 @@ type IdeaView = Idea & { localOnly?: boolean; pendingAction?: 'create' | 'update
 
 type IdeaPatch = Partial<Pick<Idea, 'title' | 'content' | 'tags' | 'isPinned' | 'isPublic'>>
 
+function dirtyFields(
+  current: IdeaView | null,
+  pending: IdeaPatch | null,
+  title: string,
+  content: string,
+): { titleDirty: boolean; contentDirty: boolean } {
+  if (!current) return { titleDirty: true, contentDirty: true }
+  let titleDirty = title !== current.title
+  let contentDirty = content !== current.content
+  if (pending) {
+    if ('title' in pending) titleDirty = true
+    if ('content' in pending) contentDirty = true
+  }
+  return { titleDirty, contentDirty }
+}
+
 export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: string }) {
   const sidebar = useNativeSidebar()
   const { openShare } = useShareSidebar()
@@ -47,7 +63,6 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   const [loading, setLoading] = useState(!initialCached)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const ideaRef = useRef<IdeaView | null>(idea)
   ideaRef.current = idea
   const titleRef = useRef(title)
@@ -57,9 +72,18 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   const timerRef = useRef<number | null>(null)
   const pendingPatchRef = useRef<IdeaPatch | null>(null)
   const dirtyRef = useRef(false)
-  const persistRef = useRef<(patch: IdeaPatch, typing?: boolean) => Promise<void>>(
-    async () => {},
-  )
+
+  const persistIdea = async (patch: IdeaPatch, typing = false) => {
+    const base = ideaRef.current
+    if (!base) return
+    const local = buildPendingIdeaUpdate(base, patch)
+    ideaRef.current = local
+    setIdea(local)
+    await saveLocalIdea(local)
+    await enqueuePending('idea', local.id, 'upsert', typing ? { typing: true } : {})
+    nudgeSync(typing ? { typing: true } : {})
+    setSaved(true)
+  }
 
   const applyIdea = (next: IdeaView | null) => {
     setIdea(next)
@@ -128,13 +152,12 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     if (dirty) {
       ideaRef.current = liveIdea
       setIdea(liveIdea)
-      const pending = pendingPatchRef.current
-      const titleDirty = pending
-        ? 'title' in pending
-        : titleRef.current !== (current?.title ?? '')
-      const contentDirty = pending
-        ? 'content' in pending
-        : contentRef.current !== (current?.content ?? '')
+      const { titleDirty, contentDirty } = dirtyFields(
+        current,
+        pendingPatchRef.current,
+        titleRef.current,
+        contentRef.current,
+      )
       if (!titleDirty) setTitle(liveIdea.title)
       if (!contentDirty) setContent(liveIdea.content)
       return
@@ -162,6 +185,7 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       if (current && payloadStamp && String(current.updatedAt || '') > payloadStamp) return
       if (!current && typeof payload.content !== 'string') return
       const next = { ...(current ?? {}), ...(payload as Partial<Idea>), id } as IdeaView
+      if (!Array.isArray(next.tags)) next.tags = []
       const dirty =
         dirtyRef.current || Boolean(timerRef.current) || Boolean(pendingPatchRef.current)
       if (!dirty) {
@@ -169,13 +193,12 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
         setLoading(false)
         return
       }
-      const pending = pendingPatchRef.current
-      const titleDirty = pending
-        ? 'title' in pending
-        : titleRef.current !== (current?.title ?? '')
-      const contentDirty = pending
-        ? 'content' in pending
-        : contentRef.current !== (current?.content ?? '')
+      const { titleDirty, contentDirty } = dirtyFields(
+        current,
+        pendingPatchRef.current,
+        titleRef.current,
+        contentRef.current,
+      )
       if (titleDirty) next.title = titleRef.current
       if (contentDirty) next.content = contentRef.current
       ideaRef.current = next
@@ -187,19 +210,6 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     return () => window.removeEventListener('kylrix-remote-change', onRemote)
   }, [id])
 
-  const persistIdea = async (patch: IdeaPatch, typing = false) => {
-    const base = ideaRef.current
-    if (!base) return
-    const local = buildPendingIdeaUpdate(base, patch)
-    ideaRef.current = local
-    setIdea(local)
-    await saveLocalIdea(local)
-    await enqueuePending('idea', local.id, 'upsert', typing ? { typing: true } : {})
-    nudgeSync(typing ? { typing: true } : {})
-    setSaved(true)
-  }
-  persistRef.current = persistIdea
-
   useEffect(() => {
     if (!idea || loading) return
     if (idea.isEncrypted || idea.isLocked) return
@@ -210,10 +220,6 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     if (title === idea.title && content === idea.content) {
       dirtyRef.current = false
       pendingPatchRef.current = null
-      if (timerRef.current) {
-        window.clearTimeout(timerRef.current)
-        timerRef.current = null
-      }
       return
     }
     const patch: IdeaPatch = {}
@@ -221,13 +227,10 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     if (content !== idea.content) patch.content = content
     dirtyRef.current = true
     pendingPatchRef.current = patch
-    if (timerRef.current) window.clearTimeout(timerRef.current)
     timerRef.current = window.setTimeout(() => {
       timerRef.current = null
-      const latest = pendingPatchRef.current
-      if (!latest) return
       pendingPatchRef.current = null
-      void persistRef.current(latest, true).finally(() => {
+      void persistIdea(patch, true).finally(() => {
         if (!pendingPatchRef.current) dirtyRef.current = false
       })
     }, 200)
@@ -241,15 +244,11 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
 
   useEffect(() => {
     return () => {
-      if (timerRef.current) {
-        window.clearTimeout(timerRef.current)
-        timerRef.current = null
-      }
       const pending = pendingPatchRef.current
       pendingPatchRef.current = null
       if (pending) {
         dirtyRef.current = false
-        void persistRef.current(pending, true)
+        void persistIdea(pending, true)
       }
     }
   }, [])
@@ -260,13 +259,12 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
         const message = payload as TagPickerMessage
         void mutate({ tags: message.tags })
       }),
-    [api, idea],
+    [api, idea, busy],
   )
 
   const mutate = async (patch: IdeaPatch) => {
     if (!ideaRef.current || busy) return
     setBusy(true)
-    setError(null)
     try {
       await persistIdea(patch)
     } finally {
@@ -274,11 +272,10 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     }
   }
 
-  const saveContent = async () => {
-    if (!idea) return
+  const saveContent = async (target: IdeaView) => {
     const patch: IdeaPatch = {}
-    if (title !== idea.title) patch.title = title
-    if (content !== idea.content) patch.content = content
+    if (title !== target.title) patch.title = title
+    if (content !== target.content) patch.content = content
     if (Object.keys(patch).length === 0) {
       setSaved(true)
       return
@@ -292,8 +289,7 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     await persistIdea(patch)
   }
 
-  const openTagPicker = () => {
-    if (!idea) return
+  const openTagPicker = (target: IdeaView) => {
     sidebar.push({
       key: 'tag-picker',
       width: 440,
@@ -303,7 +299,7 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
         <TagPickerLayer
           api={pickerApi}
           parentKey={api.key}
-          value={idea.tags}
+          value={target.tags}
           accent="#6366F1"
         />
       ),
@@ -311,7 +307,8 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   }
 
   const remove = async () => {
-    if (!idea || busy) return
+    const current = ideaRef.current
+    if (!current || busy) return
     setBusy(true)
     try {
       if (timerRef.current) {
@@ -320,11 +317,11 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       }
       pendingPatchRef.current = null
       dirtyRef.current = false
-      if (idea.localOnly && idea.pendingAction === 'create') {
+      if (current.localOnly && current.pendingAction === 'create') {
         await deleteLocalIdea(id).catch(() => {})
         await cancelPending('idea', id)
       } else {
-        await saveLocalIdea(buildPendingIdeaDelete(idea))
+        await saveLocalIdea(buildPendingIdeaDelete(current))
         await enqueuePending('idea', id, 'delete')
         nudgeSync()
       }
@@ -338,25 +335,23 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
 
   const shareUrl = (targetId: string) => `${window.location.origin}/idea/${targetId}`
 
-  const setShared = async (next: boolean): Promise<string | null> => {
-    if (!idea) return null
+  const setShared = async (target: IdeaView, next: boolean): Promise<string | null> => {
     await persistIdea({ isPublic: next })
-    return next ? shareUrl(idea.id) : null
+    return next ? shareUrl(target.id) : null
   }
 
-  const openSharePanel = () => {
-    if (!idea || locked) return
+  const openSharePanel = (target: IdeaView) => {
     openShare({
       resourceType: 'idea',
-      resourceId: idea.id,
-      title: idea.title || 'Untitled',
-      isPublic: idea.isPublic,
+      resourceId: target.id,
+      title: target.title || 'Untitled',
+      isPublic: target.isPublic,
       accentColor: '#EC4899',
       description: 'Share this idea with a public link. Stop sharing anytime from this panel.',
-      getShareUrl: async () => (idea.isPublic ? shareUrl(idea.id) : setShared(true)),
-      enableShare: () => setShared(true),
+      getShareUrl: async () => (target.isPublic ? shareUrl(target.id) : setShared(target, true)),
+      enableShare: () => setShared(target, true),
       disableShare: async () => {
-        await setShared(false)
+        await setShared(target, false)
       },
     })
   }
@@ -375,7 +370,7 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
           <>
             <button
               type="button"
-              onClick={openSharePanel}
+              onClick={() => openSharePanel(idea)}
               disabled={busy || locked}
               title={idea.isPublic ? 'Manage sharing' : 'Share publicly'}
               className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all disabled:opacity-40 ${
@@ -419,7 +414,7 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
             </span>
             <div className="flex items-center gap-2">
               <SidebarDoneButton
-                onClick={() => void saveContent()}
+                onClick={() => void saveContent(idea)}
                 busy={busy}
                 label="Save"
                 accent="#EC4899"
@@ -473,7 +468,7 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               <SidebarLabel>Tags</SidebarLabel>
               <button
                 type="button"
-                onClick={openTagPicker}
+                onClick={() => openTagPicker(idea)}
                 className="text-[10px] font-mono font-bold tracking-wider text-white uppercase transition-colors hover:text-white"
               >
                 + Add tag
@@ -496,7 +491,7 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               {idea.tags.length === 0 && (
                 <button
                   type="button"
-                  onClick={openTagPicker}
+                  onClick={() => openTagPicker(idea)}
                   className="flex w-full items-center gap-2 rounded-xl border border-dashed border-[var(--ob-border)] px-3 py-2 text-xs text-white transition-all hover:border-[#6366F1]/30 hover:text-white"
                 >
                   <TagIcon size={13} className="text-white" />
@@ -520,11 +515,6 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
             updatedAt={idea.updatedAt}
           />
 
-          {error && (
-            <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-white">
-              {error}
-            </p>
-          )}
         </div>
       )}
     </SidebarFrame>
