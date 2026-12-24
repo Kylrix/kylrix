@@ -47,7 +47,7 @@ function parseTags(raw: string | null): string[] {
 
 async function canModifyIdea(
   userId: string,
-  existing: { userId: string; isEncrypted: boolean; workspaceId: string | null },
+  existing: { userId: string; isEncrypted: boolean | null; workspaceId: string | null },
 ): Promise<boolean> {
   if (existing.workspaceId) {
     return (

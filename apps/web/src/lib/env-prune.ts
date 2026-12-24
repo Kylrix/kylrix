@@ -120,7 +120,7 @@ export function collectEnvPairs(
       parsed.forEach((entry, index) => {
         if (!entry || typeof entry !== 'object') return
         const row = entry as Record<string, unknown>
-        push(row.label ?? row.key ?? row.name ?? '', row.value ?? '', row.id ? String(row.id) : `cf-${index}`)
+        push(String(row.label ?? row.key ?? row.name ?? ''), row.value ?? '', row.id ? String(row.id) : `cf-${index}`)
       })
     } else if (parsedOk && parsed && typeof parsed === 'object') {
       Object.entries(parsed as Record<string, unknown>).forEach(([label, value], index) => {

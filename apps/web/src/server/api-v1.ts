@@ -188,7 +188,7 @@ function buildApiRealtimePayload(
       ? {
           isTrashed: true,
           ...(kind === 'event' ? { isTrash: true, isDeleted: true } : {}),
-          deletedAt: row.deletedAt as string | null,
+          deletedAt: row.deletedAt,
         }
       : {}
   if (kind === 'idea') {
@@ -203,8 +203,8 @@ function buildApiRealtimePayload(
       isEncrypted: Boolean(row.isEncrypted),
       isPublic: Boolean(row.isPublic ?? row.isPublished),
       workspaceId: row.workspaceId ?? null,
-      createdAt: row.createdAt as string | null,
-      updatedAt: row.updatedAt as string | null,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
       ...deleted,
     }
   }
@@ -221,27 +221,27 @@ function buildApiRealtimePayload(
       isEncrypted: Boolean(row.isEncrypted),
       reminderEnabled: row.reminderEnabled !== false,
       workspaceId: row.workspaceId ?? null,
-      createdAt: row.createdAt as string | null,
-      updatedAt: row.updatedAt as string | null,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
       ...deleted,
     }
   }
   if (kind === 'event') {
-    const startTime = row.startTime as string | null
+    const startTime = row.startTime
     return {
       id,
       title: str(row.title),
       description: str(row.description),
       startTime,
-      endTime: row.endTime as string,
+      endTime: row.endTime,
       location: row.location ?? null,
       meetingUrl: row.meetingUrl ?? null,
       isAllDay: Boolean(row.isAllDay),
       isPublic: Boolean(row.isPublic),
       reminderEnabled: row.reminderEnabled !== false,
       workspaceId: row.workspaceId ?? null,
-      createdAt: row.createdAt as string | null,
-      updatedAt: row.updatedAt as string | null,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
       ...deleted,
     }
   }
@@ -257,8 +257,8 @@ function buildApiRealtimePayload(
     fieldCount: typeof row.fieldCount === 'number' ? row.fieldCount : 0,
     responseCount: typeof row.responseCount === 'number' ? row.responseCount : 0,
     ...(fields ? { fields, schema: fields } : {}),
-    createdAt: row.createdAt as string | null,
-    updatedAt: row.updatedAt as string | null,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
     ...deleted,
   }
 }
@@ -467,7 +467,8 @@ function authThrottle(key: string, max: number, windowMs: number): number {
     }
     while (authAttempts.size > 5000) {
       const oldest = authAttempts.keys().next().value
-      authAttempts.delete(oldest as string)
+      if (oldest === undefined) break
+      authAttempts.delete(oldest)
     }
   }
   const entry = authAttempts.get(key)
@@ -622,7 +623,7 @@ export async function apiSyncHandshake(userId: string, tokenId: string) {
     .select({ total: count() })
     .from(keychain)
     .where(eq(keychain.userId, userId))
-  const keychainCount = Number(rows[0]!.total)
+  const keychainCount = Number(rows[0].total)
   return {
     authenticated: true,
     tokenId,
@@ -1029,7 +1030,7 @@ export async function apiRemoveCollaborator(userId: string, body: Record<string,
 export async function apiSignUp(body: Record<string, unknown>) {
   const email = str(body.email, 320).trim().toLowerCase()
   const password = str(body.password, 200)
-  const name = str(body.name, 120).trim() || email.split('@')[0]!
+  const name = str(body.name, 120).trim() || email.split('@')[0]
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     throw new ApiError(400, 'Valid email address is required.')
   }
@@ -5042,7 +5043,6 @@ function encodeEnvNamesText(names: string[]): string {
 
 function namesOnlyView(
   base: ReturnType<typeof vaultViewBase>,
-  row: typeof vaultItems.$inferSelect,
   ctx: VaultFieldContext,
   opts: { fallbackName: string; extra: Record<string, unknown> },
 ) {
@@ -5372,7 +5372,7 @@ export async function apiListVaultItems(
         const fallbackName = ctx.hasPlaintext
           ? ctx.unsealed.name || row.title || 'Untitled'
           : row.title || 'Untitled'
-        return namesOnlyView(base, row, ctx, {
+        return namesOnlyView(base, ctx, {
           fallbackName,
           extra: { itemType: base.itemType },
         })
@@ -5412,7 +5412,7 @@ export async function apiGetVaultItem(
     const fallbackName = ctx.hasPlaintext
       ? ctx.unsealed.name || row.title || 'Untitled'
       : shaped.name
-    return namesOnlyView(base, row, ctx, {
+    return namesOnlyView(base, ctx, {
       fallbackName,
       extra: {
         itemType: shaped.itemType,
@@ -5973,7 +5973,7 @@ export async function apiDeleteVaultItem(
   id: string,
   actor?: BearerAuth | null,
 ) {
-  const row = await loadVaultItem(userId, id, actor, true)
+  await loadVaultItem(userId, id, actor, true)
   await db
     .update(vaultItems)
     .set({ isTrashed: true, deletedAt: new Date().toISOString(), updatedAt: new Date().toISOString() })

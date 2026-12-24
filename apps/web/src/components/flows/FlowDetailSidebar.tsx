@@ -345,7 +345,7 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
         ) : undefined
       }
       footer={
-        editing ? (
+        editing && flow ? (
           <div className="flex items-center justify-end gap-2">
             <SidebarGhostButton onClick={() => setEditing(false)} disabled={busy}>
               Cancel

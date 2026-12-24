@@ -171,8 +171,8 @@ export function CollaboratorKeysSidebar({
       const created = await createCollaboratorToken({
         data: {
           name: name.trim(),
-          resourceType: targets[0]!.resourceType,
-          resourceId: targets[0]!.resourceId,
+          resourceType: targets[0].resourceType,
+          resourceId: targets[0].resourceId,
           resources: targets,
           permission: access,
           expiresInDays: expiryDays,

@@ -402,7 +402,7 @@ async function loadActiveFlows(
 function jsonish(value: unknown): string | null {
   if (value == null) return null
   if (typeof value === 'string') return value
-  return JSON.stringify(value) as string
+  return JSON.stringify(value)
 }
 
 async function findDirectConversation(

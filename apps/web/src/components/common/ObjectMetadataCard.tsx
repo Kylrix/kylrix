@@ -25,9 +25,9 @@ function CopyableValue({
 }) {
   const [copied, setCopied] = useState(false)
 
-  const copy = async () => {
+  const copy = async (text: string) => {
     try {
-      await navigator.clipboard.writeText(value)
+      await navigator.clipboard.writeText(text)
       setCopied(true)
       window.setTimeout(() => setCopied(false), 1500)
     } catch {
@@ -51,7 +51,7 @@ function CopyableValue({
             </code>
             <button
               type="button"
-              onClick={() => void copy()}
+              onClick={() => void copy(value)}
               aria-label={copied ? `${label} copied` : `Copy ${label}`}
               title={copied ? 'Copied' : `Copy ${label}`}
               className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white transition-colors hover:border-[var(--ob-border-strong)] hover:text-white"

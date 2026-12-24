@@ -785,9 +785,9 @@ export async function handleTelegramUpdate(body: TelegramUpdate | null | undefin
     }
 
     const message = body.message
-    const chatId = message.chat?.id
-    const rawText = (message.text ?? '').trim()
-    const tgUsername = message.from?.username ?? ''
+    const chatId = message?.chat?.id
+    const rawText = (message?.text ?? '').trim()
+    const tgUsername = message?.from?.username ?? ''
     if (!chatId) return { success: false, status: 400, error: 'Chat ID missing' }
 
     const pairMatch = rawText.match(/^\/start\s+([a-zA-Z0-9_-]+)_([0-9]{6})$/)

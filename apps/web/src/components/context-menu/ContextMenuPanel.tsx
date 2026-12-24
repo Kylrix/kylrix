@@ -13,13 +13,13 @@ export function ContextMenuPanel({
   title?: string
 }) {
   const [menuStack, setMenuStack] = useState<ContextMenuItem[][]>([items])
-  const currentItems = menuStack[menuStack.length - 1] as ContextMenuItem[]
+  const currentItems = menuStack[menuStack.length - 1]
   const isSubmenu = menuStack.length > 1
 
   useEffect(() => {
     setMenuStack((prev) => {
       if (prev.length <= 1) return [items]
-      const prevSubmenu = prev[1] as ContextMenuItem[]
+      const prevSubmenu = prev[1]
       const parentItem = items.find(
         (item) =>
           item.submenu &&
@@ -33,12 +33,17 @@ export function ContextMenuPanel({
 
   const handleBack = useCallback((event: MouseEvent) => {
     event.stopPropagation()
-    setMenuStack((prev) => prev.slice(0, -1))
+    setMenuStack((prev) => {
+      const next = [...prev]
+      next.pop()
+      return next
+    })
   }, [])
 
   const handleItemClick = (item: ContextMenuItem) => {
     if (item.submenu) {
-      setMenuStack((prev) => [...prev, item.submenu as ContextMenuItem[]])
+      const submenu = item.submenu
+      setMenuStack((prev) => [...prev, submenu])
       return
     }
     if (item.onClick) {

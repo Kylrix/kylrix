@@ -104,7 +104,7 @@ export async function queryUserDirectory(input: {
   const whereClause =
     extraConditions.length > 0 ? or(tokenClause, ...extraConditions) : tokenClause
 
-  const primary = tokens[0]!
+  const primary = tokens[0]
   const prefix = `${primary}%`
   const requestedLimit = input.fetchLimit ?? DEFAULT_FETCH_LIMIT
   const fetchLimit = Math.max(

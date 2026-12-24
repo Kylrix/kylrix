@@ -79,13 +79,12 @@ export const Route = createFileRoute('/events/$id')({
       user = null
     }
 
-    let loadFailed = false
-    const event: EventItem | null = user
-      ? await getEvent({ data: { id: params.id } }).catch(() => {
-          loadFailed = true
-          return null
-        })
-      : null
+    const eventResult = user
+      ? await getEvent({ data: { id: params.id } })
+          .then((value) => ({ event: value, failed: false }))
+          .catch(() => ({ event: null as EventItem | null, failed: true }))
+      : { event: null as EventItem | null, failed: false }
+    const event = eventResult.event
 
     if (!event) {
       const shared = await getPublicEvent({ data: { id: params.id } }).catch(() => null)
@@ -99,7 +98,7 @@ export const Route = createFileRoute('/events/$id')({
         event: null,
         shared,
         comments,
-        offline: loadFailed && !shared,
+        offline: eventResult.failed && !shared,
         fromServer: true,
       }
     }
@@ -232,13 +231,12 @@ function EventDetailContent() {
     const load = async () => {
       const snapshot = getShellState()
       const user = snapshot ? snapshot.user : await getCurrentSession().catch(() => null)
-      let failed = false
-      const remote: EventItem | null = user
-        ? await getEvent({ data: { id } }).catch(() => {
-            failed = true
-            return null
-          })
-        : null
+      const remoteResult = user
+        ? await getEvent({ data: { id } })
+            .then((value) => ({ event: value, failed: false }))
+            .catch(() => ({ event: null as EventItem | null, failed: true }))
+        : { event: null as EventItem | null, failed: false }
+      const remote = remoteResult.event
       if (user) {
         if (isCancelled()) return
         if (remote) {
@@ -283,7 +281,7 @@ function EventDetailContent() {
         event: loaderData.event,
         shared: null,
         comments: [],
-        offline: failed && !loaderData.event,
+        offline: remoteResult.failed && !loaderData.event,
         fromServer: false,
       })
       setHydrated(true)

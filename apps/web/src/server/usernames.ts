@@ -87,7 +87,7 @@ function randomToken(length = 8): string {
 }
 
 export function buildUsernameCandidates(seed: UsernameSeed): string[] {
-  const local = (seed.email ?? '').split('@')[0]!.split('+')[0]!
+  const local = (seed.email ?? '').split('@')[0].split('+')[0]
   const stripped = fitBase(lettersOnly(local))
   const full = fitBase(sanitizeEmailLocal(local))
   const nameBase = fitBase(lettersOnly(seed.name ?? ''))
@@ -118,7 +118,7 @@ export function buildUsernameCandidates(seed: UsernameSeed): string[] {
     }
   }
 
-  const primary = bases[0]!
+  const primary = bases[0]
   for (let suffix = 2; suffix <= 50; suffix++) {
     push(fitWithSuffix(primary, String(suffix)))
   }
@@ -156,7 +156,7 @@ export async function pickAvailableUsername(
     if (!(await usernameTaken(candidate, seed.userId))) return candidate
   }
 
-  const primary = candidates[0]!
+  const primary = candidates[0]
   const idPart = normalizeText(seed.userId ?? '')
     .replace(/[^a-z0-9]/g, '')
     .slice(-6)

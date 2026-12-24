@@ -71,7 +71,7 @@ type NativeSidebarHostValue = {
   back: () => void
 }
 
-type NativeSidebarContextValue = {
+export type NativeSidebarContextValue = {
   open: (input: SidebarLayerInput) => string
   push: (input: SidebarLayerInput) => string
   swap: (input: SidebarLayerInput) => string

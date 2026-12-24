@@ -160,13 +160,12 @@ function IdeaPageContent() {
     const load = async () => {
       const snapshot = getShellState()
       const user = snapshot ? snapshot.user : await getCurrentSession().catch(() => null)
-      let failed = false
-      const remote: Idea | null = user
-        ? await getIdea({ data: { id } }).catch(() => {
-            failed = true
-            return null
-          })
-        : null
+      const remoteResult = user
+        ? await getIdea({ data: { id } })
+            .then((value) => ({ idea: value, failed: false }))
+            .catch(() => ({ idea: null as Idea | null, failed: true }))
+        : { idea: null as Idea | null, failed: false }
+      const remote = remoteResult.idea
       if (isCancelled()) return
       if (remote) {
         setData({
@@ -209,7 +208,7 @@ function IdeaPageContent() {
         idea: loaderData.idea,
         shared: null,
         comments: [],
-        offline: failed && !loaderData.idea,
+        offline: remoteResult.failed && !loaderData.idea,
         fromServer: false,
       })
       setHydrated(true)

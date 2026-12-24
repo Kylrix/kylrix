@@ -459,7 +459,7 @@ export async function resolveUserResourceAccess(
 }
 
 function grantResources(grant: TokenGrantView): TokenGrantResource[] {
-  if (grant.resources?.length) return grant.resources
+  if (grant.resources.length) return grant.resources
   return [{ resourceType: grant.resourceType, resourceId: grant.resourceId }]
 }
 

@@ -250,21 +250,19 @@ function PublicFormPage() {
                 </div>
               )}
 
-              {current && (
-                <FieldBlock
-                  field={current}
-                  value={answers[current.id] ?? ''}
-                  onChange={(value) => {
-                    setAnswer(current.id, value)
-                    if (error) setError(null)
-                  }}
-                  onChoose={(value) => {
-                    setAnswer(current.id, value)
-                    setError(null)
-                    queueAdvance()
-                  }}
-                />
-              )}
+              <FieldBlock
+                field={current}
+                value={answers[current.id] ?? ''}
+                onChange={(value) => {
+                  setAnswer(current.id, value)
+                  if (error) setError(null)
+                }}
+                onChoose={(value) => {
+                  setAnswer(current.id, value)
+                  setError(null)
+                  queueAdvance()
+                }}
+              />
 
               {error && (
                 <p className="mt-4 rounded-xl border border-red-500/40 bg-red-500/10 px-3.5 py-2.5 text-sm text-white">
@@ -274,7 +272,7 @@ function PublicFormPage() {
 
               <div className="mt-7 flex items-center justify-between gap-3">
                 <span className="text-[11px] font-medium text-white">
-                  {current?.required ? 'Required question' : 'Optional question'}
+                  {current.required ? 'Required question' : 'Optional question'}
                 </span>
                 <button
                   type="submit"

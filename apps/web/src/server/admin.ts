@@ -2479,7 +2479,7 @@ async function generateAdminDocumentCore(
     await recordAdminAudit(admin, 'admin.compliance.document', {
       ...auditContextOptions(context),
       resourceType: 'compliance_document',
-      resourceId: data.kind === 'transaction' ? (data.transactionId as string) : null,
+      resourceId: data.kind === 'transaction' ? (data.transactionId) : null,
       metadata: {
         kind: result.kind,
         filename: result.filename,

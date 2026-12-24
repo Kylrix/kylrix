@@ -200,7 +200,7 @@ export function ShareSidebar({
 
   const copyLink = async () => {
     try {
-      await navigator.clipboard.writeText(url)
+      await navigator.clipboard.writeText(url ?? '')
       setCopied(true)
       window.setTimeout(() => setCopied(false), 1600)
     } catch {
@@ -218,19 +218,20 @@ export function ShareSidebar({
     try {
       const mod = await import('qrcode')
       const QRCode = (mod as unknown as { default?: typeof mod }).default ?? mod
-      setQrData(await QRCode.toDataURL(url, { width: 320, margin: 1 }))
+      setQrData(await QRCode.toDataURL(url ?? '', { width: 320, margin: 1 }))
     } catch {
       setQrData(null)
     }
   }
 
   const shareText = `${options.title} · Kylrix`
-  const encoded = url ? encodeURIComponent(url) : ''
+  const currentUrl = url ?? ''
+  const encoded = currentUrl ? encodeURIComponent(currentUrl) : ''
   const encodedText = encodeURIComponent(shareText)
   const shareNative = async () => {
     if (typeof navigator.share === 'function') {
       try {
-        await navigator.share({ title: options.title, text: shareText, url })
+        await navigator.share({ title: options.title, text: shareText, url: currentUrl })
         return
       } catch {
         return

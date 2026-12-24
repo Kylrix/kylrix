@@ -109,7 +109,7 @@ type IdentityMaterial = {
   privateKey: JsonWebKey
 }
 
-type VaultSessionValue = {
+export type VaultSessionValue = {
   mek: Uint8Array<ArrayBuffer> | null
   setMek: (mek: Uint8Array<ArrayBuffer> | null) => void
   isUnlocked: boolean

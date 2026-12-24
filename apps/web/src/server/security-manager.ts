@@ -48,8 +48,8 @@ export type TokenSecurityState = {
   restrictedAt: string | null
   revokedAt: string | null
   scopesBeforeRestriction: PatScope[]
-  createdAt: string | null
-  updatedAt: string | null
+  createdAt: string
+  updatedAt: string
 }
 
 export type SecurityEvent = {

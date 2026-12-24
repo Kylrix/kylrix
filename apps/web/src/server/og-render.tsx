@@ -5,7 +5,7 @@ import {
   SATOSHI_500_B64,
   SATOSHI_700_B64,
 } from './og-fonts'
-import type { OgCardModel, OgVisualData } from './og-data'
+import type { OgCardModel } from './og-data'
 
 const WIDTH = 1200
 const HEIGHT = 630

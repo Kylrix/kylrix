@@ -91,7 +91,7 @@ function SponsorPanelContent({ api, signedIn }: { api: SidebarLayerApi; signedIn
       .then((next) => {
         if (cancelled) return
         setData(next)
-        if (next.viewerName) setName((current) => current || next.viewerName)
+        if (next.viewerName) setName((current) => current || next.viewerName || '')
       })
       .catch(() => undefined)
     return () => {
