@@ -122,9 +122,7 @@ function TelegramManageContent({
   }
 
   const patchStatus = (patch: Partial<TelegramStatus>) => {
-    const current = statusRef.current
-    if (!current) return
-    applyStatus({ ...current, ...patch })
+    applyStatus({ ...statusRef.current!, ...patch })
   }
 
   const loadPreferences = async () => {
@@ -222,7 +220,7 @@ function TelegramManageContent({
     }
   }
 
-  const checkStatus = async (showNotReadyError = true) => {
+  const checkStatus = async () => {
     setActionBusy('check')
     setError(null)
     try {
@@ -233,11 +231,11 @@ function TelegramManageContent({
         setDeepLink(null)
         setCreatedAt(null)
         void syncTelegramBotCommands().catch(() => undefined)
-      } else if (showNotReadyError) {
+      } else {
         setError('Not connected yet. Open the bot and press Start with the code above.')
       }
     } catch {
-      if (showNotReadyError) setError('Could not check Telegram status. Try again.')
+      setError('Could not check Telegram status. Try again.')
     } finally {
       setActionBusy(null)
     }
@@ -345,9 +343,8 @@ function TelegramManageContent({
   }, [pairCode, status?.signedIn, status?.isVerified])
 
   const copyPairCode = async () => {
-    if (!pairCode) return
     try {
-      await navigator.clipboard.writeText(pairCode)
+      await navigator.clipboard.writeText(pairCode!)
       setCopied(true)
       window.setTimeout(() => setCopied(false), 1800)
     } catch {
@@ -638,7 +635,7 @@ function TelegramManageContent({
                   <div className="mt-3 flex gap-2.5">
                     <button
                       type="button"
-                      onClick={() => void checkStatus(true)}
+                      onClick={() => void checkStatus()}
                       disabled={actionBusy !== null}
                       className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-[var(--ob-surface)] px-3 py-2.5 text-xs font-extrabold text-white transition-colors hover:border-white/25 disabled:opacity-50"
                     >
