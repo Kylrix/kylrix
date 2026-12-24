@@ -108,7 +108,7 @@ function SecurityHeading({
   action?: React.ReactNode
   tone?: keyof typeof SECURITY_TONES
 }) {
-  const accent = SECURITY_TONES[tone] ?? SECURITY_TONES.indigo
+  const accent = SECURITY_TONES[tone]
   return (
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div className="flex min-w-0 items-start gap-3">
@@ -204,7 +204,6 @@ function VaultCard() {
   }
 
   const unlockVault = async () => {
-    if (busy) return
     setBusy('unlock')
     setError(null)
     setNotice(null)
@@ -441,7 +440,6 @@ function ManagedUnlockCard() {
   }
 
   const disableManaged = async () => {
-    if (busy) return
     setBusy(true)
     setError(null)
     setNotice(null)
@@ -702,7 +700,6 @@ function PasskeysCard({ userId }: { userId: string }) {
   }
 
   const submitDeletePasskey = async (row: PasskeySummary) => {
-    if (passkeyBusy) return
     setPasskeyError(null)
     setPasskeyNotice(null)
     setPasskeyBusy(`delete:${row.credentialId}`)
@@ -1297,7 +1294,6 @@ function LockdownConfirmContent({
   const [error, setError] = useState<string | null>(null)
 
   const confirm = async () => {
-    if (busy) return
     setBusy(true)
     setError(null)
     try {
