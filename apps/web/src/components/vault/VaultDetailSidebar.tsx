@@ -243,7 +243,6 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
       } catch {
         if (isCancelled()) return
       }
-      if (isCancelled()) return
       setLoading(false)
     })()
     return () => {
@@ -407,9 +406,80 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
     }
   }
 
+  const remove = async () => {
+    if (!row || busy) return
+    setBusy(true)
+    setError(null)
+    try {
+      if (row.localOnly && row.pendingKind === 'create') {
+        await deleteLocalVaultItem(row.id)
+        await cancelPending('vault', row.id)
+      } else {
+        await saveLocalVaultItem(buildPendingVaultDelete(row))
+        await enqueuePending('vault', row.id, 'delete')
+        nudgeSync()
+      }
+      window.dispatchEvent(new CustomEvent('kylrix:vault-changed'))
+      api.close()
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not move item to trash')
+      setBusy(false)
+    }
+  }
+
+  if (!mek) {
+    return (
+      <SidebarFrame
+        dataSearchHit={`vault:${id}`}
+        icon={<Lock size={15} />}
+        accent="#10B981"
+        title="Vault item"
+        subtitle="Decrypting on this device"
+        onClose={() => api.close()}
+      >
+        <p className="py-10 text-center text-xs text-white">Decrypting item…</p>
+      </SidebarFrame>
+    )
+  }
+
+  if (loading) {
+    return (
+      <SidebarFrame
+        dataSearchHit={`vault:${id}`}
+        icon={<Lock size={15} />}
+        accent="#10B981"
+        title="Vault item"
+        onClose={() => api.close()}
+      >
+        <p className="py-10 text-center text-xs text-white">Decrypting item…</p>
+      </SidebarFrame>
+    )
+  }
+
+  if (!row) {
+    return (
+      <SidebarFrame
+        dataSearchHit={`vault:${id}`}
+        icon={<Lock size={15} />}
+        accent="#10B981"
+        title="Vault item"
+        onClose={() => api.close()}
+      >
+        <p className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-sm text-white">
+          This item could not be found.
+        </p>
+      </SidebarFrame>
+    )
+  }
+
+  const cleanText = (value: string | null | undefined) =>
+    value && !looksEncrypted(value) ? value : ''
+  const title = cleanText(fields?.name) || cleanText(row.name) || vaultTypeLabel(row)
+
+  const shareTitle =
+    cleanText(fields?.name) || cleanText(row.name) || vaultTypeLabel(row)
+
   const updateShareState = async (nextPublic: boolean): Promise<string | null> => {
-    if (!row) return null
-    if (!mek) throw new Error('Unlock your vault to manage sharing')
     if (shareBusy) return null
     setShareBusy(true)
     setError(null)
@@ -508,78 +578,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
     }
   }
 
-  const remove = async () => {
-    if (!row || busy) return
-    setBusy(true)
-    setError(null)
-    try {
-      if (row.localOnly && row.pendingKind === 'create') {
-        await deleteLocalVaultItem(row.id)
-        await cancelPending('vault', row.id)
-      } else {
-        await saveLocalVaultItem(buildPendingVaultDelete(row))
-        await enqueuePending('vault', row.id, 'delete')
-        nudgeSync()
-      }
-      window.dispatchEvent(new CustomEvent('kylrix:vault-changed'))
-      api.close()
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not move item to trash')
-      setBusy(false)
-    }
-  }
 
-  if (!mek) {
-    return (
-      <SidebarFrame
-        dataSearchHit={`vault:${id}`}
-        icon={<Lock size={15} />}
-        accent="#10B981"
-        title="Vault item"
-        subtitle="Decrypting on this device"
-        onClose={() => api.close()}
-      >
-        <p className="py-10 text-center text-xs text-white">Decrypting item…</p>
-      </SidebarFrame>
-    )
-  }
-
-  if (loading) {
-    return (
-      <SidebarFrame
-        dataSearchHit={`vault:${id}`}
-        icon={<Lock size={15} />}
-        accent="#10B981"
-        title="Vault item"
-        onClose={() => api.close()}
-      >
-        <p className="py-10 text-center text-xs text-white">Decrypting item…</p>
-      </SidebarFrame>
-    )
-  }
-
-  if (!row) {
-    return (
-      <SidebarFrame
-        dataSearchHit={`vault:${id}`}
-        icon={<Lock size={15} />}
-        accent="#10B981"
-        title="Vault item"
-        onClose={() => api.close()}
-      >
-        <p className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-sm text-white">
-          This item could not be found.
-        </p>
-      </SidebarFrame>
-    )
-  }
-
-  const cleanText = (value: string | null | undefined) =>
-    value && !looksEncrypted(value) ? value : ''
-  const title = cleanText(fields?.name) || cleanText(row.name) || vaultTypeLabel(row)
-
-  const shareTitle =
-    cleanText(fields?.name) || cleanText(row.name) || vaultTypeLabel(row)
   const openSharePanel = () => {
     openShare({
       resourceType: 'vault item',
