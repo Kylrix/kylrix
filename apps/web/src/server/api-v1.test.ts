@@ -4737,3 +4737,204 @@ describe('api-v1 edge coverage: accounts, auth, billing, collaborator profiles',
     expect(defaultPerm).toMatchObject({ permission: 'editor', status: 'pending' })
   })
 })
+
+describe('api-v1 edge coverage: realtime payloads, profile auth, and shared visibility', () => {
+  it('builds realtime payloads for legacy rows and raw form deletions', async () => {
+    await seedUser('rt-user')
+    await seedIdea('rt-idea', 'rt-user', {
+      summary: 'Legacy summary',
+      tags: null,
+      isPublic: null,
+      isPublished: 1,
+    })
+    await expect(api.apiUpdateIdea('rt-user', 'rt-idea', { title: 'Updated legacy' })).resolves.toBeTruthy()
+    await expect(api.apiDeleteIdea('rt-user', 'rt-idea')).resolves.toMatchObject({ trashed: true })
+
+    await seedGoal('rt-goal', 'rt-user', { status: '', priority: null })
+    await expect(api.apiUpdateGoal('rt-user', 'rt-goal', { title: 'Updated goal' })).resolves.toBeTruthy()
+    await expect(api.apiDeleteGoal('rt-user', 'rt-goal')).resolves.toMatchObject({ trashed: true })
+
+    await testDb.insert(schema.forms).values({
+      id: 'rt-form',
+      userId: 'rt-user',
+      title: 'Raw form',
+      description: '',
+      schemaJson: '[]',
+      fields: '[]',
+      status: null,
+      createdAt: now,
+      updatedAt: now,
+    })
+    await expect(api.apiDeleteForm('rt-user', 'rt-form')).resolves.toMatchObject({ trashed: true })
+  })
+
+  it('ensures a username for verified sign-in when auth returns no email', async () => {
+    const { auth } = await import('./auth')
+    const originalSignIn = auth.api.signInEmail
+    auth.api.signInEmail = vi.fn(async () => ({
+      user: { id: 'signin-ve', email: '', name: 'Verified Empty' },
+    })) as never
+    try {
+      await seedUser('signin-ve', {
+        email: 'signin-ve@example.com',
+        name: 'Verified Empty',
+        emailVerified: true,
+      })
+      const result = await api.apiSignIn({
+        email: 'signin-ve@example.com',
+        password: 'password1',
+      })
+      expect(result.user).toMatchObject({
+        id: 'signin-ve',
+        email: 'signin-ve@example.com',
+        emailVerified: true,
+      })
+      expect(result.user.username).toBeTruthy()
+    } finally {
+      auth.api.signInEmail = originalSignIn
+    }
+  })
+
+  it('validates missing collaborator resource types and shares personal encrypted rows', async () => {
+    await seedUser('inv-null')
+    await expect(
+      api.apiInviteCollaborator('inv-null', { resourceId: 'x', targetUserId: 'y' }),
+    ).rejects.toMatchObject({ status: 400 })
+    await expect(
+      api.apiInviteCollaborator('inv-null', {
+        resourceType: null,
+        resourceId: 'x',
+        targetUserId: 'y',
+      }),
+    ).rejects.toMatchObject({ status: 400 })
+
+    for (const id of ['vis-owner', 'vis-collab', 'vis-nokey', 'vis-writer', 'vis-admin', 'vis-direct']) {
+      await seedUser(id)
+    }
+    await seedWorkspace('vis-owner', 'vis-owner')
+    await seedWorkspaceMember('vis-owner', 'vis-collab', {
+      accessScope: 'read',
+      keychainScope: true,
+    })
+    await seedWorkspaceMember('vis-owner', 'vis-nokey', {
+      accessScope: 'read',
+      keychainScope: false,
+    })
+    await seedWorkspaceMember('vis-owner', 'vis-writer', {
+      accessScope: 'write',
+      keychainScope: true,
+    })
+    await seedWorkspaceMember('vis-owner', 'vis-admin', {
+      role: 'admin',
+      accessScope: 'admin',
+      keychainScope: true,
+    })
+    await seedWorkspace('vis-ws', 'vis-owner')
+
+    await seedIdea('vis-idea-open', 'vis-owner', { title: 'Open idea' })
+    await seedIdea('vis-idea-enc', 'vis-owner', { title: 'Encrypted idea', isEncrypted: true })
+    await seedIdea('vis-ws-idea', 'vis-owner', {
+      title: 'Workspace idea',
+      workspaceId: 'vis-ws',
+      isWorkspace: true,
+    })
+    await seedGoal('vis-goal', 'vis-owner', { title: 'Shared goal' })
+    await seedEvent('vis-event', 'vis-owner', { title: 'Shared event' })
+
+    const directActor = {
+      userId: 'vis-direct',
+      scopes: ['notes:read' as const],
+      tokenId: 'vis-direct-token',
+    }
+    await testDb.insert(schema.collaborators).values([
+      {
+        id: 'vis-collab-direct',
+        resourceType: 'note',
+        resourceId: 'vis-idea-enc',
+        userId: 'vis-direct',
+        permission: 'viewer',
+        inviterId: 'vis-owner',
+        status: 'accepted',
+        accepted: true,
+        invitedAt: now,
+      },
+      {
+        id: 'vis-collab-ws',
+        resourceType: 'note',
+        resourceId: 'vis-ws-idea',
+        userId: 'vis-direct',
+        permission: 'viewer',
+        inviterId: 'vis-owner',
+        status: 'accepted',
+        accepted: true,
+        invitedAt: now,
+      },
+    ])
+
+    await expect(api.apiGetIdea('vis-collab', 'vis-idea-enc')).resolves.toMatchObject({
+      id: 'vis-idea-enc',
+    })
+    await expect(api.apiGetIdea('vis-collab', 'vis-idea-open')).resolves.toMatchObject({
+      id: 'vis-idea-open',
+    })
+    await expect(api.apiGetIdea('vis-nokey', 'vis-idea-enc')).rejects.toMatchObject({ status: 404 })
+    await expect(api.apiGetIdea('vis-nokey', 'vis-idea-open')).resolves.toMatchObject({
+      id: 'vis-idea-open',
+    })
+    await expect(api.apiGetGoal('vis-collab', 'vis-goal')).resolves.toMatchObject({ id: 'vis-goal' })
+    await expect(api.apiGetEvent('vis-collab', 'vis-event')).resolves.toMatchObject({
+      id: 'vis-event',
+    })
+    expect((await api.apiListIdeas('vis-collab', { workspaceId: 'vis-owner' })).map((r) => r.id).sort()).toEqual([
+      'vis-idea-enc',
+      'vis-idea-open',
+    ])
+    expect((await api.apiListGoals('vis-collab', { workspaceId: 'vis-owner' })).map((r) => r.id)).toEqual([
+      'vis-goal',
+    ])
+    expect((await api.apiListEvents('vis-collab', { workspaceId: 'vis-owner' })).map((r) => r.id)).toEqual([
+      'vis-event',
+    ])
+
+    await expect(api.apiGetIdea('vis-direct', 'vis-idea-enc', directActor)).rejects.toMatchObject({
+      status: 404,
+    })
+    await expect(api.apiGetIdea('vis-direct', 'vis-ws-idea', directActor)).rejects.toMatchObject({
+      status: 404,
+    })
+
+    await testDb.insert(schema.totpSecrets).values([
+      {
+        id: 'vis-totp',
+        userId: 'vis-owner',
+        account: 'Shared Totp',
+        encryptedSecret: 'sealed',
+        metadata: null,
+        createdAt: now,
+      },
+      {
+        id: 'vis-totp-attached',
+        userId: 'vis-direct',
+        account: 'Attached Totp',
+        encryptedSecret: 'sealed',
+        metadata: JSON.stringify({ workspaceId: 'vis-missing-ws' }),
+        createdAt: now,
+      },
+    ])
+
+    await expect(api.apiGetTotp('vis-collab', 'vis-totp')).resolves.toMatchObject({ id: 'vis-totp' })
+    await expect(api.apiGetTotp('vis-nokey', 'vis-totp')).rejects.toMatchObject({ status: 404 })
+    await expect(api.apiUpdateTotp('vis-collab', 'vis-totp', { name: 'Denied' })).rejects.toMatchObject({
+      status: 404,
+    })
+    await expect(
+      api.apiUpdateTotp('vis-writer', 'vis-totp', { name: 'Writer Update' }),
+    ).resolves.toMatchObject({ id: 'vis-totp' })
+    await expect(
+      api.apiUpdateTotp('vis-admin', 'vis-totp', { name: 'Admin Update' }),
+    ).resolves.toMatchObject({ id: 'vis-totp' })
+    await expect(api.apiGetTotp('vis-direct', 'vis-totp-attached')).rejects.toMatchObject({
+      status: 404,
+    })
+  })
+})

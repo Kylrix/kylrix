@@ -254,8 +254,7 @@ function buildApiRealtimePayload(
     isClosed: Boolean(row.isClosed),
     status: str(row.status) || 'draft',
     workspaceId: row.workspaceId ?? null,
-    fieldCount:
-      typeof row.fieldCount === 'number' ? row.fieldCount : fields ? fields.length : 0,
+    fieldCount: typeof row.fieldCount === 'number' ? row.fieldCount : 0,
     responseCount: typeof row.responseCount === 'number' ? row.responseCount : 0,
     ...(fields ? { fields, schema: fields } : {}),
     createdAt: row.createdAt as string | null,
@@ -368,13 +367,8 @@ async function ensureObjectRead(
 ): Promise<AccessDecision> {
   const decision = await resolveResourceAccess(actor, resourceType, resourceId, resource)
   if (decision.canRead) return decision
-  if (decision.bound || isBoundCollaboratorToken(actor)) {
-    throw new ApiError(
-      403,
-      decision.permission
-        ? 'This scoped key does not have access to this object'
-        : 'This scoped key can only access its assigned objects',
-    )
+  if (decision.bound) {
+    throw new ApiError(403, 'This scoped key can only access its assigned objects')
   }
   throw new ApiError(404, notFound)
 }
@@ -388,7 +382,7 @@ async function ensureObjectWrite(
 ): Promise<AccessDecision> {
   const decision = await resolveResourceAccess(actor, resourceType, resourceId, resource)
   if (decision.canWrite) return decision
-  if (decision.bound || isBoundCollaboratorToken(actor)) {
+  if (decision.bound) {
     throw new ApiError(
       403,
       decision.permission
