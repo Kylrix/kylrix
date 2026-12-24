@@ -204,4 +204,4 @@ Every active contributor earns Pro while their merged PR is within the past 30 d
 
 ---
 
-[Documentation](https://kylrix.github.io/kylrix/) · [Bug reports](https://kylrix.tech/form/6aae3dab003a7247b90a) · [Support](https://github.com/Kylrix/kylrix/issues) · [Privacy Policy](https://kylrix.tech/privacy-policy) · [Terms](https://kylrix.tech/terms-of-service) · [Architecture](ARCHITECTURE.md) · [Trademark](TRADEMARK.md)
+[Documentation](https://kylrix.github.io/kylrix/) · [Bug reports](https://kylrix.tech/form/6aae3dab003a7247b90a) · [Support](https://github.com/Kylrix/kylrix/issues) · [Sponsor](https://kylrix.tech/sponsor) · [Privacy Policy](https://kylrix.tech/privacy-policy) · [Terms](https://kylrix.tech/terms-of-service) · [Architecture](ARCHITECTURE.md) · [Trademark](TRADEMARK.md)
