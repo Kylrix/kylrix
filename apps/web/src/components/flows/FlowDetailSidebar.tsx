@@ -85,7 +85,6 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   const [builderSteps, setBuilderSteps] = useState<FlowDraftStep[]>([])
   const [builderTriggers, setBuilderTriggers] = useState<FlowDraftTrigger[]>([])
   const [builderIssues, setBuilderIssues] = useState<string[]>([])
-  const [error, setError] = useState<string | null>(null)
   const flowOptions = (readCacheSync<Flow>('flows')?.items ?? []).map((row) => ({
     id: row.id,
     name: row.name,
@@ -108,32 +107,7 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
         return
       }
       if (local) {
-        const base: FlowDetail = {
-          id: local.id,
-          workflowId: local.workflowId,
-          name: local.name,
-          description: local.description,
-          kind: local.kind,
-          workspaceId: local.workspaceId ?? null,
-          isPublic: local.isPublic,
-          reviewStatus: local.reviewStatus,
-          stepCount: local.stepCount,
-          triggerCount: local.triggerCount,
-          installCount: local.installCount,
-          version: local.version,
-          createdAt: local.createdAt ?? null,
-          updatedAt: local.updatedAt,
-          steps: local.detailSteps ?? [],
-          triggers: local.detailTriggers ?? [],
-          isOwner: true,
-        }
-        setFlow({
-          ...base,
-          ...local,
-          steps: local.detailSteps ?? base.steps,
-          triggers: local.detailTriggers ?? base.triggers,
-          localOnly: true,
-        })
+        setFlow(flowViewFromLocal(local))
         setLoading(false)
         return
       }
@@ -196,66 +170,59 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     setLoading(false)
   }, [liveFlow, flow])
 
-  const startEdit = () => {
-    if (!flow) return
-    setName(flow.name)
-    setDescription(flow.description)
+  const startEdit = (target: FlowView) => {
+    setName(target.name)
+    setDescription(target.description)
     setBuilderSteps(
-      flow.steps.map((step) => ({
+      target.steps.map((step) => ({
         ...step,
         params: step.params
           ? (JSON.parse(JSON.stringify(step.params)) as FlowParams)
           : undefined,
       })),
     )
-    setBuilderTriggers(flow.triggers.map((trigger) => ({ ...trigger })))
+    setBuilderTriggers(target.triggers.map((trigger) => ({ ...trigger })))
     setBuilderIssues([])
     setEditing(true)
     setRunMessage(null)
-    setError(null)
   }
 
   const patchLocal = async (
+    target: FlowView,
     patch: Partial<Pick<Flow, 'name' | 'description' | 'isPublic'>> & {
       steps?: FlowDraftStep[]
       triggers?: FlowDraftTrigger[]
     },
   ) => {
-    if (!flow) return
-    const local = buildPendingFlowUpdate(flow, patch)
+    const local = buildPendingFlowUpdate(target, patch)
     await saveLocalFlow(local)
-    await enqueuePending('flow', flow.id, 'upsert')
+    await enqueuePending('flow', target.id, 'upsert')
     nudgeSync()
     setFlow({
-      ...flow,
+      ...target,
       ...patch,
-      steps: patch.steps ?? flow.steps,
-      triggers: patch.triggers ?? flow.triggers,
-      stepCount: (patch.steps ?? flow.steps).length,
-      triggerCount: (patch.triggers ?? flow.triggers).length,
+      steps: patch.steps ?? target.steps,
+      triggers: patch.triggers ?? target.triggers,
+      stepCount: (patch.steps ?? target.steps).length,
+      triggerCount: (patch.triggers ?? target.triggers).length,
       localOnly: true,
     })
     setSaved(true)
   }
 
-  const saveEdit = async () => {
-    if (!flow || busy) return
-    if (!name.trim()) return
+  const saveEdit = async (target: FlowView) => {
     const issues = validateFlowDraft({ steps: builderSteps, triggers: builderTriggers })
     if (issues.length > 0) {
       setBuilderIssues(issues)
       return
     }
-    const nextSteps = builderSteps
-    const nextTriggers = builderTriggers
     setBusy(true)
-    setError(null)
     try {
-      await patchLocal({
+      await patchLocal(target, {
         name: name.trim(),
         description,
-        steps: nextSteps,
-        triggers: nextTriggers,
+        steps: builderSteps,
+        triggers: builderTriggers,
       })
       setEditing(false)
     } finally {
@@ -265,33 +232,29 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
 
   const shareUrl = (targetId: string) => `${window.location.origin}/flow/${targetId}`
 
-  const setShared = async (next: boolean): Promise<string | null> => {
-    if (!flow) return null
-    await patchLocal({ isPublic: next })
-    return next ? shareUrl(flow.id) : null
+  const setShared = async (target: FlowView, next: boolean): Promise<string | null> => {
+    await patchLocal(target, { isPublic: next })
+    return next ? shareUrl(target.id) : null
   }
 
-  const openSharePanel = () => {
-    if (!flow) return
+  const openSharePanel = (target: FlowView) => {
     openShare({
       resourceType: 'flow',
-      resourceId: flow.id,
-      title: flow.name || 'Untitled',
-      isPublic: flow.isPublic,
+      resourceId: target.id,
+      title: target.name || 'Untitled',
+      isPublic: target.isPublic,
       accentColor: '#A855F7',
       description: 'Share this flow with a public link. Stop sharing anytime from this panel.',
-      getShareUrl: async () => (flow.isPublic ? shareUrl(flow.id) : setShared(true)),
-      enableShare: () => setShared(true),
+      getShareUrl: async () => (target.isPublic ? shareUrl(target.id) : setShared(target, true)),
+      enableShare: () => setShared(target, true),
       disableShare: async () => {
-        await setShared(false)
+        await setShared(target, false)
       },
     })
   }
 
   const runNow = async () => {
-    if (!flow || busy) return
     setBusy(true)
-    setError(null)
     setRunMessage(null)
     try {
       const result = await runFlowNow({ data: { id } })
@@ -303,15 +266,14 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     }
   }
 
-  const remove = async () => {
-    if (!flow || busy) return
+  const remove = async (target: FlowView) => {
     setBusy(true)
     try {
-      if (flow.localOnly && flow.pendingAction === 'create') {
+      if (target.localOnly && target.pendingAction === 'create') {
         await deleteLocalFlow(id).catch(() => {})
         await cancelPending('flow', id)
       } else {
-        await saveLocalFlow(buildPendingFlowDelete(flow))
+        await saveLocalFlow(buildPendingFlowDelete(target))
         await enqueuePending('flow', id, 'delete')
         nudgeSync()
       }
@@ -341,7 +303,7 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
           <>
             <button
               type="button"
-              onClick={openSharePanel}
+              onClick={() => openSharePanel(flow)}
               disabled={busy}
               title={flow.isPublic ? 'Manage sharing' : 'Share flow'}
               className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all disabled:opacity-40 ${
@@ -363,7 +325,7 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
             </button>
             <button
               type="button"
-              onClick={startEdit}
+              onClick={() => startEdit(flow)}
               disabled={editing}
               title="Edit flow"
               className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white transition-all hover:border-[var(--ob-border-strong)] disabled:opacity-40"
@@ -376,7 +338,7 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   title={flow.name || 'Untitled'}
   workspaceId={flow.workspaceId ?? null}
   row={flow}
-  onDelete={remove}
+  onDelete={() => remove(flow)}
   disabled={busy}
 />
           </>
@@ -389,7 +351,7 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               Cancel
             </SidebarGhostButton>
             <SidebarDoneButton
-              onClick={() => void saveEdit()}
+              onClick={() => void saveEdit(flow)}
               busy={busy}
               disabled={!name.trim()}
               label="Save flow"
@@ -451,11 +413,6 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
             </p>
           )}
 
-          {error && (
-            <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-white">
-              {error}
-            </p>
-          )}
         </div>
       ) : (
         <div className="flex flex-col gap-4">
@@ -496,7 +453,7 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               </div>
               <button
                 type="button"
-                onClick={openSharePanel}
+                onClick={() => openSharePanel(flow)}
                 disabled={busy}
                 className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition-colors disabled:opacity-50 ${
                   flow.isPublic
