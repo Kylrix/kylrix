@@ -98,7 +98,6 @@ export function AdminEmailPanel() {
   )
 
   const send = async () => {
-    if (selectedIds.length === 0 || sending) return
     setSending(true)
     setError(null)
     setResults([])
@@ -348,10 +347,10 @@ function CouponCopyButton({
   nested = false,
 }: {
   value: string
-  label?: string
+  label: string
   absolute?: boolean
   size?: 'sm' | 'md'
-  title?: string
+  title: string
   nested?: boolean
 }) {
   const [copied, setCopied] = useState(false)
@@ -365,8 +364,7 @@ function CouponCopyButton({
   )
 
   const copy = async () => {
-    const nextValue =
-      absolute && typeof window !== 'undefined' ? `${window.location.origin}${value}` : value
+    const nextValue = absolute ? `${window.location.origin}${value}` : value
     try {
       await navigator.clipboard.writeText(nextValue)
       setCopied(true)
@@ -387,11 +385,11 @@ function CouponCopyButton({
     <button
       type="button"
       onClick={() => void copy()}
-      title={title ?? value}
+      title={title}
       className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${surfaceClass} ${copiedClass} ${sizeClass}`}
     >
       {copied ? <Check size={size === 'sm' ? 12 : 13} /> : <Copy size={size === 'sm' ? 12 : 13} />}
-      {label ? <span>{copied ? 'Copied' : label}</span> : null}
+      <span>{copied ? 'Copied' : label}</span>
     </button>
   )
 }
@@ -596,7 +594,7 @@ function CouponCard({
                   }}
                   className="cursor-pointer rounded-lg border border-[var(--ob-danger)] bg-[var(--ob-surface)] px-2 py-1 text-[10px] font-bold text-white hover:border-[var(--ob-danger)] disabled:opacity-45"
                 >
-                  {busy ? '…' : 'Revoke'}
+                  Revoke
                 </button>
                 <button
                   type="button"
@@ -633,7 +631,7 @@ function CouponCard({
               }}
               className="cursor-pointer rounded-lg border border-[var(--ob-danger)] bg-[var(--ob-surface)] px-2 py-1 text-[10px] font-bold text-white hover:border-[var(--ob-danger)] disabled:opacity-45"
             >
-              {busy ? '…' : 'Delete'}
+              Delete
             </button>
             <button
               type="button"
@@ -752,19 +750,18 @@ export function AdminCouponsPanel() {
   }, [coupons, query, statusFilter])
 
   const create = async () => {
-    if (creating) return
     const discountValue = Number(discount)
-    if (!Number.isFinite(discountValue) || discountValue < 0 || discountValue > 100) {
+    if (discountValue < 0 || discountValue > 100) {
       setError('Discount must be between 0 and 100.')
       return
     }
     const limitValue = Number(limit)
-    if (!Number.isFinite(limitValue) || limitValue < 1) {
+    if (limitValue < 1) {
       setError('Redemption limit must be at least 1.')
       return
     }
     const monthsValue = isLifetime ? 1 : planIsYearly ? 12 : Number(months)
-    if (!isLifetime && !planIsYearly && (!Number.isFinite(monthsValue) || monthsValue < 1)) {
+    if (!isLifetime && !planIsYearly && monthsValue < 1) {
       setError('Months must be at least 1.')
       return
     }
@@ -818,15 +815,9 @@ export function AdminCouponsPanel() {
     }
   }
 
-  const previewDiscount =
-    Number.isFinite(Number(discount)) ? Math.min(100, Math.max(0, Math.floor(Number(discount)))) : 0
-  const previewLimit =
-    Number.isFinite(Number(limit)) && Number(limit) >= 1 ? Math.floor(Number(limit)) : 1
-  const previewMonths = planIsYearly
-    ? 12
-    : Number.isFinite(Number(months)) && Number(months) >= 1
-      ? Math.floor(Number(months))
-      : 1
+  const previewDiscount = Math.min(100, Math.max(0, Math.floor(Number(discount))))
+  const previewLimit = Number(limit) >= 1 ? Math.floor(Number(limit)) : 1
+  const previewMonths = planIsYearly ? 12 : Number(months) >= 1 ? Math.floor(Number(months)) : 1
   const previewDuration = isLifetime
     ? 'Lifetime'
     : `${previewMonths} month${previewMonths === 1 ? '' : 's'}`
