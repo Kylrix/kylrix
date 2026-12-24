@@ -2334,7 +2334,7 @@ async function canAccessThreadParent(
       .limit(1)
     const row = rows.at(0)
     if (!row) return false
-    return row.workspaceId ? hasWorkspace(row.workspaceId) : row.userId === userId
+    return hasWorkspace(row.workspaceId)
   }
 
   return false
@@ -2397,7 +2397,7 @@ export async function apiEnsureThread(userId: string, body: Record<string, unkno
     .toLowerCase()
   const parentId = (optionalStr(body.parentId, 191) ?? optionalStr(body.parent_id, 191) ?? '').trim()
   if (!parentKind || !parentId) throw new ApiError(400, 'parentKind and parentId are required')
-  const channel = ((optionalStr(body.channel, 40) ?? 'general').trim().toLowerCase() || 'general')
+  const channel = (optionalStr(body.channel, 40) ?? 'general').toLowerCase()
   const scopeKey = `${parentKind}:${parentId}:${channel}`
   if (scopeKey.length > 191) throw new ApiError(400, 'Thread scope key is too long')
   if (!(await canAccessThreadParent(userId, parentKind, parentId))) {
@@ -3439,16 +3439,12 @@ export async function apiSendChatMessage(
       .limit(1)
     if (channel.length === 0) throw new ApiError(404, 'Channel not found')
   }
-  const profile = await apiProfile(userId)
-  try {
-    const sent = await sendChatMessageCore(userId, conversationId, content, profile.name, channelId)
-    return { ...sent, channelId: channelId ?? null }
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('access')) {
-      throw new ApiError(404, 'Conversation not found')
-    }
-    throw error
+  if (!(await conversationAccess(userId, conversationId))) {
+    throw new ApiError(404, 'Conversation not found')
   }
+  const profile = await apiProfile(userId)
+  const sent = await sendChatMessageCore(userId, conversationId, content, profile.name, channelId)
+  return { ...sent, channelId: channelId ?? null }
 }
 
 export async function apiGetChat(userId: string, conversationId: string) {
@@ -3961,7 +3957,7 @@ export async function apiCreateFlow(userId: string, body: Record<string, unknown
     steps: JSON.stringify(steps),
     triggers: JSON.stringify(triggers),
     metadata: flowMetadataWithWorkspace(null, workspaceId, now),
-    flowKind: kind || 'automation',
+    flowKind: kind,
     reviewStatus: 'approved',
     isPublic: false,
     ownerId: userId,
