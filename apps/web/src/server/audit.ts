@@ -223,8 +223,27 @@ async function writeAuditRow(input: AuditEventInput): Promise<void> {
   })
 }
 
+export function isReadOnlyAuditAction(action: string): boolean {
+  const normalized = String(action || '').trim().toLowerCase()
+  if (!normalized) return false
+  const last = normalized.split(/[.:/]/).filter(Boolean).pop() ?? normalized
+  if (
+    last === 'list' ||
+    last === 'read' ||
+    last === 'status' ||
+    last === 'initialize' ||
+    last === 'ping' ||
+    last === 'whoami' ||
+    last === 'search'
+  ) {
+    return true
+  }
+  return /^(list|get|read|fetch|count|search|check|resolve|inspect|preview|find|load)/.test(last)
+}
+
 export async function recordAuditEvent(input: AuditEventInput): Promise<void> {
   if (typeof window !== 'undefined') return
+  if ((input.status || 'success') === 'success' && isReadOnlyAuditAction(input.action)) return
   try {
     if (auditSchemaReady) {
       await writeAuditRow(input)

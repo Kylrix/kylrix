@@ -21,55 +21,57 @@ const auditFunctionMiddleware = createMiddleware({ type: 'function' }).server(
           import('@tanstack/react-start/server'),
           import('./server/audit'),
         ])
-        const request = (options as unknown as { request?: Request }).request
-        const headers = request?.headers ?? getRequestHeaders()
-        let session:
-          | {
-              user?: { id?: string | null; email?: string | null } | null
-              session?: { id?: string | null } | null
-            }
-          | null = null
-        try {
-          const { auth } = await import('./server/auth')
-          session = await auth.api.getSession({ headers })
-        } catch {
-          session = null
-        }
         const data = (options as unknown as { data?: unknown }).data
         const meta = options.serverFnMeta as
           | { name?: string | null; filename?: string | null; id?: string | null }
           | undefined
         const { action, resourceType } = audit.serverFnActionAndResource(meta, options.method)
-        const resourceId = audit.extractResourceId(data)
-        const workspaceId =
-          audit.extractWorkspaceId(data) ??
-          (resourceType === 'workspaces' ? resourceId : null)
-        const requestMeta = audit.auditRequestMetaFromRequest(request)
-        const userId = session?.user?.id ?? null
-        await audit.recordAuditEvent({
-          accountUserId: userId,
-          actorUserId: userId,
-          actorEmail: session?.user?.email ?? null,
-          actorType: userId ? 'user' : 'anonymous',
-          actorId: session?.session?.id ?? null,
-          onBehalfOfUserId: userId,
-          workspaceId,
-          action,
-          resourceType,
-          resourceId,
-          status,
-          source: 'web',
-          method: options.method,
-          path: requestMeta.path,
-          ip: requestMeta.ip,
-          userAgent: requestMeta.userAgent,
-          metadata: {
-            serverFn: meta?.name ?? null,
-            serverFnId: meta?.id ?? null,
-            durationMs: Date.now() - startedAt,
-            ...(errorMessage ? { error: errorMessage.slice(0, 240) } : {}),
-          },
-        })
+        if (!(status === 'success' && audit.isReadOnlyAuditAction(action))) {
+          const request = (options as unknown as { request?: Request }).request
+          const headers = request?.headers ?? getRequestHeaders()
+          let session:
+            | {
+                user?: { id?: string | null; email?: string | null } | null
+                session?: { id?: string | null } | null
+              }
+            | null = null
+          try {
+            const { auth } = await import('./server/auth')
+            session = await auth.api.getSession({ headers })
+          } catch {
+            session = null
+          }
+          const resourceId = audit.extractResourceId(data)
+          const workspaceId =
+            audit.extractWorkspaceId(data) ??
+            (resourceType === 'workspaces' ? resourceId : null)
+          const requestMeta = audit.auditRequestMetaFromRequest(request)
+          const userId = session?.user?.id ?? null
+          await audit.recordAuditEvent({
+            accountUserId: userId,
+            actorUserId: userId,
+            actorEmail: session?.user?.email ?? null,
+            actorType: userId ? 'user' : 'anonymous',
+            actorId: session?.session?.id ?? null,
+            onBehalfOfUserId: userId,
+            workspaceId,
+            action,
+            resourceType,
+            resourceId,
+            status,
+            source: 'web',
+            method: options.method,
+            path: requestMeta.path,
+            ip: requestMeta.ip,
+            userAgent: requestMeta.userAgent,
+            metadata: {
+              serverFn: meta?.name ?? null,
+              serverFnId: meta?.id ?? null,
+              durationMs: Date.now() - startedAt,
+              ...(errorMessage ? { error: errorMessage.slice(0, 240) } : {}),
+            },
+          })
+        }
       } catch {
         // Never let auditing interfere with server function results.
       }
