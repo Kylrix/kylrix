@@ -92,9 +92,8 @@ export function ShareSidebar({
       try {
         if (options.isPublic) {
           setPhase('loading')
-          const next = options.getShareUrl
-            ? await options.getShareUrl()
-            : await options.enableShare()
+          const loader = options.getShareUrl ?? options.enableShare
+          const next = await loader()
           if (cancelled) return
           if (!next) {
             setPhase('error')
@@ -154,7 +153,6 @@ export function ShareSidebar({
   }
 
   const shareAgain = async () => {
-    if (resharing) return
     setResharing(true)
     setError(null)
     try {
@@ -177,7 +175,6 @@ export function ShareSidebar({
   }
 
   const stopSharing = async () => {
-    if (stopping) return
     setStopping(true)
     setError(null)
     try {
@@ -202,7 +199,6 @@ export function ShareSidebar({
   }
 
   const copyLink = async () => {
-    if (!url) return
     try {
       await navigator.clipboard.writeText(url)
       setCopied(true)
@@ -213,7 +209,6 @@ export function ShareSidebar({
   }
 
   const toggleQr = async () => {
-    if (!url) return
     if (showQr) {
       setShowQr(false)
       return
@@ -233,7 +228,6 @@ export function ShareSidebar({
   const encoded = url ? encodeURIComponent(url) : ''
   const encodedText = encodeURIComponent(shareText)
   const shareNative = async () => {
-    if (!url) return
     if (typeof navigator.share === 'function') {
       try {
         await navigator.share({ title: options.title, text: shareText, url })
