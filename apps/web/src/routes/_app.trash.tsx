@@ -275,9 +275,9 @@ function TrashSecretPreview({
   const [error, setError] = useState<string | null>(null)
   const [vaultFields, setVaultFields] = useState<Record<string, string | null> | null>(null)
   const [totpFields, setTotpFields] = useState<Record<string, string | null> | null>(null)
-  const [metaDigits, setMetaDigits] = useState<number | null>(null)
-  const [metaPeriod, setMetaPeriod] = useState<number | null>(null)
-  const [metaAlgorithm, setMetaAlgorithm] = useState<string | null>(null)
+  const [metaDigits, setMetaDigits] = useState(6)
+  const [metaPeriod, setMetaPeriod] = useState(30)
+  const [metaAlgorithm, setMetaAlgorithm] = useState('SHA1')
   const [revealed, setRevealed] = useState(false)
 
   useEffect(() => {
@@ -324,7 +324,7 @@ function TrashSecretPreview({
             aads?.dekAad,
           )
           if (!state.cancelled) setVaultFields(unsealed)
-        } else if (item.kind === 'totp') {
+        } else {
           const meta = parseMetadataObject(
             typeof payload.metadata === 'string' ? payload.metadata : null,
           )
@@ -426,7 +426,7 @@ function TrashSecretPreview({
         </div>
         <dl className="grid gap-1.5 sm:grid-cols-2">
           {entries.map(([key, label]) => {
-            const value = vaultFields[key] ?? ''
+            const value = vaultFields[key]
             const masked = !revealed && SECRET_VAULT_FIELDS.has(key)
             return (
               <div key={key} className={key === 'notes' || key === 'customFields' ? 'sm:col-span-2' : ''}>
@@ -494,7 +494,7 @@ function TrashSecretPreview({
               Settings
             </dt>
             <dd className="rounded-lg bg-[var(--ob-surface)] px-2 py-1 font-mono text-xs text-[var(--ob-text-strong)]">
-              {metaAlgorithm ?? 'SHA1'} · {metaDigits ?? 6} digits · {metaPeriod ?? 30}s
+              {metaAlgorithm} · {metaDigits} digits · {metaPeriod}s
             </dd>
           </div>
           {url && (
@@ -727,7 +727,7 @@ function TrashPage() {
     )
   }
 
-  const activeCategory = CATEGORIES.find((entry) => entry.key === category) ?? CATEGORIES[0]
+  const activeCategory = CATEGORIES.find((entry) => entry.key === category)!
   const ActiveCategoryIcon = activeCategory.icon
 
   return (
@@ -803,8 +803,8 @@ function TrashPage() {
           {visible.map((item) => {
             const key = `${item.kind}:${item.id}`
             const busy = busyKey === key
-            const categoryEntry = CATEGORIES.find((entry) => entry.key === item.kind)
-            const Icon = categoryEntry?.icon ?? Trash2
+            const categoryEntry = CATEGORIES.find((entry) => entry.key === item.kind)!
+            const Icon = categoryEntry.icon
             const decryptable = item.kind === 'vault' || item.kind === 'totp'
             const expanded = expandedKey === key
             const confirmingPurge = confirmPurgeKey === key
