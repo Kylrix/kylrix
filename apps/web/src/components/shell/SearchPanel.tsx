@@ -441,7 +441,6 @@ function SearchPanelContent({
 
   const loadRemotePage = useCallback(
     async (offset: number, append: boolean) => {
-      if (!user || !online || trimmed.length < 2) return
       if (remoteLoadingRef.current) return
       const requestSeq = remoteSeqRef.current
       remoteLoadingRef.current = true
@@ -635,20 +634,17 @@ function SearchPanelContent({
   }
 
   const requestMore = () => {
-    if (!canRemoteSearch) return
     if (hasMoreLocal) {
       setLocalLimit((value) => Math.min(LOCAL_MAX, value + LOCAL_PAGE_SIZE))
       return
     }
     if (remoteLoadingRef.current) return
-    if (remoteHasMore || !remoteLoaded) {
-      const offset = remoteLoaded ? remoteOffsetRef.current : 0
-      void loadRemotePage(offset, true)
-    }
+    const offset = remoteLoaded ? remoteOffsetRef.current : 0
+    void loadRemotePage(offset, true)
   }
 
   const retryRemote = () => {
-    if (!canRemoteSearch || remoteLoadingRef.current) return
+    if (!canRemoteSearch) return
     const offset = remoteLoaded && remoteHits.length > 0 ? remoteOffsetRef.current : 0
     void loadRemotePage(offset, remoteHits.length > 0)
   }
@@ -665,9 +661,8 @@ function SearchPanelContent({
   }
 
   const openSidekick = () => {
-    if (!onOpenAgent) return
     api.close()
-    onOpenAgent()
+    onOpenAgent!()
   }
 
   const handleInputKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -683,7 +678,7 @@ function SearchPanelContent({
       } else if (visibleHits.length > 0) {
         openHit(visibleHits[0])
       } else if (canRemoteSearch && (remoteHasMore || !remoteLoaded)) {
-        void loadRemotePage(remoteLoaded ? remoteOffsetRef.current : 0, true)
+        void loadRemotePage(0, true)
       }
       return
     }
@@ -949,7 +944,7 @@ function SearchPanelContent({
                           {group.items.map((hit) => {
                             const Icon = meta.icon
                             const key = hitKey(hit)
-                            const flatIndex = flatIndexByKey.get(key) ?? -1
+                            const flatIndex = flatIndexByKey.get(key)!
                             const selected = flatIndex === hitIndex
                             const onPage = onPageKeys.has(key)
                             return (
