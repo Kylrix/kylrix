@@ -97,7 +97,6 @@ export function LockedAccountScreen({ user }: { user: SessionUser }) {
     : 'your verification method'
 
   const signOut = async () => {
-    if (signingOut) return
     setSigningOut(true)
     await signOutAndReset()
   }
@@ -273,13 +272,9 @@ function UnlockDrawerContent({
     return () => window.clearInterval(timer)
   }, [countingDown])
 
-  const finish = (success: boolean) => {
-    if (success) {
-      setError(null)
-      onUnlocked()
-      return
-    }
-    setError('Verification failed. Try again.')
+  const finish = () => {
+    setError(null)
+    onUnlocked()
   }
 
   const handleFailureResult = (result: {
@@ -310,7 +305,7 @@ function UnlockDrawerContent({
     try {
       const result = await verifyLockdownTwoFactor({ data: { code, mode: twoFactorMode } })
       if (result.ok) {
-        finish(true)
+        finish()
         return
       }
       handleFailureResult(result)
@@ -322,7 +317,6 @@ function UnlockDrawerContent({
   }
 
   const verifyPasskey = async () => {
-    if (busy) return
     setBusy(true)
     setError(null)
     setNotice(null)
@@ -347,7 +341,7 @@ function UnlockDrawerContent({
         data: { authResp, challengeToken: optionsResult.challengeToken },
       })
       if (result.ok) {
-        finish(true)
+        finish()
         return
       }
       handleFailureResult(result)
@@ -371,7 +365,7 @@ function UnlockDrawerContent({
       const result = await verifyLockdownMasterpass({ data: { password: masterpass } })
       if (result.ok) {
         setMasterpass('')
-        finish(true)
+        finish()
         return
       }
       handleFailureResult(result)
@@ -383,7 +377,6 @@ function UnlockDrawerContent({
   }
 
   const sendEmailCode = async (channel: 'telegram' | 'email') => {
-    if (busy || cooldownWait > 0 || resendWait > 0) return
     setBusy(true)
     setError(null)
     setNotice(null)
@@ -420,7 +413,7 @@ function UnlockDrawerContent({
     try {
       const result = await verifyLockdownEmailCode({ data: { code: emailCode } })
       if (result.ok) {
-        finish(true)
+        finish()
         return
       }
       handleFailureResult(result)
@@ -432,7 +425,6 @@ function UnlockDrawerContent({
   }
 
   const selectMethod = (next: LockdownFactor) => {
-    if (busy) return
     setMethod(next)
     setError(null)
     setNotice(null)
