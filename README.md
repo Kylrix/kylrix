@@ -68,6 +68,14 @@ Claude Code:
 claude mcp add --transport http kylrix https://kylrix.tech/mcp
 ```
 
+Kiro — one-click install with the remote config below:
+
+[![Add to Kiro](https://kiro.dev/images/add-to-kiro.svg)](https://kiro.dev/launch/mcp/add?name=Kylrix&config=%7B%22url%22%3A%22https%3A%2F%2Fkylrix.tech%2Fmcp%22%2C%22disabled%22%3Afalse%2C%22autoApprove%22%3A%5B%5D%7D)
+
+```json
+{"url":"https://kylrix.tech/mcp","disabled":false,"autoApprove":[]}
+```
+
 Client-specific configs, PAT fallback, and self-hosted endpoints are covered in **[docs/mcp.md](docs/mcp.md)**.
 
 ### 2. CLI setup (optional)
@@ -196,4 +204,4 @@ Every active contributor earns Pro while their merged PR is within the past 30 d
 
 ---
 
-[Documentation](https://kylrix.github.io/kylrix/) · [Bug reports](https://kylrix.tech/form/6aae3dab003a7247b90a) · [Architecture](ARCHITECTURE.md) · [Trademark](TRADEMARK.md)
+[Documentation](https://kylrix.github.io/kylrix/) · [Bug reports](https://kylrix.tech/form/6aae3dab003a7247b90a) · [Support](https://github.com/Kylrix/kylrix/issues) · [Privacy Policy](https://kylrix.tech/privacy-policy) · [Terms](https://kylrix.tech/terms-of-service) · [Architecture](ARCHITECTURE.md) · [Trademark](TRADEMARK.md)
