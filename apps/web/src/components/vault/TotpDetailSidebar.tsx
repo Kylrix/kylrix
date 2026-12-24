@@ -157,7 +157,6 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       } catch {
         if (isCancelled()) return
       }
-      if (isCancelled()) return
       setLoading(false)
     })()
     return () => {
@@ -207,9 +206,8 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     return () => window.clearInterval(timer)
   }, [mek, fields?.secretKey])
 
-  const startEdit = () => {
-    if (!row) return
-    const meta = parseMetadataObject(row.pendingMetadata ?? row.metadata)
+  const startEdit = (current: TotpView) => {
+    const meta = parseMetadataObject(current.pendingMetadata ?? current.metadata)
     const metaDigits = Number(meta.digits)
     const metaPeriod = Number(meta.period)
     setIssuer(fields?.issuer ?? '')
@@ -217,10 +215,11 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     setSecret(fields?.secretKey ?? '')
     setUrl(fields?.url ?? '')
     setAlgorithm(
-      row.algorithm || (typeof meta.algorithm === 'string' && meta.algorithm ? meta.algorithm : 'SHA1'),
+      current.algorithm ||
+        (typeof meta.algorithm === 'string' && meta.algorithm ? meta.algorithm : 'SHA1'),
     )
-    setDigits(String(row.digits || (Number.isFinite(metaDigits) ? metaDigits : 6)))
-    setPeriod(String(row.period || (Number.isFinite(metaPeriod) ? metaPeriod : 30)))
+    setDigits(String(current.digits || (Number.isFinite(metaDigits) ? metaDigits : 6)))
+    setPeriod(String(current.period || (Number.isFinite(metaPeriod) ? metaPeriod : 30)))
     setError(null)
     setEditing(true)
   }
@@ -266,7 +265,7 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
         aads?.dataAad,
         aads?.dekAad,
       )
-      const account = issuer.trim() || accountName.trim() || 'Authenticator'
+      const account = issuer.trim()
       const baseMeta = row.pendingMetadata ?? row.metadata
       const metadata = mergeMetadataJson(baseMeta, {
         issuer: encryptedFields.issuer ?? null,
@@ -317,105 +316,6 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       window.setTimeout(() => setCopied(false), 1500)
     } catch {
       /* clipboard unavailable */
-    }
-  }
-
-  const updateShareState = async (nextPublic: boolean): Promise<string | null> => {
-    if (!row) return null
-    if (!mek) throw new Error('Unlock your vault to manage sharing')
-    if (shareBusy) return null
-    setShareBusy(true)
-    setError(null)
-    try {
-      const baseMeta = row.pendingMetadata ?? row.metadata
-      const meta = parseWorkspaceObjectKeyMeta(baseMeta)
-      const resolved = await resolveScopeKey(
-        meta?.workspaceId ?? null,
-        meta ? { keyId: meta.workspaceKeyId, epoch: meta.epoch } : undefined,
-      )
-      const aads = meta ? workspaceObjectAadsForMeta(meta, row.id) : null
-      let wrappedDek = readWrappedDek(row) ?? row.dek
-      let metadata = baseMeta
-      let linkUrl: string | null = null
-      let sealedPatch: ReturnType<typeof sealedTotpFieldPatch> = {}
-
-      if (nextPublic) {
-        const prepared = await buildTotpShareLink(
-          { id: row.id, dek: wrappedDek, metadata: baseMeta },
-          resolved.key,
-          aads?.dataAad ?? null,
-          aads?.dekAad ?? null,
-        )
-        if (prepared.fields) sealedPatch = sealedTotpFieldPatch(prepared.fields)
-        wrappedDek = prepared.wrappedDek ?? wrappedDek
-        metadata =
-          prepared.metadata ??
-          mergeMetadataJson(baseMeta, {
-            ...(wrappedDek ? { dek: wrappedDek } : {}),
-          })
-        metadata = mergeMetadataJson(metadata, {
-          ...(wrappedDek ? { dek: wrappedDek } : {}),
-          isPublic: true,
-          isGuest: true,
-          isShared: true,
-        })
-        linkUrl = prepared.url
-      } else if (resolved.scheme === 'wdek_v1') {
-        const rotated = await rotateTotpShareDekWithKey(
-          fields,
-          resolved.key,
-          aads?.dataAad ?? null,
-          aads?.dekAad ?? null,
-        )
-        if (!rotated) throw new Error('Unlock your vault to manage sharing')
-        sealedPatch = sealedTotpFieldPatch(rotated.fields)
-        wrappedDek = rotated.wrappedDek
-        metadata = mergeMetadataJson(baseMeta, {
-          ...(wrappedDek ? { dek: wrappedDek } : {}),
-          isPublic: false,
-          isGuest: false,
-          isShared: false,
-        })
-      } else {
-        const rotated = await rotateTotpShareDek(
-          { id: row.id, dek: wrappedDek, metadata: baseMeta },
-          resolved.key,
-        )
-        sealedPatch = sealedTotpFieldPatch(rotated.fields)
-        wrappedDek = rotated.wrappedDek ?? wrappedDek
-        metadata = mergeMetadataJson(rotated.metadata ?? baseMeta, {
-          ...(wrappedDek ? { dek: wrappedDek } : {}),
-          isPublic: false,
-          isGuest: false,
-          isShared: false,
-        })
-      }
-
-      if (!(row.localOnly && row.pendingKind === 'create')) {
-        await setTotpSecretPublic({ data: { id: row.id, isPublic: nextPublic } })
-      }
-
-      const pending = buildPendingTotpUpdate(row, {
-        ...sealedPatch,
-        isPublic: nextPublic,
-        isGuest: nextPublic,
-        isShared: nextPublic,
-        dek: wrappedDek,
-        pendingMetadata: metadata,
-        shareChanged: true,
-      })
-      await saveLocalTotpItem(pending)
-      await enqueuePending('totp', row.id, 'upsert')
-      nudgeSync()
-      setRow(pending)
-      window.dispatchEvent(new CustomEvent('kylrix:totp-changed'))
-      return nextPublic ? linkUrl : null
-    } catch (caught) {
-      const message = caught instanceof Error ? caught.message : 'Could not update sharing'
-      setError(message)
-      throw caught instanceof Error ? caught : new Error(message)
-    } finally {
-      setShareBusy(false)
     }
   }
 
@@ -519,6 +419,104 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     cleanText(fields?.accountName) ||
     cleanText(row.accountName) ||
     `Added ${formatDateLabel(row.createdAt)}`
+
+  const updateShareState = async (nextPublic: boolean): Promise<string | null> => {
+    if (shareBusy) return null
+    setShareBusy(true)
+    setError(null)
+    try {
+      const baseMeta = row.pendingMetadata ?? row.metadata
+      const meta = parseWorkspaceObjectKeyMeta(baseMeta)
+      const resolved = await resolveScopeKey(
+        meta?.workspaceId ?? null,
+        meta ? { keyId: meta.workspaceKeyId, epoch: meta.epoch } : undefined,
+      )
+      const aads = meta ? workspaceObjectAadsForMeta(meta, row.id) : null
+      let wrappedDek = readWrappedDek(row) ?? row.dek
+      let metadata = baseMeta
+      let linkUrl: string | null = null
+      let sealedPatch: ReturnType<typeof sealedTotpFieldPatch> = {}
+
+      if (nextPublic) {
+        const prepared = await buildTotpShareLink(
+          { id: row.id, dek: wrappedDek, metadata: baseMeta },
+          resolved.key,
+          aads?.dataAad ?? null,
+          aads?.dekAad ?? null,
+        )
+        if (prepared.fields) sealedPatch = sealedTotpFieldPatch(prepared.fields)
+        wrappedDek = prepared.wrappedDek ?? wrappedDek
+        metadata =
+          prepared.metadata ??
+          mergeMetadataJson(baseMeta, {
+            ...(wrappedDek ? { dek: wrappedDek } : {}),
+          })
+        metadata = mergeMetadataJson(metadata, {
+          ...(wrappedDek ? { dek: wrappedDek } : {}),
+          isPublic: true,
+          isGuest: true,
+          isShared: true,
+        })
+        linkUrl = prepared.url
+      } else if (resolved.scheme === 'wdek_v1') {
+        const rotated = await rotateTotpShareDekWithKey(
+          fields,
+          resolved.key,
+          aads?.dataAad ?? null,
+          aads?.dekAad ?? null,
+        )
+        if (!rotated) throw new Error('Unlock your vault to manage sharing')
+        sealedPatch = sealedTotpFieldPatch(rotated.fields)
+        wrappedDek = rotated.wrappedDek
+        metadata = mergeMetadataJson(baseMeta, {
+          ...(wrappedDek ? { dek: wrappedDek } : {}),
+          isPublic: false,
+          isGuest: false,
+          isShared: false,
+        })
+      } else {
+        const rotated = await rotateTotpShareDek(
+          { id: row.id, dek: wrappedDek, metadata: baseMeta },
+          resolved.key,
+        )
+        sealedPatch = sealedTotpFieldPatch(rotated.fields)
+        wrappedDek = rotated.wrappedDek ?? wrappedDek
+        metadata = mergeMetadataJson(rotated.metadata ?? baseMeta, {
+          ...(wrappedDek ? { dek: wrappedDek } : {}),
+          isPublic: false,
+          isGuest: false,
+          isShared: false,
+        })
+      }
+
+      if (!(row.localOnly && row.pendingKind === 'create')) {
+        await setTotpSecretPublic({ data: { id: row.id, isPublic: nextPublic } })
+      }
+
+      const pending = buildPendingTotpUpdate(row, {
+        ...sealedPatch,
+        isPublic: nextPublic,
+        isGuest: nextPublic,
+        isShared: nextPublic,
+        dek: wrappedDek,
+        pendingMetadata: metadata,
+        shareChanged: true,
+      })
+      await saveLocalTotpItem(pending)
+      await enqueuePending('totp', row.id, 'upsert')
+      nudgeSync()
+      setRow(pending)
+      window.dispatchEvent(new CustomEvent('kylrix:totp-changed'))
+      return nextPublic ? linkUrl : null
+    } catch (caught) {
+      const message = caught instanceof Error ? caught.message : 'Could not update sharing'
+      setError(message)
+      throw caught instanceof Error ? caught : new Error(message)
+    } finally {
+      setShareBusy(false)
+    }
+  }
+
 
   const openSharePanel = () => {
     openShare({
@@ -666,10 +664,7 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   }
 
   const secretValue = cleanText(fields?.secretKey) || null
-  const readable =
-    Boolean(secretValue) &&
-    (secretValue !== row.encryptedSecret || !looksEncrypted(row.encryptedSecret))
-  const code = readable
+  const code = secretValue
     ? generateTotp(secretValue, {
         step: row.period,
         digits: row.digits,
@@ -691,7 +686,7 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       onClose={() => api.close()}
       headerActions={
         <>
-          <SidebarIconAction label="Edit authenticator" onClick={startEdit}>
+          <SidebarIconAction label="Edit authenticator" onClick={() => startEdit(row)}>
             <Pencil size={14} />
           </SidebarIconAction>
           <SidebarIconAction
