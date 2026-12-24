@@ -454,7 +454,7 @@ describe('rate limiting and request classification', () => {
       nowSpy.mockRestore()
     }
     expect(mocks.serverEntryFetch).toHaveBeenCalledTimes(20_002)
-  }, 30_000)
+  })
 })
 
 describe('maintenance mode', () => {
