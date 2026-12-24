@@ -149,15 +149,10 @@ export function CollaboratorKeysSidebar({
   const targetLabel = (target: { resourceType: string; resourceId: string }) => {
     const option = optionByKey.get(targetKey(target.resourceType, target.resourceId))
     if (option) return option.title
-    if (target.resourceType === resourceType && target.resourceId === resourceId && title) {
-      return title
-    }
-    return target.resourceId
+    return title || resourceId
   }
 
   const addTarget = (option: CollaboratorObjectOption) => {
-    const key = targetKey(option.resourceType, option.resourceId)
-    if (selectedKeys.has(key)) return
     setTargets((current) => [
       ...current,
       { resourceType: option.resourceType, resourceId: option.resourceId },
@@ -166,19 +161,18 @@ export function CollaboratorKeysSidebar({
   }
 
   const removeTarget = (index: number) => {
-    setTargets((current) => (current.length <= 1 ? current : current.filter((_, i) => i !== index)))
+    setTargets((current) => current.filter((_, i) => i !== index))
   }
 
   const mint = async () => {
-    if (minting || targets.length === 0) return
     setMinting(true)
     setError(null)
     try {
       const created = await createCollaboratorToken({
         data: {
           name: name.trim(),
-          resourceType: targets[0]?.resourceType ?? resourceType,
-          resourceId: targets[0]?.resourceId ?? resourceId,
+          resourceType: targets[0]!.resourceType,
+          resourceId: targets[0]!.resourceId,
           resources: targets,
           permission: access,
           expiresInDays: expiryDays,
@@ -224,10 +218,9 @@ export function CollaboratorKeysSidebar({
     }
   }
 
-  const copyMinted = async () => {
-    if (!minted?.token) return
+  const copyMinted = async (token: string) => {
     try {
-      await navigator.clipboard.writeText(minted.token)
+      await navigator.clipboard.writeText(token)
       setCopied(true)
       window.setTimeout(() => setCopied(false), 2000)
     } catch {
@@ -276,7 +269,7 @@ export function CollaboratorKeysSidebar({
               <code className="min-w-0 flex-1 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-2 font-mono text-[11px] break-all text-white">
                 {minted.token}
               </code>
-              <SidebarGhostButton onClick={() => void copyMinted()}>
+              <SidebarGhostButton onClick={() => void copyMinted(minted.token)}>
                 {copied ? <Check size={13} /> : <Copy size={13} />}
                 <span>{copied ? 'Copied' : 'Copy'}</span>
               </SidebarGhostButton>
