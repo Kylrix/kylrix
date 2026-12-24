@@ -1,0 +1,1482 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const mocks = vi.hoisted(() => {
+  const state = {
+    pending: [] as Array<Record<string, unknown>>,
+    local: new Map<string, Map<string, Record<string, unknown>>>(),
+    caches: new Map<string, Array<Record<string, unknown>>>(),
+    online: true,
+    failGetLocal: false,
+    failListLocal: false,
+    failReadCache: false,
+    failListPending: false,
+    failAgentMessages: false,
+    failAgentCheckpoints: false,
+  }
+  const fns: Record<string, ReturnType<typeof vi.fn>> = {
+    ackPending: vi.fn(),
+    enqueuePending: vi.fn(),
+    enqueuePendingMove: vi.fn(),
+    listPending: vi.fn(),
+    updatePending: vi.fn(),
+    getLocalRow: vi.fn(),
+    listLocalRows: vi.fn(),
+    removeLocalRow: vi.fn(),
+    saveLocalRow: vi.fn(),
+    invalidateCacheFreshness: vi.fn(),
+    readCache: vi.fn(),
+    writeCache: vi.fn(),
+    putVaultCacheRow: vi.fn(),
+    putVaultTotpCacheRow: vi.fn(),
+    removeVaultCacheRow: vi.fn(),
+    removeVaultTotpCacheRow: vi.fn(),
+    createGoal: vi.fn(),
+    deleteGoal: vi.fn(),
+    setGoalPublic: vi.fn(),
+    setGoalReminderEnabled: vi.fn(),
+    updateGoal: vi.fn(),
+    createIdea: vi.fn(),
+    deleteIdea: vi.fn(),
+    updateIdea: vi.fn(),
+    createEvent: vi.fn(),
+    deleteEvent: vi.fn(),
+    setEventPublic: vi.fn(),
+    setEventReminderEnabled: vi.fn(),
+    updateEvent: vi.fn(),
+    createForm: vi.fn(),
+    deleteForm: vi.fn(),
+    setFormClosed: vi.fn(),
+    setFormPublished: vi.fn(),
+    updateForm: vi.fn(),
+    createFlow: vi.fn(),
+    deleteFlow: vi.fn(),
+    setFlowPublic: vi.fn(),
+    updateFlow: vi.fn(),
+    createTotpSecret: vi.fn(),
+    createVaultSecret: vi.fn(),
+    deleteTotpSecret: vi.fn(),
+    deleteVaultSecret: vi.fn(),
+    setTotpSecretPublic: vi.fn(),
+    setVaultSecretPublic: vi.fn(),
+    updateTotpSecret: vi.fn(),
+    updateVaultSecret: vi.fn(),
+    removeTrashCacheItem: vi.fn(),
+    upsertTrashCacheItem: vi.fn(),
+    vaultFieldsFromRow: vi.fn(),
+    addAgentCheckpoint: vi.fn(),
+    createAgentSession: vi.fn(),
+    deleteAgentSession: vi.fn(),
+    runAgentTurn: vi.fn(),
+    setAgentSessionPublic: vi.fn(),
+    updateAgentSession: vi.fn(),
+    deleteLocalAgentCheckpoint: vi.fn(),
+    deleteLocalAgentMessage: vi.fn(),
+    listPendingAgentCheckpoints: vi.fn(),
+    listPendingAgentMessages: vi.fn(),
+    moveObjectToWorkspace: vi.fn(),
+    restoreTrashItem: vi.fn(),
+    finalizeWorkspaceMoveLocally: vi.fn(),
+    hasNonMovePending: vi.fn(),
+    compareMergePreference: vi.fn(),
+    rowVersion: vi.fn(),
+    trashItemFromLocalRow: vi.fn(),
+  }
+  return { state, ...fns }
+})
+
+vi.mock('./queue', () => ({
+  ackPending: mocks.ackPending,
+  enqueuePending: mocks.enqueuePending,
+  enqueuePendingMove: mocks.enqueuePendingMove,
+  listPending: mocks.listPending,
+  pendingKey: (kind: string, id: string) => `${kind}:${id}`,
+  pendingMoveKey: (kind: string, id: string) => `move:${kind}:${id}`,
+  updatePending: mocks.updatePending,
+}))
+
+vi.mock('./registry', () => ({
+  CACHE_BY_KIND: {
+    goal: 'goals',
+    idea: 'ideas',
+    event: 'events',
+    form: 'forms',
+    flow: 'flows',
+    vault: 'vault:secrets',
+    totp: 'vault:totp',
+    agent: 'agent-sessions',
+  },
+  getLocalRow: mocks.getLocalRow,
+  isPendingRow: (row: Record<string, unknown>) =>
+    Boolean(
+      row.pendingAction ||
+        row.pendingDelete ||
+        row.pendingKind ||
+        row.pendingSend ||
+        row.pendingMove,
+    ),
+  listLocalRows: mocks.listLocalRows,
+  removeLocalRow: mocks.removeLocalRow,
+  saveLocalRow: mocks.saveLocalRow,
+  stripLocalMarkers: (row: Record<string, unknown>) => {
+    const copy = { ...row }
+    for (const key of [
+      'localOnly',
+      'pendingAction',
+      'pendingDelete',
+      'pendingKind',
+      'pendingType',
+      'pendingMetadata',
+      'pendingAccount',
+      'pendingBaseUpdatedAt',
+      'pendingPatch',
+      'pendingSend',
+      'shareChanged',
+      'pendingMove',
+      'pendingMoveSource',
+      'pendingMoveTarget',
+    ]) {
+      delete copy[key]
+    }
+    return copy
+  },
+}))
+
+vi.mock('../offline/store', () => ({
+  invalidateCacheFreshness: mocks.invalidateCacheFreshness,
+  readCache: mocks.readCache,
+  writeCache: mocks.writeCache,
+}))
+
+vi.mock('./vault-cache', () => ({
+  putVaultCacheRow: mocks.putVaultCacheRow,
+  putVaultTotpCacheRow: mocks.putVaultTotpCacheRow,
+  removeVaultCacheRow: mocks.removeVaultCacheRow,
+  removeVaultTotpCacheRow: mocks.removeVaultTotpCacheRow,
+}))
+
+vi.mock('../../server/goals', () => ({
+  createGoal: mocks.createGoal,
+  deleteGoal: mocks.deleteGoal,
+  setGoalPublic: mocks.setGoalPublic,
+  setGoalReminderEnabled: mocks.setGoalReminderEnabled,
+  updateGoal: mocks.updateGoal,
+}))
+vi.mock('../../server/ideas', () => ({
+  createIdea: mocks.createIdea,
+  deleteIdea: mocks.deleteIdea,
+  updateIdea: mocks.updateIdea,
+}))
+vi.mock('../../server/events', () => ({
+  createEvent: mocks.createEvent,
+  deleteEvent: mocks.deleteEvent,
+  setEventPublic: mocks.setEventPublic,
+  setEventReminderEnabled: mocks.setEventReminderEnabled,
+  updateEvent: mocks.updateEvent,
+}))
+vi.mock('../../server/forms', () => ({
+  createForm: mocks.createForm,
+  deleteForm: mocks.deleteForm,
+  setFormClosed: mocks.setFormClosed,
+  setFormPublished: mocks.setFormPublished,
+  updateForm: mocks.updateForm,
+}))
+vi.mock('../../server/flows', () => ({
+  createFlow: mocks.createFlow,
+  deleteFlow: mocks.deleteFlow,
+  setFlowPublic: mocks.setFlowPublic,
+  updateFlow: mocks.updateFlow,
+}))
+vi.mock('../../server/vault', () => ({
+  createTotpSecret: mocks.createTotpSecret,
+  createVaultSecret: mocks.createVaultSecret,
+  deleteTotpSecret: mocks.deleteTotpSecret,
+  deleteVaultSecret: mocks.deleteVaultSecret,
+  setTotpSecretPublic: mocks.setTotpSecretPublic,
+  setVaultSecretPublic: mocks.setVaultSecretPublic,
+  updateTotpSecret: mocks.updateTotpSecret,
+  updateVaultSecret: mocks.updateVaultSecret,
+}))
+vi.mock('./trash-cache', () => ({
+  removeTrashCacheItem: mocks.removeTrashCacheItem,
+  isTrashableKind: (kind: string) =>
+    ['idea', 'goal', 'event', 'form', 'flow', 'vault', 'totp', 'agent'].includes(kind),
+  trashItemFromLocalRow: mocks.trashItemFromLocalRow,
+  upsertTrashCacheItem: mocks.upsertTrashCacheItem,
+}))
+vi.mock('../offline/vault-store', () => ({
+  vaultFieldsFromRow: mocks.vaultFieldsFromRow,
+}))
+vi.mock('../../server/agents', () => ({
+  addAgentCheckpoint: mocks.addAgentCheckpoint,
+  createAgentSession: mocks.createAgentSession,
+  deleteAgentSession: mocks.deleteAgentSession,
+  runAgentTurn: mocks.runAgentTurn,
+  setAgentSessionPublic: mocks.setAgentSessionPublic,
+  updateAgentSession: mocks.updateAgentSession,
+}))
+vi.mock('../offline/agent-store', () => ({
+  deleteLocalAgentCheckpoint: mocks.deleteLocalAgentCheckpoint,
+  deleteLocalAgentMessage: mocks.deleteLocalAgentMessage,
+  listPendingAgentCheckpoints: mocks.listPendingAgentCheckpoints,
+  listPendingAgentMessages: mocks.listPendingAgentMessages,
+}))
+vi.mock('./merge', () => ({
+  compareMergePreference: mocks.compareMergePreference,
+  rowVersion: mocks.rowVersion,
+}))
+vi.mock('../../server/move', () => ({
+  moveObjectToWorkspace: mocks.moveObjectToWorkspace,
+}))
+vi.mock('../../server/trash', () => ({
+  restoreTrashItem: mocks.restoreTrashItem,
+}))
+vi.mock('./move', () => ({
+  finalizeWorkspaceMoveLocally: mocks.finalizeWorkspaceMoveLocally,
+  hasNonMovePending: mocks.hasNonMovePending,
+}))
+
+type SyncModule = typeof import('./sync')
+let mod: SyncModule
+const cleanups: Array<() => void> = []
+const SERVER_FNS = [
+  'createGoal',
+  'deleteGoal',
+  'setGoalPublic',
+  'setGoalReminderEnabled',
+  'updateGoal',
+  'createIdea',
+  'deleteIdea',
+  'updateIdea',
+  'createEvent',
+  'deleteEvent',
+  'setEventPublic',
+  'setEventReminderEnabled',
+  'updateEvent',
+  'createForm',
+  'deleteForm',
+  'setFormClosed',
+  'setFormPublished',
+  'updateForm',
+  'createFlow',
+  'deleteFlow',
+  'setFlowPublic',
+  'updateFlow',
+  'createTotpSecret',
+  'createVaultSecret',
+  'deleteTotpSecret',
+  'deleteVaultSecret',
+  'setTotpSecretPublic',
+  'setVaultSecretPublic',
+  'updateTotpSecret',
+  'updateVaultSecret',
+  'addAgentCheckpoint',
+  'createAgentSession',
+  'deleteAgentSession',
+  'runAgentTurn',
+  'setAgentSessionPublic',
+  'updateAgentSession',
+] as const
+
+const DEFAULT_NOW = new Date('2026-01-01T00:00:00.000Z')
+const SERVER_UPDATED_AT = '2026-01-02T00:00:00.000Z'
+
+function localMap(kind: string) {
+  let rows = mocks.state.local.get(kind)
+  if (!rows) {
+    rows = new Map()
+    mocks.state.local.set(kind, rows)
+  }
+  return rows
+}
+
+function seedLocal(kind: string, row: Record<string, unknown>) {
+  localMap(kind).set(String(row.id), row)
+  return row
+}
+
+function entry(overrides: Record<string, unknown> = {}) {
+  const kind = (overrides.kind as string) ?? 'goal'
+  const id = (overrides.id as string) ?? 'g1'
+  return {
+    key: `${kind}:${id}`,
+    kind,
+    id,
+    action: 'upsert',
+    revision: 1,
+    attempts: 0,
+    queuedAt: DEFAULT_NOW.getTime(),
+    ...overrides,
+  }
+}
+
+function queue(...entries: Array<Record<string, unknown>>) {
+  mocks.state.pending.push(...(entries as never[]))
+}
+
+function row(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 'g1',
+    title: 'Title',
+    description: 'Description',
+    content: 'Content',
+    status: 'todo',
+    priority: 'medium',
+    dueDate: '',
+    tags: ['one'],
+    isPinned: false,
+    isPublic: false,
+    reminderEnabled: true,
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    ...overrides,
+  }
+}
+
+function resetMocks() {
+  for (const [name, fn] of Object.entries(mocks)) {
+    if (name === 'state') continue
+    const mock = fn as ReturnType<typeof vi.fn>
+    mock.mockReset()
+  }
+  for (const name of SERVER_FNS) {
+    ;(mocks[name] as ReturnType<typeof vi.fn>).mockResolvedValue({
+      updatedAt: SERVER_UPDATED_AT,
+    })
+  }
+  mocks.state.pending = []
+  mocks.state.local.clear()
+  mocks.state.caches.clear()
+  mocks.state.online = true
+  mocks.state.failGetLocal = false
+  mocks.state.failListLocal = false
+  mocks.state.failReadCache = false
+  mocks.state.failListPending = false
+  mocks.state.failAgentMessages = false
+  mocks.state.failAgentCheckpoints = false
+
+  mocks.ackPending.mockImplementation(async (key: string, revision: number) => {
+    const index = mocks.state.pending.findIndex(
+      (item) => item.key === key && item.revision === revision,
+    )
+    if (index < 0) return false
+    mocks.state.pending.splice(index, 1)
+    return true
+  })
+  mocks.listPending.mockImplementation(async () => [...mocks.state.pending])
+  mocks.enqueuePending.mockImplementation(async (kind: string, id: string, action: string) => ({
+    key: `${kind}:${id}`,
+    kind,
+    id,
+    action,
+    revision: 1,
+    attempts: 0,
+    queuedAt: Date.now(),
+  }))
+  mocks.enqueuePendingMove.mockImplementation(
+    async (kind: string, id: string, options: Record<string, unknown>) => ({
+      key: `move:${kind}:${id}`,
+      kind,
+      id,
+      action: 'move',
+      revision: 1,
+      attempts: 0,
+      queuedAt: Date.now(),
+      ...options,
+    }),
+  )
+  mocks.updatePending.mockImplementation(async (target: Record<string, unknown>, patch: Record<string, unknown>) => {
+    const index = mocks.state.pending.findIndex(
+      (item) => item.key === target.key && item.revision === target.revision,
+    )
+    if (index >= 0) mocks.state.pending[index] = { ...mocks.state.pending[index], ...patch }
+  })
+  mocks.getLocalRow.mockImplementation(async (kind: string, id: string) => {
+    if (mocks.state.failGetLocal) throw new Error('local read failed')
+    return localMap(kind).get(id) ?? null
+  })
+  mocks.listLocalRows.mockImplementation(async (kind: string) => {
+    if (mocks.state.failListLocal) throw new Error('local list failed')
+    return [...localMap(kind).values()]
+  })
+  mocks.saveLocalRow.mockImplementation(async (kind: string, next: Record<string, unknown>) => {
+    localMap(kind).set(String(next.id), next)
+  })
+  mocks.removeLocalRow.mockImplementation(async (kind: string, id: string) => {
+    localMap(kind).delete(id)
+  })
+  mocks.readCache.mockImplementation(async (name: string) => {
+    if (mocks.state.failReadCache) throw new Error('cache read failed')
+    return [...(mocks.state.caches.get(name) ?? [])]
+  })
+  mocks.writeCache.mockImplementation(async (name: string, rows: Array<Record<string, unknown>>) => {
+    mocks.state.caches.set(name, [...rows])
+  })
+  mocks.invalidateCacheFreshness.mockResolvedValue(undefined)
+  mocks.putVaultCacheRow.mockResolvedValue(undefined)
+  mocks.putVaultTotpCacheRow.mockResolvedValue(undefined)
+  mocks.removeVaultCacheRow.mockResolvedValue(undefined)
+  mocks.removeVaultTotpCacheRow.mockResolvedValue(undefined)
+  mocks.vaultFieldsFromRow.mockImplementation((value: Record<string, unknown>) =>
+    value.fields ?? { password: 'secret' },
+  )
+  mocks.removeTrashCacheItem.mockResolvedValue(undefined)
+  mocks.upsertTrashCacheItem.mockResolvedValue(undefined)
+  mocks.trashItemFromLocalRow.mockImplementation((kind: string, value: Record<string, unknown>) => ({
+    kind,
+    id: value.id,
+    title: value.title ?? value.name ?? 'Item',
+    deletedAt: value.deletedAt,
+  }))
+  mocks.deleteLocalAgentCheckpoint.mockResolvedValue(undefined)
+  mocks.deleteLocalAgentMessage.mockResolvedValue(undefined)
+  mocks.listPendingAgentCheckpoints.mockResolvedValue([])
+  mocks.listPendingAgentMessages.mockResolvedValue([])
+  mocks.moveObjectToWorkspace.mockResolvedValue({
+    entityId: 'moved-id',
+    workspaceId: 'ws-target',
+    updatedAt: SERVER_UPDATED_AT,
+    previousWorkspaceId: 'ws-prev',
+    entity: { title: 'Moved' },
+  })
+  mocks.restoreTrashItem.mockResolvedValue({ updatedAt: SERVER_UPDATED_AT })
+  mocks.finalizeWorkspaceMoveLocally.mockResolvedValue(undefined)
+  mocks.hasNonMovePending.mockImplementation((kind: string, value: Record<string, unknown>) => {
+    if (value.pendingDelete === true) return true
+    if (value.shareChanged === true || value.reminderChanged === true) return true
+    if (kind === 'vault' || kind === 'totp') {
+      return Boolean(
+        value.pendingKind === 'create' ||
+          value.pendingKind === 'update' ||
+          value.pendingKind === 'delete' ||
+          value.pendingType ||
+          value.pendingAccount ||
+          value.pendingSend,
+      )
+    }
+    return Boolean(
+      value.pendingAction === 'create' ||
+        value.pendingAction === 'update' ||
+        value.pendingSend,
+    )
+  })
+  mocks.rowVersion.mockImplementation((value: Record<string, unknown>) =>
+    String(value.updatedAt ?? value.createdAt ?? ''),
+  )
+  mocks.compareMergePreference.mockImplementation(
+    (a: Record<string, unknown>, b: Record<string, unknown>) => {
+      const av = String(a.updatedAt ?? a.createdAt ?? '')
+      const bv = String(b.updatedAt ?? b.createdAt ?? '')
+      return av === bv ? 0 : av > bv ? 1 : -1
+    },
+  )
+}
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  vi.setSystemTime(DEFAULT_NOW)
+  vi.resetModules()
+  resetMocks()
+  Object.defineProperty(navigator, 'onLine', {
+    configurable: true,
+    get: () => mocks.state.online,
+  })
+})
+
+afterEach(() => {
+  for (const cleanup of cleanups.splice(0)) cleanup()
+  try {
+    delete (navigator as unknown as { onLine?: boolean }).onLine
+  } catch {
+    /* ignore */
+  }
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+async function startSync({ drain = true } = {}) {
+  mod = await import('./sync')
+  const cleanup = mod.initSyncEngine()
+  cleanups.push(cleanup)
+  mod.setSyncEnabled(true)
+  if (drain) {
+    await mod.flushPendingNow()
+    vi.clearAllMocks()
+  }
+  return { cleanup }
+}
+
+async function flush() {
+  await mod.flushPendingNow()
+}
+
+function dataOf(fn: unknown, call = 0) {
+  return (fn as ReturnType<typeof vi.fn>).mock.calls[call]?.[0]?.data
+}
+
+describe('vault sync', () => {
+  const vaultRow = (overrides: Record<string, unknown> = {}) => ({
+    id: 'v1',
+    name: 'Secret',
+    type: 'login',
+    fields: { password: 'pw' },
+    metadata: undefined,
+    pendingMetadata: undefined,
+    dek: undefined,
+    isPublic: undefined as boolean | undefined,
+    isGuest: undefined as boolean | undefined,
+    isShared: undefined as boolean | undefined,
+    workspaceId: undefined,
+    pendingKind: undefined,
+    shareChanged: undefined,
+    updatedAt: '2026-01-01T00:00:00Z',
+    ...overrides,
+  })
+
+  it('creates vault secrets with merged metadata, fields, and sharing', async () => {
+    await startSync()
+    mocks.createVaultSecret.mockResolvedValue({ updatedAt: 'v1' })
+    mocks.setVaultSecretPublic.mockResolvedValue({ updatedAt: 'v2' })
+    seedLocal('vault', {
+      ...vaultRow({
+        pendingKind: 'create',
+        type: undefined,
+        workspaceId: 'ws1',
+        metadata: JSON.stringify({ itemType: 'note', type: 'card', dek: 'base-dek', extra: 1 }),
+        pendingMetadata: JSON.stringify({ type: 'pending-type', override: true }),
+        fields: { username: 'alice' },
+        isPublic: undefined,
+        isGuest: undefined,
+        isShared: undefined,
+      }),
+      pendingBaseUpdatedAt: 'base',
+    })
+    queue(entry({ kind: 'vault', id: 'v1' }))
+    await flush()
+    const data = dataOf(mocks.createVaultSecret) as Record<string, unknown>
+    expect(data).toMatchObject({
+      id: 'v1',
+      type: 'login',
+      title: 'Secret',
+      fields: { username: 'alice' },
+      workspaceId: 'ws1',
+    })
+    expect(JSON.parse(data.metadata as string)).toEqual({
+      itemType: 'note',
+      type: 'pending-type',
+      dek: 'base-dek',
+      extra: 1,
+      override: true,
+      isPublic: false,
+      isGuest: false,
+      isShared: false,
+    })
+    expect(dataOf(mocks.setVaultSecretPublic)).toBeUndefined()
+
+    mocks.createVaultSecret.mockClear()
+    mocks.state.pending = []
+    seedLocal('vault', {
+      ...vaultRow({
+        id: 'v2',
+        pendingKind: 'create',
+        pendingType: 'api',
+        itemType: 'login',
+        dek: 'row-dek',
+        metadata: JSON.stringify({ itemType: 'secret', isPublic: true }),
+        pendingMetadata: 'not json',
+        isPublic: true,
+        isGuest: false,
+        isShared: false,
+        shareChanged: true,
+      }),
+    })
+    queue(entry({ kind: 'vault', id: 'v2', key: 'vault:v2' }))
+    await flush()
+    const data2 = dataOf(mocks.createVaultSecret) as Record<string, unknown>
+    expect(data2.type).toBe('api')
+    expect(JSON.parse(data2.metadata as string)).toEqual({
+      itemType: 'api',
+      dek: 'row-dek',
+      isPublic: true,
+      isGuest: false,
+      isShared: false,
+    })
+    expect(dataOf(mocks.setVaultSecretPublic)).toEqual({
+      id: 'v2',
+      isPublic: true,
+      expectedUpdatedAt: 'v1',
+    })
+
+    mocks.state.pending = []
+    mocks.createVaultSecret.mockClear()
+    mocks.setVaultSecretPublic.mockClear()
+    seedLocal('vault', {
+      ...vaultRow({
+        id: 'v3',
+        pendingKind: 'create',
+        metadata: JSON.stringify(['bad']),
+        isGuest: true,
+        isShared: true,
+      }),
+    })
+    queue(entry({ kind: 'vault', id: 'v3', key: 'vault:v3' }))
+    await flush()
+    const data3 = dataOf(mocks.createVaultSecret) as Record<string, unknown>
+    expect(JSON.parse(data3.metadata as string)).toMatchObject({
+      itemType: 'login',
+      dek: null,
+      isPublic: false,
+      isGuest: true,
+      isShared: true,
+    })
+    expect(mocks.setVaultSecretPublic).not.toHaveBeenCalled()
+  })
+
+  it('short-circuits vault creation when create or share conflicts', async () => {
+    await startSync()
+    mocks.createVaultSecret.mockResolvedValue({ conflict: 'trashed' })
+    seedLocal('vault', { ...vaultRow({ pendingKind: 'create', isPublic: true }) })
+    queue(entry({ kind: 'vault', id: 'v1' }))
+    await flush()
+    expect(mocks.setVaultSecretPublic).not.toHaveBeenCalled()
+
+    mocks.state.pending = []
+    mocks.createVaultSecret.mockResolvedValue({ updatedAt: 'v1' })
+    mocks.setVaultSecretPublic.mockResolvedValue({ conflict: 'stale' })
+    seedLocal('vault', { ...vaultRow({ id: 'v2', pendingKind: 'create', isPublic: true }) })
+    queue(entry({ kind: 'vault', id: 'v2', key: 'vault:v2' }))
+    await flush()
+    expect(mocks.setVaultSecretPublic).toHaveBeenCalled()
+  })
+
+  it('updates vault secrets with full and partial patches', async () => {
+    await startSync()
+    mocks.updateVaultSecret.mockResolvedValue({ updatedAt: 'v1' })
+    seedLocal('vault', {
+      ...vaultRow({
+        workspaceId: 'ws1',
+        metadata: JSON.stringify({ itemType: 'login', isPublic: true }),
+        fields: { password: 'pw', username: 'u' },
+      }),
+      pendingKind: 'update',
+    })
+    queue(entry({ kind: 'vault', id: 'v1' }))
+    await flush()
+    expect(dataOf(mocks.updateVaultSecret)).toEqual({
+      id: 'v1',
+      expectedUpdatedAt: null,
+      title: 'Secret',
+      type: 'login',
+      fields: { password: 'pw', username: 'u' },
+      metadata: expect.any(String),
+      workspaceId: 'ws1',
+    })
+
+    mocks.updateVaultSecret.mockClear()
+    mocks.state.pending = []
+    seedLocal('vault', {
+      ...vaultRow({ id: 'v2', workspaceId: 'ws1' }),
+      pendingKind: 'update',
+      pendingPatch: { name: 'N' },
+    })
+    queue(entry({ kind: 'vault', id: 'v2', key: 'vault:v2' }))
+    await flush()
+    expect(dataOf(mocks.updateVaultSecret)).toEqual({
+      id: 'v2',
+      expectedUpdatedAt: null,
+      title: 'Secret',
+    })
+
+    mocks.updateVaultSecret.mockClear()
+    mocks.state.pending = []
+    seedLocal('vault', {
+      ...vaultRow({ id: 'v3', pendingType: 'api' }),
+      pendingKind: 'update',
+      pendingPatch: { pendingType: true },
+    })
+    queue(entry({ kind: 'vault', id: 'v3', key: 'vault:v3' }))
+    await flush()
+    expect(dataOf(mocks.updateVaultSecret)).toMatchObject({
+      id: 'v3',
+      expectedUpdatedAt: null,
+      type: 'api',
+      metadata: expect.any(String),
+    })
+
+    mocks.updateVaultSecret.mockClear()
+    mocks.state.pending = []
+    seedLocal('vault', {
+      ...vaultRow({ id: 'v4', pendingMetadata: JSON.stringify({ k: 1 }) }),
+      pendingKind: 'update',
+      pendingPatch: { pendingMetadata: true },
+    })
+    queue(entry({ kind: 'vault', id: 'v4', key: 'vault:v4' }))
+    await flush()
+    expect(dataOf(mocks.updateVaultSecret)).toMatchObject({
+      id: 'v4',
+      expectedUpdatedAt: null,
+      metadata: expect.any(String),
+    })
+
+    mocks.updateVaultSecret.mockClear()
+    mocks.state.pending = []
+    seedLocal('vault', {
+      ...vaultRow({ id: 'v5', workspaceId: 'ws2' }),
+      pendingKind: 'update',
+      pendingPatch: { workspaceId: true, password: true },
+    })
+    queue(entry({ kind: 'vault', id: 'v5', key: 'vault:v5' }))
+    await flush()
+    expect(dataOf(mocks.updateVaultSecret)).toEqual({
+      id: 'v5',
+      expectedUpdatedAt: null,
+      workspaceId: 'ws2',
+      fields: { password: 'pw' },
+    })
+  })
+
+  it('skips vault primary updates for non-primary and sharing-only patches', async () => {
+    await startSync()
+    mocks.updateVaultSecret.mockResolvedValue({ updatedAt: 'v1' })
+    mocks.setVaultSecretPublic.mockResolvedValue({ updatedAt: 'v1' })
+    seedLocal('vault', {
+      ...vaultRow(),
+      pendingKind: 'update',
+      pendingPatch: { unrelated: true, isPublic: true },
+    })
+    queue(entry({ kind: 'vault', id: 'v1' }))
+    await flush()
+    expect(mocks.updateVaultSecret).not.toHaveBeenCalled()
+    expect(dataOf(mocks.setVaultSecretPublic)).toMatchObject({
+      id: 'v1',
+      isPublic: false,
+      expectedUpdatedAt: null,
+    })
+
+    mocks.updateVaultSecret.mockClear()
+    mocks.setVaultSecretPublic.mockClear()
+    mocks.state.pending = []
+    seedLocal('vault', {
+      ...vaultRow({ id: 'v2', shareChanged: true }),
+      pendingKind: 'update',
+      pendingPatch: { name: 'N' },
+    })
+    queue(entry({ kind: 'vault', id: 'v2', key: 'vault:v2' }))
+    await flush()
+    expect(dataOf(mocks.updateVaultSecret)).toEqual({
+      id: 'v2',
+      expectedUpdatedAt: null,
+      title: 'Secret',
+    })
+    expect(dataOf(mocks.setVaultSecretPublic)).toMatchObject({
+      id: 'v2',
+      isPublic: false,
+      expectedUpdatedAt: 'v1',
+    })
+  })
+
+  it('short-circuits vault updates when primary or sharing requests conflict', async () => {
+    await startSync()
+    mocks.updateVaultSecret.mockResolvedValue({ conflict: 'stale' })
+    seedLocal('vault', {
+      ...vaultRow({ shareChanged: true }),
+      pendingKind: 'update',
+      pendingPatch: { name: 'N' },
+    })
+    queue(entry({ kind: 'vault', id: 'v1' }))
+    await flush()
+    expect(mocks.setVaultSecretPublic).not.toHaveBeenCalled()
+
+    mocks.state.pending = []
+    mocks.updateVaultSecret.mockResolvedValue({ updatedAt: 'v1' })
+    mocks.setVaultSecretPublic.mockResolvedValue({ conflict: 'trashed' })
+    seedLocal('vault', {
+      ...vaultRow({ id: 'v2', shareChanged: true }),
+      pendingKind: 'update',
+      pendingPatch: { name: 'N' },
+    })
+    queue(entry({ kind: 'vault', id: 'v2', key: 'vault:v2' }))
+    await flush()
+    expect(mocks.setVaultSecretPublic).toHaveBeenCalled()
+  })
+
+  it('deletes vault secrets including pending delete rows and unsynced creates', async () => {
+    await startSync()
+    seedLocal('vault', { ...vaultRow(), pendingBaseUpdatedAt: 'base' })
+    queue(entry({ kind: 'vault', id: 'v1', action: 'delete' }))
+    await flush()
+    expect(dataOf(mocks.deleteVaultSecret)).toEqual({ id: 'v1', expectedUpdatedAt: 'base' })
+
+    mocks.deleteVaultSecret.mockClear()
+    mocks.state.pending = []
+    seedLocal('vault', { ...vaultRow({ id: 'v2', pendingKind: 'delete' }) })
+    queue(entry({ kind: 'vault', id: 'v2', key: 'vault:v2' }))
+    await flush()
+    expect(dataOf(mocks.deleteVaultSecret)).toEqual({ id: 'v2', expectedUpdatedAt: null })
+
+    mocks.deleteVaultSecret.mockClear()
+    mocks.state.pending = []
+    seedLocal('vault', { ...vaultRow({ id: 'v3', pendingKind: 'create' }) })
+    mocks.getLocalRow.mockResolvedValueOnce(vaultRow({ id: 'v3' }))
+    queue(entry({ kind: 'vault', id: 'v3', action: 'delete', key: 'vault:v3' }))
+    await flush()
+    expect(mocks.deleteVaultSecret).not.toHaveBeenCalled()
+
+    mocks.state.pending = []
+    queue(entry({ kind: 'vault', id: 'missing', action: 'delete', key: 'vault:missing' }))
+    await flush()
+    expect(dataOf(mocks.deleteVaultSecret)).toEqual({ id: 'missing', expectedUpdatedAt: null })
+
+    mocks.state.pending = []
+    queue(entry({ kind: 'vault', id: 'missing-up', key: 'vault:missing-up' }))
+    await flush()
+    expect(mocks.updateVaultSecret).not.toHaveBeenCalled()
+  })
+})
+
+describe('totp sync', () => {
+  const totpRow = (overrides: Record<string, unknown> = {}) => ({
+    id: 't1',
+    encryptedSecret: 'enc-secret',
+    metadata: undefined,
+    pendingMetadata: undefined,
+    issuer: 'Issuer',
+    accountName: 'Account Name',
+    account: 'account',
+    pendingAccount: undefined,
+    url: 'otpauth://totp',
+    algorithm: 'SHA1',
+    digits: 6,
+    period: 30,
+    dek: 'dek-value',
+    isPublic: undefined as boolean | undefined,
+    isGuest: undefined as boolean | undefined,
+    isShared: undefined as boolean | undefined,
+    workspaceId: undefined,
+    pendingKind: undefined,
+    shareChanged: undefined,
+    updatedAt: '2026-01-01T00:00:00Z',
+    ...overrides,
+  })
+
+  it('creates authenticators with account precedence, metadata fallback, and sharing', async () => {
+    await startSync()
+    mocks.createTotpSecret.mockResolvedValue({ updatedAt: 'v1' })
+    mocks.setTotpSecretPublic.mockResolvedValue({ updatedAt: 'v2' })
+    seedLocal('totp', {
+      ...totpRow({
+        pendingKind: 'create',
+        pendingAccount: '  ',
+        issuer: 'Issuer',
+        pendingMetadata: JSON.stringify({ custom: true }),
+        workspaceId: 'ws1',
+        shareChanged: true,
+        isPublic: true,
+      }),
+      pendingBaseUpdatedAt: 'base',
+    })
+    queue(entry({ kind: 'totp', id: 't1' }))
+    await flush()
+    expect(dataOf(mocks.createTotpSecret)).toEqual({
+      id: 't1',
+      account: 'Issuer',
+      encryptedSecret: 'enc-secret',
+      metadata: JSON.stringify({ custom: true }),
+      workspaceId: 'ws1',
+    })
+    expect(dataOf(mocks.setTotpSecretPublic)).toEqual({
+      id: 't1',
+      isPublic: true,
+      expectedUpdatedAt: 'v1',
+    })
+
+    mocks.state.pending = []
+    mocks.createTotpSecret.mockClear()
+    mocks.setTotpSecretPublic.mockClear()
+    seedLocal('totp', {
+      ...totpRow({
+        id: 't2',
+        pendingKind: 'create',
+        pendingAccount: 'Pending',
+        metadata: JSON.stringify({ extra: 'x', isPublic: true }),
+        pendingMetadata: undefined,
+        issuer: undefined,
+        url: undefined,
+        dek: undefined,
+        isPublic: true,
+        isGuest: true,
+        isShared: true,
+      }),
+    })
+    queue(entry({ kind: 'totp', id: 't2', key: 'totp:t2' }))
+    await flush()
+    const created2 = dataOf(mocks.createTotpSecret) as Record<string, unknown>
+    expect(created2.account).toBe('Pending')
+    expect(JSON.parse(created2.metadata as string)).toEqual({
+      extra: 'x',
+      accountName: 'Account Name',
+      algorithm: 'SHA1',
+      digits: 6,
+      period: 30,
+      isPublic: true,
+      isGuest: true,
+      isShared: true,
+    })
+    expect(dataOf(mocks.setTotpSecretPublic)).toMatchObject({
+      id: 't2',
+      isPublic: true,
+    })
+
+    mocks.state.pending = []
+    mocks.createTotpSecret.mockClear()
+    mocks.setTotpSecretPublic.mockClear()
+    seedLocal('totp', {
+      ...totpRow({
+        id: 't3',
+        pendingKind: 'create',
+        pendingAccount: undefined,
+        issuer: undefined,
+        accountName: undefined,
+        account: undefined,
+        isPublic: false,
+      }),
+    })
+    queue(entry({ kind: 'totp', id: 't3', key: 'totp:t3' }))
+    await flush()
+    expect((dataOf(mocks.createTotpSecret) as Record<string, unknown>).account).toBe('Authenticator')
+    expect(mocks.setTotpSecretPublic).not.toHaveBeenCalled()
+
+    mocks.createTotpSecret.mockClear()
+    mocks.state.pending = []
+    seedLocal('totp', {
+      ...totpRow({
+        id: 't4',
+        pendingKind: 'create',
+        issuer: undefined,
+        accountName: '  ',
+        account: 'Account Fallback',
+        isPublic: false,
+      }),
+    })
+    queue(entry({ kind: 'totp', id: 't4', key: 'totp:t4' }))
+    await flush()
+    expect((dataOf(mocks.createTotpSecret, 0) as Record<string, unknown>).account).toBe(
+      'Account Fallback',
+    )
+  })
+
+  it('short-circuits authenticator creation conflicts', async () => {
+    await startSync()
+    mocks.createTotpSecret.mockResolvedValue({ conflict: 'stale' })
+    seedLocal('totp', { ...totpRow({ pendingKind: 'create', isPublic: true }) })
+    queue(entry({ kind: 'totp', id: 't1' }))
+    await flush()
+    expect(mocks.setTotpSecretPublic).not.toHaveBeenCalled()
+
+    mocks.state.pending = []
+    mocks.createTotpSecret.mockResolvedValue({ updatedAt: 'v1' })
+    mocks.setTotpSecretPublic.mockResolvedValue({ conflict: 'trashed' })
+    seedLocal('totp', { ...totpRow({ id: 't2', pendingKind: 'create', isPublic: true }) })
+    queue(entry({ kind: 'totp', id: 't2', key: 'totp:t2' }))
+    await flush()
+    expect(mocks.setTotpSecretPublic).toHaveBeenCalled()
+  })
+
+  it('updates authenticators for every primary patch key', async () => {
+    await startSync()
+    mocks.updateTotpSecret.mockResolvedValue({ updatedAt: 'v1' })
+    seedLocal('totp', {
+      ...totpRow({ workspaceId: 'ws1' }),
+      pendingKind: 'update',
+    })
+    queue(entry({ kind: 'totp', id: 't1' }))
+    await flush()
+    expect(dataOf(mocks.updateTotpSecret)).toEqual({
+      id: 't1',
+      expectedUpdatedAt: null,
+      account: 'Issuer',
+      encryptedSecret: 'enc-secret',
+      metadata: expect.any(String),
+      workspaceId: 'ws1',
+    })
+
+    for (const key of ['account', 'accountName', 'issuer', 'url', 'pendingAccount']) {
+      mocks.updateTotpSecret.mockClear()
+      mocks.state.pending = []
+      seedLocal('totp', {
+        ...totpRow({ id: `a-${key}` }),
+        pendingKind: 'update',
+        pendingPatch: { [key]: true },
+      })
+      queue(entry({ kind: 'totp', id: `a-${key}`, key: `totp:a-${key}` }))
+      await flush()
+      expect(dataOf(mocks.updateTotpSecret)).toMatchObject({ id: `a-${key}`, expectedUpdatedAt: null })
+    }
+
+    for (const key of [
+      'pendingMetadata',
+      'issuer',
+      'accountName',
+      'url',
+      'algorithm',
+      'digits',
+      'period',
+      'dek',
+    ]) {
+      mocks.updateTotpSecret.mockClear()
+      mocks.state.pending = []
+      seedLocal('totp', {
+        ...totpRow({ id: `m-${key}`, pendingMetadata: JSON.stringify({ pending: true }) }),
+        pendingKind: 'update',
+        pendingPatch: { [key]: true },
+      })
+      queue(entry({ kind: 'totp', id: `m-${key}`, key: `totp:m-${key}` }))
+      await flush()
+      expect(dataOf(mocks.updateTotpSecret)).toMatchObject({ id: `m-${key}`, expectedUpdatedAt: null })
+    }
+
+    mocks.updateTotpSecret.mockClear()
+    mocks.state.pending = []
+    seedLocal('totp', {
+      ...totpRow({ id: 's1' }),
+      pendingKind: 'update',
+      pendingPatch: { encryptedSecret: true },
+    })
+    queue(entry({ kind: 'totp', id: 's1', key: 'totp:s1' }))
+    await flush()
+    expect(dataOf(mocks.updateTotpSecret)).toEqual({
+      id: 's1',
+      expectedUpdatedAt: null,
+      encryptedSecret: 'enc-secret',
+    })
+
+    mocks.updateTotpSecret.mockClear()
+    mocks.state.pending = []
+    seedLocal('totp', {
+      ...totpRow({ id: 'w1', workspaceId: 'ws9' }),
+      pendingKind: 'update',
+      pendingPatch: { workspaceId: true },
+    })
+    queue(entry({ kind: 'totp', id: 'w1', key: 'totp:w1' }))
+    await flush()
+    expect(dataOf(mocks.updateTotpSecret)).toEqual({
+      id: 'w1',
+      expectedUpdatedAt: null,
+      workspaceId: 'ws9',
+    })
+
+    mocks.updateTotpSecret.mockClear()
+    mocks.state.pending = []
+    seedLocal('totp', {
+      ...totpRow({
+        id: 'pm1',
+        pendingMetadata: JSON.stringify({ direct: 1 }),
+      }),
+      pendingKind: 'update',
+      pendingPatch: { pendingMetadata: true },
+    })
+    queue(entry({ kind: 'totp', id: 'pm1', key: 'totp:pm1' }))
+    await flush()
+    expect(dataOf(mocks.updateTotpSecret)).toMatchObject({
+      id: 'pm1',
+      expectedUpdatedAt: null,
+      metadata: JSON.stringify({ direct: 1 }),
+    })
+  })
+
+  it('skips authenticator primary updates for non-primary and sharing patches', async () => {
+    await startSync()
+    mocks.updateTotpSecret.mockResolvedValue({ updatedAt: 'v1' })
+    mocks.setTotpSecretPublic.mockResolvedValue({ updatedAt: 'v1' })
+    seedLocal('totp', {
+      ...totpRow(),
+      pendingKind: 'update',
+      pendingPatch: { unrelated: true, isPublic: true },
+    })
+    queue(entry({ kind: 'totp', id: 't1' }))
+    await flush()
+    expect(mocks.updateTotpSecret).not.toHaveBeenCalled()
+    expect(dataOf(mocks.setTotpSecretPublic)).toMatchObject({
+      id: 't1',
+      isPublic: false,
+      expectedUpdatedAt: null,
+    })
+
+    mocks.updateTotpSecret.mockClear()
+    mocks.setTotpSecretPublic.mockClear()
+    mocks.state.pending = []
+    seedLocal('totp', {
+      ...totpRow({ id: 't2', shareChanged: true }),
+      pendingKind: 'update',
+      pendingPatch: { account: true },
+    })
+    queue(entry({ kind: 'totp', id: 't2', key: 'totp:t2' }))
+    await flush()
+    expect(mocks.updateTotpSecret).toHaveBeenCalled()
+    expect(dataOf(mocks.setTotpSecretPublic)).toMatchObject({
+      id: 't2',
+      isPublic: false,
+      expectedUpdatedAt: 'v1',
+    })
+  })
+
+  it('short-circuits authenticator updates when primary or sharing conflicts', async () => {
+    await startSync()
+    mocks.updateTotpSecret.mockResolvedValue({ conflict: 'stale' })
+    seedLocal('totp', {
+      ...totpRow({ shareChanged: true }),
+      pendingKind: 'update',
+      pendingPatch: { account: true },
+    })
+    queue(entry({ kind: 'totp', id: 't1' }))
+    await flush()
+    expect(mocks.setTotpSecretPublic).not.toHaveBeenCalled()
+
+    mocks.state.pending = []
+    mocks.updateTotpSecret.mockResolvedValue({ updatedAt: 'v1' })
+    mocks.setTotpSecretPublic.mockResolvedValue({ conflict: 'trashed' })
+    seedLocal('totp', {
+      ...totpRow({ id: 't2', shareChanged: true }),
+      pendingKind: 'update',
+      pendingPatch: { account: true },
+    })
+    queue(entry({ kind: 'totp', id: 't2', key: 'totp:t2' }))
+    await flush()
+    expect(mocks.setTotpSecretPublic).toHaveBeenCalled()
+  })
+
+  it('deletes authenticators including pending delete rows and unsynced creates', async () => {
+    await startSync()
+    seedLocal('totp', { ...totpRow(), pendingBaseUpdatedAt: 'base' })
+    queue(entry({ kind: 'totp', id: 't1', action: 'delete' }))
+    await flush()
+    expect(dataOf(mocks.deleteTotpSecret)).toEqual({ id: 't1', expectedUpdatedAt: 'base' })
+
+    mocks.deleteTotpSecret.mockClear()
+    mocks.state.pending = []
+    seedLocal('totp', { ...totpRow({ id: 't2', pendingKind: 'delete' }) })
+    queue(entry({ kind: 'totp', id: 't2', key: 'totp:t2' }))
+    await flush()
+    expect(dataOf(mocks.deleteTotpSecret)).toEqual({ id: 't2', expectedUpdatedAt: null })
+
+    mocks.deleteTotpSecret.mockClear()
+    mocks.state.pending = []
+    seedLocal('totp', { ...totpRow({ id: 't3', pendingKind: 'create' }) })
+    mocks.getLocalRow.mockResolvedValueOnce(totpRow({ id: 't3' }))
+    queue(entry({ kind: 'totp', id: 't3', action: 'delete', key: 'totp:t3' }))
+    await flush()
+    expect(mocks.deleteTotpSecret).not.toHaveBeenCalled()
+
+    mocks.state.pending = []
+    queue(entry({ kind: 'totp', id: 'missing', action: 'delete', key: 'totp:missing' }))
+    await flush()
+    expect(dataOf(mocks.deleteTotpSecret)).toEqual({ id: 'missing', expectedUpdatedAt: null })
+
+    mocks.state.pending = []
+    queue(entry({ kind: 'totp', id: 'missing-up', key: 'totp:missing-up' }))
+    await flush()
+    expect(mocks.updateTotpSecret).not.toHaveBeenCalled()
+  })
+})
+
+describe('agent sync', () => {
+  const agentRow = (overrides: Record<string, unknown> = {}) => ({
+    id: 'a1',
+    title: 'Agent',
+    isPinned: false,
+    workspaceId: 'ws1',
+    isPublic: false,
+    shareChanged: undefined,
+    updatedAt: '2026-01-01T00:00:00Z',
+    ...overrides,
+  })
+
+  it('creates agent sessions with optional public sharing', async () => {
+    await startSync()
+    mocks.createAgentSession.mockResolvedValue({ updatedAt: 'v1' })
+    mocks.setAgentSessionPublic.mockResolvedValue({ updatedAt: 'v2' })
+    seedLocal('agent', {
+      ...agentRow({ shareChanged: true, isPublic: true }),
+      pendingAction: 'create',
+      pendingBaseUpdatedAt: 'base',
+    })
+    queue(entry({ kind: 'agent', id: 'a1' }))
+    await flush()
+    expect(dataOf(mocks.createAgentSession)).toEqual({
+      id: 'a1',
+      title: 'Agent',
+      workspaceId: 'ws1',
+    })
+    expect(dataOf(mocks.setAgentSessionPublic)).toEqual({
+      id: 'a1',
+      isPublic: true,
+      expectedUpdatedAt: 'v1',
+    })
+
+    mocks.state.pending = []
+    mocks.createAgentSession.mockClear()
+    mocks.setAgentSessionPublic.mockClear()
+    seedLocal('agent', {
+      ...agentRow({ id: 'a2', isPublic: false }),
+      pendingAction: 'create',
+    })
+    queue(entry({ kind: 'agent', id: 'a2', key: 'agent:a2' }))
+    await flush()
+    expect(mocks.setAgentSessionPublic).not.toHaveBeenCalled()
+  })
+
+  it('short-circuits agent creation conflicts', async () => {
+    await startSync()
+    mocks.createAgentSession.mockResolvedValue({ conflict: 'stale' })
+    seedLocal('agent', { ...agentRow({ isPublic: true }), pendingAction: 'create' })
+    queue(entry({ kind: 'agent', id: 'a1' }))
+    await flush()
+    expect(mocks.setAgentSessionPublic).not.toHaveBeenCalled()
+
+    mocks.state.pending = []
+    mocks.createAgentSession.mockResolvedValue({ updatedAt: 'v1' })
+    mocks.setAgentSessionPublic.mockResolvedValue({ conflict: 'trashed' })
+    seedLocal('agent', {
+      ...agentRow({ id: 'a2', isPublic: true }),
+      pendingAction: 'create',
+    })
+    queue(entry({ kind: 'agent', id: 'a2', key: 'agent:a2' }))
+    await flush()
+    expect(mocks.setAgentSessionPublic).toHaveBeenCalled()
+  })
+
+  it('updates agent sessions and chains sharing', async () => {
+    await startSync()
+    mocks.updateAgentSession.mockResolvedValue({ updatedAt: 'v1' })
+    mocks.setAgentSessionPublic.mockResolvedValue({ updatedAt: 'v2' })
+    seedLocal('agent', { ...agentRow(), pendingAction: 'update' })
+    queue(entry({ kind: 'agent', id: 'a1' }))
+    await flush()
+    expect(dataOf(mocks.updateAgentSession)).toEqual({
+      id: 'a1',
+      expectedUpdatedAt: null,
+      title: 'Agent',
+      isPinned: false,
+    })
+
+    mocks.updateAgentSession.mockClear()
+    mocks.state.pending = []
+    seedLocal('agent', {
+      ...agentRow({ id: 'a2' }),
+      pendingAction: 'update',
+      pendingPatch: { title: true },
+    })
+    queue(entry({ kind: 'agent', id: 'a2', key: 'agent:a2' }))
+    await flush()
+    expect(dataOf(mocks.updateAgentSession)).toEqual({
+      id: 'a2',
+      expectedUpdatedAt: null,
+      title: 'Agent',
+    })
+
+    mocks.updateAgentSession.mockClear()
+    mocks.state.pending = []
+    seedLocal('agent', {
+      ...agentRow({ id: 'a3', isPinned: true }),
+      pendingAction: 'update',
+      pendingPatch: { isPinned: true },
+    })
+    queue(entry({ kind: 'agent', id: 'a3', key: 'agent:a3' }))
+    await flush()
+    expect(dataOf(mocks.updateAgentSession)).toEqual({
+      id: 'a3',
+      expectedUpdatedAt: null,
+      isPinned: true,
+    })
+
+    mocks.updateAgentSession.mockClear()
+    mocks.setAgentSessionPublic.mockClear()
+    mocks.state.pending = []
+    seedLocal('agent', {
+      ...agentRow({ id: 'a4' }),
+      pendingAction: 'update',
+      pendingPatch: { isPublic: true },
+    })
+    queue(entry({ kind: 'agent', id: 'a4', key: 'agent:a4' }))
+    await flush()
+    expect(mocks.updateAgentSession).not.toHaveBeenCalled()
+    expect(dataOf(mocks.setAgentSessionPublic)).toMatchObject({
+      id: 'a4',
+      isPublic: false,
+      expectedUpdatedAt: null,
+    })
+
+    mocks.updateAgentSession.mockClear()
+    mocks.setAgentSessionPublic.mockClear()
+    mocks.state.pending = []
+    seedLocal('agent', {
+      ...agentRow({ id: 'a5', shareChanged: true }),
+      pendingAction: 'update',
+      pendingPatch: { title: true, isPublic: true },
+    })
+    queue(entry({ kind: 'agent', id: 'a5', key: 'agent:a5' }))
+    await flush()
+    expect(dataOf(mocks.setAgentSessionPublic)).toMatchObject({
+      id: 'a5',
+      expectedUpdatedAt: 'v1',
+    })
+  })
+
+  it('short-circuits agent updates when update or public conflicts', async () => {
+    await startSync()
+    mocks.updateAgentSession.mockResolvedValue({ conflict: 'stale' })
+    seedLocal('agent', {
+      ...agentRow({ shareChanged: true }),
+      pendingAction: 'update',
+      pendingPatch: { title: true },
+    })
+    queue(entry({ kind: 'agent', id: 'a1' }))
+    await flush()
+    expect(mocks.setAgentSessionPublic).not.toHaveBeenCalled()
+
+    mocks.state.pending = []
+    mocks.updateAgentSession.mockResolvedValue({ updatedAt: 'v1' })
+    mocks.setAgentSessionPublic.mockResolvedValue({ conflict: 'trashed' })
+    seedLocal('agent', {
+      ...agentRow({ id: 'a2', shareChanged: true }),
+      pendingAction: 'update',
+      pendingPatch: { title: true },
+    })
+    queue(entry({ kind: 'agent', id: 'a2', key: 'agent:a2' }))
+    await flush()
+    expect(mocks.setAgentSessionPublic).toHaveBeenCalled()
+  })
+
+  it('deletes agent sessions and skips unsynced creates or missing rows', async () => {
+    await startSync()
+    seedLocal('agent', { ...agentRow(), pendingBaseUpdatedAt: 'base' })
+    queue(entry({ kind: 'agent', id: 'a1', action: 'delete' }))
+    await flush()
+    expect(dataOf(mocks.deleteAgentSession)).toEqual({ id: 'a1', expectedUpdatedAt: 'base' })
+
+    mocks.deleteAgentSession.mockClear()
+    mocks.state.pending = []
+    seedLocal('agent', { ...agentRow({ id: 'a2' }), pendingAction: 'create' })
+    mocks.getLocalRow.mockResolvedValueOnce(agentRow({ id: 'a2' }))
+    queue(entry({ kind: 'agent', id: 'a2', action: 'delete', key: 'agent:a2' }))
+    await flush()
+    expect(mocks.deleteAgentSession).not.toHaveBeenCalled()
+
+    mocks.state.pending = []
+    queue(entry({ kind: 'agent', id: 'missing', action: 'delete', key: 'agent:missing' }))
+    await flush()
+    expect(dataOf(mocks.deleteAgentSession)).toEqual({ id: 'missing', expectedUpdatedAt: null })
+
+    mocks.state.pending = []
+    queue(entry({ kind: 'agent', id: 'missing-up', key: 'agent:missing-up' }))
+    await flush()
+    expect(mocks.updateAgentSession).not.toHaveBeenCalled()
+  })
+})
+
+describe('agent extras flush', () => {
+  it('syncs pending messages and checkpoints, skipping failures', async () => {
+    await startSync()
+    const listener = collectEvents(SYNC_EVENTS)
+    try {
+      mocks.listPendingAgentMessages.mockResolvedValue([
+        { id: 'm1', sessionId: 's1', content: 'hello' },
+        { id: 'm2', sessionId: 's2', content: 'fail' },
+      ])
+      mocks.runAgentTurn
+        .mockResolvedValueOnce({ ok: true })
+        .mockRejectedValueOnce(new Error('turn failed'))
+      mocks.listPendingAgentCheckpoints.mockResolvedValue([
+        { id: 'c1', sessionId: 's1', summary: 'sum', next: 'next', kind: 'note' },
+        { id: 'c2', sessionId: 's2', summary: 's', next: 'n', kind: 'note' },
+      ])
+      mocks.addAgentCheckpoint
+        .mockResolvedValueOnce({ ok: true })
+        .mockRejectedValueOnce(new Error('checkpoint failed'))
+      await flush()
+    } finally {
+      listener.stop()
+    }
+    expect(mocks.runAgentTurn).toHaveBeenNthCalledWith(1, {
+      data: { sessionId: 's1', content: 'hello' },
+    })
+    expect(mocks.runAgentTurn).toHaveBeenNthCalledWith(2, {
+      data: { sessionId: 's2', content: 'fail' },
+    })
+    expect(mocks.deleteLocalAgentMessage).toHaveBeenCalledTimes(1)
+    expect(mocks.deleteLocalAgentMessage).toHaveBeenCalledWith('m1')
+    expect(mocks.addAgentCheckpoint).toHaveBeenNthCalledWith(1, {
+      data: { id: 's1', summary: 'sum', next: 'next', kind: 'note' },
+    })
+    expect(mocks.deleteLocalAgentCheckpoint).toHaveBeenCalledTimes(1)
+    expect(mocks.deleteLocalAgentCheckpoint).toHaveBeenCalledWith('c1')
+    expect(listener.events).toEqual([
+      { type: 'kylrix-local-synced', detail: { kind: 'agent', id: 's1' } },
+      { type: 'kylrix-local-synced', detail: { kind: 'agent', id: 's1' } },
+    ])
+  })
+
+  it('stops message and checkpoint loops when going offline or disabled', async () => {
+    await startSync()
+    mocks.listPendingAgentMessages.mockResolvedValue([
+      { id: 'm1', sessionId: 's1', content: 'one' },
+      { id: 'm2', sessionId: 's1', content: 'two' },
+    ])
+    mocks.runAgentTurn.mockImplementationOnce(async () => {
+      mocks.state.online = false
+      return {}
+    })
+    mocks.listPendingAgentCheckpoints.mockResolvedValue([
+      { id: 'c1', sessionId: 's1', summary: 's', next: 'n', kind: 'note' },
+    ])
+    await flush()
+    expect(mocks.runAgentTurn).toHaveBeenCalledTimes(1)
+    expect(mocks.deleteLocalAgentMessage).toHaveBeenCalledWith('m1')
+    expect(mocks.addAgentCheckpoint).not.toHaveBeenCalled()
+
+    mocks.state.online = true
+    mocks.state.pending = []
+    mocks.listPendingAgentMessages.mockResolvedValue([
+      { id: 'm3', sessionId: 's2', content: 'one' },
+      { id: 'm4', sessionId: 's2', content: 'two' },
+    ])
+    mocks.runAgentTurn.mockImplementationOnce(async () => {
+      mod.setSyncEnabled(false)
+      return {}
+    })
+    mocks.listPendingAgentCheckpoints.mockResolvedValue([
+      { id: 'c2', sessionId: 's2', summary: 's', next: 'n', kind: 'note' },
+      { id: 'c3', sessionId: 's2', summary: 's', next: 'n', kind: 'note' },
+    ])
+    mocks.addAgentCheckpoint.mockImplementationOnce(async () => {
+      mocks.state.online = false
+      return {}
+    })
+    await flush()
+    expect(mocks.runAgentTurn).toHaveBeenCalledTimes(2)
+    expect(mocks.addAgentCheckpoint).not.toHaveBeenCalled()
+  })
+
+  it('stops checkpoint loops and ignores list failures', async () => {
+    await startSync()
+    mocks.listPendingAgentMessages.mockRejectedValue(new Error('list messages failed'))
+    mocks.listPendingAgentCheckpoints.mockRejectedValue(new Error('list checkpoints failed'))
+    await flush()
+    expect(mocks.runAgentTurn).not.toHaveBeenCalled()
+    expect(mocks.addAgentCheckpoint).not.toHaveBeenCalled()
+
+    mocks.state.pending = []
+    mocks.listPendingAgentMessages.mockResolvedValue([])
+    mocks.listPendingAgentCheckpoints.mockResolvedValue([
+      { id: 'c1', sessionId: 's1', summary: 's', next: 'n', kind: 'note' },
+      { id: 'c2', sessionId: 's1', summary: 's', next: 'n', kind: 'note' },
+    ])
+    mocks.addAgentCheckpoint.mockImplementationOnce(async () => {
+      mod.setSyncEnabled(false)
+      return {}
+    })
+    await flush()
+    expect(mocks.addAgentCheckpoint).toHaveBeenCalledTimes(1)
+    expect(mocks.deleteLocalAgentCheckpoint).toHaveBeenCalledTimes(1)
+    expect(mocks.deleteLocalAgentCheckpoint).toHaveBeenCalledWith('c1')
+  })
+})
