@@ -150,7 +150,6 @@ function FormDetailPage() {
       (Array.isArray(rawFields) && rawFields.some((field) => typeof field === 'string'))
     if (isLocal) {
       const local = liveForm as unknown as LocalForm
-      setPendingForm(local)
       if (localMode) {
         const detailFields =
           local.detailFields && local.detailFields.length > 0
@@ -162,8 +161,11 @@ function FormDetailPage() {
                 required: false,
                 options: [],
               }))
+        setPendingForm({ ...local, detailFields })
         setCachedDetail({ ...local, fields: detailFields })
         setHasDetail(true)
+      } else {
+        setPendingForm(local)
       }
       return
     }
@@ -419,7 +421,6 @@ function FormDetailPage() {
       .filter(Boolean)
 
   const save = async () => {
-    if (saving) return
     const clean = draftFields.filter((field) => field.label.trim())
     if (!title.trim()) {
       setError('Give the form a title')
@@ -433,7 +434,7 @@ function FormDetailPage() {
       (field) => CHOICE_TYPES.has(field.type) && splitOptions(field.options).length < 2,
     )
     if (badChoice) {
-      setError(`Add at least two options for "${badChoice.label.trim() || 'a choice question'}"`)
+      setError(`Add at least two options for "${badChoice.label.trim()}"`)
       return
     }
     const fields = clean.map((field) => ({
