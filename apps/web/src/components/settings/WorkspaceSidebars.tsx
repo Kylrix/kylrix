@@ -673,8 +673,7 @@ function localInputToIso(value: string): string | null {
   return Number.isFinite(date.getTime()) ? date.toISOString() : null
 }
 
-function expiryDaysFromNow(expiresAt: string | null): number | null {
-  if (!expiresAt) return null
+function expiryDaysFromNow(expiresAt: string): number | null {
   const parsed = Date.parse(expiresAt)
   if (!Number.isFinite(parsed)) return null
   return (parsed - Date.now()) / (24 * 60 * 60 * 1000)
@@ -694,8 +693,7 @@ function presetIsActive(expiresAt: string | null, expired: boolean, days: number
   if (remaining === null || remaining <= 0) return false
   if (days === 7) return remaining <= 7.5
   if (days === 30) return remaining > 7.5 && remaining <= 30.5
-  if (days === 90) return remaining > 30.5 && remaining <= 90.5
-  return false
+  return remaining > 30.5 && remaining <= 90.5
 }
 
 function InviteUsagePanel({
@@ -813,9 +811,7 @@ function ScopedInvitesContent({
     return { cachedDefault, cachedInvites }
   })
 
-  const [origin] = useState(() =>
-    typeof window !== 'undefined' ? window.location.origin : '',
-  )
+  const [origin] = useState(() => window.location.origin)
   const [defaultInvite, setDefaultInvite] = useState<WorkspaceInvite | null>(
     initial.cachedDefault,
   )
@@ -870,20 +866,13 @@ function ScopedInvitesContent({
 
   const applyInvite = (invite: WorkspaceInviteLink) => {
     if (invite.kind === 'default') {
-      const normalized = normalizeDefaultInvite(invite)
-      if (!normalized) return
       defaultMutationRef.current += 1
-      setDefaultInvite(normalized)
-      void writeCache(defaultCacheKey, [normalized]).catch(() => undefined)
+      setDefaultInvite(invite)
+      void writeCache(defaultCacheKey, [invite]).catch(() => undefined)
       return
     }
-    const normalized = normalizeScopedInvite(invite)
-    if (!normalized) return
     invitesMutationRef.current += 1
-    updateInvitesState((base) => [
-      normalized,
-      ...base.filter((item) => item.id !== normalized.id),
-    ])
+    updateInvitesState((base) => [invite, ...base.filter((item) => item.id !== invite.id)])
   }
 
   const findExistingMatch = (
@@ -974,7 +963,6 @@ function ScopedInvitesContent({
     setEnsuring(true)
     ensureTimerRef.current = setTimeout(() => {
       ensureTimerRef.current = null
-      if (selectionSeqRef.current !== seq) return
       void ensureInviteForSelection(seq, nextScope, nextKeychain)
     }, 220)
   }
@@ -1052,11 +1040,12 @@ function ScopedInvitesContent({
     }
   }, [workspaceId, defaultCacheKey, invitesCacheKey])
 
+  const scopedInvites = invites ?? []
   const activeLink: WorkspaceInviteLink | null =
     activeKey === 'default'
       ? defaultInvite
       : activeKey
-        ? (invites ?? []).find((invite) => invite.id === activeKey) ?? null
+        ? scopedInvites.find((invite) => invite.id === activeKey) ?? null
         : null
 
   const copyLink = async (key: string, code: string) => {
@@ -1398,7 +1387,6 @@ function ScopedInvitesContent({
     )
   }
 
-  const scopedInvites = invites ?? []
   const linkCount = scopedInvites.length + (defaultInvite ? 1 : 0)
   const activeLabel =
     activeLink?.kind === 'default'
