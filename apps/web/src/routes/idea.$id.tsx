@@ -140,7 +140,6 @@ function IdeaPageContent() {
   const [content, setContent] = useState(idea?.content ?? '')
   const [busy, setBusy] = useState(false)
   const [savedAt, setSavedAt] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
   const [tagDraft, setTagDraft] = useState('')
   const [cachedIdea, setCachedIdea] = useState<Idea | null>(null)
   const [pendingIdea, setPendingIdea] = useState<LocalIdea | null>(null)
@@ -156,39 +155,36 @@ function IdeaPageContent() {
     }
     setData(loaderData)
     setHydrated(Boolean(loaderData.idea))
-    if (typeof window === 'undefined') return
     let cancelled = false
     const isCancelled = () => cancelled
     const load = async () => {
       const snapshot = getShellState()
       const user = snapshot ? snapshot.user : await getCurrentSession().catch(() => null)
       let failed = false
-      if (user) {
-        let remote: Idea | null = null
-        try {
-          remote = await getIdea({ data: { id } })
-        } catch {
-          failed = true
-        }
-        if (isCancelled()) return
-        if (remote) {
-          setData({
-            signedIn: true,
-            idea: remote,
-            shared: null,
-            comments: [],
-            offline: false,
-            fromServer: false,
+      const remote: Idea | null = user
+        ? await getIdea({ data: { id } }).catch(() => {
+            failed = true
+            return null
           })
-          setHydrated(true)
-          if (remote.isPublic) {
-            const nextComments = await listNoteComments({ data: { noteId: remote.id } }).catch(
-              () => [],
-            )
-            if (!isCancelled()) setData((previous) => ({ ...previous, comments: nextComments }))
-          }
-          return
+        : null
+      if (isCancelled()) return
+      if (remote) {
+        setData({
+          signedIn: true,
+          idea: remote,
+          shared: null,
+          comments: [],
+          offline: false,
+          fromServer: false,
+        })
+        setHydrated(true)
+        if (remote.isPublic) {
+          const nextComments = await listNoteComments({ data: { noteId: remote.id } }).catch(
+            () => [],
+          )
+          if (!isCancelled()) setData((previous) => ({ ...previous, comments: nextComments }))
         }
+        return
       }
       const sharedIdea = await getPublicIdea({ data: { id } }).catch(() => null)
       if (isCancelled()) return
@@ -505,7 +501,6 @@ function IdeaPageContent() {
   const save = async () => {
     if (busy || !dirty) return
     setBusy(true)
-    setError(null)
     try {
       const local = buildPendingIdeaUpdate(current, { title, content })
       await saveLocalIdea(local)
@@ -596,7 +591,6 @@ function IdeaPageContent() {
   const remove = async () => {
     if (busy) return
     setBusy(true)
-    setError(null)
     try {
       if (pendingIdea?.pendingAction === 'create') {
         await deleteLocalIdea(id)
@@ -685,11 +679,6 @@ function IdeaPageContent() {
                   minHeight={320}
                   className="mt-5 text-[15px] leading-8 text-white"
                 />
-                {error && (
-                  <p className="mt-3 rounded-xl border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-white">
-                    {error}
-                  </p>
-                )}
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] pt-4">
                   <span className="text-[11px] font-medium text-white">
                     Updated {formatRelativeTime(current.updatedAt)}
