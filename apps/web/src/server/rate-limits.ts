@@ -132,6 +132,26 @@ function rateKeys(now: Date): { minuteKey: string; dayKey: string; minuteRetryAf
   }
 }
 
+export async function getUserDailyUsage(userId: string, now = new Date()): Promise<number> {
+  const dayKey = rateKeys(now).dayKey
+  try {
+    await ensureRateLimitSchema()
+    const result = await db.$client.execute({
+      sql: `SELECT
+        COALESCE((SELECT SUM(hour_count) FROM api_user_rate_state WHERE user_id = ? AND hour_key = ?), 0)
+        + COALESCE((SELECT SUM(hour_count) FROM pat_rate_state WHERE user_id = ? AND hour_key = ?), 0) AS used`,
+      args: [userId, dayKey, userId, dayKey],
+    })
+    return Number(result.rows.at(0)?.used ?? 0)
+  } catch (error) {
+    console.warn(
+      '[rate-limit] Failed to read daily usage:',
+      error instanceof Error ? error.message : String(error),
+    )
+    return 0
+  }
+}
+
 export async function enforceApiRateLimit(auth: BearerAuth): Promise<void> {
   if (selfHostedUnlockEnabled()) return
   const context = await resolveUserPlanContext(auth.userId)

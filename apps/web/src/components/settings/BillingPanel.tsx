@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import {
+  Activity,
   ArrowRight,
   Check,
   CreditCard,
@@ -57,6 +58,19 @@ function planPriceLine(tier: string, isContributor: boolean): string {
     default:
       return 'Free forever'
   }
+}
+
+function readBillingUsage(billing: BillingStatus): BillingStatus['usage'] | null {
+  const raw = (billing as Partial<BillingStatus>).usage
+  if (
+    !raw ||
+    typeof raw.callsToday !== 'number' ||
+    typeof raw.perDay !== 'number' ||
+    typeof raw.perMinute !== 'number'
+  ) {
+    return null
+  }
+  return raw
 }
 
 function BillingSection({
@@ -203,6 +217,15 @@ export function BillingPanel({
           : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white'
 
   const label = tierLabel(tier)
+  const usage = readBillingUsage(billing)
+  const usagePct =
+    usage && usage.perDay > 0
+      ? Math.min(100, Math.round((usage.callsToday / usage.perDay) * 100))
+      : 0
+  const usageBarPct =
+    usage && usage.callsToday > 0 ? Math.max(usagePct, 2) : usagePct
+  const usagePctLabel =
+    usage && usage.callsToday > 0 && usagePct === 0 ? '<1%' : `${usagePct}%`
 
   return (
     <div className="flex flex-col gap-5 pb-12">
@@ -329,6 +352,52 @@ export function BillingPanel({
           </div>
         )}
       </section>
+
+      {usage && (
+        <BillingSection
+          icon={Activity}
+          title="API & Tool Usage"
+          description="API, MCP, and agent calls counted against your daily quota (resets 00:00 UTC)."
+        >
+          <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3.5">
+            <div className="flex flex-wrap items-end justify-between gap-2">
+              <div>
+                <p className="text-[10px] font-black uppercase tracking-wider text-white">
+                  Calls today
+                </p>
+                <p className="mt-1 font-mono text-lg font-black text-[var(--ob-text-strong)]">
+                  {usage.callsToday.toLocaleString()}{' '}
+                  <span className="text-xs font-bold text-white">
+                    / {usage.perDay.toLocaleString()}
+                  </span>
+                </p>
+              </div>
+              <span className="rounded-full border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-1 font-mono text-[10px] font-bold text-white">
+                {usagePctLabel} used
+              </span>
+            </div>
+            <div
+              role="progressbar"
+              aria-label="Daily API and tool usage"
+              aria-valuemin={0}
+              aria-valuemax={usage.perDay}
+              aria-valuenow={Math.min(usage.callsToday, usage.perDay)}
+              className="mt-3 h-2 overflow-hidden rounded-full border border-[var(--ob-border)] bg-[var(--ob-surface)]"
+            >
+              <div
+                className="h-full rounded-full bg-[var(--ob-primary)]"
+                style={{ width: `${usageBarPct}%` }}
+              />
+            </div>
+            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[10px] text-white">
+              <span>{usage.perMinute.toLocaleString()} calls/min limit</span>
+              <span className="font-mono">
+                {Math.max(0, usage.perDay - usage.callsToday).toLocaleString()} remaining today
+              </span>
+            </div>
+          </div>
+        </BillingSection>
+      )}
 
       {isContributor && (
         <section className="rounded-[24px] border-2 border-[var(--ob-success)]/25 bg-[var(--ob-surface)] p-5 shadow-[0_18px_48px_-28px_rgba(0,0,0,0.85)] md:p-6">

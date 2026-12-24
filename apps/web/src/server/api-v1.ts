@@ -35,6 +35,11 @@ import {
 } from './db/schema'
 import { ensureUsernameForUser, ensureUsernameSchema } from './usernames'
 import { actorLimitsForUser } from './actor-auth'
+import {
+  getUserDailyUsage,
+  rateLimitsForTier,
+  UNVERIFIED_RATE_LIMITS,
+} from './rate-limits'
 import { appendAgentMessage } from './agents'
 import {
   buildHandoffMarkdown,
@@ -739,6 +744,10 @@ export async function apiListBillingCoins() {
 export async function apiBillingStatus(userId: string) {
   const context = await resolveUserPlanContext(userId)
   const { tier, expiresAt } = context
+  const limits = context.emailVerified
+    ? rateLimitsForTier(tier)
+    : UNVERIFIED_RATE_LIMITS
+  const callsToday = await getUserDailyUsage(userId)
 
   const transactions = await db
     .select()
@@ -762,6 +771,11 @@ export async function apiBillingStatus(userId: string) {
     seats: context.teamsAccess ? context.seats : null,
     expiresAt: tier === 'LIFETIME' ? null : expiresAt,
     source: tier === 'FREE' ? 'none' : 'subscription_row',
+    usage: {
+      callsToday,
+      perDay: limits.perDay,
+      perMinute: limits.perMinute,
+    },
     features: {
       teams: context.teamsAccess,
       scopedKeys: context.proAccess,
