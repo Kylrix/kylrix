@@ -49,6 +49,12 @@ function isPasskeyCancellation(error: unknown): boolean {
   return /cancel|not allowed|notallowed|dismiss|abort|not completed/.test(text)
 }
 
+function normalizeAuthMethods(raw: unknown): { google: boolean; github: boolean } {
+  if (!raw || typeof raw !== 'object') return { google: false, github: false }
+  const value = raw as { google?: unknown; github?: unknown }
+  return { google: value.google === true, github: value.github === true }
+}
+
 function hasSignedOAuthQuery(): boolean {
   return new URLSearchParams(window.location.search).has('sig')
 }
@@ -166,8 +172,8 @@ export function AuthForm({
     if (stored) setLastUsed(stored as Method)
     let cancelled = false
     void getAuthMethods()
-      .then((methods) => {
-        if (!cancelled) setProviders(methods)
+      .then((methods: unknown) => {
+        if (!cancelled) setProviders(normalizeAuthMethods(methods))
       })
       .catch(() => {})
     return () => {

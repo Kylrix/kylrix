@@ -115,9 +115,12 @@ export function useLiveUserSearch(
     setError(null)
     const timer = window.setTimeout(() => {
       void searchUsers({ data: { query: trimmed, limit } })
-        .then((results) => {
+        .then((results: unknown) => {
           if (seq !== seqRef.current) return
-          setRemote({ fingerprint: needle, results })
+          setRemote({
+            fingerprint: needle,
+            results: Array.isArray(results) ? (results as UserSearchResult[]) : [],
+          })
           setError(null)
         })
         .catch((caught) => {

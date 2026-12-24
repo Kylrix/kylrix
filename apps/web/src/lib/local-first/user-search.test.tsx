@@ -164,6 +164,18 @@ describe('useLiveUserSearch', () => {
     expect(result.current.loading).toBe(true)
   })
 
+  it('normalizes malformed remote search payloads', async () => {
+    vi.useFakeTimers()
+    mocks.searchUsers.mockResolvedValueOnce(undefined)
+    const { result } = renderHook(() => useLiveUserSearch('ali'))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(180)
+    })
+    expect(result.current.results).toEqual([])
+    expect(result.current.loading).toBe(false)
+    expect(result.current.error).toBeNull()
+  })
+
   it('resubscribes cached results on local changes and disables short or hidden searches', async () => {
     vi.useFakeTimers()
     setCache([{ id: 'u1', name: 'One', username: 'one' }])

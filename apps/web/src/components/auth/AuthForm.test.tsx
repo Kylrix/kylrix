@@ -265,6 +265,19 @@ describe('AuthForm', () => {
     minimal.view.unmount()
   })
 
+  it('ignores malformed auth method payloads', async () => {
+    const payloads: unknown[] = [undefined, 'bad', {}]
+    for (const payload of payloads) {
+      mocks.getAuthMethods.mockResolvedValueOnce(payload)
+      const { view } = renderHarness()
+      await flush()
+      expect(screen.queryByRole('button', { name: /Continue with Google/ })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /Continue with GitHub/ })).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /Continue with Email/ })).toBeInTheDocument()
+      view.unmount()
+    }
+  })
+
   it('handles social sign-in loading, callback paths, errors, and fallbacks', async () => {
     mocks.getAuthMethods.mockResolvedValue({ google: true, github: true })
     const first = renderHarness()

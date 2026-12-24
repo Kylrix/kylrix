@@ -220,6 +220,10 @@ function WorkspaceDetailsCard({ workspace }: { workspace: Workspace }) {
   )
 }
 
+function normalizeMembers(raw: unknown): WorkspaceMemberView[] {
+  return Array.isArray(raw) ? (raw as WorkspaceMemberView[]) : []
+}
+
 function WorkspaceCollaboratorsCard({
   workspaceId,
   workspaceName,
@@ -248,9 +252,9 @@ function WorkspaceCollaboratorsCard({
     let cancelled = false
     const load = async () => {
       try {
-        const rows = await listWorkspaceMembers({ data: { workspaceId } })
+        const rows: unknown = await listWorkspaceMembers({ data: { workspaceId } })
         if (!cancelled) {
-          setMembers(rows)
+          setMembers(normalizeMembers(rows))
           if (!collaborationDisabled) {
             void ensureWorkspaceKey(workspaceId).catch(() => undefined)
           }

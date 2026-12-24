@@ -318,6 +318,12 @@ describe('WorkspaceSettings', () => {
     expect(screen.getByText('Could not load collaborators')).toBeInTheDocument()
     failedString.unmount()
 
+    mocks.listWorkspaceMembers.mockResolvedValueOnce(undefined)
+    const malformed = render(<WorkspaceSettings />)
+    await flush()
+    expect(screen.getByText('No collaborators yet.')).toBeInTheDocument()
+    malformed.unmount()
+
     mocks.listWorkspaceMembers.mockResolvedValueOnce([])
     mocks.ensureWorkspaceKey.mockRejectedValueOnce(new Error('key error'))
     const empty = render(<WorkspaceSettings />)
