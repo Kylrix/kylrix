@@ -143,7 +143,6 @@ function IdeaComposerContent({
     const v = valuesRef.current
     const hasContent = Boolean(v.title.trim() || v.content.trim())
     if (!hasContent && !draftRef.current) return
-    if (timerRef.current) window.clearTimeout(timerRef.current)
     timerRef.current = window.setTimeout(() => {
       timerRef.current = null
       void persistRef.current()
@@ -159,10 +158,6 @@ function IdeaComposerContent({
   useEffect(() => {
     return () => {
       if (skipCleanupRef.current) return
-      if (timerRef.current) {
-        window.clearTimeout(timerRef.current)
-        timerRef.current = null
-      }
       void persistRef.current()
     }
   }, [])
@@ -194,8 +189,7 @@ function IdeaComposerContent({
         window.clearTimeout(timerRef.current)
         timerRef.current = null
       }
-      const saved = await persistDraft()
-      if (!saved) return
+      const saved = (await persistDraft())!
       await enqueuePending('idea', saved.id, 'upsert')
       nudgeSync()
       onLocalSaved?.(saved)
