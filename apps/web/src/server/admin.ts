@@ -265,15 +265,13 @@ function formatRecentDate(raw: unknown): string {
   if (Number.isFinite(parsed.getTime())) return parsed.toISOString()
   const asNumber = Number(text)
   if (Number.isFinite(asNumber)) {
-    return new Date(asNumber > 100_000_000_000 ? asNumber : asNumber * 1000).toISOString()
+    const date = new Date(asNumber > 100_000_000_000 ? asNumber : asNumber * 1000)
+    if (Number.isFinite(date.getTime())) return date.toISOString()
   }
   return new Date().toISOString()
 }
 
-function parseRecord(raw: unknown): JsonObject {
-  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-    return { ...(raw as JsonObject) }
-  }
+function parseRecord(raw: string | null | undefined): JsonObject {
   if (typeof raw !== 'string' || !raw.trim()) return {}
   try {
     const parsed: unknown = JSON.parse(raw)
@@ -761,7 +759,7 @@ async function listAdminUsersCore(
 ): Promise<AdminUserListResult> {
     const search = String(data.search || '').trim().toLowerCase()
     const verifiedOnly = Boolean(data.verifiedOnly)
-    const limit = Math.min(Math.max(Number(data.limit || 100), 1), 200)
+    const limit = Math.min(Math.max(Number(data.limit), 1), 200)
 
     try {
       const where: string[] = []
@@ -941,15 +939,14 @@ async function createAdminCouponCore(
     const isLifetime = planId.includes('LIFETIME')
     const effectiveMonths = isLifetime
       ? null
-      : normalizePlanMonths(planId, Number(data.months) || 1)
+      : normalizePlanMonths(planId, Number(data.months))
     const created: AdminCouponRow[] = []
+    const status = String(data.status || 'active').toLowerCase()
 
     for (const targetUserId of targets) {
       const id = ulid()
       const discount = Math.min(Math.max(Number(data.discountPercent) || 0, 0), 100)
-      const redemptionLimit = targetUserId
-        ? 1
-        : Math.max(1, Number(data.redemptionLimit) || 1)
+      const redemptionLimit = targetUserId ? 1 : Math.max(1, Number(data.redemptionLimit))
       const metadata = JSON.stringify({
         scope,
         source: 'admin.coupons',
@@ -963,7 +960,7 @@ async function createAdminCouponCore(
         title: data.title?.trim() || null,
         note: data.note?.trim() || null,
         targetUserId: targetUserId || null,
-        status: String(data.status || 'active').toLowerCase(),
+        status,
         discountPercent: discount,
         discountPercentage: discount,
         redemptionLimit,
@@ -983,7 +980,7 @@ async function createAdminCouponCore(
         id,
         title: row.title ?? null,
         note: row.note ?? null,
-        status: row.status ?? 'active',
+        status,
         discountPercent: discount,
         redemptionLimit,
         redemptionCount: 0,
@@ -1462,7 +1459,7 @@ async function queryBillingSummary(): Promise<AdminBillingSummary> {
 }
 
 async function queryBillingOverview(data: AdminBillingInput): Promise<AdminBillingOverview> {
-  const limit = Math.min(Math.max(Number(data.limit || 100), 1), 200)
+  const limit = Math.min(Math.max(Number(data.limit), 1), 200)
   const search = String(data.search || '').trim().toLowerCase()
   const provider = String(data.provider || '').trim().toLowerCase()
   const where: string[] = []
@@ -2016,12 +2013,13 @@ function validateAdminDocumentInput(input: unknown): AdminDocumentInput {
 function formatDisplayDate(value: string | null | undefined): string {
   if (!value) return '—'
   const date = new Date(value)
-  if (!Number.isFinite(date.getTime())) return value
-  return date.toLocaleString('en-US', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-    timeZone: 'UTC',
-  }) + ' UTC'
+  return (
+    date.toLocaleString('en-US', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+      timeZone: 'UTC',
+    }) + ' UTC'
+  )
 }
 
 function formatMoney(value: number, currency = 'USD'): string {
@@ -2481,7 +2479,7 @@ async function generateAdminDocumentCore(
     await recordAdminAudit(admin, 'admin.compliance.document', {
       ...auditContextOptions(context),
       resourceType: 'compliance_document',
-      resourceId: data.kind === 'transaction' ? data.transactionId || null : null,
+      resourceId: data.kind === 'transaction' ? (data.transactionId as string) : null,
       metadata: {
         kind: result.kind,
         filename: result.filename,
