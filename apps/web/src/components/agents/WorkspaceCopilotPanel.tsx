@@ -466,10 +466,6 @@ function WorkspaceCopilotPanelContent({
       openSearch(query)
       return
     }
-    if (!signedIn) {
-      setError('Sign in to send a message to your workspace agent.')
-      return
-    }
     setSending(true)
     sendingRef.current = true
     setError(null)
@@ -506,7 +502,7 @@ function WorkspaceCopilotPanelContent({
         setSessions((prev) =>
           sortSessions(prev.map((item) => (item.id === queued.id ? queued : item))),
         )
-        if (activeSessionId === queued.id) setActiveSessionTitle(seedTitle)
+        setActiveSessionTitle(seedTitle)
       }
 
       const needsServerSession =
@@ -569,7 +565,7 @@ function WorkspaceCopilotPanelContent({
         await runAgentTurn({ data: { sessionId: session.id, content: text } })
         setOptimistic(null)
         await refreshMessages(session)
-        const rows = await fetchSessions().catch(() => [])
+        const rows = await fetchSessions()
         if (rows.length > 0) {
           sessionSigRef.current = sessionSignature(rows)
           setSessions(rows)
@@ -613,9 +609,8 @@ function WorkspaceCopilotPanelContent({
       setRenamingId(null)
       return
     }
-    const session = sessions.find((row) => row.id === id)
+    const session = sessions.find((row) => row.id === id) as SessionRow
     setRenamingId(null)
-    if (!session) return
     setSessions((prev) => prev.map((row) => (row.id === id ? { ...row, title } : row)))
     if (activeSessionId === id) setActiveSessionTitle(title)
     const queued = await persistLocalPatch(session, { title }).catch(() => null)
