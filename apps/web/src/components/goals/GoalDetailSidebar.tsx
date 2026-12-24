@@ -89,15 +89,11 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   const [loading, setLoading] = useState(!initialCached)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const goalRef = useRef<GoalView | null>(goal)
   goalRef.current = goal
   const timerRef = useRef<number | null>(null)
   const pendingPatchRef = useRef<GoalPatch | null>(null)
   const dirtyRef = useRef(false)
-  const savePatchRef = useRef<
-    (patch: GoalPatch, shareChanged?: boolean, typing?: boolean) => Promise<void>
-  >(async () => {})
 
   const applyGoal = (next: GoalView | null) => {
     setGoal(next)
@@ -189,6 +185,9 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     nudgeSync(typing ? { typing: true } : {})
     setSaved(true)
   }
+  const savePatchRef = useRef<
+    (patch: GoalPatch, shareChanged?: boolean, typing?: boolean) => Promise<void>
+  >(patchLocal)
   savePatchRef.current = patchLocal
 
   useEffect(() => {
@@ -215,22 +214,15 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     if (!changed) {
       dirtyRef.current = false
       pendingPatchRef.current = null
-      if (timerRef.current) {
-        window.clearTimeout(timerRef.current)
-        timerRef.current = null
-      }
       return
     }
     dirtyRef.current = true
     pendingPatchRef.current = patch
-    if (timerRef.current) window.clearTimeout(timerRef.current)
     timerRef.current = window.setTimeout(() => {
       timerRef.current = null
-      const latest = pendingPatchRef.current
-      if (!latest) return
       pendingPatchRef.current = null
       void savePatchRef
-        .current(latest, Boolean(goalRef.current?.shareChanged), true)
+        .current(patch, Boolean(goalRef.current?.shareChanged), true)
         .finally(() => {
           if (!pendingPatchRef.current) dirtyRef.current = false
         })
@@ -245,10 +237,6 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
 
   useEffect(() => {
     return () => {
-      if (timerRef.current) {
-        window.clearTimeout(timerRef.current)
-        timerRef.current = null
-      }
       const pending = pendingPatchRef.current
       pendingPatchRef.current = null
       if (pending) {
@@ -273,8 +261,7 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     [api],
   )
 
-  const save = async () => {
-    if (!goal || busy || !title.trim()) return
+  const save = async (target: GoalView) => {
     if (timerRef.current) {
       window.clearTimeout(timerRef.current)
       timerRef.current = null
@@ -282,7 +269,6 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     pendingPatchRef.current = null
     dirtyRef.current = false
     setBusy(true)
-    setError(null)
     const due = dueDate
       ? toDateInputValue(dueDate).length === 10
         ? new Date(`${toDateInputValue(dueDate)}T12:00:00`).toISOString()
@@ -290,7 +276,7 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       : null
     const patch = { title, description, status, priority, dueDate: due, tags }
     try {
-      await patchLocal(patch, Boolean(goal.shareChanged))
+      await patchLocal(patch, Boolean(target.shareChanged))
     } finally {
       setBusy(false)
     }
@@ -298,43 +284,39 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
 
   const shareUrl = (targetId: string) => `${window.location.origin}/goal/${targetId}`
 
-  const setShared = async (next: boolean): Promise<string | null> => {
-    if (!goal) return null
+  const setShared = async (target: GoalView, next: boolean): Promise<string | null> => {
     await patchLocal({ isPublic: next }, true)
-    return next ? shareUrl(goal.id) : null
+    return next ? shareUrl(target.id) : null
   }
 
-  const openSharePanel = () => {
-    if (!goal) return
+  const openSharePanel = (target: GoalView) => {
     openShare({
       resourceType: 'goal',
-      resourceId: goal.id,
-      title: goal.title || 'Untitled',
-      isPublic: goal.isPublic,
+      resourceId: target.id,
+      title: target.title || 'Untitled',
+      isPublic: target.isPublic,
       accentColor: '#A855F7',
       description: 'Share this goal with a public link. Stop sharing anytime from this panel.',
-      getShareUrl: async () => (goal.isPublic ? shareUrl(goal.id) : setShared(true)),
-      enableShare: () => setShared(true),
+      getShareUrl: async () => (target.isPublic ? shareUrl(target.id) : setShared(target, true)),
+      enableShare: () => setShared(target, true),
       disableShare: async () => {
-        await setShared(false)
+        await setShared(target, false)
       },
     })
   }
 
-  const toggleReminder = async () => {
-    if (!goal || busy) return
+  const toggleReminder = async (target: GoalView) => {
     setBusy(true)
     try {
       const next = !reminderEnabled
       setReminderEnabled(next)
-      await patchLocal({ reminderEnabled: next }, Boolean(goal.shareChanged))
+      await patchLocal({ reminderEnabled: next }, Boolean(target.shareChanged))
     } finally {
       setBusy(false)
     }
   }
 
-  const remove = async () => {
-    if (!goal || busy) return
+  const remove = async (target: GoalView) => {
     setBusy(true)
     try {
       if (timerRef.current) {
@@ -343,11 +325,11 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       }
       pendingPatchRef.current = null
       dirtyRef.current = false
-      if (goal.localOnly && goal.pendingAction === 'create') {
+      if (target.localOnly && target.pendingAction === 'create') {
         await deleteLocalGoal(id).catch(() => {})
         await cancelPending('goal', id)
       } else {
-        await saveLocalGoal(buildPendingGoalDelete(goal))
+        await saveLocalGoal(buildPendingGoalDelete(target))
         await enqueuePending('goal', id, 'delete')
         nudgeSync()
       }
@@ -406,7 +388,7 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
           <>
             <button
               type="button"
-              onClick={() => void toggleReminder()}
+              onClick={() => void toggleReminder(goal)}
               disabled={busy}
               title={reminderEnabled ? 'Turn off reminder' : 'Remind me before due date'}
               className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all disabled:opacity-40 ${
@@ -419,7 +401,7 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
             </button>
             <button
               type="button"
-              onClick={openSharePanel}
+              onClick={() => openSharePanel(goal)}
               disabled={busy}
               title={goal.isPublic ? 'Manage sharing' : 'Share publicly'}
               className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all disabled:opacity-40 ${
@@ -436,7 +418,7 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   title={goal.title || 'Untitled'}
   workspaceId={goal.workspaceId ?? null}
   row={goal}
-  onDelete={remove}
+  onDelete={() => void remove(goal)}
   disabled={busy}
 />
           </>
@@ -450,7 +432,7 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
             </span>
             <div className="flex items-center gap-2">
               <SidebarDoneButton
-                onClick={() => void save()}
+                onClick={() => void save(goal)}
                 busy={busy}
                 disabled={!title.trim()}
                 label="Save goal"
@@ -659,11 +641,6 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
             updatedAt={goal.updatedAt}
           />
 
-          {error && (
-            <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-white">
-              {error}
-            </p>
-          )}
         </div>
       )}
     </SidebarFrame>
