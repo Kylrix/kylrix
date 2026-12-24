@@ -526,8 +526,7 @@ function isGoalDone(status: unknown): boolean {
 
 export function extractTitleSnippet(content: string, maxLen = 60): string {
   if (!content || !content.trim()) return 'Quick Idea'
-  const lines = content.trim().split('\n')
-  const firstNonEmpty = lines.find((line) => line.trim().length > 0) ?? content
+  const firstNonEmpty = content.trim().split('\n')[0]
   let cleaned = firstNonEmpty
     .replace(/^```[a-z0-9_-]*\s*/i, '')
     .replace(/^[#>\-*\d.\s]+/, '')
@@ -761,7 +760,7 @@ export async function searchAndRankWorkspaceItems(
   if (
     candidates.length > 0 &&
     candidates[0].score >= 600 &&
-    candidates[0].score > (candidates[1]?.score ?? 0) + 150
+    candidates[0].score > candidates[1].score + 150
   ) {
     return { exact: candidates[0], topMatches: candidates.slice(0, 3) }
   }
@@ -983,7 +982,7 @@ type DiscordIdea = { id: string; title: string; content: string }
 type DiscordGoal = { id: string; title: string; description: string; status: string }
 type DiscordWorkspace = { id: string; name: string; description?: string | null }
 
-function buildIdeasEmbed(ideas: DiscordIdea[], isLinked = true): ResponseData {
+function buildIdeasEmbed(ideas: DiscordIdea[]): ResponseData {
   const fields: EmbedField[] =
     ideas.length > 0
       ? ideas.map((idea, index) => ({
@@ -994,9 +993,7 @@ function buildIdeasEmbed(ideas: DiscordIdea[], isLinked = true): ResponseData {
       : [
           {
             name: 'No Ideas Found',
-            value: isLinked
-              ? 'Create your first idea using `/idea title: ...`'
-              : 'Create an idea with `/idea` or connect your account with `/pair`.',
+            value: 'Create your first idea using `/idea title: ...`',
             inline: false,
           },
         ]
@@ -1036,9 +1033,7 @@ function buildIdeasEmbed(ideas: DiscordIdea[], isLinked = true): ResponseData {
     embeds: [
       {
         title: '💡 Ideas',
-        description: isLinked
-          ? 'Your recent ideas:'
-          : `💡 *Guest mode.* Use \`/pair\` to connect your ${BRAND} account.\n\nYour ideas:`,
+        description: 'Your recent ideas:',
         color: 0x6366f1,
         fields,
       },
@@ -1047,7 +1042,7 @@ function buildIdeasEmbed(ideas: DiscordIdea[], isLinked = true): ResponseData {
   }
 }
 
-function buildGoalsEmbed(goals: DiscordGoal[], isLinked = true): ResponseData {
+function buildGoalsEmbed(goals: DiscordGoal[]): ResponseData {
   const fields: EmbedField[] =
     goals.length > 0
       ? goals.map((goal, index) => {
@@ -1061,7 +1056,7 @@ function buildGoalsEmbed(goals: DiscordGoal[], isLinked = true): ResponseData {
       : [
           {
             name: 'No Goals Found',
-            value: isLinked ? 'Create a new goal using `/goal title: ...`' : 'Create a goal with `/goal` or connect your account with `/pair`.',
+            value: 'Create a new goal using `/goal title: ...`',
             inline: false,
           },
         ]
@@ -1087,7 +1082,7 @@ function buildGoalsEmbed(goals: DiscordGoal[], isLinked = true): ResponseData {
         emoji: { name: '🗑️' },
       })
     })
-    if (buttons.length > 0) components.push({ type: 1, components: buttons.slice(0, 5) })
+    components.push({ type: 1, components: buttons.slice(0, 5) })
   }
 
   components.push({
@@ -1103,9 +1098,7 @@ function buildGoalsEmbed(goals: DiscordGoal[], isLinked = true): ResponseData {
     embeds: [
       {
         title: '🎯 Goals',
-        description: isLinked
-          ? 'Your recent goals:'
-          : `💡 *Guest mode.* Use \`/pair\` to connect your ${BRAND} account.\n\nYour goals:`,
+        description: 'Your recent goals:',
         color: 0x6366f1,
         fields,
       },
@@ -1269,8 +1262,7 @@ function json(body: unknown, status = 200, headers?: Record<string, string>): Re
 
 function ephemeralResponder(isExistingEphemeral: boolean) {
   return (body: InteractionResponse): Response => {
-    if (body.type !== 4 && body.type !== 7) return json(body)
-    const data: ResponseData = { ...(body.data ?? {}), flags: ((body.data?.flags ?? 0) | 64) }
+    const data: ResponseData = { ...(body.data as ResponseData), flags: 64 }
     const type = body.type === 7 && !isExistingEphemeral ? 4 : body.type
     return json({ ...body, type, data })
   }
@@ -1311,7 +1303,7 @@ async function handleComponent(
       return { type: 4, data: { content: NOT_LINKED_IDEAS } }
     }
     const ideas = await listIdeasForDiscord(callerId, actor, 25).catch(() => [])
-    return { type: 7, data: buildIdeasEmbed(ideas, isLinked) }
+    return { type: 7, data: buildIdeasEmbed(ideas) }
   }
 
   if (customId === 'btn_goals' || selectedValue === 'val_goals') {
@@ -1319,7 +1311,7 @@ async function handleComponent(
       return { type: 4, data: { content: NOT_LINKED_GOALS } }
     }
     const goals = await listGoalsForDiscord(callerId, actor, 25).catch(() => [])
-    return { type: 7, data: buildGoalsEmbed(goals, isLinked) }
+    return { type: 7, data: buildGoalsEmbed(goals) }
   }
 
   if (
@@ -1643,7 +1635,7 @@ async function handleComponent(
 
   if (customId.startsWith('share_pick:')) {
     const parts = customId.split(':')
-    const pickKind = parts[1] ?? 'idea'
+    const pickKind = parts[1] || 'idea'
     const pickId = parts[2] ?? ''
 
     if (pickKind === 'vault') {
@@ -1768,7 +1760,7 @@ async function handleCommand(
     case 'ideas': {
       if (!isLinked) return { type: 4, data: { content: NOT_LINKED_IDEAS } }
       const ideas = await listIdeasForDiscord(callerId, actor, 25).catch(() => [])
-      return { type: 4, data: buildIdeasEmbed(ideas, isLinked) }
+      return { type: 4, data: buildIdeasEmbed(ideas) }
     }
 
     case 'note':
@@ -2014,7 +2006,7 @@ async function handleCommand(
     case 'goals': {
       if (!isLinked) return { type: 4, data: { content: NOT_LINKED_GOALS } }
       const goals = await listGoalsForDiscord(callerId, actor, 6).catch(() => [])
-      return { type: 4, data: buildGoalsEmbed(goals, isLinked) }
+      return { type: 4, data: buildGoalsEmbed(goals) }
     }
 
     case 'goal': {
@@ -2657,9 +2649,8 @@ async function handleCommand(
           })
         }
 
-        const components: Array<ActionRow | Component> = []
-        if (selectOptions.length > 0) {
-          components.push({
+        const components: Array<ActionRow | Component> = [
+          {
             type: 1,
             components: [
               {
@@ -2669,8 +2660,8 @@ async function handleCommand(
                 options: selectOptions.slice(0, 25),
               },
             ],
-          })
-        }
+          },
+        ]
         components.push({
           type: 1,
           components: [
