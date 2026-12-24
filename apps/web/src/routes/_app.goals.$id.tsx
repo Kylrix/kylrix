@@ -109,7 +109,6 @@ function GoalDetailPage() {
   const [reminderEnabled, setReminderEnabled] = useState(initialGoal?.reminderEnabled ?? true)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const [cachedGoal, setCachedGoal] = useState<Goal | null>(initialCached)
   const [pendingGoal, setPendingGoal] = useState<LocalGoal | null>(null)
   const [offlineTitle, setOfflineTitle] = useState(initialCached?.title ?? '')
@@ -292,20 +291,19 @@ function GoalDetailPage() {
   }, [localMode, cachedGoal])
 
   const saveOffline = async () => {
-    if (!cachedGoal || busy) return
+    const base = cachedGoal as LocalGoal
     const dueDateValue = offlineDueDate ? new Date(`${offlineDueDate}T00:00:00`).toISOString() : null
     if (
-      offlineTitle === cachedGoal.title &&
-      offlineDescription === cachedGoal.description &&
-      offlineStatus === cachedGoal.status &&
-      offlinePriority === cachedGoal.priority &&
-      dueDateValue === cachedGoal.dueDate
+      offlineTitle === base.title &&
+      offlineDescription === base.description &&
+      offlineStatus === base.status &&
+      offlinePriority === base.priority &&
+      dueDateValue === base.dueDate
     ) {
       return
     }
     setBusy(true)
     try {
-      const base = cachedGoal as LocalGoal
       const local = buildPendingGoalUpdate(
         base,
         {
@@ -451,9 +449,7 @@ function GoalDetailPage() {
   }
 
   const save = async () => {
-    if (busy || !title.trim()) return
     setBusy(true)
-    setError(null)
     try {
       const local = buildPendingGoalUpdate(
         activeGoal,
@@ -480,7 +476,6 @@ function GoalDetailPage() {
   const shareUrl = `${window.location.origin}/goal/${id}`
 
   const setShared = async (next: boolean): Promise<string | null> => {
-    setError(null)
     try {
       const local = buildPendingGoalUpdate(activeGoal, { isPublic: next }, true)
       await saveLocalGoal(local)
@@ -515,9 +510,7 @@ function GoalDetailPage() {
   }
 
   const toggleReminder = async () => {
-    if (busy) return
     setBusy(true)
-    setError(null)
     try {
       const local = buildPendingGoalUpdate(
         activeGoal,
@@ -668,12 +661,6 @@ function GoalDetailPage() {
             />
           </div>
         </div>
-
-        {error && (
-          <p className="mt-3 rounded-xl border border-[var(--ob-danger)]/40 bg-[var(--ob-danger-soft)] px-3 py-2 text-sm text-white">
-            {error}
-          </p>
-        )}
 
         <div className="mt-4 flex flex-wrap items-center gap-1.5">
           {tags.map((tag) => (
