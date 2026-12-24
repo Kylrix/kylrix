@@ -178,11 +178,8 @@ function localInputFrom(value: string | null | undefined): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
-function isoFromLocalInput(value: string): string | null {
-  if (!value) return null
-  const date = new Date(value)
-  if (!Number.isFinite(date.getTime())) return null
-  return date.toISOString()
+function isoFromLocalInput(value: string): string {
+  return new Date(value).toISOString()
 }
 
 function offsetDate(days: number): string {
@@ -294,17 +291,14 @@ export function DateTimePickerLayer({
 
   useEffect(() => {
     if (!endDraft && startDraft) {
-      const startDate = new Date(startDraft)
-      if (Number.isFinite(startDate.getTime())) {
-        const endDate = new Date(startDate.getTime() + 60 * 60 * 1000)
-        setEndDraft(localInputFrom(endDate.toISOString()))
-      }
+      const endDate = new Date(new Date(startDraft).getTime() + 60 * 60 * 1000)
+      setEndDraft(localInputFrom(endDate.toISOString()))
     }
   }, [startDraft, endDraft])
 
   const apply = () => {
     const startValue = isoFromLocalInput(startDraft)
-    const endValue = isoFromLocalInput(endDraft) ?? startValue
+    const endValue = isoFromLocalInput(endDraft)
     api.send(parentKey, {
       type: 'datetime-picked',
       start: startValue,
