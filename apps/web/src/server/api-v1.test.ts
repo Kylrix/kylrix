@@ -4535,3 +4535,205 @@ describe('api-v1 workspace management', () => {
     })
   })
 })
+
+describe('api-v1 edge coverage: accounts, auth, billing, collaborator profiles', () => {
+  it('profiles verified users with missing usernames and display names', async () => {
+    await seedUser('ec-profile', {
+      emailVerified: true,
+      username: '   ',
+      displayUsername: null,
+    })
+    const profile = await api.apiProfile('ec-profile')
+    expect(profile.emailVerified).toBe(true)
+    expect(profile.username).toBeTruthy()
+    expect(profile.displayUsername).toBe(profile.username)
+    expect(profile.scopes).toEqual([])
+    expect(profile.patId).toBeNull()
+
+    await seedUser('ec-profile-unverified', { emailVerified: false, username: null })
+    const unverified = await api.apiProfile('ec-profile-unverified')
+    expect(unverified).toMatchObject({
+      email: null,
+      emailVerified: false,
+      username: null,
+      displayUsername: null,
+    })
+  })
+
+  it('handles auth status without a client key and trims oversized throttle maps', async () => {
+    await seedUser('ec-auth-status', { email: 'ec-auth-status@example.com' })
+    expect(await api.apiAuthStatus('ec-auth-status@example.com')).toMatchObject({ exists: true })
+    expect(await api.apiAuthStatus('ec-auth-missing@example.com')).toMatchObject({ exists: false })
+
+    const base = Date.now()
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(base)
+    try {
+      for (let i = 0; i < 5002; i++) {
+        await api.apiAuthStatus('ec-throttle-map@example.com', `ec-map-${i}`).catch(() => null)
+      }
+      const advanced = base + 120_000
+      nowSpy.mockReturnValue(advanced)
+      expect(
+        await api.apiAuthStatus('ec-after-cleanup@example.com', 'ec-after-cleanup-key'),
+      ).toMatchObject({ exists: false })
+    } finally {
+      nowSpy.mockRestore()
+    }
+  })
+
+  it('skips incomplete sync keychain entries and rejects implicit password factors', async () => {
+    await seedUser('ec-sync', { emailVerified: true })
+    const skipped = await api.apiSyncAccount('ec-sync', {
+      keychain: [
+        { type: 'vault', wrappedKey: 'missing-salt' },
+        { type: 'vault', nonce: 'missing-wrap' },
+        { type: 'vault', encryptedPayload: '', nonce: 'blank-wrap' },
+      ],
+    })
+    expect(skipped).toMatchObject({
+      replicatedKeychain: false,
+      syncedKeychainCount: 0,
+    })
+    await expect(
+      api.apiSyncAccount('ec-sync', {
+        keychain: [{ encryptedPayload: 'wrap', nonce: 'salt' }],
+      }),
+    ).rejects.toThrow('Keychain authentication factors cannot be synced through this endpoint.')
+  })
+
+  it('reports team seats, lifetime expiry, and transaction defaults', async () => {
+    await seedUser('ec-team')
+    await testDb.insert(schema.subscriptions).values({
+      id: 'ec-sub-team',
+      userId: 'ec-team',
+      tier: 'teams',
+      status: 'active',
+      seats: 7,
+      currentPeriodEnd: '2099-01-01T00:00:00.000Z',
+      createdAt: now,
+      updatedAt: now,
+    })
+    const { invalidateUserPlanContext } = await import('./billing/entitlements')
+    invalidateUserPlanContext('ec-team')
+    const team = await api.apiBillingStatus('ec-team')
+    expect(team).toMatchObject({
+      tier: 'TEAMS',
+      active: true,
+      seats: 7,
+      source: 'subscription_row',
+      features: { teams: true, securityManager: true },
+    })
+
+    await seedUser('ec-lifetime')
+    await testDb.insert(schema.subscriptions).values({
+      id: 'ec-sub-lifetime',
+      userId: 'ec-lifetime',
+      tier: 'lifetime',
+      status: 'active',
+      createdAt: now,
+      updatedAt: now,
+    })
+    invalidateUserPlanContext('ec-lifetime')
+    const lifetime = await api.apiBillingStatus('ec-lifetime')
+    expect(lifetime).toMatchObject({ tier: 'LIFETIME', seats: null, expiresAt: null })
+
+    await seedUser('ec-tx')
+    await testDb.insert(schema.billingTransactions).values({
+      id: 'ec-tx-row',
+      paymentId: 'ec-pay',
+      userId: 'ec-tx',
+      plan: '',
+      amountUsd: '$5.00',
+      status: null,
+      provider: null,
+      createdAt: null,
+      updatedAt: null,
+    })
+    const tx = await api.apiBillingStatus('ec-tx')
+    expect(tx.transactions[0]).toMatchObject({
+      id: 'ec-tx-row',
+      plan: 'pro',
+      amountUsd: '$5.00',
+      status: 'completed',
+      provider: 'crypto',
+      createdAt: null,
+    })
+  })
+
+  it('reveals collaborator profile fallbacks and missing-resource validation', async () => {
+    await seedUser('ec-collab-owner')
+    await seedSubscription('ec-collab-owner')
+    await seedUser('ec-collab-noname', { name: '', username: 'ecuname' })
+    await seedUser('ec-collab-empty', { name: '', username: null })
+    await seedIdea('ec-collab-idea', 'ec-collab-owner')
+    await testDb.insert(schema.collaborators).values([
+      {
+        id: 'ec-collab-row-noname',
+        resourceId: 'ec-collab-idea',
+        resourceType: 'note',
+        userId: 'ec-collab-noname',
+        permission: 'viewer',
+        inviterId: 'ec-collab-owner',
+        accepted: true,
+        status: 'accepted',
+        invitedAt: now,
+      },
+      {
+        id: 'ec-collab-row-empty',
+        resourceId: 'ec-collab-idea',
+        resourceType: 'note',
+        userId: 'ec-collab-empty',
+        permission: 'viewer',
+        inviterId: 'ec-collab-owner',
+        accepted: false,
+        status: null,
+        invitedAt: now,
+      },
+    ])
+    const listed = await api.apiListResourceCollaborators(
+      'ec-collab-owner',
+      'idea',
+      'ec-collab-idea',
+    )
+    const byUser = new Map(listed.collaborators.map((row) => [row.userId, row]))
+    expect(byUser.get('ec-collab-noname')).toMatchObject({
+      displayName: 'ecuname',
+      username: 'ecuname',
+    })
+    expect(byUser.get('ec-collab-empty')).toMatchObject({
+      displayName: null,
+      username: null,
+      status: 'pending',
+    })
+
+    await seedIdea('ec-collab-empty-idea', 'ec-collab-owner')
+    const none = await api.apiListResourceCollaborators(
+      'ec-collab-owner',
+      'note',
+      'ec-collab-empty-idea',
+    )
+    expect(none.collaborators).toEqual([])
+    await expect(
+      api.apiListResourceCollaborators('ec-collab-owner', 'note', 'missing-resource'),
+    ).rejects.toMatchObject({ status: 404 })
+
+    await expect(
+      api.apiInviteCollaborator('ec-collab-owner', { resourceType: 'idea', targetUserId: 'x' }),
+    ).rejects.toMatchObject({ status: 400 })
+    await expect(
+      api.apiInviteCollaborator('ec-collab-owner', { resourceType: 'idea', resourceId: 'x' }),
+    ).rejects.toMatchObject({ status: 400 })
+    await expect(
+      api.apiInviteCollaborator('ec-collab-owner', { resourceType: 'idea', resourceId: 'x', targetUserId: 'ec-collab-owner' }),
+    ).rejects.toMatchObject({ status: 400 })
+    await expect(api.apiRespondCollaborator('ec-collab-owner', {})).rejects.toMatchObject({ status: 400 })
+    await expect(api.apiRemoveCollaborator('ec-collab-owner', {})).rejects.toMatchObject({ status: 400 })
+
+    const defaultPerm = await api.apiInviteCollaborator('ec-collab-owner', {
+      resourceType: 'note',
+      resourceId: 'ec-collab-empty-idea',
+      targetUserId: 'ec-collab-noname',
+    })
+    expect(defaultPerm).toMatchObject({ permission: 'editor', status: 'pending' })
+  })
+})

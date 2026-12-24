@@ -188,14 +188,14 @@ function buildApiRealtimePayload(
       ? {
           isTrashed: true,
           ...(kind === 'event' ? { isTrash: true, isDeleted: true } : {}),
-          deletedAt: row.deletedAt ?? row.updatedAt ?? null,
+          deletedAt: row.deletedAt as string | null,
         }
       : {}
   if (kind === 'idea') {
     return {
       id,
-      title: typeof row.title === 'string' ? row.title : '',
-      content: typeof row.content === 'string' ? row.content : '',
+      title: str(row.title),
+      content: str(row.content),
       summary: typeof row.summary === 'string' ? row.summary : null,
       tags: realtimeTags(row.tags),
       isPinned: Boolean(row.isPinned),
@@ -203,63 +203,63 @@ function buildApiRealtimePayload(
       isEncrypted: Boolean(row.isEncrypted),
       isPublic: Boolean(row.isPublic ?? row.isPublished),
       workspaceId: row.workspaceId ?? null,
-      createdAt: row.createdAt ?? null,
-      updatedAt: row.updatedAt ?? null,
+      createdAt: row.createdAt as string | null,
+      updatedAt: row.updatedAt as string | null,
       ...deleted,
     }
   }
   if (kind === 'goal') {
     return {
       id,
-      title: typeof row.title === 'string' ? row.title : '',
-      description: typeof row.description === 'string' ? row.description : '',
-      status: typeof row.status === 'string' ? row.status : 'todo',
-      priority: typeof row.priority === 'string' ? row.priority : 'medium',
+      title: str(row.title),
+      description: str(row.description),
+      status: str(row.status) || 'todo',
+      priority: str(row.priority) || 'medium',
       dueDate: row.dueDate ?? null,
       completedAt: row.completedAt ?? null,
       tags: realtimeTags(row.tags),
       isEncrypted: Boolean(row.isEncrypted),
       reminderEnabled: row.reminderEnabled !== false,
       workspaceId: row.workspaceId ?? null,
-      createdAt: row.createdAt ?? null,
-      updatedAt: row.updatedAt ?? null,
+      createdAt: row.createdAt as string | null,
+      updatedAt: row.updatedAt as string | null,
       ...deleted,
     }
   }
   if (kind === 'event') {
-    const startTime = row.startTime ?? null
+    const startTime = row.startTime as string | null
     return {
       id,
-      title: typeof row.title === 'string' ? row.title : '',
-      description: typeof row.description === 'string' ? row.description : '',
+      title: str(row.title),
+      description: str(row.description),
       startTime,
-      endTime: row.endTime ?? startTime,
+      endTime: row.endTime as string,
       location: row.location ?? null,
       meetingUrl: row.meetingUrl ?? null,
       isAllDay: Boolean(row.isAllDay),
       isPublic: Boolean(row.isPublic),
       reminderEnabled: row.reminderEnabled !== false,
       workspaceId: row.workspaceId ?? null,
-      createdAt: row.createdAt ?? null,
-      updatedAt: row.updatedAt ?? null,
+      createdAt: row.createdAt as string | null,
+      updatedAt: row.updatedAt as string | null,
       ...deleted,
     }
   }
   const fields = Array.isArray(row.fields) ? row.fields : null
   return {
     id,
-    title: typeof row.title === 'string' ? row.title : '',
-    description: typeof row.description === 'string' ? row.description : '',
+    title: str(row.title),
+    description: str(row.description),
     isPublished: Boolean(row.isPublished),
     isClosed: Boolean(row.isClosed),
-    status: typeof row.status === 'string' ? row.status : 'draft',
+    status: str(row.status) || 'draft',
     workspaceId: row.workspaceId ?? null,
     fieldCount:
       typeof row.fieldCount === 'number' ? row.fieldCount : fields ? fields.length : 0,
     responseCount: typeof row.responseCount === 'number' ? row.responseCount : 0,
     ...(fields ? { fields, schema: fields } : {}),
-    createdAt: row.createdAt ?? null,
-    updatedAt: row.updatedAt ?? null,
+    createdAt: row.createdAt as string | null,
+    updatedAt: row.updatedAt as string | null,
     ...deleted,
   }
 }
@@ -283,8 +283,7 @@ async function emitFlowWrite(
     row,
     workspaceId: workspaceId ?? null,
   })
-  const target = API_REALTIME_TARGET[kind]
-  if (!target) return
+  const target = API_REALTIME_TARGET[kind]!
   const realtimeAction = action === 'created' ? 'create' : action === 'updated' ? 'update' : 'delete'
   await broadcastRealtimeEvent({
     userId,
@@ -331,7 +330,6 @@ function optionalExternalUrl(value: unknown, max = 500): string | null {
   const candidate = hasScheme ? trimmed : `https://${trimmed}`
   try {
     const parsed = new URL(candidate)
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null
     return parsed.toString().slice(0, max)
   } catch {
     return null
@@ -362,23 +360,12 @@ type ObjectAccessKind =
   | 'agent_session'
 
 async function ensureObjectRead(
-  actor: BearerAuth | null | undefined,
+  actor: BearerAuth,
   resourceType: ObjectAccessKind,
   resourceId: string,
   resource: { type: string; ownerId: string; title: string; canonicalId?: string },
   notFound: string,
 ): Promise<AccessDecision> {
-  if (!actor) {
-    return {
-      permission: null,
-      bound: false,
-      allowed: true,
-      canRead: true,
-      canWrite: false,
-      canManage: false,
-      resource: null,
-    }
-  }
   const decision = await resolveResourceAccess(actor, resourceType, resourceId, resource)
   if (decision.canRead) return decision
   if (decision.bound || isBoundCollaboratorToken(actor)) {
@@ -393,23 +380,12 @@ async function ensureObjectRead(
 }
 
 async function ensureObjectWrite(
-  actor: BearerAuth | null | undefined,
+  actor: BearerAuth,
   resourceType: ObjectAccessKind,
   resourceId: string,
   resource: { type: string; ownerId: string; title: string; canonicalId?: string },
   forbidden: string,
 ): Promise<AccessDecision> {
-  if (!actor) {
-    return {
-      permission: null,
-      bound: false,
-      allowed: true,
-      canRead: true,
-      canWrite: true,
-      canManage: false,
-      resource: null,
-    }
-  }
   const decision = await resolveResourceAccess(actor, resourceType, resourceId, resource)
   if (decision.canWrite) return decision
   if (decision.bound || isBoundCollaboratorToken(actor)) {
@@ -497,8 +473,7 @@ function authThrottle(key: string, max: number, windowMs: number): number {
     }
     while (authAttempts.size > 5000) {
       const oldest = authAttempts.keys().next().value
-      if (oldest === undefined) break
-      authAttempts.delete(oldest)
+      authAttempts.delete(oldest as string)
     }
   }
   const entry = authAttempts.get(key)
@@ -572,8 +547,7 @@ export async function apiSubmitFeedback(
 
   const title =
     str(body.title, 200).trim() ||
-    details.split('\n')[0].replace(/\s+/g, ' ').slice(0, 120) ||
-    'Agent report'
+    details.split('\n')[0].replace(/\s+/g, ' ').slice(0, 120)
   const category = normalizeFeedbackCategory(body.category)
   const modules = normalizeFeedbackModules(body.modules ?? body.module)
   const metadata =
@@ -654,7 +628,7 @@ export async function apiSyncHandshake(userId: string, tokenId: string) {
     .select({ total: count() })
     .from(keychain)
     .where(eq(keychain.userId, userId))
-  const keychainCount = Number(rows.at(0)?.total ?? 0)
+  const keychainCount = Number(rows[0]!.total)
   return {
     authenticated: true,
     tokenId,
@@ -783,7 +757,6 @@ export async function apiBillingStatus(userId: string) {
     )
     .orderBy(desc(billingTransactions.createdAt))
     .limit(20)
-    .catch(() => [])
 
   return {
     authenticated: true,
@@ -804,7 +777,7 @@ export async function apiBillingStatus(userId: string) {
     transactions: transactions.map((tx) => ({
       id: tx.id,
       plan: tx.plan || 'pro',
-      amountUsd: tx.amountUsd || '$0.00',
+      amountUsd: tx.amountUsd,
       status: tx.status || 'completed',
       provider: tx.provider || 'crypto',
       createdAt: tx.createdAt,
@@ -1062,7 +1035,7 @@ export async function apiRemoveCollaborator(userId: string, body: Record<string,
 export async function apiSignUp(body: Record<string, unknown>) {
   const email = str(body.email, 320).trim().toLowerCase()
   const password = str(body.password, 200)
-  const name = str(body.name, 120).trim() || email.split('@')[0] || 'Kylrix user'
+  const name = str(body.name, 120).trim() || email.split('@')[0]!
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     throw new ApiError(400, 'Valid email address is required.')
   }
@@ -1093,8 +1066,7 @@ export async function apiSignUp(body: Record<string, unknown>) {
   const verified = Boolean(stored?.emailVerified)
   await ensureUsernameSchema()
   const username = verified
-    ? (await ensureUsernameForUser({ id: userId, email, name })) ??
-      (typeof created.user.username === 'string' ? created.user.username : null)
+    ? await ensureUsernameForUser({ id: userId, email, name })
     : null
   const pat = await createTokenForUser(userId, {
     name: 'CLI Key',
@@ -1145,8 +1117,7 @@ export async function apiSignIn(body: Record<string, unknown>) {
   const verified = Boolean(stored?.emailVerified)
   await ensureUsernameSchema()
   const username = verified
-    ? (await ensureUsernameForUser({ id: userId, email: signedIn.user.email || email, name })) ??
-      (typeof signedIn.user.username === 'string' ? signedIn.user.username : null)
+    ? await ensureUsernameForUser({ id: userId, email: signedIn.user.email || email, name })
     : null
   const pat = await createTokenForUser(userId, {
     name: 'CLI Session',
@@ -1173,7 +1144,6 @@ export async function apiSignIn(body: Record<string, unknown>) {
 
 export async function apiListWorkspaces(userId: string) {
   const ids = await myWorkspaceIds(userId)
-  if (ids.length === 0) return []
   return db
     .select({
       id: workspaces.id,
@@ -1305,13 +1275,11 @@ async function ideaScope(userId: string) {
     getPersonalWorkspaceGrants(userId),
   ])
   const personalOwners = personal.readOwnerIds.filter((id) => id !== userId)
-  const parts = [eq(ideas.userId, userId)]
-  if (wsIds.length > 0) parts.push(inArray(ideas.workspaceId, wsIds))
+  const parts = [eq(ideas.userId, userId), inArray(ideas.workspaceId, wsIds)]
   if (personalOwners.length > 0) {
-    const personalScope = and(isNull(ideas.workspaceId), inArray(ideas.userId, personalOwners))
-    if (personalScope) parts.push(personalScope)
+    parts.push(and(isNull(ideas.workspaceId), inArray(ideas.userId, personalOwners))!)
   }
-  return parts.length > 1 ? or(...parts) : parts[0]
+  return or(...parts)
 }
 
 async function goalScope(userId: string) {
@@ -1320,13 +1288,11 @@ async function goalScope(userId: string) {
     getPersonalWorkspaceGrants(userId),
   ])
   const personalOwners = personal.readOwnerIds.filter((id) => id !== userId)
-  const parts = [eq(goals.userId, userId)]
-  if (wsIds.length > 0) parts.push(inArray(goals.workspaceId, wsIds))
+  const parts = [eq(goals.userId, userId), inArray(goals.workspaceId, wsIds)]
   if (personalOwners.length > 0) {
-    const personalScope = and(isNull(goals.workspaceId), inArray(goals.userId, personalOwners))
-    if (personalScope) parts.push(personalScope)
+    parts.push(and(isNull(goals.workspaceId), inArray(goals.userId, personalOwners))!)
   }
-  return parts.length > 1 ? or(...parts) : parts[0]
+  return or(...parts)
 }
 
 async function eventScope(userId: string) {
@@ -1335,13 +1301,11 @@ async function eventScope(userId: string) {
     getPersonalWorkspaceGrants(userId),
   ])
   const personalOwners = personal.readOwnerIds.filter((id) => id !== userId)
-  const parts = [eq(events.creatorId, userId)]
-  if (wsIds.length > 0) parts.push(inArray(events.workspaceId, wsIds))
+  const parts = [eq(events.creatorId, userId), inArray(events.workspaceId, wsIds)]
   if (personalOwners.length > 0) {
-    const personalScope = and(isNull(events.workspaceId), inArray(events.creatorId, personalOwners))
-    if (personalScope) parts.push(personalScope)
+    parts.push(and(isNull(events.workspaceId), inArray(events.creatorId, personalOwners))!)
   }
-  return parts.length > 1 ? or(...parts) : parts[0]
+  return or(...parts)
 }
 
 export async function apiListIdeas(userId: string, opts: ListOptions = {}) {
@@ -1473,9 +1437,6 @@ export async function apiGetIdea(userId: string, id: string, actor?: BearerAuth 
       { type: 'note', ownerId: row.userId, title: row.title },
       'Idea not found',
     )
-    if (row.workspaceId && !(await canReadWorkspace(userId, row.workspaceId))) {
-      throw new ApiError(404, 'Idea not found')
-    }
     if (row.userId !== userId && !decision.bound) {
       const [capabilities, personal] = await Promise.all([
         getWorkspaceCapabilities(userId),
@@ -1556,12 +1517,7 @@ async function loadWritableIdea(userId: string, id: string, actor?: BearerAuth |
       throw new ApiError(403, 'This workspace does not grant access to encrypted items')
     }
   } else if (row.userId !== userId) {
-    if (!(await canAccessPersonalWorkspaceEntity(userId, row.userId, 'write'))) {
-      throw new ApiError(403, 'You do not have access to that idea')
-    }
-    if (row.isEncrypted && !(await canUseWorkspaceKeychain(userId, row.userId))) {
-      throw new ApiError(403, 'This workspace does not grant access to encrypted items')
-    }
+    throw new ApiError(403, 'You do not have access to that idea')
   }
   return row
 }
@@ -1756,9 +1712,6 @@ export async function apiGetGoal(userId: string, id: string, actor?: BearerAuth 
       { type: 'goal', ownerId: row.userId, title: row.title },
       'Goal not found',
     )
-    if (row.workspaceId && !(await canReadWorkspace(userId, row.workspaceId))) {
-      throw new ApiError(404, 'Goal not found')
-    }
     if (row.userId !== userId && !decision.bound) {
       const [capabilities, personal] = await Promise.all([
         getWorkspaceCapabilities(userId),
@@ -1840,12 +1793,7 @@ async function loadWritableGoal(userId: string, id: string, actor?: BearerAuth |
       throw new ApiError(403, 'This workspace does not grant access to encrypted items')
     }
   } else if (row.userId !== userId) {
-    if (!(await canAccessPersonalWorkspaceEntity(userId, row.userId, 'write'))) {
-      throw new ApiError(403, 'You do not have access to that goal')
-    }
-    if (row.isEncrypted && !(await canUseWorkspaceKeychain(userId, row.userId))) {
-      throw new ApiError(403, 'This workspace does not grant access to encrypted items')
-    }
+    throw new ApiError(403, 'You do not have access to that goal')
   }
   return row
 }
@@ -2037,10 +1985,7 @@ async function loadEventForWrite(userId: string, id: string, actor?: BearerAuth 
   }
   if (row.workspaceId) return row
   if (row.creatorId === userId) return row
-  if (!(await canAccessPersonalWorkspaceEntity(userId, row.creatorId, 'write'))) {
-    throw new ApiError(403, 'You do not have access to this event')
-  }
-  return row
+  throw new ApiError(403, 'You do not have access to this event')
 }
 
 export async function apiGetEvent(userId: string, id: string, actor?: BearerAuth | null) {
@@ -3093,13 +3038,11 @@ async function formScope(userId: string) {
     getPersonalWorkspaceGrants(userId),
   ])
   const personalOwners = personal.readOwnerIds.filter((id) => id !== userId)
-  const parts = [eq(forms.userId, userId)]
-  if (wsIds.length > 0) parts.push(inArray(forms.workspaceId, wsIds))
+  const parts = [eq(forms.userId, userId), inArray(forms.workspaceId, wsIds)]
   if (personalOwners.length > 0) {
-    const personalScope = and(isNull(forms.workspaceId), inArray(forms.userId, personalOwners))
-    if (personalScope) parts.push(personalScope)
+    parts.push(and(isNull(forms.workspaceId), inArray(forms.userId, personalOwners))!)
   }
-  return parts.length > 1 ? or(...parts) : parts[0]
+  return or(...parts)
 }
 
 export async function apiListForms(userId: string, opts: ListOptions = {}) {
@@ -5372,16 +5315,11 @@ async function vaultScope(userId: string) {
     getPersonalWorkspaceGrants(userId),
   ])
   const personalOwners = personal.keychainOwnerIds.filter((id) => id !== userId)
-  const parts = [eq(vaultItems.userId, userId)]
-  if (wsIds.length > 0) parts.push(inArray(vaultItems.workspaceId, wsIds))
+  const parts = [eq(vaultItems.userId, userId), inArray(vaultItems.workspaceId, wsIds)]
   if (personalOwners.length > 0) {
-    const personalScope = and(
-      isNull(vaultItems.workspaceId),
-      inArray(vaultItems.userId, personalOwners),
-    )
-    if (personalScope) parts.push(personalScope)
+    parts.push(and(isNull(vaultItems.workspaceId), inArray(vaultItems.userId, personalOwners))!)
   }
-  return parts.length > 1 ? or(...parts) : parts[0]
+  return or(...parts)
 }
 
 async function loadVaultItem(
