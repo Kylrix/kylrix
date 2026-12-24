@@ -321,7 +321,7 @@ function CreateOAuthClientContent({
 
           <CopyBlock
             label="Discovery URL"
-            value={`${origin || 'https://kylrix.tech'}/.well-known/openid-configuration`}
+            value={`${origin}/.well-known/openid-configuration`}
           />
 
           <div className="flex flex-col gap-1.5">
