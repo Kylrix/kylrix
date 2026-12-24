@@ -206,7 +206,6 @@ function NotificationsPanelContent({
   }
 
   const sync = async () => {
-    if (syncing) return
     setSyncing(true)
     try {
       await router.invalidate()
