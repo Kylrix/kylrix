@@ -307,8 +307,7 @@ function SectionLabel({ children }: { children: ReactNode }) {
   )
 }
 
-function unavailablePanel(data: OgVisualData | undefined, accentA: string, accentB: string) {
-  if (!data?.unavailable) return null
+function unavailablePanel(accentA: string, accentB: string) {
   return (
     <div
       style={{
@@ -1795,7 +1794,7 @@ function VisualPanel({ model }: { model: OgCardModel }) {
         accentA={model.accent[0]}
         accentB={model.accent[1]}
       >
-        {unavailablePanel(model.data, model.accent[0], model.accent[1])}
+        {unavailablePanel(model.accent[0], model.accent[1])}
       </PanelShell>
     )
   }
