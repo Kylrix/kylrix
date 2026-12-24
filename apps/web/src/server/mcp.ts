@@ -180,7 +180,7 @@ type PublicToolDef = {
   resource: string
   field: 'read' | 'write'
   inputSchema: JsonObject
-  run: (args: JsonObject, ctx?: McpToolContext) => Promise<unknown>
+  run: (args: JsonObject, ctx: McpToolContext) => Promise<unknown>
 }
 
 const stringProp = (description: string) => ({ type: 'string', description })
@@ -236,7 +236,7 @@ const TOOLS: ToolDef[] = [
     },
     run: (auth, args, ctx) =>
       sendActorEmailVerification(auth.userId, args, {
-        clientKey: ctx?.request ? trustedClientIp(ctx.request) : null,
+        clientKey: trustedClientIp(ctx!.request),
       }),
   },
   {
@@ -254,7 +254,7 @@ const TOOLS: ToolDef[] = [
     },
     run: (auth, args, ctx) =>
       verifyActorEmail(auth.userId, args, {
-        clientKey: ctx?.request ? trustedClientIp(ctx.request) : null,
+        clientKey: trustedClientIp(ctx!.request),
       }),
   },
   {
@@ -2457,7 +2457,7 @@ const PUBLIC_TOOLS: PublicToolDef[] = [
     run: (args, ctx) =>
       bootstrapActor(args, {
         source: 'mcp',
-        clientKey: ctx?.request ? trustedClientIp(ctx.request) : null,
+        clientKey: trustedClientIp(ctx.request),
       }),
   },
   {
@@ -2477,7 +2477,7 @@ const PUBLIC_TOOLS: PublicToolDef[] = [
     run: (args, ctx) =>
       recoverActor(args, {
         source: 'mcp',
-        clientKey: ctx?.request ? trustedClientIp(ctx.request) : null,
+        clientKey: trustedClientIp(ctx.request),
       }),
   },
 ]
@@ -2560,12 +2560,11 @@ export function isAgentToolAllowed(tool: AgentToolShape): boolean {
 
 export function listAgentToolDescriptors(): AgentToolDescriptor[] {
   return TOOLS.filter((tool) => isAgentToolAllowed(tool)).map(
-    ({ name, description, resource, field, scope, inputSchema }) => ({
+    ({ name, description, resource, field, inputSchema }) => ({
       name,
       description,
       resource,
       field,
-      ...(scope ? { scope } : {}),
       inputSchema,
     }),
   )
@@ -2579,7 +2578,6 @@ export function getAgentToolDescriptor(name: string): AgentToolDescriptor | null
     description: tool.description,
     resource: tool.resource,
     field: tool.field,
-    ...(tool.scope ? { scope: tool.scope } : {}),
     inputSchema: tool.inputSchema,
   }
 }
@@ -2753,14 +2751,14 @@ export async function handleMcp(request: Request, auth: BearerAuth | null): Prom
     const requestClient = clientInfoFrom(params)
     const auditToolCall = async (
       status: string,
-      detail?: { error?: string; resourceType?: string; toolName?: string },
+      detail?: { error?: string; toolName?: string },
     ) => {
       try {
         await recordAuditEvent({
           ...actor,
           workspaceId: extractWorkspaceId(args) ?? actor.workspaceId ?? null,
           action: `mcp.${detail?.toolName ?? (name || 'unknown')}`,
-          resourceType: detail?.resourceType ?? tool?.resource ?? 'mcp',
+          resourceType: tool?.resource ?? 'mcp',
           resourceId: extractResourceId(args),
           status,
           source: 'mcp',
@@ -2784,7 +2782,7 @@ export async function handleMcp(request: Request, auth: BearerAuth | null): Prom
       }
     }
     if (!tool) {
-      await auditToolCall('error', { error: 'Unknown tool', resourceType: 'mcp' })
+      await auditToolCall('error', { error: 'Unknown tool' })
       return new Response(JSON.stringify(rpcError(id, -32602, `Unknown tool: ${name}`)), { headers })
     }
     if (protectedTool && !auth) {
