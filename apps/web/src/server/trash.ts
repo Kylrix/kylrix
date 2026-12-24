@@ -957,11 +957,7 @@ async function cleanupRelatedRows(kind: TrashKind, id: string) {
   try {
     await db
       .delete(workspaceObjects)
-      .where(
-        kinds.length > 0
-          ? and(eq(workspaceObjects.entityId, id), inArray(workspaceObjects.entityKind, kinds))
-          : eq(workspaceObjects.entityId, id),
-      )
+      .where(and(eq(workspaceObjects.entityId, id), inArray(workspaceObjects.entityKind, kinds)))
   } catch {
     // Related workspace links can be cleaned on a later pass.
   }
