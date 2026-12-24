@@ -50,12 +50,10 @@ function isPasskeyCancellation(error: unknown): boolean {
 }
 
 function hasSignedOAuthQuery(): boolean {
-  if (typeof window === 'undefined') return false
   return new URLSearchParams(window.location.search).has('sig')
 }
 
 async function continueOAuthLogin(): Promise<boolean> {
-  if (typeof window === 'undefined') return false
   try {
     const response = await fetch('/api/auth/oauth2/continue', {
       method: 'POST',
@@ -153,7 +151,6 @@ export function AuthForm({
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [otp, setOtp] = useState('')
-  const [otpChannel, setOtpChannel] = useState<'email' | 'telegram'>('email')
   const [status, setStatus] = useState<EmailAuthStatus | null>(null)
   const [checkingEmail, setCheckingEmail] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -164,7 +161,7 @@ export function AuthForm({
   const [lastUsed, setLastUsed] = useState<Method | null>(null)
 
   useEffect(() => {
-    setPasskeyAvailable(typeof window !== 'undefined' && 'PublicKeyCredential' in window)
+    setPasskeyAvailable('PublicKeyCredential' in window)
     const stored = window.localStorage.getItem(LAST_USED_KEY)
     if (stored) setLastUsed(stored as Method)
     let cancelled = false
@@ -215,7 +212,6 @@ export function AuthForm({
           if (!active) return
           if (res.success) {
             setStatus(res)
-            setOtpChannel('email')
           } else {
             setStatus(null)
           }
@@ -367,19 +363,17 @@ export function AuthForm({
   const sendOtp = async () => {
     const cleanEmail = email.trim()
     if (!cleanEmail || busy) return
-    const channel = 'email'
     setError(null)
     setBusy(true)
     try {
       const result = await authClient.emailOtp.sendVerificationOtp(
         { email: cleanEmail, type: 'sign-in' },
-        { headers: { 'x-kylrix-otp-channel': channel } },
+        { headers: { 'x-kylrix-otp-channel': 'email' } },
       )
       if (result.error) {
         setError(result.error.message || 'Failed to send login code')
         return
       }
-      setOtpChannel(channel)
       setOtp('')
       onStepChange('otp')
     } catch (caught) {
@@ -638,13 +632,7 @@ export function AuthForm({
   return (
     <div className="space-y-4">
       <p className="text-center text-xs leading-relaxed text-white">
-        {otpChannel === 'telegram' ? (
-          <>We sent a 6-digit code to your Telegram.</>
-        ) : (
-          <>
-            We sent a 6-digit code to <strong className="text-white">{email}</strong>
-          </>
-        )}
+        We sent a 6-digit code to <strong className="text-white">{email}</strong>
       </p>
       <input
         type="text"
