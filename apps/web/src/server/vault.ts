@@ -554,7 +554,9 @@ function vaultRowReadFields(row: typeof vaultItems.$inferSelect) {
   }
 }
 
-export function vaultRowToSecret(row: typeof vaultItems.$inferSelect): VaultSecretRow {
+export function vaultRowToSecret(
+  row: typeof vaultItems.$inferSelect,
+): VaultSecretRow & { workspaceIds: string[] } {
   const meta = parseMetadata(row.metadata)
   const isV2 = Number(row.storageVersion) >= 2
   const fields = vaultRowReadFields(row)
@@ -642,7 +644,7 @@ export const getVaultSecrets = createServerFn({ method: 'GET' }).handler(
 
     return rows.map((row) => {
       const secret = vaultRowToSecret(row)
-      const workspaceIds = new Set<string>(secret.workspaceIds ?? [])
+      const workspaceIds = new Set<string>(secret.workspaceIds)
       if (row.workspaceId) workspaceIds.add(row.workspaceId)
       for (const ws of membership.get(row.id) ?? []) workspaceIds.add(ws)
       if (
@@ -796,7 +798,7 @@ export const createVaultSecret = createServerFn({ method: 'POST' })
         const effective = wasV2 ? null : vaultRowToSecret(existing)
         mergedMeta = stripLegacyVaultMetadata(mergedMeta)
         const patch: Record<string, unknown> = {
-          title: data.title || effective?.name || existing.title,
+          title: data.title,
           type: data.type ?? existing.type,
           metadata: metadataStringify(mergedMeta),
           storageVersion: 2,
@@ -852,7 +854,7 @@ export const createVaultSecret = createServerFn({ method: 'POST' })
       type: itemType,
       encryptedData: '',
       iv: null,
-      metadata: Object.keys(rowMeta).length > 0 ? metadataStringify(rowMeta) : null,
+      metadata: metadataStringify(rowMeta),
       username: rowFields.username ?? null,
       password: rowFields.password ?? null,
       url: rowFields.url ?? null,
@@ -1326,8 +1328,7 @@ export const createTotpSecret = createServerFn({ method: 'POST' })
       userId,
       account: data.account,
       encryptedSecret: data.encryptedSecret,
-      metadata:
-        Object.keys(incomingMeta).length > 0 ? metadataStringify(incomingMeta) : null,
+      metadata: metadataStringify(incomingMeta),
       createdAt: now,
     })
     if (workspaceId) {
