@@ -222,12 +222,12 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
   }, [liveSession, session, title])
 
   const patchSession = async (
+    current: AgentView,
     patch: Partial<Pick<AgentSession, 'title' | 'isPinned' | 'isPublic'>>,
   ) => {
-    if (!session) return
-    const pending = buildPendingAgentUpdate(session, patch)
+    const pending = buildPendingAgentUpdate(current, patch)
     await saveLocalAgentSession(pending)
-    await enqueuePending('agent', session.id, 'upsert')
+    await enqueuePending('agent', current.id, 'upsert')
     nudgeSync()
     setSession({ ...pending, localOnly: true })
     if (patch.title !== undefined) setTitle(pending.title)
@@ -237,9 +237,10 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
     patch: Partial<Pick<AgentSession, 'title' | 'isPinned' | 'isPublic'>>,
   ) => {
     if (!session || busy) return
+    const current = session
     setBusy(true)
     try {
-      await patchSession(patch)
+      await patchSession(current, patch)
     } finally {
       setBusy(false)
     }
