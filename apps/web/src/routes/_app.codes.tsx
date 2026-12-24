@@ -161,9 +161,8 @@ function TotpCard({
   const issuerInitials = !issuerEncrypted && rawIssuer ? rawIssuer.trim().charAt(0).toUpperCase() : '?'
 
   const copy = async () => {
-    if (!code) return
     try {
-      await navigator.clipboard.writeText(code)
+      await navigator.clipboard.writeText(code!)
       setCopied(true)
       window.setTimeout(() => setCopied(false), 1500)
     } catch {
@@ -172,7 +171,6 @@ function TotpCard({
   }
 
   const tempLink = async () => {
-    if (shareBusy) return
     setShareBusy(true)
     setShareError(null)
     try {
@@ -397,7 +395,6 @@ function TotpPage() {
   }, [shell.user?.id, shell.user])
 
   useEffect(() => {
-    if (typeof window === 'undefined') return
     let cancelled = false
     const recover = async () => {
       if (signedIn && userId) return
@@ -790,14 +787,8 @@ function TotpPage() {
           {scopedItems.length === 0 ? (
             <EmptyState
               icon={<ShieldCheck size={22} />}
-              title={
-                allItems.length > 0 ? 'No auth codes in this workspace' : 'No authenticators yet'
-              }
-              description={
-                allItems.length > 0
-                  ? `Switch back to ${defaultWorkspaceName} or another workspace to see your other auth codes.`
-                  : 'Authenticator entries you add will appear here with live codes.'
-              }
+              title="No auth codes in this workspace"
+              description={`Switch back to ${defaultWorkspaceName} or another workspace to see your other auth codes.`}
             />
           ) : (
             <ul className="grid grid-cols-1 items-stretch gap-4 sm:grid-cols-2 lg:grid-cols-3">
