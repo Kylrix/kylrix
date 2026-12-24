@@ -5619,7 +5619,12 @@ export async function apiGetPublicVaultItem(
     }
   }
 
-  const keyBytes = parseKeyToBytes(shareKey)
+  let keyBytes: Uint8Array<ArrayBuffer>
+  try {
+    keyBytes = parseKeyToBytes(shareKey)
+  } catch {
+    throw new ApiError(400, 'Invalid share key')
+  }
   if (keyBytes.length !== 32) throw new ApiError(400, 'Invalid share key')
   const workspaceMeta = parseWorkspaceObjectKeyMeta(row.metadata)
   const dataAad = workspaceMeta
@@ -6007,7 +6012,7 @@ export async function apiPruneVaultEnvItem(
     }
   }
 
-  const env = collectEnvPairs(plain, row.title)
+  const env = collectEnvPairs(plain, plain.name || row.title)
   if (env.pairs.length === 0) {
     throw new ApiError(400, 'This secret has no environment variables to prune')
   }
@@ -6021,7 +6026,7 @@ export async function apiPruneVaultEnvItem(
   const dryRun = !(body.dryRun === false || body.apply === true)
   const preview = {
     id: row.id,
-    name: row.title || 'Untitled',
+    name: plain.name || row.title || 'Untitled',
     dryRun,
     applied: !dryRun,
     kept: kept.map((pair) => pair.label),

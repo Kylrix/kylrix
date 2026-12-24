@@ -2448,3 +2448,1037 @@ describe('api-v1 authenticators', () => {
     expect(agentDelete).toMatchObject({ deleted: true, success: true })
   })
 })
+
+describe('api-v1 vault items', () => {
+  const mek = new Uint8Array(32).fill(9)
+  const wrongMek = new Uint8Array(32).fill(3)
+  const mekB64 = Buffer.from(mek).toString('base64')
+
+  it('creates, lists, updates, prunes, and deletes vault items', async () => {
+    await seedUser('vault-user')
+    await seedUser('vault-reader')
+    await seedUser('vault-writer')
+    await seedUser('vault-outsider')
+    await seedUser('vault-personal')
+    await seedUser('vault-escrow-owner')
+    await seedUser('vault-env')
+    await seedUser('vault-key-status')
+    await seedWorkspace('vault-ws', 'vault-user')
+    await seedWorkspace('vault-personal', 'vault-personal')
+    await seedWorkspace('vault-escrow-ws', 'vault-escrow-owner')
+    await testDb.insert(schema.workspaceMembers).values([
+      {
+        id: 'vault-member-reader',
+        workspaceId: 'vault-ws',
+        userId: 'vault-reader',
+        role: 'member',
+        accessScope: 'read',
+        keychainScope: true,
+        createdAt: now,
+      },
+      {
+        id: 'vault-member-writer',
+        workspaceId: 'vault-ws',
+        userId: 'vault-writer',
+        role: 'member',
+        accessScope: 'write',
+        keychainScope: true,
+        createdAt: now,
+      },
+      {
+        id: 'vault-member-escrow-reader',
+        workspaceId: 'vault-escrow-ws',
+        userId: 'vault-reader',
+        role: 'member',
+        accessScope: 'read',
+        keychainScope: true,
+        createdAt: now,
+      },
+      {
+        id: 'vault-personal-reader',
+        workspaceId: 'vault-personal',
+        userId: 'vault-reader',
+        role: 'member',
+        accessScope: 'read',
+        keychainScope: true,
+        createdAt: now,
+      },
+    ])
+
+    const agentActor = {
+      userId: 'vault-user',
+      scopes: ['vault:write' as const],
+      tokenId: 'vault-agent',
+      agentId: 'missing-agent',
+    }
+    const readActor = {
+      userId: 'vault-user',
+      scopes: ['vault:read' as const, 'vault:write' as const],
+      tokenId: 'vault-tok',
+    }
+
+    await expect(
+      api.apiCreateVaultItem('vault-user', { name: '   ' }, { mek }),
+    ).rejects.toMatchObject({ status: 400 })
+    await expect(
+      api.apiCreateVaultItem('vault-user', { name: 'No Key' }, { actor: agentActor }),
+    ).rejects.toMatchObject({ status: 400, code: 'mek_required' })
+    await expect(
+      api.apiCreateVaultItem(
+        'vault-outsider',
+        { name: 'Denied' },
+        { mek, workspaceId: 'vault-ws' },
+      ),
+    ).rejects.toMatchObject({ status: 403 })
+
+    const main = await api.apiCreateVaultItem(
+      'vault-user',
+      {
+        id: 'vault-main',
+        name: 'Main Secret',
+        username: 'alice',
+        password: 'p@ss word',
+        url: 'https://example.com',
+        notes: 'note line',
+        customFields: [
+          { label: 'API_KEY', value: 'abc' },
+          { key: 'SPACED', value: 'hello world' },
+          { name: 'QUOTED', value: '"already quoted"' },
+          { label: 'SINGLE', value: "'single quoted'" },
+          { label: 'HASH', value: 'a#b' },
+          { label: 'EQ', value: 'a=b' },
+          { label: '', value: 'skip' },
+          'not-an-object',
+          null,
+        ],
+        cardNumber: '4111',
+        cardholderName: 'Alice',
+        cardExpiry: '12/30',
+        cardCVV: '123',
+        cardPIN: '9999',
+        folderId: 'folder-1',
+        isFavorite: true,
+        isPinned: true,
+        isEnv: true,
+        tags: ['alpha', 7, 'beta'],
+        itemType: 'login',
+      },
+      { mek, workspaceId: 'vault-ws' },
+    )
+    expect(main).toMatchObject({
+      id: 'vault-main',
+      name: 'Main Secret',
+      username: 'alice',
+      secret: 'p@ss word',
+      password: 'p@ss word',
+      url: 'https://example.com',
+      notes: 'note line',
+      cardNumber: '4111',
+      cardholderName: 'Alice',
+      cardExpiry: '12/30',
+      cardCVV: '123',
+      cardPIN: '9999',
+      folderId: 'folder-1',
+      isFavorite: true,
+      isPinned: true,
+      isEnv: true,
+      tags: ['alpha', 'beta'],
+      itemType: 'login',
+      hasSecret: true,
+      keyUsed: true,
+      projectId: 'vault-ws',
+      isWorkspace: true,
+    })
+    expect(main.envText).toContain('API_KEY=abc')
+    expect(main.envText).toContain('SPACED="hello world"')
+    expect(main.envText).toContain('QUOTED="already quoted"')
+    expect(main.envText).toContain("SINGLE='single quoted'")
+    expect(main.envText).toContain('HASH="a#b"')
+    expect(main.envText).toContain('EQ="a=b"')
+
+    const encData = await api.apiCreateVaultItem(
+      'vault-user',
+      { name: 'Enc Data', encrypted_data: 'data1', secret: 'ignored', password: 'ignored' },
+      { mek },
+    )
+    expect(encData.secret).toBe('data1')
+    const encData2 = await api.apiCreateVaultItem(
+      'vault-user',
+      { name: 'Enc Data 2', encryptedData: 'data2' },
+      { mek },
+    )
+    expect(encData2.secret).toBe('data2')
+    const secretField = await api.apiCreateVaultItem(
+      'vault-user',
+      { name: 'Secret Field', secret: 'data3' },
+      { mek },
+    )
+    expect(secretField.secret).toBe('data3')
+    const bodyMek = await api.apiCreateVaultItem('vault-user', {
+      name: 'Body Mek',
+      secret: 'body-secret',
+      mek: mekB64,
+      type: 'env',
+      workspaceId: 'vault-ws',
+      isPublic: false,
+    })
+    expect(bodyMek).toMatchObject({ secret: 'body-secret', itemType: 'env' })
+
+    const noSecret = await api.apiCreateVaultItem(
+      'vault-user',
+      { name: 'No Secret', username: null, password: null, cardNumber: null },
+      { mek },
+    )
+    expect(noSecret.hasSecret).toBe(false)
+
+    const envPass = await api.apiCreateVaultItem(
+      'vault-user',
+      { name: 'api key title!', password: 'onlypass' },
+      { mek },
+    )
+    const envPassView = await api.apiGetVaultItem('vault-user', envPass.id, {
+      mek,
+      format: 'env',
+    })
+    expect(envPassView.envText).toBe('API_KEY_TITLE=onlypass')
+    const envSymbols = await api.apiCreateVaultItem(
+      'vault-user',
+      { name: '!!!', password: 'symbolpass' },
+      { mek },
+    )
+    const envSymbolsView = await api.apiGetVaultItem('vault-user', envSymbols.id, {
+      mek,
+      format: 'dotenv',
+    })
+    expect(envSymbolsView.envText).toBe('SECRET=symbolpass')
+    expect(envSymbolsView.format).toBe('env')
+
+    const envRaw = await api.apiCreateVaultItem(
+      'vault-user',
+      {
+        name: 'Raw Env',
+        customFields: 'export FOO=bar\n# comment\nbad line',
+        password: 'ignored',
+      },
+      { mek },
+    )
+    const envRawView = await api.apiGetVaultItem('vault-user', envRaw.id, { mek })
+    expect(envRawView.envText).toBe('export FOO=bar\n# comment\nbad line')
+
+    const envObject = await api.apiCreateVaultItem(
+      'vault-user',
+      {
+        name: 'Object Env',
+        customFields: { PLAIN: 'value', ' ': 'skip' },
+        notes: '# comment\nNOT AN ASSIGNMENT\nA=1\nB="two words"\nC=\'three\'\nexport D=4\n',
+        password: 'hidden-fallback',
+      },
+      { mek },
+    )
+    const envObjectView = await api.apiGetVaultItem('vault-user', envObject.id, { mek })
+    expect(envObjectView.envText).toContain('PLAIN=value')
+    expect(envObjectView.envText).toContain('A=1')
+    expect(envObjectView.envText).toContain('B="two words"')
+    expect(envObjectView.envText).toContain('C=three')
+    expect(envObjectView.envText).toContain('D=4')
+    expect(envObjectView.envText).not.toContain('hidden-fallback')
+
+    const envNoMatch = await api.apiCreateVaultItem(
+      'vault-user',
+      {
+        name: 'No Match Env',
+        customFields: 'not dotenv text',
+        notes: '# only comment\nNO EQUALS\nZ=9\n',
+      },
+      { mek },
+    )
+    const envNoMatchView = await api.apiGetVaultItem('vault-user', envNoMatch.id, { mek })
+    expect(envNoMatchView.envText).toBe('Z=9')
+
+    await expect(api.apiGetVaultItem('vault-user', 'missing')).rejects.toMatchObject({
+      status: 404,
+    })
+    const sealed = await api.apiGetVaultItem('vault-user', main.id, { sealed: true })
+    expect(sealed).toMatchObject({
+      name: 'Protected Secret',
+      username: null,
+      url: null,
+      hasSecret: true,
+      keyUsed: false,
+    })
+    expect(sealed.sealed).toMatchObject({
+      password: expect.any(String),
+      cardNumber: expect.any(String),
+      notes: expect.any(String),
+    })
+    const agentView = await api.apiGetVaultItem('vault-user', main.id, { actor: agentActor })
+    expect(agentView.name).toBe('Protected Secret')
+    const actorView = await api.apiGetVaultItem('vault-user', main.id, {
+      mek,
+      actor: readActor,
+    })
+    expect(actorView.name).toBe('Main Secret')
+
+    for (const format of [
+      'names',
+      'names-only',
+      'names_only',
+      'env-names',
+      'env-names-only',
+      'keys',
+    ]) {
+      const namesView = await api.apiGetVaultItem('vault-user', main.id, { mek, format })
+      expect(namesView.format).toBe('names')
+      expect(namesView.names).toContain('API_KEY')
+      expect(namesView.keys).toEqual(namesView.names)
+      expect(namesView.envNames).toEqual(namesView.names)
+      expect(namesView.envText).toContain('API_KEY=')
+      expect(namesView.locked).toBe(false)
+    }
+    const ownerNamesLocked = await api.apiGetVaultItem('vault-user', main.id, {
+      format: 'names',
+    })
+    expect(ownerNamesLocked.names).toEqual([])
+    expect(ownerNamesLocked.envText).toBe('')
+    expect(ownerNamesLocked.locked).toBe(false)
+
+    const readerDefault = await api.apiGetVaultItem('vault-reader', main.id)
+    expect(readerDefault.name).toBe('Protected Secret')
+    await expect(
+      api.apiGetVaultItem('vault-reader', main.id, { format: 'names' }),
+    ).rejects.toMatchObject({ status: 403, code: 'owner_key_required' })
+    await expect(
+      api.apiGetVaultItem('vault-reader', main.id, { format: 'dotenv' }),
+    ).rejects.toMatchObject({ status: 403, code: 'owner_key_required' })
+
+    const publicInWs = await api.apiCreateVaultItem(
+      'vault-user',
+      { name: 'Public In WS', password: 'pubws', isPublic: true },
+      { mek, workspaceId: 'vault-ws' },
+    )
+    const publicInWsReader = await api.apiGetVaultItem('vault-reader', publicInWs.id)
+    expect(publicInWsReader.name).toBe('Protected Secret')
+    await expect(
+      api.apiGetVaultItem('vault-reader', publicInWs.id, { format: 'env' }),
+    ).rejects.toMatchObject({ status: 403 })
+
+    const escrowItem = await api.apiCreateVaultItem(
+      'vault-escrow-owner',
+      {
+        name: 'Escrow Item',
+        password: 'escrow-pass',
+        username: 'escrow-user',
+      },
+      { workspaceId: 'vault-escrow-ws' },
+    )
+    expect(escrowItem.name).toBe('Escrow Item')
+    const escrowRead = await api.apiGetVaultItem('vault-reader', escrowItem.id)
+    expect(escrowRead).toMatchObject({ name: 'Escrow Item', secret: 'escrow-pass' })
+    expect(escrowRead.keyUsed).toBe(true)
+
+    const personalItem = await api.apiCreateVaultItem('vault-personal', {
+      name: 'Personal Vault Item',
+      password: 'personal-pass',
+    })
+    expect(personalItem.name).toBe('Personal Vault Item')
+    const personalList = await api.apiListVaultItems('vault-personal', {
+      workspaceId: 'vault-personal',
+    })
+    expect(personalList.map((item) => item.id)).toContain(personalItem.id)
+    const readerPersonalList = await api.apiListVaultItems('vault-reader', {
+      workspaceId: 'vault-personal',
+    })
+    expect(readerPersonalList.map((item) => item.id)).toContain(personalItem.id)
+
+    const listed = await api.apiListVaultItems('vault-user', { mek, workspaceId: 'vault-ws' })
+    expect(listed.map((item) => item.id)).toEqual(expect.arrayContaining([main.id, bodyMek.id]))
+    const listedNames = await api.apiListVaultItems('vault-user', { mek, format: 'names' })
+    const listedMain = listedNames.find((item) => item.id === main.id)
+    expect(listedMain).toMatchObject({ format: 'names', locked: false })
+    expect(listedMain?.names).toContain('API_KEY')
+    const listedSealedNames = await api.apiListVaultItems('vault-user', {
+      sealed: true,
+      format: 'keys',
+      limit: 100,
+    })
+    const sealedNameItem = listedSealedNames.find((item) => item.id === main.id)
+    expect(sealedNameItem).toMatchObject({ format: 'names', locked: true, names: [] })
+    const listedNoMek = await api.apiListVaultItems('vault-user', { limit: 100 })
+    expect(listedNoMek.length).toBeGreaterThan(0)
+    const readerEscrowList = await api.apiListVaultItems('vault-reader', { limit: 100 })
+    const escrowListed = readerEscrowList.find((item) => item.id === escrowItem.id)
+    expect(escrowListed).toMatchObject({ name: 'Escrow Item', keyUsed: true })
+
+    await expect(
+      api.apiUpdateVaultItem('vault-user', 'missing', {}),
+    ).rejects.toMatchObject({ status: 404 })
+    const updated = await api.apiUpdateVaultItem(
+      'vault-user',
+      main.id,
+      {
+        title: 'Renamed Secret',
+        itemType: 'env',
+        type: 'login',
+        folderId: 'folder-2',
+        isFavorite: false,
+        isPinned: false,
+        isEnv: false,
+        isPublic: false,
+        public: true,
+        isGuest: true,
+        isShared: true,
+        tags: ['x', 1, 'y'],
+        username: 'bob',
+        password: 'newpass',
+        url: 'https://new.example',
+        notes: 'new note',
+        customFields: { A: '1' },
+        cardNumber: '4000',
+        cardholderName: 'Bob',
+        cardExpiry: '01/31',
+        cardCVV: '12',
+        cardPIN: '34',
+      },
+      { mek },
+    )
+    expect(updated).toMatchObject({
+      name: 'Renamed Secret',
+      username: 'bob',
+      secret: 'newpass',
+      url: 'https://new.example',
+      notes: 'new note',
+      cardNumber: '4000',
+      cardholderName: 'Bob',
+      cardExpiry: '01/31',
+      cardCVV: '12',
+      cardPIN: '34',
+      itemType: 'env',
+      folderId: 'folder-2',
+      isFavorite: false,
+      isPinned: false,
+      isEnv: false,
+      tags: ['x', 'y'],
+    })
+    const updatedPublic = await api.apiUpdateVaultItem(
+      'vault-user',
+      main.id,
+      { secret: 'secret-two', isPublic: false },
+      { mek },
+    )
+    expect(updatedPublic.secret).toBe('secret-two')
+    const updatedEncData = await api.apiUpdateVaultItem(
+      'vault-user',
+      main.id,
+      { encrypted_data: 'enc-data-update', tags: 'not-array' },
+      { mek },
+    )
+    expect(updatedEncData.secret).toBe('enc-data-update')
+    expect(updatedEncData.tags).toEqual([])
+    const updatedMetadataOnly = await api.apiUpdateVaultItem('vault-user', main.id, {
+      isFavorite: true,
+      isPinned: true,
+      isEnv: true,
+      isGuest: false,
+      isShared: false,
+      tags: ['again', 2],
+    })
+    expect(updatedMetadataOnly.id).toBe(main.id)
+    const updatedMetadataExisting = await api.apiUpdateVaultItem('vault-user', main.id, {
+      isFavorite: false,
+    })
+    expect(updatedMetadataExisting.id).toBe(main.id)
+    const updatedBodyMek = await api.apiUpdateVaultItem('vault-user', main.id, {
+      secret: 'body-mek-updated',
+      mek: mekB64,
+    })
+    expect(updatedBodyMek.secret).toBe('body-mek-updated')
+
+    await testDb.insert(schema.vaultItems).values({
+      id: 'vault-legacy',
+      userId: 'vault-user',
+      title: 'Legacy',
+      type: 'login',
+      encryptedData: 'legacy-pass',
+      metadata: JSON.stringify({
+        name: 'Legacy',
+        username: 'legacyu',
+        password: 'legacy-pass',
+        url: 'https://legacy.example',
+        notes: 'legacy notes',
+        customFields: '{"L":"1"}',
+        cardNumber: '111',
+        cardholderName: 'LN',
+        cardExpiry: '02/30',
+        cardCVV: '321',
+        cardPIN: '654',
+        itemType: 'login',
+        tags: ['legacy'],
+      }),
+      isTrashed: false,
+      storageVersion: 1,
+      createdAt: now,
+      updatedAt: now,
+    })
+    const migrated = await api.apiUpdateVaultItem(
+      'vault-user',
+      'vault-legacy',
+      { password: 'migrated-pass' },
+      { mek },
+    )
+    expect(migrated).toMatchObject({
+      name: 'Legacy',
+      username: 'legacyu',
+      secret: 'migrated-pass',
+      url: 'https://legacy.example',
+      notes: 'legacy notes',
+      cardNumber: '111',
+      cardholderName: 'LN',
+      cardExpiry: '02/30',
+      cardCVV: '321',
+      cardPIN: '654',
+      storageVersion: 2,
+      tags: ['legacy'],
+    })
+    await testDb.insert(schema.vaultItems).values({
+      id: 'vault-legacy-meta',
+      userId: 'vault-user',
+      title: 'Legacy Meta',
+      type: 'login',
+      encryptedData: 'legacy-meta-pass',
+      metadata: JSON.stringify({ itemType: 'login', password: 'legacy-meta-pass' }),
+      isTrashed: false,
+      storageVersion: 1,
+      createdAt: now,
+      updatedAt: now,
+    })
+    const legacyMetaUpdated = await api.apiUpdateVaultItem(
+      'vault-user',
+      'vault-legacy-meta',
+      { isFavorite: true },
+    )
+    expect(legacyMetaUpdated.id).toBe('vault-legacy-meta')
+    await testDb.insert(schema.vaultItems).values({
+      id: 'vault-legacy-locked',
+      userId: 'vault-user',
+      title: 'Legacy Locked',
+      type: 'login',
+      encryptedData: 'aes-gcm:broken',
+      metadata: JSON.stringify({ itemType: 'login', password: 'aes-gcm:broken' }),
+      isTrashed: false,
+      storageVersion: 1,
+      createdAt: now,
+      updatedAt: now,
+    })
+    await expect(
+      api.apiUpdateVaultItem(
+        'vault-user',
+        'vault-legacy-locked',
+        { password: 'nope' },
+        { mek },
+      ),
+    ).rejects.toMatchObject({ status: 400, code: 'vault_locked' })
+
+    await expect(
+      api.apiUpdateVaultItem('vault-reader', main.id, { name: 'No Write' }),
+    ).rejects.toMatchObject({ status: 403 })
+    await expect(
+      api.apiUpdateVaultItem('vault-writer', main.id, { password: 'no-key' }),
+    ).rejects.toMatchObject({ status: 403, code: 'owner_key_required' })
+    const writerUpdated = await api.apiUpdateVaultItem(
+      'vault-writer',
+      main.id,
+      { password: 'writer-pass' },
+      { mek },
+    )
+    expect(writerUpdated.secret).toBe('writer-pass')
+    await expect(
+      api.apiUpdateVaultItem('vault-user', main.id, { password: 'agent-nope' }, { actor: agentActor }),
+    ).rejects.toMatchObject({ status: 400, code: 'mek_required' })
+
+    const noEnv = await api.apiCreateVaultItem(
+      'vault-user',
+      { name: 'No Env', username: 'only' },
+      { mek },
+    )
+    await expect(
+      api.apiPruneVaultEnvItem('vault-user', 'missing', { keys: ['A'] }),
+    ).rejects.toMatchObject({ status: 404 })
+    await expect(
+      api.apiPruneVaultEnvItem('vault-user', noEnv.id, { keys: ['X'] }, { mek }),
+    ).rejects.toMatchObject({ status: 400 })
+    const pruneItem = await api.apiCreateVaultItem(
+      'vault-user',
+      {
+        name: 'Prune Title',
+        customFields: [
+          { id: 'cf-one', label: 'KEEP', value: '1' },
+          { key: 'DROP', value: '2' },
+          { name: 'SECRETS_ID', value: 'sid' },
+          { label: '', value: 'skip' },
+        ],
+        notes: '# keep comment\nKEEP=n\nDROP=n\nNOEQUALS\n',
+        password: 'prunepass',
+      },
+      { mek },
+    )
+    await expect(
+      api.apiPruneVaultEnvItem('vault-user', pruneItem.id, {}, { mek }),
+    ).rejects.toMatchObject({ status: 400 })
+    await expect(
+      api.apiPruneVaultEnvItem(
+        'vault-user',
+        pruneItem.id,
+        { keys: ['KEEP'] },
+        { mek: wrongMek },
+      ),
+    ).rejects.toMatchObject({ status: 400, code: 'vault_locked' })
+    await expect(
+      api.apiPruneVaultEnvItem(
+        'vault-user',
+        pruneItem.id,
+        { keys: ['KEEP'] },
+        { actor: agentActor },
+      ),
+    ).rejects.toMatchObject({ status: 400, code: 'mek_required' })
+    await expect(
+      api.apiPruneVaultEnvItem('vault-reader', main.id, { keys: ['A'] }),
+    ).rejects.toMatchObject({ status: 403 })
+    await expect(
+      api.apiPruneVaultEnvItem('vault-writer', main.id, { keys: ['A'] }),
+    ).rejects.toMatchObject({ status: 403, code: 'owner_key_required' })
+
+    const prunePreview = await api.apiPruneVaultEnvItem(
+      'vault-user',
+      pruneItem.id,
+      { keys: ['KEEP', 'KEEP=value', '', 'SECRETS_ID', '#c', 'KEEP'] },
+      { mek },
+    )
+    expect(prunePreview).toMatchObject({
+      id: pruneItem.id,
+      name: 'Prune Title',
+      dryRun: true,
+      applied: false,
+      kept: ['KEEP'],
+      removed: ['DROP'],
+      keptCount: 1,
+      removedCount: 1,
+      sampleCount: 1,
+      totalBefore: 2,
+    })
+    const pruneApplied = await api.apiPruneVaultEnvItem(
+      'vault-user',
+      pruneItem.id,
+      { keys: ['KEEP'], apply: true },
+      { mek },
+    )
+    expect(pruneApplied).toMatchObject({ dryRun: false, applied: true, kept: ['KEEP'] })
+    const prunedView = await api.apiGetVaultItem('vault-user', pruneItem.id, { mek })
+    expect(prunedView.customFields).toContain('KEEP')
+    expect(prunedView.customFields).not.toContain('DROP')
+    expect(prunedView.notes).toContain('# keep comment')
+    expect(prunedView.notes).toContain('KEEP=n')
+    expect(prunedView.notes).not.toContain('DROP=n')
+    expect(prunedView.notes).toContain('NOEQUALS')
+    expect(prunedView.secret).toBe('prunepass')
+    const pruneEmptyApplied = await api.apiPruneVaultEnvItem(
+      'vault-user',
+      pruneItem.id,
+      { sampleKeys: 'NOT_PRESENT\n# comment\n', dryRun: false },
+      { mek },
+    )
+    expect(pruneEmptyApplied).toMatchObject({ kept: [], removed: ['KEEP'] })
+    const prunedEmptyView = await api.apiGetVaultItem('vault-user', pruneItem.id, { mek })
+    expect(prunedEmptyView.customFields ?? null).toBeNull()
+
+    const passwordPrune = await api.apiCreateVaultItem(
+      'vault-user',
+      { name: 'PASS_ONLY', password: 'secretval' },
+      { mek },
+    )
+    const passwordPruneApplied = await api.apiPruneVaultEnvItem(
+      'vault-user',
+      passwordPrune.id,
+      { keys: 'PASS_ONLY=1\n', apply: true },
+      { mek, actor: readActor },
+    )
+    expect(passwordPruneApplied).toMatchObject({ kept: ['PASS_ONLY'], removed: [] })
+    const passwordPrunedView = await api.apiGetVaultItem('vault-user', passwordPrune.id, { mek })
+    expect(passwordPrunedView.secret).toBeUndefined()
+
+    const sourcePrune = await api.apiCreateVaultItem(
+      'vault-user',
+      { name: 'SOURCE_PRUNE', password: 'sourceval' },
+      { mek },
+    )
+    await api.apiPruneVaultEnvItem(
+      'vault-user',
+      sourcePrune.id,
+      { keys: ['SOURCE_PRUNE'], apply: true },
+      { mek, source: 'worker' },
+    )
+
+    await expect(
+      api.apiDeleteVaultItem('vault-user', 'missing'),
+    ).rejects.toMatchObject({ status: 404 })
+    await expect(
+      api.apiDeleteVaultItem('vault-reader', main.id),
+    ).rejects.toMatchObject({ status: 403 })
+    const toDelete = await api.apiCreateVaultItem(
+      'vault-user',
+      { name: 'Delete Me', password: 'bye' },
+      { mek },
+    )
+    const deleted = await api.apiDeleteVaultItem('vault-user', toDelete.id)
+    expect(deleted).toMatchObject({ id: toDelete.id, deleted: true, success: true })
+    await expect(api.apiGetVaultItem('vault-user', toDelete.id)).rejects.toMatchObject({
+      status: 404,
+    })
+    const deletedByWriter = await api.apiDeleteVaultItem('vault-writer', main.id)
+    expect(deletedByWriter.success).toBe(true)
+
+    const statusBefore = await api.apiVaultKeychainStatus('vault-key-status')
+    expect(statusBefore).toMatchObject({ managedEnabled: true, managedAvailable: false, personalKeychain: false, mode: 'none' })
+    await api.apiCreateVaultItem('vault-key-status', { name: 'Provision Me' })
+    const statusManaged = await api.apiVaultKeychainStatus('vault-key-status')
+    expect(statusManaged).toMatchObject({ managedEnabled: true, managedAvailable: true, personalKeychain: false, mode: 'managed' })
+    await testDb.insert(schema.keychain).values({
+      id: 'vault-keychain-status',
+      userId: 'vault-key-status',
+      account: 'vault-key-status',
+      type: 'password',
+      encryptedPayload: 'wrapped',
+      nonce: 'nonce',
+      metadata: JSON.stringify({ salt: 'salt' }),
+      createdAt: now,
+      updatedAt: now,
+    })
+    await testDb.insert(schema.convenienceSettings).values({
+      userId: 'vault-key-status',
+      enabled: false,
+      createdAt: now,
+      updatedAt: now,
+    })
+    const statusPersonal = await api.apiVaultKeychainStatus('vault-key-status')
+    expect(statusPersonal).toMatchObject({ managedEnabled: false, managedAvailable: false, personalKeychain: true, mode: 'personal' })
+
+    await seedUser('unlock-user')
+    await expect(api.apiUnlockVault('unlock-user')).rejects.toMatchObject({ status: 404 })
+    await seedUser('unlock-argon-nonce')
+    await seedUser('unlock-argon-string')
+    await seedUser('unlock-pbkdf')
+    await seedUser('unlock-null')
+    await seedUser('unlock-passkey')
+    await testDb.insert(schema.keychain).values([
+      {
+        id: 'unlock-argon-nonce-row',
+        userId: 'unlock-argon-nonce',
+        account: 'unlock-argon-nonce',
+        type: 'password',
+        encryptedPayload: 'wrapped1',
+        nonce: 'A'.repeat(32),
+        metadata: JSON.stringify({ params: { algo: 'Argon2id' } }),
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: 'unlock-argon-string-row',
+        userId: 'unlock-argon-string',
+        account: 'unlock-argon-string',
+        type: 'password',
+        encryptedPayload: 'wrapped2',
+        nonce: null,
+        metadata: JSON.stringify({ salt: 'salt-meta', params: 'Argon2id-variant' }),
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: 'unlock-pbkdf-row',
+        userId: 'unlock-pbkdf',
+        account: 'unlock-pbkdf',
+        type: 'password',
+        encryptedPayload: 'wrapped3',
+        nonce: null,
+        metadata: JSON.stringify({ salt: 'plain-salt', params: { algo: 'PBKDF2', t: 1 } }),
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: 'unlock-null-row',
+        userId: 'unlock-null',
+        account: 'unlock-null',
+        type: 'password',
+        encryptedPayload: 'wrapped4',
+        nonce: null,
+        metadata: null,
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: 'unlock-passkey-row',
+        userId: 'unlock-passkey',
+        account: 'unlock-passkey',
+        type: 'passkey',
+        encryptedPayload: 'wrapped5',
+        nonce: null,
+        metadata: null,
+        createdAt: now,
+        updatedAt: now,
+      },
+    ])
+    expect(await api.apiUnlockVault('unlock-argon-nonce')).toMatchObject({
+      success: true,
+      unlocked: false,
+      isArgon: true,
+      keychain: { wrappedKey: 'wrapped1', salt: 'A'.repeat(32), isArgon: true },
+    })
+    expect(await api.apiUnlockVault('unlock-argon-string')).toMatchObject({
+      isArgon: true,
+      keychain: { wrappedKey: 'wrapped2', salt: 'salt-meta', params: 'Argon2id-variant', isArgon: true },
+    })
+    expect(await api.apiUnlockVault('unlock-pbkdf')).toMatchObject({
+      isArgon: false,
+      keychain: { wrappedKey: 'wrapped3', salt: 'plain-salt', isArgon: false },
+    })
+    expect(await api.apiUnlockVault('unlock-null')).toMatchObject({
+      isArgon: false,
+      keychain: { wrappedKey: 'wrapped4', salt: '', params: null, isArgon: false },
+    })
+    await expect(api.apiUnlockVault('unlock-passkey')).rejects.toMatchObject({ status: 404 })
+  })
+})
+
+describe('api-v1 public vault shares', () => {
+  const shareMek = new Uint8Array(32).fill(7)
+  const shareKey = Buffer.from(shareMek).toString('base64')
+
+  it('serves public vault items with share keys and suspension', async () => {
+    await seedUser('vault-public')
+    const pub = await api.apiCreateVaultItem(
+      'vault-public',
+      {
+        id: 'vault-pub-main',
+        name: 'Public Secret',
+        username: 'pubu',
+        password: 'pubpass',
+        url: 'https://pub.example',
+        notes: 'pub note',
+        customFields: [{ label: 'PUB_KEY', value: 'pubval' }],
+        cardNumber: '4000',
+        cardholderName: 'P U B',
+        cardExpiry: '11/29',
+        cardCVV: '777',
+        cardPIN: '8888',
+        isPublic: true,
+        tags: ['pub'],
+      },
+      { mek: shareMek },
+    )
+    const pubGuest = await api.apiCreateVaultItem(
+      'vault-public',
+      { name: 'Guest Secret', secret: 'guestpass', isGuest: true },
+      { mek: shareMek },
+    )
+    const pubShared = await api.apiCreateVaultItem(
+      'vault-public',
+      { name: 'Shared Secret', password: 'sharedpass', isShared: true },
+      { mek: shareMek },
+    )
+    const pubFlag = await api.apiCreateVaultItem(
+      'vault-public',
+      { name: 'Public Flag Secret', password: 'flagpass', public: true },
+      { mek: shareMek },
+    )
+    const privateItem = await api.apiCreateVaultItem(
+      'vault-public',
+      { name: 'Private Secret', password: 'privatepass' },
+      { mek: shareMek },
+    )
+
+    await expect(api.apiGetPublicVaultItem('missing')).rejects.toMatchObject({ status: 404 })
+    await expect(api.apiGetPublicVaultItem(privateItem.id)).rejects.toMatchObject({ status: 404 })
+    await expect(
+      api.apiGetPublicVaultItem('https://kylrix.tech/vault/public'),
+    ).rejects.toMatchObject({ status: 404 })
+    await expect(api.apiGetPublicVaultItem('abc#key')).rejects.toMatchObject({ status: 404 })
+
+    const sealed = await api.apiGetPublicVaultItem(pub.id)
+    expect(sealed).toMatchObject({
+      id: pub.id,
+      name: 'Protected Secret',
+      itemType: 'login',
+      isPublic: true,
+      hasSecret: true,
+      envText: null,
+      keyUsed: false,
+    })
+    expect(sealed.sealed).toMatchObject({
+      name: expect.any(String),
+      password: expect.any(String),
+      cardNumber: expect.any(String),
+    })
+    expect((await api.apiGetPublicVaultItem(pubGuest.id)).name).toBe('Protected Secret')
+    expect((await api.apiGetPublicVaultItem(pubShared.id)).name).toBe('Protected Secret')
+    expect((await api.apiGetPublicVaultItem(pubFlag.id)).name).toBe('Protected Secret')
+    await expect(
+      api.apiGetPublicVaultItem(pub.id, { format: 'names' }),
+    ).rejects.toMatchObject({ status: 403, code: 'share_key_required' })
+    await expect(
+      api.apiGetPublicVaultItem(pub.id, { shareKey: 'not-a-key' }),
+    ).rejects.toMatchObject({ status: 400 })
+
+    const shared = await api.apiGetPublicVaultItem(`${pub.id}#${shareKey}`)
+    expect(shared).toMatchObject({
+      id: pub.id,
+      name: 'Public Secret',
+      itemType: 'login',
+      username: 'pubu',
+      url: 'https://pub.example',
+      secret: 'pubpass',
+      password: 'pubpass',
+      notes: 'pub note',
+      cardNumber: '4000',
+      cardholderName: 'P U B',
+      cardExpiry: '11/29',
+      cardCVV: '777',
+      cardPIN: '8888',
+      isPublic: true,
+      format: null,
+      keyUsed: true,
+      hasSecret: true,
+    })
+    expect(shared.customFields).toContain('PUB_KEY')
+    expect(shared.envText).toContain('PUB_KEY=pubval')
+    const slashShared = await api.apiGetPublicVaultItem(`${pub.id}/${shareKey}`)
+    expect(slashShared.name).toBe('Public Secret')
+    const optionShared = await api.apiGetPublicVaultItem(`${pub.id}#bad`, {
+      shareKey,
+    })
+    expect(optionShared.name).toBe('Public Secret')
+    const named = await api.apiGetPublicVaultItem(pub.id, {
+      shareKey,
+      format: 'names',
+    })
+    expect(named).toMatchObject({
+      format: 'names',
+      isEnv: true,
+      keyUsed: true,
+      locked: false,
+      names: ['PUB_KEY'],
+      keys: ['PUB_KEY'],
+      envNames: ['PUB_KEY'],
+      envText: 'PUB_KEY=',
+    })
+    const envView = await api.apiGetPublicVaultItem(pub.id, {
+      shareKey,
+      format: 'env',
+      pure: true,
+    })
+    expect(envView).toMatchObject({ format: 'env', keyUsed: true })
+    expect(envView.envText).toContain('PUB_KEY=pubval')
+
+    await testDb.insert(schema.vaultItems).values([
+      {
+        id: 'vault-pub-legacy',
+        userId: 'vault-public',
+        title: 'Legacy Public',
+        type: 'env',
+        encryptedData: 'legacyplain',
+        metadata: JSON.stringify({
+          isPublic: true,
+          name: 'Legacy Public',
+          password: 'legacyplain',
+          username: 'legacyu',
+          customFields: 'K=V',
+        }),
+        isTrashed: false,
+        storageVersion: 1,
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: 'vault-pub-empty',
+        userId: 'vault-public',
+        title: 'Empty Legacy',
+        type: '',
+        encryptedData: '',
+        metadata: JSON.stringify({ isPublic: true }),
+        isTrashed: false,
+        storageVersion: 1,
+        createdAt: now,
+        updatedAt: now,
+      },
+    ])
+    const legacyPublic = await api.apiGetPublicVaultItem('vault-pub-legacy', { shareKey })
+    expect(legacyPublic).toMatchObject({
+      name: 'Legacy Public',
+      itemType: 'env',
+      username: 'legacyu',
+      secret: 'legacyplain',
+      hasSecret: true,
+      keyUsed: true,
+    })
+    expect(legacyPublic.envText).toBe('K=V')
+    const emptyPublic = await api.apiGetPublicVaultItem('vault-pub-empty', { shareKey })
+    expect(emptyPublic).toMatchObject({
+      name: 'Empty Legacy',
+      itemType: 'login',
+      hasSecret: false,
+      keyUsed: true,
+    })
+
+    const { sealFields, VAULT_ENCRYPTED_FIELDS } = await import('../lib/vault-crypto')
+    const { workspaceObjectAadsForMeta } = await import('../lib/workspace-keys')
+    const wsMeta = {
+      keyScheme: 'wdek_v1',
+      keyWorkspaceId: 'ws-aad',
+      keyId: 'key-aad',
+      keyEpoch: 3,
+      keyAadVersion: 2,
+    }
+    const aads = workspaceObjectAadsForMeta(
+      { workspaceId: 'ws-aad', workspaceKeyId: 'key-aad', epoch: 3, version: 2 },
+      'vault-pub-aad',
+    )
+    const aadSealed = await sealFields(
+      { name: 'AAD Secret', password: 'aadpass', username: 'aadu' },
+      VAULT_ENCRYPTED_FIELDS,
+      shareMek,
+      undefined,
+      aads.dataAad,
+    )
+    await testDb.insert(schema.vaultItems).values({
+      id: 'vault-pub-aad',
+      userId: 'vault-public',
+      title: aadSealed.encryptedFields.name ?? 'AAD Secret',
+      type: 'login',
+      encryptedData: '',
+      metadata: JSON.stringify({
+        ...wsMeta,
+        isPublic: true,
+        itemType: 'login',
+        dek: aadSealed.wrappedDek,
+      }),
+      username: aadSealed.encryptedFields.username ?? null,
+      password: aadSealed.encryptedFields.password ?? null,
+      isTrashed: false,
+      storageVersion: 2,
+      createdAt: now,
+      updatedAt: now,
+    })
+    const aadPublic = await api.apiGetPublicVaultItem('vault-pub-aad', { shareKey })
+    expect(aadPublic).toMatchObject({
+      name: 'AAD Secret',
+      username: 'aadu',
+      secret: 'aadpass',
+    })
+
+    await client.execute({
+      sql: 'UPDATE vault_items SET public_suspended = 1 WHERE id = ?',
+      args: [pub.id],
+    })
+    await expect(api.apiGetPublicVaultItem(pub.id)).rejects.toMatchObject({
+      status: 410,
+      code: 'public_item_suspended',
+    })
+  })
+})
