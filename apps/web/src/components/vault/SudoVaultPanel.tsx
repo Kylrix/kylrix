@@ -99,7 +99,7 @@ export function SudoVaultPanel({
         const [rows, current] = await Promise.all([refreshKeychain(), refreshStatus()])
         if (isCancelled()) return
         const passwordRow = rows.some((item) => item.type === 'password')
-        const hostname = typeof window !== 'undefined' ? window.location.hostname : ''
+        const hostname = window.location.hostname
         const passkeyRows = rows.filter(
           (item) =>
             item.type === 'passkey' &&
@@ -107,10 +107,7 @@ export function SudoVaultPanel({
             Boolean(item.credentialId) &&
             passkeyMatchesHostname(item.rpId, hostname),
         )
-        const canPasskey =
-          passkeyRows.length > 0 &&
-          typeof window !== 'undefined' &&
-          isWebAuthnSupported()
+        const canPasskey = passkeyRows.length > 0 && isWebAuthnSupported()
         setHasPassword(passwordRow)
         setHasPasskey(canPasskey)
         if (mek) {
@@ -184,7 +181,7 @@ export function SudoVaultPanel({
   const handleSubmit = async () => {
     if (busy || mode === 'checking' || mode === 'blocked') return
     if (mode === 'passkey') {
-      await beginPasskeyUnlock(hasPassword ? 'unlock' : 'passkey')
+      await beginPasskeyUnlock('passkey')
       return
     }
     if (mode === 'unlock') {
@@ -263,7 +260,6 @@ export function SudoVaultPanel({
         ? false
         : !confirm ||
           password.length < VAULT_MIN_PASSWORD_LENGTH ||
-          !password ||
           (mode === 'change' && requiresCurrent && !currentPassword))
   const primaryLabel = busy
     ? mode === 'passkey'
@@ -310,7 +306,7 @@ export function SudoVaultPanel({
             </SidebarGhostButton>
           )}
           {mode === 'passkey' && hasPassword && (
-            <SidebarGhostButton onClick={usePasswordInstead} disabled={busy}>
+            <SidebarGhostButton onClick={usePasswordInstead}>
               Use password
             </SidebarGhostButton>
           )}
@@ -391,7 +387,7 @@ export function SudoVaultPanel({
             </div>
           </label>
         )}
-        {((mode === 'unlock' && hasPassword) || mode === 'change') && (
+        {((mode === 'unlock' && hasPassword) || mode === 'setup' || mode === 'change') && (
           <label className="flex flex-col gap-1.5">
             <SidebarLabel>
               {mode === 'change' ? 'New master password' : 'Master password'}
