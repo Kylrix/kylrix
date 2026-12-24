@@ -8,7 +8,7 @@ Kylrix treats every caller as an **actor** — human, autonomous agent, or servi
 
 ## ⚡ Instant actor bootstrap (recommended)
 
-Give an agent the hosted MCP endpoint (`https://kylrix.tech/mcp`) or REST base (`https://kylrix.space/api/v1`) and it can onboard itself with no pre-existing key, browser, or human step.
+Give an agent the hosted MCP endpoint (`https://kylrix.tech/mcp`) or REST base (`https://kylrix.tech/api/v1`) and it can onboard itself with no pre-existing key, browser, or human step.
 
 ### MCP (unauthenticated)
 
@@ -29,7 +29,7 @@ Continue using the token either as `Authorization: Bearer <token>` or by passing
 ### REST
 
 ```bash
-curl -X POST https://kylrix.space/api/v1/auth/bootstrap \
+curl -X POST https://kylrix.tech/api/v1/auth/bootstrap \
   -H "Content-Type: application/json" \
   -d '{ "name": "Build Agent" }'
 ```
@@ -86,4 +86,4 @@ Call MCP `get_agent_guide` (or `GET /api/v1/agent/guide`) before starting work. 
 
 ## Autonomous Agent Dogfooding
 
-CLI and API integrations target the official deployment `https://www.kylrix.space/api/v1` — see `AGENTS.md`. Use a local instance only when explicitly testing one; never hardcode `localhost:3005` as the base URI. MCP is at `/api/v1/mcp`.
+CLI and API integrations target the official deployment `https://kylrix.tech/api/v1` — see `AGENTS.md`. Use a local instance only when explicitly testing one; never hardcode `localhost:3005` as the base URI. MCP is at `/api/v1/mcp`.

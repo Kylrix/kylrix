@@ -8,5 +8,5 @@ npx skills add kylrix/kylrix --skill kylrix-mcp --skill api --skill cli
 
 See [SKILL.md](./SKILL.md) for full HTTP API + PAT documentation.
 
-In-app docs: https://kylrix.space/docs/api  
-Tokens: https://kylrix.space/settings?tab=developers
+In-app docs: https://kylrix.tech/docs/api  
+Tokens: https://kylrix.tech/settings?tab=developers

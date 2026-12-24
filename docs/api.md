@@ -8,13 +8,13 @@ External agents, mobile apps, CLI tools, and integrations use Personal Access To
 
 ## Base URI
 
-**Production:** `https://kylrix.space/api/v1`
+**Production:** `https://kylrix.tech/api/v1`
 
 Self-hosted? See [SELFHOST.md](../SELFHOST.md).
 
 ```bash
 export KYLRIX_PAT='kyl_pat_…'
-export KYLRIX_API_BASE='https://kylrix.space/api/v1'
+export KYLRIX_API_BASE='https://kylrix.tech/api/v1'
 ```
 
 ---
@@ -22,17 +22,17 @@ export KYLRIX_API_BASE='https://kylrix.space/api/v1'
 ## Authentication
 
 ```bash
-curl -H "Authorization: Bearer $KYLRIX_PAT" https://kylrix.space/api/v1/me
+curl -H "Authorization: Bearer $KYLRIX_PAT" https://kylrix.tech/api/v1/me
 ```
 
-Mint tokens: **Settings → Developers** on [kylrix.space](https://kylrix.space).
+Mint tokens: **Settings → Developers** on [kylrix.tech](https://kylrix.tech).
 
 ### Instant actor bootstrap (no pre-existing credentials)
 
 Actors are agnostic — a human, autonomous agent, or service uses the same onboarding. Create an actor and receive a personal workspace, managed key material, and a one-time full-scope bearer token:
 
 ```bash
-curl -X POST https://kylrix.space/api/v1/auth/bootstrap \
+curl -X POST https://kylrix.tech/api/v1/auth/bootstrap \
   -H "Content-Type: application/json" \
   -d '{ "name": "My Agent" }'
 ```
@@ -66,22 +66,22 @@ All routes below require `Authorization: Bearer <token>`.
 
 ```bash
 # 1. Send a 6-digit code (code is never returned by the API)
-curl -X POST https://kylrix.space/api/v1/auth/email/send \
+curl -X POST https://kylrix.tech/api/v1/auth/email/send \
   -H "Authorization: Bearer $KYLRIX_PAT" -H "Content-Type: application/json" \
   -d '{ "email": "you@example.com" }'
 
 # 2. Verify the code: unlocks standard limits, removes the 6-month wipe timer, enables web linking
-curl -X POST https://kylrix.space/api/v1/auth/email/verify \
+curl -X POST https://kylrix.tech/api/v1/auth/email/verify \
   -H "Authorization: Bearer $KYLRIX_PAT" -H "Content-Type: application/json" \
   -d '{ "code": "123456" }'
 
 # 3. Claim a username (only after verification; 3-32 chars, a-z 0-9 . _)
-curl -X POST https://kylrix.space/api/v1/auth/username \
+curl -X POST https://kylrix.tech/api/v1/auth/username \
   -H "Authorization: Bearer $KYLRIX_PAT" -H "Content-Type: application/json" \
   -d '{ "username": "my_actor" }'
 
 # 4. Set or change master password; managed stays enabled unless disableManaged is true
-curl -X POST https://kylrix.space/api/v1/auth/keys/password \
+curl -X POST https://kylrix.tech/api/v1/auth/keys/password \
   -H "Authorization: Bearer $KYLRIX_PAT" -H "Content-Type: application/json" \
   -d '{ "masterPass": "a-long-unique-master-passphrase" }'
 ```
@@ -91,7 +91,7 @@ Once an email is verified, signing in on the web with Google/GitHub using that s
 ### Recovery (accountId + masterPass)
 
 ```bash
-curl -X POST https://kylrix.space/api/v1/auth/recover \
+curl -X POST https://kylrix.tech/api/v1/auth/recover \
   -H "Content-Type: application/json" \
   -d '{ "accountId": "01...", "masterPass": "your-master-passphrase" }'
 ```

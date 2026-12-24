@@ -70,13 +70,13 @@ npx skills add kylrix/kylrix --skill '*' -y
 
 Copy-paste prompt for your coding agent:
 
-> Install Kylrix skills: `npx skills add kylrix/kylrix --skill kylrix-mcp --skill api --skill cli`. Connect the hosted MCP endpoint at `https://kylrix.tech/mcp` (OAuth), call `bootstrap_actor` for instant zero-credential onboarding, or mint a PAT at **Settings → Developers** (`kyl_pat_…`). Set `KYLRIX_PAT` and `KYLRIX_API_BASE=https://kylrix.space/api/v1`. Verify `GET /me`. Use MCP in the IDE; use REST for scripts and mobile.
+> Install Kylrix skills: `npx skills add kylrix/kylrix --skill kylrix-mcp --skill api --skill cli`. Connect the hosted MCP endpoint at `https://kylrix.tech/mcp` (OAuth), call `bootstrap_actor` for instant zero-credential onboarding, or mint a PAT at **Settings → Developers** (`kyl_pat_…`). Set `KYLRIX_PAT` and `KYLRIX_API_BASE=https://kylrix.tech/api/v1`. Verify `GET /me`. Use MCP in the IDE; use REST for scripts and mobile.
 
 ---
 
 ## Mint a token
 
-**[kylrix.space](https://kylrix.space)** → **Settings → Developers** → Create PAT.
+**[kylrix.tech](https://kylrix.tech)** → **Settings → Developers** → Create PAT.
 
 **Actors without credentials:** `POST /api/v1/auth/bootstrap` or MCP `bootstrap_actor` returns a one-time bearer token and `accountId` instantly. Store the token securely and never commit it. `POST /api/v1/auth/recover` (or MCP `recover_actor`) restores access with `accountId` + `masterPass`.
 **Legacy provisioning:** `POST /api/v1/agents/provision` with an Agent Provisioning Key remains available for workspace-scoped agent sessions.
@@ -87,14 +87,14 @@ Copy-paste prompt for your coding agent:
 
 ```bash
 export KYLRIX_PAT='kyl_pat_…'
-export KYLRIX_API_BASE='https://kylrix.space/api/v1'
+export KYLRIX_API_BASE='https://kylrix.tech/api/v1'
 ```
 
 | | URL |
 |---|-----|
-| **REST API** | `https://kylrix.space/api/v1` |
+| **REST API** | `https://kylrix.tech/api/v1` |
 | **MCP** | `https://kylrix.tech/mcp` (alias `https://kylrix.tech/api/v1/mcp`) |
-| **OAuth discovery** | `https://kylrix.space/.well-known/openid-configuration` |
+| **OAuth discovery** | `https://kylrix.tech/.well-known/openid-configuration` |
 
 ---
 

@@ -18,18 +18,18 @@
   <a href="https://kylrix.github.io/kylrix/">Documentation</a> ·
   <a href="ARCHITECTURE.md">Architecture</a> ·
   <a href="SECURITY.md">Security</a> ·
-  <a href="https://kylrix.space">kylrix.space</a>
+  <a href="https://kylrix.tech">kylrix.tech</a>
 </p>
 
 <p align="center">
-  <a href="https://kylrix.space"><img src="https://img.shields.io/badge/Web_App-Launch_Live-EC4899?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Web App"></a>
+  <a href="https://kylrix.tech"><img src="https://img.shields.io/badge/Web_App-Launch_Live-EC4899?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Web App"></a>
   <a href="https://kylrix.github.io/kylrix/"><img src="https://img.shields.io/badge/Docs-Read-0EA5E9?style=for-the-badge&logo=readthedocs&logoColor=white" alt="Documentation"></a>
   <a href="docs/mcp.md"><img src="https://img.shields.io/badge/MCP_Server-Connect-8B5CF6?style=for-the-badge&logo=anthropic&logoColor=white" alt="MCP"></a>
   <a href="#quick-start"><img src="https://img.shields.io/badge/CLI-Install_%26_Run-4F46E5?style=for-the-badge&logo=gnome-terminal&logoColor=white" alt="CLI"></a>
   <a href="docs/api.md"><img src="https://img.shields.io/badge/REST_API-Docs-10B981?style=for-the-badge&logo=fastapi&logoColor=white" alt="REST API"></a>
   <a href="https://marketplace.visualstudio.com/items?itemName=nathfavour.kylrix-vscode"><img src="https://img.shields.io/badge/VS_Code_Extension-Install-007ACC?style=for-the-badge&logo=visualstudiocode&logoColor=white" alt="VS Code Extension"></a>
-  <a href="https://kylrix.space/connect/discord"><img src="https://img.shields.io/badge/Discord_Bot-Connect-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord Bot"></a>
-  <a href="https://kylrix.space/connect/telegram"><img src="https://img.shields.io/badge/Telegram_Bot-Connect-26A5E4?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram Bot"></a>
+  <a href="https://kylrix.tech/connect/discord"><img src="https://img.shields.io/badge/Discord_Bot-Connect-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord Bot"></a>
+  <a href="https://kylrix.tech/connect/telegram"><img src="https://img.shields.io/badge/Telegram_Bot-Connect-26A5E4?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram Bot"></a>
   <a href="docs/webmcp.md"><img src="https://img.shields.io/badge/WebMCP-Browser_Bridge-F59E0B?style=for-the-badge&logo=w3c&logoColor=white" alt="WebMCP"></a>
 </p>
 
@@ -112,7 +112,7 @@ Or use the installer from a checkout (or via `curl .../selfhost.sh | bash`):
 
 Open **http://localhost:5003** when it is ready. Podman works the same way. Domains, HTTPS, backups, upgrades, maintenance, security defaults, and cloud sync are covered in **[SELFHOST.md](SELFHOST.md)**.
 
-Prefer the hosted app? Open **[kylrix.space](https://kylrix.space)** and sign in with Google, GitHub, a passkey, or a one-time email code.
+Prefer the hosted app? Open **[kylrix.tech](https://kylrix.tech)** and sign in with Google, GitHub, a passkey, or a one-time email code.
 
 ---
 
@@ -140,8 +140,6 @@ Prefer the hosted app? Open **[kylrix.space](https://kylrix.space)** and sign in
 | **Contributor** | **Free Pro** | Free Pro while you have a merged PR in the last 30 days |
 | **Pro** | **$12/mo** (`$126/yr`) | 600 API requests/min (50k/day), unlimited workspaces, agent keys, and share links, background and scheduled flows, managed AI agents, scoped keys, up to 3 people per workspace (owner + 2 members), 2-hour Sudo window |
 | **Teams** | **$60/mo base** (`$630/yr`) | 3,000 API requests/min (500k/day), 5 seats total including the owner (owner + 4), +$10/mo per extra seat (up to 100; $105/yr each) with shared workspaces and vaults, roles, audit logs, Security Manager, and scoped keys |
-
-Yearly billing charges 10.5 months for 12 months. Self-hosted deployments run the full suite with `SELFHOSTED=true` at no cost. Prices are in USD; the [landing pricing page](https://kylrix.space/pricing) is the canonical source.
 
 ---
 
@@ -197,4 +195,4 @@ Every active contributor earns Pro while their merged PR is within the past 30 d
 
 ---
 
-[Documentation](https://kylrix.github.io/kylrix/) · [Bug reports](https://kylrix.space/form/6aae3dab003a7247b90a) · [Architecture](ARCHITECTURE.md) · [Trademark](TRADEMARK.md)
+[Documentation](https://kylrix.github.io/kylrix/) · [Bug reports](https://kylrix.tech/form/6aae3dab003a7247b90a) · [Architecture](ARCHITECTURE.md) · [Trademark](TRADEMARK.md)

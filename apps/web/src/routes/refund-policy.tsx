@@ -25,7 +25,7 @@ const SECTIONS: LegalSection[] = [
         <Em>Bachs</Em>
         {', which acts as the merchant of record for those transactions. If you believe you were charged in error, or you are unsatisfied with a paid plan, submit a request through the '}
         <a
-          href="https://kylrix.space/form/6aae3dab003a7247b90a"
+          href="https://kylrix.tech/form/6aae3dab003a7247b90a"
           target="_blank"
           rel="noopener noreferrer"
           className="text-white underline-offset-2 hover:underline"
@@ -113,7 +113,7 @@ export function LegalFooter({ current }: { current: 'privacy' | 'terms' | 'refun
         Plans &amp; Pricing
       </Link>
       <a
-        href="https://kylrix.space/form/6aae3dab003a7247b90a"
+        href="https://kylrix.tech/form/6aae3dab003a7247b90a"
         target="_blank"
         rel="noopener noreferrer"
         className="transition-colors hover:text-[var(--ob-text)]"

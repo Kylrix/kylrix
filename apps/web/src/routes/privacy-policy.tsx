@@ -158,7 +158,7 @@ const SECTIONS: LegalSection[] = [
         <p>
           {'Depending on your location, you may have rights to access, correct, delete, or restrict processing of personal data. Submit a request through the '}
           <a
-            href="https://kylrix.space/form/6aae3dab003a7247b90a"
+            href="https://kylrix.tech/form/6aae3dab003a7247b90a"
             target="_blank"
             rel="noopener noreferrer"
             className="text-white underline underline-offset-2"
@@ -248,7 +248,7 @@ export function LegalFooter({ current }: { current: 'privacy' | 'terms' | 'refun
         Plans &amp; Pricing
       </Link>
       <a
-        href="https://kylrix.space/form/6aae3dab003a7247b90a"
+        href="https://kylrix.tech/form/6aae3dab003a7247b90a"
         target="_blank"
         rel="noopener noreferrer"
         className="transition-colors hover:text-[var(--ob-text)]"

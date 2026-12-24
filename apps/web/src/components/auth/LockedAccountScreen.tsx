@@ -175,7 +175,7 @@ export function LockedAccountScreen({ user }: { user: SessionUser }) {
                 <p className="text-[11px] font-medium text-white">
                   No verification method is available on this account. Use the{' '}
                   <a
-                    href="https://kylrix.space/form/6aae3dab003a7247b90a"
+                    href="https://kylrix.tech/form/6aae3dab003a7247b90a"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="underline underline-offset-2"

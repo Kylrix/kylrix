@@ -58,9 +58,9 @@ Optional integrators: add `--skill oauth2 --skill selfhost`.
 
 ## Production Endpoints
 
-- **Web app**: [https://kylrix.space](https://kylrix.space)
-- **REST API**: `https://kylrix.space/api/v1`
+- **Web app**: [https://kylrix.tech](https://kylrix.tech)
+- **REST API**: `https://kylrix.tech/api/v1`
 - **MCP**: `https://kylrix.tech/mcp` (alias `https://kylrix.tech/api/v1/mcp`)
-- **OAuth discovery**: `https://kylrix.space/.well-known/openid-configuration`
+- **OAuth discovery**: `https://kylrix.tech/.well-known/openid-configuration`
 
 Self-hosted deployments: substitute your own host — see [SELFHOST.md](../SELFHOST.md).

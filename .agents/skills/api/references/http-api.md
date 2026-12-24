@@ -2,7 +2,7 @@
 
 Install: `npx skills add kylrix/kylrix --skill kylrix-mcp --skill api --skill cli` · Wire-in: [docs/integrations.md](../../docs/integrations.md)
 
-Base: `https://kylrix.space/api/v1` · MCP: `https://kylrix.tech/mcp` · Self-host: see `SELFHOST.md`
+Base: `https://kylrix.tech/api/v1` · MCP: `https://kylrix.tech/mcp` · Self-host: see `SELFHOST.md`
 
 `/workspaces` and `/projects` are aliases. Nested **projects** live under a workspace: `/workspaces/:workspaceId/projects`.
 
@@ -104,7 +104,7 @@ HTTP 429 response structure:
   "reset_at": 1722676643,
   "reset_at_iso": "2024-08-03T12:17:23.000Z",
   "retry_after_sec": 42,
-  "upgrade_url": "https://kylrix.space/pricing",
+  "upgrade_url": "https://kylrix.tech/pricing",
   "hint": "Free includes 30 requests/min. Pro raises this to 600/min and 50,000/day."
 }
 ```

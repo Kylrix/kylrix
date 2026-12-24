@@ -15,7 +15,7 @@ description: Kylrix HTTP API (/api/v1), Personal Access Tokens (PATs), rate limi
 
 ## Base URI
 
-- Official API base URI: `https://www.kylrix.space/api/v1`.
+- Official API base URI: `https://kylrix.tech/api/v1`.
 - Switch servers with `kylrix server switch <url>`. Do not hardcode local hosts for integrations; use a local instance only when explicitly testing one.
 
 ## Endpoints & resource coverage

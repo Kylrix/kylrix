@@ -674,7 +674,7 @@ export function AdminCompliancePanel() {
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const baseOrigin =
-    typeof window !== 'undefined' ? window.location.origin : 'https://www.kylrix.space'
+    typeof window !== 'undefined' ? window.location.origin : 'https://kylrix.tech'
 
   const generate = async (key: string, kind: 'transaction' | 'platform') => {
     if (kind === 'transaction' && !transactionId.trim()) return

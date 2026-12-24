@@ -4,7 +4,7 @@
   "description": "Zero-exposure secrets, persistent agent memory, 2FA authenticator, and AI context sidebar for VS Code",
   "version": "1.0.3",
   "publisher": "nathfavour",
-  "homepage": "https://kylrix.space",
+  "homepage": "https://kylrix.tech",
   "repository": {
     "type": "git",
     "url": "https://github.com/Kylrix/kylrix"
@@ -598,7 +598,7 @@
       "properties": {
         "kylrix.apiUrl": {
           "type": "string",
-          "default": "https://kylrix.space",
+          "default": "https://kylrix.tech",
           "description": "Kylrix server URL. API requests use its /api/v1 endpoint."
         },
         "kylrix.autoSync": {

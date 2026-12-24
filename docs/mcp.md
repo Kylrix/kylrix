@@ -45,7 +45,7 @@ Cursor / Claude Desktop / Codex / VS Code:
 
 ### 2. PAT header (clients without OAuth discovery)
 
-Mint a PAT at [Settings → Developers](https://kylrix.space/settings?tab=developers) (`kyl_pat_…`), then:
+Mint a PAT at [Settings → Developers](https://kylrix.tech/settings?tab=developers) (`kyl_pat_…`), then:
 
 ```bash
 claude mcp add --transport http kylrix https://kylrix.tech/mcp \
@@ -70,7 +70,7 @@ Copy [`.cursor/mcp.json.example`](../.cursor/mcp.json.example) → `.cursor/mcp.
 
 ### 3. Smithery (alternative installer)
 
-Mint a PAT at [Settings → Developers](https://kylrix.space/settings?tab=developers) (`kyl_pat_…`), then:
+Mint a PAT at [Settings → Developers](https://kylrix.tech/settings?tab=developers) (`kyl_pat_…`), then:
 
 ```bash
 npx -y @smithery/cli install kylrix/kylrix --client cursor

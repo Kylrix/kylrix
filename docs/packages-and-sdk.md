@@ -63,7 +63,7 @@ The SDK provides programmatic TypeScript bindings for embedding Kylrix capabilit
 import { KylrixClient } from '@kylrix/sdk';
 
 const client = new KylrixClient({
-  apiBase: 'https://kylrix.space/api/v1',
+  apiBase: 'https://kylrix.tech/api/v1',
   token: 'kyl_pat_...'
 });
 

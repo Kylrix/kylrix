@@ -4,10 +4,10 @@
 
 Please report suspected vulnerabilities privately. Do **not** open a public GitHub issue, discussion, or pull request for a security problem.
 
-- Submit the report through the [Kylrix Feedback Form](https://kylrix.space/form/6aae3dab003a7247b90a) (also available in the app under **Settings → General → Feature Request & Bug Report**), or
+- Submit the report through the [Kylrix Feedback Form](https://kylrix.tech/form/6aae3dab003a7247b90a) (also available in the app under **Settings → General → Feature Request & Bug Report**), or
 - Use GitHub's private vulnerability reporting for the [`Kylrix/kylrix`](https://github.com/Kylrix/kylrix) repository (Repository → Security → Report a vulnerability).
 
-Include affected surface (`kylrix.space`, `/api/v1`, MCP, CLI, SDK, web app), reproduction steps, impact, and any suggested fix. Never include real secrets, credentials, vault plaintext, or other people's personal data in a report—use synthetic test data.
+Include affected surface (`kylrix.tech`, `/api/v1`, MCP, CLI, SDK, web app), reproduction steps, impact, and any suggested fix. Never include real secrets, credentials, vault plaintext, or other people's personal data in a report—use synthetic test data.
 
 We aim to acknowledge reports within **3 business days**, provide an initial assessment within **7 business days**, and coordinate disclosure within **90 days** (sooner when a fix is ready and users can upgrade). Good-faith research on your own accounts and self-hosted instances is welcome; do not access other users' data, run denial-of-service attacks, spam, social-engineer, or test against production systems in ways that disrupt service.
 

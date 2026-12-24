@@ -241,7 +241,7 @@ kylrix mcp
 import { createKylrixClient } from '@kylrix/cli';
 
 const client = createKylrixClient({
-  baseUrl: 'https://kylrix.space',
+  baseUrl: 'https://kylrix.tech',
   token: 'pat_...',
 });
 

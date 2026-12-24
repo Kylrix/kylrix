@@ -285,7 +285,7 @@ export async function resolveEnvSource(
   let extractedKey = opts.shareKey || null;
 
   // 1. Detect public vault URL or hash fragments:
-  // e.g. https://kylrix.space/vault/public/sec_123#mykey or sec_123#mykey
+  // e.g. https://kylrix.tech/vault/public/sec_123#mykey or sec_123#mykey
   if (target.includes('/vault/public/')) {
     const parts = target.split('/vault/public/')[1].split(/[#\/?]/);
     target = parts[0];

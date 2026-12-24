@@ -6,7 +6,7 @@ Official CLI, MCP stdio bridge, and local-first client for Kylrix.
 
 - `kylrix login` signs in; `kylrix whoami` shows the active account.
 - `whoami` caches the profile for 12h for offline use; `--refresh` forces a network lookup.
-- The official base URI is `https://www.kylrix.space`. Switch servers with `kylrix server switch <url>`.
+- The official base URI is `https://kylrix.tech`. Switch servers with `kylrix server switch <url>`.
 - `kylrix setup agent` onboards an agent: writes vendor MCP configs, the canonical versioned Kylrix `AGENTS.md` block, and the `kylrix-mcp` skill. Options: `--no-skill`, `--no-block`, `--json`, or shorthand `--agent`. Agents call MCP `get_agent_guide` to refresh that block when its version changes.
 
 ## Local-first behavior

@@ -152,7 +152,7 @@ function downloadIcs(event: PublicEvent | EventItem) {
     'VERSION:2.0',
     'PRODID:-//Kylrix//Shared Event//EN',
     'BEGIN:VEVENT',
-    `UID:${event.id}@kylrix.space`,
+    `UID:${event.id}@kylrix.tech`,
     `DTSTAMP:${icsDate(new Date().toISOString())}`,
     `DTSTART:${start}`,
     `DTEND:${end}`,

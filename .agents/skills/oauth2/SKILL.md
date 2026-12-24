@@ -32,4 +32,4 @@ description: Sign in with Kylrix OAuth 2.1 / OIDC identity provider, authorizati
   - `/api/auth/oauth2/client/rotate-secret`
   - `/api/auth/oauth2/public-client`
 - Client app logos are stored as inline data URLs in `logo_uri`; no external file bucket is required.
-- Sign in with Kylrix apps are managed at https://kylrix.space/settings?tab=developers.
+- Sign in with Kylrix apps are managed at https://kylrix.tech/settings?tab=developers.

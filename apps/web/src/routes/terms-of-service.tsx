@@ -237,7 +237,7 @@ export function LegalFooter({ current }: { current: 'privacy' | 'terms' | 'refun
         Plans &amp; Pricing
       </Link>
       <a
-        href="https://kylrix.space/form/6aae3dab003a7247b90a"
+        href="https://kylrix.tech/form/6aae3dab003a7247b90a"
         target="_blank"
         rel="noopener noreferrer"
         className="transition-colors hover:text-[var(--ob-text)]"

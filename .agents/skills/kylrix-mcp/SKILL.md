@@ -15,11 +15,11 @@ to that workspace, so it appears where the human expects.
 ## Connect
 
 - Hosted endpoint (recommended): https://kylrix.tech/mcp (Streamable HTTP; OAuth opens in browser on first connect, PAT bearer fallback)
-- No credentials yet? Call MCP `bootstrap_actor` without auth to instantly create an actor (`accountId` + one-time bearer token + personal workspace + managed key material). Store the token and pass it as `Authorization: Bearer <token>` or `bearerToken` on later calls. Unverified actors are limited to 8 req/min and 125/day and are wiped after 6 months of inactivity. No username until email verification: `send_actor_email_verification` → `verify_actor_email` → `claim_actor_username`. `recover_actor` uses `accountId` + `masterPass`. See https://www.kylrix.space/docs/agents
+- No credentials yet? Call MCP `bootstrap_actor` without auth to instantly create an actor (`accountId` + one-time bearer token + personal workspace + managed key material). Store the token and pass it as `Authorization: Bearer <token>` or `bearerToken` on later calls. Unverified actors are limited to 8 req/min and 125/day and are wiped after 6 months of inactivity. No username until email verification: `send_actor_email_verification` → `verify_actor_email` → `claim_actor_username`. `recover_actor` uses `accountId` + `masterPass`. See https://kylrix.tech/docs/agents
 - Optional local stdio bridge: `kylrix mcp`, written by `kylrix setup agent`. It reads credentials from the managed keychain and serves `get_agent_guide` locally.
 - Optional CLI: `kylrix <domain> <command>` (same auth, local-first cache, then sync)
-- REST fallback: https://www.kylrix.space/api/v1
-- Sign in or rotate credentials: `kylrix login` · https://www.kylrix.space/settings?tab=developers
+- REST fallback: https://kylrix.tech/api/v1
+- Sign in or rotate credentials: `kylrix login` · https://kylrix.tech/settings?tab=developers
 
 ## Start of session
 
@@ -59,7 +59,7 @@ to that workspace, so it appears where the human expects.
 
 ## Docs and skills
 
-- Docs hub: https://www.kylrix.space/docs — api, mcp, agents, oauth2, markdown
+- Docs hub: https://kylrix.tech/docs — api, mcp, agents, oauth2, markdown
 - Related installable skills: `api`, `cli`, `oauth2`, `selfhost`
 - Integrating from another repository: this skill is sufficient; use the generated AGENTS.md/CLAUDE.md block for the endpoint and rules.
 
