@@ -104,7 +104,6 @@ function getRegionText(target: HTMLElement): string {
 }
 
 async function copyText(text: string): Promise<void> {
-  if (!text) return
   const clipboard = navigator.clipboard as Clipboard | undefined
   if (clipboard?.writeText) {
     await clipboard.writeText(text)
@@ -432,7 +431,7 @@ export function ContextMenuProvider({ children }: { children: ReactNode }) {
   return (
     <ContextMenuContext.Provider value={value}>
       {children}
-      {state && !isDesktop && typeof document !== 'undefined'
+      {state && !isDesktop
         ? createPortal(
             <>
               <div
