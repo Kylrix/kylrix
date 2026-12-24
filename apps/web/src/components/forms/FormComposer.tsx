@@ -149,7 +149,6 @@ function FormComposerContent({
       .filter(Boolean)
     const hasContent = Boolean(v.title.trim() || v.description.trim() || nextFields.length > 0)
     if (!hasContent && !draftRef.current) return
-    if (timerRef.current) window.clearTimeout(timerRef.current)
     timerRef.current = window.setTimeout(() => {
       timerRef.current = null
       void persistRef.current()
@@ -165,10 +164,6 @@ function FormComposerContent({
   useEffect(() => {
     return () => {
       if (skipCleanupRef.current) return
-      if (timerRef.current) {
-        window.clearTimeout(timerRef.current)
-        timerRef.current = null
-      }
       void persistRef.current()
     }
   }, [])
@@ -183,8 +178,7 @@ function FormComposerContent({
         window.clearTimeout(timerRef.current)
         timerRef.current = null
       }
-      const saved = await persistDraft()
-      if (!saved) return
+      const saved = (await persistDraft())!
       await enqueuePending('form', saved.id, 'upsert')
       nudgeSync()
       onLocalSaved?.(saved)
