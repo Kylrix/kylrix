@@ -342,26 +342,20 @@ function FlowDetailPage() {
   }
 
   const save = async (patch: {
-    name?: string
-    description?: string
-    steps?: FlowDraftStep[]
-    triggers?: FlowDraftTrigger[]
+    name: string
+    description: string
+    steps: FlowDraftStep[]
+    triggers: FlowDraftTrigger[]
   }) => {
     if (busy) return
-    const nextSteps = patch.steps ?? builderSteps
-    const nextTriggers = patch.triggers ?? builderTriggers
-    const issues = validateFlowDraft({ steps: nextSteps, triggers: nextTriggers })
+    const issues = validateFlowDraft({ steps: patch.steps, triggers: patch.triggers })
     if (issues.length > 0) {
       setBuilderIssues(issues)
       return
     }
     setBusy(true)
     try {
-      const queued = buildPendingFlowUpdate(current, {
-        ...patch,
-        ...(patch.steps ? {} : { steps: nextSteps }),
-        ...(patch.triggers ? {} : { triggers: nextTriggers }),
-      })
+      const queued = buildPendingFlowUpdate(current, patch)
       await saveLocalFlow(queued)
       await enqueuePending('flow', current.id, 'upsert')
       nudgeSync()
@@ -375,7 +369,6 @@ function FlowDetailPage() {
   const shareUrl = `${window.location.origin}/flow/${current.id}`
 
   const setShared = async (next: boolean): Promise<string | null> => {
-    if (busy) return null
     setBusy(true)
     try {
       const queued = buildPendingFlowUpdate(current, { isPublic: next })
@@ -406,7 +399,6 @@ function FlowDetailPage() {
   }
 
   const remove = async () => {
-    if (busy) return
     setBusy(true)
     try {
       if ((current as LocalFlow).localOnly && (current as LocalFlow).pendingAction === 'create') {
@@ -428,7 +420,7 @@ function FlowDetailPage() {
     enabled?: boolean
     surfaces?: FlowSurface[]
   }) => {
-    if (activationBusy || localMode) return
+    if (localMode) return
     setActivationBusy(true)
     setRunNote(null)
     try {
@@ -450,7 +442,7 @@ function FlowDetailPage() {
   }
 
   const runNow = async () => {
-    if (activationBusy || localMode) return
+    if (localMode) return
     setActivationBusy(true)
     setRunNote(null)
     try {
@@ -751,17 +743,7 @@ function FlowDetailPage() {
               {runs.map((run) => (
                 <li key={run.id} className="flex flex-col gap-0.5 py-2">
                   <div className="flex flex-wrap items-center gap-x-2 text-xs">
-                    <span
-                      className={`font-medium ${
-                        run.status === 'error'
-                          ? 'text-white'
-                          : run.status === 'skipped'
-                            ? 'text-white'
-                            : 'text-white'
-                      }`}
-                    >
-                      {run.status}
-                    </span>
+                    <span className="font-medium text-white">{run.status}</span>
                     <span className="text-white">
                       {run.trigger} · {run.surface}
                     </span>
