@@ -50,7 +50,7 @@ function safeMeetingHref(raw: string | null | undefined): string | null {
   const candidate = hasScheme ? trimmed : `https://${trimmed}`
   try {
     const parsed = new URL(candidate)
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.toString() : null
+    return parsed.toString()
   } catch {
     return null
   }
@@ -79,15 +79,13 @@ export const Route = createFileRoute('/events/$id')({
       user = null
     }
 
-    let event: EventItem | null = null
     let loadFailed = false
-    if (user) {
-      try {
-        event = await getEvent({ data: { id: params.id } })
-      } catch {
-        loadFailed = true
-      }
-    }
+    const event: EventItem | null = user
+      ? await getEvent({ data: { id: params.id } }).catch(() => {
+          loadFailed = true
+          return null
+        })
+      : null
 
     if (!event) {
       const shared = await getPublicEvent({ data: { id: params.id } }).catch(() => null)
@@ -209,7 +207,6 @@ function EventDetailContent() {
   const [reminderEnabled, setReminderEnabled] = useState(event?.reminderEnabled ?? true)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const [cachedEvent, setCachedEvent] = useState<EventItem | null>(null)
   const [pendingEvent, setPendingEvent] = useState<LocalEvent | null>(null)
@@ -230,20 +227,19 @@ function EventDetailContent() {
     }
     setData(loaderData)
     setHydrated(Boolean(loaderData.event))
-    if (typeof window === 'undefined') return
     let cancelled = false
     const isCancelled = () => cancelled
     const load = async () => {
       const snapshot = getShellState()
       const user = snapshot ? snapshot.user : await getCurrentSession().catch(() => null)
       let failed = false
+      const remote: EventItem | null = user
+        ? await getEvent({ data: { id } }).catch(() => {
+            failed = true
+            return null
+          })
+        : null
       if (user) {
-        let remote: EventItem | null = null
-        try {
-          remote = await getEvent({ data: { id } })
-        } catch {
-          failed = true
-        }
         if (isCancelled()) return
         if (remote) {
           setData({
@@ -382,7 +378,7 @@ function EventDetailContent() {
   ])
 
   const saveOffline = async () => {
-    if (!cachedEvent || busy || !offlineTitle.trim() || !offlineStart) return
+    if (busy || !offlineTitle.trim() || !offlineStart) return
     setBusy(true)
     try {
       const base = cachedEvent as LocalEvent
@@ -419,6 +415,7 @@ function EventDetailContent() {
   }
 
   if (shared) {
+    const meetingHref = safeMeetingHref(shared.meetingUrl)
     const copyLink = async () => {
       try {
         await navigator.clipboard.writeText(window.location.href)
@@ -495,9 +492,9 @@ function EventDetailContent() {
                   {shared.location && (
                     <p className="mt-2 break-words text-sm font-bold text-white">{shared.location}</p>
                   )}
-                  {safeMeetingHref(shared.meetingUrl) && (
+                  {meetingHref && (
                     <a
-                      href={safeMeetingHref(shared.meetingUrl) ?? undefined}
+                      href={meetingHref}
                       target="_blank"
                       rel="noreferrer noopener"
                       className="mt-3 inline-flex items-center gap-2 rounded-xl bg-[#6366F1] px-3.5 py-2 text-xs font-bold text-white transition-colors hover:bg-[#5254E8]"
@@ -675,7 +672,6 @@ function EventDetailContent() {
   const save = async () => {
     if (busy || !title.trim() || !startTime) return
     setBusy(true)
-    setError(null)
     try {
       const local = buildPendingEventUpdate(
         current,
@@ -703,7 +699,6 @@ function EventDetailContent() {
   const toggleReminder = async () => {
     if (busy) return
     setBusy(true)
-    setError(null)
     try {
       const local = buildPendingEventUpdate(
         current,
@@ -723,7 +718,6 @@ function EventDetailContent() {
   const shareUrl = `${window.location.origin}/events/${id}`
 
   const setShared = async (next: boolean): Promise<string | null> => {
-    setError(null)
     try {
       const local = buildPendingEventUpdate(current, { isPublic: next }, true)
       await saveLocalEvent(local)
@@ -956,12 +950,6 @@ function EventDetailContent() {
               />
             </label>
           </div>
-
-          {error && (
-            <p className="mt-3 rounded-xl border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-white">
-              {error}
-            </p>
-          )}
 
           <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] pt-4">
             <span className="text-[11px] font-medium text-white">
