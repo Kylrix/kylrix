@@ -101,7 +101,6 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   const [editing, setEditing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [draftFields, setDraftFields] = useState<DraftField[]>([])
@@ -247,12 +246,11 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     }
   }, [liveForm, form])
 
-  const startEdit = () => {
-    if (!form) return
-    setTitle(form.title)
-    setDescription(form.description)
+  const startEdit = (target: FormView) => {
+    setTitle(target.title)
+    setDescription(target.description)
     setDraftFields(
-      form.fields.map((field) => ({
+      target.fields.map((field) => ({
         key: field.id || ulid(),
         id: field.id,
         label: field.label,
@@ -262,7 +260,6 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       })),
     )
     setEditing(true)
-    setError(null)
   }
 
   const updateDraft = (index: number, patch: Partial<DraftField>) => {
@@ -270,29 +267,28 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   }
 
   const patchLocal = async (
+    base: FormView,
     patch: Partial<Pick<FormDetail, 'title' | 'description' | 'isPublished' | 'isClosed'>> & {
       detailFields?: FormField[]
     },
   ) => {
-    if (!form) return
-    const local = buildPendingFormUpdate(form, patch)
+    const local = buildPendingFormUpdate(base, patch)
     local.status = local.isClosed ? 'closed' : local.isPublished ? 'published' : 'draft'
     await saveLocalForm(local)
-    await enqueuePending('form', form.id, 'upsert')
+    await enqueuePending('form', base.id, 'upsert')
     nudgeSync()
     setForm({
-      ...form,
+      ...base,
       ...patch,
       status: local.status,
-      fields: patch.detailFields ?? form.fields,
-      fieldCount: (patch.detailFields ?? form.fields).length,
+      fields: patch.detailFields ?? base.fields,
+      fieldCount: (patch.detailFields ?? base.fields).length,
       localOnly: true,
     })
     setSaved(true)
   }
 
-  const saveEdit = async () => {
-    if (!form || busy) return
+  const saveEdit = async (target: FormView) => {
     const nextFields: FormField[] = draftFields
       .filter((field) => field.label.trim())
       .map((field) => ({
@@ -305,11 +301,10 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
           .map((option) => option.trim())
           .filter(Boolean),
       }))
-    if (!title.trim() || nextFields.length === 0) return
+    if (nextFields.length === 0) return
     setBusy(true)
-    setError(null)
     try {
-      await patchLocal({ title: title.trim(), description, detailFields: nextFields })
+      await patchLocal(target, { title: title.trim(), description, detailFields: nextFields })
       setEditing(false)
     } finally {
       setBusy(false)
@@ -318,49 +313,44 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
 
   const shareUrl = (targetId: string) => `${window.location.origin}/form/${targetId}`
 
-  const setPublished = async (next: boolean): Promise<string | null> => {
-    if (!form) return null
-    await patchLocal({ isPublished: next })
-    return next ? shareUrl(form.id) : null
+  const setPublished = async (target: FormView, next: boolean): Promise<string | null> => {
+    await patchLocal(target, { isPublished: next })
+    return next ? shareUrl(target.id) : null
   }
 
-  const openSharePanel = () => {
-    if (!form) return
+  const openSharePanel = (target: FormView) => {
     openShare({
       resourceType: 'form',
-      resourceId: form.id,
-      title: form.title || 'Untitled',
-      isPublic: form.isPublished,
+      resourceId: target.id,
+      title: target.title || 'Untitled',
+      isPublic: target.isPublished,
       accentColor: '#6366F1',
       description: 'Publish this form at a public link. Unpublish anytime from this panel.',
-      getShareUrl: async () => (form.isPublished ? shareUrl(form.id) : setPublished(true)),
-      enableShare: () => setPublished(true),
+      getShareUrl: async () => (target.isPublished ? shareUrl(target.id) : setPublished(target, true)),
+      enableShare: () => setPublished(target, true),
       disableShare: async () => {
-        await setPublished(false)
+        await setPublished(target, false)
       },
     })
   }
 
-  const toggleClosed = async () => {
-    if (!form || busy) return
-    const next = !form.isClosed
+  const toggleClosed = async (target: FormView) => {
     setBusy(true)
     try {
-      await patchLocal({ isClosed: next })
+      await patchLocal(target, { isClosed: !target.isClosed })
     } finally {
       setBusy(false)
     }
   }
 
-  const remove = async () => {
-    if (!form || busy) return
+  const remove = async (target: FormView) => {
     setBusy(true)
     try {
-      if (form.localOnly && form.pendingAction === 'create') {
+      if (target.localOnly && target.pendingAction === 'create') {
         await deleteLocalForm(id).catch(() => {})
         await cancelPending('form', id)
       } else {
-        await saveLocalForm(buildPendingFormDelete(form))
+        await saveLocalForm(buildPendingFormDelete(target))
         await enqueuePending('form', id, 'delete')
         nudgeSync()
       }
@@ -386,7 +376,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
           <>
             <button
               type="button"
-              onClick={openSharePanel}
+              onClick={() => openSharePanel(form)}
               disabled={busy}
               title={form.isPublished ? 'Manage sharing' : 'Share form'}
               className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all disabled:opacity-40 ${
@@ -399,7 +389,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
             </button>
             <button
               type="button"
-              onClick={() => void toggleClosed()}
+              onClick={() => void toggleClosed(form)}
               disabled={busy}
               title={form.isClosed ? 'Reopen form' : 'Close form'}
               className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white transition-all hover:border-[var(--ob-border-strong)] disabled:opacity-40"
@@ -408,7 +398,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
             </button>
             <button
               type="button"
-              onClick={startEdit}
+              onClick={() => startEdit(form)}
               title="Edit form"
               className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white transition-all hover:border-[var(--ob-border-strong)]"
             >
@@ -420,7 +410,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   title={form.title || 'Untitled'}
   workspaceId={form.workspaceId ?? null}
   row={form}
-  onDelete={remove}
+  onDelete={() => void remove(form)}
   disabled={busy}
 />
           </>
@@ -433,7 +423,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               Cancel
             </SidebarGhostButton>
             <SidebarDoneButton
-              onClick={() => void saveEdit()}
+              onClick={() => void saveEdit(form)}
               busy={busy}
               disabled={!title.trim() || draftFields.length === 0}
               label="Save form"
@@ -558,11 +548,6 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
             ))}
           </div>
 
-          {error && (
-            <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-white">
-              {error}
-            </p>
-          )}
         </div>
       ) : (
         <div className="flex flex-col gap-4">
