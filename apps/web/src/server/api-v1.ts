@@ -3001,7 +3001,7 @@ export async function apiResumeAgentSession(
   const result = await summarizeSessionCheckpoints(session)
   if (result.brief) brief = result.brief
   let delta = result.summarized
-  if (result.created) session = (await loadOwnedSession(userId, sessionId)) ?? session
+  if (result.created) session = (await loadOwnedSession(userId, sessionId))!
   if (delta.length === 0) {
     const sinceSeq = Number(opts.sinceSeq) > 0 ? Number(opts.sinceSeq) : (brief?.throughSeq ?? 0)
     delta = await listCheckpoints(sessionId, { sinceSeq, limit: 50 })
@@ -4230,10 +4230,9 @@ async function resolveManagedMekForActor(
 
 async function resolveOwnerEscrowMek(
   actor: BearerAuth | null | undefined,
-  ownerId: string | null | undefined,
+  ownerId: string,
   allowBoundCollaborator = false,
 ): Promise<Uint8Array<ArrayBuffer> | null> {
-  if (!ownerId) return null
   if (
     actor &&
     (actorIsAgent(actor) ||
@@ -5937,7 +5936,7 @@ export async function apiPruneVaultEnvItem(
       (row.type || 'env'),
   }
   if (env.sources.notes) {
-    updateBody.notes = filterEnvNotes(String(plain.notes ?? ''), sampleKeys)
+    updateBody.notes = filterEnvNotes(String(plain.notes), sampleKeys)
   }
   if (env.sources.password) updateBody.password = ''
   await apiUpdateVaultItem(userId, row.id, updateBody, {
