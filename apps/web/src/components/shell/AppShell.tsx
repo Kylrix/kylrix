@@ -148,10 +148,10 @@ function SidebarSupportLinks({
   }
   const hover = (
     event: React.MouseEvent<HTMLElement>,
-    colors: { color?: string; background?: string; border: string },
+    colors: { color: string; background?: string; border: string },
   ) => {
     const target = event.currentTarget
-    if (colors.color) target.style.color = colors.color
+    target.style.color = colors.color
     if (colors.background) target.style.backgroundColor = colors.background
     target.style.borderColor = colors.border
   }
@@ -311,9 +311,7 @@ function MobileBottomBar({
         ? 'vault'
         : pathname.startsWith('/totp') || pathname.startsWith('/codes')
           ? 'vault'
-          : pathname.startsWith('/settings')
-            ? 'settings'
-            : null
+          : null
 
   const leftItems = [
     { key: 'idea', to: '/ideas', label: 'Ideas', icon: FileText },
