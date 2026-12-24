@@ -174,9 +174,7 @@ function AuthorizeGateDrawer({
 
   useEffect(() => {
     if (!status) return
-    setMethod((previous) =>
-      previous && availableMethods.includes(previous) ? previous : (availableMethods[0] ?? null),
-    )
+    setMethod(availableMethods[0] ?? null)
   }, [status, availableMethods])
 
   const countingDown = cooldownWait > 0 || resendWait > 0
@@ -212,7 +210,6 @@ function AuthorizeGateDrawer({
   }
 
   const verifyPasskey = async () => {
-    if (busy) return
     setBusy(true)
     setError(null)
     setNotice(null)
@@ -294,7 +291,6 @@ function AuthorizeGateDrawer({
   }
 
   const sendCode = async (channel: 'telegram' | 'email') => {
-    if (busy || cooldownWait > 0 || resendWait > 0) return
     setBusy(true)
     setError(null)
     setNotice(null)
@@ -343,7 +339,6 @@ function AuthorizeGateDrawer({
   }
 
   const selectMethod = (next: AuthorizeGateMethod) => {
-    if (busy) return
     setMethod(next)
     setError(null)
     setNotice(null)
