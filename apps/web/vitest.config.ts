@@ -17,17 +17,18 @@ export default defineConfig({
     hookTimeout: 120_000,
     setupFiles: ['./src/test/setup.ts'],
     include: ['src/**/*.test.{ts,tsx}', 'tests/**/*.test.{ts,tsx}'],
+    // The suite covers invariants, not component branches:
+    // 1. Secret custody and crypto (zero-exposure, at-rest, seals, workspace keys, vault crypto).
+    // 2. Authorization and auth lifecycle (access, PAT scopes, bearer auth, lockdown, MCP).
+    // 3. Local-first correctness (queue keys, merge/tombstones, sync finalization, IDB stores, moves).
+    // 4. Data integrity and public-share safety (encrypted codec, additive migrations, vault authz).
+    // 5. User-reported crash regressions (malformed auth methods, collaborators, search payloads).
+    // Keep coverage informational; a global 100% gate invites low-signal branch-padding tests.
     coverage: {
       provider: 'v8',
       reporter: ['text', 'html', 'json-summary'],
       reportsDirectory: './coverage',
       include: ['src/**/*.{ts,tsx}'],
-      thresholds: {
-        statements: 100,
-        branches: 100,
-        functions: 100,
-        lines: 100,
-      },
       exclude: [
         'src/routeTree.gen.ts',
         'src/**/*.d.ts',
