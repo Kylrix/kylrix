@@ -202,7 +202,7 @@ function HandoffPanel({
 
   const saveCheckpoint = async (event: React.FormEvent) => {
     event.preventDefault()
-    if (!summary.trim() || saving) return
+    if (!summary.trim()) return
     setSaving(true)
     setError(null)
     try {
@@ -719,10 +719,36 @@ function AgentSessionPage() {
     }
   }, [signedIn, offline, sessionId])
 
+  if (!current) {
+    if (localMode) {
+      return (
+        <>
+          <PageHeader title="Session" description="Conversation shared with your harness." />
+          <EmptyState
+            icon={<Bot size={22} />}
+            title="This session is not available"
+            description="Sign in to open this session, or start a new one here."
+            action={<SignInButton />}
+          />
+        </>
+      )
+    }
+    return (
+      <>
+        <PageHeader title="Session not found" description="It may have been removed." />
+        <Link
+          to="/agents"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-white hover:underline"
+        >
+          <ArrowLeft size={14} /> Back to sessions
+        </Link>
+      </>
+    )
+  }
+
   const queueSessionUpdate = async (
     patch: Partial<Pick<AgentSession, 'title' | 'isPinned' | 'isPublic'>>,
   ) => {
-    if (!current) return
     const queued = buildPendingAgentUpdate(current, patch)
     await saveLocalAgentSession(queued)
     setPendingSession(queued)
@@ -730,7 +756,7 @@ function AgentSessionPage() {
 
   const saveTitle = async () => {
     const next = title.trim()
-    if (!next || next === current?.title || busy) return
+    if (!next || next === current.title || busy) return
     setBusy(true)
     try {
       setSession((previous) => (previous ? { ...previous, title: next } : previous))
@@ -741,7 +767,6 @@ function AgentSessionPage() {
   }
 
   const togglePin = async () => {
-    if (!current || busy) return
     setBusy(true)
     try {
       const nextPinned = !current.isPinned
@@ -757,14 +782,12 @@ function AgentSessionPage() {
   const sessionShareUrl = `${window.location.origin}/agents/session/${sessionId}`
 
   const setSessionShared = async (next: boolean): Promise<string | null> => {
-    if (!current) return null
     setSession((previous) => (previous ? { ...previous, isPublic: next } : previous))
     await queueSessionUpdate({ isPublic: next })
     return next ? sessionShareUrl : null
   }
 
   const openSessionSharePanel = () => {
-    if (!current) return
     openShare({
       resourceType: 'agent session',
       resourceId: sessionId,
@@ -787,7 +810,6 @@ function AgentSessionPage() {
     message: AgentMessage,
     next: boolean,
   ): Promise<string | null> => {
-    if (messageShareId) return null
     setMessageShareId(message.id)
     try {
       await setAgentMessagePublic({
@@ -804,11 +826,11 @@ function AgentSessionPage() {
   }
 
   const openMessageSharePanel = (message: AgentMessage) => {
-    if (localMode || messageShareId) return
+    if (messageShareId) return
     openShare({
       resourceType: 'agent message',
       resourceId: message.id,
-      title: current?.title ? `${current.title} · message` : 'Session message',
+      title: current.title ? `${current.title} · message` : 'Session message',
       isPublic: Boolean(message.isPublic),
       accentColor: '#8B5CF6',
       description: 'Share this message with a public link. Stop sharing anytime from this panel.',
@@ -822,19 +844,16 @@ function AgentSessionPage() {
   }
 
   const remove = async () => {
-    if (busy) return
     setBusy(true)
     try {
-      if (current) {
-        if (current.localOnly && current.pendingAction === 'create') {
-          await deleteLocalAgentSession(sessionId).catch(() => {})
-          await cancelPending('agent', sessionId)
-        } else {
-          const tombstone = buildPendingAgentDelete(current)
-          await saveLocalAgentSession(tombstone)
-          await enqueuePending('agent', sessionId, 'delete')
-          nudgeSync()
-        }
+      if (current.localOnly && current.pendingAction === 'create') {
+        await deleteLocalAgentSession(sessionId).catch(() => {})
+        await cancelPending('agent', sessionId)
+      } else {
+        const tombstone = buildPendingAgentDelete(current)
+        await saveLocalAgentSession(tombstone)
+        await enqueuePending('agent', sessionId, 'delete')
+        nudgeSync()
       }
       await navigate({ to: '/agents' })
     } finally {
@@ -855,7 +874,7 @@ function AgentSessionPage() {
     try {
       const pendingCreate = Boolean(
         pendingSession?.pendingAction === 'create' ||
-          (current?.localOnly && current.pendingAction === 'create'),
+          (current.localOnly && current.pendingAction === 'create'),
       )
       const online = typeof navigator === 'undefined' || navigator.onLine !== false
       if (!localMode && !pendingCreate && online) {
@@ -898,33 +917,6 @@ function AgentSessionPage() {
     } finally {
       setSending(false)
     }
-  }
-
-  if (!current) {
-    if (localMode) {
-      return (
-        <>
-          <PageHeader title="Session" description="Conversation shared with your harness." />
-          <EmptyState
-            icon={<Bot size={22} />}
-            title="This session is not available"
-            description="Sign in to open this session, or start a new one here."
-            action={<SignInButton />}
-          />
-        </>
-      )
-    }
-    return (
-      <>
-        <PageHeader title="Session not found" description="It may have been removed." />
-        <Link
-          to="/agents"
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-white hover:underline"
-        >
-          <ArrowLeft size={14} /> Back to sessions
-        </Link>
-      </>
-    )
   }
 
   return (
