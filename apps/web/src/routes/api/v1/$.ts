@@ -288,9 +288,7 @@ function publicShareRetryAfter(request: Request): number | null {
       if (hits.every((t) => now - t >= PUBLIC_SHARE_WINDOW_MS)) publicShareHits.delete(other)
     }
     while (publicShareHits.size > PUBLIC_SHARE_TRACKED_IPS) {
-      const oldest = publicShareHits.keys().next().value
-      if (oldest === undefined) break
-      publicShareHits.delete(oldest)
+      publicShareHits.delete(publicShareHits.keys().next().value as string)
     }
   }
   return null
@@ -321,9 +319,7 @@ function publicReadRetryAfter(request: Request): number | null {
       if (hits.every((t) => now - t >= PUBLIC_READ_WINDOW_MS)) publicReadHits.delete(other)
     }
     while (publicReadHits.size > PUBLIC_READ_TRACKED_IPS) {
-      const oldest = publicReadHits.keys().next().value
-      if (oldest === undefined) break
-      publicReadHits.delete(oldest)
+      publicReadHits.delete(publicReadHits.keys().next().value as string)
     }
   }
   return null
@@ -350,9 +346,7 @@ function publicReportTargetRetryAfter(itemId: string): number | null {
       }
     }
     while (publicReportTargetHits.size > 20_000) {
-      const oldest = publicReportTargetHits.keys().next().value
-      if (oldest === undefined) break
-      publicReportTargetHits.delete(oldest)
+      publicReportTargetHits.delete(publicReportTargetHits.keys().next().value as string)
     }
   }
   return null
@@ -373,9 +367,7 @@ function publicReportRetryAfter(request: Request): number | null {
       if (hits.every((t) => now - t >= PUBLIC_REPORT_WINDOW_MS)) publicReportHits.delete(other)
     }
     while (publicReportHits.size > PUBLIC_REPORT_TRACKED_IPS) {
-      const oldest = publicReportHits.keys().next().value
-      if (oldest === undefined) break
-      publicReportHits.delete(oldest)
+      publicReportHits.delete(publicReportHits.keys().next().value as string)
     }
   }
   return null
@@ -384,7 +376,7 @@ function publicReportRetryAfter(request: Request): number | null {
 const authenticate = authenticateBearerRequest
 
 function auditActionForApi(resource: string, id: string, method: string): string {
-  const base = resource || 'api'
+  const base = resource
   if (method === 'GET') {
     if (!id) return `${base}.list`
     if (id === 'unlock' || id === 'mek') return `${base}.unlock`
@@ -393,19 +385,17 @@ function auditActionForApi(resource: string, id: string, method: string): string
   }
   if (method === 'POST') {
     if (!id) return `${base}.create`
-    if (id === 'action' || id === 'run') return `${base}.${id}`
     return `${base}.${id}`
   }
-  if (method === 'PATCH' || method === 'PUT') return `${base}.update`
   if (method === 'DELETE') return `${base}.delete`
-  return `${base}.${method.toLowerCase()}`
+  return `${base}.update`
 }
 
 async function peekAuditBody(
   request: Request,
   method: string,
 ): Promise<Record<string, unknown> | null> {
-  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS' || method === 'DELETE') {
+  if (method === 'GET' || method === 'DELETE') {
     return null
   }
   const contentType = request.headers.get('content-type') || ''
@@ -491,11 +481,11 @@ async function handle(request: Request, method: string, splat: string): Promise<
     options: {
       accountUserId?: string | null
       actorEmail?: string | null
-      resourceType?: string
+      resourceType: string
       resourceId?: string | null
-      source?: string
+      source: string
       error?: string | null
-    } = {},
+    },
   ): Promise<Response> => {
     try {
       const userId = options.accountUserId ?? null
@@ -508,10 +498,10 @@ async function handle(request: Request, method: string, splat: string): Promise<
         onBehalfOfUserId: userId,
         workspaceId: null,
         action,
-        resourceType: options.resourceType ?? 'api',
+        resourceType: options.resourceType,
         resourceId: options.resourceId ?? null,
         status: options.error || response.status >= 400 ? 'error' : 'success',
-        source: options.source ?? 'public',
+        source: options.source,
         method,
         path: publicRequestMeta.path,
         ip: publicRequestMeta.ip,
@@ -1048,13 +1038,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
   const actor = auditActorFromBearer(auth)
   const requestMeta = auditRequestMetaFromRequest(request)
   const bodyPeek = await peekAuditBody(request, method)
-  const urlWorkspaceId = (() => {
-    try {
-      return new URL(request.url).searchParams.get('workspaceId')
-    } catch {
-      return null
-    }
-  })()
+  const urlWorkspaceId = new URL(request.url).searchParams.get('workspaceId')
   const auditWorkspaceId =
     extractWorkspaceId(bodyPeek) ??
     urlWorkspaceId ??
@@ -1069,7 +1053,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
         : isCollabToken
           ? method === 'DELETE'
             ? 'collaborator.key.revoke'
-            : method === 'PATCH' || method === 'PUT'
+            : method === 'PATCH'
               ? 'collaborator.key.update'
               : method === 'POST'
                 ? 'collaborator.key.create'
@@ -1079,7 +1063,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
         ...actor,
         workspaceId: auditWorkspaceId ?? null,
         action: auditAction,
-        resourceType: resource || 'api',
+        resourceType: resource,
         resourceId: isCollabToken ? segments[2] : id || extractResourceId(bodyPeek),
         status: caught ? 'error' : response.status >= 400 ? 'error' : 'success',
         source: 'api',
@@ -1426,7 +1410,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
           requireScope(auth, 'collaborators', 'read')
           return json(await apiGetCollaboratorToken(auth.userId, tokenId))
         }
-        if (method === 'PATCH' || method === 'PUT' || method === 'POST') {
+        if (method === 'PATCH' || method === 'POST') {
           requireScope(auth, 'collaborators', 'write')
           return json(
             await apiUpdateCollaboratorToken(
@@ -1437,12 +1421,10 @@ async function handle(request: Request, method: string, splat: string): Promise<
             ),
           )
         }
-        if (method === 'DELETE') {
-          requireScope(auth, 'collaborators', 'write')
-          return json(
-            await apiRevokeCollaboratorToken(auth.userId, tokenId, { source: 'api' }),
-          )
-        }
+        requireScope(auth, 'collaborators', 'write')
+        return json(
+          await apiRevokeCollaboratorToken(auth.userId, tokenId, { source: 'api' }),
+        )
       }
     }
 
@@ -1465,10 +1447,8 @@ async function handle(request: Request, method: string, splat: string): Promise<
         requireScope(auth, 'collaborators', 'write')
         return json(await apiRespondCollaborator(auth.userId, await bodyOf(request)))
       }
-      if (method === 'DELETE') {
-        requireScope(auth, 'collaborators', 'write')
-        return json(await apiRemoveCollaborator(auth.userId, await bodyOf(request)))
-      }
+      requireScope(auth, 'collaborators', 'write')
+      return json(await apiRemoveCollaborator(auth.userId, await bodyOf(request)))
     }
 
     if (resource === 'workspaces' || resource === 'projects') {
@@ -1500,7 +1480,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
             201,
           )
         }
-        if (targetId && (method === 'PATCH' || method === 'PUT' || method === 'POST')) {
+        if (targetId && (method === 'PATCH' || method === 'POST')) {
           requireScope(auth, 'workspaces', 'write')
           return json(
             await apiUpdateWorkspaceCollaborator(
@@ -1532,7 +1512,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
           )
           return json(result, result.reused ? 200 : 201)
         }
-        if (inviteId && (method === 'PATCH' || method === 'PUT' || method === 'POST')) {
+        if (inviteId && (method === 'PATCH' || method === 'POST')) {
           requireScope(auth, 'workspaces', 'write')
           return json(
             await apiUpdateWorkspaceInvite(
@@ -1948,7 +1928,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
           const rows = await FlowBindingService.listForUser(auth.userId)
           return json(rows.filter((row) => row.flowId === id))
         }
-        if (method === 'PUT' || method === 'PATCH' || method === 'DELETE') {
+        if (method === 'PATCH' || method === 'DELETE') {
           requireScope(auth, 'flows', 'write')
           const body = await bodyOf(request)
           let scopeType: FlowBindingScopeType = 'user'
@@ -2148,7 +2128,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
             }),
           )
         }
-        if (method === 'PATCH' || method === 'PUT') {
+        if (method === 'PATCH') {
           requireScope(auth, 'vault', 'write')
           return json(
             await apiUpdateVaultItem(auth.userId, id, await bodyOf(request), {
