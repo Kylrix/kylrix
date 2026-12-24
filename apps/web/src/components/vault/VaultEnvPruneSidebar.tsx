@@ -127,7 +127,6 @@ export function VaultEnvPruneSidebar({
       } catch {
         if (isCancelled()) return
       }
-      if (isCancelled()) return
       setLoading(false)
     })()
     return () => {
@@ -238,31 +237,19 @@ export function VaultEnvPruneSidebar({
   const canPrune = Boolean(preview && preview.removed.length > 0 && !busy)
 
   const applyPrune = async () => {
-    if (!preview || busy) return
-    if (!mouldKeys.length) {
-      setError('Paste your mould first: the variables that should remain')
-      return
-    }
-    if (envCollection.pairs.length === 0) {
-      setError('This item has no environment variables to prune')
-      return
-    }
-    if (preview.removed.length === 0) {
-      setError('Nothing to prune — every variable is already in your mould')
-      return
-    }
+    const activePreview = preview!
     setBusy(true)
     setError(null)
     setNotice(null)
     try {
-      const customPayload = preview.kept.map((pair, index) => ({
+      const customPayload = activePreview.kept.map((pair, index) => ({
         id: pair.id || `cf-${index}`,
         label: pair.label,
         value: pair.value,
       }))
       const customJson = customPayload.length > 0 ? JSON.stringify(customPayload) : ''
       const nextNotes = envCollection.sources.notes
-        ? filterEnvNotes(fields.notes ?? '', mouldKeys)
+        ? filterEnvNotes(fields.notes!, mouldKeys)
         : fields.notes ?? null
       const nextPassword = envCollection.sources.password ? '' : fields.password ?? null
       const meta = parseWorkspaceObjectKeyMeta(row.pendingMetadata ?? row.metadata)
@@ -334,16 +321,16 @@ export function VaultEnvPruneSidebar({
       })
       setMould('')
       setNotice(
-        `Pruned ${preview.removed.length} variable${preview.removed.length === 1 ? '' : 's'}. ${preview.kept.length} kept.`,
+        `Pruned ${activePreview.removed.length} variable${activePreview.removed.length === 1 ? '' : 's'}. ${activePreview.kept.length} kept.`,
       )
       window.dispatchEvent(new CustomEvent('kylrix:vault-changed'))
       void recordVaultPruneAudit({
         data: {
           id: row.id,
           name: titleText,
-          keptCount: preview.kept.length,
-          removedCount: preview.removed.length,
-          removed: preview.removed,
+          keptCount: activePreview.kept.length,
+          removedCount: activePreview.removed.length,
+          removed: activePreview.removed,
           dryRun: false,
         },
       }).catch(() => undefined)
