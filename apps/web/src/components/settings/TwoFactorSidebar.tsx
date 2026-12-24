@@ -254,7 +254,6 @@ function TwoFactorContent({
 
   const startTotpSetup = useCallback(() => {
     void runGuarded(async (pwd) => {
-      if (twoFactorOn) return
       const { secret, uri, backupCodes } = await createTotpAuthenticator(pwd)
       setTotpSecret(secret)
       setTotpUri(uri)
@@ -269,13 +268,9 @@ function TwoFactorContent({
       setTotpOtp('')
       setStep('totp')
     })
-  }, [runGuarded, twoFactorOn])
+  }, [runGuarded])
 
   const verifyTotpSetup = async () => {
-    if (totpOtp.trim().length !== 6) {
-      setError('Enter the 6-digit code.')
-      return
-    }
     setLoading(true)
     setError(null)
     try {
@@ -430,8 +425,7 @@ function TwoFactorContent({
           <form
             onSubmit={(event) => {
               event.preventDefault()
-              const action = pendingActionRef.current
-              if (action) void runGuarded(action, password)
+              void runGuarded(pendingActionRef.current!, password)
             }}
             className="rounded-[16px] border border-white/[0.08] bg-[var(--ob-surface)] p-3.5"
           >
