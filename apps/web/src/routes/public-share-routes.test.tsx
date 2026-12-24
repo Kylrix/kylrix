@@ -3,19 +3,16 @@ import { render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
-  loaderData: {} as Record<string, unknown>,
-  params: { id: 'share-1' } as Record<string, string | undefined>,
-  listObjectComments: vi.fn(),
   getCurrentSession: vi.fn(),
   getPublicVaultShareView: vi.fn(),
   getPublicTotpSecret: vi.fn(),
-  safePublicText: vi.fn((value: string | null | undefined, max: number) =>
-    value ? String(value).slice(0, max) : '',
-  ),
-  pageHead: vi.fn((args: Record<string, unknown>) => ({ kind: 'head', ...args })),
+  listObjectComments: vi.fn(),
+  pageHead: vi.fn((options: any) => ({ __head: options })),
   ogImageUrl: vi.fn(
-    (args: { kind: string; id: string; version?: string }) =>
-      `og:${args.kind}:${args.id}:${args.version ?? 'none'}`,
+    (options: any) => `https://img.example/${options.kind}/${options.id}/${options.version ?? 'none'}`,
+  ),
+  safePublicText: vi.fn((value: unknown, max: number) =>
+    typeof value === 'string' ? value.slice(0, max).trim() : '',
   ),
 }))
 
@@ -23,26 +20,29 @@ vi.mock('@tanstack/react-router', () => ({
   createFileRoute: (path: string) => (config: Record<string, unknown>) => ({
     path,
     ...config,
-    useLoaderData: () => mocks.loaderData,
-    useParams: () => mocks.params,
   }),
 }))
 
 vi.mock('../lib/site-meta', () => ({
-  safePublicText: mocks.safePublicText,
-  pageHead: mocks.pageHead,
   ogImageUrl: mocks.ogImageUrl,
+  pageHead: mocks.pageHead,
+  safePublicText: mocks.safePublicText,
 }))
 
 vi.mock('../components/vault/PublicVaultView', () => ({
-  PublicVaultView: (props: Record<string, unknown>) => (
-    <div data-testid="public-vault-view" data-props={JSON.stringify(props)} />
+  PublicVaultView: (props: any) => (
+    <div data-testid="vault-view">
+      {String(props.signedIn)}|{props.comments.length}|{props.view.state}
+    </div>
   ),
 }))
 
 vi.mock('../components/vault/PublicTotpView', () => ({
-  PublicTotpView: (props: Record<string, unknown>) => (
-    <div data-testid="public-totp-view" data-props={JSON.stringify(props)} />
+  PublicTotpView: (props: any) => (
+    <div data-testid="totp-view">
+      {String(props.signedIn)}|{props.comments.length}|
+      {props.secret ? props.secret.id : 'none'}|{JSON.stringify(props.keySegments ?? null)}
+    </div>
   ),
 }))
 
@@ -60,233 +60,261 @@ vi.mock('../server/vault', () => ({
 }))
 
 import { Route as VaultRoute } from './vault.$id'
-import { Route as VaultSplatRoute } from './vault.$id.$'
+import { Route as VaultLinkedRoute } from './vault.$id.$'
 import { Route as CodeRoute } from './code.$id'
-import { Route as CodeSplatRoute } from './code.$id.$'
+import { Route as CodeLinkedRoute } from './code.$id.$'
 import { Route as TotpRoute } from './totp.$id'
-import { Route as TotpSplatRoute } from './totp.$id.$'
-import { Route as VaultTotpRoute } from './vault.totp.$id'
-import { Route as VaultTotpSplatRoute } from './vault.totp.$id.$'
+import { Route as TotpLinkedRoute } from './totp.$id.$'
+import { Route as LegacyTotpRoute } from './vault.totp.$id'
+import { Route as LegacyTotpLinkedRoute } from './vault.totp.$id.$'
 
 beforeEach(() => {
   vi.clearAllMocks()
-  mocks.params = { id: 'share-1' }
-  mocks.loaderData = {}
-  mocks.getCurrentSession.mockResolvedValue({ id: 'u1' })
-  mocks.listObjectComments.mockResolvedValue([{ id: 'c1' }])
+  mocks.getCurrentSession.mockReset().mockResolvedValue({ id: 'u1' })
+  mocks.getPublicVaultShareView.mockReset().mockResolvedValue({
+    state: 'unavailable',
+  })
+  mocks.getPublicTotpSecret.mockReset().mockResolvedValue(null)
+  mocks.listObjectComments.mockReset().mockResolvedValue([{ id: 'c1' }])
+  mocks.safePublicText.mockImplementation((value: unknown, max: number) =>
+    typeof value === 'string' ? value.slice(0, max).trim() : '',
+  )
 })
 
-const vaultRoutes = [VaultRoute, VaultSplatRoute] as any[]
-const totpRoutes = [
-  { route: CodeRoute, base: '/code/share-1' },
-  { route: CodeSplatRoute, base: '/code/share-1', splat: true },
-  { route: TotpRoute, base: '/totp/share-1' },
-  { route: TotpSplatRoute, base: '/totp/share-1', splat: true },
-  { route: VaultTotpRoute, base: '/vault/totp/share-1' },
-  { route: VaultTotpSplatRoute, base: '/vault/totp/share-1', splat: true },
-]
+const renderComponent = (Route: any, loaderData: any, params: any = {}) => {
+  Route.useLoaderData = () => loaderData
+  Route.useParams = () => params
+  return render(<Route.component />)
+}
+
+const vaultHeadCases = (Route: any, id: string) => {
+  const activeSecret = {
+    id,
+    name: 'My Secret',
+    itemType: 'login',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  }
+  Route.head({
+    loaderData: { view: { state: 'active', secret: activeSecret } },
+    params: { id },
+  })
+  expect(mocks.pageHead).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      title: 'My Secret · Kylrix',
+      description: 'login shared through Kylrix. Decrypts in memory only.',
+      path: `/vault/${id}`,
+      image: `https://img.example/vault/${id}/2026-01-01T00:00:00.000Z`,
+      imageAlt: 'My Secret',
+      type: 'article',
+    }),
+  )
+
+  mocks.pageHead.mockClear()
+  Route.head({
+    loaderData: { view: { state: 'active', secret: { ...activeSecret, name: '' } } },
+    params: { id },
+  })
+  expect(mocks.pageHead).toHaveBeenCalledWith(
+    expect.objectContaining({ title: 'Shared vault item · Kylrix', imageAlt: 'Shared vault item' }),
+  )
+
+  mocks.pageHead.mockClear()
+  Route.head({ loaderData: undefined, params: { id } })
+  expect(mocks.pageHead).toHaveBeenCalledWith(
+    expect.objectContaining({
+      title: 'Shared vault item · Kylrix',
+      description: 'An encrypted secret shared through Kylrix.',
+      image: `https://img.example/vault/${id}/none`,
+    }),
+  )
+}
+
+const vaultLoaderCases = async (Route: any, id: string) => {
+  mocks.getCurrentSession.mockResolvedValueOnce({ id: 'u1' })
+  mocks.getPublicVaultShareView.mockResolvedValueOnce({
+    state: 'active',
+    secret: { id, name: 'Secret' },
+  })
+  mocks.listObjectComments.mockResolvedValueOnce([{ id: 'c1' }])
+  await expect(Route.loader({ params: { id } })).resolves.toEqual({
+    signedIn: true,
+    view: { state: 'active', secret: { id, name: 'Secret' } },
+    comments: [{ id: 'c1' }],
+  })
+  expect(mocks.getPublicVaultShareView).toHaveBeenCalledWith({ data: { id } })
+  expect(mocks.listObjectComments).toHaveBeenCalledWith({
+    data: { targetType: 'vault', targetId: id },
+  })
+
+  // signed-out user, active view, comments failure falls back to empty list
+  mocks.getCurrentSession.mockResolvedValueOnce(null)
+  mocks.getPublicVaultShareView.mockResolvedValueOnce({
+    state: 'active',
+    secret: { id },
+  })
+  mocks.listObjectComments.mockRejectedValueOnce(new Error('comments down'))
+  await expect(Route.loader({ params: { id } })).resolves.toEqual({
+    signedIn: false,
+    view: { state: 'active', secret: { id } },
+    comments: [],
+  })
+
+  // unavailable view skips comments and tolerates load errors
+  mocks.getCurrentSession.mockRejectedValueOnce(new Error('session down'))
+  mocks.getPublicVaultShareView.mockResolvedValueOnce({ state: 'unavailable' })
+  await expect(Route.loader({ params: { id } })).resolves.toEqual({
+    signedIn: false,
+    view: { state: 'unavailable' },
+    comments: [],
+  })
+
+  mocks.getCurrentSession.mockRejectedValueOnce(new Error('session down'))
+  mocks.getPublicVaultShareView.mockRejectedValueOnce(new Error('vault down'))
+  await expect(Route.loader({ params: { id } })).resolves.toEqual({
+    signedIn: false,
+    view: { state: 'unavailable' },
+    comments: [],
+  })
+}
 
 describe('public vault share routes', () => {
-  it('loads active shares, signed-out visitors, unavailable shares, and comment failures', async () => {
-    for (const route of vaultRoutes) {
-      mocks.getPublicVaultShareView.mockResolvedValueOnce({
-        state: 'active',
-        secret: { id: 'v1' },
-      })
-      await expect(route.loader({ params: { id: 'share-1' } })).resolves.toEqual({
-        signedIn: true,
-        view: { state: 'active', secret: { id: 'v1' } },
-        comments: [{ id: 'c1' }],
-      })
-      expect(mocks.listObjectComments).toHaveBeenCalledWith({
-        data: { targetType: 'vault', targetId: 'v1' },
-      })
+  it.each([
+    ['primary', VaultRoute, '/vault/$id'],
+    ['legacy linked', VaultLinkedRoute, '/vault/$id/$'],
+  ] as const)('loads, builds head metadata, and renders the %s route', async (_name, Route, path) => {
+    expect(Route.path).toBe(path)
+    await vaultLoaderCases(Route, 'vault1')
+    vaultHeadCases(Route, 'vault1')
 
-      mocks.getCurrentSession.mockRejectedValueOnce(new Error('session'))
-      mocks.getPublicVaultShareView.mockRejectedValueOnce(new Error('share'))
-      await expect(route.loader({ params: { id: 'share-2' } })).resolves.toEqual({
-        signedIn: false,
-        view: { state: 'unavailable' },
-        comments: [],
-      })
-
-      mocks.getPublicVaultShareView.mockResolvedValueOnce({ state: 'expired' })
-      await expect(route.loader({ params: { id: 'share-3' } })).resolves.toEqual({
-        signedIn: true,
-        view: { state: 'expired' },
-        comments: [],
-      })
-
-      mocks.getPublicVaultShareView.mockResolvedValueOnce({
-        state: 'active',
-        secret: { id: 'v2' },
-      })
-      mocks.listObjectComments.mockRejectedValueOnce(new Error('comments'))
-      await expect(route.loader({ params: { id: 'share-4' } })).resolves.toEqual({
-        signedIn: true,
-        view: { state: 'active', secret: { id: 'v2' } },
-        comments: [],
-      })
-    }
-  })
-
-  it('builds vault metadata heads with and without active secrets', () => {
-    for (const route of vaultRoutes) {
-      const active = route.head({
-        loaderData: {
-          view: {
-            state: 'active',
-            secret: { name: 'WiFi password', itemType: 'login', updatedAt: '2024-01-01' },
-          },
-        },
-        params: { id: 'share-1' },
-      })
-      expect(active).toEqual({
-        kind: 'head',
-        title: 'WiFi password · Kylrix',
-        description: 'login shared through Kylrix. Decrypts in memory only.',
-        path: '/vault/share-1',
-        image: 'og:vault:share-1:2024-01-01',
-        imageAlt: 'WiFi password',
-        type: 'article',
-      })
-
-      const unavailable = route.head({
-        loaderData: undefined,
-        params: { id: 'share-2' },
-      })
-      expect(unavailable).toEqual({
-        kind: 'head',
-        title: 'Shared vault item · Kylrix',
-        description: 'An encrypted secret shared through Kylrix.',
-        path: '/vault/share-2',
-        image: 'og:vault:share-2:none',
-        imageAlt: 'Shared vault item',
-        type: 'article',
-      })
-    }
-  })
-
-  it('renders the public vault view with loader data', () => {
-    for (const route of vaultRoutes) {
-      mocks.loaderData = { signedIn: true, view: { state: 'active' }, comments: [{ id: 'c1' }] }
-      const { unmount } = render(<route.component />)
-      const node = screen.getByTestId('public-vault-view')
-      expect(JSON.parse(node.getAttribute('data-props')!)).toEqual({
-        signedIn: true,
-        view: { state: 'active' },
-        comments: [{ id: 'c1' }],
-      })
-      unmount()
-    }
+    mocks.pageHead.mockClear()
+    const view = { state: 'active', secret: { id: 'vault1' } }
+    const rendered = renderComponent(Route, {
+      signedIn: true,
+      view,
+      comments: [{ id: 'c1' }],
+    })
+    expect(screen.getByTestId('vault-view')).toHaveTextContent('true|1|active')
+    rendered.unmount()
   })
 })
 
-describe('public auth-code share routes', () => {
-  it('loads secrets, comments, signed-out visitors, and failures', async () => {
-    for (const { route } of totpRoutes) {
-      mocks.getPublicTotpSecret.mockResolvedValueOnce({ id: 't1' })
-      await expect(route.loader({ params: { id: 'share-1' } })).resolves.toEqual({
-        signedIn: true,
-        secret: { id: 't1' },
-        comments: [{ id: 'c1' }],
-      })
-      expect(mocks.listObjectComments).toHaveBeenCalledWith({
-        data: { targetType: 'totp', targetId: 't1' },
-      })
+const totpHeadCases = (Route: any, id: string, path: string) => {
+  const expectHead = (secret: any, title: string, description: string) => {
+    mocks.pageHead.mockClear()
+    Route.head({ loaderData: secret === undefined ? undefined : { secret }, params: { id } })
+    expect(mocks.pageHead).toHaveBeenCalledWith({
+      title: `${title} · Kylrix`,
+      description,
+      path: `/${path}/${id}`,
+      image: `https://img.example/code/${id}/none`,
+      imageAlt: title,
+      type: 'article',
+    })
+  }
 
-      mocks.getCurrentSession.mockRejectedValueOnce(new Error('session'))
-      mocks.getPublicTotpSecret.mockRejectedValueOnce(new Error('missing'))
-      await expect(route.loader({ params: { id: 'share-2' } })).resolves.toEqual({
-        signedIn: false,
-        secret: null,
-        comments: [],
-      })
+  expectHead(undefined, 'Shared auth code', 'A live one-time code shared through Kylrix.')
+  expectHead(
+    { issuer: 'Issuer', accountName: 'acct', account: 'legacy' },
+    'Issuer',
+    'acct · a live one-time code shared through Kylrix.',
+  )
+  expectHead(
+    { issuer: '', accountName: 'acct', account: 'legacy' },
+    'acct',
+    'acct · a live one-time code shared through Kylrix.',
+  )
+  expectHead(
+    { issuer: '', accountName: '', account: 'legacy' },
+    'legacy',
+    'legacy · a live one-time code shared through Kylrix.',
+  )
+  expectHead(
+    { issuer: '', accountName: '', account: '' },
+    'Shared auth code',
+    'A live one-time code shared through Kylrix.',
+  )
+}
 
-      mocks.getPublicTotpSecret.mockResolvedValueOnce({ id: 't2' })
-      mocks.listObjectComments.mockRejectedValueOnce(new Error('comments'))
-      await expect(route.loader({ params: { id: 'share-3' } })).resolves.toEqual({
-        signedIn: true,
-        secret: { id: 't2' },
-        comments: [],
-      })
-    }
+const totpLoaderCases = async (Route: any, id: string) => {
+  mocks.getCurrentSession.mockResolvedValueOnce({ id: 'u1' })
+  mocks.getPublicTotpSecret.mockResolvedValueOnce({ id, issuer: 'Issuer' })
+  mocks.listObjectComments.mockResolvedValueOnce([{ id: 'c1' }])
+  await expect(Route.loader({ params: { id } })).resolves.toEqual({
+    signedIn: true,
+    secret: { id, issuer: 'Issuer' },
+    comments: [{ id: 'c1' }],
+  })
+  expect(mocks.getPublicTotpSecret).toHaveBeenCalledWith({ data: { id } })
+  expect(mocks.listObjectComments).toHaveBeenCalledWith({
+    data: { targetType: 'totp', targetId: id },
   })
 
-  it('builds auth-code metadata with title and account fallbacks', () => {
-    for (const { route, base } of totpRoutes) {
-      const cases = [
-        {
-          secret: { issuer: 'GitHub', accountName: 'ada@example.com', account: '@ada' },
-          title: 'GitHub',
-          description: 'ada@example.com · a live one-time code shared through Kylrix.',
-        },
-        {
-          secret: { issuer: '', accountName: 'ada@example.com', account: '@ada' },
-          title: 'ada@example.com',
-          description: 'ada@example.com · a live one-time code shared through Kylrix.',
-        },
-        {
-          secret: { issuer: null, accountName: '', account: '@ada' },
-          title: '@ada',
-          description: '@ada · a live one-time code shared through Kylrix.',
-        },
-        {
-          secret: {},
-          title: 'Shared auth code',
-          description: 'A live one-time code shared through Kylrix.',
-        },
-      ]
-      for (const item of cases) {
-        const result = route.head({
-          loaderData: { secret: item.secret },
-          params: { id: 'share-1' },
-        })
-        expect(result).toEqual({
-          kind: 'head',
-          title: `${item.title} · Kylrix`,
-          description: item.description,
-          path: base,
-          image: 'og:code:share-1:none',
-          imageAlt: item.title,
-          type: 'article',
-        })
-      }
-      const noSecret = route.head({ loaderData: undefined, params: { id: 'share-2' } })
-      expect(noSecret.title).toBe('Shared auth code · Kylrix')
-      expect(noSecret.description).toBe('A live one-time code shared through Kylrix.')
-      expect(noSecret.path).toBe(base.replace('share-1', 'share-2'))
-    }
+  mocks.getCurrentSession.mockResolvedValueOnce(null)
+  mocks.getPublicTotpSecret.mockResolvedValueOnce({ id })
+  mocks.listObjectComments.mockRejectedValueOnce(new Error('comments down'))
+  await expect(Route.loader({ params: { id } })).resolves.toEqual({
+    signedIn: false,
+    secret: { id },
+    comments: [],
   })
 
-  it('renders public auth-code views and passes linked key segments', () => {
-    for (const { route, splat } of totpRoutes) {
-      mocks.loaderData = { signedIn: true, secret: { id: 't1' }, comments: [] }
-      if (splat) {
-        mocks.params = { id: 'share-1', _splat: 'a/b//c' }
-      } else {
-        mocks.params = { id: 'share-1' }
-      }
-      const { unmount } = render(<route.component />)
-      const node = screen.getByTestId('public-totp-view')
-      const props = JSON.parse(node.getAttribute('data-props')!)
-      expect(props).toEqual(
-        splat
-          ? { secret: { id: 't1' }, keySegments: ['a', 'b', 'c'], signedIn: true, comments: [] }
-          : { secret: { id: 't1' }, signedIn: true, comments: [] },
+  // no secret skips comment lookup
+  mocks.getCurrentSession.mockRejectedValueOnce(new Error('session down'))
+  mocks.getPublicTotpSecret.mockResolvedValueOnce(null)
+  await expect(Route.loader({ params: { id } })).resolves.toEqual({
+    signedIn: false,
+    secret: null,
+    comments: [],
+  })
+
+  mocks.getCurrentSession.mockRejectedValueOnce(new Error('session down'))
+  mocks.getPublicTotpSecret.mockRejectedValueOnce(new Error('totp down'))
+  await expect(Route.loader({ params: { id } })).resolves.toEqual({
+    signedIn: false,
+    secret: null,
+    comments: [],
+  })
+}
+
+describe('public totp share routes', () => {
+  it.each([
+    ['code primary', CodeRoute, '/code/$id', 'code', false],
+    ['code linked', CodeLinkedRoute, '/code/$id/$', 'code', true],
+    ['totp primary', TotpRoute, '/totp/$id', 'totp', false],
+    ['totp linked', TotpLinkedRoute, '/totp/$id/$', 'totp', true],
+    ['legacy vault totp', LegacyTotpRoute, '/vault/totp/$id', 'vault/totp', false],
+    ['legacy vault totp linked', LegacyTotpLinkedRoute, '/vault/totp/$id/$', 'vault/totp', true],
+  ] as const)(
+    'loads, builds head metadata, and renders the %s route',
+    async (_name, Route, routePath, headPath, linked) => {
+      expect(Route.path).toBe(routePath)
+      await totpLoaderCases(Route, 'totp1')
+      totpHeadCases(Route, 'totp1', headPath)
+
+      const rendered = renderComponent(
+        Route,
+        {
+          signedIn: true,
+          secret: { id: 'totp1' },
+          comments: [{ id: 'c1' }, { id: 'c2' }],
+        },
+        { _splat: 'a//b' },
       )
-      unmount()
+      if (linked) {
+        expect(screen.getByTestId('totp-view')).toHaveTextContent('true|2|totp1|["a","b"]')
+        rendered.unmount()
 
-      if (splat) {
-        mocks.params = { id: 'share-1', _splat: '' }
-        const { unmount: unmountEmpty } = render(<route.component />)
-        expect(
-          JSON.parse(
-            screen.getByTestId('public-totp-view').getAttribute('data-props')!,
-          ).keySegments,
-        ).toEqual([])
-        unmountEmpty()
+        const plain = renderComponent(
+          Route,
+          { signedIn: false, secret: null, comments: [] },
+          { _splat: '' },
+        )
+        expect(screen.getByTestId('totp-view')).toHaveTextContent('false|0|none|[]')
+        plain.unmount()
+      } else {
+        expect(screen.getByTestId('totp-view')).toHaveTextContent('true|2|totp1|null')
+        rendered.unmount()
       }
-    }
-  })
+    },
+  )
 })
