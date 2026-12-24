@@ -31,6 +31,7 @@
   <a href="https://kylrix.tech/connect/discord"><img src="https://img.shields.io/badge/Discord_Bot-Connect-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord Bot"></a>
   <a href="https://kylrix.tech/connect/telegram"><img src="https://img.shields.io/badge/Telegram_Bot-Connect-26A5E4?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram Bot"></a>
   <a href="docs/webmcp.md"><img src="https://img.shields.io/badge/WebMCP-Browser_Bridge-F59E0B?style=for-the-badge&logo=w3c&logoColor=white" alt="WebMCP"></a>
+  <a href="https://glama.ai/mcp/servers/Kylrix/kylrix"><img src="https://glama.ai/mcp/servers/Kylrix/kylrix/badges/score.svg" alt="Kylrix MCP server on Glama"></a>
 </p>
 
 ---
