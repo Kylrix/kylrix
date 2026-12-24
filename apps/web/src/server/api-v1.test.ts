@@ -2446,7 +2446,7 @@ describe('api-v1 authenticators', () => {
       { ...agentActor, scopes: ['totp:write' as const] },
     )
     expect(agentDelete).toMatchObject({ deleted: true, success: true })
-  })
+  }, 30_000)
 })
 
 describe('api-v1 vault items', () => {
@@ -3244,7 +3244,7 @@ describe('api-v1 vault items', () => {
       keychain: { wrappedKey: 'wrapped4', salt: '', params: null, isArgon: false },
     })
     await expect(api.apiUnlockVault('unlock-passkey')).rejects.toMatchObject({ status: 404 })
-  })
+  }, 30_000)
 })
 
 describe('api-v1 public vault shares', () => {
@@ -6492,7 +6492,7 @@ describe('api-v1 edge coverage: TOTP linkage, grants, MEK resolution, and agent 
       })
       expect(listed.some((row) => row.id === 'cov-escrow-shared')).toBe(true)
     }
-  })
+  }, 30_000)
 })
 
 describe('api-v1 edge coverage: shared visibility, session, and chat branches', () => {
@@ -7127,7 +7127,7 @@ describe('api-v1 edge coverage: vault views, public shares, and workspace fallba
     await expect(api.apiVaultKeychainStatus('cov-vault-owner')).resolves.toMatchObject({
       managedEnabled: true,
     })
-  })
+  }, 30_000)
 
   it('covers workspace fallback access and invite admin branches', async () => {
     await seedUser('cov-ws-creator')

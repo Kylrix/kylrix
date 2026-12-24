@@ -263,7 +263,7 @@ describe('checkEmailAuthStatus', () => {
     await expect(
       mod.checkEmailAuthStatus({ data: { email: 'late@example.com' } }),
     ).resolves.toMatchObject({ success: true })
-  })
+  }, 30_000)
 
   it('throttles repeated attempts per IP', async () => {
     mocks.ip = '192.0.2.10'

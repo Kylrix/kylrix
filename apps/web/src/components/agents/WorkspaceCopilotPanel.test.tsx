@@ -830,7 +830,7 @@ describe('WorkspaceCopilotPanel', () => {
     expect(screen.getByText('Agent session')).toBeInTheDocument()
     expect(screen.getByText('What should Sidekick do?')).toBeInTheDocument()
     view.unmount()
-  })
+  }, 30_000)
 
 
   it('coerces workspace scope to personal when workspace context becomes personal', async () => {

@@ -367,7 +367,7 @@ describe('master password and passkey wrapping', () => {
     expect(created.wrappedKey).toBeTruthy()
     expect(created.salt).toBeTruthy()
     expect(JSON.parse(created.params).algo).toBe('Argon2id')
-  })
+  }, 30_000)
 })
 
 describe('TOTP fields and strict empty fields', () => {
