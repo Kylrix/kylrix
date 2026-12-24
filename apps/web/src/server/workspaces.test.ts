@@ -119,6 +119,9 @@ const mocks = vi.hoisted(() => {
           state.upserts.push({ table: tableName, opts })
           return promise
         },
+        onConflictDoNothing() {
+          return promise
+        },
         then(resolve: (v: unknown) => unknown, reject?: (r: unknown) => unknown) {
           return promise.then(resolve, reject)
         },
