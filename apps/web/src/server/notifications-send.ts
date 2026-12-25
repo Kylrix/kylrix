@@ -7,6 +7,15 @@ function escapeHtml(value: string | null | undefined): string {
   return String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
 
+export type NotificationEmailThrottle = {
+  dedupeKey: string
+  eventType: string
+  sourceApp?: string
+  templateKey?: string
+  maxPerWindow?: number
+  windowDays?: number
+}
+
 export type NotificationDeliveryInput = {
   notificationType?: string
   resourceType?: string | null
@@ -20,6 +29,8 @@ export type NotificationDeliveryInput = {
     title?: string
     paragraphs: string[]
     ctaText?: string
+    skipWhenTelegramPresent?: boolean
+    throttle?: NotificationEmailThrottle
   } | null
 }
 
@@ -39,30 +50,69 @@ async function deliverNotification(
   message: string,
 ): Promise<void> {
   const ctaUrl = input.delivery?.ctaUrl ?? input.pointer ?? null
-  let telegramDelivered = false
-  try {
-    const { dispatchTelegramNotification } = await import('./telegram.server')
-    telegramDelivered = await dispatchTelegramNotification(input.userId, message, {
-      title: input.title,
-      ctaUrl,
-      ctaText: input.delivery?.ctaText ?? 'Open',
-      notificationType: input.delivery?.notificationType,
-      resourceType: input.delivery?.resourceType,
-      resourceId: input.delivery?.resourceId,
-    })
-  } catch {
-    telegramDelivered = false
-  }
-  if (telegramDelivered) return
-
   const email = input.delivery?.email
+  const skipEmailWhenTelegramPresent = Boolean(email?.skipWhenTelegramPresent)
+  const dispatchTelegram = async (): Promise<boolean> => {
+    try {
+      const { dispatchTelegramNotification } = await import('./telegram.server')
+      return await dispatchTelegramNotification(input.userId, message, {
+        title: input.title,
+        ctaUrl,
+        ctaText: input.delivery?.ctaText ?? 'Open',
+        notificationType: input.delivery?.notificationType,
+        resourceType: input.delivery?.resourceType,
+        resourceId: input.delivery?.resourceId,
+      })
+    } catch {
+      return false
+    }
+  }
+
+  if (skipEmailWhenTelegramPresent) {
+    let hasTelegram = false
+    try {
+      const { hasVerifiedTelegramConnection } = await import('./telegram.server')
+      hasTelegram = await hasVerifiedTelegramConnection(input.userId)
+    } catch {
+      hasTelegram = false
+    }
+    if (hasTelegram) {
+      // Telegram is the preferred channel whenever the user has connected it.
+      await dispatchTelegram()
+      return
+    }
+  } else if (await dispatchTelegram()) {
+    return
+  }
+
   if (!email) return
   const to = email.to?.trim()
   if (!to) return
+  let reservationId: string | null = null
+  let emailSent = false
   try {
     const { isLoopsConfigured, sendLoopsEmail } = await import('./email')
     if (!isLoopsConfigured()) return
-    await sendLoopsEmail({
+    const throttle = email.throttle
+    if (throttle) {
+      const { reserveUnorganicEmail } = await import('./unorganic-email.server')
+      const reservation = await reserveUnorganicEmail({
+        eventType: throttle.eventType,
+        sourceApp: throttle.sourceApp ?? 'inbox',
+        actorId: input.originatorId,
+        recipientId: input.userId,
+        recipientEmail: to,
+        resourceType: input.delivery?.resourceType,
+        resourceId: input.delivery?.resourceId,
+        templateKey: throttle.templateKey ?? 'notification',
+        dedupeKey: throttle.dedupeKey,
+        maxPerWindow: throttle.maxPerWindow,
+        windowDays: throttle.windowDays,
+      })
+      if (!reservation.allowed) return
+      reservationId = reservation.id
+    }
+    const result = await sendLoopsEmail({
       to,
       template: 'notification',
       subject: email.subject,
@@ -72,9 +122,20 @@ async function deliverNotification(
       previewText: email.paragraphs[0] ?? input.body,
       ctaText: email.ctaText ?? input.delivery?.ctaText ?? 'Open',
       ctaUrl: ctaUrl ?? '/app',
+      idempotencyKey: email.throttle?.dedupeKey,
     })
+    emailSent = result.success
   } catch {
-    /* email delivery is best-effort fallback after Telegram */
+    emailSent = false
+  } finally {
+    if (reservationId) {
+      try {
+        const { finalizeUnorganicEmail } = await import('./unorganic-email.server')
+        await finalizeUnorganicEmail(reservationId, emailSent)
+      } catch {
+        /* quota finalization is best-effort */
+      }
+    }
   }
 }
 

@@ -206,6 +206,63 @@ export function normalizeChannelSlug(name: string): string {
   return slug
 }
 
+export const INBOX_EVERYONE_MENTION = 'everyone'
+
+export function normalizeInboxMentionName(raw: string | null | undefined): string {
+  return String(raw ?? '')
+    .trim()
+    .replace(/^@+/, '')
+    .toLowerCase()
+}
+
+export function isInboxEveryoneMention(raw: string | null | undefined): boolean {
+  return normalizeInboxMentionName(raw) === INBOX_EVERYONE_MENTION
+}
+
+export function extractInboxMentionNames(content: string): string[] {
+  const names: string[] = []
+  const seen = new Set<string>()
+  const regex = /@[A-Za-z0-9][A-Za-z0-9._-]*/g
+  let match: RegExpExecArray | null
+  while ((match = regex.exec(content))) {
+    const index = match.index
+    const previous = index > 0 ? content[index - 1] : ''
+    if (previous && !/[\s([{,;:]/.test(previous)) continue
+    const name = normalizeInboxMentionName(match[0])
+    if (!name || seen.has(name)) continue
+    seen.add(name)
+    names.push(name)
+  }
+  return names
+}
+
+export function inboxMentionMatchesViewer(
+  name: string,
+  viewer: { id?: string | null; username?: string | null } | null | undefined,
+): boolean {
+  const needle = normalizeInboxMentionName(name)
+  if (!needle || isInboxEveryoneMention(needle)) return false
+  return [viewer?.username, viewer?.id]
+    .map((value) => normalizeInboxMentionName(value))
+    .some((value) => value.length > 0 && value === needle)
+}
+
+export function inboxMessageMentionState(
+  content: string,
+  viewer: { id?: string | null; username?: string | null } | null | undefined,
+): 'explicit' | 'everyone' | null {
+  const names = extractInboxMentionNames(content)
+  let mentionedEveryone = false
+  for (const name of names) {
+    if (isInboxEveryoneMention(name)) {
+      mentionedEveryone = true
+      continue
+    }
+    if (inboxMentionMatchesViewer(name, viewer)) return 'explicit'
+  }
+  return mentionedEveryone ? 'everyone' : null
+}
+
 export function normalizeAgentUsername(raw: string): string {
   return raw
     .trim()

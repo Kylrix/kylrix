@@ -5,7 +5,7 @@ import { and, asc, desc, eq, inArray, isNull, or } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
 import { conversationMembers, conversations, inboxChannels, messages, user, workspaceMembers } from './db/schema'
-import { createNotification } from './notifications-send'
+import { notifyInboxMentions } from './inbox.server'
 import { canWriteToWorkspace } from './workspaces.server'
 
 export type Conversation = {
@@ -473,7 +473,7 @@ export async function sendChatMessageCore(
   userId: string,
   conversationId: string,
   content: string,
-  senderName = 'Someone',
+  _senderName = 'Someone',
   channelId?: string | null,
 ): Promise<{ id: string; createdAt: string }> {
   if (!(await canAccessConversation(userId, conversationId))) {
@@ -515,36 +515,13 @@ export async function sendChatMessageCore(
     })
     .where(eq(conversations.id, conversationId))
 
-  try {
-    const [targets, conversation] = await Promise.all([
-      db
-        .select({ userId: conversationMembers.userId })
-        .from(conversationMembers)
-        .where(eq(conversationMembers.conversationId, conversationId)),
-      db
-        .select({ title: conversations.title, name: conversations.name })
-        .from(conversations)
-        .where(eq(conversations.id, conversationId))
-        .limit(1),
-    ])
-    const label = conversation.at(0)?.title || conversation.at(0)?.name || 'Chat'
-    await Promise.all(
-      targets
-        .filter((member) => member.userId !== userId)
-        .map((member) =>
-          createNotification({
-            userId: member.userId,
-            originatorId: userId,
-            title: `New message from ${senderName}`,
-            body: `${label}: ${content.slice(0, 120)}`,
-            type: 'chat',
-            pointer: `chat:${conversationId}`,
-          }),
-        ),
-    )
-  } catch {
-    // notifications are best-effort
-  }
+  await notifyInboxMentions({
+    conversationId,
+    actor: { id: userId, kind: 'user', ownerId: userId },
+    messageId: id,
+    content,
+    kind: 'message',
+  })
 
   return { id, createdAt: now }
 }

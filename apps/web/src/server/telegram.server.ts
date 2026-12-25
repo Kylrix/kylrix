@@ -217,6 +217,24 @@ async function readTelegramPreferences(
   return parseTelegramNotificationPreferences(outer[TELEGRAM_PREFS_KEY])
 }
 
+export async function hasVerifiedTelegramConnection(targetUserId: string): Promise<boolean> {
+  if (!targetUserId || !botToken()) return false
+  try {
+    const rows = await db
+      .select({
+        isVerified: schema.telegramConnections.isVerified,
+        tgChatId: schema.telegramConnections.tgChatId,
+      })
+      .from(schema.telegramConnections)
+      .where(eq(schema.telegramConnections.id, targetUserId))
+      .limit(1)
+    const connection = rows.at(0)
+    return Boolean(connection?.isVerified && connection.tgChatId)
+  } catch {
+    return false
+  }
+}
+
 export async function dispatchTelegramNotification(
   targetUserId: string,
   message: string,

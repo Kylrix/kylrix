@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent, RefObject } from 'react'
-import { Bot, Hash, MessageSquare } from 'lucide-react'
+import { Bot, Hash, MessageSquare, Users } from 'lucide-react'
 import type { AgentIdentity, InboxChannel, InboxParticipant, InboxThread } from '../../lib/inbox'
-import { normalizeChannelSlug } from '../../lib/inbox'
+import { INBOX_EVERYONE_MENTION, normalizeChannelSlug } from '../../lib/inbox'
 import { useLiveUserSearch } from '../../lib/local-first/user-search'
 
 type Trigger = {
@@ -13,7 +13,7 @@ type Trigger = {
 
 type ComposerOption = {
   key: string
-  kind: 'user' | 'agent' | 'channel' | 'thread'
+  kind: 'user' | 'agent' | 'channel' | 'thread' | 'everyone'
   label: string
   detail: string
   token: string
@@ -88,6 +88,17 @@ function agentOption(agent: AgentIdentity): ComposerOption {
   }
 }
 
+function everyoneOption(): ComposerOption {
+  return {
+    key: 'everyone',
+    kind: 'everyone',
+    label: `@${INBOX_EVERYONE_MENTION}`,
+    detail: 'Everyone in this conversation · no notification',
+    token: `@${INBOX_EVERYONE_MENTION}`,
+    searchText: `${INBOX_EVERYONE_MENTION} all everyone inbox conversation`,
+  }
+}
+
 function channelOption(channel: InboxChannel): ComposerOption {
   const slug = channel.slug || normalizeChannelSlug(channel.name) || slugify(channel.name)
   return {
@@ -159,6 +170,7 @@ export function InboxComposer({
       list.push(option)
     }
     if (activeTrigger.symbol === '@') {
+      push(everyoneOption())
       for (const participant of participants) push(participantOption(participant))
       for (const agent of agents) push(agentOption(agent))
       for (const result of liveSearch.results) {
@@ -247,7 +259,7 @@ export function InboxComposer({
           onClick={(event) => event.stopPropagation()}
         >
           <p className="px-2 py-1 font-mono text-[9px] font-bold uppercase tracking-[0.14em] text-white">
-            {activeTrigger.symbol === '@' ? 'Tag person or agent' : 'Tag channel or thread'}
+            {activeTrigger.symbol === '@' ? 'Tag person, agent, or everyone' : 'Tag channel or thread'}
           </p>
           <div className="max-h-56 overflow-y-auto">
             {options.map((option, index) => {
@@ -272,6 +284,8 @@ export function InboxComposer({
                       <Hash size={12} />
                     ) : option.kind === 'thread' ? (
                       <MessageSquare size={12} />
+                    ) : option.kind === 'everyone' ? (
+                      <Users size={12} />
                     ) : (
                       <span className="text-[11px] font-bold">@</span>
                     )}

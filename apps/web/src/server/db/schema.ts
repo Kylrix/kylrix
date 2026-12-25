@@ -530,6 +530,38 @@ export const notifications = sqliteTable(
   (table) => [index('notifications_created_idx').on(table.createdAt)],
 )
 
+export const unorganicEmails = sqliteTable(
+  'unorganic_emails',
+  {
+    id: text('id').primaryKey(),
+    eventType: text('event_type').notNull(),
+    sourceApp: text('source_app').notNull(),
+    actorId: text('actor_id'),
+    recipientId: text('recipient_id'),
+    recipientEmail: text('recipient_email'),
+    resourceType: text('resource_type'),
+    resourceId: text('resource_id'),
+    templateKey: text('template_key').notNull(),
+    priority: integer('priority').default(0),
+    status: text('status').notNull().default('pending'),
+    dedupeKey: text('dedupe_key').notNull().unique(),
+    attempts: integer('attempts').default(0),
+    sentAt: text('sent_at'),
+    expiresAt: text('expires_at'),
+    processedAt: text('processed_at'),
+    blockedReason: text('blocked_reason'),
+    metadata: text('metadata'),
+  },
+  (table) => [
+    index('idx_unorganic_emails_recipient').on(
+      table.recipientId,
+      table.status,
+      table.sentAt,
+    ),
+    index('idx_unorganic_emails_status').on(table.status, table.priority),
+  ],
+)
+
 export const comments = sqliteTable(
   'comments',
   {

@@ -21,10 +21,13 @@ import { canReadWorkspace } from './workspaces.server'
 import {
   dmConversationId,
   dmKeyFor,
+  extractInboxMentionNames,
   generalChannelId,
   inboxHash,
   inboxTypeSupportsChannels,
+  isInboxEveryoneMention,
   normalizeChannelSlug,
+  normalizeInboxMentionName,
   personalInboxId,
   workspaceInboxId,
 } from '../lib/inbox'
@@ -38,6 +41,7 @@ import type {
   InboxThreadMessage,
 } from '../lib/inbox'
 import { InboxError } from './inbox-errors'
+import { createNotification } from './notifications-send'
 
 const MAX_CONTENT_LENGTH = 20_000
 const DEFAULT_LIST_LIMIT = 100
@@ -694,6 +698,135 @@ async function conversationRecipientIds(conversation: ConversationRow): Promise<
     if (agent.isStandalone) recipients.add(agent.id)
   }
   return Array.from(recipients)
+}
+
+function mentionConversationLabel(conversation: ConversationRow): string {
+  const name = (conversation.name ?? '').trim()
+  if (conversation.inboxType === 'workspace') return cleanWorkspaceChatName(name)
+  if (name) return name.replace(/\s+inbox$/i, '').trim() || name
+  if (conversation.inboxType === 'direct' || conversation.inboxType === 'agent_direct') {
+    return 'Direct message'
+  }
+  if (conversation.inboxType === 'group') return 'Group inbox'
+  return 'Inbox'
+}
+
+export async function notifyInboxMentions(input: {
+  conversationId: string
+  actor: Pick<InboxActor, 'id' | 'kind' | 'ownerId'>
+  messageId: string
+  content: string
+  isEncrypted?: boolean
+  kind?: 'message' | 'thread'
+}): Promise<void> {
+  if (input.isEncrypted) return
+  const mentionNames = extractInboxMentionNames(input.content).filter(
+    (name) => !isInboxEveryoneMention(name),
+  )
+  if (mentionNames.length === 0) return
+  try {
+    const conversation = await findConversationRow(input.conversationId)
+    const memberIds = await memberPrincipalIds(conversation.id)
+    const principalIds = new Set<string>(
+      [conversation.creatorId, input.actor.id, input.actor.ownerId, ...memberIds].filter(Boolean),
+    )
+    if (conversation.inboxType === 'workspace' && conversation.workspaceId) {
+      const workspaceParticipants = await workspaceParticipantIdsMap([conversation.workspaceId])
+      for (const id of workspaceParticipants.get(conversation.workspaceId) ?? []) {
+        principalIds.add(id)
+      }
+    }
+    const profiles = await loadPrincipalProfiles(Array.from(principalIds))
+    const mentionKeys = new Set(mentionNames)
+    const recipientIds = new Set<string>()
+    for (const profile of profiles.values()) {
+      const identifiers = [profile.username ?? '', profile.id]
+        .map((value) => normalizeInboxMentionName(value))
+        .filter(Boolean)
+      if (!identifiers.some((value) => mentionKeys.has(value))) continue
+      const recipientId =
+        profile.kind === 'agent'
+          ? profile.isStandalone
+            ? null
+            : profile.ownerId ?? null
+          : profile.id
+      if (!recipientId) continue
+      if (recipientId === input.actor.ownerId || recipientId === input.actor.id) continue
+      recipientIds.add(recipientId)
+    }
+    if (recipientIds.size === 0) return
+    const recipientRows = await db
+      .select({
+        id: user.id,
+        name: user.name,
+        username: user.username,
+        email: user.email,
+      })
+      .from(user)
+      .where(inArray(user.id, Array.from(recipientIds)))
+      .limit(100)
+    if (recipientRows.length === 0) return
+
+    const actorProfile = profiles.get(input.actor.id)
+    const senderName =
+      actorProfile?.name?.trim() || (input.actor.kind === 'agent' ? 'An agent' : 'Someone')
+    const label = mentionConversationLabel(conversation)
+    const preview = input.content.replace(/\s+/g, ' ').trim().slice(0, 240)
+    const pointer = `/inbox?conversation=${encodeURIComponent(conversation.id)}`
+    const kind = input.kind ?? 'message'
+    const eventType = kind === 'thread' ? 'inbox_thread_mention' : 'inbox_mention'
+    const title = kind === 'thread' ? `New mention in ${label} thread` : `New mention from ${senderName}`
+    const body = preview ? `${label}: ${preview}` : `You were mentioned in ${label}.`
+
+    await Promise.all(
+      recipientRows.map((recipient) => {
+        const recipientName = (recipient.name || recipient.username || '').trim() || null
+        const dedupeKey = `${eventType}:${input.messageId}:${recipient.id}`
+        return createNotification({
+          userId: recipient.id,
+          originatorId: input.actor.ownerId || input.actor.id,
+          title,
+          body,
+          type: 'mention',
+          pointer,
+          awaitDelivery: true,
+          delivery: {
+            notificationType: 'standard',
+            resourceType: 'inbox',
+            resourceId: conversation.id,
+            ctaUrl: pointer,
+            ctaText: 'Open inbox',
+            email: recipient.email
+              ? {
+                  to: recipient.email,
+                  recipientName,
+                  subject: `New mention in ${label} on Kylrix`,
+                  title,
+                  paragraphs: [
+                    `Hi ${recipientName || 'there'},`,
+                    `${senderName} mentioned you in ${label} on Kylrix.`,
+                    ...(preview ? [`"${preview}"`] : []),
+                    'Open Kylrix to read the message and reply.',
+                  ],
+                  ctaText: 'Open inbox',
+                  skipWhenTelegramPresent: true,
+                  throttle: {
+                    dedupeKey,
+                    eventType,
+                    sourceApp: 'inbox',
+                    templateKey: 'notification',
+                    maxPerWindow: 5,
+                    windowDays: 30,
+                  },
+                }
+              : null,
+          },
+        }).catch(() => undefined)
+      }),
+    )
+  } catch {
+    /* mention notifications are best-effort */
+  }
 }
 
 async function broadcastInbox(
@@ -1540,6 +1673,14 @@ export async function upsertInboxMessage(
       },
     },
   })
+  await notifyInboxMentions({
+    conversationId: conversation.id,
+    actor: { id: actor.id, kind: actor.kind, ownerId: actor.ownerId },
+    messageId: id,
+    content,
+    isEncrypted: Boolean(input.isEncrypted),
+    kind: 'message',
+  })
   return dto
 }
 
@@ -1787,6 +1928,14 @@ export async function upsertInboxThreadMessage(
         updatedAt: updatedConversation.updatedAt,
       },
     },
+  })
+  await notifyInboxMentions({
+    conversationId: conversation.id,
+    actor: { id: actor.id, kind: actor.kind, ownerId: actor.ownerId },
+    messageId: id,
+    content,
+    isEncrypted: Boolean(input.isEncrypted),
+    kind: 'thread',
   })
   return dto
 }

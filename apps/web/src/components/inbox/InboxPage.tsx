@@ -31,8 +31,11 @@ import type {
 import {
   dmConversationId,
   formatInboxTime,
+  inboxMessageMentionState,
   inboxTypeSupportsChannels,
+  isInboxEveryoneMention,
   normalizeChannelSlug,
+  normalizeInboxMentionName,
   personalInboxId,
   sortInboxConversations,
   workspaceInboxId,
@@ -258,11 +261,17 @@ function encryptionEligible(
   )
 }
 
+type MentionViewer = {
+  id?: string | null
+  username?: string | null
+}
+
 type MessageBodyProps = {
   content: string
   isEncrypted: boolean
   aad: string
   mek: Uint8Array<ArrayBuffer> | null
+  viewer?: MentionViewer | null
   channels?: InboxChannel[]
   threads?: InboxThread[]
   onOpenChannel?: (channelId: string) => void
@@ -415,16 +424,31 @@ function renderTaggedText(
   threads: InboxThread[],
   onOpenChannel?: (channelId: string) => void,
   onOpenThread?: (threadId: string) => void,
+  viewer?: MentionViewer | null,
   keyPrefix = 'tag',
 ): ReactNode[] {
   return tokenizeTags(text).map((token, index) => {
     const key = `${keyPrefix}-${index}`
     if (token.kind === 'text') return <span key={key}>{token.text}</span>
     if (token.kind === 'mention') {
+      const normalized = normalizeInboxMentionName(token.name)
+      const everyone = isInboxEveryoneMention(normalized)
+      const viewerMention =
+        !everyone &&
+        [viewer?.username, viewer?.id]
+          .map((value) => normalizeInboxMentionName(value))
+          .some((value) => value.length > 0 && value === normalized)
       return (
         <span
           key={key}
-          className="rounded border border-transparent bg-white/[0.06] px-0.5 font-medium text-white"
+          title={viewerMention ? 'Mentions you' : everyone ? 'Everyone in this conversation' : undefined}
+          className={`rounded border px-0.5 font-medium text-white ${
+            viewerMention
+              ? 'border-[var(--ob-primary)] bg-[var(--ob-primary)]/25 font-semibold'
+              : everyone
+                ? 'border-white/25 bg-white/[0.12] font-semibold'
+                : 'border-transparent bg-white/[0.06]'
+          }`}
         >
           {token.text}
         </span>
@@ -475,11 +499,22 @@ function renderMessageText(
   threads: InboxThread[],
   onOpenChannel?: (channelId: string) => void,
   onOpenThread?: (threadId: string) => void,
+  viewer?: MentionViewer | null,
 ): ReactNode[] {
   const nodes: ReactNode[] = []
   splitEnvAssignments(text).forEach((segment, index) => {
     if (segment.kind === 'text') {
-      nodes.push(...renderTaggedText(segment.text, channels, threads, onOpenChannel, onOpenThread, `s${index}`))
+      nodes.push(
+        ...renderTaggedText(
+          segment.text,
+          channels,
+          threads,
+          onOpenChannel,
+          onOpenThread,
+          viewer,
+          `s${index}`,
+        ),
+      )
       return
     }
     nodes.push(
@@ -497,6 +532,7 @@ function MessageBody({
   isEncrypted,
   aad,
   mek,
+  viewer,
   channels = [],
   threads = [],
   onOpenChannel,
@@ -523,7 +559,7 @@ function MessageBody({
   }, [content, isEncrypted, aad, mek])
   return (
     <span className="whitespace-pre-wrap break-words text-[13px] leading-relaxed text-white">
-      {renderMessageText(text, channels, threads, onOpenChannel, onOpenThread)}
+      {renderMessageText(text, channels, threads, onOpenChannel, onOpenThread, viewer)}
     </span>
   )
 }
@@ -1304,6 +1340,11 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
   const activeThreadTarget = activeThread
     ? rawMessages.find((message) => message.id === activeThread.targetId) ?? null
     : null
+  const activeThreadTargetMention = activeThreadTarget
+    ? activeThreadTarget.isEncrypted
+      ? null
+      : inboxMessageMentionState(activeThreadTarget.content, viewer)
+    : null
   const canDeleteSelected =
     Boolean(selectedConversation) &&
     selectedConversation?.inboxType !== 'workspace' &&
@@ -1709,11 +1750,20 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
                       const senderName =
                         message.senderName ||
                         (message.senderId === user.id ? 'You' : message.senderKind === 'agent' ? 'Agent' : 'Kylrix user')
+                      const mentionState = message.isEncrypted
+                        ? null
+                        : inboxMessageMentionState(message.content, viewer)
                       return (
                         <div
                           key={message.id}
                           onContextMenu={(event) => openMessageMenu(event, message)}
-                          className="group flex items-start gap-2 px-3 py-1.5 transition-colors hover:bg-white/[0.025]"
+                          className={`group flex items-start gap-2 border-l-2 px-3 py-1.5 transition-colors hover:bg-white/[0.025] ${
+                            mentionState === 'explicit'
+                              ? 'border-l-[var(--ob-primary)] bg-[var(--ob-primary)]/10'
+                              : mentionState === 'everyone'
+                                ? 'border-l-white/25 bg-white/[0.035]'
+                                : 'border-l-transparent'
+                          }`}
                         >
                           <IdentityAvatar
                             src={message.senderImage}
@@ -1739,6 +1789,11 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
                               <span className="font-mono text-[9px] text-white">
                                 {formatInboxTime(message.createdAt)}
                               </span>
+                              {mentionState === 'explicit' && (
+                                <span className="rounded-full bg-[var(--ob-primary)] px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-[0.08em] text-[var(--ob-on-primary)]">
+                                  mentioned you
+                                </span>
+                              )}
                               {message.isEncrypted && (
                                 <Lock size={10} aria-label="Encrypted message" className="text-white" />
                               )}
@@ -1749,6 +1804,7 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
                                 isEncrypted={message.isEncrypted}
                                 aad={`kylrix-inbox:${message.conversationId}`}
                                 mek={mek}
+                                viewer={viewer}
                                 channels={conversationChannels}
                                 threads={conversationThreads}
                                 onOpenChannel={(nextChannelId) => setChannelId(nextChannelId)}
@@ -1803,6 +1859,7 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
                           isEncrypted={false}
                           aad=""
                           mek={null}
+                          viewer={viewer}
                         />
                       </div>
                     </div>
@@ -1898,9 +1955,22 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
                   </div>
                   <div className="min-h-0 flex-1 overflow-y-auto">
                     {activeThreadTarget && (
-                      <div className="border-b border-white/10 bg-black/40 p-3">
-                        <p className="text-[11px] font-semibold text-[var(--ob-text-strong)]">
+                      <div
+                        className={`border-b border-l-2 border-white/10 p-3 ${
+                          activeThreadTargetMention === 'explicit'
+                            ? 'border-l-[var(--ob-primary)] bg-[var(--ob-primary)]/10'
+                            : activeThreadTargetMention === 'everyone'
+                              ? 'border-l-white/25 bg-white/[0.035]'
+                              : 'border-l-transparent bg-black/40'
+                        }`}
+                      >
+                        <p className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--ob-text-strong)]">
                           {activeThreadTarget.senderName || 'Message'}
+                          {activeThreadTargetMention === 'explicit' && (
+                            <span className="rounded-full bg-[var(--ob-primary)] px-1.5 py-0.5 font-mono text-[8px] font-bold uppercase tracking-[0.08em] text-[var(--ob-on-primary)]">
+                              mentioned you
+                            </span>
+                          )}
                         </p>
                         <div className="mt-1">
                           <MessageBody
@@ -1908,6 +1978,7 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
                             isEncrypted={activeThreadTarget.isEncrypted}
                             aad={`kylrix-inbox:${activeThreadTarget.conversationId}`}
                             mek={mek}
+                            viewer={viewer}
                             channels={conversationChannels}
                             threads={conversationThreads}
                             onOpenChannel={(nextChannelId) => setChannelId(nextChannelId)}
@@ -1933,8 +2004,20 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
                               : reply.senderKind === 'agent'
                                 ? 'Agent'
                                 : 'Kylrix user')
+                          const mentionState = reply.isEncrypted
+                            ? null
+                            : inboxMessageMentionState(reply.content, viewer)
                           return (
-                            <div key={reply.id} className="flex items-start gap-2 px-3 py-1.5">
+                            <div
+                              key={reply.id}
+                              className={`flex items-start gap-2 border-l-2 px-3 py-1.5 ${
+                                mentionState === 'explicit'
+                                  ? 'border-l-[var(--ob-primary)] bg-[var(--ob-primary)]/10'
+                                  : mentionState === 'everyone'
+                                    ? 'border-l-white/25 bg-white/[0.035]'
+                                    : 'border-l-transparent'
+                              }`}
+                            >
                               <IdentityAvatar
                                 src={reply.senderImage}
                                 userId={reply.senderId}
@@ -1944,7 +2027,7 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
                                 borderRadius={8}
                               />
                               <div className="min-w-0 flex-1">
-                                <div className="flex items-center gap-1.5">
+                                <div className="flex flex-wrap items-center gap-1.5">
                                   <span className="text-xs font-semibold text-[var(--ob-text-strong)]">
                                     {senderName}
                                   </span>
@@ -1953,12 +2036,18 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
                                   <span className="font-mono text-[9px] text-white">
                                     {formatInboxTime(reply.createdAt)}
                                   </span>
+                                  {mentionState === 'explicit' && (
+                                    <span className="rounded-full bg-[var(--ob-primary)] px-1.5 py-0.5 font-mono text-[8px] font-bold uppercase tracking-[0.08em] text-[var(--ob-on-primary)]">
+                                      mentioned you
+                                    </span>
+                                  )}
                                 </div>
                                 <MessageBody
                                   content={reply.content}
                                   isEncrypted={reply.isEncrypted}
                                   aad={`kylrix-inbox-thread:${reply.threadId}`}
                                   mek={mek}
+                                  viewer={viewer}
                                   channels={conversationChannels}
                                   threads={conversationThreads}
                                   onOpenChannel={(nextChannelId) => setChannelId(nextChannelId)}
