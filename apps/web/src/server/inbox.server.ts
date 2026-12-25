@@ -406,6 +406,16 @@ async function workspaceParticipantIdsMap(
   return map
 }
 
+function principalUsernameLabel(participant: PrincipalProfile): string {
+  const username = participant.username?.trim().replace(/^@+/, '')
+  if (username) return `@${username}`
+  return participant.name?.trim() || participant.id
+}
+
+function cleanWorkspaceChatName(raw: string | null | undefined): string {
+  return (raw ?? '').trim().replace(/\s+inbox$/i, '').trim() || 'Workspace'
+}
+
 async function toConversationDtos(
   rows: ConversationRow[],
   viewerPrincipals: string[],
@@ -500,9 +510,34 @@ async function toConversationDtos(
       unread,
       channelsEnabled: inboxTypeSupportsChannels(row.inboxType || 'direct'),
     }
-    if (dto.inboxType === 'direct' && !dto.name) {
+    if (dto.inboxType === 'workspace') {
+      dto.name = cleanWorkspaceChatName(dto.name)
+    } else if (dto.inboxType === 'direct' || dto.inboxType === 'agent_direct') {
       const partner = participants.find((participant) => participant.id !== preferredPrincipal)
-      if (partner) dto.name = partner.name
+      if (partner) dto.name = principalUsernameLabel(partner)
+    } else if (dto.inboxType === 'personal') {
+      const self =
+        participants.find((participant) => participant.id === preferredPrincipal) ??
+        participants[0]
+      if (self) dto.name = principalUsernameLabel(self)
+    } else if (dto.inboxType === 'group') {
+      const normalizedName = (dto.name ?? '').trim().toLowerCase()
+      if (
+        !dto.name?.trim() ||
+        normalizedName === 'group inbox' ||
+        normalizedName === 'group' ||
+        normalizedName === 'direct chat' ||
+        normalizedName === 'direct message'
+      ) {
+        const others = participants.filter((participant) => participant.id !== preferredPrincipal)
+        const visible = others.length > 0 ? others : participants
+        if (visible.length > 0) {
+          dto.name = visible
+            .slice(0, 3)
+            .map(principalUsernameLabel)
+            .join(', ')
+        }
+      }
     }
     return dto
   })
@@ -744,7 +779,7 @@ export async function ensureWorkspaceInbox(
           creatorId: userId,
           type: 'group',
           inboxType: 'workspace',
-          name: `${workspaceTitle} Inbox`,
+          name: workspaceTitle,
           isDeleted: false,
           isWorkspace: true,
           workspaceId,
@@ -755,10 +790,14 @@ export async function ensureWorkspaceInbox(
         })
         .onConflictDoNothing()
       created = true
-    } else if (existing.isDeleted) {
+    } else if (existing.isDeleted || (existing.name ?? '') !== workspaceTitle) {
       await db
         .update(conversations)
-        .set({ isDeleted: false, updatedAt: now })
+        .set({
+          isDeleted: false,
+          name: workspaceTitle,
+          updatedAt: now,
+        })
         .where(eq(conversations.id, conversationId))
     }
     await ensureConversationMember(conversationId, { id: userId, kind: 'user' }, 'admin')
@@ -907,7 +946,7 @@ export async function createInboxConversation(
     const [dto] = await toConversationDtos([existing], viewerIds, userId)
     return dto
   }
-  const name = (input.name ?? '').trim().slice(0, 120) || 'Group inbox'
+  const name = (input.name ?? '').trim().slice(0, 120) || null
   const targetPrincipals: Array<{ id: string; kind: 'user' | 'agent' }> = []
   const seen = new Set<string>([actor.id])
   for (const participant of rawParticipants) {

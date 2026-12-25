@@ -220,22 +220,48 @@ export function inboxTypeSupportsChannels(inboxType: string): boolean {
   return inboxType === 'workspace' || inboxType === 'personal' || inboxType === 'group'
 }
 
+function participantUsernameLabel(participant: InboxParticipant): string {
+  const username = participant.username?.trim().replace(/^@+/, '')
+  if (username) return `@${username}`
+  return participant.name?.trim() || participant.id
+}
+
 export function conversationDisplayName(
   conversation: Pick<InboxConversation, 'name' | 'inboxType' | 'participants' | 'id'>,
   viewerId: string | null,
 ): string {
-  if (conversation.name?.trim()) return conversation.name.trim()
+  if (conversation.inboxType === 'workspace') {
+    return (conversation.name ?? '').trim().replace(/\s+inbox$/i, '').trim() || 'Workspace'
+  }
+  if (conversation.inboxType === 'direct' || conversation.inboxType === 'agent_direct') {
+    const partner =
+      conversation.participants.find((participant) => participant.id !== viewerId) ??
+      conversation.participants[0]
+    return partner ? participantUsernameLabel(partner) : 'Direct message'
+  }
+  const normalizedName = (conversation.name ?? '').trim().toLowerCase()
+  if (
+    conversation.inboxType === 'group' &&
+    conversation.name?.trim() &&
+    normalizedName !== 'group inbox' &&
+    normalizedName !== 'group' &&
+    normalizedName !== 'direct chat' &&
+    normalizedName !== 'direct message'
+  ) {
+    return conversation.name.trim()
+  }
+  if (conversation.inboxType === 'personal') {
+    const self =
+      conversation.participants.find((participant) => participant.id === viewerId) ??
+      conversation.participants[0]
+    return self ? participantUsernameLabel(self) : 'Personal'
+  }
   const others = conversation.participants.filter((participant) => participant.id !== viewerId)
   const visible = others.length > 0 ? others : conversation.participants
-  if (visible.length === 1) return visible[0].name || `@${visible[0].username ?? 'agent'}`
-  if (visible.length > 1) {
-    return visible
-      .slice(0, 3)
-      .map((participant) => participant.name || participant.username || 'Member')
-      .join(', ')
+  if (visible.length > 0) {
+    return visible.slice(0, 3).map(participantUsernameLabel).join(', ')
   }
-  if (conversation.inboxType === 'personal') return 'Personal Inbox'
-  return conversation.inboxType === 'group' ? 'Group inbox' : 'Direct message'
+  return 'Conversation'
 }
 
 export function sortInboxConversations(rows: InboxConversation[]): InboxConversation[] {

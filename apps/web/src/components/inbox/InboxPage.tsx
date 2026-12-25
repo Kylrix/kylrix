@@ -3,6 +3,7 @@ import {
   BellOff,
   Bot,
   ChevronLeft,
+  FolderKanban,
   Hash,
   Lock,
   MessageSquare,
@@ -151,26 +152,52 @@ function supportsChannels(conversation: InboxConversation): boolean {
   return conversation.channelsEnabled ?? inboxTypeSupportsChannels(conversation.inboxType)
 }
 
+function participantUsernameLabel(participant: InboxParticipant): string {
+  const username = participant.username?.trim().replace(/^@+/, '')
+  if (username) return `@${username}`
+  return participant.name?.trim() || participant.id
+}
+
 function conversationLabel(
   conversation: InboxConversation,
   viewer: SessionUser,
   ownedAgents: AgentIdentity[],
 ): string {
-  if (conversation.name?.trim()) return conversation.name.trim()
+  if (conversation.inboxType === 'workspace') {
+    return (conversation.name ?? '').trim().replace(/\s+inbox$/i, '').trim() || 'Workspace'
+  }
+  if (conversation.inboxType === 'direct' || conversation.inboxType === 'agent_direct') {
+    const partner = directPartner(conversation, viewer, ownedAgents)
+    if (partner) return participantUsernameLabel(partner)
+    return 'Direct message'
+  }
+  const normalizedName = (conversation.name ?? '').trim().toLowerCase()
+  if (
+    conversation.inboxType === 'group' &&
+    conversation.name?.trim() &&
+    normalizedName !== 'group inbox' &&
+    normalizedName !== 'group' &&
+    normalizedName !== 'direct chat' &&
+    normalizedName !== 'direct message'
+  ) {
+    return conversation.name.trim()
+  }
+  if (conversation.inboxType === 'personal') {
+    const self =
+      conversation.participants.find((participant) => participant.id === viewer.id) ??
+      conversation.participants[0]
+    if (self) return participantUsernameLabel(self)
+    return viewer.username ? `@${viewer.username.replace(/^@+/, '')}` : viewer.name || 'Personal'
+  }
   const owned = new Set<string>([viewer.id, ...ownedAgents.map((agent) => agent.id)])
   const others = conversation.participants.filter(
     (participant) => !owned.has(participant.id) && participant.ownerId !== viewer.id,
   )
   const visible = others.length > 0 ? others : conversation.participants
-  if (visible.length === 1) return visible[0].name || `@${visible[0].username ?? 'agent'}`
-  if (visible.length > 1) {
-    return visible
-      .slice(0, 3)
-      .map((participant) => participant.name || participant.username || 'Member')
-      .join(', ')
+  if (visible.length > 0) {
+    return visible.slice(0, 3).map(participantUsernameLabel).join(', ')
   }
-  if (conversation.inboxType === 'personal') return 'Personal Inbox'
-  return conversation.inboxType === 'group' ? 'Group inbox' : 'Direct message'
+  return 'Conversation'
 }
 
 function directPartner(
@@ -855,7 +882,13 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
           />
         ) : (
           <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[10px] border border-white/10 bg-black text-white">
-            {conversation.inboxType === 'group' ? <Users size={15} /> : <Hash size={15} />}
+            {conversation.inboxType === 'workspace' ? (
+              <FolderKanban size={15} />
+            ) : conversation.inboxType === 'group' ? (
+              <Users size={15} />
+            ) : (
+              <Hash size={15} />
+            )}
           </span>
         )}
         <div className="min-w-0 flex-1">
@@ -1100,7 +1133,13 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
                   />
                 ) : (
                   <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-black text-white">
-                    {selectedConversation.inboxType === 'group' ? <Users size={13} /> : <Hash size={13} />}
+                    {selectedConversation.inboxType === 'workspace' ? (
+                      <FolderKanban size={13} />
+                    ) : selectedConversation.inboxType === 'group' ? (
+                      <Users size={13} />
+                    ) : (
+                      <Hash size={13} />
+                    )}
                   </span>
                 )}
                 <div className="min-w-0 flex-1">

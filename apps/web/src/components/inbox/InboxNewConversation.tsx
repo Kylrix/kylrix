@@ -151,7 +151,7 @@ export function InboxNewConversation({
         creatorId: actorId,
         type: 'direct',
         inboxType,
-        name: targetParticipant.id === user.id ? actorParticipant.name : targetParticipant.name,
+        name: null,
         participants: [actorParticipant, targetParticipant],
         asAgentId: actorAsAgentId,
       })
@@ -189,7 +189,7 @@ export function InboxNewConversation({
         creatorId: actorId,
         type: 'group',
         inboxType: 'group',
-        name: groupName.trim() || 'Group inbox',
+        name: groupName.trim() || null,
         participants,
         asAgentId: actorAsAgentId,
       })
