@@ -476,13 +476,20 @@ async function toConversationDtos(
       members.find((member) => member.userId === preferredPrincipal) ??
       members.find((member) => viewerSet.has(member.userId)) ??
       null
+    const workspaceMembers =
+      row.inboxType === 'workspace' && row.workspaceId
+        ? (workspaceParticipants.get(row.workspaceId) ?? [])
+        : []
+    const isWorkspaceParticipant = workspaceMembers.some((id) => viewerSet.has(id))
+    const canTrackUnread = Boolean(membership || isWorkspaceParticipant)
+    const lastReadAt = membership?.lastReadAt ?? null
     const lastSender = row.lastMessageSenderId
     const unread = Boolean(
-      membership &&
+      canTrackUnread &&
         lastSender &&
         lastSender !== preferredPrincipal &&
         row.lastMessageAt &&
-        (!membership.lastReadAt || row.lastMessageAt > membership.lastReadAt),
+        (!lastReadAt || row.lastMessageAt > lastReadAt),
     )
     const dto: InboxConversation = {
       id: row.id,
@@ -689,7 +696,7 @@ async function conversationRecipientIds(conversation: ConversationRow): Promise<
   return Array.from(recipients)
 }
 
-function broadcastInbox(
+async function broadcastInbox(
   conversation: ConversationRow,
   input: {
     kind: string
@@ -697,8 +704,8 @@ function broadcastInbox(
     action: 'create' | 'update' | 'delete'
     payload: Record<string, unknown>
   },
-): void {
-  void (async () => {
+): Promise<void> {
+  try {
     const recipientIds = await conversationRecipientIds(conversation)
     await broadcastRealtimeEvent({
       recipientIds,
@@ -708,7 +715,9 @@ function broadcastInbox(
       workspaceId: conversation.workspaceId ?? null,
       payload: input.payload,
     })
-  })().catch(() => undefined)
+  } catch {
+    /* realtime is best-effort; durable writes already succeeded */
+  }
 }
 
 async function accessibleWorkspaceIds(userId: string): Promise<string[]> {
@@ -805,7 +814,7 @@ export async function ensureWorkspaceInbox(
     const row = await findConversationRow(conversationId)
     const [dto] = await toConversationDtos([row], [userId], userId)
     if (created) {
-      broadcastInbox(row, {
+      await broadcastInbox(row, {
         kind: 'inbox',
         rowId: row.id,
         action: 'create',
@@ -851,7 +860,7 @@ export async function ensureWorkspaceInbox(
   const row = await findConversationRow(conversationId)
   const [dto] = await toConversationDtos([row], [userId], userId)
   if (created) {
-    broadcastInbox(row, {
+    await broadcastInbox(row, {
       kind: 'inbox',
       rowId: row.id,
       action: 'create',
@@ -886,11 +895,18 @@ export async function createInboxConversation(
   if (input.participantId) rawParticipants.push({ id: input.participantId })
 
   if (type === 'direct') {
-    if (rawParticipants.length !== 1) {
+    const targets: Array<{ id: string; kind: 'user' | 'agent' }> = []
+    const seenTargets = new Set<string>([actor.id])
+    for (const participant of rawParticipants) {
+      const resolved = await resolvePrincipalInput(participant)
+      if (seenTargets.has(resolved.id)) continue
+      seenTargets.add(resolved.id)
+      targets.push(resolved)
+    }
+    if (targets.length !== 1) {
       throw new InboxError(400, 'Direct conversations require exactly one other participant')
     }
-    const target = await resolvePrincipalInput(rawParticipants[0])
-    if (target.id === actor.id) throw new InboxError(400, 'Cannot start a direct conversation with yourself')
+    const target = targets[0]
     const conversationId = dmConversationId([actor.id, target.id])
     const dmKey = dmKeyFor([actor.id, target.id])
     const existing = (
@@ -927,7 +943,7 @@ export async function createInboxConversation(
     const viewerIds = await accessiblePrincipalIds(userId)
     const [dto] = await toConversationDtos([row], viewerIds, userId)
     if (created) {
-      broadcastInbox(row, {
+      await broadcastInbox(row, {
         kind: 'inbox',
         rowId: row.id,
         action: 'create',
@@ -982,7 +998,7 @@ export async function createInboxConversation(
   const row = await findConversationRow(id)
   const viewerIds = await accessiblePrincipalIds(userId)
   const [dto] = await toConversationDtos([row], viewerIds, userId)
-  broadcastInbox(row, {
+  await broadcastInbox(row, {
     kind: 'inbox',
     rowId: row.id,
     action: 'create',
@@ -1039,7 +1055,7 @@ export async function deleteInboxConversation(
     .update(conversations)
     .set({ isDeleted: true, updatedAt: now })
     .where(eq(conversations.id, conversationId))
-  broadcastInbox(conversation, {
+  await broadcastInbox(conversation, {
     kind: 'inbox',
     rowId: conversationId,
     action: 'delete',
@@ -1212,7 +1228,7 @@ export async function createInboxChannel(
     await db.select().from(inboxChannels).where(eq(inboxChannels.id, id)).limit(1)
   ).at(0)!
   const dto = toChannelDto(row)
-  broadcastInbox(conversation, {
+  await broadcastInbox(conversation, {
     kind: 'inbox_channel',
     rowId: id,
     action: 'create',
@@ -1262,7 +1278,7 @@ export async function renameInboxChannel(
     await db.select().from(inboxChannels).where(eq(inboxChannels.id, channel.id)).limit(1)
   ).at(0)!
   const dto = toChannelDto(row)
-  broadcastInbox(conversation, {
+  await broadcastInbox(conversation, {
     kind: 'inbox_channel',
     rowId: channel.id,
     action: 'update',
@@ -1308,7 +1324,7 @@ export async function deleteInboxChannel(
     .set({ channelId: null })
     .where(and(eq(messages.conversationId, conversation.id), eq(messages.channelId, channel.id)))
   await db.delete(inboxChannels).where(eq(inboxChannels.id, channel.id))
-  broadcastInbox(conversation, {
+  await broadcastInbox(conversation, {
     kind: 'inbox_channel',
     rowId: channel.id,
     action: 'delete',
@@ -1372,7 +1388,7 @@ export async function listInboxMessages(
   } = {},
 ): Promise<InboxMessage[]> {
   await ensureInboxSchema()
-  await assertConversationAccess(
+  const { conversation } = await assertConversationAccess(
     userId,
     conversationId,
     options.asAgentId,
@@ -1384,7 +1400,25 @@ export async function listInboxMessages(
     if (options.channelId === null) {
       filters.push(isNull(messages.channelId))
     } else {
-      filters.push(eq(messages.channelId, options.channelId))
+      const resolvedChannelId = await resolveChannelForMessage(
+        conversation,
+        options.channelId,
+      )
+      if (resolvedChannelId === null) {
+        filters.push(isNull(messages.channelId))
+      } else {
+        const defaultChannel = await ensureDefaultChannel(
+          conversation.id,
+          conversation.creatorId,
+        )
+        if (resolvedChannelId === defaultChannel.id) {
+          filters.push(
+            or(eq(messages.channelId, resolvedChannelId), isNull(messages.channelId))!,
+          )
+        } else {
+          filters.push(eq(messages.channelId, resolvedChannelId))
+        }
+      }
     }
   }
   if (options.before) filters.push(lt(messages.createdAt, options.before))
@@ -1468,7 +1502,7 @@ export async function upsertInboxMessage(
   const updatedConversation = await findConversationRow(conversation.id)
   const profiles = await loadPrincipalProfiles([actor.id])
   const dto = toMessageDto(row, profiles)
-  broadcastInbox(updatedConversation, {
+  await broadcastInbox(updatedConversation, {
     kind: 'inbox_message',
     rowId: id,
     action: 'create',
@@ -1563,7 +1597,7 @@ export async function createInboxThread(
     .where(eq(messages.id, message.id))
   const row = (await db.select().from(threads).where(eq(threads.id, id)).limit(1)).at(0)!
   const dto = toThreadDto(row, conversation.id, 0)
-  broadcastInbox(conversation, {
+  await broadcastInbox(conversation, {
     kind: 'inbox_thread',
     rowId: id,
     action: 'create',
@@ -1694,7 +1728,7 @@ export async function upsertInboxThreadMessage(
   const updatedConversation = await findConversationRow(conversation.id)
   const profiles = await loadPrincipalProfiles([actor.id])
   const dto = toThreadMessageDto(row, profiles)
-  broadcastInbox(updatedConversation, {
+  await broadcastInbox(updatedConversation, {
     kind: 'inbox_thread_message',
     rowId: id,
     action: 'create',

@@ -208,7 +208,7 @@ export async function inboxApiListMessages(
   } = {},
 ) {
   const rows = await listInboxMessages(auth.userId, conversationId, {
-    channelId: optionalStr(opts.channelId, 200),
+    channelId: opts.channelId === undefined ? undefined : optionalStr(opts.channelId, 200),
     before: optionalStr(opts.before, 100),
     limit: numberValue(opts.limit),
     asAgentId: optionalStr(opts.asAgentId, 200),
