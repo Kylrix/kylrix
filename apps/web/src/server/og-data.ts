@@ -13,7 +13,7 @@ import {
   workspaces,
 } from './db/schema'
 import { parseFields } from './forms'
-import { getPublicProfile } from './profiles'
+import { getPublicProfile } from './profiles.server'
 import { getPublicVaultSuspensionState } from './public-vault-safety'
 import { OG_PAGES } from '../lib/og-pages'
 import type { OgPageKey, OgVisual } from '../lib/og-pages'
