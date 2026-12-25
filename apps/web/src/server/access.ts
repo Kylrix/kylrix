@@ -38,6 +38,7 @@ import type {
 import { recordAuditEvent } from './audit'
 import { assertProFeature, resolveUserPlanContext } from './billing/entitlements'
 import { getWorkspaceAccess } from './workspaces'
+import { resolveObjectWorkspaceContext } from './workspace-object-keys'
 
 export class AccessError extends Error {
   status: number
@@ -174,44 +175,48 @@ export async function loadCollabResource(
               ownerId: vaultItems.userId,
               title: vaultItems.title,
               workspaceId: vaultItems.workspaceId,
+              metadata: vaultItems.metadata,
             })
             .from(vaultItems)
             .where(eq(vaultItems.id, resourceId))
             .limit(1)
         ).at(0)
-        return row
-          ? {
-              type,
-              ownerId: row.ownerId,
-              title: row.title,
-              workspaceIds: row.workspaceId ? [row.workspaceId] : undefined,
-            }
-          : null
+        if (!row) return null
+        const context = await resolveObjectWorkspaceContext('vault', {
+          id: resourceId,
+          workspaceId: row.workspaceId,
+          metadata: row.metadata,
+        })
+        return {
+          type,
+          ownerId: row.ownerId,
+          title: row.title,
+          workspaceIds: context.ids.length > 0 ? context.ids : undefined,
+        }
       }
       case 'totp': {
         const row = (
           await db
-            .select({ ownerId: totpSecrets.userId, title: totpSecrets.account })
+            .select({
+              ownerId: totpSecrets.userId,
+              title: totpSecrets.account,
+              metadata: totpSecrets.metadata,
+            })
             .from(totpSecrets)
             .where(eq(totpSecrets.id, resourceId))
             .limit(1)
         ).at(0)
         if (!row) return null
-        const links = await db
-          .select({ workspaceId: workspaceObjects.workspaceId })
-          .from(workspaceObjects)
-          .where(
-            and(
-              eq(workspaceObjects.entityKind, 'totp'),
-              eq(workspaceObjects.entityId, resourceId),
-            ),
-          )
-          .limit(20)
+        const context = await resolveObjectWorkspaceContext('totp', {
+          id: resourceId,
+          workspaceId: null,
+          metadata: row.metadata,
+        })
         return {
           type,
           ownerId: row.ownerId,
           title: row.title,
-          workspaceIds: links.map((link) => link.workspaceId),
+          workspaceIds: context.ids.length > 0 ? context.ids : undefined,
         }
       }
       case 'workspace': {

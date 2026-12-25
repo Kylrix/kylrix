@@ -153,6 +153,13 @@ import {
   workspaceObjectAadsForMeta,
 } from '../lib/workspace-keys'
 import {
+  createWorkspaceObjectKeyResolver,
+  loadWorkspaceLinksForEntities,
+  objectWorkspaceContextFromRow,
+  resolveObjectWorkspaceContext,
+} from './workspace-object-keys'
+import type { WorkspaceObjectKeyResolver } from './workspace-object-keys'
+import {
   collectEnvPairs,
   filterEnvNotes,
   normalizeEnvSampleKeys,
@@ -367,7 +374,13 @@ async function ensureObjectRead(
   actor: BearerAuth,
   resourceType: ObjectAccessKind,
   resourceId: string,
-  resource: { type: string; ownerId: string; title: string; canonicalId?: string },
+  resource: {
+    type: string
+    ownerId: string
+    title: string
+    canonicalId?: string
+    workspaceIds?: string[]
+  },
   notFound: string,
 ): Promise<AccessDecision> {
   const decision = await resolveResourceAccess(actor, resourceType, resourceId, resource)
@@ -382,7 +395,13 @@ async function ensureObjectWrite(
   actor: BearerAuth,
   resourceType: ObjectAccessKind,
   resourceId: string,
-  resource: { type: string; ownerId: string; title: string; canonicalId?: string },
+  resource: {
+    type: string
+    ownerId: string
+    title: string
+    canonicalId?: string
+    workspaceIds?: string[]
+  },
   forbidden: string,
 ): Promise<AccessDecision> {
   const decision = await resolveResourceAccess(actor, resourceType, resourceId, resource)
@@ -1211,68 +1230,44 @@ function effectiveRowScopeId(
 async function ensureTotpWorkspaceAccess(
   userId: string,
   row: { id: string; userId: string; metadata?: string | null },
-): Promise<void> {
-  const workspaceLinks = await db
-    .select({ workspaceId: workspaceObjects.workspaceId })
-    .from(workspaceObjects)
-    .where(
-      and(
-        eq(workspaceObjects.entityKind, 'totp'),
-        eq(workspaceObjects.entityId, row.id),
-      ),
-    )
-    .limit(20)
-  if (workspaceLinks.length > 0) {
+): Promise<ObjectWorkspaceContextLike> {
+  const context = await resolveObjectWorkspaceContext('totp', row)
+  if (context.ids.length > 0) {
     const keychainWs = await workspaceKeychainIds(userId)
-    if (!workspaceLinks.some((link) => keychainWs.includes(link.workspaceId))) {
+    if (!context.ids.some((id) => keychainWs.includes(id))) {
       throw new ApiError(404, 'Authenticator not found')
     }
-    return
   }
-  if (row.userId === userId) {
-    const meta = parseJsonMeta(row.metadata ?? null)
-    const attached = typeof meta.workspaceId === 'string' ? meta.workspaceId : null
-    if (attached) {
-      const keychainWs = await workspaceKeychainIds(userId)
-      if (!keychainWs.includes(attached)) throw new ApiError(404, 'Authenticator not found')
-    }
-  }
+  return context
 }
+
+type ObjectWorkspaceContextLike = { ids: string[]; primary: string | null }
 
 async function linkedTotpAccess(
   userId: string,
-  id: string,
+  row: { id: string; userId: string; metadata?: string | null },
   mode: 'read' | 'write',
-  ownerId: string,
+  context?: ObjectWorkspaceContextLike,
 ): Promise<{ allowedWorkspaceId: string | null; linkedMember: boolean }> {
-  const links = await db
-    .select({ workspaceId: workspaceObjects.workspaceId })
-    .from(workspaceObjects)
-    .where(
-      and(
-        eq(workspaceObjects.entityKind, 'totp'),
-        eq(workspaceObjects.entityId, id),
-      ),
-    )
-    .limit(20)
-  if (links.length === 0) {
-    const access = await getWorkspaceAccess(userId, ownerId)
+  const workspaceContext = context ?? (await resolveObjectWorkspaceContext('totp', row))
+  if (workspaceContext.ids.length === 0) {
+    const access = await getWorkspaceAccess(userId, row.userId)
     if (!access) return { allowedWorkspaceId: null, linkedMember: false }
     const allowed =
       access.keychainScope &&
       (mode === 'read' || access.scope === 'write' || access.scope === 'admin')
-    return { allowedWorkspaceId: allowed ? ownerId : null, linkedMember: true }
+    return { allowedWorkspaceId: allowed ? row.userId : null, linkedMember: true }
   }
   const capabilities = await getWorkspaceCapabilities(userId)
   const allowed = new Set(mode === 'write' ? capabilities.writeIds : capabilities.readIds)
   const keychainIds = new Set(capabilities.keychainIds)
   let allowedWorkspaceId: string | null = null
   let linkedMember = false
-  for (const link of links) {
-    if (!allowed.has(link.workspaceId)) continue
+  for (const workspaceId of workspaceContext.ids) {
+    if (!allowed.has(workspaceId)) continue
     linkedMember = true
-    if (keychainIds.has(link.workspaceId) && !allowedWorkspaceId) {
-      allowedWorkspaceId = link.workspaceId
+    if (keychainIds.has(workspaceId) && !allowedWorkspaceId) {
+      allowedWorkspaceId = workspaceId
     }
   }
   return { allowedWorkspaceId, linkedMember }
@@ -4325,6 +4320,9 @@ type TotpReadOptions = {
   mek?: Uint8Array<ArrayBuffer> | null
   sealed?: boolean
   actor?: BearerAuth | null
+  workspaceId?: string | null
+  viewerId?: string
+  keyResolver?: WorkspaceObjectKeyResolver
 }
 
 async function totpViewAsync(row: typeof totpSecrets.$inferSelect, opts?: TotpReadOptions) {
@@ -4370,7 +4368,28 @@ async function totpViewAsync(row: typeof totpSecrets.$inferSelect, opts?: TotpRe
   }
 
   if (opts?.mek) {
-    const fields = await unsealFields(sealedRow, TOTP_SEALED_FIELDS, opts.mek)
+    let fields: Record<string, string | null> | null = null
+    if (opts.viewerId && parseWorkspaceObjectKeyMeta(row.metadata)) {
+      const resolver = opts.keyResolver ?? createWorkspaceObjectKeyResolver()
+      const resolved = await resolver.resolveObjectKey({
+        userId: opts.viewerId,
+        mek: opts.mek,
+        objectId: row.id,
+        metadata: row.metadata,
+      })
+      if (resolved) {
+        fields = await unsealFields(
+          sealedRow,
+          TOTP_SEALED_FIELDS,
+          resolved.key,
+          resolved.aads.dataAad,
+          resolved.aads.dekAad,
+        )
+      }
+    }
+    if (!fields) {
+      fields = await unsealFields(sealedRow, TOTP_SEALED_FIELDS, opts.mek)
+    }
     const secret = fields.secretKey ?? undefined
     const issuer = fields.issuer || 'Smart Code'
     const accountName = fields.accountName ?? row.account
@@ -4401,7 +4420,11 @@ async function totpViewAsync(row: typeof totpSecrets.$inferSelect, opts?: TotpRe
   }
 }
 
-export async function apiListTotp(userId: string, opts?: TotpReadOptions & { limit?: number }) {
+export async function apiListTotp(
+  userId: string,
+  opts?: TotpReadOptions & { limit?: number; workspaceId?: string | null },
+) {
+  const keyResolver = createWorkspaceObjectKeyResolver()
   const [keychainWsIds, personal] = await Promise.all([
     workspaceKeychainIds(userId),
     getPersonalWorkspaceGrants(userId),
@@ -4477,22 +4500,31 @@ export async function apiListTotp(userId: string, opts?: TotpReadOptions & { lim
     ownLinksById.set(link.entityId, list)
   }
   const ownRows = rawOwnRows.filter((row) => {
-    const links = ownLinksById.get(row.id) ?? []
-    if (links.length > 0 && !links.some((id) => keychainWsIds.includes(id))) return false
-    if (links.length === 0) {
-      const meta = parseJsonMeta(row.metadata)
-      const attached = typeof meta.workspaceId === 'string' ? meta.workspaceId : null
-      if (attached && !keychainWsIds.includes(attached)) return false
+    const context = objectWorkspaceContextFromRow(row, ownLinksById.get(row.id) ?? [])
+    if (context.ids.length > 0 && !context.ids.some((id) => keychainWsIds.includes(id))) {
+      return false
     }
     return true
   })
-  const sharedRows = sharedIds.length
+  const sharedIdSet = new Set(sharedIds)
+  const sharedQueryParts = []
+  if (sharedIds.length > 0) sharedQueryParts.push(inArray(totpSecrets.id, sharedIds))
+  for (const workspaceId of keychainWsIds) {
+    sharedQueryParts.push(like(totpSecrets.metadata, `%${workspaceId}%`))
+  }
+  const sharedCandidates = sharedQueryParts.length
     ? await db
         .select()
         .from(totpSecrets)
-        .where(and(inArray(totpSecrets.id, sharedIds), eq(totpSecrets.isTrashed, false)))
-        .limit(boundedLimit(opts?.limit))
+        .where(and(or(...sharedQueryParts), eq(totpSecrets.isTrashed, false)))
+        .limit(Math.max(boundedLimit(opts?.limit), 200))
     : []
+  const sharedRows = sharedCandidates.filter((row) => {
+    if (row.userId === userId) return false
+    if (sharedIdSet.has(row.id)) return true
+    const context = objectWorkspaceContextFromRow(row, [])
+    return context.ids.some((id) => keychainWsIds.includes(id))
+  })
   const inheritedRows = inheritedIds.length
     ? await db
         .select()
@@ -4504,31 +4536,61 @@ export async function apiListTotp(userId: string, opts?: TotpReadOptions & { lim
   for (const row of ownRows) byId.set(row.id, row)
   for (const row of sharedRows) if (!byId.has(row.id)) byId.set(row.id, row)
   for (const row of inheritedRows) byId.set(row.id, row)
-  const rows = Array.from(byId.values())
-    .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
-    .slice(0, boundedLimit(opts?.limit))
+  const candidates = Array.from(byId.values()).sort((a, b) =>
+    String(b.createdAt).localeCompare(String(a.createdAt)),
+  )
+  const linksByRow = await loadWorkspaceLinksForEntities(
+    'totp',
+    candidates.map((row) => row.id),
+  )
+  const requestedWorkspaceId = opts?.workspaceId?.trim() || null
+  const filteredRows = requestedWorkspaceId
+    ? candidates.filter((row) => {
+        const context = objectWorkspaceContextFromRow(row, linksByRow.get(row.id) ?? [])
+        if (context.ids.includes(requestedWorkspaceId)) return true
+        return (
+          row.userId === requestedWorkspaceId &&
+          personal.keychainOwnerIds.includes(requestedWorkspaceId) &&
+          context.ids.length === 0
+        )
+      })
+    : candidates
+  const rows = filteredRows.slice(0, boundedLimit(opts?.limit))
   const baseMek = opts?.sealed
     ? null
     : (opts?.mek ?? (await resolveMekForActor(userId, opts?.actor, { allowProvision: false })))
   return Promise.all(
     rows.map(async (row) => {
       const shared = row.userId !== userId
-      const mek = shared
-        ? opts?.sealed
-          ? null
-          : await resolveOwnerEscrowMek(
-              opts?.actor,
-              row.userId,
-              actorHasActiveGrant(opts?.actor, 'totp', row.id),
-            )
-        : (baseMek ??
-          (opts?.sealed
-            ? null
-            : await resolveMekForActor(userId, opts?.actor, {
+      const keyMeta = parseWorkspaceObjectKeyMeta(row.metadata)
+      const context = objectWorkspaceContextFromRow(row, linksByRow.get(row.id) ?? [])
+      const mek = opts?.sealed
+        ? null
+        : shared
+          ? keyMeta
+            ? (baseMek ??
+              (await resolveMekForActor(userId, opts?.actor, {
                 allowProvision: false,
                 allowBoundCollaborator: actorHasActiveGrant(opts?.actor, 'totp', row.id),
+                workspaceId: context.primary ?? keyMeta.workspaceId,
               })))
-      return totpViewAsync(row, { ...opts, mek })
+            : await resolveOwnerEscrowMek(
+                opts?.actor,
+                row.userId,
+                actorHasActiveGrant(opts?.actor, 'totp', row.id),
+              )
+          : (baseMek ??
+            (await resolveMekForActor(userId, opts?.actor, {
+              allowProvision: false,
+              allowBoundCollaborator: actorHasActiveGrant(opts?.actor, 'totp', row.id),
+              workspaceId: context.primary,
+            })))
+      return totpViewAsync(row, {
+        ...opts,
+        mek,
+        viewerId: userId,
+        keyResolver,
+      })
     }),
   )
 }
@@ -4541,29 +4603,36 @@ export async function apiGetTotp(userId: string, id: string, opts?: TotpReadOpti
     .limit(1)
   const row = rows.at(0)
   if (!row) throw new ApiError(404, 'Authenticator not found')
-  await ensureTotpWorkspaceAccess(userId, row)
+  const workspaceContext = await ensureTotpWorkspaceAccess(userId, row)
+  const resource = {
+    type: 'totp',
+    ownerId: row.userId,
+    title: row.account,
+    workspaceIds: workspaceContext.ids.length > 0 ? workspaceContext.ids : undefined,
+  }
   if (opts?.actor) {
     const decision = await ensureObjectRead(
       opts.actor,
       'totp',
       row.id,
-      { type: 'totp', ownerId: row.userId, title: row.account },
+      resource,
       'Authenticator not found',
     )
     if (row.userId !== userId && !decision.bound) {
-      const link = await linkedTotpAccess(userId, id, 'read', row.userId)
+      const link = await linkedTotpAccess(userId, row, 'read', workspaceContext)
       if (!link.allowedWorkspaceId && link.linkedMember) {
         throw new ApiError(404, 'Authenticator not found')
       }
     }
   } else if (row.userId !== userId) {
-    const link = await linkedTotpAccess(userId, id, 'read', row.userId)
+    const link = await linkedTotpAccess(userId, row, 'read', workspaceContext)
     if (!link.allowedWorkspaceId) throw new ApiError(404, 'Authenticator not found')
   }
+  const keyMeta = parseWorkspaceObjectKeyMeta(row.metadata)
   const mek = opts?.sealed
     ? null
     : (opts?.mek ??
-      (row.userId !== userId
+      (row.userId !== userId && !keyMeta
         ? await resolveOwnerEscrowMek(
             opts?.actor,
             row.userId,
@@ -4572,8 +4641,14 @@ export async function apiGetTotp(userId: string, id: string, opts?: TotpReadOpti
         : await resolveMekForActor(userId, opts?.actor, {
             allowProvision: false,
             allowBoundCollaborator: actorHasActiveGrant(opts?.actor, 'totp', row.id),
+            workspaceId: workspaceContext.primary ?? keyMeta?.workspaceId ?? null,
           })))
-  return totpViewAsync(row, { ...opts, mek })
+  return totpViewAsync(row, {
+    ...opts,
+    mek,
+    viewerId: userId,
+    keyResolver: createWorkspaceObjectKeyResolver(),
+  })
 }
 
 function normalizedMetadata(value: unknown): string | null {
@@ -4596,6 +4671,12 @@ async function sealTotpPayload(
   },
   mek: Uint8Array<ArrayBuffer>,
   existingWrappedDek?: string | null,
+  cryptoOpts?: {
+    aad?: string
+    dekAad?: string
+    metadataPatch?: Record<string, unknown>
+    extraMetadata?: Record<string, unknown>
+  },
 ) {
   const { encryptedFields, wrappedDek } = await sealFields(
     {
@@ -4607,6 +4688,8 @@ async function sealTotpPayload(
     ['issuer', 'accountName', 'url', 'secretKey'],
     mek,
     existingWrappedDek,
+    cryptoOpts?.aad,
+    cryptoOpts?.dekAad,
   )
   return {
     sealed: encryptedFields,
@@ -4618,6 +4701,8 @@ async function sealTotpPayload(
       digits: input.digits,
       period: input.period,
       dek: wrappedDek,
+      ...(cryptoOpts?.metadataPatch ?? {}),
+      ...(cryptoOpts?.extraMetadata ?? {}),
     }),
   }
 }
@@ -4660,6 +4745,27 @@ export async function apiCreateTotp(
     throw new ApiError(403, 'You cannot write encrypted items in this workspace')
   }
 
+  let workspaceKey: Awaited<ReturnType<WorkspaceObjectKeyResolver['resolveActiveObjectKey']>> = null
+  if (plainSecret && workspaceId) {
+    const keyResolver = createWorkspaceObjectKeyResolver()
+    const scheme = await keyResolver.workspaceKeyScheme(workspaceId)
+    if (scheme === 'wdek_v1') {
+      workspaceKey = await keyResolver.resolveActiveObjectKey({
+        userId,
+        mek,
+        workspaceId,
+        objectId: id,
+      })
+      if (!workspaceKey) {
+        throw new ApiError(
+          403,
+          'Could not unlock the workspace key to encrypt this authenticator',
+          'workspace_key_required',
+        )
+      }
+    }
+  }
+
   if (plainSecret) {
     if (!mek) {
       throw new ApiError(400, 'Pass an unlocked vault key (X-MEK) to store this secret', 'mek_required')
@@ -4674,7 +4780,20 @@ export async function apiCreateTotp(
         digits: totpOptionNumber(body.digits, 6),
         period: totpOptionNumber(body.period, 30),
       },
-      mek,
+      workspaceKey ? workspaceKey.key : mek,
+      undefined,
+      workspaceKey
+        ? {
+            aad: workspaceKey.aads.dataAad,
+            dekAad: workspaceKey.aads.dekAad,
+            metadataPatch: workspaceKey.metadataPatch,
+            extraMetadata: workspaceId
+              ? { workspaceId, isWorkspace: true }
+              : undefined,
+          }
+        : workspaceId
+          ? { extraMetadata: { workspaceId, isWorkspace: true } }
+          : undefined,
     )
     await db.insert(totpSecrets).values({
       id,
@@ -4687,12 +4806,20 @@ export async function apiCreateTotp(
   } else {
     const encryptedSecret = str(body.encryptedSecret, 20_000)
     if (!encryptedSecret) throw new ApiError(400, 'Missing encrypted secret')
+    const providedMeta = parseJsonMeta(normalizedMetadata(body.metadata))
+    const metadata = workspaceId
+      ? JSON.stringify({
+          ...providedMeta,
+          workspaceId: providedMeta.workspaceId ?? workspaceId,
+          isWorkspace: true,
+        })
+      : normalizedMetadata(body.metadata)
     await db.insert(totpSecrets).values({
       id,
       userId,
       account: label,
       encryptedSecret,
-      metadata: normalizedMetadata(body.metadata),
+      metadata,
       createdAt: now,
     })
   }
@@ -4708,14 +4835,18 @@ export async function apiCreateTotp(
     })
   }
 
-  return apiGetTotp(userId, id, { mek, actor: opts?.actor })
+  return apiGetTotp(userId, id, { mek, actor: opts?.actor, workspaceId })
 }
 
 export async function apiUpdateTotp(
   userId: string,
   id: string,
   body: Record<string, unknown>,
-  opts?: { mek?: Uint8Array<ArrayBuffer> | null; actor?: BearerAuth | null },
+  opts?: {
+    mek?: Uint8Array<ArrayBuffer> | null
+    actor?: BearerAuth | null
+    workspaceId?: string | null
+  },
 ) {
   const rows = await db
     .select()
@@ -4724,23 +4855,29 @@ export async function apiUpdateTotp(
     .limit(1)
   const row = rows.at(0)
   if (!row) throw new ApiError(404, 'Authenticator not found')
-  await ensureTotpWorkspaceAccess(userId, row)
+  const workspaceContext = await ensureTotpWorkspaceAccess(userId, row)
+  const resource = {
+    type: 'totp',
+    ownerId: row.userId,
+    title: row.account,
+    workspaceIds: workspaceContext.ids.length > 0 ? workspaceContext.ids : undefined,
+  }
   if (opts?.actor) {
     const decision = await ensureObjectWrite(
       opts.actor,
       'totp',
       row.id,
-      { type: 'totp', ownerId: row.userId, title: row.account },
+      resource,
       'You do not have access to this authenticator',
     )
     if (row.userId !== userId && !decision.bound) {
-      const link = await linkedTotpAccess(userId, id, 'write', row.userId)
+      const link = await linkedTotpAccess(userId, row, 'write', workspaceContext)
       if (!link.allowedWorkspaceId && link.linkedMember) {
         throw new ApiError(403, 'This workspace does not grant encrypted write access')
       }
     }
   } else if (row.userId !== userId) {
-    const link = await linkedTotpAccess(userId, id, 'write', row.userId)
+    const link = await linkedTotpAccess(userId, row, 'write', workspaceContext)
     if (!link.allowedWorkspaceId) throw new ApiError(404, 'Authenticator not found')
   }
 
@@ -4750,10 +4887,11 @@ export async function apiUpdateTotp(
 
   const plainSecret = (str(body.secret, 20_000) || str(body.secretKey, 20_000)).trim()
   const existingMeta = parseJsonMeta(row.metadata)
+  const existingKeyMeta = parseWorkspaceObjectKeyMeta(row.metadata)
   const mek =
     opts?.mek ||
     resolveMek(body.mek) ||
-    (row.userId !== userId
+    (row.userId !== userId && !existingKeyMeta
       ? await resolveOwnerEscrowMek(
           opts?.actor,
           row.userId,
@@ -4763,12 +4901,26 @@ export async function apiUpdateTotp(
           mek: opts?.mek,
           bodyMek: body.mek,
           allowProvision: Boolean(plainSecret),
+          allowBoundCollaborator: actorHasActiveGrant(opts?.actor, 'totp', row.id),
+          workspaceId: opts?.workspaceId ?? workspaceContext.primary ?? existingKeyMeta?.workspaceId ?? null,
           agentId: optionalStr(body.agentId, 100),
         }))
 
   if (plainSecret) {
     if (!mek) {
       throw new ApiError(400, 'Pass an unlocked vault key (X-MEK) to update this secret', 'mek_required')
+    }
+    const keyResolver = createWorkspaceObjectKeyResolver()
+    const existingKey = existingKeyMeta
+      ? await keyResolver.resolveObjectKey({
+          userId,
+          mek,
+          objectId: row.id,
+          metadata: row.metadata,
+        })
+      : null
+    if (existingKeyMeta && !existingKey) {
+      throw new ApiError(403, LOCKED_SECRET_MESSAGE, 'owner_key_required')
     }
     const existingSource = {
       issuer: metaString(existingMeta, 'issuer'),
@@ -4777,11 +4929,19 @@ export async function apiUpdateTotp(
       secretKey: row.encryptedSecret,
       dek: metaString(existingMeta, 'dek'),
     }
-    const existingFields = await unsealFields(
-      existingSource,
-      TOTP_SEALED_FIELDS,
-      mek,
-    )
+    const existingFields = existingKey
+      ? await unsealFields(
+          existingSource,
+          TOTP_SEALED_FIELDS,
+          existingKey.key,
+          existingKey.aads.dataAad,
+          existingKey.aads.dekAad,
+        )
+      : await unsealFields(
+          existingSource,
+          TOTP_SEALED_FIELDS,
+          mek,
+        )
     const nextIssuer = optionalStr(body.issuer, 200)
     const nextAccountName =
       optionalStr(body.accountName, 200) ?? optionalStr(body.account, 200)
@@ -4820,8 +4980,15 @@ export async function apiUpdateTotp(
         digits: totpOptionNumber(body.digits, totpOptionNumber(existingMeta.digits, 6)),
         period: totpOptionNumber(body.period, totpOptionNumber(existingMeta.period, 30)),
       },
-      mek,
+      existingKey ? existingKey.key : mek,
       metaString(existingMeta, 'dek'),
+      existingKey
+        ? {
+            aad: existingKey.aads.dataAad,
+            dekAad: existingKey.aads.dekAad,
+            metadataPatch: existingKey.metadataPatch,
+          }
+        : undefined,
     )
     const freshMeta = parseJsonMeta(metadata)
     patch.encryptedSecret = sealed.secretKey!
@@ -4858,23 +5025,29 @@ export async function apiDeleteTotp(
     .limit(1)
   const row = rows.at(0)
   if (!row) throw new ApiError(404, 'Authenticator not found')
-  await ensureTotpWorkspaceAccess(userId, row)
+  const workspaceContext = await ensureTotpWorkspaceAccess(userId, row)
+  const resource = {
+    type: 'totp',
+    ownerId: row.userId,
+    title: row.account,
+    workspaceIds: workspaceContext.ids.length > 0 ? workspaceContext.ids : undefined,
+  }
   if (actor) {
     const decision = await ensureObjectWrite(
       actor,
       'totp',
       row.id,
-      { type: 'totp', ownerId: row.userId, title: row.account },
+      resource,
       'You do not have access to this authenticator',
     )
     if (row.userId !== userId && !decision.bound) {
-      const link = await linkedTotpAccess(userId, id, 'write', row.userId)
+      const link = await linkedTotpAccess(userId, row, 'write', workspaceContext)
       if (!link.allowedWorkspaceId && link.linkedMember) {
         throw new ApiError(403, 'This workspace does not grant encrypted write access')
       }
     }
   } else if (row.userId !== userId) {
-    const link = await linkedTotpAccess(userId, id, 'write', row.userId)
+    const link = await linkedTotpAccess(userId, row, 'write', workspaceContext)
     if (!link.allowedWorkspaceId) throw new ApiError(404, 'Authenticator not found')
   }
   const now = new Date().toISOString()
@@ -4895,6 +5068,8 @@ type VaultReadOptions = {
   actor?: BearerAuth | null
   workspaceId?: string | null
   managedResolved?: boolean
+  keyResolver?: WorkspaceObjectKeyResolver
+  workspaceContext?: ObjectWorkspaceContextLike
 }
 
 function envKeyFromTitle(title: string): string {
@@ -5084,19 +5259,17 @@ function namesOnlyView(
 }
 
 function isLockedForVaultRead(
-  row: typeof vaultItems.$inferSelect,
-  viewerId: string,
+  _row: typeof vaultItems.$inferSelect,
+  _viewerId: string,
   ctx: VaultFieldContext,
 ): boolean {
-  return (
-    row.userId !== viewerId &&
-    !ctx.keyUsed &&
-    !ctx.ownerEscrow &&
-    !ctx.hasPlaintext &&
-    [ctx.fields.customFields, ctx.fields.password, ctx.fields.notes].some(
-      (value) => typeof value === 'string' && looksEncrypted(value),
-    )
-  )
+  if (ctx.keyUsed || ctx.ownerEscrow || ctx.hasPlaintext) return false
+  return VAULT_ENCRYPTED_FIELDS.some((field) => {
+    const raw = ctx.fields[field]
+    if (typeof raw !== 'string' || !looksEncrypted(raw)) return false
+    const unsealedValue = ctx.unsealed[field]
+    return typeof unsealedValue !== 'string' || unsealedValue === raw
+  })
 }
 
 function vaultRowFields(row: typeof vaultItems.$inferSelect): Record<string, string | null> {
@@ -5124,8 +5297,12 @@ function vaultRowFields(row: typeof vaultItems.$inferSelect): Record<string, str
   }
 }
 
-function vaultViewBase(row: typeof vaultItems.$inferSelect) {
+function vaultViewBase(
+  row: typeof vaultItems.$inferSelect,
+  workspaceContext?: ObjectWorkspaceContextLike,
+) {
   const meta = parseJsonMeta(row.metadata)
+  const effectiveWorkspaceId = row.workspaceId ?? workspaceContext?.primary ?? null
   return {
     id: row.id,
     userId: row.userId,
@@ -5135,8 +5312,10 @@ function vaultViewBase(row: typeof vaultItems.$inferSelect) {
     isFavorite: meta.isFavorite === true,
     isPinned: meta.isPinned === true,
     isEnv: meta.isEnv === true,
-    isWorkspace: Boolean(row.isWorkspace),
-    projectId: row.workspaceId,
+    isWorkspace: Boolean(
+      row.isWorkspace || effectiveWorkspaceId || (workspaceContext?.ids.length ?? 0) > 0,
+    ),
+    projectId: effectiveWorkspaceId,
     tags: Array.isArray(meta.tags) ? meta.tags.filter((tag) => typeof tag === 'string') : [],
     updatedAt: row.updatedAt,
     createdAt: row.createdAt,
@@ -5175,40 +5354,67 @@ async function resolveVaultFieldContext(
   if (opts?.sealed) {
     return { fields, unsealed: {}, keyUsed: false, ownerEscrow: false, hasPlaintext: false }
   }
+  const workspaceContext =
+    opts?.workspaceContext ?? (await resolveObjectWorkspaceContext('vault', row))
 
   let mek = opts?.mek ?? null
   if (!mek && !opts?.managedResolved) {
     mek = await resolveMekForActor(viewerId, opts?.actor, {
       allowProvision: false,
       allowBoundCollaborator: actorHasActiveGrant(opts?.actor, 'vault', row.id),
-      workspaceId: opts?.workspaceId ?? row.workspaceId ?? null,
+      workspaceId: opts?.workspaceId ?? workspaceContext.primary ?? row.workspaceId ?? null,
     })
   }
 
-  const unsealed = mek ? await unsealFields(fields, VAULT_ENCRYPTED_FIELDS, mek) : {}
+  let unsealed: Record<string, string | null> = {}
+  let keyUsed = false
+  const keyMeta = parseWorkspaceObjectKeyMeta(row.metadata)
+  if (mek) {
+    let resolvedKey = null
+    if (keyMeta) {
+      const resolver = opts?.keyResolver ?? createWorkspaceObjectKeyResolver()
+      resolvedKey = await resolver.resolveObjectKey({
+        userId: viewerId,
+        mek,
+        objectId: row.id,
+        metadata: row.metadata,
+      })
+    }
+    unsealed = resolvedKey
+      ? await unsealFields(
+          fields,
+          VAULT_ENCRYPTED_FIELDS,
+          resolvedKey.key,
+          resolvedKey.aads.dataAad,
+          resolvedKey.aads.dekAad,
+        )
+      : await unsealFields(fields, VAULT_ENCRYPTED_FIELDS, mek)
+    keyUsed = hasPlaintextVaultSecret(unsealed, fields)
+  }
   const hasPlaintext = hasPlaintextVaultSecret(unsealed, fields)
-  const keyUsed = hasPlaintext
   let ownerEscrow = false
 
   const meta = parseJsonMeta(row.metadata)
   const publicRead =
     meta.isPublic === true || meta.isGuest === true || meta.isShared === true
-  if (
-    !publicRead &&
-    row.userId !== viewerId &&
-    !hasPlaintext &&
-    (!row.workspaceId || (await canUseWorkspaceKeychain(viewerId, row.workspaceId)))
-  ) {
-    const escrow = await resolveOwnerEscrowMek(
-      opts?.actor,
-      row.userId,
-      actorHasActiveGrant(opts?.actor, 'vault', row.id),
-    )
-    if (escrow) {
-      const viaEscrow = await unsealFields(fields, VAULT_ENCRYPTED_FIELDS, escrow)
-      ownerEscrow = hasPlaintextVaultSecret(viaEscrow, fields)
-      if (ownerEscrow) {
-        return { fields, unsealed: viaEscrow, keyUsed, ownerEscrow: true, hasPlaintext: true }
+  if (!publicRead && row.userId !== viewerId && !hasPlaintext && !keyMeta) {
+    const keychainIds =
+      workspaceContext.ids.length > 0 ? new Set(await workspaceKeychainIds(viewerId)) : null
+    const viewerCanReadWorkspace =
+      workspaceContext.ids.length === 0 ||
+      workspaceContext.ids.some((id) => keychainIds?.has(id))
+    if (viewerCanReadWorkspace) {
+      const escrow = await resolveOwnerEscrowMek(
+        opts?.actor,
+        row.userId,
+        actorHasActiveGrant(opts?.actor, 'vault', row.id),
+      )
+      if (escrow) {
+        const viaEscrow = await unsealFields(fields, VAULT_ENCRYPTED_FIELDS, escrow)
+        ownerEscrow = hasPlaintextVaultSecret(viaEscrow, fields)
+        if (ownerEscrow) {
+          return { fields, unsealed: viaEscrow, keyUsed, ownerEscrow: true, hasPlaintext: true }
+        }
       }
     }
   }
@@ -5220,8 +5426,9 @@ function buildVaultView(
   row: typeof vaultItems.$inferSelect,
   ctx: VaultFieldContext,
   opts?: VaultReadOptions,
+  workspaceContext?: ObjectWorkspaceContextLike,
 ) {
-  const base = vaultViewBase(row)
+  const base = vaultViewBase(row, workspaceContext)
   const fields = ctx.fields
 
   if (opts?.sealed) {
@@ -5286,7 +5493,29 @@ async function vaultScope(userId: string) {
     getPersonalWorkspaceGrants(userId),
   ])
   const personalOwners = personal.keychainOwnerIds.filter((id) => id !== userId)
-  const parts = [eq(vaultItems.userId, userId), inArray(vaultItems.workspaceId, wsIds)]
+  const linkedIds =
+    wsIds.length > 0
+      ? (
+          await db
+            .select({ entityId: workspaceObjects.entityId })
+            .from(workspaceObjects)
+            .where(
+              and(
+                inArray(workspaceObjects.workspaceId, wsIds),
+                inArray(workspaceObjects.entityKind, ['credential', 'secret', 'vault']),
+              ),
+            )
+            .limit(2000)
+        ).map((row) => row.entityId)
+      : []
+  const parts = [eq(vaultItems.userId, userId)]
+  if (wsIds.length > 0) {
+    parts.push(inArray(vaultItems.workspaceId, wsIds))
+    for (const workspaceId of wsIds) {
+      parts.push(like(vaultItems.metadata, `%${workspaceId}%`))
+    }
+  }
+  if (linkedIds.length > 0) parts.push(inArray(vaultItems.id, linkedIds))
   if (personalOwners.length > 0) {
     parts.push(and(isNull(vaultItems.workspaceId), inArray(vaultItems.userId, personalOwners))!)
   }
@@ -5306,34 +5535,40 @@ async function loadVaultItem(
     .limit(1)
   const row = rows.at(0)
   if (!row) throw new ApiError(404, 'Vault item not found')
+  const workspaceContext = await resolveObjectWorkspaceContext('vault', row)
   if (actor) {
-    const resource = { type: 'vault', ownerId: row.userId, title: row.title }
+    const resource = {
+      type: 'vault',
+      ownerId: row.userId,
+      title: row.title,
+      workspaceIds: workspaceContext.ids.length > 0 ? workspaceContext.ids : undefined,
+    }
     if (requireWrite) {
       await ensureObjectWrite(actor, 'vault', row.id, resource, 'You cannot edit this workspace item')
     } else {
       await ensureObjectRead(actor, 'vault', row.id, resource, 'Vault item not found')
     }
   }
-  if (row.workspaceId) {
-    if (!(await canUseWorkspaceKeychain(userId, row.workspaceId))) {
+  if (workspaceContext.ids.length > 0) {
+    const capabilities = await getWorkspaceCapabilities(userId)
+    const keychainIds = new Set(capabilities.keychainIds)
+    if (!workspaceContext.ids.some((workspaceId) => keychainIds.has(workspaceId))) {
       throw new ApiError(404, 'Vault item not found')
     }
-    if (requireWrite && !(await canWriteWithWorkspaceKeychain(userId, row.workspaceId))) {
-      throw new ApiError(403, 'You cannot edit this workspace item')
+    if (requireWrite) {
+      const writeIds = new Set(capabilities.writeIds)
+      const writable = workspaceContext.ids.some(
+        (workspaceId) => keychainIds.has(workspaceId) && writeIds.has(workspaceId),
+      )
+      if (!writable) throw new ApiError(403, 'You cannot edit this workspace item')
     }
-  } else if (row.userId !== userId) {
-    const bound = Boolean(actor && isBoundCollaboratorToken(actor))
-    if (!bound) {
-      const workspaceAccess = actor ? await getWorkspaceAccess(userId, row.userId) : true
-      if (workspaceAccess) {
-        throw new ApiError(
-          requireWrite ? 403 : 404,
-          requireWrite ? 'You cannot edit this vault item' : 'Vault item not found',
-        )
-      }
-    }
+  } else if (row.userId !== userId && !actor) {
+    throw new ApiError(
+      requireWrite ? 403 : 404,
+      requireWrite ? 'You cannot edit this vault item' : 'Vault item not found',
+    )
   }
-  return row
+  return { row, workspaceContext }
 }
 
 export async function apiListVaultItems(
@@ -5349,40 +5584,86 @@ export async function apiListVaultItems(
   } = {},
 ) {
   const scope = await vaultScope(userId)
+  const [personal, keychainWsIds] = await Promise.all([
+    getPersonalWorkspaceGrants(userId),
+    workspaceKeychainIds(userId),
+  ])
+  const keychainIds = new Set(keychainWsIds)
   const filters = [scope, eq(vaultItems.isTrashed, false)]
   if (options.workspaceId) {
-    const personal = await getPersonalWorkspaceGrants(userId)
-    const personalWorkspace = personal.keychainOwnerIds.includes(options.workspaceId)
-    const workspaceFilter = personalWorkspace
-      ? or(
-          eq(vaultItems.workspaceId, options.workspaceId),
+    const targetWorkspaceId = options.workspaceId
+    const personalWorkspace = personal.keychainOwnerIds.includes(targetWorkspaceId)
+    const linkedIds = (
+      await db
+        .select({ entityId: workspaceObjects.entityId })
+        .from(workspaceObjects)
+        .where(
           and(
-            isNull(vaultItems.workspaceId),
-            eq(vaultItems.userId, options.workspaceId),
+            eq(workspaceObjects.workspaceId, targetWorkspaceId),
+            inArray(workspaceObjects.entityKind, ['credential', 'secret', 'vault']),
           ),
         )
-      : eq(vaultItems.workspaceId, options.workspaceId)
-    filters.push(workspaceFilter)
+        .limit(2000)
+    ).map((row) => row.entityId)
+    const workspaceParts = [
+      eq(vaultItems.workspaceId, targetWorkspaceId),
+      like(vaultItems.metadata, `%${targetWorkspaceId}%`),
+    ]
+    if (linkedIds.length > 0) workspaceParts.push(inArray(vaultItems.id, linkedIds))
+    if (personalWorkspace) {
+      workspaceParts.push(
+        and(isNull(vaultItems.workspaceId), eq(vaultItems.userId, targetWorkspaceId))!,
+      )
+    }
+    filters.push(or(...workspaceParts))
   }
-  const keychainIds = new Set(await workspaceKeychainIds(userId))
-  const rows = (
-    await db
-      .select()
-      .from(vaultItems)
-      .where(and(...filters))
-      .orderBy(desc(vaultItems.updatedAt))
-      .limit(Math.min(200, Math.max(1, options.limit ?? 50)))
-  ).filter((row) => !row.workspaceId || keychainIds.has(row.workspaceId))
+  const requestedLimit = Math.min(200, Math.max(1, options.limit ?? 50))
+  const rawRows = await db
+    .select()
+    .from(vaultItems)
+    .where(and(...filters))
+    .orderBy(desc(vaultItems.updatedAt))
+    .limit(200)
+  const linksByRow = await loadWorkspaceLinksForEntities(
+    'vault',
+    rawRows.map((row) => row.id),
+  )
+  const rows = rawRows
+    .map((row) => ({
+      row,
+      workspaceContext: objectWorkspaceContextFromRow(row, linksByRow.get(row.id) ?? []),
+    }))
+    .filter(({ row, workspaceContext }) => {
+      if (
+        workspaceContext.ids.length > 0 &&
+        !workspaceContext.ids.some((id) => keychainIds.has(id))
+      ) {
+        return false
+      }
+      if (options.workspaceId) {
+        if (workspaceContext.ids.includes(options.workspaceId)) return true
+        return (
+          personal.keychainOwnerIds.includes(options.workspaceId) &&
+          row.userId === options.workspaceId &&
+          workspaceContext.ids.length === 0
+        )
+      }
+      return true
+    })
+    .slice(0, requestedLimit)
+  const keyResolver = createWorkspaceObjectKeyResolver()
   const viewOpts: VaultReadOptions = {
     ...options,
     mek: options.sealed ? null : (options.mek ?? null),
     managedResolved: false,
+    keyResolver,
   }
   return Promise.all(
-    rows.map(async (row) => {
-      const ctx = await resolveVaultFieldContext(row, userId, viewOpts)
+    rows.map(async ({ row, workspaceContext }) => {
+      const rowOpts: VaultReadOptions = { ...viewOpts, workspaceContext }
+      const ctx = await resolveVaultFieldContext(row, userId, rowOpts)
       if (isEnvNamesFormat(options.format)) {
-        const base = vaultViewBase(row)
+        const base = vaultViewBase(row, workspaceContext)
         const fallbackName = ctx.hasPlaintext
           ? ctx.unsealed.name || row.title || 'Untitled'
           : row.title || 'Untitled'
@@ -5391,7 +5672,7 @@ export async function apiListVaultItems(
           extra: { itemType: base.itemType },
         })
       }
-      return buildVaultView(row, ctx, viewOpts)
+      return buildVaultView(row, ctx, rowOpts, workspaceContext)
     }),
   )
 }
@@ -5401,18 +5682,27 @@ export async function apiGetVaultItem(
   id: string,
   opts?: VaultReadOptions,
 ) {
-  const row = await loadVaultItem(userId, id, opts?.actor)
+  const { row, workspaceContext } = await loadVaultItem(userId, id, opts?.actor)
+  const effectiveWorkspaceId =
+    opts?.workspaceId ?? workspaceContext.primary ?? row.workspaceId ?? null
+  const keyResolver = opts?.keyResolver ?? createWorkspaceObjectKeyResolver()
   const mek = opts?.sealed
     ? null
     : (opts?.mek ??
       (await resolveMekForActor(userId, opts?.actor, {
         allowProvision: false,
         allowBoundCollaborator: actorHasActiveGrant(opts?.actor, 'vault', row.id),
-        workspaceId: opts?.workspaceId ?? row.workspaceId ?? null,
+        workspaceId: effectiveWorkspaceId,
       })))
-  const viewOpts: VaultReadOptions = { ...opts, mek, managedResolved: true }
+  const viewOpts: VaultReadOptions = {
+    ...opts,
+    mek,
+    managedResolved: true,
+    keyResolver,
+    workspaceContext,
+  }
   const ctx = await resolveVaultFieldContext(row, userId, viewOpts)
-  const shaped = buildVaultView(row, ctx, viewOpts)
+  const shaped = buildVaultView(row, ctx, viewOpts, workspaceContext)
   const envText = ctx.hasPlaintext
     ? formatSecretEnv(ctx.unsealed, { pure: opts?.pure, fallbackTitle: shaped.name })
     : null
@@ -5422,7 +5712,7 @@ export async function apiGetVaultItem(
     if (isLockedForVaultRead(row, userId, ctx)) {
       throw new ApiError(403, LOCKED_SECRET_MESSAGE, 'owner_key_required')
     }
-    const base = vaultViewBase(row)
+    const base = vaultViewBase(row, workspaceContext)
     const fallbackName = ctx.hasPlaintext
       ? ctx.unsealed.name || row.title || 'Untitled'
       : shaped.name
@@ -5430,8 +5720,8 @@ export async function apiGetVaultItem(
       fallbackName,
       extra: {
         itemType: shaped.itemType,
-        isWorkspace: Boolean(row.isWorkspace),
-        projectId: row.workspaceId,
+        isWorkspace: base.isWorkspace,
+        projectId: base.projectId,
         locked: false,
         keyUsed,
       },
@@ -5634,8 +5924,37 @@ export async function apiCreateVaultItem(
     cardPIN: vaultString(body.cardPIN),
   }
 
-  const { encryptedFields, wrappedDek } = await sealFields(payload, VAULT_ENCRYPTED_FIELDS, mek)
   const id = resolveId(body.id)
+  const keyResolver = createWorkspaceObjectKeyResolver()
+  const workspaceKey =
+    workspaceId &&
+    (await keyResolver.workspaceKeyScheme(workspaceId)) === 'wdek_v1'
+      ? await keyResolver.resolveActiveObjectKey({
+          userId,
+          mek,
+          workspaceId,
+          objectId: id,
+        })
+      : null
+  if (
+    workspaceId &&
+    (await keyResolver.workspaceKeyScheme(workspaceId)) === 'wdek_v1' &&
+    !workspaceKey
+  ) {
+    throw new ApiError(
+      403,
+      'This workspace key is not available to encrypt the item',
+      'workspace_key_required',
+    )
+  }
+  const { encryptedFields, wrappedDek } = await sealFields(
+    payload,
+    VAULT_ENCRYPTED_FIELDS,
+    workspaceKey?.key ?? mek,
+    undefined,
+    workspaceKey?.aads.dataAad,
+    workspaceKey?.aads.dekAad,
+  )
   const now = new Date().toISOString()
   const metadata = JSON.stringify({
     itemType,
@@ -5648,6 +5967,8 @@ export async function apiCreateVaultItem(
     isGuest: bool(body.isGuest),
     isShared: bool(body.isShared),
     tags: Array.isArray(body.tags) ? body.tags.filter((tag) => typeof tag === 'string') : [],
+    ...(workspaceId ? { workspaceId, isWorkspace: true } : {}),
+    ...(workspaceKey?.metadataPatch ?? {}),
   })
 
   await db.insert(vaultItems).values({
@@ -5694,11 +6015,19 @@ export async function apiUpdateVaultItem(
   userId: string,
   id: string,
   body: Record<string, unknown>,
-  opts?: { mek?: Uint8Array<ArrayBuffer> | null; actor?: BearerAuth | null },
+  opts?: {
+    mek?: Uint8Array<ArrayBuffer> | null
+    actor?: BearerAuth | null
+    workspaceId?: string | null
+  },
 ) {
-  const row = await loadVaultItem(userId, id, opts?.actor, true)
+  const { row, workspaceContext } = await loadVaultItem(userId, id, opts?.actor, true)
+  const effectiveWorkspaceId =
+    opts?.workspaceId ?? workspaceContext.primary ?? row.workspaceId ?? null
   let resolvedMek = opts?.mek ?? resolveMek(body.mek)
   const isOwner = !isBoundCollaboratorToken(opts?.actor) && row.userId === userId
+  const existingKeyMeta = parseWorkspaceObjectKeyMeta(row.metadata)
+  const keyResolver = createWorkspaceObjectKeyResolver()
 
   const existingMeta = parseJsonMeta(row.metadata)
   const meta: Record<string, unknown> = {
@@ -5779,11 +6108,12 @@ export async function apiUpdateVaultItem(
 
   if (hasSecretInput) {
     let mek = resolvedMek
-    if (!mek && isOwner) {
+    const preferOwnMek = Boolean(existingKeyMeta) || isOwner
+    if (!mek && preferOwnMek) {
       mek = await resolveMekForActor(userId, opts?.actor, {
         allowProvision: true,
         allowBoundCollaborator: actorHasActiveGrant(opts?.actor, 'vault', row.id),
-        workspaceId: row.workspaceId,
+        workspaceId: effectiveWorkspaceId,
         agentId: optionalStr(body.agentId, 100),
       })
     } else if (!mek) {
@@ -5794,7 +6124,7 @@ export async function apiUpdateVaultItem(
       )
     }
     if (!mek) {
-      if (!isOwner) {
+      if (!preferOwnMek) {
         throw new ApiError(403, LOCKED_SECRET_MESSAGE, 'owner_key_required')
       }
       throw new ApiError(
@@ -5804,10 +6134,27 @@ export async function apiUpdateVaultItem(
       )
     }
     resolvedMek = mek
+    const workspaceKey = existingKeyMeta
+      ? await keyResolver.resolveObjectKey({
+          userId,
+          mek,
+          objectId: row.id,
+          metadata: row.metadata,
+        })
+      : null
+    if (existingKeyMeta && !workspaceKey) {
+      throw new ApiError(403, LOCKED_SECRET_MESSAGE, 'owner_key_required')
+    }
     let payload = secretInput
     if (migrateToV2) {
       const existingFields = vaultRowFields(row)
-      const existingPlain = await unsealFields(existingFields, VAULT_ENCRYPTED_FIELDS, mek)
+      const existingPlain = await unsealFields(
+        existingFields,
+        VAULT_ENCRYPTED_FIELDS,
+        workspaceKey?.key ?? mek,
+        workspaceKey?.aads.dataAad,
+        workspaceKey?.aads.dekAad,
+      )
       for (const field of VAULT_ENCRYPTED_FIELDS) {
         const raw = existingFields[field]
         if (
@@ -5828,10 +6175,13 @@ export async function apiUpdateVaultItem(
     const { encryptedFields, wrappedDek } = await sealFields(
       payload,
       VAULT_ENCRYPTED_FIELDS,
-      mek,
+      workspaceKey?.key ?? mek,
       metaString(existingMeta, 'dek'),
+      workspaceKey?.aads.dataAad,
+      workspaceKey?.aads.dekAad,
     )
     meta.dek = wrappedDek
+    if (workspaceKey) Object.assign(meta, workspaceKey.metadataPatch)
     patch.metadata = JSON.stringify(meta)
     const encrypted: Record<string, string | null | undefined> = encryptedFields
     for (const key of ['username', 'password', 'url', 'notes', 'customFields', 'cardNumber', 'cardholderName', 'cardExpiry', 'cardCVV', 'cardPIN'] as const) {
@@ -5847,7 +6197,12 @@ export async function apiUpdateVaultItem(
   patch.type = String(meta.itemType)
 
   await db.update(vaultItems).set(patch).where(and(eq(vaultItems.id, id), eq(vaultItems.isTrashed, false)))
-  return apiGetVaultItem(userId, row.id, { mek: resolvedMek, actor: opts?.actor })
+  return apiGetVaultItem(userId, row.id, {
+    mek: resolvedMek,
+    actor: opts?.actor,
+    workspaceId: effectiveWorkspaceId,
+    keyResolver,
+  })
 }
 
 export async function apiPruneVaultEnvItem(
@@ -5858,32 +6213,55 @@ export async function apiPruneVaultEnvItem(
     mek?: Uint8Array<ArrayBuffer> | null
     actor?: BearerAuth | null
     source?: string
+    workspaceId?: string | null
   },
 ) {
-  const row = await loadVaultItem(userId, id, opts?.actor, true)
+  const { row, workspaceContext } = await loadVaultItem(userId, id, opts?.actor, true)
+  const effectiveWorkspaceId =
+    opts?.workspaceId ?? workspaceContext.primary ?? row.workspaceId ?? null
   const isOwner = !isBoundCollaboratorToken(opts?.actor) && row.userId === userId
+  const existingKeyMeta = parseWorkspaceObjectKeyMeta(row.metadata)
+  const preferOwnMek = Boolean(existingKeyMeta) || isOwner
   let mek = opts?.mek ?? resolveMek(body.mek)
-  if (!mek && isOwner) {
+  if (!mek && preferOwnMek) {
     mek = await resolveMekForActor(userId, opts?.actor, {
       allowProvision: true,
-      workspaceId: row.workspaceId,
+      workspaceId: effectiveWorkspaceId,
     })
   } else if (!mek) {
     mek = await resolveOwnerEscrowMek(opts?.actor, row.userId)
   }
   if (!mek) {
-    if (!isOwner) throw new ApiError(403, LOCKED_SECRET_MESSAGE, 'owner_key_required')
+    if (!preferOwnMek) throw new ApiError(403, LOCKED_SECRET_MESSAGE, 'owner_key_required')
     throw new ApiError(
       400,
       'Pruning secret fields requires an unlocked vault key (X-MEK)',
       'mek_required',
     )
   }
+  const keyResolver = createWorkspaceObjectKeyResolver()
+  const workspaceKey = existingKeyMeta
+    ? await keyResolver.resolveObjectKey({
+        userId,
+        mek,
+        objectId: row.id,
+        metadata: row.metadata,
+      })
+    : null
+  if (existingKeyMeta && !workspaceKey) {
+    throw new ApiError(403, LOCKED_SECRET_MESSAGE, 'owner_key_required')
+  }
 
   const fields = vaultRowFields(row)
   const wasV2 = Number(row.storageVersion) >= 2
   const plain: Record<string, string | null> = wasV2
-    ? await unsealFields(fields, VAULT_ENCRYPTED_FIELDS, mek)
+    ? await unsealFields(
+        fields,
+        VAULT_ENCRYPTED_FIELDS,
+        workspaceKey?.key ?? mek,
+        workspaceKey?.aads.dataAad,
+        workspaceKey?.aads.dekAad,
+      )
     : fields
   if (wasV2) {
     for (const field of VAULT_ENCRYPTED_FIELDS) {
@@ -5956,6 +6334,7 @@ export async function apiPruneVaultEnvItem(
   await apiUpdateVaultItem(userId, row.id, updateBody, {
     mek,
     actor: opts?.actor,
+    workspaceId: effectiveWorkspaceId,
   })
 
   const actorFields = auditActorFromBearer(opts?.actor)
@@ -5966,7 +6345,7 @@ export async function apiPruneVaultEnvItem(
     actorType: actorFields.actorType,
     actorId: actorFields.actorId,
     onBehalfOfUserId: actorFields.onBehalfOfUserId ?? userId,
-    workspaceId: row.workspaceId ?? null,
+    workspaceId: effectiveWorkspaceId,
     action: 'vault.prune',
     resourceType: 'vault',
     resourceId: row.id,

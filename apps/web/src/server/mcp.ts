@@ -1172,10 +1172,17 @@ const TOOLS: ToolDef[] = [
     description: 'List sealed authenticator (TOTP) entries.',
     resource: 'vault',
     field: 'read',
-    inputSchema: { type: 'object', properties: { limit: numberProp('Maximum entries to return') } },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        workspaceId: stringProp('Optional workspace filter'),
+        limit: numberProp('Maximum entries to return'),
+      },
+    },
     run: (auth, args) =>
       apiListTotp(auth.userId, {
         limit: typeof args.limit === 'number' ? args.limit : undefined,
+        workspaceId: args.workspaceId ? String(args.workspaceId) : null,
         actor: auth,
       }),
   },
@@ -1301,6 +1308,7 @@ const TOOLS: ToolDef[] = [
       type: 'object',
       properties: {
         id: stringProp('Vault item id'),
+        workspaceId: stringProp('Optional workspace hint'),
         mek: stringProp('Unlocked vault key (hex or base64) to decrypt secrets'),
         format: stringProp('Optional output format; use "names" to return env variable names only'),
         pure: { type: 'boolean', description: 'Return pure text output without metadata' },
@@ -1310,6 +1318,7 @@ const TOOLS: ToolDef[] = [
     run: (auth, args) =>
       apiGetVaultItem(auth.userId, String(args.id), {
         mek: resolveMek(args.mek),
+        workspaceId: args.workspaceId ? String(args.workspaceId) : null,
         format: typeof args.format === 'string' ? args.format : null,
         pure: args.pure === true,
         actor: auth,
@@ -1373,6 +1382,7 @@ const TOOLS: ToolDef[] = [
       type: 'object',
       properties: {
         id: stringProp('Vault item id'),
+        workspaceId: stringProp('Optional workspace hint'),
         name: stringProp('Item name'),
         username: stringProp('Username or email'),
         password: stringProp('Password or secret value'),
@@ -1387,6 +1397,7 @@ const TOOLS: ToolDef[] = [
       apiUpdateVaultItem(auth.userId, String(args.id), args, {
         mek: resolveMek(args.mek),
         actor: auth,
+        workspaceId: args.workspaceId ? String(args.workspaceId) : null,
       }),
   },
   {
@@ -1399,6 +1410,7 @@ const TOOLS: ToolDef[] = [
       type: 'object',
       properties: {
         id: stringProp('Vault secret id'),
+        workspaceId: stringProp('Optional workspace hint'),
         sample: stringProp('Sample env list contents (dotenv, names, or JSON)'),
         keys: { type: 'array', items: { type: 'string' }, description: 'Sample variable names' },
         dryRun: { type: 'boolean', description: 'Preview only (default true)' },
@@ -1412,6 +1424,7 @@ const TOOLS: ToolDef[] = [
         mek: resolveMek(args.mek),
         actor: auth,
         source: 'mcp',
+        workspaceId: args.workspaceId ? String(args.workspaceId) : null,
       }),
   },
   {

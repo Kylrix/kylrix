@@ -1,7 +1,7 @@
 import { ulid } from '@kylrix/protocol'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
-import { and, desc, eq, gt, inArray, isNull, lt, or } from 'drizzle-orm'
+import { and, desc, eq, gt, inArray, isNull, like, lt, or } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
 import {
@@ -15,7 +15,6 @@ import {
 } from './db/schema'
 import {
   canAccessPersonalWorkspaceEntity,
-  canUseWorkspaceKeychain,
   canWriteWithWorkspaceKeychain,
   getPersonalWorkspaceGrants,
   getWorkspaceAccess,
@@ -33,6 +32,12 @@ import {
 } from '../lib/vault-crypto'
 import { parsePasskeyMeta } from '../lib/passkey-webauthn-options'
 import { parseWorkspaceObjectKeyMeta, workspaceObjectAadsForMeta } from '../lib/workspace-keys'
+import {
+  loadWorkspaceLinksForEntities,
+  objectWorkspaceContextFromRow,
+  resolveObjectWorkspaceContext,
+} from './workspace-object-keys'
+import type { ObjectWorkspaceContext } from './workspace-object-keys'
 import { broadcastRealtimeEvent } from './realtime'
 import { conflictResult, isStaleExpected, parseExpectedUpdatedAt } from './sync-guard'
 import {
@@ -117,6 +122,50 @@ function metadataIsShared(meta: Record<string, unknown>): boolean {
   return meta.isPublic === true || meta.isGuest === true || meta.isShared === true
 }
 
+async function canReadVaultRow(
+  userId: string,
+  row: typeof vaultItems.$inferSelect,
+  context?: ObjectWorkspaceContext,
+): Promise<boolean> {
+  const workspaceContext = context ?? (await resolveObjectWorkspaceContext('vault', row))
+  if (workspaceContext.ids.length > 0) {
+    const capabilities = await getWorkspaceCapabilities(userId)
+    const keychainIds = new Set(capabilities.keychainIds)
+    return workspaceContext.ids.some((id) => keychainIds.has(id))
+  }
+  if (row.userId === userId) return true
+  return canAccessPersonalWorkspaceEntity(userId, row.userId, 'read', true)
+}
+
+async function canWriteVaultRow(
+  userId: string,
+  row: typeof vaultItems.$inferSelect,
+  context?: ObjectWorkspaceContext,
+): Promise<boolean> {
+  const workspaceContext = context ?? (await resolveObjectWorkspaceContext('vault', row))
+  if (workspaceContext.ids.length > 0) {
+    const capabilities = await getWorkspaceCapabilities(userId)
+    const keychainIds = new Set(capabilities.keychainIds)
+    const writeIds = new Set(capabilities.writeIds)
+    return workspaceContext.ids.some(
+      (id) => keychainIds.has(id) && writeIds.has(id),
+    )
+  }
+  if (row.userId === userId) return true
+  return canAccessPersonalWorkspaceEntity(userId, row.userId, 'write', true)
+}
+
+async function canMoveVaultRow(
+  userId: string,
+  row: typeof vaultItems.$inferSelect,
+  context: ObjectWorkspaceContext,
+): Promise<boolean> {
+  if (row.userId === userId) return true
+  if (!context.primary) return false
+  const access = await getWorkspaceAccess(userId, context.primary)
+  return Boolean(access?.isOwner)
+}
+
 async function loadAccessibleVaultRowIncludingTrash(
   userId: string,
   id: string,
@@ -124,38 +173,25 @@ async function loadAccessibleVaultRowIncludingTrash(
   const rows = await db.select().from(vaultItems).where(eq(vaultItems.id, id)).limit(1)
   const row = rows.at(0)
   if (!row) return null
-  if (row.workspaceId) {
-    return (await canUseWorkspaceKeychain(userId, row.workspaceId)) ? row : null
-  }
-  if (row.userId === userId) return row
-  return (await canAccessPersonalWorkspaceEntity(userId, row.userId, 'read', true))
-    ? row
-    : null
+  return (await canReadVaultRow(userId, row)) ? row : null
 }
 
 async function canAccessTotpRow(
   userId: string,
-  row: { id: string; userId: string },
+  row: { id: string; userId: string; metadata?: string | null },
   mode: 'read' | 'write',
 ): Promise<boolean> {
-  const links = await db
-    .select({ workspaceId: workspaceObjects.workspaceId })
-    .from(workspaceObjects)
-    .where(
-      and(
-        eq(workspaceObjects.entityKind, 'totp'),
-        eq(workspaceObjects.entityId, row.id),
-      ),
-    )
-    .limit(20)
-  if (links.length > 0) {
+  const context = await resolveObjectWorkspaceContext('totp', {
+    id: row.id,
+    workspaceId: null,
+    metadata: row.metadata ?? null,
+  })
+  if (context.ids.length > 0) {
     const capabilities = await getWorkspaceCapabilities(userId)
     const keychainIds = new Set(capabilities.keychainIds)
     const writeIds = new Set(capabilities.writeIds)
-    return links.some(
-      (link) =>
-        keychainIds.has(link.workspaceId) &&
-        (mode === 'read' || writeIds.has(link.workspaceId)),
+    return context.ids.some(
+      (id) => keychainIds.has(id) && (mode === 'read' || writeIds.has(id)),
     )
   }
   if (row.userId === userId) return true
@@ -297,6 +333,9 @@ export const getTotpSecrets = createServerFn({ method: 'GET' }).handler(
     const scopeParts = [eq(totpSecrets.userId, userId)]
     if (sharedIds.length > 0) scopeParts.push(inArray(totpSecrets.id, sharedIds))
     if (inheritedIds.length > 0) scopeParts.push(inArray(totpSecrets.id, inheritedIds))
+    for (const workspaceId of keychainWsIds) {
+      scopeParts.push(like(totpSecrets.metadata, `%${workspaceId}%`))
+    }
     const scope = scopeParts.length > 1 ? or(...scopeParts) : scopeParts[0]
 
     const rawRows = await db
@@ -309,7 +348,10 @@ export const getTotpSecrets = createServerFn({ method: 'GET' }).handler(
     const allLinks =
       rawIds.length > 0
         ? await db
-            .select({ entityId: workspaceObjects.entityId })
+            .select({
+              entityId: workspaceObjects.entityId,
+              workspaceId: workspaceObjects.workspaceId,
+            })
             .from(workspaceObjects)
             .where(
               and(
@@ -320,21 +362,41 @@ export const getTotpSecrets = createServerFn({ method: 'GET' }).handler(
             .limit(LIST_LIMIT * 4)
         : []
     const linkedIds = new Set(allLinks.map((link) => link.entityId))
+    const rowLinks = new Map<string, string[]>()
+    for (const [entityId, ids] of membership) rowLinks.set(entityId, Array.from(ids))
+    for (const link of allLinks) {
+      if (!link.workspaceId) continue
+      const list = rowLinks.get(link.entityId) ?? []
+      if (!list.includes(link.workspaceId)) list.push(link.workspaceId)
+      rowLinks.set(link.entityId, list)
+    }
     const keychainWsSet = new Set(keychainWsIds)
+    const inheritedSet = new Set(inheritedIds)
     const rows = rawRows.filter((row) => {
-      if (linkedIds.has(row.id) && !membership.get(row.id)?.size) return false
-      if (row.userId !== userId) return true
-      const meta = parseMetadata(row.metadata)
-      const attached = metadataString(meta, 'workspaceId')
-      if (attached && !keychainWsSet.has(attached)) return false
-      return true
+      const links = rowLinks.get(row.id) ?? []
+      if (linkedIds.has(row.id) && links.length === 0) return false
+      const context = objectWorkspaceContextFromRow(row, links)
+      if (row.userId === userId) {
+        if (context.ids.length > 0 && !context.ids.some((id) => keychainWsSet.has(id))) {
+          return false
+        }
+        return true
+      }
+      if (inheritedSet.has(row.id)) return true
+      return context.ids.some((id) => keychainWsSet.has(id))
     })
 
     return rows.map((row) => {
       const meta = parseMetadata(row.metadata)
       const digits = Number(meta.digits)
       const period = Number(meta.period)
-      const workspaceIds = Array.from(membership.get(row.id) ?? [])
+      const links = rowLinks.get(row.id) ?? []
+      const context = objectWorkspaceContextFromRow(row, links)
+      const membershipIds = Array.from(membership.get(row.id) ?? [])
+      const workspaceIds =
+        membershipIds.length > 0
+          ? membershipIds
+          : context.ids.filter((id) => keychainWsSet.has(id))
       return {
         id: row.id,
         userId: row.userId,
@@ -556,19 +618,21 @@ function vaultRowReadFields(row: typeof vaultItems.$inferSelect) {
 
 export function vaultRowToSecret(
   row: typeof vaultItems.$inferSelect,
+  linkedWorkspaceIds: readonly string[] = [],
 ): VaultSecretRow & { workspaceIds: string[] } {
   const meta = parseMetadata(row.metadata)
   const isV2 = Number(row.storageVersion) >= 2
   const fields = vaultRowReadFields(row)
+  const workspaceContext = objectWorkspaceContextFromRow(row, linkedWorkspaceIds)
   return {
     id: row.id,
     type: row.type,
     itemType: readItemType(row.metadata, row.type),
     storageVersion: isV2 ? 2 : 1,
-    workspaceId: row.workspaceId ?? null,
-    workspaceIds: row.workspaceId ? [row.workspaceId] : [],
+    workspaceId: workspaceContext.primary ?? row.workspaceId ?? null,
+    workspaceIds: workspaceContext.ids,
     userId: row.userId,
-    isWorkspace: Boolean(row.isWorkspace || row.workspaceId),
+    isWorkspace: Boolean(row.isWorkspace || row.workspaceId || workspaceContext.ids.length > 0),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     name: fields.name,
@@ -621,7 +685,12 @@ export const getVaultSecrets = createServerFn({ method: 'GET' }).handler(
     const personal = await getPersonalWorkspaceGrants(userId)
     const personalKeychainOwners = personal.keychainOwnerIds.filter((id) => id !== userId)
     const scopeParts = [eq(vaultItems.userId, userId)]
-    if (wsIds.length > 0) scopeParts.push(inArray(vaultItems.workspaceId, wsIds))
+    if (wsIds.length > 0) {
+      scopeParts.push(inArray(vaultItems.workspaceId, wsIds))
+      for (const workspaceId of wsIds) {
+        scopeParts.push(like(vaultItems.metadata, `%${workspaceId}%`))
+      }
+    }
     if (joinedIds.length > 0) scopeParts.push(inArray(vaultItems.id, joinedIds))
     if (personalKeychainOwners.length > 0) {
       const personalScope = and(
@@ -633,29 +702,48 @@ export const getVaultSecrets = createServerFn({ method: 'GET' }).handler(
     const scope = scopeParts.length > 1 ? or(...scopeParts) : scopeParts[0]
 
     const wsSet = new Set(wsIds)
-    const rows = (
-      await db
-        .select()
-        .from(vaultItems)
-        .where(and(eq(vaultItems.isTrashed, false), scope))
-        .orderBy(desc(vaultItems.updatedAt))
-        .limit(LIST_LIMIT)
-    ).filter((row) => !row.workspaceId || wsSet.has(row.workspaceId))
+    const rawRows = await db
+      .select()
+      .from(vaultItems)
+      .where(and(eq(vaultItems.isTrashed, false), scope))
+      .orderBy(desc(vaultItems.updatedAt))
+      .limit(LIST_LIMIT)
+    const linksByRow = await loadWorkspaceLinksForEntities(
+      'vault',
+      rawRows.map((row) => row.id),
+    )
+    const accessibleRows = rawRows
+      .map((row) => ({
+        row,
+        workspaceContext: objectWorkspaceContextFromRow(
+          row,
+          linksByRow.get(row.id) ?? [],
+        ),
+      }))
+      .filter(({ workspaceContext }) => {
+        if (workspaceContext.ids.length === 0) return true
+        return workspaceContext.ids.some((id) => wsSet.has(id))
+      })
 
-    return rows.map((row) => {
-      const secret = vaultRowToSecret(row)
-      const workspaceIds = new Set<string>(secret.workspaceIds)
-      if (row.workspaceId) workspaceIds.add(row.workspaceId)
-      for (const ws of membership.get(row.id) ?? []) workspaceIds.add(ws)
+    return accessibleRows.map(({ row, workspaceContext }) => {
+      const secret = vaultRowToSecret(row, linksByRow.get(row.id) ?? [])
+      const workspaceIds = new Set<string>(
+        workspaceContext.ids.filter((id) => wsSet.has(id)),
+      )
+      for (const ws of membership.get(row.id) ?? []) {
+        if (wsSet.has(ws)) workspaceIds.add(ws)
+      }
       if (
         row.userId !== userId &&
-        !row.workspaceId &&
+        workspaceContext.ids.length === 0 &&
         personal.keychainOwnerIds.includes(row.userId)
       ) {
         workspaceIds.add(row.userId)
       }
       return {
         ...secret,
+        workspaceId:
+          workspaceIds.size > 0 ? Array.from(workspaceIds)[0] : (secret.workspaceId ?? null),
         workspaceIds: Array.from(workspaceIds),
         isWorkspace: Boolean(secret.isWorkspace || workspaceIds.size > 0),
       }
@@ -761,15 +849,14 @@ export const createVaultSecret = createServerFn({ method: 'POST' })
         .limit(1)
       const existing = existingRows.at(0)
       if (existing) {
-        const writable = existing.workspaceId
-          ? await canWriteWithWorkspaceKeychain(userId, existing.workspaceId)
-          : existing.userId === userId ||
-            (await canAccessPersonalWorkspaceEntity(userId, existing.userId, 'write', true))
+        const existingContext = await resolveObjectWorkspaceContext('vault', existing)
+        const writable = await canWriteVaultRow(userId, existing, existingContext)
         if (!writable) throw new Error('Vault item not found')
+        const existingWorkspaceId = existingContext.primary ?? existing.workspaceId ?? null
         if (
-          existing.userId !== userId &&
           data.workspaceId !== undefined &&
-          data.workspaceId !== existing.workspaceId
+          data.workspaceId !== existingWorkspaceId &&
+          !(await canMoveVaultRow(userId, existing, existingContext))
         ) {
           throw new Error('Only the owner can move a workspace item')
         }
@@ -793,6 +880,7 @@ export const createVaultSecret = createServerFn({ method: 'POST' })
         let mergedMeta = incomingMeta ? { ...previousMeta, ...incomingMeta } : previousMeta
         if (data.workspaceId !== undefined && data.workspaceId !== null) {
           mergedMeta.isWorkspace = true
+          mergedMeta.workspaceId = data.workspaceId
         }
         const wasV2 = Number(existing.storageVersion) >= 2
         const effective = wasV2 ? null : vaultRowToSecret(existing)
@@ -812,9 +900,17 @@ export const createVaultSecret = createServerFn({ method: 'POST' })
             patch[key] = effective[key] ?? null
           }
         }
-        if (data.workspaceId !== undefined && existing.userId === userId) {
-          patch.workspaceId = data.workspaceId
-          patch.isWorkspace = Boolean(data.workspaceId)
+        if (data.workspaceId !== undefined) {
+          const existingContext = await resolveObjectWorkspaceContext('vault', existing)
+          const existingWorkspaceId = existingContext.primary ?? existing.workspaceId ?? null
+          if (
+            existing.userId === userId ||
+            data.workspaceId === existingWorkspaceId ||
+            (await canMoveVaultRow(userId, existing, existingContext))
+          ) {
+            patch.workspaceId = data.workspaceId
+            patch.isWorkspace = Boolean(data.workspaceId)
+          }
         }
         if (data.workspaceId) {
           await db
@@ -842,7 +938,10 @@ export const createVaultSecret = createServerFn({ method: 'POST' })
     }
 
     const incomingMeta = data.metadata ? parseMetadata(data.metadata) : {}
-    if (workspaceId) incomingMeta.isWorkspace = true
+    if (workspaceId) {
+      incomingMeta.isWorkspace = true
+      incomingMeta.workspaceId = workspaceId
+    }
     const itemType = data.type ?? 'login'
     const rowMeta = stripLegacyVaultMetadata(incomingMeta)
     if (!rowMeta.itemType) rowMeta.itemType = itemType
@@ -930,12 +1029,8 @@ export const updateVaultSecret = createServerFn({ method: 'POST' })
 
     const row = await loadAccessibleVaultRowIncludingTrash(userId, data.id)
     if (!row) throw new Error('Vault item not found')
-    if (
-      row.workspaceId
-        ? !(await canWriteWithWorkspaceKeychain(userId, row.workspaceId))
-        : row.userId !== userId &&
-          !(await canAccessPersonalWorkspaceEntity(userId, row.userId, 'write', true))
-    ) {
+    const rowContext = await resolveObjectWorkspaceContext('vault', row)
+    if (!(await canWriteVaultRow(userId, row, rowContext))) {
       throw new Error('You do not have write access to this vault item')
     }
     if (row.isTrashed) {
@@ -960,10 +1055,11 @@ export const updateVaultSecret = createServerFn({ method: 'POST' })
     if (data.workspaceId && !(await canWriteWithWorkspaceKeychain(userId, data.workspaceId))) {
       throw new Error('You cannot write encrypted items in this workspace')
     }
+    const rowWorkspaceId = rowContext.primary ?? row.workspaceId ?? null
     if (
-      row.userId !== userId &&
       data.workspaceId !== undefined &&
-      data.workspaceId !== row.workspaceId
+      data.workspaceId !== rowWorkspaceId &&
+      !(await canMoveVaultRow(userId, row, rowContext))
     ) {
       throw new Error('Only the owner can move a workspace item')
     }
@@ -972,6 +1068,7 @@ export const updateVaultSecret = createServerFn({ method: 'POST' })
     let mergedMeta = incomingMeta ? { ...previousMeta, ...incomingMeta } : previousMeta
     if (data.workspaceId !== undefined && data.workspaceId !== null) {
       mergedMeta.isWorkspace = true
+      mergedMeta.workspaceId = data.workspaceId
     }
 
     const wasV2 = Number(row.storageVersion) >= 2
@@ -1001,7 +1098,12 @@ export const updateVaultSecret = createServerFn({ method: 'POST' })
     if (incomingMeta || migrateToV2) {
       patch.metadata = metadataStringify(mergedMeta)
     }
-    if (data.workspaceId !== undefined && row.userId === userId) {
+    if (
+      data.workspaceId !== undefined &&
+      (row.userId === userId ||
+        data.workspaceId === rowWorkspaceId ||
+        (await canMoveVaultRow(userId, row, rowContext)))
+    ) {
       patch.workspaceId = data.workspaceId
       patch.isWorkspace = Boolean(data.workspaceId)
     }
@@ -1015,7 +1117,7 @@ export const updateVaultSecret = createServerFn({ method: 'POST' })
       kind: 'vault',
       rowId: data.id,
       action: 'update',
-      workspaceId: data.workspaceId ?? row.workspaceId ?? null,
+      workspaceId: data.workspaceId ?? rowWorkspaceId,
       tableId: 'vault_items',
       payload: { id: data.id, ...patch },
     })
@@ -1033,12 +1135,8 @@ export const deleteVaultSecret = createServerFn({ method: 'POST' })
 
     const row = await loadAccessibleVaultRowIncludingTrash(userId, data.id)
     if (!row) throw new Error('Vault item not found')
-    if (
-      row.workspaceId
-        ? !(await canWriteWithWorkspaceKeychain(userId, row.workspaceId))
-        : row.userId !== userId &&
-          !(await canAccessPersonalWorkspaceEntity(userId, row.userId, 'write', true))
-    ) {
+    const rowContext = await resolveObjectWorkspaceContext('vault', row)
+    if (!(await canWriteVaultRow(userId, row, rowContext))) {
       throw new Error('You do not have write access to this vault item')
     }
     if (row.isTrashed) {
@@ -1059,7 +1157,7 @@ export const deleteVaultSecret = createServerFn({ method: 'POST' })
       kind: 'vault',
       rowId: data.id,
       action: 'delete',
-      workspaceId: row.workspaceId ?? null,
+      workspaceId: rowContext.primary ?? row.workspaceId ?? null,
       tableId: 'vault_items',
       payload: {
         id: data.id,
@@ -1096,12 +1194,8 @@ export const setVaultSecretPublic = createServerFn({ method: 'POST' })
 
     const row = await loadAccessibleVaultRowIncludingTrash(userId, data.id)
     if (!row) throw new Error('Vault item not found')
-    if (
-      row.workspaceId
-        ? !(await canWriteWithWorkspaceKeychain(userId, row.workspaceId))
-        : row.userId !== userId &&
-          !(await canAccessPersonalWorkspaceEntity(userId, row.userId, 'write', true))
-    ) {
+    const rowContext = await resolveObjectWorkspaceContext('vault', row)
+    if (!(await canWriteVaultRow(userId, row, rowContext))) {
       throw new Error('You do not have write access to this vault item')
     }
     if (row.isTrashed) {
@@ -1130,7 +1224,7 @@ export const setVaultSecretPublic = createServerFn({ method: 'POST' })
       kind: 'vault',
       rowId: data.id,
       action: 'update',
-      workspaceId: row.workspaceId ?? null,
+      workspaceId: rowContext.primary ?? row.workspaceId ?? null,
       tableId: 'vault_items',
       payload: { id: data.id, isPublic: data.isPublic, metadata, updatedAt: now },
     })
@@ -1296,7 +1390,10 @@ export const createTotpSecret = createServerFn({ method: 'POST' })
         const mergedMeta: Record<string, unknown> = incomingMeta
           ? { ...previousMeta, ...incomingMeta, updatedAt: now }
           : { ...previousMeta, updatedAt: now }
-        if (workspaceId) mergedMeta.isWorkspace = true
+        if (workspaceId) {
+          mergedMeta.isWorkspace = true
+          mergedMeta.workspaceId = workspaceId
+        }
         await db
           .update(totpSecrets)
           .set({
@@ -1322,7 +1419,10 @@ export const createTotpSecret = createServerFn({ method: 'POST' })
     }
     const incomingMeta = data.metadata ? parseMetadata(data.metadata) : {}
     incomingMeta.updatedAt = now
-    if (workspaceId) incomingMeta.isWorkspace = true
+    if (workspaceId) {
+      incomingMeta.isWorkspace = true
+      incomingMeta.workspaceId = workspaceId
+    }
     await db.insert(totpSecrets).values({
       id,
       userId,
@@ -1411,7 +1511,11 @@ export const updateTotpSecret = createServerFn({ method: 'POST' })
     const now = new Date().toISOString()
     const previous = parseMetadata(existing.metadata)
     const merged: Record<string, unknown> = incoming ? { ...previous, ...incoming, updatedAt: now } : { ...previous, updatedAt: now }
-    if (data.workspaceId) merged.isWorkspace = true
+    if (data.workspaceId) {
+      merged.isWorkspace = true
+      merged.workspaceId = data.workspaceId
+    }
+    const existingContext = await resolveObjectWorkspaceContext('totp', existing)
 
     const patch: Record<string, unknown> = {}
     if (data.account !== undefined) patch.account = data.account
@@ -1431,7 +1535,7 @@ export const updateTotpSecret = createServerFn({ method: 'POST' })
       kind: 'totp',
       rowId: data.id,
       action: 'update',
-      workspaceId: data.workspaceId ?? null,
+      workspaceId: data.workspaceId ?? existingContext.primary,
       tableId: 'totp_secrets',
       payload: { id: data.id, ...patch, updatedAt: now },
     })
@@ -1540,7 +1644,7 @@ export const migrateLegacyWorkspaceObject = createServerFn({ method: 'POST' })
         .from(workspaceObjects)
         .where(
           and(
-            eq(workspaceObjects.entityKind, 'credential'),
+            inArray(workspaceObjects.entityKind, ['credential', 'secret', 'vault']),
             eq(workspaceObjects.entityId, data.id),
           ),
         )
@@ -1550,20 +1654,41 @@ export const migrateLegacyWorkspaceObject = createServerFn({ method: 'POST' })
         if (id !== data.workspaceId) return { updated: false }
       }
       const currentMeta = parseMetadata(row.metadata)
-      for (const key of ['workspaceId', 'projectId']) {
+      const attachedIds = new Set<string>()
+      for (const key of ['workspaceId', 'workspace_id', 'projectId', 'project_id', 'keyWorkspaceId']) {
         const attached = metadataString(currentMeta, key)
-        if (attached && attached !== data.workspaceId) return { updated: false }
+        if (attached) attachedIds.add(attached)
+      }
+      if (Array.isArray(currentMeta.workspaceIds)) {
+        for (const value of currentMeta.workspaceIds) {
+          const attached = metadataString({ workspaceId: value }, 'workspaceId')
+          if (attached) attachedIds.add(attached)
+        }
+      }
+      for (const id of attachedIds) {
+        if (id !== data.workspaceId) return { updated: false }
       }
       if (isPersonalWorkspace) {
         if (row.userId !== personalOwnerId) return { updated: false }
-      } else if (row.workspaceId !== data.workspaceId && !linkedIds.has(data.workspaceId)) {
+      } else if (
+        row.workspaceId !== data.workspaceId &&
+        !linkedIds.has(data.workspaceId) &&
+        !attachedIds.has(data.workspaceId)
+      ) {
         return { updated: false }
+      }
+      const migratedMeta: Record<string, unknown> = {
+        ...stripLegacyVaultMetadata(incomingMeta),
+        workspaceId: data.workspaceId,
+        isWorkspace: true,
       }
       const patch: Record<string, unknown> = {
         title: data.title || row.title,
-        metadata: metadataStringify(stripLegacyVaultMetadata(incomingMeta)),
+        metadata: metadataStringify(migratedMeta),
         storageVersion: 2,
         encryptedData: '',
+        workspaceId: data.workspaceId,
+        isWorkspace: true,
         updatedAt: now,
       }
       for (const key of VAULT_FIELD_KEYS) {
@@ -1585,6 +1710,9 @@ export const migrateLegacyWorkspaceObject = createServerFn({ method: 'POST' })
         )
         .returning({ id: vaultItems.id })
       if (updated.length === 0) return { updated: false }
+      if (!linkedIds.has(data.workspaceId)) {
+        await attachWorkspaceObject(data.workspaceId, 'credential', data.id, userId)
+      }
       await broadcastRealtimeEvent({
         kind: 'vault',
         rowId: data.id,
@@ -1616,9 +1744,15 @@ export const migrateLegacyWorkspaceObject = createServerFn({ method: 'POST' })
     }
     const currentMeta = parseMetadata(row.metadata)
     const attachedIds = new Set<string>()
-    for (const key of ['workspaceId', 'projectId']) {
+    for (const key of ['workspaceId', 'workspace_id', 'projectId', 'project_id', 'keyWorkspaceId']) {
       const attached = metadataString(currentMeta, key)
       if (attached) attachedIds.add(attached)
+    }
+    if (Array.isArray(currentMeta.workspaceIds)) {
+      for (const value of currentMeta.workspaceIds) {
+        const attached = metadataString({ workspaceId: value }, 'workspaceId')
+        if (attached) attachedIds.add(attached)
+      }
     }
     for (const id of attachedIds) {
       if (id !== data.workspaceId) return { updated: false }
@@ -1628,7 +1762,12 @@ export const migrateLegacyWorkspaceObject = createServerFn({ method: 'POST' })
     } else if (!linkedIds.has(data.workspaceId) && !attachedIds.has(data.workspaceId)) {
       return { updated: false }
     }
-    const nextMeta = { ...incomingMeta, updatedAt: now }
+    const nextMeta = {
+      ...incomingMeta,
+      workspaceId: data.workspaceId,
+      isWorkspace: true,
+      updatedAt: now,
+    }
     const metadataWhere =
       data.expectedMetadata === null
         ? isNull(totpSecrets.metadata)
@@ -1648,6 +1787,9 @@ export const migrateLegacyWorkspaceObject = createServerFn({ method: 'POST' })
       )
       .returning({ id: totpSecrets.id })
     if (updated.length === 0) return { updated: false }
+    if (!linkedIds.has(data.workspaceId)) {
+      await attachWorkspaceObject(data.workspaceId, 'totp', data.id, userId)
+    }
     await broadcastRealtimeEvent({
       kind: 'totp',
       rowId: data.id,
@@ -1688,12 +1830,13 @@ export const deleteTotpSecret = createServerFn({ method: 'POST' })
       .set({ isTrashed: true, deletedAt: now, metadata: metadataStringify(metadata) })
       .where(eq(totpSecrets.id, data.id))
 
+    const deleteContext = await resolveObjectWorkspaceContext('totp', row)
     await broadcastRealtimeEvent({
       userId,
       kind: 'totp',
       rowId: data.id,
       action: 'delete',
-      workspaceId: null,
+      workspaceId: deleteContext.primary ?? null,
       tableId: 'totp_secrets',
       payload: {
         id: data.id,

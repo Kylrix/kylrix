@@ -140,6 +140,7 @@ const mocks = vi.hoisted(() => {
     inArray: vi.fn((left: unknown, right: unknown) => ({ op: 'inArray', left, right })),
     isNull: vi.fn((value: unknown) => ({ op: 'isNull', value })),
     lt: vi.fn((left: unknown, right: unknown) => ({ op: 'lt', left, right })),
+    like: vi.fn((left: unknown, right: unknown) => ({ op: 'like', left, right })),
     or: vi.fn((...items: unknown[]) => ({ op: 'or', items })),
     authApi: { getSession: vi.fn() },
     schema: {
@@ -208,6 +209,7 @@ vi.mock('drizzle-orm', () => ({
   inArray: mocks.inArray,
   isNull: mocks.isNull,
   lt: mocks.lt,
+  like: mocks.like,
   or: mocks.or,
 }))
 vi.mock('./auth', () => ({
@@ -370,6 +372,7 @@ beforeEach(() => {
   mocks.inArray.mockReset().mockImplementation((left: unknown, right: unknown) => ({ op: 'inArray', left, right }))
   mocks.isNull.mockReset().mockImplementation((value: unknown) => ({ op: 'isNull', value }))
   mocks.lt.mockReset().mockImplementation((left: unknown, right: unknown) => ({ op: 'lt', left, right }))
+  mocks.like.mockReset().mockImplementation((left: unknown, right: unknown) => ({ op: 'like', left, right }))
   mocks.or.mockReset().mockImplementation((...items: unknown[]) => ({ op: 'or', items }))
   mocks.canAccessPersonalWorkspaceEntity.mockReset().mockImplementation(async (userId: string, ownerId: string) => userId === ownerId)
   mocks.canUseWorkspaceKeychain.mockReset().mockResolvedValue(true)
@@ -1057,7 +1060,7 @@ describe('createVaultSecret', () => {
       type: 'card',
       workspaceId: 'ws-1',
       isWorkspace: true,
-      metadata: JSON.stringify({ itemType: 'card', isWorkspace: true }),
+      metadata: JSON.stringify({ itemType: 'card', isWorkspace: true, workspaceId: 'ws-1' }),
     })
 
     await (createVaultSecret as any)({
@@ -1080,7 +1083,7 @@ describe('createVaultSecret', () => {
     const fourth = lastVaultInsert()
     expect(fourth?.values).toMatchObject({
       title: 'Null metadata',
-      metadata: JSON.stringify({ isWorkspace: true, itemType: 'login' }),
+      metadata: JSON.stringify({ isWorkspace: true, workspaceId: '42', itemType: 'login' }),
       workspaceId: '42',
     })
 
@@ -1295,7 +1298,12 @@ describe('createVaultSecret', () => {
   it('handles access denial and owner-only moves on existing items', async () => {
     await signInAs()
     queue('vaultItems', [vaultRow({ id: 'v-ws', workspaceId: 'ws-1' })])
-    mocks.canWriteWithWorkspaceKeychain.mockResolvedValueOnce(false)
+    mocks.getWorkspaceCapabilities.mockResolvedValueOnce({
+      readIds: ['ws-1'],
+      writeIds: [],
+      adminIds: [],
+      keychainIds: ['ws-1'],
+    })
     await expect(
       (createVaultSecret as any)({ data: { id: 'v-ws', title: 'Denied' } }),
     ).rejects.toThrow('Vault item not found')
@@ -1345,7 +1353,15 @@ describe('updateVaultSecret', () => {
     )
 
     queue('vaultItems', [vaultRow({ id: 'v1', workspaceId: 'ws-1' })])
-    mocks.canWriteWithWorkspaceKeychain.mockResolvedValueOnce(false)
+    const readButNoWrite = {
+      readIds: ['ws-1'],
+      writeIds: [],
+      adminIds: [],
+      keychainIds: ['ws-1'],
+    }
+    mocks.getWorkspaceCapabilities
+      .mockResolvedValueOnce(readButNoWrite)
+      .mockResolvedValueOnce(readButNoWrite)
     await expect((updateVaultSecret as any)({ data: { id: 'v1' } })).rejects.toThrow(
       'You do not have write access to this vault item',
     )
@@ -1517,7 +1533,8 @@ describe('updateVaultSecret', () => {
     })
     const update = mocks.state.updates.at(-1)
     expect(update?.set).toMatchObject({ title: 'Shared', type: 'login' })
-    expect(update?.set.workspaceId).toBeUndefined()
+    expect(update?.set.workspaceId).toBeNull()
+    expect(update?.set.isWorkspace).toBe(false)
     expect(mocks.broadcastRealtimeEvent).toHaveBeenLastCalledWith(
       expect.objectContaining({ workspaceId: null }),
     )
@@ -1536,7 +1553,15 @@ describe('deleteVaultSecret and setVaultSecretPublic', () => {
     )
 
     queue('vaultItems', [vaultRow({ id: 'v1', workspaceId: 'ws-1' })])
-    mocks.canWriteWithWorkspaceKeychain.mockResolvedValueOnce(false)
+    const readButNoWrite = {
+      readIds: ['ws-1'],
+      writeIds: [],
+      adminIds: [],
+      keychainIds: ['ws-1'],
+    }
+    mocks.getWorkspaceCapabilities
+      .mockResolvedValueOnce(readButNoWrite)
+      .mockResolvedValueOnce(readButNoWrite)
     await expect((deleteVaultSecret as any)({ data: { id: 'v1' } })).rejects.toThrow(
       'You do not have write access to this vault item',
     )
@@ -1590,7 +1615,15 @@ describe('deleteVaultSecret and setVaultSecretPublic', () => {
     ).rejects.toThrow('Vault item not found')
 
     queue('vaultItems', [vaultRow({ id: 'v1', workspaceId: 'ws-1' })])
-    mocks.canWriteWithWorkspaceKeychain.mockResolvedValueOnce(false)
+    const readButNoWrite = {
+      readIds: ['ws-1'],
+      writeIds: [],
+      adminIds: [],
+      keychainIds: ['ws-1'],
+    }
+    mocks.getWorkspaceCapabilities
+      .mockResolvedValueOnce(readButNoWrite)
+      .mockResolvedValueOnce(readButNoWrite)
     await expect(
       (setVaultSecretPublic as any)({ data: { id: 'v1', isPublic: true } }),
     ).rejects.toThrow('You do not have write access to this vault item')

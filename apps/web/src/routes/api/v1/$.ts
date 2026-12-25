@@ -2111,6 +2111,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
             mek,
             actor: auth,
             source: 'api',
+            workspaceId: workspaceId ?? null,
           }),
         )
       }
@@ -2134,6 +2135,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
             await apiUpdateVaultItem(auth.userId, id, await bodyOf(request), {
               mek,
               actor: auth,
+              workspaceId: workspaceId ?? null,
             }),
           )
         }
@@ -2157,6 +2159,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
             mek,
             sealed,
             limit: Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined,
+            workspaceId: workspaceId ?? null,
             actor: auth,
           }),
         )
@@ -2174,11 +2177,19 @@ async function handle(request: Request, method: string, splat: string): Promise<
       }
       if (id && method === 'GET') {
         requireScope(auth, 'vault', 'read')
-        return json(await apiGetTotp(auth.userId, id, { mek, sealed, actor: auth }))
+        return json(
+          await apiGetTotp(auth.userId, id, { mek, sealed, workspaceId: workspaceId ?? null, actor: auth }),
+        )
       }
       if (id && method === 'PATCH') {
         requireScope(auth, 'vault', 'write')
-        return json(await apiUpdateTotp(auth.userId, id, await bodyOf(request), { mek, actor: auth }))
+        return json(
+          await apiUpdateTotp(auth.userId, id, await bodyOf(request), {
+            mek,
+            actor: auth,
+            workspaceId: workspaceId ?? null,
+          }),
+        )
       }
       if (id && method === 'DELETE') {
         requireScope(auth, 'vault', 'write')
