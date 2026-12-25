@@ -8,7 +8,7 @@ import {
   SidebarLabel,
   SidebarPrimaryButton,
 } from '../sidebar/SidebarChrome'
-import { useVaultSession } from './VaultSession'
+import { useVaultSession } from './vault-session-context'
 import { LOCAL_FIRST_TTL_MS, findCachedVaultSecret } from '../../lib/local-first/vault-cache'
 import {
   buildPendingVaultUpdate,

@@ -19,7 +19,7 @@ import {
   SidebarLabel,
   SidebarPrimaryButton,
 } from '../sidebar/SidebarChrome'
-import { useVaultSession } from '../vault/VaultSession'
+import { useVaultSession } from '../vault/vault-session-context'
 import {
   createTotpAuthenticator,
   disableAllMfaFactors,

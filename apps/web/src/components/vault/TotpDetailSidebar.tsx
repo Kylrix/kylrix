@@ -18,7 +18,7 @@ import {
   SidebarLabel,
   SidebarTitleField,
 } from '../sidebar/SidebarChrome'
-import { useVaultSession } from './VaultSession'
+import { useVaultSession } from './vault-session-context'
 import { listCacheSync } from '../../lib/offline/store'
 import {
   LOCAL_FIRST_TTL_MS,

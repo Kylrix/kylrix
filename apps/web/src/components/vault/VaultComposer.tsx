@@ -21,7 +21,7 @@ import { enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
 import { vaultTypeLabel } from '../../lib/vault-display'
 import { useWorkspace, workspaceScopeId } from '../workspace/WorkspaceProvider'
-import { useVaultSession } from './VaultSession'
+import { useVaultSession } from './vault-session-context'
 
 const VAULT_TYPES = ['login', 'password', 'api_key', 'card', 'note', 'env'] as const
 type VaultType = (typeof VAULT_TYPES)[number]

@@ -18,7 +18,7 @@ import {
 import type { LucideIcon } from 'lucide-react'
 import { IdentityAvatar } from '../common/IdentityAvatar'
 import { useWorkspace } from '../workspace/WorkspaceProvider'
-import { useVaultSession } from '../vault/VaultSession'
+import { useVaultSession } from '../vault/vault-session-context'
 import { purgeLocalWorkspaceData } from '../../lib/offline/store'
 import type { Workspace, WorkspaceMemberView } from '../../server/workspaces'
 import {

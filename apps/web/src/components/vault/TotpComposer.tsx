@@ -19,7 +19,7 @@ import { buildLocalTotpItem, saveLocalTotpItem } from '../../lib/offline/totp-st
 import { enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
 import { useWorkspace, workspaceScopeId } from '../workspace/WorkspaceProvider'
-import { useVaultSession } from './VaultSession'
+import { useVaultSession } from './vault-session-context'
 
 const SIDEBAR_INPUT_NESTED = SIDEBAR_INPUT.replace('bg-[var(--ob-surface)]', 'bg-[var(--ob-canvas)]')
 

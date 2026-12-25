@@ -3,7 +3,7 @@ import { FolderInput, FolderKanban, User } from 'lucide-react'
 import type { ContextMenuItem } from './ContextMenuProvider'
 import type { ObjectMenuKind } from './ObjectMenu'
 import { useWorkspace } from '../workspace/WorkspaceProvider'
-import { useVaultSession } from '../vault/VaultSession'
+import { useVaultSession } from '../vault/vault-session-context'
 import { moveObjectLocalFirst } from '../../lib/local-first/move'
 import {
   MovePreparationCancelled,

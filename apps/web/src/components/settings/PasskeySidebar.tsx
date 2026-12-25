@@ -11,7 +11,7 @@ import {
   SidebarPrimaryButton,
 } from '../sidebar/SidebarChrome'
 import { SettingsSwitch } from './SidebarChoiceField'
-import { useVaultSession } from '../vault/VaultSession'
+import { useVaultSession } from '../vault/vault-session-context'
 import { performPasskeyRegistration } from '../../lib/passkey-client'
 import { isWebAuthnSupported } from '../../lib/webauthn-utils'
 import {

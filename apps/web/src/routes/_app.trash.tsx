@@ -19,7 +19,7 @@ import {
 import type { LucideIcon } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
-import { useVaultSession } from '../components/vault/VaultSession'
+import { useVaultSession } from '../components/vault/vault-session-context'
 import { formatRelativeTime } from '../lib/format'
 import {
   flushPendingTrashRestores,

@@ -39,7 +39,7 @@ vi.mock('../workspace/WorkspaceProvider', () => ({
   }),
 }))
 
-vi.mock('../vault/VaultSession', () => ({
+vi.mock('../vault/vault-session-context', () => ({
   useVaultSession: () => ({
     ensureWorkspaceKey: mocks.ensureWorkspaceKey,
     unlockVaultForAction: mocks.unlockVaultForAction,

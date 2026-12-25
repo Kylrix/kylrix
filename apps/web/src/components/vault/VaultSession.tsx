@@ -1,12 +1,4 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useNativeSidebar } from '../sidebar/NativeSidebar'
 import {
@@ -69,25 +61,8 @@ import { listPending } from '../../lib/local-first/queue'
 import { flushPendingNow } from '../../lib/local-first/sync'
 import { refreshShell } from '../../lib/local-first/shell-store'
 import { SudoVaultPanel } from './SudoVaultPanel'
-
-export const VAULT_MIN_PASSWORD_LENGTH = 16
-
-export type SudoIntent = 'unlock' | 'setup' | 'change-masterpass'
-
-export type SudoRequest = {
-  intent?: SudoIntent
-  reason?: string
-  onSuccess?: () => void
-  onCancel?: () => void
-}
-
-export type ResolvedVaultKey = {
-  key: Uint8Array<ArrayBuffer>
-  scheme: 'mek' | 'legacy' | 'wdek_v1'
-  workspaceId: string | null
-  keyId?: string
-  epoch?: number
-}
+import { VAULT_MIN_PASSWORD_LENGTH, VaultSessionContext } from './vault-session-context'
+import type { ResolvedVaultKey, SudoRequest, VaultSessionValue } from './vault-session-context'
 
 type CachedWorkspaceKeyEntry = {
   wdek: Uint8Array<ArrayBuffer>
@@ -109,43 +84,6 @@ type IdentityMaterial = {
   privateKey: JsonWebKey
 }
 
-export type VaultSessionValue = {
-  mek: Uint8Array<ArrayBuffer> | null
-  setMek: (mek: Uint8Array<ArrayBuffer> | null) => void
-  isUnlocked: boolean
-  lock: () => void
-  resolveScopeKey: (
-    workspaceId: string | null,
-    options?: { keyId?: string | null; epoch?: number | null },
-  ) => Promise<ResolvedVaultKey>
-  ensureWorkspaceKey: (
-    workspaceId: string,
-    options?: { force?: boolean; requestGrant?: boolean },
-  ) => Promise<void>
-  prepareWorkspaceKeyForAction: (workspaceId: string, reason: string) => Promise<boolean>
-  ensureIdentityKey: () => Promise<void>
-  unlockVaultForAction: (reason: string) => Promise<Uint8Array<ArrayBuffer> | null>
-  keychain: VaultKeychainEntry[]
-  status: VaultSecurityStatus | null
-  refreshKeychain: () => Promise<VaultKeychainEntry[]>
-  refreshStatus: () => Promise<VaultSecurityStatus>
-  requestSudo: (options?: SudoRequest) => void
-  openSudo: (options?: SudoRequest) => void
-  closeSudo: () => void
-  ensureVaultReadyForUse: () => Promise<Uint8Array<ArrayBuffer> | null>
-  requireVaultUnlocked: (
-    reason: string,
-    run: (mekBytes: Uint8Array<ArrayBuffer>) => Promise<void> | void,
-    onCancel?: () => void,
-  ) => void
-  unlockWithPassword: (password: string) => Promise<Uint8Array<ArrayBuffer>>
-  unlockWithPasskey: (signal?: AbortSignal) => Promise<boolean>
-  usePasskeysByDefault: boolean
-  setUsePasskeysByDefault: (enabled: boolean) => void
-  setupVault: (password: string) => Promise<Uint8Array<ArrayBuffer>>
-  changeMasterPassword: (newPassword: string) => Promise<void>
-}
-
 type PasskeyPreferenceCache = {
   name: string
   usePasskeysByDefault?: boolean
@@ -160,8 +98,6 @@ const PASSKEY_PREF_CACHE = 'vault:passkey-preference'
 const PASSKEY_PREF_NAME = 'passkey-preference'
 const VAULT_USER_CACHE = 'vault:session-user'
 const VAULT_USER_NAME = 'session-user'
-
-const VaultSessionContext = createContext<VaultSessionValue | null>(null)
 
 const EMPTY_STATUS: VaultSecurityStatus = {
   enabled: false,
@@ -1364,10 +1300,4 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
   )
 
   return <VaultSessionContext.Provider value={value}>{children}</VaultSessionContext.Provider>
-}
-
-export function useVaultSession(): VaultSessionValue {
-  const context = useContext(VaultSessionContext)
-  if (!context) throw new Error('useVaultSession must be used inside VaultSessionProvider')
-  return context
 }

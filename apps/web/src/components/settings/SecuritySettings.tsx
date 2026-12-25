@@ -25,7 +25,7 @@ import {
   revokeActiveSession,
   revokeOtherSessions,
 } from '../../server/security'
-import { useVaultSession } from '../vault/VaultSession'
+import { useVaultSession } from '../vault/vault-session-context'
 import { bytesToBase64 } from '../../lib/vault-crypto'
 import {
   disableManagedConvenience,

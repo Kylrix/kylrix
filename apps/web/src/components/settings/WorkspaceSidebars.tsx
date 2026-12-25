@@ -49,7 +49,7 @@ import {
   workspaceScopedInvitesCacheKey,
 } from '../../lib/local-first/connection-cache'
 import { readCacheSync, writeCache } from '../../lib/offline/store'
-import { useVaultSession } from '../vault/VaultSession'
+import { useVaultSession } from '../vault/vault-session-context'
 
 const INDIGO = '#6366F1'
 const TEAL = '#14B8A6'

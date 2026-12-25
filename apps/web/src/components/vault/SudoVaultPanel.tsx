@@ -10,8 +10,8 @@ import {
   SidebarLabel,
   SidebarPrimaryButton,
 } from '../sidebar/SidebarChrome'
-import type { SudoIntent } from './VaultSession'
-import { VAULT_MIN_PASSWORD_LENGTH, useVaultSession } from './VaultSession'
+import type { SudoIntent } from './vault-session-context'
+import { VAULT_MIN_PASSWORD_LENGTH, useVaultSession } from './vault-session-context'
 
 const SIDEBAR_INPUT_NESTED = SIDEBAR_INPUT.replace('bg-[var(--ob-surface)]', 'bg-[var(--ob-canvas)]')
 

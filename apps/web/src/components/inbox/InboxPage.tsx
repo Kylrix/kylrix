@@ -79,7 +79,7 @@ import { IdentityAvatar } from '../common/IdentityAvatar'
 import { SignInButton } from '../auth/SignInButton'
 import { useShellSession } from '../shell/ShellSessionProvider'
 import { useWorkspace } from '../workspace/WorkspaceProvider'
-import { useVaultSession } from '../vault/VaultSession'
+import { useVaultSession } from '../vault/vault-session-context'
 import type { SessionUser } from '../../server/session'
 import { listAgentIdentitiesFn } from '../../server/agent-identity'
 import {
