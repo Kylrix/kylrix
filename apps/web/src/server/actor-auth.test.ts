@@ -182,7 +182,7 @@ vi.mock('./seal-keys', () => ({
   validateMasterPassword: (...args: unknown[]) =>
     mocks.validateMasterPassword(...args),
 }))
-vi.mock('./pats', () => ({
+vi.mock('./pats.server', () => ({
   PAT_SCOPES: mocks.PAT_SCOPES,
   createTokenForUser: (...args: unknown[]) => mocks.createTokenForUser(...args),
 }))

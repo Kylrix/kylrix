@@ -14,7 +14,7 @@ import {
   upsertPersonalPasswordKeychain,
   validateMasterPassword,
 } from './seal-keys'
-import { PAT_SCOPES, createTokenForUser } from './pats'
+import { PAT_SCOPES, createTokenForUser } from './pats.server'
 import { appUrl, sendLoopsEmail } from './email'
 import { invalidateUserPlanContext, resolveUserPlanContext } from './billing/entitlements'
 import { UNVERIFIED_RATE_LIMITS, rateLimitsForTier } from './rate-limits'

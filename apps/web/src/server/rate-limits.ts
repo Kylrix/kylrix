@@ -2,7 +2,7 @@ import { ulid } from '@kylrix/protocol'
 import { db } from './db/client'
 import { resolveUserPlanContext, selfHostedUnlockEnabled } from './billing/entitlements'
 import type { EntitlementTier } from './billing/entitlements'
-import { TokenRateLimitError } from './pats'
+import { TokenRateLimitError } from './pats.server'
 import type { BearerAuth } from './pats'
 
 export type RateLimitWindow = { perMinute: number; perDay: number }

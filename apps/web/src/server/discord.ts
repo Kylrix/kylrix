@@ -20,7 +20,7 @@ import { discordConnections, oauthConsent } from './db/schema'
 import { runAgentTask } from './agent-runner'
 import { peekPairingStatus, requestPairing } from './pairing'
 import { isBoundCollaboratorToken } from './access'
-import { TokenRateLimitError, verifyBearer } from './pats'
+import { TokenRateLimitError, verifyBearer } from './pats.server'
 import { isUserLocked } from './account-lock-store'
 
 const BRAND = 'Kylrix'

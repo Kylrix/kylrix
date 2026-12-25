@@ -93,7 +93,7 @@ import {
   isGrantActive,
   PAT_SCOPES,
   revokeWorkspaceAccessTokensForUser,
-} from './pats'
+} from './pats.server'
 import type { BearerAuth } from './pats'
 import { isUserLocked } from './account-lock-store'
 import {

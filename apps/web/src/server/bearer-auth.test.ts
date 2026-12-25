@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
   enforceApiRateLimit: vi.fn(),
 }))
 
-vi.mock('./pats', () => ({
+vi.mock('./pats.server', () => ({
   PAT_SCOPES: ['profile:read', 'notes:read', 'vault:read'],
   verifyBearer: mocks.verifyBearer,
 }))

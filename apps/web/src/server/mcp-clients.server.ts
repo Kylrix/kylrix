@@ -2,7 +2,7 @@ import { and, eq, inArray } from 'drizzle-orm'
 import { db, schema } from './db/client'
 import { queryAuditLogs } from './audit'
 import type { AuditLogEntry } from './audit'
-import { listTokensForUser, revokeTokenForUser } from './pats'
+import { listTokensForUser, revokeTokenForUser } from './pats.server'
 import type { TokenView } from './pats'
 import type { McpClient } from './mcp-clients'
 

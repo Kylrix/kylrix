@@ -276,7 +276,7 @@ vi.mock('./billing/entitlements', () => ({
 
 }))
 
-vi.mock('./pats', () => ({
+vi.mock('./pats.server', () => ({
   revokeWorkspaceAccessTokensForUser: mocks.revokeWorkspaceAccessTokensForUser,
 
 }))

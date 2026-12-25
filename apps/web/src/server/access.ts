@@ -25,7 +25,7 @@ import {
   mintScopedTokenForUser,
   revokeTokenForUser,
   updateCollaboratorGrantForUser,
-} from './pats'
+} from './pats.server'
 import type {
   BearerAuth,
   CreatedToken,

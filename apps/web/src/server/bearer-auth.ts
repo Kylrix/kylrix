@@ -1,5 +1,5 @@
 import { verifyOAuthAccessToken } from './oauth-verify'
-import { PAT_SCOPES, verifyBearer } from './pats'
+import { PAT_SCOPES, verifyBearer } from './pats.server'
 import type { BearerAuth, PatScope } from './pats'
 import { GEMINI_COMPATIBILITY_SCOPES, MCP_COMPATIBILITY_PAT_SCOPES } from './scopes'
 import { recordTokenRequestSignal } from './security-manager'

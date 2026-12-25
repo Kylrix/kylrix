@@ -21,7 +21,7 @@ vi.mock('./billing/entitlements', () => ({
   })),
 }))
 
-vi.mock('./pats', () => ({
+vi.mock('./pats.server', () => ({
   TokenRateLimitError: class TokenRateLimitError extends Error {
     status = 429
     code: string

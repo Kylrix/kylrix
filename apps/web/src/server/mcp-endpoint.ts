@@ -1,6 +1,6 @@
 import { handleMcp } from './mcp'
 import { authenticateBearerRequest } from './bearer-auth'
-import { TokenRateLimitError } from './pats'
+import { TokenRateLimitError } from './pats.server'
 import type { BearerAuth } from './pats'
 import { canonicalMcpPath, mcpResourceMetadataUrl, publicOrigin } from './public-origin'
 import { consumeActorThrottle } from './actor-auth'

@@ -112,7 +112,7 @@ import {
 } from './security-manager'
 import { listAdminAuditLogsForUser } from './admin-audit'
 import { ADMIN_OPERATIONS, isAdminOperation, runAdminOperation } from './admin'
-import { getOwnedToken, scopeCatalog, updateTokenScopesForUser } from './pats'
+import { getOwnedToken, scopeCatalog, updateTokenScopesForUser } from './pats.server'
 import type { BearerAuth } from './pats'
 import type { PatScope } from './scopes'
 import type { AgentToolDescriptor } from './agent-tool-types'

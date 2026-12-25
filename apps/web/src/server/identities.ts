@@ -4,7 +4,7 @@ import { and, eq, inArray } from 'drizzle-orm'
 import { auth } from './auth'
 import { syncUserImageForUser } from './avatars'
 import { db, schema } from './db/client'
-import { listFirstPartyClientsForUser } from './pats'
+import { listFirstPartyClientsForUser } from './pats.server'
 import type { FirstPartyCliSession } from './pats'
 
 export type { FirstPartyCliSession }

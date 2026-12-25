@@ -3,7 +3,7 @@ import { and, eq, sql } from 'drizzle-orm'
 import { db } from './db/client'
 import { agents, apiKeys, profiles, workspaces } from './db/schema'
 import { ApiError } from './api-v1'
-import { createTokenForUser, ensureTokenSchema, normalizeScopes } from './pats'
+import { createTokenForUser, ensureTokenSchema, normalizeScopes } from './pats.server'
 import type { CreatedToken } from './pats'
 import { FREE_AGENT_KEY_LIMIT, PlanLimitError, resolveUserPlanContext } from './billing/entitlements'
 

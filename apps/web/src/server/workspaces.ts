@@ -21,7 +21,7 @@ import { ensureWorkspaceInviteSchema } from './db/migrate-workspaces'
 import { createNotification, notifyWorkspaceCollaborator } from './notifications-send'
 import { broadcastRealtimeEvent } from './realtime'
 import { assertCanCreateWorkspace, assertWorkspaceMemberCapacity } from './billing/entitlements'
-import { revokeWorkspaceAccessTokensForUser } from './pats'
+import { revokeWorkspaceAccessTokensForUser } from './pats.server'
 
 export type WorkspaceAccessScope = 'read' | 'write' | 'admin'
 

@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { scopeOk } from '../../../../server/api-v1'
 import { authenticateBearerRequest } from '../../../../server/bearer-auth'
 import { isBoundCollaboratorToken } from '../../../../server/access'
-import { TokenRateLimitError } from '../../../../server/pats'
+import { TokenRateLimitError } from '../../../../server/pats.server'
 import { searchSemantic, upsertVectors, generateEmbedding } from '../../../../server/vectorize'
 
 const corsHeaders = {

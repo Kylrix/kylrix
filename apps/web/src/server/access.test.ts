@@ -136,7 +136,7 @@ vi.mock('./db/schema', () => mocks.schema)
 vi.mock('./db/migrate-workspaces', () => ({
   ensureWorkspaceInviteSchema: mocks.ensureWorkspaceInviteSchema,
 }))
-vi.mock('./pats', () => ({
+vi.mock('./pats.server', () => ({
   getOwnedToken: mocks.getOwnedToken,
   isGrantActive: mocks.isGrantActive,
   listTokensForUser: mocks.listTokensForUser,

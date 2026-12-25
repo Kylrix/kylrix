@@ -122,7 +122,7 @@ import {
   revokeTokenForUser,
   scopeCatalog,
   updateTokenScopesForUser,
-} from '../../../server/pats'
+} from '../../../server/pats.server'
 import {
   apiCreateCollaboratorToken,
   apiGetCollaboratorToken,

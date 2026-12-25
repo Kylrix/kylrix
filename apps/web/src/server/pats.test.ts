@@ -214,9 +214,13 @@ vi.mock('./db/client', () => ({
 vi.mock('./db/schema', () => mocks.schema)
 
 import {
+  createToken,
+  listTokens,
+  revokeToken,
+} from './pats'
+import {
   PAT_SCOPES,
   TokenRateLimitError,
-  createToken,
   createTokenForUser,
   getEnclaveEnvelopeForPat,
   getOwnedToken,
@@ -225,11 +229,9 @@ import {
   isGrantActive,
   isPatCategory,
   listFirstPartyClientsForUser,
-  listTokens,
   listTokensForUser,
   mintScopedTokenForUser,
   normalizeScopes,
-  revokeToken,
   revokeTokenForUser,
   revokeWorkspaceAccessTokensForUser,
   scopeCatalog,
@@ -237,7 +239,7 @@ import {
   updateCollaboratorGrantForUser,
   updateTokenScopesForUser,
   verifyBearer,
-} from './pats'
+} from './pats.server'
 
 const SCHEMA_NAMES = [
   'api_keys',

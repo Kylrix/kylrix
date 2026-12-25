@@ -256,7 +256,7 @@ vi.mock('./admin', () => ({
   runAdminOperation: h.runAdminOperation,
 }))
 
-vi.mock('./pats', () => ({
+vi.mock('./pats.server', () => ({
   getOwnedToken: h.getOwnedToken,
   scopeCatalog: h.scopeCatalog,
   updateTokenScopesForUser: h.updateTokenScopesForUser,

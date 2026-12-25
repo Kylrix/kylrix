@@ -21,7 +21,7 @@ import {
   listTokensForUser,
   revokeTokenForUser,
   scopesToPermissions,
-} from './pats'
+} from './pats.server'
 import type { BearerAuth, PatScope, TokenView } from './pats'
 import { userHasTeamsAccess } from './billing/entitlements'
 
