@@ -23,6 +23,7 @@
 
 <p align="center">
   <a href="https://kylrix.tech"><img src="https://img.shields.io/badge/Web_App-Launch_Live-EC4899?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Web App"></a>
+  <a href="https://www.producthunt.com/posts/kylrix-2"><img src="https://img.shields.io/badge/Product_Hunt-Launching_Today-DA552F?style=for-the-badge&logo=producthunt&logoColor=white" alt="Kylrix on Product Hunt"></a>
   <a href="https://kylrix.github.io/kylrix/"><img src="https://img.shields.io/badge/Docs-Read-0EA5E9?style=for-the-badge&logo=readthedocs&logoColor=white" alt="Documentation"></a>
   <a href="docs/mcp.md"><img src="https://img.shields.io/badge/MCP_Server-Connect-8B5CF6?style=for-the-badge&logo=anthropic&logoColor=white" alt="MCP"></a>
   <a href="#quick-start"><img src="https://img.shields.io/badge/CLI-Install_%26_Run-4F46E5?style=for-the-badge&logo=gnome-terminal&logoColor=white" alt="CLI"></a>
