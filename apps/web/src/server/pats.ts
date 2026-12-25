@@ -5,9 +5,13 @@ import type { PatScope } from './scopes'
 import {
   createTokenForUser,
   listTokensForUser,
+  ensureTokenSchema,
   normalizeScopes,
   revokeTokenForUser,
+  revokeWorkspaceAccessTokensForUser,
 } from './pats.server'
+
+export { ensureTokenSchema, revokeWorkspaceAccessTokensForUser }
 
 export type { PatScope }
 

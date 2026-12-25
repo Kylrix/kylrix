@@ -281,7 +281,7 @@ function renderInline(
 ): string {
   let output = ''
   let cursor = 0
-  const source = String(raw ?? '')
+  const source = String(raw)
   const lmx = isLmxMode(mode)
   const tokenRe =
     /\*\*([\s\S]+?)\*\*|\*([^*\n]+?)\*|\[([^\]]+)\]\(([^)\s]+)\)|\{username\}|\{unsubscribe_link\}/gi
@@ -291,8 +291,9 @@ function renderInline(
       output += escapeHtml(source.slice(cursor, match.index))
     }
     cursor = match.index + match[0].length
-    if (match[1] !== undefined) {
-      const inner = renderInline(match[1], mode, username)
+    const groups = match as unknown as Array<string | undefined>
+    if (groups[1] !== undefined) {
+      const inner = renderInline(groups[1], mode, username)
       if (lmx && /^<Link\b[\s\S]*<\/Link>$/.test(inner)) {
         output += inner
       } else {
@@ -300,14 +301,14 @@ function renderInline(
       }
       continue
     }
-    if (match[2] !== undefined) {
-      const inner = renderInline(match[2], mode, username)
+    if (groups[2] !== undefined) {
+      const inner = renderInline(groups[2], mode, username)
       output += lmx ? `<Em>${inner}</Em>` : `<em>${inner}</em>`
       continue
     }
-    if (match[3] !== undefined && match[4] !== undefined) {
-      const label = renderInline(match[3], mode, username)
-      const href = match[4].trim()
+    if (groups[3] !== undefined && groups[4] !== undefined) {
+      const label = renderInline(groups[3], mode, username)
+      const href = groups[4].trim()
       if (!isSafeHref(href)) {
         output += label
         continue
@@ -341,7 +342,7 @@ function renderPlainInline(
 ): string {
   let output = ''
   let cursor = 0
-  const source = String(raw ?? '')
+  const source = String(raw)
   const tokenRe = /\{username\}|\{unsubscribe_link\}/gi
   let match: RegExpExecArray | null
   while ((match = tokenRe.exec(source)) !== null) {
@@ -358,7 +359,7 @@ function renderPlainInline(
 }
 
 function splitBlocks(body: string): string[] {
-  return String(body ?? '')
+  return String(body)
     .replace(/\r\n/g, '\n')
     .split(/\n\s*\n/)
     .map((block) =>
@@ -541,7 +542,7 @@ export function renderAdminEmailText(
   body: string,
   username = 'nathfavour',
 ): string {
-  return String(body ?? '')
+  return String(body)
     .replace(/\{username\}/gi, username || 'there')
     .replace(/\{unsubscribe_link\}/gi, 'Unsubscribe')
 }

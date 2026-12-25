@@ -167,18 +167,18 @@ export async function listLoopsMailingLists(): Promise<LoopsMailingList[]> {
   let cursor: string | null = null
   for (let page = 0; page < 5; page++) {
     const query = `perPage=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`
-    const response = await loopsRequest<unknown>('GET', `/v1/mailing-lists?${query}`)
+    const response: unknown = await loopsRequest<unknown>('GET', `/v1/mailing-lists?${query}`)
     const data = Array.isArray(response)
       ? response
-      : Array.isArray((response as { data?: unknown[] })?.data)
+      : Array.isArray((response as { data?: unknown[] }).data)
         ? (response as { data: unknown[] }).data
         : []
     for (const entry of data) {
       const list = parseMailingList(entry)
       if (list) lists.push(list)
     }
-    const pagination = (response as { pagination?: { nextCursor?: string | null } })?.pagination
-    const next = pagination?.nextCursor ? String(pagination.nextCursor) : ''
+    const pagination: { nextCursor?: string | null } | undefined = (response as { pagination?: { nextCursor?: string | null } }).pagination
+    const next: string = pagination?.nextCursor ? String(pagination.nextCursor) : ''
     if (!next || next === cursor) break
     cursor = next
   }
@@ -192,7 +192,7 @@ export async function listLoopsContactProperties(): Promise<LoopsContactProperty
   )
   const entries = Array.isArray(response)
     ? response
-    : Array.isArray((response as { data?: unknown[] })?.data)
+    : Array.isArray((response as { data?: unknown[] }).data)
       ? (response as { data: unknown[] }).data
       : []
   return entries
@@ -245,7 +245,7 @@ export async function upsertLoopsContact(
   input: Record<string, unknown>,
 ): Promise<{ id: string | null }> {
   const response = await loopsRequest<{ id?: string }>('PUT', '/v1/contacts/update', input)
-  return { id: response?.id ? String(response.id) : null }
+  return { id: response.id ? String(response.id) : null }
 }
 
 export async function createLoopsMailingList(input: {

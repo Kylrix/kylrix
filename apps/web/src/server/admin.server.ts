@@ -1316,14 +1316,14 @@ function mapAdminEmailTemplate(
   return {
     id: row.id,
     name: row.name,
-    description: row.description ?? '',
+    description: row.description,
     subject: row.subject,
-    previewText: row.previewText ?? '',
-    fromName: row.fromName ?? '',
-    fromEmail: row.fromEmail ?? '',
-    replyToEmail: row.replyToEmail ?? '',
+    previewText: row.previewText,
+    fromName: row.fromName,
+    fromEmail: row.fromEmail,
+    replyToEmail: row.replyToEmail,
     body: row.body,
-    category: row.category ?? '',
+    category: row.category,
     isSeeded: Boolean(row.isSeeded),
     loopsCampaignId: row.loopsCampaignId ?? null,
     loopsEmailMessageId: row.loopsEmailMessageId ?? null,
@@ -1957,7 +1957,7 @@ function mapAdminEmailRecipient(row: {
     Boolean(Number(row.emailVerified)) ||
     String(row.emailVerified ?? '').toLowerCase() === 'true'
   return {
-    id: String(row.id ?? ''),
+    id: String(row.id),
     name,
     email,
     username: resolved.username,
@@ -1998,7 +1998,6 @@ async function queryAdminEmailRecipients(
   const whereSql = `WHERE ${conditions.join(' AND ')}`
   const searchConditions = [`TRIM(COALESCE(email, '')) <> ''`]
   if (search) {
-    const pattern = `%${search}%`
     searchConditions.push(
       `(LOWER(COALESCE(id, '')) LIKE ? OR LOWER(COALESCE(name, '')) LIKE ? OR LOWER(COALESCE(email, '')) LIKE ? OR LOWER(COALESCE(username, '')) LIKE ? OR LOWER(COALESCE(display_username, '')) LIKE ?)`,
     )
@@ -2316,10 +2315,9 @@ async function syncAdminEmailContactsForRecipients(
   }
 
   const worker = async () => {
-    while (true) {
+    while (nextIndex < recipients.length) {
       const index = nextIndex
       nextIndex += 1
-      if (index >= recipients.length) return
       const recipient = recipients[index]
       await waitForSlot()
       try {

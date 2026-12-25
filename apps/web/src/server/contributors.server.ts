@@ -3,7 +3,7 @@ import { and, eq } from 'drizzle-orm'
 import { auth } from './auth'
 import { db, schema } from './db/client'
 
-import type { ContributorOverview } from './contributors'
+import type { ContributorOverview, ContributorCommit } from './contributors'
 
 type GithubCommit = {
   sha?: string

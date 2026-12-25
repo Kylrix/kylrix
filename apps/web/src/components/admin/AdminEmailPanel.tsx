@@ -180,7 +180,7 @@ export function AdminEmailPanel() {
       if (current && templates.some((template) => template.id === current)) return current
       return (
         templates.find((template) => template.id === DEFAULT_EMAIL_TEMPLATE_ID)?.id ??
-        templates[0]?.id ??
+        templates.at(0)?.id ??
         null
       )
     })
