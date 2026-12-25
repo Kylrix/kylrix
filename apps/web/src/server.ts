@@ -3,6 +3,7 @@ import { DurableObject } from 'cloudflare:workers'
 import { runDueScheduledJobs } from './server/scheduler'
 import { ensureDatabaseReady } from './server/db/client'
 import { ensureTrashSchema } from './server/db/migrate-trash'
+import { ensureFeedSchema } from './server/db/migrate-feed'
 import { purgeExpiredTrash } from './server/trash.server'
 import { purgeInactiveUnverifiedAccounts } from './server/unverified-cleanup'
 import { ensureAtRestKeyReady } from './server/at-rest-init'
@@ -433,6 +434,11 @@ async function handleFetch(
         message: error instanceof Error ? error.message : String(error),
       })
     })
+    await ensureFeedSchema().catch((error) => {
+      logEvent('error', 'feed_schema.ensure_failed', {
+        message: error instanceof Error ? error.message : String(error),
+      })
+    })
     await ensureAtRestKeyReady().catch((error) => {
       logEvent('error', 'at_rest.key_init_failed', {
         message: error instanceof Error ? error.message : String(error),
@@ -514,6 +520,7 @@ async function runAtRestBackfill(): Promise<void> {
 
 async function handleScheduled(controller: ScheduledController, env: WorkerEnv): Promise<void> {
   await ensureTrashSchema().catch(() => undefined)
+  await ensureFeedSchema().catch(() => undefined)
   await runAtRestBackfill()
   const requestedAt = controller.scheduledTime ?? Date.now()
   const message = { type: JOB_MESSAGE_TYPE, requestedAt }
@@ -566,6 +573,7 @@ async function handleScheduled(controller: ScheduledController, env: WorkerEnv):
 
 async function handleQueue(batch: QueueBatch, _env: WorkerEnv): Promise<void> {
   await ensureTrashSchema().catch(() => undefined)
+  await ensureFeedSchema().catch(() => undefined)
   await runAtRestBackfill()
   const jobMessages: QueueMessage[] = []
   for (const message of batch.messages) {
