@@ -91,7 +91,8 @@ function SponsorPanelContent({ api, signedIn }: { api: SidebarLayerApi; signedIn
       .then((next) => {
         if (cancelled) return
         setData(next)
-        if (next.viewerName) setName((current) => current || next.viewerName || '')
+        const suggested = next.viewerUsername ?? next.viewerName ?? ''
+        if (suggested) setName((current) => current || suggested)
       })
       .catch(() => undefined)
     return () => {
@@ -112,7 +113,7 @@ function SponsorPanelContent({ api, signedIn }: { api: SidebarLayerApi; signedIn
         data: {
           amountUsd: amount,
           tier: resolvedBadge?.tier ?? 'supporter',
-          sponsorName: name.trim() || null,
+          sponsorName: isAnonymous ? null : name.trim() || null,
           sponsorUrl: url.trim() || null,
           sponsorMessage: message.trim() || null,
           isPublic,
@@ -310,10 +311,11 @@ function SponsorPanelContent({ api, signedIn }: { api: SidebarLayerApi; signedIn
                 />
                 <input
                   value={name}
-                  disabled={isAnonymous}
                   onChange={(event) => setName(event.target.value)}
-                  placeholder={data?.viewerName ?? 'Your name or handle'}
-                  className="w-full rounded-lg border border-white/[0.1] bg-[var(--ob-canvas)] py-2 pl-8 pr-3 text-xs text-white outline-none placeholder:text-[var(--ob-text-strong)] focus:border-[#6366F1] disabled:opacity-40"
+                  placeholder={
+                    data?.viewerUsername ? `@${data.viewerUsername}` : data?.viewerName ?? 'Your name or handle'
+                  }
+                  className="w-full rounded-lg border border-white/[0.1] bg-[var(--ob-canvas)] py-2 pl-8 pr-3 text-xs text-white outline-none placeholder:text-[var(--ob-text-strong)] focus:border-[#6366F1]"
                 />
               </div>
             </label>

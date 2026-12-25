@@ -109,11 +109,11 @@ function TierChip({ tier, name }: { tier?: string | null; name?: string }) {
 }
 
 function SponsorPage() {
-  const { sponsors, badges, viewerName, signedIn } = Route.useLoaderData()
+  const { sponsors, badges, viewerName, viewerUsername, signedIn } = Route.useLoaderData()
 
   const [tab, setTab] = useState<'sponsor' | 'wall'>('sponsor')
   const [amountInput, setAmountInput] = useState('25')
-  const [name, setName] = useState(viewerName ?? '')
+  const [name, setName] = useState(viewerUsername ?? viewerName ?? '')
   const [url, setUrl] = useState('')
   const [message, setMessage] = useState('')
   const [isPublic, setIsPublic] = useState(true)
@@ -132,7 +132,7 @@ function SponsorPage() {
         data: {
           amountUsd: amount,
           tier: resolvedBadge?.tier ?? 'supporter',
-          sponsorName: name.trim() || null,
+          sponsorName: isAnonymous ? null : name.trim() || null,
           sponsorUrl: url.trim() || null,
           sponsorMessage: message.trim() || null,
           isPublic,
@@ -390,11 +390,12 @@ function SponsorPage() {
                         <input
                           id="sponsor-name"
                           type="text"
-                          disabled={isAnonymous}
                           value={name}
                           onChange={(event) => setName(event.target.value)}
-                          placeholder={viewerName ?? 'Your name or handle'}
-                          className="w-full rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] py-2 pl-9 pr-3 text-xs text-[var(--ob-text)] outline-none focus:border-[var(--ob-primary)] disabled:opacity-40"
+                          placeholder={
+                            viewerUsername ? `@${viewerUsername}` : viewerName ?? 'Your name or handle'
+                          }
+                          className="w-full rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] py-2 pl-9 pr-3 text-xs text-[var(--ob-text)] outline-none focus:border-[var(--ob-primary)]"
                         />
                       </div>
                     </div>

@@ -7,6 +7,7 @@ import { db, schema } from './db/client'
 import { resolveCryptoBillingAdapter } from './billing/providers'
 import { registerPendingCheckout } from './billing/pending'
 import { resolveBillingNotifyUrl, resolveBillingSuccessUrl } from './billing/urls'
+import { ensureUsernameForUser } from './usernames'
 
 import { SPONSOR_BADGE_DEFINITIONS, resolveBadgeForAmount } from '../lib/sponsorship-badges'
 
@@ -244,6 +245,7 @@ export type SponsorPageData = {
   sponsors: Sponsorship[]
   badges: UserBadge[]
   viewerName: string | null
+  viewerUsername: string | null
   signedIn: boolean
 }
 
@@ -253,10 +255,27 @@ export const __serverFn_getSponsorPageData_handler = async (): Promise<SponsorPa
       listPublicSponsors(60),
       session ? getUserBadges(session.user.id) : Promise.resolve([]),
     ])
+    let viewerUsername: string | null = null
+    if (session) {
+      viewerUsername =
+        'username' in session.user &&
+        typeof session.user.username === 'string' &&
+        session.user.username.trim()
+          ? session.user.username.trim()
+          : null
+      if (!viewerUsername) {
+        viewerUsername = await ensureUsernameForUser({
+          id: session.user.id,
+          email: session.user.email,
+          name: session.user.name,
+        }).catch(() => null)
+      }
+    }
     return {
       sponsors,
       badges,
       viewerName: session?.user.name ?? null,
+      viewerUsername,
       signedIn: Boolean(session),
     }
   }
@@ -324,7 +343,13 @@ export const __serverFn_createSponsorshipCheckout_handler = async ({ data }: { d
     const userId = session?.user.id ?? 'guest_sponsor'
     const resolvedTier = resolveBadgeForAmount(data.amountUsd)?.tier ?? 'supporter'
     const planId = `SPONSOR_${resolvedTier.toUpperCase()}`
-    const safeName = data.isAnonymous ? 'Anonymous' : data.sponsorName || session?.user.name || null
+    const sessionUsername =
+      session && 'username' in session.user && typeof session.user.username === 'string'
+        ? session.user.username
+        : null
+    const safeName = data.isAnonymous
+      ? 'Anonymous'
+      : data.sponsorName || session?.user.name || sessionUsername || null
     const sponsorEmail = session?.user.email ?? null
 
     const notify = new URL(resolveBillingNotifyUrl())
