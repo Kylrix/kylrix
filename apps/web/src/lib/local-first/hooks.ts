@@ -120,6 +120,12 @@ export function useLocalRows<T extends LocalRow>(kind: ObjectKind) {
     }
     const unsubscribe = subscribeLocalChanges((change) => {
       if (change.store !== storeName) return
+      if (change.batch) {
+        setRows(listLocalRowsSync(kind) as unknown as T[])
+        setReady(true)
+        scheduleReload()
+        return
+      }
       if (change.removed) {
         setRows((previous) => previous.filter((row) => row.id !== change.id))
       } else if (change.record && typeof change.record === 'object' && change.record.id) {
@@ -172,7 +178,14 @@ export function useLiveObjectRow<T extends LocalRow>(
     let cancelled = false
     setRow(readSync())
     const unsub = subscribeLocalChanges((change) => {
-      if (change.store === STORE_BY_KIND[kind] && change.id === id) {
+      if (change.store === STORE_BY_KIND[kind] && (change.id === id || change.batch)) {
+        if (change.batch) {
+          const changed = Array.isArray(change.records)
+            ? change.records.some((record) => record.id === id)
+            : change.id === id
+          if (changed) setRow(readSync())
+          return
+        }
         if (change.removed) {
           setRow(readSync())
         } else if (change.record && typeof change.record === 'object' && change.record.id) {

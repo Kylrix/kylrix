@@ -1129,6 +1129,29 @@ export async function markInboxRead(
   return { id: conversationId, lastReadAt: now }
 }
 
+async function queryInboxChannels(
+  conversation: ConversationRow,
+  actorId: string,
+): Promise<InboxChannel[]> {
+  if (!inboxTypeSupportsChannels(conversation.inboxType || 'direct')) return []
+  let rows = await db
+    .select()
+    .from(inboxChannels)
+    .where(eq(inboxChannels.conversationId, conversation.id))
+    .orderBy(asc(inboxChannels.position), asc(inboxChannels.createdAt))
+    .limit(200)
+  if (rows.length === 0) {
+    await ensureDefaultChannel(conversation.id, actorId)
+    rows = await db
+      .select()
+      .from(inboxChannels)
+      .where(eq(inboxChannels.conversationId, conversation.id))
+      .orderBy(asc(inboxChannels.position), asc(inboxChannels.createdAt))
+      .limit(200)
+  }
+  return rows.map(toChannelDto)
+}
+
 export async function listInboxChannels(
   userId: string,
   conversationId: string,
@@ -1140,23 +1163,7 @@ export async function listInboxChannels(
     options.asAgentId,
     options.authAgentId,
   )
-  if (!inboxTypeSupportsChannels(conversation.inboxType || 'direct')) return []
-  let rows = await db
-    .select()
-    .from(inboxChannels)
-    .where(eq(inboxChannels.conversationId, conversationId))
-    .orderBy(asc(inboxChannels.position), asc(inboxChannels.createdAt))
-    .limit(200)
-  if (rows.length === 0) {
-    await ensureDefaultChannel(conversationId, actor.id)
-    rows = await db
-      .select()
-      .from(inboxChannels)
-      .where(eq(inboxChannels.conversationId, conversationId))
-      .orderBy(asc(inboxChannels.position), asc(inboxChannels.createdAt))
-      .limit(200)
-  }
-  return rows.map(toChannelDto)
+  return queryInboxChannels(conversation, actor.id)
 }
 
 export async function createInboxChannel(
@@ -1376,24 +1383,15 @@ async function resolveChannelForMessage(
   throw new InboxError(404, 'Channel not found in this inbox')
 }
 
-export async function listInboxMessages(
-  userId: string,
-  conversationId: string,
+async function queryInboxMessages(
+  conversation: ConversationRow,
   options: {
     channelId?: string | null
     before?: string | null
     limit?: number
-    asAgentId?: string | null
-    authAgentId?: string | null
   } = {},
 ): Promise<InboxMessage[]> {
-  await ensureInboxSchema()
-  const { conversation } = await assertConversationAccess(
-    userId,
-    conversationId,
-    options.asAgentId,
-    options.authAgentId,
-  )
+  const conversationId = conversation.id
   const limit = clampLimit(options.limit, 120)
   const filters: SQL[] = [eq(messages.conversationId, conversationId)]
   if (options.channelId !== undefined) {
@@ -1431,6 +1429,27 @@ export async function listInboxMessages(
   const ordered = rows.reverse()
   const profiles = await loadPrincipalProfiles(ordered.map((row) => row.senderId))
   return ordered.map((row) => toMessageDto(row, profiles))
+}
+
+export async function listInboxMessages(
+  userId: string,
+  conversationId: string,
+  options: {
+    channelId?: string | null
+    before?: string | null
+    limit?: number
+    asAgentId?: string | null
+    authAgentId?: string | null
+  } = {},
+): Promise<InboxMessage[]> {
+  await ensureInboxSchema()
+  const { conversation } = await assertConversationAccess(
+    userId,
+    conversationId,
+    options.asAgentId,
+    options.authAgentId,
+  )
+  return queryInboxMessages(conversation, options)
 }
 
 export async function upsertInboxMessage(
@@ -1524,13 +1543,7 @@ export async function upsertInboxMessage(
   return dto
 }
 
-export async function listInboxThreads(
-  userId: string,
-  conversationId: string,
-  options: { asAgentId?: string | null; authAgentId?: string | null } = {},
-): Promise<InboxThread[]> {
-  await ensureInboxSchema()
-  await assertConversationAccess(userId, conversationId, options.asAgentId, options.authAgentId)
+async function queryInboxThreads(conversationId: string): Promise<InboxThread[]> {
   const rows = await db
     .select({ thread: threads })
     .from(threads)
@@ -1544,6 +1557,35 @@ export async function listInboxThreads(
     .orderBy(desc(threads.updatedAt))
     .limit(100)
   return rows.map((row) => toThreadDto(row.thread, conversationId))
+}
+
+export async function listInboxThreads(
+  userId: string,
+  conversationId: string,
+  options: { asAgentId?: string | null; authAgentId?: string | null } = {},
+): Promise<InboxThread[]> {
+  await ensureInboxSchema()
+  await assertConversationAccess(userId, conversationId, options.asAgentId, options.authAgentId)
+  return queryInboxThreads(conversationId)
+}
+
+export async function getInboxConversationDetails(
+  userId: string,
+  conversationId: string,
+  options: { limit?: number; asAgentId?: string | null; authAgentId?: string | null } = {},
+): Promise<{ channels: InboxChannel[]; messages: InboxMessage[]; threads: InboxThread[] }> {
+  const { conversation, actor } = await assertConversationAccess(
+    userId,
+    conversationId,
+    options.asAgentId,
+    options.authAgentId,
+  )
+  const [channels, messages, threads] = await Promise.all([
+    queryInboxChannels(conversation, actor.id),
+    queryInboxMessages(conversation, { limit: options.limit ?? 200 }),
+    queryInboxThreads(conversationId),
+  ])
+  return { channels, messages, threads }
 }
 
 export async function createInboxThread(

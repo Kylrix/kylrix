@@ -90,20 +90,26 @@ export async function saveLocalInboxConversation(
   await conversationStore.save(conversation)
 }
 
+export async function saveLocalInboxConversations(
+  conversations: LocalInboxConversation[],
+): Promise<void> {
+  await conversationStore.saveMany(conversations)
+}
+
 export async function deleteLocalInboxConversation(id: string): Promise<void> {
   await conversationStore.remove(id)
 }
 
-export async function applyRemoteInboxConversation(
+function mergeRemoteInboxConversation(
   conversation: InboxConversation,
-): Promise<LocalInboxConversation> {
+): LocalInboxConversation | null {
   const existing = getLocalStoreRecordSync<LocalInboxConversation>(
     'inboxConversations',
     conversation.id,
   )
-  if (existing?.pendingDelete) return existing
+  if (existing?.pendingDelete) return null
   if (existing?.pendingAction || existing?.pendingPatch) {
-    const merged: LocalInboxConversation = {
+    return {
       ...conversation,
       ...existing,
       participants:
@@ -114,18 +120,39 @@ export async function applyRemoteInboxConversation(
           ? existing.lastMessageAt
           : conversation.lastMessageAt,
     }
-    await conversationStore.save(merged)
-    return merged
   }
-  const clean: LocalInboxConversation = {
+  return {
     ...conversation,
     localOnly: false,
     pendingAction: undefined,
     pendingDelete: false,
     pendingPatch: null,
   }
-  await conversationStore.save(clean)
-  return clean
+}
+
+export async function applyRemoteInboxConversation(
+  conversation: InboxConversation,
+): Promise<LocalInboxConversation> {
+  const existing = getLocalStoreRecordSync<LocalInboxConversation>(
+    'inboxConversations',
+    conversation.id,
+  )
+  if (existing?.pendingDelete) return existing
+  const merged = mergeRemoteInboxConversation(conversation)
+  if (!merged) return existing ?? (conversation as LocalInboxConversation)
+  await conversationStore.save(merged)
+  return merged
+}
+
+export async function applyRemoteInboxConversations(
+  conversations: InboxConversation[],
+): Promise<void> {
+  const rows: LocalInboxConversation[] = []
+  for (const conversation of conversations) {
+    const merged = mergeRemoteInboxConversation(conversation)
+    if (merged) rows.push(merged)
+  }
+  if (rows.length > 0) await conversationStore.saveMany(rows)
 }
 
 export function listLocalInboxMessagesSync(
@@ -159,8 +186,16 @@ export async function getLocalInboxMessage(id: string): Promise<LocalInboxMessag
   return rows.find((row) => row.id === id) ?? null
 }
 
+export function getLocalInboxMessageSync(id: string): LocalInboxMessage | null {
+  return getLocalStoreRecordSync<LocalInboxMessage>('inboxMessages', id)
+}
+
 export async function saveLocalInboxMessage(message: LocalInboxMessage): Promise<void> {
   await messageStore.save(message)
+}
+
+export async function saveLocalInboxMessages(messages: LocalInboxMessage[]): Promise<void> {
+  await messageStore.saveMany(messages)
 }
 
 export async function deleteLocalInboxMessage(id: string): Promise<void> {
@@ -263,8 +298,16 @@ export async function getLocalInboxChannel(id: string): Promise<LocalInboxChanne
   return rows.find((row) => row.id === id) ?? null
 }
 
+export function getLocalInboxChannelSync(id: string): LocalInboxChannel | null {
+  return getLocalStoreRecordSync<LocalInboxChannel>('inboxChannels', id)
+}
+
 export async function saveLocalInboxChannel(channel: LocalInboxChannel): Promise<void> {
   await channelStore.save(channel)
+}
+
+export async function saveLocalInboxChannels(channels: LocalInboxChannel[]): Promise<void> {
+  await channelStore.saveMany(channels)
 }
 
 export async function deleteLocalInboxChannel(id: string): Promise<void> {
@@ -315,8 +358,16 @@ export async function getLocalInboxThread(id: string): Promise<LocalInboxThread 
   return rows.find((row) => row.id === id) ?? null
 }
 
+export function getLocalInboxThreadSync(id: string): LocalInboxThread | null {
+  return getLocalStoreRecordSync<LocalInboxThread>('inboxThreads', id)
+}
+
 export async function saveLocalInboxThread(thread: LocalInboxThread): Promise<void> {
   await threadStore.save(thread)
+}
+
+export async function saveLocalInboxThreads(threads: LocalInboxThread[]): Promise<void> {
+  await threadStore.saveMany(threads)
 }
 
 export async function deleteLocalInboxThread(id: string): Promise<void> {
@@ -372,10 +423,22 @@ export async function getLocalInboxThreadMessage(
   return rows.find((row) => row.id === id) ?? null
 }
 
+export function getLocalInboxThreadMessageSync(
+  id: string,
+): LocalInboxThreadMessage | null {
+  return getLocalStoreRecordSync<LocalInboxThreadMessage>('inboxThreadMessages', id)
+}
+
 export async function saveLocalInboxThreadMessage(
   message: LocalInboxThreadMessage,
 ): Promise<void> {
   await threadMessageStore.save(message)
+}
+
+export async function saveLocalInboxThreadMessages(
+  messages: LocalInboxThreadMessage[],
+): Promise<void> {
+  await threadMessageStore.saveMany(messages)
 }
 
 export async function deleteLocalInboxThreadMessage(id: string): Promise<void> {

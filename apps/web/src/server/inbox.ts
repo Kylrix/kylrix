@@ -10,6 +10,7 @@ import {
   deleteInboxConversation,
   ensureWorkspaceInbox,
   getInboxConversation,
+  getInboxConversationDetails,
   listInboxChannels,
   listInboxConversations,
   listInboxMessages,
@@ -65,6 +66,16 @@ export const getInboxConversationFn = createServerFn({ method: 'GET' })
   .handler(async ({ data }) => {
     const userId = await requireUserId()
     return getInboxConversation(userId, data.conversationId)
+  })
+
+export const getInboxConversationDetailsFn = createServerFn({ method: 'GET' })
+  .validator((input: { conversationId: string; limit?: number }) => ({
+    conversationId: String(input.conversationId),
+    limit: input.limit ? Number(input.limit) : undefined,
+  }))
+  .handler(async ({ data }) => {
+    const userId = await requireUserId()
+    return getInboxConversationDetails(userId, data.conversationId, { limit: data.limit })
   })
 
 export const syncInboxConversationFn = createServerFn({ method: 'POST' })

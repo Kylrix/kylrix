@@ -418,9 +418,21 @@ export function connectRealtime(userId: string | null): () => void {
       socket = null
     }
   }
+  const onVisible = () => {
+    if (typeof document === 'undefined' || document.visibilityState !== 'visible') return
+    attempts = 0
+    pollAttempts = 0
+    resetAnnounced()
+    clearPoll()
+    if (!socket || socket.readyState === WebSocket.CLOSED || socket.readyState === WebSocket.CLOSING) {
+      void open()
+    }
+    void poll()
+  }
 
   window.addEventListener('online', onOnline)
   window.addEventListener('offline', onOffline)
+  document.addEventListener('visibilitychange', onVisible)
   void open()
   void poll()
 
@@ -430,6 +442,7 @@ export function connectRealtime(userId: string | null): () => void {
     clearPoll()
     window.removeEventListener('online', onOnline)
     window.removeEventListener('offline', onOffline)
+    document.removeEventListener('visibilitychange', onVisible)
     if (socket) {
       try {
         socket.close()

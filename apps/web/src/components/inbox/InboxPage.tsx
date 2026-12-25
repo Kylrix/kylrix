@@ -567,9 +567,6 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
   const composerRef = useRef<HTMLTextAreaElement | null>(null)
   const messagesEndRef = useRef<HTMLDivElement | null>(null)
   const processedAgentRef = useRef<string | null>(null)
-  const hydratedConversationsRef = useRef<Set<string>>(new Set())
-  const hydratedThreadsRef = useRef<Set<string>>(new Set())
-  const hydratedScopeRef = useRef<string | null>(null)
   const scopeRef = useRef<string | null>(null)
 
   const ownedAgents = useMemo(
@@ -655,17 +652,39 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
     return () => window.removeEventListener('kylrix:inbox-new', onNew)
   }, [])
 
+  const hasExpectedInboxConversation = useMemo(
+    () => Boolean(expectedInboxId && conversations.some((conversation) => conversation.id === expectedInboxId)),
+    [expectedInboxId, conversations],
+  )
+
   useEffect(() => {
-    if (!expectedInboxId) return
-    if (conversations.some((conversation) => conversation.id === expectedInboxId)) return
-    if (hydratedScopeRef.current === expectedInboxId) return
-    hydratedScopeRef.current = expectedInboxId
-    void hydrateInboxConversationList().catch(() => {
-      if (hydratedScopeRef.current === expectedInboxId) {
-        hydratedScopeRef.current = null
+    if (!expectedInboxId || hasExpectedInboxConversation) return
+    let cancelled = false
+    let attempts = 0
+    let retryTimer: number | null = null
+    const load = () => {
+      if (retryTimer !== null) {
+        window.clearTimeout(retryTimer)
+        retryTimer = null
       }
-    })
-  }, [expectedInboxId, conversations])
+      void hydrateInboxConversationList().catch(() => {
+        if (cancelled || attempts >= 3) return
+        attempts += 1
+        retryTimer = window.setTimeout(load, 500 * attempts)
+      })
+    }
+    load()
+    const onOnline = () => {
+      attempts = 0
+      load()
+    }
+    window.addEventListener('online', onOnline)
+    return () => {
+      cancelled = true
+      if (retryTimer !== null) window.clearTimeout(retryTimer)
+      window.removeEventListener('online', onOnline)
+    }
+  }, [expectedInboxId, hasExpectedInboxConversation])
 
   useEffect(() => {
     if (!user || !initialAgentId) return
@@ -775,38 +794,84 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
     setReplyTarget(null)
   }, [channelId])
 
-  useEffect(() => {
-    if (!user?.id || !selectedConversation) return
-    const localSelected = rawConversations.find((row) => row.id === selectedConversation.id)
-    if (localSelected?.pendingAction || localSelected?.pendingDelete || localSelected?.localOnly) {
-      return
-    }
-    if (hydratedConversationsRef.current.has(selectedConversation.id)) return
-    hydratedConversationsRef.current.add(selectedConversation.id)
-    void hydrateInboxConversationDetails(selectedConversation.id).catch(() => undefined)
-  }, [rawConversations, selectedConversation, user?.id])
+  const selectedConversationId = selectedConversation?.id ?? null
+  const selectedConversationBlocked = Boolean(
+    selectedConversation &&
+      (selectedConversation.pendingAction ||
+        selectedConversation.pendingDelete ||
+        selectedConversation.localOnly),
+  )
+  const activeThreadConversationId = activeThread?.conversationId ?? null
+  const activeThreadBlocked = Boolean(activeThread && (activeThread.pendingAction || activeThread.localOnly))
 
   useEffect(() => {
-    if (!activeThreadId) return
-    const thread = rawThreads.find((row) => row.id === activeThreadId)
-    if (!thread || thread.pendingAction || thread.localOnly) return
-    if (hydratedThreadsRef.current.has(activeThreadId)) return
-    hydratedThreadsRef.current.add(activeThreadId)
-    void hydrateInboxThreadMessages(activeThreadId, thread.conversationId).catch(() => undefined)
-  }, [activeThreadId, rawThreads])
+    if (!user?.id || !selectedConversationId || selectedConversationBlocked) return
+    let cancelled = false
+    let attempts = 0
+    let retryTimer: number | null = null
+    const load = () => {
+      if (retryTimer !== null) {
+        window.clearTimeout(retryTimer)
+        retryTimer = null
+      }
+      void hydrateInboxConversationDetails(selectedConversationId).catch(() => {
+        if (cancelled || attempts >= 3) return
+        attempts += 1
+        retryTimer = window.setTimeout(load, 400 * attempts)
+      })
+    }
+    load()
+    const onOnline = () => {
+      attempts = 0
+      load()
+    }
+    window.addEventListener('online', onOnline)
+    return () => {
+      cancelled = true
+      if (retryTimer !== null) window.clearTimeout(retryTimer)
+      window.removeEventListener('online', onOnline)
+    }
+  }, [user?.id, selectedConversationId, selectedConversationBlocked])
+
+  useEffect(() => {
+    if (!activeThreadId || activeThreadBlocked) return
+    let cancelled = false
+    let attempts = 0
+    let retryTimer: number | null = null
+    const load = () => {
+      if (retryTimer !== null) {
+        window.clearTimeout(retryTimer)
+        retryTimer = null
+      }
+      void hydrateInboxThreadMessages(activeThreadId, activeThreadConversationId).catch(() => {
+        if (cancelled || attempts >= 3) return
+        attempts += 1
+        retryTimer = window.setTimeout(load, 400 * attempts)
+      })
+    }
+    load()
+    const onOnline = () => {
+      attempts = 0
+      load()
+    }
+    window.addEventListener('online', onOnline)
+    return () => {
+      cancelled = true
+      if (retryTimer !== null) window.clearTimeout(retryTimer)
+      window.removeEventListener('online', onOnline)
+    }
+  }, [activeThreadId, activeThreadConversationId, activeThreadBlocked])
 
   useEffect(() => {
     if (!user?.id) return
     const onRealtimeConnected = () => {
       void hydrateInboxConversationList().catch(() => undefined)
-      const currentId = selectedConversation?.id
-      if (!currentId) return
-      hydratedConversationsRef.current.add(currentId)
-      void hydrateInboxConversationDetails(currentId).catch(() => undefined)
+      if (!selectedConversationId || selectedConversationBlocked) return
+      void hydrateInboxConversationDetails(selectedConversationId).catch(() => undefined)
     }
     window.addEventListener('kylrix:realtime:connected', onRealtimeConnected)
     return () => window.removeEventListener('kylrix:realtime:connected', onRealtimeConnected)
-  }, [user?.id, selectedConversation?.id])
+  }, [user?.id, selectedConversationId, selectedConversationBlocked])
 
   useEffect(() => {
     if (!selectedConversation || !user?.id) return

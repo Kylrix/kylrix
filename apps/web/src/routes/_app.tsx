@@ -108,22 +108,39 @@ function InboxBootstrapper() {
     const workspaceId = active && !active.isPersonal ? active.id : null
     const cacheKey = workspaceId ? `ws:${workspaceId}` : `me:${user.id}`
     let cancelled = false
+    let attempts = 0
+    let retryTimer: number | null = null
     const run = async () => {
-      await ensureActiveInbox({
-        cacheKey,
-        workspaceId,
-        workspaceName: workspaceId ? active?.name ?? defaultWorkspaceName : null,
-      }).catch(() => undefined)
-      if (cancelled) return
-      await hydrateInboxConversationList().catch(() => undefined)
+      if (retryTimer !== null) {
+        window.clearTimeout(retryTimer)
+        retryTimer = null
+      }
+      try {
+        await Promise.all([
+          ensureActiveInbox({
+            cacheKey,
+            workspaceId,
+            workspaceName: workspaceId ? active?.name ?? defaultWorkspaceName : null,
+          }),
+          hydrateInboxConversationList(),
+        ])
+      } catch {
+        if (cancelled || attempts >= 3) return
+        attempts += 1
+        retryTimer = window.setTimeout(() => {
+          void run()
+        }, 500 * attempts)
+      }
     }
     void run()
     const onOnline = () => {
+      attempts = 0
       void run()
     }
     window.addEventListener('online', onOnline)
     return () => {
       cancelled = true
+      if (retryTimer !== null) window.clearTimeout(retryTimer)
       window.removeEventListener('online', onOnline)
     }
   }, [user?.id, active?.id, active?.isPersonal, active?.name, defaultWorkspaceName])

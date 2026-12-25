@@ -1,13 +1,14 @@
 import {
   applyRemoteInboxConversation,
-  getLocalInboxChannel,
-  getLocalInboxMessage,
-  getLocalInboxThread,
-  getLocalInboxThreadMessage,
-  saveLocalInboxChannel,
-  saveLocalInboxMessage,
-  saveLocalInboxThread,
-  saveLocalInboxThreadMessage,
+  applyRemoteInboxConversations,
+  getLocalInboxChannelSync,
+  getLocalInboxMessageSync,
+  getLocalInboxThreadMessageSync,
+  getLocalInboxThreadSync,
+  saveLocalInboxChannels,
+  saveLocalInboxMessages,
+  saveLocalInboxThreadMessages,
+  saveLocalInboxThreads,
 } from '../offline/inbox-store'
 import type {
   LocalInboxChannel,
@@ -18,12 +19,10 @@ import type {
 import type { InboxConversation } from '../inbox'
 import {
   ensureWorkspaceInboxFn,
+  getInboxConversationDetailsFn,
   getInboxConversationFn,
-  listInboxChannelsFn,
   listInboxConversationsFn,
-  listInboxMessagesFn,
   listInboxThreadMessagesFn,
-  listInboxThreadsFn,
 } from '../../server/inbox'
 
 function isPendingRow(row: { pendingAction?: string; pendingDelete?: boolean; localOnly?: boolean } | null): boolean {
@@ -36,6 +35,9 @@ export async function mergeInboxConversation(conversation: InboxConversation): P
 
 const ensuredKeys = new Set<string>()
 const ensuredInflight = new Map<string, Promise<void>>()
+const conversationListInflight = new Map<number, Promise<void>>()
+const conversationDetailsInflight = new Map<string, Promise<void>>()
+const threadMessagesInflight = new Map<string, Promise<void>>()
 
 export async function ensureActiveInbox(input: {
   cacheKey: string
@@ -67,74 +69,102 @@ export async function hydrateInboxConversation(conversationId: string): Promise<
 }
 
 export async function hydrateInboxConversationList(limit = 200): Promise<void> {
-  const rows = await listInboxConversationsFn({ data: { limit } })
-  if (!Array.isArray(rows) || rows.length === 0) return
-  for (const conversation of rows) {
-    await mergeInboxConversation(conversation)
-  }
+  const inflight = conversationListInflight.get(limit)
+  if (inflight) return inflight
+  const run = (async () => {
+    const rows = await listInboxConversationsFn({ data: { limit } })
+    if (!Array.isArray(rows) || rows.length === 0) return
+    await applyRemoteInboxConversations(rows)
+  })().finally(() => {
+    conversationListInflight.delete(limit)
+  })
+  conversationListInflight.set(limit, run)
+  return run
 }
 
 export async function hydrateInboxConversationDetails(conversationId: string): Promise<void> {
-  const [channels, messages, threads] = await Promise.all([
-    listInboxChannelsFn({ data: { conversationId } }).catch(() => []),
-    listInboxMessagesFn({ data: { conversationId, limit: 200 } }).catch(() => []),
-    listInboxThreadsFn({ data: { conversationId } }).catch(() => []),
-  ])
-  for (const channel of channels) {
-    const existing = await getLocalInboxChannel(channel.id)
-    if (isPendingRow(existing)) continue
-    const clean: LocalInboxChannel = {
-      ...channel,
-      conversationId: channel.conversationId || conversationId,
-      localOnly: false,
-      pendingAction: undefined,
-      pendingDelete: false,
-      asAgentId: undefined,
+  const inflight = conversationDetailsInflight.get(conversationId)
+  if (inflight) return inflight
+  const run = (async () => {
+    const details = await getInboxConversationDetailsFn({
+      data: { conversationId, limit: 200 },
+    })
+    const channelRows = Array.isArray(details.channels) ? details.channels : []
+    const messageRows = Array.isArray(details.messages) ? details.messages : []
+    const threadRows = Array.isArray(details.threads) ? details.threads : []
+
+    const channels: LocalInboxChannel[] = []
+    for (const channel of channelRows) {
+      if (isPendingRow(getLocalInboxChannelSync(channel.id))) continue
+      channels.push({
+        ...channel,
+        conversationId: channel.conversationId || conversationId,
+        localOnly: false,
+        pendingAction: undefined,
+        pendingDelete: false,
+        asAgentId: undefined,
+      })
     }
-    await saveLocalInboxChannel(clean)
-  }
-  for (const message of messages) {
-    const existing = await getLocalInboxMessage(message.id)
-    if (isPendingRow(existing)) continue
-    const clean: LocalInboxMessage = {
-      ...message,
-      localOnly: false,
-      pendingAction: undefined,
-      pendingDelete: false,
-      asAgentId: undefined,
+
+    const messages: LocalInboxMessage[] = []
+    for (const message of messageRows) {
+      if (isPendingRow(getLocalInboxMessageSync(message.id))) continue
+      messages.push({
+        ...message,
+        localOnly: false,
+        pendingAction: undefined,
+        pendingDelete: false,
+        asAgentId: undefined,
+      })
     }
-    await saveLocalInboxMessage(clean)
-  }
-  for (const thread of threads) {
-    const existing = await getLocalInboxThread(thread.id)
-    if (isPendingRow(existing)) continue
-    const clean: LocalInboxThread = {
-      ...thread,
-      conversationId: thread.conversationId || conversationId,
-      localOnly: false,
-      pendingAction: undefined,
-      pendingDelete: false,
-      asAgentId: undefined,
+
+    const threads: LocalInboxThread[] = []
+    for (const thread of threadRows) {
+      if (isPendingRow(getLocalInboxThreadSync(thread.id))) continue
+      threads.push({
+        ...thread,
+        conversationId: thread.conversationId || conversationId,
+        localOnly: false,
+        pendingAction: undefined,
+        pendingDelete: false,
+        asAgentId: undefined,
+      })
     }
-    await saveLocalInboxThread(clean)
-  }
+
+    const writes: Promise<void>[] = []
+    if (channels.length > 0) writes.push(saveLocalInboxChannels(channels))
+    if (messages.length > 0) writes.push(saveLocalInboxMessages(messages))
+    if (threads.length > 0) writes.push(saveLocalInboxThreads(threads))
+    if (writes.length > 0) await Promise.all(writes)
+  })().finally(() => {
+    conversationDetailsInflight.delete(conversationId)
+  })
+  conversationDetailsInflight.set(conversationId, run)
+  return run
 }
 
 export async function hydrateInboxThreadMessages(threadId: string, conversationId?: string | null): Promise<void> {
-  const rows = await listInboxThreadMessagesFn({ data: { threadId, limit: 200 } })
-  if (!Array.isArray(rows)) return
-  for (const message of rows) {
-    const existing = await getLocalInboxThreadMessage(message.id)
-    if (isPendingRow(existing)) continue
-    const clean: LocalInboxThreadMessage = {
-      ...message,
-      conversationId: conversationId ?? undefined,
-      localOnly: false,
-      pendingAction: undefined,
-      pendingDelete: false,
-      asAgentId: undefined,
+  const inflight = threadMessagesInflight.get(threadId)
+  if (inflight) return inflight
+  const run = (async () => {
+    const rows = await listInboxThreadMessagesFn({ data: { threadId, limit: 200 } })
+    if (!Array.isArray(rows) || rows.length === 0) return
+    const messages: LocalInboxThreadMessage[] = []
+    for (const message of rows) {
+      if (isPendingRow(getLocalInboxThreadMessageSync(message.id))) continue
+      messages.push({
+        ...message,
+        conversationId: conversationId ?? undefined,
+        localOnly: false,
+        pendingAction: undefined,
+        pendingDelete: false,
+        asAgentId: undefined,
+      })
     }
-    await saveLocalInboxThreadMessage(clean)
-  }
+    if (messages.length > 0) await saveLocalInboxThreadMessages(messages)
+  })().finally(() => {
+    threadMessagesInflight.delete(threadId)
+  })
+  threadMessagesInflight.set(threadId, run)
+  return run
 }
-

@@ -7,11 +7,11 @@ import type {
   InboxThreadMessage,
 } from '../inbox'
 import {
-  getLocalInboxChannel,
-  getLocalInboxConversation,
-  getLocalInboxMessage,
-  getLocalInboxThread,
-  getLocalInboxThreadMessage,
+  getLocalInboxChannelSync,
+  getLocalInboxConversationSync,
+  getLocalInboxMessageSync,
+  getLocalInboxThreadMessageSync,
+  getLocalInboxThreadSync,
   saveLocalInboxChannel,
   saveLocalInboxConversation,
   saveLocalInboxMessage,
@@ -34,10 +34,10 @@ async function applyConversationPatch(
   if (!conversationId) return
   const patch = asRecord(rawPatch)
   if (!patch) return
-  let current = await getLocalInboxConversation(conversationId)
+  let current = getLocalInboxConversationSync(conversationId)
   if (!current) {
     await hydrateInboxConversation(conversationId).catch(() => undefined)
-    current = await getLocalInboxConversation(conversationId)
+    current = getLocalInboxConversationSync(conversationId)
   }
   if (!current || current.pendingDelete) return
   const markUnread = Boolean(
@@ -69,7 +69,7 @@ export async function applyRemoteInboxChange(
     case 'inbox': {
       if (detail.action === 'delete') {
         if (detail.id) {
-          const current = await getLocalInboxConversation(detail.id)
+          const current = getLocalInboxConversationSync(detail.id)
           if (current) await saveLocalInboxConversation({ ...current, pendingDelete: true })
         }
         return
@@ -83,7 +83,7 @@ export async function applyRemoteInboxChange(
     case 'inbox_message': {
       const message = asRecord(payload.message) as InboxMessage | null
       const existingMessage =
-        message && typeof message.id === 'string' ? await getLocalInboxMessage(message.id) : null
+        message && typeof message.id === 'string' ? getLocalInboxMessageSync(message.id) : null
       const isNewMessage = Boolean(
         message && typeof message.id === 'string' && !existingMessage,
       )
@@ -126,7 +126,7 @@ export async function applyRemoteInboxChange(
       if (detail.action === 'delete') {
         const id = detail.id ?? (typeof payload.id === 'string' ? payload.id : null)
         if (!id) return
-        const existing = await getLocalInboxChannel(id)
+        const existing = getLocalInboxChannelSync(id)
         if (existing) {
           await saveLocalInboxChannel({ ...existing, pendingDelete: true })
         }
@@ -150,7 +150,7 @@ export async function applyRemoteInboxChange(
       const conversationId =
         typeof payload.conversationId === 'string' ? payload.conversationId : null
       if (thread && typeof thread.id === 'string') {
-        const existing = await getLocalInboxThread(thread.id)
+        const existing = getLocalInboxThreadSync(thread.id)
         await saveLocalInboxThread({
           ...thread,
           conversationId: existing?.conversationId || conversationId || '',
@@ -163,7 +163,7 @@ export async function applyRemoteInboxChange(
       const messageId =
         typeof payload.messageId === 'string' ? payload.messageId : thread?.targetId
       if (messageId) {
-        const message = await getLocalInboxMessage(messageId)
+        const message = getLocalInboxMessageSync(messageId)
         if (message) {
           await saveLocalInboxMessage({
             ...message,
@@ -181,7 +181,7 @@ export async function applyRemoteInboxChange(
         typeof payload.threadId === 'string' ? payload.threadId : message?.threadId
       const existingMessage =
         message && typeof message.id === 'string'
-          ? await getLocalInboxThreadMessage(message.id)
+          ? getLocalInboxThreadMessageSync(message.id)
           : null
       const isNewMessage = Boolean(
         message && typeof message.id === 'string' && !existingMessage,
@@ -211,7 +211,7 @@ export async function applyRemoteInboxChange(
         }
       }
       if (threadId) {
-        const thread = await getLocalInboxThread(threadId)
+        const thread = getLocalInboxThreadSync(threadId)
         if (thread && message) {
           await saveLocalInboxThread({
             ...thread,

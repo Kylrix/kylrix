@@ -9,7 +9,9 @@ export type LocalChangeDetail = {
   store: string
   id: string
   record?: LocalRecord
+  records?: LocalRecord[]
   removed?: boolean
+  batch?: boolean
   cacheEntry?: CacheEntry<unknown>
 }
 
@@ -238,14 +240,21 @@ function applyCrossTabChange(detail: LocalChangeDetail | null | undefined): void
   }
   const target = runtime.targets.get(detail.store)
   if (target) {
-    if (detail.removed) {
+    if (Array.isArray(detail.records)) {
+      for (const record of detail.records) {
+        if (!record || typeof record !== 'object' || !record.id) continue
+        const key = target.keyOf(record)
+        target.records.set(key, record)
+        target.removed.delete(key)
+      }
+    } else if (detail.removed) {
       target.records.delete(detail.id)
       target.removed.add(detail.id)
     } else if (detail.record && typeof detail.record === 'object' && detail.record.id) {
       const key = target.keyOf(detail.record)
       target.records.set(key, detail.record)
       target.removed.delete(key)
-    } else {
+    } else if (!detail.batch) {
       target.records.delete(detail.id)
     }
   }
@@ -291,7 +300,7 @@ if (import.meta.hot) {
 function notifyChange(
   storeName: string,
   id: string,
-  extra: Pick<LocalChangeDetail, 'record' | 'removed' | 'cacheEntry'> = {},
+  extra: Omit<LocalChangeDetail, 'store' | 'id'> = {},
 ): void {
   const detail: LocalChangeDetail = { store: storeName, id, ...extra }
   if (typeof window !== 'undefined') {
@@ -430,6 +439,30 @@ export function createLocalStore<T extends LocalRecord>(
       await new Promise<void>((resolve) => {
         const tx = db.transaction(storeName, 'readwrite')
         tx.objectStore(storeName).put(record)
+        tx.oncomplete = () => resolve()
+        tx.onerror = () => resolve()
+        tx.onabort = () => resolve()
+      })
+    },
+    async saveMany(items: T[]): Promise<void> {
+      if (items.length === 0) return
+      const unique = new Map<string, T>()
+      for (const item of items) unique.set(keyOf(item), item)
+      const list = Array.from(unique.values())
+      const first = list[0]
+      if (!first) return
+      for (const item of list) {
+        const key = keyOf(item)
+        records.set(key, item)
+        removed.delete(key)
+      }
+      notifyChange(storeName, keyOf(first), { records: list, batch: true })
+      const db = await openDb()
+      if (!db) return
+      await new Promise<void>((resolve) => {
+        const tx = db.transaction(storeName, 'readwrite')
+        const store = tx.objectStore(storeName)
+        for (const item of list) store.put(item)
         tx.oncomplete = () => resolve()
         tx.onerror = () => resolve()
         tx.onabort = () => resolve()
