@@ -2610,10 +2610,13 @@ async function sendAdminEmailTemplateCore(
   }
 
   const unsubscribeUrl = appUrl('/settings')
-  const dataVariablesFallbacks = {
-    username: 'there',
-    unsubscribe_link: unsubscribeUrl,
+  const usesUsername = /\{username\}/i.test(template.body)
+  const usesUnsubscribeLink = /\{unsubscribe_link\}/i.test(template.body)
+  const dataVariablesFallbacks: Record<string, string> = {
+    ...(usesUsername ? { username: 'there' } : {}),
+    ...(usesUnsubscribeLink ? { unsubscribe_link: unsubscribeUrl } : {}),
   }
+  const hasDataVariablesFallbacks = Object.keys(dataVariablesFallbacks).length > 0
   const upToDate =
     Boolean(mapping.publishedEmailMessageId) &&
     mapping.templateUpdatedAt === template.updatedAt
@@ -2637,7 +2640,7 @@ async function sendAdminEmailTemplateCore(
       replyToEmail: template.replyToEmail || template.fromEmail,
       emailFormat: 'styled',
       lmx,
-      dataVariablesFallbacks,
+      ...(hasDataVariablesFallbacks ? { dataVariablesFallbacks } : {}),
     })
     const published = await publishLoopsTransactionalEmail(mapping.transactionalId)
     mapping = {
@@ -2679,14 +2682,15 @@ async function sendAdminEmailTemplateCore(
       contactError = caught instanceof Error ? caught.message : 'Contact upsert failed'
     }
     try {
+      const dataVariables: Record<string, string> = {
+        ...(usesUsername ? { username: recipient.username } : {}),
+        ...(usesUnsubscribeLink ? { unsubscribe_link: unsubscribeUrl } : {}),
+      }
       const sent = await sendLoopsTransactionalEmail({
         email: recipient.email,
         transactionalId: mapping.transactionalId,
         addToAudience: true,
-        dataVariables: {
-          username: recipient.username,
-          unsubscribe_link: unsubscribeUrl,
-        },
+        ...(Object.keys(dataVariables).length > 0 ? { dataVariables } : {}),
         idempotencyKey: `kylrix-send-${crypto.randomUUID()}`,
       })
       results.push({
