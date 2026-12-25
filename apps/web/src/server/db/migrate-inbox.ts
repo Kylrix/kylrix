@@ -226,6 +226,7 @@ async function applyInboxSchema(): Promise<void> {
     ['conversation_members', 'last_read_at', 'TEXT'],
     ['conversation_members', 'is_pinned', 'INTEGER NOT NULL DEFAULT 0'],
     ['conversation_members', 'is_muted', 'INTEGER NOT NULL DEFAULT 0'],
+    ['messages', 'channel_id', 'TEXT'],
     ['messages', 'sender_kind', "TEXT NOT NULL DEFAULT 'user'"],
     ['messages', 'is_encrypted', 'INTEGER NOT NULL DEFAULT 0'],
     ['messages', 'thread_count', 'INTEGER NOT NULL DEFAULT 0'],
