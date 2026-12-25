@@ -449,7 +449,7 @@ export function FeedDetailSidebar({
             ) : (
               <button
                 type="button"
-                onClick={openLogin}
+                onClick={() => openLogin()}
                 className="rounded-xl border border-white/20 bg-[var(--ob-surface)] px-4 py-2 text-xs font-bold text-white hover:border-white/50"
               >
                 Sign in to comment
