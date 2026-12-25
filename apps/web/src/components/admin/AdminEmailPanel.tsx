@@ -1379,7 +1379,7 @@ function AdminEmailPreviewEditor({
 
         <div className="flex flex-col gap-2">
           <SidebarLabel>Designed email preview</SidebarLabel>
-          <div className="overflow-hidden rounded-xl border border-[var(--ob-border)] bg-[#161412]">
+          <div className="overflow-hidden bg-[#161412]">
             <div dangerouslySetInnerHTML={{ __html: preview }} />
           </div>
           <span className="text-[11px] leading-4 font-medium text-white">
