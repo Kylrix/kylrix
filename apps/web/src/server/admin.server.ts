@@ -1348,6 +1348,7 @@ async function ensureAdminEmailReady(): Promise<void> {
   const refreshKey = 'email_template_brand_refresh_v1'
   const copyRefreshKey = 'email_template_copy_refresh_v2'
   const senderRefreshKey = 'email_template_sender_refresh_v3'
+  const subjectRefreshKey = 'email_template_subject_refresh_v4'
   const legacyId = 'tpl_founder_christmas'
   const markers = await db
     .select({ key: schema.adminEmailSettings.key })
@@ -1359,6 +1360,7 @@ async function ensureAdminEmailReady(): Promise<void> {
         refreshKey,
         copyRefreshKey,
         senderRefreshKey,
+        subjectRefreshKey,
       ]),
     )
   const markerKeys = new Set(markers.map((marker) => marker.key))
@@ -1474,6 +1476,24 @@ async function ensureAdminEmailReady(): Promise<void> {
       await db
         .insert(schema.adminEmailSettings)
         .values({ key: senderRefreshKey, value: now, updatedAt: now })
+        .onConflictDoNothing()
+    }
+    if (!markerKeys.has(subjectRefreshKey)) {
+      const seededRows = await db
+        .select()
+        .from(schema.adminEmailTemplates)
+        .where(eq(schema.adminEmailTemplates.id, DEFAULT_EMAIL_TEMPLATE_ID))
+        .limit(1)
+      const seeded = seededRows.at(0)
+      if (seeded && seeded.subject === 'okay, an actual email this time') {
+        await db
+          .update(schema.adminEmailTemplates)
+          .set({ subject: DEFAULT_EMAIL_TEMPLATE.subject, updatedAt: now })
+          .where(eq(schema.adminEmailTemplates.id, DEFAULT_EMAIL_TEMPLATE_ID))
+      }
+      await db
+        .insert(schema.adminEmailSettings)
+        .values({ key: subjectRefreshKey, value: now, updatedAt: now })
         .onConflictDoNothing()
     }
     return
