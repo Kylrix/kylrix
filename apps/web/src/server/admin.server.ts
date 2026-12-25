@@ -1347,6 +1347,7 @@ async function ensureAdminEmailReady(): Promise<void> {
   const legacySeedKey = 'founder_template_seeded'
   const refreshKey = 'email_template_brand_refresh_v1'
   const copyRefreshKey = 'email_template_copy_refresh_v2'
+  const senderRefreshKey = 'email_template_sender_refresh_v3'
   const legacyId = 'tpl_founder_christmas'
   const markers = await db
     .select({ key: schema.adminEmailSettings.key })
@@ -1357,6 +1358,7 @@ async function ensureAdminEmailReady(): Promise<void> {
         legacySeedKey,
         refreshKey,
         copyRefreshKey,
+        senderRefreshKey,
       ]),
     )
   const markerKeys = new Set(markers.map((marker) => marker.key))
@@ -1444,6 +1446,34 @@ async function ensureAdminEmailReady(): Promise<void> {
       await db
         .insert(schema.adminEmailSettings)
         .values({ key: copyRefreshKey, value: now, updatedAt: now })
+        .onConflictDoNothing()
+    }
+    if (!markerKeys.has(senderRefreshKey)) {
+      const seededRows = await db
+        .select()
+        .from(schema.adminEmailTemplates)
+        .where(eq(schema.adminEmailTemplates.id, DEFAULT_EMAIL_TEMPLATE_ID))
+        .limit(1)
+      const seeded = seededRows.at(0)
+      if (seeded) {
+        const patch: Record<string, unknown> = {}
+        if (seeded.name === 'nath from Kylrix') {
+          patch.name = DEFAULT_EMAIL_TEMPLATE.name
+        }
+        if (seeded.fromName === 'nath from Kylrix') {
+          patch.fromName = DEFAULT_EMAIL_TEMPLATE.fromName
+        }
+        if (Object.keys(patch).length > 0) {
+          patch.updatedAt = now
+          await db
+            .update(schema.adminEmailTemplates)
+            .set(patch)
+            .where(eq(schema.adminEmailTemplates.id, DEFAULT_EMAIL_TEMPLATE_ID))
+        }
+      }
+      await db
+        .insert(schema.adminEmailSettings)
+        .values({ key: senderRefreshKey, value: now, updatedAt: now })
         .onConflictDoNothing()
     }
     return

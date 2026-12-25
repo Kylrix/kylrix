@@ -171,12 +171,12 @@ export type AdminEmailSendResult = {
 export const DEFAULT_EMAIL_TEMPLATE_ID = 'tpl_kylrix_letter'
 
 export const DEFAULT_EMAIL_TEMPLATE: AdminEmailTemplateDraft = {
-  name: 'nath from Kylrix',
+  name: 'nathfavour from Kylrix',
   description:
     'Welcome note for Kylrix users. Sent instantly through Loops with automatic contact upsert.',
   subject: 'okay, an actual email this time',
   previewText: 'A quick hello, the one URL you actually need, and a promise not to make this a habit.',
-  fromName: 'nath from Kylrix',
+  fromName: 'nathfavour from Kylrix',
   fromEmail: 'nathfavour@mail.kylrix.tech',
   replyToEmail: 'nathfavour@mail.kylrix.tech',
   category: '',
