@@ -1143,9 +1143,9 @@ export function AdminEmailPanel() {
             </div>
 
             <p className="m-0 border-t border-[var(--ob-border)] pt-3 text-[11px] leading-4 font-medium text-white">
-              Send delivers immediately through Loops. Each recipient is
-              upserted as a Loops contact in the background; no draft or manual publishing is
-              required.
+              Send delivers immediately through Loops. Loops creates missing contacts
+              automatically; when a mailing list is selected, recipients are added to it in the
+              background.
             </p>
 
             {sendResult && (

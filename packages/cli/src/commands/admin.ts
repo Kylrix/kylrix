@@ -538,12 +538,15 @@ export async function adminEmailSendCommand(
     if (result.contactsSynced > 0) {
       console.log(pc.dim(`Upserted ${result.contactsSynced} Loops contact(s) in the background.`));
     }
+    if (result.contactsHandledByLoops > 0) {
+      console.log(pc.dim(`Loops handled contact creation for ${result.contactsHandledByLoops} recipient(s).`));
+    }
     printTable(
       (result.results || []).map((entry: any) => ({
         email: entry.email,
         username: entry.username,
         status: entry.status,
-        contact: entry.contactSynced ? 'synced' : 'failed',
+        contact: entry.contactStatus || 'loops',
         detail: entry.error || entry.contactError || entry.emailId || '',
       })),
       ['email', 'username', 'status', 'contact', 'detail'],

@@ -167,7 +167,7 @@ Every endpoint below requires the authenticated account's email in `ADMINS`, a p
 - `POST /admin/users` — `{ search?, verifiedOnly?, limit? }`
 - `GET|POST /admin/coupons` · `POST /admin/coupons/:id/revoke` · `DELETE /admin/coupons/:id`
 - `POST /admin/emails` — legacy transactional send: `{ recipientIds, templateId }`
-- `POST /admin/emails/send` — instant transactional send: `{ templateId, recipientIds?, selectAllMatching?, excludedRecipientIds?, search?, verifiedOnly?, limit?, mailingListId? }`; creates/updates and publishes the Loops transactional email, sends immediately, and upserts each recipient as a Loops contact
+- `POST /admin/emails/send` — instant transactional send: `{ templateId, recipientIds?, selectAllMatching?, excludedRecipientIds?, search?, verifiedOnly?, limit?, mailingListId? }`; creates/updates and publishes the Loops transactional email, sends immediately, lets Loops create missing contacts, and adds recipients to the selected mailing list
 - `GET|POST /admin/emails/templates` · `POST|PATCH|PUT|DELETE /admin/emails/templates/:id` — email template CRUD
 - `GET|POST /admin/emails/recipients` — curated user list with resolved usernames (`search?`, `verifiedOnly?`, `limit?`)
 - `GET /admin/emails/loops` — Loops API status, mailing lists, and contact properties

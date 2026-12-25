@@ -2680,10 +2680,12 @@ async function sendAdminEmailTemplateCore(
     )
   }
 
-  try {
-    await ensureLoopsContactProperty('username', 'string')
-  } catch {
-    // Contact metadata is best-effort; transactional delivery still works with data variables.
+  if (data.mailingListId) {
+    try {
+      await ensureLoopsContactProperty('username', 'string')
+    } catch {
+      // Contact metadata is best-effort; transactional delivery still works with data variables.
+    }
   }
 
   const settingKey = adminEmailTransactionalSettingKey(template.id)
@@ -2759,22 +2761,23 @@ async function sendAdminEmailTemplateCore(
     if (index > 0) {
       await new Promise((resolve) => setTimeout(resolve, TRANSACTIONAL_SEND_DELAY_MS))
     }
-    let contactSynced = false
+    let contactStatus: AdminEmailSendEntry['contactStatus'] = 'loops'
     let contactError: string | undefined
-    try {
-      await upsertLoopsContact({
-        email: recipient.email,
-        userId: recipient.id,
-        username: recipient.username,
-        firstName: recipient.username,
-        source: 'kylrix-admin',
-        ...(data.mailingListId
-          ? { mailingLists: { [data.mailingListId]: true } }
-          : {}),
-      })
-      contactSynced = true
-    } catch (caught) {
-      contactError = caught instanceof Error ? caught.message : 'Contact upsert failed'
+    if (data.mailingListId) {
+      try {
+        await upsertLoopsContact({
+          email: recipient.email,
+          userId: recipient.id,
+          username: recipient.username,
+          firstName: recipient.username,
+          source: 'kylrix-admin',
+          mailingLists: { [data.mailingListId]: true },
+        })
+        contactStatus = 'synced'
+      } catch (caught) {
+        contactStatus = 'failed'
+        contactError = caught instanceof Error ? caught.message : 'Contact upsert failed'
+      }
     }
     try {
       const dataVariables: Record<string, string> = {
@@ -2795,7 +2798,7 @@ async function sendAdminEmailTemplateCore(
         usernameSource: recipient.usernameSource,
         status: 'sent',
         emailId: sent.emailId,
-        contactSynced,
+        contactStatus,
         ...(contactError ? { contactError } : {}),
       })
     } catch (caught) {
@@ -2805,7 +2808,7 @@ async function sendAdminEmailTemplateCore(
         username: recipient.username,
         usernameSource: recipient.usernameSource,
         status: 'failed',
-        contactSynced,
+        contactStatus,
         ...(contactError ? { contactError } : {}),
         error: caught instanceof Error ? caught.message : 'Send failed',
       })
@@ -2814,8 +2817,13 @@ async function sendAdminEmailTemplateCore(
 
   const sentCount = results.filter((entry) => entry.status === 'sent').length
   const failedCount = results.length - sentCount
-  const contactsSynced = results.filter((entry) => entry.contactSynced).length
-  const contactsFailed = results.length - contactsSynced
+  const contactsSynced = results.filter((entry) => entry.contactStatus === 'synced').length
+  const contactsHandledByLoops = results.filter(
+    (entry) => entry.contactStatus === 'loops',
+  ).length
+  const contactsFailed = results.filter(
+    (entry) => entry.contactStatus === 'failed',
+  ).length
   const sentAt = new Date().toISOString()
   await recordAdminAudit(admin, 'admin.email.transactional.send', {
     ...auditContextOptions(context),
@@ -2829,6 +2837,7 @@ async function sendAdminEmailTemplateCore(
       sent: sentCount,
       failed: failedCount,
       contactsSynced,
+      contactsHandledByLoops,
       contactsFailed,
       selectAllMatching: data.selectAllMatching,
       excludedCount: data.excludedRecipientIds.length,
@@ -2844,6 +2853,7 @@ async function sendAdminEmailTemplateCore(
     sent: sentCount,
     failed: failedCount,
     contactsSynced,
+    contactsHandledByLoops,
     contactsFailed,
     results,
     sentAt,

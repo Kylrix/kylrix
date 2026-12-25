@@ -148,7 +148,7 @@ export type AdminEmailSendEntry = {
   usernameSource: AdminEmailUsernameSource
   status: 'sent' | 'failed'
   emailId?: string
-  contactSynced: boolean
+  contactStatus: 'synced' | 'loops' | 'failed'
   contactError?: string
   error?: string
 }
@@ -163,6 +163,7 @@ export type AdminEmailSendResult = {
   sent: number
   failed: number
   contactsSynced: number
+  contactsHandledByLoops: number
   contactsFailed: number
   results: AdminEmailSendEntry[]
   sentAt: string
