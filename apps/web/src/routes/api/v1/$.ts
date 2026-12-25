@@ -469,7 +469,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
         '/collaborators/tokens',
         '/security',
         '/admin/audit',
-        '/admin/emails/send',
+        '/admin/emails/campaign/prepare',
         '/admin/emails/templates',
         '/admin/emails/recipients',
         '/admin/emails/loops',
@@ -1302,10 +1302,17 @@ async function handle(request: Request, method: string, splat: string): Promise<
       )
     }
 
-    if (resource === 'admin' && id === 'emails' && segments[2] === 'send' && !segments[3] && method === 'POST') {
+    if (
+      resource === 'admin' &&
+      id === 'emails' &&
+      segments[2] === 'campaign' &&
+      segments[3] === 'prepare' &&
+      !segments[4] &&
+      method === 'POST'
+    ) {
       requireScope(auth, 'security', 'write')
       return json(
-        await runAdminOperation(auth, 'emails.sendTemplate', await bodyOf(request), {
+        await runAdminOperation(auth, 'emails.campaign.prepare', await bodyOf(request), {
           source: 'api',
           path: new URL(request.url).pathname,
           method,

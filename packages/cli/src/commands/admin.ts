@@ -503,56 +503,64 @@ export async function adminEmailContactsSyncCommand(
   }
 }
 
-export async function adminEmailSendCommand(
+export async function adminEmailCampaignPrepareCommand(
   templateId: string,
   opts: AdminOpts & {
     ids?: string;
     all?: boolean;
     exclude?: string;
     list?: string;
+    name?: string;
     search?: string;
     limit?: string;
     includeUnverified?: boolean;
   },
 ) {
   try {
+    if (!opts.list) throw new Error('Pass --list <mailing-list-id> for the campaign audience');
     const input: Record<string, unknown> = {
       templateId,
       recipientIds: opts.all ? [] : parseIds(opts.ids),
       selectAllMatching: Boolean(opts.all),
       excludedRecipientIds: parseIds(opts.exclude),
+      mailingListId: opts.list,
       search: opts.search || '',
       verifiedOnly: !opts.includeUnverified,
       limit: opts.limit ? parseInt(opts.limit, 10) : 100,
     };
-    if (opts.list) input.mailingListId = opts.list;
-    const result = await client(opts).admin.operation('emails.sendTemplate', input);
+    if (opts.name) input.campaignName = opts.name;
+    const result = await client(opts).admin.operation('emails.campaign.prepare', input);
     if (opts.json) {
       printJson(result);
       return;
     }
     printSuccess(
-      `Sent "${result.templateName || templateId}" to ${result.sent} of ${result.total} recipient(s) through Loops`,
+      `Prepared Loops draft "${result.templateName || templateId}" (${result.campaign?.status || 'Draft'}) for ${result.total} recipient(s) — nothing was sent`,
     );
-    if (result.failed > 0) console.log(pc.yellow(`${result.failed} send(s) failed`));
-    if (result.contactsSynced > 0) {
-      console.log(pc.dim(`Upserted ${result.contactsSynced} Loops contact(s) in the background.`));
-    }
-    if (result.contactsHandledByLoops > 0) {
-      console.log(pc.dim(`Loops handled contact creation for ${result.contactsHandledByLoops} recipient(s).`));
-    }
-    printTable(
-      (result.results || []).map((entry: any) => ({
-        email: entry.email,
-        username: entry.username,
-        status: entry.status,
-        contact: entry.contactStatus || 'loops',
-        detail: entry.error || entry.contactError || entry.emailId || '',
-      })),
-      ['email', 'username', 'status', 'contact', 'detail'],
+    console.log(
+      pc.dim(
+        `Contacts synced: ${result.contactsSynced}; failed: ${result.contactsFailed}`,
+      ),
     );
+    if (result.campaign?.url) {
+      console.log(pc.dim(`Open in Loops to send: ${result.campaign.url}`));
+    }
+    const failedContacts = (result.contactResults || []).filter(
+      (entry: any) => entry.status === 'failed',
+    );
+    if (failedContacts.length > 0) {
+      printTable(
+        failedContacts.map((entry: any) => ({
+          email: entry.email,
+          username: entry.username,
+          status: entry.status,
+          error: entry.error || '',
+        })),
+        ['email', 'username', 'status', 'error'],
+      );
+    }
   } catch (err: any) {
-    printError(`Failed to send email template "${templateId}"`, err);
+    printError(`Failed to prepare campaign for "${templateId}"`, err);
     process.exit(1);
   }
 }

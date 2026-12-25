@@ -12,7 +12,6 @@ import {
   Plus,
   RefreshCw,
   Search,
-  Send,
   ShieldCheck,
   Trash2,
   Users,
@@ -24,7 +23,7 @@ import {
   getAdminEmailLoopsStatus,
   listAdminEmailRecipients,
   listAdminEmailTemplates,
-  sendAdminEmailTemplate,
+  prepareAdminEmailCampaign,
   syncAdminEmailContacts,
   updateAdminEmailTemplate,
 } from '../../server/admin'
@@ -33,7 +32,7 @@ import type {
   AdminEmailLoopsStatus,
   AdminEmailRecipient,
   AdminEmailRecipientList,
-  AdminEmailSendResult,
+  AdminEmailCampaignPrepareResult,
   AdminEmailTemplate,
   AdminEmailTemplateDraft,
 } from '../../server/admin'
@@ -128,13 +127,14 @@ export function AdminEmailPanel() {
   const [loadingRecipients, setLoadingRecipients] = useState(false)
   const [loadingMoreRecipients, setLoadingMoreRecipients] = useState(false)
   const [syncingContacts, setSyncingContacts] = useState(false)
-  const [sending, setSending] = useState(false)
+  const [preparing, setPreparing] = useState(false)
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [contactResult, setContactResult] = useState<AdminEmailContactSyncResult | null>(null)
-  const [sendResult, setSendResult] = useState<AdminEmailSendResult | null>(null)
+  const [prepareResult, setPrepareResult] =
+    useState<AdminEmailCampaignPrepareResult | null>(null)
   const recipientsRequestRef = useRef(0)
 
   useEffect(() => {
@@ -195,7 +195,7 @@ export function AdminEmailPanel() {
 
   useEffect(() => {
     setDeleteConfirmId(null)
-    setSendResult(null)
+    setPrepareResult(null)
   }, [selectedTemplateId])
 
   const selectedTemplate = useMemo(
@@ -461,35 +461,40 @@ export function AdminEmailPanel() {
     }
   }
 
-  const sendNow = async () => {
-    if (!selectedTemplate || selectedCount === 0 || sending) return
-    setSending(true)
+  const prepareCampaign = async () => {
+    if (!selectedTemplate || selectedCount === 0 || !selectedListId || preparing) return
+    setPreparing(true)
     setError(null)
     setNotice(null)
-    setSendResult(null)
+    setPrepareResult(null)
     try {
-      const result = await sendAdminEmailTemplate({
+      const result = await prepareAdminEmailCampaign({
         data: {
           templateId: selectedTemplate.id,
           recipientIds: selectAllMatching ? [] : selectedRecipientIds,
           selectAllMatching,
           excludedRecipientIds: selectAllMatching ? excludedRecipientIds : [],
-          mailingListId: selectedListId || null,
+          mailingListId: selectedListId,
           search: trimmedSearch,
           verifiedOnly,
           limit: RECIPIENT_LIMIT,
         },
       })
-      setSendResult(result)
+      setPrepareResult(result)
+      setTemplates((current) =>
+        current.map((template) =>
+          template.id === result.template.id ? result.template : template,
+        ),
+      )
       setNotice(
-        result.failed === 0
-          ? `Sent ${formatNumber(result.sent)} email${result.sent === 1 ? '' : 's'} via Loops.`
-          : `Sent ${formatNumber(result.sent)} of ${formatNumber(result.total)} emails; ${formatNumber(result.failed)} failed.`,
+        result.contactsFailed === 0
+          ? `Prepared a Loops draft for ${formatNumber(result.total)} recipient${result.total === 1 ? '' : 's'}; ${formatNumber(result.contactsSynced)} contact${result.contactsSynced === 1 ? '' : 's'} synced. Open it in Loops to send.`
+          : `Prepared a Loops draft for ${formatNumber(result.total)} recipients; ${formatNumber(result.contactsSynced)} contacts synced, ${formatNumber(result.contactsFailed)} failed.`,
       )
     } catch (caught) {
-      setError(errorMessage(caught, 'Could not send the email.'))
+      setError(errorMessage(caught, 'Could not prepare the campaign.'))
     } finally {
-      setSending(false)
+      setPreparing(false)
     }
   }
 
@@ -510,30 +515,25 @@ export function AdminEmailPanel() {
     setNotice(`Mailing list "${list.name}" created in Loops.`)
   }
 
-  const listOptions: ChoiceOption[] = [
-    {
-      value: '',
-      label: 'No mailing list',
-      description: 'Sync contacts without adding them to a list.',
-    },
-    ...(loopsStatus?.lists ?? []).map((list) => ({
-      value: list.id,
-      label: list.name,
-      description: list.description || (list.isPublic ? 'Public list' : 'Private list'),
-    })),
-  ]
+  const listOptions: ChoiceOption[] = (loopsStatus?.lists ?? []).map((list) => ({
+    value: list.id,
+    label: list.name,
+    description: list.description || (list.isPublic ? 'Public list' : 'Private list'),
+  }))
 
   const loopsConfigured = Boolean(loopsStatus?.configured)
-  const sendDisabledReason = !selectedTemplate
+  const prepareDisabledReason = !selectedTemplate
     ? 'Select a template first.'
     : selectedCount === 0
       ? 'Select at least one recipient.'
       : !loopsConfigured
         ? 'Loops is not configured on the server (LOOPS_API).'
-        : sending
-          ? 'Sending…'
-          : null
-  const canSend = !sendDisabledReason
+        : !selectedListId
+          ? 'Choose a Loops mailing list for the campaign.'
+          : preparing
+            ? 'Preparing…'
+            : null
+  const canPrepare = !prepareDisabledReason
 
   return (
     <div className="flex flex-col gap-4 pb-10">
@@ -548,8 +548,8 @@ export function AdminEmailPanel() {
                 Email studio
               </h2>
               <p className="m-0 mt-1 max-w-2xl text-xs leading-5 font-medium text-white">
-                Pick a template, choose recipients, and send instantly through Loops. Contacts
-                are created behind the scenes.
+                Pick a template, choose recipients, and prepare a Loops draft campaign. Contacts
+                and mailing-list membership sync automatically; sending happens in Loops.
               </p>
             </div>
           </div>
@@ -567,7 +567,7 @@ export function AdminEmailPanel() {
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-1.5 text-[11px] font-bold text-white">
             <ShieldCheck size={13} />
-            Instant send · Loops
+            Campaign drafts · Loops
           </span>
           <span className="rounded-full border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-1.5 font-mono text-[10px] font-bold text-white uppercase">
             {formatNumber(templates.length)} template{templates.length === 1 ? '' : 's'}
@@ -602,7 +602,7 @@ export function AdminEmailPanel() {
               </span>
             </h3>
             <p className="m-0 mt-0.5 text-[11px] font-medium text-white">
-              Pick a template to review, edit, and send.
+              Pick a template to review, edit, and prepare.
             </p>
           </div>
           <button
@@ -818,30 +818,33 @@ export function AdminEmailPanel() {
             <Users size={16} className="mt-0.5 shrink-0 text-white" />
             <div>
               <h3 className="m-0 text-sm font-black text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
-                Audience &amp; delivery
+                Audience &amp; campaign preparation
               </h3>
               <p className="m-0 mt-0.5 text-[11px] leading-4 font-medium text-white">
-                Select recipients and send instantly through Loops.
+                Select recipients and prepare a Loops draft campaign without sending.
               </p>
             </div>
           </div>
           <button
             type="button"
-            onClick={() => void sendNow()}
-            disabled={!canSend}
-            title={sendDisabledReason ?? `Send to ${formatNumber(selectedCount)} recipient${selectedCount === 1 ? '' : 's'}`}
+            onClick={() => void prepareCampaign()}
+            disabled={!canPrepare}
+            title={
+              prepareDisabledReason ??
+              `Prepare a Loops draft for ${formatNumber(selectedCount)} recipient${selectedCount === 1 ? '' : 's'}`
+            }
             className={ADMIN_BTN_PRIMARY}
           >
-            {sending ? (
+            {preparing ? (
               <Loader2 size={13} className="animate-spin" />
             ) : (
-              <Send size={13} />
+              <ListPlus size={13} />
             )}
-            {sending
-              ? 'Sending…'
+            {preparing
+              ? 'Preparing…'
               : selectedCount > 0
-                ? `Send to ${formatNumber(selectedCount)}`
-                : 'Send'}
+                ? `Prepare campaign · ${formatNumber(selectedCount)}`
+                : 'Prepare campaign'}
           </button>
         </div>
 
@@ -1007,7 +1010,8 @@ export function AdminEmailPanel() {
                     Loops delivery
                   </h4>
                   <p className="m-0 mt-0.5 text-[11px] leading-4 font-medium text-white">
-                    Instant send through Loops with automatic contact upsert.
+                    Sync contacts into the selected list and prepare a Loops draft. Nothing sends
+                    from Kylrix.
                   </p>
                 </div>
               </div>
@@ -1043,13 +1047,13 @@ export function AdminEmailPanel() {
               <span className={ADMIN_LABEL}>Target mailing list</span>
               <SidebarChoiceButton
                 value={selectedList?.name ?? ''}
-                placeholder="No mailing list"
+                placeholder="Select a mailing list"
                 disabled={!loopsConfigured}
                 surface="surface"
                 onClick={() =>
                   openChoice({
                     title: 'Target mailing list',
-                    subtitle: 'Used to tag contacts when sending or syncing',
+                    subtitle: 'Campaign audience; selected recipients are added to this list',
                     options: listOptions,
                     value: selectedListId,
                     accent: ACCENT,
@@ -1068,7 +1072,7 @@ export function AdminEmailPanel() {
                   {selectedList
                     ? selectedList.description ||
                       (selectedList.isPublic ? 'Public list' : 'Private list')
-                    : 'Optional; sent recipients are added to the list when selected.'}
+                    : 'Required before preparing a campaign. Selected recipients are added to this list.'}
                 </span>
                 <button
                   type="button"
@@ -1101,11 +1105,11 @@ export function AdminEmailPanel() {
                   <Users size={13} />
                 )}
                 Sync {selectedCount || ''} contact
-                {selectedCount === 1 ? '' : 's'} without sending
+                {selectedCount === 1 ? '' : 's'}
               </button>
               <p className="m-0 text-[11px] leading-4 font-medium text-white">
-                Sending already upserts each recipient as a Loops contact. Use this only when
-                you want to add contacts without sending an email.
+                Preparing a campaign already upserts each recipient as a Loops contact. Use this
+                only when you want to sync contacts without creating a campaign draft.
               </p>
               <ErrorNotice
                 message={
@@ -1143,46 +1147,67 @@ export function AdminEmailPanel() {
             </div>
 
             <p className="m-0 border-t border-[var(--ob-border)] pt-3 text-[11px] leading-4 font-medium text-white">
-              Send delivers immediately through Loops. Loops creates missing contacts
-              automatically; when a mailing list is selected, recipients are added to it in the
-              background.
+              Campaign prep upserts each selected recipient as a Loops contact, adds them to the
+              chosen list, and creates or updates the Loops draft campaign. Loops appends its own
+              footer and unsubscribe link. Nothing is sent from Kylrix; open the campaign in Loops
+              to review and send.
             </p>
 
-            {sendResult && (
+            {prepareResult && (
               <div className="flex flex-col gap-2 border-t border-[var(--ob-border)] pt-3">
                 <div className="flex items-center justify-between gap-2">
-                  <span className={ADMIN_LABEL}>Last send</span>
-                  <StatusPill tone={sendResult.failed === 0 ? 'success' : 'warning'}>
-                    {formatNumber(sendResult.sent)}/{formatNumber(sendResult.total)} sent
+                  <span className={ADMIN_LABEL}>Prepared campaign</span>
+                  <StatusPill tone={prepareResult.campaign.status === 'Draft' ? 'success' : 'info'}>
+                    {prepareResult.campaign.status}
                   </StatusPill>
                 </div>
                 <p className="m-0 text-[11px] leading-4 font-medium text-white">
-                  {formatDate(sendResult.sentAt)} · {formatNumber(sendResult.sent)} delivered,{' '}
-                  {formatNumber(sendResult.failed)} failed.
+                  {formatDate(prepareResult.preparedAt)} · {formatNumber(prepareResult.total)}{' '}
+                  recipient{prepareResult.total === 1 ? '' : 's'} ·{' '}
+                  {formatNumber(prepareResult.contactsSynced)} contacts synced
+                  {prepareResult.contactsFailed > 0
+                    ? `, ${formatNumber(prepareResult.contactsFailed)} failed`
+                    : ''}
+                  .
                 </p>
-                <div className="max-h-48 overflow-y-auto rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)]">
-                  <ul className="m-0 list-none divide-y divide-[var(--ob-border)] p-0">
-                    {sendResult.results.map((entry) => (
-                      <li
-                        key={entry.id}
-                        className="flex items-center justify-between gap-3 px-2.5 py-2 text-[11px]"
-                      >
-                        <span className="min-w-0">
-                          <span className="block truncate font-bold text-[var(--ob-text-strong)]">
-                            {entry.email}
-                          </span>
-                          <span className="block truncate font-medium text-white">
-                            {entry.username}
-                            {entry.error ? ` · ${entry.error}` : ''}
-                          </span>
-                        </span>
-                        <StatusPill tone={entry.status === 'sent' ? 'success' : 'danger'}>
-                          {entry.status}
-                        </StatusPill>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+                <p className="m-0 text-[11px] leading-4 font-medium text-white">
+                  {prepareResult.nextStep}
+                </p>
+                {prepareResult.campaign.url && (
+                  <a
+                    href={prepareResult.campaign.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className={`${ADMIN_BTN_PRIMARY} w-full`}
+                  >
+                    Open campaign in Loops
+                  </a>
+                )}
+                {prepareResult.contactsFailed > 0 && (
+                  <div className="max-h-48 overflow-y-auto rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)]">
+                    <ul className="m-0 list-none divide-y divide-[var(--ob-border)] p-0">
+                      {prepareResult.contactResults
+                        .filter((entry) => entry.status === 'failed')
+                        .map((entry) => (
+                          <li
+                            key={entry.id}
+                            className="flex items-center justify-between gap-3 px-2.5 py-2 text-[11px]"
+                          >
+                            <span className="min-w-0">
+                              <span className="block truncate font-bold text-[var(--ob-text-strong)]">
+                                {entry.email}
+                              </span>
+                              <span className="block truncate font-medium text-white">
+                                {entry.username}
+                                {entry.error ? ` · ${entry.error}` : ''}
+                              </span>
+                            </span>
+                            <StatusPill tone="danger">{entry.status}</StatusPill>
+                          </li>
+                        ))}
+                    </ul>
+                  </div>
+                )}
               </div>
             )}
 
@@ -1624,7 +1649,7 @@ function AdminEmailTemplateEditor({
         {template?.isSeeded && (
           <SidebarCard className="border-[#6366F1]/40">
             <p className="m-0 text-xs leading-5 font-medium text-white">
-              This is the default Kylrix template. Edits apply to the next send.
+              This is the default Kylrix template. Edits apply to the next campaign draft.
             </p>
           </SidebarCard>
         )}

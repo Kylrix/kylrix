@@ -141,32 +141,17 @@ export type AdminEmailTemplateDeleteResult = {
   warning: string | null
 }
 
-export type AdminEmailSendEntry = {
-  id: string
-  email: string
-  username: string
-  usernameSource: AdminEmailUsernameSource
-  status: 'sent' | 'failed'
-  emailId?: string
-  contactStatus: 'synced' | 'loops' | 'failed'
-  contactError?: string
-  error?: string
-}
-
-export type AdminEmailSendResult = {
+export type AdminEmailCampaignPrepareResult = {
   ok: true
-  templateId: string
+  template: AdminEmailTemplate
   templateName: string
-  transactionalId: string
-  transactionalUrl: string | null
+  campaign: AdminEmailCampaignSyncResult['campaign']
   total: number
-  sent: number
-  failed: number
   contactsSynced: number
-  contactsHandledByLoops: number
   contactsFailed: number
-  results: AdminEmailSendEntry[]
-  sentAt: string
+  contactResults: AdminEmailContactSyncEntry[]
+  preparedAt: string
+  nextStep: string
 }
 
 export const DEFAULT_EMAIL_TEMPLATE_ID = 'tpl_kylrix_letter'
@@ -174,7 +159,7 @@ export const DEFAULT_EMAIL_TEMPLATE_ID = 'tpl_kylrix_letter'
 export const DEFAULT_EMAIL_TEMPLATE: AdminEmailTemplateDraft = {
   name: 'nathfavour from Kylrix',
   description:
-    'Welcome note for Kylrix users. Sent instantly through Loops with automatic contact upsert.',
+    'Founder note for Kylrix users. Prepared as a Loops draft campaign with Loops-managed footer and unsubscribe.',
   subject: "mom thinks I'm a founder now",
   previewText: "the only email you're getting from me this year",
   fromName: 'nathfavour from Kylrix',
@@ -266,7 +251,7 @@ const EMAIL_COLORS = {
   buttonText: '#ffffff',
 } as const
 
-type EmailRenderMode = 'html' | 'lmx-campaign' | 'lmx-transactional'
+type EmailRenderMode = 'html' | 'lmx'
 
 function isLmxMode(mode: EmailRenderMode): boolean {
   return mode !== 'html'
@@ -336,15 +321,11 @@ function renderInline(
     }
     const token = match[0].toLowerCase()
     if (token === '{username}') {
-      if (mode === 'lmx-transactional') output += '{data.username}'
-      else if (mode === 'lmx-campaign') output += '{contact.username}'
-      else output += escapeHtml(username)
+      output += lmx ? '{contact.username}' : escapeHtml(username)
       continue
     }
-    if (mode === 'lmx-campaign') {
+    if (lmx) {
       output += '<Link href="{system.unsubscribe_link}">Unsubscribe</Link>'
-    } else if (mode === 'lmx-transactional') {
-      output += '<Link href="{data.unsubscribe_link}">Unsubscribe</Link>'
     } else {
       output += `<a href="#unsubscribe" style="color:${EMAIL_COLORS.link};font-weight:600;text-decoration:underline;">Unsubscribe</a>`
     }
@@ -367,9 +348,7 @@ function renderPlainInline(
     if (match.index > cursor) output += escapeHtml(source.slice(cursor, match.index))
     cursor = match.index + match[0].length
     if (match[0].toLowerCase() === '{username}') {
-      if (mode === 'lmx-transactional') output += '{data.username}'
-      else if (mode === 'lmx-campaign') output += '{contact.username}'
-      else output += escapeHtml(username)
+      output += mode === 'lmx' ? '{contact.username}' : escapeHtml(username)
     } else {
       output += 'Unsubscribe'
     }
@@ -541,13 +520,8 @@ function renderBlockHtml(block: EmailBlock, username: string): string {
 
 const LMX_STYLE = `<Style bodyColor="${EMAIL_COLORS.bodyBackground}" backgroundColor="${EMAIL_COLORS.pageBackground}" backgroundXPadding="0" backgroundYPadding="0" bodyXPadding="24" bodyYPadding="24" bodyFontFamily="DM Sans" bodyFontCategory="ui-sans-serif" textBaseColor="${EMAIL_COLORS.text}" textBaseFontSize="16" textBaseLineHeight="165" textLinkColor="${EMAIL_COLORS.link}" heading1Color="${EMAIL_COLORS.strongText}" heading1FontSize="28" heading1LineHeight="120" heading2Color="${EMAIL_COLORS.strongText}" heading2FontSize="21" heading2LineHeight="130" heading3Color="${EMAIL_COLORS.strongText}" heading3FontSize="17" heading3LineHeight="140" buttonBodyColor="${EMAIL_COLORS.buttonBackground}" buttonTextColor="${EMAIL_COLORS.buttonText}" buttonBorderRadius="12" buttonBodyXPadding="20" buttonBodyYPadding="12" buttonTextFontSize="15" buttonTextFormat="1" dividerColor="${EMAIL_COLORS.border}" dividerBorderWidth="1" />`
 
-export function buildAdminEmailLmx(
-  body: string,
-  options: { mode?: 'campaign' | 'transactional' } = {},
-): string {
-  const mode: EmailRenderMode =
-    options.mode === 'transactional' ? 'lmx-transactional' : 'lmx-campaign'
-  const blocks = parseBlocks(body).map((block) => renderBlockLmx(block, mode)).join('\n')
+export function buildAdminEmailLmx(body: string): string {
+  const blocks = parseBlocks(body).map((block) => renderBlockLmx(block, 'lmx')).join('\n')
   const header = `<Paragraph fontSize="12" lineHeight="140" paddingBottom="14"><Strong textColor="${EMAIL_COLORS.strongText}">KYLRIX</Strong></Paragraph>`
   return `${LMX_STYLE}\n${header}\n<Divider color="${EMAIL_COLORS.border}" borderWidth="1" paddingBottom="24" />\n${blocks}`
 }

@@ -705,8 +705,8 @@ export class KylrixClient {
           return this.request('DELETE', `/admin/coupons/${encodeURIComponent(String(input.couponId || ''))}`);
         case 'emails.send':
           return this.request('POST', '/admin/emails', { body: input });
-        case 'emails.sendTemplate':
-          return this.request('POST', '/admin/emails/send', { body: input });
+        case 'emails.campaign.prepare':
+          return this.request('POST', '/admin/emails/campaign/prepare', { body: input });
         case 'emails.templates.list':
           return this.request('GET', '/admin/emails/templates');
         case 'emails.templates.create':

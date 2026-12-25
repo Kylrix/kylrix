@@ -150,7 +150,7 @@ kylrix mcp
 | `kylrix admin email recipients` | List curated recipients with resolved usernames (`--search`, `--include-unverified`, `--limit`, `--offset`) |
 | `kylrix admin email loops` | Show Loops status, mailing lists, and custom properties |
 | `kylrix admin email list-create <name>` | Create a Loops mailing list (`--description`, `--public`) |
-| `kylrix admin email send <templateId>` | Send instantly through Loops to selected recipients (`--ids`, `--all`, `--exclude`, `--list`, `--search`, `--include-unverified`) |
+| `kylrix admin email prepare-campaign <templateId>` | Sync selected recipients to a Loops mailing list and prepare a draft campaign; never sends (`--list` required, `--ids`, `--all`, `--exclude`, `--name`, `--search`, `--include-unverified`) |
 | `kylrix admin email sync-contacts` | Upsert selected recipients as Loops contacts without sending (`--ids`, `--all`, `--exclude`, `--list`, `--search`) |
 | `kylrix admin email sync-campaign <templateId>` | Create/update a Loops Draft campaign (never sends; `--list`, `--name`) |
 | `kylrix admin email render-campaign <templateId>` | Render the synced draft to final HTML (`--username`) |

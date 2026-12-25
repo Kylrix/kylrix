@@ -164,7 +164,7 @@ import {
   adminEmailLoopsCommand,
   adminEmailListCreateCommand,
   adminEmailContactsSyncCommand,
-  adminEmailSendCommand,
+  adminEmailCampaignPrepareCommand,
   adminEmailCampaignSyncCommand,
   adminEmailCampaignRenderCommand,
   adminEmailCampaignPreviewCommand,
@@ -1372,7 +1372,7 @@ admin
 
 const adminEmail = admin
   .command('email')
-  .description('Email templates, recipients, instant sends, contacts, and Loops drafts')
+  .description('Email templates, recipients, contacts, and Loops campaign drafts')
   .action((cmdOpts) => adminEmailTemplatesCommand({ ...program.opts(), ...cmdOpts }));
 
 adminEmail
@@ -1432,16 +1432,17 @@ adminEmail
   .action((name, cmdOpts) => adminEmailListCreateCommand(name, { ...program.opts(), ...cmdOpts }));
 
 adminEmail
-  .command('send <templateId>')
-  .description('Send a template instantly through Loops')
+  .command('prepare-campaign <templateId>')
+  .description('Sync selected recipients to a Loops list and prepare a draft campaign (never sends)')
   .option('-i, --ids <ids>', 'Comma-separated user ids')
-  .option('--all', 'Send to every recipient matching the filter (not just the loaded page)')
+  .option('--all', 'Select every recipient matching the filter (not just the loaded page)')
   .option('--exclude <ids>', 'With --all, exclude these user ids')
-  .option('--list <id>', 'Mailing list id to add contacts to')
+  .option('--list <id>', 'Mailing list id for the campaign audience (required)')
+  .option('--name <name>', 'Campaign name in Loops')
   .option('-s, --search <text>', 'Select recipients matching search')
   .option('-l, --limit <number>', 'Maximum recipients (default 100, max 500)')
   .option('--include-unverified', 'Include unverified emails')
-  .action((templateId, cmdOpts) => adminEmailSendCommand(templateId, { ...program.opts(), ...cmdOpts }));
+  .action((templateId, cmdOpts) => adminEmailCampaignPrepareCommand(templateId, { ...program.opts(), ...cmdOpts }));
 
 adminEmail
   .command('sync-contacts')
