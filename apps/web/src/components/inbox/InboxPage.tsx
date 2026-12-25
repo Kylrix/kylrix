@@ -92,6 +92,7 @@ import { useContextMenu } from '../context-menu/ContextMenuProvider'
 type Props = {
   initialAgentId?: string
   initialConversationId?: string
+  initialChannelId?: string
 }
 
 type ActorIdentity = {
@@ -411,7 +412,7 @@ function SensitiveValue({ value }: { value: string }) {
       onBlur={() => setRevealed(false)}
       aria-label={revealed ? 'Hide value' : 'Reveal value'}
       title={revealed ? 'Click to hide' : 'Click to reveal'}
-      className={`inline cursor-pointer rounded bg-black/60 px-1 font-mono text-[12px] text-white transition ${
+      className={`inline cursor-pointer rounded bg-[var(--ob-surface)] px-1 font-mono text-[12px] text-white transition ${
         revealed ? '' : 'select-none blur-[5px]'
       }`}
     >
@@ -570,9 +571,10 @@ type ReplyTarget = {
   messageId: string
   senderName: string
   plainText: string
+  channelLabel?: string | null
 }
 
-export function InboxPage({ initialAgentId, initialConversationId }: Props) {
+export function InboxPage({ initialAgentId, initialConversationId, initialChannelId }: Props) {
   const shell = useShellSession()
   const user = shell.user
   const { active, defaultWorkspaceName } = useWorkspace()
@@ -591,7 +593,7 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
   const [identityPickerOpen, setIdentityPickerOpen] = useState(false)
   const [channelPickerOpen, setChannelPickerOpen] = useState(false)
   const [identityId, setIdentityId] = useState('')
-  const [channelId, setChannelId] = useState<string | null>(null)
+  const [channelId, setChannelId] = useState<string | null>(() => initialChannelId ?? null)
   const [channelDraft, setChannelDraft] = useState('')
   const [addingChannel, setAddingChannel] = useState(false)
   const [filterQuery, setFilterQuery] = useState('')
@@ -608,6 +610,7 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
   const messagesEndRef = useRef<HTMLDivElement | null>(null)
   const processedAgentRef = useRef<string | null>(null)
   const scopeRef = useRef<string | null>(null)
+  const initialChannelRef = useRef<string | null>(initialChannelId ?? null)
 
   const ownedAgents = useMemo(
     () => agents.filter((agent) => agent.ownerLinked && !agent.detachedAt),
@@ -810,19 +813,60 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
   }, [rawChannels, selectedConversation])
 
   useEffect(() => {
+    initialChannelRef.current = initialChannelId ?? null
+  }, [initialChannelId])
+
+  useEffect(() => {
     if (!selectedConversation || !supportsChannels(selectedConversation)) {
       setChannelId(null)
       return
     }
     setChannelId((current) => {
-      if (current && conversationChannels.some((channel) => channel.id === current)) return current
+      const findChannel = (value: string | null | undefined) => {
+        const trimmed = (value ?? '').trim()
+        if (!trimmed) return null
+        const lower = trimmed.toLowerCase()
+        const slug = normalizeChannelSlug(trimmed)
+        return (
+          conversationChannels.find(
+            (channel) =>
+              channel.id === trimmed ||
+              channel.slug.toLowerCase() === lower ||
+              channel.name.toLowerCase() === lower ||
+              (Boolean(slug) && channel.slug.toLowerCase() === slug.toLowerCase()),
+          ) ?? null
+        )
+      }
+      const currentMatch = findChannel(current)
+      if (currentMatch) return currentMatch.id
+
+      const pendingInitial = initialChannelRef.current
+      if (pendingInitial && selectedConversation.id === initialConversationId) {
+        const match = findChannel(pendingInitial)
+        if (match) {
+          initialChannelRef.current = null
+          return match.id
+        }
+        const hasStoredChannels = rawChannels.some(
+          (row) => !row.pendingDelete && row.conversationId === selectedConversation.id,
+        )
+        if (!hasStoredChannels) return current
+        initialChannelRef.current = null
+      }
+
       return (
         conversationChannels.find((channel) => channel.slug === 'general')?.id ??
         conversationChannels.at(0)?.id ??
         null
       )
     })
-  }, [selectedConversation, conversationChannels])
+  }, [
+    selectedConversation,
+    conversationChannels,
+    rawChannels,
+    initialConversationId,
+    initialChannelId,
+  ])
 
   useEffect(() => {
     setActiveThreadId(null)
@@ -896,6 +940,17 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
     if (!selectedConversation || !supportsChannels(selectedConversation)) return null
     return conversationChannels.find((channel) => channel.id === channelId) ?? conversationChannels.at(0) ?? null
   }, [conversationChannels, channelId, selectedConversation])
+
+  const channelLabelForId = useCallback(
+    (messageChannelId: string | null | undefined): string | null => {
+      if (!selectedConversation || !supportsChannels(selectedConversation)) return null
+      const channel = messageChannelId
+        ? conversationChannels.find((entry) => entry.id === messageChannelId)
+        : conversationChannels.find((entry) => entry.slug === 'general')
+      return channel ? `#${channel.name}` : null
+    },
+    [conversationChannels, selectedConversation],
+  )
 
   const activeMessages = useMemo(() => {
     if (!selectedConversation) return []
@@ -1015,6 +1070,7 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
       messageId: message.id,
       senderName: senderNameFor(message),
       plainText,
+      channelLabel: channelLabelForId(message.channelId),
     })
     setShowAgents(false)
     window.requestAnimationFrame(() => composerRef.current?.focus())
@@ -1124,7 +1180,9 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
     try {
       const aad = `kylrix-inbox:${selectedConversation.id}`
       const outgoingText = replyTarget
-        ? `> Replying to ${replyTarget.senderName}: ${replyTarget.plainText
+        ? `> Replying to ${replyTarget.senderName}${
+            replyTarget.channelLabel ? ` in ${replyTarget.channelLabel}` : ''
+          }: ${replyTarget.plainText
             .replace(/\s+/g, ' ')
             .trim()
             .slice(0, 180)}\n\n${text}`
@@ -1378,6 +1436,31 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
     const hasAgent =
       conversation.inboxType === 'agent_direct' ||
       conversation.participants.some((participant) => participant.isAgent)
+    const lastMessage = conversation.lastMessageId
+      ? rawMessages.find(
+          (message) =>
+            message.id === conversation.lastMessageId &&
+            message.conversationId === conversation.id,
+        ) ?? null
+      : null
+    let conversationChannelLabel: string | null = null
+    if (supportsChannels(conversation) && lastMessage) {
+      const general = generalChannelForLocalConversation(conversation)
+      const channel = lastMessage.channelId
+        ? rawChannels.find(
+            (entry) =>
+              entry.id === lastMessage.channelId &&
+              entry.conversationId === conversation.id &&
+              !entry.pendingDelete,
+          ) ?? (lastMessage.channelId === general.id ? general : null)
+        : rawChannels.find(
+            (entry) =>
+              entry.slug === 'general' &&
+              entry.conversationId === conversation.id &&
+              !entry.pendingDelete,
+          ) ?? general
+      conversationChannelLabel = channel ? `#${channel.name}` : null
+    }
     return (
       <button
         key={conversation.id}
@@ -1386,7 +1469,7 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
         className={`flex w-full items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left transition-colors ${
           isSelected
             ? 'border-white/20 bg-[var(--ob-canvas)]'
-            : 'border-transparent hover:border-white/10 hover:bg-black/40'
+            : 'border-transparent hover:border-white/10 hover:bg-[var(--ob-hover)]'
         }`}
       >
         {conversation.inboxType === 'direct' || conversation.inboxType === 'agent_direct' ? (
@@ -1425,6 +1508,11 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
             {conversation.lastMessageText?.startsWith(MESSAGE_LOCK_PREFIX) && (
               <Lock size={10} className="shrink-0 text-white" />
             )}
+            {conversationChannelLabel && (
+              <span className="shrink-0 rounded border border-white/10 bg-white/[0.04] px-1 font-mono text-[9px] font-medium text-white">
+                {conversationChannelLabel}
+              </span>
+            )}
             <span className="min-w-0 flex-1 truncate text-[11px] text-white">
               {previewText(conversation.lastMessageText)}
             </span>
@@ -1451,7 +1539,7 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
   }
 
   return (
-    <div className="relative -mx-4 flex h-[calc(100dvh-88px-112px)] min-h-[520px] flex-col overflow-hidden border-white/15 bg-black sm:-mx-6 md:mx-0 md:h-[calc(100dvh-88px-80px)] md:flex-row md:rounded-2xl md:border">
+    <div className="relative flex h-full min-h-0 w-full flex-col overflow-hidden bg-black md:flex-row">
       <aside
         className={`min-h-0 w-full shrink-0 flex-col border-white/15 bg-[var(--ob-surface)] md:flex md:w-[304px] md:border-r ${
           activeConversationId ? 'hidden md:flex' : 'flex'
@@ -1592,7 +1680,7 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
                         <div
                           key={channel.id}
                           className={`group flex items-center gap-1 rounded-lg px-2 py-1.5 ${
-                            isActive ? 'bg-[var(--ob-canvas)]' : 'hover:bg-black/40'
+                            isActive ? 'bg-[var(--ob-canvas)]' : 'hover:bg-[var(--ob-hover)]'
                           }`}
                         >
                           <button
@@ -1757,6 +1845,7 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
                       const mentionState = message.isEncrypted
                         ? null
                         : inboxMessageMentionState(message.content, viewer)
+                      const messageChannelLabel = channelLabelForId(message.channelId)
                       return (
                         <div
                           key={message.id}
@@ -1782,6 +1871,14 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
                               <span className="text-xs font-semibold text-[var(--ob-text-strong)]">
                                 {senderName}
                               </span>
+                              {messageChannelLabel && (
+                                <span
+                                  title={`Channel ${messageChannelLabel}`}
+                                  className="inline-flex items-center rounded-md border border-white/10 bg-[var(--ob-surface)] px-1.5 py-0.5 font-mono text-[9px] font-medium text-white"
+                                >
+                                  {messageChannelLabel}
+                                </span>
+                              )}
                               {message.senderKind === 'agent' && (
                                 <span className="inline-flex items-center gap-0.5 rounded-full border border-[var(--ob-tone-purple,#a855f7)]/40 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-white">
                                   <Bot size={9} /> agent
@@ -1831,7 +1928,7 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
                                 <button
                                   type="button"
                                   onClick={() => void openThread(message)}
-                                  className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-black/60 px-1.5 py-0.5 text-[10px] font-medium text-white transition-colors hover:border-white/35"
+                                  className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-[var(--ob-surface)] px-1.5 py-0.5 text-[10px] font-medium text-white transition-colors hover:border-white/35"
                                 >
                                   <MessageSquare size={10} />
                                   {threadCount > 0
@@ -1851,11 +1948,12 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
 
               <div className="shrink-0 border-t border-white/10 bg-[var(--ob-surface)] p-2.5">
                 {replyTarget && (
-                  <div className="mb-2 flex items-center gap-2 rounded-lg border border-white/10 bg-black/60 px-2 py-1.5">
+                  <div className="mb-2 flex items-center gap-2 rounded-lg border border-white/10 bg-[var(--ob-surface)] px-2 py-1.5">
                     <Reply size={12} className="shrink-0 text-white" />
                     <div className="min-w-0 flex-1">
                       <p className="text-[10px] font-semibold text-white">
                         Replying to {replyTarget.senderName}
+                        {replyTarget.channelLabel ? ` in ${replyTarget.channelLabel}` : ''}
                       </p>
                       <div className="line-clamp-1 text-[11px] text-white">
                         <MessageBody
@@ -1957,11 +2055,16 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
                             ? 'border-l-[var(--ob-primary)] bg-[var(--ob-primary)]/10'
                             : activeThreadTargetMention === 'everyone'
                               ? 'border-l-white/25 bg-white/[0.035]'
-                              : 'border-l-transparent bg-black/40'
+                              : 'border-l-transparent bg-[var(--ob-surface)]'
                         }`}
                       >
                         <p className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--ob-text-strong)]">
                           {activeThreadTarget.senderName || 'Message'}
+                          {channelLabelForId(activeThreadTarget.channelId) && (
+                            <span className="rounded border border-white/10 bg-[var(--ob-surface)] px-1 py-0.5 font-mono text-[9px] font-medium text-white">
+                              {channelLabelForId(activeThreadTarget.channelId)}
+                            </span>
+                          )}
                           {activeThreadTargetMention === 'explicit' && (
                             <span className="rounded-full bg-[var(--ob-primary)] px-1.5 py-0.5 font-mono text-[8px] font-bold uppercase tracking-[0.08em] text-[var(--ob-on-primary)]">
                               mentioned you

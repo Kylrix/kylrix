@@ -321,7 +321,7 @@ export function InboxNewConversation({
                     className={`flex w-full items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors ${
                       isSelected
                         ? 'border-[var(--ob-primary)] bg-black'
-                        : 'border-transparent hover:border-white/15 hover:bg-black/60'
+                        : 'border-transparent hover:border-white/15 hover:bg-[var(--ob-hover)]'
                     }`}
                   >
                     <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-black text-white">

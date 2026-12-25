@@ -649,11 +649,15 @@ export function AppShell({
           className="min-w-0 flex-1 transition-[margin-right] duration-300 [transition-timing-function:cubic-bezier(0.16,1,0.3,1)] md:mr-[var(--rail-w)]"
         >
           <main
-            className={`mx-auto w-full max-w-[1200px] px-4 pt-6 sm:px-6 md:py-10 ${
-              isCoreSurface(pathname)
-                ? 'pb-[calc(96px+env(safe-area-inset-bottom))]'
-                : 'pb-[calc(24px+env(safe-area-inset-bottom))]'
-            }`}
+            className={
+              pathname === '/inbox' || pathname.startsWith('/inbox/')
+                ? 'h-[calc(100dvh-88px)] w-full overflow-hidden p-0 pb-[calc(78px+env(safe-area-inset-bottom))] md:pb-0'
+                : `mx-auto w-full max-w-[1200px] px-4 pt-6 sm:px-6 md:py-10 ${
+                    isCoreSurface(pathname)
+                      ? 'pb-[calc(96px+env(safe-area-inset-bottom))]'
+                      : 'pb-[calc(24px+env(safe-area-inset-bottom))]'
+                  }`
+            }
           >
             <Outlet />
           </main>

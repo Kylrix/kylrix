@@ -236,6 +236,10 @@ export async function inboxApiSendMessage(
       isEncrypted: bool(body.isEncrypted),
       asAgentId: asAgentId ?? null,
       authAgentId: authAgentId(auth),
+      replyToMessageId: optionalStr(
+        body.replyToMessageId ?? body.replyToId ?? body.replyTo ?? body.reply_to,
+        200,
+      ),
     },
   )
   return messageView(row, auth.userId)

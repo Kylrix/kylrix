@@ -43,7 +43,7 @@ to that workspace, so it appears where the human expects.
 - **events** — `list_events`, `create_event`
 - **forms** — `list_forms`; responses and live preview
 - **flows** — `list_flows`; run and manage automations
-- **chats / inbox** — `list_chats`, `send_chat_message`; the `general` channel is implicit
+- **chats / inbox** — `list_chats`, `list_chat_messages`, `send_chat_message`; when replying, pass the source message `channelId` (or `replyToMessageId`) so the reply stays in that channel; omit `channelId` only for general
 - **workspaces** — `list_workspaces`; switch with `kylrix ws switch <name>`; collaborators and joins (`list_workspace_collaborators`, `add_workspace_collaborator`, `update_workspace_collaborator`); invite links via `list_workspace_invites`, `create_workspace_invite` (reuses an exact active `scope` + `keychainScope` match unless `noReuse: true`; valid forever by default), `update_workspace_invite`, `revoke_workspace_invite`; CLI: `kylrix workspaces update-collaborator <id> <userId>`, `kylrix workspaces invites list|create|update|revoke`
 - **tags & trash** — `list_tags`, `list_trash`
 - **vault** — vault item metadata and CRUD; secrets stay encrypted. With `KYLRIX_AGENT_KEY`, local `kylrix mcp` decrypts granted vault/authenticator reads client-side, and `kylrix exec` / `kylrix env run` inject secrets into child processes for zero-knowledge secret injection
@@ -53,7 +53,7 @@ to that workspace, so it appears where the human expects.
 
 - "Save this idea" → `create_idea` with a clear title, the body, and relevant tags.
 - "What am I working on?" → `list_goals` (filter active statuses) then `list_events` for what is due.
-- "Tell the team" → `list_chats` to find the conversation, then `send_chat_message`.
+- "Tell the team" → `list_chats` to find the conversation, `list_chat_messages` for channel context, then `send_chat_message` with the right `channelId`.
 - "Put this in workspace X" → `list_workspaces`, switch context, then create inside that workspace.
 - "Find what we decided about X" → `list_ideas` / `list_goals` first, then open the matching row.
 

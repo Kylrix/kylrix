@@ -585,7 +585,7 @@ const TOOLS: ToolDef[] = [
   {
     name: 'send_chat_message',
     description:
-      'Send a message into an inbox conversation or channel. Pass asAgentId to speak as one of your owned agents.',
+      'Send a message into an inbox conversation or channel. To reply to a message, pass the source message channelId (or replyToMessageId, which forces the reply into that message channel) so the reply stays in the same channel; omit channelId only when posting in general. Pass asAgentId to speak as one of your owned agents.',
     resource: 'chats',
     field: 'write',
     inputSchema: {
@@ -593,7 +593,8 @@ const TOOLS: ToolDef[] = [
       properties: {
         conversationId: stringProp('Conversation id'),
         content: stringProp('Message text'),
-        channelId: stringProp('Optional channel id or slug'),
+        channelId: stringProp('Channel id or slug; use the source message channelId when replying'),
+        replyToMessageId: stringProp('Message id being replied to; keeps the reply in that message channel'),
         asAgentId: stringProp('Optional owned agent id to speak as'),
         isEncrypted: booleanProp('Mark as client-encrypted ciphertext'),
       },
@@ -616,7 +617,7 @@ const TOOLS: ToolDef[] = [
   {
     name: 'create_chat',
     description:
-      'Create a direct chat with a user or agent, create a group inbox (not tied to a workspace), or post into an existing conversation. Use participants/participantId and optional workspaceId + inboxType for workspace/personal inboxes.',
+      'Create a direct chat with a user or agent, create a group inbox (not tied to a workspace), or post into an existing conversation. When posting into an existing conversation, pass channelId from the source message (or replyToMessageId) so the message stays in its channel. Use participants/participantId and optional workspaceId + inboxType for workspace/personal inboxes.',
     resource: 'chats',
     field: 'write',
     inputSchema: {
@@ -639,6 +640,8 @@ const TOOLS: ToolDef[] = [
         name: stringProp('Chat or group name'),
         title: stringProp('Alias for name'),
         conversationId: stringProp('Existing conversation id to post into'),
+        channelId: stringProp('Channel id or slug for the posted message'),
+        replyToMessageId: stringProp('Message id being replied to; keeps the reply in that message channel'),
         initialMessage: stringProp('Optional first message'),
         message: stringProp('Alias for the first message'),
         content: stringProp('Alias for the first message'),

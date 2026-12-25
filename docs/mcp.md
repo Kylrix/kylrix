@@ -94,7 +94,7 @@ npx -y @smithery/cli install kylrix/kylrix --client antigravity
 | **Goals & Tasks** | `list_goals`, `get_goal`, `create_goal`, `update_goal`, `delete_goal` |
 | **Calendar & Events** | `list_events`, `get_event`, `create_event`, `update_event`, `delete_event` |
 | **Forms** | `list_forms`, `get_form`, `create_form`, `delete_form` |
-| **Chats** | `list_chats`, `get_chat`, `list_chat_messages`, `send_chat_message` |
+| **Chats** | `list_chats`, `get_chat`, `list_chat_messages`, `send_chat_message` (pass source `channelId` or `replyToMessageId` to keep replies in-channel; omit only for general) |
 | **Flows** | `list_flows`, `list_flow_templates`, `list_flow_primitives`, `draft_flow`, `get_flow`, `create_flow`, `update_flow`, `delete_flow`, `run_flow`, `install_flow`, `uninstall_flow`, `list_flow_runs` |
 | **Tags** | `list_tags`, `create_tag`, `delete_tag` |
 | **Moments** | `list_moments`, `get_moment`, `create_moment`, `list_moment_comments`, `create_moment_comment` |

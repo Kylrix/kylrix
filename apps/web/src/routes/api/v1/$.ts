@@ -1933,7 +1933,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
         const limitParam = Number(url.searchParams.get('limit'))
         return json(
           await inboxApiListMessages(auth, id, {
-            channelId: url.searchParams.get('channelId') ?? undefined,
+            channelId: url.searchParams.get('channelId') ?? url.searchParams.get('channel') ?? undefined,
             before: url.searchParams.get('before'),
             limit: Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined,
             asAgentId: url.searchParams.get('asAgentId'),

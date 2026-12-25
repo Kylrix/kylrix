@@ -5,6 +5,7 @@ import { InboxPage } from '../components/inbox/InboxPage'
 type InboxSearch = {
   agent?: string
   conversation?: string
+  channel?: string
 }
 
 export const Route = createFileRoute('/_app/inbox')({
@@ -21,11 +22,18 @@ export const Route = createFileRoute('/_app/inbox')({
       typeof search.conversation === 'string' && search.conversation
         ? search.conversation
         : undefined,
+    channel: typeof search.channel === 'string' && search.channel ? search.channel : undefined,
   }),
   component: InboxRoute,
 })
 
 function InboxRoute() {
-  const { agent, conversation } = Route.useSearch()
-  return <InboxPage initialAgentId={agent} initialConversationId={conversation} />
+  const { agent, conversation, channel } = Route.useSearch()
+  return (
+    <InboxPage
+      initialAgentId={agent}
+      initialConversationId={conversation}
+      initialChannelId={channel}
+    />
+  )
 }

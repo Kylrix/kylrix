@@ -287,7 +287,7 @@ export function InboxComposer({
                   className={`flex w-full items-center gap-2 rounded-lg border px-2 py-1.5 text-left transition-colors ${
                     active
                       ? 'border-white/20 bg-black'
-                      : 'border-transparent hover:border-white/10 hover:bg-black/60'
+                      : 'border-transparent hover:border-white/10 hover:bg-[var(--ob-hover)]'
                   }`}
                 >
                   <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-white/10 bg-black text-white">

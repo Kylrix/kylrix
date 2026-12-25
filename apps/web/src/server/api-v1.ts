@@ -3451,23 +3451,19 @@ export async function apiSendChatMessage(
 ) {
   const content = str(body.content)
   if (!content.trim()) throw new ApiError(400, 'Write a message first')
-  const channelId = optionalStr(body.channelId, 100)
-  if (channelId) {
-    const channel = await db
-      .select({ id: inboxChannels.id })
-      .from(inboxChannels)
-      .where(
-        and(eq(inboxChannels.id, channelId), eq(inboxChannels.conversationId, conversationId)),
-      )
-      .limit(1)
-    if (channel.length === 0) throw new ApiError(404, 'Channel not found')
-  }
+  const channelId = optionalStr(body.channelId ?? body.channel, 100)
   if (!(await conversationAccess(userId, conversationId))) {
     throw new ApiError(404, 'Conversation not found')
   }
   const profile = await apiProfile(userId)
-  const sent = await sendChatMessageCore(userId, conversationId, content, profile.name, channelId)
-  return { ...sent, channelId: channelId ?? null }
+  const replyToMessageId = optionalStr(
+    body.replyToMessageId ?? body.replyToId ?? body.replyTo ?? body.reply_to,
+    200,
+  )
+  const sent = await sendChatMessageCore(userId, conversationId, content, profile.name, channelId, {
+    replyToMessageId,
+  })
+  return sent
 }
 
 export async function apiGetChat(userId: string, conversationId: string) {

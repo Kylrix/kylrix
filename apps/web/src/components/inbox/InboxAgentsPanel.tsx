@@ -244,7 +244,7 @@ export function InboxAgentsPanel({ agents, loading, onRefresh, onClose, onStartD
                 className={`rounded-xl border p-2.5 ${
                   selectedId === agent.id
                     ? 'border-[var(--ob-primary)] bg-black'
-                    : 'border-white/10 bg-black/60'
+                    : 'border-white/10 bg-[var(--ob-surface)]'
                 }`}
               >
                 <button

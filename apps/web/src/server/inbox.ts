@@ -265,6 +265,7 @@ export const upsertInboxMessageFn = createServerFn({ method: 'POST' })
       id?: string | null
       conversationId: string
       channelId?: string | null
+      replyToMessageId?: string | null
       content: string
       isEncrypted?: boolean
       asAgentId?: string | null
@@ -272,6 +273,7 @@ export const upsertInboxMessageFn = createServerFn({ method: 'POST' })
       id: input.id ? String(input.id) : null,
       conversationId: String(input.conversationId),
       channelId: input.channelId ? String(input.channelId) : null,
+      replyToMessageId: input.replyToMessageId ? String(input.replyToMessageId) : null,
       content: String(input.content),
       isEncrypted: Boolean(input.isEncrypted),
       asAgentId: input.asAgentId ? String(input.asAgentId) : null,

@@ -457,6 +457,9 @@ export class KylrixClient {
       participantId?: string;
       content: string;
       channelId?: string | null;
+      replyToMessageId?: string;
+      asAgentId?: string;
+      isEncrypted?: boolean;
     }) => this.request('POST', '/chats', { body: data }),
     channels: async (conversationId: string): Promise<ListResult<ChatChannelRecord>> => {
       const raw = await this.request('GET', `/chats/${conversationId}/channels`);

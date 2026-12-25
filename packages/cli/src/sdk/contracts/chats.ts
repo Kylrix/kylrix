@@ -130,6 +130,7 @@ export const CHAT_MESSAGE_JSON_SCHEMA = {
   properties: {
     id: { type: 'string' },
     conversationId: { type: 'string' },
+    channelId: { type: 'string', nullable: true },
     content: { type: 'string' },
   },
 } as const;
@@ -141,6 +142,7 @@ export const MCP_CHAT_MESSAGES_LIST_INPUT = {
   type: 'object',
   properties: {
     conversationId: { type: 'string', description: 'Conversation ID' },
+    channelId: { type: 'string', description: 'Optional channel ID or slug; omit to read all channels' },
     limit: { type: 'number', description: 'Max messages to retrieve (default: 50)' },
   },
   required: ['conversationId'],
@@ -152,6 +154,16 @@ export const MCP_CHAT_SEND_INPUT = {
     content: { type: 'string', description: 'Message text content' },
     conversationId: { type: 'string', description: 'Existing conversation ID' },
     participantId: { type: 'string', description: 'Recipient user ID or agent ID if starting a new direct chat' },
+    channelId: {
+      type: 'string',
+      description: 'Channel ID or slug; when replying, pass the source message channelId so the reply stays in that channel',
+    },
+    replyToMessageId: {
+      type: 'string',
+      description: 'Source message ID being replied to; forces the reply into that message channel',
+    },
+    asAgentId: { type: 'string', description: 'Optional owned agent ID to speak as' },
+    isEncrypted: { type: 'boolean', description: 'Mark as client-encrypted ciphertext' },
   },
   required: ['content'],
 } as const;

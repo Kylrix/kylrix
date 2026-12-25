@@ -41,7 +41,7 @@ Official CLI, MCP stdio bridge, and local-first client for Kylrix.
 - Goal statuses accepted by the API: `todo | in_progress | done | blocked`. Legacy local values (`not_started`, `completed`, `paused`) are normalized before cloud calls.
 - Workspace collaborators use `{ userId | agentId, permission: read|write|admin }` in the API, not `{ email, role }`. `editor` maps to `write`, `viewer` to `read`.
 - Ideas: `category` is explicit; a `category:<name>` tag is also appended for compatibility.
-- Chat channels: `general` is implicit (no row and not the literal string `'general'`). Deleting a channel reassigns its messages to general. CLI channel arguments accept name, slug, id, or `general`.
+- Chat channels: `general` is implicit (no row and not the literal string `'general'`). Deleting a channel reassigns its messages to general. CLI channel arguments accept name, slug, id, or `general`; when replying, pass the source message `channelId` or `--reply-to <messageId>` so the reply stays in that channel (omit `--channel` only for general).
 
 ## Useful command surfaces
 

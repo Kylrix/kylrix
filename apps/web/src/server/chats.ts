@@ -5,7 +5,7 @@ import { and, asc, desc, eq, inArray, isNull, or } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
 import { conversationMembers, conversations, inboxChannels, messages, user, workspaceMembers } from './db/schema'
-import { notifyInboxMentions } from './inbox.server'
+import { upsertInboxMessage } from './inbox.server'
 import { canWriteToWorkspace } from './workspaces.server'
 
 export type Conversation = {
@@ -475,65 +475,37 @@ export async function sendChatMessageCore(
   content: string,
   _senderName = 'Someone',
   channelId?: string | null,
-): Promise<{ id: string; createdAt: string }> {
-  if (!(await canAccessConversation(userId, conversationId))) {
-    throw new Error('You do not have access to this conversation')
-  }
-  if (channelId) {
-    const channel = await db
-      .select({ id: inboxChannels.id })
-      .from(inboxChannels)
-      .where(
-        and(eq(inboxChannels.id, channelId), eq(inboxChannels.conversationId, conversationId)),
-      )
-      .limit(1)
-    if (channel.length === 0) throw new Error('Channel not found')
-  }
-
-  const now = new Date().toISOString()
-  const id = ulid()
-
-  await db.insert(messages).values({
-    id,
+  options: { replyToMessageId?: string | null } = {},
+): Promise<{ id: string; createdAt: string; channelId: string | null }> {
+  const message = await upsertInboxMessage(userId, {
     conversationId,
-    senderId: userId,
-    type: 'text',
-    content,
     channelId: channelId ?? null,
-    createdAt: now,
-    updatedAt: now,
-  })
-
-  await db
-    .update(conversations)
-    .set({
-      lastMessageId: id,
-      lastMessageAt: now,
-      lastMessageText: content.slice(0, 160),
-      lastMessageSenderId: userId,
-      updatedAt: now,
-    })
-    .where(eq(conversations.id, conversationId))
-
-  await notifyInboxMentions({
-    conversationId,
-    actor: { id: userId, kind: 'user', ownerId: userId },
-    messageId: id,
+    replyToMessageId: options.replyToMessageId,
     content,
-    kind: 'message',
   })
-
-  return { id, createdAt: now }
+  return {
+    id: message.id,
+    createdAt: message.createdAt,
+    channelId: message.channelId,
+  }
 }
 
 export const sendChatMessage = createServerFn({ method: 'POST' })
-  .validator((input: { conversationId: string; content?: string; channelId?: string | null }) => ({
-    conversationId: String(input.conversationId),
-    content: String(input.content ?? '')
-      .trim()
-      .slice(0, MAX_MESSAGE_LENGTH),
-    channelId: input.channelId ? String(input.channelId) : null,
-  }))
+  .validator(
+    (input: {
+      conversationId: string
+      content?: string
+      channelId?: string | null
+      replyToMessageId?: string | null
+    }) => ({
+      conversationId: String(input.conversationId),
+      content: String(input.content ?? '')
+        .trim()
+        .slice(0, MAX_MESSAGE_LENGTH),
+      channelId: input.channelId ? String(input.channelId) : null,
+      replyToMessageId: input.replyToMessageId ? String(input.replyToMessageId) : null,
+    }),
+  )
   .handler(async ({ data }) => {
     const session = await auth.api.getSession({ headers: getRequestHeaders() })
     if (!session) throw new Error('Sign in to send a message')
@@ -544,5 +516,6 @@ export const sendChatMessage = createServerFn({ method: 'POST' })
       data.content,
       session.user.name,
       data.channelId,
+      { replyToMessageId: data.replyToMessageId },
     )
   })

@@ -716,6 +716,7 @@ export async function notifyInboxMentions(input: {
   actor: Pick<InboxActor, 'id' | 'kind' | 'ownerId'>
   messageId: string
   content: string
+  channelId?: string | null
   isEncrypted?: boolean
   kind?: 'message' | 'thread'
 }): Promise<void> {
@@ -771,12 +772,31 @@ export async function notifyInboxMentions(input: {
     const senderName =
       actorProfile?.name?.trim() || (input.actor.kind === 'agent' ? 'An agent' : 'Someone')
     const label = mentionConversationLabel(conversation)
+    let channelName: string | null = null
+    if (input.channelId) {
+      const channel = (
+        await db
+          .select({ name: inboxChannels.name })
+          .from(inboxChannels)
+          .where(
+            and(
+              eq(inboxChannels.id, input.channelId),
+              eq(inboxChannels.conversationId, conversation.id),
+            ),
+          )
+          .limit(1)
+      ).at(0)
+      channelName = channel?.name ?? null
+    }
+    const location = channelName ? `${label} #${channelName}` : label
     const preview = input.content.replace(/\s+/g, ' ').trim().slice(0, 240)
-    const pointer = `/inbox?conversation=${encodeURIComponent(conversation.id)}`
+    const pointer = `/inbox?conversation=${encodeURIComponent(conversation.id)}${
+      input.channelId ? `&channel=${encodeURIComponent(input.channelId)}` : ''
+    }`
     const kind = input.kind ?? 'message'
     const eventType = kind === 'thread' ? 'inbox_thread_mention' : 'inbox_mention'
-    const title = kind === 'thread' ? `New mention in ${label} thread` : `New mention from ${senderName}`
-    const body = preview ? `${label}: ${preview}` : `You were mentioned in ${label}.`
+    const title = kind === 'thread' ? `New mention in ${location} thread` : `New mention from ${senderName}`
+    const body = preview ? `${location}: ${preview}` : `You were mentioned in ${location}.`
 
     await Promise.all(
       recipientRows.map((recipient) => {
@@ -800,11 +820,11 @@ export async function notifyInboxMentions(input: {
               ? {
                   to: recipient.email,
                   recipientName,
-                  subject: `New mention in ${label} on Kylrix`,
+                  subject: `New mention in ${location} on Kylrix`,
                   title,
                   paragraphs: [
                     `Hi ${recipientName || 'there'},`,
-                    `${senderName} mentioned you in ${label} on Kylrix.`,
+                    `${senderName} mentioned you in ${location} on Kylrix.`,
                     ...(preview ? [`"${preview}"`] : []),
                     'Open Kylrix to read the message and reply.',
                   ],
@@ -1483,6 +1503,11 @@ async function resolveChannelForMessage(
     const general = await ensureDefaultChannel(conversation.id, conversation.creatorId)
     return general.id
   }
+  const normalizedInput = requested.replace(/^#+/, '').trim().toLowerCase()
+  if (normalizedInput === 'general' || normalizedInput === 'all') {
+    const general = await ensureDefaultChannel(conversation.id, conversation.creatorId)
+    return general.id
+  }
   const byId = (
     await db
       .select()
@@ -1496,23 +1521,20 @@ async function resolveChannelForMessage(
       .limit(1)
   ).at(0)
   if (byId) return byId.id
+  const requestedSlug = normalizeChannelSlug(normalizedInput) || normalizedInput
   const bySlug = (
     await db
       .select()
       .from(inboxChannels)
       .where(
         and(
-          eq(inboxChannels.slug, normalizeChannelSlug(requested) || requested),
+          eq(inboxChannels.slug, requestedSlug),
           eq(inboxChannels.conversationId, conversation.id),
         ),
       )
       .limit(1)
   ).at(0)
   if (bySlug) return bySlug.id
-  if (requested === 'general' || requested === 'all') {
-    const general = await ensureDefaultChannel(conversation.id, conversation.creatorId)
-    return general.id
-  }
   throw new InboxError(404, 'Channel not found in this inbox')
 }
 
@@ -1591,6 +1613,7 @@ export async function upsertInboxMessage(
     id?: string | null
     conversationId: string
     channelId?: string | null
+    replyToMessageId?: string | null
     content: string
     isEncrypted?: boolean
     asAgentId?: string | null
@@ -1621,7 +1644,40 @@ export async function upsertInboxMessage(
     const profiles = await loadPrincipalProfiles([existing.senderId])
     return toMessageDto(existing, profiles)
   }
-  const channelId = await resolveChannelForMessage(conversation, input.channelId)
+  let channelInput = input.channelId
+  const replyToId = (input.replyToMessageId ?? '').trim()
+  if (replyToId) {
+    const target = (
+      await db
+        .select({
+          id: messages.id,
+          conversationId: messages.conversationId,
+          channelId: messages.channelId,
+        })
+        .from(messages)
+        .where(eq(messages.id, replyToId))
+        .limit(1)
+    ).at(0)
+    if (!target || target.conversationId !== conversation.id) {
+      throw new InboxError(404, 'Reply target message not found in this inbox')
+    }
+    channelInput = target.channelId ?? 'general'
+  } else if (
+    !(typeof channelInput === 'string' && channelInput.trim()) &&
+    actor.kind === 'agent' &&
+    inboxTypeSupportsChannels(conversation.inboxType || 'direct')
+  ) {
+    const latest = (
+      await db
+        .select({ channelId: messages.channelId })
+        .from(messages)
+        .where(and(eq(messages.conversationId, conversation.id), ne(messages.id, id)))
+        .orderBy(desc(messages.createdAt), desc(messages.id))
+        .limit(1)
+    ).at(0)
+    if (latest?.channelId) channelInput = latest.channelId
+  }
+  const channelId = await resolveChannelForMessage(conversation, channelInput)
   const now = nowIso()
   await db
     .insert(messages)
@@ -1678,6 +1734,7 @@ export async function upsertInboxMessage(
     actor: { id: actor.id, kind: actor.kind, ownerId: actor.ownerId },
     messageId: id,
     content,
+    channelId,
     isEncrypted: Boolean(input.isEncrypted),
     kind: 'message',
   })
@@ -1929,11 +1986,17 @@ export async function upsertInboxThreadMessage(
       },
     },
   })
+  const threadChannelId =
+    message.channelId ??
+    (inboxTypeSupportsChannels(conversation.inboxType || 'direct')
+      ? await resolveChannelForMessage(conversation, 'general')
+      : null)
   await notifyInboxMentions({
     conversationId: conversation.id,
     actor: { id: actor.id, kind: actor.kind, ownerId: actor.ownerId },
     messageId: id,
     content,
+    channelId: threadChannelId,
     isEncrypted: Boolean(input.isEncrypted),
     kind: 'thread',
   })
@@ -1963,12 +2026,19 @@ export async function sendChatMessageCore(
   content: string,
   _senderName = 'Someone',
   channelId?: string | null,
-  options: { id?: string | null; isEncrypted?: boolean; asAgentId?: string | null; authAgentId?: string | null } = {},
+  options: {
+    id?: string | null
+    isEncrypted?: boolean
+    asAgentId?: string | null
+    authAgentId?: string | null
+    replyToMessageId?: string | null
+  } = {},
 ): Promise<InboxMessage> {
   return upsertInboxMessage(userId, {
     id: options.id,
     conversationId,
     channelId: channelId ?? null,
+    replyToMessageId: options.replyToMessageId,
     content,
     isEncrypted: options.isEncrypted,
     asAgentId: options.asAgentId,

@@ -10,6 +10,14 @@ html[data-theme='light'] .landing-shell {
   color-scheme: light;
 }
 
+html[data-theme='light'] .inbox-mosaic {
+  background-color: var(--ob-canvas);
+  background-image:
+    linear-gradient(rgba(var(--ob-ink-rgb), 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(var(--ob-ink-rgb), 0.035) 1px, transparent 1px),
+    radial-gradient(circle at 18% 12%, rgba(99, 102, 241, 0.07), transparent 42%);
+}
+
 @layer utilities {
   /* ---------- Surfaces ---------- */
   html[data-theme='light'] .bg-\[\#000000\],
@@ -63,6 +71,9 @@ html[data-theme='light'] .landing-shell {
   }
   html[data-theme='light'] .bg-white\/\[0\.03\] {
     background-color: rgba(var(--ob-ink-rgb), 0.065);
+  }
+  html[data-theme='light'] .bg-white\/\[0\.035\] {
+    background-color: rgba(var(--ob-ink-rgb), 0.075);
   }
   html[data-theme='light'] .bg-white\/\[0\.04\] {
     background-color: rgba(var(--ob-ink-rgb), 0.085);
@@ -207,6 +218,9 @@ html[data-theme='light'] .landing-shell {
   html[data-theme='light'] .border-white\/25 {
     border-color: rgba(var(--ob-ink-rgb), 0.34);
   }
+  html[data-theme='light'] .border-l-white\/25 {
+    border-left-color: rgba(var(--ob-ink-rgb), 0.34);
+  }
   html[data-theme='light'] .border-white\/30 {
     border-color: rgba(var(--ob-ink-rgb), 0.36);
   }
@@ -320,6 +334,7 @@ html[data-theme='light'] .landing-shell {
     .placeholder\:text-white\/30::placeholder,
     .placeholder\:text-white\/35::placeholder,
     .placeholder\:text-white\/40::placeholder,
+    .placeholder\:text-white\/45::placeholder,
     .placeholder-white\/20::placeholder,
     .placeholder-white\/25::placeholder,
     .placeholder\:text-\[\#A8A29E\]::placeholder
@@ -340,6 +355,9 @@ html[data-theme='light'] .landing-shell {
   html[data-theme='light'] .hover\:bg-\[\#292524\]:hover,
   html[data-theme='light'] .hover\:bg-black:hover {
     background-color: var(--ob-hover);
+  }
+  html[data-theme='light'] .hover\:bg-black\/40:hover {
+    background-color: rgba(var(--ob-ink-rgb), 0.07);
   }
   html[data-theme='light'] .hover\:bg-black\/60:hover {
     background-color: rgba(var(--ob-ink-rgb), 0.08);

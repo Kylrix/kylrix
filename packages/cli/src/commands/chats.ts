@@ -109,6 +109,7 @@ export async function sendChatMessageCommand(
     conversationId?: string;
     participantId?: string;
     channel?: string;
+    replyTo?: string;
   }
 ) {
   try {
@@ -121,6 +122,7 @@ export async function sendChatMessageCommand(
       conversationId: opts.conversationId,
       participantId: opts.participantId,
       channelId: channelId && channelId !== 'all' ? channelId : undefined,
+      replyToMessageId: opts.conversationId && opts.replyTo ? opts.replyTo : undefined,
     });
 
     if (opts.json) {
