@@ -1349,6 +1349,7 @@ async function ensureAdminEmailReady(): Promise<void> {
   const copyRefreshKey = 'email_template_copy_refresh_v2'
   const senderRefreshKey = 'email_template_sender_refresh_v3'
   const subjectRefreshKey = 'email_template_subject_refresh_v4'
+  const copyRefreshKeyV5 = 'email_template_copy_refresh_v5'
   const legacyId = 'tpl_founder_christmas'
   const markers = await db
     .select({ key: schema.adminEmailSettings.key })
@@ -1361,6 +1362,7 @@ async function ensureAdminEmailReady(): Promise<void> {
         copyRefreshKey,
         senderRefreshKey,
         subjectRefreshKey,
+        copyRefreshKeyV5,
       ]),
     )
   const markerKeys = new Set(markers.map((marker) => marker.key))
@@ -1494,6 +1496,46 @@ async function ensureAdminEmailReady(): Promise<void> {
       await db
         .insert(schema.adminEmailSettings)
         .values({ key: subjectRefreshKey, value: now, updatedAt: now })
+        .onConflictDoNothing()
+    }
+    if (!markerKeys.has(copyRefreshKeyV5)) {
+      const seededRows = await db
+        .select()
+        .from(schema.adminEmailTemplates)
+        .where(eq(schema.adminEmailTemplates.id, DEFAULT_EMAIL_TEMPLATE_ID))
+        .limit(1)
+      const seeded = seededRows.at(0)
+      if (seeded) {
+        const patch: Record<string, unknown> = {}
+        if (
+          seeded.subject === 'my mom thinks I’m a founder now lol' ||
+          seeded.subject === 'mom thinks I’m a founder now'
+        ) {
+          patch.subject = DEFAULT_EMAIL_TEMPLATE.subject
+        }
+        if (
+          seeded.previewText ===
+          'A quick hello, the one URL you actually need, and a promise not to make this a habit.'
+        ) {
+          patch.previewText = DEFAULT_EMAIL_TEMPLATE.previewText
+        }
+        if (seeded.body.includes('she sounded happy at least')) {
+          patch.body = seeded.body.replace(
+            'she sounded happy at least',
+            'she seemed happy at least',
+          )
+        }
+        if (Object.keys(patch).length > 0) {
+          patch.updatedAt = now
+          await db
+            .update(schema.adminEmailTemplates)
+            .set(patch)
+            .where(eq(schema.adminEmailTemplates.id, DEFAULT_EMAIL_TEMPLATE_ID))
+        }
+      }
+      await db
+        .insert(schema.adminEmailSettings)
+        .values({ key: copyRefreshKeyV5, value: now, updatedAt: now })
         .onConflictDoNothing()
     }
     return

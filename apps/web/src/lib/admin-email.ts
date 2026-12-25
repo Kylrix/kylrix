@@ -175,8 +175,8 @@ export const DEFAULT_EMAIL_TEMPLATE: AdminEmailTemplateDraft = {
   name: 'nathfavour from Kylrix',
   description:
     'Welcome note for Kylrix users. Sent instantly through Loops with automatic contact upsert.',
-  subject: 'my mom thinks I’m a founder now lol',
-  previewText: 'A quick hello, the one URL you actually need, and a promise not to make this a habit.',
+  subject: "mom thinks I'm a founder now",
+  previewText: "the only email you're getting from me this year",
   fromName: 'nathfavour from Kylrix',
   fromEmail: 'nathfavour@mail.kylrix.tech',
   replyToEmail: 'nathfavour@mail.kylrix.tech',
@@ -187,7 +187,7 @@ It's nath. nathfavour from Kylrix (yeahhh putting some formality to this shit).
 
 I'm not a big fan of emails TBH, so I'll keep this short. It's crazy how far we've come. This started as one of my casual side projects, by the way. I'm betting some of you know my "chronic builder" arc, when I was building shit every weekend or so. Guess it was time to settle down and *"lock it in dawggggg"*.
 
-Told my momma I'm now a founder. She doesn't fully know what that means BTW (TBH nobody does rn, I've pivoted like 5 times so far), but hey, she sounded happy at least. This one I'm sticking with.
+Told my momma I'm now a founder. She doesn't fully know what that means BTW (TBH nobody does rn, I've pivoted like 5 times so far), but hey, she seemed happy at least. This one I'm sticking with.
 
 **Kylrix: zero-exposure secrets and persistent memory for agents.**
 
