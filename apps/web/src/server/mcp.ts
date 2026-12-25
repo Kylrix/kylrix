@@ -30,6 +30,7 @@ import {
   apiReorderArticleChapters,
   apiToggleFeedLike,
   apiToggleFeedRepost,
+  apiToggleFeedSave,
   apiUnpublishFromFeed,
   apiUpdateFeedItem,
   apiAddWorkspaceCollaborator,
@@ -573,6 +574,18 @@ const TOOLS: ToolDef[] = [
       required: ['id'],
     },
     run: (auth, args) => apiToggleFeedLike(auth.userId, String(args.id)),
+  },
+  {
+    name: 'save_feed_item',
+    description: 'Toggle saving a feed post (bookmark). Returns updated saved state along with interaction counts.',
+    resource: 'feed',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: { id: stringProp('Feed item id') },
+      required: ['id'],
+    },
+    run: (auth, args) => apiToggleFeedSave(auth.userId, String(args.id)),
   },
   {
     name: 'repost_feed_item',

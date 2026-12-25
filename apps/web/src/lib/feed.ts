@@ -61,6 +61,7 @@ export type FeedItem = {
   repostCount?: number
   likedByViewer?: boolean
   repostedByViewer?: boolean
+  savedByViewer?: boolean
 }
 
 export type FeedInteractionState = {
@@ -70,6 +71,7 @@ export type FeedInteractionState = {
   repostCount: number
   liked: boolean
   reposted: boolean
+  saved: boolean
 }
 
 export type FeedComment = {

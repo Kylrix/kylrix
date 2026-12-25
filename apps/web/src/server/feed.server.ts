@@ -13,6 +13,7 @@ import {
   feedItems,
   feedLikes,
   feedReposts,
+  feedSaves,
   forms,
   goals,
   ideas,
@@ -316,6 +317,7 @@ async function attachObjectsToFeedItems(
 
   const viewerLiked = new Set<string>()
   const viewerReposted = new Set<string>()
+  const viewerSaved = new Set<string>()
   if (viewerId) {
     const likedRows = await db
       .select({ feedItemId: feedLikes.feedItemId })
@@ -327,6 +329,11 @@ async function attachObjectsToFeedItems(
       .from(feedReposts)
       .where(and(eq(feedReposts.userId, viewerId), inArray(feedReposts.feedItemId, ids)))
     for (const row of repostedRows) viewerReposted.add(row.feedItemId)
+    const savedRows = await db
+      .select({ feedItemId: feedSaves.feedItemId })
+      .from(feedSaves)
+      .where(and(eq(feedSaves.userId, viewerId), inArray(feedSaves.feedItemId, ids)))
+    for (const row of savedRows) viewerSaved.add(row.feedItemId)
   }
 
   return rows.map((row) => ({
@@ -336,6 +343,7 @@ async function attachObjectsToFeedItems(
     repostCount: repostCounts.get(row.id) ?? 0,
     likedByViewer: viewerLiked.has(row.id),
     repostedByViewer: viewerReposted.has(row.id),
+    savedByViewer: viewerSaved.has(row.id),
   }))
 }
 
@@ -811,6 +819,7 @@ async function interactionStateFor(
     repostCount: item.repostCount ?? 0,
     liked: Boolean(item.likedByViewer),
     reposted: Boolean(item.repostedByViewer),
+    saved: Boolean(item.savedByViewer),
   }
 }
 
@@ -830,6 +839,31 @@ export async function toggleFeedLikeForUser(
     await db.delete(feedLikes).where(eq(feedLikes.id, existing.id))
   } else {
     await db.insert(feedLikes).values({
+      id: ulid(),
+      feedItemId,
+      userId,
+      createdAt: new Date().toISOString(),
+    })
+  }
+  return interactionStateFor(feedItemId, userId)
+}
+
+export async function toggleFeedSaveForUser(
+  userId: string,
+  feedItemId: string,
+): Promise<FeedInteractionState> {
+  await ensureFeedSchema()
+  await resolveInteractionTarget(feedItemId, userId)
+  const existingRows = await db
+    .select({ id: feedSaves.id })
+    .from(feedSaves)
+    .where(and(eq(feedSaves.feedItemId, feedItemId), eq(feedSaves.userId, userId)))
+    .limit(1)
+  const existing = existingRows.at(0)
+  if (existing) {
+    await db.delete(feedSaves).where(eq(feedSaves.id, existing.id))
+  } else {
+    await db.insert(feedSaves).values({
       id: ulid(),
       feedItemId,
       userId,
@@ -2110,6 +2144,19 @@ export const __serverFn_toggleFeedLike_handler = async ({
   const userId = await currentUserId()
   if (!userId) throw new Error('Sign in to like feed posts')
   return toggleFeedLikeForUser(userId, data.feedItemId)
+}
+
+export const __serverFn_toggleFeedSave_validator = (input: { feedItemId: string }) => ({
+  feedItemId: String(input.feedItemId).slice(0, 120),
+})
+export const __serverFn_toggleFeedSave_handler = async ({
+  data,
+}: {
+  data: ReturnType<typeof __serverFn_toggleFeedSave_validator>
+}): Promise<FeedInteractionState> => {
+  const userId = await currentUserId()
+  if (!userId) throw new Error('Sign in to save feed posts')
+  return toggleFeedSaveForUser(userId, data.feedItemId)
 }
 
 export const __serverFn_listFeedComments_validator = (input: { feedItemId: string }) => ({

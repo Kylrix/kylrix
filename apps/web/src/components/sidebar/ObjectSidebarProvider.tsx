@@ -2,7 +2,7 @@ import { useCallback, useMemo } from 'react'
 import type { ReactNode } from 'react'
 import { useNativeSidebar } from './NativeSidebar'
 import { ObjectSidebarContext } from './object-sidebar-context'
-import type { ConfirmDeleteOptions, ObjectKind } from './object-sidebar-context'
+import type { ConfirmDeleteOptions, ObjectKind, OpenDetailOptions } from './object-sidebar-context'
 import { IdeaDetailSidebar } from '../ideas/IdeaDetailSidebar'
 import { FeedDetailSidebar } from '../feed/FeedDetailSidebar'
 import { GoalDetailSidebar } from '../goals/GoalDetailSidebar'
@@ -44,9 +44,9 @@ export function ObjectSidebarProvider({ children }: { children: ReactNode }) {
   const sidebar = useNativeSidebar()
 
   const openDetail = useCallback(
-    (kind: ObjectKind, id: string) => {
+    (kind: ObjectKind, id: string, options?: OpenDetailOptions) => {
       sidebar.open({
-        key: `${kind}-detail-${id}`,
+        key: `${kind}-detail-${id}${options?.focusComments ? '-comments' : ''}`,
         width: DETAIL_WIDTHS[kind],
         presentation: 'bottom',
         mobileHeight: 92,
@@ -69,7 +69,13 @@ export function ObjectSidebarProvider({ children }: { children: ReactNode }) {
             case 'totp':
               return <TotpDetailSidebar api={api} id={id} />
             case 'feed':
-              return <FeedDetailSidebar api={api} id={id} />
+              return (
+                <FeedDetailSidebar
+                  api={api}
+                  id={id}
+                  initialFocusComments={options?.focusComments}
+                />
+              )
           }
         },
       })

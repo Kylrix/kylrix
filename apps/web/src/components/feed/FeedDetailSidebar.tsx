@@ -1,12 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { BookOpen, ExternalLink, Pin, Rss, Trash2 } from 'lucide-react'
+import { BookOpen, ExternalLink, Pencil, Pin, Rss, Trash2, X } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
-import {
-  SidebarCard,
-  SidebarDoneButton,
-  SidebarFrame,
-  SidebarLabel,
-} from '../sidebar/SidebarChrome'
+import { SidebarDoneButton, SidebarFrame, SidebarLabel } from '../sidebar/SidebarChrome'
 import { MarkdownContent } from '../markdown/MarkdownContent'
 import { MarkdownEditor } from '../markdown/MarkdownEditor'
 import { IdentityAvatar } from '../common/IdentityAvatar'
@@ -31,15 +26,24 @@ import { readCacheSync } from '../../lib/offline/store'
 
 type FeedView = FeedItem & { localOnly?: boolean; pendingAction?: 'create' | 'update' }
 
-export function FeedDetailSidebar({ api, id }: { api: SidebarLayerApi; id: string }) {
+export function FeedDetailSidebar({
+  api,
+  id,
+  initialFocusComments = false,
+}: {
+  api: SidebarLayerApi
+  id: string
+  initialFocusComments?: boolean
+}) {
   const initialCached = readCacheSync<FeedItem>('feed')?.items.find((row) => row.id === id) ?? null
   const [item, setItem] = useState<FeedView | null>(initialCached)
-  const [title, setTitle] = useState(initialCached?.title ?? '')
-  const [body, setBody] = useState(initialCached?.body ?? '')
-  const [saved, setSaved] = useState(true)
+  const [editing, setEditing] = useState(false)
+  const [editTitle, setEditTitle] = useState(initialCached?.title ?? '')
+  const [editBody, setEditBody] = useState(initialCached?.body ?? '')
   const [busy, setBusy] = useState(false)
   const shell = useShellSession()
   const signedIn = Boolean(shell.user)
+  const isOwner = Boolean(shell.user?.id && item?.userId && shell.user.id === item.userId)
   const { open: openLogin } = useLoginDrawer()
   const [comments, setComments] = useState<FeedComment[]>([])
   const [commentsLoading, setCommentsLoading] = useState(true)
@@ -49,9 +53,26 @@ export function FeedDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   const [deletingCommentId, setDeletingCommentId] = useState<string | null>(null)
   const itemRef = useRef<FeedView | null>(item)
   itemRef.current = item
-  const timerRef = useRef<number | null>(null)
+  const commentsRef = useRef<HTMLDivElement | null>(null)
+  const commentInputRef = useRef<HTMLTextAreaElement | null>(null)
 
   const live = useLiveObjectRow<FeedView>('feed', id)
+
+  const focusComments = () => {
+    commentsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    if (signedIn) {
+      window.setTimeout(() => commentInputRef.current?.focus({ preventScroll: true }), 250)
+    }
+  }
+
+  useEffect(() => {
+    if (!initialFocusComments) return
+    const timer = window.setTimeout(() => {
+      commentsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      if (signedIn) commentInputRef.current?.focus({ preventScroll: true })
+    }, 200)
+    return () => window.clearTimeout(timer)
+  }, [initialFocusComments, signedIn, id])
 
   useEffect(() => {
     let cancelled = false
@@ -85,8 +106,8 @@ export function FeedDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       const created = await addFeedComment({ data: { feedItemId: id, body } })
       setComments((current) => [...current, created])
       setCommentText('')
-    } catch (caught) {
-      setCommentsError(caught instanceof Error ? caught.message : 'Could not post comment')
+    } catch {
+      setCommentsError('Could not post comment')
     } finally {
       setCommentBusy(false)
     }
@@ -99,18 +120,11 @@ export function FeedDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     try {
       await deleteFeedComment({ data: { id: commentId } })
       setComments((current) => current.filter((comment) => comment.id !== commentId))
-    } catch (caught) {
-      setCommentsError(caught instanceof Error ? caught.message : 'Could not delete comment')
+    } catch {
+      setCommentsError('Could not delete comment')
     } finally {
       setDeletingCommentId(null)
     }
-  }
-
-  const applyItem = (next: FeedView | null) => {
-    setItem(next)
-    if (!next) return
-    setTitle((current) => (current === '' ? next.title : current))
-    setBody((current) => (current === '' ? next.body : current))
   }
 
   useEffect(() => {
@@ -121,15 +135,14 @@ export function FeedDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       if (isCancelled()) return
       if (local) {
         if (local.pendingDelete) {
-          applyItem(null)
+          setItem(null)
           return
         }
-        applyItem(local)
-        setTitle(local.title)
-        setBody(local.body)
-        setSaved(true)
+        setItem(local)
+        setEditTitle(local.title)
+        setEditBody(local.body)
       } else if (!initialCached) {
-        applyItem(null)
+        setItem(null)
       }
     })()
     return () => {
@@ -144,9 +157,11 @@ export function FeedDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     if (current && current.updatedAt === live.updatedAt) return
     itemRef.current = live
     setItem(live)
-    setTitle(live.title)
-    setBody(live.body)
-  }, [live])
+    if (!editing) {
+      setEditTitle(live.title)
+      setEditBody(live.body)
+    }
+  }, [live, editing])
 
   const persist = async (patch: Partial<Pick<FeedItem, 'title' | 'body' | 'isPinned'>>) => {
     const base = itemRef.current
@@ -159,43 +174,31 @@ export function FeedDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     nudgeSync()
   }
 
+  const startEdit = () => {
+    if (!item) return
+    setEditTitle(item.title)
+    setEditBody(item.body)
+    setEditing(true)
+  }
+
+  const cancelEdit = () => {
+    if (!item) return
+    setEditTitle(item.title)
+    setEditBody(item.body)
+    setEditing(false)
+  }
+
   const saveEdit = async () => {
     const base = itemRef.current
-    if (!base) return
-    if (timerRef.current) {
-      window.clearTimeout(timerRef.current)
-      timerRef.current = null
-    }
+    if (!base || busy) return
     setBusy(true)
     try {
-      await persist({ title: title.trim() || 'Untitled update', body })
-      setSaved(true)
+      await persist({ title: editTitle.trim() || 'Untitled update', body: editBody })
+      setEditing(false)
     } finally {
       setBusy(false)
     }
   }
-
-  useEffect(() => {
-    if (!item || item.pendingAction === 'create') return
-    const base = itemRef.current
-    if (!base) return
-    if (title === base.title && body === base.body) {
-      setSaved(true)
-      return
-    }
-    setSaved(false)
-    if (timerRef.current) window.clearTimeout(timerRef.current)
-    timerRef.current = window.setTimeout(() => {
-      timerRef.current = null
-      void persist({ title: title.trim() || 'Untitled update', body }).then(() => setSaved(true))
-    }, 500)
-    return () => {
-      if (timerRef.current) {
-        window.clearTimeout(timerRef.current)
-        timerRef.current = null
-      }
-    }
-  }, [title, body, item?.id])
 
   const remove = async () => {
     const current = itemRef.current
@@ -226,14 +229,18 @@ export function FeedDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       dataSearchHit={`feed:${id}`}
       icon={<Rss size={15} />}
       accent={item?.coverColor || '#6366F1'}
-      title="Feed post"
+      title={editing ? 'Edit post' : 'Post'}
       titleAccessory={item ? <SyncStatusDot kind="feed" id={item.id} /> : undefined}
-      subtitle={item ? `Updated ${formatRelativeTime(item.updatedAt)}` : 'Loading...'}
+      subtitle={
+        item
+          ? `Public · ${formatRelativeTime(item.updatedAt)}`
+          : 'Loading...'
+      }
       onClose={() => api.close()}
       headerActions={
         item ? (
           <>
-            {articleHref && (
+            {articleHref && !editing && (
               <button
                 type="button"
                 onClick={() => {
@@ -246,40 +253,64 @@ export function FeedDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                 Read
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => void persist({ isPinned: !item.isPinned })}
-              disabled={busy}
-              title={item.isPinned ? 'Unpin post' : 'Pin post'}
-              className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all disabled:opacity-40 ${
-                item.isPinned
-                  ? 'border-[#6366F1]/40 bg-[#6366F1]/15 text-white'
-                  : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-[var(--ob-border-strong)]'
-              }`}
-            >
-              <Pin size={14} />
-            </button>
+            {isOwner && !editing && (
+              <>
+                <button
+                  type="button"
+                  onClick={startEdit}
+                  title="Edit post"
+                  className="flex h-8 items-center gap-1.5 rounded-xl border border-white/20 bg-[var(--ob-surface)] px-2.5 text-[11px] font-bold text-white transition-colors hover:border-white/50"
+                >
+                  <Pencil size={13} />
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void persist({ isPinned: !item.isPinned })}
+                  disabled={busy}
+                  title={item.isPinned ? 'Unpin post' : 'Pin post'}
+                  className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all disabled:opacity-40 ${
+                    item.isPinned
+                      ? 'border-[#6366F1]/40 bg-[#6366F1]/15 text-white'
+                      : 'border-white/20 bg-[var(--ob-surface)] text-white hover:border-white/50'
+                  }`}
+                >
+                  <Pin size={14} />
+                </button>
+                {!item.localOnly && (
+                  <button
+                    type="button"
+                    onClick={() => void remove()}
+                    disabled={busy}
+                    title="Move post to trash"
+                    className="flex h-8 w-8 items-center justify-center rounded-xl border border-red-500/30 bg-red-500/10 text-white disabled:opacity-40"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                )}
+              </>
+            )}
           </>
         ) : undefined
       }
       footer={
-        item ? (
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-mono text-[10px] text-white">{saved ? 'Saved' : 'Unsaved changes'}</span>
-            <div className="flex items-center gap-2">
-              {!item.localOnly && (
-                <button
-                  type="button"
-                  onClick={() => void remove()}
-                  disabled={busy}
-                  title="Move post to trash"
-                  className="flex h-8 w-8 items-center justify-center rounded-xl border border-red-500/30 bg-red-500/10 text-white disabled:opacity-40"
-                >
-                  <Trash2 size={14} />
-                </button>
-              )}
-              <SidebarDoneButton onClick={() => void saveEdit()} busy={busy} label="Save" accent="#6366F1" />
-            </div>
+        editing ? (
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={cancelEdit}
+              disabled={busy}
+              className="flex h-9 items-center gap-1.5 rounded-xl border border-white/20 bg-[var(--ob-surface)] px-3 text-xs font-bold text-white disabled:opacity-40"
+            >
+              <X size={14} />
+              Cancel
+            </button>
+            <SidebarDoneButton
+              onClick={() => void saveEdit()}
+              busy={busy}
+              label="Save changes"
+              accent={item?.coverColor || '#6366F1'}
+            />
           </div>
         ) : undefined
       }
@@ -312,28 +343,46 @@ export function FeedDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               item={item}
               signedIn={signedIn}
               onRequireAuth={openLogin}
-              onComment={() => {
-                document.getElementById('feed-comments')?.scrollIntoView({ behavior: 'smooth' })
-              }}
+              onComment={focusComments}
+              onChanged={() => window.dispatchEvent(new Event('kylrix:feed-interacted'))}
             />
           </div>
 
-          <SidebarCard>
-            <SidebarLabel>Title</SidebarLabel>
-            <input
-              value={title}
-              onChange={(event) => setTitle(event.target.value)}
-              maxLength={206}
-              className="mt-2 w-full rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2.5 text-[16px] font-black text-white outline-none focus:border-[var(--ob-border-strong)] [font-family:var(--font-display)]"
-            />
-          </SidebarCard>
-
-          <div className="flex flex-col gap-2">
-            <SidebarLabel>Body</SidebarLabel>
-            <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-4 py-2 transition-colors focus-within:border-[#6366F1]/50">
-              <MarkdownEditor value={body} onChange={setBody} minHeight={260} placeholder="Write something…" />
-            </div>
-          </div>
+          {editing ? (
+            <>
+              <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3">
+                <SidebarLabel>Title</SidebarLabel>
+                <input
+                  value={editTitle}
+                  onChange={(event) => setEditTitle(event.target.value)}
+                  maxLength={206}
+                  className="mt-2 w-full rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2.5 text-[16px] font-black text-white outline-none focus:border-[var(--ob-border-strong)] [font-family:var(--font-display)]"
+                />
+              </div>
+              <div className="flex flex-col gap-2">
+                <SidebarLabel>Body</SidebarLabel>
+                <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-4 py-2 transition-colors focus-within:border-[#6366F1]/50">
+                  <MarkdownEditor
+                    value={editBody}
+                    onChange={setEditBody}
+                    minHeight={260}
+                    placeholder="Write something…"
+                  />
+                </div>
+              </div>
+            </>
+          ) : (
+            <article className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4">
+              <h1 className="break-words text-xl font-black leading-tight tracking-tight text-white [font-family:var(--font-display)]">
+                {item.title || 'Untitled update'}
+              </h1>
+              {item.body.trim() ? (
+                <MarkdownContent content={item.body} className="mt-4 text-sm leading-7 text-white" />
+              ) : (
+                <p className="mt-3 text-sm leading-6 text-white">No body text for this post.</p>
+              )}
+            </article>
+          )}
 
           {item.objects.length > 0 && (
             <div className="flex flex-col gap-2">
@@ -358,21 +407,54 @@ export function FeedDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
             </div>
           )}
 
-          {body.trim() && (
-            <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4">
-              <SidebarLabel>Preview</SidebarLabel>
-              <MarkdownContent content={body} className="mt-3 text-sm leading-7 text-white" />
-            </div>
-          )}
-
           <div
             id="feed-comments"
+            ref={commentsRef}
             className="flex flex-col gap-3 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4"
           >
             <div className="flex items-center justify-between gap-2">
               <SidebarLabel>Comments</SidebarLabel>
               <span className="font-mono text-[10px] font-bold text-white">{comments.length}</span>
             </div>
+
+            {signedIn ? (
+              <div className="flex flex-col gap-2">
+                <textarea
+                  ref={commentInputRef}
+                  value={commentText}
+                  onChange={(event) => setCommentText(event.target.value)}
+                  rows={2}
+                  maxLength={4000}
+                  placeholder="Write a comment…"
+                  className="w-full resize-none rounded-xl border border-white/20 bg-[var(--ob-surface)] px-3 py-2 text-sm text-white outline-none placeholder:text-white focus:border-white/50"
+                />
+                <div className="flex items-center justify-between gap-2">
+                  {commentsError ? (
+                    <span role="alert" className="text-xs font-bold text-white">
+                      {commentsError}
+                    </span>
+                  ) : (
+                    <span />
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void submitComment()}
+                    disabled={!commentText.trim() || commentBusy}
+                    className="rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-xs font-extrabold text-white disabled:opacity-40"
+                  >
+                    {commentBusy ? 'Posting…' : 'Post comment'}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={openLogin}
+                className="rounded-xl border border-white/20 bg-[var(--ob-surface)] px-4 py-2 text-xs font-bold text-white hover:border-white/50"
+              >
+                Sign in to comment
+              </button>
+            )}
 
             {commentsLoading ? (
               <p className="text-xs text-white">Loading comments…</p>
@@ -387,7 +469,7 @@ export function FeedDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                   return (
                     <div
                       key={comment.id}
-                      className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-3"
+                      className="rounded-xl border border-white/10 bg-[var(--ob-surface)] p-3"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex min-w-0 items-center gap-2">
@@ -430,38 +512,7 @@ export function FeedDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               </div>
             )}
 
-            {signedIn ? (
-              <div className="flex flex-col gap-2">
-                <textarea
-                  value={commentText}
-                  onChange={(event) => setCommentText(event.target.value)}
-                  rows={2}
-                  maxLength={4000}
-                  placeholder="Write a comment…"
-                  className="w-full resize-none rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2 text-sm text-white outline-none placeholder:text-white focus:border-[var(--ob-border-strong)]"
-                />
-                <div className="flex justify-end">
-                  <button
-                    type="button"
-                    onClick={() => void submitComment()}
-                    disabled={!commentText.trim() || commentBusy}
-                    className="rounded-xl border border-[#6366F1] bg-[#6366F1] px-4 py-2 text-xs font-extrabold text-white disabled:opacity-40"
-                  >
-                    {commentBusy ? 'Posting…' : 'Comment'}
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={openLogin}
-                className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-2 text-xs font-bold text-white hover:border-[var(--ob-border-strong)]"
-              >
-                Sign in to comment
-              </button>
-            )}
-
-            {commentsError && (
+            {!signedIn && commentsError && (
               <p role="alert" className="text-xs font-bold text-white">
                 {commentsError}
               </p>

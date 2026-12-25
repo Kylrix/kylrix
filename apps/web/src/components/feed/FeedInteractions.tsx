@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Heart, MessageCircle, Repeat2, Share2 } from 'lucide-react'
+import { Bookmark, BookmarkCheck, Heart, MessageCircle, Repeat2, Share2 } from 'lucide-react'
 import type { FeedItem } from '../../lib/feed'
-import { toggleFeedLike, toggleFeedRepost } from '../../server/feed'
+import { toggleFeedLike, toggleFeedRepost, toggleFeedSave } from '../../server/feed'
 
 export function FeedInteractionBar({
   item,
@@ -18,17 +18,20 @@ export function FeedInteractionBar({
 }) {
   const [liked, setLiked] = useState(Boolean(item.likedByViewer))
   const [reposted, setReposted] = useState(Boolean(item.repostedByViewer))
+  const [saved, setSavedState] = useState(Boolean(item.savedByViewer))
   const [likeCount, setLikeCount] = useState(item.likeCount ?? 0)
   const [commentCount, setCommentCount] = useState(item.commentCount ?? 0)
   const [repostCount, setRepostCount] = useState(item.repostCount ?? 0)
   const [busyLike, setBusyLike] = useState(false)
   const [busyRepost, setBusyRepost] = useState(false)
+  const [busySave, setBusySave] = useState(false)
   const [shared, setShared] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     setLiked(Boolean(item.likedByViewer))
     setReposted(Boolean(item.repostedByViewer))
+    setSavedState(Boolean(item.savedByViewer))
     setLikeCount(item.likeCount ?? 0)
     setCommentCount(item.commentCount ?? 0)
     setRepostCount(item.repostCount ?? 0)
@@ -36,6 +39,7 @@ export function FeedInteractionBar({
     item.id,
     item.likedByViewer,
     item.repostedByViewer,
+    item.savedByViewer,
     item.likeCount,
     item.commentCount,
     item.repostCount,
@@ -44,12 +48,14 @@ export function FeedInteractionBar({
   const applyState = (state: {
     liked: boolean
     reposted: boolean
+    saved: boolean
     likeCount: number
     commentCount: number
     repostCount: number
   }) => {
     setLiked(state.liked)
     setReposted(state.reposted)
+    setSavedState(state.saved)
     setLikeCount(state.likeCount)
     setCommentCount(state.commentCount)
     setRepostCount(state.repostCount)
@@ -71,10 +77,10 @@ export function FeedInteractionBar({
       const state = await toggleFeedLike({ data: { feedItemId: item.id } })
       applyState(state)
       onChanged?.()
-    } catch (caught) {
+    } catch {
       setLiked(previous.liked)
       setLikeCount(previous.likeCount)
-      setError(caught instanceof Error ? caught.message : 'Could not update like')
+      setError('Could not update like')
     } finally {
       setBusyLike(false)
     }
@@ -96,12 +102,35 @@ export function FeedInteractionBar({
       const state = await toggleFeedRepost({ data: { feedItemId: item.id } })
       applyState(state)
       onChanged?.()
-    } catch (caught) {
+    } catch {
       setReposted(previous.reposted)
       setRepostCount(previous.repostCount)
-      setError(caught instanceof Error ? caught.message : 'Could not repost')
+      setError('Could not repost')
     } finally {
       setBusyRepost(false)
+    }
+  }
+
+  const save = async () => {
+    if (!signedIn) {
+      onRequireAuth()
+      return
+    }
+    if (busySave) return
+    const previous = saved
+    const nextSaved = !saved
+    setError(null)
+    setSavedState(nextSaved)
+    setBusySave(true)
+    try {
+      const state = await toggleFeedSave({ data: { feedItemId: item.id } })
+      applyState(state)
+      onChanged?.()
+    } catch {
+      setSavedState(previous)
+      setError('Could not update saved state')
+    } finally {
+      setBusySave(false)
     }
   }
 
@@ -130,8 +159,8 @@ export function FeedInteractionBar({
   }
 
   const base =
-    'inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border px-2.5 font-mono text-[10px] font-bold uppercase tracking-wider transition-colors disabled:opacity-50'
-  const idle = 'border-white/20 bg-[var(--ob-canvas)] text-white hover:border-white/50'
+    'inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border px-2.5 font-mono text-[10px] font-bold uppercase tracking-wider transition-colors disabled:opacity-50'
+  const idle = 'border-white/15 bg-transparent text-white hover:border-white/50 hover:bg-white/5'
 
   return (
     <div
@@ -173,6 +202,19 @@ export function FeedInteractionBar({
       >
         <Repeat2 size={14} />
         <span>{repostCount}</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => void save()}
+        disabled={busySave}
+        aria-pressed={saved}
+        aria-label={saved ? 'Remove from saved' : 'Save post'}
+        className={`${base} ${
+          saved ? 'border-amber-400/60 bg-amber-400/15 text-white' : idle
+        }`}
+      >
+        {saved ? <BookmarkCheck size={14} /> : <Bookmark size={14} />}
+        <span>{saved ? 'Saved' : 'Save'}</span>
       </button>
       <button
         type="button"

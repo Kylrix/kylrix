@@ -267,7 +267,7 @@ function FeedComposerContent({
       icon={<Icon size={15} />}
       accent={accent}
       title={isArticle ? 'New Article' : 'New Feed Post'}
-      subtitle={isArticle ? 'A long-form idea with optional chapters' : 'Share an update, progress, or attached work'}
+      subtitle={isArticle ? 'Public · A long-form idea with optional chapters' : 'Public · Share an update, progress, or attached work'}
       onClose={cancel}
       headerActions={<SidebarClearButton onClick={() => { reset(); api.close() }} disabled={busy} label="Clear" />}
       footer={

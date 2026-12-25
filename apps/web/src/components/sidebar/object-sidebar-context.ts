@@ -18,8 +18,12 @@ export type ConfirmDeleteOptions = {
   onConfirm: () => void | Promise<void>
 }
 
+export type OpenDetailOptions = {
+  focusComments?: boolean
+}
+
 export type ObjectSidebarContextValue = {
-  openDetail: (kind: ObjectKind, id: string) => void
+  openDetail: (kind: ObjectKind, id: string, options?: OpenDetailOptions) => void
   openCollaboratorKeys: (resourceType: string, resourceId: string, title?: string) => void
   openEnvPrune: (id: string, title?: string) => void
   confirmDelete: (options: ConfirmDeleteOptions) => void

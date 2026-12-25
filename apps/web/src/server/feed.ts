@@ -29,6 +29,8 @@ import {
   __serverFn_toggleFeedLike_validator,
   __serverFn_toggleFeedRepost_handler,
   __serverFn_toggleFeedRepost_validator,
+  __serverFn_toggleFeedSave_handler,
+  __serverFn_toggleFeedSave_validator,
   __serverFn_unpublishObject_handler,
   __serverFn_unpublishObject_validator,
   __serverFn_updateFeedItem_handler,
@@ -83,6 +85,9 @@ export const deleteFeedComment = createServerFn({ method: 'POST' })
 export const toggleFeedRepost = createServerFn({ method: 'POST' })
   .validator(__serverFn_toggleFeedRepost_validator)
   .handler(__serverFn_toggleFeedRepost_handler)
+export const toggleFeedSave = createServerFn({ method: 'POST' })
+  .validator(__serverFn_toggleFeedSave_validator)
+  .handler(__serverFn_toggleFeedSave_handler)
 export const listPublishableObjects = createServerFn({ method: 'GET' }).handler(
   __serverFn_listPublishableObjects_handler,
 )

@@ -131,6 +131,7 @@ import {
   syncPublishedObjectToFeed,
   toggleFeedLikeForUser,
   toggleFeedRepostForUser,
+  toggleFeedSaveForUser,
   unpublishObjectForUser,
   updateFeedItemForUser,
 } from './feed.server'
@@ -7409,6 +7410,10 @@ export async function apiToggleFeedLike(userId: string, feedItemId: string) {
 
 export async function apiToggleFeedRepost(userId: string, feedItemId: string) {
   return toggleFeedRepostForUser(userId, feedItemId)
+}
+
+export async function apiToggleFeedSave(userId: string, feedItemId: string) {
+  return toggleFeedSaveForUser(userId, feedItemId)
 }
 
 export async function apiListFeedComments(feedItemId: string, viewerId?: string | null) {

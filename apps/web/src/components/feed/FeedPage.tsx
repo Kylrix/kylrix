@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useRouter } from '@tanstack/react-router'
-import { BookOpen, FileText, Newspaper, Pin, Plus, Repeat2, Rss, UserRound } from 'lucide-react'
+import { Bookmark, BookOpen, FileText, Newspaper, Pin, Plus, Repeat2, Rss, UserRound } from 'lucide-react'
 import { EmptyState } from '../shell/PageHeader'
 import { FeedComposer } from './FeedComposer'
 import { FeedInteractionBar } from './FeedInteractions'
@@ -72,6 +72,7 @@ export function FeedPage({
   const { openDetail } = useObjectSidebar()
   const [composer, setComposer] = useState<'post' | 'article' | null>(null)
   const [category, setCategory] = useState<string | null>(null)
+  const [savedOnly, setSavedOnly] = useState(false)
   const [newPostNonce, setNewPostNonce] = useState(0)
 
   const { rows: feedRows, refresh: refreshFeed } = useLocalFirstCollection<FeedItem>({
@@ -118,8 +119,13 @@ export function FeedPage({
         void router.invalidate()
       }
     }
+    const onInteracted = () => refreshFeed(true)
     window.addEventListener('kylrix-local-synced', onSynced)
-    return () => window.removeEventListener('kylrix-local-synced', onSynced)
+    window.addEventListener('kylrix:feed-interacted', onInteracted)
+    return () => {
+      window.removeEventListener('kylrix-local-synced', onSynced)
+      window.removeEventListener('kylrix:feed-interacted', onInteracted)
+    }
   }, [refreshFeed, router])
 
   const visible = useMemo(() => {
@@ -129,8 +135,9 @@ export function FeedPage({
         String(a.publishedAt ?? a.createdAt),
       )
     })
+    if (savedOnly) return sorted.filter((item) => item.savedByViewer)
     return category ? sorted.filter((item) => item.category === category) : sorted
-  }, [allItems, category])
+  }, [allItems, category, savedOnly])
 
   const categories = useMemo(() => {
     const counts = new Map<string, number>()
@@ -203,20 +210,43 @@ export function FeedPage({
             <div className="flex w-full items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               <button
                 type="button"
-                onClick={() => setCategory(null)}
+                onClick={() => {
+                  setCategory(null)
+                  setSavedOnly(false)
+                }}
                 className={`shrink-0 rounded-xl border px-3 py-1.5 font-mono text-[10px] font-black uppercase tracking-wider transition-colors ${
-                  category === null
+                  category === null && !savedOnly
                     ? 'border-white bg-[var(--ob-primary)] text-white'
                     : 'border-white/20 bg-[var(--ob-surface)] text-white hover:border-white/50'
                 }`}
               >
                 All
               </button>
+              {signedIn && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCategory(null)
+                    setSavedOnly((value) => !value)
+                  }}
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-1.5 font-mono text-[10px] font-black uppercase tracking-wider transition-colors ${
+                    savedOnly
+                      ? 'border-white bg-[var(--ob-primary)] text-white'
+                      : 'border-white/20 bg-[var(--ob-surface)] text-white hover:border-white/50'
+                  }`}
+                >
+                  <Bookmark size={11} fill={savedOnly ? 'currentColor' : 'none'} />
+                  Saved · {allItems.filter((item) => item.savedByViewer).length}
+                </button>
+              )}
               {categories.map(([key, count]) => (
                 <button
                   key={key}
                   type="button"
-                  onClick={() => setCategory(category === key ? null : key)}
+                  onClick={() => {
+                    setSavedOnly(false)
+                    setCategory(category === key ? null : key)
+                  }}
                   className={`shrink-0 rounded-xl border px-3 py-1.5 font-mono text-[10px] font-black uppercase tracking-wider transition-colors ${
                     category === key
                       ? 'border-white bg-[var(--ob-primary)] text-white'
@@ -231,14 +261,22 @@ export function FeedPage({
             {visible.length === 0 ? (
               <EmptyState
                 icon={<Rss size={22} />}
-                title={category ? `No ${categoryLabel(category).toLowerCase()} yet` : 'The feed is quiet'}
+                title={
+                  savedOnly
+                    ? 'No saved posts yet'
+                    : category
+                      ? `No ${categoryLabel(category).toLowerCase()} yet`
+                      : 'The feed is quiet'
+                }
                 description={
-                  category
-                    ? 'Try another category or publish something new.'
-                    : 'Share an article, a form, an update, or progress from your work.'
+                  savedOnly
+                    ? 'Save posts with the Save button to find them here later.'
+                    : category
+                      ? 'Try another category or publish something new.'
+                      : 'Share an article, a form, an update, or progress from your work.'
                 }
                 action={
-                  !category ? (
+                  !category && !savedOnly ? (
                     <button
                       type="button"
                       onClick={() => openComposer('post')}
@@ -275,7 +313,7 @@ export function FeedPage({
                         }
                         openDetail('feed', item.id)
                       }}
-                      onComment={() => openDetail('feed', repostOf ?? item.id)}
+                      onComment={() => openDetail('feed', repostOf ?? item.id, { focusComments: true })}
                       onChanged={() => refreshFeed(true)}
                       onArticle={(href) => window.location.assign(href)}
                     />

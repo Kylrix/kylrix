@@ -1745,6 +1745,20 @@ export const feedLikes = sqliteTable(
   ],
 )
 
+export const feedSaves = sqliteTable(
+  'feed_saves',
+  {
+    id: text('id').primaryKey(),
+    feedItemId: text('feed_item_id').notNull(),
+    userId: text('user_id').notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [
+    uniqueIndex('feed_saves_unique_idx').on(table.feedItemId, table.userId),
+    index('feed_saves_user_idx').on(table.userId),
+  ],
+)
+
 export const feedComments = sqliteTable(
   'feed_comments',
   {

@@ -2044,6 +2044,15 @@ CREATE TABLE IF NOT EXISTS feed_likes (
 CREATE UNIQUE INDEX IF NOT EXISTS feed_likes_unique_idx ON feed_likes(feed_item_id, user_id);
 CREATE INDEX IF NOT EXISTS feed_likes_user_idx ON feed_likes(user_id);
 
+CREATE TABLE IF NOT EXISTS feed_saves (
+  id TEXT PRIMARY KEY,
+  feed_item_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS feed_saves_unique_idx ON feed_saves(feed_item_id, user_id);
+CREATE INDEX IF NOT EXISTS feed_saves_user_idx ON feed_saves(user_id);
+
 CREATE TABLE IF NOT EXISTS feed_comments (
   id TEXT PRIMARY KEY,
   feed_item_id TEXT NOT NULL,

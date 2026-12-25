@@ -20,6 +20,7 @@ import {
   apiReorderArticleChapters,
   apiToggleFeedLike,
   apiToggleFeedRepost,
+  apiToggleFeedSave,
   apiUnpublishFromFeed,
   apiUpdateFeedItem,
   apiCreateHarnessSession,
@@ -1964,6 +1965,10 @@ async function handle(request: Request, method: string, splat: string): Promise<
       if (id && segments[2] === 'repost' && !segments[3] && method === 'POST') {
         requireScope(auth, 'feed', 'write')
         return json(await apiToggleFeedRepost(auth.userId, id))
+      }
+      if (id && segments[2] === 'save' && !segments[3] && method === 'POST') {
+        requireScope(auth, 'feed', 'write')
+        return json(await apiToggleFeedSave(auth.userId, id))
       }
       if (id && segments[2] === 'comments' && !segments[3]) {
         if (method === 'GET') {
