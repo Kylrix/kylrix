@@ -20,6 +20,7 @@ import { IdentityAvatar } from '../common/IdentityAvatar'
 import { useWorkspace } from '../workspace/WorkspaceProvider'
 import { useVaultSession } from '../vault/vault-session-context'
 import { purgeLocalWorkspaceData } from '../../lib/offline/store'
+import { hydrateInboxConversationList } from '../../lib/local-first/inbox-hydrate'
 import type { Workspace, WorkspaceMemberView } from '../../server/workspaces'
 import {
   deleteWorkspace,
@@ -288,6 +289,7 @@ function WorkspaceCollaboratorsCard({
     setNotice(null)
     try {
       await removeWorkspaceMember({ data: { workspaceId, userId } })
+      await hydrateInboxConversationList().catch(() => undefined)
       if (target?.keychainScope) {
         await ensureWorkspaceKey(workspaceId, { force: true }).catch(() => undefined)
       }

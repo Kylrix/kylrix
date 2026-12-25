@@ -49,6 +49,7 @@ import {
   workspaceScopedInvitesCacheKey,
 } from '../../lib/local-first/connection-cache'
 import { readCacheSync, writeCache } from '../../lib/offline/store'
+import { hydrateInboxConversationList } from '../../lib/local-first/inbox-hydrate'
 import { useVaultSession } from '../vault/vault-session-context'
 
 const INDIGO = '#6366F1'
@@ -237,6 +238,7 @@ function AddCollaboratorContent({
         if (!ready) return
       }
       await addWorkspaceMember({ data: { workspaceId, identifier: value, keychainScope } })
+      await hydrateInboxConversationList().catch(() => undefined)
       if (keychainScope) {
         await ensureWorkspaceKey(workspaceId, { force: true }).catch(() => undefined)
       }
