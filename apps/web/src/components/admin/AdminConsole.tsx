@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import type { CSSProperties } from 'react'
 import { Link } from '@tanstack/react-router'
 import {
   Activity,
@@ -48,6 +49,7 @@ import {
   AdminSealPanel,
 } from './AdminOperationsPanels'
 import { AdminEmailPanel } from './AdminEmailPanel'
+import { useNativeSidebar } from '../sidebar/NativeSidebar'
 
 export type AdminSection =
   | 'dashboard'
@@ -108,7 +110,7 @@ export const ADMIN_SECTIONS: Array<{
     label: 'Email',
     group: 'Audience & Operations',
     icon: Mail,
-    description: 'Author templates, curate recipients, and sync Loops drafts without sending.',
+    description: 'Author templates, pick recipients, and send through Loops instantly.',
   },
   {
     key: 'coupons',
@@ -168,6 +170,17 @@ export function AdminConsole({
 }) {
   const activeSection = ADMIN_SECTIONS.find((entry) => entry.key === section) ?? ADMIN_SECTIONS[0]
   const activeKey = activeSection.key
+  const { width: railWidth } = useNativeSidebar()
+
+  useEffect(() => {
+    const root = document.documentElement
+    const previous = root.style.getPropertyValue('--ob-sidebar-top')
+    root.style.setProperty('--ob-sidebar-top', '0px')
+    return () => {
+      if (previous) root.style.setProperty('--ob-sidebar-top', previous)
+      else root.style.removeProperty('--ob-sidebar-top')
+    }
+  }, [])
 
   const signOut = async () => {
     try {
@@ -178,7 +191,10 @@ export function AdminConsole({
   }
 
   return (
-    <div className="min-h-dvh bg-[var(--ob-canvas)] text-[var(--ob-text)]">
+    <div
+      style={{ '--rail-w': `${railWidth}px` } as CSSProperties}
+      className="min-h-dvh bg-[var(--ob-canvas)] text-[var(--ob-text)] transition-[margin-right] duration-300 [transition-timing-function:cubic-bezier(0.16,1,0.3,1)] md:mr-[var(--rail-w)]"
+    >
       <div className="mx-auto flex w-full max-w-[1680px]">
         <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r border-[var(--ob-border)] bg-[var(--ob-surface)] lg:flex">
           <div className="flex items-center gap-3 border-b border-[var(--ob-border)] px-4 py-4">

@@ -65,6 +65,7 @@
   --ob-tone-coral: #d97757;
   --ob-tone-openai: #10a37f;
   --ob-tone-cursor: #7c3aed;
+  --ob-sidebar-top: 88px;
 }
 
 html[data-theme='light'] {

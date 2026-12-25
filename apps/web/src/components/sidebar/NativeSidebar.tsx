@@ -558,7 +558,7 @@ export function NativeSidebarHost() {
                 zIndex: 1350 + index,
               } as React.CSSProperties
             }
-            className={`ob-depth-rail fixed flex-col overflow-hidden bg-[var(--ob-surface)] text-white transition-transform duration-300 [transition-timing-function:cubic-bezier(0.16,1,0.3,1)] ${mobilePosition} md:inset-auto md:top-[88px] md:right-0 md:bottom-0 md:left-auto md:h-auto md:w-[var(--sb-w)] md:rounded-none md:border-t-0 md:border-b-0 md:border-l md:border-[var(--ob-border)] md:shadow-none ${isTopLayer ? `${topTransform} ${desktopTransform} ${desktopVisibility}` : `${mobileStackTransform} ${visibility} md:translate-x-0 md:translate-y-0 md:scale-100 ${desktopVisibility}`} ${isTopLayer ? visibility : ''}`}
+            className={`ob-depth-rail fixed flex-col overflow-hidden bg-[var(--ob-surface)] text-white transition-transform duration-300 [transition-timing-function:cubic-bezier(0.16,1,0.3,1)] ${mobilePosition} md:inset-auto md:top-[var(--ob-sidebar-top)] md:right-0 md:bottom-0 md:left-auto md:h-auto md:w-[var(--sb-w)] md:rounded-none md:border-t-0 md:border-b-0 md:border-l md:border-[var(--ob-border)] md:shadow-none ${isTopLayer ? `${topTransform} ${desktopTransform} ${desktopVisibility}` : `${mobileStackTransform} ${visibility} md:translate-x-0 md:translate-y-0 md:scale-100 ${desktopVisibility}`} ${isTopLayer ? visibility : ''}`}
           >
             <div className="flex h-full min-h-0 w-full flex-col">
               {layer.render(layer.api)}
