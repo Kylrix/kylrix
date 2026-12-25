@@ -317,6 +317,84 @@ export async function inspectCouponForRequest(couponId: string): Promise<CouponC
   }
 }
 
+export async function claimCouponForUser(userId: string, couponId: string): Promise<CouponClaim> {
+  const validation = await validateCouponForUser(userId, couponId)
+  if (!validation.ok) return validation
+  const { value } = validation
+
+  if (value.alreadyClaimed) {
+    return {
+      ...value.offer,
+      ok: true,
+      alreadyClaimed: true,
+      requiresPayment: false,
+      currentPeriodEnd:
+        typeof value.metadata.currentPeriodEnd === 'string'
+          ? value.metadata.currentPeriodEnd
+          : undefined,
+    }
+  }
+
+  if (value.offer.discountPercent < 100) {
+    return {
+      ...value.offer,
+      ok: true,
+      alreadyClaimed: false,
+      requiresPayment: true,
+    }
+  }
+
+  const reservation = await reserveCouponRedemption(value.offer.couponId, userId)
+  if (reservation === 'already') {
+    return {
+      ...value.offer,
+      ok: true,
+      alreadyClaimed: true,
+      requiresPayment: false,
+      currentPeriodEnd:
+        typeof value.metadata.currentPeriodEnd === 'string'
+          ? value.metadata.currentPeriodEnd
+          : undefined,
+    }
+  }
+  if (reservation !== 'reserved') {
+    return { ok: false, error: 'Coupon is no longer valid' }
+  }
+
+  const result = await activatePaidSubscription({
+    paymentId: ulid(),
+    payerUserId: userId,
+    planId: value.offer.planId,
+    months: value.offer.months,
+    amountUsd: 0,
+    provider: 'manual',
+    effectiveRatio: 1,
+    lifetime: value.offer.isLifetime,
+    metadata: { couponCode: value.offer.couponId, source: 'coupon_claim' },
+  })
+
+  if (!result.ok) {
+    await releaseCouponRedemption(value.offer.couponId).catch(() => undefined)
+    return { ok: false, error: 'This pass could not be applied to your account.' }
+  }
+
+  await finalizeCouponRedemption({
+    couponId: value.offer.couponId,
+    userId,
+    subscriptionId: result.subscriptionId,
+    metadata: value.metadata,
+  }).catch(() => undefined)
+
+  return {
+    ...value.offer,
+    ok: true,
+    alreadyClaimed: false,
+    requiresPayment: false,
+    subscriptionId: result.subscriptionId,
+    currentPeriodEnd: result.currentPeriodEnd,
+  }
+}
+
 export async function claimCouponForRequest(couponId: string): Promise<CouponClaim> {
   const userId = await currentUserId()
   if (!userId) return { ok: false, error: 'Authentication required' }
