@@ -730,6 +730,10 @@ export class KylrixClient {
           return this.request('POST', '/admin/emails/contacts/sync', { body: input });
         case 'emails.campaign.sync':
           return this.request('POST', '/admin/emails/campaign/sync', { body: input });
+        case 'emails.campaign.render':
+          return this.request('POST', '/admin/emails/campaign/render', { body: input });
+        case 'emails.campaign.preview':
+          return this.request('POST', '/admin/emails/campaign/preview', { body: input });
         case 'seal.status':
           return this.request('GET', '/admin/seal-key');
         case 'billing.overview':

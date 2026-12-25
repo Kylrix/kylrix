@@ -397,3 +397,40 @@ export async function updateLoopsEmailMessage(
       : null,
   }
 }
+
+export async function renderLoopsEmailMessage(
+  messageId: string,
+  input: { contactProperties?: Record<string, string> } = {},
+): Promise<{ html: string }> {
+  const response = await loopsRequest<unknown>(
+    'POST',
+    `/v1/email-messages/${encodeURIComponent(messageId)}/render`,
+    {
+      ...(input.contactProperties
+        ? { contactProperties: input.contactProperties }
+        : {}),
+    },
+  )
+  const record = (response && typeof response === 'object' ? response : {}) as Record<string, unknown>
+  const html = typeof record.html === 'string' ? record.html : ''
+  if (!html) throw new LoopsContentError('Loops returned an empty rendered email.', 502)
+  return { html }
+}
+
+export async function previewLoopsEmailMessage(
+  messageId: string,
+  input: { emails: string[]; contactProperties?: Record<string, string> },
+): Promise<{ id: string }> {
+  const response = await loopsRequest<unknown>(
+    'POST',
+    `/v1/email-messages/${encodeURIComponent(messageId)}/preview`,
+    {
+      emails: input.emails,
+      ...(input.contactProperties
+        ? { contactProperties: input.contactProperties }
+        : {}),
+    },
+  )
+  const record = (response && typeof response === 'object' ? response : {}) as Record<string, unknown>
+  return { id: String(record.id ?? messageId) }
+}

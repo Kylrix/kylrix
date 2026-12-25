@@ -370,13 +370,19 @@ export async function adminEmailTemplateDeleteCommand(id: string, opts: AdminOpt
 }
 
 export async function adminEmailRecipientsCommand(
-  opts: AdminOpts & { search?: string; limit?: string; includeUnverified?: boolean },
+  opts: AdminOpts & {
+    search?: string;
+    limit?: string;
+    offset?: string;
+    includeUnverified?: boolean;
+  },
 ) {
   try {
     const result = await client(opts).admin.operation('emails.recipients.list', {
       search: opts.search || '',
       verifiedOnly: !opts.includeUnverified,
       limit: opts.limit ? parseInt(opts.limit, 10) : 100,
+      offset: opts.offset ? parseInt(opts.offset, 10) : 0,
     });
     if (opts.json) {
       printJson(result);
@@ -457,6 +463,8 @@ export async function adminEmailListCreateCommand(
 export async function adminEmailContactsSyncCommand(
   opts: AdminOpts & {
     ids?: string;
+    all?: boolean;
+    exclude?: string;
     list?: string;
     search?: string;
     limit?: string;
@@ -465,7 +473,9 @@ export async function adminEmailContactsSyncCommand(
 ) {
   try {
     const input: Record<string, unknown> = {
-      recipientIds: parseIds(opts.ids),
+      recipientIds: opts.all ? [] : parseIds(opts.ids),
+      selectAllMatching: Boolean(opts.all),
+      excludedRecipientIds: parseIds(opts.exclude),
       search: opts.search || '',
       verifiedOnly: !opts.includeUnverified,
       limit: opts.limit ? parseInt(opts.limit, 10) : 100,
@@ -512,6 +522,51 @@ export async function adminEmailCampaignSyncCommand(
     if (result.campaign?.url) console.log(pc.dim(`Review in Loops: ${result.campaign.url}`));
   } catch (err: any) {
     printError('Failed to sync Loops draft campaign', err);
+    process.exit(1);
+  }
+}
+
+export async function adminEmailCampaignRenderCommand(
+  templateId: string,
+  opts: AdminOpts & { username?: string },
+) {
+  try {
+    const result = await client(opts).admin.operation('emails.campaign.render', {
+      templateId,
+      username: opts.username || 'there',
+    });
+    if (opts.json) {
+      printJson(result);
+      return;
+    }
+    console.log(result.html);
+  } catch (err: any) {
+    printError(`Failed to render email campaign "${templateId}"`, err);
+    process.exit(1);
+  }
+}
+
+export async function adminEmailCampaignPreviewCommand(
+  templateId: string,
+  opts: AdminOpts & { emails?: string; username?: string },
+) {
+  try {
+    const emails = parseIds(opts.emails);
+    if (emails.length === 0) throw new Error('Pass --emails with at least one address');
+    const result = await client(opts).admin.operation('emails.campaign.preview', {
+      templateId,
+      emails,
+      username: opts.username || 'there',
+    });
+    if (opts.json) {
+      printJson(result);
+      return;
+    }
+    printSuccess(
+      `Sent Loops test preview for "${templateId}" to ${result.emails?.join(', ') || emails.join(', ')}`,
+    );
+  } catch (err: any) {
+    printError(`Failed to send preview for email campaign "${templateId}"`, err);
     process.exit(1);
   }
 }

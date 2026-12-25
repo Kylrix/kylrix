@@ -12,6 +12,7 @@ import {
   PenLine,
   Plus,
   RefreshCw,
+  Send,
   ShieldCheck,
   Trash2,
   Users,
@@ -23,6 +24,8 @@ import {
   getAdminEmailLoopsStatus,
   listAdminEmailRecipients,
   listAdminEmailTemplates,
+  previewAdminEmailCampaign,
+  renderAdminEmailCampaign,
   syncAdminEmailCampaign,
   syncAdminEmailContacts,
   updateAdminEmailTemplate,
@@ -137,6 +140,8 @@ export function AdminEmailPanel() {
   const [search, setSearch] = useState('')
   const [verifiedOnly, setVerifiedOnly] = useState(true)
   const [selectedRecipients, setSelectedRecipients] = useState<Record<string, boolean>>({})
+  const [selectAllMatching, setSelectAllMatching] = useState(false)
+  const [excludedRecipients, setExcludedRecipients] = useState<Record<string, boolean>>({})
   const [selectedListId, setSelectedListId] = useState('')
   const [listTouched, setListTouched] = useState(false)
   const [previewUsername, setPreviewUsername] = useState('nathfavour')
@@ -151,6 +156,7 @@ export function AdminEmailPanel() {
   const [booting, setBooting] = useState(true)
   const [refreshingLoops, setRefreshingLoops] = useState(false)
   const [loadingRecipients, setLoadingRecipients] = useState(false)
+  const [loadingMoreRecipients, setLoadingMoreRecipients] = useState(false)
   const [syncingContacts, setSyncingContacts] = useState(false)
   const [syncingCampaign, setSyncingCampaign] = useState(false)
   const [deletingId, setDeletingId] = useState<string | null>(null)
@@ -169,7 +175,7 @@ export function AdminEmailPanel() {
         listAdminEmailTemplates(),
         getAdminEmailLoopsStatus(),
         listAdminEmailRecipients({
-          data: { search: '', verifiedOnly: true, limit: RECIPIENT_LIMIT },
+          data: { search: '', verifiedOnly: true, limit: RECIPIENT_LIMIT, offset: 0 },
         }),
       ])
       if (!active) return
@@ -245,16 +251,29 @@ export function AdminEmailPanel() {
     () => Object.keys(selectedRecipients).filter((id) => selectedRecipients[id]),
     [selectedRecipients],
   )
+  const excludedRecipientIds = useMemo(
+    () => Object.keys(excludedRecipients).filter((id) => excludedRecipients[id]),
+    [excludedRecipients],
+  )
 
   const recipients = recipientList?.recipients ?? []
-  const allLoadedSelected =
-    recipients.length > 0 && recipients.every((recipient) => selectedRecipients[recipient.id])
+  const rawTotal = recipientList?.rawTotal ?? 0
+  const selectedCount = selectAllMatching
+    ? Math.max(rawTotal - excludedRecipientIds.length, 0)
+    : selectedRecipientIds.length
+  const isRecipientSelected = (id: string) =>
+    selectAllMatching ? !excludedRecipients[id] : Boolean(selectedRecipients[id])
   const trimmedSearch = search.trim()
   const filterActive = Boolean(trimmedSearch) || !verifiedOnly
 
   const previewHtml = useMemo(
-    () => renderAdminEmailPreviewHtml(selectedTemplate?.body ?? '', previewUsername || 'there'),
-    [selectedTemplate?.body, previewUsername],
+    () =>
+      renderAdminEmailPreviewHtml(
+        selectedTemplate?.body ?? '',
+        previewUsername || 'there',
+        selectedTemplate?.category ?? '',
+      ),
+    [selectedTemplate?.body, selectedTemplate?.category, previewUsername],
   )
 
   const loadRecipients = async (searchValue: string, verifiedValue: boolean) => {
@@ -262,7 +281,12 @@ export function AdminEmailPanel() {
     setError(null)
     try {
       const result = await listAdminEmailRecipients({
-        data: { search: searchValue, verifiedOnly: verifiedValue, limit: RECIPIENT_LIMIT },
+        data: {
+          search: searchValue,
+          verifiedOnly: verifiedValue,
+          limit: RECIPIENT_LIMIT,
+          offset: 0,
+        },
       })
       setRecipientList(result)
     } catch (caught) {
@@ -272,11 +296,74 @@ export function AdminEmailPanel() {
     }
   }
 
+  const loadMoreRecipients = async () => {
+    if (!recipientList?.hasMore || loadingMoreRecipients) return
+    setLoadingMoreRecipients(true)
+    setError(null)
+    try {
+      const result = await listAdminEmailRecipients({
+        data: {
+          search: trimmedSearch,
+          verifiedOnly,
+          limit: RECIPIENT_LIMIT,
+          offset: recipients.length,
+        },
+      })
+      setRecipientList((current) => {
+        if (!current) return result
+        const seen = new Set(current.recipients.map((recipient) => recipient.id))
+        const merged = [
+          ...current.recipients,
+          ...result.recipients.filter((recipient) => !seen.has(recipient.id)),
+        ]
+        return {
+          recipients: merged,
+          total: merged.length,
+          rawTotal: result.rawTotal,
+          hasMore: result.hasMore,
+          verifiedCount: result.verifiedCount,
+          offset: 0,
+        }
+      })
+    } catch (caught) {
+      setError(errorMessage(caught, 'Could not load more recipients.'))
+    } finally {
+      setLoadingMoreRecipients(false)
+    }
+  }
+
   const applyRecipientFilter = (searchValue: string, verifiedValue: boolean) => {
     setSearch(searchValue.trim())
     setVerifiedOnly(verifiedValue)
     setSelectedRecipients({})
+    setSelectAllMatching(false)
+    setExcludedRecipients({})
     void loadRecipients(searchValue.trim(), verifiedValue)
+  }
+
+  const clearRecipientSelection = () => {
+    setSelectedRecipients({})
+    setSelectAllMatching(false)
+    setExcludedRecipients({})
+  }
+
+  const selectAllRecipients = () => {
+    setSelectedRecipients({})
+    setExcludedRecipients({})
+    setSelectAllMatching(true)
+  }
+
+  const toggleRecipient = (id: string, next: boolean) => {
+    if (selectAllMatching) {
+      setExcludedRecipients((current) => {
+        const updated = { ...current }
+        if (next) delete updated[id]
+        else updated[id] = true
+        return updated
+      })
+      return
+    }
+    setSelectedRecipients((current) => ({ ...current, [id]: next }))
   }
 
   const refreshLoopsStatus = async () => {
@@ -301,7 +388,7 @@ export function AdminEmailPanel() {
         listAdminEmailTemplates(),
         getAdminEmailLoopsStatus(),
         listAdminEmailRecipients({
-          data: { search: trimmedSearch, verifiedOnly, limit: RECIPIENT_LIMIT },
+          data: { search: trimmedSearch, verifiedOnly, limit: RECIPIENT_LIMIT, offset: 0 },
         }),
       ])
       const errors: string[] = []
@@ -353,7 +440,7 @@ export function AdminEmailPanel() {
   }
 
   const syncContacts = async () => {
-    if (selectedRecipientIds.length === 0) return
+    if (selectedCount === 0) return
     setSyncingContacts(true)
     setError(null)
     setNotice(null)
@@ -361,7 +448,9 @@ export function AdminEmailPanel() {
     try {
       const result = await syncAdminEmailContacts({
         data: {
-          recipientIds: selectedRecipientIds,
+          recipientIds: selectAllMatching ? [] : selectedRecipientIds,
+          selectAllMatching,
+          excludedRecipientIds: selectAllMatching ? excludedRecipientIds : [],
           mailingListId: selectedListId || null,
           search: trimmedSearch,
           verifiedOnly,
@@ -462,8 +551,8 @@ export function AdminEmailPanel() {
                 Email studio
               </h2>
               <p className="m-0 mt-1 max-w-2xl text-xs leading-5 font-medium text-white">
-                Curate recipients, edit templates, and sync contacts and Loops drafts. Sending
-                stays manual in Loops.
+                Design templates, preview them, curate contacts, and sync Loops drafts. Loops
+                only publishes and sends campaigns from its own app.
               </p>
             </div>
           </div>
@@ -481,7 +570,7 @@ export function AdminEmailPanel() {
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-1.5 text-[11px] font-bold text-white">
             <ShieldCheck size={13} />
-            Nothing here sends email
+            Draft-only · no campaign sends
           </span>
           <span className="rounded-full border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-1.5 font-mono text-[10px] font-bold text-white uppercase">
             {formatNumber(templates.length)} template{templates.length === 1 ? '' : 's'}
@@ -739,14 +828,11 @@ export function AdminEmailPanel() {
                       as {previewUsername || 'there'}
                     </button>
                   </div>
-                  <div className="rounded-xl border border-[var(--ob-border)] bg-white p-4 sm:p-6">
-                    <div
-                      className="mx-auto max-w-[600px]"
-                      dangerouslySetInnerHTML={{ __html: previewHtml }}
-                    />
-                    <p className="mx-auto m-0 mt-6 max-w-[600px] border-t border-[#e5e7eb] pt-3 text-center text-[11px] leading-4 font-medium text-[#6b7280]">
-                      Loops appends the unsubscribe link and company address footer to campaign
-                      emails automatically.
+                  <div className="overflow-hidden rounded-xl border border-[var(--ob-border)] bg-white">
+                    <div dangerouslySetInnerHTML={{ __html: previewHtml }} />
+                    <p className="m-0 border-t border-[#e5e7eb] bg-white px-4 py-3 text-center text-[11px] leading-4 font-medium text-[#6b7280]">
+                      Fixed light email palette · Loops appends the unsubscribe link and
+                      company address footer to campaign emails.
                     </p>
                   </div>
                 </div>
@@ -757,8 +843,9 @@ export function AdminEmailPanel() {
                       <span className={ADMIN_LABEL}>Loops draft</span>
                       <p className="m-0 mt-1 text-[11px] leading-4 font-medium text-white">
                         {campaignResult
-                          ? `Synced ${formatDate(campaignResult.syncedAt)} · status ${campaignResult.campaign.status} · nothing was sent`
-                          : `Last synced ${formatDate(selectedTemplate.loopsSyncedAt)} · nothing was sent`}
+                          ? `Synced ${formatDate(campaignResult.syncedAt)} · status ${campaignResult.campaign.status} · no campaign was sent`
+                          : `Last synced ${formatDate(selectedTemplate.loopsSyncedAt)} · no campaign was sent`}
+                        {' · '}Preview renders and test emails live in the preview sidebar.
                       </p>
                     </div>
                     {campaignUrl && (
@@ -769,7 +856,7 @@ export function AdminEmailPanel() {
                         className={ADMIN_BTN_GHOST}
                       >
                         <ExternalLink size={13} />
-                        Open draft in Loops
+                        Open in Loops to publish
                       </a>
                     )}
                   </div>
@@ -802,7 +889,9 @@ export function AdminEmailPanel() {
                     Recipients
                   </h4>
                   <span className="font-mono text-[10px] font-bold text-white">
-                    {selectedRecipientIds.length} selected
+                    {selectAllMatching
+                      ? `${formatNumber(selectedCount)} of ${formatNumber(rawTotal)} matching selected`
+                      : `${formatNumber(selectedRecipientIds.length)} selected`}
                   </span>
                 </div>
                 <p className="m-0 mt-0.5 text-[11px] leading-4 font-medium text-white">
@@ -812,22 +901,18 @@ export function AdminEmailPanel() {
               <div className="flex shrink-0 items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={() =>
-                    setSelectedRecipients(
-                      Object.fromEntries(
-                        recipients.map((recipient) => [recipient.id, true]),
-                      ),
-                    )
-                  }
-                  disabled={recipients.length === 0 || allLoadedSelected}
+                  onClick={selectAllRecipients}
+                  disabled={rawTotal === 0 || selectAllMatching}
                   className={SMALL_BTN_SURFACE}
                 >
-                  {allLoadedSelected ? 'All selected' : 'Select all'}
+                  {selectAllMatching
+                    ? `All ${formatNumber(rawTotal)} selected`
+                    : `Select all ${formatNumber(rawTotal)}`}
                 </button>
                 <button
                   type="button"
-                  onClick={() => setSelectedRecipients({})}
-                  disabled={selectedRecipientIds.length === 0}
+                  onClick={clearRecipientSelection}
+                  disabled={selectedCount === 0 && selectedRecipientIds.length === 0}
                   className={SMALL_BTN_SURFACE}
                 >
                   Clear
@@ -899,13 +984,8 @@ export function AdminEmailPanel() {
                     <RecipientRow
                       key={recipient.id}
                       recipient={recipient}
-                      checked={Boolean(selectedRecipients[recipient.id])}
-                      onToggle={(next) =>
-                        setSelectedRecipients((current) => ({
-                          ...current,
-                          [recipient.id]: next,
-                        }))
-                      }
+                      checked={isRecipientSelected(recipient.id)}
+                      onToggle={(next) => toggleRecipient(recipient.id, next)}
                     />
                   ))}
                 </ul>
@@ -914,12 +994,26 @@ export function AdminEmailPanel() {
 
             <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] font-medium text-white">
               <span>
-                Showing {formatNumber(recipientList?.total ?? 0)} of{' '}
-                {formatNumber(recipientList?.rawTotal ?? 0)} emails ·{' '}
+                {formatNumber(rawTotal)} emails match ·{' '}
                 {formatNumber(recipientList?.verifiedCount ?? 0)} verified
+                {recipients.length < rawTotal
+                  ? ` · showing ${formatNumber(recipients.length)}`
+                  : ''}
               </span>
               {recipientList?.hasMore && (
-                <span>Showing first {formatNumber(RECIPIENT_LIMIT)}; filter to narrow.</span>
+                <button
+                  type="button"
+                  onClick={() => void loadMoreRecipients()}
+                  disabled={loadingMoreRecipients}
+                  className={SMALL_BTN_SURFACE}
+                >
+                  {loadingMoreRecipients ? (
+                    <Loader2 size={12} className="animate-spin" />
+                  ) : (
+                    <Plus size={12} />
+                  )}
+                  Load more
+                </button>
               )}
             </div>
           </div>
@@ -1014,9 +1108,7 @@ export function AdminEmailPanel() {
               <button
                 type="button"
                 onClick={() => void syncContacts()}
-                disabled={
-                  selectedRecipientIds.length === 0 || syncingContacts || !loopsConfigured
-                }
+                disabled={selectedCount === 0 || syncingContacts || !loopsConfigured}
                 className={`${ADMIN_BTN_PRIMARY} w-full`}
                 title={
                   loopsConfigured
@@ -1029,13 +1121,15 @@ export function AdminEmailPanel() {
                 ) : (
                   <Users size={13} />
                 )}
-                Sync {selectedRecipientIds.length || ''} contact
-                {selectedRecipientIds.length === 1 ? '' : 's'}
+                Sync {selectedCount || ''} contact
+                {selectedCount === 1 ? '' : 's'}
               </button>
               <p className="m-0 text-[11px] leading-4 font-medium text-white">
-                {selectedRecipientIds.length === 0
+                {selectedCount === 0
                   ? 'Select recipients on the left to enable contact sync.'
-                  : 'Upserts names and usernames, and adds selected contacts to the target list.'}
+                  : selectAllMatching
+                    ? 'Upserts every recipient matching the current filter (minus any unchecked rows), and adds them to the target list.'
+                    : 'Upserts names and usernames, and adds selected contacts to the target list.'}
               </p>
               <ErrorNotice
                 message={
@@ -1073,8 +1167,9 @@ export function AdminEmailPanel() {
             </div>
 
             <p className="m-0 border-t border-[var(--ob-border)] pt-3 text-[11px] leading-4 font-medium text-white">
-              Sync contacts here, then create or sync a draft from the selected template. Open
-              the draft in Loops to send it.
+              Contacts, content, preview renders, test previews, and draft sync all happen here.
+              Loops' API has no campaign send endpoint, so publishing the final campaign is
+              done in the Loops app.
             </p>
 
             <div className="flex flex-col gap-1">
@@ -1104,8 +1199,9 @@ export function AdminEmailPanel() {
 
       {previewOpen && selectedTemplate && (
         <AdminEmailPreviewSidebar
+          key={selectedTemplate.id}
+          template={selectedTemplate}
           username={previewUsername}
-          body={selectedTemplate.body}
           onClose={() => setPreviewOpen(false)}
           onApply={(nextUsername) => setPreviewUsername(nextUsername)}
         />
@@ -1173,13 +1269,13 @@ function RecipientRow({
 }
 
 function AdminEmailPreviewSidebar({
+  template,
   username,
-  body,
   onClose,
   onApply,
 }: {
+  template: AdminEmailTemplate
   username: string
-  body: string
   onClose: () => void
   onApply: (nextUsername: string) => void
 }) {
@@ -1192,8 +1288,8 @@ function AdminEmailPreviewSidebar({
     render: (api) => (
       <AdminEmailPreviewEditor
         api={api}
+        template={template}
         username={username}
-        body={body}
         onApply={onApply}
       />
     ),
@@ -1204,24 +1300,82 @@ function AdminEmailPreviewSidebar({
 
 function AdminEmailPreviewEditor({
   api,
+  template,
   username,
-  body,
   onApply,
 }: {
   api: SidebarLayerApi
+  template: AdminEmailTemplate
   username: string
-  body: string
   onApply: (nextUsername: string) => void
 }) {
   const [value, setValue] = useState(username)
+  const [loopsHtml, setLoopsHtml] = useState('')
+  const [renderError, setRenderError] = useState<string | null>(null)
+  const [rendering, setRendering] = useState(false)
+  const [testEmails, setTestEmails] = useState('')
+  const [sendingPreview, setSendingPreview] = useState(false)
+  const [previewSentTo, setPreviewSentTo] = useState<string | null>(null)
+  const [previewError, setPreviewError] = useState<string | null>(null)
   const preview = useMemo(
-    () => renderAdminEmailPreviewHtml(body, value.trim() || 'there'),
-    [body, value],
+    () =>
+      renderAdminEmailPreviewHtml(
+        template.body,
+        value.trim() || 'there',
+        template.category,
+      ),
+    [template.body, template.category, value],
   )
+  const synced = Boolean(template.loopsEmailMessageId)
 
   const apply = () => {
     onApply(value.trim() || 'there')
     api.close()
+  }
+
+  const renderFromLoops = async () => {
+    if (rendering || !synced) return
+    setRendering(true)
+    setRenderError(null)
+    try {
+      const result = await renderAdminEmailCampaign({
+        data: { templateId: template.id, username: value.trim() || 'there' },
+      })
+      setLoopsHtml(result.html)
+    } catch (caught) {
+      setRenderError(errorMessage(caught, 'Could not render the Loops email.'))
+    } finally {
+      setRendering(false)
+    }
+  }
+
+  const sendTestPreview = async () => {
+    if (sendingPreview || !synced) return
+    const emails = testEmails
+      .split(/[\s,;]+/)
+      .map((entry) => entry.trim())
+      .filter(Boolean)
+    if (emails.length === 0) {
+      setPreviewError('Enter at least one email address for the test preview.')
+      return
+    }
+    setSendingPreview(true)
+    setPreviewError(null)
+    setPreviewSentTo(null)
+    try {
+      const result = await previewAdminEmailCampaign({
+        data: {
+          templateId: template.id,
+          emails,
+          username: value.trim() || 'there',
+        },
+      })
+      setPreviewSentTo(result.emails.join(', '))
+    } catch (caught) {
+      setPreviewError(errorMessage(caught, 'Could not send the test preview.'))
+    } finally {
+      setSendingPreview(false)
+    }
   }
 
   return (
@@ -1229,12 +1383,12 @@ function AdminEmailPreviewEditor({
       icon={<Eye size={15} />}
       accent={ACCENT}
       title="Preview email"
-      subtitle="Choose a username for the greeting"
+      subtitle="Theme-independent layout, Loops render, and test sends"
       onClose={() => api.close()}
       footer={
         <div className="flex items-center gap-2">
           <SidebarGhostButton onClick={() => api.close()} className="flex-1">
-            Cancel
+            Close
           </SidebarGhostButton>
           <SidebarPrimaryButton onClick={apply} accent={ACCENT} className="flex-[1.4]">
             Apply preview
@@ -1260,18 +1414,86 @@ function AdminEmailPreviewEditor({
             className={SIDEBAR_INPUT}
           />
           <span className="text-[11px] leading-4 font-medium text-white">
-            Rendered as “Hey {value.trim() || 'there'},” in the preview below.
+            Rendered as “Hey {value.trim() || 'there'},” in the preview and test emails.
           </span>
         </label>
-        <div className="rounded-xl border border-[var(--ob-border)] bg-white p-4 sm:p-6">
-          <div
-            className="mx-auto max-w-[600px]"
-            dangerouslySetInnerHTML={{ __html: preview }}
-          />
-          <p className="mx-auto m-0 mt-6 max-w-[600px] border-t border-[#e5e7eb] pt-3 text-center text-[11px] leading-4 font-medium text-[#6b7280]">
-            Loops appends the unsubscribe link and company address footer to campaign emails
-            automatically.
+
+        <div className="flex flex-col gap-2">
+          <SidebarLabel>Designed email preview</SidebarLabel>
+          <div className="overflow-hidden rounded-xl border border-[var(--ob-border)] bg-white">
+            <div dangerouslySetInnerHTML={{ __html: preview }} />
+          </div>
+          <span className="text-[11px] leading-4 font-medium text-white">
+            Explicit light colors and layout, independent of device or app theme. Loops appends
+            the unsubscribe link and company address footer automatically.
+          </span>
+        </div>
+
+        <div className="flex flex-col gap-2 border-t border-[var(--ob-border)] pt-4">
+          <SidebarLabel>Loops final render</SidebarLabel>
+          <p className="m-0 text-[11px] leading-4 font-medium text-white">
+            Fetch the exact HTML Loops will send, including its footer. Requires a synced draft.
           </p>
+          {!synced && (
+            <p className="m-0 text-[11px] leading-4 font-medium text-white">
+              Sync this template to a Loops draft first.
+            </p>
+          )}
+          <button
+            type="button"
+            onClick={() => void renderFromLoops()}
+            disabled={!synced || rendering}
+            className={`${ADMIN_BTN_GHOST} w-full justify-center`}
+          >
+            {rendering ? (
+              <Loader2 size={13} className="animate-spin" />
+            ) : (
+              <RefreshCw size={13} />
+            )}
+            {rendering ? 'Rendering…' : 'Render final from Loops'}
+          </button>
+          {renderError && <ErrorNotice message={renderError} />}
+          {loopsHtml && (
+            <iframe
+              title="Loops rendered email preview"
+              sandbox=""
+              srcDoc={loopsHtml}
+              className="h-[560px] w-full rounded-xl border border-[var(--ob-border)] bg-white"
+            />
+          )}
+        </div>
+
+        <div className="flex flex-col gap-2 border-t border-[var(--ob-border)] pt-4">
+          <SidebarLabel>Send test preview</SidebarLabel>
+          <p className="m-0 text-[11px] leading-4 font-medium text-white">
+            Sends only a test preview to these addresses via Loops (up to 5). This does not send
+            the campaign.
+          </p>
+          <input
+            value={testEmails}
+            onChange={(event) => setTestEmails(event.target.value)}
+            placeholder="you@example.com, teammate@example.com"
+            className={SIDEBAR_INPUT}
+          />
+          <button
+            type="button"
+            onClick={() => void sendTestPreview()}
+            disabled={!synced || sendingPreview}
+            className={`${ADMIN_BTN_PRIMARY} w-full justify-center`}
+          >
+            {sendingPreview ? (
+              <Loader2 size={13} className="animate-spin" />
+            ) : (
+              <Send size={13} />
+            )}
+            {sendingPreview ? 'Sending preview…' : 'Send test preview'}
+          </button>
+          {previewError && <ErrorNotice message={previewError} />}
+          {previewSentTo && (
+            <p className="m-0 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-[11px] leading-4 font-medium text-white">
+              Test preview queued for {previewSentTo}.
+            </p>
+          )}
         </div>
       </form>
     </SidebarFrame>
@@ -1482,7 +1704,7 @@ function AdminEmailTemplateEditor({
       icon={<PenLine size={15} />}
       accent={ACCENT}
       title={mode === 'create' ? 'New email template' : 'Edit email template'}
-      subtitle="Markdown-lite body · {username} personalizes per contact"
+      subtitle="Markdown-lite design · {username} personalizes per contact"
       onClose={() => api.close()}
       footer={
         <div className="flex items-center gap-2">
@@ -1616,7 +1838,8 @@ function AdminEmailTemplateEditor({
             className={`${SIDEBAR_TEXTAREA} min-h-72 font-mono text-xs leading-6`}
           />
           <p className="m-0 text-[11px] leading-4 font-medium text-white">
-            Supports **bold**, *italic*, [links](https://example.com), {'{username}'}, and{' '}
+            Supports **bold**, *italic*, ## headings, - lists, &gt; quotes, [links](https://example.com),
+            and a line that is only a URL link becomes a button. Use {'{username}'} and{' '}
             {'{unsubscribe_link}'}. Blank lines become paragraphs. Loops adds the campaign
             footer automatically.
           </p>

@@ -14,6 +14,8 @@ import {
   resolveAdminEmailFromLocalPart,
 } from '../lib/admin-email'
 import type {
+  AdminEmailCampaignPreviewResult,
+  AdminEmailCampaignRenderResult,
   AdminEmailCampaignSyncResult,
   AdminEmailContactProperty,
   AdminEmailContactSyncEntry,
@@ -34,6 +36,8 @@ import {
   getLoopsEmailMessage,
   listLoopsContactProperties,
   listLoopsMailingLists,
+  previewLoopsEmailMessage,
+  renderLoopsEmailMessage,
   updateLoopsCampaign,
   updateLoopsEmailMessage,
   upsertLoopsContact,
@@ -1498,6 +1502,7 @@ type ListAdminEmailRecipientsInput = {
   search: string
   verifiedOnly: boolean
   limit: number
+  offset: number
 }
 
 function validateListAdminEmailRecipientsInput(input: unknown): ListAdminEmailRecipientsInput {
@@ -1516,11 +1521,14 @@ function validateListAdminEmailRecipientsInput(input: unknown): ListAdminEmailRe
     search: emailText(record.search, 200),
     verifiedOnly,
     limit: Math.min(Math.max(Number(record.limit) || 100, 1), 200),
+    offset: Math.min(Math.max(Math.floor(Number(record.offset) || 0), 0), 100_000),
   }
 }
 
 type SyncAdminEmailContactsInput = {
   recipientIds: string[]
+  selectAllMatching: boolean
+  excludedRecipientIds: string[]
   mailingListId: string | null
   search: string
   verifiedOnly: boolean
@@ -1537,10 +1545,23 @@ function validateSyncAdminEmailContactsInput(input: unknown): SyncAdminEmailCont
             .map((entry) => emailText(entry, 120))
             .filter(Boolean),
         ),
-      ).slice(0, 200)
+      ).slice(0, 1000)
     : []
+  const excludedRecipientIds = Array.isArray(record.excludedRecipientIds)
+    ? Array.from(
+        new Set(
+          record.excludedRecipientIds
+            .map((entry) => emailText(entry, 120))
+            .filter(Boolean),
+        ),
+      ).slice(0, 1000)
+    : []
+  const selectAllMatching =
+    record.selectAllMatching === true || record.selectAllMatching === 'true'
   return {
-    recipientIds,
+    recipientIds: selectAllMatching ? [] : recipientIds,
+    selectAllMatching,
+    excludedRecipientIds: selectAllMatching ? excludedRecipientIds : [],
     mailingListId: emailText(record.mailingListId, 120) || null,
     search: recipients.search,
     verifiedOnly: recipients.verifiedOnly,
@@ -1552,6 +1573,17 @@ type SyncAdminEmailCampaignInput = {
   templateId: string
   mailingListId?: string | null
   campaignName?: string
+}
+
+type RenderAdminEmailCampaignInput = {
+  templateId: string
+  username: string
+}
+
+type PreviewAdminEmailCampaignInput = {
+  templateId: string
+  emails: string[]
+  username: string
 }
 
 function validateSyncAdminEmailCampaignInput(input: unknown): SyncAdminEmailCampaignInput {
@@ -1572,6 +1604,50 @@ type CreateAdminEmailListInput = {
   name: string
   description: string
   isPublic: boolean
+}
+
+function validateRenderAdminEmailCampaignInput(
+  input: unknown,
+): RenderAdminEmailCampaignInput {
+  const record = emailRecord(input)
+  const templateId = templateIdFrom(record)
+  if (!templateId) throw new Error('Template id is required.')
+  return {
+    templateId,
+    username: emailText(record.username, 60) || 'there',
+  }
+}
+
+function validatePreviewAdminEmailCampaignInput(
+  input: unknown,
+): PreviewAdminEmailCampaignInput {
+  const record = emailRecord(input)
+  const templateId = templateIdFrom(record)
+  if (!templateId) throw new Error('Template id is required.')
+  const rawEmails = Array.isArray(record.emails)
+    ? record.emails
+    : typeof record.emails === 'string'
+      ? record.emails.split(/[\s,;]+/)
+      : []
+  const emails = Array.from(
+    new Set(
+      rawEmails
+        .map((entry) => emailText(entry, 254).toLowerCase())
+        .filter(Boolean),
+    ),
+  )
+  if (emails.length === 0) throw new Error('At least one preview recipient email is required.')
+  if (emails.length > 5) throw new Error('Send previews to at most 5 addresses at a time.')
+  for (const email of emails) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      throw new Error(`Invalid preview email address: ${email}`)
+    }
+  }
+  return {
+    templateId,
+    emails,
+    username: emailText(record.username, 60) || 'there',
+  }
 }
 
 function validateCreateAdminEmailListInput(input: unknown): CreateAdminEmailListInput {
@@ -1658,7 +1734,7 @@ async function queryAdminEmailRecipients(
     queryAdminEmailRows(`SELECT COUNT(*) AS total FROM user ${whereSql}`, args),
     queryAdminEmailRows(`SELECT COUNT(*) AS total FROM user ${verifiedWhereSql}`, searchArgs),
     queryAdminEmailRows(
-      `SELECT id, name, email, username, display_username, email_verified FROM user ${whereSql} ORDER BY ${CREATED_SECONDS_SQL} DESC LIMIT ${input.limit}`,
+      `SELECT id, name, email, username, display_username, email_verified FROM user ${whereSql} ORDER BY ${CREATED_SECONDS_SQL} DESC, id DESC LIMIT ${input.limit} OFFSET ${input.offset}`,
       args,
     ),
   ])
@@ -1684,8 +1760,9 @@ async function queryAdminEmailRecipients(
     recipients,
     total: recipients.length,
     rawTotal,
-    hasMore: rawTotal > recipients.length,
+    hasMore: rawTotal > input.offset + recipients.length,
     verifiedCount: Number(verifiedResult[0]?.total) || 0,
+    offset: input.offset,
   }
 }
 
@@ -1699,6 +1776,7 @@ async function listAdminEmailTemplatesCore(
     .select()
     .from(schema.adminEmailTemplates)
     .orderBy(desc(schema.adminEmailTemplates.updatedAt))
+    .limit(100)
   await recordAdminAudit(admin, 'admin.email.templates.view', {
     ...auditContextOptions(context),
     resourceType: 'admin_email_template',
@@ -1864,6 +1942,7 @@ async function listAdminEmailRecipientsCore(
       search: data.search || null,
       verifiedOnly: data.verifiedOnly,
       limit: data.limit,
+      offset: data.offset,
       returned: result.recipients.length,
     },
   })
@@ -1873,34 +1952,70 @@ async function listAdminEmailRecipientsCore(
 async function loadAdminEmailRecipientsForSync(
   data: SyncAdminEmailContactsInput,
 ): Promise<AdminEmailRecipient[]> {
-  if (data.recipientIds.length > 0) {
-    const rows = await db
-      .select({
-        id: schema.user.id,
-        name: schema.user.name,
-        email: schema.user.email,
-        username: schema.user.username,
-        displayUsername: schema.user.displayUsername,
-        emailVerified: schema.user.emailVerified,
+  if (data.selectAllMatching) {
+    const excluded = new Set(data.excludedRecipientIds)
+    const recipients: AdminEmailRecipient[] = []
+    const maxRecipients = 10_000
+    let offset = 0
+    while (offset < maxRecipients) {
+      const page = await queryAdminEmailRecipients({
+        search: data.search,
+        verifiedOnly: data.verifiedOnly,
+        limit: 200,
+        offset,
       })
-      .from(schema.user)
-      .where(inArray(schema.user.id, data.recipientIds))
-      .limit(200)
+      if (page.rawTotal > maxRecipients) {
+        throw new Error(
+          `Too many recipients match (${page.rawTotal}); narrow the filter to at most ${maxRecipients}.`,
+        )
+      }
+      for (const recipient of page.recipients) {
+        if (!recipient.email || excluded.has(recipient.id)) continue
+        recipients.push(recipient)
+      }
+      offset += page.recipients.length
+      if (!page.hasMore || page.recipients.length === 0) break
+    }
+    return recipients
+  }
+  if (data.recipientIds.length > 0) {
+    const rows: Array<{
+      id: string
+      name: string | null
+      email: string | null
+      username: string | null
+      displayUsername: string | null
+      emailVerified: boolean | number | string | null
+    }> = []
+    for (let index = 0; index < data.recipientIds.length; index += 200) {
+      const chunk = data.recipientIds.slice(index, index + 200)
+      const chunkRows = await db
+        .select({
+          id: schema.user.id,
+          name: schema.user.name,
+          email: schema.user.email,
+          username: schema.user.username,
+          displayUsername: schema.user.displayUsername,
+          emailVerified: schema.user.emailVerified,
+        })
+        .from(schema.user)
+        .where(inArray(schema.user.id, chunk))
+      rows.push(...chunkRows)
+    }
     const byId = new Map(
       rows.map((row) => [row.id, mapAdminEmailRecipient(row)]),
     )
     return data.recipientIds
       .map((id) => byId.get(id))
-      .filter((recipient): recipient is AdminEmailRecipient => {
-        if (!recipient || !recipient.email) return false
-        if (data.verifiedOnly && !recipient.emailVerified) return false
-        return true
-      })
+      .filter((recipient): recipient is AdminEmailRecipient =>
+        Boolean(recipient?.email),
+      )
   }
   const result = await queryAdminEmailRecipients({
     search: data.search,
     verifiedOnly: data.verifiedOnly,
     limit: data.limit,
+    offset: 0,
   })
   return result.recipients.filter((recipient) => recipient.email)
 }
@@ -1964,6 +2079,8 @@ async function syncAdminEmailContactsCore(
       synced,
       failed,
       mailingListId: data.mailingListId,
+      selectAllMatching: data.selectAllMatching,
+      excludedCount: data.excludedRecipientIds.length,
     },
   })
   return {
@@ -2069,7 +2186,7 @@ async function syncAdminEmailCampaignCore(
   ).at(0)
   if (!row) throw new Error('Email template not found.')
   const template = mapAdminEmailTemplate(row)
-  const lmx = buildAdminEmailLmx(template.body)
+  const lmx = buildAdminEmailLmx(template.body, { category: template.category })
   if (lmx.length > 100_000) {
     throw new Error('Generated LMX exceeds the Loops 100KB limit.')
   }
@@ -2197,6 +2314,101 @@ async function syncAdminEmailCampaignCore(
   }
 }
 
+async function loadAdminEmailTemplateForLoops(
+  admin: AdminSession,
+  data: { templateId: string },
+  bucket: string,
+  limit: number,
+): Promise<AdminEmailTemplate> {
+  enforceAdminRateLimit(admin.id, bucket, limit)
+  await ensureAdminEmailReady()
+  if (!isLoopsConfigured()) {
+    throw new Error('Loops is not configured on the server (LOOPS_API).')
+  }
+  const row = (
+    await db
+      .select()
+      .from(schema.adminEmailTemplates)
+      .where(eq(schema.adminEmailTemplates.id, data.templateId))
+      .limit(1)
+  ).at(0)
+  if (!row) throw new Error('Email template not found.')
+  const template = mapAdminEmailTemplate(row)
+  if (!template.loopsEmailMessageId) {
+    throw new Error('Sync this template to a Loops draft before previewing it in Loops.')
+  }
+  return template
+}
+
+async function renderAdminEmailCampaignCore(
+  admin: AdminSession,
+  data: RenderAdminEmailCampaignInput,
+  context: AdminOperationContext,
+): Promise<AdminEmailCampaignRenderResult> {
+  const template = await loadAdminEmailTemplateForLoops(
+    admin,
+    data,
+    'email-campaign-render',
+    30,
+  )
+  const rendered = await renderLoopsEmailMessage(template.loopsEmailMessageId!, {
+    contactProperties: { username: data.username, firstName: data.username },
+  })
+  const renderedAt = new Date().toISOString()
+  await recordAdminAudit(admin, 'admin.email.campaign.render', {
+    ...auditContextOptions(context),
+    resourceType: 'admin_email_template',
+    resourceId: template.id,
+    metadata: {
+      emailMessageId: template.loopsEmailMessageId,
+      username: data.username,
+    },
+  })
+  return {
+    ok: true,
+    templateId: template.id,
+    emailMessageId: template.loopsEmailMessageId!,
+    username: data.username,
+    html: rendered.html,
+    renderedAt,
+  }
+}
+
+async function previewAdminEmailCampaignCore(
+  admin: AdminSession,
+  data: PreviewAdminEmailCampaignInput,
+  context: AdminOperationContext,
+): Promise<AdminEmailCampaignPreviewResult> {
+  const template = await loadAdminEmailTemplateForLoops(
+    admin,
+    data,
+    'email-campaign-preview',
+    5,
+  )
+  await previewLoopsEmailMessage(template.loopsEmailMessageId!, {
+    emails: data.emails,
+    contactProperties: { username: data.username, firstName: data.username },
+  })
+  const sentAt = new Date().toISOString()
+  await recordAdminAudit(admin, 'admin.email.campaign.preview', {
+    ...auditContextOptions(context),
+    resourceType: 'admin_email_template',
+    resourceId: template.id,
+    metadata: {
+      emailMessageId: template.loopsEmailMessageId,
+      username: data.username,
+      recipientCount: data.emails.length,
+    },
+  })
+  return {
+    ok: true,
+    templateId: template.id,
+    emailMessageId: template.loopsEmailMessageId!,
+    emails: data.emails,
+    sentAt,
+  }
+}
+
 export const __serverFn_listAdminEmailTemplates_handler = async (): Promise<AdminEmailTemplate[]> => {
   const admin = await requireAdmin()
   return listAdminEmailTemplatesCore(admin, { source: 'web' })
@@ -2303,6 +2515,32 @@ export const __serverFn_syncAdminEmailCampaign_handler = async ({
 export const syncAdminEmailCampaign = createServerFn({ method: 'POST' })
   .validator(__serverFn_syncAdminEmailCampaign_validator)
   .handler(__serverFn_syncAdminEmailCampaign_handler)
+
+export const __serverFn_renderAdminEmailCampaign_validator = validateRenderAdminEmailCampaignInput
+export const __serverFn_renderAdminEmailCampaign_handler = async ({
+  data,
+}: {
+  data: ReturnType<typeof __serverFn_renderAdminEmailCampaign_validator>
+}): Promise<AdminEmailCampaignRenderResult> => {
+  const admin = await requireAdmin()
+  return renderAdminEmailCampaignCore(admin, data, { source: 'web' })
+}
+export const renderAdminEmailCampaign = createServerFn({ method: 'POST' })
+  .validator(__serverFn_renderAdminEmailCampaign_validator)
+  .handler(__serverFn_renderAdminEmailCampaign_handler)
+
+export const __serverFn_previewAdminEmailCampaign_validator = validatePreviewAdminEmailCampaignInput
+export const __serverFn_previewAdminEmailCampaign_handler = async ({
+  data,
+}: {
+  data: ReturnType<typeof __serverFn_previewAdminEmailCampaign_validator>
+}): Promise<AdminEmailCampaignPreviewResult> => {
+  const admin = await requireAdmin()
+  return previewAdminEmailCampaignCore(admin, data, { source: 'web' })
+}
+export const previewAdminEmailCampaign = createServerFn({ method: 'POST' })
+  .validator(__serverFn_previewAdminEmailCampaign_validator)
+  .handler(__serverFn_previewAdminEmailCampaign_handler)
 
 export type SealKeyStatus = {
   version: number | null
@@ -3740,6 +3978,8 @@ export type AdminOperation =
   | 'emails.lists.create'
   | 'emails.contacts.sync'
   | 'emails.campaign.sync'
+  | 'emails.campaign.render'
+  | 'emails.campaign.preview'
   | 'seal.status'
   | 'billing.overview'
   | 'exports.generate'
@@ -3763,6 +4003,8 @@ export const ADMIN_OPERATIONS: readonly AdminOperation[] = [
   'emails.lists.create',
   'emails.contacts.sync',
   'emails.campaign.sync',
+  'emails.campaign.render',
+  'emails.campaign.preview',
   'seal.status',
   'billing.overview',
   'exports.generate',
@@ -3868,6 +4110,18 @@ async function runAdminOperationInternal(
       return syncAdminEmailCampaignCore(
         admin,
         validateSyncAdminEmailCampaignInput(input),
+        context,
+      )
+    case 'emails.campaign.render':
+      return renderAdminEmailCampaignCore(
+        admin,
+        validateRenderAdminEmailCampaignInput(input),
+        context,
+      )
+    case 'emails.campaign.preview':
+      return previewAdminEmailCampaignCore(
+        admin,
+        validatePreviewAdminEmailCampaignInput(input),
         context,
       )
     case 'seal.status':

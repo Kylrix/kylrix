@@ -171,8 +171,10 @@ Every endpoint below requires the authenticated account's email in `ADMINS`, a p
 - `GET|POST /admin/emails/recipients` — curated user list with resolved usernames (`search?`, `verifiedOnly?`, `limit?`)
 - `GET /admin/emails/loops` — Loops API status, mailing lists, and contact properties
 - `POST /admin/emails/lists` — `{ name, description?, isPublic? }`
-- `POST /admin/emails/contacts/sync` — `{ recipientIds?, search?, verifiedOnly?, limit?, mailingListId? }` upserts Loops contacts
+- `POST /admin/emails/contacts/sync` — `{ recipientIds?, selectAllMatching?, excludedRecipientIds?, search?, verifiedOnly?, limit?, mailingListId? }` upserts Loops contacts
 - `POST /admin/emails/campaign/sync` — `{ templateId, mailingListId?, campaignName? }` creates/updates a Loops Draft campaign only (never sends)
+- `POST /admin/emails/campaign/render` — `{ templateId, username? }` renders a synced draft through Loops as HTML without sending
+- `POST /admin/emails/campaign/preview` — `{ templateId, emails, username? }` sends Loops test previews to up to 5 addresses
 - `GET /admin/seal-key`
 - `GET|POST /admin/billing` — `{ search?, provider?, status?, limit? }`
 - `POST /admin/exports` — `{ kind, format }`; response includes file `content`

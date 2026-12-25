@@ -475,6 +475,8 @@ async function handle(request: Request, method: string, splat: string): Promise<
         '/admin/emails/lists',
         '/admin/emails/contacts/sync',
         '/admin/emails/campaign/sync',
+        '/admin/emails/campaign/render',
+        '/admin/emails/campaign/preview',
         '/sync/handshake',
       ],
     })
@@ -1417,6 +1419,31 @@ async function handle(request: Request, method: string, splat: string): Promise<
           path: new URL(request.url).pathname,
           method,
         }),
+      )
+    }
+
+    if (
+      resource === 'admin' &&
+      id === 'emails' &&
+      segments[2] === 'campaign' &&
+      (segments[3] === 'render' || segments[3] === 'preview') &&
+      !segments[4] &&
+      method === 'POST'
+    ) {
+      requireScope(auth, 'security', 'write')
+      return json(
+        await runAdminOperation(
+          auth,
+          segments[3] === 'render'
+            ? 'emails.campaign.render'
+            : 'emails.campaign.preview',
+          await bodyOf(request),
+          {
+            source: 'api',
+            path: new URL(request.url).pathname,
+            method,
+          },
+        ),
       )
     }
 

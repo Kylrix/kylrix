@@ -60,6 +60,7 @@ export type AdminEmailRecipientList = {
   rawTotal: number
   hasMore: boolean
   verifiedCount: number
+  offset: number
 }
 
 export type AdminEmailMailingList = {
@@ -114,6 +115,23 @@ export type AdminEmailCampaignSyncResult = {
     mailingListId: string | null
   }
   syncedAt: string
+}
+
+export type AdminEmailCampaignRenderResult = {
+  ok: true
+  templateId: string
+  emailMessageId: string
+  username: string
+  html: string
+  renderedAt: string
+}
+
+export type AdminEmailCampaignPreviewResult = {
+  ok: true
+  templateId: string
+  emailMessageId: string
+  emails: string[]
+  sentAt: string
 }
 
 export type AdminEmailTemplateDeleteResult = {
@@ -204,6 +222,19 @@ export function formatAdminEmailUsernameSource(
   return 'fallback'
 }
 
+const EMAIL_COLORS = {
+  pageBackground: '#f3f4f6',
+  bodyBackground: '#ffffff',
+  border: '#e5e7eb',
+  text: '#1f2937',
+  strongText: '#0b0b0d',
+  mutedText: '#6b7280',
+  quoteBackground: '#f8fafc',
+  accent: '#4f46e5',
+  buttonBackground: '#111827',
+  buttonText: '#ffffff',
+} as const
+
 function escapeHtml(value: string): string {
   return value
     .replace(/&/g, '&amp;')
@@ -257,7 +288,7 @@ function renderInline(
       if (mode === 'lmx') {
         output += `<Link href="${escapeHtml(href)}">${label}</Link>`
       } else {
-        output += `<a href="${escapeHtml(href)}" style="color:#111827;text-decoration:underline;">${label}</a>`
+        output += `<a href="${escapeHtml(href)}" style="color:${EMAIL_COLORS.accent};font-weight:600;text-decoration:underline;">${label}</a>`
       }
       continue
     }
@@ -269,7 +300,30 @@ function renderInline(
     if (mode === 'lmx') {
       output += '<Link href="{system.unsubscribe_link}">Unsubscribe</Link>'
     } else {
-      output += `<a href="#unsubscribe" style="color:#111827;text-decoration:underline;">Unsubscribe</a>`
+      output += `<a href="#unsubscribe" style="color:${EMAIL_COLORS.accent};font-weight:600;text-decoration:underline;">Unsubscribe</a>`
+    }
+  }
+  if (cursor < source.length) output += escapeHtml(source.slice(cursor))
+  return output
+}
+
+function renderPlainInline(
+  raw: string,
+  mode: 'html' | 'lmx',
+  username: string,
+): string {
+  let output = ''
+  let cursor = 0
+  const source = String(raw ?? '')
+  const tokenRe = /\{username\}|\{unsubscribe_link\}/gi
+  let match: RegExpExecArray | null
+  while ((match = tokenRe.exec(source)) !== null) {
+    if (match.index > cursor) output += escapeHtml(source.slice(cursor, match.index))
+    cursor = match.index + match[0].length
+    if (match[0].toLowerCase() === '{username}') {
+      output += mode === 'lmx' ? '{contact.username}' : escapeHtml(username)
+    } else {
+      output += mode === 'lmx' ? 'Unsubscribe' : 'Unsubscribe'
     }
   }
   if (cursor < source.length) output += escapeHtml(source.slice(cursor))
@@ -290,36 +344,188 @@ function splitBlocks(body: string): string[] {
     .filter(Boolean)
 }
 
-function renderBlocks(
-  body: string,
-  mode: 'html' | 'lmx',
-  username: string,
-): string {
-  const join = mode === 'lmx' ? '<Br />' : '<br />'
-  return splitBlocks(body)
-    .map((block) => {
-      const lines = block
-        .split('\n')
-        .map((line) => renderInline(line, mode, username))
-        .join(join)
-      return mode === 'lmx'
-        ? `<Paragraph>${lines}</Paragraph>`
-        : `<p style="margin:0 0 16px;font-size:16px;line-height:1.65;color:#111827;">${lines}</p>`
-    })
-    .join(mode === 'lmx' ? '\n' : '')
+type EmailBlock =
+  | { kind: 'heading'; level: 1 | 2 | 3; text: string }
+  | { kind: 'paragraph'; lines: string[] }
+  | { kind: 'list'; ordered: boolean; items: string[] }
+  | { kind: 'quote'; lines: string[] }
+  | { kind: 'divider' }
+  | { kind: 'button'; label: string; href: string }
+
+function parseBlocks(body: string): EmailBlock[] {
+  const blocks: EmailBlock[] = []
+  for (const raw of splitBlocks(body)) {
+    const lines = raw.split('\n').map((line) => line.trim()).filter(Boolean)
+    if (lines.length === 0) continue
+    if (lines.length === 1) {
+      const line = lines[0]
+      if (/^-{3,}$/.test(line)) {
+        blocks.push({ kind: 'divider' })
+        continue
+      }
+      const heading = /^(#{1,3})\s+(.+)$/.exec(line)
+      if (heading) {
+        blocks.push({
+          kind: 'heading',
+          level: heading[1].length as 1 | 2 | 3,
+          text: heading[2].trim(),
+        })
+        continue
+      }
+      if (/^>\s?/.test(line)) {
+        blocks.push({ kind: 'quote', lines: [line.replace(/^>\s?/, '')] })
+        continue
+      }
+      const button = /^\*{0,2}\[([^\]]+)\]\(([^)\s]+)\)\*{0,2}$/.exec(line)
+      if (button && /^https?:\/\//i.test(button[1].trim()) && isSafeHref(button[2])) {
+        blocks.push({
+          kind: 'button',
+          label: button[1].trim(),
+          href: button[2].trim(),
+        })
+        continue
+      }
+      const strongOnly = /^\*\*([^*]+)\*\*$/.exec(line)
+      if (strongOnly) {
+        blocks.push({ kind: 'heading', level: 2, text: strongOnly[1].trim() })
+        continue
+      }
+    }
+    if (lines.every((line) => /^[-*]\s+/.test(line))) {
+      blocks.push({
+        kind: 'list',
+        ordered: false,
+        items: lines.map((line) => line.replace(/^[-*]\s+/, '').trim()),
+      })
+      continue
+    }
+    if (lines.every((line) => /^\d+[.)]\s+/.test(line))) {
+      blocks.push({
+        kind: 'list',
+        ordered: true,
+        items: lines.map((line) => line.replace(/^\d+[.)]\s+/, '').trim()),
+      })
+      continue
+    }
+    if (lines.every((line) => /^>\s?/.test(line))) {
+      blocks.push({
+        kind: 'quote',
+        lines: lines.map((line) => line.replace(/^>\s?/, '').trim()),
+      })
+      continue
+    }
+    blocks.push({ kind: 'paragraph', lines })
+  }
+  return blocks
 }
 
-export function buildAdminEmailLmx(body: string): string {
-  const style =
-    '<Style bodyColor="#ffffff" backgroundColor="#f3f4f6" bodyXPadding="32" bodyYPadding="32" textBaseColor="#111827" textBaseFontSize="16" textBaseLineHeight="160" textLinkColor="#111827" />'
-  return `${style}\n${renderBlocks(body, 'lmx', 'there')}`
+function renderBlockLmx(block: EmailBlock): string {
+  if (block.kind === 'divider') {
+    return `<Divider color="${EMAIL_COLORS.border}" borderWidth="1" paddingTop="8" paddingBottom="20" />`
+  }
+  if (block.kind === 'heading') {
+    const tag = block.level === 1 ? 'H1' : block.level === 2 ? 'H2' : 'H3'
+    return `<${tag}>${renderInline(block.text, 'lmx', 'there')}</${tag}>`
+  }
+  if (block.kind === 'list') {
+    const tag = block.ordered ? 'OrderedList' : 'UnorderedList'
+    const items = block.items
+      .map(
+        (item) =>
+          `<ListItem paddingBottom="6">${renderInline(item, 'lmx', 'there')}</ListItem>`,
+      )
+      .join('')
+    return `<${tag}>${items}</${tag}>`
+  }
+  if (block.kind === 'quote') {
+    const content = block.lines
+      .map((line) => renderInline(line, 'lmx', 'there'))
+      .join('<Br />')
+    return `<Quote blockColor="${EMAIL_COLORS.quoteBackground}" blockBorderRadius="10" paddingTop="12" paddingRight="16" paddingBottom="12" paddingLeft="16">${content}</Quote>`
+  }
+  if (block.kind === 'button') {
+    const label = renderPlainInline(block.label, 'lmx', 'there')
+    return `<Button href="${escapeHtml(block.href)}" align="left" bgColor="${EMAIL_COLORS.buttonBackground}" textColor="${EMAIL_COLORS.buttonText}" borderRadius="10" innerXPadding="20" innerYPadding="12" fontSize="15" textFormat="1">${label}</Button>`
+  }
+  const content = block.lines
+    .map((line) => renderInline(line, 'lmx', 'there'))
+    .join('<Br />')
+  return `<Paragraph paddingBottom="14">${content}</Paragraph>`
+}
+
+function renderBlockHtml(block: EmailBlock, username: string): string {
+  if (block.kind === 'divider') {
+    return `<div style="height:1px;background:${EMAIL_COLORS.border};margin:8px 0 20px;"></div>`
+  }
+  if (block.kind === 'heading') {
+    const sizes = {
+      1: 'margin:0 0 16px;font-size:28px;line-height:1.2;',
+      2: 'margin:26px 0 12px;font-size:21px;line-height:1.3;',
+      3: 'margin:22px 0 10px;font-size:17px;line-height:1.4;',
+    }
+    return `<h${block.level} style="${sizes[block.level]}color:${EMAIL_COLORS.strongText};font-weight:800;letter-spacing:-0.01em;">${renderInline(block.text, 'html', username)}</h${block.level}>`
+  }
+  if (block.kind === 'list') {
+    const tag = block.ordered ? 'ol' : 'ul'
+    const items = block.items
+      .map(
+        (item) =>
+          `<li style="margin:0 0 6px;">${renderInline(item, 'html', username)}</li>`,
+      )
+      .join('')
+    return `<${tag} style="margin:0 0 16px;padding-left:22px;color:${EMAIL_COLORS.text};font-size:16px;line-height:1.65;">${items}</${tag}>`
+  }
+  if (block.kind === 'quote') {
+    const content = block.lines
+      .map((line) => renderInline(line, 'html', username))
+      .join('<br />')
+    return `<blockquote style="margin:0 0 16px;padding:12px 16px;background:${EMAIL_COLORS.quoteBackground};border-left:3px solid ${EMAIL_COLORS.accent};border-radius:8px;color:#374151;font-size:16px;line-height:1.65;">${content}</blockquote>`
+  }
+  if (block.kind === 'button') {
+    const label = renderPlainInline(block.label, 'html', username)
+    return `<div style="margin:0 0 20px;"><a href="${escapeHtml(block.href)}" style="display:inline-block;background:${EMAIL_COLORS.buttonBackground};color:${EMAIL_COLORS.buttonText};text-decoration:none;font-size:15px;font-weight:700;line-height:1.2;padding:12px 20px;border-radius:10px;">${label}</a></div>`
+  }
+  const content = block.lines
+    .map((line) => renderInline(line, 'html', username))
+    .join('<br />')
+  return `<p style="margin:0 0 16px;font-size:16px;line-height:1.65;color:${EMAIL_COLORS.text};">${content}</p>`
+}
+
+function formatEmailCategory(category: string | undefined): string {
+  return String(category ?? '').trim().slice(0, 60)
+}
+
+const LMX_STYLE = `<Style bodyColor="${EMAIL_COLORS.bodyBackground}" backgroundColor="${EMAIL_COLORS.pageBackground}" backgroundXPadding="16" backgroundYPadding="32" bodyXPadding="36" bodyYPadding="36" bodyFontFamily="Inter" bodyFontCategory="ui-sans-serif" borderColor="${EMAIL_COLORS.border}" borderWidth="1" borderRadius="16" textBaseColor="${EMAIL_COLORS.text}" textBaseFontSize="16" textBaseLineHeight="165" textLinkColor="${EMAIL_COLORS.accent}" heading1Color="${EMAIL_COLORS.strongText}" heading1FontSize="28" heading1LineHeight="120" heading2Color="${EMAIL_COLORS.strongText}" heading2FontSize="21" heading2LineHeight="130" heading3Color="${EMAIL_COLORS.strongText}" heading3FontSize="17" heading3LineHeight="140" buttonBodyColor="${EMAIL_COLORS.buttonBackground}" buttonTextColor="${EMAIL_COLORS.buttonText}" buttonBorderRadius="10" buttonBodyXPadding="20" buttonBodyYPadding="12" buttonTextFontSize="15" buttonTextFormat="1" dividerColor="${EMAIL_COLORS.border}" dividerBorderWidth="1" />`
+
+export function buildAdminEmailLmx(
+  body: string,
+  options: { category?: string } = {},
+): string {
+  const category = formatEmailCategory(options.category)
+  const blocks = parseBlocks(body).map(renderBlockLmx).join('\n')
+  const header = `<Paragraph fontSize="12" lineHeight="140" paddingBottom="14"><Strong textColor="${EMAIL_COLORS.strongText}">KYLRIX</Strong>${
+    category
+      ? `<Text textColor="${EMAIL_COLORS.mutedText}">  ·  ${escapeHtml(category.toUpperCase())}</Text>`
+      : ''
+  }</Paragraph>`
+  return `${LMX_STYLE}\n${header}\n<Divider color="${EMAIL_COLORS.border}" borderWidth="1" paddingBottom="24" />\n${blocks}`
 }
 
 export function renderAdminEmailPreviewHtml(
   body: string,
   username = 'nathfavour',
+  category = '',
 ): string {
-  return renderBlocks(body, 'html', username || 'there')
+  const resolvedUsername = username || 'there'
+  const blocks = parseBlocks(body)
+    .map((block) => renderBlockHtml(block, resolvedUsername))
+    .join('')
+  const categoryLabel = formatEmailCategory(category)
+  return `<div style="background:${EMAIL_COLORS.pageBackground};padding:32px 16px;font-family:Inter,'Helvetica Neue',Arial,sans-serif;color:${EMAIL_COLORS.text};line-height:1.65;color-scheme:light;box-sizing:border-box;"><div style="max-width:600px;margin:0 auto;background:${EMAIL_COLORS.bodyBackground};border:1px solid ${EMAIL_COLORS.border};border-radius:16px;padding:36px;box-sizing:border-box;"><div style="font-size:12px;line-height:1.4;padding-bottom:14px;color:${EMAIL_COLORS.mutedText};letter-spacing:0.06em;"><strong style="color:${EMAIL_COLORS.strongText};font-weight:800;">KYLRIX</strong>${
+    categoryLabel
+      ? ` &nbsp;·&nbsp; ${escapeHtml(categoryLabel.toUpperCase())}`
+      : ''
+  }</div><div style="height:1px;background:${EMAIL_COLORS.border};margin:0 0 24px;"></div>${blocks}</div></div>`
 }
 
 export function renderAdminEmailText(

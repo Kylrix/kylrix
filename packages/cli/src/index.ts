@@ -165,6 +165,8 @@ import {
   adminEmailListCreateCommand,
   adminEmailContactsSyncCommand,
   adminEmailCampaignSyncCommand,
+  adminEmailCampaignRenderCommand,
+  adminEmailCampaignPreviewCommand,
   adminBillingCommand,
   adminSealCommand,
   adminExportCommand,
@@ -1412,6 +1414,7 @@ adminEmail
   .description('List users with resolved usernames for email')
   .option('-s, --search <text>', 'Search name, email, username, or id')
   .option('-l, --limit <number>', 'Maximum rows (default 100, max 200)')
+  .option('--offset <number>', 'Row offset for pagination')
   .option('--include-unverified', 'Include unverified emails')
   .action((cmdOpts) => adminEmailRecipientsCommand({ ...program.opts(), ...cmdOpts }));
 
@@ -1431,6 +1434,8 @@ adminEmail
   .command('sync-contacts')
   .description('Upsert selected recipients as Loops contacts')
   .option('-i, --ids <ids>', 'Comma-separated user ids')
+  .option('--all', 'Select every recipient matching the filter (not just the loaded page)')
+  .option('--exclude <ids>', 'With --all, exclude these user ids')
   .option('--list <id>', 'Mailing list id to add contacts to')
   .option('-s, --search <text>', 'Select recipients matching search')
   .option('-l, --limit <number>', 'Maximum recipients (default 100, max 200)')
@@ -1443,6 +1448,19 @@ adminEmail
   .option('--list <id>', 'Mailing list id for the campaign')
   .option('--name <name>', 'Campaign name in Loops')
   .action((templateId, cmdOpts) => adminEmailCampaignSyncCommand(templateId, { ...program.opts(), ...cmdOpts }));
+
+adminEmail
+  .command('render-campaign <templateId>')
+  .description('Render the synced Loops draft to final fixed-theme HTML')
+  .option('--username <name>', 'Sample contact username (default "there")')
+  .action((templateId, cmdOpts) => adminEmailCampaignRenderCommand(templateId, { ...program.opts(), ...cmdOpts }));
+
+adminEmail
+  .command('preview-campaign <templateId>')
+  .description('Send a Loops test preview (up to 5 addresses) of a synced draft')
+  .option('--emails <emails>', 'Comma-separated test addresses (required)')
+  .option('--username <name>', 'Sample contact username (default "there")')
+  .action((templateId, cmdOpts) => adminEmailCampaignPreviewCommand(templateId, { ...program.opts(), ...cmdOpts }));
 
 admin
   .command('billing')
