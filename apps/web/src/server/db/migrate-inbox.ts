@@ -1,25 +1,29 @@
-import { sql } from 'drizzle-orm'
 import { db } from './client'
 
 const globalForInboxSchema = globalThis as unknown as {
   __kylrixInboxSchemaReady?: Promise<void>
 }
 
-async function columnNames(table: string): Promise<Set<string>> {
-  const info = await db.$client.execute(`PRAGMA table_info(${table})`)
-  return new Set(
-    (info.rows as unknown as Array<Record<string, unknown>>).map((row) => String(row.name ?? '')),
+async function existingColumns(): Promise<Map<string, Set<string>>> {
+  const info = await db.$client.execute(
+    `SELECT m.name AS table_name, p.name AS column_name
+     FROM sqlite_master AS m
+     JOIN pragma_table_info(m.name) AS p
+     WHERE m.type = 'table'`,
   )
-}
-
-async function ensureColumn(table: string, column: string, definition: string): Promise<void> {
-  const existing = await columnNames(table)
-  if (existing.has(column)) return
-  try {
-    await db.$client.execute(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`)
-  } catch {
-    /* column may have been added concurrently */
+  const columns = new Map<string, Set<string>>()
+  for (const row of info.rows as unknown as Array<Record<string, unknown>>) {
+    const table = String(row.table_name ?? '')
+    const column = String(row.column_name ?? '')
+    if (!table || !column) continue
+    let set = columns.get(table)
+    if (!set) {
+      set = new Set()
+      columns.set(table, set)
+    }
+    set.add(column)
   }
+  return columns
 }
 
 const TABLES = [
@@ -214,9 +218,7 @@ const INDEXES = [
 ]
 
 async function applyInboxSchema(): Promise<void> {
-  for (const statement of TABLES) {
-    await db.run(sql.raw(statement))
-  }
+  const columns = await existingColumns()
   const columnMigrations: Array<[string, string, string]> = [
     ['conversations', 'inbox_type', "TEXT NOT NULL DEFAULT 'direct'"],
     ['conversations', 'dm_key', 'TEXT'],
@@ -243,13 +245,16 @@ async function applyInboxSchema(): Promise<void> {
     ['agents', 'detached_at', 'TEXT'],
     ['agents', 'last_seen_at', 'TEXT'],
   ]
+  columnMigrations.push(['agent_ownership_events', 'owner_consent_by', 'TEXT'])
+  const statements = [...TABLES]
   for (const [table, column, definition] of columnMigrations) {
-    await ensureColumn(table, column, definition)
+    const existing = columns.get(table)
+    if (existing && !existing.has(column)) {
+      statements.push(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`)
+    }
   }
-  await ensureColumn('agent_ownership_events', 'owner_consent_by', 'TEXT')
-  for (const statement of INDEXES) {
-    await db.run(sql.raw(statement))
-  }
+  statements.push(...INDEXES)
+  await db.$client.batch(statements, 'write')
 }
 
 export function ensureInboxSchema(): Promise<void> {
