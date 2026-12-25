@@ -58,6 +58,7 @@ import type { CheckpointState } from './agent-checkpoints'
 import { auth } from './auth'
 import { getPublicVaultSuspensionState } from './public-vault-safety'
 import { sendChatMessageCore } from './chats'
+import { queryAgentDirectory } from './agent-identity.server'
 import {
   flowMetadataWithWorkspace,
   flowWorkspaceIdFromMetadata,
@@ -2491,9 +2492,9 @@ export async function apiSendThreadMessage(
 
 export async function apiSearch(userId: string, query: string) {
   const q = query.trim()
-  if (!q) return { ideas: [], goals: [], events: [] }
+  if (!q) return { ideas: [], goals: [], events: [], agents: [] }
   const needle = q.replace(/[%_]/g, '').toLowerCase()
-  if (!needle) return { ideas: [], goals: [], events: [] }
+  if (!needle) return { ideas: [], goals: [], events: [], agents: [] }
   const matches = (...values: Array<string | null | undefined>) =>
     values.some((value) => typeof value === 'string' && value.toLowerCase().includes(needle))
   const candidateLimit = Math.max(SEARCH_LIMIT, 250)
@@ -2502,7 +2503,7 @@ export async function apiSearch(userId: string, query: string) {
     goalScope(userId),
     eventScope(userId),
   ])
-  const [capabilities, personal, ideaCandidates, goalCandidates, eventCandidates] = await Promise.all([
+  const [capabilities, personal, ideaCandidates, goalCandidates, eventCandidates, agentMatches] = await Promise.all([
     getWorkspaceCapabilities(userId),
     getPersonalWorkspaceGrants(userId),
     db
@@ -2523,6 +2524,7 @@ export async function apiSearch(userId: string, query: string) {
       .where(and(eventsScope, eq(events.isTrash, false)))
       .orderBy(desc(events.updatedAt))
       .limit(candidateLimit),
+    queryAgentDirectory(q, SEARCH_LIMIT).catch(() => []),
   ])
   const ideaRows = ideaCandidates
     .filter((row) => matches(row.title, row.content))
@@ -2562,6 +2564,17 @@ export async function apiSearch(userId: string, query: string) {
     events: eventRows
       .filter((row) => !row.workspaceId || readableWorkspaceIds.has(row.workspaceId))
       .map((row) => ({ id: row.id, title: row.title, startTime: row.startTime })),
+    agents: agentMatches.map((row) => ({
+      id: row.id,
+      kind: 'agent' as const,
+      name: row.name,
+      username: row.username,
+      image: row.avatarUrl,
+      agentType: row.agentType,
+      ownerId: row.ownerId,
+      isStandalone: row.isStandalone,
+      updatedAt: row.updatedAt,
+    })),
   }
 }
 

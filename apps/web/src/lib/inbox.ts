@@ -1,0 +1,274 @@
+import type { JsonObject } from './json-value'
+
+export type InboxInboxType =
+  | 'direct'
+  | 'group'
+  | 'workspace'
+  | 'personal'
+  | 'agent_direct'
+
+export type InboxParticipant = {
+  id: string
+  kind: 'user' | 'agent'
+  name: string
+  username: string | null
+  image: string | null
+  isAgent: boolean
+  ownerId?: string | null
+  isStandalone?: boolean
+}
+
+export type InboxConversation = {
+  id: string
+  creatorId: string
+  type: string
+  inboxType: InboxInboxType
+  name: string | null
+  isWorkspace: boolean
+  workspaceId: string | null
+  lastMessageId: string | null
+  lastMessageAt: string | null
+  lastMessageText: string | null
+  lastMessageSenderId: string | null
+  participantCount: number
+  interactionCount: number
+  dmKey: string | null
+  createdAt: string
+  updatedAt: string
+  participants: InboxParticipant[]
+  pinned?: boolean
+  muted?: boolean
+  unread?: boolean
+  channelsEnabled?: boolean
+}
+
+export type InboxMessage = {
+  id: string
+  conversationId: string
+  channelId: string | null
+  senderId: string
+  senderKind: 'user' | 'agent'
+  senderName?: string
+  senderUsername?: string | null
+  senderImage?: string | null
+  content: string
+  type: string
+  isEncrypted: boolean
+  threadCount: number
+  createdAt: string
+  updatedAt: string
+}
+
+export type InboxChannel = {
+  id: string
+  conversationId: string
+  name: string
+  slug: string
+  kind: string
+  position: number
+  createdBy: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export type InboxThread = {
+  id: string
+  creatorId: string
+  targetId: string
+  conversationId: string
+  title: string | null
+  isLocked: boolean
+  messageCount?: number
+  createdAt: string
+  updatedAt: string
+}
+
+export type InboxThreadMessage = {
+  id: string
+  threadId: string
+  senderId: string
+  senderKind: 'user' | 'agent'
+  senderName?: string
+  senderUsername?: string | null
+  senderImage?: string | null
+  content: string
+  isEncrypted: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export type AgentIdentity = {
+  id: string
+  ownerId: string
+  parentId: string | null
+  name: string
+  username: string | null
+  email: string | null
+  bio: string | null
+  avatarUrl: string | null
+  agentType: string
+  virtualId: string
+  publicKey: string
+  status: string
+  isPublic: boolean
+  isStandalone: boolean
+  ownerLinked: boolean
+  detachedAt: string | null
+  createdAt: string
+  updatedAt: string
+  keychain?: {
+    keyId: string
+    publicKey: string
+    algorithm: string
+    mode: string
+    status: string
+  } | null
+}
+
+export type AgentMemoryRecord = {
+  id: string
+  agentId: string
+  ownerId: string
+  key: string
+  content: string
+  metadata?: JsonObject | null
+  createdAt: string
+  updatedAt: string
+}
+
+export type AgentPermissionRecord = {
+  id: string
+  agentId: string
+  principalId: string
+  principalKind: string
+  permission: string
+  grantedBy: string | null
+  createdAt: string
+  revokedAt: string | null
+}
+
+export type AgentOwnershipEventRecord = {
+  id: string
+  agentId: string
+  action: string
+  requestedBy: string
+  requesterKind: string
+  ownerConsentAt: string | null
+  agentConsentAt: string | null
+  targetOwnerId: string | null
+  status: string
+  createdAt: string
+  updatedAt: string
+  resolvedAt: string | null
+}
+
+const RESERVED_CHANNEL_SLUGS = new Set(['new', 'all'])
+
+export function inboxHash(value: string): string {
+  let hash = 0x811c9dc5
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index)
+    hash = Math.imul(hash, 0x01000193) >>> 0
+  }
+  return hash.toString(36).padStart(7, '0')
+}
+
+export function dmKeyFor(principalIds: string[]): string {
+  return Array.from(new Set(principalIds.filter(Boolean))).sort().join(':')
+}
+
+export function dmConversationId(principalIds: string[]): string {
+  return `dm_${inboxHash(dmKeyFor(principalIds))}`
+}
+
+export function workspaceInboxId(workspaceId: string): string {
+  return `inbox_ws_${workspaceId}`
+}
+
+export function personalInboxId(userId: string): string {
+  return `inbox_me_${userId}`
+}
+
+export function generalChannelId(conversationId: string): string {
+  return `ch_${conversationId}_general`
+}
+
+export function normalizeChannelSlug(name: string): string {
+  const slug = name
+    .trim()
+    .toLowerCase()
+    .replace(/^#+/, '')
+    .replace(/[^a-z0-9_-]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 48)
+  if (!slug || RESERVED_CHANNEL_SLUGS.has(slug)) return ''
+  return slug
+}
+
+export function normalizeAgentUsername(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/^@+/, '')
+    .replace(/[^a-z0-9._-]+/g, '_')
+    .replace(/^[._-]+|[._-]+$/g, '')
+    .slice(0, 32)
+}
+
+export function inboxTypeSupportsChannels(inboxType: string): boolean {
+  return inboxType === 'workspace' || inboxType === 'personal' || inboxType === 'group'
+}
+
+export function conversationDisplayName(
+  conversation: Pick<InboxConversation, 'name' | 'inboxType' | 'participants' | 'id'>,
+  viewerId: string | null,
+): string {
+  if (conversation.name?.trim()) return conversation.name.trim()
+  const others = conversation.participants.filter((participant) => participant.id !== viewerId)
+  const visible = others.length > 0 ? others : conversation.participants
+  if (visible.length === 1) return visible[0].name || `@${visible[0].username ?? 'agent'}`
+  if (visible.length > 1) {
+    return visible
+      .slice(0, 3)
+      .map((participant) => participant.name || participant.username || 'Member')
+      .join(', ')
+  }
+  if (conversation.inboxType === 'personal') return 'Personal Inbox'
+  return conversation.inboxType === 'group' ? 'Group inbox' : 'Direct message'
+}
+
+export function sortInboxConversations(rows: InboxConversation[]): InboxConversation[] {
+  return [...rows].sort((a, b) => {
+    if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1
+    if (b.interactionCount !== a.interactionCount) return b.interactionCount - a.interactionCount
+    const at = a.lastMessageAt ?? a.updatedAt
+    const bt = b.lastMessageAt ?? b.updatedAt
+    if (at !== bt) return bt.localeCompare(at)
+    return a.id.localeCompare(b.id)
+  })
+}
+
+export function formatInboxTime(value: string | null | undefined): string {
+  if (!value) return ''
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  const now = new Date()
+  const sameDay = date.toDateString() === now.toDateString()
+  if (sameDay) {
+    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  }
+  const sameYear = date.getFullYear() === now.getFullYear()
+  return date.toLocaleDateString([], {
+    month: 'short',
+    day: 'numeric',
+    ...(sameYear ? {} : { year: 'numeric' }),
+  })
+}
+
+export function participantInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return '?'
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+  return `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+}

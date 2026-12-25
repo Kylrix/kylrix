@@ -71,7 +71,7 @@ Queue item keys in the in-memory `autonomicSyncEngine` map map directly to entit
 
 - **Durable feed:** `broadcastRealtimeEvent` persists sanitized rows to `realtime_events` (24 h retention; vault/TOTP payloads stripped to non-secret flags). Clients poll `pollRealtimeEvents` with a cursor every 1.5 s, scoped to `user_id` plus accessible workspaces, so collaborator views update even when the WebSocket relay is unreachable or disabled. WebSockets remain an accelerator.
 
-- **Canonical Host:** `realtime.kylrix.space` (`/room/<roomId>`). The legacy `kylrix-party.kylrix.workers.dev` host is dead; `getRealtimeHost()` redirects it.
+- **Canonical Host:** `realtime.kylrix.tech` (`/room/<roomId>`). The legacy `kylrix-party.kylrix.workers.dev` host is dead; `getRealtimeHost()` redirects it.
 - **Room Model:** Server broadcasts target `user-<userId>` (fallback `global`). Clients join both through `realtimeRelay`; auth contexts seed the id with `partyRealtime.setUserId()` so the user room is joined without a session round-trip.
 - **Connection Setup (`lib/realtime/partykit.ts`):** Reconnection delay is configured to `3000ms`.
 - **On-Open Sync Flush:** Establishing or re-establishing a WebSocket connection (`onopen`) immediately triggers `autonomicSyncEngine.flushImmediately()` to flush pending local mutations.

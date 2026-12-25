@@ -13,6 +13,7 @@ import type { Notification } from '../server/notifications'
 import { getCurrentSession } from '../server/session'
 import { listWorkspaces } from '../server/workspaces'
 import { syncPreferencesFromServer } from '../lib/preference-sync'
+import { ensureActiveInbox, hydrateInboxConversationList } from '../lib/local-first/inbox-hydrate'
 
 export const Route = createFileRoute('/_app')({
   ssr: false,
@@ -92,9 +93,42 @@ function AppLayoutContent() {
   return (
     <WorkspaceProvider workspaces={workspaces} user={user}>
       <WorkspaceKeyBootstrapper />
+      <InboxBootstrapper />
       <AppShell user={user} notifications={notifications} />
     </WorkspaceProvider>
   )
+}
+
+function InboxBootstrapper() {
+  const { user } = useShellSession()
+  const { active, defaultWorkspaceName } = useWorkspace()
+
+  useEffect(() => {
+    if (!user?.id) return
+    const workspaceId = active && !active.isPersonal ? active.id : null
+    const cacheKey = workspaceId ? `ws:${workspaceId}` : `me:${user.id}`
+    let cancelled = false
+    const run = async () => {
+      await ensureActiveInbox({
+        cacheKey,
+        workspaceId,
+        workspaceName: workspaceId ? active?.name ?? defaultWorkspaceName : null,
+      }).catch(() => undefined)
+      if (cancelled) return
+      await hydrateInboxConversationList().catch(() => undefined)
+    }
+    void run()
+    const onOnline = () => {
+      void run()
+    }
+    window.addEventListener('online', onOnline)
+    return () => {
+      cancelled = true
+      window.removeEventListener('online', onOnline)
+    }
+  }, [user?.id, active?.id, active?.isPersonal, active?.name, defaultWorkspaceName])
+
+  return null
 }
 
 function WorkspaceKeyBootstrapper() {

@@ -48,12 +48,17 @@ const CACHE_KIND_MAP: Record<string, string[]> = {
   'flow-installed-ids': ['flow'],
   'discover-flows': ['flow'],
   'agent-sessions': ['agent'],
-  trash: ['idea', 'goal', 'event', 'form', 'flow', 'vault', 'totp', 'agent'],
+  trash: ['idea', 'goal', 'event', 'form', 'flow', 'vault', 'totp', 'agent', 'inbox'],
   tags: ['idea', 'goal', 'event', 'form', 'flow', 'vault'],
   vault: ['vault'],
   'vault:secrets': ['vault'],
   totp: ['totp'],
   'vault:totp': ['totp'],
+  inbox: ['inbox'],
+  inboxMessages: ['inbox_message'],
+  inboxChannels: ['inbox_channel'],
+  inboxThreads: ['inbox_thread'],
+  inboxThreadMessages: ['inbox_thread_message'],
 }
 
 function kindsForCache(cacheName: string): string[] {

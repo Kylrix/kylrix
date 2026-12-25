@@ -1,0 +1,1637 @@
+import { ulid } from '@kylrix/protocol'
+import { and, asc, desc, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm'
+import type { SQL } from 'drizzle-orm'
+import { db } from './db/client'
+import { ensureInboxSchema } from './db/migrate-inbox'
+import {
+  agentPermissions,
+  agents,
+  conversationMembers,
+  conversations,
+  inboxChannels,
+  messages,
+  threadMessages,
+  threads,
+  user,
+  workspaceMembers,
+  workspaces,
+} from './db/schema'
+import { broadcastRealtimeEvent } from './realtime'
+import { canReadWorkspace } from './workspaces.server'
+import {
+  dmConversationId,
+  dmKeyFor,
+  generalChannelId,
+  inboxHash,
+  inboxTypeSupportsChannels,
+  normalizeChannelSlug,
+  personalInboxId,
+  workspaceInboxId,
+} from '../lib/inbox'
+import type {
+  InboxChannel,
+  InboxConversation,
+  InboxInboxType,
+  InboxMessage,
+  InboxParticipant,
+  InboxThread,
+  InboxThreadMessage,
+} from '../lib/inbox'
+import { InboxError } from './inbox-errors'
+
+const MAX_CONTENT_LENGTH = 20_000
+const DEFAULT_LIST_LIMIT = 100
+const MAX_LIST_LIMIT = 200
+const MAX_CONVERSATIONS = 200
+
+type AgentRow = typeof agents.$inferSelect
+type ConversationRow = typeof conversations.$inferSelect
+type ConversationMemberRow = typeof conversationMembers.$inferSelect
+type MessageRow = typeof messages.$inferSelect
+type ChannelRow = typeof inboxChannels.$inferSelect
+type ThreadRow = typeof threads.$inferSelect
+type ThreadMessageRow = typeof threadMessages.$inferSelect
+
+export type PrincipalInput = {
+  id: string
+  kind?: 'user' | 'agent'
+}
+
+export type InboxActor = {
+  id: string
+  kind: 'user' | 'agent'
+  ownerId: string
+  agent: AgentRow | null
+}
+
+type PrincipalProfile = InboxParticipant
+
+function nowIso(): string {
+  return new Date().toISOString()
+}
+
+function clampLimit(value: unknown, fallback = DEFAULT_LIST_LIMIT): number {
+  const numeric = Number(value)
+  if (!Number.isFinite(numeric)) return fallback
+  return Math.max(1, Math.min(MAX_LIST_LIMIT, Math.floor(numeric)))
+}
+
+function parseJson(raw: string | null | undefined): Record<string, unknown> {
+  if (!raw) return {}
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : {}
+  } catch {
+    return {}
+  }
+}
+
+function normalizeContent(raw: unknown): string {
+  const content = typeof raw === 'string' ? raw.trim() : ''
+  if (!content) throw new InboxError(400, 'Message content is required')
+  if (content.length > MAX_CONTENT_LENGTH) {
+    throw new InboxError(413, `Message exceeds ${MAX_CONTENT_LENGTH} characters`)
+  }
+  return content
+}
+
+function memberIdFor(conversationId: string, principalId: string): string {
+  return `cm_${inboxHash(`${conversationId}|${principalId}`)}`
+}
+
+export async function ownedAgentIds(userId: string): Promise<string[]> {
+  await ensureInboxSchema()
+  const rows = await db
+    .select({ id: agents.id })
+    .from(agents)
+    .where(and(eq(agents.ownerId, userId), eq(agents.ownerLinked, true)))
+    .limit(500)
+  return rows.map((row) => row.id)
+}
+
+export async function accessiblePrincipalIds(userId: string): Promise<string[]> {
+  const agentIds = await ownedAgentIds(userId)
+  return Array.from(new Set([userId, ...agentIds]))
+}
+
+async function loadAgent(agentId: string): Promise<AgentRow | null> {
+  const rows = await db.select().from(agents).where(eq(agents.id, agentId)).limit(1)
+  return rows.at(0) ?? null
+}
+
+export async function resolveInboxActor(
+  ownerUserId: string,
+  requestedAgentId?: string | null,
+  authAgentId?: string | null,
+): Promise<InboxActor> {
+  await ensureInboxSchema()
+  const candidate = (requestedAgentId ?? '').trim() || (authAgentId ?? '').trim()
+  if (!candidate) {
+    return { id: ownerUserId, kind: 'user', ownerId: ownerUserId, agent: null }
+  }
+  const agent = await loadAgent(candidate)
+  if (!agent) throw new InboxError(404, 'Agent identity not found')
+  const isSelfAccount = agent.id === ownerUserId
+  const isLinkedOwner = agent.ownerId === ownerUserId && agent.ownerLinked && !agent.detachedAt
+  if (!isSelfAccount && !isLinkedOwner) {
+    throw new InboxError(403, 'You can only act as an agent you own and are linked to')
+  }
+  return {
+    id: agent.id,
+    kind: 'agent',
+    ownerId: agent.ownerId,
+    agent,
+  }
+}
+
+async function resolvePrincipalInput(input: PrincipalInput): Promise<{ id: string; kind: 'user' | 'agent' }> {
+  const id = input.id.trim()
+  if (!id) throw new InboxError(400, 'Participant id is required')
+  if (input.kind === 'agent') {
+    const agent = await loadAgent(id)
+    if (!agent) throw new InboxError(404, 'Agent participant not found')
+    return { id, kind: 'agent' }
+  }
+  if (input.kind === 'user') {
+    const rows = await db.select({ id: user.id }).from(user).where(eq(user.id, id)).limit(1)
+    if (!rows.at(0)) throw new InboxError(404, 'User participant not found')
+    return { id, kind: 'user' }
+  }
+  const agent = await loadAgent(id)
+  if (agent) return { id, kind: 'agent' }
+  const rows = await db.select({ id: user.id }).from(user).where(eq(user.id, id)).limit(1)
+  if (rows.at(0)) return { id, kind: 'user' }
+  throw new InboxError(404, 'Participant not found')
+}
+
+async function profileForAgent(row: AgentRow): Promise<PrincipalProfile> {
+  const config = parseJson(row.config)
+  const name =
+    (row.displayName || '').trim() ||
+    (typeof config.name === 'string' ? config.name.trim() : '') ||
+    row.username ||
+    'Agent'
+  return {
+    id: row.id,
+    kind: 'agent',
+    name,
+    username: row.username ?? (typeof config.username === 'string' ? config.username : null),
+    image: row.avatarUrl ?? null,
+    isAgent: true,
+    ownerId: row.ownerId,
+    isStandalone: row.isStandalone,
+  }
+}
+
+type UserProfileRow = {
+  id: string
+  name: string
+  username: string | null
+  image: string | null
+}
+
+async function loadPrincipalProfiles(ids: string[]): Promise<Map<string, PrincipalProfile>> {
+  const unique = Array.from(new Set(ids.filter(Boolean)))
+  const map = new Map<string, PrincipalProfile>()
+  if (unique.length === 0) return map
+  const [userRows, agentRows] = await Promise.all([
+    db
+      .select({
+        id: user.id,
+        name: user.name,
+        username: user.username,
+        image: user.image,
+      })
+      .from(user)
+      .where(inArray(user.id, unique))
+      .limit(500),
+    db.select().from(agents).where(inArray(agents.id, unique)).limit(500),
+  ])
+  for (const row of userRows as UserProfileRow[]) {
+    map.set(row.id, {
+      id: row.id,
+      kind: 'user',
+      name: (row.name || row.username || 'Kylrix user').trim(),
+      username: row.username ?? null,
+      image: row.image ?? null,
+      isAgent: false,
+    })
+  }
+  for (const row of agentRows) {
+    map.set(row.id, await profileForAgent(row))
+  }
+  // Preserve ordering-independent fallback for ids that might not exist in either table.
+  for (const id of unique) {
+    if (!map.has(id)) {
+      map.set(id, {
+        id,
+        kind: 'user',
+        name: 'Kylrix user',
+        username: null,
+        image: null,
+        isAgent: false,
+      })
+    }
+  }
+  return map
+}
+
+async function memberPrincipalIds(conversationId: string): Promise<string[]> {
+  const rows = await db
+    .select({
+      userId: conversationMembers.userId,
+      memberKind: conversationMembers.memberKind,
+      agentId: conversationMembers.agentId,
+    })
+    .from(conversationMembers)
+    .where(eq(conversationMembers.conversationId, conversationId))
+    .limit(500)
+  return rows.map((row) => row.userId)
+}
+
+async function ensureConversationMember(
+  conversationId: string,
+  principal: { id: string; kind: 'user' | 'agent' },
+  role = 'member',
+): Promise<ConversationMemberRow> {
+  const id = memberIdFor(conversationId, principal.id)
+  const existing = await db
+    .select()
+    .from(conversationMembers)
+    .where(eq(conversationMembers.id, id))
+    .limit(1)
+  if (existing.at(0)) return existing.at(0)!
+  const nowMs = Date.now()
+  await db
+    .insert(conversationMembers)
+    .values({
+      id,
+      conversationId,
+      userId: principal.id,
+      role,
+      joinedAt: nowMs,
+      memberKind: principal.kind,
+      agentId: principal.kind === 'agent' ? principal.id : null,
+      lastReadAt: null,
+      isPinned: false,
+      isMuted: false,
+    })
+    .onConflictDoNothing()
+  const created = await db
+    .select()
+    .from(conversationMembers)
+    .where(eq(conversationMembers.id, id))
+    .limit(1)
+  if (!created.at(0)) throw new InboxError(500, 'Failed to add conversation member')
+  return created.at(0)!
+}
+
+async function findMemberForPrincipals(
+  conversationId: string,
+  allowedPrincipals: string[],
+): Promise<ConversationMemberRow | null> {
+  if (allowedPrincipals.length === 0) return null
+  const rows = await db
+    .select()
+    .from(conversationMembers)
+    .where(
+      and(
+        eq(conversationMembers.conversationId, conversationId),
+        inArray(conversationMembers.userId, allowedPrincipals),
+      ),
+    )
+    .limit(10)
+  if (rows.length === 0) return null
+  return rows.find((row) => row.userId === allowedPrincipals[0]) ?? rows[0]
+}
+
+async function findConversationRow(conversationId: string): Promise<ConversationRow> {
+  const rows = await db
+    .select()
+    .from(conversations)
+    .where(eq(conversations.id, conversationId))
+    .limit(1)
+  const row = rows.at(0)
+  if (!row || row.isDeleted) throw new InboxError(404, 'Conversation not found')
+  return row
+}
+
+async function assertConversationAccess(
+  userId: string,
+  conversationId: string,
+  requestedAgentId?: string | null,
+  authAgentId?: string | null,
+): Promise<{
+  conversation: ConversationRow
+  actor: InboxActor
+  allowedPrincipals: string[]
+}> {
+  await ensureInboxSchema()
+  const conversation = await findConversationRow(conversationId)
+  const actor = await resolveInboxActor(userId, requestedAgentId, authAgentId)
+  const allowedPrincipals = await accessiblePrincipalIds(userId)
+  if (actor.kind === 'user' && !allowedPrincipals.includes(userId)) allowedPrincipals.unshift(userId)
+  if (!allowedPrincipals.includes(actor.id)) allowedPrincipals.unshift(actor.id)
+  const creatorAllowed = allowedPrincipals.includes(conversation.creatorId)
+  const member = await findMemberForPrincipals(conversationId, allowedPrincipals)
+  let permitted = Boolean(member) || creatorAllowed
+  if (!permitted && conversation.inboxType === 'workspace' && conversation.workspaceId) {
+    permitted = await canReadWorkspace(userId, conversation.workspaceId)
+  }
+  if (!permitted && conversation.inboxType === 'personal') {
+    permitted = conversation.creatorId === userId
+  }
+  if (!permitted) {
+    // Standalone agents may be granted explicit access through the permissions table.
+    const permissionRows = await db
+      .select({ id: agentPermissions.id })
+      .from(agentPermissions)
+      .where(
+        and(
+          eq(agentPermissions.agentId, conversation.creatorId),
+          eq(agentPermissions.principalId, actor.id),
+          isNull(agentPermissions.revokedAt),
+        ),
+      )
+      .limit(1)
+      .catch(() => [])
+    permitted = permissionRows.length > 0
+  }
+  if (!permitted) throw new InboxError(403, 'You do not have access to this conversation')
+  return { conversation, actor, allowedPrincipals }
+}
+
+async function toConversationDtos(
+  rows: ConversationRow[],
+  viewerPrincipals: string[],
+  preferredPrincipal: string,
+): Promise<InboxConversation[]> {
+  if (rows.length === 0) return []
+  const conversationIds = rows.map((row) => row.id)
+  const memberRows = await db
+    .select()
+    .from(conversationMembers)
+    .where(inArray(conversationMembers.conversationId, conversationIds))
+    .limit(2000)
+  const membersByConversation = new Map<string, ConversationMemberRow[]>()
+  for (const row of memberRows) {
+    const list = membersByConversation.get(row.conversationId) ?? []
+    list.push(row)
+    membersByConversation.set(row.conversationId, list)
+  }
+  const principalIds = new Set<string>()
+  for (const row of rows) {
+    principalIds.add(row.creatorId)
+    for (const member of membersByConversation.get(row.id) ?? []) {
+      principalIds.add(member.userId)
+    }
+  }
+  const profiles = await loadPrincipalProfiles(Array.from(principalIds))
+  const viewerSet = new Set(viewerPrincipals)
+
+  return rows.map((row) => {
+    const members = membersByConversation.get(row.id) ?? []
+    const participants = members
+      .map((member) => profiles.get(member.userId))
+      .filter((entry): entry is PrincipalProfile => Boolean(entry))
+    if (participants.length === 0) {
+      const fallback = profiles.get(row.creatorId)
+      if (fallback) participants.push(fallback)
+    }
+    const membership =
+      members.find((member) => member.userId === preferredPrincipal) ??
+      members.find((member) => viewerSet.has(member.userId)) ??
+      null
+    const lastSender = row.lastMessageSenderId
+    const unread = Boolean(
+      membership &&
+        lastSender &&
+        lastSender !== preferredPrincipal &&
+        row.lastMessageAt &&
+        (!membership.lastReadAt || row.lastMessageAt > membership.lastReadAt),
+    )
+    const dto: InboxConversation = {
+      id: row.id,
+      creatorId: row.creatorId,
+      type: row.type,
+      inboxType: (row.inboxType || 'direct') as InboxInboxType,
+      name: row.name ?? row.title ?? null,
+      isWorkspace: Boolean(row.isWorkspace),
+      workspaceId: row.workspaceId ?? null,
+      lastMessageId: row.lastMessageId ?? null,
+      lastMessageAt: row.lastMessageAt ?? null,
+      lastMessageText: row.lastMessageText ?? null,
+      lastMessageSenderId: row.lastMessageSenderId ?? null,
+      participantCount: row.participantCount ?? participants.length,
+      interactionCount: row.interactionCount,
+      dmKey: row.dmKey ?? null,
+      createdAt: row.createdAt ?? row.updatedAt ?? nowIso(),
+      updatedAt: row.updatedAt ?? row.createdAt ?? nowIso(),
+      participants,
+      pinned: Boolean(membership?.isPinned),
+      muted: Boolean(membership?.isMuted),
+      unread,
+      channelsEnabled: inboxTypeSupportsChannels(row.inboxType || 'direct'),
+    }
+    if (dto.inboxType === 'direct' && !dto.name) {
+      const partner = participants.find((participant) => participant.id !== preferredPrincipal)
+      if (partner) dto.name = partner.name
+    }
+    return dto
+  })
+}
+
+async function ensureDefaultChannel(conversationId: string, createdBy: string): Promise<ChannelRow> {
+  const existing = await db
+    .select()
+    .from(inboxChannels)
+    .where(
+      and(
+        eq(inboxChannels.conversationId, conversationId),
+        eq(inboxChannels.slug, 'general'),
+      ),
+    )
+    .limit(1)
+  if (existing.at(0)) return existing.at(0)!
+  const now = nowIso()
+  const id = generalChannelId(conversationId)
+  const existingById = await db
+    .select()
+    .from(inboxChannels)
+    .where(eq(inboxChannels.id, id))
+    .limit(1)
+  if (existingById.at(0)) return existingById.at(0)!
+  await db
+    .insert(inboxChannels)
+    .values({
+      id,
+      conversationId,
+      name: 'general',
+      slug: 'general',
+      kind: 'default',
+      createdBy,
+      position: 0,
+      createdAt: now,
+      updatedAt: now,
+    })
+    .onConflictDoNothing()
+  const created = await db
+    .select()
+    .from(inboxChannels)
+    .where(eq(inboxChannels.id, id))
+    .limit(1)
+  if (!created.at(0)) throw new InboxError(500, 'Failed to create general channel')
+  return created.at(0)!
+}
+
+function toChannelDto(row: ChannelRow): InboxChannel {
+  return {
+    id: row.id,
+    conversationId: row.conversationId,
+    name: row.name,
+    slug: row.slug,
+    kind: row.kind ?? 'custom',
+    position: row.position ?? 0,
+    createdBy: row.createdBy ?? null,
+    createdAt: row.createdAt ?? nowIso(),
+    updatedAt: row.updatedAt ?? row.createdAt ?? nowIso(),
+  }
+}
+
+function toMessageDto(row: MessageRow, profiles: Map<string, PrincipalProfile>): InboxMessage {
+  const sender = profiles.get(row.senderId)
+  const senderKind = row.senderKind === 'agent' ? 'agent' : sender?.kind === 'agent' ? 'agent' : 'user'
+  return {
+    id: row.id,
+    conversationId: row.conversationId,
+    channelId: row.channelId ?? null,
+    senderId: row.senderId,
+    senderKind,
+    senderName: sender?.name,
+    senderUsername: sender?.username ?? null,
+    senderImage: sender?.image ?? null,
+    content: row.content ?? '',
+    type: row.type,
+    isEncrypted: Boolean(row.isEncrypted),
+    threadCount: row.threadCount,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  }
+}
+
+function toThreadMessageDto(
+  row: ThreadMessageRow,
+  profiles: Map<string, PrincipalProfile>,
+): InboxThreadMessage {
+  const sender = profiles.get(row.senderId)
+  return {
+    id: row.id,
+    threadId: row.threadId,
+    senderId: row.senderId,
+    senderKind: row.senderKind === 'agent' ? 'agent' : sender?.kind === 'agent' ? 'agent' : 'user',
+    senderName: sender?.name,
+    senderUsername: sender?.username ?? null,
+    senderImage: sender?.image ?? null,
+    content: row.content,
+    isEncrypted: Boolean(row.isEncrypted),
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  }
+}
+
+function toThreadDto(row: ThreadRow, conversationId: string, messageCount?: number): InboxThread {
+  return {
+    id: row.id,
+    creatorId: row.creatorId,
+    targetId: row.targetId,
+    conversationId,
+    title: row.title ?? null,
+    isLocked: Boolean(row.isLocked),
+    ...(messageCount !== undefined ? { messageCount } : {}),
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  }
+}
+
+async function conversationRecipientIds(conversation: ConversationRow): Promise<string[]> {
+  const members = await memberPrincipalIds(conversation.id)
+  const ids = new Set<string>([...members, conversation.creatorId].filter(Boolean))
+  if (ids.size === 0) return []
+  const agentRows = await db
+    .select({
+      id: agents.id,
+      ownerId: agents.ownerId,
+      ownerLinked: agents.ownerLinked,
+      isStandalone: agents.isStandalone,
+    })
+    .from(agents)
+    .where(inArray(agents.id, Array.from(ids)))
+    .limit(500)
+  const agentMap = new Map(agentRows.map((row) => [row.id, row]))
+  const recipients = new Set<string>()
+  for (const id of ids) {
+    const agent = agentMap.get(id)
+    if (!agent) {
+      recipients.add(id)
+      continue
+    }
+    if (agent.ownerLinked && agent.ownerId) recipients.add(agent.ownerId)
+    if (agent.isStandalone) recipients.add(agent.id)
+  }
+  return Array.from(recipients)
+}
+
+function broadcastInbox(
+  conversation: ConversationRow,
+  input: {
+    kind: string
+    rowId: string
+    action: 'create' | 'update' | 'delete'
+    payload: Record<string, unknown>
+  },
+): void {
+  void (async () => {
+    const recipientIds = await conversationRecipientIds(conversation)
+    await broadcastRealtimeEvent({
+      recipientIds,
+      kind: input.kind,
+      rowId: input.rowId,
+      action: input.action,
+      workspaceId: conversation.workspaceId ?? null,
+      payload: input.payload,
+    })
+  })().catch(() => undefined)
+}
+
+async function accessibleWorkspaceIds(userId: string): Promise<string[]> {
+  const [owned, membership] = await Promise.all([
+    db
+      .select({ id: workspaces.id })
+      .from(workspaces)
+      .where(or(eq(workspaces.creatorId, userId), eq(workspaces.ownerId, userId)))
+      .limit(500),
+    db
+      .select({ workspaceId: workspaceMembers.workspaceId })
+      .from(workspaceMembers)
+      .where(eq(workspaceMembers.userId, userId))
+      .limit(500),
+  ])
+  return Array.from(
+    new Set([...owned.map((row) => row.id), ...membership.map((row) => row.workspaceId)]),
+  )
+}
+
+export async function lookupInboxParticipant(
+  _userId: string,
+  id: string,
+  kind?: 'user' | 'agent',
+): Promise<InboxParticipant> {
+  await ensureInboxSchema()
+  const principal = await resolvePrincipalInput({ id, kind })
+  const profiles = await loadPrincipalProfiles([principal.id])
+  const profile = profiles.get(principal.id)
+  if (!profile) throw new InboxError(404, 'Participant not found')
+  return profile
+}
+
+export async function ensureWorkspaceInbox(
+  userId: string,
+  input: {
+    workspaceId?: string | null
+    workspaceName?: string | null
+  } = {},
+): Promise<InboxConversation> {
+  await ensureInboxSchema()
+  const workspaceId = input.workspaceId?.trim() || null
+  if (workspaceId) {
+    let workspaceTitle = input.workspaceName?.trim() || ''
+    let access = workspaceId === userId
+    if (!access) access = await canReadWorkspace(userId, workspaceId)
+    if (!access) throw new InboxError(403, 'You do not have access to this workspace')
+    const workspaceRow = (
+      await db
+        .select({ id: workspaces.id, name: workspaces.name })
+        .from(workspaces)
+        .where(eq(workspaces.id, workspaceId))
+        .limit(1)
+    ).at(0)
+    if (workspaceRow?.name) workspaceTitle = workspaceRow.name
+    if (!workspaceTitle) workspaceTitle = 'Workspace'
+    const conversationId = workspaceInboxId(workspaceId)
+    const existing = (
+      await db.select().from(conversations).where(eq(conversations.id, conversationId)).limit(1)
+    ).at(0)
+    const now = nowIso()
+    let created = false
+    if (!existing) {
+      await db
+        .insert(conversations)
+        .values({
+          id: conversationId,
+          creatorId: userId,
+          type: 'group',
+          inboxType: 'workspace',
+          name: `${workspaceTitle} Inbox`,
+          isDeleted: false,
+          isWorkspace: true,
+          workspaceId,
+          participantCount: 1,
+          interactionCount: 0,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .onConflictDoNothing()
+      created = true
+    } else if (existing.isDeleted) {
+      await db
+        .update(conversations)
+        .set({ isDeleted: false, updatedAt: now })
+        .where(eq(conversations.id, conversationId))
+    }
+    await ensureConversationMember(conversationId, { id: userId, kind: 'user' }, 'admin')
+    await ensureDefaultChannel(conversationId, userId)
+    const row = await findConversationRow(conversationId)
+    const [dto] = await toConversationDtos([row], [userId], userId)
+    if (created) {
+      broadcastInbox(row, {
+        kind: 'inbox',
+        rowId: row.id,
+        action: 'create',
+        payload: { conversation: dto },
+      })
+    }
+    return dto
+  }
+
+  const conversationId = personalInboxId(userId)
+  const existing = (
+    await db.select().from(conversations).where(eq(conversations.id, conversationId)).limit(1)
+  ).at(0)
+  const now = nowIso()
+  let created = false
+  if (!existing) {
+    await db
+      .insert(conversations)
+      .values({
+        id: conversationId,
+        creatorId: userId,
+        type: 'group',
+        inboxType: 'personal',
+        name: 'Inbox',
+        isDeleted: false,
+        isWorkspace: false,
+        workspaceId: null,
+        participantCount: 1,
+        interactionCount: 0,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .onConflictDoNothing()
+    created = true
+  } else if (existing.isDeleted) {
+    await db
+      .update(conversations)
+      .set({ isDeleted: false, updatedAt: now })
+      .where(eq(conversations.id, conversationId))
+  }
+  await ensureConversationMember(conversationId, { id: userId, kind: 'user' }, 'admin')
+  await ensureDefaultChannel(conversationId, userId)
+  const row = await findConversationRow(conversationId)
+  const [dto] = await toConversationDtos([row], [userId], userId)
+  if (created) {
+    broadcastInbox(row, {
+      kind: 'inbox',
+      rowId: row.id,
+      action: 'create',
+      payload: { conversation: dto },
+    })
+  }
+  return dto
+}
+
+export async function createInboxConversation(
+  userId: string,
+  input: {
+    id?: string | null
+    type?: 'direct' | 'group' | string | null
+    inboxType?: string | null
+    name?: string | null
+    participantIds?: string[] | null
+    participants?: PrincipalInput[] | null
+    participantId?: string | null
+    asAgentId?: string | null
+    authAgentId?: string | null
+  },
+): Promise<InboxConversation> {
+  await ensureInboxSchema()
+  const actor = await resolveInboxActor(userId, input.asAgentId, input.authAgentId)
+  const type = input.type === 'group' || input.inboxType === 'group' ? 'group' : 'direct'
+  const rawParticipants: PrincipalInput[] = []
+  if (Array.isArray(input.participants)) rawParticipants.push(...input.participants)
+  if (Array.isArray(input.participantIds)) {
+    for (const id of input.participantIds) rawParticipants.push({ id })
+  }
+  if (input.participantId) rawParticipants.push({ id: input.participantId })
+
+  if (type === 'direct') {
+    if (rawParticipants.length !== 1) {
+      throw new InboxError(400, 'Direct conversations require exactly one other participant')
+    }
+    const target = await resolvePrincipalInput(rawParticipants[0])
+    if (target.id === actor.id) throw new InboxError(400, 'Cannot start a direct conversation with yourself')
+    const conversationId = dmConversationId([actor.id, target.id])
+    const dmKey = dmKeyFor([actor.id, target.id])
+    const existing = (
+      await db.select().from(conversations).where(eq(conversations.id, conversationId)).limit(1)
+    ).at(0)
+    const now = nowIso()
+    let created = false
+    if (!existing) {
+      const inboxType: InboxInboxType =
+        actor.kind === 'agent' && target.kind === 'agent' ? 'agent_direct' : 'direct'
+      await db
+        .insert(conversations)
+        .values({
+          id: conversationId,
+          creatorId: actor.id,
+          type: 'direct',
+          inboxType,
+          dmKey,
+          name: null,
+          isDeleted: false,
+          isWorkspace: false,
+          workspaceId: null,
+          participantCount: 2,
+          interactionCount: 0,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .onConflictDoNothing()
+      created = true
+    }
+    await ensureConversationMember(conversationId, { id: actor.id, kind: actor.kind })
+    await ensureConversationMember(conversationId, target)
+    const row = await findConversationRow(conversationId)
+    const viewerIds = await accessiblePrincipalIds(userId)
+    const [dto] = await toConversationDtos([row], viewerIds, userId)
+    if (created) {
+      broadcastInbox(row, {
+        kind: 'inbox',
+        rowId: row.id,
+        action: 'create',
+        payload: { conversation: dto },
+      })
+    }
+    return dto
+  }
+
+  const id = (input.id ?? '').trim() || ulid()
+  const existing = (
+    await db.select().from(conversations).where(eq(conversations.id, id)).limit(1)
+  ).at(0)
+  if (existing && !existing.isDeleted) {
+    const viewerIds = await accessiblePrincipalIds(userId)
+    const [dto] = await toConversationDtos([existing], viewerIds, userId)
+    return dto
+  }
+  const name = (input.name ?? '').trim().slice(0, 120) || 'Group inbox'
+  const targetPrincipals: Array<{ id: string; kind: 'user' | 'agent' }> = []
+  const seen = new Set<string>([actor.id])
+  for (const participant of rawParticipants) {
+    const resolved = await resolvePrincipalInput(participant)
+    if (seen.has(resolved.id)) continue
+    seen.add(resolved.id)
+    targetPrincipals.push(resolved)
+  }
+  const now = nowIso()
+  await db
+    .insert(conversations)
+    .values({
+      id,
+      creatorId: actor.id,
+      type: 'group',
+      inboxType: 'group',
+      dmKey: null,
+      name,
+      isDeleted: false,
+      isWorkspace: false,
+      workspaceId: null,
+      participantCount: 1 + targetPrincipals.length,
+      interactionCount: 0,
+      createdAt: now,
+      updatedAt: now,
+    })
+    .onConflictDoNothing()
+  await ensureConversationMember(id, { id: actor.id, kind: actor.kind }, 'admin')
+  for (const participant of targetPrincipals) {
+    await ensureConversationMember(id, participant)
+  }
+  await ensureDefaultChannel(id, actor.id)
+  const row = await findConversationRow(id)
+  const viewerIds = await accessiblePrincipalIds(userId)
+  const [dto] = await toConversationDtos([row], viewerIds, userId)
+  broadcastInbox(row, {
+    kind: 'inbox',
+    rowId: row.id,
+    action: 'create',
+    payload: { conversation: dto },
+  })
+  return dto
+}
+
+export async function syncInboxConversation(
+  userId: string,
+  input: {
+    id?: string | null
+    type?: string | null
+    inboxType?: string | null
+    name?: string | null
+    workspaceId?: string | null
+    workspaceName?: string | null
+    participantIds?: string[] | null
+    participants?: PrincipalInput[] | null
+    asAgentId?: string | null
+    authAgentId?: string | null
+  },
+): Promise<InboxConversation> {
+  if (input.inboxType === 'workspace' || input.inboxType === 'personal') {
+    return ensureWorkspaceInbox(userId, {
+      workspaceId: input.inboxType === 'personal' ? null : (input.workspaceId ?? null),
+      workspaceName: input.workspaceName ?? null,
+    })
+  }
+  return createInboxConversation(userId, input)
+}
+
+export async function deleteInboxConversation(
+  userId: string,
+  conversationId: string,
+  options: { asAgentId?: string | null; authAgentId?: string | null } = {},
+): Promise<{ id: string; deleted: true }> {
+  const { conversation, actor, allowedPrincipals } = await assertConversationAccess(
+    userId,
+    conversationId,
+    options.asAgentId,
+    options.authAgentId,
+  )
+  if (conversation.inboxType === 'workspace' || conversation.inboxType === 'personal') {
+    throw new InboxError(400, 'Workspace and personal inboxes cannot be deleted')
+  }
+  const canDelete =
+    conversation.creatorId === actor.id ||
+    allowedPrincipals.includes(conversation.creatorId) ||
+    (conversation.workspaceId ? await canReadWorkspace(userId, conversation.workspaceId) : false)
+  if (!canDelete) throw new InboxError(403, 'Only the conversation creator can delete it')
+  const now = nowIso()
+  await db
+    .update(conversations)
+    .set({ isDeleted: true, updatedAt: now })
+    .where(eq(conversations.id, conversationId))
+  broadcastInbox(conversation, {
+    kind: 'inbox',
+    rowId: conversationId,
+    action: 'delete',
+    payload: { id: conversationId, updatedAt: now },
+  })
+  return { id: conversationId, deleted: true }
+}
+
+export async function listInboxConversations(
+  userId: string,
+  options: { limit?: number; authAgentId?: string | null } = {},
+): Promise<InboxConversation[]> {
+  await ensureInboxSchema()
+  const limit = clampLimit(options.limit, MAX_CONVERSATIONS)
+  const allowedPrincipals = await accessiblePrincipalIds(userId)
+  if (options.authAgentId && !allowedPrincipals.includes(options.authAgentId)) {
+    allowedPrincipals.push(options.authAgentId)
+  }
+  const workspaceIds = await accessibleWorkspaceIds(userId)
+  const memberRows = await db
+    .select({ conversationId: conversationMembers.conversationId })
+    .from(conversationMembers)
+    .where(inArray(conversationMembers.userId, allowedPrincipals))
+    .limit(1000)
+  const memberConversationIds = Array.from(new Set(memberRows.map((row) => row.conversationId)))
+  const clauses: SQL[] = []
+  if (memberConversationIds.length > 0) clauses.push(inArray(conversations.id, memberConversationIds))
+  clauses.push(inArray(conversations.creatorId, allowedPrincipals))
+  if (workspaceIds.length > 0) {
+    clauses.push(
+      and(
+        eq(conversations.inboxType, 'workspace'),
+        inArray(conversations.workspaceId, workspaceIds),
+      )!,
+    )
+  }
+  const rows = await db
+    .select()
+    .from(conversations)
+    .where(and(eq(conversations.isDeleted, false), clauses.length > 1 ? or(...clauses) : clauses[0]))
+    .orderBy(desc(conversations.interactionCount), desc(conversations.lastMessageAt))
+    .limit(limit)
+  return toConversationDtos(rows, allowedPrincipals, userId)
+}
+
+export async function markInboxRead(
+  userId: string,
+  conversationId: string,
+  options: { asAgentId?: string | null; authAgentId?: string | null } = {},
+): Promise<{ id: string; lastReadAt: string }> {
+  const { conversation, actor } = await assertConversationAccess(
+    userId,
+    conversationId,
+    options.asAgentId,
+    options.authAgentId,
+  )
+  const member = await ensureConversationMember(conversation.id, {
+    id: actor.id,
+    kind: actor.kind,
+  })
+  const now = nowIso()
+  await db
+    .update(conversationMembers)
+    .set({ lastReadAt: now })
+    .where(eq(conversationMembers.id, member.id))
+  return { id: conversationId, lastReadAt: now }
+}
+
+export async function listInboxChannels(
+  userId: string,
+  conversationId: string,
+  options: { asAgentId?: string | null; authAgentId?: string | null } = {},
+): Promise<InboxChannel[]> {
+  const { conversation, actor } = await assertConversationAccess(
+    userId,
+    conversationId,
+    options.asAgentId,
+    options.authAgentId,
+  )
+  if (!inboxTypeSupportsChannels(conversation.inboxType || 'direct')) return []
+  let rows = await db
+    .select()
+    .from(inboxChannels)
+    .where(eq(inboxChannels.conversationId, conversationId))
+    .orderBy(asc(inboxChannels.position), asc(inboxChannels.createdAt))
+    .limit(200)
+  if (rows.length === 0) {
+    await ensureDefaultChannel(conversationId, actor.id)
+    rows = await db
+      .select()
+      .from(inboxChannels)
+      .where(eq(inboxChannels.conversationId, conversationId))
+      .orderBy(asc(inboxChannels.position), asc(inboxChannels.createdAt))
+      .limit(200)
+  }
+  return rows.map(toChannelDto)
+}
+
+export async function createInboxChannel(
+  userId: string,
+  input: {
+    id?: string | null
+    conversationId: string
+    name: string
+    slug?: string | null
+    kind?: string | null
+    asAgentId?: string | null
+    authAgentId?: string | null
+  },
+): Promise<InboxChannel> {
+  await ensureInboxSchema()
+  const { conversation, actor } = await assertConversationAccess(
+    userId,
+    input.conversationId,
+    input.asAgentId,
+    input.authAgentId,
+  )
+  if (!inboxTypeSupportsChannels(conversation.inboxType || 'direct')) {
+    throw new InboxError(400, 'This conversation does not support channels')
+  }
+  const rawName = input.name.trim().replace(/^#+/, '')
+  if (!rawName) throw new InboxError(400, 'Channel name is required')
+  const displayName = rawName.slice(0, 64)
+  const slug = normalizeChannelSlug(input.slug || rawName)
+  if (!slug) throw new InboxError(400, 'Invalid or reserved channel name')
+  const existing = (
+    await db
+      .select()
+      .from(inboxChannels)
+      .where(
+        and(
+          eq(inboxChannels.conversationId, conversation.id),
+          eq(inboxChannels.slug, slug),
+        ),
+      )
+      .limit(1)
+  ).at(0)
+  if (existing) throw new InboxError(409, `Channel #${slug} already exists`)
+  const id = (input.id ?? '').trim() || ulid()
+  const existingById = (
+    await db.select().from(inboxChannels).where(eq(inboxChannels.id, id)).limit(1)
+  ).at(0)
+  if (existingById) return toChannelDto(existingById)
+  const last = (
+    await db
+      .select({ position: inboxChannels.position })
+      .from(inboxChannels)
+      .where(eq(inboxChannels.conversationId, conversation.id))
+      .orderBy(desc(inboxChannels.position))
+      .limit(1)
+  ).at(0)
+  const now = nowIso()
+  await db.insert(inboxChannels).values({
+    id,
+    conversationId: conversation.id,
+    name: displayName,
+    slug,
+    kind: input.kind?.trim() || 'custom',
+    createdBy: actor.id,
+    position: (last?.position ?? 0) + 1,
+    createdAt: now,
+    updatedAt: now,
+  })
+  const row = (
+    await db.select().from(inboxChannels).where(eq(inboxChannels.id, id)).limit(1)
+  ).at(0)!
+  const dto = toChannelDto(row)
+  broadcastInbox(conversation, {
+    kind: 'inbox_channel',
+    rowId: id,
+    action: 'create',
+    payload: { channel: dto, conversationId: conversation.id },
+  })
+  return dto
+}
+
+export async function renameInboxChannel(
+  userId: string,
+  input: {
+    conversationId: string
+    channelId: string
+    name: string
+    asAgentId?: string | null
+    authAgentId?: string | null
+  },
+): Promise<InboxChannel> {
+  await ensureInboxSchema()
+  const { conversation } = await assertConversationAccess(
+    userId,
+    input.conversationId,
+    input.asAgentId,
+    input.authAgentId,
+  )
+  const channel = (
+    await db
+      .select()
+      .from(inboxChannels)
+      .where(
+        and(
+          eq(inboxChannels.id, input.channelId),
+          eq(inboxChannels.conversationId, input.conversationId),
+        ),
+      )
+      .limit(1)
+  ).at(0)
+  if (!channel) throw new InboxError(404, 'Channel not found')
+  const rawName = input.name.trim().replace(/^#+/, '')
+  if (!rawName) throw new InboxError(400, 'Channel name is required')
+  const now = nowIso()
+  await db
+    .update(inboxChannels)
+    .set({ name: rawName.slice(0, 64), updatedAt: now })
+    .where(eq(inboxChannels.id, channel.id))
+  const row = (
+    await db.select().from(inboxChannels).where(eq(inboxChannels.id, channel.id)).limit(1)
+  ).at(0)!
+  const dto = toChannelDto(row)
+  broadcastInbox(conversation, {
+    kind: 'inbox_channel',
+    rowId: channel.id,
+    action: 'update',
+    payload: { channel: dto, conversationId: conversation.id },
+  })
+  return dto
+}
+
+export async function deleteInboxChannel(
+  userId: string,
+  input: {
+    conversationId: string
+    channelId: string
+    asAgentId?: string | null
+    authAgentId?: string | null
+  },
+): Promise<{ id: string; deleted: true }> {
+  await ensureInboxSchema()
+  const { conversation } = await assertConversationAccess(
+    userId,
+    input.conversationId,
+    input.asAgentId,
+    input.authAgentId,
+  )
+  const channel = (
+    await db
+      .select()
+      .from(inboxChannels)
+      .where(
+        and(
+          eq(inboxChannels.id, input.channelId),
+          eq(inboxChannels.conversationId, input.conversationId),
+        ),
+      )
+      .limit(1)
+  ).at(0)
+  if (!channel) throw new InboxError(404, 'Channel not found')
+  if (channel.kind === 'default' || channel.slug === 'general') {
+    throw new InboxError(400, 'The general channel cannot be deleted')
+  }
+  await db
+    .update(messages)
+    .set({ channelId: null })
+    .where(and(eq(messages.conversationId, conversation.id), eq(messages.channelId, channel.id)))
+  await db.delete(inboxChannels).where(eq(inboxChannels.id, channel.id))
+  broadcastInbox(conversation, {
+    kind: 'inbox_channel',
+    rowId: channel.id,
+    action: 'delete',
+    payload: { id: channel.id, conversationId: conversation.id },
+  })
+  return { id: channel.id, deleted: true }
+}
+
+async function resolveChannelForMessage(
+  conversation: ConversationRow,
+  channelIdInput: string | null | undefined,
+): Promise<string | null> {
+  if (!inboxTypeSupportsChannels(conversation.inboxType || 'direct')) return null
+  const requested = (channelIdInput ?? '').trim()
+  if (!requested) {
+    const general = await ensureDefaultChannel(conversation.id, conversation.creatorId)
+    return general.id
+  }
+  const byId = (
+    await db
+      .select()
+      .from(inboxChannels)
+      .where(
+        and(
+          eq(inboxChannels.id, requested),
+          eq(inboxChannels.conversationId, conversation.id),
+        ),
+      )
+      .limit(1)
+  ).at(0)
+  if (byId) return byId.id
+  const bySlug = (
+    await db
+      .select()
+      .from(inboxChannels)
+      .where(
+        and(
+          eq(inboxChannels.slug, normalizeChannelSlug(requested) || requested),
+          eq(inboxChannels.conversationId, conversation.id),
+        ),
+      )
+      .limit(1)
+  ).at(0)
+  if (bySlug) return bySlug.id
+  if (requested === 'general' || requested === 'all') {
+    const general = await ensureDefaultChannel(conversation.id, conversation.creatorId)
+    return general.id
+  }
+  throw new InboxError(404, 'Channel not found in this inbox')
+}
+
+export async function listInboxMessages(
+  userId: string,
+  conversationId: string,
+  options: {
+    channelId?: string | null
+    before?: string | null
+    limit?: number
+    asAgentId?: string | null
+    authAgentId?: string | null
+  } = {},
+): Promise<InboxMessage[]> {
+  await ensureInboxSchema()
+  await assertConversationAccess(
+    userId,
+    conversationId,
+    options.asAgentId,
+    options.authAgentId,
+  )
+  const limit = clampLimit(options.limit, 120)
+  const filters: SQL[] = [eq(messages.conversationId, conversationId)]
+  if (options.channelId !== undefined) {
+    if (options.channelId === null) {
+      filters.push(isNull(messages.channelId))
+    } else {
+      filters.push(eq(messages.channelId, options.channelId))
+    }
+  }
+  if (options.before) filters.push(lt(messages.createdAt, options.before))
+  const rows = await db
+    .select()
+    .from(messages)
+    .where(and(...filters))
+    .orderBy(desc(messages.createdAt), desc(messages.id))
+    .limit(limit)
+  const ordered = rows.reverse()
+  const profiles = await loadPrincipalProfiles(ordered.map((row) => row.senderId))
+  return ordered.map((row) => toMessageDto(row, profiles))
+}
+
+export async function upsertInboxMessage(
+  userId: string,
+  input: {
+    id?: string | null
+    conversationId: string
+    channelId?: string | null
+    content: string
+    isEncrypted?: boolean
+    asAgentId?: string | null
+    authAgentId?: string | null
+  },
+): Promise<InboxMessage> {
+  await ensureInboxSchema()
+  const content = normalizeContent(input.content)
+  const { conversation, actor } = await assertConversationAccess(
+    userId,
+    input.conversationId,
+    input.asAgentId,
+    input.authAgentId,
+  )
+  await ensureConversationMember(
+    conversation.id,
+    { id: actor.id, kind: actor.kind },
+    conversation.creatorId === actor.id ? 'admin' : 'member',
+  )
+  const id = (input.id ?? '').trim() || ulid()
+  const existing = (
+    await db.select().from(messages).where(eq(messages.id, id)).limit(1)
+  ).at(0)
+  if (existing) {
+    if (existing.conversationId !== conversation.id) {
+      throw new InboxError(409, 'Message id is already used in another conversation')
+    }
+    const profiles = await loadPrincipalProfiles([existing.senderId])
+    return toMessageDto(existing, profiles)
+  }
+  const channelId = await resolveChannelForMessage(conversation, input.channelId)
+  const now = nowIso()
+  await db
+    .insert(messages)
+    .values({
+      id,
+      conversationId: conversation.id,
+      senderId: actor.id,
+      senderKind: actor.kind,
+      type: 'text',
+      content,
+      channelId,
+      isEncrypted: Boolean(input.isEncrypted),
+      threadCount: 0,
+      createdAt: now,
+      updatedAt: now,
+    })
+    .onConflictDoNothing()
+  await db
+    .update(conversations)
+    .set({
+      lastMessageId: id,
+      lastMessageAt: now,
+      lastMessageText: content,
+      lastMessageSenderId: actor.id,
+      interactionCount: sql`${conversations.interactionCount} + 1`,
+      updatedAt: now,
+    })
+    .where(eq(conversations.id, conversation.id))
+  const row = (await db.select().from(messages).where(eq(messages.id, id)).limit(1)).at(0)!
+  const updatedConversation = await findConversationRow(conversation.id)
+  const profiles = await loadPrincipalProfiles([actor.id])
+  const dto = toMessageDto(row, profiles)
+  broadcastInbox(updatedConversation, {
+    kind: 'inbox_message',
+    rowId: id,
+    action: 'create',
+    payload: {
+      message: dto,
+      conversationId: conversation.id,
+      channelId,
+      conversation: {
+        id: updatedConversation.id,
+        lastMessageId: updatedConversation.lastMessageId,
+        lastMessageAt: updatedConversation.lastMessageAt,
+        lastMessageText: updatedConversation.lastMessageText,
+        lastMessageSenderId: updatedConversation.lastMessageSenderId,
+        interactionCount: updatedConversation.interactionCount,
+        updatedAt: updatedConversation.updatedAt,
+      },
+    },
+  })
+  return dto
+}
+
+export async function listInboxThreads(
+  userId: string,
+  conversationId: string,
+  options: { asAgentId?: string | null; authAgentId?: string | null } = {},
+): Promise<InboxThread[]> {
+  await ensureInboxSchema()
+  await assertConversationAccess(userId, conversationId, options.asAgentId, options.authAgentId)
+  const rows = await db
+    .select({ thread: threads })
+    .from(threads)
+    .innerJoin(messages, eq(messages.id, threads.targetId))
+    .where(
+      and(
+        eq(threads.targetKind, 'inbox_message'),
+        eq(messages.conversationId, conversationId),
+      ),
+    )
+    .orderBy(desc(threads.updatedAt))
+    .limit(100)
+  return rows.map((row) => toThreadDto(row.thread, conversationId))
+}
+
+export async function createInboxThread(
+  userId: string,
+  input: {
+    id?: string | null
+    messageId: string
+    title?: string | null
+    asAgentId?: string | null
+    authAgentId?: string | null
+  },
+): Promise<InboxThread> {
+  await ensureInboxSchema()
+  const message = (
+    await db.select().from(messages).where(eq(messages.id, input.messageId)).limit(1)
+  ).at(0)
+  if (!message) throw new InboxError(404, 'Message not found')
+  const { conversation, actor } = await assertConversationAccess(
+    userId,
+    message.conversationId,
+    input.asAgentId,
+    input.authAgentId,
+  )
+  const existing = (
+    await db
+      .select()
+      .from(threads)
+      .where(and(eq(threads.targetKind, 'inbox_message'), eq(threads.targetId, message.id)))
+      .limit(1)
+  ).at(0)
+  if (existing) return toThreadDto(existing, conversation.id)
+  const id = (input.id ?? '').trim() || ulid()
+  const now = nowIso()
+  const title = (input.title ?? '').trim().slice(0, 160) || null
+  await db
+    .insert(threads)
+    .values({
+      id,
+      creatorId: actor.id,
+      targetKind: 'inbox_message',
+      targetId: message.id,
+      title,
+      isLocked: false,
+      createdAt: now,
+      updatedAt: now,
+    })
+    .onConflictDoNothing()
+  await db
+    .update(messages)
+    .set({ threadCount: sql`${messages.threadCount} + 1` })
+    .where(eq(messages.id, message.id))
+  const row = (await db.select().from(threads).where(eq(threads.id, id)).limit(1)).at(0)!
+  const dto = toThreadDto(row, conversation.id, 0)
+  broadcastInbox(conversation, {
+    kind: 'inbox_thread',
+    rowId: id,
+    action: 'create',
+    payload: { thread: dto, conversationId: conversation.id, messageId: message.id },
+  })
+  return dto
+}
+
+async function loadThreadContext(
+  threadId: string,
+): Promise<{ thread: ThreadRow; message: MessageRow }> {
+  const thread = (
+    await db.select().from(threads).where(eq(threads.id, threadId)).limit(1)
+  ).at(0)
+  if (!thread) throw new InboxError(404, 'Thread not found')
+  if (thread.targetKind !== 'inbox_message') {
+    throw new InboxError(400, 'Thread is not an inbox thread')
+  }
+  const message = (
+    await db.select().from(messages).where(eq(messages.id, thread.targetId)).limit(1)
+  ).at(0)
+  if (!message) throw new InboxError(404, 'Thread target message not found')
+  return { thread, message }
+}
+
+export async function getInboxThread(
+  userId: string,
+  threadId: string,
+  options: { asAgentId?: string | null; authAgentId?: string | null } = {},
+): Promise<InboxThread> {
+  await ensureInboxSchema()
+  const { thread, message } = await loadThreadContext(threadId)
+  await assertConversationAccess(
+    userId,
+    message.conversationId,
+    options.asAgentId,
+    options.authAgentId,
+  )
+  const countRows = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(threadMessages)
+    .where(eq(threadMessages.threadId, thread.id))
+  return toThreadDto(thread, message.conversationId, Number(countRows[0]?.count ?? 0))
+}
+
+export async function listInboxThreadMessages(
+  userId: string,
+  threadId: string,
+  options: { limit?: number; asAgentId?: string | null; authAgentId?: string | null } = {},
+): Promise<InboxThreadMessage[]> {
+  await ensureInboxSchema()
+  const { message } = await loadThreadContext(threadId)
+  await assertConversationAccess(
+    userId,
+    message.conversationId,
+    options.asAgentId,
+    options.authAgentId,
+  )
+  const limit = clampLimit(options.limit, 200)
+  const rows = await db
+    .select()
+    .from(threadMessages)
+    .where(eq(threadMessages.threadId, threadId))
+    .orderBy(asc(threadMessages.createdAt), asc(threadMessages.id))
+    .limit(limit)
+  const profiles = await loadPrincipalProfiles(rows.map((row) => row.senderId))
+  return rows.map((row) => toThreadMessageDto(row, profiles))
+}
+
+export async function upsertInboxThreadMessage(
+  userId: string,
+  input: {
+    id?: string | null
+    threadId: string
+    content: string
+    isEncrypted?: boolean
+    asAgentId?: string | null
+    authAgentId?: string | null
+  },
+): Promise<InboxThreadMessage> {
+  await ensureInboxSchema()
+  const content = normalizeContent(input.content)
+  const { thread, message } = await loadThreadContext(input.threadId)
+  const { conversation, actor } = await assertConversationAccess(
+    userId,
+    message.conversationId,
+    input.asAgentId,
+    input.authAgentId,
+  )
+  if (thread.isLocked) throw new InboxError(423, 'Thread is locked')
+  await ensureConversationMember(conversation.id, { id: actor.id, kind: actor.kind })
+  const id = (input.id ?? '').trim() || ulid()
+  const existing = (
+    await db.select().from(threadMessages).where(eq(threadMessages.id, id)).limit(1)
+  ).at(0)
+  if (existing) {
+    const profiles = await loadPrincipalProfiles([existing.senderId])
+    return toThreadMessageDto(existing, profiles)
+  }
+  const now = nowIso()
+  await db
+    .insert(threadMessages)
+    .values({
+      id,
+      threadId: thread.id,
+      senderId: actor.id,
+      senderKind: actor.kind,
+      content,
+      isEncrypted: Boolean(input.isEncrypted),
+      createdAt: now,
+      updatedAt: now,
+    })
+    .onConflictDoNothing()
+  await db.update(threads).set({ updatedAt: now }).where(eq(threads.id, thread.id))
+  await db
+    .update(conversations)
+    .set({
+      lastMessageAt: now,
+      lastMessageText: content,
+      lastMessageSenderId: actor.id,
+      interactionCount: sql`${conversations.interactionCount} + 1`,
+      updatedAt: now,
+    })
+    .where(eq(conversations.id, conversation.id))
+  const row = (
+    await db.select().from(threadMessages).where(eq(threadMessages.id, id)).limit(1)
+  ).at(0)!
+  const updatedConversation = await findConversationRow(conversation.id)
+  const profiles = await loadPrincipalProfiles([actor.id])
+  const dto = toThreadMessageDto(row, profiles)
+  broadcastInbox(updatedConversation, {
+    kind: 'inbox_thread_message',
+    rowId: id,
+    action: 'create',
+    payload: {
+      message: dto,
+      threadId: thread.id,
+      conversationId: conversation.id,
+      conversation: {
+        id: updatedConversation.id,
+        lastMessageAt: updatedConversation.lastMessageAt,
+        lastMessageText: updatedConversation.lastMessageText,
+        lastMessageSenderId: updatedConversation.lastMessageSenderId,
+        interactionCount: updatedConversation.interactionCount,
+        updatedAt: updatedConversation.updatedAt,
+      },
+    },
+  })
+  return dto
+}
+
+export async function getInboxConversation(
+  userId: string,
+  conversationId: string,
+  options: { asAgentId?: string | null; authAgentId?: string | null } = {},
+): Promise<InboxConversation> {
+  const { conversation } = await assertConversationAccess(
+    userId,
+    conversationId,
+    options.asAgentId,
+    options.authAgentId,
+  )
+  const allowed = await accessiblePrincipalIds(userId)
+  const [dto] = await toConversationDtos([conversation], allowed, userId)
+  return dto
+}
+
+// Kept exported for API/MCP callers that previously depended on the chat surface name.
+export async function sendChatMessageCore(
+  userId: string,
+  conversationId: string,
+  content: string,
+  _senderName = 'Someone',
+  channelId?: string | null,
+  options: { id?: string | null; isEncrypted?: boolean; asAgentId?: string | null; authAgentId?: string | null } = {},
+): Promise<InboxMessage> {
+  return upsertInboxMessage(userId, {
+    id: options.id,
+    conversationId,
+    channelId: channelId ?? null,
+    content,
+    isEncrypted: options.isEncrypted,
+    asAgentId: options.asAgentId,
+    authAgentId: options.authAgentId,
+  })
+}

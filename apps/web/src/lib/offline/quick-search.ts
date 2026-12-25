@@ -31,6 +31,7 @@ export type QuickHitKind =
   | 'vault'
   | 'totp'
   | 'user'
+  | 'agent'
 
 export type QuickHit = {
   id: string
@@ -47,6 +48,9 @@ export type QuickHit = {
   username?: string | null
   image?: string | null
   isSelf?: boolean
+  isAgent?: boolean
+  isStandalone?: boolean
+  agentType?: string | null
 }
 
 type SearchDoc = {
@@ -71,7 +75,7 @@ export type SearchWorkspaceScope = Pick<Workspace, 'id' | 'isPersonal' | 'role'>
 
 export type SearchUserCacheRow = {
   id: string
-  kind?: 'user'
+  kind?: 'user' | 'agent'
   name: string
   username?: string | null
   email?: string | null
@@ -80,6 +84,10 @@ export type SearchUserCacheRow = {
   workspaceNames?: string[]
   updatedAt?: string | null
   isSelf?: boolean
+  isAgent?: boolean
+  ownerId?: string | null
+  isStandalone?: boolean
+  agentType?: string | null
 }
 
 export type SearchOptions = {
@@ -227,6 +235,9 @@ function buildDoc(input: {
   username?: string | null
   image?: string | null
   isSelf?: boolean
+  isAgent?: boolean
+  isStandalone?: boolean
+  agentType?: string | null
   fromLocal: boolean
 }): SearchDoc {
   const title = input.title.trim() || 'Untitled'
@@ -534,11 +545,38 @@ function buildDocs(currentUser?: SearchOptions['currentUser']): SearchDoc[] {
   }
   for (const { row, fromLocal } of userRows.values()) {
     const username = typeof row.username === 'string' ? row.username.replace(/^@+/, '').trim() : ''
-    const name = (row.name || username || 'Kylrix user').trim()
+    const isAgent = row.kind === 'agent' || Boolean(row.isAgent)
+    const name = (row.name || username || (isAgent ? 'Agent' : 'Kylrix user')).trim()
     const workspaceNames = Array.isArray(row.workspaceNames)
       ? row.workspaceNames.filter((value): value is string => typeof value === 'string' && Boolean(value))
       : []
     const handle = username ? `@${username}` : ''
+    if (isAgent) {
+      const agentType = typeof row.agentType === 'string' && row.agentType ? row.agentType : 'Agent'
+      docs.push(
+        buildDoc({
+          id: row.id,
+          kind: 'agent',
+          title: name,
+          snippet:
+            [handle, agentType, row.isStandalone ? 'Standalone' : '']
+              .filter(Boolean)
+              .join(' · ') || 'Agent',
+          body: [name, username, row.email ?? '', agentType].join(' '),
+          updatedAt: row.updatedAt || '',
+          workspaceId: null,
+          ownerId: row.ownerId ?? row.id,
+          workspaceIds: Array.isArray(row.workspaceIds) ? row.workspaceIds : [],
+          username: username || null,
+          image: row.image ?? null,
+          isAgent: true,
+          isStandalone: Boolean(row.isStandalone),
+          agentType,
+          fromLocal,
+        }),
+      )
+      continue
+    }
     docs.push(
       buildDoc({
         id: row.id,
@@ -570,6 +608,12 @@ function docMatchesWorkspace(doc: SearchDoc, workspace?: SearchWorkspaceScope | 
   if (hit.kind === 'user') {
     if (hit.isSelf) return true
     return Boolean(doc.workspaceIds?.includes(workspace.id))
+  }
+  if (hit.kind === 'agent') {
+    if (hit.isStandalone) return true
+    if (doc.workspaceIds?.includes(workspace.id)) return true
+    if (workspace.isPersonal && doc.ownerId === workspace.id) return true
+    return false
   }
   const workspaceId = doc.workspaceId ?? null
   const ownerId = doc.ownerId ?? null

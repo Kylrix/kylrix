@@ -50,7 +50,7 @@ const storeMemories = runtime.storeMemories
 const memoryCache = runtime.memoryCache
 
 const DB_NAME = 'kylrix-local'
-const DB_VERSION = 6
+const DB_VERSION = 7
 const STORES: Record<string, string> = {
   ideas: 'id',
   goals: 'id',
@@ -62,6 +62,11 @@ const STORES: Record<string, string> = {
   agentSessions: 'id',
   agentMessages: 'id',
   agentCheckpoints: 'id',
+  inboxConversations: 'id',
+  inboxMessages: 'id',
+  inboxChannels: 'id',
+  inboxThreads: 'id',
+  inboxThreadMessages: 'id',
   cache: 'name',
   pending: 'key',
 }
@@ -593,6 +598,11 @@ const HYDRATED_LOCAL_STORES = [
   'vault',
   'totp',
   'agentSessions',
+  'inboxConversations',
+  'inboxMessages',
+  'inboxChannels',
+  'inboxThreads',
+  'inboxThreadMessages',
 ] as const
 
 function readStoreRows<T>(db: IDBDatabase, storeName: string): Promise<T[]> {
@@ -764,6 +774,7 @@ export async function purgeLocalWorkspaceData(workspaceId: string): Promise<void
   const removedByStore = new Map<string, Set<string>>()
   const removedAllIds = new Set<string>()
   const removedSessionIds = new Set<string>()
+  const removedInboxIds = new Set<string>()
 
   const registerRemoved = (storeName: string, key: string, id?: string) => {
     const set = removedByStore.get(storeName) ?? new Set<string>()
@@ -836,6 +847,14 @@ export async function purgeLocalWorkspaceData(workspaceId: string): Promise<void
     ['vault', (record) => workspaceRefsFromValue(record, workspaceId)],
     ['totp', (record) => workspaceRefsFromValue(record, workspaceId)],
     [
+      'inboxConversations',
+      (record) => {
+        const matched = workspaceRefsFromValue(record, workspaceId)
+        if (matched && typeof record.id === 'string' && record.id) removedInboxIds.add(record.id)
+        return matched
+      },
+    ],
+    [
       'agentSessions',
       (record) => {
         const matched = workspaceRefsFromValue(record, workspaceId)
@@ -863,6 +882,16 @@ export async function purgeLocalWorkspaceData(workspaceId: string): Promise<void
     await purgeStore('agentCheckpoints', (record) =>
       workspaceRefsFromValue(record, workspaceId),
     )
+  }
+
+  if (removedInboxIds.size > 0) {
+    const inboxPredicate = (record: Record<string, unknown>) =>
+      (typeof record.conversationId === 'string' && removedInboxIds.has(record.conversationId)) ||
+      workspaceRefsFromValue(record, workspaceId)
+    await purgeStore('inboxMessages', inboxPredicate)
+    await purgeStore('inboxChannels', inboxPredicate)
+    await purgeStore('inboxThreads', inboxPredicate)
+    await purgeStore('inboxThreadMessages', inboxPredicate)
   }
 
   const pendingPredicate = (record: Record<string, unknown>) => {

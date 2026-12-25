@@ -1,0 +1,437 @@
+import { ulid } from '@kylrix/protocol'
+import {
+  generalChannelId,
+  normalizeChannelSlug,
+  sortInboxConversations,
+} from '../inbox'
+import type {
+  InboxChannel,
+  InboxConversation,
+  InboxMessage,
+  InboxThread,
+  InboxThreadMessage,
+} from '../inbox'
+import {
+  createLocalStore,
+  getLocalStoreRecordSync,
+  listLocalStoreSync,
+} from './store'
+
+export type LocalInboxConversation = InboxConversation & {
+  localOnly?: boolean
+  pendingAction?: 'create' | 'update'
+  pendingDelete?: boolean
+  pendingPatch?: Record<string, unknown> | null
+  asAgentId?: string | null
+}
+
+export type LocalInboxMessage = InboxMessage & {
+  localOnly?: boolean
+  pendingAction?: 'create' | 'update'
+  pendingDelete?: boolean
+  asAgentId?: string | null
+}
+
+export type LocalInboxChannel = InboxChannel & {
+  localOnly?: boolean
+  pendingAction?: 'create' | 'update'
+  pendingDelete?: boolean
+  asAgentId?: string | null
+}
+
+export type LocalInboxThread = InboxThread & {
+  conversationId: string
+  localOnly?: boolean
+  pendingAction?: 'create' | 'update'
+  pendingDelete?: boolean
+  asAgentId?: string | null
+}
+
+export type LocalInboxThreadMessage = InboxThreadMessage & {
+  conversationId?: string
+  localOnly?: boolean
+  pendingAction?: 'create' | 'update'
+  pendingDelete?: boolean
+  asAgentId?: string | null
+}
+
+const conversationStore = createLocalStore<LocalInboxConversation>('inboxConversations')
+const messageStore = createLocalStore<LocalInboxMessage>('inboxMessages')
+const channelStore = createLocalStore<LocalInboxChannel>('inboxChannels')
+const threadStore = createLocalStore<LocalInboxThread>('inboxThreads')
+const threadMessageStore = createLocalStore<LocalInboxThreadMessage>('inboxThreadMessages')
+
+export function listLocalInboxConversationsSync(): LocalInboxConversation[] {
+  return sortInboxConversations(
+    listLocalStoreSync<LocalInboxConversation>('inboxConversations').filter(
+      (row) => !row.pendingDelete,
+    ),
+  )
+}
+
+export function getLocalInboxConversationSync(id: string): LocalInboxConversation | null {
+  return getLocalStoreRecordSync<LocalInboxConversation>('inboxConversations', id)
+}
+
+export async function listLocalInboxConversations(): Promise<LocalInboxConversation[]> {
+  return listLocalInboxConversationsSync()
+}
+
+export async function getLocalInboxConversation(
+  id: string,
+): Promise<LocalInboxConversation | null> {
+  const rows = await conversationStore.list()
+  return rows.find((row) => row.id === id) ?? null
+}
+
+export async function saveLocalInboxConversation(
+  conversation: LocalInboxConversation,
+): Promise<void> {
+  await conversationStore.save(conversation)
+}
+
+export async function deleteLocalInboxConversation(id: string): Promise<void> {
+  await conversationStore.remove(id)
+}
+
+export async function applyRemoteInboxConversation(
+  conversation: InboxConversation,
+): Promise<LocalInboxConversation> {
+  const existing = getLocalStoreRecordSync<LocalInboxConversation>(
+    'inboxConversations',
+    conversation.id,
+  )
+  if (existing?.pendingDelete) return existing
+  if (existing?.pendingAction || existing?.pendingPatch) {
+    const merged: LocalInboxConversation = {
+      ...conversation,
+      ...existing,
+      participants:
+        existing.participants.length > 0 ? existing.participants : conversation.participants,
+      interactionCount: Math.max(conversation.interactionCount, existing.interactionCount),
+      lastMessageAt:
+        (existing.lastMessageAt ?? '') >= (conversation.lastMessageAt ?? '')
+          ? existing.lastMessageAt
+          : conversation.lastMessageAt,
+    }
+    await conversationStore.save(merged)
+    return merged
+  }
+  const clean: LocalInboxConversation = {
+    ...conversation,
+    localOnly: false,
+    pendingAction: undefined,
+    pendingDelete: false,
+    pendingPatch: null,
+  }
+  await conversationStore.save(clean)
+  return clean
+}
+
+export function listLocalInboxMessagesSync(
+  conversationId: string,
+  channelId?: string | null,
+): LocalInboxMessage[] {
+  return listLocalStoreSync<LocalInboxMessage>('inboxMessages')
+    .filter((row) => {
+      if (row.pendingDelete) return false
+      if (row.conversationId !== conversationId) return false
+      if (channelId !== undefined && row.channelId !== channelId) return false
+      return true
+    })
+    .sort((a, b) => {
+      const at = a.createdAt
+      const bt = b.createdAt
+      if (at !== bt) return at < bt ? -1 : 1
+      return a.id.localeCompare(b.id)
+    })
+}
+
+export async function listLocalInboxMessages(
+  conversationId: string,
+  channelId?: string | null,
+): Promise<LocalInboxMessage[]> {
+  return listLocalInboxMessagesSync(conversationId, channelId)
+}
+
+export async function getLocalInboxMessage(id: string): Promise<LocalInboxMessage | null> {
+  const rows = await messageStore.list()
+  return rows.find((row) => row.id === id) ?? null
+}
+
+export async function saveLocalInboxMessage(message: LocalInboxMessage): Promise<void> {
+  await messageStore.save(message)
+}
+
+export async function deleteLocalInboxMessage(id: string): Promise<void> {
+  await messageStore.remove(id)
+}
+
+export function buildLocalInboxMessage(input: {
+  id?: string
+  conversationId: string
+  channelId: string | null
+  senderId: string
+  senderKind: 'user' | 'agent'
+  senderName?: string
+  senderUsername?: string | null
+  senderImage?: string | null
+  content: string
+  isEncrypted?: boolean
+  asAgentId?: string | null
+}): LocalInboxMessage {
+  const now = new Date().toISOString()
+  return {
+    id: input.id || ulid(),
+    conversationId: input.conversationId,
+    channelId: input.channelId,
+    senderId: input.senderId,
+    senderKind: input.senderKind,
+    senderName: input.senderName,
+    senderUsername: input.senderUsername ?? null,
+    senderImage: input.senderImage ?? null,
+    content: input.content,
+    type: 'text',
+    isEncrypted: Boolean(input.isEncrypted),
+    threadCount: 0,
+    createdAt: now,
+    updatedAt: now,
+    localOnly: true,
+    pendingAction: 'create',
+    asAgentId: input.asAgentId ?? null,
+  }
+}
+
+export function buildLocalInboxConversation(input: {
+  id?: string
+  creatorId: string
+  type: 'direct' | 'group'
+  inboxType: InboxConversation['inboxType']
+  name?: string | null
+  workspaceId?: string | null
+  isWorkspace?: boolean
+  participants: InboxConversation['participants']
+  asAgentId?: string | null
+}): LocalInboxConversation {
+  const now = new Date().toISOString()
+  return {
+    id: input.id || ulid(),
+    creatorId: input.creatorId,
+    type: input.type,
+    inboxType: input.inboxType,
+    name: input.name ?? null,
+    isWorkspace: Boolean(input.isWorkspace),
+    workspaceId: input.workspaceId ?? null,
+    lastMessageId: null,
+    lastMessageAt: null,
+    lastMessageText: null,
+    lastMessageSenderId: null,
+    participantCount: input.participants.length,
+    interactionCount: 0,
+    dmKey: null,
+    createdAt: now,
+    updatedAt: now,
+    participants: input.participants,
+    pinned: false,
+    muted: false,
+    unread: false,
+    channelsEnabled:
+      input.inboxType === 'group' ||
+      input.inboxType === 'workspace' ||
+      input.inboxType === 'personal',
+    localOnly: true,
+    pendingAction: 'create',
+    asAgentId: input.asAgentId ?? null,
+  }
+}
+
+export function listLocalInboxChannelsSync(conversationId: string): LocalInboxChannel[] {
+  return listLocalStoreSync<LocalInboxChannel>('inboxChannels')
+    .filter((row) => !row.pendingDelete && row.conversationId === conversationId)
+    .sort((a, b) => {
+      if (a.position !== b.position) return a.position - b.position
+      return a.createdAt.localeCompare(b.createdAt)
+    })
+}
+
+export async function listLocalInboxChannels(conversationId: string): Promise<LocalInboxChannel[]> {
+  return listLocalInboxChannelsSync(conversationId)
+}
+
+export async function getLocalInboxChannel(id: string): Promise<LocalInboxChannel | null> {
+  const rows = await channelStore.list()
+  return rows.find((row) => row.id === id) ?? null
+}
+
+export async function saveLocalInboxChannel(channel: LocalInboxChannel): Promise<void> {
+  await channelStore.save(channel)
+}
+
+export async function deleteLocalInboxChannel(id: string): Promise<void> {
+  await channelStore.remove(id)
+}
+
+export function buildLocalInboxChannel(input: {
+  id?: string
+  conversationId: string
+  name: string
+  kind?: string
+  createdBy: string
+  position?: number
+  asAgentId?: string | null
+}): LocalInboxChannel {
+  const now = new Date().toISOString()
+  const rawName = input.name.trim().replace(/^#+/, '')
+  const name = rawName.slice(0, 64)
+  const slug = normalizeChannelSlug(rawName) || rawName.toLowerCase().replace(/[^a-z0-9]+/g, '-')
+  return {
+    id: input.id || ulid(),
+    conversationId: input.conversationId,
+    name,
+    slug,
+    kind: input.kind || 'custom',
+    position: input.position ?? 1,
+    createdBy: input.createdBy,
+    createdAt: now,
+    updatedAt: now,
+    localOnly: true,
+    pendingAction: 'create',
+    asAgentId: input.asAgentId ?? null,
+  }
+}
+
+export function listLocalInboxThreadsSync(conversationId: string): LocalInboxThread[] {
+  return listLocalStoreSync<LocalInboxThread>('inboxThreads')
+    .filter((row) => !row.pendingDelete && row.conversationId === conversationId)
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+}
+
+export async function listLocalInboxThreads(conversationId: string): Promise<LocalInboxThread[]> {
+  return listLocalInboxThreadsSync(conversationId)
+}
+
+export async function getLocalInboxThread(id: string): Promise<LocalInboxThread | null> {
+  const rows = await threadStore.list()
+  return rows.find((row) => row.id === id) ?? null
+}
+
+export async function saveLocalInboxThread(thread: LocalInboxThread): Promise<void> {
+  await threadStore.save(thread)
+}
+
+export async function deleteLocalInboxThread(id: string): Promise<void> {
+  await threadStore.remove(id)
+}
+
+export function buildLocalInboxThread(input: {
+  id?: string
+  conversationId: string
+  messageId: string
+  creatorId: string
+  title?: string | null
+  asAgentId?: string | null
+}): LocalInboxThread {
+  const now = new Date().toISOString()
+  return {
+    id: input.id || ulid(),
+    creatorId: input.creatorId,
+    targetId: input.messageId,
+    conversationId: input.conversationId,
+    title: input.title ?? null,
+    isLocked: false,
+    messageCount: 0,
+    createdAt: now,
+    updatedAt: now,
+    localOnly: true,
+    pendingAction: 'create',
+    asAgentId: input.asAgentId ?? null,
+  }
+}
+
+export function listLocalInboxThreadMessagesSync(threadId: string): LocalInboxThreadMessage[] {
+  return listLocalStoreSync<LocalInboxThreadMessage>('inboxThreadMessages')
+    .filter((row) => !row.pendingDelete && row.threadId === threadId)
+    .sort((a, b) => {
+      const at = a.createdAt
+      const bt = b.createdAt
+      if (at !== bt) return at < bt ? -1 : 1
+      return a.id.localeCompare(b.id)
+    })
+}
+
+export async function listLocalInboxThreadMessages(
+  threadId: string,
+): Promise<LocalInboxThreadMessage[]> {
+  return listLocalInboxThreadMessagesSync(threadId)
+}
+
+export async function getLocalInboxThreadMessage(
+  id: string,
+): Promise<LocalInboxThreadMessage | null> {
+  const rows = await threadMessageStore.list()
+  return rows.find((row) => row.id === id) ?? null
+}
+
+export async function saveLocalInboxThreadMessage(
+  message: LocalInboxThreadMessage,
+): Promise<void> {
+  await threadMessageStore.save(message)
+}
+
+export async function deleteLocalInboxThreadMessage(id: string): Promise<void> {
+  await threadMessageStore.remove(id)
+}
+
+export function buildLocalInboxThreadMessage(input: {
+  id?: string
+  threadId: string
+  conversationId?: string
+  senderId: string
+  senderKind: 'user' | 'agent'
+  senderName?: string
+  senderUsername?: string | null
+  senderImage?: string | null
+  content: string
+  isEncrypted?: boolean
+  asAgentId?: string | null
+}): LocalInboxThreadMessage {
+  const now = new Date().toISOString()
+  return {
+    id: input.id || ulid(),
+    threadId: input.threadId,
+    conversationId: input.conversationId,
+    senderId: input.senderId,
+    senderKind: input.senderKind,
+    senderName: input.senderName,
+    senderUsername: input.senderUsername ?? null,
+    senderImage: input.senderImage ?? null,
+    content: input.content,
+    isEncrypted: Boolean(input.isEncrypted),
+    createdAt: now,
+    updatedAt: now,
+    localOnly: true,
+    pendingAction: 'create',
+    asAgentId: input.asAgentId ?? null,
+  }
+}
+
+export function generalChannelForLocalConversation(
+  conversation: LocalInboxConversation,
+): LocalInboxChannel {
+  const existing = listLocalInboxChannelsSync(conversation.id).find(
+    (channel) => channel.slug === 'general',
+  )
+  if (existing) return existing
+  const now = new Date().toISOString()
+  return {
+    id: generalChannelId(conversation.id),
+    conversationId: conversation.id,
+    name: 'general',
+    slug: 'general',
+    kind: 'default',
+    position: 0,
+    createdBy: conversation.creatorId,
+    createdAt: now,
+    updatedAt: now,
+  }
+}

@@ -6,6 +6,7 @@ import {
   FileText,
   Heart,
   Lock,
+  MessageSquare,
   Plus,
   Settings,
   ShieldCheck,
@@ -47,6 +48,7 @@ type NavItem = {
 
 const NAV_ITEMS: NavItem[] = [
   { to: '/ideas', label: 'Ideas', icon: FileText },
+  { to: '/inbox', label: 'Inbox', icon: MessageSquare },
   { to: '/forms', label: 'Forms', icon: FileSpreadsheet },
   { to: '/goals', label: 'Goals', icon: Target },
   { to: '/events', label: 'Events', icon: CalendarDays },
@@ -274,6 +276,7 @@ function isCoreSurface(pathname: string) {
   return (
     pathname.startsWith('/ideas') ||
     pathname.startsWith('/idea') ||
+    pathname.startsWith('/inbox') ||
     pathname.startsWith('/notes') ||
     pathname === '/app' ||
     pathname.startsWith('/app/') ||
@@ -294,7 +297,9 @@ function MobileBottomBar({
   onCreate: (target: string) => void
 }) {
   if (!isCoreSurface(pathname)) return null
-  const currentTab = pathname.startsWith('/ideas') ||
+  const currentTab = pathname.startsWith('/inbox')
+    ? 'inbox'
+    : pathname.startsWith('/ideas') ||
     pathname.startsWith('/idea') ||
     pathname.startsWith('/notes') ||
     pathname === '/app' ||
@@ -319,7 +324,7 @@ function MobileBottomBar({
   ] as const
   const rightItems = [
     { key: 'vault', to: '/vault', label: 'Vault', icon: Lock },
-    { key: 'settings', to: '/settings', label: 'Settings', icon: Settings },
+    { key: 'inbox', to: '/inbox', label: 'Inbox', icon: MessageSquare },
   ] as const
   const item = (entry: (typeof leftItems)[number] | (typeof rightItems)[number]) => {
     const Icon = entry.icon
@@ -561,6 +566,10 @@ export function AppShell({
   }
 
   const handleMobileCreate = (currentPath: string) => {
+    if (currentPath.startsWith('/inbox')) {
+      window.dispatchEvent(new CustomEvent('kylrix:inbox-new'))
+      return
+    }
     if (currentPath.startsWith('/goals') || currentPath.startsWith('/goal')) {
       window.dispatchEvent(new CustomEvent('kylrix:open-create-goal'))
       void router.navigate({ to: '/goals', search: { new: true } })

@@ -90,7 +90,8 @@ export async function upsertTrashCacheItem(item: TrashItem): Promise<void> {
   await writeTrashCache([...existing.filter((row) => itemKey(row) !== itemKey(item)), item])
 }
 
-export async function removeTrashCacheItem(kind: TrashKind, id: string): Promise<void> {
+export async function removeTrashCacheItem(kind: string, id: string): Promise<void> {
+  if (!isTrashableKind(kind)) return
   const existing = await readTrashCache()
   const next = existing.filter((row) => !(row.kind === kind && row.id === id))
   if (next.length === existing.length) return

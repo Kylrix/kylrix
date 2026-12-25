@@ -272,10 +272,16 @@ export const conversations = sqliteTable(
     isDeleted: integer('is_deleted', { mode: 'boolean' }).default(false),
     isWorkspace: integer('is_workspace', { mode: 'boolean' }).default(false),
     workspaceId: text('workspace_id'),
+    inboxType: text('inbox_type').notNull().default('direct'),
+    dmKey: text('dm_key'),
+    interactionCount: integer('interaction_count').notNull().default(0),
     createdAt: text('created_at'),
     updatedAt: text('updated_at'),
   },
-  (table) => [index('conversations_last_message_idx').on(table.lastMessageAt)],
+  (table) => [
+    index('conversations_last_message_idx').on(table.lastMessageAt),
+    index('conversations_rank_idx').on(table.interactionCount, table.lastMessageAt),
+  ],
 )
 
 export const conversationMembers = sqliteTable(
@@ -286,8 +292,16 @@ export const conversationMembers = sqliteTable(
     userId: text('user_id').notNull(),
     role: text('role').default('member'),
     joinedAt: integer('joined_at'),
+    memberKind: text('member_kind').notNull().default('user'),
+    agentId: text('agent_id'),
+    lastReadAt: text('last_read_at'),
+    isPinned: integer('is_pinned', { mode: 'boolean' }).notNull().default(false),
+    isMuted: integer('is_muted', { mode: 'boolean' }).notNull().default(false),
   },
-  (table) => [index('conversation_members_user_idx').on(table.userId)],
+  (table) => [
+    index('conversation_members_user_idx').on(table.userId),
+    index('conversation_members_conversation_idx').on(table.conversationId),
+  ],
 )
 
 export const messages = sqliteTable(
@@ -300,10 +314,20 @@ export const messages = sqliteTable(
     content: encryptedText('content').default(''),
     metadata: encryptedText('metadata'),
     channelId: text('channel_id'),
+    senderKind: text('sender_kind').notNull().default('user'),
+    isEncrypted: integer('is_encrypted', { mode: 'boolean' }).notNull().default(false),
+    threadCount: integer('thread_count').notNull().default(0),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
-  (table) => [index('messages_conversation_created_idx').on(table.conversationId, table.createdAt)],
+  (table) => [
+    index('messages_conversation_created_idx').on(table.conversationId, table.createdAt),
+    index('messages_conversation_channel_created_idx').on(
+      table.conversationId,
+      table.channelId,
+      table.createdAt,
+    ),
+  ],
 )
 
 export const workflows = sqliteTable(
@@ -743,13 +767,107 @@ export const agents = sqliteTable(
     status: text('status').default('idle'),
     isPublic: integer('is_public', { mode: 'boolean' }).default(false),
     isGuest: integer('is_guest', { mode: 'boolean' }).default(false),
+    username: text('username'),
+    displayName: text('display_name'),
+    email: text('email'),
+    bio: text('bio'),
+    avatarUrl: text('avatar_url'),
+    agentType: text('agent_type'),
+    isStandalone: integer('is_standalone', { mode: 'boolean' }).notNull().default(false),
+    ownerLinked: integer('owner_linked', { mode: 'boolean' }).notNull().default(true),
+    detachedAt: text('detached_at'),
+    lastSeenAt: text('last_seen_at'),
     createdAt: text('created_at'),
     updatedAt: text('updated_at'),
   },
   (table) => [
     index('agents_owner_idx').on(table.ownerId),
     index('agents_parent_idx').on(table.parentId),
+    index('agents_username_idx').on(table.username),
+    index('agents_email_idx').on(table.email),
   ],
+)
+
+export const agentMemories = sqliteTable(
+  'agent_memories',
+  {
+    id: text('id').primaryKey(),
+    agentId: text('agent_id').notNull(),
+    ownerId: text('owner_id').notNull(),
+    key: text('key').notNull(),
+    content: text('content').notNull().default(''),
+    metadata: text('metadata'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [index('agent_memories_agent_idx').on(table.agentId)],
+)
+
+export const agentContexts = sqliteTable(
+  'agent_contexts',
+  {
+    id: text('id').primaryKey(),
+    agentId: text('agent_id').notNull(),
+    ownerId: text('owner_id').notNull(),
+    key: text('key').notNull(),
+    content: text('content').notNull().default(''),
+    metadata: text('metadata'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [index('agent_contexts_agent_idx').on(table.agentId)],
+)
+
+export const agentPermissions = sqliteTable(
+  'agent_permissions',
+  {
+    id: text('id').primaryKey(),
+    agentId: text('agent_id').notNull(),
+    principalId: text('principal_id').notNull(),
+    principalKind: text('principal_kind').notNull().default('user'),
+    permission: text('permission').notNull().default('read'),
+    grantedBy: text('granted_by'),
+    createdAt: text('created_at').notNull(),
+    revokedAt: text('revoked_at'),
+  },
+  (table) => [index('agent_permissions_agent_idx').on(table.agentId)],
+)
+
+export const agentOwnershipEvents = sqliteTable(
+  'agent_ownership_events',
+  {
+    id: text('id').primaryKey(),
+    agentId: text('agent_id').notNull(),
+    action: text('action').notNull().default('detach'),
+    requestedBy: text('requested_by').notNull(),
+    requesterKind: text('requester_kind').notNull().default('user'),
+    ownerConsentAt: text('owner_consent_at'),
+    agentConsentAt: text('agent_consent_at'),
+    ownerConsentBy: text('owner_consent_by'),
+    targetOwnerId: text('target_owner_id'),
+    status: text('status').notNull().default('pending'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+    resolvedAt: text('resolved_at'),
+  },
+  (table) => [index('agent_ownership_events_agent_idx').on(table.agentId, table.status)],
+)
+
+export const agentKeychains = sqliteTable(
+  'agent_keychains',
+  {
+    id: text('id').primaryKey(),
+    agentId: text('agent_id').notNull(),
+    keyId: text('key_id').notNull(),
+    publicKey: text('public_key').notNull(),
+    sealedMek: text('sealed_mek').notNull(),
+    algorithm: text('algorithm').notNull().default('X25519'),
+    mode: text('mode').notNull().default('managed'),
+    status: text('status').notNull().default('active'),
+    createdAt: text('created_at').notNull(),
+    rotatedAt: text('rotated_at'),
+  },
+  (table) => [index('agent_keychains_agent_idx').on(table.agentId, table.status)],
 )
 
 export const collaborators = sqliteTable(
@@ -1073,8 +1191,10 @@ export const threadMessages = sqliteTable('thread_messages', {
   id: text('id').primaryKey(),
   threadId: text('thread_id').notNull(),
   senderId: text('sender_id').notNull(),
+  senderKind: text('sender_kind').notNull().default('user'),
   content: encryptedText('content').notNull(),
   metadata: encryptedText('metadata'),
+  isEncrypted: integer('is_encrypted', { mode: 'boolean' }).notNull().default(false),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
 })

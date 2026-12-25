@@ -9,6 +9,11 @@ export type ObjectKind =
   | 'vault'
   | 'totp'
   | 'agent'
+  | 'inbox'
+  | 'inbox_message'
+  | 'inbox_channel'
+  | 'inbox_thread'
+  | 'inbox_thread_message'
 
 export type PendingAction = 'upsert' | 'delete' | 'move' | 'restore'
 

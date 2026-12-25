@@ -1,0 +1,1447 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  BellOff,
+  Bot,
+  ChevronLeft,
+  Hash,
+  Lock,
+  MessageSquare,
+  Pencil,
+  Pin,
+  Plus,
+  Reply,
+  Search,
+  Send,
+  Trash2,
+  Users,
+  X,
+} from 'lucide-react'
+import type {
+  AgentIdentity,
+  InboxChannel,
+  InboxConversation,
+  InboxInboxType,
+  InboxMessage,
+  InboxParticipant,
+} from '../../lib/inbox'
+import {
+  dmConversationId,
+  formatInboxTime,
+  inboxTypeSupportsChannels,
+  normalizeChannelSlug,
+  personalInboxId,
+  sortInboxConversations,
+  workspaceInboxId,
+} from '../../lib/inbox'
+import type {
+  LocalInboxChannel,
+  LocalInboxConversation,
+  LocalInboxMessage,
+  LocalInboxThread,
+  LocalInboxThreadMessage,
+} from '../../lib/offline/inbox-store'
+import {
+  buildLocalInboxChannel,
+  buildLocalInboxConversation,
+  buildLocalInboxMessage,
+  buildLocalInboxThread,
+  buildLocalInboxThreadMessage,
+  deleteLocalInboxChannel,
+  generalChannelForLocalConversation,
+  getLocalInboxConversation,
+  saveLocalInboxChannel,
+  saveLocalInboxConversation,
+  saveLocalInboxMessage,
+  saveLocalInboxThread,
+  saveLocalInboxThreadMessage,
+} from '../../lib/offline/inbox-store'
+import { useLocalRows } from '../../lib/local-first/hooks'
+import { enqueuePending } from '../../lib/local-first/queue'
+import { nudgeSync } from '../../lib/local-first/sync'
+import {
+  hydrateInboxConversationDetails,
+  hydrateInboxConversationList,
+  hydrateInboxThreadMessages,
+} from '../../lib/local-first/inbox-hydrate'
+import { decryptInboxContent, encryptInboxContent } from '../../lib/inbox-crypto'
+import { IdentityAvatar } from '../common/IdentityAvatar'
+import { SignInButton } from '../auth/SignInButton'
+import { useShellSession } from '../shell/ShellSessionProvider'
+import { useWorkspace } from '../workspace/WorkspaceProvider'
+import { useVaultSession } from '../vault/VaultSession'
+import type { SessionUser } from '../../server/session'
+import { listAgentIdentitiesFn } from '../../server/agent-identity'
+import {
+  lookupInboxParticipantFn,
+  markInboxReadFn,
+} from '../../server/inbox'
+import { InboxNewConversation } from './InboxNewConversation'
+import { InboxAgentsPanel } from './InboxAgentsPanel'
+
+type Props = {
+  initialAgentId?: string
+  initialConversationId?: string
+}
+
+type ActorIdentity = {
+  id: string
+  kind: 'user' | 'agent'
+  name: string
+  username: string | null
+  image: string | null
+  ownerId: string | null
+  isStandalone: boolean
+  asAgentId: string | null
+}
+
+const MESSAGE_LOCK_PREFIX = 'inbox-aes-gcm:'
+
+function userParticipant(user: SessionUser): InboxParticipant {
+  return {
+    id: user.id,
+    kind: 'user',
+    name: user.name || user.username || user.email || 'You',
+    username: user.username ?? null,
+    image: user.image ?? null,
+    isAgent: false,
+    ownerId: null,
+  }
+}
+
+function agentParticipant(agent: AgentIdentity): InboxParticipant {
+  return {
+    id: agent.id,
+    kind: 'agent',
+    name: agent.name,
+    username: agent.username,
+    image: agent.avatarUrl,
+    isAgent: true,
+    ownerId: agent.ownerId,
+    isStandalone: agent.isStandalone,
+  }
+}
+
+function actorFromUser(user: SessionUser): ActorIdentity {
+  return {
+    id: user.id,
+    kind: 'user',
+    name: user.name || user.username || user.email || 'You',
+    username: user.username ?? null,
+    image: user.image ?? null,
+    ownerId: null,
+    isStandalone: false,
+    asAgentId: null,
+  }
+}
+
+function actorFromAgent(agent: AgentIdentity): ActorIdentity {
+  return {
+    id: agent.id,
+    kind: 'agent',
+    name: agent.name,
+    username: agent.username,
+    image: agent.avatarUrl,
+    ownerId: agent.ownerId,
+    isStandalone: agent.isStandalone,
+    asAgentId: agent.id,
+  }
+}
+
+function supportsChannels(conversation: InboxConversation): boolean {
+  return conversation.channelsEnabled ?? inboxTypeSupportsChannels(conversation.inboxType)
+}
+
+function conversationLabel(
+  conversation: InboxConversation,
+  viewer: SessionUser,
+  ownedAgents: AgentIdentity[],
+): string {
+  if (conversation.name?.trim()) return conversation.name.trim()
+  const owned = new Set<string>([viewer.id, ...ownedAgents.map((agent) => agent.id)])
+  const others = conversation.participants.filter(
+    (participant) => !owned.has(participant.id) && participant.ownerId !== viewer.id,
+  )
+  const visible = others.length > 0 ? others : conversation.participants
+  if (visible.length === 1) return visible[0].name || `@${visible[0].username ?? 'agent'}`
+  if (visible.length > 1) {
+    return visible
+      .slice(0, 3)
+      .map((participant) => participant.name || participant.username || 'Member')
+      .join(', ')
+  }
+  if (conversation.inboxType === 'personal') return 'Personal Inbox'
+  return conversation.inboxType === 'group' ? 'Group inbox' : 'Direct message'
+}
+
+function directPartner(
+  conversation: InboxConversation,
+  viewer: SessionUser,
+  ownedAgents: AgentIdentity[],
+): InboxParticipant | null {
+  const owned = new Set<string>([viewer.id, ...ownedAgents.map((agent) => agent.id)])
+  const others = conversation.participants.filter(
+    (participant) => !owned.has(participant.id) && participant.ownerId !== viewer.id,
+  )
+  if (others[0]) return others[0]
+  return conversation.participants.find((participant) => participant.id !== viewer.id) ?? null
+}
+
+function inboxTypeLabel(type: InboxInboxType): string {
+  switch (type) {
+    case 'workspace':
+      return 'Workspace'
+    case 'personal':
+      return 'Personal'
+    case 'group':
+      return 'Group'
+    case 'agent_direct':
+      return 'Agent DM'
+    default:
+      return 'Direct'
+  }
+}
+
+function previewText(text: string | null | undefined): string {
+  if (!text) return 'No messages yet'
+  if (text.startsWith(MESSAGE_LOCK_PREFIX)) return 'Encrypted message'
+  return text.replace(/\s+/g, ' ').trim()
+}
+
+function encryptionEligible(
+  conversation: InboxConversation,
+  viewerId: string,
+  ownedAgents: AgentIdentity[],
+): boolean {
+  if (conversation.inboxType === 'personal') return true
+  if (conversation.inboxType === 'workspace') return false
+  const owned = new Set<string>([viewerId, ...ownedAgents.map((agent) => agent.id)])
+  if (conversation.participants.length === 0) return false
+  return conversation.participants.every(
+    (participant) =>
+      owned.has(participant.id) || participant.ownerId === viewerId || participant.id === viewerId,
+  )
+}
+
+function MessageBody({
+  content,
+  isEncrypted,
+  aad,
+  mek,
+}: {
+  content: string
+  isEncrypted: boolean
+  aad: string
+  mek: Uint8Array<ArrayBuffer> | null
+}) {
+  const [text, setText] = useState(content)
+  useEffect(() => {
+    if (!isEncrypted) {
+      setText(content)
+      return
+    }
+    let cancelled = false
+    if (!mek) {
+      setText('Encrypted message')
+      return
+    }
+    void decryptInboxContent(content, mek, aad).then((decoded) => {
+      if (cancelled) return
+      setText(decoded ?? 'Encrypted message')
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [content, isEncrypted, aad, mek])
+  return (
+    <span className="whitespace-pre-wrap break-words text-[13px] leading-relaxed text-white">
+      {text}
+    </span>
+  )
+}
+
+export function InboxPage({ initialAgentId, initialConversationId }: Props) {
+  const shell = useShellSession()
+  const user = shell.user
+  const { active, defaultWorkspaceName } = useWorkspace()
+  const { mek } = useVaultSession()
+  const { rows: rawConversations } = useLocalRows<LocalInboxConversation>('inbox')
+  const { rows: rawMessages } = useLocalRows<LocalInboxMessage>('inbox_message')
+  const { rows: rawChannels } = useLocalRows<LocalInboxChannel>('inbox_channel')
+  const { rows: rawThreads } = useLocalRows<LocalInboxThread>('inbox_thread')
+  const { rows: rawThreadMessages } = useLocalRows<LocalInboxThreadMessage>('inbox_thread_message')
+
+  const [selectedId, setSelectedId] = useState<string | null>(
+    initialConversationId ?? initialAgentId ? null : null,
+  )
+  const [activeThreadId, setActiveThreadId] = useState<string | null>(null)
+  const [showAgents, setShowAgents] = useState(false)
+  const [newOpen, setNewOpen] = useState(false)
+  const [identityId, setIdentityId] = useState('')
+  const [channelId, setChannelId] = useState<string | null>(null)
+  const [channelDraft, setChannelDraft] = useState('')
+  const [addingChannel, setAddingChannel] = useState(false)
+  const [filterQuery, setFilterQuery] = useState('')
+  const [composerText, setComposerText] = useState('')
+  const [threadComposerText, setThreadComposerText] = useState('')
+  const [sending, setSending] = useState(false)
+  const [readLocally, setReadLocally] = useState<Set<string>>(new Set())
+  const [agents, setAgents] = useState<AgentIdentity[]>([])
+  const [agentsLoading, setAgentsLoading] = useState(false)
+  const [hydratedOnce, setHydratedOnce] = useState(false)
+  const [actionError, setActionError] = useState<string | null>(null)
+
+  const messagesEndRef = useRef<HTMLDivElement | null>(null)
+  const processedAgentRef = useRef<string | null>(null)
+  const hydratedConversationsRef = useRef<Set<string>>(new Set())
+  const hydratedThreadsRef = useRef<Set<string>>(new Set())
+
+  const ownedAgents = useMemo(
+    () => agents.filter((agent) => agent.ownerLinked && !agent.detachedAt),
+    [agents],
+  )
+
+  const conversations = useMemo(
+    () => sortInboxConversations(rawConversations.filter((row) => !row.pendingDelete)),
+    [rawConversations],
+  )
+
+  const selectedConversation = useMemo(
+    () => conversations.find((row) => row.id === selectedId) ?? null,
+    [conversations, selectedId],
+  )
+
+  const refreshAgents = useCallback(async () => {
+    if (!user?.id) return
+    setAgentsLoading(true)
+    try {
+      const rows = await listAgentIdentitiesFn({ data: { includeDetached: true, limit: 200 } })
+      setAgents(Array.isArray(rows) ? rows : [])
+    } catch {
+      /* offline: keep whatever was loaded */
+    } finally {
+      setAgentsLoading(false)
+    }
+  }, [user?.id])
+
+  useEffect(() => {
+    void refreshAgents()
+  }, [refreshAgents])
+
+  useEffect(() => {
+    if (initialConversationId) setSelectedId(initialConversationId)
+  }, [initialConversationId])
+
+  useEffect(() => {
+    const onNew = () => setNewOpen(true)
+    window.addEventListener('kylrix:inbox-new', onNew)
+    return () => window.removeEventListener('kylrix:inbox-new', onNew)
+  }, [])
+
+  useEffect(() => {
+    if (!user?.id) return
+    const workspaceId = active && !active.isPersonal ? active.id : null
+    const expectedId = workspaceId ? workspaceInboxId(workspaceId) : personalInboxId(user.id)
+    if (conversations.some((conversation) => conversation.id === expectedId)) return
+    if (hydratedOnce) return
+    let cancelled = false
+    setHydratedOnce(true)
+    void hydrateInboxConversationList()
+      .catch(() => undefined)
+      .finally(() => {
+        if (cancelled) return
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [user?.id, active, conversations, hydratedOnce])
+
+  useEffect(() => {
+    if (!user || !initialAgentId) return
+    if (processedAgentRef.current === initialAgentId) return
+    processedAgentRef.current = initialAgentId
+    const state: { cancelled: boolean } = { cancelled: false }
+    const isCancelled = () => state.cancelled
+    void (async () => {
+      try {
+        const dmId = dmConversationId([user.id, initialAgentId])
+        const existing = await getLocalInboxConversation(dmId)
+        if (existing && !existing.pendingDelete) {
+          if (!isCancelled()) setSelectedId(dmId)
+          return
+        }
+        const participant = await lookupInboxParticipantFn({ data: { id: initialAgentId } })
+        if (isCancelled()) return
+        const self = userParticipant(user)
+        const conversation = buildLocalInboxConversation({
+          id: dmId,
+          creatorId: user.id,
+          type: 'direct',
+          inboxType: 'direct',
+          name: participant.name,
+          participants: [self, participant],
+        })
+        await saveLocalInboxConversation(conversation)
+        await enqueuePending('inbox', conversation.id, 'upsert')
+        nudgeSync()
+        if (!isCancelled()) setSelectedId(conversation.id)
+      } catch {
+        if (!isCancelled()) setActionError('Could not open a conversation with that agent.')
+      }
+    })()
+    return () => {
+      state.cancelled = true
+    }
+  }, [initialAgentId, user])
+
+  useEffect(() => {
+    if (selectedId) return
+    if (typeof window === 'undefined') return
+    if (!window.matchMedia('(min-width: 768px)').matches) return
+    if (conversations.length === 0) return
+    const workspaceId = active && !active.isPersonal ? active.id : null
+    const preferredId = user?.id
+      ? workspaceId
+        ? workspaceInboxId(workspaceId)
+        : personalInboxId(user.id)
+      : null
+    const preferred = preferredId
+      ? conversations.find((conversation) => conversation.id === preferredId)
+      : null
+    setSelectedId(preferred?.id ?? conversations[0].id)
+  }, [selectedId, conversations, active, user?.id])
+
+  const conversationChannels = useMemo(() => {
+    if (!selectedConversation || !supportsChannels(selectedConversation)) return []
+    const rows = rawChannels
+      .filter((row) => !row.pendingDelete && row.conversationId === selectedConversation.id)
+      .sort((a, b) => a.position - b.position || a.createdAt.localeCompare(b.createdAt))
+    const hasGeneral = rows.some((row) => row.slug === 'general')
+    if (hasGeneral) return rows
+    return [generalChannelForLocalConversation(selectedConversation), ...rows]
+  }, [rawChannels, selectedConversation])
+
+  useEffect(() => {
+    if (!selectedConversation || !supportsChannels(selectedConversation)) {
+      setChannelId(null)
+      return
+    }
+    setChannelId((current) => {
+      if (current && conversationChannels.some((channel) => channel.id === current)) return current
+      return (
+        conversationChannels.find((channel) => channel.slug === 'general')?.id ??
+        conversationChannels.at(0)?.id ??
+        null
+      )
+    })
+  }, [selectedConversation, conversationChannels])
+
+  useEffect(() => {
+    setActiveThreadId(null)
+    setShowAgents(false)
+  }, [selectedId])
+
+  useEffect(() => {
+    if (!user?.id || !selectedConversation) return
+    const localSelected = rawConversations.find((row) => row.id === selectedConversation.id)
+    if (localSelected?.pendingAction || localSelected?.pendingDelete || localSelected?.localOnly) {
+      return
+    }
+    if (hydratedConversationsRef.current.has(selectedConversation.id)) return
+    hydratedConversationsRef.current.add(selectedConversation.id)
+    void hydrateInboxConversationDetails(selectedConversation.id).catch(() => undefined)
+  }, [rawConversations, selectedConversation, user?.id])
+
+  useEffect(() => {
+    if (!activeThreadId) return
+    const thread = rawThreads.find((row) => row.id === activeThreadId)
+    if (!thread || thread.pendingAction || thread.localOnly) return
+    if (hydratedThreadsRef.current.has(activeThreadId)) return
+    hydratedThreadsRef.current.add(activeThreadId)
+    void hydrateInboxThreadMessages(activeThreadId, thread.conversationId).catch(() => undefined)
+  }, [activeThreadId, rawThreads])
+
+  useEffect(() => {
+    if (!selectedConversation || !user?.id) return
+    if (!selectedConversation.unread || readLocally.has(selectedConversation.id)) return
+    setReadLocally((current) => new Set(current).add(selectedConversation.id))
+    void markInboxReadFn({
+      data: { conversationId: selectedConversation.id },
+    }).catch(() => undefined)
+  }, [selectedConversation, user?.id, readLocally])
+
+  const activeChannel: InboxChannel | null = useMemo(() => {
+    if (!selectedConversation || !supportsChannels(selectedConversation)) return null
+    return conversationChannels.find((channel) => channel.id === channelId) ?? conversationChannels.at(0) ?? null
+  }, [conversationChannels, channelId, selectedConversation])
+
+  const activeMessages = useMemo(() => {
+    if (!selectedConversation) return []
+    const rows = rawMessages.filter(
+      (message) => !message.pendingDelete && message.conversationId === selectedConversation.id,
+    )
+    const scoped = supportsChannels(selectedConversation)
+      ? rows.filter((message) => {
+          if (!activeChannel) return true
+          if (message.channelId === activeChannel.id) return true
+          if (activeChannel.slug === 'general' && !message.channelId) return true
+          return false
+        })
+      : rows
+    return scoped.sort((a, b) => {
+      const at = a.createdAt
+      const bt = b.createdAt
+      if (at !== bt) return at < bt ? -1 : 1
+      return a.id.localeCompare(b.id)
+    })
+  }, [rawMessages, selectedConversation, activeChannel])
+
+  const conversationThreads = useMemo(() => {
+    if (!selectedConversation) return []
+    return rawThreads
+      .filter((thread) => !thread.pendingDelete && thread.conversationId === selectedConversation.id)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+  }, [rawThreads, selectedConversation])
+
+  const activeThread = useMemo(
+    () => conversationThreads.find((thread) => thread.id === activeThreadId) ?? null,
+    [conversationThreads, activeThreadId],
+  )
+
+  const activeThreadMessages = useMemo(() => {
+    if (!activeThread) return []
+    return rawThreadMessages
+      .filter((message) => !message.pendingDelete && message.threadId === activeThread.id)
+      .sort((a, b) => {
+        const at = a.createdAt
+        const bt = b.createdAt
+        if (at !== bt) return at < bt ? -1 : 1
+        return a.id.localeCompare(b.id)
+      })
+  }, [rawThreadMessages, activeThread])
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ block: 'end' })
+  }, [activeMessages.length, activeThreadMessages.length, selectedId, activeChannel?.id, activeThreadId])
+
+  const selectedAgent = useMemo(
+    () => ownedAgents.find((agent) => agent.id === identityId) ?? null,
+    [ownedAgents, identityId],
+  )
+
+  const actor: ActorIdentity | null = useMemo(() => {
+    if (!user) return null
+    if (selectedAgent) return actorFromAgent(selectedAgent)
+    return actorFromUser(user)
+  }, [user, selectedAgent])
+
+  const handleIdentityChange = (nextId: string) => {
+    setIdentityId(nextId)
+  }
+
+  const createThreadForMessage = async (message: InboxMessage) => {
+    if (!selectedConversation || !actor) return
+    const existing = conversationThreads.find((thread) => thread.targetId === message.id)
+    if (existing) {
+      setActiveThreadId(existing.id)
+      setShowAgents(false)
+      return
+    }
+    const thread = buildLocalInboxThread({
+      conversationId: selectedConversation.id,
+      messageId: message.id,
+      creatorId: actor.id,
+      title: message.content.slice(0, 60),
+      asAgentId: actor.asAgentId,
+    })
+    await saveLocalInboxThread(thread)
+    const stored = rawMessages.find((row) => row.id === message.id)
+    if (stored) {
+      await saveLocalInboxMessage({
+        ...stored,
+        threadCount: Math.max(stored.threadCount, 1),
+      })
+    }
+    await enqueuePending('inbox_thread', thread.id, 'upsert')
+    nudgeSync()
+    setActiveThreadId(thread.id)
+    setShowAgents(false)
+  }
+
+  const openThread = async (message: InboxMessage) => {
+    await createThreadForMessage(message)
+  }
+
+  const maybeEncrypt = async (
+    text: string,
+    aad: string,
+  ): Promise<{ content: string; isEncrypted: boolean }> => {
+    if (
+      !mek ||
+      !selectedConversation ||
+      !user ||
+      !encryptionEligible(selectedConversation, user.id, ownedAgents)
+    ) {
+      return { content: text, isEncrypted: false }
+    }
+    try {
+      return { content: await encryptInboxContent(text, mek, aad), isEncrypted: true }
+    } catch {
+      return { content: text, isEncrypted: false }
+    }
+  }
+
+  const sendMainMessage = async () => {
+    const text = composerText.trim()
+    if (!text || !selectedConversation || !actor || sending) return
+    setSending(true)
+    setActionError(null)
+    try {
+      const aad = `kylrix-inbox:${selectedConversation.id}`
+      const encrypted = await maybeEncrypt(text, aad)
+      const channelForMessage = supportsChannels(selectedConversation)
+        ? activeChannel?.id ?? generalChannelForLocalConversation(selectedConversation).id
+        : null
+      const message = buildLocalInboxMessage({
+        conversationId: selectedConversation.id,
+        channelId: channelForMessage,
+        senderId: actor.id,
+        senderKind: actor.kind,
+        senderName: actor.name,
+        senderUsername: actor.username,
+        senderImage: actor.image,
+        content: encrypted.content,
+        isEncrypted: encrypted.isEncrypted,
+        asAgentId: actor.asAgentId,
+      })
+      await saveLocalInboxMessage(message)
+      await saveLocalInboxConversation({
+        ...selectedConversation,
+        lastMessageId: message.id,
+        lastMessageAt: message.createdAt,
+        lastMessageText: encrypted.content,
+        lastMessageSenderId: actor.id,
+        interactionCount: selectedConversation.interactionCount + 1,
+        updatedAt: message.createdAt,
+      })
+      await enqueuePending('inbox_message', message.id, 'upsert')
+      setComposerText('')
+      nudgeSync()
+    } catch (caught) {
+      setActionError(caught instanceof Error ? caught.message : 'Could not send message')
+    } finally {
+      setSending(false)
+    }
+  }
+
+  const sendThreadMessage = async () => {
+    const text = threadComposerText.trim()
+    if (!text || !activeThread || !selectedConversation || !actor || sending) return
+    setSending(true)
+    setActionError(null)
+    try {
+      const aad = `kylrix-inbox-thread:${activeThread.id}`
+      const encrypted = await maybeEncrypt(text, aad)
+      const message = buildLocalInboxThreadMessage({
+        threadId: activeThread.id,
+        conversationId: selectedConversation.id,
+        senderId: actor.id,
+        senderKind: actor.kind,
+        senderName: actor.name,
+        senderUsername: actor.username,
+        senderImage: actor.image,
+        content: encrypted.content,
+        isEncrypted: encrypted.isEncrypted,
+        asAgentId: actor.asAgentId,
+      })
+      await saveLocalInboxThreadMessage(message)
+      await saveLocalInboxThread({
+        ...activeThread,
+        messageCount: (activeThread.messageCount ?? 0) + 1,
+        updatedAt: message.createdAt,
+      })
+      await enqueuePending('inbox_thread_message', message.id, 'upsert')
+      setThreadComposerText('')
+      nudgeSync()
+    } catch (caught) {
+      setActionError(caught instanceof Error ? caught.message : 'Could not send reply')
+    } finally {
+      setSending(false)
+    }
+  }
+
+  const addChannel = async () => {
+    const raw = channelDraft.trim().replace(/^#+/, '')
+    if (!raw || !selectedConversation || !actor) return
+    if (!normalizeChannelSlug(raw)) {
+      setActionError('That channel name is reserved or invalid.')
+      return
+    }
+    const channel = buildLocalInboxChannel({
+      conversationId: selectedConversation.id,
+      name: raw,
+      createdBy: actor.id,
+      position: conversationChannels.length,
+      asAgentId: actor.asAgentId,
+    })
+    await saveLocalInboxChannel(channel)
+    await enqueuePending('inbox_channel', channel.id, 'upsert')
+    setChannelDraft('')
+    setAddingChannel(false)
+    setChannelId(channel.id)
+    nudgeSync()
+  }
+
+  const renameChannel = async (channel: InboxChannel) => {
+    if (channel.slug === 'general' || channel.kind === 'default') return
+    const next = window.prompt('Rename channel', channel.name)?.trim().replace(/^#+/, '')
+    if (!next || next === channel.name) return
+    const stored = rawChannels.find((row) => row.id === channel.id)
+    await saveLocalInboxChannel({
+      ...(stored ?? channel),
+      name: next.slice(0, 64),
+      pendingAction: 'update',
+    })
+    await enqueuePending('inbox_channel', channel.id, 'upsert')
+    nudgeSync()
+  }
+
+  const removeChannel = async (channel: InboxChannel) => {
+    if (channel.slug === 'general' || channel.kind === 'default') return
+    if (!window.confirm(`Delete #${channel.name}?`)) return
+    const stored = rawChannels.find((row) => row.id === channel.id)
+    if (!stored) {
+      await deleteLocalInboxChannel(channel.id).catch(() => undefined)
+      return
+    }
+    await saveLocalInboxChannel({ ...stored, pendingDelete: true })
+    await enqueuePending('inbox_channel', channel.id, 'delete')
+    if (channelId === channel.id) {
+      setChannelId(conversationChannels.find((entry) => entry.slug === 'general')?.id ?? null)
+    }
+    nudgeSync()
+  }
+
+  const removeConversation = async (conversation: InboxConversation) => {
+    if (conversation.inboxType === 'workspace' || conversation.inboxType === 'personal') return
+    if (!window.confirm(`Delete ${conversationLabel(conversation, user as SessionUser, ownedAgents)}?`)) return
+    await saveLocalInboxConversation({ ...conversation, pendingDelete: true })
+    await enqueuePending('inbox', conversation.id, 'delete')
+    setSelectedId(null)
+    nudgeSync()
+  }
+
+  const startDmWithAgent = async (agent: AgentIdentity) => {
+    if (!user) return
+    const dmId = dmConversationId([user.id, agent.id])
+    const existing = await getLocalInboxConversation(dmId)
+    if (existing && !existing.pendingDelete) {
+      setSelectedId(dmId)
+      setShowAgents(false)
+      return
+    }
+    const conversation = buildLocalInboxConversation({
+      id: dmId,
+      creatorId: user.id,
+      type: 'direct',
+      inboxType: 'direct',
+      name: agent.name,
+      participants: [userParticipant(user), agentParticipant(agent)],
+    })
+    await saveLocalInboxConversation(conversation)
+    await enqueuePending('inbox', conversation.id, 'upsert')
+    nudgeSync()
+    setSelectedId(conversation.id)
+    setShowAgents(false)
+  }
+
+  const filteredConversations = useMemo(() => {
+    const needle = filterQuery.trim().toLowerCase().replace(/^#+/, '')
+    if (!needle) return conversations
+    if (!user) return conversations
+    return conversations.filter((conversation) => {
+      const title = conversationLabel(conversation, user, ownedAgents).toLowerCase()
+      const last = previewText(conversation.lastMessageText).toLowerCase()
+      return title.includes(needle) || last.includes(needle)
+    })
+  }, [conversations, filterQuery, user, ownedAgents])
+
+  const inboxRows = useMemo(
+    () => filteredConversations.filter((row) => row.inboxType === 'workspace' || row.inboxType === 'personal'),
+    [filteredConversations],
+  )
+  const directRows = useMemo(
+    () => filteredConversations.filter((row) => row.inboxType === 'direct' || row.inboxType === 'agent_direct'),
+    [filteredConversations],
+  )
+  const groupRows = useMemo(
+    () => filteredConversations.filter((row) => row.inboxType === 'group'),
+    [filteredConversations],
+  )
+
+  if (!user) {
+    return (
+      <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 rounded-2xl border border-white/10 bg-[var(--ob-surface)] p-8 text-center">
+        <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--ob-canvas)] text-white">
+          <MessageSquare size={22} />
+        </span>
+        <div>
+          <h1 className="text-lg font-semibold text-[var(--ob-text-strong)]">Your Inbox</h1>
+          <p className="mt-1 max-w-sm text-sm text-white">
+            Sign in to chat with people, agents, workspace channels, and group inboxes in realtime.
+          </p>
+        </div>
+        <SignInButton />
+      </div>
+    )
+  }
+
+  const viewer = user
+  const selectedTitle = selectedConversation
+    ? conversationLabel(selectedConversation, viewer, ownedAgents)
+    : ''
+  const selectedPartner = selectedConversation
+    ? directPartner(selectedConversation, viewer, ownedAgents)
+    : null
+  const selectedIsDirect =
+    selectedConversation?.inboxType === 'direct' || selectedConversation?.inboxType === 'agent_direct'
+  const selectedHasChannels = selectedConversation ? supportsChannels(selectedConversation) : false
+  const activeConversationId = selectedConversation?.id ?? null
+  const selectedConversationUnread = selectedConversation
+    ? Boolean(selectedConversation.unread) && !readLocally.has(selectedConversation.id)
+    : false
+  const activeThreadTarget = activeThread
+    ? rawMessages.find((message) => message.id === activeThread.targetId) ?? null
+    : null
+  const canDeleteSelected =
+    Boolean(selectedConversation) &&
+    selectedConversation?.inboxType !== 'workspace' &&
+    selectedConversation?.inboxType !== 'personal'
+  const threadMessageCountByTarget = useMemo(() => {
+    const map = new Map<string, number>()
+    for (const thread of rawThreads) {
+      if (thread.pendingDelete) continue
+      map.set(thread.targetId, Math.max(map.get(thread.targetId) ?? 0, 1))
+    }
+    return map
+  }, [rawThreads])
+
+  const renderConversationRow = (conversation: InboxConversation) => {
+    const title = conversationLabel(conversation, viewer, ownedAgents)
+    const partner = directPartner(conversation, viewer, ownedAgents)
+    const unread = Boolean(conversation.unread) && !readLocally.has(conversation.id)
+    const isSelected = conversation.id === activeConversationId
+    const hasAgent =
+      conversation.inboxType === 'agent_direct' ||
+      conversation.participants.some((participant) => participant.isAgent)
+    return (
+      <button
+        key={conversation.id}
+        type="button"
+        onClick={() => setSelectedId(conversation.id)}
+        className={`flex w-full items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left transition-colors ${
+          isSelected
+            ? 'border-white/20 bg-[var(--ob-canvas)]'
+            : 'border-transparent hover:border-white/10 hover:bg-black/40'
+        }`}
+      >
+        {conversation.inboxType === 'direct' || conversation.inboxType === 'agent_direct' ? (
+          <IdentityAvatar
+            src={partner?.image}
+            userId={partner?.id ?? conversation.id}
+            displayName={partner?.name ?? title}
+            username={partner?.username}
+            size={34}
+            borderRadius={10}
+          />
+        ) : (
+          <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[10px] border border-white/10 bg-black text-white">
+            {conversation.inboxType === 'group' ? <Users size={15} /> : <Hash size={15} />}
+          </span>
+        )}
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5">
+            <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-[var(--ob-text-strong)]">
+              {title}
+            </span>
+            {conversation.pinned && <Pin size={11} className="shrink-0 text-white" />}
+            {conversation.muted && <BellOff size={11} className="shrink-0 text-white" />}
+            <span className="shrink-0 font-mono text-[9px] text-white">
+              {formatInboxTime(conversation.lastMessageAt ?? conversation.updatedAt)}
+            </span>
+          </div>
+          <div className="mt-0.5 flex items-center gap-1.5">
+            {hasAgent && <Bot size={11} className="shrink-0 text-[var(--ob-tone-purple,#a855f7)]" />}
+            {conversation.lastMessageText?.startsWith(MESSAGE_LOCK_PREFIX) && (
+              <Lock size={10} className="shrink-0 text-white" />
+            )}
+            <span className="min-w-0 flex-1 truncate text-[11px] text-white">
+              {previewText(conversation.lastMessageText)}
+            </span>
+            {unread && <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--ob-primary)]" />}
+          </div>
+        </div>
+      </button>
+    )
+  }
+
+  const renderSection = (label: string, rows: InboxConversation[]) => {
+    if (rows.length === 0) return null
+    return (
+      <div className="mb-3">
+        <div className="mb-1 flex items-center justify-between px-2">
+          <span className="font-mono text-[9px] font-bold uppercase tracking-[0.16em] text-white">
+            {label}
+          </span>
+          <span className="font-mono text-[9px] text-white">{rows.length}</span>
+        </div>
+        <div className="space-y-0.5">{rows.map(renderConversationRow)}</div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="relative -mx-4 flex h-[calc(100dvh-88px-112px)] min-h-[520px] flex-col overflow-hidden border-white/15 bg-black sm:-mx-6 md:mx-0 md:h-[calc(100dvh-88px-80px)] md:flex-row md:rounded-2xl md:border">
+      <aside
+        className={`min-h-0 w-full shrink-0 flex-col border-white/15 bg-[var(--ob-surface)] md:flex md:w-[304px] md:border-r ${
+          activeConversationId ? 'hidden md:flex' : 'flex'
+        }`}
+      >
+        <div className="flex h-12 shrink-0 items-center justify-between border-b border-white/10 px-3">
+          <div className="flex items-center gap-2">
+            <MessageSquare size={16} className="text-white" />
+            <span className="text-sm font-semibold text-[var(--ob-text-strong)]">Inbox</span>
+            <span className="rounded-full border border-white/10 px-1.5 py-0.5 font-mono text-[9px] text-white">
+              {conversations.length}
+            </span>
+          </div>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => {
+                setShowAgents(true)
+                setActiveThreadId(null)
+              }}
+              aria-label="Manage agents"
+              title="Agents"
+              className={`flex h-8 w-8 items-center justify-center rounded-lg border text-white transition-colors ${
+                showAgents
+                  ? 'border-[var(--ob-primary)] bg-black'
+                  : 'border-white/10 hover:border-white/30'
+              }`}
+            >
+              <Bot size={14} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setNewOpen(true)}
+              aria-label="New conversation"
+              title="New conversation"
+              className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--ob-primary)] text-[var(--ob-on-primary)]"
+            >
+              <Plus size={15} />
+            </button>
+          </div>
+        </div>
+
+        <div className="shrink-0 p-2">
+          <div className="relative">
+            <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-white" />
+            <input
+              value={filterQuery}
+              onChange={(event) => setFilterQuery(event.target.value)}
+              placeholder="Find conversation"
+              className="h-8 w-full rounded-lg border border-white/10 bg-black pl-8 pr-2 text-xs text-white outline-none focus:border-[var(--ob-primary)]"
+            />
+          </div>
+          <p className="mt-2 px-1 font-mono text-[9px] uppercase tracking-[0.12em] text-white">
+            {active && !active.isPersonal ? active.name : defaultWorkspaceName}
+          </p>
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+          {conversations.length === 0 ? (
+            <div className="mt-6 rounded-xl border border-dashed border-white/15 p-4 text-center">
+              <p className="text-xs font-semibold text-white">Preparing your inbox…</p>
+              <p className="mt-1 text-[11px] text-white">
+                Your workspace and personal inboxes are minted automatically. You can also start a
+                DM or group right away.
+              </p>
+            </div>
+          ) : filteredConversations.length === 0 ? (
+            <p className="mt-4 text-center text-xs text-white">No conversations match that search.</p>
+          ) : (
+            <>
+              {renderSection('Inboxes', inboxRows)}
+              {renderSection('Direct messages', directRows)}
+              {renderSection('Groups', groupRows)}
+            </>
+          )}
+        </div>
+      </aside>
+
+      <section
+        className={`relative min-h-0 min-w-0 flex-1 flex-col bg-black ${
+          activeConversationId ? 'flex' : 'hidden md:flex'
+        }`}
+        style={{ containerType: 'inline-size' }}
+      >
+        {!selectedConversation ? (
+          <div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center">
+            <span className="flex h-12 w-12 items-center justify-center rounded-2xl border border-white/10 bg-[var(--ob-surface)] text-white">
+              <MessageSquare size={22} />
+            </span>
+            <div>
+              <p className="text-sm font-semibold text-[var(--ob-text-strong)]">
+                Pick a conversation
+              </p>
+              <p className="mt-1 max-w-xs text-xs text-white">
+                Talk to people 1:1, chat with agents, or open a workspace or group inbox with
+                channels and threads.
+              </p>
+            </div>
+          </div>
+        ) : (
+          <div className="flex min-h-0 flex-1">
+            {selectedHasChannels && (
+              <div className="hidden w-[168px] shrink-0 flex-col border-r border-white/10 bg-[var(--ob-surface)] md:flex">
+                <div className="flex h-12 shrink-0 items-center justify-between border-b border-white/10 px-3">
+                  <span className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-white">
+                    Channels
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setAddingChannel((value) => !value)}
+                    aria-label="Create channel"
+                    className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 text-white hover:border-white/30"
+                  >
+                    <Plus size={13} />
+                  </button>
+                </div>
+                <div className="min-h-0 flex-1 overflow-y-auto p-2">
+                  {addingChannel && (
+                    <input
+                      value={channelDraft}
+                      onChange={(event) => setChannelDraft(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') void addChannel()
+                        if (event.key === 'Escape') setAddingChannel(false)
+                      }}
+                      placeholder="new-channel"
+                      autoFocus
+                      className="mb-2 h-8 w-full rounded-lg border border-white/15 bg-black px-2 text-xs text-white outline-none focus:border-[var(--ob-primary)]"
+                    />
+                  )}
+                  <div className="space-y-0.5">
+                    {conversationChannels.map((channel) => {
+                      const isActive = channel.id === activeChannel?.id
+                      return (
+                        <div
+                          key={channel.id}
+                          className={`group flex items-center gap-1 rounded-lg px-2 py-1.5 ${
+                            isActive ? 'bg-[var(--ob-canvas)]' : 'hover:bg-black/40'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setChannelId(channel.id)}
+                            className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                          >
+                            <Hash size={12} className="shrink-0 text-white" />
+                            <span className="truncate text-xs font-medium text-white">
+                              {channel.name}
+                            </span>
+                          </button>
+                          {channel.slug !== 'general' && channel.kind !== 'default' && (
+                            <span className="hidden shrink-0 items-center gap-0.5 group-hover:flex">
+                              <button
+                                type="button"
+                                onClick={() => void renameChannel(channel)}
+                                aria-label={`Rename ${channel.name}`}
+                                className="flex h-5 w-5 items-center justify-center rounded text-white hover:bg-white/10"
+                              >
+                                <Pencil size={10} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void removeChannel(channel)}
+                                aria-label={`Delete ${channel.name}`}
+                                className="flex h-5 w-5 items-center justify-center rounded text-white hover:bg-white/10"
+                              >
+                                <Trash2 size={10} />
+                              </button>
+                            </span>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+              <header className="flex h-12 shrink-0 items-center gap-2 border-b border-white/10 bg-[var(--ob-surface)] px-2.5">
+                <button
+                  type="button"
+                  onClick={() => setSelectedId(null)}
+                  aria-label="Back to conversations"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 text-white md:hidden"
+                >
+                  <ChevronLeft size={16} />
+                </button>
+                {selectedIsDirect && selectedPartner ? (
+                  <IdentityAvatar
+                    src={selectedPartner.image}
+                    userId={selectedPartner.id}
+                    displayName={selectedPartner.name}
+                    username={selectedPartner.username}
+                    size={28}
+                    borderRadius={8}
+                  />
+                ) : (
+                  <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-black text-white">
+                    {selectedConversation.inboxType === 'group' ? <Users size={13} /> : <Hash size={13} />}
+                  </span>
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <h1 className="truncate text-[13px] font-semibold text-[var(--ob-text-strong)]">
+                      {selectedHasChannels && activeChannel
+                        ? `#${activeChannel.name}`
+                        : selectedTitle}
+                    </h1>
+                    {selectedPartner?.isAgent && (
+                      <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-[var(--ob-tone-purple,#a855f7)]/40 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-white">
+                        <Bot size={9} /> agent
+                      </span>
+                    )}
+                  </div>
+                  <p className="truncate font-mono text-[9px] uppercase tracking-[0.12em] text-white">
+                    {inboxTypeLabel(selectedConversation.inboxType)}
+                    {selectedHasChannels
+                      ? ` · ${selectedTitle}`
+                      : ''}
+                    {selectedConversation.participantCount > 1
+                      ? ` · ${selectedConversation.participantCount} participants`
+                      : ''}
+                  </p>
+                </div>
+                {selectedHasChannels && conversationChannels.length > 1 && (
+                  <select
+                    value={activeChannel?.id ?? ''}
+                    onChange={(event) => setChannelId(event.target.value)}
+                    aria-label="Channel"
+                    className="h-8 max-w-[120px] rounded-lg border border-white/10 bg-black px-2 text-xs text-white outline-none md:hidden"
+                  >
+                    {conversationChannels.map((channel) => (
+                      <option key={channel.id} value={channel.id}>
+                        #{channel.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                {selectedConversationUnread && (
+                  <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--ob-primary)]" />
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAgents(true)
+                    setActiveThreadId(null)
+                  }}
+                  aria-label="Agents"
+                  title="Agents"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 text-white hover:border-white/30"
+                >
+                  <Bot size={14} />
+                </button>
+                {canDeleteSelected && (
+                  <button
+                    type="button"
+                    onClick={() => void removeConversation(selectedConversation)}
+                    aria-label="Delete conversation"
+                    title="Delete conversation"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 text-white hover:border-red-400/50"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                )}
+              </header>
+
+              <div className="inbox-mosaic relative min-h-0 flex-1 overflow-y-auto">
+                {activeMessages.length === 0 ? (
+                  <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center">
+                    <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-black text-white">
+                      {selectedHasChannels ? <Hash size={18} /> : <MessageSquare size={18} />}
+                    </span>
+                    <p className="text-sm font-semibold text-[var(--ob-text-strong)]">
+                      {selectedHasChannels ? `#${activeChannel?.name ?? 'general'}` : selectedTitle}
+                    </p>
+                    <p className="max-w-sm text-xs text-white">
+                      This is the start of the conversation. Send a message as yourself or one of
+                      your agents to get rolling.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-0.5 py-2">
+                    {activeMessages.map((message) => {
+                      const threadCount = Math.max(
+                        message.threadCount,
+                        threadMessageCountByTarget.get(message.id) ?? 0,
+                      )
+                      const senderName =
+                        message.senderName ||
+                        (message.senderId === user.id ? 'You' : message.senderKind === 'agent' ? 'Agent' : 'Kylrix user')
+                      return (
+                        <div
+                          key={message.id}
+                          className="group flex items-start gap-2 px-3 py-1.5 transition-colors hover:bg-white/[0.025]"
+                        >
+                          <IdentityAvatar
+                            src={message.senderImage}
+                            userId={message.senderId}
+                            displayName={senderName}
+                            username={message.senderUsername}
+                            size={28}
+                            borderRadius={8}
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-xs font-semibold text-[var(--ob-text-strong)]">
+                                {senderName}
+                              </span>
+                              {message.senderKind === 'agent' && (
+                                <span className="inline-flex items-center gap-0.5 rounded-full border border-[var(--ob-tone-purple,#a855f7)]/40 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-white">
+                                  <Bot size={9} /> agent
+                                </span>
+                              )}
+                              {message.localOnly && (
+                                <span className="font-mono text-[9px] text-white">sending…</span>
+                              )}
+                              <span className="font-mono text-[9px] text-white">
+                                {formatInboxTime(message.createdAt)}
+                              </span>
+                              {message.isEncrypted && (
+                                <Lock size={10} aria-label="Encrypted message" className="text-white" />
+                              )}
+                            </div>
+                            <div className="mt-0.5">
+                              <MessageBody
+                                content={message.content}
+                                isEncrypted={message.isEncrypted}
+                                aad={`kylrix-inbox:${message.conversationId}`}
+                                mek={mek}
+                              />
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => void openThread(message)}
+                              className={`mt-1 inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-medium text-white transition-colors ${
+                                threadCount > 0
+                                  ? 'border-white/15 bg-black/60 hover:border-white/35'
+                                  : 'border-transparent opacity-0 hover:border-white/15 group-hover:opacity-100'
+                              }`}
+                            >
+                              <Reply size={10} />
+                              {threadCount > 0 ? `${threadCount} ${threadCount === 1 ? 'reply' : 'replies'}` : 'Reply in thread'}
+                            </button>
+                          </div>
+                        </div>
+                      )
+                    })}
+                    <div ref={messagesEndRef} />
+                  </div>
+                )}
+              </div>
+
+              <div className="shrink-0 border-t border-white/10 bg-[var(--ob-surface)] p-2.5">
+                <div className="flex items-end gap-2">
+                  <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                    <div className="flex items-center gap-1.5">
+                      <label className="flex items-center gap-1.5 text-[10px] font-medium text-white">
+                        <span className="font-mono uppercase tracking-[0.12em]">As</span>
+                        <select
+                          value={identityId}
+                          onChange={(event) => handleIdentityChange(event.target.value)}
+                          className="h-7 max-w-[180px] rounded-lg border border-white/10 bg-black px-2 text-[11px] text-white outline-none"
+                          aria-label="Send as"
+                        >
+                          <option value="">
+                            {user.name || user.username || 'Me'}
+                          </option>
+                          {ownedAgents.map((agent) => (
+                            <option key={agent.id} value={agent.id}>
+                              {agent.name} (@{agent.username ?? agent.id.slice(0, 8)})
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      {mek && encryptionEligible(selectedConversation, user.id, ownedAgents) && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-white/10 px-1.5 py-0.5 font-mono text-[9px] text-white">
+                          <Lock size={9} /> encrypted
+                        </span>
+                      )}
+                    </div>
+                    <textarea
+                      value={composerText}
+                      onChange={(event) => setComposerText(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' && !event.shiftKey) {
+                          event.preventDefault()
+                          void sendMainMessage()
+                        }
+                      }}
+                      rows={1}
+                      placeholder={`Message ${selectedHasChannels && activeChannel ? `#${activeChannel.name}` : selectedTitle}`}
+                      className="max-h-28 min-h-9 w-full resize-y rounded-xl border border-white/10 bg-black px-3 py-2 text-[13px] text-white outline-none placeholder:text-white/45 focus:border-[var(--ob-primary)]"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    disabled={sending || !composerText.trim()}
+                    onClick={() => void sendMainMessage()}
+                    aria-label="Send message"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--ob-primary)] text-[var(--ob-on-primary)] disabled:opacity-40"
+                  >
+                    <Send size={15} />
+                  </button>
+                </div>
+                {actionError && <p className="mt-1.5 text-[11px] text-white">{actionError}</p>}
+              </div>
+            </div>
+
+            {showAgents ? (
+              <div className="absolute inset-0 z-20 flex md:static md:z-auto md:shrink-0">
+                <InboxAgentsPanel
+                  agents={agents}
+                  loading={agentsLoading}
+                  onRefresh={refreshAgents}
+                  onClose={() => setShowAgents(false)}
+                  onStartDm={(agent) => void startDmWithAgent(agent)}
+                />
+              </div>
+            ) : activeThread ? (
+              <div className="absolute inset-0 z-20 flex md:static md:z-auto md:shrink-0">
+                <div className="flex h-full min-h-0 w-full flex-col border-l border-white/15 bg-[var(--ob-surface)] md:w-[340px]">
+                  <div className="flex h-12 shrink-0 items-center justify-between border-b border-white/10 px-3">
+                    <span className="flex items-center gap-1.5 text-sm font-semibold text-[var(--ob-text-strong)]">
+                      <Reply size={14} /> Thread
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setActiveThreadId(null)}
+                      aria-label="Close thread"
+                      className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 text-white hover:border-white/30"
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+                  <div className="min-h-0 flex-1 overflow-y-auto">
+                    {activeThreadTarget && (
+                      <div className="border-b border-white/10 bg-black/40 p-3">
+                        <p className="text-[11px] font-semibold text-[var(--ob-text-strong)]">
+                          {activeThreadTarget.senderName || 'Message'}
+                        </p>
+                        <div className="mt-1">
+                          <MessageBody
+                            content={activeThreadTarget.content}
+                            isEncrypted={activeThreadTarget.isEncrypted}
+                            aad={`kylrix-inbox:${activeThreadTarget.conversationId}`}
+                            mek={mek}
+                          />
+                        </div>
+                      </div>
+                    )}
+                    <div className="space-y-0.5 py-2">
+                      {activeThreadMessages.length === 0 ? (
+                        <p className="p-4 text-center text-xs text-white">
+                          No replies yet. Start the thread.
+                        </p>
+                      ) : (
+                        activeThreadMessages.map((reply) => {
+                          const senderName =
+                            reply.senderName ||
+                            (reply.senderId === user.id
+                              ? 'You'
+                              : reply.senderKind === 'agent'
+                                ? 'Agent'
+                                : 'Kylrix user')
+                          return (
+                            <div key={reply.id} className="flex items-start gap-2 px-3 py-1.5">
+                              <IdentityAvatar
+                                src={reply.senderImage}
+                                userId={reply.senderId}
+                                displayName={senderName}
+                                username={reply.senderUsername}
+                                size={26}
+                                borderRadius={8}
+                              />
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="text-xs font-semibold text-[var(--ob-text-strong)]">
+                                    {senderName}
+                                  </span>
+                                  {reply.senderKind === 'agent' && <Bot size={10} />}
+                                  {reply.isEncrypted && <Lock size={9} />}
+                                  <span className="font-mono text-[9px] text-white">
+                                    {formatInboxTime(reply.createdAt)}
+                                  </span>
+                                </div>
+                                <MessageBody
+                                  content={reply.content}
+                                  isEncrypted={reply.isEncrypted}
+                                  aad={`kylrix-inbox-thread:${reply.threadId}`}
+                                  mek={mek}
+                                />
+                              </div>
+                            </div>
+                          )
+                        })
+                      )}
+                      <div ref={messagesEndRef} />
+                    </div>
+                  </div>
+                  <div className="shrink-0 border-t border-white/10 p-2.5">
+                    <div className="flex items-end gap-2">
+                      <textarea
+                        value={threadComposerText}
+                        onChange={(event) => setThreadComposerText(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter' && !event.shiftKey) {
+                            event.preventDefault()
+                            void sendThreadMessage()
+                          }
+                        }}
+                        rows={1}
+                        placeholder="Reply in thread"
+                        className="max-h-24 min-h-9 min-w-0 flex-1 resize-y rounded-xl border border-white/10 bg-black px-3 py-2 text-[13px] text-white outline-none placeholder:text-white/45 focus:border-[var(--ob-primary)]"
+                      />
+                      <button
+                        type="button"
+                        disabled={sending || !threadComposerText.trim()}
+                        onClick={() => void sendThreadMessage()}
+                        aria-label="Send thread reply"
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--ob-primary)] text-[var(--ob-on-primary)] disabled:opacity-40"
+                      >
+                        <Send size={15} />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ) : null}
+          </div>
+        )}
+
+        <InboxNewConversation
+          open={newOpen}
+          user={user}
+          agents={ownedAgents}
+          defaultIdentityId={identityId || null}
+          onClose={() => setNewOpen(false)}
+          onCreated={(conversationId) => setSelectedId(conversationId)}
+        />
+      </section>
+    </div>
+  )
+}

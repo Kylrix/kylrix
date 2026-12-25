@@ -9,11 +9,6 @@ import {
   apiCreateAgentCheckpoint,
   apiGetAgentBrief,
   apiResumeAgentSession,
-  apiCreateChat,
-  apiCreateChatChannel,
-  apiDeleteChatChannel,
-  apiListChatChannels,
-  apiRenameChatChannel,
   apiCreateEvent,
   apiCreateFlow,
   apiCreateForm,
@@ -28,7 +23,6 @@ import {
   apiUpdateFlow,
   apiDeleteForm,
   apiGetAgentSession,
-  apiGetChat,
   apiGetEvent,
   apiGetFlow,
   apiGetForm,
@@ -40,8 +34,6 @@ import {
   apiUpdateAgentSession,
   apiUpdateEvent,
   apiUpdateForm,
-  apiListChatMessages,
-  apiListChats,
   apiListFlowRuns,
   apiListFlows,
   apiListFlowPrimitives,
@@ -51,7 +43,6 @@ import {
   apiListThreadMessages,
   apiListThreads,
   apiSendThreadMessage,
-  apiSendChatMessage,
   apiDeleteGoal,
   apiDeleteIdea,
   apiListAgentMessages,
@@ -111,6 +102,44 @@ import {
   resolveMek,
   scopeOk,
 } from '../../../server/api-v1'
+import {
+  agentApiChangeOwnership,
+  agentApiDelete,
+  agentApiDeleteContext,
+  agentApiDeleteMemory,
+  agentApiGet,
+  agentApiGrantPermission,
+  agentApiList,
+  agentApiListContexts,
+  agentApiListMemories,
+  agentApiListOwnershipEvents,
+  agentApiListPermissions,
+  agentApiMint,
+  agentApiRevokePermission,
+  agentApiRotateKeychain,
+  agentApiSetContext,
+  agentApiSetMemory,
+  agentApiUnlockKeychain,
+  agentApiUpdate,
+  agentApiUpgradeStandalone,
+  inboxApiCreateChannel,
+  inboxApiCreateConversation,
+  inboxApiCreateThread,
+  inboxApiDeleteChannel,
+  inboxApiDeleteConversation,
+  inboxApiEnsureWorkspaceInbox,
+  inboxApiGetConversation,
+  inboxApiGetThread,
+  inboxApiListChannels,
+  inboxApiListConversations,
+  inboxApiListMessages,
+  inboxApiListThreadMessages,
+  inboxApiListThreads,
+  inboxApiMarkRead,
+  inboxApiRenameChannel,
+  inboxApiSendMessage,
+  inboxApiSendThreadMessage,
+} from '../../../server/inbox-api'
 import type { BearerAuth } from '../../../server/pats'
 import {
   TokenRateLimitError,
@@ -456,9 +485,11 @@ async function handle(request: Request, method: string, splat: string): Promise<
         '/forms',
         '/flows',
         '/chats',
+        '/inbox',
         '/threads',
         '/vault',
         '/agents/sessions',
+        '/agents/identities',
         '/tags',
         '/totp',
         '/trash',
@@ -1838,57 +1869,106 @@ async function handle(request: Request, method: string, splat: string): Promise<
       }
     }
 
-    if (resource === 'chats') {
+    if (resource === 'chats' || resource === 'inbox') {
+      if (resource === 'inbox' && id === 'threads') {
+        const threadId = segments[2]
+        const leaf = segments[3]
+        if (method === 'GET' && threadId && !leaf) {
+          requireScope(auth, 'chats', 'read')
+          return json(await inboxApiGetThread(auth, threadId))
+        }
+        if (threadId && leaf === 'messages' && method === 'GET') {
+          requireScope(auth, 'chats', 'read')
+          const url = new URL(request.url)
+          const limitParam = Number(url.searchParams.get('limit'))
+          return json(
+            await inboxApiListThreadMessages(
+              auth,
+              threadId,
+              Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined,
+            ),
+          )
+        }
+        if (threadId && leaf === 'messages' && method === 'POST') {
+          requireScope(auth, 'chats', 'write')
+          return json(await inboxApiSendThreadMessage(auth, threadId, await bodyOf(request)), 201)
+        }
+        return json({ error: 'Not found' }, 404)
+      }
       if (!id && method === 'GET') {
         requireScope(auth, 'chats', 'read')
         const limitParam = Number(new URL(request.url).searchParams.get('limit'))
         return json(
-          await apiListChats(auth.userId, {
+          await inboxApiListConversations(auth, {
             limit: Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined,
           }),
         )
       }
       if (!id && method === 'POST') {
         requireScope(auth, 'chats', 'write')
-        return json(await apiCreateChat(auth.userId, await bodyOf(request)), 201)
+        const body = await bodyOf(request)
+        if (
+          resource === 'inbox' &&
+          (body.inboxType === 'workspace' || body.inboxType === 'personal')
+        ) {
+          return json(await inboxApiEnsureWorkspaceInbox(auth, body), 201)
+        }
+        return json(await inboxApiCreateConversation(auth, body), 201)
       }
       if (id && !segments[2] && method === 'GET') {
         requireScope(auth, 'chats', 'read')
-        return json(await apiGetChat(auth.userId, id))
+        return json(await inboxApiGetConversation(auth, id))
       }
-      if (id && segments[2] === 'messages' && method === 'GET') {
+      if (id && !segments[2] && method === 'DELETE') {
+        requireScope(auth, 'chats', 'write')
+        return json(await inboxApiDeleteConversation(auth, id))
+      }
+      if (id && segments[2] === 'read' && !segments[3] && method === 'POST') {
+        requireScope(auth, 'chats', 'write')
+        return json(await inboxApiMarkRead(auth, id))
+      }
+      if (id && segments[2] === 'messages' && !segments[3] && method === 'GET') {
         requireScope(auth, 'chats', 'read')
         const url = new URL(request.url)
-        const channelId = url.searchParams.get('channelId') ?? undefined
         const limitParam = Number(url.searchParams.get('limit'))
         return json(
-          await apiListChatMessages(
-            auth.userId,
-            id,
-            channelId,
-            Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined,
-          ),
+          await inboxApiListMessages(auth, id, {
+            channelId: url.searchParams.get('channelId'),
+            before: url.searchParams.get('before'),
+            limit: Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined,
+            asAgentId: url.searchParams.get('asAgentId'),
+          }),
         )
       }
-      if (id && segments[2] === 'messages' && method === 'POST') {
+      if (id && segments[2] === 'messages' && !segments[3] && method === 'POST') {
         requireScope(auth, 'chats', 'write')
-        return json(await apiSendChatMessage(auth.userId, id, await bodyOf(request)), 201)
+        return json(await inboxApiSendMessage(auth, id, await bodyOf(request)), 201)
       }
       if (id && segments[2] === 'channels' && !segments[3] && method === 'GET') {
         requireScope(auth, 'chats', 'read')
-        return json(await apiListChatChannels(auth.userId, id))
+        return json(await inboxApiListChannels(auth, id))
       }
       if (id && segments[2] === 'channels' && !segments[3] && method === 'POST') {
         requireScope(auth, 'chats', 'write')
-        return json(await apiCreateChatChannel(auth.userId, id, await bodyOf(request)), 201)
+        return json(await inboxApiCreateChannel(auth, id, await bodyOf(request)), 201)
       }
       if (id && segments[2] === 'channels' && segments[3] && method === 'PATCH') {
         requireScope(auth, 'chats', 'write')
-        return json(await apiRenameChatChannel(auth.userId, id, segments[3], await bodyOf(request)))
+        return json(
+          await inboxApiRenameChannel(auth, id, segments[3], await bodyOf(request)),
+        )
       }
       if (id && segments[2] === 'channels' && segments[3] && method === 'DELETE') {
         requireScope(auth, 'chats', 'write')
-        return json(await apiDeleteChatChannel(auth.userId, id, segments[3]))
+        return json(await inboxApiDeleteChannel(auth, id, segments[3]))
+      }
+      if (id && segments[2] === 'threads' && !segments[3] && method === 'GET') {
+        requireScope(auth, 'chats', 'read')
+        return json(await inboxApiListThreads(auth, id))
+      }
+      if (id && segments[2] === 'threads' && !segments[3] && method === 'POST') {
+        requireScope(auth, 'chats', 'write')
+        return json(await inboxApiCreateThread(auth, await bodyOf(request)), 201)
       }
     }
 
@@ -1927,9 +2007,130 @@ async function handle(request: Request, method: string, splat: string): Promise<
     }
 
     if (resource === 'agents') {
-      const [, sub, agentId, leaf] = segments
+      const [, sub, agentId, leaf, tail] = segments
       const canProvision = auth.scopes.includes('agents:provision')
       const isAgentActor = Boolean(auth.agentId) || auth.category === 'agent_enclave_token'
+      if (sub === 'identities') {
+        if (!agentId) {
+          if (method === 'GET') {
+            requireScope(auth, 'agents', 'read')
+            const url = new URL(request.url)
+            const includeDetached =
+              url.searchParams.get('includeDetached') === 'true' ||
+              url.searchParams.get('includeDetached') === '1'
+            const limitParam = Number(url.searchParams.get('limit'))
+            return json(
+              await agentApiList(auth, {
+                includeDetached,
+                limit: Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined,
+              }),
+            )
+          }
+          if (method === 'POST') {
+            requireScope(auth, 'agents', 'write')
+            return json(await agentApiMint(auth, await bodyOf(request)), 201)
+          }
+        }
+        if (agentId && !leaf) {
+          if (method === 'GET') {
+            requireScope(auth, 'agents', 'read')
+            return json(await agentApiGet(auth, agentId))
+          }
+          if (method === 'PATCH') {
+            requireScope(auth, 'agents', 'write')
+            return json(await agentApiUpdate(auth, agentId, await bodyOf(request)))
+          }
+          if (method === 'DELETE') {
+            requireScope(auth, 'agents', 'write')
+            return json(await agentApiDelete(auth, agentId))
+          }
+        }
+        if (agentId && leaf === 'memories') {
+          if (!tail && method === 'GET') {
+            requireScope(auth, 'agents', 'read')
+            const url = new URL(request.url)
+            const limitParam = Number(url.searchParams.get('limit'))
+            return json(
+              await agentApiListMemories(auth, agentId, {
+                key: url.searchParams.get('key') ?? undefined,
+                limit: Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined,
+              }),
+            )
+          }
+          if (!tail && method === 'POST') {
+            requireScope(auth, 'agents', 'write')
+            return json(await agentApiSetMemory(auth, agentId, await bodyOf(request)), 201)
+          }
+          if (method === 'DELETE') {
+            requireScope(auth, 'agents', 'write')
+            const body = await bodyOf(request)
+            if (tail) body.id = tail
+            return json(await agentApiDeleteMemory(auth, agentId, body))
+          }
+        }
+        if (agentId && leaf === 'contexts') {
+          if (!tail && method === 'GET') {
+            requireScope(auth, 'agents', 'read')
+            const url = new URL(request.url)
+            const limitParam = Number(url.searchParams.get('limit'))
+            return json(
+              await agentApiListContexts(auth, agentId, {
+                key: url.searchParams.get('key') ?? undefined,
+                limit: Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined,
+              }),
+            )
+          }
+          if (!tail && method === 'POST') {
+            requireScope(auth, 'agents', 'write')
+            return json(await agentApiSetContext(auth, agentId, await bodyOf(request)), 201)
+          }
+          if (method === 'DELETE') {
+            requireScope(auth, 'agents', 'write')
+            const body = await bodyOf(request)
+            if (tail) body.id = tail
+            return json(await agentApiDeleteContext(auth, agentId, body))
+          }
+        }
+        if (agentId && leaf === 'permissions') {
+          if (!tail && method === 'GET') {
+            requireScope(auth, 'agents', 'read')
+            return json(await agentApiListPermissions(auth, agentId))
+          }
+          if (!tail && method === 'POST') {
+            requireScope(auth, 'agents', 'write')
+            return json(await agentApiGrantPermission(auth, agentId, await bodyOf(request)), 201)
+          }
+          if (method === 'DELETE') {
+            requireScope(auth, 'agents', 'write')
+            const body = await bodyOf(request)
+            if (tail) body.id = tail
+            return json(await agentApiRevokePermission(auth, agentId, body))
+          }
+        }
+        if (agentId && leaf === 'ownership') {
+          if (method === 'GET') {
+            requireScope(auth, 'agents', 'read')
+            return json(await agentApiListOwnershipEvents(auth, agentId))
+          }
+          if (method === 'POST') {
+            requireScope(auth, 'agents', 'write')
+            return json(await agentApiChangeOwnership(auth, agentId, await bodyOf(request)))
+          }
+        }
+        if (agentId && leaf === 'keychain' && tail === 'unlock' && method === 'POST') {
+          requireScope(auth, 'agents', 'write')
+          return json(await agentApiUnlockKeychain(auth, agentId))
+        }
+        if (agentId && leaf === 'keychain' && tail === 'rotate' && method === 'POST') {
+          requireScope(auth, 'agents', 'write')
+          return json(await agentApiRotateKeychain(auth, agentId))
+        }
+        if (agentId && leaf === 'standalone' && !tail && method === 'POST') {
+          requireScope(auth, 'agents', 'write')
+          return json(await agentApiUpgradeStandalone(auth, agentId, await bodyOf(request)))
+        }
+        return json({ error: 'Not found' }, 404)
+      }
       if (sub === 'keys' && !agentId && method === 'POST') {
         if (isAgentActor) throw new ApiError(403, 'Agent tokens cannot mint provisioning keys')
         if (!canProvision) throw new ApiError(403, 'This token lacks the agents:provision permission')

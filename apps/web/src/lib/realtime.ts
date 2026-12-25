@@ -1,5 +1,6 @@
 import { applyRemoteTrashChange } from './local-first/trash-cache'
 import { applyRemoteObjectChange } from './local-first/remote-cache'
+import { applyRemoteInboxChange } from './local-first/inbox-remote'
 import { configuredRealtimeHost } from './deployment-mode'
 import { canonicalRealtimePayload } from './realtime-signature'
 import { getRealtimeAuth, pollRealtimeEvents } from '../server/realtime-feed'
@@ -58,6 +59,20 @@ const KIND_ALIASES: Record<string, string> = {
   agentic_sessions: 'agent',
   agentsession: 'agent',
   agentsessions: 'agent',
+  inbox: 'inbox',
+  inboxes: 'inbox',
+  conversation: 'inbox',
+  conversations: 'inbox',
+  inbox_conversation: 'inbox',
+  inbox_conversations: 'inbox',
+  inbox_message: 'inbox_message',
+  inbox_messages: 'inbox_message',
+  inbox_channel: 'inbox_channel',
+  inbox_channels: 'inbox_channel',
+  inbox_thread: 'inbox_thread',
+  inbox_threads: 'inbox_thread',
+  inbox_thread_message: 'inbox_thread_message',
+  inbox_thread_messages: 'inbox_thread_message',
   workspace: 'workspace',
   workspaces: 'workspace',
   project: 'workspace',
@@ -200,6 +215,7 @@ function dispatchRemote(detail: RemoteRealtimeDetail): void {
   window.dispatchEvent(new CustomEvent<RemoteRealtimeDetail>('kylrix-remote-change', { detail }))
   void applyRemoteTrashChange(detail).catch(() => undefined)
   void applyRemoteObjectChange(detail).catch(() => undefined)
+  void applyRemoteInboxChange(detail).catch(() => undefined)
 }
 
 export function connectRealtime(userId: string | null): () => void {

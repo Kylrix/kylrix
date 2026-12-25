@@ -5,14 +5,19 @@ import type { SQL } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
 import { profiles, user } from './db/schema'
+import { queryAgentDirectory } from './agent-identity.server'
 
 export type UserSearchResult = {
   id: string
+  kind: 'user' | 'agent'
   name: string
   username: string | null
   image: string | null
   updatedAt: string
   isSelf: boolean
+  isAgent?: boolean
+  ownerId?: string | null
+  isStandalone?: boolean
 }
 
 export type DirectoryUserRow = {
@@ -193,6 +198,36 @@ export const __serverFn_searchUsers_validator = (input: unknown) => {
       ),
     }
   }
+function scoreDirectoryAgent(
+  row: Awaited<ReturnType<typeof queryAgentDirectory>>[number],
+  raw: string,
+  tokens: string[],
+): number {
+  const rawLower = raw.toLowerCase()
+  const handle = rawLower.replace(/^@+/, '')
+  const username = (row.username ?? '').toLowerCase()
+  const name = row.name.toLowerCase()
+  let score = 0
+  if (row.id.toLowerCase() === rawLower) score += 1200
+  if (row.email && row.email.toLowerCase() === rawLower) score += 1100
+  if (username && handle) {
+    if (username === handle) score += 1020
+    else if (username.startsWith(handle)) score += 640
+    else if (username.includes(handle)) score += 380
+  }
+  if (name && rawLower) {
+    if (name === rawLower) score += 540
+    else if (name.startsWith(rawLower)) score += 360
+    else if (name.includes(rawLower)) score += 200
+  }
+  for (const token of tokens) {
+    if (username.includes(token)) score += 22
+    if (name.includes(token)) score += 12
+    if (row.agentType.toLowerCase().includes(token)) score += 6
+  }
+  return score
+}
+
 export const __serverFn_searchUsers_handler = async ({ data }: { data: ReturnType<typeof __serverFn_searchUsers_validator> }): Promise<UserSearchResult[]> => {
     const session = await auth.api.getSession({ headers: getRequestHeaders() })
     if (!session) return []
@@ -202,36 +237,50 @@ export const __serverFn_searchUsers_handler = async ({ data }: { data: ReturnTyp
     const probe = raw.replace(/^@+/, '').trim()
     if (!probe || probe.length < MIN_SEARCH_LENGTH || tokens.length === 0) return []
 
-    const rows = await queryUserDirectory({
-      tokens,
-      rawQuery: raw,
-      fetchLimit: Math.min(MAX_FETCH_LIMIT, Math.max(30, data.limit * 4)),
-    })
-    if (rows.length === 0) return []
+    const fetchLimit = Math.min(MAX_FETCH_LIMIT, Math.max(30, data.limit * 4))
+    const [rows, agentRows] = await Promise.all([
+      queryUserDirectory({ tokens, rawQuery: raw, fetchLimit }),
+      queryAgentDirectory(raw, fetchLimit).catch(() => []),
+    ])
+    if (rows.length === 0 && agentRows.length === 0) return []
 
-    const ranked = rows
-      .map((row) => ({ row, score: scoreDirectoryUser(row, raw, tokens) }))
-      .sort(
-        (a, b) =>
-          b.score - a.score ||
-          (a.row.username ?? a.row.profileUsername ?? '').localeCompare(
-            b.row.username ?? b.row.profileUsername ?? '',
-          ) ||
-          a.row.name.localeCompare(b.row.name),
-      )
-      .slice(0, data.limit)
-      .map(({ row }) => row)
-
-    return ranked.map((row) => {
+    const people = rows.map((row) => {
       const username = row.username ?? row.profileUsername ?? row.displayUsername ?? null
-      return {
+      const result: UserSearchResult = {
         id: row.id,
+        kind: 'user',
         name: (row.name || row.profileDisplayName || username || 'Kylrix user').trim(),
         username,
         image: row.image ?? row.profileAvatar ?? null,
         updatedAt: toIsoTimestamp(row.updatedAt),
         isSelf: row.id === session.user.id,
       }
+      return { result, score: scoreDirectoryUser(row, raw, tokens) }
     })
+    const agents = agentRows.map((row) => {
+      const result: UserSearchResult = {
+        id: row.id,
+        kind: 'agent',
+        name: (row.name || (row.username ? `@${row.username}` : 'Agent')).trim(),
+        username: row.username,
+        image: row.avatarUrl,
+        updatedAt: row.updatedAt,
+        isSelf: row.id === session.user.id,
+        isAgent: true,
+        ownerId: row.ownerId,
+        isStandalone: row.isStandalone,
+      }
+      return { result, score: scoreDirectoryAgent(row, raw, tokens) }
+    })
+
+    return [...people, ...agents]
+      .sort(
+        (a, b) =>
+          b.score - a.score ||
+          (a.result.username ?? '').localeCompare(b.result.username ?? '') ||
+          a.result.name.localeCompare(b.result.name),
+      )
+      .slice(0, data.limit)
+      .map(({ result }) => result)
   }
 export const searchUsers = createServerFn({ method: 'GET' }).validator(__serverFn_searchUsers_validator).handler(__serverFn_searchUsers_handler)

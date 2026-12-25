@@ -110,6 +110,16 @@ CREATE TABLE agents (
     status TEXT DEFAULT 'idle',
     is_public INTEGER DEFAULT 0,
     is_guest INTEGER DEFAULT 0,
+    username TEXT,
+    display_name TEXT,
+    email TEXT,
+    bio TEXT,
+    avatar_url TEXT,
+    agent_type TEXT,
+    is_standalone INTEGER NOT NULL DEFAULT 0,
+    owner_linked INTEGER NOT NULL DEFAULT 1,
+    detached_at TEXT,
+    last_seen_at TEXT,
     created_at TEXT,
     updated_at TEXT
   );
@@ -229,8 +239,14 @@ CREATE TABLE conversation_members (
   id TEXT PRIMARY KEY,
   conversation_id TEXT NOT NULL,
   user_id TEXT NOT NULL,
-  role TEXT DEFAULT 'member'
-, joined_at INTEGER);
+  role TEXT DEFAULT 'member',
+  joined_at INTEGER,
+  member_kind TEXT NOT NULL DEFAULT 'user',
+  agent_id TEXT,
+  last_read_at TEXT,
+  is_pinned INTEGER NOT NULL DEFAULT 0,
+  is_muted INTEGER NOT NULL DEFAULT 0
+);
 
 CREATE TABLE conversations (
   id TEXT PRIMARY KEY,
@@ -268,7 +284,8 @@ CREATE TABLE conversations (
   is_workspace INTEGER DEFAULT 0,
   created_at TEXT,
   updated_at TEXT
-, title TEXT, is_deleted INTEGER DEFAULT 0, project_id TEXT, workspace_id TEXT, metadata TEXT);
+, title TEXT, is_deleted INTEGER DEFAULT 0, project_id TEXT, workspace_id TEXT, metadata TEXT,
+  inbox_type TEXT NOT NULL DEFAULT 'direct', dm_key TEXT, interaction_count INTEGER NOT NULL DEFAULT 0);
 
 CREATE TABLE coupons (
   id TEXT PRIMARY KEY,
@@ -515,6 +532,9 @@ CREATE TABLE messages (
   metadata TEXT,
   is_bookmark INTEGER DEFAULT 0,
   channel_id TEXT,
+  sender_kind TEXT NOT NULL DEFAULT 'user',
+  is_encrypted INTEGER NOT NULL DEFAULT 0,
+  thread_count INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
@@ -1384,8 +1404,10 @@ CREATE TABLE IF NOT EXISTS thread_messages (
   id TEXT PRIMARY KEY,
   thread_id TEXT NOT NULL,
   sender_id TEXT NOT NULL,
+  sender_kind TEXT NOT NULL DEFAULT 'user',
   content TEXT NOT NULL,
   metadata TEXT,
+  is_encrypted INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
@@ -1866,3 +1888,78 @@ CREATE TABLE IF NOT EXISTS admin_email_settings (
   value TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+
+
+-- Inbox / agent identity extensions
+CREATE INDEX IF NOT EXISTS conversations_rank_idx ON conversations(interaction_count, last_message_at);
+CREATE INDEX IF NOT EXISTS conversations_dm_key_idx ON conversations(dm_key);
+CREATE INDEX IF NOT EXISTS inbox_channels_conversation_idx ON inbox_channels(conversation_id);
+CREATE INDEX IF NOT EXISTS threads_target_idx ON threads(target_kind, target_id);
+CREATE INDEX IF NOT EXISTS messages_conversation_channel_created_idx ON messages(conversation_id, channel_id, created_at);
+CREATE TABLE IF NOT EXISTS agent_memories (
+  id TEXT PRIMARY KEY,
+  agent_id TEXT NOT NULL,
+  owner_id TEXT NOT NULL,
+  key TEXT NOT NULL,
+  content TEXT NOT NULL DEFAULT '',
+  metadata TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS agent_memories_agent_key_idx ON agent_memories(agent_id, key);
+
+CREATE TABLE IF NOT EXISTS agent_contexts (
+  id TEXT PRIMARY KEY,
+  agent_id TEXT NOT NULL,
+  owner_id TEXT NOT NULL,
+  key TEXT NOT NULL,
+  content TEXT NOT NULL DEFAULT '',
+  metadata TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS agent_contexts_agent_key_idx ON agent_contexts(agent_id, key);
+
+CREATE TABLE IF NOT EXISTS agent_permissions (
+  id TEXT PRIMARY KEY,
+  agent_id TEXT NOT NULL,
+  principal_id TEXT NOT NULL,
+  principal_kind TEXT NOT NULL DEFAULT 'user',
+  permission TEXT NOT NULL DEFAULT 'read',
+  granted_by TEXT,
+  created_at TEXT NOT NULL,
+  revoked_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS agent_permissions_principal_idx ON agent_permissions(agent_id, principal_id, principal_kind);
+CREATE INDEX IF NOT EXISTS agent_permissions_agent_idx ON agent_permissions(agent_id);
+
+CREATE TABLE IF NOT EXISTS agent_ownership_events (
+  id TEXT PRIMARY KEY,
+  agent_id TEXT NOT NULL,
+  action TEXT NOT NULL DEFAULT 'detach',
+  requested_by TEXT NOT NULL,
+  requester_kind TEXT NOT NULL DEFAULT 'user',
+  owner_consent_at TEXT,
+  agent_consent_at TEXT,
+  owner_consent_by TEXT,
+  target_owner_id TEXT,
+  status TEXT NOT NULL DEFAULT 'pending',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  resolved_at TEXT
+);
+CREATE INDEX IF NOT EXISTS agent_ownership_events_agent_idx ON agent_ownership_events(agent_id, status);
+
+CREATE TABLE IF NOT EXISTS agent_keychains (
+  id TEXT PRIMARY KEY,
+  agent_id TEXT NOT NULL,
+  key_id TEXT NOT NULL,
+  public_key TEXT NOT NULL,
+  sealed_mek TEXT NOT NULL,
+  algorithm TEXT NOT NULL DEFAULT 'X25519',
+  mode TEXT NOT NULL DEFAULT 'managed',
+  status TEXT NOT NULL DEFAULT 'active',
+  created_at TEXT NOT NULL,
+  rotated_at TEXT
+);
+CREATE INDEX IF NOT EXISTS agent_keychains_agent_idx ON agent_keychains(agent_id, status);

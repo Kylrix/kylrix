@@ -18,7 +18,7 @@ export type RealtimeBroadcastInput = {
   tableId?: string
 }
 
-const DEFAULT_REALTIME_HOST = 'realtime.kylrix.space'
+const DEFAULT_REALTIME_HOST = 'realtime.kylrix.tech'
 const DEAD_HOSTS = new Set(['kylrix-party.kylrix.workers.dev'])
 const BROADCAST_TIMEOUT_MS = 1_500
 const FAILURE_COOLDOWN_MS = 30_000

@@ -22,6 +22,7 @@ import {
 import { getPersonalWorkspaceGrants, getWorkspaceCapabilities } from './workspaces.server'
 import { ensureGoalEncryptionSchema } from './db/migrate-workspaces'
 import { normalizeUserQueryTokens, queryUserDirectory, toIsoTimestamp } from './user-search.server'
+import { queryAgentDirectory } from './agent-identity.server'
 
 export type SearchHitKind =
   | 'idea'
@@ -33,6 +34,7 @@ export type SearchHitKind =
   | 'vault'
   | 'totp'
   | 'user'
+  | 'agent'
 
 export type SearchHit = {
   kind: SearchHitKind
@@ -47,6 +49,9 @@ export type SearchHit = {
   username?: string | null
   image?: string | null
   isSelf?: boolean
+  isAgent?: boolean
+  isStandalone?: boolean
+  agentType?: string | null
 }
 
 export type SearchResponse = {
@@ -55,7 +60,7 @@ export type SearchResponse = {
 }
 
 export type SearchUserCacheRow = {
-  kind: 'user'
+  kind: 'user' | 'agent'
   id: string
   name: string
   username: string | null
@@ -64,6 +69,10 @@ export type SearchUserCacheRow = {
   workspaceNames: string[]
   updatedAt: string
   isSelf: boolean
+  isAgent?: boolean
+  ownerId?: string | null
+  isStandalone?: boolean
+  agentType?: string | null
 }
 
 type SearchUserAggregate = SearchUserCacheRow
@@ -111,7 +120,7 @@ function relevanceOf(hit: Omit<SearchHit, 'score'>, query: string, tokens: strin
   if (title === needle) score += 120
   else if (title.startsWith(needle)) score += 70
   else if (title.includes(needle)) score += 40
-  if (hit.kind === 'user') {
+  if (hit.kind === 'user' || hit.kind === 'agent') {
     const username = (hit.username ?? '').toLowerCase()
     const handle = needle.replace(/^@+/, '')
     if (username && handle) {
@@ -245,8 +254,14 @@ async function loadSearchUsers(
     options.tokens.length > 0 && !options.requestedWorkspaceId
       ? queryUserDirectory({ tokens: userTokens, fetchLimit: MAX_FETCH_PER_KIND })
       : Promise.resolve([])
+  const agentPromise = !options.requestedWorkspaceId
+    ? queryAgentDirectory(
+        userTokens.join(' '),
+        options.tokens.length > 0 ? MAX_FETCH_PER_KIND : 60,
+      ).catch(() => [])
+    : Promise.resolve([])
 
-  const [workspaceRows, memberRows, selfRow, directoryRows] = await Promise.all([
+  const [workspaceRows, memberRows, selfRow, directoryRows, agentRows] = await Promise.all([
     db
       .select({ id: workspaces.id, name: workspaces.name })
       .from(workspaces)
@@ -282,6 +297,7 @@ async function loadSearchUsers(
       .where(eq(user.id, userId))
       .limit(1),
     directoryPromise,
+    agentPromise,
   ])
 
   const workspaceNameById = new Map(workspaceRows.map((row) => [row.id, row.name]))
@@ -289,16 +305,20 @@ async function loadSearchUsers(
 
   const upsert = (input: {
     id: string
+    kind?: 'user' | 'agent'
     name: string
     username: string | null
     image: string | null
     updatedAt: string
     workspaceId?: string
+    ownerId?: string | null
+    isStandalone?: boolean
+    agentType?: string | null
   }) => {
     let entry = usersById.get(input.id)
     if (!entry) {
       entry = {
-        kind: 'user',
+        kind: input.kind ?? 'user',
         id: input.id,
         name: (input.name || input.username || 'Kylrix user').trim(),
         username: input.username ?? null,
@@ -307,6 +327,14 @@ async function loadSearchUsers(
         workspaceNames: [],
         updatedAt: input.updatedAt,
         isSelf: input.id === userId,
+        ...(input.kind === 'agent'
+          ? {
+              isAgent: true,
+              ownerId: input.ownerId ?? null,
+              isStandalone: Boolean(input.isStandalone),
+              agentType: input.agentType ?? null,
+            }
+          : {}),
       }
       usersById.set(input.id, entry)
     } else if (input.updatedAt && input.updatedAt > entry.updatedAt) {
@@ -322,10 +350,25 @@ async function loadSearchUsers(
   for (const row of directoryRows) {
     upsert({
       id: row.id,
+      kind: 'user',
       name: row.name,
       username: row.username ?? row.profileUsername ?? row.displayUsername ?? null,
       image: row.image ?? row.profileAvatar ?? null,
       updatedAt: toIsoTimestamp(row.updatedAt),
+    })
+  }
+
+  for (const row of agentRows) {
+    upsert({
+      id: row.id,
+      kind: 'agent',
+      name: row.name,
+      username: row.username,
+      image: row.avatarUrl,
+      updatedAt: row.updatedAt,
+      ownerId: row.ownerId,
+      isStandalone: row.isStandalone,
+      agentType: row.agentType,
     })
   }
 
@@ -358,9 +401,12 @@ async function loadSearchUsers(
     }
   }
 
-  const avatars = await resolveUserAvatars(Array.from(usersById.keys()))
+  const humanIds = Array.from(usersById.values())
+    .filter((entry) => entry.kind !== 'agent')
+    .map((entry) => entry.id)
+  const avatars = await resolveUserAvatars(humanIds)
   for (const entry of usersById.values()) {
-    entry.image = avatars.get(entry.id) ?? entry.image ?? null
+    if (entry.kind !== 'agent') entry.image = avatars.get(entry.id) ?? entry.image ?? null
   }
 
   return Array.from(usersById.values()).sort((a, b) => {
@@ -1040,6 +1086,27 @@ export const __serverFn_searchAll_handler = async ({ data }: { data: ReturnType<
     })
     for (const entry of userEntries) {
       const handle = entry.username ? `@${entry.username}` : ''
+      if (entry.kind === 'agent') {
+        hits.push({
+          kind: 'agent',
+          id: entry.id,
+          title: entry.name,
+          snippet:
+            [handle, entry.agentType || 'Agent', entry.isStandalone ? 'Standalone' : '']
+              .filter(Boolean)
+              .join(' · ') || 'Agent',
+          updatedAt: entry.updatedAt,
+          workspaceId: requestedWorkspaceId,
+          ownerId: entry.ownerId ?? entry.id,
+          username: entry.username,
+          image: entry.image,
+          isAgent: true,
+          isStandalone: entry.isStandalone,
+          agentType: entry.agentType ?? null,
+          ...(entry.workspaceIds.length > 0 ? { workspaceIds: entry.workspaceIds } : {}),
+        })
+        continue
+      }
       hits.push({
         kind: 'user',
         id: entry.id,

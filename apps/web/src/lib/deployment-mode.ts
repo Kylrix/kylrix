@@ -1,5 +1,5 @@
 const CLOUD_ORIGINS = ['https://kylrix.tech', 'https://kylrix.space', 'https://www.kylrix.space']
-const DEFAULT_REALTIME_HOST = 'realtime.kylrix.space'
+const DEFAULT_REALTIME_HOST = 'realtime.kylrix.tech'
 const TRUTHY = new Set(['true', '1', 'yes', 'on'])
 
 function readEnv(name: string): string {

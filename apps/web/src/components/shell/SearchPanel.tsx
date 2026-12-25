@@ -59,6 +59,7 @@ const KIND_META: Record<
   { label: string; plural: string; icon: typeof FileText; accent: string }
 > = {
   user: { label: 'Person', plural: 'People', icon: User, accent: 'var(--ob-tone-sky)' },
+  agent: { label: 'Agent', plural: 'Agents', icon: Bot, accent: 'var(--ob-tone-purple)' },
   idea: { label: 'Idea', plural: 'Ideas', icon: FileText, accent: 'var(--ob-tone-indigo)' },
   goal: { label: 'Goal', plural: 'Goals', icon: Target, accent: 'var(--ob-tone-emerald)' },
   event: { label: 'Event', plural: 'Events', icon: CalendarDays, accent: 'var(--ob-tone-pink-soft)' },
@@ -71,6 +72,7 @@ const KIND_META: Record<
 
 const KIND_ORDER: QuickHit['kind'][] = [
   'user',
+  'agent',
   'idea',
   'goal',
   'event',
@@ -192,24 +194,35 @@ function remoteToHit(hit: SearchHit): QuickHit {
     username,
     image: hit.image ?? null,
     isSelf: hit.isSelf,
+    isAgent: hit.isAgent,
+    isStandalone: hit.isStandalone,
+    agentType: hit.agentType ?? null,
   }
 }
 
 function liveUserToHit(user: UserSearchResult): QuickHit {
   const username = user.username ? user.username.replace(/^@+/, '').trim() : null
+  const isAgent = user.kind === 'agent' || Boolean(user.isAgent)
   return {
     id: user.id,
-    kind: 'user',
-    title: user.name || (username ? `@${username}` : 'Kylrix user'),
+    kind: isAgent ? 'agent' : 'user',
+    title: user.name || (username ? `@${username}` : isAgent ? 'Agent' : 'Kylrix user'),
     snippet:
-      [username ? `@${username}` : '', user.isSelf ? 'You' : ''].filter(Boolean).join(' · ') ||
-      'Kylrix user',
+      [
+        username ? `@${username}` : '',
+        isAgent ? 'Agent' : '',
+        user.isSelf ? 'You' : '',
+      ]
+        .filter(Boolean)
+        .join(' · ') || (isAgent ? 'Agent' : 'Kylrix user'),
     updatedAt: user.updatedAt,
     workspaceId: null,
-    ownerId: user.id,
+    ownerId: isAgent ? (user.ownerId ?? user.id) : user.id,
     username,
     image: user.image,
     isSelf: user.isSelf,
+    isAgent: isAgent || undefined,
+    isStandalone: user.isStandalone,
   }
 }
 
@@ -250,6 +263,9 @@ function mergeSearchHits(localHits: QuickHit[], remoteHits: QuickHit[]): QuickHi
         username: hit.username ?? existing.username,
         image: hit.image ?? existing.image,
         isSelf: hit.isSelf ?? existing.isSelf,
+        isAgent: hit.isAgent ?? existing.isAgent,
+        isStandalone: hit.isStandalone ?? existing.isStandalone,
+        agentType: hit.agentType ?? existing.agentType,
       }
     }
   }
@@ -594,6 +610,10 @@ function SearchPanelContent({
       } else if (hit.isSelf) {
         void navigate({ to: '/settings' })
       }
+      return
+    }
+    if (hit.kind === 'agent') {
+      void navigate({ to: '/inbox', search: { agent: hit.id } })
       return
     }
     openDetail(hit.kind === 'agent_session' ? 'agent' : hit.kind, hit.id)
@@ -964,7 +984,7 @@ function SearchPanelContent({
                                   onClick={() => openHit(hit)}
                                   className="flex min-w-0 flex-1 items-center gap-2.5 text-left text-white"
                                 >
-                                  {hit.kind === 'user' ? (
+                                  {hit.kind === 'user' || hit.kind === 'agent' ? (
                                     <IdentityAvatar
                                       src={hit.image}
                                       userId={hit.id}
@@ -986,6 +1006,11 @@ function SearchPanelContent({
                                       {hit.isSelf && (
                                         <span className="shrink-0 rounded-md border border-white/15 bg-[var(--ob-surface)] px-1.5 py-0.5 text-[0.56rem] font-extrabold uppercase tracking-[0.08em] text-white">
                                           You
+                                        </span>
+                                      )}
+                                      {hit.kind === 'agent' && (
+                                        <span className="shrink-0 rounded-md border border-white/15 bg-[var(--ob-surface)] px-1.5 py-0.5 text-[0.56rem] font-extrabold uppercase tracking-[0.08em] text-white">
+                                          Agent
                                         </span>
                                       )}
                                     </span>

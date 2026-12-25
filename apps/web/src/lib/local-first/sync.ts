@@ -77,6 +77,34 @@ import {
 import type { LocalAgentSession } from '../offline/agent-store'
 import { compareMergePreference, rowVersion } from './merge'
 import { moveObjectToWorkspace } from '../../server/move'
+import {
+  createInboxChannelFn,
+  createInboxThreadFn,
+  deleteInboxChannelFn,
+  deleteInboxConversationFn,
+  renameInboxChannelFn,
+  syncInboxConversationFn,
+  upsertInboxMessageFn,
+  upsertInboxThreadMessageFn,
+} from '../../server/inbox'
+import type {
+  LocalInboxChannel,
+  LocalInboxConversation,
+  LocalInboxMessage,
+  LocalInboxThread,
+  LocalInboxThreadMessage,
+} from '../offline/inbox-store'
+import {
+  deleteLocalInboxConversation,
+  getLocalInboxConversation,
+  getLocalInboxMessage,
+  getLocalInboxThread,
+  saveLocalInboxChannel,
+  saveLocalInboxConversation,
+  saveLocalInboxMessage,
+  saveLocalInboxThread,
+  saveLocalInboxThreadMessage,
+} from '../offline/inbox-store'
 import { restoreTrashItem } from '../../server/trash'
 import {
   finalizeWorkspaceMoveLocally,
@@ -97,6 +125,11 @@ const SYNC_KINDS: ObjectKind[] = [
   'vault',
   'totp',
   'agent',
+  'inbox',
+  'inbox_message',
+  'inbox_channel',
+  'inbox_thread',
+  'inbox_thread_message',
 ]
 
 let started = false
@@ -1079,6 +1112,237 @@ async function syncAgent(entry: PendingEntry, row: LocalAgentSession | null): Pr
   return { updatedAt: version ?? null }
 }
 
+function isInboxSyncKind(kind: ObjectKind): boolean {
+  return (
+    kind === 'inbox' ||
+    kind === 'inbox_message' ||
+    kind === 'inbox_channel' ||
+    kind === 'inbox_thread' ||
+    kind === 'inbox_thread_message'
+  )
+}
+
+async function persistInboxConversation(
+  conversation: Parameters<typeof saveLocalInboxConversation>[0],
+  replacedId?: string,
+): Promise<void> {
+  if (replacedId && replacedId !== conversation.id) {
+    await deleteLocalInboxConversation(replacedId)
+  }
+  await saveLocalInboxConversation({
+    ...conversation,
+    localOnly: false,
+    pendingAction: undefined,
+    pendingDelete: false,
+    pendingPatch: null,
+    asAgentId: null,
+  })
+}
+
+async function bumpLocalConversationLastMessage(
+  conversationId: string,
+  patch: {
+    lastMessageId?: string | null
+    lastMessageAt?: string | null
+    lastMessageText?: string | null
+    lastMessageSenderId?: string | null
+  },
+): Promise<void> {
+  const current = await getLocalInboxConversation(conversationId)
+  if (!current) return
+  if (patch.lastMessageId && current.lastMessageId === patch.lastMessageId) return
+  await saveLocalInboxConversation({
+    ...current,
+    lastMessageId: patch.lastMessageId ?? current.lastMessageId,
+    lastMessageAt: patch.lastMessageAt ?? current.lastMessageAt,
+    lastMessageText: patch.lastMessageText ?? current.lastMessageText,
+    lastMessageSenderId: patch.lastMessageSenderId ?? current.lastMessageSenderId,
+    interactionCount: current.interactionCount + 1,
+    updatedAt: patch.lastMessageAt ?? current.updatedAt,
+  })
+}
+
+async function syncInbox(
+  entry: PendingEntry,
+  row: LocalInboxConversation | null,
+): Promise<SyncResult> {
+  if (entry.action === 'delete') {
+    if (isUnsyncedCreate('inbox', row)) return {}
+    await deleteInboxConversationFn({
+      data: { conversationId: entry.id, asAgentId: row?.asAgentId ?? null },
+    })
+    return { updatedAt: new Date().toISOString() }
+  }
+  if (!row) return {}
+  const participants = row.participants
+  const others = participants.filter((participant) => participant.id !== row.creatorId)
+  const syncParticipants = row.type === 'direct' ? others : participants
+  const created = await syncInboxConversationFn({
+    data: {
+      id: row.id,
+      type: row.type,
+      inboxType: row.inboxType,
+      name: row.name,
+      workspaceId: row.workspaceId,
+      participantIds: syncParticipants.map((participant) => participant.id),
+      participants: syncParticipants.map((participant) => ({
+        id: participant.id,
+        kind: participant.kind,
+      })),
+      asAgentId: row.asAgentId ?? null,
+    },
+  })
+  await persistInboxConversation(created, row.id)
+  return { updatedAt: created.updatedAt }
+}
+
+async function syncInboxMessage(
+  entry: PendingEntry,
+  row: LocalInboxMessage | null,
+): Promise<SyncResult> {
+  if (entry.action === 'delete' || !row) return {}
+  const created = await upsertInboxMessageFn({
+    data: {
+      id: row.id,
+      conversationId: row.conversationId,
+      channelId: row.channelId,
+      content: row.content,
+      isEncrypted: row.isEncrypted,
+      asAgentId: row.asAgentId ?? null,
+    },
+  })
+  await saveLocalInboxMessage({
+    ...created,
+    localOnly: false,
+    pendingAction: undefined,
+    pendingDelete: false,
+    asAgentId: undefined,
+  })
+  await bumpLocalConversationLastMessage(row.conversationId, {
+    lastMessageId: created.id,
+    lastMessageAt: created.createdAt,
+    lastMessageText: created.content,
+    lastMessageSenderId: created.senderId,
+  })
+  return { updatedAt: created.updatedAt }
+}
+
+async function syncInboxChannel(
+  entry: PendingEntry,
+  row: LocalInboxChannel | null,
+): Promise<SyncResult> {
+  if (entry.action === 'delete') {
+    if (isUnsyncedCreate('inbox_channel', row)) return {}
+    if (!row) return {}
+    await deleteInboxChannelFn({
+      data: {
+        conversationId: row.conversationId,
+        channelId: entry.id,
+        asAgentId: row.asAgentId ?? null,
+      },
+    })
+    return { updatedAt: new Date().toISOString() }
+  }
+  if (!row) return {}
+  const created =
+    row.pendingAction === 'create' || row.localOnly
+      ? await createInboxChannelFn({
+          data: {
+            id: row.id,
+            conversationId: row.conversationId,
+            name: row.name,
+            slug: row.slug,
+            kind: row.kind,
+            asAgentId: row.asAgentId ?? null,
+          },
+        })
+      : await renameInboxChannelFn({
+          data: {
+            conversationId: row.conversationId,
+            channelId: row.id,
+            name: row.name,
+            asAgentId: row.asAgentId ?? null,
+          },
+        })
+  await saveLocalInboxChannel({
+    ...created,
+    localOnly: false,
+    pendingAction: undefined,
+    pendingDelete: false,
+    asAgentId: undefined,
+  })
+  return { updatedAt: created.updatedAt }
+}
+
+async function syncInboxThread(
+  entry: PendingEntry,
+  row: LocalInboxThread | null,
+): Promise<SyncResult> {
+  if (entry.action === 'delete' || !row) return {}
+  const created = await createInboxThreadFn({
+    data: {
+      id: row.id,
+      messageId: row.targetId,
+      title: row.title,
+      asAgentId: row.asAgentId ?? null,
+    },
+  })
+  await saveLocalInboxThread({
+    ...created,
+    conversationId: row.conversationId,
+    asAgentId: undefined,
+    localOnly: false,
+    pendingAction: undefined,
+    pendingDelete: false,
+  })
+  const message = await getLocalInboxMessage(row.targetId)
+  if (message) {
+    await saveLocalInboxMessage({
+      ...message,
+      threadCount: Math.max(message.threadCount, 1),
+    })
+  }
+  return { updatedAt: created.updatedAt }
+}
+
+async function syncInboxThreadMessage(
+  entry: PendingEntry,
+  row: LocalInboxThreadMessage | null,
+): Promise<SyncResult> {
+  if (entry.action === 'delete' || !row) return {}
+  const created = await upsertInboxThreadMessageFn({
+    data: {
+      id: row.id,
+      threadId: row.threadId,
+      content: row.content,
+      isEncrypted: row.isEncrypted,
+      asAgentId: row.asAgentId ?? null,
+    },
+  })
+  const thread = await getLocalInboxThread(row.threadId)
+  await saveLocalInboxThreadMessage({
+    ...created,
+    conversationId: row.conversationId ?? thread?.conversationId,
+    localOnly: false,
+    pendingAction: undefined,
+    pendingDelete: false,
+    asAgentId: undefined,
+  })
+  if (thread) {
+    await saveLocalInboxThread({
+      ...thread,
+      messageCount: Math.max(thread.messageCount ?? 0, 1),
+      updatedAt: created.createdAt,
+    })
+    await bumpLocalConversationLastMessage(thread.conversationId, {
+      lastMessageAt: created.createdAt,
+      lastMessageText: created.content,
+      lastMessageSenderId: created.senderId,
+    })
+  }
+  return { updatedAt: created.updatedAt }
+}
+
 async function syncRestore(entry: PendingEntry, row: LocalRow | null): Promise<SyncResult> {
   if (isUnsyncedCreate(entry.kind, row)) return {}
   try {
@@ -1099,7 +1363,7 @@ async function syncRestore(entry: PendingEntry, row: LocalRow | null): Promise<S
   }
 }
 
-const SERVER_MOVE_KIND: Record<ObjectKind, string> = {
+const SERVER_MOVE_KIND: Partial<Record<ObjectKind, string>> = {
   goal: 'goal',
   idea: 'note',
   event: 'event',
@@ -1160,9 +1424,11 @@ async function syncMove(entry: PendingEntry): Promise<{
       metadata: row.pendingMetadata ?? totpMetadataFallback(row),
     }
   }
+  const serverKind = SERVER_MOVE_KIND[entry.kind]
+  if (!serverKind) throw new Error('This item cannot be moved between workspaces')
   const result = await moveObjectToWorkspace({
     data: {
-      kind: SERVER_MOVE_KIND[entry.kind],
+      kind: serverKind,
       id: entry.id,
       targetWorkspaceId: target,
       sourceWorkspaceId: source,
@@ -1237,6 +1503,21 @@ async function syncEntry(entry: PendingEntry): Promise<SyncEntryOutcome> {
           break
         case 'agent':
           result = await syncAgent(entry, snapshot as LocalAgentSession | null)
+          break
+        case 'inbox':
+          result = await syncInbox(entry, snapshot as LocalInboxConversation | null)
+          break
+        case 'inbox_message':
+          result = await syncInboxMessage(entry, snapshot as LocalInboxMessage | null)
+          break
+        case 'inbox_channel':
+          result = await syncInboxChannel(entry, snapshot as LocalInboxChannel | null)
+          break
+        case 'inbox_thread':
+          result = await syncInboxThread(entry, snapshot as LocalInboxThread | null)
+          break
+        case 'inbox_thread_message':
+          result = await syncInboxThreadMessage(entry, snapshot as LocalInboxThreadMessage | null)
           break
       }
     }
@@ -1410,6 +1691,22 @@ async function finalizeSuccess(
   if (!snapshot) {
     // No local row is left to push (already synced or discarded), so leave the
     // server and cache row intact; only clear the stale queue entry.
+    dispatchSynced(entry)
+    return
+  }
+  if (isInboxSyncKind(entry.kind)) {
+    if (serverUpdatedAt) {
+      const current = await getLocalRow(entry.kind, entry.id)
+      if (current) {
+        await saveLocalRow(entry.kind, {
+          ...current,
+          updatedAt: serverUpdatedAt,
+          localOnly: false,
+          pendingAction: undefined,
+          pendingDelete: false,
+        } as LocalRow)
+      }
+    }
     dispatchSynced(entry)
     return
   }

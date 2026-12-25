@@ -47,6 +47,24 @@ import {
   listLocalVaultItems,
   saveLocalVaultItem,
 } from '../offline/vault-store'
+import {
+  deleteLocalInboxChannel,
+  deleteLocalInboxConversation,
+  deleteLocalInboxMessage,
+  deleteLocalInboxThread,
+  deleteLocalInboxThreadMessage,
+  getLocalInboxChannel,
+  getLocalInboxConversation,
+  getLocalInboxMessage,
+  getLocalInboxThread,
+  getLocalInboxThreadMessage,
+  listLocalInboxConversations,
+  saveLocalInboxChannel,
+  saveLocalInboxConversation,
+  saveLocalInboxMessage,
+  saveLocalInboxThread,
+  saveLocalInboxThreadMessage,
+} from '../offline/inbox-store'
 
 export type LocalRow = { id: string; updatedAt?: string | null; createdAt?: string | null }
 
@@ -59,6 +77,11 @@ export const STORE_BY_KIND: Record<ObjectKind, string> = {
   vault: 'vault',
   totp: 'totp',
   agent: 'agentSessions',
+  inbox: 'inboxConversations',
+  inbox_message: 'inboxMessages',
+  inbox_channel: 'inboxChannels',
+  inbox_thread: 'inboxThreads',
+  inbox_thread_message: 'inboxThreadMessages',
 }
 
 export const CACHE_BY_KIND: Record<ObjectKind, string> = {
@@ -70,6 +93,11 @@ export const CACHE_BY_KIND: Record<ObjectKind, string> = {
   vault: 'vault:secrets',
   totp: 'vault:totp',
   agent: 'agent-sessions',
+  inbox: 'inboxConversations',
+  inbox_message: 'inboxMessages',
+  inbox_channel: 'inboxChannels',
+  inbox_thread: 'inboxThreads',
+  inbox_thread_message: 'inboxThreadMessages',
 }
 
 export const KIND_BY_STORE: Record<string, ObjectKind> = Object.fromEntries(
@@ -102,6 +130,16 @@ export async function listLocalRows(kind: ObjectKind): Promise<LocalRow[]> {
       return listLocalTotpItems()
     case 'agent':
       return listLocalAgentSessions()
+    case 'inbox':
+      return listLocalInboxConversations()
+    case 'inbox_message':
+      return listLocalStoreSync<LocalRow>('inboxMessages')
+    case 'inbox_channel':
+      return listLocalStoreSync<LocalRow>('inboxChannels')
+    case 'inbox_thread':
+      return listLocalStoreSync<LocalRow>('inboxThreads')
+    case 'inbox_thread_message':
+      return listLocalStoreSync<LocalRow>('inboxThreadMessages')
   }
 }
 
@@ -127,6 +165,16 @@ export async function getLocalRow(kind: ObjectKind, id: string): Promise<LocalRo
     }
     case 'agent':
       return getLocalAgentSession(id)
+    case 'inbox':
+      return getLocalInboxConversation(id)
+    case 'inbox_message':
+      return getLocalInboxMessage(id)
+    case 'inbox_channel':
+      return getLocalInboxChannel(id)
+    case 'inbox_thread':
+      return getLocalInboxThread(id)
+    case 'inbox_thread_message':
+      return getLocalInboxThreadMessage(id)
   }
 }
 
@@ -156,6 +204,21 @@ export async function saveLocalRow(kind: ObjectKind, row: LocalRow): Promise<voi
     case 'agent':
       await saveLocalAgentSession(row as Parameters<typeof saveLocalAgentSession>[0])
       return
+    case 'inbox':
+      await saveLocalInboxConversation(row as Parameters<typeof saveLocalInboxConversation>[0])
+      return
+    case 'inbox_message':
+      await saveLocalInboxMessage(row as Parameters<typeof saveLocalInboxMessage>[0])
+      return
+    case 'inbox_channel':
+      await saveLocalInboxChannel(row as Parameters<typeof saveLocalInboxChannel>[0])
+      return
+    case 'inbox_thread':
+      await saveLocalInboxThread(row as Parameters<typeof saveLocalInboxThread>[0])
+      return
+    case 'inbox_thread_message':
+      await saveLocalInboxThreadMessage(row as Parameters<typeof saveLocalInboxThreadMessage>[0])
+      return
   }
 }
 
@@ -184,6 +247,21 @@ export async function removeLocalRow(kind: ObjectKind, id: string): Promise<void
       return
     case 'agent':
       await deleteLocalAgentSession(id)
+      return
+    case 'inbox':
+      await deleteLocalInboxConversation(id)
+      return
+    case 'inbox_message':
+      await deleteLocalInboxMessage(id)
+      return
+    case 'inbox_channel':
+      await deleteLocalInboxChannel(id)
+      return
+    case 'inbox_thread':
+      await deleteLocalInboxThread(id)
+      return
+    case 'inbox_thread_message':
+      await deleteLocalInboxThreadMessage(id)
       return
   }
 }

@@ -58,13 +58,22 @@ function cachedUserSearch(needle: string, limit: number): UserSearchResult[] {
       const name = typeof row.name === 'string' ? row.name : ''
       const username =
         typeof row.username === 'string' ? row.username.replace(/^@+/, '').trim() : ''
+      const isAgent = row.kind === 'agent' || Boolean(row.isAgent)
       return {
         id: row.id,
-        name: (name || `@${username}`).trim(),
+        kind: isAgent ? 'agent' : 'user',
+        name: (name || (username ? `@${username}` : isAgent ? 'Agent' : 'Kylrix user')).trim(),
         username: username || null,
         image: typeof row.image === 'string' ? row.image : null,
         updatedAt: typeof row.updatedAt === 'string' ? row.updatedAt : '',
         isSelf: Boolean(row.isSelf),
+        ...(isAgent
+          ? {
+              isAgent: true,
+              ownerId: typeof row.ownerId === 'string' ? row.ownerId : null,
+              isStandalone: Boolean(row.isStandalone),
+            }
+          : {}),
       }
     })
 }

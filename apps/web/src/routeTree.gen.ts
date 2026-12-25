@@ -35,6 +35,7 @@ import { Route as AppEventsRouteImport } from './routes/_app.events'
 import { Route as AppFlowsRouteImport } from './routes/_app.flows'
 import { Route as AppFormsRouteImport } from './routes/_app.forms'
 import { Route as AppGoalsRouteImport } from './routes/_app.goals'
+import { Route as AppInboxRouteImport } from './routes/_app.inbox'
 import { Route as AppSettingsRouteImport } from './routes/_app.settings'
 import { Route as AppTagsRouteImport } from './routes/_app.tags'
 import { Route as AppTotpRouteImport } from './routes/_app.totp'
@@ -252,6 +253,11 @@ const AppFormsRoute = AppFormsRouteImport.update({
 const AppGoalsRoute = AppGoalsRouteImport.update({
   id: '/goals',
   path: '/goals',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppInboxRoute = AppInboxRouteImport.update({
+  id: '/inbox',
+  path: '/inbox',
   getParentRoute: () => AppRoute,
 } as any)
 const AppSettingsRoute = AppSettingsRouteImport.update({
@@ -711,6 +717,7 @@ export interface FileRoutesByFullPath {
   '/flows': typeof AppFlowsRouteWithChildren
   '/forms': typeof AppFormsRouteWithChildren
   '/goals': typeof AppGoalsRouteWithChildren
+  '/inbox': typeof AppInboxRoute
   '/settings': typeof AppSettingsRouteWithChildren
   '/tags': typeof AppTagsRoute
   '/totp': typeof AppTotpRoute
@@ -819,6 +826,7 @@ export interface FileRoutesByTo {
   '/.well-known/openid-configuration': typeof DotwellKnownOpenidConfigurationRouteWithChildren
   '/codes': typeof AppCodesRoute
   '/flows': typeof AppFlowsRouteWithChildren
+  '/inbox': typeof AppInboxRoute
   '/settings': typeof AppSettingsRouteWithChildren
   '/tags': typeof AppTagsRoute
   '/totp': typeof AppTotpRoute
@@ -931,6 +939,7 @@ export interface FileRoutesById {
   '/_app/flows': typeof AppFlowsRouteWithChildren
   '/_app/forms': typeof AppFormsRouteWithChildren
   '/_app/goals': typeof AppGoalsRouteWithChildren
+  '/_app/inbox': typeof AppInboxRoute
   '/_app/settings': typeof AppSettingsRouteWithChildren
   '/_app/tags': typeof AppTagsRoute
   '/_app/totp': typeof AppTotpRoute
@@ -1044,6 +1053,7 @@ export interface FileRouteTypes {
     | '/flows'
     | '/forms'
     | '/goals'
+    | '/inbox'
     | '/settings'
     | '/tags'
     | '/totp'
@@ -1152,6 +1162,7 @@ export interface FileRouteTypes {
     | '/.well-known/openid-configuration'
     | '/codes'
     | '/flows'
+    | '/inbox'
     | '/settings'
     | '/tags'
     | '/totp'
@@ -1263,6 +1274,7 @@ export interface FileRouteTypes {
     | '/_app/flows'
     | '/_app/forms'
     | '/_app/goals'
+    | '/_app/inbox'
     | '/_app/settings'
     | '/_app/tags'
     | '/_app/totp'
@@ -1599,6 +1611,13 @@ declare module '@tanstack/react-router' {
       path: '/goals'
       fullPath: '/goals'
       preLoaderRoute: typeof AppGoalsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/inbox': {
+      id: '/_app/inbox'
+      path: '/inbox'
+      fullPath: '/inbox'
+      preLoaderRoute: typeof AppInboxRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/settings': {
@@ -2274,6 +2293,7 @@ interface AppRouteChildren {
   AppFlowsRoute: typeof AppFlowsRouteWithChildren
   AppFormsRoute: typeof AppFormsRouteWithChildren
   AppGoalsRoute: typeof AppGoalsRouteWithChildren
+  AppInboxRoute: typeof AppInboxRoute
   AppSettingsRoute: typeof AppSettingsRouteWithChildren
   AppTagsRoute: typeof AppTagsRoute
   AppTotpRoute: typeof AppTotpRoute
@@ -2294,6 +2314,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppFlowsRoute: AppFlowsRouteWithChildren,
   AppFormsRoute: AppFormsRouteWithChildren,
   AppGoalsRoute: AppGoalsRouteWithChildren,
+  AppInboxRoute: AppInboxRoute,
   AppSettingsRoute: AppSettingsRouteWithChildren,
   AppTagsRoute: AppTagsRoute,
   AppTotpRoute: AppTotpRoute,
