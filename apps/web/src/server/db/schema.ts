@@ -1730,3 +1730,48 @@ export const articleChapters = sqliteTable(
     index('article_chapters_article_idx').on(table.articleId, table.position),
   ],
 )
+
+export const feedLikes = sqliteTable(
+  'feed_likes',
+  {
+    id: text('id').primaryKey(),
+    feedItemId: text('feed_item_id').notNull(),
+    userId: text('user_id').notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [
+    uniqueIndex('feed_likes_unique_idx').on(table.feedItemId, table.userId),
+    index('feed_likes_user_idx').on(table.userId),
+  ],
+)
+
+export const feedComments = sqliteTable(
+  'feed_comments',
+  {
+    id: text('id').primaryKey(),
+    feedItemId: text('feed_item_id').notNull(),
+    userId: text('user_id').notNull(),
+    body: encryptedText('body').notNull().default(''),
+    isDeleted: integer('is_deleted', { mode: 'boolean' }).notNull().default(false),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [
+    index('feed_comments_item_idx').on(table.feedItemId, table.createdAt),
+  ],
+)
+
+export const feedReposts = sqliteTable(
+  'feed_reposts',
+  {
+    id: text('id').primaryKey(),
+    feedItemId: text('feed_item_id').notNull(),
+    userId: text('user_id').notNull(),
+    repostItemId: text('repost_item_id'),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [
+    uniqueIndex('feed_reposts_unique_idx').on(table.feedItemId, table.userId),
+    index('feed_reposts_user_idx').on(table.userId),
+  ],
+)

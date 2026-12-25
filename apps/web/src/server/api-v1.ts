@@ -114,18 +114,23 @@ import {
 import { dispatchServerFlowEvent } from './flow-runtime'
 import {
   addArticleChapterForUser,
+  addFeedCommentForUser,
   attachObjectToFeedForUser,
   createArticleForUser,
   createFeedItemForUser,
+  deleteFeedCommentForUser,
   deleteFeedItemForUser,
   detachObjectFromFeedForUser,
   getFeedItemForViewer,
   listArticleChaptersForArticle,
+  listFeedComments,
   publishObjectForUser,
   readFeed,
   removeArticleChapterForUser,
   reorderArticleChaptersForUser,
   syncPublishedObjectToFeed,
+  toggleFeedLikeForUser,
+  toggleFeedRepostForUser,
   unpublishObjectForUser,
   updateFeedItemForUser,
 } from './feed.server'
@@ -7326,12 +7331,14 @@ export async function apiListFeed(opts: {
   category?: string | null
   sourceKind?: string | null
   authorHandle?: string | null
+  viewerId?: string | null
 } = {}) {
   return readFeed({
     limit: boundedLimit(opts.limit),
     category: optionalStr(opts.category, 40),
     sourceKind: optionalStr(opts.sourceKind, 40),
     authorHandle: optionalStr(opts.authorHandle, 64),
+    viewerId: opts.viewerId ?? null,
   })
 }
 
@@ -7394,6 +7401,31 @@ export async function apiDeleteFeedItem(userId: string, id: string) {
   const result = await deleteFeedItemForUser(userId, { id })
   if (result.conflict) throw new ApiError(409, `Feed item conflict: ${result.conflict}`)
   return { ...result, id, deleted: true }
+}
+
+export async function apiToggleFeedLike(userId: string, feedItemId: string) {
+  return toggleFeedLikeForUser(userId, feedItemId)
+}
+
+export async function apiToggleFeedRepost(userId: string, feedItemId: string) {
+  return toggleFeedRepostForUser(userId, feedItemId)
+}
+
+export async function apiListFeedComments(feedItemId: string, viewerId?: string | null) {
+  return listFeedComments(feedItemId, viewerId ?? null)
+}
+
+export async function apiAddFeedComment(
+  userId: string,
+  feedItemId: string,
+  body: Record<string, unknown>,
+) {
+  const text = str(body.body ?? body.comment ?? body.text ?? body.content, 4000)
+  return addFeedCommentForUser(userId, feedItemId, text)
+}
+
+export async function apiDeleteFeedComment(userId: string, commentId: string) {
+  return deleteFeedCommentForUser(userId, commentId)
 }
 
 export async function apiPublishToFeed(

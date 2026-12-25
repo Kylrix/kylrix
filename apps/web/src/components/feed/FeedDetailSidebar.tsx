@@ -11,7 +11,11 @@ import { MarkdownContent } from '../markdown/MarkdownContent'
 import { MarkdownEditor } from '../markdown/MarkdownEditor'
 import { IdentityAvatar } from '../common/IdentityAvatar'
 import { SyncStatusDot } from '../common/SyncStatusDot'
-import type { FeedItem } from '../../lib/feed'
+import { useShellSession } from '../shell/ShellSessionProvider'
+import { useLoginDrawer } from '../auth/LoginDrawerProvider'
+import { FeedInteractionBar } from './FeedInteractions'
+import type { FeedComment, FeedItem } from '../../lib/feed'
+import { addFeedComment, deleteFeedComment, listFeedComments } from '../../server/feed'
 import { formatRelativeTime } from '../../lib/format'
 import {
   buildPendingFeedItemDelete,
@@ -34,11 +38,73 @@ export function FeedDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   const [body, setBody] = useState(initialCached?.body ?? '')
   const [saved, setSaved] = useState(true)
   const [busy, setBusy] = useState(false)
+  const shell = useShellSession()
+  const signedIn = Boolean(shell.user)
+  const { open: openLogin } = useLoginDrawer()
+  const [comments, setComments] = useState<FeedComment[]>([])
+  const [commentsLoading, setCommentsLoading] = useState(true)
+  const [commentsError, setCommentsError] = useState<string | null>(null)
+  const [commentText, setCommentText] = useState('')
+  const [commentBusy, setCommentBusy] = useState(false)
+  const [deletingCommentId, setDeletingCommentId] = useState<string | null>(null)
   const itemRef = useRef<FeedView | null>(item)
   itemRef.current = item
   const timerRef = useRef<number | null>(null)
 
   const live = useLiveObjectRow<FeedView>('feed', id)
+
+  useEffect(() => {
+    let cancelled = false
+    setCommentsLoading(true)
+    setCommentsError(null)
+    void listFeedComments({ data: { feedItemId: id } })
+      .then((rows) => {
+        if (!cancelled) setComments(rows)
+      })
+      .catch(() => {
+        if (!cancelled) setCommentsError('Could not load comments')
+      })
+      .finally(() => {
+        if (!cancelled) setCommentsLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [id])
+
+  const submitComment = async () => {
+    const body = commentText.trim()
+    if (!body || commentBusy) return
+    if (!signedIn) {
+      openLogin()
+      return
+    }
+    setCommentBusy(true)
+    setCommentsError(null)
+    try {
+      const created = await addFeedComment({ data: { feedItemId: id, body } })
+      setComments((current) => [...current, created])
+      setCommentText('')
+    } catch (caught) {
+      setCommentsError(caught instanceof Error ? caught.message : 'Could not post comment')
+    } finally {
+      setCommentBusy(false)
+    }
+  }
+
+  const removeComment = async (commentId: string) => {
+    if (deletingCommentId) return
+    setDeletingCommentId(commentId)
+    setCommentsError(null)
+    try {
+      await deleteFeedComment({ data: { id: commentId } })
+      setComments((current) => current.filter((comment) => comment.id !== commentId))
+    } catch (caught) {
+      setCommentsError(caught instanceof Error ? caught.message : 'Could not delete comment')
+    } finally {
+      setDeletingCommentId(null)
+    }
+  }
 
   const applyItem = (next: FeedView | null) => {
     setItem(next)
@@ -241,6 +307,17 @@ export function FeedDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
             </div>
           </div>
 
+          <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3">
+            <FeedInteractionBar
+              item={item}
+              signedIn={signedIn}
+              onRequireAuth={openLogin}
+              onComment={() => {
+                document.getElementById('feed-comments')?.scrollIntoView({ behavior: 'smooth' })
+              }}
+            />
+          </div>
+
           <SidebarCard>
             <SidebarLabel>Title</SidebarLabel>
             <input
@@ -287,6 +364,109 @@ export function FeedDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               <MarkdownContent content={body} className="mt-3 text-sm leading-7 text-white" />
             </div>
           )}
+
+          <div
+            id="feed-comments"
+            className="flex flex-col gap-3 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <SidebarLabel>Comments</SidebarLabel>
+              <span className="font-mono text-[10px] font-bold text-white">{comments.length}</span>
+            </div>
+
+            {commentsLoading ? (
+              <p className="text-xs text-white">Loading comments…</p>
+            ) : comments.length === 0 ? (
+              <p className="text-xs text-white">No comments yet. Start the conversation.</p>
+            ) : (
+              <div className="flex flex-col gap-2">
+                {comments.map((comment) => {
+                  const canDelete =
+                    signedIn &&
+                    (shell.user?.id === comment.userId || shell.user?.id === item.userId)
+                  return (
+                    <div
+                      key={comment.id}
+                      className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-3"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <IdentityAvatar
+                            src={comment.authorAvatarUrl}
+                            userId={comment.userId}
+                            displayName={comment.authorName || 'Kylrix user'}
+                            username={comment.authorHandle}
+                            size={26}
+                            borderRadius={8}
+                          />
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-bold text-white">
+                              {comment.authorName || 'Kylrix user'}
+                            </p>
+                            <p className="truncate font-mono text-[9px] text-white">
+                              {comment.authorHandle ? `@${comment.authorHandle} · ` : ''}
+                              {formatRelativeTime(comment.createdAt)}
+                            </p>
+                          </div>
+                        </div>
+                        {canDelete && (
+                          <button
+                            type="button"
+                            onClick={() => void removeComment(comment.id)}
+                            disabled={deletingCommentId === comment.id}
+                            title="Delete comment"
+                            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-red-500/30 bg-red-500/10 text-white disabled:opacity-40"
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        )}
+                      </div>
+                      <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-white">
+                        {comment.body}
+                      </p>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+
+            {signedIn ? (
+              <div className="flex flex-col gap-2">
+                <textarea
+                  value={commentText}
+                  onChange={(event) => setCommentText(event.target.value)}
+                  rows={2}
+                  maxLength={4000}
+                  placeholder="Write a comment…"
+                  className="w-full resize-none rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2 text-sm text-white outline-none placeholder:text-white focus:border-[var(--ob-border-strong)]"
+                />
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => void submitComment()}
+                    disabled={!commentText.trim() || commentBusy}
+                    className="rounded-xl border border-[#6366F1] bg-[#6366F1] px-4 py-2 text-xs font-extrabold text-white disabled:opacity-40"
+                  >
+                    {commentBusy ? 'Posting…' : 'Comment'}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={openLogin}
+                className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-2 text-xs font-bold text-white hover:border-[var(--ob-border-strong)]"
+              >
+                Sign in to comment
+              </button>
+            )}
+
+            {commentsError && (
+              <p role="alert" className="text-xs font-bold text-white">
+                {commentsError}
+              </p>
+            )}
+          </div>
         </div>
       )}
     </SidebarFrame>

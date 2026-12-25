@@ -2033,3 +2033,34 @@ ALTER TABLE events ADD COLUMN is_published INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE workflows ADD COLUMN is_published INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE agents ADD COLUMN is_published INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE agentic_sessions ADD COLUMN is_published INTEGER NOT NULL DEFAULT 0;
+
+-- Feed interactions: likes, comments, and reposts.
+CREATE TABLE IF NOT EXISTS feed_likes (
+  id TEXT PRIMARY KEY,
+  feed_item_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS feed_likes_unique_idx ON feed_likes(feed_item_id, user_id);
+CREATE INDEX IF NOT EXISTS feed_likes_user_idx ON feed_likes(user_id);
+
+CREATE TABLE IF NOT EXISTS feed_comments (
+  id TEXT PRIMARY KEY,
+  feed_item_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  body TEXT NOT NULL DEFAULT '',
+  is_deleted INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS feed_comments_item_idx ON feed_comments(feed_item_id, created_at);
+
+CREATE TABLE IF NOT EXISTS feed_reposts (
+  id TEXT PRIMARY KEY,
+  feed_item_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  repost_item_id TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS feed_reposts_unique_idx ON feed_reposts(feed_item_id, user_id);
+CREATE INDEX IF NOT EXISTS feed_reposts_user_idx ON feed_reposts(user_id);

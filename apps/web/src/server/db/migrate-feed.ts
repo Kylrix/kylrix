@@ -4,25 +4,30 @@ const globalForFeedSchema = globalThis as unknown as {
   __kylrixFeedSchemaReady?: Promise<void>
 }
 
-async function columnNames(table: string): Promise<Set<string>> {
-  const info = await db.$client.execute(`PRAGMA table_info(${table})`)
-  return new Set(
-    (info.rows as unknown as Array<Record<string, unknown>>).map((row) => String(row.name ?? '')),
+async function existingColumns(): Promise<Map<string, Set<string>>> {
+  const info = await db.$client.execute(
+    `SELECT m.name AS table_name, p.name AS column_name
+     FROM sqlite_master AS m
+     JOIN pragma_table_info(m.name) AS p
+     WHERE m.type = 'table'`,
   )
-}
-
-async function ensureColumn(table: string, column: string, definition: string): Promise<void> {
-  const existing = await columnNames(table)
-  if (existing.has(column)) return
-  try {
-    await db.$client.execute(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`)
-  } catch {
-    /* column may have been added concurrently */
+  const columns = new Map<string, Set<string>>()
+  for (const row of info.rows as unknown as Array<Record<string, unknown>>) {
+    const table = String(row.table_name ?? '')
+    const column = String(row.column_name ?? '')
+    if (!table || !column) continue
+    let set = columns.get(table)
+    if (!set) {
+      set = new Set()
+      columns.set(table, set)
+    }
+    set.add(column)
   }
+  return columns
 }
 
-async function migrateFeedSchema(): Promise<void> {
-  await db.$client.execute(`CREATE TABLE IF NOT EXISTS feed_items (
+const TABLES = [
+  `CREATE TABLE IF NOT EXISTS feed_items (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL,
     actor_kind TEXT NOT NULL DEFAULT 'user',
@@ -48,20 +53,8 @@ async function migrateFeedSchema(): Promise<void> {
     published_at TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
-  )`)
-  await db.$client.execute(
-    'CREATE INDEX IF NOT EXISTS feed_items_user_published_idx ON feed_items(user_id, is_published, published_at)',
-  )
-  await db.$client.execute(
-    'CREATE INDEX IF NOT EXISTS feed_items_published_idx ON feed_items(is_published, published_at)',
-  )
-  await db.$client.execute(
-    'CREATE INDEX IF NOT EXISTS feed_items_source_idx ON feed_items(source_kind, source_id)',
-  )
-  await db.$client.execute(
-    'CREATE UNIQUE INDEX IF NOT EXISTS feed_items_source_unique_idx ON feed_items(source_kind, source_id) WHERE source_kind IS NOT NULL AND source_id IS NOT NULL',
-  )
-  await db.$client.execute(`CREATE TABLE IF NOT EXISTS feed_item_objects (
+  )`,
+  `CREATE TABLE IF NOT EXISTS feed_item_objects (
     id TEXT PRIMARY KEY,
     feed_item_id TEXT NOT NULL,
     entity_kind TEXT NOT NULL,
@@ -73,14 +66,8 @@ async function migrateFeedSchema(): Promise<void> {
     position INTEGER NOT NULL DEFAULT 0,
     metadata TEXT,
     created_at TEXT NOT NULL
-  )`)
-  await db.$client.execute(
-    'CREATE INDEX IF NOT EXISTS feed_item_objects_item_idx ON feed_item_objects(feed_item_id, position)',
-  )
-  await db.$client.execute(
-    'CREATE UNIQUE INDEX IF NOT EXISTS feed_item_objects_unique_idx ON feed_item_objects(feed_item_id, entity_kind, entity_id)',
-  )
-  await db.$client.execute(`CREATE TABLE IF NOT EXISTS article_chapters (
+  )`,
+  `CREATE TABLE IF NOT EXISTS article_chapters (
     id TEXT PRIMARY KEY,
     article_id TEXT NOT NULL,
     chapter_id TEXT NOT NULL,
@@ -89,19 +76,67 @@ async function migrateFeedSchema(): Promise<void> {
     label TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
-  )`)
-  await db.$client.execute(
-    'CREATE INDEX IF NOT EXISTS article_chapters_article_idx ON article_chapters(article_id, position)',
-  )
-  await db.$client.execute(
-    'CREATE UNIQUE INDEX IF NOT EXISTS article_chapters_unique_idx ON article_chapters(article_id, chapter_id)',
-  )
-  await ensureColumn('ideas', 'is_article', 'INTEGER NOT NULL DEFAULT 0')
-  await ensureColumn('goals', 'is_published', 'INTEGER NOT NULL DEFAULT 0')
-  await ensureColumn('events', 'is_published', 'INTEGER NOT NULL DEFAULT 0')
-  await ensureColumn('workflows', 'is_published', 'INTEGER NOT NULL DEFAULT 0')
-  await ensureColumn('agents', 'is_published', 'INTEGER NOT NULL DEFAULT 0')
-  await ensureColumn('agentic_sessions', 'is_published', 'INTEGER NOT NULL DEFAULT 0')
+  )`,
+  `CREATE TABLE IF NOT EXISTS feed_likes (
+    id TEXT PRIMARY KEY,
+    feed_item_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS feed_comments (
+    id TEXT PRIMARY KEY,
+    feed_item_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    body TEXT NOT NULL DEFAULT '',
+    is_deleted INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS feed_reposts (
+    id TEXT PRIMARY KEY,
+    feed_item_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    repost_item_id TEXT,
+    created_at TEXT NOT NULL
+  )`,
+]
+
+const COLUMN_MIGRATIONS: Array<[string, string, string]> = [
+  ['ideas', 'is_article', 'INTEGER NOT NULL DEFAULT 0'],
+  ['goals', 'is_published', 'INTEGER NOT NULL DEFAULT 0'],
+  ['events', 'is_published', 'INTEGER NOT NULL DEFAULT 0'],
+  ['workflows', 'is_published', 'INTEGER NOT NULL DEFAULT 0'],
+  ['agents', 'is_published', 'INTEGER NOT NULL DEFAULT 0'],
+  ['agentic_sessions', 'is_published', 'INTEGER NOT NULL DEFAULT 0'],
+]
+
+const INDEXES = [
+  'CREATE INDEX IF NOT EXISTS feed_items_user_published_idx ON feed_items(user_id, is_published, published_at)',
+  'CREATE INDEX IF NOT EXISTS feed_items_published_idx ON feed_items(is_published, published_at)',
+  'CREATE INDEX IF NOT EXISTS feed_items_source_idx ON feed_items(source_kind, source_id)',
+  'CREATE UNIQUE INDEX IF NOT EXISTS feed_items_source_unique_idx ON feed_items(source_kind, source_id) WHERE source_kind IS NOT NULL AND source_id IS NOT NULL',
+  'CREATE INDEX IF NOT EXISTS feed_item_objects_item_idx ON feed_item_objects(feed_item_id, position)',
+  'CREATE UNIQUE INDEX IF NOT EXISTS feed_item_objects_unique_idx ON feed_item_objects(feed_item_id, entity_kind, entity_id)',
+  'CREATE INDEX IF NOT EXISTS article_chapters_article_idx ON article_chapters(article_id, position)',
+  'CREATE UNIQUE INDEX IF NOT EXISTS article_chapters_unique_idx ON article_chapters(article_id, chapter_id)',
+  'CREATE UNIQUE INDEX IF NOT EXISTS feed_likes_unique_idx ON feed_likes(feed_item_id, user_id)',
+  'CREATE INDEX IF NOT EXISTS feed_likes_user_idx ON feed_likes(user_id)',
+  'CREATE INDEX IF NOT EXISTS feed_comments_item_idx ON feed_comments(feed_item_id, created_at)',
+  'CREATE UNIQUE INDEX IF NOT EXISTS feed_reposts_unique_idx ON feed_reposts(feed_item_id, user_id)',
+  'CREATE INDEX IF NOT EXISTS feed_reposts_user_idx ON feed_reposts(user_id)',
+]
+
+async function migrateFeedSchema(): Promise<void> {
+  const columns = await existingColumns()
+  const statements = [...TABLES]
+  for (const [table, column, definition] of COLUMN_MIGRATIONS) {
+    const existing = columns.get(table)
+    if (existing && !existing.has(column)) {
+      statements.push(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`)
+    }
+  }
+  statements.push(...INDEXES)
+  await db.$client.batch(statements, 'write')
 }
 
 export function ensureFeedSchema(): Promise<void> {

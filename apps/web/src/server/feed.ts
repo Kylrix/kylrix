@@ -2,14 +2,20 @@ import { createServerFn } from '@tanstack/react-start'
 import {
   __serverFn_addArticleChapter_handler,
   __serverFn_addArticleChapter_validator,
+  __serverFn_addFeedComment_handler,
+  __serverFn_addFeedComment_validator,
   __serverFn_createFeedItem_handler,
   __serverFn_createFeedItem_validator,
+  __serverFn_deleteFeedComment_handler,
+  __serverFn_deleteFeedComment_validator,
   __serverFn_deleteFeedItem_handler,
   __serverFn_deleteFeedItem_validator,
   __serverFn_getFeedItem_handler,
   __serverFn_getFeedItem_validator,
   __serverFn_listArticleChapters_handler,
   __serverFn_listArticleChapters_validator,
+  __serverFn_listFeedComments_handler,
+  __serverFn_listFeedComments_validator,
   __serverFn_listPublishableObjects_handler,
   __serverFn_publishObject_handler,
   __serverFn_publishObject_validator,
@@ -19,6 +25,10 @@ import {
   __serverFn_removeArticleChapter_validator,
   __serverFn_reorderArticleChapters_handler,
   __serverFn_reorderArticleChapters_validator,
+  __serverFn_toggleFeedLike_handler,
+  __serverFn_toggleFeedLike_validator,
+  __serverFn_toggleFeedRepost_handler,
+  __serverFn_toggleFeedRepost_validator,
   __serverFn_unpublishObject_handler,
   __serverFn_unpublishObject_validator,
   __serverFn_updateFeedItem_handler,
@@ -32,6 +42,8 @@ export type {
   FeedActorInput,
   FeedAttachmentInput,
   FeedCategory,
+  FeedComment,
+  FeedInteractionState,
   FeedItem,
   FeedObjectSnapshot,
   PublishableObject,
@@ -56,6 +68,21 @@ export const updateFeedItem = createServerFn({ method: 'POST' })
 export const deleteFeedItem = createServerFn({ method: 'POST' })
   .validator(__serverFn_deleteFeedItem_validator)
   .handler(__serverFn_deleteFeedItem_handler)
+export const toggleFeedLike = createServerFn({ method: 'POST' })
+  .validator(__serverFn_toggleFeedLike_validator)
+  .handler(__serverFn_toggleFeedLike_handler)
+export const listFeedComments = createServerFn({ method: 'GET' })
+  .validator(__serverFn_listFeedComments_validator)
+  .handler(__serverFn_listFeedComments_handler)
+export const addFeedComment = createServerFn({ method: 'POST' })
+  .validator(__serverFn_addFeedComment_validator)
+  .handler(__serverFn_addFeedComment_handler)
+export const deleteFeedComment = createServerFn({ method: 'POST' })
+  .validator(__serverFn_deleteFeedComment_validator)
+  .handler(__serverFn_deleteFeedComment_handler)
+export const toggleFeedRepost = createServerFn({ method: 'POST' })
+  .validator(__serverFn_toggleFeedRepost_validator)
+  .handler(__serverFn_toggleFeedRepost_handler)
 export const listPublishableObjects = createServerFn({ method: 'GET' }).handler(
   __serverFn_listPublishableObjects_handler,
 )

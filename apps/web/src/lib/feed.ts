@@ -56,6 +56,32 @@ export type FeedItem = {
   createdAt: string
   updatedAt: string
   objects: FeedObjectSnapshot[]
+  likeCount?: number
+  commentCount?: number
+  repostCount?: number
+  likedByViewer?: boolean
+  repostedByViewer?: boolean
+}
+
+export type FeedInteractionState = {
+  feedItemId: string
+  likeCount: number
+  commentCount: number
+  repostCount: number
+  liked: boolean
+  reposted: boolean
+}
+
+export type FeedComment = {
+  id: string
+  feedItemId: string
+  userId: string
+  authorName: string | null
+  authorHandle: string | null
+  authorAvatarUrl: string | null
+  body: string
+  createdAt: string
+  updatedAt: string
 }
 
 export type FeedAttachmentInput = {

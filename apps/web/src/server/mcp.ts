@@ -14,17 +14,22 @@ import {
   apiCreateWorkspace,
   apiCreateWorkspaceInvite,
   apiAddArticleChapter,
+  apiAddFeedComment,
   apiAttachFeedObject,
   apiCreateArticle,
   apiCreateFeedItem,
+  apiDeleteFeedComment,
   apiDeleteFeedItem,
   apiDetachFeedObject,
   apiGetFeedItem,
   apiListArticleChapters,
   apiListFeed,
+  apiListFeedComments,
   apiPublishToFeed,
   apiRemoveArticleChapter,
   apiReorderArticleChapters,
+  apiToggleFeedLike,
+  apiToggleFeedRepost,
   apiUnpublishFromFeed,
   apiUpdateFeedItem,
   apiAddWorkspaceCollaborator,
@@ -462,7 +467,7 @@ const TOOLS: ToolDef[] = [
         sourceKind: stringProp('Filter by source kind'),
       },
     },
-    run: (_auth, args) =>
+    run: (auth, args) =>
       apiListFeed({
         limit: typeof args.limit === 'number' ? args.limit : undefined,
         category: typeof args.category === 'string' ? args.category : null,
@@ -473,6 +478,7 @@ const TOOLS: ToolDef[] = [
             : typeof args.handle === 'string'
               ? args.handle
               : null,
+        viewerId: auth.userId,
       }),
   },
   {
@@ -555,6 +561,70 @@ const TOOLS: ToolDef[] = [
       required: ['id'],
     },
     run: (auth, args) => apiDeleteFeedItem(auth.userId, String(args.id)),
+  },
+  {
+    name: 'like_feed_item',
+    description: 'Toggle your like on a feed post and return updated like/comment/repost counts.',
+    resource: 'feed',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: { id: stringProp('Feed item id') },
+      required: ['id'],
+    },
+    run: (auth, args) => apiToggleFeedLike(auth.userId, String(args.id)),
+  },
+  {
+    name: 'repost_feed_item',
+    description: 'Toggle a repost of a feed post to your feed.',
+    resource: 'feed',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: { id: stringProp('Feed item id') },
+      required: ['id'],
+    },
+    run: (auth, args) => apiToggleFeedRepost(auth.userId, String(args.id)),
+  },
+  {
+    name: 'list_feed_comments',
+    description: 'List comments on a feed post.',
+    resource: 'feed',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: { feedItemId: stringProp('Feed item id') },
+      required: ['feedItemId'],
+    },
+    run: (auth, args) => apiListFeedComments(String(args.feedItemId), auth.userId),
+  },
+  {
+    name: 'add_feed_comment',
+    description: 'Comment on a feed post.',
+    resource: 'feed',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        feedItemId: stringProp('Feed item id'),
+        body: stringProp('Comment text'),
+      },
+      required: ['feedItemId', 'body'],
+    },
+    run: (auth, args) =>
+      apiAddFeedComment(auth.userId, String(args.feedItemId), { body: args.body }),
+  },
+  {
+    name: 'delete_feed_comment',
+    description: 'Delete a comment on a feed post (comment author or post owner).',
+    resource: 'feed',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: { id: stringProp('Comment id') },
+      required: ['id'],
+    },
+    run: (auth, args) => apiDeleteFeedComment(auth.userId, String(args.id)),
   },
   {
     name: 'list_feed_publishable',

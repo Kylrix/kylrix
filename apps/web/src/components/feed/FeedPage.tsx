@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useRouter } from '@tanstack/react-router'
-import { BookOpen, FileText, Newspaper, Pin, Plus, Rss, Sparkles, UserRound } from 'lucide-react'
+import { BookOpen, FileText, Newspaper, Pin, Plus, Repeat2, Rss, UserRound } from 'lucide-react'
 import { EmptyState } from '../shell/PageHeader'
 import { FeedComposer } from './FeedComposer'
+import { FeedInteractionBar } from './FeedInteractions'
 import { IdentityAvatar } from '../common/IdentityAvatar'
 import { SyncStatusDot } from '../common/SyncStatusDot'
 import { useShellSession } from '../shell/ShellSessionProvider'
@@ -250,97 +251,41 @@ export function FeedPage({
               />
             ) : (
               <div className="flex flex-col gap-4">
-                {visible.map((item) => (
-                  <FeedCard
-                    key={item.id}
-                    item={item}
-                    onOpen={() => openDetail('feed', item.id)}
-                    onArticle={(href) => window.location.assign(href)}
-                  />
-                ))}
+                {visible.map((item) => {
+                  const repostOf =
+                    typeof item.metadata?.repostOf === 'string' ? item.metadata.repostOf : null
+                  const repostHref =
+                    typeof item.metadata?.repostOfHref === 'string'
+                      ? item.metadata.repostOfHref
+                      : null
+                  return (
+                    <FeedCard
+                      key={item.id}
+                      item={item}
+                      signedIn={signedIn}
+                      onRequireAuth={openLogin}
+                      onOpen={() => {
+                        if (repostOf) {
+                          if (repostHref?.startsWith('/article/')) {
+                            window.location.assign(repostHref)
+                          } else {
+                            openDetail('feed', repostOf)
+                          }
+                          return
+                        }
+                        openDetail('feed', item.id)
+                      }}
+                      onComment={() => openDetail('feed', repostOf ?? item.id)}
+                      onChanged={() => refreshFeed(true)}
+                      onArticle={(href) => window.location.assign(href)}
+                    />
+                  )
+                })}
               </div>
             )}
           </div>
         </main>
 
-        <aside className="hidden w-[320px] shrink-0 overflow-y-auto border-l border-[var(--ob-border)] bg-[var(--ob-surface)] p-5 xl:block">
-          <div className="flex flex-col gap-4">
-            <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4">
-              <div className="flex items-center gap-2">
-                <Sparkles size={14} className="text-white" />
-                <h2 className="text-xs font-black uppercase tracking-wider text-white [font-family:var(--font-display)]">
-                  What belongs here
-                </h2>
-              </div>
-              <p className="mt-2 text-xs leading-6 text-white">
-                Publish ideas, articles, goals, events, forms, flows, agent sessions, or agents.
-                Feed posts can attach any of them. Vault items and auth codes stay private and
-                cannot be published.
-              </p>
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                {['Articles', 'Forms', 'Progress', 'Agents'].map((label) => (
-                  <span
-                    key={label}
-                    className="rounded-lg border border-white/15 bg-[var(--ob-surface)] px-2 py-1 font-mono text-[9px] font-bold uppercase tracking-wider text-white"
-                  >
-                    {label}
-                  </span>
-                ))}
-              </div>
-            </div>
-
-            <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4">
-              <h2 className="text-xs font-black uppercase tracking-wider text-white [font-family:var(--font-display)]">
-                Categories
-              </h2>
-              <div className="mt-3 flex flex-col gap-1">
-                {categories.length === 0 ? (
-                  <p className="text-xs text-white">Categories appear as work is published.</p>
-                ) : (
-                  categories.map(([key, count]) => (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => setCategory(category === key ? null : key)}
-                      className={`flex items-center justify-between rounded-xl border px-3 py-2 text-left text-xs font-bold transition-colors ${
-                        category === key
-                          ? 'border-white/40 bg-[var(--ob-surface)] text-white'
-                          : 'border-transparent text-white hover:border-white/20'
-                      }`}
-                    >
-                      <span className="flex items-center gap-2">
-                        <span
-                          className="h-2 w-2 rounded-full"
-                          style={{ backgroundColor: CATEGORY_ACCENTS[key] ?? '#6366F1' }}
-                        />
-                        {categoryLabel(key)}
-                      </span>
-                      <span className="font-mono text-[10px] text-white">{count}</span>
-                    </button>
-                  ))
-                )}
-              </div>
-            </div>
-
-            {signedIn && shell.user?.username && (
-              <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4">
-                <h2 className="text-xs font-black uppercase tracking-wider text-white [font-family:var(--font-display)]">
-                  Your published work
-                </h2>
-                <p className="mt-2 text-xs leading-6 text-white">
-                  Everything you publish appears on your public profile, grouped by category.
-                </p>
-                <Link
-                  to="/u/$username"
-                  params={{ username: shell.user.username }}
-                  className="mt-3 inline-flex items-center gap-1.5 rounded-xl border border-[#6366F1]/40 bg-[#6366F1]/15 px-3 py-2 text-xs font-bold text-white"
-                >
-                  View profile
-                </Link>
-              </div>
-            )}
-          </div>
-        </aside>
       </div>
 
       <FeedComposer
@@ -364,17 +309,30 @@ export function FeedPage({
 
 function FeedCard({
   item,
+  signedIn,
+  onRequireAuth,
   onOpen,
+  onComment,
+  onChanged,
   onArticle,
 }: {
   item: FeedView
+  signedIn: boolean
+  onRequireAuth: () => void
   onOpen: () => void
+  onComment: () => void
+  onChanged: () => void
   onArticle: (href: string) => void
 }) {
   const accent = item.coverColor || CATEGORY_ACCENTS[item.category] || '#6366F1'
   const isArticle = item.category === 'article' || item.href?.startsWith('/article/')
   const articleHref = item.href || `/article/${item.sourceId || item.id}`
   const excerpt = item.summary || item.body.replace(/[#>*_`~\-[\]()!]/g, ' ').replace(/\s+/g, ' ').trim()
+  const repostOf = typeof item.metadata?.repostOf === 'string' ? item.metadata.repostOf : null
+  const repostedHandle =
+    typeof item.metadata?.repostOfHandle === 'string' ? item.metadata.repostOfHandle : null
+  const repostedAuthor =
+    typeof item.metadata?.repostOfAuthor === 'string' ? item.metadata.repostOfAuthor : null
   return (
     <article
       role="button"
@@ -435,6 +393,16 @@ function FeedCard({
       </div>
 
       <div className="mt-4 pl-2">
+        {repostOf && (
+          <div className="mb-3 flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-white">
+            <Repeat2 size={12} />
+            {repostedHandle
+              ? `Reposted from @${repostedHandle}`
+              : repostedAuthor
+                ? `Reposted from ${repostedAuthor}`
+                : 'Reposted'}
+          </div>
+        )}
         <h2 className="break-words text-lg font-black leading-snug tracking-tight text-white [font-family:var(--font-display)] sm:text-xl">
           {item.title || 'Untitled update'}
         </h2>
@@ -464,30 +432,39 @@ function FeedCard({
         )}
       </div>
 
-      <div className="mt-4 flex items-center justify-between gap-2 border-t border-white/10 pl-2 pt-3">
-        <div className="flex items-center gap-2">
-          <SyncStatusDot kind="feed" id={item.id} />
-          <span className="font-mono text-[10px] text-white">
-            {formatDateLabel(item.publishedAt || item.createdAt)}
-          </span>
+      <div className="mt-4 flex flex-col gap-3 border-t border-white/10 pl-2 pt-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <SyncStatusDot kind="feed" id={item.id} />
+            <span className="font-mono text-[10px] text-white">
+              {formatDateLabel(item.publishedAt || item.createdAt)}
+            </span>
+          </div>
+          {isArticle ? (
+            <button
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation()
+                onArticle(articleHref)
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/40 bg-amber-400/10 px-3 py-1.5 text-xs font-bold text-white transition-colors hover:border-amber-300"
+            >
+              <BookOpen size={13} />
+              Read article
+            </button>
+          ) : (
+            <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-white">
+              Open post
+            </span>
+          )}
         </div>
-        {isArticle ? (
-          <button
-            type="button"
-            onClick={(event) => {
-              event.stopPropagation()
-              onArticle(articleHref)
-            }}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/40 bg-amber-400/10 px-3 py-1.5 text-xs font-bold text-white transition-colors hover:border-amber-300"
-          >
-            <BookOpen size={13} />
-            Read article
-          </button>
-        ) : (
-          <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-white">
-            Open post
-          </span>
-        )}
+        <FeedInteractionBar
+          item={item}
+          signedIn={signedIn}
+          onRequireAuth={onRequireAuth}
+          onComment={onComment}
+          onChanged={onChanged}
+        />
       </div>
     </article>
   )

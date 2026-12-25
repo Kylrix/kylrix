@@ -8,8 +8,11 @@ import {
   agenticSessions,
   articleChapters,
   events,
+  feedComments,
   feedItemObjects,
   feedItems,
+  feedLikes,
+  feedReposts,
   forms,
   goals,
   ideas,
@@ -30,6 +33,8 @@ import type {
   CreateFeedItemInput,
   FeedActorInput,
   FeedAttachmentInput,
+  FeedComment,
+  FeedInteractionState,
   FeedItem,
   FeedObjectSnapshot,
   PublishableObject,
@@ -269,6 +274,7 @@ function mapFeedRow(
 
 async function attachObjectsToFeedItems(
   rows: Array<typeof feedItems.$inferSelect>,
+  viewerId?: string | null,
 ): Promise<FeedItem[]> {
   if (rows.length === 0) return []
   const ids = rows.map((row) => row.id)
@@ -283,7 +289,54 @@ async function attachObjectsToFeedItems(
     list.push(mapObjectRow(objectRow))
     byFeed.set(objectRow.feedItemId, list)
   }
-  return rows.map((row) => mapFeedRow(row, byFeed.get(row.id) ?? []))
+
+  const likeRows = await db
+    .select({ feedItemId: feedLikes.feedItemId, total: sql<number>`count(*)` })
+    .from(feedLikes)
+    .where(inArray(feedLikes.feedItemId, ids))
+    .groupBy(feedLikes.feedItemId)
+  const commentRows = await db
+    .select({ feedItemId: feedComments.feedItemId, total: sql<number>`count(*)` })
+    .from(feedComments)
+    .where(and(inArray(feedComments.feedItemId, ids), eq(feedComments.isDeleted, false)))
+    .groupBy(feedComments.feedItemId)
+  const repostRows = await db
+    .select({ feedItemId: feedReposts.feedItemId, total: sql<number>`count(*)` })
+    .from(feedReposts)
+    .where(inArray(feedReposts.feedItemId, ids))
+    .groupBy(feedReposts.feedItemId)
+  const toCountMap = (list: Array<{ feedItemId: string; total: number | string }>) => {
+    const map = new Map<string, number>()
+    for (const row of list) map.set(row.feedItemId, Number(row.total) || 0)
+    return map
+  }
+  const likeCounts = toCountMap(likeRows)
+  const commentCounts = toCountMap(commentRows)
+  const repostCounts = toCountMap(repostRows)
+
+  const viewerLiked = new Set<string>()
+  const viewerReposted = new Set<string>()
+  if (viewerId) {
+    const likedRows = await db
+      .select({ feedItemId: feedLikes.feedItemId })
+      .from(feedLikes)
+      .where(and(eq(feedLikes.userId, viewerId), inArray(feedLikes.feedItemId, ids)))
+    for (const row of likedRows) viewerLiked.add(row.feedItemId)
+    const repostedRows = await db
+      .select({ feedItemId: feedReposts.feedItemId })
+      .from(feedReposts)
+      .where(and(eq(feedReposts.userId, viewerId), inArray(feedReposts.feedItemId, ids)))
+    for (const row of repostedRows) viewerReposted.add(row.feedItemId)
+  }
+
+  return rows.map((row) => ({
+    ...mapFeedRow(row, byFeed.get(row.id) ?? []),
+    likeCount: likeCounts.get(row.id) ?? 0,
+    commentCount: commentCounts.get(row.id) ?? 0,
+    repostCount: repostCounts.get(row.id) ?? 0,
+    likedByViewer: viewerLiked.has(row.id),
+    repostedByViewer: viewerReposted.has(row.id),
+  }))
 }
 
 export type ReadFeedOptions = {
@@ -293,6 +346,7 @@ export type ReadFeedOptions = {
   userId?: string | null
   authorHandle?: string | null
   includeUnpublished?: boolean
+  viewerId?: string | null
 }
 
 export async function readFeed(options: ReadFeedOptions = {}): Promise<FeedItem[]> {
@@ -322,10 +376,13 @@ export async function readFeed(options: ReadFeedOptions = {}): Promise<FeedItem[
     .where(and(...parts))
     .orderBy(desc(feedItems.isPinned), desc(feedItems.publishedAt), desc(feedItems.createdAt))
     .limit(limit)
-  return attachObjectsToFeedItems(rows)
+  return attachObjectsToFeedItems(rows, options.viewerId)
 }
 
-export async function readFeedItem(id: string): Promise<FeedItem | null> {
+export async function readFeedItem(
+  id: string,
+  viewerId?: string | null,
+): Promise<FeedItem | null> {
   await ensureFeedSchema()
   const rows = await db
     .select()
@@ -334,7 +391,7 @@ export async function readFeedItem(id: string): Promise<FeedItem | null> {
     .limit(1)
   const row = rows.at(0)
   if (!row) return null
-  const items = await attachObjectsToFeedItems([row])
+  const items = await attachObjectsToFeedItems([row], viewerId)
   return items[0] ?? null
 }
 
@@ -724,10 +781,259 @@ export const __serverFn_deleteFeedItem_handler = async ({
 }
 
 export async function getFeedItemForViewer(userId: string, id: string): Promise<FeedItem | null> {
-  const item = await readFeedItem(id)
+  const item = await readFeedItem(id, userId)
   if (!item) return null
   if (item.isPublished || item.userId === userId) return item
   return null
+}
+
+async function resolveInteractionTarget(
+  feedItemId: string,
+  viewerId?: string | null,
+): Promise<FeedItem> {
+  const item = await readFeedItem(feedItemId, viewerId ?? null)
+  if (!item || (!item.isPublished && item.userId !== viewerId)) {
+    throw new Error('Feed item not found')
+  }
+  return item
+}
+
+async function interactionStateFor(
+  feedItemId: string,
+  userId: string,
+): Promise<FeedInteractionState> {
+  const item = await readFeedItem(feedItemId, userId)
+  if (!item) throw new Error('Feed item not found')
+  return {
+    feedItemId,
+    likeCount: item.likeCount ?? 0,
+    commentCount: item.commentCount ?? 0,
+    repostCount: item.repostCount ?? 0,
+    liked: Boolean(item.likedByViewer),
+    reposted: Boolean(item.repostedByViewer),
+  }
+}
+
+export async function toggleFeedLikeForUser(
+  userId: string,
+  feedItemId: string,
+): Promise<FeedInteractionState> {
+  await ensureFeedSchema()
+  await resolveInteractionTarget(feedItemId, userId)
+  const existingRows = await db
+    .select({ id: feedLikes.id })
+    .from(feedLikes)
+    .where(and(eq(feedLikes.feedItemId, feedItemId), eq(feedLikes.userId, userId)))
+    .limit(1)
+  const existing = existingRows.at(0)
+  if (existing) {
+    await db.delete(feedLikes).where(eq(feedLikes.id, existing.id))
+  } else {
+    await db.insert(feedLikes).values({
+      id: ulid(),
+      feedItemId,
+      userId,
+      createdAt: new Date().toISOString(),
+    })
+  }
+  return interactionStateFor(feedItemId, userId)
+}
+
+export async function listFeedComments(
+  feedItemId: string,
+  viewerId?: string | null,
+): Promise<FeedComment[]> {
+  await ensureFeedSchema()
+  await resolveInteractionTarget(feedItemId, viewerId)
+  const rows = await db
+    .select()
+    .from(feedComments)
+    .where(and(eq(feedComments.feedItemId, feedItemId), eq(feedComments.isDeleted, false)))
+    .orderBy(feedComments.createdAt)
+  if (rows.length === 0) return []
+  const userIds = Array.from(new Set(rows.map((row) => row.userId)))
+  const profileRows = await db
+    .select({
+      userId: profiles.userId,
+      username: profiles.username,
+      displayName: profiles.displayName,
+      avatarUrl: profiles.avatarUrl,
+    })
+    .from(profiles)
+    .where(inArray(profiles.userId, userIds))
+  const userRows = await db
+    .select({
+      id: user.id,
+      name: user.name,
+      username: user.username,
+      image: user.image,
+    })
+    .from(user)
+    .where(inArray(user.id, userIds))
+  const profileMap = new Map(profileRows.map((row) => [row.userId, row]))
+  const userMap = new Map(userRows.map((row) => [row.id, row]))
+  return rows.map((row) => {
+    const profile = profileMap.get(row.userId)
+    const account = userMap.get(row.userId)
+    return {
+      id: row.id,
+      feedItemId: row.feedItemId,
+      userId: row.userId,
+      authorName: profile?.displayName || account?.name || 'Kylrix user',
+      authorHandle: profile?.username || account?.username || null,
+      authorAvatarUrl: profile?.avatarUrl || account?.image || null,
+      body: row.body,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+    }
+  })
+}
+
+export async function addFeedCommentForUser(
+  userId: string,
+  feedItemId: string,
+  rawBody: unknown,
+): Promise<FeedComment> {
+  await ensureFeedSchema()
+  const body = typeof rawBody === 'string' ? rawBody.trim().slice(0, 4000) : ''
+  if (!body) throw new Error('Write a comment first')
+  await resolveInteractionTarget(feedItemId, userId)
+  const now = new Date().toISOString()
+  const id = ulid()
+  await db.insert(feedComments).values({
+    id,
+    feedItemId,
+    userId,
+    body,
+    isDeleted: false,
+    createdAt: now,
+    updatedAt: now,
+  })
+  const comments = await listFeedComments(feedItemId, userId)
+  const created = comments.find((comment) => comment.id === id)
+  if (!created) throw new Error('Could not add comment')
+  return created
+}
+
+export async function deleteFeedCommentForUser(
+  userId: string,
+  commentId: string,
+): Promise<{ id: string; deleted: true }> {
+  await ensureFeedSchema()
+  const rows = await db
+    .select({ id: feedComments.id, feedItemId: feedComments.feedItemId, userId: feedComments.userId })
+    .from(feedComments)
+    .where(eq(feedComments.id, commentId))
+    .limit(1)
+  const row = rows.at(0)
+  if (!row) throw new Error('Comment not found')
+  if (row.userId !== userId) {
+    const itemRows = await db
+      .select({ userId: feedItems.userId })
+      .from(feedItems)
+      .where(eq(feedItems.id, row.feedItemId))
+      .limit(1)
+    if (itemRows.at(0)?.userId !== userId) {
+      throw new Error('You do not have access to this comment')
+    }
+  }
+  await db
+    .update(feedComments)
+    .set({ isDeleted: true, updatedAt: new Date().toISOString() })
+    .where(eq(feedComments.id, commentId))
+  return { id: commentId, deleted: true }
+}
+
+export async function toggleFeedRepostForUser(
+  userId: string,
+  feedItemId: string,
+): Promise<FeedInteractionState> {
+  await ensureFeedSchema()
+  const item = await resolveInteractionTarget(feedItemId, userId)
+  const existingRows = await db
+    .select({
+      id: feedReposts.id,
+      repostItemId: feedReposts.repostItemId,
+    })
+    .from(feedReposts)
+    .where(and(eq(feedReposts.feedItemId, feedItemId), eq(feedReposts.userId, userId)))
+    .limit(1)
+  const existing = existingRows.at(0)
+  const now = new Date().toISOString()
+  if (existing) {
+    await db.delete(feedReposts).where(eq(feedReposts.id, existing.id))
+    if (existing.repostItemId) {
+      await db
+        .update(feedItems)
+        .set({ isDeleted: true, isPublished: false, status: 'deleted', updatedAt: now })
+        .where(and(eq(feedItems.id, existing.repostItemId), eq(feedItems.userId, userId)))
+      await broadcastRealtimeEvent({
+        userId,
+        kind: 'feed',
+        rowId: existing.repostItemId,
+        action: 'delete',
+        tableId: 'feed_items',
+        payload: { id: existing.repostItemId, isDeleted: true, updatedAt: now },
+      })
+    }
+  } else {
+    const actor = await resolveUserActor(userId)
+    const repostId = ulid()
+    const metadata = JSON.stringify({
+      repostOf: item.id,
+      repostOfTitle: item.title,
+      repostOfAuthor: item.actorName,
+      repostOfHandle: item.actorHandle,
+      repostOfCategory: item.category,
+      repostOfHref: item.href,
+    })
+    await db.insert(feedItems).values({
+      id: repostId,
+      userId,
+      actorKind: actor.actorKind,
+      actorId: actor.actorId,
+      actorName: actor.actorName,
+      actorHandle: actor.actorHandle,
+      actorAvatarUrl: actor.actorAvatarUrl,
+      title: item.title || 'Repost',
+      body: '',
+      summary: item.summary || snippet(item.body, 280),
+      category: item.category === 'article' ? 'update' : item.category,
+      sourceKind: 'feed_repost',
+      sourceId: `${item.id}:${userId}`,
+      href: item.href || `/feed/${item.id}`,
+      coverColor: item.coverColor,
+      format: 'markdown',
+      metadata,
+      status: 'published',
+      isPublished: true,
+      isPinned: false,
+      isFeatured: false,
+      isDeleted: false,
+      publishedAt: now,
+      createdAt: now,
+      updatedAt: now,
+    })
+    await db.insert(feedReposts).values({
+      id: ulid(),
+      feedItemId,
+      userId,
+      repostItemId: repostId,
+      createdAt: now,
+    })
+    const reposted = await readFeedItem(repostId)
+    if (reposted) {
+      await broadcastRealtimeEvent({
+        userId,
+        kind: 'feed',
+        rowId: repostId,
+        action: 'create',
+        tableId: 'feed_items',
+        payload: reposted,
+      })
+    }
+  }
+  return interactionStateFor(feedItemId, userId)
 }
 
 export async function attachObjectToFeedForUser(
@@ -1770,12 +2076,12 @@ export const __serverFn_readFeed_handler = async ({
 }: {
   data: ReturnType<typeof __serverFn_readFeed_validator>
 }): Promise<FeedItem[]> => {
+  const viewerId = await currentUserId().catch(() => null)
   if (data.includeUnpublished) {
-    const userId = await currentUserId()
-    if (!userId) return []
-    return readFeed({ ...data, userId, includeUnpublished: true })
+    if (!viewerId) return []
+    return readFeed({ ...data, userId: viewerId, includeUnpublished: true, viewerId })
   }
-  return readFeed(data)
+  return readFeed({ ...data, viewerId })
 }
 
 export const __serverFn_getFeedItem_validator = (input: { id: string }) => ({
@@ -1786,11 +2092,79 @@ export const __serverFn_getFeedItem_handler = async ({
 }: {
   data: ReturnType<typeof __serverFn_getFeedItem_validator>
 }): Promise<FeedItem | null> => {
-  const item = await readFeedItem(data.id)
+  const viewerId = await currentUserId().catch(() => null)
+  const item = await readFeedItem(data.id, viewerId)
   if (item?.isPublished) return item
-  const userId = await currentUserId()
-  if (!userId || item?.userId !== userId) return null
+  if (!viewerId || item?.userId !== viewerId) return null
   return item
+}
+
+export const __serverFn_toggleFeedLike_validator = (input: { feedItemId: string }) => ({
+  feedItemId: String(input.feedItemId).slice(0, 120),
+})
+export const __serverFn_toggleFeedLike_handler = async ({
+  data,
+}: {
+  data: ReturnType<typeof __serverFn_toggleFeedLike_validator>
+}): Promise<FeedInteractionState> => {
+  const userId = await currentUserId()
+  if (!userId) throw new Error('Sign in to like feed posts')
+  return toggleFeedLikeForUser(userId, data.feedItemId)
+}
+
+export const __serverFn_listFeedComments_validator = (input: { feedItemId: string }) => ({
+  feedItemId: String(input.feedItemId).slice(0, 120),
+})
+export const __serverFn_listFeedComments_handler = async ({
+  data,
+}: {
+  data: ReturnType<typeof __serverFn_listFeedComments_validator>
+}): Promise<FeedComment[]> => {
+  const viewerId = await currentUserId().catch(() => null)
+  return listFeedComments(data.feedItemId, viewerId)
+}
+
+export const __serverFn_addFeedComment_validator = (input: {
+  feedItemId: string
+  body: string
+}) => ({
+  feedItemId: String(input.feedItemId).slice(0, 120),
+  body: String(input.body ?? '').slice(0, 4000),
+})
+export const __serverFn_addFeedComment_handler = async ({
+  data,
+}: {
+  data: ReturnType<typeof __serverFn_addFeedComment_validator>
+}): Promise<FeedComment> => {
+  const userId = await currentUserId()
+  if (!userId) throw new Error('Sign in to comment on feed posts')
+  return addFeedCommentForUser(userId, data.feedItemId, data.body)
+}
+
+export const __serverFn_deleteFeedComment_validator = (input: { id: string }) => ({
+  id: String(input.id).slice(0, 120),
+})
+export const __serverFn_deleteFeedComment_handler = async ({
+  data,
+}: {
+  data: ReturnType<typeof __serverFn_deleteFeedComment_validator>
+}): Promise<{ id: string; deleted: true }> => {
+  const userId = await currentUserId()
+  if (!userId) throw new Error('Sign in to delete comments')
+  return deleteFeedCommentForUser(userId, data.id)
+}
+
+export const __serverFn_toggleFeedRepost_validator = (input: { feedItemId: string }) => ({
+  feedItemId: String(input.feedItemId).slice(0, 120),
+})
+export const __serverFn_toggleFeedRepost_handler = async ({
+  data,
+}: {
+  data: ReturnType<typeof __serverFn_toggleFeedRepost_validator>
+}): Promise<FeedInteractionState> => {
+  const userId = await currentUserId()
+  if (!userId) throw new Error('Sign in to repost feed posts')
+  return toggleFeedRepostForUser(userId, data.feedItemId)
 }
 
 export async function listArticleChaptersForArticle(

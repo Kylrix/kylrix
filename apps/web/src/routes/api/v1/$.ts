@@ -4,17 +4,22 @@ import {
   apiAuthStatus,
   apiCreateAgentSession,
   apiAddArticleChapter,
+  apiAddFeedComment,
   apiAttachFeedObject,
   apiCreateArticle,
   apiCreateFeedItem,
+  apiDeleteFeedComment,
   apiDeleteFeedItem,
   apiDetachFeedObject,
   apiGetFeedItem,
   apiListArticleChapters,
   apiListFeed,
+  apiListFeedComments,
   apiPublishToFeed,
   apiRemoveArticleChapter,
   apiReorderArticleChapters,
+  apiToggleFeedLike,
+  apiToggleFeedRepost,
   apiUnpublishFromFeed,
   apiUpdateFeedItem,
   apiCreateHarnessSession,
@@ -195,7 +200,7 @@ import type { FlowBindingScopeType, FlowSurface } from '../../../server/flow-bin
 import { FlowInstallService, normalizeScope } from '../../../server/flow-installs'
 import { runServerFlow } from '../../../server/flow-runtime'
 import { authenticateBearerRequest } from '../../../server/bearer-auth'
-import { readFeedItem, readPublicArticle } from '../../../server/feed.server'
+import { listFeedComments, readFeedItem, readPublicArticle } from '../../../server/feed.server'
 import {
   decidePairing,
   exchangePairingDeviceCode,
@@ -1053,7 +1058,8 @@ async function handle(request: Request, method: string, splat: string): Promise<
       !hasAuthHeader &&
       ((segments[0] === 'feed' &&
         (segments.length === 1 ||
-          (segments.length === 2 && segments[1] !== 'publish' && segments[1] !== 'unpublish'))) ||
+          (segments.length === 2 && segments[1] !== 'publish' && segments[1] !== 'unpublish') ||
+          (segments.length === 3 && segments[2] === 'comments'))) ||
         (segments[0] === 'public' && segments[1] === 'feed'))
     if (isPublicFeedPath) {
       const retryAfter = publicShareRetryAfter(request)
@@ -1083,6 +1089,9 @@ async function handle(request: Request, method: string, splat: string): Promise<
           const item = await readFeedItem(feedId)
           if (!item || !item.isPublished || item.isDeleted) {
             return json({ ok: false, error: { code: 'not_found', message: 'Feed item not found' } }, 404)
+          }
+          if (segments[2] === 'comments') {
+            return json({ ok: true, data: await listFeedComments(feedId, null) })
           }
           return json({ ok: true, data: item })
         }
@@ -1940,12 +1949,35 @@ async function handle(request: Request, method: string, splat: string): Promise<
             category: url.searchParams.get('category'),
             sourceKind: url.searchParams.get('sourceKind'),
             authorHandle: url.searchParams.get('author') ?? url.searchParams.get('handle'),
+            viewerId: auth.userId,
           }),
         )
       }
       if (!id && method === 'POST') {
         requireScope(auth, 'feed', 'write')
         return json(await apiCreateFeedItem(auth.userId, await bodyOf(request), auth), 201)
+      }
+      if (id && segments[2] === 'like' && !segments[3] && method === 'POST') {
+        requireScope(auth, 'feed', 'write')
+        return json(await apiToggleFeedLike(auth.userId, id))
+      }
+      if (id && segments[2] === 'repost' && !segments[3] && method === 'POST') {
+        requireScope(auth, 'feed', 'write')
+        return json(await apiToggleFeedRepost(auth.userId, id))
+      }
+      if (id && segments[2] === 'comments' && !segments[3]) {
+        if (method === 'GET') {
+          requireScope(auth, 'feed', 'read')
+          return json(await apiListFeedComments(id, auth.userId))
+        }
+        if (method === 'POST') {
+          requireScope(auth, 'feed', 'write')
+          return json(await apiAddFeedComment(auth.userId, id, await bodyOf(request)), 201)
+        }
+      }
+      if (id && segments[2] === 'comments' && segments[3] && method === 'DELETE') {
+        requireScope(auth, 'feed', 'write')
+        return json(await apiDeleteFeedComment(auth.userId, segments[3]))
       }
       if (id && segments[2] === 'objects' && !segments[3]) {
         if (method === 'POST') {
