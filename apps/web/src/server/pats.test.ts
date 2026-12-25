@@ -335,7 +335,7 @@ describe('ensureTokenSchema', () => {
       .mockResolvedValueOnce(SCHEMA_NAMES.map((name) => ({ name })))
       .mockResolvedValueOnce([{ name: 'resources' }])
     mocks.dbRun.mockRejectedValueOnce(new Error('cleanup failed'))
-    const fresh = await import('./pats')
+    const fresh = await import('./pats.server')
     await expect(fresh.ensureTokenSchema()).resolves.toBeUndefined()
     expect(mocks.dbRun).toHaveBeenCalledTimes(1)
     expect(mocks.dbRun.mock.calls[0][0].text).toContain('UPDATE api_keys SET rate_limit_enabled = 0')
@@ -345,7 +345,7 @@ describe('ensureTokenSchema', () => {
     vi.resetModules()
     mocks.dbAll.mockResolvedValueOnce([]).mockResolvedValueOnce([])
     mocks.dbRun.mockResolvedValue(undefined)
-    const fresh = await import('./pats')
+    const fresh = await import('./pats.server')
     await expect(fresh.ensureTokenSchema()).resolves.toBeUndefined()
     const statements = mocks.dbRun.mock.calls.map((call) => (call[0] as { text: string }).text)
     expect(statements.some((sql) => sql.includes('CREATE TABLE IF NOT EXISTS api_keys'))).toBe(true)
@@ -359,7 +359,7 @@ describe('ensureTokenSchema', () => {
       .mockRejectedValueOnce(new Error('no db'))
       .mockResolvedValueOnce(SCHEMA_NAMES.map((name) => ({ name })))
       .mockResolvedValueOnce([{ name: 'resources' }])
-    const fresh = await import('./pats')
+    const fresh = await import('./pats.server')
     await expect(fresh.ensureTokenSchema()).rejects.toThrow('no db')
     await expect(fresh.ensureTokenSchema()).resolves.toBeUndefined()
   })
@@ -1255,7 +1255,7 @@ describe('revokeTokenForUser and revokeWorkspaceAccessTokensForUser', () => {
 
     vi.resetModules()
     mocks.dbAll.mockRejectedValueOnce(new Error('schema down'))
-    const fresh = await import('./pats')
+    const fresh = await import('./pats.server')
     await expect(
       fresh.revokeWorkspaceAccessTokensForUser('user-1', 'ws-1'),
     ).resolves.toBeUndefined()
