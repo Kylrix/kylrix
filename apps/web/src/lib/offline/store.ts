@@ -52,7 +52,7 @@ const storeMemories = runtime.storeMemories
 const memoryCache = runtime.memoryCache
 
 const DB_NAME = 'kylrix-local'
-const DB_VERSION = 7
+const DB_VERSION = 8
 const STORES: Record<string, string> = {
   ideas: 'id',
   goals: 'id',
@@ -62,6 +62,7 @@ const STORES: Record<string, string> = {
   totp: 'id',
   flows: 'id',
   agentSessions: 'id',
+  feed: 'id',
   agentMessages: 'id',
   agentCheckpoints: 'id',
   inboxConversations: 'id',
@@ -243,10 +244,12 @@ function applyCrossTabChange(detail: LocalChangeDetail | null | undefined): void
   const target = runtime.targets.get(detail.store)
   if (target) {
     if (Array.isArray(detail.records)) {
-      for (const record of detail.records) {
-        if (!record || typeof record !== 'object' || !record.id) continue
-        const key = target.keyOf(record)
-        target.records.set(key, record)
+      for (const record of detail.records as unknown[]) {
+        if (!record || typeof record !== 'object' || !('id' in record)) continue
+        const localRecord = record as LocalRecord
+        if (!localRecord.id) continue
+        const key = target.keyOf(localRecord)
+        target.records.set(key, localRecord)
         target.removed.delete(key)
       }
     } else if (detail.removed) {
@@ -433,10 +436,11 @@ export function createLocalStore<T extends LocalRecord>(
               resolve([])
             }
           })
-          for (const record of stored) {
-            if (!record || typeof record !== 'object') continue
-            const key = keyOf(record)
-            if (key && !records.has(key) && !removed.has(key)) records.set(key, record)
+          for (const record of stored as unknown[]) {
+            if (!record || typeof record !== 'object' || !('id' in record)) continue
+            const localRecord = record as T
+            const key = keyOf(localRecord)
+            if (key && !records.has(key) && !removed.has(key)) records.set(key, localRecord)
           }
           removed.clear()
           loaded = true
@@ -481,7 +485,7 @@ export function createLocalStore<T extends LocalRecord>(
       const unique = new Map<string, T>()
       for (const item of items) unique.set(keyOf(item), item)
       const list = Array.from(unique.values())
-      const first = list[0]
+      const first = list.at(0)
       if (!first) return
       for (const item of list) {
         const key = keyOf(item)
@@ -663,6 +667,7 @@ const HYDRATED_LOCAL_STORES = [
   'vault',
   'totp',
   'agentSessions',
+  'feed',
   'inboxConversations',
   'inboxMessages',
   'inboxChannels',
@@ -739,9 +744,7 @@ export function hydrateOfflineMemory(): Promise<void> {
     }
     const storeRows: Array<LocalRecord[]> = []
     HYDRATED_LOCAL_STORES.forEach((storeName, index) => {
-      const rows = Array.isArray(rawStoreRows[index])
-        ? (rawStoreRows[index] as LocalRecord[])
-        : []
+      const rows: LocalRecord[] = Array.isArray(rawStoreRows[index]) ? rawStoreRows[index] : []
       storeRows.push(rows)
       const records = storeMemories.get(storeName) ?? new Map<string, LocalRecord>()
       storeMemories.set(storeName, records)

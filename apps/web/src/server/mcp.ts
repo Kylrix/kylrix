@@ -13,6 +13,20 @@ import {
   apiCreateVaultItem,
   apiCreateWorkspace,
   apiCreateWorkspaceInvite,
+  apiAddArticleChapter,
+  apiAttachFeedObject,
+  apiCreateArticle,
+  apiCreateFeedItem,
+  apiDeleteFeedItem,
+  apiDetachFeedObject,
+  apiGetFeedItem,
+  apiListArticleChapters,
+  apiListFeed,
+  apiPublishToFeed,
+  apiRemoveArticleChapter,
+  apiReorderArticleChapters,
+  apiUnpublishFromFeed,
+  apiUpdateFeedItem,
   apiAddWorkspaceCollaborator,
   apiDeleteAgentSession,
   apiDeleteEvent,
@@ -86,6 +100,7 @@ import {
   resolveMek,
   scopeOk,
 } from './api-v1'
+import { listPublishableObjectsForUser } from './feed.server'
 import {
   agentApiChangeOwnership,
   agentApiDelete,
@@ -431,6 +446,289 @@ const TOOLS: ToolDef[] = [
     field: 'write',
     inputSchema: { type: 'object', properties: { id: stringProp('Idea id') }, required: ['id'] },
     run: (auth, args) => apiDeleteIdea(auth.userId, String(args.id), 'mcp', auth),
+  },
+  {
+    name: 'list_feed',
+    description:
+      'Read the public feed, including first-class feed posts and published objects (articles, forms, goals, events, flows, agent sessions, agents). Filter by category or author handle.',
+    resource: 'feed',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        limit: numberProp('Maximum items to return'),
+        category: stringProp('Filter by category, e.g. article, update, form, progress'),
+        authorHandle: stringProp('Filter by author handle'),
+        sourceKind: stringProp('Filter by source kind'),
+      },
+    },
+    run: (_auth, args) =>
+      apiListFeed({
+        limit: typeof args.limit === 'number' ? args.limit : undefined,
+        category: typeof args.category === 'string' ? args.category : null,
+        sourceKind: typeof args.sourceKind === 'string' ? args.sourceKind : null,
+        authorHandle:
+          typeof args.authorHandle === 'string'
+            ? args.authorHandle
+            : typeof args.handle === 'string'
+              ? args.handle
+              : null,
+      }),
+  },
+  {
+    name: 'get_feed_item',
+    description: 'Read one feed item by id, including its attached object snapshots.',
+    resource: 'feed',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: { id: stringProp('Feed item id') },
+      required: ['id'],
+    },
+    run: (auth, args) => apiGetFeedItem(auth.userId, String(args.id)),
+  },
+  {
+    name: 'create_feed_item',
+    description:
+      'Publish a first-class feed post. Attach any allowed objects (ideas, goals, events, forms, flows, agent sessions, agents, or other feed items). Agents may publish under any actor identity by passing actorKind/actorId/actorName/actorHandle/actorAvatarUrl; ownership remains the signed-in human account. Vault items and auth codes are rejected.',
+    resource: 'feed',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        title: stringProp('Post title'),
+        body: stringProp('Markdown body'),
+        summary: stringProp('Short summary'),
+        category: stringProp('Category, e.g. update, progress, release, announcement'),
+        coverColor: stringProp('Accent color hex'),
+        href: stringProp('Optional link for the post'),
+        objects: {
+          type: 'array',
+          description: 'Objects to attach: { entityKind, entityId, title?, summary?, href? }',
+          items: { type: 'object' },
+        },
+        actorKind: stringProp('Identity kind (user, agent, system)'),
+        actorId: stringProp('Identity id'),
+        actorName: stringProp('Display name to publish as'),
+        actorHandle: stringProp('Handle to publish as'),
+        actorAvatarUrl: stringProp('Avatar URL to publish as'),
+      },
+      required: ['title'],
+    },
+    run: (auth, args) => apiCreateFeedItem(auth.userId, args, auth),
+  },
+  {
+    name: 'update_feed_item',
+    description: 'Update a feed post title, body, category, pin state, publication state, or attached objects.',
+    resource: 'feed',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: stringProp('Feed item id'),
+        title: stringProp('New title'),
+        body: stringProp('New markdown body'),
+        summary: stringProp('New summary'),
+        category: stringProp('New category'),
+        coverColor: stringProp('New accent color'),
+        isPinned: { type: 'boolean' },
+        isPublished: { type: 'boolean' },
+        href: stringProp('New link'),
+        objects: {
+          type: 'array',
+          description: 'Replacement attached objects list',
+          items: { type: 'object' },
+        },
+      },
+      required: ['id'],
+    },
+    run: (auth, args) => apiUpdateFeedItem(auth.userId, String(args.id), args),
+  },
+  {
+    name: 'delete_feed_item',
+    description: 'Remove a feed post.',
+    resource: 'feed',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: { id: stringProp('Feed item id') },
+      required: ['id'],
+    },
+    run: (auth, args) => apiDeleteFeedItem(auth.userId, String(args.id)),
+  },
+  {
+    name: 'list_feed_publishable',
+    description:
+      'List your publishable objects (ideas, goals, events, forms, flows, agent sessions, agents) with ids and publication state so you can publish or attach them.',
+    resource: 'feed',
+    field: 'read',
+    inputSchema: { type: 'object', properties: {} },
+    run: (auth) => listPublishableObjectsForUser(auth.userId),
+  },
+  {
+    name: 'publish_to_feed',
+    description:
+      'Publish an existing object to the feed by sourceKind and sourceId, setting isPublished and creating/updating its feed item. Allowed kinds: idea, goal, event, form, flow, agent_session, agent. Vault items and auth codes cannot be published. Agents may supply actor identity fields.',
+    resource: 'feed',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        sourceKind: stringProp('Object kind: idea, goal, event, form, flow, agent_session, agent'),
+        sourceId: stringProp('Object id'),
+        category: stringProp('Optional feed category'),
+        title: stringProp('Optional feed title override'),
+        body: stringProp('Optional feed body override'),
+        summary: stringProp('Optional summary override'),
+        coverColor: stringProp('Optional accent color'),
+        actorKind: stringProp('Identity kind'),
+        actorId: stringProp('Identity id'),
+        actorName: stringProp('Display name to publish as'),
+        actorHandle: stringProp('Handle to publish as'),
+        actorAvatarUrl: stringProp('Avatar URL to publish as'),
+      },
+      required: ['sourceKind', 'sourceId'],
+    },
+    run: (auth, args) => apiPublishToFeed(auth.userId, args, auth),
+  },
+  {
+    name: 'unpublish_from_feed',
+    description: 'Unpublish an object from the feed and clear its isPublished state.',
+    resource: 'feed',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        sourceKind: stringProp('Object kind'),
+        sourceId: stringProp('Object id'),
+      },
+      required: ['sourceKind', 'sourceId'],
+    },
+    run: (auth, args) => apiUnpublishFromFeed(auth.userId, args),
+  },
+  {
+    name: 'attach_feed_object',
+    description:
+      'Attach any allowed existing object to a feed item as a contained reference (idea, goal, event, form, flow, agent session, agent, or feed item).',
+    resource: 'feed',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        feedItemId: stringProp('Feed item id'),
+        entityKind: stringProp('Object kind'),
+        entityId: stringProp('Object id'),
+        title: stringProp('Optional snapshot title'),
+        summary: stringProp('Optional snapshot summary'),
+        href: stringProp('Optional snapshot link'),
+      },
+      required: ['feedItemId', 'entityKind', 'entityId'],
+    },
+    run: (auth, args) => apiAttachFeedObject(auth.userId, String(args.feedItemId), args),
+  },
+  {
+    name: 'detach_feed_object',
+    description: 'Remove an attached object from a feed item.',
+    resource: 'feed',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        feedItemId: stringProp('Feed item id'),
+        entityId: stringProp('Attached object id'),
+        entityKind: stringProp('Optional object kind'),
+      },
+      required: ['feedItemId', 'entityId'],
+    },
+    run: (auth, args) => apiDetachFeedObject(auth.userId, String(args.feedItemId), args),
+  },
+  {
+    name: 'create_article',
+    description:
+      'Create and publish a long-form article (an idea with article chapters). Agents may publish under any actor identity fields while ownership remains the human account.',
+    resource: 'feed',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        title: stringProp('Article title'),
+        content: stringProp('Article body in markdown (alias: body)'),
+        summary: stringProp('Short summary'),
+        tags: { type: 'array', items: { type: 'string' } },
+        workspaceId: stringProp('Optional workspace'),
+        isPublished: { type: 'boolean', description: 'Publish to the feed (default true)' },
+        actorKind: stringProp('Identity kind'),
+        actorId: stringProp('Identity id'),
+        actorName: stringProp('Display name to publish as'),
+        actorHandle: stringProp('Handle to publish as'),
+        actorAvatarUrl: stringProp('Avatar URL to publish as'),
+      },
+      required: ['title'],
+    },
+    run: (auth, args) => apiCreateArticle(auth.userId, args, auth),
+  },
+  {
+    name: 'list_article_chapters',
+    description: 'List the ordered chapters of an article.',
+    resource: 'feed',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: { articleId: stringProp('Article idea id') },
+      required: ['articleId'],
+    },
+    run: (auth, args) => apiListArticleChapters(auth.userId, String(args.articleId)),
+  },
+  {
+    name: 'add_article_chapter',
+    description:
+      'Add a chapter to an article. Pass an existing idea chapterId, or create a new chapter idea with title/content.',
+    resource: 'feed',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        articleId: stringProp('Article idea id'),
+        chapterId: stringProp('Existing idea id to use as the chapter'),
+        title: stringProp('New chapter idea title'),
+        content: stringProp('New chapter idea content'),
+        summary: stringProp('Optional chapter summary'),
+        label: stringProp('Optional sidebar label'),
+      },
+      required: ['articleId'],
+    },
+    run: (auth, args) => apiAddArticleChapter(auth.userId, String(args.articleId), args),
+  },
+  {
+    name: 'remove_article_chapter',
+    description: 'Remove a chapter from an article (the chapter idea itself is kept).',
+    resource: 'feed',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        articleId: stringProp('Article idea id'),
+        chapterId: stringProp('Chapter idea id'),
+      },
+      required: ['articleId', 'chapterId'],
+    },
+    run: (auth, args) =>
+      apiRemoveArticleChapter(auth.userId, String(args.articleId), String(args.chapterId)),
+  },
+  {
+    name: 'reorder_article_chapters',
+    description: 'Reorder the chapters of an article using an ordered list of chapter ids.',
+    resource: 'feed',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        articleId: stringProp('Article idea id'),
+        chapterIds: { type: 'array', items: { type: 'string' } },
+      },
+      required: ['articleId', 'chapterIds'],
+    },
+    run: (auth, args) => apiReorderArticleChapters(auth.userId, String(args.articleId), args),
   },
   {
     name: 'list_goals',
@@ -3012,8 +3310,8 @@ export const AGENT_TOOL_SCOPES: readonly PatScope[] = [
   'chats:write',
   'tags:read',
   'tags:write',
-  'moments:read',
-  'moments:write',
+  'feed:read',
+  'feed:write',
   'objects:read',
   'objects:write',
   'workspaces:read',
@@ -3050,6 +3348,7 @@ const AGENT_BLOCKED_TOOLS = new Set<string>([
   'delete_workspace',
   'delete_vault_item',
   'delete_agent_session',
+  'delete_feed_item',
   'send_actor_email_verification',
   'verify_actor_email',
   'claim_actor_username',
@@ -3208,7 +3507,7 @@ export async function handleMcp(request: Request, auth: BearerAuth | null): Prom
       capabilities: { tools: {} },
       serverInfo: { name: 'kylrix', version: '1.0.0' },
       instructions:
-        `${AGENT_GUIDE_SERVER_INSTRUCTIONS} Actors are agnostic (human, agent, or service). Unauthenticated MCP callers can instantly create a new actor with bootstrap_actor (no credentials; returns accountId and a one-time bearer token, with managed key material and a personal workspace) or restore access with recover_actor (accountId + masterPass). No username is set until email verification: call send_actor_email_verification, then verify_actor_email, then claim_actor_username. Until verified, actors are limited to 8 req/min and 125/day and are permanently wiped after 6 months of inactivity. Passing a verified email also enables Google/GitHub web sign-in with that same email to reach the same account. Use set_actor_master_password to add masterPass recovery; managed unlock remains enabled unless disableManaged:true is explicitly passed, while self-custodial-only accounts have no Kylrix recovery. Pass the returned token via Authorization: Bearer or as bearerToken alongside subsequent MCP tool arguments on this stateless endpoint. Kylrix is a local-first workspace for zero-exposure agent secrets (raw values never enter prompts; personal-keychain vaults are zero-knowledge; default managed accounts can be server-unwrapped until personal setup) and persistent memory. Use tools/list to discover available tools for ideas, goals, events, forms, flows, chats, workspaces, tags, vault, and trash. Use workspaceId arguments when working inside a workspace; omit it for personal items. Free plans include personal vault, sync, persistent memory, unlimited share links, and basic MCP/API access (30 req/min, 500/day), plus up to 3 workspaces, 2 people per workspace (owner + 1 member), and 1 active agent key. Pro raises limits (600 req/min, 50k/day), unlocks unlimited workspaces, agent keys, and share links, background flows, scheduled agent/flow jobs, managed AI agents, scoped keys, and up to 3 people per workspace (owner + 2 members). Scoped keys (create_collaborator_token / list_collaborator_tokens / update_collaborator_token / revoke_collaborator_token) access one or more selected objects (for example a note and a goal) with one shared read, write, or admin permission level on Pro and Teams plans, and multiple keys can exist per object. prune_vault_env prunes secret variables absent from a sample env list. Teams plans ($60/mo base with 5 seats total including the owner, +$10/mo per extra seat) unlock 3,000 req/min, roles, shared vaults, audit logs, and Security Manager tools (get_security_manager, scan_key_activity, report_leaked_key, restrict_key_scopes, revoke_key_remotely) for leak detection, automatic scope restriction, and instant remote revocation.`,
+        `${AGENT_GUIDE_SERVER_INSTRUCTIONS} Actors are agnostic (human, agent, or service). Unauthenticated MCP callers can instantly create a new actor with bootstrap_actor (no credentials; returns accountId and a one-time bearer token, with managed key material and a personal workspace) or restore access with recover_actor (accountId + masterPass). No username is set until email verification: call send_actor_email_verification, then verify_actor_email, then claim_actor_username. Until verified, actors are limited to 8 req/min and 125/day and are permanently wiped after 6 months of inactivity. Passing a verified email also enables Google/GitHub web sign-in with that same email to reach the same account. Use set_actor_master_password to add masterPass recovery; managed unlock remains enabled unless disableManaged:true is explicitly passed, while self-custodial-only accounts have no Kylrix recovery. Pass the returned token via Authorization: Bearer or as bearerToken alongside subsequent MCP tool arguments on this stateless endpoint. Kylrix is a local-first workspace for zero-exposure agent secrets (raw values never enter prompts; personal-keychain vaults are zero-knowledge; default managed accounts can be server-unwrapped until personal setup) and persistent memory. Use tools/list to discover available tools for ideas, goals, events, forms, flows, chats, feed/articles, workspaces, tags, vault, and trash. Use workspaceId arguments when working inside a workspace; omit it for personal items. Free plans include personal vault, sync, persistent memory, unlimited share links, and basic MCP/API access (30 req/min, 500/day), plus up to 3 workspaces, 2 people per workspace (owner + 1 member), and 1 active agent key. Pro raises limits (600 req/min, 50k/day), unlocks unlimited workspaces, agent keys, and share links, background flows, scheduled agent/flow jobs, managed AI agents, scoped keys, and up to 3 people per workspace (owner + 2 members). Scoped keys (create_collaborator_token / list_collaborator_tokens / update_collaborator_token / revoke_collaborator_token) access one or more selected objects (for example a note and a goal) with one shared read, write, or admin permission level on Pro and Teams plans, and multiple keys can exist per object. prune_vault_env prunes secret variables absent from a sample env list. Teams plans ($60/mo base with 5 seats total including the owner, +$10/mo per extra seat) unlock 3,000 req/min, roles, shared vaults, audit logs, and Security Manager tools (get_security_manager, scan_key_activity, report_leaked_key, restrict_key_scopes, revoke_key_remotely) for leak detection, automatic scope restriction, and instant remote revocation.`,
     }
     const clientInfo = clientInfoFrom(payload.params)
     try {

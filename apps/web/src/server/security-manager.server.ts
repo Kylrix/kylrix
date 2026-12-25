@@ -453,6 +453,7 @@ const RESOURCE_SCOPES: Record<string, PatScope> = {
   totp: 'vault:read',
   workspace: 'workspaces:read',
   agent_session: 'agents:read',
+  feed: 'feed:read',
 }
 
 const SAFE_READ_SCOPES = new Set<string>([
@@ -467,7 +468,7 @@ const SAFE_READ_SCOPES = new Set<string>([
   'tags:read',
   'chats:read',
   'agents:read',
-  'moments:read',
+  'feed:read',
 ])
 
 function restrictedScopesForToken(token: TokenView): PatScope[] {

@@ -17,6 +17,8 @@ import {
 import type { CheckpointRow, SessionBrief } from './agent-checkpoints'
 import { canWriteToWorkspace, getWorkspaceCapabilities } from './workspaces.server'
 import { broadcastRealtimeEvent } from './realtime'
+import { ensureFeedSchema } from './db/migrate-feed'
+import { syncPublishedObjectToFeed } from './feed.server'
 import { conflictResult, isStaleExpected, parseExpectedUpdatedAt } from './sync-guard'
 import { sanitizeToolCalls } from './agent-tool-types'
 import type { AgentToolCall, AgentTurnMetadata } from './agent-tool-types'
@@ -28,6 +30,7 @@ export type AgentSession = {
   status: string | null
   isPinned: boolean
   isPublic: boolean
+  isPublished: boolean
   workspaceId: string | null
   createdAt: string | null
   updatedAt: string | null
@@ -158,6 +161,7 @@ function parseHistory(raw: string | null): HistoryEntry[] {
 export const __serverFn_listAgentSessions_handler = async (): Promise<AgentSession[]> => {
     const userId = await currentUserId()
     if (!userId) return []
+    await ensureFeedSchema()
 
     const rows = await db
       .select({
@@ -167,6 +171,7 @@ export const __serverFn_listAgentSessions_handler = async (): Promise<AgentSessi
         status: agenticSessions.status,
         isPinned: agenticSessions.isPinned,
         isPublic: agenticSessions.isPublic,
+        isPublished: agenticSessions.isPublished,
         workspaceId: agenticSessions.workspaceId,
         createdAt: agenticSessions.createdAt,
         updatedAt: agenticSessions.updatedAt,
@@ -185,7 +190,8 @@ export const __serverFn_listAgentSessions_handler = async (): Promise<AgentSessi
       harness: row.harness,
       status: row.status,
       isPinned: Boolean(row.isPinned),
-      isPublic: Boolean(row.isPublic),
+      isPublic: Boolean(row.isPublic || row.isPublished),
+      isPublished: Boolean(row.isPublic || row.isPublished),
       workspaceId: row.workspaceId,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
@@ -429,6 +435,7 @@ export const __serverFn_getAgentSession_validator = (input: { id: string }) => (
 export const __serverFn_getAgentSession_handler = async ({ data }: { data: ReturnType<typeof __serverFn_getAgentSession_validator> }): Promise<AgentSession | null> => {
     const userId = await currentUserId()
     if (!userId) return null
+    await ensureFeedSchema()
     const rows = await db
       .select({
         id: agenticSessions.id,
@@ -437,6 +444,7 @@ export const __serverFn_getAgentSession_handler = async ({ data }: { data: Retur
         status: agenticSessions.status,
         isPinned: agenticSessions.isPinned,
         isPublic: agenticSessions.isPublic,
+        isPublished: agenticSessions.isPublished,
         workspaceId: agenticSessions.workspaceId,
         createdAt: agenticSessions.createdAt,
         updatedAt: agenticSessions.updatedAt,
@@ -452,7 +460,8 @@ export const __serverFn_getAgentSession_handler = async ({ data }: { data: Retur
       harness: row.harness,
       status: row.status,
       isPinned: Boolean(row.isPinned),
-      isPublic: Boolean(row.isPublic),
+      isPublic: Boolean(row.isPublic || row.isPublished),
+      isPublished: Boolean(row.isPublic || row.isPublished),
       workspaceId: row.workspaceId,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
@@ -614,6 +623,7 @@ export const __serverFn_setAgentSessionPublic_handler = async ({ data }: { data:
       .update(agenticSessions)
       .set({
         isPublic: data.isPublic,
+        isPublished: data.isPublic,
         isGuest: data.isPublic,
         updatedAt: now,
       })
@@ -627,11 +637,18 @@ export const __serverFn_setAgentSessionPublic_handler = async ({ data }: { data:
       payload: {
         id: data.id,
         isPublic: data.isPublic,
+        isPublished: data.isPublic,
         isGuest: data.isPublic,
         updatedAt: now,
       },
     })
-    return { id: data.id, isPublic: data.isPublic, updatedAt: now }
+    await syncPublishedObjectToFeed({
+      ownerId: userId,
+      sourceKind: 'agent_session',
+      sourceId: data.id,
+      published: data.isPublic,
+    })
+    return { id: data.id, isPublic: data.isPublic, isPublished: data.isPublic, updatedAt: now }
   }
 export const setAgentSessionPublic = createServerFn({ method: 'POST' }).validator(__serverFn_setAgentSessionPublic_validator).handler(__serverFn_setAgentSessionPublic_handler)
 
@@ -861,6 +878,12 @@ export const __serverFn_deleteAgentSession_handler = async ({ data }: { data: Re
       tableId: 'agentic_sessions',
       payload: { id: data.id, isTrash: true, deletedAt: now, updatedAt: now },
     })
+    await syncPublishedObjectToFeed({
+      ownerId: userId,
+      sourceKind: 'agent_session',
+      sourceId: data.id,
+      published: false,
+    }).catch(() => undefined)
     return { id: data.id, updatedAt: now }
   }
 export const deleteAgentSession = createServerFn({ method: 'POST' }).validator(__serverFn_deleteAgentSession_validator).handler(__serverFn_deleteAgentSession_handler)

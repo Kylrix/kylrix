@@ -68,6 +68,7 @@ export function buildLocalAgentSession(input: {
     status: 'active',
     isPinned: false,
     isPublic: false,
+    isPublished: false,
     workspaceId: input.workspaceId ?? null,
     createdAt: now,
     updatedAt: now,

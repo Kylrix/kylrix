@@ -29,6 +29,8 @@ import { createGoal, deleteGoal, setGoalPublic, setGoalReminderEnabled, updateGo
 import type { LocalGoal } from '../offline/goal-store'
 import { createIdea, deleteIdea, updateIdea } from '../../server/ideas'
 import type { LocalIdea } from '../offline/idea-store'
+import { createFeedItem, deleteFeedItem, updateFeedItem } from '../../server/feed'
+import type { LocalFeedItem } from '../offline/feed-store'
 import { createEvent, deleteEvent, setEventPublic, setEventReminderEnabled, updateEvent } from '../../server/events'
 import type { LocalEvent } from '../offline/event-store'
 import {
@@ -127,6 +129,7 @@ const SYNC_KINDS: ObjectKind[] = [
   'vault',
   'totp',
   'agent',
+  'feed',
   'inbox',
   'inbox_message',
   'inbox_channel',
@@ -429,7 +432,8 @@ async function syncIdea(entry: PendingEntry, row: LocalIdea | null): Promise<Syn
           content: row.content,
           tags: row.tags,
           isPinned: row.isPinned,
-          isPublic: row.isPublic,
+          isPublic: Boolean(row.isPublic || row.isPublished),
+          isArticle: Boolean(row.isArticle),
           workspaceId: row.workspaceId,
         },
       }),
@@ -443,12 +447,16 @@ async function syncIdea(entry: PendingEntry, row: LocalIdea | null): Promise<Syn
     content?: string
     isPinned?: boolean
     isPublic?: boolean
+    isPublished?: boolean
+    isArticle?: boolean
     tags?: string[]
   } = { id: row.id, expectedUpdatedAt: expected ?? null }
   if (patchHas(patch, 'title')) payload.title = row.title
   if (patchHas(patch, 'content')) payload.content = row.content
   if (patchHas(patch, 'isPinned')) payload.isPinned = row.isPinned
   if (patchHas(patch, 'isPublic')) payload.isPublic = row.isPublic
+  if (patchHas(patch, 'isPublished')) payload.isPublished = row.isPublished
+  if (patchHas(patch, 'isArticle')) payload.isArticle = row.isArticle
   if (patchHas(patch, 'tags')) payload.tags = row.tags
   return resultOf(await updateIdea({ data: payload }))
 }
@@ -1114,6 +1122,70 @@ async function syncAgent(entry: PendingEntry, row: LocalAgentSession | null): Pr
   return { updatedAt: version ?? null }
 }
 
+function feedObjectsPayload(row: LocalFeedItem) {
+  return (Array.isArray(row.objects) ? row.objects : []).slice(0, 24).map((entry) => ({
+    entityKind: entry.entityKind,
+    entityId: entry.entityId,
+    title: entry.title,
+    summary: entry.summary,
+    href: entry.href,
+  }))
+}
+
+async function syncFeed(entry: PendingEntry, row: LocalFeedItem | null): Promise<SyncResult> {
+  const expected = expectedBaseOf(row)
+  if (entry.action === 'delete') {
+    if (isUnsyncedCreate('feed', row)) return {}
+    return resultOf(
+      await deleteFeedItem({ data: { id: entry.id, expectedUpdatedAt: expected ?? null } }),
+    )
+  }
+  if (!row) return {}
+  if (isUnsyncedCreate('feed', row)) {
+    return resultOf(
+      await createFeedItem({
+        data: {
+          id: row.id,
+          title: row.title,
+          body: row.body,
+          summary: row.summary,
+          category: row.category,
+          coverColor: row.coverColor,
+          format: row.format,
+          href: row.href,
+          objects: feedObjectsPayload(row),
+        },
+      }),
+    )
+  }
+  const patch = pendingPatchOf(row)
+  const payload: {
+    id: string
+    expectedUpdatedAt?: string | null
+    title?: string
+    body?: string
+    summary?: string | null
+    category?: string
+    coverColor?: string | null
+    format?: string
+    isPinned?: boolean
+    isPublished?: boolean
+    href?: string | null
+    objects?: ReturnType<typeof feedObjectsPayload>
+  } = { id: row.id, expectedUpdatedAt: expected ?? null }
+  if (patchHas(patch, 'title')) payload.title = row.title
+  if (patchHas(patch, 'body')) payload.body = row.body
+  if (patchHas(patch, 'summary')) payload.summary = row.summary
+  if (patchHas(patch, 'category')) payload.category = row.category
+  if (patchHas(patch, 'coverColor')) payload.coverColor = row.coverColor
+  if (patchHas(patch, 'format')) payload.format = row.format
+  if (patchHas(patch, 'isPinned')) payload.isPinned = row.isPinned
+  if (patchHas(patch, 'isPublished')) payload.isPublished = row.isPublished
+  if (patchHas(patch, 'href')) payload.href = row.href
+  if (patchHas(patch, 'objects')) payload.objects = feedObjectsPayload(row)
+  return resultOf(await updateFeedItem({ data: payload }))
+}
+
 function isInboxSyncKind(kind: ObjectKind): boolean {
   return (
     kind === 'inbox' ||
@@ -1520,6 +1592,9 @@ async function syncEntry(entry: PendingEntry): Promise<SyncEntryOutcome> {
           break
         case 'agent':
           result = await syncAgent(entry, snapshot as LocalAgentSession | null)
+          break
+        case 'feed':
+          result = await syncFeed(entry, snapshot as LocalFeedItem | null)
           break
         case 'inbox':
           result = await syncInbox(entry, snapshot as LocalInboxConversation | null)

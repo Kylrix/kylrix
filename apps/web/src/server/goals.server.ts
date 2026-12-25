@@ -14,6 +14,8 @@ import {
 } from './workspaces.server'
 import { ensureGoalEncryptionSchema } from './db/migrate-workspaces'
 import { emitFlowEvent } from './flow-runtime'
+import { ensureFeedSchema } from './db/migrate-feed'
+import { syncPublishedObjectToFeed } from './feed.server'
 import { broadcastRealtimeEvent } from './realtime'
 import { conflictResult, isStaleExpected, parseExpectedUpdatedAt } from './sync-guard'
 import type { SyncMutationResult } from './sync-guard'
@@ -37,6 +39,7 @@ export type Goal = {
   workspaceId: string | null
   tags: string[]
   isPublic: boolean
+  isPublished: boolean
   isEncrypted: boolean
   reminderEnabled: boolean
   createdAt: string
@@ -80,6 +83,7 @@ export const __serverFn_listGoals_handler = async (): Promise<Goal[]> => {
   if (!userId) return []
 
   await ensureGoalEncryptionSchema()
+  await ensureFeedSchema()
   const capabilities = await getWorkspaceCapabilities(userId)
   const personal = await getPersonalWorkspaceGrants(userId)
   const personalReadOwnerIds = personal.readOwnerIds.filter((id) => id !== userId)
@@ -106,6 +110,7 @@ export const __serverFn_listGoals_handler = async (): Promise<Goal[]> => {
       tags: goals.tags,
       metadata: goals.metadata,
       isEncrypted: goals.isEncrypted,
+      isPublished: goals.isPublished,
       createdAt: goals.createdAt,
       updatedAt: goals.updatedAt,
     })
@@ -136,7 +141,8 @@ export const __serverFn_listGoals_handler = async (): Promise<Goal[]> => {
       completedAt: row.completedAt,
       workspaceId: row.workspaceId,
       tags: parseTags(row.tags),
-      isPublic: parseIsPublic(row.metadata),
+      isPublic: Boolean(row.isPublished || parseIsPublic(row.metadata)),
+      isPublished: Boolean(row.isPublished || parseIsPublic(row.metadata)),
       isEncrypted: Boolean(row.isEncrypted),
       reminderEnabled: isReminderEnabled(row.metadata),
       createdAt: row.createdAt,
@@ -323,6 +329,7 @@ export const __serverFn_createGoal_handler = async ({ data }: { data: ReturnType
       workspaceId: data.workspaceId,
       tags: data.tags,
       isPublic: false,
+      isPublished: false,
       isEncrypted: Boolean(existing?.isEncrypted),
       reminderEnabled: true,
       createdAt: existing?.createdAt ?? now,
@@ -483,6 +490,13 @@ export const __serverFn_deleteGoal_handler = async ({ data }: { data: ReturnType
         deletedAt: now,
       },
     })
+    await ensureFeedSchema()
+    await syncPublishedObjectToFeed({
+      ownerId: rows[0].userId,
+      sourceKind: 'goal',
+      sourceId: data.id,
+      published: false,
+    }).catch(() => undefined)
 
     return { id: data.id, updatedAt: now }
   }
@@ -494,6 +508,7 @@ export const __serverFn_getGoal_handler = async ({ data }: { data: ReturnType<ty
     if (!userId) return null
 
     await ensureGoalEncryptionSchema()
+    await ensureFeedSchema()
     const capabilities = await getWorkspaceCapabilities(userId)
     const personal = await getPersonalWorkspaceGrants(userId)
     const personalReadOwnerIds = personal.readOwnerIds.filter((id) => id !== userId)
@@ -520,6 +535,7 @@ export const __serverFn_getGoal_handler = async ({ data }: { data: ReturnType<ty
         tags: goals.tags,
         metadata: goals.metadata,
         isEncrypted: goals.isEncrypted,
+        isPublished: goals.isPublished,
         createdAt: goals.createdAt,
         updatedAt: goals.updatedAt,
       })
@@ -548,7 +564,8 @@ export const __serverFn_getGoal_handler = async ({ data }: { data: ReturnType<ty
       completedAt: row.completedAt,
       workspaceId: row.workspaceId,
       tags: parseTags(row.tags),
-      isPublic: row.metadata ? JSON.parse(row.metadata).isPublic === true : false,
+      isPublic: Boolean(row.isPublished || (row.metadata ? JSON.parse(row.metadata).isPublic === true : false)),
+      isPublished: Boolean(row.isPublished || (row.metadata ? JSON.parse(row.metadata).isPublic === true : false)),
       isEncrypted: Boolean(row.isEncrypted),
       reminderEnabled: isReminderEnabled(row.metadata),
       createdAt: row.createdAt,
@@ -698,7 +715,7 @@ export const __serverFn_setGoalPublic_handler = async ({ data }: { data: ReturnT
     const now = new Date().toISOString()
     await db
       .update(goals)
-      .set({ metadata: JSON.stringify(metadata), updatedAt: now })
+      .set({ metadata: JSON.stringify(metadata), isPublished: data.isPublic, updatedAt: now })
       .where(eq(goals.id, data.id))
 
     await broadcastRealtimeEvent({
@@ -711,12 +728,19 @@ export const __serverFn_setGoalPublic_handler = async ({ data }: { data: ReturnT
       payload: {
         id: data.id,
         isPublic: data.isPublic,
+        isPublished: data.isPublic,
         metadata: JSON.stringify(metadata),
         updatedAt: now,
       },
     })
+    await syncPublishedObjectToFeed({
+      ownerId: rows[0].userId,
+      sourceKind: 'goal',
+      sourceId: data.id,
+      published: data.isPublic,
+    })
 
-    return { id: data.id, isPublic: data.isPublic, updatedAt: now }
+    return { id: data.id, isPublic: data.isPublic, isPublished: data.isPublic, updatedAt: now }
   }
 export const setGoalPublic = createServerFn({ method: 'POST' }).validator(__serverFn_setGoalPublic_validator).handler(__serverFn_setGoalPublic_handler)
 

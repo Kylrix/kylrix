@@ -522,12 +522,12 @@ function renderBlockHtml(block: EmailBlock, username: string): string {
 const LMX_STYLE = `<Style bodyColor="${EMAIL_COLORS.bodyBackground}" backgroundColor="${EMAIL_COLORS.pageBackground}" backgroundXPadding="0" backgroundYPadding="0" bodyXPadding="24" bodyYPadding="24" bodyFontFamily="DM Sans" bodyFontCategory="ui-sans-serif" textBaseColor="${EMAIL_COLORS.text}" textBaseFontSize="16" textBaseLineHeight="165" textLinkColor="${EMAIL_COLORS.link}" heading1Color="${EMAIL_COLORS.strongText}" heading1FontSize="28" heading1LineHeight="120" heading2Color="${EMAIL_COLORS.strongText}" heading2FontSize="21" heading2LineHeight="130" heading3Color="${EMAIL_COLORS.strongText}" heading3FontSize="17" heading3LineHeight="140" buttonBodyColor="${EMAIL_COLORS.buttonBackground}" buttonTextColor="${EMAIL_COLORS.buttonText}" buttonBorderRadius="12" buttonBodyXPadding="20" buttonBodyYPadding="12" buttonTextFontSize="15" buttonTextFormat="1" dividerColor="${EMAIL_COLORS.border}" dividerBorderWidth="1" />`
 
 export function adminEmailBodyHasUnsubscribeLink(body: string): boolean {
-  return /\{unsubscribe_link\}/i.test(String(body ?? ''))
+  return /\{unsubscribe_link\}/i.test(String(body))
 }
 
 export function adminEmailLmxHasUnsubscribeBlock(lmx: string): boolean {
   return /<Link\b[^>]*\bhref\s*=\s*["']\{system\.unsubscribe_link\}["'][^>]*>/i.test(
-    String(lmx ?? ''),
+    String(lmx),
   )
 }
 

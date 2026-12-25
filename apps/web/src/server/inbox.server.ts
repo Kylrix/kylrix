@@ -771,7 +771,7 @@ export async function notifyInboxMentions(input: {
 
     const actorProfile = profiles.get(input.actor.id)
     const senderName =
-      actorProfile?.name?.trim() || (input.actor.kind === 'agent' ? 'An agent' : 'Someone')
+      actorProfile?.name.trim() || (input.actor.kind === 'agent' ? 'An agent' : 'Someone')
     const label = mentionConversationLabel(conversation)
     let channelName: string | null = null
     if (input.channelId) {
@@ -1753,7 +1753,7 @@ export async function deleteInboxMessage(
   },
 ): Promise<{ id: string; deleted: true }> {
   await ensureInboxSchema()
-  const messageId = (input.id ?? '').trim()
+  const messageId = input.id.trim()
   if (!messageId) throw new InboxError(400, 'Message id is required')
   const row = (
     await db.select().from(messages).where(eq(messages.id, messageId)).limit(1)
@@ -1869,12 +1869,12 @@ export async function getInboxConversationDetails(
     options.asAgentId,
     options.authAgentId,
   )
-  const [channels, messages, threads] = await Promise.all([
+  const [channelRows, messageRows, threadRows] = await Promise.all([
     queryInboxChannels(conversation, actor.id),
     queryInboxMessages(conversation, { limit: options.limit ?? 200 }),
     queryInboxThreads(conversationId),
   ])
-  return { channels, messages, threads }
+  return { channels: channelRows, messages: messageRows, threads: threadRows }
 }
 
 export async function createInboxThread(

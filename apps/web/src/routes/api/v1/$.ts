@@ -3,6 +3,20 @@ import {
   ApiError,
   apiAuthStatus,
   apiCreateAgentSession,
+  apiAddArticleChapter,
+  apiAttachFeedObject,
+  apiCreateArticle,
+  apiCreateFeedItem,
+  apiDeleteFeedItem,
+  apiDetachFeedObject,
+  apiGetFeedItem,
+  apiListArticleChapters,
+  apiListFeed,
+  apiPublishToFeed,
+  apiRemoveArticleChapter,
+  apiReorderArticleChapters,
+  apiUnpublishFromFeed,
+  apiUpdateFeedItem,
   apiCreateHarnessSession,
   apiAppendHarnessMirror,
   apiListAgentCheckpoints,
@@ -181,6 +195,7 @@ import type { FlowBindingScopeType, FlowSurface } from '../../../server/flow-bin
 import { FlowInstallService, normalizeScope } from '../../../server/flow-installs'
 import { runServerFlow } from '../../../server/flow-runtime'
 import { authenticateBearerRequest } from '../../../server/bearer-auth'
+import { readFeedItem, readPublicArticle } from '../../../server/feed.server'
 import {
   decidePairing,
   exchangePairingDeviceCode,
@@ -480,6 +495,8 @@ async function handle(request: Request, method: string, splat: string): Promise<
         '/workspaces',
         '/ideas',
         '/notes',
+        '/feed',
+        '/articles',
         '/goals',
         '/events',
         '/forms',
@@ -1029,6 +1046,102 @@ async function handle(request: Request, method: string, splat: string): Promise<
   }
 
   if (method === 'GET') {
+    const hasAuthHeader = Boolean(
+      request.headers.get('authorization') || request.headers.get('x-api-key'),
+    )
+    const isPublicFeedPath =
+      !hasAuthHeader &&
+      ((segments[0] === 'feed' &&
+        (segments.length === 1 ||
+          (segments.length === 2 && segments[1] !== 'publish' && segments[1] !== 'unpublish'))) ||
+        (segments[0] === 'public' && segments[1] === 'feed'))
+    if (isPublicFeedPath) {
+      const retryAfter = publicShareRetryAfter(request)
+      if (retryAfter !== null) {
+        return new Response(
+          JSON.stringify({
+            ok: false,
+            error: {
+              code: 'rate_limited',
+              message: 'Too many requests. Wait a few minutes and try again.',
+              retry_after_sec: retryAfter,
+            },
+          }),
+          {
+            status: 429,
+            headers: {
+              'content-type': 'application/json',
+              'access-control-allow-origin': '*',
+              'retry-after': String(retryAfter),
+            },
+          },
+        )
+      }
+      const feedId = segments[0] === 'feed' ? segments[1] : segments[2]
+      try {
+        if (feedId) {
+          const item = await readFeedItem(feedId)
+          if (!item || !item.isPublished || item.isDeleted) {
+            return json({ ok: false, error: { code: 'not_found', message: 'Feed item not found' } }, 404)
+          }
+          return json({ ok: true, data: item })
+        }
+        const url = new URL(request.url)
+        const limitParam = Number(url.searchParams.get('limit'))
+        const items = await apiListFeed({
+          limit: Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined,
+          category: url.searchParams.get('category'),
+          sourceKind: url.searchParams.get('sourceKind'),
+          authorHandle: url.searchParams.get('author') ?? url.searchParams.get('handle'),
+        })
+        return json({ ok: true, data: items })
+      } catch (error) {
+        return errorResponse(error)
+      }
+    }
+
+    if (segments[0] === 'articles' && segments[1] && !segments[2]) {
+      const retryAfter = publicShareRetryAfter(request)
+      if (retryAfter !== null) {
+        return new Response(
+          JSON.stringify({
+            ok: false,
+            error: {
+              code: 'rate_limited',
+              message: 'Too many requests. Wait a few minutes and try again.',
+              retry_after_sec: retryAfter,
+            },
+          }),
+          {
+            status: 429,
+            headers: {
+              'content-type': 'application/json',
+              'access-control-allow-origin': '*',
+              'retry-after': String(retryAfter),
+            },
+          },
+        )
+      }
+      const article = await readPublicArticle(segments[1]).catch(() => null)
+      if (!article) {
+        return json({ ok: false, error: { code: 'not_found', message: 'Article not found' } }, 404)
+      }
+      return json({ ok: true, data: article })
+    }
+
+    if (
+      segments[0] === 'articles' &&
+      segments[1] &&
+      segments[2] === 'chapters' &&
+      !segments[3]
+    ) {
+      const article = await readPublicArticle(segments[1]).catch(() => null)
+      if (!article) {
+        return json({ ok: false, error: { code: 'not_found', message: 'Article not found' } }, 404)
+      }
+      return json({ ok: true, data: article.chapters })
+    }
+
     const publicNoteId =
       (segments[0] === 'notes' || segments[0] === 'ideas') && segments[1] === 'public'
         ? segments[2]
@@ -1806,6 +1919,97 @@ async function handle(request: Request, method: string, splat: string): Promise<
       requireScope(auth, 'objects', 'read')
       const query = new URL(request.url).searchParams.get('q') ?? ''
       return json(await apiSearch(auth.userId, query))
+    }
+
+    if (resource === 'feed') {
+      if (id === 'publish' && !segments[2] && method === 'POST') {
+        requireScope(auth, 'feed', 'write')
+        return json(await apiPublishToFeed(auth.userId, await bodyOf(request), auth), 201)
+      }
+      if (id === 'unpublish' && !segments[2] && method === 'POST') {
+        requireScope(auth, 'feed', 'write')
+        return json(await apiUnpublishFromFeed(auth.userId, await bodyOf(request)))
+      }
+      if (!id && method === 'GET') {
+        requireScope(auth, 'feed', 'read')
+        const url = new URL(request.url)
+        const limitParam = Number(url.searchParams.get('limit'))
+        return json(
+          await apiListFeed({
+            limit: Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined,
+            category: url.searchParams.get('category'),
+            sourceKind: url.searchParams.get('sourceKind'),
+            authorHandle: url.searchParams.get('author') ?? url.searchParams.get('handle'),
+          }),
+        )
+      }
+      if (!id && method === 'POST') {
+        requireScope(auth, 'feed', 'write')
+        return json(await apiCreateFeedItem(auth.userId, await bodyOf(request), auth), 201)
+      }
+      if (id && segments[2] === 'objects' && !segments[3]) {
+        if (method === 'POST') {
+          requireScope(auth, 'feed', 'write')
+          return json(await apiAttachFeedObject(auth.userId, id, await bodyOf(request)), 201)
+        }
+        if (method === 'DELETE') {
+          requireScope(auth, 'feed', 'write')
+          return json(await apiDetachFeedObject(auth.userId, id, await bodyOf(request)))
+        }
+      }
+      if (id && !segments[2] && method === 'GET') {
+        requireScope(auth, 'feed', 'read')
+        return json(await apiGetFeedItem(auth.userId, id))
+      }
+      if (id && !segments[2] && method === 'PATCH') {
+        requireScope(auth, 'feed', 'write')
+        return json(await apiUpdateFeedItem(auth.userId, id, await bodyOf(request)))
+      }
+      if (id && !segments[2] && method === 'DELETE') {
+        requireScope(auth, 'feed', 'write')
+        return json(await apiDeleteFeedItem(auth.userId, id))
+      }
+    }
+
+    if (resource === 'articles') {
+      if (!id && method === 'GET') {
+        requireScope(auth, 'feed', 'read')
+        const url = new URL(request.url)
+        const limitParam = Number(url.searchParams.get('limit'))
+        return json(
+          await apiListFeed({
+            limit: Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined,
+            category: 'article',
+            authorHandle: url.searchParams.get('author') ?? url.searchParams.get('handle'),
+          }),
+        )
+      }
+      if (!id && method === 'POST') {
+        requireScope(auth, 'feed', 'write')
+        return json(await apiCreateArticle(auth.userId, await bodyOf(request), auth), 201)
+      }
+      if (id && segments[2] === 'chapters' && !segments[3]) {
+        if (method === 'GET') {
+          requireScope(auth, 'feed', 'read')
+          return json(await apiListArticleChapters(auth.userId, id))
+        }
+        if (method === 'POST') {
+          requireScope(auth, 'feed', 'write')
+          return json(await apiAddArticleChapter(auth.userId, id, await bodyOf(request)), 201)
+        }
+      }
+      if (id && segments[2] === 'chapters' && segments[3] && method === 'DELETE') {
+        requireScope(auth, 'feed', 'write')
+        return json(await apiRemoveArticleChapter(auth.userId, id, segments[3]))
+      }
+      if (id && segments[2] === 'chapters' && segments[3] && method === 'POST') {
+        requireScope(auth, 'feed', 'write')
+        return json(await apiAddArticleChapter(auth.userId, id, { ...(await bodyOf(request)), chapterId: segments[3] }))
+      }
+      if (id && segments[2] === 'reorder' && method === 'POST') {
+        requireScope(auth, 'feed', 'write')
+        return json(await apiReorderArticleChapters(auth.userId, id, await bodyOf(request)))
+      }
     }
 
     if (resource === 'ideas' || resource === 'notes') {

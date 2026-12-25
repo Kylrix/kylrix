@@ -60,6 +60,7 @@ export function buildLocalEvent(input: {
     meetingUrl: input.meetingUrl?.trim() || null,
     isAllDay: input.isAllDay ?? false,
     isPublic: input.isPublic ?? false,
+    isPublished: input.isPublic ?? false,
     workspaceId: input.workspaceId ?? null,
     status: null,
     reminderEnabled: true,

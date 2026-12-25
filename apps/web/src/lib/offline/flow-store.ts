@@ -56,6 +56,7 @@ export function buildLocalFlow(input: {
     kind: input.kind,
     workspaceId: input.workspaceId ?? null,
     isPublic: false,
+    isPublished: false,
     reviewStatus: null,
     stepCount: 0,
     triggerCount: 0,

@@ -8,6 +8,12 @@ import {
   saveLocalAgentSession,
 } from '../offline/agent-store'
 import {
+  deleteLocalFeedItem,
+  getLocalFeedItem,
+  listLocalFeedItems,
+  saveLocalFeedItem,
+} from '../offline/feed-store'
+import {
   deleteLocalEvent,
   getLocalEvent,
   listLocalEvents,
@@ -77,6 +83,7 @@ export const STORE_BY_KIND: Record<ObjectKind, string> = {
   vault: 'vault',
   totp: 'totp',
   agent: 'agentSessions',
+  feed: 'feed',
   inbox: 'inboxConversations',
   inbox_message: 'inboxMessages',
   inbox_channel: 'inboxChannels',
@@ -93,6 +100,7 @@ export const CACHE_BY_KIND: Record<ObjectKind, string> = {
   vault: 'vault:secrets',
   totp: 'vault:totp',
   agent: 'agent-sessions',
+  feed: 'feed',
   inbox: 'inboxConversations',
   inbox_message: 'inboxMessages',
   inbox_channel: 'inboxChannels',
@@ -130,6 +138,8 @@ export async function listLocalRows(kind: ObjectKind): Promise<LocalRow[]> {
       return listLocalTotpItems()
     case 'agent':
       return listLocalAgentSessions()
+    case 'feed':
+      return listLocalFeedItems()
     case 'inbox':
       return listLocalInboxConversations()
     case 'inbox_message':
@@ -165,6 +175,8 @@ export async function getLocalRow(kind: ObjectKind, id: string): Promise<LocalRo
     }
     case 'agent':
       return getLocalAgentSession(id)
+    case 'feed':
+      return getLocalFeedItem(id)
     case 'inbox':
       return getLocalInboxConversation(id)
     case 'inbox_message':
@@ -203,6 +215,9 @@ export async function saveLocalRow(kind: ObjectKind, row: LocalRow): Promise<voi
       return
     case 'agent':
       await saveLocalAgentSession(row as Parameters<typeof saveLocalAgentSession>[0])
+      return
+    case 'feed':
+      await saveLocalFeedItem(row as Parameters<typeof saveLocalFeedItem>[0])
       return
     case 'inbox':
       await saveLocalInboxConversation(row as Parameters<typeof saveLocalInboxConversation>[0])
@@ -247,6 +262,9 @@ export async function removeLocalRow(kind: ObjectKind, id: string): Promise<void
       return
     case 'agent':
       await deleteLocalAgentSession(id)
+      return
+    case 'feed':
+      await deleteLocalFeedItem(id)
       return
     case 'inbox':
       await deleteLocalInboxConversation(id)

@@ -10,6 +10,8 @@ import { FlowBindingService, resolveFlowBinding, objectScopeKey } from './flow-b
 import type { FlowSurface } from './flow-bindings'
 import { runServerFlow } from './flow-runtime'
 import { broadcastRealtimeEvent } from './realtime'
+import { ensureFeedSchema } from './db/migrate-feed'
+import { syncPublishedObjectToFeed } from './feed.server'
 import { conflictResult, isStaleExpected, parseExpectedUpdatedAt } from './sync-guard'
 import type { SyncMutationResult } from './sync-guard'
 import { assertProFeature, resolveUserPlanContext } from './billing/entitlements'
@@ -30,6 +32,7 @@ export type Flow = {
   description: string
   kind: string
   isPublic: boolean
+  isPublished: boolean
   workspaceId: string | null
   reviewStatus: string | null
   stepCount: number
@@ -139,6 +142,7 @@ export const __serverFn_listFlows_handler = async (): Promise<Flow[]> => {
 export const listFlows = createServerFn({ method: 'GET' }).handler(__serverFn_listFlows_handler)
 
 export async function listFlowsForUser(userId: string, limit?: number): Promise<Flow[]> {
+  await ensureFeedSchema()
   const rows = await db
     .select({
       id: workflows.id,
@@ -148,6 +152,7 @@ export async function listFlowsForUser(userId: string, limit?: number): Promise<
       description: workflows.description,
       kind: workflows.flowKind,
       isPublic: workflows.isPublic,
+      isPublished: workflows.isPublished,
       metadata: workflows.metadata,
       reviewStatus: workflows.reviewStatus,
       steps: workflows.steps,
@@ -202,7 +207,8 @@ export async function listFlowsForUser(userId: string, limit?: number): Promise<
     name: row.name,
     description: row.description ?? '',
     kind: row.kind ?? 'automation',
-    isPublic: Boolean(row.isPublic),
+    isPublic: Boolean(row.isPublic || row.isPublished),
+    isPublished: Boolean(row.isPublic || row.isPublished),
     workspaceId: flowWorkspaceIdFromMetadata(row.metadata),
     reviewStatus: row.reviewStatus,
     stepCount: listLength(row.steps),
@@ -330,7 +336,8 @@ export function toFlowDetail(row: typeof workflows.$inferSelect, isOwner: boolea
     name: row.name,
     description: row.description ?? '',
     kind: row.flowKind ?? 'automation',
-    isPublic: Boolean(row.isPublic),
+    isPublic: Boolean(row.isPublic || row.isPublished),
+    isPublished: Boolean(row.isPublic || row.isPublished),
     workspaceId: flowWorkspaceIdFromMetadata(row.metadata),
     reviewStatus: row.reviewStatus,
     stepCount: listLength(row.steps),
@@ -390,6 +397,7 @@ export const __serverFn_getPublicFlow_handler = async ({ data }: { data: ReturnT
       description: row.description ?? '',
       kind: row.flowKind ?? 'automation',
       isPublic: true,
+      isPublished: true,
       workspaceId: flowWorkspaceIdFromMetadata(row.metadata),
       reviewStatus: row.reviewStatus,
       stepCount: listLength(row.steps),
@@ -739,6 +747,12 @@ export const __serverFn_deleteFlow_handler = async ({ data }: { data: ReturnType
       tableId: 'workflows',
       payload: { id: row.id, isTrash: true, deletedAt: now, updatedAt: now },
     })
+    await syncPublishedObjectToFeed({
+      ownerId: userId,
+      sourceKind: 'flow',
+      sourceId: row.id,
+      published: false,
+    }).catch(() => undefined)
     return { id: row.id, updatedAt: now, deleted: true }
   }
 export const deleteFlow = createServerFn({ method: 'POST' }).validator(__serverFn_deleteFlow_validator).handler(__serverFn_deleteFlow_handler)
@@ -765,7 +779,7 @@ export const __serverFn_setFlowPublic_handler = async ({ data }: { data: ReturnT
     const now = new Date().toISOString()
     await db
       .update(workflows)
-      .set({ isPublic: data.isPublic, updatedAt: now })
+      .set({ isPublic: data.isPublic, isPublished: data.isPublic, updatedAt: now })
       .where(eq(workflows.id, row.id))
     await broadcastRealtimeEvent({
       userId,
@@ -773,9 +787,15 @@ export const __serverFn_setFlowPublic_handler = async ({ data }: { data: ReturnT
       rowId: row.id,
       action: 'update',
       tableId: 'workflows',
-      payload: { id: row.id, isPublic: data.isPublic, updatedAt: now },
+      payload: { id: row.id, isPublic: data.isPublic, isPublished: data.isPublic, updatedAt: now },
     })
-    return { id: row.id, isPublic: data.isPublic, updatedAt: now }
+    await syncPublishedObjectToFeed({
+      ownerId: userId,
+      sourceKind: 'flow',
+      sourceId: row.id,
+      published: data.isPublic,
+    })
+    return { id: row.id, isPublic: data.isPublic, isPublished: data.isPublic, updatedAt: now }
   }
 export const setFlowPublic = createServerFn({ method: 'POST' }).validator(__serverFn_setFlowPublic_validator).handler(__serverFn_setFlowPublic_handler)
 
@@ -983,6 +1003,7 @@ export const __serverFn_listSharedFlows_handler = async (): Promise<Flow[]> => {
       description: row.description ?? '',
       kind: row.kind ?? 'automation',
       isPublic: true,
+      isPublished: true,
       workspaceId: flowWorkspaceIdFromMetadata(row.metadata),
       reviewStatus: row.reviewStatus,
       stepCount: listLength(row.steps),

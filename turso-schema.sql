@@ -1963,3 +1963,73 @@ CREATE TABLE IF NOT EXISTS agent_keychains (
   rotated_at TEXT
 );
 CREATE INDEX IF NOT EXISTS agent_keychains_agent_idx ON agent_keychains(agent_id, status);
+
+
+-- Feed: first-class posts that can source or attach any publishable object.
+CREATE TABLE IF NOT EXISTS feed_items (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  actor_kind TEXT NOT NULL DEFAULT 'user',
+  actor_id TEXT,
+  actor_name TEXT,
+  actor_handle TEXT,
+  actor_avatar_url TEXT,
+  title TEXT NOT NULL DEFAULT '',
+  body TEXT NOT NULL DEFAULT '',
+  summary TEXT,
+  category TEXT NOT NULL DEFAULT 'update',
+  source_kind TEXT,
+  source_id TEXT,
+  href TEXT,
+  cover_color TEXT,
+  format TEXT NOT NULL DEFAULT 'markdown',
+  metadata TEXT,
+  status TEXT NOT NULL DEFAULT 'published',
+  is_published INTEGER NOT NULL DEFAULT 1,
+  is_pinned INTEGER NOT NULL DEFAULT 0,
+  is_featured INTEGER NOT NULL DEFAULT 0,
+  is_deleted INTEGER NOT NULL DEFAULT 0,
+  published_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS feed_items_user_published_idx ON feed_items(user_id, is_published, published_at);
+CREATE INDEX IF NOT EXISTS feed_items_published_idx ON feed_items(is_published, published_at);
+CREATE INDEX IF NOT EXISTS feed_items_source_idx ON feed_items(source_kind, source_id);
+CREATE UNIQUE INDEX IF NOT EXISTS feed_items_source_unique_idx ON feed_items(source_kind, source_id) WHERE source_kind IS NOT NULL AND source_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS feed_item_objects (
+  id TEXT PRIMARY KEY,
+  feed_item_id TEXT NOT NULL,
+  entity_kind TEXT NOT NULL,
+  entity_id TEXT NOT NULL,
+  title TEXT NOT NULL DEFAULT '',
+  summary TEXT,
+  href TEXT,
+  image_url TEXT,
+  position INTEGER NOT NULL DEFAULT 0,
+  metadata TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS feed_item_objects_item_idx ON feed_item_objects(feed_item_id, position);
+CREATE UNIQUE INDEX IF NOT EXISTS feed_item_objects_unique_idx ON feed_item_objects(feed_item_id, entity_kind, entity_id);
+
+CREATE TABLE IF NOT EXISTS article_chapters (
+  id TEXT PRIMARY KEY,
+  article_id TEXT NOT NULL,
+  chapter_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  position INTEGER NOT NULL DEFAULT 0,
+  label TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS article_chapters_article_idx ON article_chapters(article_id, position);
+CREATE UNIQUE INDEX IF NOT EXISTS article_chapters_unique_idx ON article_chapters(article_id, chapter_id);
+
+ALTER TABLE ideas ADD COLUMN is_article INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE goals ADD COLUMN is_published INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE events ADD COLUMN is_published INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE workflows ADD COLUMN is_published INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE agents ADD COLUMN is_published INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE agentic_sessions ADD COLUMN is_published INTEGER NOT NULL DEFAULT 0;

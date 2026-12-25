@@ -327,7 +327,7 @@ export function conversationDisplayName(
   return 'Conversation'
 }
 
-export function sortInboxConversations(rows: InboxConversation[]): InboxConversation[] {
+export function sortInboxConversations<T extends InboxConversation>(rows: T[]): T[] {
   return [...rows].sort((a, b) => {
     if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1
     if (b.interactionCount !== a.interactionCount) return b.interactionCount - a.interactionCount

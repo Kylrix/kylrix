@@ -9,6 +9,7 @@ export type ObjectKind =
   | 'vault'
   | 'totp'
   | 'agent'
+  | 'feed'
   | 'inbox'
   | 'inbox_message'
   | 'inbox_channel'

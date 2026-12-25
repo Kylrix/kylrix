@@ -13,6 +13,8 @@ import {
 } from './workspaces.server'
 import { isReminderEnabled, syncEventReminder, setEventReminderEnabled as applyEventReminderToggle } from './reminders'
 import { emitFlowEvent } from './flow-runtime'
+import { ensureFeedSchema } from './db/migrate-feed'
+import { syncPublishedObjectToFeed } from './feed.server'
 import { broadcastRealtimeEvent } from './realtime'
 import { conflictResult, isStaleExpected, parseExpectedUpdatedAt } from './sync-guard'
 import type { SyncMutationResult } from './sync-guard'
@@ -28,6 +30,7 @@ export type EventItem = {
   meetingUrl: string | null
   isAllDay: boolean
   isPublic: boolean
+  isPublished: boolean
   workspaceId: string | null
   status: string | null
   reminderEnabled: boolean
@@ -86,6 +89,7 @@ async function currentUserId(): Promise<string | null> {
 export const __serverFn_listEvents_handler = async (): Promise<EventItem[]> => {
     const userId = await currentUserId()
     if (!userId) return []
+    await ensureFeedSchema()
 
     const [scope, wsIds, personal] = await Promise.all([
       eventReadScope(userId),
@@ -107,6 +111,7 @@ export const __serverFn_listEvents_handler = async (): Promise<EventItem[]> => {
         meetingUrl: events.meetingUrl,
         isAllDay: events.isAllDay,
         isPublic: events.isPublic,
+        isPublished: events.isPublished,
         workspaceId: events.workspaceId,
         status: events.status,
         metadata: events.metadata,
@@ -133,7 +138,8 @@ export const __serverFn_listEvents_handler = async (): Promise<EventItem[]> => {
       location: row.location,
       meetingUrl: row.meetingUrl,
       isAllDay: Boolean(row.isAllDay),
-      isPublic: Boolean(row.isPublic),
+      isPublic: Boolean(row.isPublic || row.isPublished),
+      isPublished: Boolean(row.isPublic || row.isPublished),
       workspaceId: row.workspaceId,
       status: row.status,
       reminderEnabled: isReminderEnabled(row.metadata),
@@ -320,6 +326,7 @@ export const __serverFn_createEvent_handler = async ({ data }: { data: ReturnTyp
       meetingUrl: data.meetingUrl,
       isAllDay: data.isAllDay,
       isPublic: Boolean(existing?.isPublic),
+      isPublished: Boolean(existing?.isPublic),
       workspaceId: data.workspaceId,
       status: null,
       reminderEnabled: true,
@@ -404,6 +411,7 @@ export const __serverFn_getEvent_validator = (input: { id: string }) => ({ id: S
 export const __serverFn_getEvent_handler = async ({ data }: { data: ReturnType<typeof __serverFn_getEvent_validator> }): Promise<EventItem | null> => {
     const userId = await currentUserId()
     if (!userId) return null
+    await ensureFeedSchema()
 
     const [scope, wsIds, personal] = await Promise.all([
       eventReadScope(userId),
@@ -424,6 +432,7 @@ export const __serverFn_getEvent_handler = async ({ data }: { data: ReturnType<t
         meetingUrl: events.meetingUrl,
         isAllDay: events.isAllDay,
         isPublic: events.isPublic,
+        isPublished: events.isPublished,
         workspaceId: events.workspaceId,
         status: events.status,
         metadata: events.metadata,
@@ -458,7 +467,8 @@ export const __serverFn_getEvent_handler = async ({ data }: { data: ReturnType<t
       location: row.location,
       meetingUrl: row.meetingUrl,
       isAllDay: Boolean(row.isAllDay),
-      isPublic: Boolean(row.isPublic),
+      isPublic: Boolean(row.isPublic || row.isPublished),
+      isPublished: Boolean(row.isPublic || row.isPublished),
       workspaceId: row.workspaceId,
       status: row.status,
       reminderEnabled: isReminderEnabled(row.metadata),
@@ -596,7 +606,7 @@ export const __serverFn_setEventPublic_handler = async ({ data }: { data: Return
     const now = new Date().toISOString()
     await db
       .update(events)
-      .set({ isPublic: data.isPublic, updatedAt: now })
+      .set({ isPublic: data.isPublic, isPublished: data.isPublic, updatedAt: now })
       .where(eq(events.id, data.id))
 
     await broadcastRealtimeEvent({
@@ -606,10 +616,16 @@ export const __serverFn_setEventPublic_handler = async ({ data }: { data: Return
       action: 'update',
       workspaceId: rows[0].workspaceId,
       tableId: 'events',
-      payload: { id: data.id, isPublic: data.isPublic, updatedAt: now },
+      payload: { id: data.id, isPublic: data.isPublic, isPublished: data.isPublic, updatedAt: now },
+    })
+    await syncPublishedObjectToFeed({
+      ownerId: rows[0].creatorId,
+      sourceKind: 'event',
+      sourceId: data.id,
+      published: data.isPublic,
     })
 
-    return { id: data.id, isPublic: data.isPublic, updatedAt: now }
+    return { id: data.id, isPublic: data.isPublic, isPublished: data.isPublic, updatedAt: now }
   }
 export const setEventPublic = createServerFn({ method: 'POST' }).validator(__serverFn_setEventPublic_validator).handler(__serverFn_setEventPublic_handler)
 

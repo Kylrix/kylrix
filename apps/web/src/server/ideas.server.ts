@@ -13,6 +13,8 @@ import {
   getWorkspaceCapabilities,
 } from './workspaces.server'
 import { emitFlowEvent } from './flow-runtime'
+import { ensureFeedSchema } from './db/migrate-feed'
+import { syncPublishedObjectToFeed } from './feed.server'
 import { broadcastRealtimeEvent } from './realtime'
 import { conflictResult, isStaleExpected, parseExpectedUpdatedAt } from './sync-guard'
 import type { SyncMutationResult } from './sync-guard'
@@ -28,6 +30,8 @@ export type Idea = {
   isLocked: boolean
   isEncrypted: boolean
   isPublic: boolean
+  isPublished: boolean
+  isArticle: boolean
   workspaceId: string | null
   createdAt: string
   updatedAt: string
@@ -74,6 +78,7 @@ async function currentUserId(): Promise<string | null> {
 export const __serverFn_listIdeas_handler = async (): Promise<Idea[]> => {
   const userId = await currentUserId()
   if (!userId) return []
+  await ensureFeedSchema()
 
   const capabilities = await getWorkspaceCapabilities(userId)
   const personal = await getPersonalWorkspaceGrants(userId)
@@ -100,6 +105,8 @@ export const __serverFn_listIdeas_handler = async (): Promise<Idea[]> => {
       isLocked: ideas.isLocked,
       isEncrypted: ideas.isEncrypted,
       isPublished: ideas.isPublished,
+      isPublic: ideas.isPublic,
+      isArticle: ideas.isArticle,
       workspaceId: ideas.workspaceId,
       createdAt: ideas.createdAt,
       updatedAt: ideas.updatedAt,
@@ -130,7 +137,9 @@ export const __serverFn_listIdeas_handler = async (): Promise<Idea[]> => {
       isPinned: Boolean(row.isPinned),
       isLocked: Boolean(row.isLocked),
       isEncrypted: Boolean(row.isEncrypted),
-      isPublic: Boolean(row.isPublished),
+      isPublic: Boolean(row.isPublished || row.isPublic),
+      isPublished: Boolean(row.isPublished || row.isPublic),
+      isArticle: Boolean(row.isArticle),
       workspaceId: row.workspaceId,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
@@ -145,6 +154,8 @@ export const __serverFn_createIdea_validator = (input: {
       tags?: string[]
       isPinned?: boolean
       isPublic?: boolean
+      isPublished?: boolean
+      isArticle?: boolean
       workspaceId?: string | null
     }) => ({
       id: input.id ? String(input.id).slice(0, 64) : undefined,
@@ -158,13 +169,15 @@ export const __serverFn_createIdea_validator = (input: {
             .slice(0, 30)
         : [],
       isPinned: Boolean(input.isPinned),
-      isPublic: Boolean(input.isPublic),
+      isPublic: input.isPublished !== undefined ? Boolean(input.isPublished) : Boolean(input.isPublic),
+      isArticle: Boolean(input.isArticle),
       workspaceId: input.workspaceId ? String(input.workspaceId) : null,
     })
 export const __serverFn_createIdea_handler = async ({ data }: { data: ReturnType<typeof __serverFn_createIdea_validator> }): Promise<Idea | SyncMutationResult> => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to create an idea')
     if (!data.title && !data.content.trim()) throw new Error('Add a title or some content first')
+    await ensureFeedSchema()
 
     if (data.workspaceId && !(await canWriteToWorkspace(userId, data.workspaceId))) {
       throw new Error('You do not have access to that workspace')
@@ -219,6 +232,7 @@ export const __serverFn_createIdea_handler = async ({ data }: { data: ReturnType
           isPinned: data.isPinned,
           isPublic: data.isPublic,
           isPublished: data.isPublic,
+          isArticle: data.isArticle,
           isWorkspace: Boolean(data.workspaceId),
           workspaceId: data.workspaceId,
           updatedAt: now,
@@ -234,6 +248,7 @@ export const __serverFn_createIdea_handler = async ({ data }: { data: ReturnType
         isPinned: data.isPinned,
         isPublic: data.isPublic,
         isPublished: data.isPublic,
+        isArticle: data.isArticle,
         isWorkspace: Boolean(data.workspaceId),
         workspaceId: data.workspaceId,
         createdAt: now,
@@ -265,6 +280,14 @@ export const __serverFn_createIdea_handler = async ({ data }: { data: ReturnType
       }
     }
 
+    if (data.isPublic) {
+      await syncPublishedObjectToFeed({
+        ownerId: userId,
+        sourceKind: 'idea',
+        sourceId: id,
+        published: true,
+      })
+    }
     const idea = {
       id,
       title,
@@ -275,6 +298,8 @@ export const __serverFn_createIdea_handler = async ({ data }: { data: ReturnType
       isLocked: false,
       isEncrypted: false,
       isPublic: data.isPublic,
+      isPublished: data.isPublic,
+      isArticle: data.isArticle,
       workspaceId: data.workspaceId,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
@@ -307,6 +332,7 @@ export const __serverFn_getIdea_validator = (input: { id: string }) => ({ id: St
 export const __serverFn_getIdea_handler = async ({ data }: { data: ReturnType<typeof __serverFn_getIdea_validator> }): Promise<Idea | null> => {
     const userId = await currentUserId()
     if (!userId) return null
+    await ensureFeedSchema()
 
     const capabilities = await getWorkspaceCapabilities(userId)
     const personal = await getPersonalWorkspaceGrants(userId)
@@ -331,6 +357,8 @@ export const __serverFn_getIdea_handler = async ({ data }: { data: ReturnType<ty
         tags: ideas.tags,
         isPinned: ideas.isPinned,
         isPublished: ideas.isPublished,
+        isPublic: ideas.isPublic,
+        isArticle: ideas.isArticle,
         isLocked: ideas.isLocked,
         isEncrypted: ideas.isEncrypted,
         workspaceId: ideas.workspaceId,
@@ -359,7 +387,9 @@ export const __serverFn_getIdea_handler = async ({ data }: { data: ReturnType<ty
       summary: row.summary,
       tags: parseTags(row.tags),
       isPinned: Boolean(row.isPinned),
-      isPublic: Boolean(row.isPublished),
+      isPublic: Boolean(row.isPublished || row.isPublic),
+      isPublished: Boolean(row.isPublished || row.isPublic),
+      isArticle: Boolean(row.isArticle),
       isLocked: Boolean(row.isLocked),
       isEncrypted: Boolean(row.isEncrypted),
       workspaceId: row.workspaceId,
@@ -375,6 +405,8 @@ export const __serverFn_updateIdea_validator = (input: {
       content?: string
       isPinned?: boolean
       isPublic?: boolean
+      isPublished?: boolean
+      isArticle?: boolean
       tags?: string[]
       expectedUpdatedAt?: string | null
     }) => ({
@@ -383,7 +415,11 @@ export const __serverFn_updateIdea_validator = (input: {
       title: input.title === undefined ? undefined : String(input.title).trim().slice(0, 206),
       content: input.content === undefined ? undefined : String(input.content).slice(0, 200_000),
       isPinned: input.isPinned,
-      isPublic: input.isPublic,
+      isPublic:
+        input.isPublished !== undefined
+          ? Boolean(input.isPublished)
+          : input.isPublic,
+      isArticle: input.isArticle === undefined ? undefined : Boolean(input.isArticle),
       tags: Array.isArray(input.tags)
         ? input.tags
             .filter((tag): tag is string => typeof tag === 'string')
@@ -395,12 +431,15 @@ export const __serverFn_updateIdea_validator = (input: {
 export const __serverFn_updateIdea_handler = async ({ data }: { data: ReturnType<typeof __serverFn_updateIdea_validator> }) => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to update an idea')
+    await ensureFeedSchema()
 
     const rows = await db
       .select({
         userId: ideas.userId,
         isEncrypted: ideas.isEncrypted,
         isLocked: ideas.isLocked,
+        isPublished: ideas.isPublished,
+        isPublic: ideas.isPublic,
         workspaceId: ideas.workspaceId,
         isTrashed: ideas.isTrashed,
         deletedAt: ideas.deletedAt,
@@ -429,6 +468,7 @@ export const __serverFn_updateIdea_handler = async ({ data }: { data: ReturnType
       patch.isPublic = data.isPublic
       patch.isPublished = data.isPublic
     }
+    if (data.isArticle !== undefined) patch.isArticle = data.isArticle
 
     const contentLocked = Boolean(existing.isEncrypted) || Boolean(existing.isLocked)
     if (!contentLocked) {
@@ -459,6 +499,18 @@ export const __serverFn_updateIdea_handler = async ({ data }: { data: ReturnType
       tableId: 'ideas',
       payload: { id: data.id, ...patch },
     })
+    const nowPublished =
+      data.isPublic !== undefined
+        ? data.isPublic
+        : Boolean(existing.isPublished || existing.isPublic)
+    if (!existing.isEncrypted && (nowPublished || existing.isPublished || existing.isPublic)) {
+      await syncPublishedObjectToFeed({
+        ownerId: existing.userId,
+        sourceKind: 'idea',
+        sourceId: data.id,
+        published: nowPublished,
+      })
+    }
     return { id: data.id, updatedAt: now }
   }
 export const updateIdea = createServerFn({ method: 'POST' }).validator(__serverFn_updateIdea_validator).handler(__serverFn_updateIdea_handler)
@@ -527,6 +579,12 @@ export const __serverFn_deleteIdea_handler = async ({ data }: { data: ReturnType
         deletedAt: now,
       },
     })
+    await syncPublishedObjectToFeed({
+      ownerId: existing.userId,
+      sourceKind: 'idea',
+      sourceId: data.id,
+      published: false,
+    }).catch(() => undefined)
     return { id: data.id, updatedAt: now }
   }
 export const deleteIdea = createServerFn({ method: 'POST' }).validator(__serverFn_deleteIdea_validator).handler(__serverFn_deleteIdea_handler)

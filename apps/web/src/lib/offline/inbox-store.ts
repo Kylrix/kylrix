@@ -139,7 +139,7 @@ export async function applyRemoteInboxConversation(
   )
   if (existing?.pendingDelete) return existing
   const merged = mergeRemoteInboxConversation(conversation)
-  if (!merged) return existing ?? (conversation as LocalInboxConversation)
+  if (!merged) return existing ?? conversation
   await conversationStore.save(merged)
   return merged
 }

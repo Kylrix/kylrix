@@ -12,6 +12,7 @@ import {
   myWorkspaceIds,
 } from './workspaces.server'
 import { emitFlowEvent } from './flow-runtime'
+import { syncPublishedObjectToFeed } from './feed.server'
 import { broadcastRealtimeEvent } from './realtime'
 import { conflictResult, isStaleExpected, parseExpectedUpdatedAt } from './sync-guard'
 import type { SyncMutationResult } from './sync-guard'
@@ -579,6 +580,12 @@ export const __serverFn_deleteForm_handler = async ({ data }: { data: ReturnType
         deletedAt: now,
       },
     })
+    await syncPublishedObjectToFeed({
+      ownerId: rows[0].userId,
+      sourceKind: 'form',
+      sourceId: data.id,
+      published: false,
+    }).catch(() => undefined)
 
     return { id: data.id, updatedAt: now }
   }
@@ -641,6 +648,12 @@ export const __serverFn_setFormPublished_handler = async ({ data }: { data: Retu
         status: data.published ? 'published' : 'draft',
         updatedAt: now,
       },
+    })
+    await syncPublishedObjectToFeed({
+      ownerId: rows[0].userId,
+      sourceKind: 'form',
+      sourceId: data.id,
+      published: data.published,
     })
 
     return { id: data.id, published: data.published, updatedAt: now }

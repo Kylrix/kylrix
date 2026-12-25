@@ -48,6 +48,7 @@ const CACHE_KIND_MAP: Record<string, string[]> = {
   'flow-installed-ids': ['flow'],
   'discover-flows': ['flow'],
   'agent-sessions': ['agent'],
+  feed: ['feed'],
   trash: ['idea', 'goal', 'event', 'form', 'flow', 'vault', 'totp', 'agent', 'inbox'],
   tags: ['idea', 'goal', 'event', 'form', 'flow', 'vault'],
   vault: ['vault'],

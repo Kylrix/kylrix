@@ -5,6 +5,7 @@ import { auth } from './auth'
 import { resolveUserAvatar } from './avatars'
 import { db } from './db/client'
 import { profiles, user } from './db/schema'
+import { listPublishedFeedForUser } from './feed.server'
 import type { ProfileBannerStyle } from '../lib/profile-banner'
 import { sanitizeProfileBanner } from '../lib/profile-banner'
 import type { SessionUser } from './session'
@@ -191,6 +192,7 @@ export async function getPublicProfile(
       banner: bannerFromMetadata(row.metadata),
       joinedAt: row.createdAt,
       isSelf: Boolean(viewerId && viewerId === row.userId),
+      published: await listPublishedFeedForUser(row.userId).catch(() => []),
     }
   }
 
@@ -232,6 +234,7 @@ export async function getPublicProfile(
     banner: null,
     joinedAt: new Date(account.createdAt).toISOString(),
     isSelf: Boolean(viewerId && viewerId === account.id),
+    published: await listPublishedFeedForUser(account.id).catch(() => []),
   }
 }
 

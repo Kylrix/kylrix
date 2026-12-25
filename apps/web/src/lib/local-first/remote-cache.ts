@@ -5,12 +5,13 @@ import type { ObjectKind } from './queue'
 import type { LocalRow } from './registry'
 import { rowVersion } from './merge'
 
-const KINDS = new Set(['idea', 'goal', 'event', 'form', 'flow', 'agent'])
+const KINDS = new Set(['idea', 'goal', 'event', 'form', 'flow', 'agent', 'feed'])
 
 const DETAIL_CACHE: Partial<Record<string, (id: string) => string>> = {
   form: (id) => `form:${id}`,
   flow: (id) => `flow:${id}`,
   agent: (id) => `agent:session:${id}`,
+  feed: (id) => `feed:${id}`,
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -31,6 +32,8 @@ function defaultsFor(kind: string, id: string, now: string): Record<string, unkn
         isLocked: false,
         isEncrypted: false,
         isPublic: false,
+        isPublished: false,
+        isArticle: false,
         workspaceId: null,
         createdAt: now,
         updatedAt: now,
@@ -46,6 +49,7 @@ function defaultsFor(kind: string, id: string, now: string): Record<string, unkn
         completedAt: null,
         tags: [],
         isPublic: false,
+        isPublished: false,
         isEncrypted: false,
         reminderEnabled: true,
         workspaceId: null,
@@ -63,6 +67,7 @@ function defaultsFor(kind: string, id: string, now: string): Record<string, unkn
         meetingUrl: null,
         isAllDay: false,
         isPublic: false,
+        isPublished: false,
         reminderEnabled: true,
         workspaceId: null,
         createdAt: now,
@@ -90,12 +95,42 @@ function defaultsFor(kind: string, id: string, now: string): Record<string, unkn
         description: '',
         kind: 'custom',
         isPublic: false,
+        isPublished: false,
         reviewStatus: null,
         stepCount: 0,
         triggerCount: 0,
         installCount: 0,
         version: 1,
         updatedAt: now,
+      }
+    case 'feed':
+      return {
+        id,
+        userId: '',
+        actorKind: 'user',
+        actorId: null,
+        actorName: null,
+        actorHandle: null,
+        actorAvatarUrl: null,
+        title: '',
+        body: '',
+        summary: null,
+        category: 'update',
+        sourceKind: 'feed',
+        sourceId: null,
+        href: null,
+        coverColor: null,
+        format: 'markdown',
+        metadata: null,
+        status: 'published',
+        isPublished: true,
+        isPinned: false,
+        isFeatured: false,
+        isDeleted: false,
+        publishedAt: now,
+        createdAt: now,
+        updatedAt: now,
+        objects: [],
       }
     case 'agent':
       return {
@@ -105,6 +140,7 @@ function defaultsFor(kind: string, id: string, now: string): Record<string, unkn
         status: 'active',
         isPinned: false,
         isPublic: false,
+        isPublished: false,
         workspaceId: null,
         createdAt: now,
         updatedAt: now,

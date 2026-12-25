@@ -112,6 +112,24 @@ import {
   resolveManagedMek,
 } from './seal-keys'
 import { dispatchServerFlowEvent } from './flow-runtime'
+import {
+  addArticleChapterForUser,
+  attachObjectToFeedForUser,
+  createArticleForUser,
+  createFeedItemForUser,
+  deleteFeedItemForUser,
+  detachObjectFromFeedForUser,
+  getFeedItemForViewer,
+  listArticleChaptersForArticle,
+  publishObjectForUser,
+  readFeed,
+  removeArticleChapterForUser,
+  reorderArticleChaptersForUser,
+  syncPublishedObjectToFeed,
+  unpublishObjectForUser,
+  updateFeedItemForUser,
+} from './feed.server'
+import type { FeedActorInput, FeedAttachmentInput } from '../lib/feed'
 import { broadcastRealtimeEvent } from './realtime'
 import {
   canAccessPersonalWorkspaceEntity,
@@ -1356,7 +1374,9 @@ export async function apiListIdeas(userId: string, opts: ListOptions = {}) {
     isPinned: Boolean(row.isPinned),
     isLocked: Boolean(row.isLocked),
     isEncrypted: Boolean(row.isEncrypted),
-    isPublic: Boolean(row.isPublished),
+    isPublic: Boolean(row.isPublished || row.isPublic),
+    isPublished: Boolean(row.isPublished || row.isPublic),
+    isArticle: Boolean(row.isArticle),
     workspaceId: row.workspaceId,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -1376,6 +1396,8 @@ export async function apiCreateIdea(
     throw new ApiError(403, 'You do not have access to that workspace')
   }
   const tags = Array.isArray(body.tags) ? body.tags.filter((t): t is string => typeof t === 'string') : []
+  const published = body.isPublished !== undefined ? bool(body.isPublished) : bool(body.isPublic)
+  const isArticle = bool(body.isArticle)
 
   const now = new Date().toISOString()
   const id = resolveId(body.id)
@@ -1386,6 +1408,9 @@ export async function apiCreateIdea(
     title: resolvedTitle.slice(0, 206),
     content,
     tags: tags.length > 0 ? JSON.stringify(tags) : null,
+    isPublished: published,
+    isPublic: published,
+    isArticle,
     isWorkspace: Boolean(workspaceId),
     workspaceId,
     createdAt: now,
@@ -1415,14 +1440,19 @@ export async function apiCreateIdea(
       isPinned: false,
       isLocked: false,
       isEncrypted: false,
-      isPublic: false,
+      isPublic: published,
+      isPublished: published,
+      isArticle,
       workspaceId,
       createdAt: now,
       updatedAt: now,
     },
     workspaceId,
   )
-  return { id, title: resolvedTitle, content, tags, workspaceId, createdAt: now, updatedAt: now }
+  if (published) {
+    await syncPublishedObjectToFeed({ ownerId: userId, sourceKind: 'idea', sourceId: id, published: true })
+  }
+  return { id, title: resolvedTitle, content, tags, isPublished: published, isArticle, workspaceId, createdAt: now, updatedAt: now }
 }
 
 export async function apiGetIdea(userId: string, id: string, actor?: BearerAuth | null) {
@@ -1481,7 +1511,9 @@ export async function apiGetIdea(userId: string, id: string, actor?: BearerAuth 
     isPinned: Boolean(row.isPinned),
     isLocked: Boolean(row.isLocked),
     isEncrypted: Boolean(row.isEncrypted),
-    isPublic: Boolean(row.isPublished),
+    isPublic: Boolean(row.isPublished || row.isPublic),
+    isPublished: Boolean(row.isPublished || row.isPublic),
+    isArticle: Boolean(row.isArticle),
     workspaceId: row.workspaceId,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -1539,6 +1571,12 @@ export async function apiUpdateIdea(
   if (body.title !== undefined) patch.title = str(body.title, 206).trim() || row.title
   if (body.content !== undefined) patch.content = str(body.content)
   if (body.isPinned !== undefined) patch.isPinned = bool(body.isPinned)
+  if (body.isArticle !== undefined) patch.isArticle = bool(body.isArticle)
+  if (body.isPublished !== undefined || body.isPublic !== undefined) {
+    const published = body.isPublished !== undefined ? bool(body.isPublished) : bool(body.isPublic)
+    patch.isPublished = published
+    patch.isPublic = published
+  }
   if (body.tags !== undefined) {
     const tags = Array.isArray(body.tags)
       ? body.tags.filter((t): t is string => typeof t === 'string')
@@ -1547,7 +1585,19 @@ export async function apiUpdateIdea(
   }
   await db.update(ideas).set(patch).where(eq(ideas.id, id))
   await emitFlowWrite(surface, row.userId, 'note', 'updated', id, { ...row, ...patch }, row.workspaceId)
-  return { id, updatedAt: patch.updatedAt }
+  const publishedNow =
+    patch.isPublished !== undefined
+      ? Boolean(patch.isPublished)
+      : Boolean(row.isPublished || row.isPublic)
+  if (patch.isPublished !== undefined || row.isPublished || row.isPublic) {
+    await syncPublishedObjectToFeed({
+      ownerId: row.userId,
+      sourceKind: 'idea',
+      sourceId: id,
+      published: publishedNow,
+    })
+  }
+  return { id, updatedAt: patch.updatedAt, isPublished: publishedNow, isArticle: patch.isArticle ?? row.isArticle }
 }
 
 export async function apiDeleteIdea(
@@ -1831,6 +1881,11 @@ export async function apiUpdateGoal(
   }
   await db.update(goals).set(patch).where(eq(goals.id, id))
   await syncGoalReminder(row.userId, id)
+  if (body.isPublished !== undefined || body.isPublic !== undefined) {
+    const published = body.isPublished !== undefined ? bool(body.isPublished) : bool(body.isPublic)
+    if (published) await publishObjectForUser(row.userId, { sourceKind: 'goal', sourceId: id })
+    else await unpublishObjectForUser(row.userId, 'goal', id)
+  }
   await emitFlowWrite(surface, row.userId, 'goal', 'updated', id, { ...row, ...patch }, row.workspaceId)
   return { id, title: row.title, updatedAt: now }
 }
@@ -2079,6 +2134,11 @@ export async function apiUpdateEvent(
 
   await db.update(events).set(patch).where(eq(events.id, existing.id))
   await syncEventReminder(existing.creatorId, existing.id)
+  if (body.isPublished !== undefined || body.isPublic !== undefined) {
+    const published = body.isPublished !== undefined ? bool(body.isPublished) : bool(body.isPublic)
+    if (published) await publishObjectForUser(existing.creatorId, { sourceKind: 'event', sourceId: existing.id })
+    else await unpublishObjectForUser(existing.creatorId, 'event', existing.id)
+  }
   const updated = await apiGetEvent(userId, existing.id, actor)
   await emitFlowWrite(surface, existing.creatorId, 'event', 'updated', existing.id, updated, existing.workspaceId)
   return updated
@@ -2711,10 +2771,25 @@ export async function apiUpdateAgentSession(
   if (body.title !== undefined) patch.sessionTitle = str(body.title, 120).trim() || 'Untitled session'
   if (body.isPinned !== undefined) patch.isPinned = bool(body.isPinned)
   if (body.status !== undefined) patch.status = optionalStr(body.status, 40) ?? existing.status
+  let publishState: boolean | undefined
+  if (body.isPublished !== undefined || body.isPublic !== undefined) {
+    publishState = body.isPublished !== undefined ? bool(body.isPublished) : bool(body.isPublic)
+    patch.isPublished = publishState
+    patch.isPublic = publishState
+    patch.isGuest = publishState
+  }
   await db
     .update(agenticSessions)
     .set(patch)
     .where(actor ? eq(agenticSessions.id, existing.id) : and(eq(agenticSessions.id, id), eq(agenticSessions.userId, userId)))
+  if (publishState !== undefined) {
+    await syncPublishedObjectToFeed({
+      ownerId: existing.userId,
+      sourceKind: 'agent_session',
+      sourceId: existing.id,
+      published: publishState,
+    })
+  }
   return apiGetAgentSession(userId, id, actor)
 }
 
@@ -2781,6 +2856,8 @@ function agentSessionView(row: typeof agenticSessions.$inferSelect) {
     harness: row.harness,
     status: row.status,
     isPinned: Boolean(row.isPinned),
+    isPublic: Boolean(row.isPublic || row.isPublished),
+    isPublished: Boolean(row.isPublic || row.isPublished),
     workspaceId: row.workspaceId,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -3320,6 +3397,14 @@ export async function apiUpdateForm(
   }
 
   await db.update(forms).set(patch).where(eq(forms.id, row.id))
+  if (body.isPublished !== undefined) {
+    await syncPublishedObjectToFeed({
+      ownerId: row.userId,
+      sourceKind: 'form',
+      sourceId: row.id,
+      published,
+    })
+  }
   const updated = await apiGetForm(userId, row.id, actor)
   await emitFlowWrite(surface, row.userId, 'form', 'updated', row.id, updated, row.workspaceId)
   return updated
@@ -4082,8 +4167,14 @@ export async function apiPublishFlow(
   const published = body.published === undefined ? true : Boolean(body.published)
   await db
     .update(workflows)
-    .set({ isPublic: published, updatedAt: new Date().toISOString() })
+    .set({ isPublic: published, isPublished: published, updatedAt: new Date().toISOString() })
     .where(and(eq(workflows.id, flow.id), eq(workflows.ownerId, userId)))
+  await syncPublishedObjectToFeed({
+    ownerId: flow.ownerId ?? userId,
+    sourceKind: 'flow',
+    sourceId: flow.id,
+    published,
+  })
   return apiGetFlow(userId, id)
 }
 
@@ -7183,4 +7274,246 @@ export async function apiCreateWorkspace(userId: string, body: Record<string, un
     payload: { id, name, description },
   })
   return apiGetWorkspace(userId, id)
+}
+
+
+function feedActorFromBody(
+  body: Record<string, unknown>,
+  actor?: BearerAuth | null,
+): FeedActorInput | undefined {
+  const actorKind = optionalStr(body.actorKind, 32)
+  const actorId = optionalStr(body.actorId, 120)
+  const actorName = optionalStr(body.actorName, 160)
+  const actorHandle = optionalStr(body.actorHandle, 64)
+  const actorAvatarUrl = optionalStr(body.actorAvatarUrl, 600)
+  if (actorKind || actorId || actorName || actorHandle || actorAvatarUrl) {
+    return {
+      ...(actorKind ? { actorKind } : {}),
+      ...(actorId ? { actorId } : {}),
+      ...(actorName ? { actorName } : {}),
+      ...(actorHandle ? { actorHandle } : {}),
+      ...(actorAvatarUrl ? { actorAvatarUrl } : {}),
+    }
+  }
+  if (actor?.agentId) {
+    return { actorKind: 'agent', actorId: actor.agentId }
+  }
+  return undefined
+}
+
+function parseFeedObjects(raw: unknown): FeedAttachmentInput[] | undefined {
+  if (!Array.isArray(raw)) return undefined
+  const objects: FeedAttachmentInput[] = []
+  for (const entry of raw.slice(0, 24)) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue
+    const record = entry as Record<string, unknown>
+    const entityKind = str(record.entityKind ?? record.kind, 40).trim()
+    const entityId = str(record.entityId ?? record.id, 120).trim()
+    if (!entityKind || !entityId) continue
+    objects.push({
+      entityKind,
+      entityId,
+      ...(optionalStr(record.title, 206) ? { title: optionalStr(record.title, 206)! } : {}),
+      summary: optionalStr(record.summary, 500),
+      href: optionalStr(record.href, 500),
+    })
+  }
+  return objects
+}
+
+export async function apiListFeed(opts: {
+  limit?: number
+  category?: string | null
+  sourceKind?: string | null
+  authorHandle?: string | null
+} = {}) {
+  return readFeed({
+    limit: boundedLimit(opts.limit),
+    category: optionalStr(opts.category, 40),
+    sourceKind: optionalStr(opts.sourceKind, 40),
+    authorHandle: optionalStr(opts.authorHandle, 64),
+  })
+}
+
+export async function apiGetFeedItem(userId: string, id: string) {
+  const item = await getFeedItemForViewer(userId, id)
+  if (!item) throw new ApiError(404, 'Feed item not found')
+  return item
+}
+
+export async function apiCreateFeedItem(
+  userId: string,
+  body: Record<string, unknown>,
+  actor?: BearerAuth | null,
+) {
+  const title = str(body.title, 206)
+  const content = str(body.body, 200_000) || str(body.content, 200_000)
+  if (!title.trim() && !content.trim()) throw new ApiError(400, 'Add a title or some content first')
+  return createFeedItemForUser(userId, {
+    ...(optionalStr(body.id, 64) ? { id: optionalStr(body.id, 64)! } : {}),
+    title,
+    body: content,
+    summary: optionalStr(body.summary, 500),
+    ...(optionalStr(body.category, 40) ? { category: optionalStr(body.category, 40)! } : {}),
+    coverColor: optionalStr(body.coverColor, 40),
+    ...(optionalStr(body.format, 32) ? { format: optionalStr(body.format, 32)! } : {}),
+    href: optionalStr(body.href, 500),
+    objects: parseFeedObjects(body.objects ?? body.attachments) ?? [],
+    ...(feedActorFromBody(body, actor) ?? {}),
+  })
+}
+
+export async function apiUpdateFeedItem(
+  userId: string,
+  id: string,
+  body: Record<string, unknown>,
+) {
+  const result = await updateFeedItemForUser(userId, {
+    id,
+    expectedUpdatedAt: optionalStr(body.expectedUpdatedAt, 64),
+    ...(body.title !== undefined ? { title: str(body.title, 206) } : {}),
+    ...(body.body !== undefined || body.content !== undefined
+      ? { body: str(body.body ?? body.content, 200_000) }
+      : {}),
+    ...(body.summary !== undefined ? { summary: optionalStr(body.summary, 500) } : {}),
+    ...(body.category !== undefined ? { category: str(body.category, 40) } : {}),
+    ...(body.coverColor !== undefined ? { coverColor: optionalStr(body.coverColor, 40) } : {}),
+    ...(body.format !== undefined ? { format: str(body.format, 32) } : {}),
+    ...(body.isPinned !== undefined ? { isPinned: bool(body.isPinned) } : {}),
+    ...(body.isPublished !== undefined ? { isPublished: bool(body.isPublished) } : {}),
+    ...(body.href !== undefined ? { href: optionalStr(body.href, 500) } : {}),
+    ...(body.objects !== undefined || body.attachments !== undefined
+      ? { objects: parseFeedObjects(body.objects ?? body.attachments) ?? [] }
+      : {}),
+  })
+  if (result.conflict) throw new ApiError(409, `Feed item conflict: ${result.conflict}`)
+  return result.item ?? apiGetFeedItem(userId, id)
+}
+
+export async function apiDeleteFeedItem(userId: string, id: string) {
+  const result = await deleteFeedItemForUser(userId, { id })
+  if (result.conflict) throw new ApiError(409, `Feed item conflict: ${result.conflict}`)
+  return { ...result, id, deleted: true }
+}
+
+export async function apiPublishToFeed(
+  userId: string,
+  body: Record<string, unknown>,
+  actor?: BearerAuth | null,
+) {
+  const sourceKind = str(body.sourceKind ?? body.kind ?? body.resourceType, 60).trim()
+  const sourceId = str(body.sourceId ?? body.id ?? body.resourceId, 120).trim()
+  if (!sourceKind || !sourceId) throw new ApiError(400, 'sourceKind and sourceId are required')
+  return publishObjectForUser(userId, {
+    sourceKind,
+    sourceId,
+    ...(optionalStr(body.category, 40) ? { category: optionalStr(body.category, 40)! } : {}),
+    ...(body.title !== undefined ? { title: str(body.title, 206) } : {}),
+    ...(body.body !== undefined || body.content !== undefined
+      ? { body: str(body.body ?? body.content, 200_000) }
+      : {}),
+    ...(body.summary !== undefined ? { summary: optionalStr(body.summary, 500) } : {}),
+    ...(body.href !== undefined ? { href: optionalStr(body.href, 500) } : {}),
+    ...(body.coverColor !== undefined ? { coverColor: optionalStr(body.coverColor, 40) } : {}),
+    ...(feedActorFromBody(body, actor) ?? {}),
+  })
+}
+
+export async function apiUnpublishFromFeed(
+  userId: string,
+  body: Record<string, unknown>,
+) {
+  const sourceKind = str(body.sourceKind ?? body.kind ?? body.resourceType, 60).trim()
+  const sourceId = str(body.sourceId ?? body.id ?? body.resourceId, 120).trim()
+  if (!sourceKind || !sourceId) throw new ApiError(400, 'sourceKind and sourceId are required')
+  return unpublishObjectForUser(userId, sourceKind, sourceId)
+}
+
+export async function apiAttachFeedObject(
+  userId: string,
+  feedItemId: string,
+  body: Record<string, unknown>,
+) {
+  const entityKind = str(body.entityKind ?? body.kind, 40).trim()
+  const entityId = str(body.entityId ?? body.id ?? body.sourceId, 120).trim()
+  if (!entityKind || !entityId) throw new ApiError(400, 'entityKind and entityId are required')
+  return attachObjectToFeedForUser(userId, feedItemId, {
+    entityKind,
+    entityId,
+    ...(optionalStr(body.title, 206) ? { title: optionalStr(body.title, 206)! } : {}),
+    summary: optionalStr(body.summary, 500),
+    href: optionalStr(body.href, 500),
+  })
+}
+
+export async function apiDetachFeedObject(
+  userId: string,
+  feedItemId: string,
+  body: Record<string, unknown>,
+) {
+  const entityId = str(body.entityId ?? body.id, 120).trim()
+  if (!entityId) throw new ApiError(400, 'entityId is required')
+  return detachObjectFromFeedForUser(userId, feedItemId, {
+    entityId,
+    entityKind: optionalStr(body.entityKind ?? body.kind, 40),
+  })
+}
+
+export async function apiCreateArticle(
+  userId: string,
+  body: Record<string, unknown>,
+  actor?: BearerAuth | null,
+) {
+  const tags = Array.isArray(body.tags)
+    ? body.tags.filter((tag): tag is string => typeof tag === 'string')
+    : []
+  return createArticleForUser(userId, {
+    ...(optionalStr(body.id, 64) ? { id: optionalStr(body.id, 64)! } : {}),
+    title: str(body.title, 206),
+    content: str(body.content ?? body.body, 200_000),
+    summary: optionalStr(body.summary, 500),
+    tags,
+    workspaceId: optionalStr(body.workspaceId, 120),
+    isPublished: body.isPublished === undefined ? true : bool(body.isPublished),
+    actor: feedActorFromBody(body, actor) ?? null,
+  })
+}
+
+export async function apiListArticleChapters(userId: string, articleId: string) {
+  return listArticleChaptersForArticle(articleId, userId)
+}
+
+export async function apiAddArticleChapter(
+  userId: string,
+  articleId: string,
+  body: Record<string, unknown>,
+) {
+  return addArticleChapterForUser(userId, articleId, {
+    chapterId: optionalStr(body.chapterId, 64) ?? undefined,
+    title: optionalStr(body.title, 206) ?? undefined,
+    content: body.content === undefined && body.body === undefined
+      ? undefined
+      : str(body.content ?? body.body, 200_000),
+    summary: optionalStr(body.summary, 500),
+    label: optionalStr(body.label, 120),
+  })
+}
+
+export async function apiRemoveArticleChapter(
+  userId: string,
+  articleId: string,
+  chapterId: string,
+) {
+  return removeArticleChapterForUser(userId, articleId, chapterId)
+}
+
+export async function apiReorderArticleChapters(
+  userId: string,
+  articleId: string,
+  body: Record<string, unknown>,
+) {
+  const chapterIds = Array.isArray(body.chapterIds)
+    ? body.chapterIds.map((id) => String(id))
+    : []
+  return reorderArticleChaptersForUser(userId, articleId, chapterIds)
 }

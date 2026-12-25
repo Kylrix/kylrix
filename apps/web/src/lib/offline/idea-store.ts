@@ -37,7 +37,13 @@ export async function restoreLocalIdea(id: string): Promise<void> {
   await store.save({ ...row, pendingDelete: undefined })
 }
 
-export function buildLocalIdea(input: { title?: string; content?: string; workspaceId?: string | null }): LocalIdea {
+export function buildLocalIdea(input: {
+  title?: string
+  content?: string
+  workspaceId?: string | null
+  isArticle?: boolean
+  isPublished?: boolean
+}): LocalIdea {
   const content = String(input.content ?? '')
   const now = new Date().toISOString()
   const title =
@@ -53,7 +59,9 @@ export function buildLocalIdea(input: { title?: string; content?: string; worksp
     isPinned: false,
     isLocked: false,
     isEncrypted: false,
-    isPublic: false,
+    isPublic: Boolean(input.isPublished),
+    isPublished: Boolean(input.isPublished),
+    isArticle: Boolean(input.isArticle),
     workspaceId: input.workspaceId ?? null,
     createdAt: now,
     updatedAt: now,
@@ -64,7 +72,9 @@ export function buildLocalIdea(input: { title?: string; content?: string; worksp
 
 export function buildPendingIdeaUpdate(
   idea: Idea & { localOnly?: boolean; pendingAction?: 'create' | 'update' },
-  patch: Partial<Pick<Idea, 'title' | 'content' | 'tags' | 'isPinned' | 'isPublic'>>,
+  patch: Partial<
+    Pick<Idea, 'title' | 'content' | 'tags' | 'isPinned' | 'isPublic' | 'isPublished' | 'isArticle'>
+  >,
 ): LocalIdea {
   return {
     ...idea,

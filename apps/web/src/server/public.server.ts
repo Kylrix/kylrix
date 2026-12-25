@@ -1,7 +1,9 @@
 import { and, eq, or } from 'drizzle-orm'
 import { db } from './db/client'
 import { ideas } from './db/schema'
+import type { PublicArticle } from '../lib/feed'
 import type { PublicIdea } from './public'
+import { readPublicArticle as readPublicArticleCore } from './feed.server'
 
 function parseTags(raw: string | null): string[] {
   if (!raw) return []
@@ -43,4 +45,8 @@ export async function readPublicIdea(id: string): Promise<PublicIdea | null> {
     tags: parseTags(row.tags),
     updatedAt: row.updatedAt,
   }
+}
+
+export async function readPublicArticle(id: string): Promise<PublicArticle | null> {
+  return readPublicArticleCore(id)
 }

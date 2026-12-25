@@ -1,6 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { sanitizeProfileBanner } from '../lib/profile-banner'
 import type { ProfileBannerStyle } from '../lib/profile-banner'
+import type { FeedItem } from '../lib/feed'
 import {
   getMyProfileDetailsForRequest,
   getPublicProfilePageForRequest,
@@ -18,6 +19,7 @@ export type PublicProfile = {
   banner: ProfileBannerStyle | null
   joinedAt: string | null
   isSelf: boolean
+  published?: FeedItem[]
 }
 
 export type ProfileDetails = {
