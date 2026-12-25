@@ -92,7 +92,7 @@ describe('enforceApiRateLimit', () => {
     await enforceApiRateLimit({ ...auth, kind: 'oauth', tokenId: 'oauth-client' } as never)
     await enforceApiRateLimit({ ...auth, kind: 'agent', tokenId: undefined } as never)
     const counterWrites = state.execute.mock.calls
-      .map(([query]) => String((query as { sql?: string } | string)?.sql ?? query))
+      .map(([query]) => String((query as { sql?: string } | null)?.sql ?? query))
       .filter((sql) => sql.includes('RETURNING'))
     expect(counterWrites).toHaveLength(4)
     expect(counterWrites.every((sql) => sql.includes('api_user_rate_state'))).toBe(true)
