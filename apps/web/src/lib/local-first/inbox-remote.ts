@@ -11,6 +11,7 @@ import {
   getLocalInboxConversation,
   getLocalInboxMessage,
   getLocalInboxThread,
+  getLocalInboxThreadMessage,
   saveLocalInboxChannel,
   saveLocalInboxConversation,
   saveLocalInboxMessage,
@@ -18,6 +19,7 @@ import {
   saveLocalInboxThreadMessage,
   applyRemoteInboxConversation,
 } from '../offline/inbox-store'
+import { hydrateInboxConversation } from './inbox-hydrate'
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
@@ -27,15 +29,27 @@ function asRecord(value: unknown): Record<string, unknown> | null {
 async function applyConversationPatch(
   conversationId: string | null | undefined,
   rawPatch: unknown,
+  options: { viewerId?: string | null; senderId?: string | null; markUnread?: boolean } = {},
 ): Promise<void> {
   if (!conversationId) return
   const patch = asRecord(rawPatch)
   if (!patch) return
-  const current = await getLocalInboxConversation(conversationId)
+  let current = await getLocalInboxConversation(conversationId)
+  if (!current) {
+    await hydrateInboxConversation(conversationId).catch(() => undefined)
+    current = await getLocalInboxConversation(conversationId)
+  }
   if (!current || current.pendingDelete) return
+  const markUnread = Boolean(
+    options.markUnread &&
+      options.senderId &&
+      options.viewerId &&
+      options.senderId !== options.viewerId,
+  )
   await saveLocalInboxConversation({
     ...current,
     ...patch,
+    ...(markUnread ? { unread: true } : {}),
     id: current.id,
     localOnly: current.localOnly,
     pendingAction: current.pendingAction,
@@ -45,7 +59,10 @@ async function applyConversationPatch(
   })
 }
 
-export async function applyRemoteInboxChange(detail: RemoteRealtimeDetail): Promise<void> {
+export async function applyRemoteInboxChange(
+  detail: RemoteRealtimeDetail,
+  viewerId?: string | null,
+): Promise<void> {
   const payload = asRecord(detail.payload)
   if (!payload) return
   switch (detail.kind) {
@@ -65,23 +82,42 @@ export async function applyRemoteInboxChange(detail: RemoteRealtimeDetail): Prom
     }
     case 'inbox_message': {
       const message = asRecord(payload.message) as InboxMessage | null
+      const existingMessage =
+        message && typeof message.id === 'string' ? await getLocalInboxMessage(message.id) : null
+      const isNewMessage = Boolean(
+        message && typeof message.id === 'string' && !existingMessage,
+      )
       if (message && typeof message.id === 'string') {
-        const existing = await getLocalInboxMessage(message.id)
-        if (!existing?.pendingDelete) {
-          await saveLocalInboxMessage({
-            ...message,
-            localOnly: false,
-            pendingAction: undefined,
-            pendingDelete: false,
-            asAgentId: undefined,
-          })
+        if (!existingMessage?.pendingDelete) {
+          if (existingMessage && (existingMessage.pendingAction || existingMessage.localOnly)) {
+            await saveLocalInboxMessage({
+              ...message,
+              ...existingMessage,
+              localOnly: existingMessage.localOnly,
+              pendingAction: existingMessage.pendingAction,
+              pendingDelete: false,
+              asAgentId: existingMessage.asAgentId,
+            })
+          } else {
+            await saveLocalInboxMessage({
+              ...message,
+              localOnly: false,
+              pendingAction: undefined,
+              pendingDelete: false,
+              asAgentId: undefined,
+            })
+          }
         }
       }
       const conversationId =
         typeof payload.conversationId === 'string'
           ? payload.conversationId
           : message?.conversationId
-      await applyConversationPatch(conversationId, payload.conversation)
+      await applyConversationPatch(conversationId, payload.conversation, {
+        viewerId,
+        senderId: message?.senderId ?? null,
+        markUnread: isNewMessage,
+      })
       return
     }
     case 'inbox_channel': {
@@ -143,27 +179,54 @@ export async function applyRemoteInboxChange(detail: RemoteRealtimeDetail): Prom
         typeof payload.conversationId === 'string' ? payload.conversationId : null
       const threadId =
         typeof payload.threadId === 'string' ? payload.threadId : message?.threadId
+      const existingMessage =
+        message && typeof message.id === 'string'
+          ? await getLocalInboxThreadMessage(message.id)
+          : null
+      const isNewMessage = Boolean(
+        message && typeof message.id === 'string' && !existingMessage,
+      )
       if (message && typeof message.id === 'string') {
-        await saveLocalInboxThreadMessage({
-          ...message,
-          conversationId: conversationId ?? undefined,
-          localOnly: false,
-          pendingAction: undefined,
-          pendingDelete: false,
-          asAgentId: undefined,
-        })
+        if (!existingMessage?.pendingDelete) {
+          if (existingMessage && (existingMessage.pendingAction || existingMessage.localOnly)) {
+            await saveLocalInboxThreadMessage({
+              ...message,
+              ...existingMessage,
+              conversationId: conversationId ?? existingMessage.conversationId,
+              localOnly: existingMessage.localOnly,
+              pendingAction: existingMessage.pendingAction,
+              pendingDelete: false,
+              asAgentId: existingMessage.asAgentId,
+            })
+          } else {
+            await saveLocalInboxThreadMessage({
+              ...message,
+              conversationId: conversationId ?? undefined,
+              localOnly: false,
+              pendingAction: undefined,
+              pendingDelete: false,
+              asAgentId: undefined,
+            })
+          }
+        }
       }
       if (threadId) {
         const thread = await getLocalInboxThread(threadId)
         if (thread && message) {
           await saveLocalInboxThread({
             ...thread,
-            messageCount: Math.max(thread.messageCount ?? 0, 1),
+            messageCount: isNewMessage
+              ? Math.max(thread.messageCount ?? 0, 0) + 1
+              : Math.max(thread.messageCount ?? 0, 1),
             updatedAt: message.createdAt,
           })
         }
       }
-      await applyConversationPatch(conversationId, payload.conversation)
+      await applyConversationPatch(conversationId, payload.conversation, {
+        viewerId,
+        senderId: message?.senderId ?? null,
+        markUnread: isNewMessage,
+      })
       return
     }
     default:

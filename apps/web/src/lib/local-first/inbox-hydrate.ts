@@ -18,6 +18,7 @@ import type {
 import type { InboxConversation } from '../inbox'
 import {
   ensureWorkspaceInboxFn,
+  getInboxConversationFn,
   listInboxChannelsFn,
   listInboxConversationsFn,
   listInboxMessagesFn,
@@ -58,6 +59,11 @@ export async function ensureActiveInbox(input: {
   })
   ensuredInflight.set(input.cacheKey, run)
   return run
+}
+
+export async function hydrateInboxConversation(conversationId: string): Promise<void> {
+  const conversation = await getInboxConversationFn({ data: { conversationId } })
+  await mergeInboxConversation(conversation)
 }
 
 export async function hydrateInboxConversationList(limit = 200): Promise<void> {

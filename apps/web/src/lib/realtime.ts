@@ -210,12 +210,12 @@ function parseDetail(raw: unknown): RemoteRealtimeDetail | null {
   return { kind, action, id, workspaceId, payload: nestedPayload ?? payload }
 }
 
-function dispatchRemote(detail: RemoteRealtimeDetail): void {
+function dispatchRemote(detail: RemoteRealtimeDetail, viewerId: string | null): void {
   if (typeof window === 'undefined') return
   window.dispatchEvent(new CustomEvent<RemoteRealtimeDetail>('kylrix-remote-change', { detail }))
   void applyRemoteTrashChange(detail).catch(() => undefined)
   void applyRemoteObjectChange(detail).catch(() => undefined)
-  void applyRemoteInboxChange(detail).catch(() => undefined)
+  void applyRemoteInboxChange(detail, viewerId).catch(() => undefined)
 }
 
 export function connectRealtime(userId: string | null): () => void {
@@ -275,7 +275,7 @@ export function connectRealtime(userId: string | null): () => void {
     return false
   }
 
-  const emitParsed = (parsed: unknown) => {
+  const emitParsed = (parsed: unknown, viewerId: string | null) => {
     const detail = parseDetail(parsed)
     if (!detail) return
     if (seenBefore(parsed, detail)) return
@@ -284,7 +284,7 @@ export function connectRealtime(userId: string | null): () => void {
         detail: { roomId, message: parsed },
       }),
     )
-    dispatchRemote(detail)
+    dispatchRemote(detail, viewerId)
   }
 
   const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false
@@ -305,7 +305,7 @@ export function connectRealtime(userId: string | null): () => void {
       if (isClosed()) return
       if (typeof result.cursor === 'number') cursor = result.cursor
       const events = result.events
-      for (const event of events) emitParsed(event)
+      for (const event of events) emitParsed(event, userId)
       pollAttempts = 0
       announceConnected()
       schedulePoll(POLL_INTERVAL_MS)
@@ -374,7 +374,7 @@ export function connectRealtime(userId: string | null): () => void {
         socketVerifyChain = socketVerifyChain
           .then(async () => {
             if (closed || !(await verifySocketEvent(parsed, signingKey))) return
-            emitParsed(parsed)
+            emitParsed(parsed, userId)
           })
           .catch(() => undefined)
       }

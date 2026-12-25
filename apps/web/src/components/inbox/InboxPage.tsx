@@ -97,6 +97,10 @@ type ActorIdentity = {
 
 const MESSAGE_LOCK_PREFIX = 'inbox-aes-gcm:'
 
+function inboxReadKey(conversation: Pick<InboxConversation, 'id' | 'lastMessageId' | 'lastMessageAt'>): string {
+  return `${conversation.id}:${conversation.lastMessageId ?? conversation.lastMessageAt ?? ''}`
+}
+
 function userParticipant(user: SessionUser): InboxParticipant {
   return {
     id: user.id,
@@ -155,7 +159,7 @@ function supportsChannels(conversation: InboxConversation): boolean {
 function participantUsernameLabel(participant: InboxParticipant): string {
   const username = participant.username?.trim().replace(/^@+/, '')
   if (username) return `@${username}`
-  return participant.name?.trim() || participant.id
+  return participant.name.trim() || participant.id
 }
 
 function conversationLabel(
@@ -185,7 +189,7 @@ function conversationLabel(
   if (conversation.inboxType === 'personal') {
     const self =
       conversation.participants.find((participant) => participant.id === viewer.id) ??
-      conversation.participants[0]
+      conversation.participants.at(0)
     if (self) return participantUsernameLabel(self)
     return viewer.username ? `@${viewer.username.replace(/^@+/, '')}` : viewer.name || 'Personal'
   }
@@ -297,9 +301,7 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
   const { rows: rawThreads } = useLocalRows<LocalInboxThread>('inbox_thread')
   const { rows: rawThreadMessages } = useLocalRows<LocalInboxThreadMessage>('inbox_thread_message')
 
-  const [selectedId, setSelectedId] = useState<string | null>(
-    initialConversationId ?? initialAgentId ? null : null,
-  )
+  const [selectedId, setSelectedId] = useState<string | null>(initialConversationId ?? null)
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null)
   const [showAgents, setShowAgents] = useState(false)
   const [newOpen, setNewOpen] = useState(false)
@@ -314,13 +316,14 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
   const [readLocally, setReadLocally] = useState<Set<string>>(new Set())
   const [agents, setAgents] = useState<AgentIdentity[]>([])
   const [agentsLoading, setAgentsLoading] = useState(false)
-  const [hydratedOnce, setHydratedOnce] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null)
   const processedAgentRef = useRef<string | null>(null)
   const hydratedConversationsRef = useRef<Set<string>>(new Set())
   const hydratedThreadsRef = useRef<Set<string>>(new Set())
+  const hydratedScopeRef = useRef<string | null>(null)
+  const scopeRef = useRef<string | null>(null)
 
   const ownedAgents = useMemo(
     () => agents.filter((agent) => agent.ownerLinked && !agent.detachedAt),
@@ -331,6 +334,22 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
     () => sortInboxConversations(rawConversations.filter((row) => !row.pendingDelete)),
     [rawConversations],
   )
+
+  const activeWorkspaceId = active && !active.isPersonal ? active.id : null
+  const expectedInboxId = useMemo(() => {
+    if (!user?.id) return null
+    return activeWorkspaceId ? workspaceInboxId(activeWorkspaceId) : personalInboxId(user.id)
+  }, [user?.id, activeWorkspaceId])
+
+  const scopedConversations = useMemo(() => {
+    if (!expectedInboxId) return conversations
+    return conversations.filter((row) => {
+      if (row.inboxType === 'workspace' || row.inboxType === 'personal') {
+        return row.id === expectedInboxId
+      }
+      return true
+    })
+  }, [conversations, expectedInboxId])
 
   const selectedConversation = useMemo(
     () => conversations.find((row) => row.id === selectedId) ?? null,
@@ -365,22 +384,16 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
   }, [])
 
   useEffect(() => {
-    if (!user?.id) return
-    const workspaceId = active && !active.isPersonal ? active.id : null
-    const expectedId = workspaceId ? workspaceInboxId(workspaceId) : personalInboxId(user.id)
-    if (conversations.some((conversation) => conversation.id === expectedId)) return
-    if (hydratedOnce) return
-    let cancelled = false
-    setHydratedOnce(true)
-    void hydrateInboxConversationList()
-      .catch(() => undefined)
-      .finally(() => {
-        if (cancelled) return
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [user?.id, active, conversations, hydratedOnce])
+    if (!expectedInboxId) return
+    if (conversations.some((conversation) => conversation.id === expectedInboxId)) return
+    if (hydratedScopeRef.current === expectedInboxId) return
+    hydratedScopeRef.current = expectedInboxId
+    void hydrateInboxConversationList().catch(() => {
+      if (hydratedScopeRef.current === expectedInboxId) {
+        hydratedScopeRef.current = null
+      }
+    })
+  }, [expectedInboxId, conversations])
 
   useEffect(() => {
     if (!user || !initialAgentId) return
@@ -421,21 +434,39 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
   }, [initialAgentId, user])
 
   useEffect(() => {
-    if (selectedId) return
-    if (typeof window === 'undefined') return
-    if (!window.matchMedia('(min-width: 768px)').matches) return
-    if (conversations.length === 0) return
-    const workspaceId = active && !active.isPersonal ? active.id : null
-    const preferredId = user?.id
-      ? workspaceId
-        ? workspaceInboxId(workspaceId)
-        : personalInboxId(user.id)
-      : null
-    const preferred = preferredId
-      ? conversations.find((conversation) => conversation.id === preferredId)
-      : null
-    setSelectedId(preferred?.id ?? conversations[0].id)
-  }, [selectedId, conversations, active, user?.id])
+    if (!expectedInboxId) return
+    const previousScope = scopeRef.current
+    scopeRef.current = expectedInboxId
+    const expected = conversations.find((conversation) => conversation.id === expectedInboxId)
+    const current = conversations.find((conversation) => conversation.id === selectedId) ?? null
+    const currentIsOtherInbox = Boolean(
+      current &&
+        (current.inboxType === 'workspace' || current.inboxType === 'personal') &&
+        current.id !== expectedInboxId,
+    )
+    if (previousScope !== null && previousScope !== expectedInboxId) {
+      setSelectedId(expected?.id ?? null)
+      return
+    }
+    if (initialConversationId && selectedId !== initialConversationId) {
+      if (!selectedId) setSelectedId(initialConversationId)
+      return
+    }
+    if (selectedId && !currentIsOtherInbox) return
+    if (currentIsOtherInbox) {
+      if (previousScope === null && initialConversationId && selectedId === initialConversationId) {
+        return
+      }
+      setSelectedId(expected?.id ?? null)
+      return
+    }
+    if (initialAgentId) return
+    if (!expected) return
+    if (typeof window !== 'undefined' && !window.matchMedia('(min-width: 768px)').matches) {
+      return
+    }
+    setSelectedId(expected.id)
+  }, [expectedInboxId, conversations, selectedId, initialConversationId, initialAgentId])
 
   const conversationChannels = useMemo(() => {
     if (!selectedConversation || !supportsChannels(selectedConversation)) return []
@@ -488,9 +519,23 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
   }, [activeThreadId, rawThreads])
 
   useEffect(() => {
+    if (!user?.id) return
+    const onRealtimeConnected = () => {
+      void hydrateInboxConversationList().catch(() => undefined)
+      const currentId = selectedConversation?.id
+      if (!currentId) return
+      hydratedConversationsRef.current.add(currentId)
+      void hydrateInboxConversationDetails(currentId).catch(() => undefined)
+    }
+    window.addEventListener('kylrix:realtime:connected', onRealtimeConnected)
+    return () => window.removeEventListener('kylrix:realtime:connected', onRealtimeConnected)
+  }, [user?.id, selectedConversation?.id])
+
+  useEffect(() => {
     if (!selectedConversation || !user?.id) return
-    if (!selectedConversation.unread || readLocally.has(selectedConversation.id)) return
-    setReadLocally((current) => new Set(current).add(selectedConversation.id))
+    const key = inboxReadKey(selectedConversation)
+    if (!selectedConversation.unread || readLocally.has(key)) return
+    setReadLocally((current) => new Set(current).add(key))
     void markInboxReadFn({
       data: { conversationId: selectedConversation.id },
     }).catch(() => undefined)
@@ -783,14 +828,14 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
 
   const filteredConversations = useMemo(() => {
     const needle = filterQuery.trim().toLowerCase().replace(/^#+/, '')
-    if (!needle) return conversations
-    if (!user) return conversations
-    return conversations.filter((conversation) => {
+    if (!needle) return scopedConversations
+    if (!user) return scopedConversations
+    return scopedConversations.filter((conversation) => {
       const title = conversationLabel(conversation, user, ownedAgents).toLowerCase()
       const last = previewText(conversation.lastMessageText).toLowerCase()
       return title.includes(needle) || last.includes(needle)
     })
-  }, [conversations, filterQuery, user, ownedAgents])
+  }, [scopedConversations, filterQuery, user, ownedAgents])
 
   const inboxRows = useMemo(
     () => filteredConversations.filter((row) => row.inboxType === 'workspace' || row.inboxType === 'personal'),
@@ -834,7 +879,7 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
   const selectedHasChannels = selectedConversation ? supportsChannels(selectedConversation) : false
   const activeConversationId = selectedConversation?.id ?? null
   const selectedConversationUnread = selectedConversation
-    ? Boolean(selectedConversation.unread) && !readLocally.has(selectedConversation.id)
+    ? Boolean(selectedConversation.unread) && !readLocally.has(inboxReadKey(selectedConversation))
     : false
   const activeThreadTarget = activeThread
     ? rawMessages.find((message) => message.id === activeThread.targetId) ?? null
@@ -855,7 +900,7 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
   const renderConversationRow = (conversation: InboxConversation) => {
     const title = conversationLabel(conversation, viewer, ownedAgents)
     const partner = directPartner(conversation, viewer, ownedAgents)
-    const unread = Boolean(conversation.unread) && !readLocally.has(conversation.id)
+    const unread = Boolean(conversation.unread) && !readLocally.has(inboxReadKey(conversation))
     const isSelected = conversation.id === activeConversationId
     const hasAgent =
       conversation.inboxType === 'agent_direct' ||
@@ -944,7 +989,7 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
             <MessageSquare size={16} className="text-white" />
             <span className="text-sm font-semibold text-[var(--ob-text-strong)]">Inbox</span>
             <span className="rounded-full border border-white/10 px-1.5 py-0.5 font-mono text-[9px] text-white">
-              {conversations.length}
+              {scopedConversations.length}
             </span>
           </div>
           <div className="flex items-center gap-1">
@@ -992,7 +1037,7 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
-          {conversations.length === 0 ? (
+          {scopedConversations.length === 0 ? (
             <div className="mt-6 rounded-xl border border-dashed border-white/15 p-4 text-center">
               <p className="text-xs font-semibold text-white">Preparing your inbox…</p>
               <p className="mt-1 text-[11px] text-white">
