@@ -12,10 +12,6 @@ html[data-theme='light'] .landing-shell {
 
 html[data-theme='light'] .inbox-mosaic {
   background-color: var(--ob-canvas);
-  background-image:
-    linear-gradient(rgba(var(--ob-ink-rgb), 0.035) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(var(--ob-ink-rgb), 0.035) 1px, transparent 1px),
-    radial-gradient(circle at 18% 12%, rgba(99, 102, 241, 0.07), transparent 42%);
 }
 
 @layer utilities {

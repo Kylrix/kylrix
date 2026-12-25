@@ -658,9 +658,4 @@ body {
 
 .inbox-mosaic {
   background-color: #000;
-  background-image:
-    linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
-    radial-gradient(circle at 18% 12%, rgba(99, 102, 241, 0.08), transparent 42%);
-  background-size: 40px 40px, 40px 40px, 100% 100%;
 }
