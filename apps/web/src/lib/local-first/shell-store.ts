@@ -196,7 +196,11 @@ export async function refreshShell(options?: {
       const sameUser = Boolean(
         prior.user?.id && user?.id && prior.user.id === user.id,
       )
-      const removedWorkspaceIds = sameUser && workspacesResult.status === 'fulfilled'
+      const authoritativeWorkspaceList =
+        workspacesResult.status === 'fulfilled' &&
+        Array.isArray(workspacesResult.value) &&
+        workspacesResult.value.length > 0
+      const removedWorkspaceIds = sameUser && authoritativeWorkspaceList
         ? prior.workspaces
             .map((workspace) => workspace.id)
             .filter((id) => !workspaces.some((workspace) => workspace.id === id))

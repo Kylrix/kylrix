@@ -76,6 +76,8 @@ const STORES: Record<string, string> = {
 let dbPromise: Promise<IDBDatabase | null> | null = null
 let dbHandle: IDBDatabase | null = null
 let hydrationPromise: Promise<void> | null = null
+let hydrationRetryTimer: number | null = null
+let hydrationRetryAttempt = 0
 
 function clearAccountScopedLocalStorage(): void {
   try {
@@ -332,7 +334,19 @@ function openDb(): Promise<IDBDatabase | null> {
       const purged = await runTransitionPurgeIfNeeded()
       if (!purged) return null
       return new Promise<IDBDatabase | null>((resolve) => {
-        const request = indexedDB.open(DB_NAME, DB_VERSION)
+        let settled = false
+        const finish = (db: IDBDatabase | null) => {
+          if (settled) return
+          settled = true
+          resolve(db)
+        }
+        let request: IDBOpenDBRequest
+        try {
+          request = indexedDB.open(DB_NAME, DB_VERSION)
+        } catch {
+          finish(null)
+          return
+        }
         request.onupgradeneeded = () => {
           const db = request.result
           for (const [name, keyPath] of Object.entries(STORES)) {
@@ -343,6 +357,14 @@ function openDb(): Promise<IDBDatabase | null> {
         }
         request.onsuccess = () => {
           const db = request.result
+          if (settled) {
+            try {
+              db.close()
+            } catch {
+              /* already closed */
+            }
+            return
+          }
           db.onversionchange = () => {
             try {
               db.close()
@@ -352,9 +374,10 @@ function openDb(): Promise<IDBDatabase | null> {
             if (dbHandle === db) dbHandle = null
           }
           dbHandle = db
-          resolve(db)
+          finish(db)
         }
-        request.onerror = () => resolve(null)
+        request.onerror = () => finish(null)
+        request.onblocked = () => finish(null)
       })
     })()
     dbPromise = next
@@ -397,22 +420,31 @@ export function createLocalStore<T extends LocalRecord>(
     if (loaded) return
     if (!loading) {
       loading = (async () => {
-        const db = await openDb()
-        if (db) {
+        try {
+          const db = await openDb()
+          if (!db) return
           const stored = await new Promise<T[]>((resolve) => {
-            const tx = db.transaction(storeName, 'readonly')
-            const request = tx.objectStore(storeName).getAll()
-            request.onsuccess = () => resolve(request.result as T[])
-            request.onerror = () => resolve([])
+            try {
+              const tx = db.transaction(storeName, 'readonly')
+              const request = tx.objectStore(storeName).getAll()
+              request.onsuccess = () => resolve(request.result as T[])
+              request.onerror = () => resolve([])
+            } catch {
+              resolve([])
+            }
           })
           for (const record of stored) {
+            if (!record || typeof record !== 'object') continue
             const key = keyOf(record)
-            if (!records.has(key) && !removed.has(key)) records.set(key, record)
+            if (key && !records.has(key) && !removed.has(key)) records.set(key, record)
           }
+          removed.clear()
+          loaded = true
+        } catch {
+          /* keep unloaded so the next read retries */
+        } finally {
+          loading = null
         }
-        removed.clear()
-        loaded = true
-        loading = null
       })()
     }
     await loading
@@ -651,27 +683,66 @@ function readStoreRows<T>(db: IDBDatabase, storeName: string): Promise<T[]> {
   })
 }
 
+function scheduleHydrationRetry(): void {
+  if (typeof window === 'undefined' || typeof indexedDB === 'undefined') return
+  if (hydrationRetryTimer !== null) return
+  const owner = runtime
+  const delay = Math.min(500 * 2 ** Math.min(hydrationRetryAttempt, 4), 5_000)
+  hydrationRetryAttempt += 1
+  hydrationRetryTimer = window.setTimeout(() => {
+    hydrationRetryTimer = null
+    if (getLocalChangeRuntime() !== owner) return
+    void hydrateOfflineMemory()
+  }, delay)
+}
+
+function notifyHydratedChanges(
+  cacheEntries: CacheEntry<unknown>[],
+  storeRows: Array<LocalRecord[]>,
+): void {
+  for (const entry of cacheEntries) {
+    const current = normalizeCacheEntry<unknown>(memoryCache.get(entry.name)) ?? entry
+    notifyChange('cache', entry.name, { cacheEntry: current })
+  }
+  HYDRATED_LOCAL_STORES.forEach((storeName, index) => {
+    const rows = storeRows[index] ?? []
+    if (rows.length > 0) {
+      notifyChange(storeName, '', { batch: true, records: rows })
+    }
+  })
+}
+
 // Load Disk-backed rows into RAM once at app boot so route components can read
 // their first render synchronously without waiting on IndexedDB per page.
 export function hydrateOfflineMemory(): Promise<void> {
   if (typeof window === 'undefined') return Promise.resolve()
   if (hydrationPromise) return hydrationPromise
-  hydrationPromise = (async () => {
+  const recovering = hydrationRetryAttempt > 0
+  const pending = (async (): Promise<boolean> => {
     const db = await openDb()
-    if (!db) return
-    const [cacheEntries, ...storeRows] = await Promise.all([
+    if (!db) {
+      scheduleHydrationRetry()
+      return false
+    }
+    const [rawCacheEntries, ...rawStoreRows] = await Promise.all([
       readStoreRows<CacheEntry<unknown>>(db, 'cache'),
       ...HYDRATED_LOCAL_STORES.map((storeName) =>
         readStoreRows<LocalRecord>(db, storeName),
       ),
     ])
-    for (const rawEntry of cacheEntries) {
+    const cacheEntries: CacheEntry<unknown>[] = []
+    for (const rawEntry of rawCacheEntries) {
       const entry = normalizeCacheEntry<unknown>(rawEntry)
       if (!entry) continue
+      cacheEntries.push(entry)
       if (!memoryCache.has(entry.name)) memoryCache.set(entry.name, entry)
     }
+    const storeRows: Array<LocalRecord[]> = []
     HYDRATED_LOCAL_STORES.forEach((storeName, index) => {
-      const rows = Array.isArray(storeRows[index]) ? storeRows[index] : []
+      const rows = Array.isArray(rawStoreRows[index])
+        ? (rawStoreRows[index] as LocalRecord[])
+        : []
+      storeRows.push(rows)
       const records = storeMemories.get(storeName) ?? new Map<string, LocalRecord>()
       storeMemories.set(storeName, records)
       for (const record of rows) {
@@ -685,10 +756,26 @@ export function hydrateOfflineMemory(): Promise<void> {
         }
       }
     })
-  })().catch(() => {
-    hydrationPromise = null
-  })
-  return hydrationPromise
+    if (recovering) notifyHydratedChanges(cacheEntries, storeRows)
+    return true
+  })()
+    .then((hydrated) => {
+      if (!hydrated) {
+        hydrationPromise = null
+        return
+      }
+      hydrationRetryAttempt = 0
+      if (hydrationRetryTimer !== null) {
+        window.clearTimeout(hydrationRetryTimer)
+        hydrationRetryTimer = null
+      }
+    })
+    .catch(() => {
+      hydrationPromise = null
+      scheduleHydrationRetry()
+    })
+  hydrationPromise = pending
+  return pending
 }
 
 
