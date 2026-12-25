@@ -206,6 +206,7 @@ export function buildLocalInboxMessage(input: {
   id?: string
   conversationId: string
   channelId: string | null
+  replyTo?: string | null
   senderId: string
   senderKind: 'user' | 'agent'
   senderName?: string
@@ -220,6 +221,7 @@ export function buildLocalInboxMessage(input: {
     id: input.id || ulid(),
     conversationId: input.conversationId,
     channelId: input.channelId,
+    replyTo: input.replyTo ?? null,
     senderId: input.senderId,
     senderKind: input.senderKind,
     senderName: input.senderName,

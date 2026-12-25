@@ -7,6 +7,7 @@ import type {
   InboxThreadMessage,
 } from '../inbox'
 import {
+  deleteLocalInboxMessage,
   getLocalInboxChannelSync,
   getLocalInboxConversationSync,
   getLocalInboxMessageSync,
@@ -81,6 +82,20 @@ export async function applyRemoteInboxChange(
       return
     }
     case 'inbox_message': {
+      if (detail.action === 'delete') {
+        const messageId =
+          detail.id ?? (typeof payload.id === 'string' ? payload.id : null)
+        if (messageId) {
+          const existing = getLocalInboxMessageSync(messageId)
+          if (existing && !existing.pendingAction && !existing.localOnly) {
+            await deleteLocalInboxMessage(messageId)
+          }
+        }
+        const conversationId =
+          typeof payload.conversationId === 'string' ? payload.conversationId : null
+        await applyConversationPatch(conversationId, payload.conversation)
+        return
+      }
       const message = asRecord(payload.message) as InboxMessage | null
       const existingMessage =
         message && typeof message.id === 'string' ? getLocalInboxMessageSync(message.id) : null

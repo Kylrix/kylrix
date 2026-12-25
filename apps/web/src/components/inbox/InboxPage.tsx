@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react'
 import {
+  AtSign,
   BellOff,
   Bot,
   ChevronDown,
@@ -8,6 +9,7 @@ import {
   Copy,
   FolderKanban,
   Hash,
+  Link2,
   Lock,
   MessageSquare,
   Pencil,
@@ -87,7 +89,7 @@ import { InboxNewConversation } from './InboxNewConversation'
 import { InboxAgentsPanel } from './InboxAgentsPanel'
 import { InboxComposer } from './InboxComposer'
 import { InboxChannelsSidebar, InboxIdentitySidebar } from './InboxPickers'
-import { useContextMenu } from '../context-menu/ContextMenuProvider'
+import { useContextMenu, type ContextMenuItem } from '../context-menu/ContextMenuProvider'
 
 type Props = {
   initialAgentId?: string
@@ -275,6 +277,7 @@ type MessageBodyProps = {
   aad: string
   mek: Uint8Array<ArrayBuffer> | null
   viewer?: MentionViewer | null
+  senderId?: string | null
   channels?: InboxChannel[]
   threads?: InboxThread[]
   onOpenChannel?: (channelId: string) => void
@@ -429,6 +432,7 @@ function renderTaggedText(
   onOpenThread?: (threadId: string) => void,
   viewer?: MentionViewer | null,
   keyPrefix = 'tag',
+  senderId?: string | null,
 ): ReactNode[] {
   return tokenizeTags(text).map((token, index) => {
     const key = `${keyPrefix}-${index}`
@@ -441,16 +445,27 @@ function renderTaggedText(
         [viewer?.username, viewer?.id]
           .map((value) => normalizeInboxMentionName(value))
           .some((value) => value.length > 0 && value === normalized)
+      const selfMention = Boolean(viewerMention && senderId && viewer?.id && senderId === viewer.id)
       return (
         <span
           key={key}
-          title={viewerMention ? 'Mentions you' : everyone ? 'Everyone in this conversation' : undefined}
+          title={
+            selfMention
+              ? 'You mentioned yourself'
+              : viewerMention
+                ? 'Mentions you'
+                : everyone
+                  ? 'Everyone in this conversation'
+                  : undefined
+          }
           className={`rounded border px-0.5 font-medium text-white ${
-            viewerMention
-              ? 'border-[var(--ob-primary)] bg-[var(--ob-primary)]/25 font-semibold'
-              : everyone
-                ? 'border-white/25 bg-white/[0.12] font-semibold'
-                : 'border-transparent bg-white/[0.06]'
+            selfMention
+              ? 'border-white/30 bg-white/[0.16] font-semibold'
+              : viewerMention
+                ? 'border-[var(--ob-primary)] bg-[var(--ob-primary)]/25 font-semibold'
+                : everyone
+                  ? 'border-white/25 bg-white/[0.12] font-semibold'
+                  : 'border-transparent bg-white/[0.06]'
           }`}
         >
           {token.text}
@@ -503,6 +518,7 @@ function renderMessageText(
   onOpenChannel?: (channelId: string) => void,
   onOpenThread?: (threadId: string) => void,
   viewer?: MentionViewer | null,
+  senderId?: string | null,
 ): ReactNode[] {
   const nodes: ReactNode[] = []
   splitEnvAssignments(text).forEach((segment, index) => {
@@ -516,6 +532,7 @@ function renderMessageText(
           onOpenThread,
           viewer,
           `s${index}`,
+          senderId,
         ),
       )
       return
@@ -536,6 +553,7 @@ function MessageBody({
   aad,
   mek,
   viewer,
+  senderId,
   channels = [],
   threads = [],
   onOpenChannel,
@@ -562,7 +580,7 @@ function MessageBody({
   }, [content, isEncrypted, aad, mek])
   return (
     <span className="whitespace-pre-wrap break-words text-[13px] leading-relaxed text-white">
-      {renderMessageText(text, channels, threads, onOpenChannel, onOpenThread, viewer)}
+      {renderMessageText(text, channels, threads, onOpenChannel, onOpenThread, viewer, senderId)}
     </span>
   )
 }
@@ -572,6 +590,50 @@ type ReplyTarget = {
   senderName: string
   plainText: string
   channelLabel?: string | null
+  channelId?: string | null
+}
+
+type LegacyReplyPreview = {
+  label: string
+  snippet: string
+  body: string
+}
+
+function parseLegacyReplyText(content: string): LegacyReplyPreview | null {
+  const match = /^> Replying to ([^\n]+?): ([^\n]*)\n\n([\s\S]*)$/.exec(content)
+  if (!match) return null
+  return {
+    label: match[1].trim(),
+    snippet: match[2].trim(),
+    body: match[3],
+  }
+}
+
+function ReplyPreview({
+  label,
+  snippet,
+  channelLabel,
+}: {
+  label: string
+  snippet: string
+  channelLabel?: string | null
+}) {
+  return (
+    <div className="mb-1.5 flex max-w-full items-start gap-2 rounded-lg border border-white/10 border-l-2 border-l-[var(--ob-primary)] bg-[var(--ob-canvas)] px-2 py-1.5 text-left">
+      <Reply size={10} className="mt-0.5 shrink-0 text-white" />
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-[10px] font-semibold text-white">
+          Replying to {label}
+          {channelLabel ? (
+            <span className="ml-1 font-mono text-[9px] font-normal text-white">
+              in {channelLabel}
+            </span>
+          ) : null}
+        </p>
+        <p className="line-clamp-2 break-words text-[11px] leading-snug text-white">{snippet}</p>
+      </div>
+    </div>
+  )
 }
 
 export function InboxPage({ initialAgentId, initialConversationId, initialChannelId }: Props) {
@@ -607,6 +669,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
   const [replyTarget, setReplyTarget] = useState<ReplyTarget | null>(null)
 
   const composerRef = useRef<HTMLTextAreaElement | null>(null)
+  const searchInputRef = useRef<HTMLInputElement | null>(null)
   const messagesEndRef = useRef<HTMLDivElement | null>(null)
   const processedAgentRef = useRef<string | null>(null)
   const scopeRef = useRef<string | null>(null)
@@ -973,6 +1036,17 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
     })
   }, [rawMessages, selectedConversation, activeChannel])
 
+  const conversationMessagesById = useMemo(() => {
+    const map = new Map<string, LocalInboxMessage>()
+    if (!selectedConversation) return map
+    for (const message of rawMessages) {
+      if (message.pendingDelete) continue
+      if (message.conversationId !== selectedConversation.id) continue
+      map.set(message.id, message)
+    }
+    return map
+  }, [rawMessages, selectedConversation])
+
   const conversationThreads = useMemo(() => {
     if (!selectedConversation) return []
     return rawThreads
@@ -1064,20 +1138,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
     return decoded ?? 'Encrypted message'
   }
 
-  const beginReply = async (message: InboxMessage) => {
-    const plainText = await messagePlainText(message)
-    setReplyTarget({
-      messageId: message.id,
-      senderName: senderNameFor(message),
-      plainText,
-      channelLabel: channelLabelForId(message.channelId),
-    })
-    setShowAgents(false)
-    window.requestAnimationFrame(() => composerRef.current?.focus())
-  }
-
-  const copyMessageText = async (message: InboxMessage) => {
-    const text = await messagePlainText(message)
+  const copyText = async (text: string) => {
     try {
       await navigator.clipboard?.writeText(text)
     } catch {
@@ -1085,38 +1146,277 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
     }
   }
 
+  const inboxLinkFor = (conversationId: string, channelId?: string | null) => {
+    const path = `/inbox?conversation=${encodeURIComponent(conversationId)}${
+      channelId ? `&channel=${encodeURIComponent(channelId)}` : ''
+    }`
+    return typeof window !== 'undefined' ? `${window.location.origin}${path}` : path
+  }
+
+  const beginReply = async (message: InboxMessage) => {
+    const plainText = await messagePlainText(message)
+    if (
+      selectedConversation &&
+      supportsChannels(selectedConversation) &&
+      message.channelId
+    ) {
+      setChannelId(message.channelId)
+    }
+    setReplyTarget({
+      messageId: message.id,
+      senderName: senderNameFor(message),
+      plainText,
+      channelLabel: channelLabelForId(message.channelId),
+      channelId: message.channelId,
+    })
+    setShowAgents(false)
+    window.requestAnimationFrame(() => composerRef.current?.focus())
+  }
+
+  const replyWithMention = async (message: InboxMessage) => {
+    const username = (message.senderUsername ?? '').trim().replace(/^@+/, '')
+    await beginReply(message)
+    if (!username) return
+    setComposerText((current) => {
+      if (current.trimStart().toLowerCase().startsWith(`@${username.toLowerCase()}`)) return current
+      return `@${username} ${current}`
+    })
+    window.requestAnimationFrame(() => composerRef.current?.focus())
+  }
+
+  const copyMessageText = async (message: InboxMessage) => {
+    const text = await messagePlainText(message)
+    await copyText(text)
+  }
+
+  const removeMessage = async (message: InboxMessage) => {
+    if (!selectedConversation || message.senderId !== user?.id) return
+    if (!window.confirm('Delete this message?')) return
+    const stored = rawMessages.find((row) => row.id === message.id)
+    await saveLocalInboxMessage({ ...(stored ?? message), pendingDelete: true })
+    await enqueuePending('inbox_message', message.id, 'delete')
+    if (replyTarget?.messageId === message.id) setReplyTarget(null)
+    if (selectedConversation.lastMessageId === message.id) {
+      const remaining = rawMessages
+        .filter(
+          (row) =>
+            row.id !== message.id &&
+            !row.pendingDelete &&
+            row.conversationId === selectedConversation.id,
+        )
+        .sort((a, b) => {
+          if (a.createdAt !== b.createdAt) return a.createdAt < b.createdAt ? -1 : 1
+          return a.id.localeCompare(b.id)
+        })
+      const latest = remaining.at(-1)
+      await saveLocalInboxConversation({
+        ...selectedConversation,
+        lastMessageId: latest?.id ?? null,
+        lastMessageAt: latest?.createdAt ?? null,
+        lastMessageText: latest?.content ?? null,
+        lastMessageSenderId: latest?.senderId ?? null,
+        interactionCount: Math.max(0, selectedConversation.interactionCount - 1),
+      })
+    }
+    nudgeSync()
+  }
+
   const openMessageMenu = (event: ReactMouseEvent, message: InboxMessage) => {
     event.preventDefault()
+    event.stopPropagation()
+    const isOwn = message.senderId === user?.id
+    const username = (message.senderUsername ?? '').trim().replace(/^@+/, '')
     const existingThread = conversationThreads.find((thread) => thread.targetId === message.id)
-    openMenu({
-      title: senderNameFor(message),
-      items: [
-        {
-          label: 'Reply',
-          icon: <Reply size={16} />,
-          onClick: () => void beginReply(message),
-        },
-        existingThread
-          ? {
-              label: 'Open thread',
-              icon: <MessageSquare size={16} />,
-              onClick: () => {
-                setActiveThreadId(existingThread.id)
-                setShowAgents(false)
-              },
-            }
-          : {
-              label: 'Create thread',
-              icon: <MessageSquare size={16} />,
-              onClick: () => void createThreadForMessage(message),
+    const items: ContextMenuItem[] = [
+      {
+        label: isOwn ? 'Reply to your message' : 'Reply',
+        icon: <Reply size={16} />,
+        onClick: () => void beginReply(message),
+      },
+    ]
+    if (!isOwn && username) {
+      items.push({
+        label: `Reply mentioning @${username}`,
+        icon: <AtSign size={16} />,
+        onClick: () => void replyWithMention(message),
+      })
+    }
+    items.push(
+      existingThread
+        ? {
+            label: 'Open thread',
+            icon: <MessageSquare size={16} />,
+            onClick: () => {
+              setActiveThreadId(existingThread.id)
+              setShowAgents(false)
             },
-        {
-          label: 'Copy message',
-          icon: <Copy size={16} />,
-          onClick: () => void copyMessageText(message),
-        },
-      ],
+          }
+        : {
+            label: 'Create thread',
+            icon: <MessageSquare size={16} />,
+            onClick: () => void createThreadForMessage(message),
+          },
+    )
+    items.push({
+      label: 'Copy message',
+      icon: <Copy size={16} />,
+      onClick: () => void copyMessageText(message),
     })
+    if (!isOwn && username) {
+      items.push({
+        label: `Copy @${username}`,
+        icon: <AtSign size={16} />,
+        onClick: () => void copyText(`@${username}`),
+      })
+    }
+    if (isOwn) {
+      items.push({
+        label: 'Delete message',
+        icon: <Trash2 size={16} />,
+        variant: 'destructive',
+        onClick: () => void removeMessage(message),
+      })
+    }
+    openMenu({
+      title: isOwn ? 'Your message' : senderNameFor(message),
+      items,
+    })
+  }
+
+  const openConversationMenu = (event: ReactMouseEvent, conversation: InboxConversation) => {
+    event.preventDefault()
+    event.stopPropagation()
+    if (!user) return
+    const title = conversationLabel(conversation, user, ownedAgents)
+    const partner = directPartner(conversation, user, ownedAgents)
+    const isInbox =
+      conversation.inboxType === 'workspace' || conversation.inboxType === 'personal'
+    const kindLabel = isInbox
+      ? conversation.inboxType === 'workspace'
+        ? 'Workspace inbox'
+        : 'Personal inbox'
+      : conversation.inboxType === 'group'
+        ? 'Group'
+        : partner?.isAgent || conversation.inboxType === 'agent_direct'
+          ? 'Agent chat'
+          : 'Direct message'
+    const items: ContextMenuItem[] = [
+      {
+        label: isInbox ? 'Open inbox' : 'Open conversation',
+        icon: <MessageSquare size={16} />,
+        onClick: () => {
+          setSelectedId(conversation.id)
+          setActiveThreadId(null)
+        },
+      },
+      {
+        label: 'Copy conversation link',
+        icon: <Link2 size={16} />,
+        onClick: () => void copyText(inboxLinkFor(conversation.id)),
+      },
+      {
+        label: 'Copy display name',
+        icon: <Copy size={16} />,
+        onClick: () => void copyText(title),
+      },
+    ]
+    if (partner?.username) {
+      items.push({
+        label: `Copy @${partner.username}`,
+        icon: <AtSign size={16} />,
+        onClick: () => void copyText(`@${partner.username}`),
+      })
+    }
+    if (!isInbox) {
+      items.push({
+        label: conversation.inboxType === 'group' ? 'Delete group' : 'Delete conversation',
+        icon: <Trash2 size={16} />,
+        variant: 'destructive',
+        onClick: () => void removeConversation(conversation),
+      })
+    }
+    openMenu({
+      title: `${kindLabel} · ${title}`,
+      items,
+    })
+  }
+
+  const openChannelMenu = (event: ReactMouseEvent, channel: InboxChannel) => {
+    event.preventDefault()
+    event.stopPropagation()
+    if (!selectedConversation) return
+    const isDefault = channel.slug === 'general' || channel.kind === 'default'
+    const items: ContextMenuItem[] = [
+      {
+        label: `Open #${channel.name}`,
+        icon: <Hash size={16} />,
+        onClick: () => setChannelId(channel.id),
+      },
+      {
+        label: 'Copy channel link',
+        icon: <Link2 size={16} />,
+        onClick: () => void copyText(inboxLinkFor(selectedConversation.id, channel.id)),
+      },
+      {
+        label: 'Copy channel name',
+        icon: <Copy size={16} />,
+        onClick: () => void copyText(`#${channel.name}`),
+      },
+    ]
+    if (!isDefault) {
+      items.push(
+        {
+          label: 'Rename channel',
+          icon: <Pencil size={16} />,
+          onClick: () => void renameChannel(channel),
+        },
+        {
+          label: 'Delete channel',
+          icon: <Trash2 size={16} />,
+          variant: 'destructive',
+          onClick: () => void removeChannel(channel),
+        },
+      )
+    }
+    openMenu({ title: `#${channel.name}`, items })
+  }
+
+  const openInboxMenu = (event: ReactMouseEvent) => {
+    const target = event.target instanceof Element ? event.target : null
+    if (target?.closest('input, textarea, [contenteditable="true"]')) return
+    event.preventDefault()
+    event.stopPropagation()
+    const items: ContextMenuItem[] = [
+      {
+        label: 'New conversation',
+        icon: <Plus size={16} />,
+        onClick: () => setNewOpen(true),
+      },
+      {
+        label: 'Manage agents',
+        icon: <Bot size={16} />,
+        onClick: () => {
+          setShowAgents(true)
+          setActiveThreadId(null)
+        },
+      },
+      {
+        label: 'Search conversations',
+        icon: <Search size={16} />,
+        onClick: () => searchInputRef.current?.focus(),
+      },
+    ]
+    if (expectedInboxId && conversations.some((row) => row.id === expectedInboxId)) {
+      items.push({
+        label: 'Open active inbox',
+        icon: <MessageSquare size={16} />,
+        onClick: () => {
+          setSelectedId(expectedInboxId)
+          setActiveThreadId(null)
+        },
+      })
+    }
+    openMenu({ title: 'Inbox', items })
   }
 
   const createThreadForMessage = async (message: InboxMessage) => {
@@ -1179,21 +1479,17 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
     setActionError(null)
     try {
       const aad = `kylrix-inbox:${selectedConversation.id}`
-      const outgoingText = replyTarget
-        ? `> Replying to ${replyTarget.senderName}${
-            replyTarget.channelLabel ? ` in ${replyTarget.channelLabel}` : ''
-          }: ${replyTarget.plainText
-            .replace(/\s+/g, ' ')
-            .trim()
-            .slice(0, 180)}\n\n${text}`
-        : text
-      const encrypted = await maybeEncrypt(outgoingText, aad)
+      const reply = replyTarget
+      const encrypted = await maybeEncrypt(text, aad)
       const channelForMessage = supportsChannels(selectedConversation)
-        ? activeChannel?.id ?? generalChannelForLocalConversation(selectedConversation).id
+        ? reply?.channelId ??
+          activeChannel?.id ??
+          generalChannelForLocalConversation(selectedConversation).id
         : null
       const message = buildLocalInboxMessage({
         conversationId: selectedConversation.id,
         channelId: channelForMessage,
+        replyTo: reply?.messageId ?? null,
         senderId: actor.id,
         senderKind: actor.kind,
         senderName: actor.name,
@@ -1406,7 +1702,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
   const activeThreadTargetMention = activeThreadTarget
     ? activeThreadTarget.isEncrypted
       ? null
-      : inboxMessageMentionState(activeThreadTarget.content, viewer)
+      : inboxMessageMentionState(activeThreadTarget.content, viewer, activeThreadTarget.senderId)
     : null
   const canDeleteSelected =
     Boolean(selectedConversation) &&
@@ -1466,6 +1762,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
         key={conversation.id}
         type="button"
         onClick={() => setSelectedId(conversation.id)}
+        onContextMenu={(event) => openConversationMenu(event, conversation)}
         className={`flex w-full items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left transition-colors ${
           isSelected
             ? 'border-white/20 bg-[var(--ob-canvas)]'
@@ -1539,7 +1836,10 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
   }
 
   return (
-    <div className="relative flex h-full min-h-0 w-full flex-col overflow-hidden bg-black md:flex-row">
+    <div
+      className="relative flex h-full min-h-0 w-full flex-col overflow-hidden bg-black md:flex-row"
+      onContextMenu={openInboxMenu}
+    >
       <aside
         className={`min-h-0 w-full shrink-0 flex-col border-white/15 bg-[var(--ob-surface)] md:flex md:w-[304px] md:border-r ${
           activeConversationId ? 'hidden md:flex' : 'flex'
@@ -1586,6 +1886,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
           <div className="relative">
             <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-white" />
             <input
+              ref={searchInputRef}
               value={filterQuery}
               onChange={(event) => setFilterQuery(event.target.value)}
               placeholder="Find conversation"
@@ -1679,6 +1980,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                       return (
                         <div
                           key={channel.id}
+                          onContextMenu={(event) => openChannelMenu(event, channel)}
                           className={`group flex items-center gap-1 rounded-lg px-2 py-1.5 ${
                             isActive ? 'bg-[var(--ob-canvas)]' : 'hover:bg-[var(--ob-hover)]'
                           }`}
@@ -1722,7 +2024,12 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
             )}
 
             <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-              <header className="flex h-12 shrink-0 items-center gap-2 border-b border-white/10 bg-[var(--ob-surface)] px-2.5">
+              <header
+                onContextMenu={(event) => {
+                  if (selectedConversation) openConversationMenu(event, selectedConversation)
+                }}
+                className="flex h-12 shrink-0 items-center gap-2 border-b border-white/10 bg-[var(--ob-surface)] px-2.5"
+              >
                 <button
                   type="button"
                   onClick={() => setSelectedId(null)}
@@ -1815,7 +2122,13 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                 )}
               </header>
 
-              <div className="inbox-mosaic relative min-h-0 flex-1 overflow-y-auto">
+              <div
+                className="inbox-mosaic relative min-h-0 flex-1 overflow-y-auto"
+                onContextMenu={(event) => {
+                  if (selectedConversation) openConversationMenu(event, selectedConversation)
+                  else openInboxMenu(event)
+                }}
+              >
                 {activeMessages.length === 0 ? (
                   <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center">
                     <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-black text-white">
@@ -1839,24 +2152,78 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                         message.threadCount,
                         threadMessageCountByTarget.get(message.id) ?? 0,
                       )
+                      const isOwn = message.senderId === user.id
                       const senderName =
                         message.senderName ||
-                        (message.senderId === user.id ? 'You' : message.senderKind === 'agent' ? 'Agent' : 'Kylrix user')
+                        (isOwn ? 'You' : message.senderKind === 'agent' ? 'Agent' : 'Kylrix user')
                       const mentionState = message.isEncrypted
                         ? null
-                        : inboxMessageMentionState(message.content, viewer)
+                        : inboxMessageMentionState(message.content, viewer, message.senderId)
+                      const mentionBorderClass =
+                        mentionState === 'explicit'
+                          ? isOwn
+                            ? 'border-l-transparent border-r-[var(--ob-primary)]'
+                            : 'border-l-[var(--ob-primary)] border-r-transparent'
+                          : mentionState === 'self'
+                            ? isOwn
+                              ? 'border-l-transparent border-r-white/35'
+                              : 'border-l-white/35 border-r-transparent'
+                            : mentionState === 'everyone'
+                              ? isOwn
+                                ? 'border-l-transparent border-r-white/25'
+                                : 'border-l-white/25 border-r-transparent'
+                              : 'border-l-transparent border-r-transparent'
+                      const mentionSurfaceClass =
+                        mentionState === 'explicit'
+                          ? 'bg-[var(--ob-primary)]/10'
+                          : mentionState === 'self'
+                            ? 'bg-white/[0.07]'
+                            : mentionState === 'everyone'
+                              ? 'bg-white/[0.035]'
+                              : ''
                       const messageChannelLabel = channelLabelForId(message.channelId)
+                      const legacyReply = message.isEncrypted
+                        ? null
+                        : parseLegacyReplyText(message.content)
+                      const replyTargetMessage = message.replyTo
+                        ? conversationMessagesById.get(message.replyTo) ?? null
+                        : null
+                      const replyTargetLegacy =
+                        replyTargetMessage && !replyTargetMessage.isEncrypted
+                          ? parseLegacyReplyText(replyTargetMessage.content)
+                          : null
+                      const replyPreview = replyTargetMessage
+                        ? {
+                            label: senderNameFor(replyTargetMessage),
+                            snippet: replyTargetMessage.isEncrypted
+                              ? 'Encrypted message'
+                              : (replyTargetLegacy?.body ?? replyTargetMessage.content)
+                                  .replace(/\s+/g, ' ')
+                                  .trim()
+                                  .slice(0, 220),
+                            channelLabel: channelLabelForId(replyTargetMessage.channelId),
+                          }
+                        : message.replyTo
+                          ? {
+                              label: 'a message',
+                              snippet: 'Original message is no longer available',
+                              channelLabel: null,
+                            }
+                          : legacyReply
+                            ? {
+                                label: legacyReply.label,
+                                snippet: legacyReply.snippet,
+                                channelLabel: null,
+                              }
+                            : null
+                      const bodyContent = legacyReply ? legacyReply.body : message.content
                       return (
                         <div
                           key={message.id}
                           onContextMenu={(event) => openMessageMenu(event, message)}
-                          className={`group flex items-start gap-2 border-l-2 px-3 py-1.5 transition-colors hover:bg-white/[0.025] ${
-                            mentionState === 'explicit'
-                              ? 'border-l-[var(--ob-primary)] bg-[var(--ob-primary)]/10'
-                              : mentionState === 'everyone'
-                                ? 'border-l-white/25 bg-white/[0.035]'
-                                : 'border-l-transparent'
-                          }`}
+                          className={`group flex items-start gap-2 border-l-2 border-r-2 px-3 py-1.5 transition-colors hover:bg-white/[0.025] ${
+                            isOwn ? 'flex-row-reverse' : 'flex-row'
+                          } ${mentionBorderClass} ${mentionSurfaceClass}`}
                         >
                           <IdentityAvatar
                             src={message.senderImage}
@@ -1866,8 +2233,16 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                             size={28}
                             borderRadius={8}
                           />
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-1.5">
+                          <div
+                            className={`flex min-w-0 max-w-[82%] flex-col sm:max-w-[70%] ${
+                              isOwn ? 'items-end' : 'items-start'
+                            }`}
+                          >
+                            <div
+                              className={`flex max-w-full flex-wrap items-center gap-1.5 ${
+                                isOwn ? 'justify-end' : ''
+                              }`}
+                            >
                               <span className="text-xs font-semibold text-[var(--ob-text-strong)]">
                                 {senderName}
                               </span>
@@ -1895,17 +2270,36 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                                   mentioned you
                                 </span>
                               )}
+                              {mentionState === 'self' && (
+                                <span className="rounded-full border border-white/25 bg-[var(--ob-surface)] px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-[0.08em] text-white">
+                                  tagged yourself
+                                </span>
+                              )}
                               {message.isEncrypted && (
                                 <Lock size={10} aria-label="Encrypted message" className="text-white" />
                               )}
                             </div>
-                            <div className="mt-0.5">
+                            <div
+                              className={`mt-1 max-w-full rounded-2xl border px-3 py-2 text-left ${
+                                isOwn
+                                  ? 'border-[var(--ob-primary)]/35 bg-[var(--ob-primary)]/15'
+                                  : 'border-white/10 bg-[var(--ob-surface)]'
+                              }`}
+                            >
+                              {replyPreview && (
+                                <ReplyPreview
+                                  label={replyPreview.label}
+                                  snippet={replyPreview.snippet}
+                                  channelLabel={replyPreview.channelLabel}
+                                />
+                              )}
                               <MessageBody
-                                content={message.content}
+                                content={bodyContent}
                                 isEncrypted={message.isEncrypted}
                                 aad={`kylrix-inbox:${message.conversationId}`}
                                 mek={mek}
                                 viewer={viewer}
+                                senderId={message.senderId}
                                 channels={conversationChannels}
                                 threads={conversationThreads}
                                 onOpenChannel={(nextChannelId) => setChannelId(nextChannelId)}
@@ -1915,7 +2309,11 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                                 }}
                               />
                             </div>
-                            <div className="mt-1 flex flex-wrap items-center gap-1">
+                            <div
+                              className={`mt-1 flex flex-wrap items-center gap-1 ${
+                                isOwn ? 'justify-end' : ''
+                              }`}
+                            >
                               <button
                                 type="button"
                                 onClick={() => void beginReply(message)}
@@ -1948,14 +2346,18 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
 
               <div className="shrink-0 border-t border-white/10 bg-[var(--ob-surface)] p-2.5">
                 {replyTarget && (
-                  <div className="mb-2 flex items-center gap-2 rounded-lg border border-white/10 bg-[var(--ob-surface)] px-2 py-1.5">
-                    <Reply size={12} className="shrink-0 text-white" />
+                  <div className="mb-2 flex items-start gap-2 rounded-lg border border-white/10 border-l-2 border-l-[var(--ob-primary)] bg-[var(--ob-canvas)] px-2.5 py-2">
+                    <Reply size={12} className="mt-0.5 shrink-0 text-white" />
                     <div className="min-w-0 flex-1">
                       <p className="text-[10px] font-semibold text-white">
                         Replying to {replyTarget.senderName}
-                        {replyTarget.channelLabel ? ` in ${replyTarget.channelLabel}` : ''}
+                        {replyTarget.channelLabel ? (
+                          <span className="ml-1 font-mono text-[9px] font-normal text-white">
+                            in {replyTarget.channelLabel}
+                          </span>
+                        ) : null}
                       </p>
-                      <div className="line-clamp-1 text-[11px] text-white">
+                      <div className="line-clamp-2 text-[11px] leading-snug text-white">
                         <MessageBody
                           content={replyTarget.plainText}
                           isEncrypted={false}
@@ -2053,13 +2455,20 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                         className={`border-b border-l-2 border-white/10 p-3 ${
                           activeThreadTargetMention === 'explicit'
                             ? 'border-l-[var(--ob-primary)] bg-[var(--ob-primary)]/10'
-                            : activeThreadTargetMention === 'everyone'
-                              ? 'border-l-white/25 bg-white/[0.035]'
-                              : 'border-l-transparent bg-[var(--ob-surface)]'
+                            : activeThreadTargetMention === 'self'
+                              ? 'border-l-white/35 bg-white/[0.07]'
+                              : activeThreadTargetMention === 'everyone'
+                                ? 'border-l-white/25 bg-white/[0.035]'
+                                : 'border-l-transparent bg-[var(--ob-surface)]'
                         }`}
                       >
-                        <p className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--ob-text-strong)]">
-                          {activeThreadTarget.senderName || 'Message'}
+                        <p className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-[var(--ob-text-strong)]">
+                          {activeThreadTarget.senderName ||
+                            (activeThreadTarget.senderId === user.id
+                              ? 'You'
+                              : activeThreadTarget.senderKind === 'agent'
+                                ? 'Agent'
+                                : 'Message')}
                           {channelLabelForId(activeThreadTarget.channelId) && (
                             <span className="rounded border border-white/10 bg-[var(--ob-surface)] px-1 py-0.5 font-mono text-[9px] font-medium text-white">
                               {channelLabelForId(activeThreadTarget.channelId)}
@@ -2070,14 +2479,20 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                               mentioned you
                             </span>
                           )}
+                          {activeThreadTargetMention === 'self' && (
+                            <span className="rounded-full border border-white/25 bg-[var(--ob-surface)] px-1.5 py-0.5 font-mono text-[8px] font-bold uppercase tracking-[0.08em] text-white">
+                              tagged yourself
+                            </span>
+                          )}
                         </p>
-                        <div className="mt-1">
+                        <div className="mt-1 rounded-xl border border-white/10 bg-black/30 px-2.5 py-2">
                           <MessageBody
                             content={activeThreadTarget.content}
                             isEncrypted={activeThreadTarget.isEncrypted}
                             aad={`kylrix-inbox:${activeThreadTarget.conversationId}`}
                             mek={mek}
                             viewer={viewer}
+                            senderId={activeThreadTarget.senderId}
                             channels={conversationChannels}
                             threads={conversationThreads}
                             onOpenChannel={(nextChannelId) => setChannelId(nextChannelId)}
@@ -2096,26 +2511,73 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                         </p>
                       ) : (
                         activeThreadMessages.map((reply) => {
+                          const isOwn = reply.senderId === user.id
                           const senderName =
                             reply.senderName ||
-                            (reply.senderId === user.id
+                            (isOwn
                               ? 'You'
                               : reply.senderKind === 'agent'
                                 ? 'Agent'
                                 : 'Kylrix user')
                           const mentionState = reply.isEncrypted
                             ? null
-                            : inboxMessageMentionState(reply.content, viewer)
+                            : inboxMessageMentionState(reply.content, viewer, reply.senderId)
+                          const mentionBorderClass =
+                            mentionState === 'explicit'
+                              ? isOwn
+                                ? 'border-l-transparent border-r-[var(--ob-primary)]'
+                                : 'border-l-[var(--ob-primary)] border-r-transparent'
+                              : mentionState === 'self'
+                                ? isOwn
+                                  ? 'border-l-transparent border-r-white/35'
+                                  : 'border-l-white/35 border-r-transparent'
+                                : mentionState === 'everyone'
+                                  ? isOwn
+                                    ? 'border-l-transparent border-r-white/25'
+                                    : 'border-l-white/25 border-r-transparent'
+                                  : 'border-l-transparent border-r-transparent'
+                          const mentionSurfaceClass =
+                            mentionState === 'explicit'
+                              ? 'bg-[var(--ob-primary)]/10'
+                              : mentionState === 'self'
+                                ? 'bg-white/[0.07]'
+                                : mentionState === 'everyone'
+                                  ? 'bg-white/[0.035]'
+                                  : ''
                           return (
                             <div
                               key={reply.id}
-                              className={`flex items-start gap-2 border-l-2 px-3 py-1.5 ${
-                                mentionState === 'explicit'
-                                  ? 'border-l-[var(--ob-primary)] bg-[var(--ob-primary)]/10'
-                                  : mentionState === 'everyone'
-                                    ? 'border-l-white/25 bg-white/[0.035]'
-                                    : 'border-l-transparent'
-                              }`}
+                              onContextMenu={(event) => {
+                                event.preventDefault()
+                                event.stopPropagation()
+                                const username = (reply.senderUsername ?? '')
+                                  .trim()
+                                  .replace(/^@+/, '')
+                                const items: ContextMenuItem[] = [
+                                  {
+                                    label: 'Copy reply',
+                                    icon: <Copy size={16} />,
+                                    onClick: () =>
+                                      void copyText(
+                                        reply.isEncrypted ? 'Encrypted reply' : reply.content,
+                                      ),
+                                  },
+                                ]
+                                if (!isOwn && username) {
+                                  items.push({
+                                    label: `Copy @${username}`,
+                                    icon: <AtSign size={16} />,
+                                    onClick: () => void copyText(`@${username}`),
+                                  })
+                                }
+                                openMenu({
+                                  title: isOwn ? 'Your reply' : senderName,
+                                  items,
+                                })
+                              }}
+                              className={`group flex items-start gap-2 border-l-2 border-r-2 px-3 py-1.5 transition-colors hover:bg-white/[0.025] ${
+                                isOwn ? 'flex-row-reverse' : 'flex-row'
+                              } ${mentionBorderClass} ${mentionSurfaceClass}`}
                             >
                               <IdentityAvatar
                                 src={reply.senderImage}
@@ -2125,8 +2587,16 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                                 size={26}
                                 borderRadius={8}
                               />
-                              <div className="min-w-0 flex-1">
-                                <div className="flex flex-wrap items-center gap-1.5">
+                              <div
+                                className={`flex min-w-0 max-w-[82%] flex-col sm:max-w-[70%] ${
+                                  isOwn ? 'items-end' : 'items-start'
+                                }`}
+                              >
+                                <div
+                                  className={`flex max-w-full flex-wrap items-center gap-1.5 ${
+                                    isOwn ? 'justify-end' : ''
+                                  }`}
+                                >
                                   <span className="text-xs font-semibold text-[var(--ob-text-strong)]">
                                     {senderName}
                                   </span>
@@ -2140,21 +2610,35 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                                       mentioned you
                                     </span>
                                   )}
+                                  {mentionState === 'self' && (
+                                    <span className="rounded-full border border-white/25 bg-[var(--ob-surface)] px-1.5 py-0.5 font-mono text-[8px] font-bold uppercase tracking-[0.08em] text-white">
+                                      tagged yourself
+                                    </span>
+                                  )}
                                 </div>
-                                <MessageBody
-                                  content={reply.content}
-                                  isEncrypted={reply.isEncrypted}
-                                  aad={`kylrix-inbox-thread:${reply.threadId}`}
-                                  mek={mek}
-                                  viewer={viewer}
-                                  channels={conversationChannels}
-                                  threads={conversationThreads}
-                                  onOpenChannel={(nextChannelId) => setChannelId(nextChannelId)}
-                                  onOpenThread={(nextThreadId) => {
-                                    setActiveThreadId(nextThreadId)
-                                    setShowAgents(false)
-                                  }}
-                                />
+                                <div
+                                  className={`mt-1 max-w-full rounded-2xl border px-3 py-2 text-left ${
+                                    isOwn
+                                      ? 'border-[var(--ob-primary)]/35 bg-[var(--ob-primary)]/15'
+                                      : 'border-white/10 bg-[var(--ob-surface)]'
+                                  }`}
+                                >
+                                  <MessageBody
+                                    content={reply.content}
+                                    isEncrypted={reply.isEncrypted}
+                                    aad={`kylrix-inbox-thread:${reply.threadId}`}
+                                    mek={mek}
+                                    viewer={viewer}
+                                    senderId={reply.senderId}
+                                    channels={conversationChannels}
+                                    threads={conversationThreads}
+                                    onOpenChannel={(nextChannelId) => setChannelId(nextChannelId)}
+                                    onOpenThread={(nextThreadId) => {
+                                      setActiveThreadId(nextThreadId)
+                                      setShowAgents(false)
+                                    }}
+                                  />
+                                </div>
                               </div>
                             </div>
                           )

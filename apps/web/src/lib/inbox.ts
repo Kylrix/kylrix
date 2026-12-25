@@ -46,6 +46,7 @@ export type InboxMessage = {
   id: string
   conversationId: string
   channelId: string | null
+  replyTo?: string | null
   senderId: string
   senderKind: 'user' | 'agent'
   senderName?: string
@@ -247,10 +248,13 @@ export function inboxMentionMatchesViewer(
     .some((value) => value.length > 0 && value === needle)
 }
 
+export type InboxMentionState = 'explicit' | 'self' | 'everyone' | null
+
 export function inboxMessageMentionState(
   content: string,
   viewer: { id?: string | null; username?: string | null } | null | undefined,
-): 'explicit' | 'everyone' | null {
+  senderId?: string | null,
+): InboxMentionState {
   const names = extractInboxMentionNames(content)
   let mentionedEveryone = false
   for (const name of names) {
@@ -258,7 +262,9 @@ export function inboxMessageMentionState(
       mentionedEveryone = true
       continue
     }
-    if (inboxMentionMatchesViewer(name, viewer)) return 'explicit'
+    if (inboxMentionMatchesViewer(name, viewer)) {
+      return senderId && viewer?.id && senderId === viewer.id ? 'self' : 'explicit'
+    }
   }
   return mentionedEveryone ? 'everyone' : null
 }

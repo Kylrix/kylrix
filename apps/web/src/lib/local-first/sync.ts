@@ -82,6 +82,7 @@ import {
   createInboxThreadFn,
   deleteInboxChannelFn,
   deleteInboxConversationFn,
+  deleteInboxMessageFn,
   renameInboxChannelFn,
   syncInboxConversationFn,
   upsertInboxMessageFn,
@@ -96,6 +97,7 @@ import type {
 } from '../offline/inbox-store'
 import {
   deleteLocalInboxConversation,
+  deleteLocalInboxMessage,
   getLocalInboxConversation,
   getLocalInboxMessage,
   getLocalInboxThread,
@@ -1200,12 +1202,27 @@ async function syncInboxMessage(
   entry: PendingEntry,
   row: LocalInboxMessage | null,
 ): Promise<SyncResult> {
-  if (entry.action === 'delete' || !row) return {}
+  if (entry.action === 'delete') {
+    if (!row) return {}
+    if (!isUnsyncedCreate('inbox_message', row)) {
+      await deleteInboxMessageFn({
+        data: {
+          id: entry.id,
+          conversationId: row.conversationId,
+          asAgentId: row.asAgentId ?? null,
+        },
+      })
+    }
+    await deleteLocalInboxMessage(entry.id)
+    return { updatedAt: new Date().toISOString() }
+  }
+  if (!row) return {}
   const created = await upsertInboxMessageFn({
     data: {
       id: row.id,
       conversationId: row.conversationId,
       channelId: row.channelId,
+      replyToMessageId: row.replyTo ?? null,
       content: row.content,
       isEncrypted: row.isEncrypted,
       asAgentId: row.asAgentId ?? null,

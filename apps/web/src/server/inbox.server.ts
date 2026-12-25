@@ -618,6 +618,7 @@ function toMessageDto(row: MessageRow, profiles: Map<string, PrincipalProfile>):
     id: row.id,
     conversationId: row.conversationId,
     channelId: row.channelId ?? null,
+    replyTo: row.replyTo ?? null,
     senderId: row.senderId,
     senderKind,
     senderName: sender?.name,
@@ -1689,6 +1690,7 @@ export async function upsertInboxMessage(
       type: 'text',
       content,
       channelId,
+      replyTo: replyToId || null,
       isEncrypted: Boolean(input.isEncrypted),
       threadCount: 0,
       createdAt: now,
@@ -1739,6 +1741,95 @@ export async function upsertInboxMessage(
     kind: 'message',
   })
   return dto
+}
+
+export async function deleteInboxMessage(
+  userId: string,
+  input: {
+    id: string
+    conversationId?: string | null
+    asAgentId?: string | null
+    authAgentId?: string | null
+  },
+): Promise<{ id: string; deleted: true }> {
+  await ensureInboxSchema()
+  const messageId = (input.id ?? '').trim()
+  if (!messageId) throw new InboxError(400, 'Message id is required')
+  const row = (
+    await db.select().from(messages).where(eq(messages.id, messageId)).limit(1)
+  ).at(0)
+  if (!row) throw new InboxError(404, 'Message not found')
+  if (input.conversationId && row.conversationId !== input.conversationId) {
+    throw new InboxError(404, 'Message not found in this inbox')
+  }
+  const { conversation, actor } = await assertConversationAccess(
+    userId,
+    row.conversationId,
+    input.asAgentId,
+    input.authAgentId,
+  )
+  if (row.senderId !== actor.id) {
+    throw new InboxError(403, 'You can only delete your own messages')
+  }
+  const now = nowIso()
+  const threadRows = await db
+    .select({ id: threads.id })
+    .from(threads)
+    .where(and(eq(threads.targetKind, 'inbox_message'), eq(threads.targetId, messageId)))
+    .limit(100)
+  if (threadRows.length > 0) {
+    const threadIds = threadRows.map((thread) => thread.id)
+    await db.delete(threadMessages).where(inArray(threadMessages.threadId, threadIds))
+    await db.delete(threads).where(inArray(threads.id, threadIds))
+  }
+  await db.delete(messages).where(eq(messages.id, messageId))
+  const isLast = conversation.lastMessageId === messageId
+  const latest = isLast
+    ? (
+        await db
+          .select()
+          .from(messages)
+          .where(eq(messages.conversationId, conversation.id))
+          .orderBy(desc(messages.createdAt), desc(messages.id))
+          .limit(1)
+      ).at(0) ?? null
+    : null
+  await db
+    .update(conversations)
+    .set({
+      ...(isLast
+        ? {
+            lastMessageId: latest?.id ?? null,
+            lastMessageAt: latest?.createdAt ?? null,
+            lastMessageText: latest?.content ?? null,
+            lastMessageSenderId: latest?.senderId ?? null,
+          }
+        : {}),
+      interactionCount: Math.max(0, conversation.interactionCount - 1),
+      updatedAt: now,
+    })
+    .where(eq(conversations.id, conversation.id))
+  const updatedConversation = await findConversationRow(conversation.id)
+  await broadcastInbox(updatedConversation, {
+    kind: 'inbox_message',
+    rowId: messageId,
+    action: 'delete',
+    payload: {
+      id: messageId,
+      conversationId: conversation.id,
+      channelId: row.channelId ?? null,
+      conversation: {
+        id: updatedConversation.id,
+        lastMessageId: updatedConversation.lastMessageId,
+        lastMessageAt: updatedConversation.lastMessageAt,
+        lastMessageText: updatedConversation.lastMessageText,
+        lastMessageSenderId: updatedConversation.lastMessageSenderId,
+        interactionCount: updatedConversation.interactionCount,
+        updatedAt: updatedConversation.updatedAt,
+      },
+    },
+  })
+  return { id: messageId, deleted: true }
 }
 
 async function queryInboxThreads(conversationId: string): Promise<InboxThread[]> {

@@ -8,6 +8,7 @@ import {
   createInboxThread,
   deleteInboxChannel,
   deleteInboxConversation,
+  deleteInboxMessage,
   ensureWorkspaceInbox,
   getInboxConversation,
   getInboxConversationDetails,
@@ -282,6 +283,19 @@ export const upsertInboxMessageFn = createServerFn({ method: 'POST' })
   .handler(async ({ data }) => {
     const userId = await requireUserId()
     return upsertInboxMessage(userId, data)
+  })
+
+export const deleteInboxMessageFn = createServerFn({ method: 'POST' })
+  .validator(
+    (input: { id: string; conversationId?: string | null; asAgentId?: string | null }) => ({
+      id: String(input.id),
+      conversationId: input.conversationId ? String(input.conversationId) : null,
+      asAgentId: input.asAgentId ? String(input.asAgentId) : null,
+    }),
+  )
+  .handler(async ({ data }) => {
+    const userId = await requireUserId()
+    return deleteInboxMessage(userId, data)
   })
 
 export const listInboxThreadsFn = createServerFn({ method: 'GET' })

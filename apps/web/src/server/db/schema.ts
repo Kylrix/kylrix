@@ -314,6 +314,7 @@ export const messages = sqliteTable(
     content: encryptedText('content').default(''),
     metadata: encryptedText('metadata'),
     channelId: text('channel_id'),
+    replyTo: text('reply_to'),
     senderKind: text('sender_kind').notNull().default('user'),
     isEncrypted: integer('is_encrypted', { mode: 'boolean' }).notNull().default(false),
     threadCount: integer('thread_count').notNull().default(0),
