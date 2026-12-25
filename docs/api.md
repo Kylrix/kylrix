@@ -113,7 +113,7 @@ Recovery requires a master password previously set during bootstrap or via `/aut
 | `forms:read` / `forms:write` | Forms |
 | `flows:read` / `flows:write` / `flows:install` | Workflows |
 | `vault:read` / `vault:write` | Vault metadata (not plaintext secrets without unlock) |
-| `moments:read` / `moments:write` | Moments & feeds |
+| `feed:read` / `feed:write` | Feed, published objects, and articles |
 | `tags:read` / `tags:write` | Tags |
 | `objects:read` / `objects:write` | Object links |
 | `trash:read` / `trash:write` | Trash restore / purge |
@@ -183,7 +183,7 @@ Every endpoint below requires the authenticated account's email in `ADMINS`, a p
 - `POST /admin/ai` — `{ question? }`; aggregate metrics only
 - `GET /admin/audit` (`admin/audit-logs` alias) — requires `security:read` (or `security:write`). Filters: `action`, `actionPrefix`, `workspaceId`, `actorUserId`, `onBehalfOfUserId`, `resourceType`, `resourceId`, `status`, `source`, `before`, `beforeId`, `limit`.
 
-### Events, forms, flows, feeds, moments, chats, vault, tags, trash, agents
+### Events, forms, flows, feed, articles, chats, vault, tags, trash, agents
 
 See [api/references/http-api.md](../api/references/http-api.md) for the full route table.
 

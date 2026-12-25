@@ -48,7 +48,7 @@ function detectTrigger(value: string, caret: number): Trigger | null {
   const match = before.match(/(^|[\s([{,;])([@#])([^\s@#,;]*)$/)
   if (!match) return null
   const symbol = match[2] as '@' | '#'
-  const query = match[3] ?? ''
+  const query = match[3]
   return {
     symbol,
     query,
@@ -213,7 +213,7 @@ export function InboxComposer({
   }, [activeIndex, options.length])
 
   const syncCaret = (node: HTMLTextAreaElement) => {
-    setCaret(node.selectionStart ?? node.value.length)
+    setCaret(node.selectionStart)
   }
 
   const choose = (option: ComposerOption) => {

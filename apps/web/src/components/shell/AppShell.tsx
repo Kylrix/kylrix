@@ -8,6 +8,7 @@ import {
   Lock,
   MessageSquare,
   Plus,
+  Rss,
   Settings,
   ShieldCheck,
   Target,
@@ -48,6 +49,7 @@ type NavItem = {
 
 const NAV_ITEMS: NavItem[] = [
   { to: '/ideas', label: 'Ideas', icon: FileText },
+  { to: '/feed', label: 'Feed', icon: Rss },
   { to: '/inbox', label: 'Inbox', icon: MessageSquare },
   { to: '/forms', label: 'Forms', icon: FileSpreadsheet },
   { to: '/goals', label: 'Goals', icon: Target },
@@ -276,6 +278,7 @@ function isCoreSurface(pathname: string) {
   return (
     pathname.startsWith('/ideas') ||
     pathname.startsWith('/idea') ||
+    pathname.startsWith('/feed') ||
     pathname.startsWith('/inbox') ||
     pathname.startsWith('/notes') ||
     pathname === '/app' ||
@@ -299,7 +302,9 @@ function MobileBottomBar({
   if (!isCoreSurface(pathname)) return null
   const currentTab = pathname.startsWith('/inbox')
     ? 'inbox'
-    : pathname.startsWith('/ideas') ||
+    : pathname.startsWith('/feed')
+      ? 'feed'
+      : pathname.startsWith('/ideas') ||
     pathname.startsWith('/idea') ||
     pathname.startsWith('/notes') ||
     pathname === '/app' ||
@@ -321,10 +326,12 @@ function MobileBottomBar({
   const leftItems = [
     { key: 'idea', to: '/ideas', label: 'Ideas', icon: FileText },
     { key: 'goal', to: '/goals', label: 'Goals', icon: Target },
+    { key: 'feed', to: '/feed', label: 'Feed', icon: Rss },
   ] as const
   const rightItems = [
     { key: 'vault', to: '/vault', label: 'Vault', icon: Lock },
     { key: 'inbox', to: '/inbox', label: 'Inbox', icon: MessageSquare },
+    { key: 'settings', to: '/settings', label: 'Settings', icon: Settings },
   ] as const
   const item = (entry: (typeof leftItems)[number] | (typeof rightItems)[number]) => {
     const Icon = entry.icon
@@ -566,6 +573,10 @@ export function AppShell({
   }
 
   const handleMobileCreate = (currentPath: string) => {
+    if (currentPath.startsWith('/feed')) {
+      window.dispatchEvent(new CustomEvent('kylrix:feed-new'))
+      return
+    }
     if (currentPath.startsWith('/inbox')) {
       window.dispatchEvent(new CustomEvent('kylrix:inbox-new'))
       return
@@ -650,7 +661,10 @@ export function AppShell({
         >
           <main
             className={
-              pathname === '/inbox' || pathname.startsWith('/inbox/')
+              pathname === '/inbox' ||
+              pathname.startsWith('/inbox/') ||
+              pathname === '/feed' ||
+              pathname.startsWith('/feed/')
                 ? 'h-[calc(100dvh-88px)] w-full overflow-hidden p-0 pb-[calc(78px+env(safe-area-inset-bottom))] md:pb-0'
                 : `mx-auto w-full max-w-[1200px] px-4 pt-6 sm:px-6 md:py-10 ${
                     isCoreSurface(pathname)

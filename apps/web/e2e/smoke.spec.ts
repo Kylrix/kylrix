@@ -33,6 +33,8 @@ test.describe('public and app surfaces hydrate cleanly', () => {
     '/login',
     '/ideas',
     '/goals',
+    '/feed',
+    '/article/does-not-exist',
     '/settings',
   ]) {
     test(`${path} hydrates without page errors`, async ({ page, pageErrors }) => {

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ogImageUrl, pageHead, plainExcerpt } from '../lib/site-meta'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { CalendarDays, GitCommit, Globe, Inbox, Link2, Palette, Sparkles, UserRound, Wallet } from 'lucide-react'
-import { formatDateLabel } from '../lib/format'
+import { BookOpen, CalendarDays, FileText, GitCommit, Globe, Inbox, Link2, Palette, Sparkles, UserRound, Wallet } from 'lucide-react'
+import { formatDateLabel, formatRelativeTime } from '../lib/format'
 import { bannerBackground } from '../lib/profile-banner'
 import type { ProfileBannerStyle } from '../lib/profile-banner'
 import type { ProfileDetails, PublicProfile } from '../server/profiles'
@@ -289,6 +289,16 @@ function PublicProfilePage() {
   const showContributorCard = Boolean(
     contributor && (contributor.isContributor || contributor.recentCommits.length > 0),
   )
+  const publishedItems = profile?.published ?? []
+  const publishedGroups = Array.from(
+    publishedItems.reduce((groups, item) => {
+      const key = item.category || 'update'
+      const existing = groups.get(key) ?? []
+      existing.push(item)
+      groups.set(key, existing)
+      return groups
+    }, new Map<string, typeof publishedItems>()),
+  ).sort((a, b) => b[1].length - a[1].length)
   const ownDetails =
     profile && viewer && profile.isSelf
       ? (ownProfile ?? {
@@ -509,6 +519,79 @@ function PublicProfilePage() {
                 )}
               </section>
             )}
+
+            <section className="mt-4 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5 sm:p-6">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">
+                    Published
+                  </h2>
+                  <p className="text-[11px] text-white">
+                    Everything @{profile.username} has shared to the feed, grouped by category.
+                  </p>
+                </div>
+                <span className="rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-1 font-mono text-[10px] font-bold uppercase tracking-wider text-white">
+                  {publishedItems.length} {publishedItems.length === 1 ? 'item' : 'items'}
+                </span>
+              </div>
+
+              {publishedItems.length === 0 ? (
+                <div className="mt-5 rounded-xl border border-dashed border-[var(--ob-border)] bg-[var(--ob-canvas)] p-6 text-center">
+                  <BookOpen size={18} className="mx-auto text-white" />
+                  <p className="mt-2 text-xs text-white">
+                    Nothing published yet. When {profile.isSelf ? 'you publish' : '@' + profile.username + ' publishes'} an
+                    article, form, goal, event, flow, session, or update, it will appear here.
+                  </p>
+                </div>
+              ) : (
+                <div className="mt-5 flex flex-col gap-5">
+                  {publishedGroups.map(([category, items]) => (
+                    <div key={category}>
+                      <div className="flex items-center gap-2">
+                        <FileText size={12} className="text-white" />
+                        <h3 className="font-mono text-[10px] font-black uppercase tracking-[0.14em] text-white">
+                          {category === 'agent_session' ? 'agent sessions' : category === 'progress' ? 'progress' : category}
+                        </h3>
+                        <span className="font-mono text-[10px] text-white">{items.length}</span>
+                      </div>
+                      <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                        {items.map((item) => {
+                          const href = item.href || `/feed/${item.id}`
+                          const excerpt =
+                            item.summary ||
+                            item.body.replace(/[#>*_`~\-[\]()!]/g, ' ').replace(/\s+/g, ' ').trim()
+                          return (
+                            <a
+                              key={item.id}
+                              href={href}
+                              className="group flex flex-col gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3.5 transition-colors hover:border-[var(--ob-border-strong)]"
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <p className="line-clamp-2 break-words text-xs font-bold leading-snug text-[var(--ob-text-strong)]">
+                                  {item.title || 'Untitled update'}
+                                </p>
+                                {item.category === 'article' && (
+                                  <BookOpen size={12} className="mt-0.5 shrink-0 text-white" />
+                                )}
+                              </div>
+                              {excerpt && (
+                                <p className="line-clamp-2 break-words text-[11px] leading-snug text-white">
+                                  {excerpt}
+                                </p>
+                              )}
+                              <div className="mt-auto flex items-center justify-between gap-2 pt-1 font-mono text-[9px] text-white">
+                                <span>{category}</span>
+                                <span>{formatRelativeTime(item.publishedAt || item.createdAt)}</span>
+                              </div>
+                            </a>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
           </>
         )}
       </main>

@@ -97,7 +97,7 @@ npx -y @smithery/cli install kylrix/kylrix --client antigravity
 | **Chats** | `list_chats`, `get_chat`, `list_chat_messages`, `send_chat_message` (prefer `replyToMessageId` for direct replies; it links the reply, returns `replyTo`, and keeps it in the source channel) |
 | **Flows** | `list_flows`, `list_flow_templates`, `list_flow_primitives`, `draft_flow`, `get_flow`, `create_flow`, `update_flow`, `delete_flow`, `run_flow`, `install_flow`, `uninstall_flow`, `list_flow_runs` |
 | **Tags** | `list_tags`, `create_tag`, `delete_tag` |
-| **Moments** | `list_moments`, `get_moment`, `create_moment`, `list_moment_comments`, `create_moment_comment` |
+| **Feed & Articles** | `list_feed`, `get_feed_item`, `create_feed_item`, `update_feed_item`, `delete_feed_item`, `list_feed_publishable`, `publish_to_feed`, `unpublish_from_feed`, `attach_feed_object`, `detach_feed_object`, `create_article`, `list_article_chapters`, `add_article_chapter`, `remove_article_chapter`, `reorder_article_chapters` |
 | **Threads** | `list_thread_messages`, `create_thread_message` |
 | **Agent Sessions** | `list_agent_sessions`, `get_agent_session`, `create_agent_session` |
 | **Admin** | `list_admin_audit_logs`, `admin_operation` (requires the authenticated account's email in `ADMINS`, `security:read` for audit or `security:write` for operations, and personal user PAT or OAuth credentials; workspace, collaborator, delegated, and agent tokens are rejected) |

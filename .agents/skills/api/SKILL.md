@@ -20,7 +20,7 @@ description: Kylrix HTTP API (/api/v1), Personal Access Tokens (PATs), rate limi
 
 ## Endpoints & resource coverage
 
-- REST coverage for ideas/notes, goals, workspaces, events, forms, flows, moments, threads, feeds, chats, objects, collaborators, pairing, and tokens.
+- REST coverage for ideas/notes, goals, workspaces, events, forms, flows, feed, articles, threads, chats, objects, collaborators, pairing, and tokens.
 - Chat replies: `GET /chats/:id/messages` returns `replyTo` when a message replies to another; `POST /chats/:id/messages` (and `POST /chats` with `conversationId`) accepts `replyToMessageId` (aliases `replyToId`, `replyTo`, `reply_to`) to link the reply and keep it in the source channel.
 - `GET /objects` returns the unified object graph of workspace-linked objects visible to the caller.
 

@@ -4,6 +4,7 @@ import { useNativeSidebar } from './NativeSidebar'
 import { ObjectSidebarContext } from './object-sidebar-context'
 import type { ConfirmDeleteOptions, ObjectKind } from './object-sidebar-context'
 import { IdeaDetailSidebar } from '../ideas/IdeaDetailSidebar'
+import { FeedDetailSidebar } from '../feed/FeedDetailSidebar'
 import { GoalDetailSidebar } from '../goals/GoalDetailSidebar'
 import { EventDetailSidebar } from '../events/EventDetailSidebar'
 import { FormDetailSidebar } from '../forms/FormDetailSidebar'
@@ -24,6 +25,7 @@ const DETAIL_WIDTHS: Record<ObjectKind, number> = {
   agent: 480,
   vault: 520,
   totp: 480,
+  feed: 540,
 }
 
 const KIND_LABELS: Record<ObjectKind, string> = {
@@ -35,6 +37,7 @@ const KIND_LABELS: Record<ObjectKind, string> = {
   agent: 'Agent session',
   vault: 'Vault item',
   totp: 'Smart code',
+  feed: 'Feed post',
 }
 
 export function ObjectSidebarProvider({ children }: { children: ReactNode }) {
@@ -65,6 +68,8 @@ export function ObjectSidebarProvider({ children }: { children: ReactNode }) {
               return <VaultDetailSidebar api={api} id={id} />
             case 'totp':
               return <TotpDetailSidebar api={api} id={id} />
+            case 'feed':
+              return <FeedDetailSidebar api={api} id={id} />
           }
         },
       })

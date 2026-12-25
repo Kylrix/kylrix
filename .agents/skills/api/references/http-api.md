@@ -49,10 +49,15 @@ Unverified actors: 8 req/min, 125/day, wiped after 6 months inactivity, no usern
 | POST | `/flows/:id/publish` | flows:write |
 | GET | `/flows/installations` | flows:read |
 | POST | `/flows/:id/installations` | flows:install |
-| GET | `/feeds` | moments:read |
-| GET/POST | `/moments` | moments:read / moments:write |
-| GET | `/moments/:id` | moments:read (ecosystem) |
-| GET/POST | `/moments/:id/comments` | moments:read / moments:write |
+| GET | `/feed` | public (session bearer optional) |
+| GET/POST | `/feed` | feed:read / feed:write |
+| GET/PATCH/DELETE | `/feed/:id` | feed:read / feed:write |
+| POST | `/feed/publish`, `/feed/unpublish` | feed:write |
+| POST/DELETE | `/feed/:id/objects` | feed:write |
+| GET/POST | `/articles` | feed:read / feed:write |
+| GET | `/articles/:id` | public |
+| GET/POST/DELETE | `/articles/:id/chapters` | feed:read / feed:write |
+| POST | `/articles/:id/reorder` | feed:write |
 | GET | `/threads?parent_kind=&parent_id=` | chats:read |
 | POST | `/threads` | chats:write — ensure thread (`{ parent_kind, parent_id }`) |
 | GET | `/threads/:id`, `/threads/:id/messages` | chats:read |

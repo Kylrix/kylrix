@@ -46,6 +46,7 @@ import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiMcpRouteImport } from './routes/api/mcp'
 import { Route as ApiOgRouteImport } from './routes/api/og'
 import { Route as ApiSyncBeaconRouteImport } from './routes/api/sync-beacon'
+import { Route as ArticleIdRouteImport } from './routes/article.$id'
 import { Route as BillingCheckoutRouteImport } from './routes/billing.checkout'
 import { Route as BillingNotifyRouteImport } from './routes/billing.notify'
 import { Route as BillingSuccessRouteImport } from './routes/billing.success'
@@ -79,6 +80,8 @@ import { Route as AppAgentsIdRouteImport } from './routes/_app.agents.$id'
 import { Route as AppAppIndexRouteImport } from './routes/_app.app.index'
 import { Route as AppAppIdRouteImport } from './routes/_app.app.$id'
 import { Route as AppEventsIndexRouteImport } from './routes/_app.events.index'
+import { Route as AppFeedIndexRouteImport } from './routes/_app.feed.index'
+import { Route as AppFeedIdRouteImport } from './routes/_app.feed.$id'
 import { Route as AppFlowsIdRouteImport } from './routes/_app.flows.$id'
 import { Route as AppFormsIndexRouteImport } from './routes/_app.forms.index'
 import { Route as AppFormsIdRouteImport } from './routes/_app.forms.$id'
@@ -310,6 +313,11 @@ const ApiSyncBeaconRoute = ApiSyncBeaconRouteImport.update({
   path: '/api/sync-beacon',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ArticleIdRoute = ArticleIdRouteImport.update({
+  id: '/article/$id',
+  path: '/article/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const BillingCheckoutRoute = BillingCheckoutRouteImport.update({
   id: '/billing/checkout',
   path: '/billing/checkout',
@@ -477,6 +485,16 @@ const AppEventsIndexRoute = AppEventsIndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => AppEventsRoute,
+} as any)
+const AppFeedIndexRoute = AppFeedIndexRouteImport.update({
+  id: '/feed/',
+  path: '/feed/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppFeedIdRoute = AppFeedIdRouteImport.update({
+  id: '/feed/$id',
+  path: '/feed/$id',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppFlowsIdRoute = AppFlowsIdRouteImport.update({
   id: '/$id',
@@ -728,6 +746,7 @@ export interface FileRoutesByFullPath {
   '/api/mcp': typeof ApiMcpRoute
   '/api/og': typeof ApiOgRoute
   '/api/sync-beacon': typeof ApiSyncBeaconRoute
+  '/article/$id': typeof ArticleIdRoute
   '/billing/checkout': typeof BillingCheckoutRoute
   '/billing/notify': typeof BillingNotifyRoute
   '/billing/success': typeof BillingSuccessRoute
@@ -758,6 +777,7 @@ export interface FileRoutesByFullPath {
   '/.well-known/openid-configuration/mcp': typeof DotwellKnownOpenidConfigurationMcpRoute
   '/agents/$id': typeof AppAgentsIdRoute
   '/app/$id': typeof AppAppIdRoute
+  '/feed/$id': typeof AppFeedIdRoute
   '/flows/$id': typeof AppFlowsIdRoute
   '/forms/$id': typeof AppFormsIdRoute
   '/goals/$id': typeof AppGoalsIdRoute
@@ -786,6 +806,7 @@ export interface FileRoutesByFullPath {
   '/agents/': typeof AppAgentsIndexRoute
   '/app/': typeof AppAppIndexRoute
   '/events/': typeof AppEventsIndexRoute
+  '/feed/': typeof AppFeedIndexRoute
   '/forms/': typeof AppFormsIndexRoute
   '/goals/': typeof AppGoalsIndexRoute
   '/ideas/': typeof AppIdeasIndexRoute
@@ -836,6 +857,7 @@ export interface FileRoutesByTo {
   '/api/mcp': typeof ApiMcpRoute
   '/api/og': typeof ApiOgRoute
   '/api/sync-beacon': typeof ApiSyncBeaconRoute
+  '/article/$id': typeof ArticleIdRoute
   '/billing/checkout': typeof BillingCheckoutRoute
   '/billing/notify': typeof BillingNotifyRoute
   '/billing/success': typeof BillingSuccessRoute
@@ -866,6 +888,7 @@ export interface FileRoutesByTo {
   '/.well-known/openid-configuration/mcp': typeof DotwellKnownOpenidConfigurationMcpRoute
   '/agents/$id': typeof AppAgentsIdRoute
   '/app/$id': typeof AppAppIdRoute
+  '/feed/$id': typeof AppFeedIdRoute
   '/flows/$id': typeof AppFlowsIdRoute
   '/forms/$id': typeof AppFormsIdRoute
   '/goals/$id': typeof AppGoalsIdRoute
@@ -894,6 +917,7 @@ export interface FileRoutesByTo {
   '/agents': typeof AppAgentsIndexRoute
   '/app': typeof AppAppIndexRoute
   '/events': typeof AppEventsIndexRoute
+  '/feed': typeof AppFeedIndexRoute
   '/forms': typeof AppFormsIndexRoute
   '/goals': typeof AppGoalsIndexRoute
   '/ideas': typeof AppIdeasIndexRoute
@@ -950,6 +974,7 @@ export interface FileRoutesById {
   '/api/mcp': typeof ApiMcpRoute
   '/api/og': typeof ApiOgRoute
   '/api/sync-beacon': typeof ApiSyncBeaconRoute
+  '/article/$id': typeof ArticleIdRoute
   '/billing/checkout': typeof BillingCheckoutRoute
   '/billing/notify': typeof BillingNotifyRoute
   '/billing/success': typeof BillingSuccessRoute
@@ -980,6 +1005,7 @@ export interface FileRoutesById {
   '/.well-known/openid-configuration/mcp': typeof DotwellKnownOpenidConfigurationMcpRoute
   '/_app/agents/$id': typeof AppAgentsIdRoute
   '/_app/app/$id': typeof AppAppIdRoute
+  '/_app/feed/$id': typeof AppFeedIdRoute
   '/_app/flows/$id': typeof AppFlowsIdRoute
   '/_app/forms/$id': typeof AppFormsIdRoute
   '/_app/goals/$id': typeof AppGoalsIdRoute
@@ -1008,6 +1034,7 @@ export interface FileRoutesById {
   '/_app/agents/': typeof AppAgentsIndexRoute
   '/_app/app/': typeof AppAppIndexRoute
   '/_app/events/': typeof AppEventsIndexRoute
+  '/_app/feed/': typeof AppFeedIndexRoute
   '/_app/forms/': typeof AppFormsIndexRoute
   '/_app/goals/': typeof AppGoalsIndexRoute
   '/_app/ideas/': typeof AppIdeasIndexRoute
@@ -1064,6 +1091,7 @@ export interface FileRouteTypes {
     | '/api/mcp'
     | '/api/og'
     | '/api/sync-beacon'
+    | '/article/$id'
     | '/billing/checkout'
     | '/billing/notify'
     | '/billing/success'
@@ -1094,6 +1122,7 @@ export interface FileRouteTypes {
     | '/.well-known/openid-configuration/mcp'
     | '/agents/$id'
     | '/app/$id'
+    | '/feed/$id'
     | '/flows/$id'
     | '/forms/$id'
     | '/goals/$id'
@@ -1122,6 +1151,7 @@ export interface FileRouteTypes {
     | '/agents/'
     | '/app/'
     | '/events/'
+    | '/feed/'
     | '/forms/'
     | '/goals/'
     | '/ideas/'
@@ -1172,6 +1202,7 @@ export interface FileRouteTypes {
     | '/api/mcp'
     | '/api/og'
     | '/api/sync-beacon'
+    | '/article/$id'
     | '/billing/checkout'
     | '/billing/notify'
     | '/billing/success'
@@ -1202,6 +1233,7 @@ export interface FileRouteTypes {
     | '/.well-known/openid-configuration/mcp'
     | '/agents/$id'
     | '/app/$id'
+    | '/feed/$id'
     | '/flows/$id'
     | '/forms/$id'
     | '/goals/$id'
@@ -1230,6 +1262,7 @@ export interface FileRouteTypes {
     | '/agents'
     | '/app'
     | '/events'
+    | '/feed'
     | '/forms'
     | '/goals'
     | '/ideas'
@@ -1285,6 +1318,7 @@ export interface FileRouteTypes {
     | '/api/mcp'
     | '/api/og'
     | '/api/sync-beacon'
+    | '/article/$id'
     | '/billing/checkout'
     | '/billing/notify'
     | '/billing/success'
@@ -1315,6 +1349,7 @@ export interface FileRouteTypes {
     | '/.well-known/openid-configuration/mcp'
     | '/_app/agents/$id'
     | '/_app/app/$id'
+    | '/_app/feed/$id'
     | '/_app/flows/$id'
     | '/_app/forms/$id'
     | '/_app/goals/$id'
@@ -1343,6 +1378,7 @@ export interface FileRouteTypes {
     | '/_app/agents/'
     | '/_app/app/'
     | '/_app/events/'
+    | '/_app/feed/'
     | '/_app/forms/'
     | '/_app/goals/'
     | '/_app/ideas/'
@@ -1388,6 +1424,7 @@ export interface RootRouteChildren {
   ApiMcpRoute: typeof ApiMcpRoute
   ApiOgRoute: typeof ApiOgRoute
   ApiSyncBeaconRoute: typeof ApiSyncBeaconRoute
+  ArticleIdRoute: typeof ArticleIdRoute
   BillingCheckoutRoute: typeof BillingCheckoutRoute
   BillingNotifyRoute: typeof BillingNotifyRoute
   BillingSuccessRoute: typeof BillingSuccessRoute
@@ -1690,6 +1727,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSyncBeaconRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/article/$id': {
+      id: '/article/$id'
+      path: '/article/$id'
+      fullPath: '/article/$id'
+      preLoaderRoute: typeof ArticleIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/billing/checkout': {
       id: '/billing/checkout'
       path: '/billing/checkout'
@@ -1920,6 +1964,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/events/'
       preLoaderRoute: typeof AppEventsIndexRouteImport
       parentRoute: typeof AppEventsRoute
+    }
+    '/_app/feed/': {
+      id: '/_app/feed/'
+      path: '/feed'
+      fullPath: '/feed/'
+      preLoaderRoute: typeof AppFeedIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/feed/$id': {
+      id: '/_app/feed/$id'
+      path: '/feed/$id'
+      fullPath: '/feed/$id'
+      preLoaderRoute: typeof AppFeedIdRouteImport
+      parentRoute: typeof AppRoute
     }
     '/_app/flows/$id': {
       id: '/_app/flows/$id'
@@ -2301,9 +2359,11 @@ interface AppRouteChildren {
   AppVaultRoute: typeof AppVaultRouteWithChildren
   AppAgentsIdRoute: typeof AppAgentsIdRoute
   AppAppIdRoute: typeof AppAppIdRoute
+  AppFeedIdRoute: typeof AppFeedIdRoute
   AppWorkspacesProjectIdRoute: typeof AppWorkspacesProjectIdRoute
   AppAgentsIndexRoute: typeof AppAgentsIndexRoute
   AppAppIndexRoute: typeof AppAppIndexRoute
+  AppFeedIndexRoute: typeof AppFeedIndexRoute
   AppIdeasIndexRoute: typeof AppIdeasIndexRoute
   AppWorkspacesIndexRoute: typeof AppWorkspacesIndexRoute
 }
@@ -2322,9 +2382,11 @@ const AppRouteChildren: AppRouteChildren = {
   AppVaultRoute: AppVaultRouteWithChildren,
   AppAgentsIdRoute: AppAgentsIdRoute,
   AppAppIdRoute: AppAppIdRoute,
+  AppFeedIdRoute: AppFeedIdRoute,
   AppWorkspacesProjectIdRoute: AppWorkspacesProjectIdRoute,
   AppAgentsIndexRoute: AppAgentsIndexRoute,
   AppAppIndexRoute: AppAppIndexRoute,
+  AppFeedIndexRoute: AppFeedIndexRoute,
   AppIdeasIndexRoute: AppIdeasIndexRoute,
   AppWorkspacesIndexRoute: AppWorkspacesIndexRoute,
 }
@@ -2547,6 +2609,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMcpRoute: ApiMcpRoute,
   ApiOgRoute: ApiOgRoute,
   ApiSyncBeaconRoute: ApiSyncBeaconRoute,
+  ArticleIdRoute: ArticleIdRoute,
   BillingCheckoutRoute: BillingCheckoutRoute,
   BillingNotifyRoute: BillingNotifyRoute,
   BillingSuccessRoute: BillingSuccessRoute,

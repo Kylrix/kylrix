@@ -90,7 +90,8 @@ import { InboxNewConversation } from './InboxNewConversation'
 import { InboxAgentsPanel } from './InboxAgentsPanel'
 import { InboxComposer } from './InboxComposer'
 import { InboxChannelsSidebar, InboxIdentitySidebar } from './InboxPickers'
-import { useContextMenu, type ContextMenuItem } from '../context-menu/ContextMenuProvider'
+import { useContextMenu } from '../context-menu/ContextMenuProvider'
+import type { ContextMenuItem } from '../context-menu/ContextMenuProvider'
 
 type Props = {
   initialAgentId?: string
@@ -1141,15 +1142,15 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
 
   const copyText = async (text: string) => {
     try {
-      await navigator.clipboard?.writeText(text)
+      await navigator.clipboard.writeText(text)
     } catch {
       /* clipboard unavailable */
     }
   }
 
-  const inboxLinkFor = (conversationId: string, channelId?: string | null) => {
+  const inboxLinkFor = (conversationId: string, activeChannelId?: string | null) => {
     const path = `/inbox?conversation=${encodeURIComponent(conversationId)}${
-      channelId ? `&channel=${encodeURIComponent(channelId)}` : ''
+      activeChannelId ? `&channel=${encodeURIComponent(activeChannelId)}` : ''
     }`
     return typeof window !== 'undefined' ? `${window.location.origin}${path}` : path
   }
@@ -2027,7 +2028,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
             <div className="flex min-h-0 min-w-0 flex-1 flex-col">
               <header
                 onContextMenu={(event) => {
-                  if (selectedConversation) openConversationMenu(event, selectedConversation)
+                  openConversationMenu(event, selectedConversation)
                 }}
                 className="flex h-12 shrink-0 items-center gap-2 border-b border-white/10 bg-[var(--ob-surface)] px-2.5"
               >
@@ -2131,8 +2132,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                   backgroundSize: INBOX_BACKDROP_SIZE,
                 }}
                 onContextMenu={(event) => {
-                  if (selectedConversation) openConversationMenu(event, selectedConversation)
-                  else openInboxMenu(event)
+                  openConversationMenu(event, selectedConversation)
                 }}
               >
                 {activeMessages.length === 0 ? (

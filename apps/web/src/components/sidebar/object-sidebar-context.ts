@@ -9,6 +9,7 @@ export type ObjectKind =
   | 'agent'
   | 'vault'
   | 'totp'
+  | 'feed'
 
 export type ConfirmDeleteOptions = {
   kind: ObjectKind
