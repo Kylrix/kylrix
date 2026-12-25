@@ -503,6 +503,57 @@ export async function adminEmailContactsSyncCommand(
   }
 }
 
+export async function adminEmailSendCommand(
+  templateId: string,
+  opts: AdminOpts & {
+    ids?: string;
+    all?: boolean;
+    exclude?: string;
+    list?: string;
+    search?: string;
+    limit?: string;
+    includeUnverified?: boolean;
+  },
+) {
+  try {
+    const input: Record<string, unknown> = {
+      templateId,
+      recipientIds: opts.all ? [] : parseIds(opts.ids),
+      selectAllMatching: Boolean(opts.all),
+      excludedRecipientIds: parseIds(opts.exclude),
+      search: opts.search || '',
+      verifiedOnly: !opts.includeUnverified,
+      limit: opts.limit ? parseInt(opts.limit, 10) : 100,
+    };
+    if (opts.list) input.mailingListId = opts.list;
+    const result = await client(opts).admin.operation('emails.sendTemplate', input);
+    if (opts.json) {
+      printJson(result);
+      return;
+    }
+    printSuccess(
+      `Sent "${result.templateName || templateId}" to ${result.sent} of ${result.total} recipient(s) through Loops`,
+    );
+    if (result.failed > 0) console.log(pc.yellow(`${result.failed} send(s) failed`));
+    if (result.contactsSynced > 0) {
+      console.log(pc.dim(`Upserted ${result.contactsSynced} Loops contact(s) in the background.`));
+    }
+    printTable(
+      (result.results || []).map((entry: any) => ({
+        email: entry.email,
+        username: entry.username,
+        status: entry.status,
+        contact: entry.contactSynced ? 'synced' : 'failed',
+        detail: entry.error || entry.contactError || entry.emailId || '',
+      })),
+      ['email', 'username', 'status', 'contact', 'detail'],
+    );
+  } catch (err: any) {
+    printError(`Failed to send email template "${templateId}"`, err);
+    process.exit(1);
+  }
+}
+
 export async function adminEmailCampaignSyncCommand(
   templateId: string,
   opts: AdminOpts & { list?: string; name?: string },

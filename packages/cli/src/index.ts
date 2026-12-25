@@ -164,6 +164,7 @@ import {
   adminEmailLoopsCommand,
   adminEmailListCreateCommand,
   adminEmailContactsSyncCommand,
+  adminEmailSendCommand,
   adminEmailCampaignSyncCommand,
   adminEmailCampaignRenderCommand,
   adminEmailCampaignPreviewCommand,
@@ -1371,7 +1372,7 @@ admin
 
 const adminEmail = admin
   .command('email')
-  .description('Draft-first email templates, recipients, contacts, and Loops drafts')
+  .description('Email templates, recipients, instant sends, contacts, and Loops drafts')
   .action((cmdOpts) => adminEmailTemplatesCommand({ ...program.opts(), ...cmdOpts }));
 
 adminEmail
@@ -1406,7 +1407,7 @@ adminEmail
 
 adminEmail
   .command('delete <id>')
-  .description('Delete an email template and its linked Loops draft')
+  .description('Delete an email template and its linked Loops transactional/draft state')
   .action((id, cmdOpts) => adminEmailTemplateDeleteCommand(id, { ...program.opts(), ...cmdOpts }));
 
 adminEmail
@@ -1431,8 +1432,20 @@ adminEmail
   .action((name, cmdOpts) => adminEmailListCreateCommand(name, { ...program.opts(), ...cmdOpts }));
 
 adminEmail
+  .command('send <templateId>')
+  .description('Send a template instantly through Loops transactional email')
+  .option('-i, --ids <ids>', 'Comma-separated user ids')
+  .option('--all', 'Send to every recipient matching the filter (not just the loaded page)')
+  .option('--exclude <ids>', 'With --all, exclude these user ids')
+  .option('--list <id>', 'Mailing list id to add contacts to')
+  .option('-s, --search <text>', 'Select recipients matching search')
+  .option('-l, --limit <number>', 'Maximum recipients (default 100, max 500)')
+  .option('--include-unverified', 'Include unverified emails')
+  .action((templateId, cmdOpts) => adminEmailSendCommand(templateId, { ...program.opts(), ...cmdOpts }));
+
+adminEmail
   .command('sync-contacts')
-  .description('Upsert selected recipients as Loops contacts')
+  .description('Upsert selected recipients as Loops contacts without sending')
   .option('-i, --ids <ids>', 'Comma-separated user ids')
   .option('--all', 'Select every recipient matching the filter (not just the loaded page)')
   .option('--exclude <ids>', 'With --all, exclude these user ids')

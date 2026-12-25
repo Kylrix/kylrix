@@ -167,11 +167,12 @@ Every endpoint below requires the authenticated account's email in `ADMINS`, a p
 - `POST /admin/users` — `{ search?, verifiedOnly?, limit? }`
 - `GET|POST /admin/coupons` · `POST /admin/coupons/:id/revoke` · `DELETE /admin/coupons/:id`
 - `POST /admin/emails` — legacy transactional send: `{ recipientIds, templateId }`
+- `POST /admin/emails/send` — instant transactional send: `{ templateId, recipientIds?, selectAllMatching?, excludedRecipientIds?, search?, verifiedOnly?, limit?, mailingListId? }`; creates/updates and publishes the Loops transactional email, sends immediately, and upserts each recipient as a Loops contact
 - `GET|POST /admin/emails/templates` · `POST|PATCH|PUT|DELETE /admin/emails/templates/:id` — email template CRUD
 - `GET|POST /admin/emails/recipients` — curated user list with resolved usernames (`search?`, `verifiedOnly?`, `limit?`)
 - `GET /admin/emails/loops` — Loops API status, mailing lists, and contact properties
 - `POST /admin/emails/lists` — `{ name, description?, isPublic? }`
-- `POST /admin/emails/contacts/sync` — `{ recipientIds?, selectAllMatching?, excludedRecipientIds?, search?, verifiedOnly?, limit?, mailingListId? }` upserts Loops contacts
+- `POST /admin/emails/contacts/sync` — `{ recipientIds?, selectAllMatching?, excludedRecipientIds?, search?, verifiedOnly?, limit?, mailingListId? }` upserts Loops contacts without sending
 - `POST /admin/emails/campaign/sync` — `{ templateId, mailingListId?, campaignName? }` creates/updates a Loops Draft campaign only (never sends)
 - `POST /admin/emails/campaign/render` — `{ templateId, username? }` renders a synced draft through Loops as HTML without sending
 - `POST /admin/emails/campaign/preview` — `{ templateId, emails, username? }` sends Loops test previews to up to 5 addresses

@@ -145,12 +145,13 @@ kylrix mcp
 | `kylrix admin billing` | Billing summary and recent transactions |
 | `kylrix admin seal` | Seal-key status and managed-user counts |
 | `kylrix admin emails` | Legacy: send a transactional template to verified users (`--ids`, `--template`) |
-| `kylrix admin email` | Draft-first email studio: list templates |
+| `kylrix admin email` | Email studio: list templates |
 | `kylrix admin email create\|update\|delete` | Create, update, or delete templates (`--name`, `--subject`, `--body`/`--file`, sender fields) |
 | `kylrix admin email recipients` | List curated recipients with resolved usernames (`--search`, `--include-unverified`, `--limit`, `--offset`) |
 | `kylrix admin email loops` | Show Loops status, mailing lists, and custom properties |
 | `kylrix admin email list-create <name>` | Create a Loops mailing list (`--description`, `--public`) |
-| `kylrix admin email sync-contacts` | Upsert selected recipients as Loops contacts (`--ids`, `--all`, `--exclude`, `--list`, `--search`) |
+| `kylrix admin email send <templateId>` | Send instantly through Loops to selected recipients (`--ids`, `--all`, `--exclude`, `--list`, `--search`, `--include-unverified`) |
+| `kylrix admin email sync-contacts` | Upsert selected recipients as Loops contacts without sending (`--ids`, `--all`, `--exclude`, `--list`, `--search`) |
 | `kylrix admin email sync-campaign <templateId>` | Create/update a Loops Draft campaign (never sends; `--list`, `--name`) |
 | `kylrix admin email render-campaign <templateId>` | Render the synced draft to final HTML (`--username`) |
 | `kylrix admin email preview-campaign <templateId>` | Send a Loops test preview (`--emails`, up to 5 addresses) |

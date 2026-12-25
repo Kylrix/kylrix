@@ -7,8 +7,8 @@ import { auth } from './auth'
 import { db, ensureDatabaseReady, schema } from './db/client'
 import { appBaseUrl, appUrl, isLoopsConfigured, sendLoopsEmail } from './email'
 import {
-  FOUNDER_EMAIL_TEMPLATE,
-  FOUNDER_EMAIL_TEMPLATE_ID,
+  DEFAULT_EMAIL_TEMPLATE,
+  DEFAULT_EMAIL_TEMPLATE_ID,
   buildAdminEmailLmx,
   normalizeAdminEmailUsername,
   resolveAdminEmailFromLocalPart,
@@ -24,20 +24,26 @@ import type {
   AdminEmailMailingList,
   AdminEmailRecipient,
   AdminEmailRecipientList,
+  AdminEmailSendEntry,
+  AdminEmailSendResult,
   AdminEmailTemplate,
   AdminEmailTemplateDeleteResult,
 } from '../lib/admin-email'
 import {
   createLoopsCampaign,
   createLoopsMailingList,
+  createLoopsTransactionalEmail,
   deleteLoopsCampaign,
   ensureLoopsContactProperty,
+  ensureLoopsTransactionalDraft,
   getLoopsCampaign,
   getLoopsEmailMessage,
   listLoopsContactProperties,
   listLoopsMailingLists,
   previewLoopsEmailMessage,
+  publishLoopsTransactionalEmail,
   renderLoopsEmailMessage,
+  sendLoopsTransactionalEmail,
   updateLoopsCampaign,
   updateLoopsEmailMessage,
   upsertLoopsContact,
@@ -1322,7 +1328,7 @@ function mapAdminEmailTemplate(
     fromEmail: row.fromEmail ?? '',
     replyToEmail: row.replyToEmail ?? '',
     body: row.body,
-    category: row.category ?? 'announcement',
+    category: row.category ?? '',
     isSeeded: Boolean(row.isSeeded),
     loopsCampaignId: row.loopsCampaignId ?? null,
     loopsEmailMessageId: row.loopsEmailMessageId ?? null,
@@ -1337,27 +1343,80 @@ function mapAdminEmailTemplate(
 
 async function ensureAdminEmailReady(): Promise<void> {
   await ensureAdminEmailTables()
-  const seedKey = 'founder_template_seeded'
-  const marker = await db
+  const seedKey = 'email_template_seeded'
+  const legacySeedKey = 'founder_template_seeded'
+  const refreshKey = 'email_template_brand_refresh_v1'
+  const legacyId = 'tpl_founder_christmas'
+  const markers = await db
     .select({ key: schema.adminEmailSettings.key })
     .from(schema.adminEmailSettings)
-    .where(eq(schema.adminEmailSettings.key, seedKey))
-    .limit(1)
-  if (marker.length > 0) return
+    .where(inArray(schema.adminEmailSettings.key, [seedKey, legacySeedKey, refreshKey]))
+  const markerKeys = new Set(markers.map((marker) => marker.key))
+  const hasSeed = markerKeys.has(seedKey) || markerKeys.has(legacySeedKey)
   const now = new Date().toISOString()
+
+  if (hasSeed) {
+    if (!markerKeys.has(refreshKey)) {
+      const legacyRows = await db
+        .select()
+        .from(schema.adminEmailTemplates)
+        .where(eq(schema.adminEmailTemplates.id, legacyId))
+        .limit(1)
+      const legacy = legacyRows.at(0)
+      if (legacy) {
+        const targetRows = await db
+          .select({ id: schema.adminEmailTemplates.id })
+          .from(schema.adminEmailTemplates)
+          .where(eq(schema.adminEmailTemplates.id, DEFAULT_EMAIL_TEMPLATE_ID))
+          .limit(1)
+        const targetId = targetRows.length > 0 ? legacy.id : DEFAULT_EMAIL_TEMPLATE_ID
+        const patch: Record<string, unknown> = { updatedAt: now }
+        if (legacy.name === 'nath from Kylrix (founder note)') {
+          patch.name = DEFAULT_EMAIL_TEMPLATE.name
+        }
+        if (
+          legacy.description ===
+          'Founder Christmas note for every Kylrix user. Loops adds the address and unsubscribe footer automatically for campaigns.'
+        ) {
+          patch.description = DEFAULT_EMAIL_TEMPLATE.description
+        }
+        if (
+          legacy.previewText ===
+          'A quick hello from the founder — and the one URL you actually need.'
+        ) {
+          patch.previewText = DEFAULT_EMAIL_TEMPLATE.previewText
+        }
+        if (legacy.category === 'founder') patch.category = ''
+        if (targetId !== legacy.id) patch.id = targetId
+        await db
+          .update(schema.adminEmailTemplates)
+          .set(patch)
+          .where(eq(schema.adminEmailTemplates.id, legacyId))
+      }
+      await db
+        .insert(schema.adminEmailSettings)
+        .values([
+          { key: refreshKey, value: now, updatedAt: now },
+          { key: seedKey, value: now, updatedAt: now },
+        ])
+        .onConflictDoNothing()
+    }
+    return
+  }
+
   await db
     .insert(schema.adminEmailTemplates)
     .values({
-      id: FOUNDER_EMAIL_TEMPLATE_ID,
-      name: FOUNDER_EMAIL_TEMPLATE.name,
-      description: FOUNDER_EMAIL_TEMPLATE.description,
-      subject: FOUNDER_EMAIL_TEMPLATE.subject,
-      previewText: FOUNDER_EMAIL_TEMPLATE.previewText,
-      fromName: FOUNDER_EMAIL_TEMPLATE.fromName,
-      fromEmail: FOUNDER_EMAIL_TEMPLATE.fromEmail,
-      replyToEmail: FOUNDER_EMAIL_TEMPLATE.replyToEmail,
-      body: FOUNDER_EMAIL_TEMPLATE.body,
-      category: FOUNDER_EMAIL_TEMPLATE.category,
+      id: DEFAULT_EMAIL_TEMPLATE_ID,
+      name: DEFAULT_EMAIL_TEMPLATE.name,
+      description: DEFAULT_EMAIL_TEMPLATE.description,
+      subject: DEFAULT_EMAIL_TEMPLATE.subject,
+      previewText: DEFAULT_EMAIL_TEMPLATE.previewText,
+      fromName: DEFAULT_EMAIL_TEMPLATE.fromName,
+      fromEmail: DEFAULT_EMAIL_TEMPLATE.fromEmail,
+      replyToEmail: DEFAULT_EMAIL_TEMPLATE.replyToEmail,
+      body: DEFAULT_EMAIL_TEMPLATE.body,
+      category: DEFAULT_EMAIL_TEMPLATE.category,
       isSeeded: true,
       loopsCampaignId: null,
       loopsEmailMessageId: null,
@@ -1425,10 +1484,10 @@ function validateCreateAdminEmailTemplateInput(input: unknown): CreateAdminEmail
     subject,
     previewText: emailText(record.previewText, 300),
     fromName: emailText(record.fromName, 120) || 'Kylrix',
-    fromEmail: emailText(record.fromEmail, 200) || FOUNDER_EMAIL_TEMPLATE.fromEmail,
+    fromEmail: emailText(record.fromEmail, 200) || DEFAULT_EMAIL_TEMPLATE.fromEmail,
     replyToEmail: emailText(record.replyToEmail, 200),
     body,
-    category: emailText(record.category, 60) || 'announcement',
+    category: emailText(record.category, 60),
   }
 }
 
@@ -1477,7 +1536,7 @@ function validateUpdateAdminEmailTemplateInput(input: unknown): UpdateAdminEmail
   if ('fromEmail' in record) patch.fromEmail = emailText(record.fromEmail, 200)
   if ('replyToEmail' in record) patch.replyToEmail = emailText(record.replyToEmail, 200)
   if ('category' in record) {
-    patch.category = emailText(record.category, 60) || 'announcement'
+    patch.category = emailText(record.category, 60)
   }
   if ('body' in record) {
     const body = emailBody(record.body)
@@ -1567,6 +1626,21 @@ function validateSyncAdminEmailContactsInput(input: unknown): SyncAdminEmailCont
     verifiedOnly: recipients.verifiedOnly,
     limit: recipients.limit,
   }
+}
+
+type SendAdminEmailTemplateInput = SyncAdminEmailContactsInput & {
+  templateId: string
+}
+
+function validateSendAdminEmailTemplateInput(input: unknown): SendAdminEmailTemplateInput {
+  const record = emailRecord(input)
+  const templateId = templateIdFrom(record)
+  if (!templateId) throw new Error('Template id is required.')
+  const selection = validateSyncAdminEmailContactsInput(record)
+  if (!selection.selectAllMatching && selection.recipientIds.length === 0) {
+    throw new Error('Select at least one recipient to send to.')
+  }
+  return { ...selection, templateId }
 }
 
 type SyncAdminEmailCampaignInput = {
@@ -1895,6 +1969,9 @@ async function deleteAdminEmailTemplateCore(
   await db
     .delete(schema.adminEmailTemplates)
     .where(eq(schema.adminEmailTemplates.id, data.id))
+  await db
+    .delete(schema.adminEmailSettings)
+    .where(eq(schema.adminEmailSettings.key, adminEmailTransactionalSettingKey(data.id)))
 
   let loopsDraftDeleted = false
   let warning: string | null = null
@@ -1947,6 +2024,71 @@ async function listAdminEmailRecipientsCore(
     },
   })
   return result
+}
+
+function adminEmailTransactionalSettingKey(templateId: string): string {
+  return `email_transactional:${templateId}`
+}
+
+type AdminEmailTransactionalMapping = {
+  transactionalId: string
+  url: string
+  name: string
+  publishedEmailMessageId: string | null
+  draftEmailMessageId: string | null
+  draftEmailMessageContentRevisionId: string | null
+  templateUpdatedAt: string | null
+  updatedAt: string
+}
+
+async function loadAdminEmailSetting(key: string): Promise<string | null> {
+  const rows = await db
+    .select({ value: schema.adminEmailSettings.value })
+    .from(schema.adminEmailSettings)
+    .where(eq(schema.adminEmailSettings.key, key))
+    .limit(1)
+  return rows.at(0)?.value ?? null
+}
+
+async function saveAdminEmailSetting(key: string, value: string): Promise<void> {
+  const now = new Date().toISOString()
+  await db
+    .insert(schema.adminEmailSettings)
+    .values({ key, value, updatedAt: now })
+    .onConflictDoUpdate({
+      target: schema.adminEmailSettings.key,
+      set: { value, updatedAt: now },
+    })
+}
+
+function parseTransactionalMapping(raw: string | null): AdminEmailTransactionalMapping | null {
+  if (!raw) return null
+  try {
+    const parsed = JSON.parse(raw) as Partial<AdminEmailTransactionalMapping>
+    if (!parsed || typeof parsed !== 'object') return null
+    const transactionalId = String(parsed.transactionalId ?? '').trim()
+    if (!transactionalId) return null
+    return {
+      transactionalId,
+      url: String(parsed.url ?? ''),
+      name: String(parsed.name ?? ''),
+      publishedEmailMessageId: parsed.publishedEmailMessageId
+        ? String(parsed.publishedEmailMessageId)
+        : null,
+      draftEmailMessageId: parsed.draftEmailMessageId
+        ? String(parsed.draftEmailMessageId)
+        : null,
+      draftEmailMessageContentRevisionId: parsed.draftEmailMessageContentRevisionId
+        ? String(parsed.draftEmailMessageContentRevisionId)
+        : null,
+      templateUpdatedAt: parsed.templateUpdatedAt
+        ? String(parsed.templateUpdatedAt)
+        : null,
+      updatedAt: String(parsed.updatedAt ?? ''),
+    }
+  } catch {
+    return null
+  }
 }
 
 async function loadAdminEmailRecipientsForSync(
@@ -2186,7 +2328,7 @@ async function syncAdminEmailCampaignCore(
   ).at(0)
   if (!row) throw new Error('Email template not found.')
   const template = mapAdminEmailTemplate(row)
-  const lmx = buildAdminEmailLmx(template.body, { category: template.category })
+  const lmx = buildAdminEmailLmx(template.body, { mode: 'campaign' })
   if (lmx.length > 100_000) {
     throw new Error('Generated LMX exceeds the Loops 100KB limit.')
   }
@@ -2409,6 +2551,207 @@ async function previewAdminEmailCampaignCore(
   }
 }
 
+const TRANSACTIONAL_SEND_DELAY_MS = 120
+const TRANSACTIONAL_SEND_MAX_RECIPIENTS = 500
+
+async function sendAdminEmailTemplateCore(
+  admin: AdminSession,
+  data: SendAdminEmailTemplateInput,
+  context: AdminOperationContext,
+): Promise<AdminEmailSendResult> {
+  enforceAdminRateLimit(admin.id, 'email-send', 10)
+  await ensureAdminEmailReady()
+  if (!isLoopsConfigured()) {
+    throw new Error('Loops is not configured on the server (LOOPS_API).')
+  }
+  const row = (
+    await db
+      .select()
+      .from(schema.adminEmailTemplates)
+      .where(eq(schema.adminEmailTemplates.id, data.templateId))
+      .limit(1)
+  ).at(0)
+  if (!row) throw new Error('Email template not found.')
+  const template = mapAdminEmailTemplate(row)
+  const lmx = buildAdminEmailLmx(template.body, { mode: 'transactional' })
+  if (lmx.length > 100_000) {
+    throw new Error('Generated LMX exceeds the Loops 100KB limit.')
+  }
+  const recipients = await loadAdminEmailRecipientsForSync(data)
+  if (recipients.length === 0) throw new Error('No recipients matched for sending.')
+  if (recipients.length > TRANSACTIONAL_SEND_MAX_RECIPIENTS) {
+    throw new Error(
+      `Too many recipients selected (${recipients.length}); send to at most ${TRANSACTIONAL_SEND_MAX_RECIPIENTS} at a time.`,
+    )
+  }
+
+  try {
+    await ensureLoopsContactProperty('username', 'string')
+  } catch {
+    // Contact metadata is best-effort; transactional delivery still works with data variables.
+  }
+
+  const settingKey = adminEmailTransactionalSettingKey(template.id)
+  const now = new Date().toISOString()
+  let mapping = parseTransactionalMapping(await loadAdminEmailSetting(settingKey))
+  if (!mapping) {
+    const created = await createLoopsTransactionalEmail({ name: template.name })
+    mapping = {
+      transactionalId: created.id,
+      url: created.url,
+      name: created.name || template.name,
+      publishedEmailMessageId: created.publishedEmailMessageId,
+      draftEmailMessageId: created.draftEmailMessageId,
+      draftEmailMessageContentRevisionId: created.draftEmailMessageContentRevisionId,
+      templateUpdatedAt: null,
+      updatedAt: now,
+    }
+    await saveAdminEmailSetting(settingKey, JSON.stringify(mapping))
+  }
+
+  const unsubscribeUrl = appUrl('/settings')
+  const dataVariablesFallbacks = {
+    username: 'there',
+    unsubscribe_link: unsubscribeUrl,
+  }
+  const upToDate =
+    Boolean(mapping.publishedEmailMessageId) &&
+    mapping.templateUpdatedAt === template.updatedAt
+  if (!upToDate) {
+    const draft = await ensureLoopsTransactionalDraft(mapping.transactionalId)
+    const messageId = draft.draftEmailMessageId ?? mapping.draftEmailMessageId
+    const revision =
+      draft.draftEmailMessageContentRevisionId ??
+      mapping.draftEmailMessageContentRevisionId
+    if (!messageId || !revision) {
+      throw new Error('Loops did not return a draft revision for the transactional email.')
+    }
+    const fromLocal =
+      resolveAdminEmailFromLocalPart(template.fromEmail) || 'nathfavour'
+    await updateLoopsEmailMessage(messageId, {
+      expectedRevisionId: revision,
+      subject: template.subject,
+      previewText: template.previewText || template.subject,
+      fromName: template.fromName || 'Kylrix',
+      fromEmail: fromLocal,
+      replyToEmail: template.replyToEmail || template.fromEmail,
+      emailFormat: 'styled',
+      lmx,
+      contactPropertiesFallbacks: { username: 'there', firstName: 'there' },
+      dataVariablesFallbacks,
+    })
+    const published = await publishLoopsTransactionalEmail(mapping.transactionalId)
+    mapping = {
+      ...mapping,
+      url: published.url || mapping.url,
+      name: published.name || mapping.name,
+      publishedEmailMessageId:
+        published.publishedEmailMessageId ?? messageId,
+      draftEmailMessageId: published.draftEmailMessageId,
+      draftEmailMessageContentRevisionId:
+        published.draftEmailMessageContentRevisionId,
+      templateUpdatedAt: template.updatedAt,
+      updatedAt: new Date().toISOString(),
+    }
+    await saveAdminEmailSetting(settingKey, JSON.stringify(mapping))
+  }
+
+  const results: AdminEmailSendEntry[] = []
+  for (let index = 0; index < recipients.length; index++) {
+    const recipient = recipients[index]
+    if (index > 0) {
+      await new Promise((resolve) => setTimeout(resolve, TRANSACTIONAL_SEND_DELAY_MS))
+    }
+    let contactSynced = false
+    let contactError: string | undefined
+    try {
+      await upsertLoopsContact({
+        email: recipient.email,
+        userId: recipient.id,
+        username: recipient.username,
+        firstName: recipient.username,
+        source: 'kylrix-admin',
+        ...(data.mailingListId
+          ? { mailingLists: { [data.mailingListId]: true } }
+          : {}),
+      })
+      contactSynced = true
+    } catch (caught) {
+      contactError = caught instanceof Error ? caught.message : 'Contact upsert failed'
+    }
+    try {
+      const sent = await sendLoopsTransactionalEmail({
+        email: recipient.email,
+        transactionalId: mapping.transactionalId,
+        addToAudience: true,
+        dataVariables: {
+          username: recipient.username,
+          unsubscribe_link: unsubscribeUrl,
+        },
+        idempotencyKey: `kylrix-send-${crypto.randomUUID()}`,
+      })
+      results.push({
+        id: recipient.id,
+        email: recipient.email,
+        username: recipient.username,
+        usernameSource: recipient.usernameSource,
+        status: 'sent',
+        emailId: sent.emailId,
+        contactSynced,
+        ...(contactError ? { contactError } : {}),
+      })
+    } catch (caught) {
+      results.push({
+        id: recipient.id,
+        email: recipient.email,
+        username: recipient.username,
+        usernameSource: recipient.usernameSource,
+        status: 'failed',
+        contactSynced,
+        ...(contactError ? { contactError } : {}),
+        error: caught instanceof Error ? caught.message : 'Send failed',
+      })
+    }
+  }
+
+  const sentCount = results.filter((entry) => entry.status === 'sent').length
+  const failedCount = results.length - sentCount
+  const contactsSynced = results.filter((entry) => entry.contactSynced).length
+  const contactsFailed = results.length - contactsSynced
+  const sentAt = new Date().toISOString()
+  await recordAdminAudit(admin, 'admin.email.transactional.send', {
+    ...auditContextOptions(context),
+    status: sentCount === 0 && failedCount > 0 ? 'error' : 'success',
+    resourceType: 'admin_email_template',
+    resourceId: template.id,
+    metadata: {
+      transactionalId: mapping.transactionalId,
+      templateName: template.name,
+      total: results.length,
+      sent: sentCount,
+      failed: failedCount,
+      contactsSynced,
+      contactsFailed,
+      selectAllMatching: data.selectAllMatching,
+      excludedCount: data.excludedRecipientIds.length,
+    },
+  })
+  return {
+    ok: true,
+    templateId: template.id,
+    templateName: template.name,
+    transactionalId: mapping.transactionalId,
+    transactionalUrl: mapping.url || null,
+    total: results.length,
+    sent: sentCount,
+    failed: failedCount,
+    contactsSynced,
+    contactsFailed,
+    results,
+    sentAt,
+  }
+}
+
 export const __serverFn_listAdminEmailTemplates_handler = async (): Promise<AdminEmailTemplate[]> => {
   const admin = await requireAdmin()
   return listAdminEmailTemplatesCore(admin, { source: 'web' })
@@ -2541,6 +2884,19 @@ export const __serverFn_previewAdminEmailCampaign_handler = async ({
 export const previewAdminEmailCampaign = createServerFn({ method: 'POST' })
   .validator(__serverFn_previewAdminEmailCampaign_validator)
   .handler(__serverFn_previewAdminEmailCampaign_handler)
+
+export const __serverFn_sendAdminEmailTemplate_validator = validateSendAdminEmailTemplateInput
+export const __serverFn_sendAdminEmailTemplate_handler = async ({
+  data,
+}: {
+  data: ReturnType<typeof __serverFn_sendAdminEmailTemplate_validator>
+}): Promise<AdminEmailSendResult> => {
+  const admin = await requireAdmin()
+  return sendAdminEmailTemplateCore(admin, data, { source: 'web' })
+}
+export const sendAdminEmailTemplate = createServerFn({ method: 'POST' })
+  .validator(__serverFn_sendAdminEmailTemplate_validator)
+  .handler(__serverFn_sendAdminEmailTemplate_handler)
 
 export type SealKeyStatus = {
   version: number | null
@@ -3969,6 +4325,7 @@ export type AdminOperation =
   | 'coupons.revoke'
   | 'coupons.delete'
   | 'emails.send'
+  | 'emails.sendTemplate'
   | 'emails.templates.list'
   | 'emails.templates.create'
   | 'emails.templates.update'
@@ -3994,6 +4351,7 @@ export const ADMIN_OPERATIONS: readonly AdminOperation[] = [
   'coupons.revoke',
   'coupons.delete',
   'emails.send',
+  'emails.sendTemplate',
   'emails.templates.list',
   'emails.templates.create',
   'emails.templates.update',
@@ -4066,6 +4424,12 @@ async function runAdminOperationInternal(
       return deleteAdminCouponCore(admin, couponIdFrom(input), context)
     case 'emails.send':
       return sendAdminEmailsCore(admin, validateSendAdminEmailsInput(input), context)
+    case 'emails.sendTemplate':
+      return sendAdminEmailTemplateCore(
+        admin,
+        validateSendAdminEmailTemplateInput(input),
+        context,
+      )
     case 'emails.templates.list':
       return listAdminEmailTemplatesCore(admin, context)
     case 'emails.templates.create':

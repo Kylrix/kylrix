@@ -29,6 +29,8 @@ import {
   __serverFn_createAdminEmailList_handler,
   __serverFn_syncAdminEmailContacts_validator,
   __serverFn_syncAdminEmailContacts_handler,
+  __serverFn_sendAdminEmailTemplate_validator,
+  __serverFn_sendAdminEmailTemplate_handler,
   __serverFn_syncAdminEmailCampaign_validator,
   __serverFn_syncAdminEmailCampaign_handler,
   __serverFn_renderAdminEmailCampaign_validator,
@@ -58,6 +60,8 @@ export type {
   AdminEmailLoopsStatus,
   AdminEmailContactSyncEntry,
   AdminEmailContactSyncResult,
+  AdminEmailSendEntry,
+  AdminEmailSendResult,
   AdminEmailCampaignSyncResult,
   AdminEmailCampaignRenderResult,
   AdminEmailCampaignPreviewResult,
@@ -104,6 +108,7 @@ export const listAdminEmailRecipients = createServerFn({ method: 'POST' }).valid
 export const getAdminEmailLoopsStatus = createServerFn({ method: 'GET' }).handler(__serverFn_getAdminEmailLoopsStatus_handler)
 export const createAdminEmailList = createServerFn({ method: 'POST' }).validator(__serverFn_createAdminEmailList_validator).handler(__serverFn_createAdminEmailList_handler)
 export const syncAdminEmailContacts = createServerFn({ method: 'POST' }).validator(__serverFn_syncAdminEmailContacts_validator).handler(__serverFn_syncAdminEmailContacts_handler)
+export const sendAdminEmailTemplate = createServerFn({ method: 'POST' }).validator(__serverFn_sendAdminEmailTemplate_validator).handler(__serverFn_sendAdminEmailTemplate_handler)
 export const syncAdminEmailCampaign = createServerFn({ method: 'POST' }).validator(__serverFn_syncAdminEmailCampaign_validator).handler(__serverFn_syncAdminEmailCampaign_handler)
 export const renderAdminEmailCampaign = createServerFn({ method: 'POST' }).validator(__serverFn_renderAdminEmailCampaign_validator).handler(__serverFn_renderAdminEmailCampaign_handler)
 export const previewAdminEmailCampaign = createServerFn({ method: 'POST' }).validator(__serverFn_previewAdminEmailCampaign_validator).handler(__serverFn_previewAdminEmailCampaign_handler)

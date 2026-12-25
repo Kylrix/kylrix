@@ -51,6 +51,19 @@ export type LoopsEmailMessage = {
   contentRevisionId?: string | null
 }
 
+export type LoopsTransactionalEmail = {
+  id: string
+  url: string
+  name: string
+  draftEmailMessageId: string | null
+  draftEmailMessageContentRevisionId: string | null
+  publishedEmailMessageId: string | null
+  transactionalGroupId: string | null
+  createdAt: string | null
+  updatedAt: string | null
+  dataVariables: string[]
+}
+
 type LoopsErrorBody = {
   message?: string
   error?: string | { message?: string }
@@ -83,6 +96,7 @@ async function loopsRequest<T>(
   method: 'GET' | 'POST' | 'PUT' | 'DELETE',
   path: string,
   body?: Record<string, unknown>,
+  options: { headers?: Record<string, string> } = {},
 ): Promise<T> {
   const apiKey = getLoopsApiKey()
   if (!apiKey) {
@@ -102,6 +116,7 @@ async function loopsRequest<T>(
         headers: {
           Authorization: `Bearer ${apiKey}`,
           ...(payload ? { 'Content-Type': 'application/json' } : {}),
+          ...(options.headers ?? {}),
         },
         body: payload,
         signal: AbortSignal.timeout(20_000),
@@ -370,6 +385,7 @@ export async function updateLoopsEmailMessage(
     emailFormat: 'styled' | 'plain'
     lmx: string
     contactPropertiesFallbacks?: Record<string, string>
+    dataVariablesFallbacks?: Record<string, string>
   },
 ): Promise<LoopsEmailMessage> {
   const response = await loopsRequest<unknown>(
@@ -386,6 +402,9 @@ export async function updateLoopsEmailMessage(
       lmx: input.lmx,
       ...(input.contactPropertiesFallbacks
         ? { contactPropertiesFallbacks: input.contactPropertiesFallbacks }
+        : {}),
+      ...(input.dataVariablesFallbacks
+        ? { dataVariablesFallbacks: input.dataVariablesFallbacks }
         : {}),
     },
   )
@@ -433,4 +452,114 @@ export async function previewLoopsEmailMessage(
   )
   const record = (response && typeof response === 'object' ? response : {}) as Record<string, unknown>
   return { id: String(record.id ?? messageId) }
+}
+
+
+function parseTransactionalEmail(raw: unknown): LoopsTransactionalEmail {
+  const record = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const dataVariables = Array.isArray(record.dataVariables)
+    ? record.dataVariables
+        .map((entry) => {
+          if (typeof entry === 'string') return entry
+          if (!entry || typeof entry !== 'object') return ''
+          const item = entry as Record<string, unknown>
+          return String(item.name ?? item.key ?? item.id ?? '').trim()
+        })
+        .filter(Boolean)
+    : []
+  return {
+    id: String(record.id ?? '').trim(),
+    url: String(record.url ?? '').trim(),
+    name: String(record.name ?? '').trim(),
+    draftEmailMessageId: record.draftEmailMessageId
+      ? String(record.draftEmailMessageId)
+      : null,
+    draftEmailMessageContentRevisionId: record.draftEmailMessageContentRevisionId
+      ? String(record.draftEmailMessageContentRevisionId)
+      : null,
+    publishedEmailMessageId: record.publishedEmailMessageId
+      ? String(record.publishedEmailMessageId)
+      : null,
+    transactionalGroupId: record.transactionalGroupId
+      ? String(record.transactionalGroupId)
+      : null,
+    createdAt: typeof record.createdAt === 'string' ? record.createdAt : null,
+    updatedAt: typeof record.updatedAt === 'string' ? record.updatedAt : null,
+    dataVariables,
+  }
+}
+
+export async function createLoopsTransactionalEmail(input: {
+  name: string
+  transactionalGroupId?: string | null
+}): Promise<LoopsTransactionalEmail> {
+  const response = await loopsRequest<unknown>('POST', '/v1/transactional-emails', {
+    name: input.name,
+    ...(input.transactionalGroupId
+      ? { transactionalGroupId: input.transactionalGroupId }
+      : {}),
+  })
+  const email = parseTransactionalEmail(response)
+  if (!email.id) {
+    throw new LoopsContentError('Loops returned an invalid transactional email.', 502)
+  }
+  return email
+}
+
+export async function ensureLoopsTransactionalDraft(
+  transactionalId: string,
+): Promise<LoopsTransactionalEmail> {
+  const response = await loopsRequest<unknown>(
+    'POST',
+    `/v1/transactional-emails/${encodeURIComponent(transactionalId)}/draft`,
+  )
+  const email = parseTransactionalEmail(response)
+  if (!email.id) {
+    throw new LoopsContentError('Loops returned an invalid transactional draft.', 502)
+  }
+  return email
+}
+
+export async function publishLoopsTransactionalEmail(
+  transactionalId: string,
+): Promise<LoopsTransactionalEmail> {
+  const response = await loopsRequest<unknown>(
+    'POST',
+    `/v1/transactional-emails/${encodeURIComponent(transactionalId)}/publish`,
+  )
+  const email = parseTransactionalEmail(response)
+  if (!email.id) {
+    throw new LoopsContentError('Loops returned an invalid published transactional email.', 502)
+  }
+  return email
+}
+
+export async function sendLoopsTransactionalEmail(input: {
+  email: string
+  transactionalId: string
+  addToAudience?: boolean
+  dataVariables?: Record<string, string>
+  idempotencyKey?: string
+}): Promise<{ emailId: string }> {
+  const response = await loopsRequest<unknown>(
+    'POST',
+    '/v1/transactional',
+    {
+      email: input.email,
+      transactionalId: input.transactionalId,
+      ...(input.addToAudience !== undefined
+        ? { addToAudience: input.addToAudience }
+        : {}),
+      ...(input.dataVariables ? { dataVariables: input.dataVariables } : {}),
+    },
+    input.idempotencyKey
+      ? { headers: { 'Idempotency-Key': input.idempotencyKey.slice(0, 100) } }
+      : {},
+  )
+  const record = (response && typeof response === 'object' ? response : {}) as Record<string, unknown>
+  const emailId = String(record.emailId ?? '').trim()
+  if (!emailId) {
+    throw new LoopsContentError('Loops did not return a transactional email id.', 502)
+  }
+  return { emailId }
 }
