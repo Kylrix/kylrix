@@ -15,7 +15,7 @@ vi.mock('./pats.server', () => ({
 vi.mock('./oauth-verify', () => ({
   verifyOAuthAccessToken: mocks.verifyOAuthAccessToken,
 }))
-vi.mock('./security-manager', () => ({
+vi.mock('./security-manager.server', () => ({
   recordTokenRequestSignal: mocks.recordTokenRequestSignal,
 }))
 vi.mock('./account-lock-store', () => ({

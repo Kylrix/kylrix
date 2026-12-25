@@ -266,7 +266,7 @@ vi.mock('./usernames', () => ({
     mocks.assignUsernameForNewUser(data),
   ensureUsernameSchema: () => mocks.ensureUsernameSchema(),
 }))
-vi.mock('./telegram', () => ({
+vi.mock('./telegram.server', () => ({
   dispatchTelegramNotification: (
     userId: string,
     text: string,

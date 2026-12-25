@@ -40,7 +40,7 @@ import {
   rateLimitsForTier,
   UNVERIFIED_RATE_LIMITS,
 } from './rate-limits'
-import { appendAgentMessage } from './agents'
+import { appendAgentMessage } from './agents.server'
 import {
   buildHandoffMarkdown,
   createCheckpoint,
@@ -66,7 +66,7 @@ import {
   listFlowsForUser,
   updateFlowById,
   updateFlowForUser,
-} from './flows'
+} from './flows.server'
 import {
   FLOW_ACTIONS,
   FLOW_TEMPLATES,
@@ -78,8 +78,8 @@ import {
 } from '../lib/flows/flow-catalog'
 import type { FlowDraftStep, FlowDraftTrigger } from '../lib/flows/flow-catalog'
 import { draftFlowForUser } from './flow-draft'
-import { parseFields } from './forms'
-import type { AccessDecision } from './access'
+import { parseFields } from './forms.server'
+import type { AccessDecision } from './access.server'
 import {
   canonicalCollaboratorType,
   collaboratorAccess,
@@ -87,7 +87,7 @@ import {
   loadCollabResource,
   normalizeCollaboratorPermission,
   resolveResourceAccess,
-} from './access'
+} from './access.server'
 import {
   createTokenForUser,
   isGrantActive,
@@ -138,7 +138,7 @@ import {
   updateWorkspaceInviteLink,
   workspaceKeychainIds,
   workspaceRecipientIds,
-} from './workspaces'
+} from './workspaces.server'
 import { ensureGoalEncryptionSchema, ensureWorkspaceInviteSchema } from './db/migrate-workspaces'
 import { notifyWorkspaceCollaborator } from './notifications-send'
 import {

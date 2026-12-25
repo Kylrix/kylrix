@@ -4,7 +4,7 @@ import {
   handleTelegramUpdate,
   syncTelegramBot,
   verifyTelegramSecretToken,
-} from '../../../server/telegram'
+} from '../../../server/telegram.server'
 
 function botToken(): string | null {
   return process.env.TELEGRAM_BOT_TOKEN || process.env.TELEGRAM_BOT_API || null

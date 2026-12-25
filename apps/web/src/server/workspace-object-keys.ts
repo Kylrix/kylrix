@@ -21,7 +21,7 @@ import type {
   WorkspaceKeyScheme,
   WorkspaceObjectAads,
 } from '../lib/workspace-keys'
-import { getWorkspaceAccess } from './workspaces'
+import { getWorkspaceAccess } from './workspaces.server'
 
 const NON_WORKSPACE_SCOPES = new Set(['personal', 'inbox', 'default'])
 

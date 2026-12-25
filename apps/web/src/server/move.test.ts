@@ -160,21 +160,21 @@ vi.mock('./db/client', () => ({
   },
 }))
 vi.mock('./db/schema', () => mocks.schema)
-vi.mock('./workspaces', () => ({
+vi.mock('./workspaces.server', () => ({
   canAccessPersonalWorkspaceEntity: mocks.canAccessPersonalWorkspaceEntity,
   canWriteToWorkspace: mocks.canWriteToWorkspace,
   canWriteWithWorkspaceKeychain: mocks.canWriteWithWorkspaceKeychain,
 }))
 vi.mock('./realtime', () => ({ broadcastRealtimeEvent: mocks.broadcastRealtimeEvent }))
 vi.mock('./reminders', () => ({ isReminderEnabled: mocks.isReminderEnabled }))
-vi.mock('./flows', () => ({
+vi.mock('./flows.server', () => ({
   flowMetadataWithWorkspace: mocks.flowMetadataWithWorkspace,
   flowWorkspaceIdFromMetadata: mocks.flowWorkspaceIdFromMetadata,
   toFlowDetail: mocks.toFlowDetail,
 }))
-vi.mock('./vault', () => ({ vaultRowToSecret: mocks.vaultRowToSecret }))
+vi.mock('./vault.server', () => ({ vaultRowToSecret: mocks.vaultRowToSecret }))
 
-import { canonicalObjectKind, moveObjectToWorkspace } from './move'
+import { canonicalObjectKind, moveObjectToWorkspace } from './move.server'
 
 function pushSelect(...results: unknown[]) {
   mocks.state.selectQueue.push(...results)

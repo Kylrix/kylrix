@@ -3,7 +3,7 @@ import { getRequestHeaders } from '@tanstack/react-start/server'
 import { auth } from './auth'
 import { runAgentCompletion } from './agent-runner'
 import { assertProFeature, resolveUserPlanContext } from './billing/entitlements'
-import { canWriteToWorkspace } from './workspaces'
+import { canWriteToWorkspace } from './workspaces.server'
 import {
   catalogForPrompt,
   draftFlowFromRules,

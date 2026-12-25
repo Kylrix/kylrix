@@ -18,8 +18,8 @@ import {
 import { db } from './db/client'
 import { discordConnections, oauthConsent } from './db/schema'
 import { runAgentTask } from './agent-runner'
-import { peekPairingStatus, requestPairing } from './pairing'
-import { isBoundCollaboratorToken } from './access'
+import { peekPairingStatus, requestPairing } from './pairing.server'
+import { isBoundCollaboratorToken } from './access.server'
 import { TokenRateLimitError, verifyBearer } from './pats.server'
 import { isUserLocked } from './account-lock-store'
 

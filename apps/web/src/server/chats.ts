@@ -6,7 +6,7 @@ import { auth } from './auth'
 import { db } from './db/client'
 import { conversationMembers, conversations, inboxChannels, messages, user, workspaceMembers } from './db/schema'
 import { createNotification } from './notifications-send'
-import { canWriteToWorkspace } from './workspaces'
+import { canWriteToWorkspace } from './workspaces.server'
 
 export type Conversation = {
   id: string

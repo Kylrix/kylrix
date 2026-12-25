@@ -24,8 +24,8 @@ import {
   canWriteToWorkspace,
   getPersonalWorkspaceGrants,
   getWorkspaceCapabilities,
-} from './workspaces'
-import { flowWorkspaceIdFromMetadata } from './flows'
+} from './workspaces.server'
+import { flowWorkspaceIdFromMetadata } from './flows.server'
 import { broadcastRealtimeEvent } from './realtime'
 import { conflictResult, isStaleExpected } from './sync-guard'
 

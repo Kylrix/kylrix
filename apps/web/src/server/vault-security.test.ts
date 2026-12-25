@@ -65,7 +65,7 @@ vi.mock('./seal-keys', () => ({
   setConvenienceEnabled: mocks.setConvenienceEnabled,
 }))
 
-let mod: typeof import('./vault-security')
+let mod: typeof import('./vault-security.server')
 
 function selectChain(rows: unknown[]) {
   return {
@@ -94,7 +94,7 @@ beforeEach(async () => {
   mocks.setConvenienceEnabled.mockResolvedValue(undefined)
   mocks.disableManagedKeys.mockResolvedValue(undefined)
   vi.resetModules()
-  mod = await import('./vault-security')
+  mod = await import('./vault-security.server')
 })
 
 describe('getVaultSecurityStatus', () => {

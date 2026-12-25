@@ -231,7 +231,7 @@ vi.mock('./db/client', () => ({
   },
 }))
 vi.mock('./db/schema', () => mocks.schema)
-vi.mock('./workspaces', () => ({
+vi.mock('./workspaces.server', () => ({
   canAccessPersonalWorkspaceEntity: mocks.canAccessPersonalWorkspaceEntity,
   canUseWorkspaceKeychain: mocks.canUseWorkspaceKeychain,
   canWriteWithWorkspaceKeychain: mocks.canWriteWithWorkspaceKeychain,
@@ -278,7 +278,7 @@ vi.mock('./public-vault-safety', () => ({
   PUBLIC_VAULT_SUSPENSION_THRESHOLD: mocks.PUBLIC_VAULT_SUSPENSION_THRESHOLD,
 }))
 
-import { createVaultSecret, deleteVaultSecret, getPublicVaultSecret, getPublicVaultShareView, getTotpSecrets, getVaultKeychain, getVaultSecrets, setVaultSecretPublic, updateVaultSecret, vaultRowToSecret } from './vault'
+import { createVaultSecret, deleteVaultSecret, getPublicVaultSecret, getPublicVaultShareView, getTotpSecrets, getVaultKeychain, getVaultSecrets, setVaultSecretPublic, updateVaultSecret, vaultRowToSecret } from './vault.server'
 
 function queue(tableName: string, ...batches: unknown[]) {
   const existing = mocks.state.tables[tableName] ?? []

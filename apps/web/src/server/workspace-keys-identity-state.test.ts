@@ -190,14 +190,14 @@ vi.mock('./db/schema', () => mocks.schema)
 vi.mock('./db/migrate-workspaces', () => ({
   ensureWorkspaceInviteSchema: mocks.ensureWorkspaceInviteSchema,
 }))
-vi.mock('./workspaces', () => ({
+vi.mock('./workspaces.server', () => ({
   getWorkspaceAccess: mocks.getWorkspaceAccess,
 }))
 vi.mock('./realtime', () => ({
   broadcastRealtimeEvent: mocks.broadcastRealtimeEvent,
 }))
 
-import { getMyIdentityKey, getWorkspaceKeyState, registerIdentityKey } from './workspace-keys'
+import { getMyIdentityKey, getWorkspaceKeyState, registerIdentityKey } from './workspace-keys.server'
 
 function queue(tableName: string, ...batches: unknown[][]) {
   const existing = mocks.state.tables[tableName] ?? []

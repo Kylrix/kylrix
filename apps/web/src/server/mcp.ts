@@ -101,17 +101,17 @@ import {
   apiRevokeCollaboratorToken,
   apiUpdateCollaboratorToken,
   assertBoundMcpTool,
-} from './access'
-import { exportAccountDataForUser } from './data-transfer'
+} from './access.server'
+import { exportAccountDataForUser } from './data-transfer.server'
 import {
   apiGetSecurityManager,
   apiReportTokenLeak,
   apiRestrictTokenScopes,
   apiRevokeTokenRemote,
   apiScanTokenActivity,
-} from './security-manager'
+} from './security-manager.server'
 import { listAdminAuditLogsForUser } from './admin-audit'
-import { ADMIN_OPERATIONS, isAdminOperation, runAdminOperation } from './admin'
+import { ADMIN_OPERATIONS, isAdminOperation, runAdminOperation } from './admin.server'
 import { getOwnedToken, scopeCatalog, updateTokenScopesForUser } from './pats.server'
 import type { BearerAuth } from './pats'
 import type { PatScope } from './scopes'

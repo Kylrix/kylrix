@@ -226,7 +226,7 @@ vi.mock('./api-v1', () => ({
   scopeOk: h.scopeOk,
 }))
 
-vi.mock('./access', () => ({
+vi.mock('./access.server', () => ({
   apiCreateCollaboratorToken: h.accessFn,
   apiListCollaboratorTokens: h.accessFn,
   apiRevokeCollaboratorToken: h.accessFn,
@@ -234,11 +234,11 @@ vi.mock('./access', () => ({
   assertBoundMcpTool: h.assertBoundMcpTool,
 }))
 
-vi.mock('./data-transfer', () => ({
+vi.mock('./data-transfer.server', () => ({
   exportAccountDataForUser: h.exportAccountDataForUser,
 }))
 
-vi.mock('./security-manager', () => ({
+vi.mock('./security-manager.server', () => ({
   apiGetSecurityManager: h.securityManagerFn,
   apiReportTokenLeak: h.securityManagerFn,
   apiRestrictTokenScopes: h.securityManagerFn,
@@ -250,7 +250,7 @@ vi.mock('./admin-audit', () => ({
   listAdminAuditLogsForUser: h.adminAudit,
 }))
 
-vi.mock('./admin', () => ({
+vi.mock('./admin.server', () => ({
   ADMIN_OPERATIONS: ['stats', 'users.list'],
   isAdminOperation: h.isAdminOperation,
   runAdminOperation: h.runAdminOperation,

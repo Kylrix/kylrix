@@ -41,7 +41,7 @@ async function deliverNotification(
   const ctaUrl = input.delivery?.ctaUrl ?? input.pointer ?? null
   let telegramDelivered = false
   try {
-    const { dispatchTelegramNotification } = await import('./telegram')
+    const { dispatchTelegramNotification } = await import('./telegram.server')
     telegramDelivered = await dispatchTelegramNotification(input.userId, message, {
       title: input.title,
       ctaUrl,

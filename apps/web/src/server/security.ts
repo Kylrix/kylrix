@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
 import { auth } from './auth'
-import { getMasterpassSyncStatus } from './auth-status'
+import { getMasterpassSyncStatus } from './auth-status.server'
 
 export type ActiveSession = {
   id: string

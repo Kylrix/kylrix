@@ -298,7 +298,7 @@ async function deliverUserNotification(
     isRead: false,
     createdAt: new Date().toISOString(),
   })
-  void import('./telegram')
+  void import('./telegram.server')
     .then(({ dispatchTelegramNotification }) =>
       dispatchTelegramNotification(userId, `<b>${title}</b>\n${body}`, {
         title,
@@ -385,7 +385,7 @@ async function executeScheduledJob(job: ScheduledJob): Promise<unknown> {
   if (job.toolId === 'notify.telegram') {
     const text = String(params.text || params.body || params.message || '')
     if (!text) throw new Error('notify.telegram requires text.')
-    const { dispatchTelegramNotification } = await import('./telegram')
+    const { dispatchTelegramNotification } = await import('./telegram.server')
     const delivered = await dispatchTelegramNotification(job.userId, text)
     if (!delivered) throw new Error('Telegram is not connected or delivery failed.')
     return { delivered: true }

@@ -21,7 +21,7 @@ import {
 } from './fulfillment'
 import { consumeCouponForCheckout } from './coupons.server'
 import { tierFromKelviqPlanIdentifier } from './kelviq'
-import { recordCompletedSponsorship } from '../sponsorship'
+import { recordCompletedSponsorship } from '../sponsorship.server'
 
 function parseSponsorshipMeta(raw: string | null): Record<string, unknown> {
   if (!raw) return {}

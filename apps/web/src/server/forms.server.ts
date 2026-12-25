@@ -1,0 +1,938 @@
+import { ulid } from '@kylrix/protocol'
+import { createServerFn } from '@tanstack/react-start'
+import { getRequestHeaders } from '@tanstack/react-start/server'
+import { and, count, desc, eq, inArray, isNull, or } from 'drizzle-orm'
+import { auth } from './auth'
+import { db } from './db/client'
+import { formResponses, forms, workspaceObjects } from './db/schema'
+import {
+  canAccessPersonalWorkspaceEntity,
+  canWriteToWorkspace,
+  getPersonalWorkspaceGrants,
+  myWorkspaceIds,
+} from './workspaces.server'
+import { emitFlowEvent } from './flow-runtime'
+import { broadcastRealtimeEvent } from './realtime'
+import { conflictResult, isStaleExpected, parseExpectedUpdatedAt } from './sync-guard'
+import type { SyncMutationResult } from './sync-guard'
+
+export type Form = {
+  id: string
+  userId?: string
+  title: string
+  description: string
+  isPublished: boolean
+  isClosed: boolean
+  status: string | null
+  workspaceId: string | null
+  fieldCount: number
+  responseCount: number
+  createdAt: string
+  updatedAt: string
+}
+
+const LIST_LIMIT = 200
+const SUBMIT_WINDOW_MS = 10 * 60_000
+const SUBMIT_MAX = 20
+const submitAttempts = new Map<string, { count: number; resetAt: number }>()
+
+function submitClientIp(headers: Headers): string {
+  const direct =
+    headers.get('cf-connecting-ip') || headers.get('x-real-ip') || headers.get('true-client-ip')
+  if (direct?.trim()) return direct.trim().slice(0, 64)
+  const forwarded = headers.get('x-forwarded-for')
+  if (forwarded) {
+    const last = forwarded
+      .split(',')
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .pop()
+    if (last) return last.slice(0, 64)
+  }
+  return 'unknown'
+}
+
+function throttleFormSubmit(formId: string, ip: string): void {
+  const now = Date.now()
+  if (submitAttempts.size > 5000) submitAttempts.clear()
+  const key = `${formId}:${ip}`
+  const entry = submitAttempts.get(key)
+  if (!entry || entry.resetAt <= now) {
+    submitAttempts.set(key, { count: 1, resetAt: now + SUBMIT_WINDOW_MS })
+    return
+  }
+  if (entry.count >= SUBMIT_MAX) {
+    throw new Error('Too many responses submitted. Please wait a few minutes and try again.')
+  }
+  entry.count += 1
+}
+
+function countFields(fields: string | null, schemaJson: string | null): number {
+  for (const raw of [fields, schemaJson]) {
+    if (!raw) continue
+    try {
+      const parsed: unknown = JSON.parse(raw)
+      if (Array.isArray(parsed)) return parsed.length
+      if (parsed && typeof parsed === 'object' && 'fields' in parsed) {
+        const inner: unknown = parsed.fields
+        if (Array.isArray(inner)) return inner.length
+      }
+    } catch {
+      continue
+    }
+  }
+  return 0
+}
+
+async function currentUserId(): Promise<string | null> {
+  const session = await auth.api.getSession({ headers: getRequestHeaders() })
+  return session?.user.id ?? null
+}
+
+async function canEditForm(userId: string, formId: string): Promise<boolean> {
+  const rows = await db
+    .select({ userId: forms.userId, workspaceId: forms.workspaceId })
+    .from(forms)
+    .where(eq(forms.id, formId))
+    .limit(1)
+  const form = rows.at(0)
+  if (!form) return false
+  if (form.workspaceId) return canWriteToWorkspace(userId, form.workspaceId)
+  return canAccessPersonalWorkspaceEntity(userId, form.userId, 'write')
+}
+
+async function formReadScope(userId: string) {
+  const [wsIds, personal] = await Promise.all([
+    myWorkspaceIds(userId),
+    getPersonalWorkspaceGrants(userId),
+  ])
+  const personalOwners = personal.readOwnerIds.filter((id) => id !== userId)
+  const parts = [eq(forms.userId, userId)]
+  if (wsIds.length > 0) parts.push(inArray(forms.workspaceId, wsIds))
+  if (personalOwners.length > 0) {
+    parts.push(and(isNull(forms.workspaceId), inArray(forms.userId, personalOwners))!)
+  }
+  return parts.length > 1 ? or(...parts) : parts[0]
+}
+
+async function formRowReadable(
+  userId: string,
+  row: { userId: string; workspaceId: string | null },
+): Promise<boolean> {
+  if (row.workspaceId) {
+    return (await myWorkspaceIds(userId)).includes(row.workspaceId)
+  }
+  if (row.userId === userId) return true
+  return (await getPersonalWorkspaceGrants(userId)).readOwnerIds.includes(row.userId)
+}
+
+export const __serverFn_listForms_handler = async (): Promise<Form[]> => {
+  const userId = await currentUserId()
+  if (!userId) return []
+
+  const scope = await formReadScope(userId)
+
+  const rows = await db
+    .select({
+      id: forms.id,
+      userId: forms.userId,
+      title: forms.title,
+      description: forms.description,
+      fields: forms.fields,
+      schemaJson: forms.schemaJson,
+      isPublished: forms.isPublished,
+      isClosed: forms.isClosed,
+      status: forms.status,
+      workspaceId: forms.workspaceId,
+      createdAt: forms.createdAt,
+      updatedAt: forms.updatedAt,
+    })
+    .from(forms)
+    .where(and(scope, eq(forms.isTrash, false)))
+    .orderBy(desc(forms.updatedAt))
+    .limit(LIST_LIMIT)
+
+  const ids = rows.map((row) => row.id)
+  const counts = new Map<string, number>()
+  if (ids.length > 0) {
+    const grouped = await db
+      .select({ formId: formResponses.formId, total: count() })
+      .from(formResponses)
+      .where(inArray(formResponses.formId, ids))
+      .groupBy(formResponses.formId)
+    for (const entry of grouped) counts.set(entry.formId, Number(entry.total))
+  }
+
+  const [wsIds, personal] = await Promise.all([
+    myWorkspaceIds(userId),
+    getPersonalWorkspaceGrants(userId),
+  ])
+  const readableRows = rows.filter((row) =>
+    row.workspaceId
+      ? wsIds.includes(row.workspaceId)
+      : row.userId === userId || personal.readOwnerIds.includes(row.userId),
+  )
+  return readableRows.map((row) => ({
+    id: row.id,
+    userId: row.userId,
+    title: row.title,
+    description: row.description ?? '',
+    isPublished: Boolean(row.isPublished),
+    isClosed: Boolean(row.isClosed),
+    status: row.status,
+    workspaceId: row.workspaceId,
+    fieldCount: countFields(row.fields, row.schemaJson),
+    responseCount: counts.get(row.id) ?? 0,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  }))
+}
+export const listForms = createServerFn({ method: 'GET' }).handler(__serverFn_listForms_handler)
+
+export const __serverFn_createForm_validator = (input: {
+      id?: string
+      title?: string
+      description?: string
+      fields?: Array<string | { id?: string; label?: string; title?: string; type?: string; required?: boolean; options?: string[] }>
+      workspaceId?: string | null
+    }) => ({
+      id: input.id ? String(input.id).slice(0, 64) : undefined,
+      title: String(input.title ?? '').trim().slice(0, 200),
+      description: String(input.description ?? '').trim().slice(0, 2_000),
+      fields: Array.isArray(input.fields)
+        ? input.fields
+            .map((field) => {
+              if (typeof field === 'string') {
+                const label = field.trim().slice(0, 200)
+                return label ? { id: undefined, label, type: 'text', required: false, options: [] as string[] } : null
+              }
+              if (typeof field !== 'object') return null
+              const label = String(field.label ?? field.title ?? '').trim().slice(0, 200)
+              if (!label) return null
+              const options = Array.isArray(field.options)
+                ? field.options.map((option) => String(option).trim().slice(0, 200)).filter(Boolean).slice(0, 20)
+                : []
+              return {
+                id: field.id ? String(field.id).trim().slice(0, 64) || undefined : undefined,
+                label,
+                type: String(field.type ?? 'text').slice(0, 40) || 'text',
+                required: Boolean(field.required),
+                options,
+              }
+            })
+            .filter((field): field is { id: string | undefined; label: string; type: string; required: boolean; options: string[] } => Boolean(field))
+            .slice(0, 50)
+        : [],
+      workspaceId: input.workspaceId ? String(input.workspaceId) : null,
+    })
+export const __serverFn_createForm_handler = async ({ data }: { data: ReturnType<typeof __serverFn_createForm_validator> }): Promise<Form | SyncMutationResult> => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to create a form')
+    if (!data.title) throw new Error('Give the form a title')
+    if (data.fields.length === 0) throw new Error('Add at least one question')
+
+    if (data.workspaceId) {
+      if (!(await canWriteToWorkspace(userId, data.workspaceId))) {
+        throw new Error('You do not have access to that workspace')
+      }
+    }
+
+    const now = new Date().toISOString()
+    const existingRows = data.id
+      ? await db
+          .select({
+            userId: forms.userId,
+            workspaceId: forms.workspaceId,
+            isPublished: forms.isPublished,
+            isClosed: forms.isClosed,
+            status: forms.status,
+            createdAt: forms.createdAt,
+            updatedAt: forms.updatedAt,
+            isTrash: forms.isTrash,
+            deletedAt: forms.deletedAt,
+            fields: forms.fields,
+            schemaJson: forms.schemaJson,
+          })
+          .from(forms)
+          .where(eq(forms.id, data.id))
+          .limit(1)
+      : []
+    const existing = existingRows.at(0)
+    if (existing && existing.userId !== userId) {
+      throw new Error('Form not found')
+    }
+    if (
+      existing?.workspaceId &&
+      !(await canWriteToWorkspace(userId, existing.workspaceId))
+    ) {
+      throw new Error('You do not have access to this form')
+    }
+    if (existing && (existing.isTrash || existing.deletedAt)) {
+      return conflictResult(
+        data.id!,
+        'trashed',
+        existing.updatedAt,
+      )
+    }
+
+    const id = data.id ?? ulid()
+    const fields = data.fields.map((field) => ({
+      id: field.id ?? ulid(),
+      label: field.label,
+      type: field.type,
+      required: field.required,
+      ...(field.options.length > 0 ? { options: field.options } : {}),
+    }))
+
+    if (existing) {
+      await db
+        .update(forms)
+        .set({
+          title: data.title,
+          description: data.description,
+          isWorkspace: Boolean(data.workspaceId),
+          workspaceId: data.workspaceId,
+          updatedAt: now,
+        })
+        .where(eq(forms.id, id))
+    } else {
+      await db.insert(forms).values({
+        id,
+        userId,
+        title: data.title,
+        description: data.description,
+        fields: JSON.stringify(fields),
+        schemaJson: JSON.stringify({ fields }),
+        isPublic: false,
+        isPublished: false,
+        isClosed: false,
+        isWorkspace: Boolean(data.workspaceId),
+        workspaceId: data.workspaceId,
+        status: 'draft',
+        isTrash: false,
+        createdAt: now,
+        updatedAt: now,
+      })
+    }
+
+    if (data.workspaceId) {
+      const joins = await db
+        .select({ id: workspaceObjects.id })
+        .from(workspaceObjects)
+        .where(
+          and(
+            eq(workspaceObjects.workspaceId, data.workspaceId),
+            eq(workspaceObjects.entityKind, 'form'),
+            eq(workspaceObjects.entityId, id),
+          ),
+        )
+        .limit(1)
+      if (!joins.at(0)) {
+        await db.insert(workspaceObjects).values({
+          id: ulid(),
+          workspaceId: data.workspaceId,
+          entityKind: 'form',
+          entityId: id,
+          userId,
+          createdAt: now,
+        })
+      }
+    }
+
+    const form: Form = {
+      id,
+      title: data.title,
+      description: data.description,
+      isPublished: Boolean(existing?.isPublished),
+      isClosed: Boolean(existing?.isClosed),
+      status: existing?.status ?? 'draft',
+      workspaceId: data.workspaceId,
+      fieldCount: existing
+        ? countFields(existing.fields, existing.schemaJson)
+        : fields.length,
+      responseCount: 0,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+    }
+    emitFlowEvent('web', userId, 'form', existing ? 'updated' : 'created', id, form, data.workspaceId)
+    await broadcastRealtimeEvent({
+      userId,
+      kind: 'form',
+      rowId: id,
+      action: existing ? 'update' : 'create',
+      workspaceId: data.workspaceId,
+      tableId: 'forms',
+      payload: {
+        id: form.id,
+        title: form.title,
+        description: form.description,
+        isPublished: form.isPublished,
+        isClosed: form.isClosed,
+        status: form.status,
+        workspaceId: form.workspaceId,
+        fieldCount: form.fieldCount,
+        responseCount: form.responseCount,
+        createdAt: form.createdAt,
+        updatedAt: form.updatedAt,
+      },
+    })
+    return form
+  }
+export const createForm = createServerFn({ method: 'POST' }).validator(__serverFn_createForm_validator).handler(__serverFn_createForm_handler)
+
+export type FormField = {
+  id: string
+  label: string
+  type: string
+  required: boolean
+  options: string[]
+}
+
+export type FormDetail = Form & {
+  fields: FormField[]
+}
+
+export type FormResponse = {
+  id: string
+  createdAt: string
+  answers: Record<string, string>
+}
+
+export function parseFields(fields: string | null, schemaJson: string | null): FormField[] {
+  for (const raw of [fields, schemaJson]) {
+    if (!raw) continue
+    try {
+      const parsed: unknown = JSON.parse(raw)
+      const list = Array.isArray(parsed)
+        ? parsed
+        : parsed && typeof parsed === 'object' && 'fields' in parsed
+          ? parsed.fields
+          : null
+      if (!Array.isArray(list)) continue
+      return list
+        .filter((entry): entry is Record<string, unknown> => Boolean(entry) && typeof entry === 'object')
+        .map((entry) => ({
+          id: String(entry.id ?? ''),
+          label: String(entry.label ?? 'Question'),
+          type: String(entry.type ?? 'text'),
+          required: Boolean(entry.required),
+          options: Array.isArray(entry.options)
+            ? entry.options.filter((option): option is string => typeof option === 'string')
+            : [],
+        }))
+    } catch {
+      continue
+    }
+  }
+  return []
+}
+
+export const __serverFn_getFormDetail_validator = (input: { id: string }) => ({ id: String(input.id) })
+export const __serverFn_getFormDetail_handler = async ({ data }: { data: ReturnType<typeof __serverFn_getFormDetail_validator> }): Promise<FormDetail | null> => {
+    const userId = await currentUserId()
+    if (!userId) return null
+
+    const scope = await formReadScope(userId)
+
+    const rows = await db
+      .select()
+      .from(forms)
+      .where(and(eq(forms.id, data.id), scope, eq(forms.isTrash, false)))
+      .limit(1)
+    const row = rows.at(0)
+    if (!row) return null
+    if (!(await formRowReadable(userId, row))) return null
+
+    const [{ total }] = await db
+      .select({ total: count() })
+      .from(formResponses)
+      .where(eq(formResponses.formId, row.id))
+
+    return {
+      id: row.id,
+      title: row.title,
+      description: row.description ?? '',
+      isPublished: Boolean(row.isPublished),
+      isClosed: Boolean(row.isClosed),
+      status: row.status,
+      workspaceId: row.workspaceId,
+      fieldCount: countFields(row.fields, row.schemaJson),
+      responseCount: Number(total),
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+      fields: parseFields(row.fields, row.schemaJson),
+    }
+  }
+export const getFormDetail = createServerFn({ method: 'GET' }).validator(__serverFn_getFormDetail_validator).handler(__serverFn_getFormDetail_handler)
+
+export const __serverFn_listFormResponses_validator = (input: { formId: string }) => ({ formId: String(input.formId) })
+export const __serverFn_listFormResponses_handler = async ({ data }: { data: ReturnType<typeof __serverFn_listFormResponses_validator> }): Promise<FormResponse[]> => {
+    const userId = await currentUserId()
+    if (!userId) return []
+
+    const scope = await formReadScope(userId)
+
+    const owned = await db
+      .select({ id: forms.id, userId: forms.userId, workspaceId: forms.workspaceId })
+      .from(forms)
+      .where(and(eq(forms.id, data.formId), scope))
+      .limit(1)
+    if (owned.length === 0) return []
+    if (!(await formRowReadable(userId, owned[0]))) return []
+
+    const rows = await db
+      .select({
+        id: formResponses.id,
+        dataJson: formResponses.dataJson,
+        createdAt: formResponses.createdAt,
+      })
+      .from(formResponses)
+      .where(eq(formResponses.formId, data.formId))
+      .orderBy(desc(formResponses.createdAt))
+      .limit(200)
+
+    return rows.map((row) => ({
+      id: row.id,
+      createdAt: row.createdAt,
+      answers: parseAnswers(row.dataJson),
+    }))
+  }
+export const listFormResponses = createServerFn({ method: 'GET' }).validator(__serverFn_listFormResponses_validator).handler(__serverFn_listFormResponses_handler)
+
+function parseAnswers(raw: string | null): Record<string, string> {
+  if (!raw) return {}
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
+    const answers: Record<string, string> = {}
+    for (const [key, value] of Object.entries(parsed)) {
+      if (typeof value === 'string') answers[key] = value
+      else if (typeof value === 'number' || typeof value === 'boolean') answers[key] = String(value)
+      else if (Array.isArray(value)) answers[key] = value.map((v) => String(v)).join(', ')
+      else if (value && typeof value === 'object') answers[key] = JSON.stringify(value)
+    }
+    return answers
+  } catch {
+    return {}
+  }
+}
+
+export const __serverFn_deleteForm_validator = (input: { id: string; expectedUpdatedAt?: string | null }) => ({
+    id: String(input.id),
+    expectedUpdatedAt: parseExpectedUpdatedAt(input.expectedUpdatedAt),
+  })
+export const __serverFn_deleteForm_handler = async ({ data }: { data: ReturnType<typeof __serverFn_deleteForm_validator> }) => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to delete a form')
+
+    const rows = await db
+      .select({
+        userId: forms.userId,
+        workspaceId: forms.workspaceId,
+        title: forms.title,
+        isTrash: forms.isTrash,
+        deletedAt: forms.deletedAt,
+        updatedAt: forms.updatedAt,
+      })
+      .from(forms)
+      .where(eq(forms.id, data.id))
+      .limit(1)
+    if (rows.length === 0) throw new Error('Form not found')
+    if (!(await canEditForm(userId, data.id))) {
+      throw new Error('You do not have access to this form')
+    }
+    if (rows[0].isTrash || rows[0].deletedAt) {
+      return { id: data.id, updatedAt: rows[0].updatedAt }
+    }
+    if (isStaleExpected(data.expectedUpdatedAt, rows[0].updatedAt)) {
+      return conflictResult(data.id, 'stale', rows[0].updatedAt)
+    }
+
+    const now = new Date().toISOString()
+    await db
+      .update(forms)
+      .set({ isTrash: true, deletedAt: now, updatedAt: now })
+      .where(eq(forms.id, data.id))
+
+    emitFlowEvent(
+      'web',
+      userId,
+      'form',
+      'deleted',
+      data.id,
+      { id: data.id, isTrash: true },
+      rows[0].workspaceId,
+    )
+
+    await broadcastRealtimeEvent({
+      userId,
+      kind: 'form',
+      rowId: data.id,
+      action: 'delete',
+      workspaceId: rows[0].workspaceId,
+      tableId: 'forms',
+      payload: {
+        id: data.id,
+        title: rows[0].title,
+        isTrash: true,
+        updatedAt: now,
+        deletedAt: now,
+      },
+    })
+
+    return { id: data.id, updatedAt: now }
+  }
+export const deleteForm = createServerFn({ method: 'POST' }).validator(__serverFn_deleteForm_validator).handler(__serverFn_deleteForm_handler)
+
+export const __serverFn_setFormPublished_validator = (input: { id: string; published: boolean; expectedUpdatedAt?: string | null }) => ({
+    id: String(input.id),
+    published: Boolean(input.published),
+    expectedUpdatedAt: parseExpectedUpdatedAt(input.expectedUpdatedAt),
+  })
+export const __serverFn_setFormPublished_handler = async ({ data }: { data: ReturnType<typeof __serverFn_setFormPublished_validator> }) => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to publish a form')
+
+    const rows = await db
+      .select({
+        userId: forms.userId,
+        workspaceId: forms.workspaceId,
+        isTrash: forms.isTrash,
+        deletedAt: forms.deletedAt,
+        updatedAt: forms.updatedAt,
+      })
+      .from(forms)
+      .where(eq(forms.id, data.id))
+      .limit(1)
+    if (rows.length === 0) throw new Error('Form not found')
+    if (!(await canEditForm(userId, data.id))) {
+      throw new Error('You do not have access to this form')
+    }
+    if (rows[0].isTrash || rows[0].deletedAt) {
+      return conflictResult(data.id, 'trashed', rows[0].updatedAt)
+    }
+    if (isStaleExpected(data.expectedUpdatedAt, rows[0].updatedAt)) {
+      return conflictResult(data.id, 'stale', rows[0].updatedAt)
+    }
+
+    const now = new Date().toISOString()
+    await db
+      .update(forms)
+      .set({
+        isPublished: data.published,
+        isPublic: data.published,
+        status: data.published ? 'published' : 'draft',
+        updatedAt: now,
+      })
+      .where(eq(forms.id, data.id))
+
+    await broadcastRealtimeEvent({
+      userId,
+      kind: 'form',
+      rowId: data.id,
+      action: 'update',
+      workspaceId: rows[0].workspaceId,
+      tableId: 'forms',
+      payload: {
+        id: data.id,
+        published: data.published,
+        isPublished: data.published,
+        isPublic: data.published,
+        status: data.published ? 'published' : 'draft',
+        updatedAt: now,
+      },
+    })
+
+    return { id: data.id, published: data.published, updatedAt: now }
+  }
+export const setFormPublished = createServerFn({ method: 'POST' }).validator(__serverFn_setFormPublished_validator).handler(__serverFn_setFormPublished_handler)
+
+const FIELD_TYPES = new Set([
+  'text',
+  'textarea',
+  'long_text',
+  'email',
+  'number',
+  'select',
+  'radio',
+  'checkbox',
+])
+
+export type FormFieldInput = {
+  id?: string
+  label: string
+  type?: string
+  required?: boolean
+  options?: string[]
+}
+
+export const __serverFn_updateForm_validator = (input: {
+      id: string
+      title?: string
+      description?: string
+      fields?: FormFieldInput[]
+      expectedUpdatedAt?: string | null
+    }) => ({
+      id: String(input.id),
+      expectedUpdatedAt: parseExpectedUpdatedAt(input.expectedUpdatedAt),
+      title: input.title === undefined ? undefined : String(input.title).trim().slice(0, 200),
+      description:
+        input.description === undefined
+          ? undefined
+          : String(input.description).trim().slice(0, 2_000),
+      fields:
+        input.fields === undefined
+          ? undefined
+          : Array.isArray(input.fields)
+            ? input.fields
+                .map((field) => ({
+                  id: field.id ? String(field.id) : '',
+                  label: String(field.label).trim().slice(0, 200),
+                  type: FIELD_TYPES.has(String(field.type)) ? String(field.type) : 'text',
+                  required: Boolean(field.required),
+                  options: Array.isArray(field.options)
+                    ? field.options
+                        .map((option) => String(option).trim().slice(0, 200))
+                        .filter(Boolean)
+                        .slice(0, 20)
+                    : [],
+                }))
+                .filter((field) => field.label)
+                .slice(0, 50)
+            : [],
+    })
+export const __serverFn_updateForm_handler = async ({ data }: { data: ReturnType<typeof __serverFn_updateForm_validator> }) => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to edit a form')
+
+    const rows = await db
+      .select({
+        userId: forms.userId,
+        workspaceId: forms.workspaceId,
+        isTrash: forms.isTrash,
+        deletedAt: forms.deletedAt,
+        updatedAt: forms.updatedAt,
+      })
+      .from(forms)
+      .where(eq(forms.id, data.id))
+      .limit(1)
+    if (rows.length === 0) throw new Error('Form not found')
+    if (!(await canEditForm(userId, data.id))) {
+      throw new Error('You do not have access to this form')
+    }
+    if (rows[0].isTrash || rows[0].deletedAt) {
+      return conflictResult(data.id, 'trashed', rows[0].updatedAt)
+    }
+    if (isStaleExpected(data.expectedUpdatedAt, rows[0].updatedAt)) {
+      return conflictResult(data.id, 'stale', rows[0].updatedAt)
+    }
+    if (data.title !== undefined && !data.title) throw new Error('Give the form a title')
+    if (data.fields !== undefined && data.fields.length === 0) {
+      throw new Error('Add at least one question')
+    }
+
+    const fields = data.fields?.map((field) => ({
+      ...field,
+      id: field.id || ulid(),
+    }))
+
+    const now = new Date().toISOString()
+    const patch: Partial<typeof forms.$inferInsert> = { updatedAt: now }
+    if (data.title !== undefined) patch.title = data.title
+    if (data.description !== undefined) patch.description = data.description
+    if (fields !== undefined) {
+      patch.fields = JSON.stringify(fields)
+      patch.schemaJson = JSON.stringify({ fields })
+    }
+    await db
+      .update(forms)
+      .set(patch)
+      .where(eq(forms.id, data.id))
+
+    emitFlowEvent(
+      'web',
+      userId,
+      'form',
+      'updated',
+      data.id,
+      { id: data.id, ...(data.title !== undefined ? { title: data.title } : {}) },
+      rows[0].workspaceId,
+    )
+
+    await broadcastRealtimeEvent({
+      userId,
+      kind: 'form',
+      rowId: data.id,
+      action: 'update',
+      workspaceId: rows[0].workspaceId,
+      tableId: 'forms',
+      payload: {
+        id: data.id,
+        ...(data.title !== undefined ? { title: data.title } : {}),
+        ...(data.description !== undefined ? { description: data.description } : {}),
+        ...(fields !== undefined ? { fieldCount: fields.length } : {}),
+        updatedAt: now,
+      },
+    })
+
+    return { id: data.id, updatedAt: now }
+  }
+export const updateForm = createServerFn({ method: 'POST' }).validator(__serverFn_updateForm_validator).handler(__serverFn_updateForm_handler)
+
+export const __serverFn_setFormClosed_validator = (input: { id: string; closed: boolean; expectedUpdatedAt?: string | null }) => ({
+    id: String(input.id),
+    closed: Boolean(input.closed),
+    expectedUpdatedAt: parseExpectedUpdatedAt(input.expectedUpdatedAt),
+  })
+export const __serverFn_setFormClosed_handler = async ({ data }: { data: ReturnType<typeof __serverFn_setFormClosed_validator> }) => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to change this form')
+
+    const rows = await db
+      .select({
+        userId: forms.userId,
+        workspaceId: forms.workspaceId,
+        isPublished: forms.isPublished,
+        isTrash: forms.isTrash,
+        deletedAt: forms.deletedAt,
+        updatedAt: forms.updatedAt,
+      })
+      .from(forms)
+      .where(eq(forms.id, data.id))
+      .limit(1)
+    if (rows.length === 0) throw new Error('Form not found')
+    if (!(await canEditForm(userId, data.id))) {
+      throw new Error('You do not have access to this form')
+    }
+    if (rows[0].isTrash || rows[0].deletedAt) {
+      return conflictResult(data.id, 'trashed', rows[0].updatedAt)
+    }
+    if (isStaleExpected(data.expectedUpdatedAt, rows[0].updatedAt)) {
+      return conflictResult(data.id, 'stale', rows[0].updatedAt)
+    }
+
+    const now = new Date().toISOString()
+    const status = data.closed ? 'closed' : rows[0].isPublished ? 'published' : 'draft'
+    await db
+      .update(forms)
+      .set({
+        isClosed: data.closed,
+        status,
+        updatedAt: now,
+      })
+      .where(eq(forms.id, data.id))
+
+    await broadcastRealtimeEvent({
+      userId,
+      kind: 'form',
+      rowId: data.id,
+      action: 'update',
+      workspaceId: rows[0].workspaceId,
+      tableId: 'forms',
+      payload: { id: data.id, isClosed: data.closed, closed: data.closed, status, updatedAt: now },
+    })
+
+    return { id: data.id, closed: data.closed, updatedAt: now }
+  }
+export const setFormClosed = createServerFn({ method: 'POST' }).validator(__serverFn_setFormClosed_validator).handler(__serverFn_setFormClosed_handler)
+
+export type PublicForm = {
+  id: string
+  title: string
+  description: string
+  isClosed: boolean
+  fields: FormField[]
+}
+
+export const __serverFn_getPublicForm_validator = (input: { id: string }) => ({ id: String(input.id) })
+export const __serverFn_getPublicForm_handler = async ({ data }: { data: ReturnType<typeof __serverFn_getPublicForm_validator> }): Promise<PublicForm | null> => {
+    const rows = await db
+      .select()
+      .from(forms)
+      .where(and(eq(forms.id, data.id), eq(forms.isTrash, false)))
+      .limit(1)
+    const row = rows.at(0)
+    if (!row || (!row.isPublic && !row.isPublished)) return null
+
+    return {
+      id: row.id,
+      title: row.title || 'Untitled form',
+      description: row.description ?? '',
+      isClosed: Boolean(row.isClosed),
+      fields: parseFields(row.fields, row.schemaJson),
+    }
+  }
+export const getPublicForm = createServerFn({ method: 'GET' }).validator(__serverFn_getPublicForm_validator).handler(__serverFn_getPublicForm_handler)
+
+export const __serverFn_submitFormResponse_validator = (input: { formId: string; answers?: Record<string, string> }) => ({
+    formId: String(input.formId),
+    answers:
+      input.answers && typeof input.answers === 'object'
+        ? Object.fromEntries(
+            Object.entries(input.answers)
+              .slice(0, 200)
+              .map(([key, value]) => [String(key).slice(0, 100), String(value).slice(0, 5_000)] as const)
+              .filter(([, value]) => value.trim().length > 0),
+          )
+        : {},
+  })
+export const __serverFn_submitFormResponse_handler = async ({ data }: { data: ReturnType<typeof __serverFn_submitFormResponse_validator> }) => {
+    throttleFormSubmit(data.formId, submitClientIp(getRequestHeaders()))
+    const rows = await db
+      .select({
+        userId: forms.userId,
+        workspaceId: forms.workspaceId,
+        fields: forms.fields,
+        schemaJson: forms.schemaJson,
+        isPublic: forms.isPublic,
+        isPublished: forms.isPublished,
+        isClosed: forms.isClosed,
+        isTrash: forms.isTrash,
+      })
+      .from(forms)
+      .where(eq(forms.id, data.formId))
+      .limit(1)
+    const form = rows.at(0)
+    if (!form || form.isTrash) throw new Error('Form not found')
+    if (!form.isPublic && !form.isPublished) throw new Error('This form is not open')
+    if (form.isClosed) throw new Error('This form is closed')
+
+    const fields = parseFields(form.fields, form.schemaJson)
+    const missing = fields.filter((field) => field.required && !data.answers[field.id])
+    if (missing.length > 0) {
+      throw new Error(`Please answer: ${missing.map((field) => field.label).join(', ')}`)
+    }
+
+    const userId = await currentUserId()
+    const now = new Date().toISOString()
+
+    await db.insert(formResponses).values({
+      id: ulid(),
+      formId: data.formId,
+      respondentId: userId,
+      dataJson: JSON.stringify(data.answers),
+      createdAt: now,
+    })
+
+    const [{ total }] = await db
+      .select({ total: count() })
+      .from(formResponses)
+      .where(eq(formResponses.formId, data.formId))
+
+    await broadcastRealtimeEvent({
+      userId: form.userId,
+      kind: 'form',
+      rowId: data.formId,
+      action: 'update',
+      workspaceId: form.workspaceId,
+      tableId: 'forms',
+      payload: {
+        id: data.formId,
+        responseCount: Number(total),
+        responseAdded: true,
+      },
+    })
+
+    return { ok: true }
+  }
+export const submitFormResponse = createServerFn({ method: 'POST' }).validator(__serverFn_submitFormResponse_validator).handler(__serverFn_submitFormResponse_handler)

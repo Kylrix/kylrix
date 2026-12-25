@@ -17,7 +17,7 @@ import {
 import { FlowBindingService, resolveFlowBinding } from './flow-bindings'
 import type { FlowSurface } from './flow-bindings'
 import { FlowInstallService, hashFlowContent } from './flow-installs'
-import { canWriteToWorkspace } from './workspaces'
+import { canWriteToWorkspace } from './workspaces.server'
 import { isUserLocked } from './account-lock-store'
 import { assertProFeature, resolveUserPlanContext } from './billing/entitlements'
 
@@ -559,7 +559,7 @@ async function notifySelf(
     createdAt: new Date().toISOString(),
   })
   if (body) {
-    void import('./telegram')
+    void import('./telegram.server')
       .then(({ dispatchTelegramNotification }) =>
         dispatchTelegramNotification(
           scope.userId,

@@ -12,7 +12,7 @@ import {
   workflows,
   workspaces,
 } from './db/schema'
-import { parseFields } from './forms'
+import { parseFields } from './forms.server'
 import { getPublicProfile } from './profiles.server'
 import { getPublicVaultSuspensionState } from './public-vault-safety'
 import { OG_PAGES } from '../lib/og-pages'

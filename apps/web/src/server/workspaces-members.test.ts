@@ -281,7 +281,7 @@ vi.mock('./pats.server', () => ({
 
 }))
 
-import * as ws from './workspaces'
+import * as ws from './workspaces.server'
 
 const state = mocks.state
 

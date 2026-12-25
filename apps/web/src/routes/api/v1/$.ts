@@ -130,7 +130,7 @@ import {
   apiRevokeCollaboratorToken,
   apiUpdateCollaboratorToken,
   assertBoundTokenRequest,
-} from '../../../server/access'
+} from '../../../server/access.server'
 import {
   apiCreateAgentKey,
   apiInitAgentIdentity,
@@ -142,7 +142,7 @@ import {
   apiRestrictTokenScopes,
   apiRevokeTokenRemote,
   apiScanTokenActivity,
-} from '../../../server/security-manager'
+} from '../../../server/security-manager.server'
 import {
   FlowBindingService,
   objectScopeKey,
@@ -157,7 +157,7 @@ import {
   exchangePairingDeviceCode,
   lookupPairingByUserCode,
   requestPairing,
-} from '../../../server/pairing'
+} from '../../../server/pairing.server'
 import { auth as betterAuth, rawAuth } from '../../../server/auth'
 import { resolveBillingEmail, startCheckoutForUser } from '../../../server/billing/checkout-actions'
 import {
@@ -166,7 +166,7 @@ import {
 } from '../../../server/public-vault-safety'
 import { trustedClientIp } from '../../../server/client-ip'
 import { claimCouponForUser } from '../../../server/billing/coupons.server'
-import { exportAccountDataForUser } from '../../../server/data-transfer'
+import { exportAccountDataForUser } from '../../../server/data-transfer.server'
 import { readPublicIdea } from '../../../server/public.server'
 import {
   auditActorFromBearer,
@@ -182,7 +182,7 @@ import {
   restoreTrashItemForUser,
 } from '../../../server/trash.server'
 import { listAdminAuditLogsForUser } from '../../../server/admin-audit'
-import { runAdminOperation } from '../../../server/admin'
+import { runAdminOperation } from '../../../server/admin.server'
 import {
   ActorAuthError,
   bootstrapActor,

@@ -181,7 +181,7 @@ vi.mock('./audit', () => ({
   auditRequestMetaFromHeaders: mocks.auditRequestMetaFromHeaders,
 }))
 vi.mock('./email', () => ({ appUrl: mocks.appUrl, sendLoopsEmail: mocks.sendLoopsEmail }))
-vi.mock('./telegram', () => ({ dispatchTelegramNotification: mocks.dispatchTelegramNotification }))
+vi.mock('./telegram.server', () => ({ dispatchTelegramNotification: mocks.dispatchTelegramNotification }))
 vi.mock('../lib/vault-crypto', () => ({
   deriveMekFromMasterPassword: mocks.deriveMekFromMasterPassword,
 }))
@@ -192,7 +192,7 @@ vi.mock('./passkey-lockdown', () => ({
   getLockedAccountPasskeyOptions: mocks.getLockedAccountPasskeyOptions,
   verifyLockedAccountPasskey: mocks.verifyLockedAccountPasskey,
 }))
-vi.mock('./pairing', () => ({ invalidatePairingsForUser: mocks.invalidatePairingsForUser }))
+vi.mock('./pairing.server', () => ({ invalidatePairingsForUser: mocks.invalidatePairingsForUser }))
 
 import {
   activateAccountLockdown,
@@ -203,7 +203,7 @@ import {
   verifyLockdownMasterpass,
   verifyLockdownPasskey,
   verifyLockdownTwoFactor,
-} from './account-lockdown'
+} from './account-lockdown.server'
 
 const reject = (error: unknown) => ({ __reject: error })
 

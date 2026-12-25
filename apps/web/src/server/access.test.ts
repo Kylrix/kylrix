@@ -151,7 +151,7 @@ vi.mock('./billing/entitlements', () => ({
   assertProFeature: mocks.assertProFeature,
   resolveUserPlanContext: mocks.resolveUserPlanContext,
 }))
-vi.mock('./workspaces', () => ({
+vi.mock('./workspaces.server', () => ({
   getWorkspaceAccess: mocks.getWorkspaceAccess,
 }))
 
@@ -182,8 +182,8 @@ import {
   resolveUserResourceAccess,
   updateCollaboratorToken,
   userResourcePermission,
-} from './access'
-import type { CollabResource } from './access'
+} from './access.server'
+import type { CollabResource } from './access.server'
 import type { BearerAuth, TokenGrantView, TokenView } from './pats'
 
 function queue(tableName: string, ...batches: unknown[][]) {

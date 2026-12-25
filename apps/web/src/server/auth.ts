@@ -190,7 +190,7 @@ async function sendOtpEmail(
 }
 
 async function sendOtpToTelegram(userId: string, otp: string, label: string): Promise<boolean> {
-  const { dispatchTelegramNotification } = await import('./telegram')
+  const { dispatchTelegramNotification } = await import('./telegram.server')
   const text = `🔐 <b>${label}</b>\n\nYour one-time code is <code>${otp}</code>\n\nIt expires in 5 minutes. Never share it with anyone.`
   return dispatchTelegramNotification(userId, text, { notificationType: 'standard', title: label })
 }

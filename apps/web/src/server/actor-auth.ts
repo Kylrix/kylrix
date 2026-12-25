@@ -19,7 +19,7 @@ import { appUrl, sendLoopsEmail } from './email'
 import { invalidateUserPlanContext, resolveUserPlanContext } from './billing/entitlements'
 import { UNVERIFIED_RATE_LIMITS, rateLimitsForTier } from './rate-limits'
 import type { RateLimitWindow } from './rate-limits'
-import { ensurePersonalWorkspace } from './workspaces'
+import { ensurePersonalWorkspace } from './workspaces.server'
 import { purgeAccountById } from './unverified-cleanup'
 import {
   UsernameClaimError,

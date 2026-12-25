@@ -200,7 +200,7 @@ vi.mock('./rate-limits', () => ({
   UNVERIFIED_RATE_LIMITS: mocks.UNVERIFIED_RATE_LIMITS,
   rateLimitsForTier: (...args: unknown[]) => mocks.rateLimitsForTier(...args),
 }))
-vi.mock('./workspaces', () => ({
+vi.mock('./workspaces.server', () => ({
   ensurePersonalWorkspace: (...args: unknown[]) =>
     mocks.ensurePersonalWorkspace(...args),
 }))

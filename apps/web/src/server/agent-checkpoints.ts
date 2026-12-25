@@ -2,7 +2,7 @@ import { ulid } from '@kylrix/protocol'
 import { and, asc, desc, eq, gt, sql } from 'drizzle-orm'
 import { db } from './db/client'
 import { agenticSessionCheckpoints, agenticSessions, workspaceObjects, workspaces } from './db/schema'
-import { getWorkspaceCapabilities } from './workspaces'
+import { getWorkspaceCapabilities } from './workspaces.server'
 
 export const CHECKPOINT_SUMMARY_MAX = 8_000
 export const CHECKPOINT_STATE_MAX = 24_000
