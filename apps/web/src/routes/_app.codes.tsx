@@ -484,9 +484,9 @@ function TotpPage() {
   const scopedItems = useMemo(
     () =>
       keychainAllowed
-        ? allItems.filter((item) => vaultItemMatchesScope(item, activeScope))
+        ? allItems.filter((item) => vaultItemMatchesScope(item, activeScope, userId))
         : [],
-    [allItems, activeScope, keychainAllowed],
+    [allItems, activeScope, keychainAllowed, userId],
   )
 
   useEffect(() => {

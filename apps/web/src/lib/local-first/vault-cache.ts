@@ -38,6 +38,7 @@ export function vaultTotpFallbackKey(userId: string): string {
 export function vaultItemMatchesScope(
   row: ScopeableRow | null | undefined,
   scope?: string | null,
+  personalWorkspaceId?: string | null,
 ): boolean {
   if (!row || typeof row !== 'object') return false
   const workspaceIds = new Set<string>()
@@ -47,7 +48,12 @@ export function vaultItemMatchesScope(
     if (typeof id === 'string' && id) workspaceIds.add(id)
   }
   if (!scope || scope === 'personal') {
-    return workspaceIds.size === 0 && !row.isWorkspace
+    if (workspaceIds.size === 0) return !row.isWorkspace
+    if (!personalWorkspaceId) return false
+    for (const id of workspaceIds) {
+      if (id !== personalWorkspaceId) return false
+    }
+    return true
   }
   return workspaceIds.has(scope)
 }
@@ -92,6 +98,7 @@ async function readScopedCache<T extends LocalRow & ScopeableRow>(
   key: string,
   fallbackKey: string,
   scope?: string | null,
+  personalWorkspaceId?: string | null,
 ): Promise<ScopedCacheRead<T>> {
   const scopedEntry = await readCacheEntry<T>(key)
   const scoped = scopeableRows<T>(scopedEntry?.items)
@@ -102,7 +109,7 @@ async function readScopedCache<T extends LocalRow & ScopeableRow>(
   const fallback = scopeableRows<T>(fallbackEntry?.items)
   if (fallback.length > 0) {
     return {
-      items: fallback.filter((row) => vaultItemMatchesScope(row, scope)),
+      items: fallback.filter((row) => vaultItemMatchesScope(row, scope, personalWorkspaceId)),
       savedAt: fallbackEntry?.savedAt ?? null,
       fromFallback: true,
     }
@@ -123,6 +130,7 @@ export async function readVaultSecretsCache(
     vaultSecretsCacheKey(userId, scope),
     vaultSecretsFallbackKey(userId),
     scope,
+    userId,
   )
 }
 
@@ -135,7 +143,7 @@ export async function writeVaultSecretsCache(
   const all = sortVaultRows(dedupeById(scopeableRows<VaultSecretRow & ScopeableRow>(rows) as VaultSecretRow[]))
   const scopedKey = vaultSecretsCacheKey(userId, scope)
   const fallbackKey = vaultSecretsFallbackKey(userId)
-  const scoped = all.filter((row) => vaultItemMatchesScope(row, scope))
+  const scoped = all.filter((row) => vaultItemMatchesScope(row, scope, userId))
   await writeCache(scopedKey, scoped)
   await writeCache(fallbackKey, all)
   return scoped
@@ -150,6 +158,7 @@ export async function readVaultTotpCache(
     vaultTotpCacheKey(userId, scope),
     vaultTotpFallbackKey(userId),
     scope,
+    userId,
   )
 }
 
@@ -162,7 +171,7 @@ export async function writeVaultTotpCache(
   const all = sortTotpRows(dedupeById(scopeableRows<TotpSecretRow & ScopeableRow>(rows) as TotpSecretRow[]))
   const scopedKey = vaultTotpCacheKey(userId, scope)
   const fallbackKey = vaultTotpFallbackKey(userId)
-  const scoped = all.filter((row) => vaultItemMatchesScope(row, scope))
+  const scoped = all.filter((row) => vaultItemMatchesScope(row, scope, userId))
   await writeCache(scopedKey, scoped)
   await writeCache(fallbackKey, all)
   return scoped
@@ -210,7 +219,7 @@ async function upsertVaultCacheRow(userId: string, row: VaultSecretRow): Promise
     const winner =
       chooseMergeRow<LocalRow>(existing.find((item) => item.id === row.id), row) ?? row
     const filtered = existing.filter((item) => item.id !== row.id)
-    if (vaultItemMatchesScope(winner as VaultSecretRow, scope)) filtered.push(winner as VaultSecretRow)
+    if (vaultItemMatchesScope(winner as VaultSecretRow, scope, userId)) filtered.push(winner as VaultSecretRow)
     await writeCache(key, sortVaultRows(filtered))
   }
 }
@@ -267,7 +276,7 @@ async function upsertTotpCacheRow(userId: string, row: TotpSecretRow): Promise<v
     const winner =
       chooseMergeRow<LocalRow>(existing.find((item) => item.id === row.id), row) ?? row
     const filtered = existing.filter((item) => item.id !== row.id)
-    if (vaultItemMatchesScope(winner as TotpSecretRow, scope)) filtered.push(winner as TotpSecretRow)
+    if (vaultItemMatchesScope(winner as TotpSecretRow, scope, userId)) filtered.push(winner as TotpSecretRow)
     await writeCache(key, sortTotpRows(filtered))
   }
 }

@@ -245,9 +245,9 @@ function VaultPage() {
   const scoped = useMemo(
     () =>
       keychainAllowed
-        ? allSecrets.filter((item) => vaultItemMatchesScope(item, activeScope))
+        ? allSecrets.filter((item) => vaultItemMatchesScope(item, activeScope, userId))
         : [],
-    [allSecrets, activeScope, keychainAllowed],
+    [allSecrets, activeScope, keychainAllowed, userId],
   )
 
   const types = useMemo(() => {
