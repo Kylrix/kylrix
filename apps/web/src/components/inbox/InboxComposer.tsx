@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { KeyboardEvent, RefObject } from 'react'
+import type { KeyboardEvent, ReactNode, RefObject } from 'react'
 import { Bot, Hash, MessageSquare, Users } from 'lucide-react'
 import type { AgentIdentity, InboxChannel, InboxParticipant, InboxThread } from '../../lib/inbox'
 import { INBOX_EVERYONE_MENTION, normalizeChannelSlug } from '../../lib/inbox'
 import { useLiveUserSearch } from '../../lib/local-first/user-search'
+import { IdentityAvatar } from '../common/IdentityAvatar'
 
 type Trigger = {
   symbol: '@' | '#'
@@ -31,6 +32,15 @@ type Props = {
   threads: InboxThread[]
   textareaRef?: RefObject<HTMLTextAreaElement | null>
   disabled?: boolean
+  identity?: {
+    name: string
+    username?: string | null
+    image?: string | null
+    userId?: string | null
+    isAgent?: boolean
+  } | null
+  onIdentityClick?: () => void
+  trailing?: ReactNode
 }
 
 function detectTrigger(value: string, caret: number): Trigger | null {
@@ -135,6 +145,9 @@ export function InboxComposer({
   threads,
   textareaRef,
   disabled,
+  identity,
+  onIdentityClick,
+  trailing,
 }: Props) {
   const [caret, setCaret] = useState(value.length)
   const [dismissed, setDismissed] = useState(false)
@@ -304,22 +317,59 @@ export function InboxComposer({
           </div>
         </div>
       )}
-      <textarea
-        ref={effectiveRef}
-        value={value}
-        disabled={disabled}
-        onChange={(event) => {
-          onChange(event.target.value)
-          syncCaret(event.target)
-        }}
-        onSelect={(event) => syncCaret(event.currentTarget)}
-        onKeyUp={(event) => syncCaret(event.currentTarget)}
-        onClick={(event) => syncCaret(event.currentTarget)}
-        onKeyDown={handleKeyDown}
-        rows={1}
-        placeholder={placeholder}
-        className="max-h-28 min-h-9 w-full resize-y rounded-xl border border-white/10 bg-black px-3 py-2 text-[13px] text-white outline-none placeholder:text-white/45 focus:border-[var(--ob-primary)] disabled:opacity-50"
-      />
+      <div
+        className={`flex items-end rounded-xl border border-white/10 bg-black transition-colors focus-within:border-[var(--ob-primary)] ${
+          disabled ? 'opacity-50' : ''
+        }`}
+      >
+        {identity && onIdentityClick && (
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={onIdentityClick}
+            aria-label={`Send as ${identity.name}`}
+            title={`Send as ${identity.name}`}
+            className="mb-1 ml-1.5 flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-white/10 bg-[var(--ob-surface)] text-white transition-colors hover:border-white/30 disabled:cursor-not-allowed"
+          >
+            <span className="relative inline-flex">
+              <IdentityAvatar
+                src={identity.image}
+                userId={identity.userId}
+                displayName={identity.name}
+                username={identity.username}
+                size={20}
+                borderRadius={5}
+              />
+              {identity.isAgent && (
+                <span className="absolute -right-1 -bottom-1 flex h-3.5 w-3.5 items-center justify-center rounded-full border border-white/20 bg-black text-white">
+                  <Bot size={8} />
+                </span>
+              )}
+            </span>
+          </button>
+        )}
+        <textarea
+          ref={effectiveRef}
+          value={value}
+          disabled={disabled}
+          onChange={(event) => {
+            onChange(event.target.value)
+            syncCaret(event.target)
+          }}
+          onSelect={(event) => syncCaret(event.currentTarget)}
+          onKeyUp={(event) => syncCaret(event.currentTarget)}
+          onClick={(event) => syncCaret(event.currentTarget)}
+          onKeyDown={handleKeyDown}
+          rows={1}
+          placeholder={placeholder}
+          className={`max-h-28 min-h-9 min-w-0 flex-1 resize-y bg-transparent py-2 pr-3 text-[13px] text-white outline-none placeholder:text-white/45 ${
+            identity && onIdentityClick ? 'pl-1.5' : 'pl-3'
+          }`}
+        />
+        {trailing && (
+          <span className="mb-1 mr-2 flex shrink-0 items-center self-center">{trailing}</span>
+        )}
+      </div>
     </div>
   )
 }

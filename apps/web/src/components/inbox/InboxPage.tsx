@@ -3,6 +3,7 @@ import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react'
 import {
   BellOff,
   Bot,
+  ChevronDown,
   ChevronLeft,
   Copy,
   FolderKanban,
@@ -85,6 +86,7 @@ import {
 import { InboxNewConversation } from './InboxNewConversation'
 import { InboxAgentsPanel } from './InboxAgentsPanel'
 import { InboxComposer } from './InboxComposer'
+import { InboxChannelsSidebar, InboxIdentitySidebar } from './InboxPickers'
 import { useContextMenu } from '../context-menu/ContextMenuProvider'
 
 type Props = {
@@ -586,6 +588,8 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null)
   const [showAgents, setShowAgents] = useState(false)
   const [newOpen, setNewOpen] = useState(false)
+  const [identityPickerOpen, setIdentityPickerOpen] = useState(false)
+  const [channelPickerOpen, setChannelPickerOpen] = useState(false)
   const [identityId, setIdentityId] = useState('')
   const [channelId, setChannelId] = useState<string | null>(null)
   const [channelDraft, setChannelDraft] = useState('')
@@ -824,6 +828,7 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
     setActiveThreadId(null)
     setShowAgents(false)
     setReplyTarget(null)
+    setChannelPickerOpen(false)
   }, [selectedId])
 
   useEffect(() => {
@@ -1681,19 +1686,18 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
                       : ''}
                   </p>
                 </div>
-                {selectedHasChannels && conversationChannels.length > 1 && (
-                  <select
-                    value={activeChannel?.id ?? ''}
-                    onChange={(event) => setChannelId(event.target.value)}
-                    aria-label="Channel"
-                    className="h-8 max-w-[120px] rounded-lg border border-white/10 bg-black px-2 text-xs text-white outline-none md:hidden"
+                {selectedHasChannels && (
+                  <button
+                    type="button"
+                    onClick={() => setChannelPickerOpen(true)}
+                    aria-label="Switch channel"
+                    title="Switch channel"
+                    className="flex h-8 max-w-[140px] shrink-0 items-center gap-1 rounded-lg border border-white/10 bg-black px-2 text-xs font-medium text-white hover:border-white/30 md:hidden"
                   >
-                    {conversationChannels.map((channel) => (
-                      <option key={channel.id} value={channel.id}>
-                        #{channel.name}
-                      </option>
-                    ))}
-                  </select>
+                    <Hash size={12} className="shrink-0" />
+                    <span className="truncate">{activeChannel?.name ?? 'Channels'}</span>
+                    <ChevronDown size={12} className="shrink-0" />
+                  </button>
                 )}
                 {selectedConversationUnread && (
                   <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--ob-primary)]" />
@@ -1874,45 +1878,37 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
                   </div>
                 )}
                 <div className="flex items-end gap-2">
-                  <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                    <div className="flex items-center gap-1.5">
-                      <label className="flex items-center gap-1.5 text-[10px] font-medium text-white">
-                        <span className="font-mono uppercase tracking-[0.12em]">As</span>
-                        <select
-                          value={identityId}
-                          onChange={(event) => handleIdentityChange(event.target.value)}
-                          className="h-7 max-w-[180px] rounded-lg border border-white/10 bg-black px-2 text-[11px] text-white outline-none"
-                          aria-label="Send as"
-                        >
-                          <option value="">
-                            {user.name || user.username || 'Me'}
-                          </option>
-                          {ownedAgents.map((agent) => (
-                            <option key={agent.id} value={agent.id}>
-                              {agent.name} (@{agent.username ?? agent.id.slice(0, 8)})
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      {mek && encryptionEligible(selectedConversation, user.id, ownedAgents) && (
+                  <InboxComposer
+                    value={composerText}
+                    onChange={setComposerText}
+                    onSubmit={() => void sendMainMessage()}
+                    placeholder={`Message ${selectedHasChannels && activeChannel ? `#${activeChannel.name}` : selectedTitle}`}
+                    participants={selectedConversation.participants}
+                    agents={mentionAgents}
+                    channels={conversationChannels}
+                    threads={conversationThreads}
+                    textareaRef={composerRef}
+                    disabled={sending}
+                    identity={
+                      actor
+                        ? {
+                            name: actor.name,
+                            username: actor.username,
+                            image: actor.image,
+                            userId: actor.id,
+                            isAgent: actor.kind === 'agent',
+                          }
+                        : null
+                    }
+                    onIdentityClick={() => setIdentityPickerOpen(true)}
+                    trailing={
+                      mek && encryptionEligible(selectedConversation, user.id, ownedAgents) ? (
                         <span className="inline-flex items-center gap-1 rounded-full border border-white/10 px-1.5 py-0.5 font-mono text-[9px] text-white">
                           <Lock size={9} /> encrypted
                         </span>
-                      )}
-                    </div>
-                    <InboxComposer
-                      value={composerText}
-                      onChange={setComposerText}
-                      onSubmit={() => void sendMainMessage()}
-                      placeholder={`Message ${selectedHasChannels && activeChannel ? `#${activeChannel.name}` : selectedTitle}`}
-                      participants={selectedConversation.participants}
-                      agents={mentionAgents}
-                      channels={conversationChannels}
-                      threads={conversationThreads}
-                      textareaRef={composerRef}
-                      disabled={sending}
-                    />
-                  </div>
+                      ) : undefined
+                    }
+                  />
                   <button
                     type="button"
                     disabled={sending || !composerText.trim()}
@@ -2094,6 +2090,24 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
           </div>
         )}
 
+        <InboxIdentitySidebar
+          open={identityPickerOpen}
+          onClose={() => setIdentityPickerOpen(false)}
+          user={user}
+          agents={ownedAgents}
+          identityId={identityId}
+          onSelect={handleIdentityChange}
+        />
+        {selectedConversation && supportsChannels(selectedConversation) && (
+          <InboxChannelsSidebar
+            open={channelPickerOpen}
+            onClose={() => setChannelPickerOpen(false)}
+            conversation={selectedConversation}
+            actor={actor ? { id: actor.id, asAgentId: actor.asAgentId } : null}
+            activeChannelId={activeChannel?.id ?? null}
+            onSelect={setChannelId}
+          />
+        )}
         <InboxNewConversation
           open={newOpen}
           user={user}
