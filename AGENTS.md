@@ -8,6 +8,7 @@ Instructions for agents and humans building Kylrix. Keep this file short; deeper
 - Read the relevant `product-context` ideas before large changes. Access via hosted MCP `https://kylrix.tech/mcp` (preferred) or the `kylrix` CLI/MCP bridge.
 - **Contributors should request access to that workspace** if they need the full context. A self-serve access-request flow (form/flow pipeline, built on Kylrix) is being worked on; ask a maintainer in the meantime.
 - When facts change, **update the relevant Kylrix idea directly** instead of adding new repo skill files for product context. Workspace notes can lag the code; the live code and `ARCHITECTURE.md` win.
+- **Agent inbox comms:** message only the `kylrix` and `distribution` workspace inboxes unless the user explicitly says otherwise; access to other workspaces is not permission to message there.
 
 ## Sources of truth
 
