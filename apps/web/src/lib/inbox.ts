@@ -223,7 +223,7 @@ export function inboxTypeSupportsChannels(inboxType: string): boolean {
 function participantUsernameLabel(participant: InboxParticipant): string {
   const username = participant.username?.trim().replace(/^@+/, '')
   if (username) return `@${username}`
-  return participant.name?.trim() || participant.id
+  return participant.name.trim() || participant.id
 }
 
 export function conversationDisplayName(
@@ -236,7 +236,7 @@ export function conversationDisplayName(
   if (conversation.inboxType === 'direct' || conversation.inboxType === 'agent_direct') {
     const partner =
       conversation.participants.find((participant) => participant.id !== viewerId) ??
-      conversation.participants[0]
+      conversation.participants.at(0)
     return partner ? participantUsernameLabel(partner) : 'Direct message'
   }
   const normalizedName = (conversation.name ?? '').trim().toLowerCase()
@@ -253,7 +253,7 @@ export function conversationDisplayName(
   if (conversation.inboxType === 'personal') {
     const self =
       conversation.participants.find((participant) => participant.id === viewerId) ??
-      conversation.participants[0]
+      conversation.participants.at(0)
     return self ? participantUsernameLabel(self) : 'Personal'
   }
   const others = conversation.participants.filter((participant) => participant.id !== viewerId)

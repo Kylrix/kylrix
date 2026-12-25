@@ -409,7 +409,7 @@ async function workspaceParticipantIdsMap(
 function principalUsernameLabel(participant: PrincipalProfile): string {
   const username = participant.username?.trim().replace(/^@+/, '')
   if (username) return `@${username}`
-  return participant.name?.trim() || participant.id
+  return participant.name.trim() || participant.id
 }
 
 function cleanWorkspaceChatName(raw: string | null | undefined): string {
@@ -476,11 +476,11 @@ async function toConversationDtos(
       members.find((member) => member.userId === preferredPrincipal) ??
       members.find((member) => viewerSet.has(member.userId)) ??
       null
-    const workspaceMembers =
+    const workspaceParticipantIds =
       row.inboxType === 'workspace' && row.workspaceId
         ? (workspaceParticipants.get(row.workspaceId) ?? [])
         : []
-    const isWorkspaceParticipant = workspaceMembers.some((id) => viewerSet.has(id))
+    const isWorkspaceParticipant = workspaceParticipantIds.some((id) => viewerSet.has(id))
     const canTrackUnread = Boolean(membership || isWorkspaceParticipant)
     const lastReadAt = membership?.lastReadAt ?? null
     const lastSender = row.lastMessageSenderId
@@ -525,9 +525,9 @@ async function toConversationDtos(
     } else if (dto.inboxType === 'personal') {
       const self =
         participants.find((participant) => participant.id === preferredPrincipal) ??
-        participants[0]
+        participants.at(0)
       if (self) dto.name = principalUsernameLabel(self)
-    } else if (dto.inboxType === 'group') {
+    } else {
       const normalizedName = (dto.name ?? '').trim().toLowerCase()
       if (
         !dto.name?.trim() ||
