@@ -197,7 +197,7 @@ It's raining agents right now, so we simplified this stuff like crazyyy. All you
 
 Connect any MCP-capable agent. No more raw API keys sitting in prompts, or constantly re-explaining context every session. Your agent tracks its goals and ideas as it works, so the next session picks up from there.
 
-Email sucks, so I won't be disturbing you for a long time (don't even like sending them myself). If you've got anything to say, join the Discord [https://discord.gg/YjF5yCBCmx](https://discord.gg/YjF5yCBCmx) or reach out on X [https://x.com/nathfavour](https://x.com/nathfavour). No promises I'll reply, but I'm there.
+Email sucks, so I won't be disturbing you for a long time (don't even like sending them myself). If you've got anything to say, join the Discord [https://discord.gg/YjF5yCBCmx](https://discord.gg/YjF5yCBCmx) or reach out on X [https://x.com/nathfavour_](https://x.com/nathfavour_). No promises I'll reply, but I'm there.
 
 You probably don't wanna be reading all of this right now anyway. Merry Christmas btw 🎄 go have fun. Ciao!
 
@@ -261,6 +261,7 @@ const EMAIL_COLORS = {
   quoteBackground: '#1c1a18',
   accent: '#6366f1',
   accentDark: '#4f46e5',
+  link: '#818cf8',
   buttonBackground: '#6366f1',
   buttonText: '#ffffff',
 } as const
@@ -307,7 +308,11 @@ function renderInline(
     cursor = match.index + match[0].length
     if (match[1] !== undefined) {
       const inner = renderInline(match[1], mode, username)
-      output += lmx ? `<Strong>${inner}</Strong>` : `<strong>${inner}</strong>`
+      if (lmx && /^<Link\b[\s\S]*<\/Link>$/.test(inner)) {
+        output += inner
+      } else {
+        output += lmx ? `<Strong>${inner}</Strong>` : `<strong>${inner}</strong>`
+      }
       continue
     }
     if (match[2] !== undefined) {
@@ -325,7 +330,7 @@ function renderInline(
       if (lmx) {
         output += `<Link href="${escapeHtml(href)}">${label}</Link>`
       } else {
-        output += `<a href="${escapeHtml(href)}" style="color:${EMAIL_COLORS.text};font-weight:600;text-decoration:underline;">${label}</a>`
+        output += `<a href="${escapeHtml(href)}" style="color:${EMAIL_COLORS.link};font-weight:600;text-decoration:underline;">${label}</a>`
       }
       continue
     }
@@ -341,7 +346,7 @@ function renderInline(
     } else if (mode === 'lmx-transactional') {
       output += '<Link href="{data.unsubscribe_link}">Unsubscribe</Link>'
     } else {
-      output += `<a href="#unsubscribe" style="color:${EMAIL_COLORS.text};font-weight:600;text-decoration:underline;">Unsubscribe</a>`
+      output += `<a href="#unsubscribe" style="color:${EMAIL_COLORS.link};font-weight:600;text-decoration:underline;">Unsubscribe</a>`
     }
   }
   if (cursor < source.length) output += escapeHtml(source.slice(cursor))
@@ -534,7 +539,7 @@ function renderBlockHtml(block: EmailBlock, username: string): string {
   return `<p style="margin:0 0 16px;font-size:16px;line-height:1.65;color:${EMAIL_COLORS.text};">${content}</p>`
 }
 
-const LMX_STYLE = `<Style bodyColor="${EMAIL_COLORS.bodyBackground}" backgroundColor="${EMAIL_COLORS.pageBackground}" backgroundXPadding="0" backgroundYPadding="0" bodyXPadding="24" bodyYPadding="24" bodyFontFamily="DM Sans" bodyFontCategory="ui-sans-serif" textBaseColor="${EMAIL_COLORS.text}" textBaseFontSize="16" textBaseLineHeight="165" textLinkColor="${EMAIL_COLORS.text}" heading1Color="${EMAIL_COLORS.strongText}" heading1FontSize="28" heading1LineHeight="120" heading2Color="${EMAIL_COLORS.strongText}" heading2FontSize="21" heading2LineHeight="130" heading3Color="${EMAIL_COLORS.strongText}" heading3FontSize="17" heading3LineHeight="140" buttonBodyColor="${EMAIL_COLORS.buttonBackground}" buttonTextColor="${EMAIL_COLORS.buttonText}" buttonBorderRadius="12" buttonBodyXPadding="20" buttonBodyYPadding="12" buttonTextFontSize="15" buttonTextFormat="1" dividerColor="${EMAIL_COLORS.border}" dividerBorderWidth="1" />`
+const LMX_STYLE = `<Style bodyColor="${EMAIL_COLORS.bodyBackground}" backgroundColor="${EMAIL_COLORS.pageBackground}" backgroundXPadding="0" backgroundYPadding="0" bodyXPadding="24" bodyYPadding="24" bodyFontFamily="DM Sans" bodyFontCategory="ui-sans-serif" textBaseColor="${EMAIL_COLORS.text}" textBaseFontSize="16" textBaseLineHeight="165" textLinkColor="${EMAIL_COLORS.link}" heading1Color="${EMAIL_COLORS.strongText}" heading1FontSize="28" heading1LineHeight="120" heading2Color="${EMAIL_COLORS.strongText}" heading2FontSize="21" heading2LineHeight="130" heading3Color="${EMAIL_COLORS.strongText}" heading3FontSize="17" heading3LineHeight="140" buttonBodyColor="${EMAIL_COLORS.buttonBackground}" buttonTextColor="${EMAIL_COLORS.buttonText}" buttonBorderRadius="12" buttonBodyXPadding="20" buttonBodyYPadding="12" buttonTextFontSize="15" buttonTextFormat="1" dividerColor="${EMAIL_COLORS.border}" dividerBorderWidth="1" />`
 
 export function buildAdminEmailLmx(
   body: string,

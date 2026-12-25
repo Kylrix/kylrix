@@ -1350,6 +1350,7 @@ async function ensureAdminEmailReady(): Promise<void> {
   const senderRefreshKey = 'email_template_sender_refresh_v3'
   const subjectRefreshKey = 'email_template_subject_refresh_v4'
   const copyRefreshKeyV5 = 'email_template_copy_refresh_v5'
+  const copyRefreshKeyV6 = 'email_template_copy_refresh_v6'
   const legacyId = 'tpl_founder_christmas'
   const markers = await db
     .select({ key: schema.adminEmailSettings.key })
@@ -1363,6 +1364,7 @@ async function ensureAdminEmailReady(): Promise<void> {
         senderRefreshKey,
         subjectRefreshKey,
         copyRefreshKeyV5,
+        copyRefreshKeyV6,
       ]),
     )
   const markerKeys = new Set(markers.map((marker) => marker.key))
@@ -1536,6 +1538,30 @@ async function ensureAdminEmailReady(): Promise<void> {
       await db
         .insert(schema.adminEmailSettings)
         .values({ key: copyRefreshKeyV5, value: now, updatedAt: now })
+        .onConflictDoNothing()
+    }
+    if (!markerKeys.has(copyRefreshKeyV6)) {
+      const seededRows = await db
+        .select()
+        .from(schema.adminEmailTemplates)
+        .where(eq(schema.adminEmailTemplates.id, DEFAULT_EMAIL_TEMPLATE_ID))
+        .limit(1)
+      const seeded = seededRows.at(0)
+      if (seeded && /https:\/\/x\.com\/nathfavour(?![\w_])/.test(seeded.body)) {
+        await db
+          .update(schema.adminEmailTemplates)
+          .set({
+            body: seeded.body.replace(
+              /https:\/\/x\.com\/nathfavour(?![\w_])/g,
+              'https://x.com/nathfavour_',
+            ),
+            updatedAt: now,
+          })
+          .where(eq(schema.adminEmailTemplates.id, DEFAULT_EMAIL_TEMPLATE_ID))
+      }
+      await db
+        .insert(schema.adminEmailSettings)
+        .values({ key: copyRefreshKeyV6, value: now, updatedAt: now })
         .onConflictDoNothing()
     }
     return
