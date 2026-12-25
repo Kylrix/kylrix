@@ -3,14 +3,15 @@ import {
   AlertTriangle,
   CheckCircle2,
   ExternalLink,
+  Eye,
   FileText,
+  Filter,
   ListPlus,
   Loader2,
   Mail,
   PenLine,
   Plus,
   RefreshCw,
-  Search,
   ShieldCheck,
   Trash2,
   Users,
@@ -62,11 +63,7 @@ import {
   ADMIN_BTN_DANGER,
   ADMIN_BTN_GHOST,
   ADMIN_BTN_PRIMARY,
-  ADMIN_CARD,
-  ADMIN_CARD_TIGHT,
-  ADMIN_INPUT,
   ADMIN_LABEL,
-  ADMIN_STAT_CARD,
   ErrorNotice,
   StatusPill,
   errorMessage,
@@ -75,6 +72,18 @@ import {
 } from './AdminUi'
 
 const ACCENT = '#6366F1'
+const RECIPIENT_LIMIT = 200
+
+const SECTION_BLACK =
+  'rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-4 sm:p-5'
+const SECTION_GREY =
+  'rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4 sm:p-5'
+const PANEL_BLACK = 'rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)]'
+const PANEL_GREY = 'rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)]'
+const SMALL_BTN =
+  'inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[var(--ob-border)] px-2.5 py-1.5 text-[10px] font-bold text-white transition-colors hover:border-[var(--ob-border-strong)] disabled:cursor-not-allowed disabled:opacity-45'
+const SMALL_BTN_SURFACE = `${SMALL_BTN} bg-[var(--ob-surface)]`
+const SMALL_BTN_CANVAS = `${SMALL_BTN} bg-[var(--ob-canvas)]`
 
 type TemplateSyncState = 'unsynced' | 'synced' | 'stale'
 
@@ -136,6 +145,8 @@ export function AdminEmailPanel() {
     | { mode: 'edit'; template: AdminEmailTemplate }
     | null
   >(null)
+  const [previewOpen, setPreviewOpen] = useState(false)
+  const [filterOpen, setFilterOpen] = useState(false)
   const [listEditorOpen, setListEditorOpen] = useState(false)
   const [booting, setBooting] = useState(true)
   const [refreshingLoops, setRefreshingLoops] = useState(false)
@@ -158,7 +169,7 @@ export function AdminEmailPanel() {
         listAdminEmailTemplates(),
         getAdminEmailLoopsStatus(),
         listAdminEmailRecipients({
-          data: { search: '', verifiedOnly: true, limit: 100 },
+          data: { search: '', verifiedOnly: true, limit: RECIPIENT_LIMIT },
         }),
       ])
       if (!active) return
@@ -231,10 +242,15 @@ export function AdminEmailPanel() {
   )
 
   const selectedRecipientIds = useMemo(
-    () =>
-      Object.keys(selectedRecipients).filter((id) => selectedRecipients[id]),
+    () => Object.keys(selectedRecipients).filter((id) => selectedRecipients[id]),
     [selectedRecipients],
   )
+
+  const recipients = recipientList?.recipients ?? []
+  const allLoadedSelected =
+    recipients.length > 0 && recipients.every((recipient) => selectedRecipients[recipient.id])
+  const trimmedSearch = search.trim()
+  const filterActive = Boolean(trimmedSearch) || !verifiedOnly
 
   const previewHtml = useMemo(
     () => renderAdminEmailPreviewHtml(selectedTemplate?.body ?? '', previewUsername || 'there'),
@@ -246,7 +262,7 @@ export function AdminEmailPanel() {
     setError(null)
     try {
       const result = await listAdminEmailRecipients({
-        data: { search: searchValue, verifiedOnly: verifiedValue, limit: 100 },
+        data: { search: searchValue, verifiedOnly: verifiedValue, limit: RECIPIENT_LIMIT },
       })
       setRecipientList(result)
     } catch (caught) {
@@ -254,6 +270,13 @@ export function AdminEmailPanel() {
     } finally {
       setLoadingRecipients(false)
     }
+  }
+
+  const applyRecipientFilter = (searchValue: string, verifiedValue: boolean) => {
+    setSearch(searchValue.trim())
+    setVerifiedOnly(verifiedValue)
+    setSelectedRecipients({})
+    void loadRecipients(searchValue.trim(), verifiedValue)
   }
 
   const refreshLoopsStatus = async () => {
@@ -278,7 +301,7 @@ export function AdminEmailPanel() {
         listAdminEmailTemplates(),
         getAdminEmailLoopsStatus(),
         listAdminEmailRecipients({
-          data: { search: search.trim(), verifiedOnly, limit: 100 },
+          data: { search: trimmedSearch, verifiedOnly, limit: RECIPIENT_LIMIT },
         }),
       ])
       const errors: string[] = []
@@ -340,9 +363,9 @@ export function AdminEmailPanel() {
         data: {
           recipientIds: selectedRecipientIds,
           mailingListId: selectedListId || null,
-          search: search.trim(),
+          search: trimmedSearch,
           verifiedOnly,
-          limit: 100,
+          limit: RECIPIENT_LIMIT,
         },
       })
       setContactResult(result)
@@ -365,7 +388,8 @@ export function AdminEmailPanel() {
     setNotice(null)
     setCampaignResult(null)
     try {
-      const includeList = Boolean(selectedListId) || listTouched || !selectedTemplate.loopsCampaignId
+      const includeList =
+        Boolean(selectedListId) || listTouched || !selectedTemplate.loopsCampaignId
       const result = await syncAdminEmailCampaign({
         data: {
           templateId: selectedTemplate.id,
@@ -421,11 +445,13 @@ export function AdminEmailPanel() {
 
   const loopsConfigured = Boolean(loopsStatus?.configured)
   const selectedSyncState = selectedTemplate ? templateSyncState(selectedTemplate) : 'unsynced'
-  const campaignUrl = safeCampaignUrl(campaignResult?.campaign.url ?? selectedTemplate?.loopsCampaignUrl ?? null)
+  const campaignUrl = safeCampaignUrl(
+    campaignResult?.campaign.url ?? selectedTemplate?.loopsCampaignUrl ?? null,
+  )
 
   return (
-    <div className="flex flex-col gap-5 pb-10">
-      <section className={ADMIN_CARD}>
+    <div className="flex flex-col gap-4 pb-10">
+      <header className={SECTION_BLACK}>
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div className="flex items-start gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)]">
@@ -436,8 +462,8 @@ export function AdminEmailPanel() {
                 Email studio
               </h2>
               <p className="m-0 mt-1 max-w-2xl text-xs leading-5 font-medium text-white">
-                Curate recipients, manage templates, and sync contacts and draft campaigns to
-                Loops. Built for drafts first.
+                Curate recipients, edit templates, and sync contacts and Loops drafts. Sending
+                stays manual in Loops.
               </p>
             </div>
           </div>
@@ -452,59 +478,23 @@ export function AdminEmailPanel() {
           </button>
         </div>
 
-        <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-3">
-          <ShieldCheck size={16} className="mt-0.5 shrink-0 text-white" />
-          <p className="m-0 text-xs leading-5 font-medium text-white">
-            <span className="font-bold text-[var(--ob-text-strong)]">
-              Nothing here sends email.
-            </span>{' '}
-            Template, contact, and campaign actions stay inside Kylrix and Loops drafts. Open
-            the campaign in Loops and press send when you are ready.
-          </p>
-        </div>
-
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <div className={ADMIN_STAT_CARD}>
-            <span className={ADMIN_LABEL}>Templates</span>
-            <p className="m-0 mt-2 text-2xl leading-none font-black text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
-              {formatNumber(templates.length)}
-            </p>
-            <p className="m-0 mt-1 text-[11px] font-medium text-white">
-              Editable drafts and source copy
-            </p>
-          </div>
-          <div className={ADMIN_STAT_CARD}>
-            <span className={ADMIN_LABEL}>Verified audience</span>
-            <p className="m-0 mt-2 text-2xl leading-none font-black text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
-              {formatNumber(recipientList?.verifiedCount ?? 0)}
-            </p>
-            <p className="m-0 mt-1 text-[11px] font-medium text-white">
-              {formatNumber(recipientList?.rawTotal ?? 0)} matching current filter
-            </p>
-          </div>
-          <div className={ADMIN_STAT_CARD}>
-            <span className={ADMIN_LABEL}>Loops</span>
-            <div className="mt-2">
-              <StatusPill tone={loopsConfigured ? 'success' : 'warning'}>
-                {loopsConfigured ? 'Connected' : 'Not configured'}
-              </StatusPill>
-            </div>
-            <p className="m-0 mt-2 text-[11px] font-medium text-white">
-              {formatNumber(loopsStatus?.lists.length ?? 0)} mailing list
-              {(loopsStatus?.lists.length ?? 0) === 1 ? '' : 's'}
-            </p>
-          </div>
-          <div className={ADMIN_STAT_CARD}>
-            <span className={ADMIN_LABEL}>Username property</span>
-            <div className="mt-2">
-              <StatusPill tone={usernamePropertyReady ? 'success' : 'info'}>
-                {usernamePropertyReady ? 'Ready' : 'Created on sync'}
-              </StatusPill>
-            </div>
-            <p className="m-0 mt-2 text-[11px] font-medium text-white">
-              Used for personalized greetings
-            </p>
-          </div>
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-1.5 text-[11px] font-bold text-white">
+            <ShieldCheck size={13} />
+            Nothing here sends email
+          </span>
+          <span className="rounded-full border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-1.5 font-mono text-[10px] font-bold text-white uppercase">
+            {formatNumber(templates.length)} template{templates.length === 1 ? '' : 's'}
+          </span>
+          <span className="rounded-full border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-1.5 font-mono text-[10px] font-bold text-white uppercase">
+            {formatNumber(recipientList?.verifiedCount ?? 0)} verified
+          </span>
+          <StatusPill tone={loopsConfigured ? 'success' : 'warning'}>
+            Loops {loopsConfigured ? 'connected' : 'not configured'}
+          </StatusPill>
+          <StatusPill tone={usernamePropertyReady ? 'success' : 'info'}>
+            username {usernamePropertyReady ? 'ready' : 'created on sync'}
+          </StatusPill>
         </div>
 
         {error && <ErrorNotice message={error} className="mt-4" />}
@@ -514,256 +504,261 @@ export function AdminEmailPanel() {
             <p className="m-0 text-xs leading-5 font-medium text-white">{notice}</p>
           </div>
         )}
-      </section>
+      </header>
 
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
-        <section className={ADMIN_CARD}>
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <h3 className="m-0 text-sm font-black text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
-                Template library
-              </h3>
-              <p className="m-0 mt-0.5 text-[11px] font-medium text-white">
-                Select a template to preview and edit.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setEditor({ mode: 'create' })}
-              className={ADMIN_BTN_PRIMARY}
-            >
-              <Plus size={13} />
-              New
-            </button>
+      <section className={SECTION_GREY}>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <h3 className="m-0 text-sm font-black text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
+              Templates{' '}
+              <span className="font-mono text-[10px] font-bold text-white">
+                ({templates.length})
+              </span>
+            </h3>
+            <p className="m-0 mt-0.5 text-[11px] font-medium text-white">
+              Pick a template to review, edit, and sync as a Loops draft.
+            </p>
           </div>
+          <button
+            type="button"
+            onClick={() => setEditor({ mode: 'create' })}
+            className={ADMIN_BTN_PRIMARY}
+          >
+            <Plus size={13} />
+            New template
+          </button>
+        </div>
 
-          <div className="mt-3 flex flex-col gap-2">
+        <div className="mt-4 grid gap-3 xl:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
+          <div className={`${PANEL_BLACK} max-h-[620px] overflow-y-auto p-2`}>
             {templates.length === 0 ? (
-              <div className={`${ADMIN_CARD_TIGHT} text-center`}>
-                <p className="m-0 text-xs font-medium text-white">
-                  {booting ? 'Loading templates…' : 'No templates yet. Create one to get started.'}
+              <div className="flex flex-col items-center gap-2 px-3 py-10 text-center">
+                <FileText size={18} className="text-white" />
+                <p className="m-0 text-xs font-bold text-[var(--ob-text-strong)]">
+                  {booting ? 'Loading templates…' : 'No templates yet'}
+                </p>
+                <p className="m-0 text-[11px] font-medium text-white">
+                  {booting
+                    ? 'Fetching your saved templates.'
+                    : 'Create the first template to get started.'}
                 </p>
               </div>
             ) : (
-              templates.map((template) => {
-                const selected = template.id === selectedTemplateId
-                const state = templateSyncState(template)
-                return (
-                  <button
-                    key={template.id}
-                    type="button"
-                    onClick={() => setSelectedTemplateId(template.id)}
-                    className={`w-full cursor-pointer rounded-xl border p-3 text-left transition-colors ${
-                      selected
-                        ? 'border-[var(--ob-primary)] bg-[var(--ob-canvas)]'
-                        : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] hover:border-[var(--ob-border-strong)]'
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <span className="min-w-0 truncate text-xs font-bold text-[var(--ob-text-strong)]">
+              <div className="flex flex-col gap-1">
+                {templates.map((template) => {
+                  const selected = template.id === selectedTemplateId
+                  const state = templateSyncState(template)
+                  return (
+                    <button
+                      key={template.id}
+                      type="button"
+                      onClick={() => setSelectedTemplateId(template.id)}
+                      className={`w-full cursor-pointer rounded-lg border px-3 py-2.5 text-left transition-colors ${
+                        selected
+                          ? 'border-[var(--ob-primary)] bg-[var(--ob-canvas)]'
+                          : 'border-transparent hover:border-[var(--ob-border)] hover:bg-[var(--ob-canvas)]'
+                      }`}
+                    >
+                      <span className="block truncate text-xs font-bold text-[var(--ob-text-strong)]">
                         {template.name}
                       </span>
-                      {selected && (
-                        <span className="shrink-0 font-mono text-[9px] font-bold tracking-wider text-white uppercase">
-                          Selected
-                        </span>
-                      )}
-                    </div>
-                    <p className="m-0 mt-1 line-clamp-2 text-[11px] leading-4 font-medium text-white">
-                      {template.subject}
-                    </p>
-                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                      <StatusPill>{template.category || 'announcement'}</StatusPill>
-                      <StatusPill tone={syncStateTone(state)}>{syncStateLabel(state)}</StatusPill>
-                      {template.isSeeded && <StatusPill tone="info">Founder</StatusPill>}
-                    </div>
-                  </button>
-                )
-              })
+                      <span className="mt-0.5 block line-clamp-2 text-[11px] leading-4 font-medium text-white">
+                        {template.subject}
+                      </span>
+                      <span className="mt-2 flex flex-wrap items-center gap-1.5">
+                        <StatusPill>{template.category || 'announcement'}</StatusPill>
+                        <StatusPill tone={syncStateTone(state)}>
+                          {syncStateLabel(state)}
+                        </StatusPill>
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
             )}
           </div>
-        </section>
 
-        <section className={ADMIN_CARD}>
-          {!selectedTemplate ? (
-            <div className="flex min-h-72 flex-col items-center justify-center gap-3 text-center">
-              <FileText size={22} className="text-white" />
-              <p className="m-0 text-sm font-bold text-[var(--ob-text-strong)]">
-                {booting ? 'Loading your email templates…' : 'Choose or create a template'}
-              </p>
-              <p className="m-0 max-w-md text-xs font-medium text-white">
-                Templates are stored in Kylrix and can be synced into Loops drafts without
-                sending anything.
-              </p>
-              {!booting && (
-                <button
-                  type="button"
-                  onClick={() => setEditor({ mode: 'create' })}
-                  className={ADMIN_BTN_PRIMARY}
-                >
-                  <Plus size={13} />
-                  New template
-                </button>
-              )}
-            </div>
-          ) : (
-            <>
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="m-0 text-base leading-tight font-black text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
-                      {selectedTemplate.name}
-                    </h3>
-                    <StatusPill tone={syncStateTone(selectedSyncState)}>
-                      {syncStateLabel(selectedSyncState)}
-                    </StatusPill>
-                    {selectedTemplate.isSeeded && <StatusPill tone="info">Founder</StatusPill>}
-                  </div>
-                  {selectedTemplate.description && (
-                    <p className="m-0 mt-1 max-w-2xl text-xs leading-5 font-medium text-white">
-                      {selectedTemplate.description}
-                    </p>
-                  )}
-                </div>
-                <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <div className={`${PANEL_BLACK} p-4 sm:p-5`}>
+            {!selectedTemplate ? (
+              <div className="flex min-h-72 flex-col items-center justify-center gap-3 text-center">
+                <FileText size={22} className="text-white" />
+                <p className="m-0 text-sm font-bold text-[var(--ob-text-strong)]">
+                  {booting ? 'Loading your email templates…' : 'No template selected'}
+                </p>
+                <p className="m-0 max-w-md text-xs font-medium text-white">
+                  Pick a template on the left or create a new one. Templates stay in Kylrix
+                  until you sync a draft to Loops.
+                </p>
+                {!booting && (
                   <button
                     type="button"
-                    onClick={() =>
-                      setEditor({ mode: 'edit', template: selectedTemplate })
-                    }
-                    className={ADMIN_BTN_GHOST}
-                  >
-                    <PenLine size={13} />
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void syncCampaign()}
-                    disabled={syncingCampaign || !loopsConfigured}
-                    title={
-                      loopsConfigured
-                        ? 'Create or update the Loops draft without sending'
-                        : 'Loops is not configured on the server (LOOPS_API).'
-                    }
+                    onClick={() => setEditor({ mode: 'create' })}
                     className={ADMIN_BTN_PRIMARY}
                   >
-                    {syncingCampaign ? (
-                      <Loader2 size={13} className="animate-spin" />
-                    ) : (
-                      <RefreshCw size={13} />
-                    )}
-                    {selectedTemplate.loopsCampaignId ? 'Sync draft' : 'Create draft'}
+                    <Plus size={13} />
+                    New template
                   </button>
-                </div>
+                )}
               </div>
-
-              {deleteConfirmId === selectedTemplate.id && (
-                <div className="mt-3 rounded-xl border border-[var(--ob-danger)] bg-[var(--ob-canvas)] p-3">
-                  <div className="flex items-start gap-2">
-                    <AlertTriangle size={15} className="mt-0.5 shrink-0 text-white" />
-                    <div>
-                      <p className="m-0 text-xs font-bold text-[var(--ob-text-strong)]">
-                        Delete “{selectedTemplate.name}”?
-                      </p>
-                      <p className="m-0 mt-1 text-[11px] leading-4 font-medium text-white">
-                        {selectedTemplate.loopsCampaignId
-                          ? 'The local template and its linked Loops draft campaign will be deleted. Sent campaigns are not touched.'
-                          : 'This removes the template from Kylrix. This cannot be undone.'}
-                      </p>
+            ) : (
+              <>
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h4 className="m-0 text-base leading-tight font-black text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
+                        {selectedTemplate.name}
+                      </h4>
+                      <StatusPill tone={syncStateTone(selectedSyncState)}>
+                        {syncStateLabel(selectedSyncState)}
+                      </StatusPill>
+                      {selectedTemplate.isSeeded && <StatusPill tone="info">Founder</StatusPill>}
                     </div>
+                    {selectedTemplate.description && (
+                      <p className="m-0 mt-1 max-w-2xl text-xs leading-5 font-medium text-white">
+                        {selectedTemplate.description}
+                      </p>
+                    )}
                   </div>
-                  <div className="mt-3 flex items-center gap-2">
+                  <div className="flex shrink-0 flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => setDeleteConfirmId(null)}
-                      disabled={deletingId === selectedTemplate.id}
+                      onClick={() => setPreviewOpen(true)}
+                      className={ADMIN_BTN_GHOST}
+                      title="Choose which username to preview"
+                    >
+                      <Eye size={13} />
+                      Preview as {previewUsername || 'there'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditor({ mode: 'edit', template: selectedTemplate })}
                       className={ADMIN_BTN_GHOST}
                     >
-                      Cancel
+                      <PenLine size={13} />
+                      Edit
                     </button>
                     <button
                       type="button"
-                      onClick={() => void removeTemplate(selectedTemplate)}
-                      disabled={deletingId === selectedTemplate.id}
-                      className={ADMIN_BTN_DANGER}
+                      onClick={() => void syncCampaign()}
+                      disabled={syncingCampaign || !loopsConfigured}
+                      title={
+                        loopsConfigured
+                          ? 'Create or update the Loops draft without sending'
+                          : 'Loops is not configured on the server (LOOPS_API).'
+                      }
+                      className={ADMIN_BTN_PRIMARY}
                     >
-                      {deletingId === selectedTemplate.id ? (
+                      {syncingCampaign ? (
                         <Loader2 size={13} className="animate-spin" />
                       ) : (
-                        <Trash2 size={13} />
+                        <RefreshCw size={13} />
                       )}
-                      Delete template
+                      {selectedTemplate.loopsCampaignId ? 'Sync draft' : 'Create draft'}
                     </button>
+                    {deleteConfirmId !== selectedTemplate.id && (
+                      <button
+                        type="button"
+                        onClick={() => setDeleteConfirmId(selectedTemplate.id)}
+                        className={ADMIN_BTN_DANGER}
+                      >
+                        <Trash2 size={13} />
+                        Delete
+                      </button>
+                    )}
                   </div>
                 </div>
-              )}
 
-              <div className="mt-4 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3">
-                <div className="grid gap-2 text-[11px] sm:grid-cols-[88px_minmax(0,1fr)]">
-                  <span className="font-mono font-bold tracking-wide text-white uppercase">
-                    From
-                  </span>
+                {deleteConfirmId === selectedTemplate.id && (
+                  <div className="mt-4 rounded-xl border border-[var(--ob-danger)] bg-[var(--ob-canvas)] p-3.5">
+                    <div className="flex items-start gap-2">
+                      <AlertTriangle size={15} className="mt-0.5 shrink-0 text-white" />
+                      <div>
+                        <p className="m-0 text-xs font-bold text-[var(--ob-text-strong)]">
+                          Delete “{selectedTemplate.name}”?
+                        </p>
+                        <p className="m-0 mt-1 text-[11px] leading-4 font-medium text-white">
+                          {selectedTemplate.loopsCampaignId
+                            ? 'The local template and its linked Loops draft campaign will be deleted. Sent campaigns are not touched.'
+                            : 'This removes the template from Kylrix. This cannot be undone.'}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="mt-3 flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setDeleteConfirmId(null)}
+                        disabled={deletingId === selectedTemplate.id}
+                        className={ADMIN_BTN_GHOST}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void removeTemplate(selectedTemplate)}
+                        disabled={deletingId === selectedTemplate.id}
+                        className={ADMIN_BTN_DANGER}
+                      >
+                        {deletingId === selectedTemplate.id ? (
+                          <Loader2 size={13} className="animate-spin" />
+                        ) : (
+                          <Trash2 size={13} />
+                        )}
+                        Delete template
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <div className="mt-4 grid gap-x-4 gap-y-2 border-y border-[var(--ob-border)] py-3 text-[11px] sm:grid-cols-[96px_minmax(0,1fr)]">
+                  <span className={`${ADMIN_LABEL} self-start`}>From</span>
                   <span className="break-words font-medium text-white">
                     {selectedTemplate.fromName || 'Kylrix'} &lt;{selectedTemplate.fromEmail}&gt;
                   </span>
-                  <span className="font-mono font-bold tracking-wide text-white uppercase">
-                    Reply-To
-                  </span>
+                  <span className={`${ADMIN_LABEL} self-start`}>Reply-To</span>
                   <span className="break-words font-medium text-white">
                     {selectedTemplate.replyToEmail || '—'}
                   </span>
-                  <span className="font-mono font-bold tracking-wide text-white uppercase">
-                    Subject
-                  </span>
+                  <span className={`${ADMIN_LABEL} self-start`}>Subject</span>
                   <span className="break-words font-bold text-[var(--ob-text-strong)]">
                     {selectedTemplate.subject}
                   </span>
-                  <span className="font-mono font-bold tracking-wide text-white uppercase">
-                    Preview
-                  </span>
+                  <span className={`${ADMIN_LABEL} self-start`}>Preview text</span>
                   <span className="break-words font-medium text-white">
                     {selectedTemplate.previewText || '—'}
                   </span>
                 </div>
-              </div>
 
-              <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex items-center gap-2">
-                  <span className={ADMIN_LABEL}>Preview as</span>
-                  <input
-                    value={previewUsername}
-                    onChange={(event) => setPreviewUsername(event.target.value)}
-                    maxLength={60}
-                    placeholder="username"
-                    className={`${ADMIN_INPUT} max-w-52`}
-                  />
+                <div className="mt-4">
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <span className={ADMIN_LABEL}>Email preview</span>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewOpen(true)}
+                      className="cursor-pointer font-mono text-[10px] font-bold text-white underline decoration-[var(--ob-border-strong)] underline-offset-2"
+                    >
+                      as {previewUsername || 'there'}
+                    </button>
+                  </div>
+                  <div className="rounded-xl border border-[var(--ob-border)] bg-white p-4 sm:p-6">
+                    <div
+                      className="mx-auto max-w-[600px]"
+                      dangerouslySetInnerHTML={{ __html: previewHtml }}
+                    />
+                    <p className="mx-auto m-0 mt-6 max-w-[600px] border-t border-[#e5e7eb] pt-3 text-center text-[11px] leading-4 font-medium text-[#6b7280]">
+                      Loops appends the unsubscribe link and company address footer to campaign
+                      emails automatically.
+                    </p>
+                  </div>
                 </div>
-                <span className="text-[11px] font-medium text-white">
-                  Target list: {selectedList ? selectedList.name : 'none selected'}
-                </span>
-              </div>
 
-              <div className="mt-3 rounded-2xl border border-[var(--ob-border)] bg-white p-4 sm:p-6">
-                <div
-                  className="mx-auto max-w-[600px]"
-                  dangerouslySetInnerHTML={{ __html: previewHtml }}
-                />
-                <p className="mx-auto m-0 mt-6 max-w-[600px] border-t border-[#e5e7eb] pt-3 text-center text-[11px] leading-4 font-medium text-[#6b7280]">
-                  Loops appends the unsubscribe link and company address footer to campaign
-                  emails automatically.
-                </p>
-              </div>
-
-              {(campaignResult || selectedTemplate.loopsCampaignId) && (
-                <div className="mt-4 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3">
-                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                    <div>
+                {(campaignResult || selectedTemplate.loopsCampaignId) && (
+                  <div className="mt-4 flex flex-col gap-2 border-t border-[var(--ob-border)] pt-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0">
                       <span className={ADMIN_LABEL}>Loops draft</span>
                       <p className="m-0 mt-1 text-[11px] leading-4 font-medium text-white">
                         {campaignResult
-                          ? `Synced ${formatDate(campaignResult.syncedAt)} · status ${campaignResult.campaign.status}`
-                          : `Last synced ${formatDate(selectedTemplate.loopsSyncedAt)}`}
-                        {selectedList ? ` · list ${selectedList.name}` : ''}
+                          ? `Synced ${formatDate(campaignResult.syncedAt)} · status ${campaignResult.campaign.status} · nothing was sent`
+                          : `Last synced ${formatDate(selectedTemplate.loopsSyncedAt)} · nothing was sent`}
                       </p>
                     </div>
                     {campaignUrl && (
@@ -778,171 +773,251 @@ export function AdminEmailPanel() {
                       </a>
                     )}
                   </div>
-                  {campaignResult && (
-                    <p className="m-0 mt-2 text-[11px] font-medium text-white">
-                      Review and send it manually in Loops. No send request was made from
-                      Kylrix.
-                    </p>
-                  )}
-                </div>
-              )}
-
-              {deleteConfirmId !== selectedTemplate.id && (
-                <div className="mt-4 flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setDeleteConfirmId(selectedTemplate.id)}
-                    className={ADMIN_BTN_DANGER}
-                  >
-                    <Trash2 size={13} />
-                    Delete template
-                  </button>
-                </div>
-              )}
-            </>
-          )}
-        </section>
-      </div>
-
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
-        <section className={ADMIN_CARD}>
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-            <div className="flex items-start gap-2.5">
-              <Users size={16} className="mt-0.5 text-white" />
-              <div>
-                <h3 className="m-0 text-sm font-black text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
-                  Recipient curation
-                </h3>
-                <p className="m-0 mt-0.5 text-[11px] leading-4 font-medium text-white">
-                  Username precedence: handle → account name → email local part, stripped of
-                  digits and symbols.
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-[11px] font-bold text-white">
-                {selectedRecipientIds.length} selected
-              </span>
-              <button
-                type="button"
-                onClick={() =>
-                  setSelectedRecipients(
-                    Object.fromEntries(
-                      (recipientList?.recipients ?? []).map((recipient) => [recipient.id, true]),
-                    ),
-                  )
-                }
-                disabled={(recipientList?.recipients.length ?? 0) === 0}
-                className="cursor-pointer rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-1.5 text-[10px] font-bold text-white transition-colors hover:border-[var(--ob-border-strong)] disabled:cursor-not-allowed disabled:opacity-45"
-              >
-                Select visible
-              </button>
-              <button
-                type="button"
-                onClick={() => setSelectedRecipients({})}
-                disabled={selectedRecipientIds.length === 0}
-                className="cursor-pointer rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-1.5 text-[10px] font-bold text-white transition-colors hover:border-[var(--ob-border-strong)] disabled:cursor-not-allowed disabled:opacity-45"
-              >
-                Clear
-              </button>
-            </div>
-          </div>
-
-          <form
-            className="mt-3 flex flex-wrap items-center gap-2"
-            onSubmit={(event) => {
-              event.preventDefault()
-              void loadRecipients(search.trim(), verifiedOnly)
-            }}
-          >
-            <input
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search name, email, or username"
-              className={`${ADMIN_INPUT} min-w-52 flex-1`}
-            />
-            <button type="submit" disabled={loadingRecipients} className={ADMIN_BTN_GHOST}>
-              {loadingRecipients ? (
-                <Loader2 size={13} className="animate-spin" />
-              ) : (
-                <Search size={13} />
-              )}
-              Search
-            </button>
-            <div className="flex items-center gap-2 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2">
-              <SettingsSwitch
-                checked={verifiedOnly}
-                label="Verified recipients only"
-                onChange={(next) => {
-                  setVerifiedOnly(next)
-                  void loadRecipients(search.trim(), next)
-                }}
-              />
-              <span className="text-xs font-bold text-white">Verified only</span>
-            </div>
-          </form>
-
-          <div className="mt-3 max-h-[460px] overflow-y-auto rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)]">
-            {loadingRecipients && !recipientList ? (
-              <div className="flex items-center justify-center gap-2 px-3 py-8 text-xs font-medium text-white">
-                <Loader2 size={14} className="animate-spin" />
-                Loading recipients…
-              </div>
-            ) : (recipientList?.recipients.length ?? 0) === 0 ? (
-              <div className="px-3 py-8 text-center">
-                <p className="m-0 text-xs font-bold text-[var(--ob-text-strong)]">
-                  No recipients match this search.
-                </p>
-                <p className="m-0 mt-1 text-[11px] font-medium text-white">
-                  Try a different search or turn off “Verified only”.
-                </p>
-              </div>
-            ) : (
-              <ul className="m-0 list-none divide-y divide-[var(--ob-border)] p-0">
-                {(recipientList?.recipients ?? []).map((recipient) => (
-                  <RecipientRow
-                    key={recipient.id}
-                    recipient={recipient}
-                    checked={Boolean(selectedRecipients[recipient.id])}
-                    onToggle={(next) =>
-                      setSelectedRecipients((current) => ({
-                        ...current,
-                        [recipient.id]: next,
-                      }))
-                    }
-                  />
-                ))}
-              </ul>
+                )}
+              </>
             )}
           </div>
+        </div>
+      </section>
 
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] font-medium text-white">
-            <span>
-              Showing {formatNumber(recipientList?.total ?? 0)} of{' '}
-              {formatNumber(recipientList?.rawTotal ?? 0)} emails ·{' '}
-              {formatNumber(recipientList?.verifiedCount ?? 0)} verified
-            </span>
-            {recipientList?.hasMore && <span>Search to narrow the list.</span>}
+      <section className={SECTION_BLACK}>
+        <div className="flex items-start gap-2.5">
+          <Users size={16} className="mt-0.5 shrink-0 text-white" />
+          <div>
+            <h3 className="m-0 text-sm font-black text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
+              Audience &amp; delivery
+            </h3>
+            <p className="m-0 mt-0.5 text-[11px] leading-4 font-medium text-white">
+              Select recipients, sync them as Loops contacts, and choose the target list.
+            </p>
           </div>
+        </div>
 
-          <div className="mt-3 flex flex-col gap-2 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3">
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-4 grid gap-3 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+          <div className={`${PANEL_GREY} flex min-w-0 flex-col p-4`}>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div>
-                <span className={ADMIN_LABEL}>Sync contacts to Loops</span>
-                <p className="m-0 mt-1 text-[11px] leading-4 font-medium text-white">
-                  Upserts names and usernames. Target list:{' '}
-                  {selectedList ? selectedList.name : 'none'}.
+                <div className="flex flex-wrap items-center gap-2">
+                  <h4 className="m-0 text-xs font-black text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
+                    Recipients
+                  </h4>
+                  <span className="font-mono text-[10px] font-bold text-white">
+                    {selectedRecipientIds.length} selected
+                  </span>
+                </div>
+                <p className="m-0 mt-0.5 text-[11px] leading-4 font-medium text-white">
+                  Usernames resolve: handle → account name → email local part.
                 </p>
               </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSelectedRecipients(
+                      Object.fromEntries(
+                        recipients.map((recipient) => [recipient.id, true]),
+                      ),
+                    )
+                  }
+                  disabled={recipients.length === 0 || allLoadedSelected}
+                  className={SMALL_BTN_SURFACE}
+                >
+                  {allLoadedSelected ? 'All selected' : 'Select all'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedRecipients({})}
+                  disabled={selectedRecipientIds.length === 0}
+                  className={SMALL_BTN_SURFACE}
+                >
+                  Clear
+                </button>
+              </div>
+            </div>
+
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2">
+              <span className="min-w-0 truncate text-[11px] font-medium text-white">
+                <span className="font-bold text-[var(--ob-text-strong)]">
+                  {verifiedOnly ? 'Verified recipients' : 'All recipients'}
+                </span>
+                {trimmedSearch ? ` · search “${trimmedSearch}”` : ''}
+              </span>
+              <div className="flex shrink-0 items-center gap-1.5">
+                {filterActive && (
+                  <button
+                    type="button"
+                    onClick={() => applyRecipientFilter('', true)}
+                    disabled={loadingRecipients}
+                    className={SMALL_BTN_CANVAS}
+                  >
+                    Reset
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setFilterOpen(true)}
+                  className={SMALL_BTN_CANVAS}
+                >
+                  <Filter size={12} />
+                  Filter
+                </button>
+              </div>
+            </div>
+
+            <div className="mt-3 max-h-[440px] overflow-y-auto rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)]">
+              {loadingRecipients && !recipientList ? (
+                <div className="flex items-center justify-center gap-2 px-3 py-10 text-xs font-medium text-white">
+                  <Loader2 size={14} className="animate-spin" />
+                  Loading recipients…
+                </div>
+              ) : recipients.length === 0 ? (
+                <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
+                  <Users size={18} className="text-white" />
+                  <p className="m-0 text-xs font-bold text-[var(--ob-text-strong)]">
+                    {loadingRecipients
+                      ? 'Loading recipients…'
+                      : 'No recipients match this filter.'}
+                  </p>
+                  <p className="m-0 text-[11px] font-medium text-white">
+                    {loadingRecipients
+                      ? 'Fetching accounts.'
+                      : 'Try a different search or include unverified recipients.'}
+                  </p>
+                  {!loadingRecipients && filterActive && (
+                    <button
+                      type="button"
+                      onClick={() => applyRecipientFilter('', true)}
+                      className={SMALL_BTN_CANVAS}
+                    >
+                      Reset filter
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <ul className="m-0 list-none divide-y divide-[var(--ob-border)] p-0">
+                  {recipients.map((recipient) => (
+                    <RecipientRow
+                      key={recipient.id}
+                      recipient={recipient}
+                      checked={Boolean(selectedRecipients[recipient.id])}
+                      onToggle={(next) =>
+                        setSelectedRecipients((current) => ({
+                          ...current,
+                          [recipient.id]: next,
+                        }))
+                      }
+                    />
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] font-medium text-white">
+              <span>
+                Showing {formatNumber(recipientList?.total ?? 0)} of{' '}
+                {formatNumber(recipientList?.rawTotal ?? 0)} emails ·{' '}
+                {formatNumber(recipientList?.verifiedCount ?? 0)} verified
+              </span>
+              {recipientList?.hasMore && (
+                <span>Showing first {formatNumber(RECIPIENT_LIMIT)}; filter to narrow.</span>
+              )}
+            </div>
+          </div>
+
+          <div className={`${PANEL_GREY} flex min-w-0 flex-col gap-3 p-4`}>
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <ListPlus size={16} className="mt-0.5 shrink-0 text-white" />
+                <div>
+                  <h4 className="m-0 text-xs font-black text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
+                    Loops delivery
+                  </h4>
+                  <p className="m-0 mt-0.5 text-[11px] leading-4 font-medium text-white">
+                    Target list and contact sync.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => void refreshLoopsStatus()}
+                disabled={refreshingLoops}
+                className={SMALL_BTN_SURFACE}
+              >
+                {refreshingLoops ? (
+                  <Loader2 size={12} className="animate-spin" />
+                ) : (
+                  <RefreshCw size={12} />
+                )}
+                Refresh
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusPill tone={loopsConfigured ? 'success' : 'danger'}>
+                {loopsConfigured ? 'Loops API configured' : 'LOOPS_API missing'}
+              </StatusPill>
+              <StatusPill tone={usernamePropertyReady ? 'success' : 'info'}>
+                {usernamePropertyReady
+                  ? 'username property ready'
+                  : 'username property created on sync'}
+              </StatusPill>
+            </div>
+
+            {loopsStatus?.error && <ErrorNotice message={loopsStatus.error} />}
+
+            <div className="flex flex-col gap-2">
+              <span className={ADMIN_LABEL}>Target mailing list</span>
+              <SidebarChoiceButton
+                value={selectedList?.name ?? ''}
+                placeholder="No mailing list"
+                disabled={!loopsConfigured}
+                surface="surface"
+                onClick={() =>
+                  openChoice({
+                    title: 'Target mailing list',
+                    subtitle: 'Used when syncing contacts and Loops drafts',
+                    options: listOptions,
+                    value: selectedListId,
+                    accent: ACCENT,
+                    searchable: loopsStatus?.lists.length
+                      ? loopsStatus.lists.length > 6
+                      : false,
+                    searchPlaceholder: 'Search mailing lists',
+                    onSelect: (value) => {
+                      setSelectedListId(value)
+                      setListTouched(true)
+                    },
+                  })
+                }
+              />
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] leading-4 font-medium text-white">
+                  {selectedList
+                    ? selectedList.description ||
+                      (selectedList.isPublic ? 'Public list' : 'Private list')
+                    : 'Optional for contacts; needed for campaign drafts.'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setListEditorOpen(true)}
+                  disabled={!loopsConfigured}
+                  className={SMALL_BTN_SURFACE}
+                >
+                  <Plus size={12} />
+                  New list
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2 border-t border-[var(--ob-border)] pt-3">
+              <span className={ADMIN_LABEL}>Contacts</span>
               <button
                 type="button"
                 onClick={() => void syncContacts()}
                 disabled={
-                  selectedRecipientIds.length === 0 ||
-                  syncingContacts ||
-                  !loopsConfigured
+                  selectedRecipientIds.length === 0 || syncingContacts || !loopsConfigured
                 }
-                className={ADMIN_BTN_PRIMARY}
+                className={`${ADMIN_BTN_PRIMARY} w-full`}
                 title={
                   loopsConfigured
                     ? 'Upsert selected users as Loops contacts'
@@ -957,158 +1032,65 @@ export function AdminEmailPanel() {
                 Sync {selectedRecipientIds.length || ''} contact
                 {selectedRecipientIds.length === 1 ? '' : 's'}
               </button>
-            </div>
-            <ErrorNotice message={contactResult && contactResult.failed > 0 ? `${contactResult.failed} contact sync${contactResult.failed === 1 ? '' : 's'} failed.` : null} />
-            {contactResult && (
-              <div className="max-h-48 overflow-y-auto rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)]">
-                <ul className="m-0 list-none divide-y divide-[var(--ob-border)] p-0">
-                  {contactResult.results.map((entry) => (
-                    <li
-                      key={entry.id}
-                      className="flex items-center justify-between gap-3 px-2.5 py-2 text-[11px]"
-                    >
-                      <span className="min-w-0">
-                        <span className="block truncate font-bold text-[var(--ob-text-strong)]">
-                          {entry.email}
+              <p className="m-0 text-[11px] leading-4 font-medium text-white">
+                {selectedRecipientIds.length === 0
+                  ? 'Select recipients on the left to enable contact sync.'
+                  : 'Upserts names and usernames, and adds selected contacts to the target list.'}
+              </p>
+              <ErrorNotice
+                message={
+                  contactResult && contactResult.failed > 0
+                    ? `${contactResult.failed} contact sync${contactResult.failed === 1 ? '' : 's'} failed.`
+                    : null
+                }
+              />
+              {contactResult && (
+                <div className="max-h-48 overflow-y-auto rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)]">
+                  <ul className="m-0 list-none divide-y divide-[var(--ob-border)] p-0">
+                    {contactResult.results.map((entry) => (
+                      <li
+                        key={entry.id}
+                        className="flex items-center justify-between gap-3 px-2.5 py-2 text-[11px]"
+                      >
+                        <span className="min-w-0">
+                          <span className="block truncate font-bold text-[var(--ob-text-strong)]">
+                            {entry.email}
+                          </span>
+                          <span className="block truncate font-medium text-white">
+                            {entry.username} ·{' '}
+                            {formatAdminEmailUsernameSource(entry.usernameSource)}
+                            {entry.error ? ` · ${entry.error}` : ''}
+                          </span>
                         </span>
-                        <span className="block truncate font-medium text-white">
-                          {entry.username} · {formatAdminEmailUsernameSource(entry.usernameSource)}
-                          {entry.error ? ` · ${entry.error}` : ''}
-                        </span>
-                      </span>
-                      <StatusPill tone={entry.status === 'synced' ? 'success' : 'danger'}>
-                        {entry.status}
-                      </StatusPill>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </div>
-        </section>
-
-        <section className={ADMIN_CARD}>
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex items-start gap-2.5">
-              <ListPlus size={16} className="mt-0.5 text-white" />
-              <div>
-                <h3 className="m-0 text-sm font-black text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
-                  Loops delivery
-                </h3>
-                <p className="m-0 mt-0.5 text-[11px] leading-4 font-medium text-white">
-                  Mailing lists and contact properties.
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => void refreshLoopsStatus()}
-              disabled={refreshingLoops}
-              className={ADMIN_BTN_GHOST}
-            >
-              {refreshingLoops ? (
-                <Loader2 size={13} className="animate-spin" />
-              ) : (
-                <RefreshCw size={13} />
+                        <StatusPill tone={entry.status === 'synced' ? 'success' : 'danger'}>
+                          {entry.status}
+                        </StatusPill>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               )}
-              Refresh
-            </button>
-          </div>
+            </div>
 
-          <div className="mt-4 flex flex-wrap items-center gap-2">
-            <StatusPill tone={loopsConfigured ? 'success' : 'danger'}>
-              {loopsConfigured ? 'Loops API configured' : 'LOOPS_API missing'}
-            </StatusPill>
-            <StatusPill tone={usernamePropertyReady ? 'success' : 'info'}>
-              {usernamePropertyReady
-                ? 'username property ready'
-                : 'username property created on sync'}
-            </StatusPill>
-          </div>
+            <p className="m-0 border-t border-[var(--ob-border)] pt-3 text-[11px] leading-4 font-medium text-white">
+              Sync contacts here, then create or sync a draft from the selected template. Open
+              the draft in Loops to send it.
+            </p>
 
-          {loopsStatus?.error && (
-            <ErrorNotice message={loopsStatus.error} className="mt-3" />
-          )}
-
-          <div className="mt-4 flex flex-col gap-2">
-            <span className={ADMIN_LABEL}>Target mailing list</span>
-            <SidebarChoiceButton
-              value={selectedList?.name ?? ''}
-              placeholder="No mailing list"
-              disabled={!loopsConfigured}
-              surface="canvas"
-              onClick={() =>
-                openChoice({
-                  title: 'Target mailing list',
-                  subtitle: 'Used when syncing contacts and Loops drafts',
-                  options: listOptions,
-                  value: selectedListId,
-                  accent: ACCENT,
-                  searchable: loopsStatus?.lists.length ? loopsStatus.lists.length > 6 : false,
-                  searchPlaceholder: 'Search mailing lists',
-                  onSelect: (value) => {
-                    setSelectedListId(value)
-                    setListTouched(true)
-                  },
-                })
-              }
-            />
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] leading-4 font-medium text-white">
-                {selectedList
-                  ? selectedList.description ||
-                    (selectedList.isPublic ? 'Public list' : 'Private list')
-                  : 'Contacts can sync without a list; pick a list for campaign drafts.'}
-              </span>
-              <button
-                type="button"
-                onClick={() => setListEditorOpen(true)}
-                disabled={!loopsConfigured}
-                className={ADMIN_BTN_GHOST}
-              >
-                <Plus size={13} />
-                New list
-              </button>
+            <div className="flex flex-col gap-1">
+              <span className={ADMIN_LABEL}>Contact properties</span>
+              <p className="m-0 text-[11px] leading-4 font-medium text-white">
+                {(loopsStatus?.contactProperties.length ?? 0) === 0
+                  ? 'No custom properties loaded yet.'
+                  : loopsStatus?.contactProperties
+                      .slice(0, 8)
+                      .map((property) => property.name)
+                      .join(', ')}
+              </p>
             </div>
           </div>
-
-          <div className="mt-4 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3">
-            <span className={ADMIN_LABEL}>Sync flow</span>
-            <ol className="m-0 mt-2 flex list-none flex-col gap-2 p-0">
-              <li className="flex items-start gap-2 text-[11px] leading-4 font-medium text-white">
-                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-[var(--ob-border)] bg-[var(--ob-surface)] font-mono text-[10px] font-bold">
-                  1
-                </span>
-                Select recipients and sync them as Loops contacts.
-              </li>
-              <li className="flex items-start gap-2 text-[11px] leading-4 font-medium text-white">
-                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-[var(--ob-border)] bg-[var(--ob-surface)] font-mono text-[10px] font-bold">
-                  2
-                </span>
-                Pick a template, review the preview, then create or sync its Loops draft.
-              </li>
-              <li className="flex items-start gap-2 text-[11px] leading-4 font-medium text-white">
-                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-[var(--ob-border)] bg-[var(--ob-surface)] font-mono text-[10px] font-bold">
-                  3
-                </span>
-                Open the draft in Loops and send manually when ready.
-              </li>
-            </ol>
-          </div>
-
-          <div className="mt-4 flex flex-col gap-1.5">
-            <span className={ADMIN_LABEL}>Contact properties</span>
-            <p className="m-0 text-[11px] leading-4 font-medium text-white">
-              {(loopsStatus?.contactProperties.length ?? 0) === 0
-                ? 'No custom properties loaded yet.'
-                : loopsStatus?.contactProperties
-                    .slice(0, 8)
-                    .map((property) => property.name)
-                    .join(', ')}
-            </p>
-          </div>
-        </section>
-      </div>
+        </div>
+      </section>
 
       {editor && (
         <AdminEmailTemplateSidebar
@@ -1117,6 +1099,26 @@ export function AdminEmailPanel() {
           template={editor.mode === 'edit' ? editor.template : null}
           onClose={() => setEditor(null)}
           onSaved={(saved, mode) => handleTemplateSaved(saved, mode)}
+        />
+      )}
+
+      {previewOpen && selectedTemplate && (
+        <AdminEmailPreviewSidebar
+          username={previewUsername}
+          body={selectedTemplate.body}
+          onClose={() => setPreviewOpen(false)}
+          onApply={(nextUsername) => setPreviewUsername(nextUsername)}
+        />
+      )}
+
+      {filterOpen && (
+        <AdminEmailRecipientFilterSidebar
+          initialSearch={search}
+          initialVerifiedOnly={verifiedOnly}
+          onClose={() => setFilterOpen(false)}
+          onApply={(nextSearch, nextVerifiedOnly) =>
+            applyRecipientFilter(nextSearch, nextVerifiedOnly)
+          }
         />
       )}
 
@@ -1140,7 +1142,13 @@ function RecipientRow({
   onToggle: (next: boolean) => void
 }) {
   return (
-    <li className="flex items-center gap-3 px-3 py-2.5">
+    <li
+      className={`flex items-center gap-3 px-3 py-2.5 transition-colors ${
+        checked
+          ? 'bg-[var(--ob-canvas)]'
+          : 'bg-[var(--ob-surface)] hover:bg-[var(--ob-canvas)]'
+      }`}
+    >
       <SettingsSwitch
         checked={checked}
         label={`Select ${recipient.email}`}
@@ -1161,6 +1169,229 @@ function RecipientRow({
         </p>
       </div>
     </li>
+  )
+}
+
+function AdminEmailPreviewSidebar({
+  username,
+  body,
+  onClose,
+  onApply,
+}: {
+  username: string
+  body: string
+  onClose: () => void
+  onApply: (nextUsername: string) => void
+}) {
+  useSidebarPanel(true, {
+    key: 'admin-email-preview',
+    width: 620,
+    presentation: 'bottom',
+    mobileHeight: 92,
+    onClose,
+    render: (api) => (
+      <AdminEmailPreviewEditor
+        api={api}
+        username={username}
+        body={body}
+        onApply={onApply}
+      />
+    ),
+  })
+
+  return null
+}
+
+function AdminEmailPreviewEditor({
+  api,
+  username,
+  body,
+  onApply,
+}: {
+  api: SidebarLayerApi
+  username: string
+  body: string
+  onApply: (nextUsername: string) => void
+}) {
+  const [value, setValue] = useState(username)
+  const preview = useMemo(
+    () => renderAdminEmailPreviewHtml(body, value.trim() || 'there'),
+    [body, value],
+  )
+
+  const apply = () => {
+    onApply(value.trim() || 'there')
+    api.close()
+  }
+
+  return (
+    <SidebarFrame
+      icon={<Eye size={15} />}
+      accent={ACCENT}
+      title="Preview email"
+      subtitle="Choose a username for the greeting"
+      onClose={() => api.close()}
+      footer={
+        <div className="flex items-center gap-2">
+          <SidebarGhostButton onClick={() => api.close()} className="flex-1">
+            Cancel
+          </SidebarGhostButton>
+          <SidebarPrimaryButton onClick={apply} accent={ACCENT} className="flex-[1.4]">
+            Apply preview
+          </SidebarPrimaryButton>
+        </div>
+      }
+    >
+      <form
+        onSubmit={(event) => {
+          event.preventDefault()
+          apply()
+        }}
+        className="flex flex-col gap-4"
+      >
+        <label className="flex flex-col gap-1.5">
+          <SidebarLabel>Preview username</SidebarLabel>
+          <input
+            value={value}
+            onChange={(event) => setValue(event.target.value)}
+            maxLength={60}
+            placeholder="username"
+            autoFocus
+            className={SIDEBAR_INPUT}
+          />
+          <span className="text-[11px] leading-4 font-medium text-white">
+            Rendered as “Hey {value.trim() || 'there'},” in the preview below.
+          </span>
+        </label>
+        <div className="rounded-xl border border-[var(--ob-border)] bg-white p-4 sm:p-6">
+          <div
+            className="mx-auto max-w-[600px]"
+            dangerouslySetInnerHTML={{ __html: preview }}
+          />
+          <p className="mx-auto m-0 mt-6 max-w-[600px] border-t border-[#e5e7eb] pt-3 text-center text-[11px] leading-4 font-medium text-[#6b7280]">
+            Loops appends the unsubscribe link and company address footer to campaign emails
+            automatically.
+          </p>
+        </div>
+      </form>
+    </SidebarFrame>
+  )
+}
+
+function AdminEmailRecipientFilterSidebar({
+  initialSearch,
+  initialVerifiedOnly,
+  onClose,
+  onApply,
+}: {
+  initialSearch: string
+  initialVerifiedOnly: boolean
+  onClose: () => void
+  onApply: (search: string, verifiedOnly: boolean) => void
+}) {
+  useSidebarPanel(true, {
+    key: 'admin-email-recipient-filter',
+    width: 460,
+    presentation: 'bottom',
+    mobileHeight: 72,
+    onClose,
+    render: (api) => (
+      <AdminEmailRecipientFilterEditor
+        api={api}
+        initialSearch={initialSearch}
+        initialVerifiedOnly={initialVerifiedOnly}
+        onApply={onApply}
+      />
+    ),
+  })
+
+  return null
+}
+
+function AdminEmailRecipientFilterEditor({
+  api,
+  initialSearch,
+  initialVerifiedOnly,
+  onApply,
+}: {
+  api: SidebarLayerApi
+  initialSearch: string
+  initialVerifiedOnly: boolean
+  onApply: (search: string, verifiedOnly: boolean) => void
+}) {
+  const [query, setQuery] = useState(initialSearch)
+  const [verifiedOnly, setVerifiedOnly] = useState(initialVerifiedOnly)
+
+  const apply = () => {
+    onApply(query.trim(), verifiedOnly)
+    api.close()
+  }
+
+  return (
+    <SidebarFrame
+      icon={<Filter size={15} />}
+      accent={ACCENT}
+      title="Filter recipients"
+      subtitle="Narrow the audience list"
+      onClose={() => api.close()}
+      footer={
+        <div className="flex items-center gap-2">
+          <SidebarGhostButton
+            onClick={() => {
+              setQuery('')
+              setVerifiedOnly(true)
+            }}
+            className="flex-1"
+          >
+            Reset
+          </SidebarGhostButton>
+          <SidebarPrimaryButton onClick={apply} accent={ACCENT} className="flex-[1.4]">
+            Apply filter
+          </SidebarPrimaryButton>
+        </div>
+      }
+    >
+      <form
+        onSubmit={(event) => {
+          event.preventDefault()
+          apply()
+        }}
+        className="flex flex-col gap-4"
+      >
+        <label className="flex flex-col gap-1.5">
+          <SidebarLabel>Search</SidebarLabel>
+          <input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            maxLength={200}
+            placeholder="Name, email, or username"
+            autoFocus
+            className={SIDEBAR_INPUT}
+          />
+        </label>
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2.5">
+          <div>
+            <span className="block text-xs font-bold text-[var(--ob-text-strong)]">
+              Verified recipients only
+            </span>
+            <span className="block text-[11px] font-medium text-white">
+              Hide accounts whose email is not verified.
+            </span>
+          </div>
+          <SettingsSwitch
+            checked={verifiedOnly}
+            label="Verified recipients only"
+            onChange={setVerifiedOnly}
+          />
+        </div>
+        <SidebarCard>
+          <p className="m-0 text-xs leading-5 font-medium text-white">
+            Usernames resolve in order: handle, account name, then the email local part with
+            digits and symbols stripped.
+          </p>
+        </SidebarCard>
+      </form>
+    </SidebarFrame>
   )
 }
 
