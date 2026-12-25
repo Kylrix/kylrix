@@ -316,7 +316,7 @@ vi.mock('./public-origin', () => ({
   mcpResourceMetadataUrl: h.mcpResourceMetadataUrl,
 }))
 
-vi.mock('./billing/coupons', () => ({
+vi.mock('./billing/coupons.server', () => ({
   claimCouponForUser: h.claimCouponForUser,
 }))
 

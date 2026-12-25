@@ -165,7 +165,7 @@ import {
   reportPublicVaultItem,
 } from '../../../server/public-vault-safety'
 import { trustedClientIp } from '../../../server/client-ip'
-import { claimCouponForUser } from '../../../server/billing/coupons'
+import { claimCouponForUser } from '../../../server/billing/coupons.server'
 import { exportAccountDataForUser } from '../../../server/data-transfer'
 import { readPublicIdea } from '../../../server/public.server'
 import {

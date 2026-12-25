@@ -19,7 +19,7 @@ import {
   logBillingWebhook,
   syncSubscriptionPrefs,
 } from './fulfillment'
-import { consumeCouponForCheckout } from './coupons'
+import { consumeCouponForCheckout } from './coupons.server'
 import { tierFromKelviqPlanIdentifier } from './kelviq'
 import { recordCompletedSponsorship } from '../sponsorship'
 

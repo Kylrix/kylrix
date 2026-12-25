@@ -17,8 +17,8 @@ import {
   releaseCouponRedemption,
   reserveCouponRedemption,
   validateCouponForUser,
-} from './coupons'
-import type { ValidatedCoupon } from './coupons'
+} from './coupons.server'
+import type { ValidatedCoupon } from './coupons.server'
 import { activatePaidSubscription } from './fulfillment'
 import { normalizePlanMonths } from './period'
 

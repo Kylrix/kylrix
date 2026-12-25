@@ -142,7 +142,7 @@ import {
 } from './actor-auth'
 import { trustedClientIp } from './client-ip'
 import { mcpResourceMetadataUrl } from './public-origin'
-import { claimCouponForUser } from './billing/coupons'
+import { claimCouponForUser } from './billing/coupons.server'
 import { flowRuns, workflows } from './db/schema'
 import { and, desc, eq, inArray } from 'drizzle-orm'
 import {
