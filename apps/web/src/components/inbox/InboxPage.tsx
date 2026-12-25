@@ -801,9 +801,6 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
         selectedConversation.pendingDelete ||
         selectedConversation.localOnly),
   )
-  const activeThreadConversationId = activeThread?.conversationId ?? null
-  const activeThreadBlocked = Boolean(activeThread && (activeThread.pendingAction || activeThread.localOnly))
-
   useEffect(() => {
     if (!user?.id || !selectedConversationId || selectedConversationBlocked) return
     let cancelled = false
@@ -832,35 +829,6 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
       window.removeEventListener('online', onOnline)
     }
   }, [user?.id, selectedConversationId, selectedConversationBlocked])
-
-  useEffect(() => {
-    if (!activeThreadId || activeThreadBlocked) return
-    let cancelled = false
-    let attempts = 0
-    let retryTimer: number | null = null
-    const load = () => {
-      if (retryTimer !== null) {
-        window.clearTimeout(retryTimer)
-        retryTimer = null
-      }
-      void hydrateInboxThreadMessages(activeThreadId, activeThreadConversationId).catch(() => {
-        if (cancelled || attempts >= 3) return
-        attempts += 1
-        retryTimer = window.setTimeout(load, 400 * attempts)
-      })
-    }
-    load()
-    const onOnline = () => {
-      attempts = 0
-      load()
-    }
-    window.addEventListener('online', onOnline)
-    return () => {
-      cancelled = true
-      if (retryTimer !== null) window.clearTimeout(retryTimer)
-      window.removeEventListener('online', onOnline)
-    }
-  }, [activeThreadId, activeThreadConversationId, activeThreadBlocked])
 
   useEffect(() => {
     if (!user?.id) return
@@ -920,6 +888,39 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
     () => conversationThreads.find((thread) => thread.id === activeThreadId) ?? null,
     [conversationThreads, activeThreadId],
   )
+
+  const activeThreadConversationId = activeThread?.conversationId ?? null
+  const activeThreadBlocked = Boolean(activeThread && (activeThread.pendingAction || activeThread.localOnly))
+
+  useEffect(() => {
+    if (!activeThreadId || activeThreadBlocked) return
+    let cancelled = false
+    let attempts = 0
+    let retryTimer: number | null = null
+    const load = () => {
+      if (retryTimer !== null) {
+        window.clearTimeout(retryTimer)
+        retryTimer = null
+      }
+      void hydrateInboxThreadMessages(activeThreadId, activeThreadConversationId).catch(() => {
+        if (cancelled || attempts >= 3) return
+        attempts += 1
+        retryTimer = window.setTimeout(load, 400 * attempts)
+      })
+    }
+    load()
+    const onOnline = () => {
+      attempts = 0
+      load()
+    }
+    window.addEventListener('online', onOnline)
+    return () => {
+      cancelled = true
+      if (retryTimer !== null) window.clearTimeout(retryTimer)
+      window.removeEventListener('online', onOnline)
+    }
+  }, [activeThreadId, activeThreadConversationId, activeThreadBlocked])
+
 
   const activeThreadMessages = useMemo(() => {
     if (!activeThread) return []
