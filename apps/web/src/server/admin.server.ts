@@ -2637,7 +2637,6 @@ async function sendAdminEmailTemplateCore(
       replyToEmail: template.replyToEmail || template.fromEmail,
       emailFormat: 'styled',
       lmx,
-      contactPropertiesFallbacks: { username: 'there', firstName: 'there' },
       dataVariablesFallbacks,
     })
     const published = await publishLoopsTransactionalEmail(mapping.transactionalId)

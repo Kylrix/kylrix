@@ -567,7 +567,7 @@ export function AdminEmailPanel() {
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-1.5 text-[11px] font-bold text-white">
             <ShieldCheck size={13} />
-            Instant send · Loops transactional
+            Instant send · Loops
           </span>
           <span className="rounded-full border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-1.5 font-mono text-[10px] font-bold text-white uppercase">
             {formatNumber(templates.length)} template{templates.length === 1 ? '' : 's'}
@@ -1007,7 +1007,7 @@ export function AdminEmailPanel() {
                     Loops delivery
                   </h4>
                   <p className="m-0 mt-0.5 text-[11px] leading-4 font-medium text-white">
-                    Instant transactional send with automatic contact upsert.
+                    Instant send through Loops with automatic contact upsert.
                   </p>
                 </div>
               </div>
@@ -1143,7 +1143,7 @@ export function AdminEmailPanel() {
             </div>
 
             <p className="m-0 border-t border-[var(--ob-border)] pt-3 text-[11px] leading-4 font-medium text-white">
-              Send delivers immediately via Loops transactional email. Each recipient is
+              Send delivers immediately through Loops. Each recipient is
               upserted as a Loops contact in the background; no draft or manual publishing is
               required.
             </p>

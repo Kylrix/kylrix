@@ -1407,7 +1407,7 @@ adminEmail
 
 adminEmail
   .command('delete <id>')
-  .description('Delete an email template and its linked Loops transactional/draft state')
+  .description('Delete an email template and its linked Loops state')
   .action((id, cmdOpts) => adminEmailTemplateDeleteCommand(id, { ...program.opts(), ...cmdOpts }));
 
 adminEmail
@@ -1433,7 +1433,7 @@ adminEmail
 
 adminEmail
   .command('send <templateId>')
-  .description('Send a template instantly through Loops transactional email')
+  .description('Send a template instantly through Loops')
   .option('-i, --ids <ids>', 'Comma-separated user ids')
   .option('--all', 'Send to every recipient matching the filter (not just the loaded page)')
   .option('--exclude <ids>', 'With --all, exclude these user ids')
