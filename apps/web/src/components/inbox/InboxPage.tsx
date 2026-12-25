@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react'
 import {
   BellOff,
   Bot,
   ChevronLeft,
+  Copy,
   FolderKanban,
   Hash,
   Lock,
@@ -24,6 +26,7 @@ import type {
   InboxInboxType,
   InboxMessage,
   InboxParticipant,
+  InboxThread,
 } from '../../lib/inbox'
 import {
   dmConversationId,
@@ -78,6 +81,8 @@ import {
 } from '../../server/inbox'
 import { InboxNewConversation } from './InboxNewConversation'
 import { InboxAgentsPanel } from './InboxAgentsPanel'
+import { InboxComposer } from './InboxComposer'
+import { useContextMenu } from '../context-menu/ContextMenuProvider'
 
 type Props = {
   initialAgentId?: string
@@ -253,17 +258,250 @@ function encryptionEligible(
   )
 }
 
+type MessageBodyProps = {
+  content: string
+  isEncrypted: boolean
+  aad: string
+  mek: Uint8Array<ArrayBuffer> | null
+  channels?: InboxChannel[]
+  threads?: InboxThread[]
+  onOpenChannel?: (channelId: string) => void
+  onOpenThread?: (threadId: string) => void
+}
+
+type EnvSegment =
+  | { kind: 'text'; text: string }
+  | { kind: 'env'; key: string; value: string }
+
+type TagToken =
+  | { kind: 'text'; text: string }
+  | { kind: 'mention' | 'channel'; text: string; name: string }
+
+function splitEnvAssignments(text: string): EnvSegment[] {
+  const segments: EnvSegment[] = []
+  const regex = /([A-Za-z_][A-Za-z0-9_]*)=("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|[^\s]+)/g
+  let last = 0
+  let match: RegExpExecArray | null
+  while ((match = regex.exec(text))) {
+    const index = match.index
+    const previous = index > 0 ? text[index - 1] : ''
+    if (previous && /[A-Za-z0-9_/?&%.-]/.test(previous)) continue
+    if (index > last) segments.push({ kind: 'text', text: text.slice(last, index) })
+    segments.push({ kind: 'env', key: match[1], value: match[2] })
+    last = index + match[0].length
+  }
+  if (last < text.length) segments.push({ kind: 'text', text: text.slice(last) })
+  if (segments.length === 0) segments.push({ kind: 'text', text })
+  return segments
+}
+
+function tokenizeTags(text: string): TagToken[] {
+  const tokens: TagToken[] = []
+  const regex = /[@#][A-Za-z0-9][A-Za-z0-9._-]*/g
+  let last = 0
+  let match: RegExpExecArray | null
+  while ((match = regex.exec(text))) {
+    const index = match.index
+    const previous = index > 0 ? text[index - 1] : ''
+    if (previous && !/[\s([{,;:]/.test(previous)) continue
+    if (index > last) tokens.push({ kind: 'text', text: text.slice(last, index) })
+    const raw = match[0]
+    tokens.push({
+      kind: raw[0] === '@' ? 'mention' : 'channel',
+      text: raw,
+      name: raw.slice(1),
+    })
+    last = index + raw.length
+  }
+  if (last < text.length) tokens.push({ kind: 'text', text: text.slice(last) })
+  if (tokens.length === 0) tokens.push({ kind: 'text', text })
+  return tokens
+}
+
+function tagSlug(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/^#+/, '')
+    .replace(/[^a-z0-9_-]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+}
+
+function findTaggedChannel(name: string, channels: InboxChannel[]): InboxChannel | null {
+  const needle = name.trim().toLowerCase()
+  const slug = tagSlug(name)
+  return (
+    channels.find((channel) => {
+      const channelSlug = channel.slug.toLowerCase()
+      const channelNameSlug = tagSlug(channel.name)
+      return (
+        channelSlug === needle ||
+        (slug.length > 0 && channelSlug === slug) ||
+        channelNameSlug === needle ||
+        (slug.length > 0 && channelNameSlug === slug)
+      )
+    }) ?? null
+  )
+}
+
+function findTaggedThread(name: string, threads: InboxThread[]): InboxThread | null {
+  const needle = name.trim().toLowerCase()
+  const slug = tagSlug(name)
+  return (
+    threads.find((thread) => {
+      if (thread.id === name) return true
+      const title = (thread.title ?? '').trim()
+      if (!title) return false
+      const titleSlug = tagSlug(title)
+      return title.toLowerCase() === needle || (slug.length > 0 && titleSlug === slug)
+    }) ?? null
+  )
+}
+
+function SensitiveValue({ value }: { value: string }) {
+  const [revealed, setRevealed] = useState(false)
+  const nodeRef = useRef<HTMLButtonElement | null>(null)
+
+  useEffect(() => {
+    setRevealed(false)
+  }, [value])
+
+  useEffect(() => {
+    const node = nodeRef.current
+    if (!node || typeof IntersectionObserver === 'undefined') return
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) setRevealed(false)
+      }
+    })
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [])
+
+  useEffect(() => {
+    if (!revealed) return
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.target instanceof Node && nodeRef.current?.contains(event.target)) return
+      setRevealed(false)
+    }
+    window.addEventListener('pointerdown', onPointerDown, true)
+    return () => window.removeEventListener('pointerdown', onPointerDown, true)
+  }, [revealed])
+
+  return (
+    <button
+      ref={nodeRef}
+      type="button"
+      onClick={(event) => {
+        event.currentTarget.focus()
+        setRevealed((current) => !current)
+      }}
+      onBlur={() => setRevealed(false)}
+      aria-label={revealed ? 'Hide value' : 'Reveal value'}
+      title={revealed ? 'Click to hide' : 'Click to reveal'}
+      className={`inline cursor-pointer rounded bg-black/60 px-1 font-mono text-[12px] text-white transition ${
+        revealed ? '' : 'select-none blur-[5px]'
+      }`}
+    >
+      {value}
+    </button>
+  )
+}
+
+function renderTaggedText(
+  text: string,
+  channels: InboxChannel[],
+  threads: InboxThread[],
+  onOpenChannel?: (channelId: string) => void,
+  onOpenThread?: (threadId: string) => void,
+  keyPrefix = 'tag',
+): ReactNode[] {
+  return tokenizeTags(text).map((token, index) => {
+    const key = `${keyPrefix}-${index}`
+    if (token.kind === 'text') return <span key={key}>{token.text}</span>
+    if (token.kind === 'mention') {
+      return (
+        <span
+          key={key}
+          className="rounded border border-transparent bg-white/[0.06] px-0.5 font-medium text-white"
+        >
+          {token.text}
+        </span>
+      )
+    }
+    const channel = findTaggedChannel(token.name, channels)
+    if (channel && onOpenChannel) {
+      return (
+        <button
+          key={key}
+          type="button"
+          onClick={() => onOpenChannel(channel.id)}
+          className="inline cursor-pointer rounded bg-[var(--ob-primary)]/15 px-0.5 font-medium text-white hover:bg-[var(--ob-primary)]/25"
+          title={`Open #${channel.name}`}
+        >
+          {token.text}
+        </button>
+      )
+    }
+    const thread = findTaggedThread(token.name, threads)
+    if (thread && onOpenThread) {
+      return (
+        <button
+          key={key}
+          type="button"
+          onClick={() => onOpenThread(thread.id)}
+          className="inline cursor-pointer rounded bg-white/[0.08] px-0.5 font-medium text-white hover:bg-white/[0.14]"
+          title={`Open thread ${thread.title ?? ''}`.trim()}
+        >
+          {token.text}
+        </button>
+      )
+    }
+    return (
+      <span
+        key={key}
+        className="rounded bg-[var(--ob-primary)]/15 px-0.5 font-medium text-white"
+      >
+        {token.text}
+      </span>
+    )
+  })
+}
+
+function renderMessageText(
+  text: string,
+  channels: InboxChannel[],
+  threads: InboxThread[],
+  onOpenChannel?: (channelId: string) => void,
+  onOpenThread?: (threadId: string) => void,
+): ReactNode[] {
+  const nodes: ReactNode[] = []
+  splitEnvAssignments(text).forEach((segment, index) => {
+    if (segment.kind === 'text') {
+      nodes.push(...renderTaggedText(segment.text, channels, threads, onOpenChannel, onOpenThread, `s${index}`))
+      return
+    }
+    nodes.push(
+      <span key={`env-${index}`} className="inline">
+        <span className="font-mono text-[12px] font-semibold text-white">{segment.key}=</span>
+        <SensitiveValue value={segment.value} />
+      </span>,
+    )
+  })
+  return nodes
+}
+
 function MessageBody({
   content,
   isEncrypted,
   aad,
   mek,
-}: {
-  content: string
-  isEncrypted: boolean
-  aad: string
-  mek: Uint8Array<ArrayBuffer> | null
-}) {
+  channels = [],
+  threads = [],
+  onOpenChannel,
+  onOpenThread,
+}: MessageBodyProps) {
   const [text, setText] = useState(content)
   useEffect(() => {
     if (!isEncrypted) {
@@ -285,9 +523,15 @@ function MessageBody({
   }, [content, isEncrypted, aad, mek])
   return (
     <span className="whitespace-pre-wrap break-words text-[13px] leading-relaxed text-white">
-      {text}
+      {renderMessageText(text, channels, threads, onOpenChannel, onOpenThread)}
     </span>
   )
+}
+
+type ReplyTarget = {
+  messageId: string
+  senderName: string
+  plainText: string
 }
 
 export function InboxPage({ initialAgentId, initialConversationId }: Props) {
@@ -295,6 +539,7 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
   const user = shell.user
   const { active, defaultWorkspaceName } = useWorkspace()
   const { mek } = useVaultSession()
+  const { openMenu } = useContextMenu()
   const { rows: rawConversations } = useLocalRows<LocalInboxConversation>('inbox')
   const { rows: rawMessages } = useLocalRows<LocalInboxMessage>('inbox_message')
   const { rows: rawChannels } = useLocalRows<LocalInboxChannel>('inbox_channel')
@@ -317,7 +562,9 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
   const [agents, setAgents] = useState<AgentIdentity[]>([])
   const [agentsLoading, setAgentsLoading] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
+  const [replyTarget, setReplyTarget] = useState<ReplyTarget | null>(null)
 
+  const composerRef = useRef<HTMLTextAreaElement | null>(null)
   const messagesEndRef = useRef<HTMLDivElement | null>(null)
   const processedAgentRef = useRef<string | null>(null)
   const hydratedConversationsRef = useRef<Set<string>>(new Set())
@@ -327,6 +574,10 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
 
   const ownedAgents = useMemo(
     () => agents.filter((agent) => agent.ownerLinked && !agent.detachedAt),
+    [agents],
+  )
+  const mentionAgents = useMemo(
+    () => agents.filter((agent) => !agent.detachedAt),
     [agents],
   )
 
@@ -350,6 +601,27 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
       return true
     })
   }, [conversations, expectedInboxId])
+
+  const visibleConversations = useMemo(() => {
+    const conversationsWithMessages = new Set<string>()
+    for (const message of rawMessages) {
+      if (!message.pendingDelete) conversationsWithMessages.add(message.conversationId)
+    }
+    return scopedConversations.filter((conversation) => {
+      const hasMessages = Boolean(
+        conversation.lastMessageId ||
+          conversation.lastMessageAt ||
+          conversation.lastMessageText ||
+          conversation.interactionCount > 0 ||
+          conversationsWithMessages.has(conversation.id),
+      )
+      if (hasMessages) return true
+      if (conversation.inboxType === 'workspace' || conversation.inboxType === 'personal') {
+        return true
+      }
+      return conversation.id === selectedId
+    })
+  }, [scopedConversations, rawMessages, selectedId])
 
   const selectedConversation = useMemo(
     () => conversations.find((row) => row.id === selectedId) ?? null,
@@ -496,7 +768,12 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
   useEffect(() => {
     setActiveThreadId(null)
     setShowAgents(false)
+    setReplyTarget(null)
   }, [selectedId])
+
+  useEffect(() => {
+    setReplyTarget(null)
+  }, [channelId])
 
   useEffect(() => {
     if (!user?.id || !selectedConversation) return
@@ -610,6 +887,75 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
     setIdentityId(nextId)
   }
 
+  const senderNameFor = (message: InboxMessage): string =>
+    message.senderName ||
+    (message.senderId === user?.id ? 'You' : message.senderKind === 'agent' ? 'Agent' : 'Kylrix user')
+
+  const messagePlainText = async (message: InboxMessage): Promise<string> => {
+    if (!message.isEncrypted) return message.content
+    if (!mek) return 'Encrypted message'
+    const decoded = await decryptInboxContent(
+      message.content,
+      mek,
+      `kylrix-inbox:${message.conversationId}`,
+    )
+    return decoded ?? 'Encrypted message'
+  }
+
+  const beginReply = async (message: InboxMessage) => {
+    const plainText = await messagePlainText(message)
+    setReplyTarget({
+      messageId: message.id,
+      senderName: senderNameFor(message),
+      plainText,
+    })
+    setShowAgents(false)
+    window.requestAnimationFrame(() => composerRef.current?.focus())
+  }
+
+  const copyMessageText = async (message: InboxMessage) => {
+    const text = await messagePlainText(message)
+    try {
+      await navigator.clipboard?.writeText(text)
+    } catch {
+      /* clipboard unavailable */
+    }
+  }
+
+  const openMessageMenu = (event: ReactMouseEvent, message: InboxMessage) => {
+    event.preventDefault()
+    const existingThread = conversationThreads.find((thread) => thread.targetId === message.id)
+    openMenu({
+      title: senderNameFor(message),
+      items: [
+        {
+          label: 'Reply',
+          icon: <Reply size={16} />,
+          onClick: () => void beginReply(message),
+        },
+        existingThread
+          ? {
+              label: 'Open thread',
+              icon: <MessageSquare size={16} />,
+              onClick: () => {
+                setActiveThreadId(existingThread.id)
+                setShowAgents(false)
+              },
+            }
+          : {
+              label: 'Create thread',
+              icon: <MessageSquare size={16} />,
+              onClick: () => void createThreadForMessage(message),
+            },
+        {
+          label: 'Copy message',
+          icon: <Copy size={16} />,
+          onClick: () => void copyMessageText(message),
+        },
+      ],
+    })
+  }
+
   const createThreadForMessage = async (message: InboxMessage) => {
     if (!selectedConversation || !actor) return
     const existing = conversationThreads.find((thread) => thread.targetId === message.id)
@@ -618,11 +964,12 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
       setShowAgents(false)
       return
     }
+    const plainText = await messagePlainText(message)
     const thread = buildLocalInboxThread({
       conversationId: selectedConversation.id,
       messageId: message.id,
       creatorId: actor.id,
-      title: message.content.slice(0, 60),
+      title: plainText.replace(/\s+/g, ' ').trim().slice(0, 60),
       asAgentId: actor.asAgentId,
     })
     await saveLocalInboxThread(thread)
@@ -669,7 +1016,13 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
     setActionError(null)
     try {
       const aad = `kylrix-inbox:${selectedConversation.id}`
-      const encrypted = await maybeEncrypt(text, aad)
+      const outgoingText = replyTarget
+        ? `> Replying to ${replyTarget.senderName}: ${replyTarget.plainText
+            .replace(/\s+/g, ' ')
+            .trim()
+            .slice(0, 180)}\n\n${text}`
+        : text
+      const encrypted = await maybeEncrypt(outgoingText, aad)
       const channelForMessage = supportsChannels(selectedConversation)
         ? activeChannel?.id ?? generalChannelForLocalConversation(selectedConversation).id
         : null
@@ -697,6 +1050,7 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
       })
       await enqueuePending('inbox_message', message.id, 'upsert')
       setComposerText('')
+      setReplyTarget(null)
       nudgeSync()
     } catch (caught) {
       setActionError(caught instanceof Error ? caught.message : 'Could not send message')
@@ -828,14 +1182,14 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
 
   const filteredConversations = useMemo(() => {
     const needle = filterQuery.trim().toLowerCase().replace(/^#+/, '')
-    if (!needle) return scopedConversations
-    if (!user) return scopedConversations
-    return scopedConversations.filter((conversation) => {
+    if (!needle) return visibleConversations
+    if (!user) return visibleConversations
+    return visibleConversations.filter((conversation) => {
       const title = conversationLabel(conversation, user, ownedAgents).toLowerCase()
       const last = previewText(conversation.lastMessageText).toLowerCase()
       return title.includes(needle) || last.includes(needle)
     })
-  }, [scopedConversations, filterQuery, user, ownedAgents])
+  }, [visibleConversations, filterQuery, user, ownedAgents])
 
   const inboxRows = useMemo(
     () => filteredConversations.filter((row) => row.inboxType === 'workspace' || row.inboxType === 'personal'),
@@ -889,13 +1243,20 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
     selectedConversation?.inboxType !== 'workspace' &&
     selectedConversation?.inboxType !== 'personal'
   const threadMessageCountByTarget = useMemo(() => {
+    const targets = new Map<string, string>()
     const map = new Map<string, number>()
-    for (const thread of rawThreads) {
+    for (const thread of conversationThreads) {
       if (thread.pendingDelete) continue
-      map.set(thread.targetId, Math.max(map.get(thread.targetId) ?? 0, 1))
+      targets.set(thread.id, thread.targetId)
+      if (!map.has(thread.targetId)) map.set(thread.targetId, 0)
+    }
+    for (const message of rawThreadMessages) {
+      if (message.pendingDelete) continue
+      const targetId = targets.get(message.threadId)
+      if (targetId) map.set(targetId, (map.get(targetId) ?? 0) + 1)
     }
     return map
-  }, [rawThreads])
+  }, [conversationThreads, rawThreadMessages])
 
   const renderConversationRow = (conversation: InboxConversation) => {
     const title = conversationLabel(conversation, viewer, ownedAgents)
@@ -989,7 +1350,7 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
             <MessageSquare size={16} className="text-white" />
             <span className="text-sm font-semibold text-[var(--ob-text-strong)]">Inbox</span>
             <span className="rounded-full border border-white/10 px-1.5 py-0.5 font-mono text-[9px] text-white">
-              {scopedConversations.length}
+              {visibleConversations.length}
             </span>
           </div>
           <div className="flex items-center gap-1">
@@ -1037,12 +1398,15 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
-          {scopedConversations.length === 0 ? (
+          {visibleConversations.length === 0 ? (
             <div className="mt-6 rounded-xl border border-dashed border-white/15 p-4 text-center">
-              <p className="text-xs font-semibold text-white">Preparing your inbox…</p>
+              <p className="text-xs font-semibold text-white">
+                {scopedConversations.length === 0 ? 'Preparing your inbox…' : 'No conversations yet'}
+              </p>
               <p className="mt-1 text-[11px] text-white">
-                Your workspace and personal inboxes are minted automatically. You can also start a
-                DM or group right away.
+                {scopedConversations.length === 0
+                  ? 'Your workspace and personal inboxes are minted automatically. You can also start a DM or group right away.'
+                  : 'Start a DM, group, or send a message in a workspace inbox.'}
               </p>
             </div>
           ) : filteredConversations.length === 0 ? (
@@ -1269,6 +1633,9 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
                 ) : (
                   <div className="space-y-0.5 py-2">
                     {activeMessages.map((message) => {
+                      const existingThread = conversationThreads.find(
+                        (thread) => thread.targetId === message.id,
+                      )
                       const threadCount = Math.max(
                         message.threadCount,
                         threadMessageCountByTarget.get(message.id) ?? 0,
@@ -1279,6 +1646,7 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
                       return (
                         <div
                           key={message.id}
+                          onContextMenu={(event) => openMessageMenu(event, message)}
                           className="group flex items-start gap-2 px-3 py-1.5 transition-colors hover:bg-white/[0.025]"
                         >
                           <IdentityAvatar
@@ -1315,20 +1683,37 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
                                 isEncrypted={message.isEncrypted}
                                 aad={`kylrix-inbox:${message.conversationId}`}
                                 mek={mek}
+                                channels={conversationChannels}
+                                threads={conversationThreads}
+                                onOpenChannel={(nextChannelId) => setChannelId(nextChannelId)}
+                                onOpenThread={(nextThreadId) => {
+                                  setActiveThreadId(nextThreadId)
+                                  setShowAgents(false)
+                                }}
                               />
                             </div>
-                            <button
-                              type="button"
-                              onClick={() => void openThread(message)}
-                              className={`mt-1 inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-medium text-white transition-colors ${
-                                threadCount > 0
-                                  ? 'border-white/15 bg-black/60 hover:border-white/35'
-                                  : 'border-transparent opacity-0 hover:border-white/15 group-hover:opacity-100'
-                              }`}
-                            >
-                              <Reply size={10} />
-                              {threadCount > 0 ? `${threadCount} ${threadCount === 1 ? 'reply' : 'replies'}` : 'Reply in thread'}
-                            </button>
+                            <div className="mt-1 flex flex-wrap items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => void beginReply(message)}
+                                className="inline-flex items-center gap-1 rounded-md border border-transparent px-1.5 py-0.5 text-[10px] font-medium text-white opacity-0 transition-colors hover:border-white/15 group-hover:opacity-100"
+                              >
+                                <Reply size={10} />
+                                Reply
+                              </button>
+                              {(existingThread || threadCount > 0) && (
+                                <button
+                                  type="button"
+                                  onClick={() => void openThread(message)}
+                                  className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-black/60 px-1.5 py-0.5 text-[10px] font-medium text-white transition-colors hover:border-white/35"
+                                >
+                                  <MessageSquare size={10} />
+                                  {threadCount > 0
+                                    ? `${threadCount} ${threadCount === 1 ? 'reply' : 'replies'}`
+                                    : 'Thread'}
+                                </button>
+                              )}
+                            </div>
                           </div>
                         </div>
                       )
@@ -1339,6 +1724,32 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
               </div>
 
               <div className="shrink-0 border-t border-white/10 bg-[var(--ob-surface)] p-2.5">
+                {replyTarget && (
+                  <div className="mb-2 flex items-center gap-2 rounded-lg border border-white/10 bg-black/60 px-2 py-1.5">
+                    <Reply size={12} className="shrink-0 text-white" />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[10px] font-semibold text-white">
+                        Replying to {replyTarget.senderName}
+                      </p>
+                      <div className="line-clamp-1 text-[11px] text-white">
+                        <MessageBody
+                          content={replyTarget.plainText}
+                          isEncrypted={false}
+                          aad=""
+                          mek={null}
+                        />
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setReplyTarget(null)}
+                      aria-label="Cancel reply"
+                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-white/10 text-white hover:border-white/30"
+                    >
+                      <X size={11} />
+                    </button>
+                  </div>
+                )}
                 <div className="flex items-end gap-2">
                   <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                     <div className="flex items-center gap-1.5">
@@ -1366,18 +1777,17 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
                         </span>
                       )}
                     </div>
-                    <textarea
+                    <InboxComposer
                       value={composerText}
-                      onChange={(event) => setComposerText(event.target.value)}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter' && !event.shiftKey) {
-                          event.preventDefault()
-                          void sendMainMessage()
-                        }
-                      }}
-                      rows={1}
+                      onChange={setComposerText}
+                      onSubmit={() => void sendMainMessage()}
                       placeholder={`Message ${selectedHasChannels && activeChannel ? `#${activeChannel.name}` : selectedTitle}`}
-                      className="max-h-28 min-h-9 w-full resize-y rounded-xl border border-white/10 bg-black px-3 py-2 text-[13px] text-white outline-none placeholder:text-white/45 focus:border-[var(--ob-primary)]"
+                      participants={selectedConversation.participants}
+                      agents={mentionAgents}
+                      channels={conversationChannels}
+                      threads={conversationThreads}
+                      textareaRef={composerRef}
+                      disabled={sending}
                     />
                   </div>
                   <button
@@ -1432,6 +1842,13 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
                             isEncrypted={activeThreadTarget.isEncrypted}
                             aad={`kylrix-inbox:${activeThreadTarget.conversationId}`}
                             mek={mek}
+                            channels={conversationChannels}
+                            threads={conversationThreads}
+                            onOpenChannel={(nextChannelId) => setChannelId(nextChannelId)}
+                            onOpenThread={(nextThreadId) => {
+                              setActiveThreadId(nextThreadId)
+                              setShowAgents(false)
+                            }}
                           />
                         </div>
                       </div>
@@ -1476,6 +1893,13 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
                                   isEncrypted={reply.isEncrypted}
                                   aad={`kylrix-inbox-thread:${reply.threadId}`}
                                   mek={mek}
+                                  channels={conversationChannels}
+                                  threads={conversationThreads}
+                                  onOpenChannel={(nextChannelId) => setChannelId(nextChannelId)}
+                                  onOpenThread={(nextThreadId) => {
+                                    setActiveThreadId(nextThreadId)
+                                    setShowAgents(false)
+                                  }}
                                 />
                               </div>
                             </div>
@@ -1487,18 +1911,16 @@ export function InboxPage({ initialAgentId, initialConversationId }: Props) {
                   </div>
                   <div className="shrink-0 border-t border-white/10 p-2.5">
                     <div className="flex items-end gap-2">
-                      <textarea
+                      <InboxComposer
                         value={threadComposerText}
-                        onChange={(event) => setThreadComposerText(event.target.value)}
-                        onKeyDown={(event) => {
-                          if (event.key === 'Enter' && !event.shiftKey) {
-                            event.preventDefault()
-                            void sendThreadMessage()
-                          }
-                        }}
-                        rows={1}
+                        onChange={setThreadComposerText}
+                        onSubmit={() => void sendThreadMessage()}
                         placeholder="Reply in thread"
-                        className="max-h-24 min-h-9 min-w-0 flex-1 resize-y rounded-xl border border-white/10 bg-black px-3 py-2 text-[13px] text-white outline-none placeholder:text-white/45 focus:border-[var(--ob-primary)]"
+                        participants={selectedConversation.participants}
+                        agents={mentionAgents}
+                        channels={conversationChannels}
+                        threads={conversationThreads}
+                        disabled={sending}
                       />
                       <button
                         type="button"

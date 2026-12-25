@@ -1,0 +1,311 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { KeyboardEvent, RefObject } from 'react'
+import { Bot, Hash, MessageSquare } from 'lucide-react'
+import type { AgentIdentity, InboxChannel, InboxParticipant, InboxThread } from '../../lib/inbox'
+import { normalizeChannelSlug } from '../../lib/inbox'
+import { useLiveUserSearch } from '../../lib/local-first/user-search'
+
+type Trigger = {
+  symbol: '@' | '#'
+  query: string
+  start: number
+}
+
+type ComposerOption = {
+  key: string
+  kind: 'user' | 'agent' | 'channel' | 'thread'
+  label: string
+  detail: string
+  token: string
+  searchText: string
+}
+
+type Props = {
+  value: string
+  onChange: (value: string) => void
+  onSubmit: () => void
+  placeholder: string
+  participants: InboxParticipant[]
+  agents: AgentIdentity[]
+  channels: InboxChannel[]
+  threads: InboxThread[]
+  textareaRef?: RefObject<HTMLTextAreaElement | null>
+  disabled?: boolean
+}
+
+function detectTrigger(value: string, caret: number): Trigger | null {
+  const before = value.slice(0, caret)
+  const match = before.match(/(^|[\s([{,;])([@#])([^\s@#,;]*)$/)
+  if (!match) return null
+  const symbol = match[2] as '@' | '#'
+  const query = match[3] ?? ''
+  return {
+    symbol,
+    query,
+    start: caret - query.length - 1,
+  }
+}
+
+function cleanUsername(raw: string | null | undefined): string {
+  return (raw ?? '').trim().replace(/^@+/, '')
+}
+
+function slugify(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/^#+/, '')
+    .replace(/[^a-z0-9_-]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+}
+
+function participantOption(participant: InboxParticipant): ComposerOption {
+  const username = cleanUsername(participant.username)
+  const handle = username || participant.id
+  const detailParts = [username ? `@${username}` : participant.id]
+  if (participant.kind === 'agent') detailParts.push('agent')
+  return {
+    key: `${participant.kind}:${participant.id}`,
+    kind: participant.kind === 'agent' ? 'agent' : 'user',
+    label: participant.username ? `@${username}` : participant.name,
+    detail: detailParts.join(' · '),
+    token: `@${handle}`,
+    searchText: `${participant.name} ${username} ${participant.id}`.toLowerCase(),
+  }
+}
+
+function agentOption(agent: AgentIdentity): ComposerOption {
+  const username = cleanUsername(agent.username)
+  const handle = username || agent.id
+  return {
+    key: `agent:${agent.id}`,
+    kind: 'agent',
+    label: username ? `@${username}` : agent.name,
+    detail: [username ? `@${username}` : agent.id, 'agent'].join(' · '),
+    token: `@${handle}`,
+    searchText: `${agent.name} ${username} ${agent.id}`.toLowerCase(),
+  }
+}
+
+function channelOption(channel: InboxChannel): ComposerOption {
+  const slug = channel.slug || normalizeChannelSlug(channel.name) || slugify(channel.name)
+  return {
+    key: `channel:${channel.id}`,
+    kind: 'channel',
+    label: `#${channel.name}`,
+    detail: 'Channel',
+    token: `#${slug || channel.name}`,
+    searchText: `${channel.name} ${slug}`.toLowerCase(),
+  }
+}
+
+function threadOption(thread: InboxThread): ComposerOption {
+  const title = (thread.title ?? '').trim() || 'Thread'
+  const slug = slugify(title) || `thread-${thread.id.slice(-6)}`
+  return {
+    key: `thread:${thread.id}`,
+    kind: 'thread',
+    label: `#${slug}`,
+    detail: `Thread · ${title}`,
+    token: `#${slug}`,
+    searchText: `${title} ${slug}`.toLowerCase(),
+  }
+}
+
+export function InboxComposer({
+  value,
+  onChange,
+  onSubmit,
+  placeholder,
+  participants,
+  agents,
+  channels,
+  threads,
+  textareaRef,
+  disabled,
+}: Props) {
+  const [caret, setCaret] = useState(value.length)
+  const [dismissed, setDismissed] = useState(false)
+  const [activeIndex, setActiveIndex] = useState(0)
+  const fallbackRef = useRef<HTMLTextAreaElement | null>(null)
+  const effectiveRef = textareaRef ?? fallbackRef
+  const safeCaret = Math.min(caret, value.length)
+  const trigger = useMemo(() => detectTrigger(value, safeCaret), [value, safeCaret])
+  const activeTrigger = dismissed ? null : trigger
+  const liveSearch = useLiveUserSearch(activeTrigger?.symbol === '@' ? activeTrigger.query : '', {
+    enabled: Boolean(activeTrigger && activeTrigger.symbol === '@'),
+    limit: 6,
+    minLength: 1,
+  })
+
+  useEffect(() => {
+    setDismissed(false)
+  }, [value])
+
+  useEffect(() => {
+    setActiveIndex(0)
+  }, [activeTrigger?.symbol, activeTrigger?.query])
+
+  const options = useMemo<ComposerOption[]>(() => {
+    if (!activeTrigger) return []
+    const needle = activeTrigger.query.trim().toLowerCase()
+    const seen = new Set<string>()
+    const list: ComposerOption[] = []
+    const push = (option: ComposerOption) => {
+      if (seen.has(option.key)) return
+      if (needle && !option.searchText.includes(needle)) return
+      seen.add(option.key)
+      list.push(option)
+    }
+    if (activeTrigger.symbol === '@') {
+      for (const participant of participants) push(participantOption(participant))
+      for (const agent of agents) push(agentOption(agent))
+      for (const result of liveSearch.results) {
+        const username = cleanUsername(result.username)
+        const handle = username || result.id
+        const isAgent = result.kind === 'agent' || Boolean(result.isAgent)
+        push({
+          key: `${isAgent ? 'agent' : 'user'}:${result.id}`,
+          kind: isAgent ? 'agent' : 'user',
+          label: username ? `@${username}` : result.name,
+          detail: [username ? `@${username}` : result.id, isAgent ? 'agent' : 'user'].join(' · '),
+          token: `@${handle}`,
+          searchText: `${result.name} ${username} ${result.id}`.toLowerCase(),
+        })
+      }
+    } else {
+      for (const channel of channels) push(channelOption(channel))
+      for (const thread of threads) push(threadOption(thread))
+    }
+    return list.slice(0, 8)
+  }, [activeTrigger, participants, agents, channels, threads, liveSearch.results])
+
+  useEffect(() => {
+    if (activeIndex >= options.length) {
+      setActiveIndex(options.length > 0 ? options.length - 1 : 0)
+    }
+  }, [activeIndex, options.length])
+
+  const syncCaret = (node: HTMLTextAreaElement) => {
+    setCaret(node.selectionStart ?? node.value.length)
+  }
+
+  const choose = (option: ComposerOption) => {
+    if (!activeTrigger) return
+    const inserted = `${option.token} `
+    const next = `${value.slice(0, activeTrigger.start)}${inserted}${value.slice(safeCaret)}`
+    const nextCaret = activeTrigger.start + inserted.length
+    onChange(next)
+    setCaret(nextCaret)
+    setDismissed(false)
+    window.requestAnimationFrame(() => {
+      const node = effectiveRef.current
+      if (!node) return
+      node.focus()
+      node.setSelectionRange(nextCaret, nextCaret)
+    })
+  }
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (activeTrigger && options.length > 0) {
+      if (event.key === 'ArrowDown') {
+        event.preventDefault()
+        setActiveIndex((index) => (index + 1) % options.length)
+        return
+      }
+      if (event.key === 'ArrowUp') {
+        event.preventDefault()
+        setActiveIndex((index) => (index <= 0 ? options.length - 1 : index - 1))
+        return
+      }
+      if (event.key === 'Enter' || event.key === 'Tab') {
+        const option = options.at(activeIndex) ?? options.at(0)
+        if (option) {
+          event.preventDefault()
+          choose(option)
+          return
+        }
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setDismissed(true)
+        return
+      }
+    }
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault()
+      onSubmit()
+    }
+  }
+
+  return (
+    <div className="relative min-w-0 flex-1">
+      {activeTrigger && options.length > 0 && (
+        <div
+          className="absolute bottom-full left-0 z-40 mb-2 w-full max-w-[320px] overflow-hidden rounded-xl border border-white/15 bg-[var(--ob-surface)] p-1 shadow-2xl"
+          onClick={(event) => event.stopPropagation()}
+        >
+          <p className="px-2 py-1 font-mono text-[9px] font-bold uppercase tracking-[0.14em] text-white">
+            {activeTrigger.symbol === '@' ? 'Tag person or agent' : 'Tag channel or thread'}
+          </p>
+          <div className="max-h-56 overflow-y-auto">
+            {options.map((option, index) => {
+              const active = index === activeIndex
+              return (
+                <button
+                  key={option.key}
+                  type="button"
+                  onMouseEnter={() => setActiveIndex(index)}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => choose(option)}
+                  className={`flex w-full items-center gap-2 rounded-lg border px-2 py-1.5 text-left transition-colors ${
+                    active
+                      ? 'border-white/20 bg-black'
+                      : 'border-transparent hover:border-white/10 hover:bg-black/60'
+                  }`}
+                >
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-white/10 bg-black text-white">
+                    {option.kind === 'agent' ? (
+                      <Bot size={12} />
+                    ) : option.kind === 'channel' ? (
+                      <Hash size={12} />
+                    ) : option.kind === 'thread' ? (
+                      <MessageSquare size={12} />
+                    ) : (
+                      <span className="text-[11px] font-bold">@</span>
+                    )}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-xs font-semibold text-white">
+                      {option.label}
+                    </span>
+                    <span className="block truncate font-mono text-[9px] text-white">
+                      {option.detail}
+                    </span>
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
+      <textarea
+        ref={effectiveRef}
+        value={value}
+        disabled={disabled}
+        onChange={(event) => {
+          onChange(event.target.value)
+          syncCaret(event.target)
+        }}
+        onSelect={(event) => syncCaret(event.currentTarget)}
+        onKeyUp={(event) => syncCaret(event.currentTarget)}
+        onClick={(event) => syncCaret(event.currentTarget)}
+        onKeyDown={handleKeyDown}
+        rows={1}
+        placeholder={placeholder}
+        className="max-h-28 min-h-9 w-full resize-y rounded-xl border border-white/10 bg-black px-3 py-2 text-[13px] text-white outline-none placeholder:text-white/45 focus:border-[var(--ob-primary)] disabled:opacity-50"
+      />
+    </div>
+  )
+}
