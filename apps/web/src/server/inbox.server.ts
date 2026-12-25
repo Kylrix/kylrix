@@ -1,5 +1,5 @@
 import { ulid } from '@kylrix/protocol'
-import { and, asc, desc, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import { db } from './db/client'
 import { ensureInboxSchema } from './db/migrate-inbox'
@@ -334,33 +334,76 @@ async function assertConversationAccess(
   const allowedPrincipals = await accessiblePrincipalIds(userId)
   if (actor.kind === 'user' && !allowedPrincipals.includes(userId)) allowedPrincipals.unshift(userId)
   if (!allowedPrincipals.includes(actor.id)) allowedPrincipals.unshift(actor.id)
-  const creatorAllowed = allowedPrincipals.includes(conversation.creatorId)
-  const member = await findMemberForPrincipals(conversationId, allowedPrincipals)
-  let permitted = Boolean(member) || creatorAllowed
-  if (!permitted && conversation.inboxType === 'workspace' && conversation.workspaceId) {
-    permitted = await canReadWorkspace(userId, conversation.workspaceId)
-  }
-  if (!permitted && conversation.inboxType === 'personal') {
-    permitted = conversation.creatorId === userId
-  }
-  if (!permitted) {
-    // Standalone agents may be granted explicit access through the permissions table.
-    const permissionRows = await db
-      .select({ id: agentPermissions.id })
-      .from(agentPermissions)
-      .where(
-        and(
-          eq(agentPermissions.agentId, conversation.creatorId),
-          eq(agentPermissions.principalId, actor.id),
-          isNull(agentPermissions.revokedAt),
-        ),
-      )
-      .limit(1)
-      .catch(() => [])
-    permitted = permissionRows.length > 0
+  let permitted: boolean
+  if (conversation.inboxType === 'workspace') {
+    // Workspace inbox access is always derived from current workspace membership,
+    // never from cached conversation_members rows left behind after removal.
+    permitted = Boolean(
+      conversation.workspaceId &&
+        (await canReadWorkspace(userId, conversation.workspaceId)),
+    )
+  } else {
+    const creatorAllowed = allowedPrincipals.includes(conversation.creatorId)
+    const member = await findMemberForPrincipals(conversationId, allowedPrincipals)
+    permitted = Boolean(member) || creatorAllowed
+    if (!permitted && conversation.inboxType === 'personal') {
+      permitted = conversation.creatorId === userId
+    }
+    if (!permitted) {
+      // Standalone agents may be granted explicit access through the permissions table.
+      const permissionRows = await db
+        .select({ id: agentPermissions.id })
+        .from(agentPermissions)
+        .where(
+          and(
+            eq(agentPermissions.agentId, conversation.creatorId),
+            eq(agentPermissions.principalId, actor.id),
+            isNull(agentPermissions.revokedAt),
+          ),
+        )
+        .limit(1)
+        .catch(() => [])
+      permitted = permissionRows.length > 0
+    }
   }
   if (!permitted) throw new InboxError(403, 'You do not have access to this conversation')
   return { conversation, actor, allowedPrincipals }
+}
+
+async function workspaceParticipantIdsMap(
+  workspaceIds: string[],
+): Promise<Map<string, string[]>> {
+  const unique = Array.from(new Set(workspaceIds.filter(Boolean)))
+  const map = new Map<string, string[]>()
+  if (unique.length === 0) return map
+  const [ownerRows, memberRows] = await Promise.all([
+    db
+      .select({ id: workspaces.id, creatorId: workspaces.creatorId, ownerId: workspaces.ownerId })
+      .from(workspaces)
+      .where(inArray(workspaces.id, unique))
+      .limit(500),
+    db
+      .select({ workspaceId: workspaceMembers.workspaceId, userId: workspaceMembers.userId })
+      .from(workspaceMembers)
+      .where(inArray(workspaceMembers.workspaceId, unique))
+      .limit(2000),
+  ])
+  const sets = new Map<string, Set<string>>()
+  for (const row of ownerRows) {
+    const ids = sets.get(row.id) ?? new Set<string>()
+    if (row.creatorId) ids.add(row.creatorId)
+    if (row.ownerId) ids.add(row.ownerId)
+    sets.set(row.id, ids)
+  }
+  for (const member of memberRows) {
+    const ids = sets.get(member.workspaceId) ?? new Set<string>()
+    ids.add(member.userId)
+    sets.set(member.workspaceId, ids)
+  }
+  for (const [workspaceId, ids] of sets) {
+    map.set(workspaceId, Array.from(ids))
+  }
+  return map
 }
 
 async function toConversationDtos(
@@ -370,11 +413,17 @@ async function toConversationDtos(
 ): Promise<InboxConversation[]> {
   if (rows.length === 0) return []
   const conversationIds = rows.map((row) => row.id)
-  const memberRows = await db
-    .select()
-    .from(conversationMembers)
-    .where(inArray(conversationMembers.conversationId, conversationIds))
-    .limit(2000)
+  const workspaceIds = rows
+    .filter((row) => row.inboxType === 'workspace' && row.workspaceId)
+    .map((row) => row.workspaceId!)
+  const [memberRows, workspaceParticipants] = await Promise.all([
+    db
+      .select()
+      .from(conversationMembers)
+      .where(inArray(conversationMembers.conversationId, conversationIds))
+      .limit(2000),
+    workspaceParticipantIdsMap(workspaceIds),
+  ])
   const membersByConversation = new Map<string, ConversationMemberRow[]>()
   for (const row of memberRows) {
     const list = membersByConversation.get(row.conversationId) ?? []
@@ -387,14 +436,27 @@ async function toConversationDtos(
     for (const member of membersByConversation.get(row.id) ?? []) {
       principalIds.add(member.userId)
     }
+    if (row.inboxType === 'workspace' && row.workspaceId) {
+      for (const id of workspaceParticipants.get(row.workspaceId) ?? []) {
+        principalIds.add(id)
+      }
+    }
   }
   const profiles = await loadPrincipalProfiles(Array.from(principalIds))
   const viewerSet = new Set(viewerPrincipals)
 
   return rows.map((row) => {
     const members = membersByConversation.get(row.id) ?? []
-    const participants = members
-      .map((member) => profiles.get(member.userId))
+    const participantIds = new Set<string>()
+    for (const member of members) participantIds.add(member.userId)
+    if (row.inboxType === 'workspace' && row.workspaceId) {
+      for (const id of workspaceParticipants.get(row.workspaceId) ?? []) {
+        participantIds.add(id)
+      }
+    }
+    if (participantIds.size === 0) participantIds.add(row.creatorId)
+    const participants = Array.from(participantIds)
+      .map((id) => profiles.get(id))
       .filter((entry): entry is PrincipalProfile => Boolean(entry))
     if (participants.length === 0) {
       const fallback = profiles.get(row.creatorId)
@@ -424,7 +486,10 @@ async function toConversationDtos(
       lastMessageAt: row.lastMessageAt ?? null,
       lastMessageText: row.lastMessageText ?? null,
       lastMessageSenderId: row.lastMessageSenderId ?? null,
-      participantCount: row.participantCount ?? participants.length,
+      participantCount:
+        row.inboxType === 'workspace'
+          ? Math.max(row.participantCount ?? 0, participants.length)
+          : (row.participantCount ?? participants.length),
       interactionCount: row.interactionCount,
       dmKey: row.dmKey ?? null,
       createdAt: row.createdAt ?? row.updatedAt ?? nowIso(),
@@ -558,6 +623,12 @@ function toThreadDto(row: ThreadRow, conversationId: string, messageCount?: numb
 async function conversationRecipientIds(conversation: ConversationRow): Promise<string[]> {
   const members = await memberPrincipalIds(conversation.id)
   const ids = new Set<string>([...members, conversation.creatorId].filter(Boolean))
+  if (conversation.inboxType === 'workspace' && conversation.workspaceId) {
+    const workspaceParticipants = await workspaceParticipantIdsMap([conversation.workspaceId])
+    for (const id of workspaceParticipants.get(conversation.workspaceId) ?? []) {
+      ids.add(id)
+    }
+  }
   if (ids.size === 0) return []
   const agentRows = await db
     .select({
@@ -955,9 +1026,14 @@ export async function listInboxConversations(
     .where(inArray(conversationMembers.userId, allowedPrincipals))
     .limit(1000)
   const memberConversationIds = Array.from(new Set(memberRows.map((row) => row.conversationId)))
-  const clauses: SQL[] = []
-  if (memberConversationIds.length > 0) clauses.push(inArray(conversations.id, memberConversationIds))
-  clauses.push(inArray(conversations.creatorId, allowedPrincipals))
+  const nonWorkspaceAccess: SQL[] = []
+  if (memberConversationIds.length > 0) {
+    nonWorkspaceAccess.push(inArray(conversations.id, memberConversationIds))
+  }
+  nonWorkspaceAccess.push(inArray(conversations.creatorId, allowedPrincipals))
+  const clauses: SQL[] = [
+    and(ne(conversations.inboxType, 'workspace'), or(...nonWorkspaceAccess))!,
+  ]
   if (workspaceIds.length > 0) {
     clauses.push(
       and(
@@ -969,7 +1045,7 @@ export async function listInboxConversations(
   const rows = await db
     .select()
     .from(conversations)
-    .where(and(eq(conversations.isDeleted, false), clauses.length > 1 ? or(...clauses) : clauses[0]))
+    .where(and(eq(conversations.isDeleted, false), or(...clauses)))
     .orderBy(desc(conversations.interactionCount), desc(conversations.lastMessageAt))
     .limit(limit)
   return toConversationDtos(rows, allowedPrincipals, userId)
