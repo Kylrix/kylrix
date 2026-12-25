@@ -176,7 +176,7 @@ const TABLES: TableDef[] = [
   },
 ]
 
-const FEED_TEXT_COLUMN_DEFS: Record<string, Record<string, string>> = {
+const FEED_TEXT_COLUMN_DEFS: Record<string, Record<string, string | undefined>> = {
   feed_items: FEED_ITEM_COLUMNS,
   feed_item_objects: {
     id: 'TEXT PRIMARY KEY',
@@ -256,7 +256,7 @@ async function ensureTable(definition: TableDef): Promise<void> {
   }
   const defs = FEED_TEXT_COLUMN_DEFS[definition.name]
   for (const column of missing) {
-    const columnDef = defs?.[column]
+    const columnDef = defs[column]
     if (!columnDef) {
       throw new Error(`Feed table ${definition.name} is missing column ${column}`)
     }

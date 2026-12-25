@@ -2176,7 +2176,7 @@ export const __serverFn_addFeedComment_validator = (input: {
   body: string
 }) => ({
   feedItemId: String(input.feedItemId).slice(0, 120),
-  body: String(input.body ?? '').slice(0, 4000),
+  body: String(input.body).slice(0, 4000),
 })
 export const __serverFn_addFeedComment_handler = async ({
   data,

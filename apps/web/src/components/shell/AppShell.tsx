@@ -301,11 +301,9 @@ function MobileBottomBar({
   onCreate: (target: string) => void
 }) {
   if (!isCoreSurface(pathname)) return null
-  const currentTab = pathname.startsWith('/inbox')
+  const currentTab = pathname.startsWith('/inbox') || pathname.startsWith('/feed')
     ? 'inbox'
-    : pathname.startsWith('/feed')
-      ? 'feed'
-      : pathname.startsWith('/ideas') ||
+    : pathname.startsWith('/ideas') ||
     pathname.startsWith('/idea') ||
     pathname.startsWith('/notes') ||
     pathname === '/app' ||
@@ -327,12 +325,10 @@ function MobileBottomBar({
   const leftItems = [
     { key: 'idea', to: '/ideas', label: 'Ideas', icon: FileText },
     { key: 'goal', to: '/goals', label: 'Goals', icon: Target },
-    { key: 'feed', to: '/feed', label: 'Feed', icon: Rss },
   ] as const
   const rightItems = [
     { key: 'vault', to: '/vault', label: 'Vault', icon: Lock },
     { key: 'inbox', to: '/inbox', label: 'Inbox', icon: MessageSquare },
-    { key: 'settings', to: '/settings', label: 'Settings', icon: Settings },
   ] as const
   const item = (entry: (typeof leftItems)[number] | (typeof rightItems)[number]) => {
     const Icon = entry.icon

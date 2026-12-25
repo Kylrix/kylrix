@@ -90,6 +90,7 @@ import { InboxNewConversation } from './InboxNewConversation'
 import { InboxAgentsPanel } from './InboxAgentsPanel'
 import { InboxComposer } from './InboxComposer'
 import { InboxChannelsSidebar, InboxIdentitySidebar } from './InboxPickers'
+import { InboxSectionTabs } from '../shell/InboxSectionTabs'
 import { useContextMenu } from '../context-menu/ContextMenuProvider'
 import type { ContextMenuItem } from '../context-menu/ContextMenuProvider'
 
@@ -1838,10 +1839,14 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
   }
 
   return (
-    <div
-      className="relative flex h-full min-h-0 w-full flex-col overflow-hidden bg-black md:flex-row"
-      onContextMenu={openInboxMenu}
-    >
+    <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-black">
+      <div className="flex shrink-0 items-center border-b border-white/10 bg-black px-3 py-2">
+        <InboxSectionTabs active="inbox" />
+      </div>
+      <div
+        className="relative flex min-h-0 flex-1 w-full flex-col overflow-hidden bg-black md:flex-row"
+        onContextMenu={openInboxMenu}
+      >
       <aside
         className={`min-h-0 w-full shrink-0 flex-col border-white/15 bg-[var(--ob-surface)] md:flex md:w-[304px] md:border-r ${
           activeConversationId ? 'hidden md:flex' : 'flex'
@@ -2715,6 +2720,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
           onCreated={(conversationId) => setSelectedId(conversationId)}
         />
       </section>
+      </div>
     </div>
   )
 }

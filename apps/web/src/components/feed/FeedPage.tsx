@@ -4,6 +4,7 @@ import { Bookmark, BookOpen, FileText, Newspaper, Pin, Plus, Repeat2, Rss, UserR
 import { EmptyState } from '../shell/PageHeader'
 import { FeedComposer } from './FeedComposer'
 import { FeedInteractionBar } from './FeedInteractions'
+import { InboxSectionTabs } from '../shell/InboxSectionTabs'
 import { IdentityAvatar } from '../common/IdentityAvatar'
 import { SyncStatusDot } from '../common/SyncStatusDot'
 import { useShellSession } from '../shell/ShellSessionProvider'
@@ -158,6 +159,9 @@ export function FeedPage({
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-[var(--ob-canvas)]">
+      <div className="flex shrink-0 items-center border-b border-white/10 bg-black px-3 py-2">
+        <InboxSectionTabs active="feed" />
+      </div>
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-4 sm:px-6">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
