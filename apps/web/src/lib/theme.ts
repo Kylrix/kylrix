@@ -11,7 +11,7 @@ const listeners = new Set<() => void>()
 
 export function resolveTheme(choice: ThemeChoice): 'light' | 'dark' {
   if (choice !== 'system') return choice
-  if (typeof window === 'undefined') return 'dark'
+  if (typeof window === 'undefined') return 'light'
   return window.matchMedia(THEME_MEDIA_QUERY).matches ? 'dark' : 'light'
 }
 
@@ -43,9 +43,9 @@ export function applyTheme(
 }
 
 export function readThemeChoice(): ThemeChoice {
-  if (typeof window === 'undefined') return 'dark'
+  if (typeof window === 'undefined') return 'system'
   const stored = localStorage.getItem(THEME_STORAGE_KEY)
-  return stored === 'light' || stored === 'dark' || stored === 'system' ? stored : 'dark'
+  return stored === 'light' || stored === 'dark' || stored === 'system' ? stored : 'system'
 }
 
 export function subscribeTheme(listener: () => void) {

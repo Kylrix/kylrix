@@ -19,7 +19,7 @@ const THEME_BOOTSTRAP = `
 (function(){
   try {
     var stored = localStorage.getItem('kylrix_theme_pref');
-    var mode = (stored === 'light' || stored === 'dark' || stored === 'system') ? stored : 'dark';
+    var mode = (stored === 'light' || stored === 'dark' || stored === 'system') ? stored : 'system';
     var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
     var resolved = mode === 'system' ? (dark ? 'dark' : 'light') : mode;
     document.documentElement.setAttribute('data-theme', resolved);
@@ -50,7 +50,7 @@ export const Route = createRootRoute({
       },
       {
         name: 'theme-color',
-        content: '#161412',
+        content: '#f6f3ef',
       },
       {
         name: 'kylrix-realtime-host',
