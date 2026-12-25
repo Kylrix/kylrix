@@ -1148,9 +1148,10 @@ export function AdminEmailPanel() {
 
             <p className="m-0 border-t border-[var(--ob-border)] pt-3 text-[11px] leading-4 font-medium text-white">
               Campaign prep upserts each selected recipient as a Loops contact, adds them to the
-              chosen list, and creates or updates the Loops draft campaign. Loops appends its own
-              footer and unsubscribe link. Nothing is sent from Kylrix; open the campaign in Loops
-              to review and send.
+              chosen list, and creates or updates the Loops draft campaign. Kylrix always
+              includes a required unsubscribe/preferences block in the generated LMX and rejects
+              preparation if it is missing. Nothing is sent from Kylrix; open the campaign in
+              Loops to review and send.
             </p>
 
             {prepareResult && (
@@ -1746,8 +1747,9 @@ function AdminEmailTemplateEditor({
           <p className="m-0 text-[11px] leading-4 font-medium text-white">
             Supports **bold**, *italic*, ## headings, - lists, &gt; quotes, [links](https://example.com),
             and a line that is only a URL link becomes a button. Use {'{username}'} and{' '}
-            {'{unsubscribe_link}'}. Blank lines become paragraphs. Colors are baked in so
-            the email looks the same on every recipient's device.
+            {'{unsubscribe_link}'}. Kylrix also always includes a required unsubscribe/preferences
+            block in generated LMX. Blank lines become paragraphs. Colors are baked in so the
+            email looks the same on every recipient's device.
           </p>
         </div>
 

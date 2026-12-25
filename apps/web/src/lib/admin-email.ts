@@ -159,7 +159,7 @@ export const DEFAULT_EMAIL_TEMPLATE_ID = 'tpl_kylrix_letter'
 export const DEFAULT_EMAIL_TEMPLATE: AdminEmailTemplateDraft = {
   name: 'nathfavour from Kylrix',
   description:
-    'Founder note for Kylrix users. Prepared as a Loops draft campaign with Loops-managed footer and unsubscribe.',
+    'Founder note for Kylrix users. Prepared as a Loops draft campaign with a required unsubscribe block enforced in the generated LMX.',
   subject: "mom thinks I'm a founder now",
   previewText: "the only email you're getting from me this year",
   fromName: 'nathfavour from Kylrix',
@@ -521,10 +521,34 @@ function renderBlockHtml(block: EmailBlock, username: string): string {
 
 const LMX_STYLE = `<Style bodyColor="${EMAIL_COLORS.bodyBackground}" backgroundColor="${EMAIL_COLORS.pageBackground}" backgroundXPadding="0" backgroundYPadding="0" bodyXPadding="24" bodyYPadding="24" bodyFontFamily="DM Sans" bodyFontCategory="ui-sans-serif" textBaseColor="${EMAIL_COLORS.text}" textBaseFontSize="16" textBaseLineHeight="165" textLinkColor="${EMAIL_COLORS.link}" heading1Color="${EMAIL_COLORS.strongText}" heading1FontSize="28" heading1LineHeight="120" heading2Color="${EMAIL_COLORS.strongText}" heading2FontSize="21" heading2LineHeight="130" heading3Color="${EMAIL_COLORS.strongText}" heading3FontSize="17" heading3LineHeight="140" buttonBodyColor="${EMAIL_COLORS.buttonBackground}" buttonTextColor="${EMAIL_COLORS.buttonText}" buttonBorderRadius="12" buttonBodyXPadding="20" buttonBodyYPadding="12" buttonTextFontSize="15" buttonTextFormat="1" dividerColor="${EMAIL_COLORS.border}" dividerBorderWidth="1" />`
 
+export function adminEmailBodyHasUnsubscribeLink(body: string): boolean {
+  return /\{unsubscribe_link\}/i.test(String(body ?? ''))
+}
+
+export function adminEmailLmxHasUnsubscribeBlock(lmx: string): boolean {
+  return /<Link\b[^>]*\bhref\s*=\s*["']\{system\.unsubscribe_link\}["'][^>]*>/i.test(
+    String(lmx ?? ''),
+  )
+}
+
+export function assertAdminEmailLmxHasUnsubscribeBlock(lmx: string): void {
+  if (!adminEmailLmxHasUnsubscribeBlock(lmx)) {
+    throw new Error(
+      'Generated LMX is missing the required unsubscribe block. Add an unsubscribe link before preparing the campaign.',
+    )
+  }
+}
+
+const UNSUBSCRIBE_FOOTER_LMX = `<Divider color="${EMAIL_COLORS.border}" borderWidth="1" paddingTop="8" paddingBottom="20" />
+<Paragraph fontSize="12" lineHeight="150" paddingBottom="8"><Link href="{system.unsubscribe_link}">Unsubscribe or manage preferences</Link></Paragraph>`
+
 export function buildAdminEmailLmx(body: string): string {
   const blocks = parseBlocks(body).map((block) => renderBlockLmx(block, 'lmx')).join('\n')
   const header = `<Paragraph fontSize="12" lineHeight="140" paddingBottom="14"><Strong textColor="${EMAIL_COLORS.strongText}">KYLRIX</Strong></Paragraph>`
-  return `${LMX_STYLE}\n${header}\n<Divider color="${EMAIL_COLORS.border}" borderWidth="1" paddingBottom="24" />\n${blocks}`
+  const footer = adminEmailBodyHasUnsubscribeLink(body) ? '' : `\n${UNSUBSCRIBE_FOOTER_LMX}`
+  const lmx = `${LMX_STYLE}\n${header}\n<Divider color="${EMAIL_COLORS.border}" borderWidth="1" paddingBottom="24" />\n${blocks}${footer}`
+  assertAdminEmailLmxHasUnsubscribeBlock(lmx)
+  return lmx
 }
 
 export function renderAdminEmailPreviewHtml(
@@ -535,16 +559,22 @@ export function renderAdminEmailPreviewHtml(
   const blocks = parseBlocks(body)
     .map((block) => renderBlockHtml(block, resolvedUsername))
     .join('')
-  return `<div style="margin:0;background:${EMAIL_COLORS.pageBackground};padding:8px 0;font-family:'Satoshi','DM Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:${EMAIL_COLORS.text};line-height:1.65;color-scheme:dark;box-sizing:border-box;"><style>@import url('https://api.fontshare.com/v2/css?f[]=clash-display@600,700&f[]=satoshi@400,500,700,900&display=swap');</style><div style="max-width:600px;margin:0 auto;background:${EMAIL_COLORS.bodyBackground};padding:24px 20px;box-sizing:border-box;"><div style="padding-bottom:14px;font-family:'Clash Display','Satoshi',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:12px;line-height:1.4;font-weight:700;letter-spacing:0.16em;color:${EMAIL_COLORS.strongText};">KYLRIX</div><div style="height:1px;background:${EMAIL_COLORS.border};margin:0 0 24px;"></div>${blocks}</div></div>`
+  const footer = adminEmailBodyHasUnsubscribeLink(body)
+    ? ''
+    : `<div style="height:1px;background:${EMAIL_COLORS.border};margin:8px 0 20px;"></div><p style="margin:0 0 8px;font-size:12px;line-height:1.5;color:${EMAIL_COLORS.text};"><a href="#unsubscribe" style="color:${EMAIL_COLORS.link};font-weight:600;text-decoration:underline;">Unsubscribe or manage preferences</a></p>`
+  return `<div style="margin:0;background:${EMAIL_COLORS.pageBackground};padding:8px 0;font-family:'Satoshi','DM Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:${EMAIL_COLORS.text};line-height:1.65;color-scheme:dark;box-sizing:border-box;"><style>@import url('https://api.fontshare.com/v2/css?f[]=clash-display@600,700&f[]=satoshi@400,500,700,900&display=swap');</style><div style="max-width:600px;margin:0 auto;background:${EMAIL_COLORS.bodyBackground};padding:24px 20px;box-sizing:border-box;"><div style="padding-bottom:14px;font-family:'Clash Display','Satoshi',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:12px;line-height:1.4;font-weight:700;letter-spacing:0.16em;color:${EMAIL_COLORS.strongText};">KYLRIX</div><div style="height:1px;background:${EMAIL_COLORS.border};margin:0 0 24px;"></div>${blocks}${footer}</div></div>`
 }
 
 export function renderAdminEmailText(
   body: string,
   username = 'nathfavour',
 ): string {
-  return String(body)
+  const text = String(body)
     .replace(/\{username\}/gi, username || 'there')
     .replace(/\{unsubscribe_link\}/gi, 'Unsubscribe')
+  if (adminEmailBodyHasUnsubscribeLink(body)) return text
+  const trimmed = text.trimEnd()
+  return trimmed ? `${trimmed}\n\nUnsubscribe or manage preferences` : 'Unsubscribe or manage preferences'
 }
 
 export function resolveAdminEmailFromLocalPart(value: string): string {

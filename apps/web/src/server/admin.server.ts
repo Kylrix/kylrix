@@ -9,6 +9,7 @@ import { appBaseUrl, appUrl, isLoopsConfigured, sendLoopsEmail } from './email'
 import {
   DEFAULT_EMAIL_TEMPLATE,
   DEFAULT_EMAIL_TEMPLATE_ID,
+  assertAdminEmailLmxHasUnsubscribeBlock,
   buildAdminEmailLmx,
   normalizeAdminEmailUsername,
   resolveAdminEmailFromLocalPart,
@@ -2471,6 +2472,7 @@ async function syncAdminEmailTemplateCampaign(
   data: SyncAdminEmailCampaignInput,
 ): Promise<AdminEmailCampaignSyncResult> {
   const lmx = buildAdminEmailLmx(template.body)
+  assertAdminEmailLmxHasUnsubscribeBlock(lmx)
   if (lmx.length > 100_000) {
     throw new Error('Generated LMX exceeds the Loops 100KB limit.')
   }
@@ -2758,6 +2760,8 @@ async function prepareAdminEmailCampaignCore(
   ).at(0)
   if (!row) throw new Error('Email template not found.')
   const template = mapAdminEmailTemplate(row)
+  const lmx = buildAdminEmailLmx(template.body)
+  assertAdminEmailLmxHasUnsubscribeBlock(lmx)
   const recipients = await loadAdminEmailRecipientsForSync(data)
   if (recipients.length === 0) throw new Error('No recipients matched for the campaign.')
   await ensureLoopsContactProperty('username', 'string')
