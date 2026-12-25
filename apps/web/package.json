@@ -17,6 +17,7 @@
     "check": "prettier --check .",
     "deploy": "cf deploy",
     "sync-redirects": "node scripts/ensure-space-redirect.mjs",
+    "sync-realtime-domain": "node scripts/ensure-realtime-domain.mjs",
     "sync-platform": "node scripts/ensure-cloudflare-platform.mjs",
     "e2e": "playwright test",
     "typecheck": "tsc --noEmit",
