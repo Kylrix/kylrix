@@ -174,8 +174,8 @@ export const DEFAULT_EMAIL_TEMPLATE: AdminEmailTemplateDraft = {
   name: 'nath from Kylrix',
   description:
     'Welcome note for Kylrix users. Sent instantly through Loops with automatic contact upsert.',
-  subject: 'nath from Kylrix (yes, an actual email)',
-  previewText: 'A quick hello from nath — and the one URL you actually need.',
+  subject: 'okay, an actual email this time',
+  previewText: 'A quick hello, the one URL you actually need, and a promise not to make this a habit.',
   fromName: 'nath from Kylrix',
   fromEmail: 'nathfavour@mail.kylrix.tech',
   replyToEmail: 'nathfavour@mail.kylrix.tech',

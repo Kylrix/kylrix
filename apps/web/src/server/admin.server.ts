@@ -1346,11 +1346,19 @@ async function ensureAdminEmailReady(): Promise<void> {
   const seedKey = 'email_template_seeded'
   const legacySeedKey = 'founder_template_seeded'
   const refreshKey = 'email_template_brand_refresh_v1'
+  const copyRefreshKey = 'email_template_copy_refresh_v2'
   const legacyId = 'tpl_founder_christmas'
   const markers = await db
     .select({ key: schema.adminEmailSettings.key })
     .from(schema.adminEmailSettings)
-    .where(inArray(schema.adminEmailSettings.key, [seedKey, legacySeedKey, refreshKey]))
+    .where(
+      inArray(schema.adminEmailSettings.key, [
+        seedKey,
+        legacySeedKey,
+        refreshKey,
+        copyRefreshKey,
+      ]),
+    )
   const markerKeys = new Set(markers.map((marker) => marker.key))
   const hasSeed = markerKeys.has(seedKey) || markerKeys.has(legacySeedKey)
   const now = new Date().toISOString()
@@ -1399,6 +1407,43 @@ async function ensureAdminEmailReady(): Promise<void> {
           { key: refreshKey, value: now, updatedAt: now },
           { key: seedKey, value: now, updatedAt: now },
         ])
+        .onConflictDoNothing()
+    }
+    if (!markerKeys.has(copyRefreshKey)) {
+      const seededRows = await db
+        .select()
+        .from(schema.adminEmailTemplates)
+        .where(eq(schema.adminEmailTemplates.id, DEFAULT_EMAIL_TEMPLATE_ID))
+        .limit(1)
+      const seeded = seededRows.at(0)
+      if (seeded) {
+        const patch: Record<string, unknown> = {}
+        if (seeded.subject === 'nath from Kylrix (yes, an actual email)') {
+          patch.subject = DEFAULT_EMAIL_TEMPLATE.subject
+        }
+        if (
+          seeded.previewText ===
+          'A quick hello from nath — and the one URL you actually need.'
+        ) {
+          patch.previewText = DEFAULT_EMAIL_TEMPLATE.previewText
+        }
+        if (
+          seeded.description ===
+          'Welcome note for Kylrix users. Sent through Loops transactional email with automatic contact upsert.'
+        ) {
+          patch.description = DEFAULT_EMAIL_TEMPLATE.description
+        }
+        if (Object.keys(patch).length > 0) {
+          patch.updatedAt = now
+          await db
+            .update(schema.adminEmailTemplates)
+            .set(patch)
+            .where(eq(schema.adminEmailTemplates.id, DEFAULT_EMAIL_TEMPLATE_ID))
+        }
+      }
+      await db
+        .insert(schema.adminEmailSettings)
+        .values({ key: copyRefreshKey, value: now, updatedAt: now })
         .onConflictDoNothing()
     }
     return
