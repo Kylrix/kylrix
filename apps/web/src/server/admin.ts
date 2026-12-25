@@ -15,6 +15,22 @@ import {
   __serverFn_getAdminAuditLogs_handler,
   __serverFn_sendAdminEmails_validator,
   __serverFn_sendAdminEmails_handler,
+  __serverFn_listAdminEmailTemplates_handler,
+  __serverFn_createAdminEmailTemplate_validator,
+  __serverFn_createAdminEmailTemplate_handler,
+  __serverFn_updateAdminEmailTemplate_validator,
+  __serverFn_updateAdminEmailTemplate_handler,
+  __serverFn_deleteAdminEmailTemplate_validator,
+  __serverFn_deleteAdminEmailTemplate_handler,
+  __serverFn_listAdminEmailRecipients_validator,
+  __serverFn_listAdminEmailRecipients_handler,
+  __serverFn_getAdminEmailLoopsStatus_handler,
+  __serverFn_createAdminEmailList_validator,
+  __serverFn_createAdminEmailList_handler,
+  __serverFn_syncAdminEmailContacts_validator,
+  __serverFn_syncAdminEmailContacts_handler,
+  __serverFn_syncAdminEmailCampaign_validator,
+  __serverFn_syncAdminEmailCampaign_handler,
   __serverFn_getSealKeyStatus_handler,
   __serverFn_getAdminBillingOverview_validator,
   __serverFn_getAdminBillingOverview_handler,
@@ -25,6 +41,22 @@ import {
   __serverFn_runAdminAiAnalysis_validator,
   __serverFn_runAdminAiAnalysis_handler,
 } from './admin.server'
+
+export type {
+  AdminEmailUsernameSource,
+  AdminEmailRecipientIdentity,
+  AdminEmailTemplate,
+  AdminEmailTemplateDraft,
+  AdminEmailRecipient,
+  AdminEmailRecipientList,
+  AdminEmailMailingList,
+  AdminEmailContactProperty,
+  AdminEmailLoopsStatus,
+  AdminEmailContactSyncEntry,
+  AdminEmailContactSyncResult,
+  AdminEmailCampaignSyncResult,
+  AdminEmailTemplateDeleteResult,
+} from '../lib/admin-email'
 
 export type {
   AdminSession,
@@ -58,6 +90,15 @@ export const revokeAdminCoupon = createServerFn({ method: 'POST' }).validator(__
 export const deleteAdminCoupon = createServerFn({ method: 'POST' }).validator(__serverFn_deleteAdminCoupon_validator).handler(__serverFn_deleteAdminCoupon_handler)
 export const getAdminAuditLogs = createServerFn({ method: 'POST' }).validator(__serverFn_getAdminAuditLogs_validator).handler(__serverFn_getAdminAuditLogs_handler)
 export const sendAdminEmails = createServerFn({ method: 'POST' }).validator(__serverFn_sendAdminEmails_validator).handler(__serverFn_sendAdminEmails_handler)
+export const listAdminEmailTemplates = createServerFn({ method: 'GET' }).handler(__serverFn_listAdminEmailTemplates_handler)
+export const createAdminEmailTemplate = createServerFn({ method: 'POST' }).validator(__serverFn_createAdminEmailTemplate_validator).handler(__serverFn_createAdminEmailTemplate_handler)
+export const updateAdminEmailTemplate = createServerFn({ method: 'POST' }).validator(__serverFn_updateAdminEmailTemplate_validator).handler(__serverFn_updateAdminEmailTemplate_handler)
+export const deleteAdminEmailTemplate = createServerFn({ method: 'POST' }).validator(__serverFn_deleteAdminEmailTemplate_validator).handler(__serverFn_deleteAdminEmailTemplate_handler)
+export const listAdminEmailRecipients = createServerFn({ method: 'POST' }).validator(__serverFn_listAdminEmailRecipients_validator).handler(__serverFn_listAdminEmailRecipients_handler)
+export const getAdminEmailLoopsStatus = createServerFn({ method: 'GET' }).handler(__serverFn_getAdminEmailLoopsStatus_handler)
+export const createAdminEmailList = createServerFn({ method: 'POST' }).validator(__serverFn_createAdminEmailList_validator).handler(__serverFn_createAdminEmailList_handler)
+export const syncAdminEmailContacts = createServerFn({ method: 'POST' }).validator(__serverFn_syncAdminEmailContacts_validator).handler(__serverFn_syncAdminEmailContacts_handler)
+export const syncAdminEmailCampaign = createServerFn({ method: 'POST' }).validator(__serverFn_syncAdminEmailCampaign_validator).handler(__serverFn_syncAdminEmailCampaign_handler)
 export const getSealKeyStatus = createServerFn({ method: 'GET' }).handler(__serverFn_getSealKeyStatus_handler)
 export const getAdminBillingOverview = createServerFn({ method: 'POST' }).validator(__serverFn_getAdminBillingOverview_validator).handler(__serverFn_getAdminBillingOverview_handler)
 export const generateAdminExport = createServerFn({ method: 'POST' }).validator(__serverFn_generateAdminExport_validator).handler(__serverFn_generateAdminExport_handler)

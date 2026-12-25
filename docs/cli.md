@@ -144,7 +144,14 @@ kylrix mcp
 | `kylrix admin coupons [create|revoke|delete]` | List, create (open or `--users` targeted), revoke, or delete coupons |
 | `kylrix admin billing` | Billing summary and recent transactions |
 | `kylrix admin seal` | Seal-key status and managed-user counts |
-| `kylrix admin emails` | Send a templated email to verified users (`--ids`, `--template`) |
+| `kylrix admin emails` | Legacy: send a transactional template to verified users (`--ids`, `--template`) |
+| `kylrix admin email` | Draft-first email studio: list templates |
+| `kylrix admin email create\|update\|delete` | Create, update, or delete templates (`--name`, `--subject`, `--body`/`--file`, sender fields) |
+| `kylrix admin email recipients` | List curated recipients with resolved usernames (`--search`, `--include-unverified`, `--limit`) |
+| `kylrix admin email loops` | Show Loops status, mailing lists, and custom properties |
+| `kylrix admin email list-create <name>` | Create a Loops mailing list (`--description`, `--public`) |
+| `kylrix admin email sync-contacts` | Upsert selected recipients as Loops contacts (`--ids`, `--list`, `--search`) |
+| `kylrix admin email sync-campaign <templateId>` | Create/update a Loops Draft campaign (never sends; `--list`, `--name`) |
 | `kylrix admin export` | Generate a platform export (`--kind`, `--format`, `--out`, mode 0600) |
 | `kylrix admin document` | Generate a compliance document (`--kind`, `--transaction`, `--out`) |
 | `kylrix admin ai` | Aggregate-only operations briefing |

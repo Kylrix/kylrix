@@ -45,9 +45,9 @@ import {
 } from './AdminBillingPanels'
 import {
   AdminCouponsPanel,
-  AdminEmailPanel,
   AdminSealPanel,
 } from './AdminOperationsPanels'
+import { AdminEmailPanel } from './AdminEmailPanel'
 
 export type AdminSection =
   | 'dashboard'
@@ -108,7 +108,7 @@ export const ADMIN_SECTIONS: Array<{
     label: 'Email',
     group: 'Audience & Operations',
     icon: Mail,
-    description: 'Send template-based announcements to verified users.',
+    description: 'Author templates, curate recipients, and sync Loops drafts without sending.',
   },
   {
     key: 'coupons',

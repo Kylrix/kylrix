@@ -156,6 +156,15 @@ import {
   adminCouponRevokeCommand,
   adminCouponDeleteCommand,
   adminEmailsCommand,
+  adminEmailTemplatesCommand,
+  adminEmailTemplateCreateCommand,
+  adminEmailTemplateUpdateCommand,
+  adminEmailTemplateDeleteCommand,
+  adminEmailRecipientsCommand,
+  adminEmailLoopsCommand,
+  adminEmailListCreateCommand,
+  adminEmailContactsSyncCommand,
+  adminEmailCampaignSyncCommand,
   adminBillingCommand,
   adminSealCommand,
   adminExportCommand,
@@ -1357,6 +1366,83 @@ admin
   .option('-i, --ids <ids>', 'Comma-separated user ids (required)')
   .option('-t, --template <id>', 'welcome | security-alert | maintenance | subscription-update')
   .action((cmdOpts) => adminEmailsCommand({ ...program.opts(), ...cmdOpts }));
+
+const adminEmail = admin
+  .command('email')
+  .description('Draft-first email templates, recipients, contacts, and Loops drafts')
+  .action((cmdOpts) => adminEmailTemplatesCommand({ ...program.opts(), ...cmdOpts }));
+
+adminEmail
+  .command('create')
+  .description('Create an email template')
+  .option('--name <name>', 'Template name (required)')
+  .option('--subject <subject>', 'Subject line (required)')
+  .option('--body <markdown>', 'Template body in markdown-lite')
+  .option('--file <path>', 'Read template body from a file')
+  .option('--description <text>', 'Internal description')
+  .option('--preview <text>', 'Preview text')
+  .option('--from-name <name>', 'Sender name')
+  .option('--from-email <email>', 'Sender email')
+  .option('--reply-to <email>', 'Reply-to email')
+  .option('--category <category>', 'Category label')
+  .action((cmdOpts) => adminEmailTemplateCreateCommand({ ...program.opts(), ...cmdOpts }));
+
+adminEmail
+  .command('update <id>')
+  .description('Update an email template')
+  .option('--name <name>', 'Template name')
+  .option('--subject <subject>', 'Subject line')
+  .option('--body <markdown>', 'Template body in markdown-lite')
+  .option('--file <path>', 'Read template body from a file')
+  .option('--description <text>', 'Internal description')
+  .option('--preview <text>', 'Preview text')
+  .option('--from-name <name>', 'Sender name')
+  .option('--from-email <email>', 'Sender email')
+  .option('--reply-to <email>', 'Reply-to email')
+  .option('--category <category>', 'Category label')
+  .action((id, cmdOpts) => adminEmailTemplateUpdateCommand(id, { ...program.opts(), ...cmdOpts }));
+
+adminEmail
+  .command('delete <id>')
+  .description('Delete an email template and its linked Loops draft')
+  .action((id, cmdOpts) => adminEmailTemplateDeleteCommand(id, { ...program.opts(), ...cmdOpts }));
+
+adminEmail
+  .command('recipients')
+  .description('List users with resolved usernames for email')
+  .option('-s, --search <text>', 'Search name, email, username, or id')
+  .option('-l, --limit <number>', 'Maximum rows (default 100, max 200)')
+  .option('--include-unverified', 'Include unverified emails')
+  .action((cmdOpts) => adminEmailRecipientsCommand({ ...program.opts(), ...cmdOpts }));
+
+adminEmail
+  .command('loops')
+  .description('Show Loops API status, mailing lists, and custom properties')
+  .action((cmdOpts) => adminEmailLoopsCommand({ ...program.opts(), ...cmdOpts }));
+
+adminEmail
+  .command('list-create <name>')
+  .description('Create a Loops mailing list')
+  .option('--description <text>', 'List description')
+  .option('--public', 'Allow public signup in Loops')
+  .action((name, cmdOpts) => adminEmailListCreateCommand(name, { ...program.opts(), ...cmdOpts }));
+
+adminEmail
+  .command('sync-contacts')
+  .description('Upsert selected recipients as Loops contacts')
+  .option('-i, --ids <ids>', 'Comma-separated user ids')
+  .option('--list <id>', 'Mailing list id to add contacts to')
+  .option('-s, --search <text>', 'Select recipients matching search')
+  .option('-l, --limit <number>', 'Maximum recipients (default 100, max 200)')
+  .option('--include-unverified', 'Include unverified emails')
+  .action((cmdOpts) => adminEmailContactsSyncCommand({ ...program.opts(), ...cmdOpts }));
+
+adminEmail
+  .command('sync-campaign <templateId>')
+  .description('Create or update a Loops Draft campaign from a template (never sends)')
+  .option('--list <id>', 'Mailing list id for the campaign')
+  .option('--name <name>', 'Campaign name in Loops')
+  .action((templateId, cmdOpts) => adminEmailCampaignSyncCommand(templateId, { ...program.opts(), ...cmdOpts }));
 
 admin
   .command('billing')

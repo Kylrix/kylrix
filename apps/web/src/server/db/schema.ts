@@ -1462,3 +1462,38 @@ export const atRestBackfillState = sqliteTable('at_rest_backfill_state', {
   completedAt: text('completed_at'),
   updatedAt: text('updated_at').notNull(),
 })
+
+export const adminEmailTemplates = sqliteTable(
+  'admin_email_templates',
+  {
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    description: text('description').notNull().default(''),
+    subject: text('subject').notNull(),
+    previewText: text('preview_text').notNull().default(''),
+    fromName: text('from_name').notNull().default(''),
+    fromEmail: text('from_email').notNull().default(''),
+    replyToEmail: text('reply_to_email').notNull().default(''),
+    body: text('body').notNull(),
+    category: text('category').notNull().default('announcement'),
+    isSeeded: integer('is_seeded', { mode: 'boolean' }).notNull().default(false),
+    loopsCampaignId: text('loops_campaign_id'),
+    loopsEmailMessageId: text('loops_email_message_id'),
+    loopsCampaignUrl: text('loops_campaign_url'),
+    loopsRevisionId: text('loops_revision_id'),
+    loopsSyncedAt: text('loops_synced_at'),
+    createdBy: text('created_by'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [
+    index('idx_admin_email_templates_updated').on(table.updatedAt),
+    index('idx_admin_email_templates_campaign').on(table.loopsCampaignId),
+  ],
+)
+
+export const adminEmailSettings = sqliteTable('admin_email_settings', {
+  key: text('key').primaryKey(),
+  value: text('value').notNull(),
+  updatedAt: text('updated_at').notNull(),
+})

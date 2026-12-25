@@ -705,6 +705,31 @@ export class KylrixClient {
           return this.request('DELETE', `/admin/coupons/${encodeURIComponent(String(input.couponId || ''))}`);
         case 'emails.send':
           return this.request('POST', '/admin/emails', { body: input });
+        case 'emails.templates.list':
+          return this.request('GET', '/admin/emails/templates');
+        case 'emails.templates.create':
+          return this.request('POST', '/admin/emails/templates', { body: input });
+        case 'emails.templates.update':
+          return this.request(
+            'POST',
+            `/admin/emails/templates/${encodeURIComponent(String(input.templateId || input.id || ''))}`,
+            { body: input },
+          );
+        case 'emails.templates.delete':
+          return this.request(
+            'DELETE',
+            `/admin/emails/templates/${encodeURIComponent(String(input.templateId || input.id || ''))}`,
+          );
+        case 'emails.recipients.list':
+          return this.request('POST', '/admin/emails/recipients', { body: input });
+        case 'emails.loops.status':
+          return this.request('GET', '/admin/emails/loops');
+        case 'emails.lists.create':
+          return this.request('POST', '/admin/emails/lists', { body: input });
+        case 'emails.contacts.sync':
+          return this.request('POST', '/admin/emails/contacts/sync', { body: input });
+        case 'emails.campaign.sync':
+          return this.request('POST', '/admin/emails/campaign/sync', { body: input });
         case 'seal.status':
           return this.request('GET', '/admin/seal-key');
         case 'billing.overview':

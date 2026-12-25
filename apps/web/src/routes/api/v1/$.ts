@@ -469,6 +469,12 @@ async function handle(request: Request, method: string, splat: string): Promise<
         '/collaborators/tokens',
         '/security',
         '/admin/audit',
+        '/admin/emails/templates',
+        '/admin/emails/recipients',
+        '/admin/emails/loops',
+        '/admin/emails/lists',
+        '/admin/emails/contacts/sync',
+        '/admin/emails/campaign/sync',
         '/sync/handshake',
       ],
     })
@@ -1286,6 +1292,127 @@ async function handle(request: Request, method: string, splat: string): Promise<
       requireScope(auth, 'security', 'write')
       return json(
         await runAdminOperation(auth, 'emails.send', await bodyOf(request), {
+          source: 'api',
+          path: new URL(request.url).pathname,
+          method,
+        }),
+      )
+    }
+
+    if (resource === 'admin' && id === 'emails' && segments[2] === 'templates') {
+      requireScope(auth, 'security', 'write')
+      const templateId = segments[3]
+      const apiContext = {
+        source: 'api' as const,
+        path: new URL(request.url).pathname,
+        method,
+      }
+      if (!templateId) {
+        if (method === 'GET' && !segments[4]) {
+          return json(await runAdminOperation(auth, 'emails.templates.list', null, apiContext))
+        }
+        if (method === 'POST' && !segments[4]) {
+          return json(
+            await runAdminOperation(
+              auth,
+              'emails.templates.create',
+              await bodyOf(request),
+              apiContext,
+            ),
+          )
+        }
+      } else if (!segments[4]) {
+        if (method === 'DELETE') {
+          return json(
+            await runAdminOperation(
+              auth,
+              'emails.templates.delete',
+              { templateId },
+              apiContext,
+            ),
+          )
+        }
+        if (method === 'POST' || method === 'PATCH' || method === 'PUT') {
+          return json(
+            await runAdminOperation(
+              auth,
+              'emails.templates.update',
+              { ...(await bodyOf(request)), templateId },
+              apiContext,
+            ),
+          )
+        }
+      }
+    }
+
+    if (resource === 'admin' && id === 'emails' && segments[2] === 'recipients' && !segments[3]) {
+      requireScope(auth, 'security', 'write')
+      const input =
+        method === 'GET'
+          ? Object.fromEntries(new URL(request.url).searchParams.entries())
+          : await bodyOf(request)
+      if (method === 'GET' || method === 'POST') {
+        return json(
+          await runAdminOperation(auth, 'emails.recipients.list', input, {
+            source: 'api',
+            path: new URL(request.url).pathname,
+            method,
+          }),
+        )
+      }
+    }
+
+    if (resource === 'admin' && id === 'emails' && segments[2] === 'loops' && !segments[3] && method === 'GET') {
+      requireScope(auth, 'security', 'write')
+      return json(
+        await runAdminOperation(auth, 'emails.loops.status', null, {
+          source: 'api',
+          path: new URL(request.url).pathname,
+          method,
+        }),
+      )
+    }
+
+    if (resource === 'admin' && id === 'emails' && segments[2] === 'lists' && !segments[3] && method === 'POST') {
+      requireScope(auth, 'security', 'write')
+      return json(
+        await runAdminOperation(auth, 'emails.lists.create', await bodyOf(request), {
+          source: 'api',
+          path: new URL(request.url).pathname,
+          method,
+        }),
+      )
+    }
+
+    if (
+      resource === 'admin' &&
+      id === 'emails' &&
+      segments[2] === 'contacts' &&
+      segments[3] === 'sync' &&
+      !segments[4] &&
+      method === 'POST'
+    ) {
+      requireScope(auth, 'security', 'write')
+      return json(
+        await runAdminOperation(auth, 'emails.contacts.sync', await bodyOf(request), {
+          source: 'api',
+          path: new URL(request.url).pathname,
+          method,
+        }),
+      )
+    }
+
+    if (
+      resource === 'admin' &&
+      id === 'emails' &&
+      segments[2] === 'campaign' &&
+      segments[3] === 'sync' &&
+      !segments[4] &&
+      method === 'POST'
+    ) {
+      requireScope(auth, 'security', 'write')
+      return json(
+        await runAdminOperation(auth, 'emails.campaign.sync', await bodyOf(request), {
           source: 'api',
           path: new URL(request.url).pathname,
           method,

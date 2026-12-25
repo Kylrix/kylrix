@@ -251,6 +251,271 @@ export async function adminEmailsCommand(
   }
 }
 
+type AdminEmailTemplateOpts = AdminOpts & {
+  name?: string;
+  subject?: string;
+  body?: string;
+  file?: string;
+  description?: string;
+  preview?: string;
+  fromName?: string;
+  fromEmail?: string;
+  replyTo?: string;
+  category?: string;
+};
+
+function adminEmailBodyFrom(opts: AdminEmailTemplateOpts): string | undefined {
+  if (opts.file) return fs.readFileSync(opts.file, 'utf-8');
+  return opts.body;
+}
+
+export async function adminEmailTemplatesCommand(opts: AdminOpts) {
+  try {
+    const templates = await client(opts).admin.operation('emails.templates.list');
+    if (opts.json) {
+      printJson(templates);
+      return;
+    }
+    printTable(
+      (templates || []).map((template: any) => ({
+        id: template.id,
+        name: template.name,
+        subject: template.subject,
+        category: template.category,
+        draft: template.loopsCampaignId ? template.loopsSyncedAt || 'linked' : 'none',
+        updated: template.updatedAt,
+      })),
+      ['id', 'name', 'subject', 'category', 'draft', 'updated'],
+    );
+  } catch (err: any) {
+    printError('Failed to list email templates', err);
+    process.exit(1);
+  }
+}
+
+export async function adminEmailTemplateCreateCommand(opts: AdminEmailTemplateOpts) {
+  try {
+    const body = adminEmailBodyFrom(opts);
+    if (!opts.name) throw new Error('Pass --name <template name>');
+    if (!opts.subject) throw new Error('Pass --subject <subject>');
+    if (!body) throw new Error('Pass --body <markdown> or --file <path>');
+    const input: Record<string, unknown> = {
+      name: opts.name,
+      subject: opts.subject,
+      body,
+    };
+    if (opts.description !== undefined) input.description = opts.description;
+    if (opts.preview !== undefined) input.previewText = opts.preview;
+    if (opts.fromName !== undefined) input.fromName = opts.fromName;
+    if (opts.fromEmail !== undefined) input.fromEmail = opts.fromEmail;
+    if (opts.replyTo !== undefined) input.replyToEmail = opts.replyTo;
+    if (opts.category !== undefined) input.category = opts.category;
+    const created = await client(opts).admin.operation('emails.templates.create', input);
+    if (opts.json) {
+      printJson(created);
+      return;
+    }
+    printSuccess(`Created template "${created.name}" (${created.id})`);
+  } catch (err: any) {
+    printError('Failed to create email template', err);
+    process.exit(1);
+  }
+}
+
+export async function adminEmailTemplateUpdateCommand(
+  id: string,
+  opts: AdminEmailTemplateOpts,
+) {
+  try {
+    const body = adminEmailBodyFrom(opts);
+    const patch: Record<string, unknown> = { templateId: id };
+    if (opts.name !== undefined) patch.name = opts.name;
+    if (opts.subject !== undefined) patch.subject = opts.subject;
+    if (body !== undefined) patch.body = body;
+    if (opts.description !== undefined) patch.description = opts.description;
+    if (opts.preview !== undefined) patch.previewText = opts.preview;
+    if (opts.fromName !== undefined) patch.fromName = opts.fromName;
+    if (opts.fromEmail !== undefined) patch.fromEmail = opts.fromEmail;
+    if (opts.replyTo !== undefined) patch.replyToEmail = opts.replyTo;
+    if (opts.category !== undefined) patch.category = opts.category;
+    if (Object.keys(patch).length <= 1) throw new Error('Pass at least one field to update');
+    const updated = await client(opts).admin.operation('emails.templates.update', patch);
+    if (opts.json) {
+      printJson(updated);
+      return;
+    }
+    printSuccess(`Updated template "${updated.name}" (${updated.id})`);
+  } catch (err: any) {
+    printError(`Failed to update email template "${id}"`, err);
+    process.exit(1);
+  }
+}
+
+export async function adminEmailTemplateDeleteCommand(id: string, opts: AdminOpts) {
+  try {
+    const result = await client(opts).admin.operation('emails.templates.delete', {
+      templateId: id,
+    });
+    if (opts.json) {
+      printJson(result);
+      return;
+    }
+    printSuccess(`Deleted email template "${id}"`);
+    if (result.loopsDraftDeleted) console.log(pc.dim('Deleted the linked Loops draft campaign.'));
+    if (result.warning) console.log(pc.yellow(result.warning));
+  } catch (err: any) {
+    printError(`Failed to delete email template "${id}"`, err);
+    process.exit(1);
+  }
+}
+
+export async function adminEmailRecipientsCommand(
+  opts: AdminOpts & { search?: string; limit?: string; includeUnverified?: boolean },
+) {
+  try {
+    const result = await client(opts).admin.operation('emails.recipients.list', {
+      search: opts.search || '',
+      verifiedOnly: !opts.includeUnverified,
+      limit: opts.limit ? parseInt(opts.limit, 10) : 100,
+    });
+    if (opts.json) {
+      printJson(result);
+      return;
+    }
+    printTable(
+      (result.recipients || []).map((recipient: any) => ({
+        id: recipient.id,
+        username: recipient.username,
+        source: recipient.usernameSource,
+        name: recipient.name,
+        email: recipient.email,
+        verified: recipient.emailVerified ? 'yes' : 'no',
+      })),
+      ['id', 'username', 'source', 'name', 'email', 'verified'],
+    );
+    console.log(
+      pc.dim(
+        `\nShowing ${result.total || 0} of ${result.rawTotal || 0} matching emails · ${result.verifiedCount || 0} verified.`,
+      ),
+    );
+  } catch (err: any) {
+    printError('Failed to list email recipients', err);
+    process.exit(1);
+  }
+}
+
+export async function adminEmailLoopsCommand(opts: AdminOpts) {
+  try {
+    const status = await client(opts).admin.operation('emails.loops.status');
+    if (opts.json) {
+      printJson(status);
+      return;
+    }
+    console.log(
+      status.configured
+        ? pc.green(pc.bold('Loops API configured'))
+        : pc.yellow(pc.bold('Loops API not configured (LOOPS_API)')),
+    );
+    if (status.error) console.log(pc.yellow(status.error));
+    printTable(
+      (status.lists || []).map((list: any) => ({
+        id: list.id,
+        name: list.name,
+        public: list.isPublic ? 'yes' : 'no',
+        description: list.description || '',
+      })),
+      ['id', 'name', 'public', 'description'],
+    );
+    console.log(pc.dim(`Custom properties: ${(status.contactProperties || []).map((p: any) => p.name).join(', ') || 'none'}`));
+  } catch (err: any) {
+    printError('Failed to load Loops email status', err);
+    process.exit(1);
+  }
+}
+
+export async function adminEmailListCreateCommand(
+  name: string,
+  opts: AdminOpts & { description?: string; public?: boolean },
+) {
+  try {
+    const created = await client(opts).admin.operation('emails.lists.create', {
+      name,
+      description: opts.description || '',
+      isPublic: Boolean(opts.public),
+    });
+    if (opts.json) {
+      printJson(created);
+      return;
+    }
+    printSuccess(`Created mailing list "${created.name}" (${created.id})`);
+  } catch (err: any) {
+    printError('Failed to create mailing list', err);
+    process.exit(1);
+  }
+}
+
+export async function adminEmailContactsSyncCommand(
+  opts: AdminOpts & {
+    ids?: string;
+    list?: string;
+    search?: string;
+    limit?: string;
+    includeUnverified?: boolean;
+  },
+) {
+  try {
+    const input: Record<string, unknown> = {
+      recipientIds: parseIds(opts.ids),
+      search: opts.search || '',
+      verifiedOnly: !opts.includeUnverified,
+      limit: opts.limit ? parseInt(opts.limit, 10) : 100,
+    };
+    if (opts.list) input.mailingListId = opts.list;
+    const result = await client(opts).admin.operation('emails.contacts.sync', input);
+    if (opts.json) {
+      printJson(result);
+      return;
+    }
+    printSuccess(`Synced ${result.synced} of ${result.total} contact(s) to Loops`);
+    printTable(
+      (result.results || []).map((entry: any) => ({
+        email: entry.email,
+        username: entry.username,
+        source: entry.usernameSource,
+        status: entry.status,
+        error: entry.error || '',
+      })),
+      ['email', 'username', 'source', 'status', 'error'],
+    );
+  } catch (err: any) {
+    printError('Failed to sync contacts to Loops', err);
+    process.exit(1);
+  }
+}
+
+export async function adminEmailCampaignSyncCommand(
+  templateId: string,
+  opts: AdminOpts & { list?: string; name?: string },
+) {
+  try {
+    const input: Record<string, unknown> = { templateId };
+    if (opts.list !== undefined) input.mailingListId = opts.list || null;
+    if (opts.name) input.campaignName = opts.name;
+    const result = await client(opts).admin.operation('emails.campaign.sync', input);
+    if (opts.json) {
+      printJson(result);
+      return;
+    }
+    printSuccess(
+      `Synced Loops draft "${result.template?.name || templateId}" (${result.campaign?.status || 'Draft'}) — nothing was sent`,
+    );
+    if (result.campaign?.url) console.log(pc.dim(`Review in Loops: ${result.campaign.url}`));
+  } catch (err: any) {
+    printError('Failed to sync Loops draft campaign', err);
+    process.exit(1);
+  }
+}
+
 export async function adminBillingCommand(
   opts: AdminOpts & { search?: string; provider?: string; status?: string; limit?: string },
 ) {

@@ -1835,3 +1835,34 @@ CREATE TABLE IF NOT EXISTS at_rest_backfill_state (
   completed_at TEXT,
   updated_at TEXT NOT NULL
 );
+
+-- Admin email templates and small key/value state for one-time seeding.
+CREATE TABLE IF NOT EXISTS admin_email_templates (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  subject TEXT NOT NULL,
+  preview_text TEXT NOT NULL DEFAULT '',
+  from_name TEXT NOT NULL DEFAULT '',
+  from_email TEXT NOT NULL DEFAULT '',
+  reply_to_email TEXT NOT NULL DEFAULT '',
+  body TEXT NOT NULL,
+  category TEXT NOT NULL DEFAULT 'announcement',
+  is_seeded INTEGER NOT NULL DEFAULT 0,
+  loops_campaign_id TEXT,
+  loops_email_message_id TEXT,
+  loops_campaign_url TEXT,
+  loops_revision_id TEXT,
+  loops_synced_at TEXT,
+  created_by TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_admin_email_templates_updated ON admin_email_templates(updated_at);
+CREATE INDEX IF NOT EXISTS idx_admin_email_templates_campaign ON admin_email_templates(loops_campaign_id);
+
+CREATE TABLE IF NOT EXISTS admin_email_settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);

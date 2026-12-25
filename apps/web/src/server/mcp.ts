@@ -1731,7 +1731,7 @@ const TOOLS: ToolDef[] = [
   {
     name: 'admin_operation',
     description:
-      'Run an allowlisted platform admin operation. Requires a personal account PAT or OAuth token (workspace, collaborator, delegated, and agent tokens are rejected), membership in the ADMINS allowlist, and security:write. Every call is audited. Operations: stats, users.list, coupons.list, coupons.create, coupons.revoke, coupons.delete, emails.send, seal.status, billing.overview, exports.generate, documents.generate, ai.analyze.',
+      'Run an allowlisted platform admin operation. Requires a personal account PAT or OAuth token (workspace, collaborator, delegated, and agent tokens are rejected), membership in the ADMINS allowlist, and security:write. Every call is audited. Operations: stats, users.list, coupons.list, coupons.create, coupons.revoke, coupons.delete, emails.send (legacy transactional), emails.templates.list, emails.templates.create, emails.templates.update, emails.templates.delete, emails.recipients.list, emails.loops.status, emails.lists.create, emails.contacts.sync (upsert Loops contacts with resolved usernames), emails.campaign.sync (create/update a Loops draft from a template; never sends), seal.status, billing.overview, exports.generate, documents.generate, ai.analyze.',
     resource: 'security',
     field: 'write',
     inputSchema: {

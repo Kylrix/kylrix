@@ -10,10 +10,8 @@ import {
   KeyRound,
   Link2,
   Loader2,
-  Mail,
   RefreshCw,
   Search,
-  Send,
   Ticket,
   Trash2,
 } from 'lucide-react'
@@ -22,16 +20,10 @@ import {
   deleteAdminCoupon,
   getSealKeyStatus,
   listAdminCoupons,
-  listAdminUsers,
   revokeAdminCoupon,
-  sendAdminEmails,
 } from '../../server/admin'
-import type { AdminCouponRow, AdminUserRow, SealKeyStatus } from '../../server/admin'
-import {
-  SettingsSwitch,
-  SidebarChoiceButton,
-  useSidebarChoice,
-} from '../settings/SidebarChoiceField'
+import type { AdminCouponRow, SealKeyStatus } from '../../server/admin'
+import { useSidebarChoice } from '../settings/SidebarChoiceField'
 import type { ChoiceOption } from '../settings/SidebarChoiceField'
 import {
   ADMIN_BTN_GHOST,
@@ -47,13 +39,6 @@ import {
   formatNumber,
 } from './AdminUi'
 
-const EMAIL_TEMPLATES = [
-  { id: 'welcome', label: 'Account Notice' },
-  { id: 'security-alert', label: 'Security Alert' },
-  { id: 'maintenance', label: 'Maintenance' },
-  { id: 'subscription-update', label: 'Subscription Update' },
-]
-
 const COUPON_PLAN_OPTIONS: ChoiceOption[] = [
   { value: 'PRO_MONTH', label: 'Pro monthly', description: 'Monthly Pro subscription.' },
   { value: 'PRO_YEAR', label: 'Pro yearly', description: 'Yearly Pro subscription.' },
@@ -61,194 +46,6 @@ const COUPON_PLAN_OPTIONS: ChoiceOption[] = [
   { value: 'TEAMS_YEAR', label: 'Teams yearly', description: 'Yearly Teams base subscription.' },
   { value: 'LIFETIME', label: 'Lifetime', description: 'Lifetime access, no renewal.' },
 ]
-
-export function AdminEmailPanel() {
-  const openChoice = useSidebarChoice()
-  const [search, setSearch] = useState('')
-  const [users, setUsers] = useState<AdminUserRow[]>([])
-  const [recipientIds, setRecipientIds] = useState<Record<string, boolean>>({})
-  const [templateId, setTemplateId] = useState('welcome')
-  const [searching, setSearching] = useState(false)
-  const [sending, setSending] = useState(false)
-  const [results, setResults] = useState<Array<{ email: string; status: string }>>([])
-  const [error, setError] = useState<string | null>(null)
-
-  const searchUsers = async () => {
-    setSearching(true)
-    setError(null)
-    try {
-      const result = await listAdminUsers({
-        data: { search, verifiedOnly: true, limit: 50 },
-      })
-      setUsers(result.users)
-    } catch (caught) {
-      setError(errorMessage(caught, 'Could not load recipients.'))
-    } finally {
-      setSearching(false)
-    }
-  }
-
-  useEffect(() => {
-    void searchUsers()
-  }, [])
-
-  const selectedIds = useMemo(
-    () => Object.keys(recipientIds).filter((id) => recipientIds[id]),
-    [recipientIds],
-  )
-
-  const send = async () => {
-    setSending(true)
-    setError(null)
-    setResults([])
-    try {
-      const result = await sendAdminEmails({
-        data: {
-          recipientIds: selectedIds,
-          templateId,
-        },
-      })
-      setResults(result.results)
-    } catch (caught) {
-      setError(errorMessage(caught, 'Could not send emails.'))
-    } finally {
-      setSending(false)
-    }
-  }
-
-  return (
-    <div className="flex flex-col gap-5 pb-10">
-      <div className={ADMIN_CARD}>
-        <div className="flex items-start gap-2.5">
-          <Mail size={16} className="mt-0.5 text-white" />
-          <div>
-            <h3 className="m-0 text-sm font-black text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
-              Recipients
-            </h3>
-            <p className="m-0 mt-0.5 text-[11px] text-white">
-              Transactional account notices only — no marketing, promotions, or product
-              announcements. Verified recipients only; sends are rate limited and audited.
-            </p>
-          </div>
-        </div>
-        <div className="mt-3 flex flex-wrap gap-2">
-          <input
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') void searchUsers()
-            }}
-            placeholder="Search verified users"
-            className={`${ADMIN_INPUT} min-w-52 flex-1`}
-          />
-          <button type="button" onClick={() => void searchUsers()} disabled={searching} className={ADMIN_BTN_GHOST}>
-            {searching ? <Loader2 size={13} className="animate-spin" /> : <Search size={13} />}
-            Find
-          </button>
-        </div>
-        <div className="mt-3 max-h-60 overflow-y-auto rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)]">
-          {users.length === 0 ? (
-            <p className="m-0 px-3 py-4 text-xs text-white">
-              No verified users found.
-            </p>
-          ) : (
-            <ul className="m-0 list-none divide-y divide-[var(--ob-border)] p-0">
-              {users.map((user) => (
-                <li key={user.id}>
-                  <div className="flex items-center gap-2.5 px-3 py-2 hover:border-[var(--ob-border-strong)]">
-                    <SettingsSwitch
-                      checked={Boolean(recipientIds[user.id])}
-                      label={`Send to ${user.email}`}
-                      onChange={(next) =>
-                        setRecipientIds((current) => ({
-                          ...current,
-                          [user.id]: next,
-                        }))
-                      }
-                    />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-xs font-bold text-[var(--ob-text-strong)]">
-                        {user.name}
-                      </span>
-                      <span className="block truncate text-[11px] text-white">
-                        {user.email}
-                      </span>
-                    </span>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </div>
-
-      <div className={ADMIN_CARD}>
-        <h3 className="m-0 text-sm font-black text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
-          Compose
-        </h3>
-        <div className="mt-3 flex flex-col gap-3">
-          <div className="flex flex-col gap-1">
-            <span className={ADMIN_LABEL}>Template</span>
-            <SidebarChoiceButton
-              value={EMAIL_TEMPLATES.find((template) => template.id === templateId)?.label ?? 'Welcome'}
-              onClick={() =>
-                openChoice({
-                  title: 'Email template',
-                  subtitle: 'Choose the email content to send',
-                  options: EMAIL_TEMPLATES.map((template) => ({
-                    value: template.id,
-                    label: template.label,
-                  })),
-                  value: templateId,
-                  accent: '#6366F1',
-                  onSelect: setTemplateId,
-                })
-              }
-            />
-          </div>
-          <ErrorNotice message={error} />
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => void send()}
-              disabled={sending || selectedIds.length === 0}
-              className={ADMIN_BTN_PRIMARY}
-            >
-              {sending ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />}
-              Send to {selectedIds.length} recipient{selectedIds.length === 1 ? '' : 's'}
-            </button>
-            {results.length > 0 && (
-              <span className="text-[11px] font-semibold text-white">
-                Processed {results.length} email{results.length === 1 ? '' : 's'}
-              </span>
-            )}
-          </div>
-          {results.length > 0 && (
-            <ul className="m-0 list-none divide-y divide-[var(--ob-border)] rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-0">
-              {results.map((entry) => (
-                <li
-                  key={entry.email}
-                  className="flex items-center justify-between gap-3 px-3 py-2 text-[11px]"
-                >
-                  <span className="truncate text-white">{entry.email}</span>
-                  <span
-                    className={
-                      entry.status === 'sent'
-                        ? 'font-bold text-white'
-                        : 'font-bold text-white'
-                    }
-                  >
-                    {entry.status}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </div>
-    </div>
-  )
-}
 
 const COUPON_CARD =
   'rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5 shadow-sm'

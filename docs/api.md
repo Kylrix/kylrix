@@ -166,7 +166,13 @@ Every endpoint below requires the authenticated account's email in `ADMINS`, a p
 - `GET /admin/stats`
 - `POST /admin/users` — `{ search?, verifiedOnly?, limit? }`
 - `GET|POST /admin/coupons` · `POST /admin/coupons/:id/revoke` · `DELETE /admin/coupons/:id`
-- `POST /admin/emails` — `{ recipientIds, templateId }`
+- `POST /admin/emails` — legacy transactional send: `{ recipientIds, templateId }`
+- `GET|POST /admin/emails/templates` · `POST|PATCH|PUT|DELETE /admin/emails/templates/:id` — email template CRUD
+- `GET|POST /admin/emails/recipients` — curated user list with resolved usernames (`search?`, `verifiedOnly?`, `limit?`)
+- `GET /admin/emails/loops` — Loops API status, mailing lists, and contact properties
+- `POST /admin/emails/lists` — `{ name, description?, isPublic? }`
+- `POST /admin/emails/contacts/sync` — `{ recipientIds?, search?, verifiedOnly?, limit?, mailingListId? }` upserts Loops contacts
+- `POST /admin/emails/campaign/sync` — `{ templateId, mailingListId?, campaignName? }` creates/updates a Loops Draft campaign only (never sends)
 - `GET /admin/seal-key`
 - `GET|POST /admin/billing` — `{ search?, provider?, status?, limit? }`
 - `POST /admin/exports` — `{ kind, format }`; response includes file `content`
