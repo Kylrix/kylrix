@@ -150,7 +150,7 @@ import {
   listTrashForUser,
   purgeTrashItemForUser,
   restoreTrashItemForUser,
-} from './trash'
+} from './trash.server'
 import {
   auditActorFromBearer,
   auditRequestMetaFromRequest,

@@ -175,12 +175,12 @@ import {
   extractWorkspaceId,
   recordAuditEvent,
 } from '../../../server/audit'
+import { isTrashKind } from '../../../server/trash'
 import {
-  isTrashKind,
   listTrashForUser,
   purgeTrashItemForUser,
   restoreTrashItemForUser,
-} from '../../../server/trash'
+} from '../../../server/trash.server'
 import { listAdminAuditLogsForUser } from '../../../server/admin-audit'
 import { runAdminOperation } from '../../../server/admin'
 import {

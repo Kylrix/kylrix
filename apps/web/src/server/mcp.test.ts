@@ -332,7 +332,7 @@ vi.mock('drizzle-orm', () => ({
   inArray: h.inArray,
 }))
 
-vi.mock('./trash', () => ({
+vi.mock('./trash.server', () => ({
   isTrashKind: h.isTrashKind,
   listTrashForUser: h.listTrashForUser,
   purgeTrashItemForUser: h.purgeTrashItemForUser,

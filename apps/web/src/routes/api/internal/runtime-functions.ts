@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { runDueScheduledJobs } from '../../../server/scheduler'
-import { purgeExpiredTrash } from '../../../server/trash'
+import { purgeExpiredTrash } from '../../../server/trash.server'
 import { purgeInactiveUnverifiedAccounts } from '../../../server/unverified-cleanup'
 
 function timingSafeEqual(a: string, b: string): boolean {
