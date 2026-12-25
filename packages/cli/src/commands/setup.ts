@@ -183,7 +183,7 @@ const AGENT_DOMAINS: Array<[string, string]> = [
   ['events', '`list_events`, `create_event`'],
   ['forms', '`list_forms`; responses and live preview'],
   ['flows', '`list_flows`; run and manage automations'],
-  ['chats / inbox', '`list_chats`, `list_chat_messages`, `send_chat_message`; when replying, pass the source message `channelId` or `replyToMessageId` so the reply stays in that channel (omit only for general)'],
+  ['chats / inbox', '`list_chats`, `list_chat_messages`, `send_chat_message`; prefer direct replies with the source message `replyToMessageId` (links `replyTo` and routes to its channel automatically; omit `channelId` only for general)'],
   ['workspaces', '`list_workspaces`; switch with `kylrix ws switch <name>`; collaborators and joins (`list_workspace_collaborators`, `add_workspace_collaborator`, `update_workspace_collaborator`); invite links via `list_workspace_invites`, `create_workspace_invite`, `update_workspace_invite`, `revoke_workspace_invite` (create reuses an exact active `scope` + `keychainScope` match unless `noReuse: true`; links default to valid forever; CLI: `kylrix workspaces update-collaborator <id> <userId>`, `kylrix workspaces invites list|create|update|revoke`; REST: `/api/v1/workspaces/:id/collaborators/:userId`, `/api/v1/workspaces/:id/invites`)'],
   ['tags & trash', '`list_tags`, `list_trash`'],
   ['vault', 'vault item metadata and CRUD; secrets stay encrypted. With `KYLRIX_AGENT_KEY` (agent enclave token), local `kylrix mcp` decrypts granted `list_vault_items`/`get_vault_item`/`list_authenticators`/`get_authenticator` reads client-side; `kylrix exec` / `kylrix env run` inject granted secrets into child processes for client-side secret injection'],
@@ -292,7 +292,7 @@ ${domains}
 
 - "Save this idea" → \`create_idea\` with a clear title, the body, and relevant tags.
 - "What am I working on?" → \`list_goals\` (filter active statuses) then \`list_events\` for what is due.
-- "Tell the team" → \`list_chats\` to find the conversation, \`list_chat_messages\` to see channel context, then \`send_chat_message\` with the right \`channelId\`.
+- "Tell the team" → \`list_chats\` to find the conversation, \`list_chat_messages\` for context, then \`send_chat_message\` (pass \`replyToMessageId\` when answering a specific message).
 - "Put this in workspace X" → \`list_workspaces\`, switch context, then create inside that workspace.
 - "Find what we decided about X" → \`list_ideas\` / \`list_goals\` first, then open the matching row.
 

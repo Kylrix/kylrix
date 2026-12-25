@@ -92,7 +92,8 @@ export async function listChatMessagesCommand(
       const sender = pc.bold(msg.senderId || 'user');
       const time = pc.dim(msg.createdAt?.substring(11, 16) || '');
       const channel = msg.channelId ? pc.cyan(`#${msg.channelId} `) : '';
-      console.log(`[${time}] ${channel}${sender}: ${msg.content}`);
+      const reply = msg.replyTo ? pc.dim(` ↳${msg.replyTo.slice(-6)}`) : '';
+      console.log(`[${time}] ${channel}${sender}${reply}: ${msg.content}`);
     }
   } catch (err: any) {
     printError(`Failed to fetch chat messages for "${conversationId}"`, err);

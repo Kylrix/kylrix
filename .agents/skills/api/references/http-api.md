@@ -59,7 +59,7 @@ Unverified actors: 8 req/min, 125/day, wiped after 6 months inactivity, no usern
 | POST | `/threads/:id/messages` | chats:write |
 | GET/POST | `/chats` | chats:read / chats:write |
 | GET | `/chats/:id`, `/chats/:id/messages` | chats:read |
-| POST | `/chats/:id/messages` | chats:write (unencrypted only) |
+| POST | `/chats/:id/messages` | chats:write (unencrypted only; pass `replyToMessageId` for direct replies) |
 | GET/POST | `/vault`, `/vault/:id` | vault:read / vault:write (metadata; MEK header when encrypted) |
 | GET/POST | `/vault/totp`, `/vault/totp/:id` | vault:* |
 | GET/POST | `/totp`, `/totp/:id` | vault:* (alias) |
@@ -77,6 +77,8 @@ Unverified actors: 8 req/min, 125/day, wiped after 6 months inactivity, no usern
 | POST | `/agents/keys` | agents:write |
 
 Query parameters use **snake_case** (`parent_kind`, `parent_id`, `workspace_id`). Aliases: `workspaceId`, `projectId`.
+
+Direct replies: `GET /chats/:id/messages` includes `replyTo` (the parent message id) on each message. `POST /chats/:id/messages` and `POST /chats` accept `replyToMessageId` (aliases `replyToId`, `replyTo`, `reply_to`); the reply is linked to the source message and automatically placed in its channel.
 
 ## Rate Limits (Rolling 1m / 24h)
 

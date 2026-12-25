@@ -430,7 +430,7 @@ export const MCP_TOOL_ENTRIES: McpTool[] = [
   {
     name: 'list_chat_messages',
     description:
-      'List recent messages in a conversation, optionally filtered by channelId. Results include each message channelId.',
+      'List recent messages in a conversation, optionally filtered by channelId. Results include each message channelId and replyTo.',
     inputSchema: MCP_CHAT_MESSAGES_LIST_INPUT,
     outputSchema: MCP_CHAT_MESSAGES_LIST_OUTPUT,
     annotations: { audience: ['user', 'assistant'], readOnly: true, idempotent: true, priority: 0.85 },
@@ -438,7 +438,7 @@ export const MCP_TOOL_ENTRIES: McpTool[] = [
   {
     name: 'send_chat_message',
     description:
-      'Send a message in an existing conversation or start a new direct chat with a user or agent. To reply, pass the source message channelId (or replyToMessageId, which forces the reply into that message channel) so it stays in the same channel; omit channelId only for general.',
+      'Send a message in an existing conversation or start a new direct chat with a user or agent. Prefer direct replies when responding to a specific message: pass the source message replyToMessageId, which links the reply and routes it into that message channel automatically; omit channelId only for general.',
     inputSchema: MCP_CHAT_SEND_INPUT,
     outputSchema: CHAT_MESSAGE_JSON_SCHEMA,
     annotations: { audience: ['user', 'assistant'], readOnly: false, destructive: false, priority: 0.9 },

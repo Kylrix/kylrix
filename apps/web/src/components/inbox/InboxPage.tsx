@@ -74,6 +74,7 @@ import {
   hydrateInboxThreadMessages,
 } from '../../lib/local-first/inbox-hydrate'
 import { decryptInboxContent, encryptInboxContent } from '../../lib/inbox-crypto'
+import { INBOX_BACKDROP_PATTERN, INBOX_BACKDROP_SIZE } from '../../lib/inbox-pattern'
 import { IdentityAvatar } from '../common/IdentityAvatar'
 import { SignInButton } from '../auth/SignInButton'
 import { useShellSession } from '../shell/ShellSessionProvider'
@@ -2124,6 +2125,11 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
 
               <div
                 className="inbox-mosaic relative min-h-0 flex-1 overflow-y-auto"
+                style={{
+                  backgroundImage: INBOX_BACKDROP_PATTERN,
+                  backgroundRepeat: 'repeat',
+                  backgroundSize: INBOX_BACKDROP_SIZE,
+                }}
                 onContextMenu={(event) => {
                   if (selectedConversation) openConversationMenu(event, selectedConversation)
                   else openInboxMenu(event)
@@ -2317,7 +2323,8 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                               <button
                                 type="button"
                                 onClick={() => void beginReply(message)}
-                                className="inline-flex items-center gap-1 rounded-md border border-transparent px-1.5 py-0.5 text-[10px] font-medium text-white opacity-0 transition-colors hover:border-white/15 group-hover:opacity-100"
+                                title="Reply to this message"
+                                className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-[var(--ob-surface)] px-1.5 py-0.5 text-[10px] font-medium text-white transition-colors hover:border-white/35"
                               >
                                 <Reply size={10} />
                                 Reply
@@ -2382,7 +2389,11 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                     value={composerText}
                     onChange={setComposerText}
                     onSubmit={() => void sendMainMessage()}
-                    placeholder={`Message ${selectedHasChannels && activeChannel ? `#${activeChannel.name}` : selectedTitle}`}
+                    placeholder={
+                      replyTarget
+                        ? `Reply to ${replyTarget.senderName}...`
+                        : `Message ${selectedHasChannels && activeChannel ? `#${activeChannel.name}` : selectedTitle}`
+                    }
                     participants={selectedConversation.participants}
                     agents={mentionAgents}
                     channels={conversationChannels}

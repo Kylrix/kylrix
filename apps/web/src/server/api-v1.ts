@@ -3439,6 +3439,7 @@ export async function apiListChatMessages(
     type: row.type,
     content: row.content,
     channelId: row.channelId,
+    replyTo: row.replyTo ?? null,
     createdAt: row.createdAt,
     mine: row.senderId === userId,
   }))

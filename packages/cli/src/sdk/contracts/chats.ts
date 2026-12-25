@@ -17,6 +17,7 @@ export interface ChatMessageRecord {
   conversationId: string | null;
   senderId: string | null;
   channelId: string | null;
+  replyTo: string | null;
   createdAt: string | null;
   isEncrypted: boolean;
   hasCiphertext: boolean;
@@ -72,6 +73,7 @@ export function shapeChatMessage(row: Record<string, unknown>, chatIsEncrypted =
     conversationId: r.conversationId || null,
     senderId: r.senderId || null,
     channelId: r.channelId || r.channel_id || null,
+    replyTo: r.replyTo || r.reply_to || r.replyToMessageId || r.reply_to_message_id || null,
     createdAt: r.$createdAt || r.createdAt || null,
     isEncrypted: encrypted,
     hasCiphertext: !!(r.content || r.ciphertext || r.body),
@@ -111,6 +113,7 @@ const CHAT_MESSAGE_SCHEMA = {
     id: { type: 'string' },
     senderId: { type: 'string' },
     channelId: { type: 'string', nullable: true },
+    replyTo: { type: 'string', nullable: true },
     content: { type: 'string' },
     createdAt: { type: 'string' },
   },
@@ -131,6 +134,7 @@ export const CHAT_MESSAGE_JSON_SCHEMA = {
     id: { type: 'string' },
     conversationId: { type: 'string' },
     channelId: { type: 'string', nullable: true },
+    replyTo: { type: 'string', nullable: true },
     content: { type: 'string' },
   },
 } as const;
@@ -156,11 +160,11 @@ export const MCP_CHAT_SEND_INPUT = {
     participantId: { type: 'string', description: 'Recipient user ID or agent ID if starting a new direct chat' },
     channelId: {
       type: 'string',
-      description: 'Channel ID or slug; when replying, pass the source message channelId so the reply stays in that channel',
+      description: 'Optional channel ID or slug; replyToMessageId already routes the reply to that message channel',
     },
     replyToMessageId: {
       type: 'string',
-      description: 'Source message ID being replied to; forces the reply into that message channel',
+      description: 'Preferred when responding to a specific message: the source message ID; routes to that message channel and exposes replyTo on messages',
     },
     asAgentId: { type: 'string', description: 'Optional owned agent ID to speak as' },
     isEncrypted: { type: 'boolean', description: 'Mark as client-encrypted ciphertext' },

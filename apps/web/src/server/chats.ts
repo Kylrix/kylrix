@@ -476,7 +476,12 @@ export async function sendChatMessageCore(
   _senderName = 'Someone',
   channelId?: string | null,
   options: { replyToMessageId?: string | null } = {},
-): Promise<{ id: string; createdAt: string; channelId: string | null }> {
+): Promise<{
+  id: string
+  createdAt: string
+  channelId: string | null
+  replyTo: string | null
+}> {
   const message = await upsertInboxMessage(userId, {
     conversationId,
     channelId: channelId ?? null,
@@ -487,6 +492,7 @@ export async function sendChatMessageCore(
     id: message.id,
     createdAt: message.createdAt,
     channelId: message.channelId,
+    replyTo: message.replyTo ?? null,
   }
 }
 

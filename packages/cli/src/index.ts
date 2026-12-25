@@ -1107,7 +1107,7 @@ chats
   .option('-c, --conversation <id>', 'Target conversation ID')
   .option('-p, --participant <userId>', 'Target participant user ID (for direct chat)')
   .option('--channel <nameOrId>', 'Target channel (name, slug, id, or "general")')
-  .option('--reply-to <messageId>', 'Reply to a message in its channel')
+  .option('--reply-to <messageId>', 'Reply directly to a message (keeps its channel)')
   .action((message, cmdOpts) =>
     sendChatMessageCommand(message, {
       ...program.opts(),

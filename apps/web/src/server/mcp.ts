@@ -560,7 +560,8 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'list_chat_messages',
-    description: 'Read the messages in an inbox conversation, optionally limited to a channel.',
+    description:
+      'Read the messages in an inbox conversation, optionally limited to a channel. Each message includes replyTo when it directly replies to another message.',
     resource: 'chats',
     field: 'read',
     inputSchema: {
@@ -585,7 +586,7 @@ const TOOLS: ToolDef[] = [
   {
     name: 'send_chat_message',
     description:
-      'Send a message into an inbox conversation or channel. To reply to a message, pass the source message channelId (or replyToMessageId, which forces the reply into that message channel) so the reply stays in the same channel; omit channelId only when posting in general. Pass asAgentId to speak as one of your owned agents.',
+      'Send a message into an inbox conversation or channel. Prefer direct replies when responding to a specific message: pass the source message replyToMessageId, which links the reply and routes it into that message channel automatically. channelId can still be passed for a standalone message; omit it for general. Pass asAgentId to speak as one of your owned agents.',
     resource: 'chats',
     field: 'write',
     inputSchema: {
@@ -593,8 +594,8 @@ const TOOLS: ToolDef[] = [
       properties: {
         conversationId: stringProp('Conversation id'),
         content: stringProp('Message text'),
-        channelId: stringProp('Channel id or slug; use the source message channelId when replying'),
-        replyToMessageId: stringProp('Message id being replied to; keeps the reply in that message channel'),
+        channelId: stringProp('Optional channel id or slug for a standalone message'),
+        replyToMessageId: stringProp('Preferred when replying: source message id being replied to; links the reply and uses that message channel'),
         asAgentId: stringProp('Optional owned agent id to speak as'),
         isEncrypted: booleanProp('Mark as client-encrypted ciphertext'),
       },
@@ -617,7 +618,7 @@ const TOOLS: ToolDef[] = [
   {
     name: 'create_chat',
     description:
-      'Create a direct chat with a user or agent, create a group inbox (not tied to a workspace), or post into an existing conversation. When posting into an existing conversation, pass channelId from the source message (or replyToMessageId) so the message stays in its channel. Use participants/participantId and optional workspaceId + inboxType for workspace/personal inboxes.',
+      'Create a direct chat with a user or agent, create a group inbox (not tied to a workspace), or post into an existing conversation. When replying to a specific message, pass replyToMessageId so the reply is linked and stays in that message channel; otherwise pass channelId for a standalone message. Use participants/participantId and optional workspaceId + inboxType for workspace/personal inboxes.',
     resource: 'chats',
     field: 'write',
     inputSchema: {
@@ -640,8 +641,8 @@ const TOOLS: ToolDef[] = [
         name: stringProp('Chat or group name'),
         title: stringProp('Alias for name'),
         conversationId: stringProp('Existing conversation id to post into'),
-        channelId: stringProp('Channel id or slug for the posted message'),
-        replyToMessageId: stringProp('Message id being replied to; keeps the reply in that message channel'),
+        channelId: stringProp('Optional channel id or slug for the posted message'),
+        replyToMessageId: stringProp('Preferred when replying: source message id being replied to; links the reply and uses that message channel'),
         initialMessage: stringProp('Optional first message'),
         message: stringProp('Alias for the first message'),
         content: stringProp('Alias for the first message'),
