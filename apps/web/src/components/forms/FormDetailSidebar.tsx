@@ -223,7 +223,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   const liveForm = useLiveObjectRow<FormDetail & LocalForm>('form', id, `form:${id}`)
   useEffect(() => {
     if (!liveForm) return
-    const liveUpdatedAt = String(liveForm.updatedAt ?? '')
+    const liveUpdatedAt = String(liveForm.updatedAt)
     const formUpdatedAt = String(form?.updatedAt ?? '')
     if (form && liveUpdatedAt < formUpdatedAt) return
     if (
@@ -264,7 +264,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
         ...form,
         responseCount: liveForm.responseCount,
         updatedAt: liveForm.updatedAt,
-        fieldCount: liveForm.fieldCount ?? form.fieldCount,
+        fieldCount: liveForm.fieldCount,
       })
       setLoading(false)
     }

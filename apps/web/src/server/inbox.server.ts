@@ -1771,7 +1771,7 @@ export async function upsertInboxMessage(
     lastMessageAt: now,
     lastMessageText: content,
     lastMessageSenderId: actor.id,
-    interactionCount: (conversation.interactionCount ?? 0) + 1,
+    interactionCount: conversation.interactionCount + 1,
     updatedAt: now,
   }
   const profiles = await profilePromise
@@ -2137,7 +2137,7 @@ export async function upsertInboxThreadMessage(
     lastMessageAt: now,
     lastMessageText: content,
     lastMessageSenderId: actor.id,
-    interactionCount: (conversation.interactionCount ?? 0) + 1,
+    interactionCount: conversation.interactionCount + 1,
     updatedAt: now,
   }
   const profiles = await profilePromise

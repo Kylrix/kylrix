@@ -176,8 +176,8 @@ function FormDetailPage() {
     }
     setForm((previous) => {
       if (!previous) return liveForm
-      const liveUpdatedAt = String(liveForm.updatedAt ?? '')
-      const previousUpdatedAt = String(previous.updatedAt ?? '')
+      const liveUpdatedAt = String(liveForm.updatedAt)
+      const previousUpdatedAt = String(previous.updatedAt)
       if (liveUpdatedAt < previousUpdatedAt) return previous
       if (
         liveUpdatedAt === previousUpdatedAt &&
@@ -191,7 +191,7 @@ function FormDetailPage() {
         ...previous,
         responseCount: liveForm.responseCount,
         updatedAt: liveForm.updatedAt,
-        fieldCount: liveForm.fieldCount ?? previous.fieldCount,
+        fieldCount: liveForm.fieldCount,
       }
     })
     setHasDetail(true)
