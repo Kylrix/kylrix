@@ -27,8 +27,16 @@ async function existingColumns(): Promise<Map<string, Set<string>>> {
      JOIN pragma_table_info(m.name) AS p
      WHERE m.type = 'table'`,
   )
+  const rows = info.rows as unknown as Array<Record<string, unknown>>
   const columns = new Map<string, Set<string>>()
-  for (const row of info.rows as unknown as Array<Record<string, unknown>>) {
+  if (rows.length === 0) {
+    const tables = ['workspace_members', 'workspaces', 'workspace_scoped_invites'] as const
+    const entries = await Promise.all(
+      tables.map(async (table) => [table, await columnNames(table)] as const),
+    )
+    return new Map(entries)
+  }
+  for (const row of rows) {
     const table = String(row.table_name ?? '')
     const column = String(row.column_name ?? '')
     if (!table || !column) continue
