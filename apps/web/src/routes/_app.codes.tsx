@@ -5,6 +5,7 @@ import { useShellSession } from '../components/shell/ShellSessionProvider'
 import { getShellState } from '../lib/local-first/shell-store'
 import { Check, Copy, Lock, Plus, ShieldCheck, Timer } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
+import { VaultSectionTabs } from '../components/shell/VaultSectionTabs'
 import { SignInButton } from '../components/auth/SignInButton'
 import { TotpComposer } from '../components/vault/TotpComposer'
 import { TotpDetailSidebar } from '../components/vault/TotpDetailSidebar'
@@ -730,6 +731,9 @@ function TotpPage() {
 
   return (
     <>
+      <div className="mb-4 flex items-center">
+        <VaultSectionTabs active="codes" />
+      </div>
       <PageHeader
         title="Auth codes"
         description={

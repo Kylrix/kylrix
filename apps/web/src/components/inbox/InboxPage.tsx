@@ -11,7 +11,7 @@ import {
   Hash,
   Link2,
   Lock,
-  MessageSquare,
+  MessagesSquare,
   Pencil,
   Pin,
   Plus,
@@ -1248,7 +1248,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
       existingThread
         ? {
             label: 'Open thread',
-            icon: <MessageSquare size={16} />,
+            icon: <MessagesSquare size={16} />,
             onClick: () => {
               setActiveThreadId(existingThread.id)
               setShowAgents(false)
@@ -1256,7 +1256,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
           }
         : {
             label: 'Create thread',
-            icon: <MessageSquare size={16} />,
+            icon: <MessagesSquare size={16} />,
             onClick: () => void createThreadForMessage(message),
           },
     )
@@ -1306,7 +1306,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
     const items: ContextMenuItem[] = [
       {
         label: isInbox ? 'Open inbox' : 'Open conversation',
-        icon: <MessageSquare size={16} />,
+        icon: <MessagesSquare size={16} />,
         onClick: () => {
           setSelectedId(conversation.id)
           setActiveThreadId(null)
@@ -1412,7 +1412,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
     if (expectedInboxId && conversations.some((row) => row.id === expectedInboxId)) {
       items.push({
         label: 'Open active inbox',
-        icon: <MessageSquare size={16} />,
+        icon: <MessagesSquare size={16} />,
         onClick: () => {
           setSelectedId(expectedInboxId)
           setActiveThreadId(null)
@@ -1672,7 +1672,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
     return (
       <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 rounded-2xl border border-white/10 bg-[var(--ob-surface)] p-8 text-center">
         <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--ob-canvas)] text-white">
-          <MessageSquare size={22} />
+          <MessagesSquare size={22} />
         </span>
         <div>
           <h1 className="text-lg font-semibold text-[var(--ob-text-strong)]">Your Inbox</h1>
@@ -1854,7 +1854,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
       >
         <div className="flex h-12 shrink-0 items-center justify-between border-b border-white/10 px-3">
           <div className="flex items-center gap-2">
-            <MessageSquare size={16} className="text-white" />
+            <MessagesSquare size={16} className="text-white" />
             <span className="text-sm font-semibold text-[var(--ob-text-strong)]">Inbox</span>
             <span className="rounded-full border border-white/10 px-1.5 py-0.5 font-mono text-[9px] text-white">
               {visibleConversations.length}
@@ -1938,7 +1938,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
         {!selectedConversation ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center">
             <span className="flex h-12 w-12 items-center justify-center rounded-2xl border border-white/10 bg-[var(--ob-surface)] text-white">
-              <MessageSquare size={22} />
+              <MessagesSquare size={22} />
             </span>
             <div>
               <p className="text-sm font-semibold text-[var(--ob-text-strong)]">
@@ -2143,7 +2143,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                 {activeMessages.length === 0 ? (
                   <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center">
                     <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-black text-white">
-                      {selectedHasChannels ? <Hash size={18} /> : <MessageSquare size={18} />}
+                      {selectedHasChannels ? <Hash size={18} /> : <MessagesSquare size={18} />}
                     </span>
                     <p className="text-sm font-semibold text-[var(--ob-text-strong)]">
                       {selectedHasChannels ? `#${activeChannel?.name ?? 'general'}` : selectedTitle}
@@ -2340,7 +2340,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                                   onClick={() => void openThread(message)}
                                   className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-[var(--ob-surface)] px-1.5 py-0.5 text-[10px] font-medium text-white transition-colors hover:border-white/35"
                                 >
-                                  <MessageSquare size={10} />
+                                  <MessagesSquare size={10} />
                                   {threadCount > 0
                                     ? `${threadCount} ${threadCount === 1 ? 'reply' : 'replies'}`
                                     : 'Thread'}

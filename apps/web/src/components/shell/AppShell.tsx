@@ -6,7 +6,7 @@ import {
   FileText,
   Heart,
   Lock,
-  MessageSquare,
+  MessagesSquare,
   Plus,
   Rss,
   Settings,
@@ -51,7 +51,7 @@ type NavItem = {
 const NAV_ITEMS: NavItem[] = [
   { to: '/ideas', label: 'Ideas', icon: FileText },
   { to: '/feed', label: 'Feed', icon: Rss },
-  { to: '/inbox', label: 'Inbox', icon: MessageSquare },
+  { to: '/inbox', label: 'Inbox', icon: MessagesSquare },
   { to: '/forms', label: 'Forms', icon: FileSpreadsheet },
   { to: '/goals', label: 'Goals', icon: Target },
   { to: '/events', label: 'Events', icon: CalendarDays },
@@ -328,7 +328,7 @@ function MobileBottomBar({
   ] as const
   const rightItems = [
     { key: 'vault', to: '/vault', label: 'Vault', icon: Lock },
-    { key: 'inbox', to: '/inbox', label: 'Inbox', icon: MessageSquare },
+    { key: 'inbox', to: '/inbox', label: 'Inbox', icon: MessagesSquare },
   ] as const
   const item = (entry: (typeof leftItems)[number] | (typeof rightItems)[number]) => {
     const Icon = entry.icon
@@ -337,13 +337,15 @@ function MobileBottomBar({
       <Link
         key={entry.key}
         to={entry.to}
+        aria-label={entry.label}
+        title={entry.label}
         aria-current={isSelected ? 'page' : undefined}
-        className="group flex h-full flex-1 flex-col items-center justify-center rounded-xl py-1 transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1]"
+        className="group flex h-full flex-1 items-center justify-center rounded-xl transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1]"
         style={{ color: 'var(--ob-text-strong)' }}
       >
         <div className="relative flex items-center justify-center transition-all">
           <Icon
-            size={22}
+            size={24}
             strokeWidth={isSelected ? 2.3 : 1.8}
             style={{
               color: 'var(--ob-text-strong)',
@@ -354,12 +356,6 @@ function MobileBottomBar({
             <span className="absolute -bottom-1.5 h-1.5 w-1.5 rounded-full bg-[var(--ob-tone-indigo)]" />
           )}
         </div>
-        <span
-          className="mt-1 text-[10px] font-bold tracking-tight [font-family:var(--font-satoshi)]"
-          style={{ color: 'var(--ob-text-strong)' }}
-        >
-          {entry.label}
-        </span>
       </Link>
     )
   }

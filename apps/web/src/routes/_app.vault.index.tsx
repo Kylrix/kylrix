@@ -5,6 +5,7 @@ import { useShellSession } from '../components/shell/ShellSessionProvider'
 import { getShellState } from '../lib/local-first/shell-store'
 import { FileCode2, Lock, Plus } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
+import { VaultSectionTabs } from '../components/shell/VaultSectionTabs'
 import { SignInButton } from '../components/auth/SignInButton'
 import { useWorkspace, workspaceScopeId } from '../components/workspace/WorkspaceProvider'
 import { VaultComposer } from '../components/vault/VaultComposer'
@@ -460,6 +461,9 @@ function VaultPage() {
 
   return (
     <>
+      <div className="mb-4 flex items-center">
+        <VaultSectionTabs active="vault" />
+      </div>
       <PageHeader
         title="Vault"
         description={
