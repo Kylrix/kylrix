@@ -477,6 +477,10 @@ function FormDetailPage() {
     }
   }
 
+  const statusLabel = current.isClosed ? 'Closed' : current.isPublished ? 'Live' : 'Draft'
+  const statusTone =
+    current.isPublished && !current.isClosed ? 'var(--ob-tone-emerald)' : 'var(--ob-tone-amber)'
+
   if (editing) {
     return (
       <>
@@ -489,13 +493,13 @@ function FormDetailPage() {
           Cancel editing
         </button>
 
-        <h1 className="text-xl font-semibold tracking-tight text-[var(--ob-text-strong)]">
+        <h1 className="text-2xl font-black tracking-tight text-white [font-family:var(--font-display)] sm:text-3xl">
           Edit form
         </h1>
 
         <div className="mt-5 flex flex-col gap-4">
-          <section className="flex flex-col gap-3 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
-            <label className="flex flex-col gap-1 text-xs font-medium text-white">
+          <section className="ob-depth-card flex flex-col gap-3 rounded-[26px] border border-white/20 bg-[var(--ob-surface)] p-5">
+            <label className="flex flex-col gap-1.5 text-xs font-semibold text-white">
               Title
               <input
                 value={title}
@@ -516,9 +520,9 @@ function FormDetailPage() {
             </label>
           </section>
 
-          <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">Questions</h2>
+          <section className="ob-depth-card rounded-[26px] border border-white/20 bg-[var(--ob-surface)] p-5">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-display text-base font-bold text-white">Questions</h2>
               <button
                 type="button"
                 onClick={() =>
@@ -534,7 +538,7 @@ function FormDetailPage() {
                     },
                   ])
                 }
-                className="inline-flex items-center gap-1 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-1 text-xs font-medium text-white transition-colors hover:border-white/35"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-1.5 text-xs font-bold text-white transition-colors hover:border-white/40"
               >
                 <Plus size={13} />
                 Add question
@@ -548,10 +552,10 @@ function FormDetailPage() {
                 {draftFields.map((field, index) => (
                   <li
                     key={field.key}
-                    className="flex flex-col gap-2 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3"
+                    className="flex flex-col gap-2.5 rounded-2xl border border-white/10 bg-[var(--ob-canvas)] p-3.5"
                   >
                     <div className="flex items-center gap-2">
-                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--ob-surface)] text-[11px] font-semibold text-white">
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[#6366F1]/35 bg-[#6366F1]/15 font-mono text-[10px] font-bold text-white">
                         {index + 1}
                       </span>
                       <input
@@ -566,7 +570,7 @@ function FormDetailPage() {
                         onClick={() =>
                           setDraftFields((prev) => prev.filter((_, i) => i !== index))
                         }
-                        className="rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] p-1.5 text-white transition-colors hover:border-white/35"
+                        className="rounded-lg border border-transparent p-1.5 text-white transition-colors hover:border-white/30"
                       >
                         <X size={14} />
                       </button>
@@ -619,7 +623,7 @@ function FormDetailPage() {
               type="button"
               disabled={saving}
               onClick={() => void save()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] shadow-[0_4px_12px_rgba(99,102,241,0.25)] transition-all hover:bg-[#5254E8] disabled:opacity-50"
             >
               <Check size={14} />
               {saving ? 'Saving…' : 'Save form'}
@@ -628,7 +632,7 @@ function FormDetailPage() {
               type="button"
               disabled={saving}
               onClick={() => setEditing(false)}
-              className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-2 text-sm font-medium text-white transition-colors hover:border-white/35 disabled:opacity-50"
+              className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-2 text-sm font-semibold text-white transition-colors hover:border-white/40 disabled:opacity-50"
             >
               Cancel
             </button>
@@ -650,22 +654,22 @@ function FormDetailPage() {
 
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-xl font-semibold tracking-tight text-[var(--ob-text-strong)]">
+          <h1 className="break-words text-2xl font-black tracking-tight text-white [font-family:var(--font-display)] sm:text-3xl">
             {current.title || 'Untitled form'}
           </h1>
           {current.description && (
             <MarkdownContent
               content={current.description}
-              className="mt-1 max-w-2xl text-sm text-white"
+              className="mt-2 max-w-2xl text-sm leading-relaxed text-white"
             />
           )}
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <ObjectFlowMenu kind="form" id={id} workspaceId={current.workspaceId} />
           <button
             type="button"
             onClick={startEdit}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:border-white/35"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2 text-xs font-semibold text-white transition-colors hover:border-white/40"
           >
             <Pencil size={13} />
             Edit
@@ -673,10 +677,10 @@ function FormDetailPage() {
           <button
             type="button"
             onClick={openSharePanel}
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors ${
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
               current.isPublished
-                ? 'border-[var(--ob-primary)] bg-[var(--ob-primary)] text-[var(--ob-on-primary)]'
-                : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-[var(--ob-primary)]'
+                ? 'border-[#6366F1] bg-[#6366F1] text-white shadow-[0_4px_12px_rgba(99,102,241,0.25)] hover:bg-[#5254E8]'
+                : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-[#6366F1]'
             }`}
           >
             {current.isPublished ? <GlobeLock size={13} /> : <Globe size={13} />}
@@ -685,7 +689,7 @@ function FormDetailPage() {
           <button
             type="button"
             onClick={() => void toggleClosed()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:border-white/35"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2 text-xs font-semibold text-white transition-colors hover:border-white/40"
           >
             {current.isClosed ? <Unlock size={13} /> : <Lock size={13} />}
             {current.isClosed ? 'Reopen' : 'Close'}
@@ -697,39 +701,37 @@ function FormDetailPage() {
             workspaceId={current.workspaceId ?? null}
             row={current}
             onDelete={remove}
-            className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white transition-colors hover:border-white/35"
+            className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white transition-colors hover:border-white/40"
           />
         </div>
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-1.5">
         <span
-          className={`rounded-full border px-2.5 py-0.5 text-[10px] font-medium uppercase ${
-            current.isClosed
-              ? 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white'
-              : current.isPublished
-                ? 'border-[var(--ob-success)] bg-[var(--ob-surface)] text-white'
-                : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white'
-          }`}
+          className="ob-depth-chip inline-flex items-center rounded-lg border px-2 py-0.5 font-mono text-[9px] font-black uppercase tracking-wider text-white"
+          style={{
+            backgroundColor: `color-mix(in srgb, ${statusTone} 14.5%, transparent)`,
+            borderColor: `color-mix(in srgb, ${statusTone} 53.3%, transparent)`,
+          }}
         >
-          {current.isClosed ? 'Closed' : current.isPublished ? 'Live' : 'Draft'}
+          {statusLabel}
         </span>
-        <span className="rounded-full border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-0.5 text-[10px] font-medium text-white">
+        <span className="ob-depth-chip inline-flex items-center rounded-lg border border-white/15 bg-[var(--ob-canvas)] px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-white">
           {current.fieldCount} {current.fieldCount === 1 ? 'field' : 'fields'}
         </span>
-        <span className="rounded-full border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-0.5 text-[10px] font-medium text-white">
+        <span className="ob-depth-chip inline-flex items-center rounded-lg border border-white/15 bg-[var(--ob-canvas)] px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-white">
           {current.responseCount} {current.responseCount === 1 ? 'response' : 'responses'}
         </span>
-        <span className="text-[11px] text-white">
+        <span className="text-[11px] font-semibold text-white">
           Updated {formatRelativeTime(current.updatedAt)}
         </span>
       </div>
 
       {current.isPublished && (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--ob-primary)]/30 bg-[var(--ob-surface)] px-4 py-3">
+        <div className="ob-depth-card mt-4 flex flex-wrap items-center justify-between gap-2 rounded-[22px] border border-white/15 bg-[var(--ob-surface)] px-4 py-3">
           <p className="flex items-center gap-1.5 text-xs text-white">
             <Globe size={13} className="text-white" />
-            Anyone with this link can fill out the current.
+            Anyone with this link can fill out this form.
           </p>
           <Link
             to="/form/$id"
@@ -744,30 +746,30 @@ function FormDetailPage() {
 
       {current.fields.length > 0 && (
         <section className="mt-8">
-          <h2 className="mb-3 text-xs font-semibold tracking-wider uppercase text-white">
+          <h2 className="mb-3 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-white">
             Questions
           </h2>
-          <ol className="flex flex-col gap-2">
+          <ol className="flex flex-col gap-2.5">
             {current.fields.map((field, index) => (
               <li
                 key={field.id || index}
-                className="flex items-center gap-3 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3"
+                className="flex items-center gap-3 rounded-[22px] border border-white/15 bg-[var(--ob-surface)] px-4 py-3.5"
               >
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--ob-surface)] text-[11px] font-semibold text-white">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#6366F1]/35 bg-[#6366F1]/15 font-mono text-[10px] font-bold text-white">
                   {index + 1}
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-[var(--ob-text-strong)]">
+                  <p className="text-sm font-semibold text-white">
                     {field.label}
                     {field.required && <span className="ml-1 text-white">*</span>}
                   </p>
                   {field.options.length > 0 && (
-                    <p className="truncate text-xs text-white">
+                    <p className="mt-0.5 truncate text-xs text-white">
                       {field.options.join(' · ')}
                     </p>
                   )}
                 </div>
-                <span className="shrink-0 rounded-full border border-[var(--ob-border)] px-2 py-0.5 text-[10px] font-medium uppercase text-white">
+                <span className="ob-depth-chip shrink-0 rounded-lg border border-white/15 bg-[var(--ob-canvas)] px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-white">
                   {field.type}
                 </span>
               </li>
@@ -777,7 +779,7 @@ function FormDetailPage() {
       )}
 
       <section className="mt-8">
-        <h2 className="mb-3 text-xs font-semibold tracking-wider uppercase text-white">
+        <h2 className="mb-3 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-white">
           Responses
         </h2>
         {responses.length === 0 ? (
@@ -791,23 +793,23 @@ function FormDetailPage() {
             {responses.map((response, index) => (
               <li
                 key={response.id}
-                className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-4"
+                className="ob-depth-card rounded-[26px] border border-white/20 bg-[var(--ob-surface)] p-5"
               >
-                <div className="mb-2 flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-[var(--ob-text-strong)]">
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <span className="font-display text-sm font-bold text-white">
                     Response {responses.length - index}
                   </span>
-                  <span className="text-[11px] text-white">
+                  <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-white">
                     {formatDateLabel(response.createdAt)}
                   </span>
                 </div>
-                <dl className="flex flex-col gap-1.5">
+                <dl className="flex flex-col gap-2.5">
                   {Object.entries(response.answers).map(([key, value]) => (
                     <div key={key} className="flex flex-col gap-0.5">
-                      <dt className="text-[11px] text-white">
+                      <dt className="font-mono text-[10px] font-bold uppercase tracking-wider text-white">
                         {labelById.get(key) ?? key}
                       </dt>
-                      <dd className="break-words text-sm text-[var(--ob-text)]">
+                      <dd className="break-words text-sm leading-relaxed text-white">
                         {value ? (
                           <MarkdownContent content={value} className="text-sm" />
                         ) : (

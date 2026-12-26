@@ -1,18 +1,17 @@
 import { staticPageHead } from '../lib/site-meta'
 import { useEffect, useMemo, useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
-import { ChevronRight, FileSpreadsheet, Plus } from 'lucide-react'
+import { FileSpreadsheet, Plus } from 'lucide-react'
 import { EmptyState } from '../components/shell/PageHeader'
 import { EntitySwitchHeader } from '../components/shell/EntitySwitchHeader'
 import { FormComposer } from '../components/forms/FormComposer'
+import { ObjectCard } from '../components/objects/ObjectCard'
 import { useObjectSidebar } from '../components/sidebar/object-sidebar-context'
 import { useContextMenu } from '../components/context-menu/ContextMenuProvider'
 import { buildObjectMenuItems } from '../components/context-menu/ObjectMenu'
 import { useWorkspaceMove } from '../components/context-menu/WorkspaceMoveMenu'
-import { ContextMenuTarget } from '../components/context-menu/ContextMenuTarget'
 import { ShareStatusButton } from '../components/share/ShareStatusButton'
 import { useShareSidebar } from '../components/share/ShareSidebarProvider'
-import { SyncStatusDot } from '../components/common/SyncStatusDot'
 import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
 import {
   useWorkspace,
@@ -20,7 +19,7 @@ import {
   itemMatchesWorkspaceScope,
   workspaceScopeId,
 } from '../components/workspace/WorkspaceProvider'
-import { formatDateLabel, isCiphertext } from '../lib/format'
+import { formatRelativeTime, isCiphertext } from '../lib/format'
 import {
   buildPendingFormDelete,
   deleteLocalForm,
@@ -244,49 +243,54 @@ function FormsPage() {
           }
         />
       ) : (
-        <div className={`flex flex-wrap gap-5 ${scoped.length === 1 ? 'justify-center' : 'justify-start'}`}>
+        <div
+          className={`flex flex-wrap gap-4 ${
+            scoped.length === 1 ? 'justify-center' : 'justify-start'
+          }`}
+        >
           {scoped.map((form) => {
             const encrypted = isCiphertext(form.title)
-            const updatedDate = formatDateLabel(form.updatedAt || form.createdAt)
+            const updated = formatRelativeTime(form.updatedAt || form.createdAt)
             const statusLabel = form.isClosed
-              ? 'closed'
-              : form.status || (form.isPublished ? 'published' : 'draft')
+              ? 'Closed'
+              : form.isPublished
+                ? 'Live'
+                : 'Draft'
+            const statusTone =
+              form.isPublished && !form.isClosed
+                ? 'var(--ob-tone-emerald)'
+                : 'var(--ob-tone-amber)'
+            const fieldLabel = `${form.fieldCount} ${
+              form.fieldCount === 1 ? 'field' : 'fields'
+            }`
+            const responseLabel = `${form.responseCount} ${
+              form.responseCount === 1 ? 'response' : 'responses'
+            }`
             return (
-              <div
-                key={form.id}
-                className="w-full md:w-[calc((100%-1.25rem)/2)] lg:w-[calc((100%-2.5rem)/3)]"
-              >
-                <ContextMenuTarget
-                  data-search-hit={`form:${form.id}`}
-                  onMenu={() => showFormMenu(form)}
-                onClick={() => openDetail('form', form.id)}
-                onKeyDown={(event) => {
-                  if (event.target !== event.currentTarget) return
-                  if (event.key === 'Enter' || event.key === ' ') {
+              <div key={form.id} className="w-full md:w-[calc((100%-1rem)/2)]">
+                <ObjectCard
+                  variant="idea"
+                  uniform
+                  onClick={() => openDetail('form', form.id)}
+                  onContextMenu={(event) => {
                     event.preventDefault()
-                    openDetail('form', form.id)
+                    event.stopPropagation()
+                    showFormMenu(form)
+                  }}
+                  onLongPress={() => showFormMenu(form)}
+                  title={encrypted ? 'Encrypted form' : form.title || 'Untitled form'}
+                  syncKind="form"
+                  syncId={form.id}
+                  dataSearchHit={`form:${form.id}`}
+                  subtitle={
+                    <p className="line-clamp-2 break-words text-[0.8125rem] font-medium leading-relaxed text-white sm:text-sm">
+                      {encrypted
+                        ? 'Encrypted form.'
+                        : form.description || 'No description provided.'}
+                    </p>
                   }
-                }}
-                role="button"
-                tabIndex={0}
-                className="ob-depth-card group relative flex h-full cursor-pointer select-none flex-col justify-between rounded-2xl border-2 border-white/20 bg-[var(--ob-surface)] p-5 transition-all hover:-translate-y-0.5 hover:border-white/40"
-              >
-                <div className="space-y-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border-2 border-white/20 bg-[var(--ob-canvas)] text-white transition-colors group-hover:border-[#6366F1]/60">
-                        <FileSpreadsheet size={15} />
-                      </div>
-                      <h3 className="truncate text-base font-extrabold tracking-tight text-white transition-colors group-hover:text-white [font-family:var(--font-display)]">
-                        {encrypted ? 'Encrypted form' : form.title || 'Untitled Form'}
-                      </h3>
-                      <SyncStatusDot kind="form" id={form.id} />
-                    </div>
-
-                    <div
-                      className="flex shrink-0 items-center gap-1.5"
-                      onClick={(event) => event.stopPropagation()}
-                    >
+                  trailing={
+                    <>
                       <ShareStatusButton
                         isPublic={form.isPublished}
                         accentColor="#6366F1"
@@ -294,50 +298,34 @@ function FormsPage() {
                         label={form.isPublished ? 'Manage sharing' : 'Share form'}
                       />
                       <span
-                        className={`rounded-full border px-2 py-0.5 font-mono text-[9px] font-extrabold uppercase tracking-wider ${
-                          form.isPublished && !form.isClosed
-                            ? 'border-emerald-500/20 bg-emerald-500/10 text-white'
-                            : 'border-amber-500/20 bg-amber-500/10 text-white'
-                        }`}
+                        className="ob-depth-chip inline-flex shrink-0 items-center rounded-lg border px-2 py-0.5 font-mono text-[9px] font-black uppercase tracking-wider text-white"
+                        style={{
+                          backgroundColor: `color-mix(in srgb, ${statusTone} 14.5%, transparent)`,
+                          borderColor: `color-mix(in srgb, ${statusTone} 53.3%, transparent)`,
+                        }}
                       >
                         {statusLabel}
                       </span>
+                    </>
+                  }
+                  footer={
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-1.5 pt-2">
+                        <span className="ob-depth-chip inline-flex shrink-0 items-center rounded-lg border border-white/15 bg-[var(--ob-canvas)] px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-white">
+                          {fieldLabel}
+                        </span>
+                        <span className="ob-depth-chip inline-flex shrink-0 items-center rounded-lg border border-white/15 bg-[var(--ob-canvas)] px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-white">
+                          {responseLabel}
+                        </span>
+                      </div>
+                      {updated && (
+                        <span className="shrink-0 pt-2 text-[10px] font-semibold text-white">
+                          {updated}
+                        </span>
+                      )}
                     </div>
-                  </div>
-
-                  <p className="line-clamp-2 min-h-[2.5rem] text-xs leading-relaxed text-white">
-                    {encrypted
-                      ? 'Encrypted form.'
-                      : form.description || 'No description provided.'}
-                  </p>
-                </div>
-
-                <div className="mt-4 flex items-center justify-between border-t-2 border-white/20 pt-4">
-                  <div className="flex items-center gap-2 font-mono text-[11px] text-white">
-                    <span>{updatedDate}</span>
-                    <span>•</span>
-                    <span>
-                      {form.fieldCount} {form.fieldCount === 1 ? 'field' : 'fields'}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={(event) => {
-                        event.stopPropagation()
-                        openDetail('form', form.id)
-                      }}
-                      className="cursor-pointer rounded-lg border-2 border-white/20 bg-[var(--ob-canvas)] px-2.5 py-1 text-[11px] font-bold text-white transition-colors hover:border-white/40"
-                    >
-                      Edit
-                    </button>
-                    <div className="text-white transition-opacity">
-                      <ChevronRight size={14} />
-                    </div>
-                  </div>
-                </div>
-                </ContextMenuTarget>
+                  }
+                />
               </div>
             )
           })}
