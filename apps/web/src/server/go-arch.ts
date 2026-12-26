@@ -47,6 +47,7 @@ export function isGoArchBackendPath(path: string): boolean {
   return (
     path === '/health' ||
     path === '/ready' ||
+    path.startsWith('/_kylrix/') ||
     path === '/metrics' ||
     path === '/api' ||
     path.startsWith('/api/') ||
