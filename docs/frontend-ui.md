@@ -14,6 +14,21 @@ Kylrix features a unified tactile visual hierarchy:
   - Deep Muted Ash: `#161412` / `#0A0908` (Card & overlay surfaces)
 - **Status & Marker Colors:** Accent colors (emerald for completed goals, amber for high urgency, rose for deleted/destructive) are reserved exclusively for functional indicators.
 
+### OpenBricks Is a Grammar, Not a Stencil
+
+OpenBricks invariants — opaque surfaces, pure white text, the official fonts, `--ob-*` tokens, white-alpha borders, and the native sidebar model — are the **floor**, not a template to stamp onto every element. The failure mode is rigid literalism: applying a rule to everything until every surface has the same border, every label is a chip, every container is a nested card, and every action has equal visual weight. The result technically satisfies the checklist while looking cramped, noisy, and ugly.
+
+Avoid the anti-pattern:
+
+- **Do not put a card inside a card inside a card.** Use one surface for a group and spacing, dividers, or subtle rails for its parts. A border should mark a real boundary, not decorate every row.
+- **Do not make every text element a display heading or every metadata value a chip.** Establish hierarchy: one display title per view, quiet body copy, mono uppercase labels for secondary metadata, and accent chips only where they carry state or count meaning.
+- **Do not give every action the same emphasis.** Primary actions get the accent fill; secondary actions stay ghost/outline; destructive actions are separated. Redundant chrome (an Edit button plus a chevron plus a status dot on one small card) is noise.
+- **Do not let a rigid layout grid crush usability.** A cramped 4-column icon grid can be worse than a horizontal pill tablist; full-width rows or two-column card shelves are choices driven by content, not uniformity. Center only truly lone items; wrapped rows keep the shelf's left edge.
+- **Do not invent a new visual language when a shared primitive exists.** Forms, Ideas, Goals, and Feed should share `ObjectCard`, `SidebarChrome`, `ob-depth-card`/`ob-depth-chip`, and the same spacing rhythm. Start from the nearest existing OpenBricks screen before writing new classes.
+- **Do not duplicate state.** If the list card already shows status and counts, the detail view should not repeat the same information three times in pill wrappers. Show each fact once, where it helps the decision.
+
+Use the invariants with design judgment: choose the right primitive, subtract unnecessary borders and badges, preserve generous spacing, and keep the few high-value actions unmistakable. Every border, card, chip, and accent should earn its place. When restyling an existing feature, keep its local-first behavior and data flow intact; change the presentation grammar, not the engine.
+
 ---
 
 ## 🧭 Navigation & Unified Left Sidebar
