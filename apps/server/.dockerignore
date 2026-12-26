@@ -1,0 +1,4 @@
+.git
+deploy/.env
+*.test
+kylrixd

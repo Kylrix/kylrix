@@ -1,0 +1,6 @@
+{$KYLRIX_DOMAIN:localhost} {
+	encode zstd gzip
+	reverse_proxy kylrixd:8080 {
+		flush_interval -1
+	}
+}

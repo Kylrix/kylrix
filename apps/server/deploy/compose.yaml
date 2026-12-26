@@ -1,0 +1,55 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-kylrix}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}
+      POSTGRES_DB: ${POSTGRES_DB:-kylrix}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-kylrix} -d $${POSTGRES_DB:-kylrix}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  kylrixd:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      KYLRIX_ADDR: 0.0.0.0:8080
+      KYLRIX_DATABASE_URL: postgres://${POSTGRES_USER:-kylrix}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-kylrix}?sslmode=disable
+      KYLRIX_ENV: production
+      KYLRIX_LOG_LEVEL: ${KYLRIX_LOG_LEVEL:-info}
+      KYLRIX_ALLOWED_ORIGINS: ${KYLRIX_ALLOWED_ORIGINS:-http://localhost:3005}
+      SELFHOSTED: "true"
+      KYLRIX_JOB_WORKERS: ${KYLRIX_JOB_WORKERS:-2}
+    expose:
+      - "8080"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - kylrixd
+    environment:
+      KYLRIX_DOMAIN: ${KYLRIX_DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:
