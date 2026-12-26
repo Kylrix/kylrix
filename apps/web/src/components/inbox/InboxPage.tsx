@@ -1886,7 +1886,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
         onContextMenu={openInboxMenu}
       >
       <aside
-        className={`min-h-0 w-full shrink-0 flex-col border-white/15 bg-[var(--ob-surface)] md:flex md:w-[304px] md:border-r ${
+        className={`min-h-0 w-full flex-1 flex-col overflow-hidden border-white/15 bg-[var(--ob-surface)] md:flex md:flex-none md:w-[304px] md:overflow-visible md:border-r ${
           activeConversationId ? 'hidden md:flex' : 'flex'
         }`}
       >

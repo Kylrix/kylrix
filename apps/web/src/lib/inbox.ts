@@ -329,8 +329,6 @@ export function conversationDisplayName(
 
 export function sortInboxConversations<T extends InboxConversation>(rows: T[]): T[] {
   return [...rows].sort((a, b) => {
-    if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1
-    if (b.interactionCount !== a.interactionCount) return b.interactionCount - a.interactionCount
     const at = a.lastMessageAt ?? a.updatedAt
     const bt = b.lastMessageAt ?? b.updatedAt
     if (at !== bt) return bt.localeCompare(at)

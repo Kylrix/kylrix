@@ -1313,7 +1313,7 @@ export async function listInboxConversations(
     .select()
     .from(conversations)
     .where(and(eq(conversations.isDeleted, false), or(...clauses)))
-    .orderBy(desc(conversations.interactionCount), desc(conversations.lastMessageAt))
+    .orderBy(desc(conversations.lastMessageAt), desc(conversations.updatedAt))
     .limit(limit)
   return toConversationDtos(rows, allowedPrincipals, userId)
 }
