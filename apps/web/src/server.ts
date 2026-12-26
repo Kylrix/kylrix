@@ -4,6 +4,7 @@ import { runDueScheduledJobs } from './server/scheduler'
 import { ensureDatabaseReady } from './server/db/client'
 import { ensureTrashSchema } from './server/db/migrate-trash'
 import { ensureFeedSchema } from './server/db/migrate-feed'
+import { withBackgroundContext } from './server/realtime'
 import { purgeExpiredTrash } from './server/trash.server'
 import { purgeInactiveUnverifiedAccounts } from './server/unverified-cleanup'
 import { ensureAtRestKeyReady } from './server/at-rest-init'
@@ -457,7 +458,14 @@ async function handleFetch(
       if (cached) return withSecurityHeaders(cached, url, request)
     }
 
-    const response = withSecurityHeaders(await serverEntry.fetch(request), url, request)
+    const response = withSecurityHeaders(
+      await withBackgroundContext(
+        typeof ctx?.waitUntil === 'function' ? (promise) => ctx.waitUntil(promise) : undefined,
+        () => serverEntry.fetch(request),
+      ),
+      url,
+      request,
+    )
 
     if (cacheable && cache && isCacheableResponse(response)) {
       const copy = response.clone()

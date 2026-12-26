@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { eq, lt } from 'drizzle-orm'
 import { configuredRealtimeHost } from '../lib/deployment-mode'
 import { db } from './db/client'
@@ -58,6 +59,33 @@ const SAFE_SENSITIVE_KEYS = new Set([
 
 let lastFailureAt = 0
 let lastPruneAt = 0
+
+type BackgroundRunner = (promise: Promise<unknown>) => void
+const backgroundContext = new AsyncLocalStorage<BackgroundRunner>()
+
+export function withBackgroundContext<T>(
+  waitUntil: ((promise: Promise<unknown>) => void) | undefined,
+  task: () => T,
+): T {
+  if (!waitUntil) return task()
+  const runner: BackgroundRunner = (promise) => {
+    try {
+      waitUntil(promise)
+    } catch {
+      void promise.catch(() => undefined)
+    }
+  }
+  return backgroundContext.run(runner, task)
+}
+
+function scheduleBackground(promise: Promise<unknown>): void {
+  const handled = promise.catch(() => undefined)
+  const runner = backgroundContext.getStore()
+  if (runner) {
+    runner(handled)
+    return
+  }
+}
 
 function resolveRealtimeHost(): string {
   // Empty means realtime is disabled (self-host default): never phone home.
@@ -168,38 +196,21 @@ async function persistRealtimeEvent(
 
   if (now - lastPruneAt >= PRUNE_INTERVAL_MS) {
     lastPruneAt = now
-    try {
-      await db.delete(realtimeEvents).where(lt(realtimeEvents.createdAt, now - EVENT_TTL_MS))
-    } catch {
-      /* pruning is best-effort */
-    }
+    scheduleBackground(
+      db
+        .delete(realtimeEvents)
+        .where(lt(realtimeEvents.createdAt, now - EVENT_TTL_MS))
+        .catch(() => undefined),
+    )
   }
 }
 
-export async function broadcastRealtimeEvent(input: RealtimeBroadcastInput): Promise<void> {
-  const now = Date.now()
-  const normalized: Record<string, unknown> = {
-    ...(input.payload ?? {}),
-    $id: input.rowId,
-    id: input.rowId,
-    kind: input.kind,
-  }
-  if (input.workspaceId !== undefined) {
-    normalized.workspaceId = input.workspaceId
-    normalized.projectId = input.workspaceId
-  }
-
-  const tableId = input.tableId ?? input.kind
-
-  try {
-    await persistRealtimeEvent(input, normalized, tableId, now)
-  } catch (error) {
-    console.warn(
-      '[realtime] Failed to persist event:',
-      error instanceof Error ? error.message : error,
-    )
-  }
-
+async function pushRealtimeEvent(
+  input: RealtimeBroadcastInput,
+  normalized: Record<string, unknown>,
+  tableId: string,
+  now: number,
+): Promise<void> {
   if (typeof fetch !== 'function') return
   if (lastFailureAt > 0 && now - lastFailureAt < FAILURE_COOLDOWN_MS) return
 
@@ -277,4 +288,31 @@ export async function broadcastRealtimeEvent(input: RealtimeBroadcastInput): Pro
   } finally {
     clearTimeout(timer)
   }
+}
+
+export async function broadcastRealtimeEvent(input: RealtimeBroadcastInput): Promise<void> {
+  const now = Date.now()
+  const normalized: Record<string, unknown> = {
+    ...(input.payload ?? {}),
+    $id: input.rowId,
+    id: input.rowId,
+    kind: input.kind,
+  }
+  if (input.workspaceId !== undefined) {
+    normalized.workspaceId = input.workspaceId
+    normalized.projectId = input.workspaceId
+  }
+
+  const tableId = input.tableId ?? input.kind
+
+  try {
+    await persistRealtimeEvent(input, normalized, tableId, now)
+  } catch (error) {
+    console.warn(
+      '[realtime] Failed to persist event:',
+      error instanceof Error ? error.message : error,
+    )
+  }
+
+  scheduleBackground(pushRealtimeEvent(input, normalized, tableId, now))
 }
