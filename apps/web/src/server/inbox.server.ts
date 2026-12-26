@@ -16,7 +16,7 @@ import {
   workspaceMembers,
   workspaces,
 } from './db/schema'
-import { broadcastRealtimeEvent } from './realtime'
+import { broadcastRealtimeEvent, scheduleBackgroundTask } from './realtime'
 import { canReadWorkspace } from './workspaces.server'
 import {
   dmConversationId,
@@ -242,6 +242,36 @@ async function loadPrincipalProfiles(ids: string[]): Promise<Map<string, Princip
   return map
 }
 
+async function loadActorProfile(actor: InboxActor): Promise<Map<string, PrincipalProfile>> {
+  if (actor.kind === 'agent' && actor.agent) {
+    return new Map([[actor.id, await profileForAgent(actor.agent)]])
+  }
+  const rows = await db
+    .select({
+      id: user.id,
+      name: user.name,
+      username: user.username,
+      image: user.image,
+    })
+    .from(user)
+    .where(eq(user.id, actor.id))
+    .limit(1)
+  const row = rows.at(0)
+  return new Map([
+    [
+      actor.id,
+      {
+        id: actor.id,
+        kind: 'user',
+        name: (row?.name || row?.username || 'Kylrix user').trim(),
+        username: row?.username ?? null,
+        image: row?.image ?? null,
+        isAgent: false,
+      },
+    ],
+  ])
+}
+
 async function memberPrincipalIds(conversationId: string): Promise<string[]> {
   const rows = await db
     .select({
@@ -333,41 +363,49 @@ async function assertConversationAccess(
   allowedPrincipals: string[]
 }> {
   await ensureInboxSchema()
-  const conversation = await findConversationRow(conversationId)
-  const actor = await resolveInboxActor(userId, requestedAgentId, authAgentId)
-  const allowedPrincipals = await accessiblePrincipalIds(userId)
-  if (actor.kind === 'user' && !allowedPrincipals.includes(userId)) allowedPrincipals.unshift(userId)
-  if (!allowedPrincipals.includes(actor.id)) allowedPrincipals.unshift(actor.id)
+  const [conversation, actor] = await Promise.all([
+    findConversationRow(conversationId),
+    resolveInboxActor(userId, requestedAgentId, authAgentId),
+  ])
+  let allowedPrincipals: string[]
   let permitted: boolean
   if (conversation.inboxType === 'workspace') {
     // Workspace inbox access is always derived from current workspace membership,
     // never from cached conversation_members rows left behind after removal.
+    allowedPrincipals = Array.from(new Set([userId, actor.ownerId, actor.id]))
     permitted = Boolean(
       conversation.workspaceId &&
         (await canReadWorkspace(userId, conversation.workspaceId)),
     )
   } else {
+    allowedPrincipals = await accessiblePrincipalIds(userId)
+    if (actor.kind === 'user' && !allowedPrincipals.includes(userId)) allowedPrincipals.unshift(userId)
+    if (!allowedPrincipals.includes(actor.id)) allowedPrincipals.unshift(actor.id)
     const creatorAllowed = allowedPrincipals.includes(conversation.creatorId)
-    const member = await findMemberForPrincipals(conversationId, allowedPrincipals)
-    permitted = Boolean(member) || creatorAllowed
-    if (!permitted && conversation.inboxType === 'personal') {
-      permitted = conversation.creatorId === userId
-    }
-    if (!permitted) {
-      // Standalone agents may be granted explicit access through the permissions table.
-      const permissionRows = await db
-        .select({ id: agentPermissions.id })
-        .from(agentPermissions)
-        .where(
-          and(
-            eq(agentPermissions.agentId, conversation.creatorId),
-            eq(agentPermissions.principalId, actor.id),
-            isNull(agentPermissions.revokedAt),
-          ),
-        )
-        .limit(1)
-        .catch(() => [])
-      permitted = permissionRows.length > 0
+    if (creatorAllowed) {
+      permitted = true
+    } else {
+      const member = await findMemberForPrincipals(conversationId, allowedPrincipals)
+      permitted = Boolean(member)
+      if (!permitted && conversation.inboxType === 'personal') {
+        permitted = conversation.creatorId === userId
+      }
+      if (!permitted) {
+        // Standalone agents may be granted explicit access through the permissions table.
+        const permissionRows = await db
+          .select({ id: agentPermissions.id })
+          .from(agentPermissions)
+          .where(
+            and(
+              eq(agentPermissions.agentId, conversation.creatorId),
+              eq(agentPermissions.principalId, actor.id),
+              isNull(agentPermissions.revokedAt),
+            ),
+          )
+          .limit(1)
+          .catch(() => [])
+        permitted = permissionRows.length > 0
+      }
     }
   }
   if (!permitted) throw new InboxError(403, 'You do not have access to this conversation')
@@ -668,10 +706,14 @@ function toThreadDto(row: ThreadRow, conversationId: string, messageCount?: numb
 }
 
 async function conversationRecipientIds(conversation: ConversationRow): Promise<string[]> {
-  const members = await memberPrincipalIds(conversation.id)
+  const [members, workspaceParticipants] = await Promise.all([
+    memberPrincipalIds(conversation.id),
+    conversation.inboxType === 'workspace' && conversation.workspaceId
+      ? workspaceParticipantIdsMap([conversation.workspaceId])
+      : Promise.resolve(new Map<string, string[]>()),
+  ])
   const ids = new Set<string>([...members, conversation.creatorId].filter(Boolean))
   if (conversation.inboxType === 'workspace' && conversation.workspaceId) {
-    const workspaceParticipants = await workspaceParticipantIdsMap([conversation.workspaceId])
     for (const id of workspaceParticipants.get(conversation.workspaceId) ?? []) {
       ids.add(id)
     }
@@ -859,19 +901,22 @@ async function broadcastInbox(
     payload: Record<string, unknown>
   },
 ): Promise<void> {
-  try {
-    const recipientIds = await conversationRecipientIds(conversation)
-    await broadcastRealtimeEvent({
-      recipientIds,
-      kind: input.kind,
-      rowId: input.rowId,
-      action: input.action,
-      workspaceId: conversation.workspaceId ?? null,
-      payload: input.payload,
-    })
-  } catch {
-    /* realtime is best-effort; durable writes already succeeded */
-  }
+  const task = (async () => {
+    try {
+      const recipientIds = await conversationRecipientIds(conversation)
+      await broadcastRealtimeEvent({
+        recipientIds,
+        kind: input.kind,
+        rowId: input.rowId,
+        action: input.action,
+        workspaceId: conversation.workspaceId ?? null,
+        payload: input.payload,
+      })
+    } catch {
+      /* realtime is best-effort; durable writes already succeeded */
+    }
+  })()
+  scheduleBackgroundTask(task)
 }
 
 async function accessibleWorkspaceIds(userId: string): Promise<string[]> {
@@ -1497,17 +1542,17 @@ export async function deleteInboxChannel(
 async function resolveChannelForMessage(
   conversation: ConversationRow,
   channelIdInput: string | null | undefined,
-): Promise<string | null> {
+): Promise<{ id: string; isDefault: boolean } | null> {
   if (!inboxTypeSupportsChannels(conversation.inboxType || 'direct')) return null
   const requested = (channelIdInput ?? '').trim()
   if (!requested) {
     const general = await ensureDefaultChannel(conversation.id, conversation.creatorId)
-    return general.id
+    return { id: general.id, isDefault: true }
   }
   const normalizedInput = requested.replace(/^#+/, '').trim().toLowerCase()
   if (normalizedInput === 'general' || normalizedInput === 'all') {
     const general = await ensureDefaultChannel(conversation.id, conversation.creatorId)
-    return general.id
+    return { id: general.id, isDefault: true }
   }
   const byId = (
     await db
@@ -1521,7 +1566,7 @@ async function resolveChannelForMessage(
       )
       .limit(1)
   ).at(0)
-  if (byId) return byId.id
+  if (byId) return { id: byId.id, isDefault: byId.slug === 'general' }
   const requestedSlug = normalizeChannelSlug(normalizedInput) || normalizedInput
   const bySlug = (
     await db
@@ -1535,7 +1580,7 @@ async function resolveChannelForMessage(
       )
       .limit(1)
   ).at(0)
-  if (bySlug) return bySlug.id
+  if (bySlug) return { id: bySlug.id, isDefault: bySlug.slug === 'general' }
   throw new InboxError(404, 'Channel not found in this inbox')
 }
 
@@ -1554,24 +1599,18 @@ async function queryInboxMessages(
     if (options.channelId === null) {
       filters.push(isNull(messages.channelId))
     } else {
-      const resolvedChannelId = await resolveChannelForMessage(
+      const resolvedChannel = await resolveChannelForMessage(
         conversation,
         options.channelId,
       )
-      if (resolvedChannelId === null) {
+      if (resolvedChannel === null) {
         filters.push(isNull(messages.channelId))
-      } else {
-        const defaultChannel = await ensureDefaultChannel(
-          conversation.id,
-          conversation.creatorId,
+      } else if (resolvedChannel.isDefault) {
+        filters.push(
+          or(eq(messages.channelId, resolvedChannel.id), isNull(messages.channelId))!,
         )
-        if (resolvedChannelId === defaultChannel.id) {
-          filters.push(
-            or(eq(messages.channelId, resolvedChannelId), isNull(messages.channelId))!,
-          )
-        } else {
-          filters.push(eq(messages.channelId, resolvedChannelId))
-        }
+      } else {
+        filters.push(eq(messages.channelId, resolvedChannel.id))
       }
     }
   }
@@ -1629,15 +1668,16 @@ export async function upsertInboxMessage(
     input.asAgentId,
     input.authAgentId,
   )
-  await ensureConversationMember(
-    conversation.id,
-    { id: actor.id, kind: actor.kind },
-    conversation.creatorId === actor.id ? 'admin' : 'member',
-  )
   const id = (input.id ?? '').trim() || ulid()
-  const existing = (
-    await db.select().from(messages).where(eq(messages.id, id)).limit(1)
-  ).at(0)
+  const [, existingRows] = await Promise.all([
+    ensureConversationMember(
+      conversation.id,
+      { id: actor.id, kind: actor.kind },
+      conversation.creatorId === actor.id ? 'admin' : 'member',
+    ),
+    db.select().from(messages).where(eq(messages.id, id)).limit(1),
+  ])
+  const existing = existingRows.at(0)
   if (existing) {
     if (existing.conversationId !== conversation.id) {
       throw new InboxError(409, 'Message id is already used in another conversation')
@@ -1678,8 +1718,10 @@ export async function upsertInboxMessage(
     ).at(0)
     if (latest?.channelId) channelInput = latest.channelId
   }
-  const channelId = await resolveChannelForMessage(conversation, channelInput)
+  const resolvedChannel = await resolveChannelForMessage(conversation, channelInput)
+  const channelId = resolvedChannel?.id ?? null
   const now = nowIso()
+  const profilePromise = loadActorProfile(actor)
   await db
     .insert(messages)
     .values({
@@ -1708,9 +1750,31 @@ export async function upsertInboxMessage(
       updatedAt: now,
     })
     .where(eq(conversations.id, conversation.id))
-  const row = (await db.select().from(messages).where(eq(messages.id, id)).limit(1)).at(0)!
-  const updatedConversation = await findConversationRow(conversation.id)
-  const profiles = await loadPrincipalProfiles([actor.id])
+  const row: MessageRow = {
+    id,
+    conversationId: conversation.id,
+    senderId: actor.id,
+    senderKind: actor.kind,
+    type: 'text',
+    content,
+    metadata: null,
+    channelId,
+    replyTo: replyToId || null,
+    isEncrypted: Boolean(input.isEncrypted),
+    threadCount: 0,
+    createdAt: now,
+    updatedAt: now,
+  }
+  const updatedConversation: ConversationRow = {
+    ...conversation,
+    lastMessageId: id,
+    lastMessageAt: now,
+    lastMessageText: content,
+    lastMessageSenderId: actor.id,
+    interactionCount: (conversation.interactionCount ?? 0) + 1,
+    updatedAt: now,
+  }
+  const profiles = await profilePromise
   const dto = toMessageDto(row, profiles)
   await broadcastInbox(updatedConversation, {
     kind: 'inbox_message',
@@ -1731,15 +1795,17 @@ export async function upsertInboxMessage(
       },
     },
   })
-  await notifyInboxMentions({
-    conversationId: conversation.id,
-    actor: { id: actor.id, kind: actor.kind, ownerId: actor.ownerId },
-    messageId: id,
-    content,
-    channelId,
-    isEncrypted: Boolean(input.isEncrypted),
-    kind: 'message',
-  })
+  scheduleBackgroundTask(
+    notifyInboxMentions({
+      conversationId: conversation.id,
+      actor: { id: actor.id, kind: actor.kind, ownerId: actor.ownerId },
+      messageId: id,
+      content,
+      channelId,
+      isEncrypted: Boolean(input.isEncrypted),
+      kind: 'message',
+    }),
+  )
   return dto
 }
 
@@ -2019,16 +2085,18 @@ export async function upsertInboxThreadMessage(
     input.authAgentId,
   )
   if (thread.isLocked) throw new InboxError(423, 'Thread is locked')
-  await ensureConversationMember(conversation.id, { id: actor.id, kind: actor.kind })
   const id = (input.id ?? '').trim() || ulid()
-  const existing = (
-    await db.select().from(threadMessages).where(eq(threadMessages.id, id)).limit(1)
-  ).at(0)
+  const [, existingRows] = await Promise.all([
+    ensureConversationMember(conversation.id, { id: actor.id, kind: actor.kind }),
+    db.select().from(threadMessages).where(eq(threadMessages.id, id)).limit(1),
+  ])
+  const existing = existingRows.at(0)
   if (existing) {
     const profiles = await loadPrincipalProfiles([existing.senderId])
     return toThreadMessageDto(existing, profiles)
   }
   const now = nowIso()
+  const profilePromise = loadActorProfile(actor)
   await db
     .insert(threadMessages)
     .values({
@@ -2053,11 +2121,26 @@ export async function upsertInboxThreadMessage(
       updatedAt: now,
     })
     .where(eq(conversations.id, conversation.id))
-  const row = (
-    await db.select().from(threadMessages).where(eq(threadMessages.id, id)).limit(1)
-  ).at(0)!
-  const updatedConversation = await findConversationRow(conversation.id)
-  const profiles = await loadPrincipalProfiles([actor.id])
+  const row: ThreadMessageRow = {
+    id,
+    threadId: thread.id,
+    senderId: actor.id,
+    senderKind: actor.kind,
+    content,
+    metadata: null,
+    isEncrypted: Boolean(input.isEncrypted),
+    createdAt: now,
+    updatedAt: now,
+  }
+  const updatedConversation: ConversationRow = {
+    ...conversation,
+    lastMessageAt: now,
+    lastMessageText: content,
+    lastMessageSenderId: actor.id,
+    interactionCount: (conversation.interactionCount ?? 0) + 1,
+    updatedAt: now,
+  }
+  const profiles = await profilePromise
   const dto = toThreadMessageDto(row, profiles)
   await broadcastInbox(updatedConversation, {
     kind: 'inbox_thread_message',
@@ -2077,20 +2160,24 @@ export async function upsertInboxThreadMessage(
       },
     },
   })
-  const threadChannelId =
-    message.channelId ??
-    (inboxTypeSupportsChannels(conversation.inboxType || 'direct')
-      ? await resolveChannelForMessage(conversation, 'general')
-      : null)
-  await notifyInboxMentions({
-    conversationId: conversation.id,
-    actor: { id: actor.id, kind: actor.kind, ownerId: actor.ownerId },
-    messageId: id,
-    content,
-    channelId: threadChannelId,
-    isEncrypted: Boolean(input.isEncrypted),
-    kind: 'thread',
-  })
+  scheduleBackgroundTask(
+    (async () => {
+      const resolvedChannel =
+        message.channelId ??
+        (inboxTypeSupportsChannels(conversation.inboxType || 'direct')
+          ? (await resolveChannelForMessage(conversation, 'general'))?.id
+          : null)
+      await notifyInboxMentions({
+        conversationId: conversation.id,
+        actor: { id: actor.id, kind: actor.kind, ownerId: actor.ownerId },
+        messageId: id,
+        content,
+        channelId: resolvedChannel ?? null,
+        isEncrypted: Boolean(input.isEncrypted),
+        kind: 'thread',
+      })
+    })(),
+  )
   return dto
 }
 

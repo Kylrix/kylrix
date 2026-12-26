@@ -87,6 +87,10 @@ function scheduleBackground(promise: Promise<unknown>): void {
   }
 }
 
+export function scheduleBackgroundTask(promise: Promise<unknown>): void {
+  scheduleBackground(promise)
+}
+
 function resolveRealtimeHost(): string {
   // Empty means realtime is disabled (self-host default): never phone home.
   return configuredRealtimeHost()
