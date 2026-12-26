@@ -279,33 +279,53 @@ async function attachObjectsToFeedItems(
 ): Promise<FeedItem[]> {
   if (rows.length === 0) return []
   const ids = rows.map((row) => row.id)
-  const objectRows = await db
-    .select()
-    .from(feedItemObjects)
-    .where(inArray(feedItemObjects.feedItemId, ids))
-    .orderBy(feedItemObjects.position)
+  const [objectRows, likeRows, commentRows, repostRows, likedRows, repostedRows, savedRows] =
+    await Promise.all([
+      db
+        .select()
+        .from(feedItemObjects)
+        .where(inArray(feedItemObjects.feedItemId, ids))
+        .orderBy(feedItemObjects.position),
+      db
+        .select({ feedItemId: feedLikes.feedItemId, total: sql<number>`count(*)` })
+        .from(feedLikes)
+        .where(inArray(feedLikes.feedItemId, ids))
+        .groupBy(feedLikes.feedItemId),
+      db
+        .select({ feedItemId: feedComments.feedItemId, total: sql<number>`count(*)` })
+        .from(feedComments)
+        .where(and(inArray(feedComments.feedItemId, ids), eq(feedComments.isDeleted, false)))
+        .groupBy(feedComments.feedItemId),
+      db
+        .select({ feedItemId: feedReposts.feedItemId, total: sql<number>`count(*)` })
+        .from(feedReposts)
+        .where(inArray(feedReposts.feedItemId, ids))
+        .groupBy(feedReposts.feedItemId),
+      viewerId
+        ? db
+            .select({ feedItemId: feedLikes.feedItemId })
+            .from(feedLikes)
+            .where(and(eq(feedLikes.userId, viewerId), inArray(feedLikes.feedItemId, ids)))
+        : Promise.resolve([]),
+      viewerId
+        ? db
+            .select({ feedItemId: feedReposts.feedItemId })
+            .from(feedReposts)
+            .where(and(eq(feedReposts.userId, viewerId), inArray(feedReposts.feedItemId, ids)))
+        : Promise.resolve([]),
+      viewerId
+        ? db
+            .select({ feedItemId: feedSaves.feedItemId })
+            .from(feedSaves)
+            .where(and(eq(feedSaves.userId, viewerId), inArray(feedSaves.feedItemId, ids)))
+        : Promise.resolve([]),
+    ])
   const byFeed = new Map<string, FeedObjectSnapshot[]>()
   for (const objectRow of objectRows) {
     const list = byFeed.get(objectRow.feedItemId) ?? []
     list.push(mapObjectRow(objectRow))
     byFeed.set(objectRow.feedItemId, list)
   }
-
-  const likeRows = await db
-    .select({ feedItemId: feedLikes.feedItemId, total: sql<number>`count(*)` })
-    .from(feedLikes)
-    .where(inArray(feedLikes.feedItemId, ids))
-    .groupBy(feedLikes.feedItemId)
-  const commentRows = await db
-    .select({ feedItemId: feedComments.feedItemId, total: sql<number>`count(*)` })
-    .from(feedComments)
-    .where(and(inArray(feedComments.feedItemId, ids), eq(feedComments.isDeleted, false)))
-    .groupBy(feedComments.feedItemId)
-  const repostRows = await db
-    .select({ feedItemId: feedReposts.feedItemId, total: sql<number>`count(*)` })
-    .from(feedReposts)
-    .where(inArray(feedReposts.feedItemId, ids))
-    .groupBy(feedReposts.feedItemId)
   const toCountMap = (list: Array<{ feedItemId: string; total: number | string }>) => {
     const map = new Map<string, number>()
     for (const row of list) map.set(row.feedItemId, Number(row.total) || 0)
@@ -315,26 +335,9 @@ async function attachObjectsToFeedItems(
   const commentCounts = toCountMap(commentRows)
   const repostCounts = toCountMap(repostRows)
 
-  const viewerLiked = new Set<string>()
-  const viewerReposted = new Set<string>()
-  const viewerSaved = new Set<string>()
-  if (viewerId) {
-    const likedRows = await db
-      .select({ feedItemId: feedLikes.feedItemId })
-      .from(feedLikes)
-      .where(and(eq(feedLikes.userId, viewerId), inArray(feedLikes.feedItemId, ids)))
-    for (const row of likedRows) viewerLiked.add(row.feedItemId)
-    const repostedRows = await db
-      .select({ feedItemId: feedReposts.feedItemId })
-      .from(feedReposts)
-      .where(and(eq(feedReposts.userId, viewerId), inArray(feedReposts.feedItemId, ids)))
-    for (const row of repostedRows) viewerReposted.add(row.feedItemId)
-    const savedRows = await db
-      .select({ feedItemId: feedSaves.feedItemId })
-      .from(feedSaves)
-      .where(and(eq(feedSaves.userId, viewerId), inArray(feedSaves.feedItemId, ids)))
-    for (const row of savedRows) viewerSaved.add(row.feedItemId)
-  }
+  const viewerLiked = new Set(likedRows.map((row) => row.feedItemId))
+  const viewerReposted = new Set(repostedRows.map((row) => row.feedItemId))
+  const viewerSaved = new Set(savedRows.map((row) => row.feedItemId))
 
   return rows.map((row) => ({
     ...mapFeedRow(row, byFeed.get(row.id) ?? []),
@@ -795,31 +798,79 @@ export async function getFeedItemForViewer(userId: string, id: string): Promise<
   return null
 }
 
+async function assertInteractionTarget(
+  feedItemId: string,
+  viewerId?: string | null,
+): Promise<void> {
+  const rows = await db
+    .select({ userId: feedItems.userId, isPublished: feedItems.isPublished })
+    .from(feedItems)
+    .where(and(eq(feedItems.id, feedItemId), eq(feedItems.isDeleted, false)))
+    .limit(1)
+  const row = rows.at(0)
+  if (!row || (!row.isPublished && row.userId !== viewerId)) {
+    throw new Error('Feed item not found')
+  }
+}
+
 async function resolveInteractionTarget(
   feedItemId: string,
   viewerId?: string | null,
 ): Promise<FeedItem> {
-  const item = await readFeedItem(feedItemId, viewerId ?? null)
-  if (!item || (!item.isPublished && item.userId !== viewerId)) {
+  const rows = await db
+    .select()
+    .from(feedItems)
+    .where(and(eq(feedItems.id, feedItemId), eq(feedItems.isDeleted, false)))
+    .limit(1)
+  const row = rows.at(0)
+  if (!row || (!row.isPublished && row.userId !== viewerId)) {
     throw new Error('Feed item not found')
   }
-  return item
+  return mapFeedRow(row)
 }
 
 async function interactionStateFor(
   feedItemId: string,
   userId: string,
 ): Promise<FeedInteractionState> {
-  const item = await readFeedItem(feedItemId, userId)
-  if (!item) throw new Error('Feed item not found')
+  const [likeCountRows, commentCountRows, repostCountRows, likedRows, repostedRows, savedRows] =
+    await Promise.all([
+      db
+        .select({ total: sql<number>`count(*)` })
+        .from(feedLikes)
+        .where(eq(feedLikes.feedItemId, feedItemId)),
+      db
+        .select({ total: sql<number>`count(*)` })
+        .from(feedComments)
+        .where(and(eq(feedComments.feedItemId, feedItemId), eq(feedComments.isDeleted, false))),
+      db
+        .select({ total: sql<number>`count(*)` })
+        .from(feedReposts)
+        .where(eq(feedReposts.feedItemId, feedItemId)),
+      db
+        .select({ id: feedLikes.id })
+        .from(feedLikes)
+        .where(and(eq(feedLikes.feedItemId, feedItemId), eq(feedLikes.userId, userId)))
+        .limit(1),
+      db
+        .select({ id: feedReposts.id })
+        .from(feedReposts)
+        .where(and(eq(feedReposts.feedItemId, feedItemId), eq(feedReposts.userId, userId)))
+        .limit(1),
+      db
+        .select({ id: feedSaves.id })
+        .from(feedSaves)
+        .where(and(eq(feedSaves.feedItemId, feedItemId), eq(feedSaves.userId, userId)))
+        .limit(1),
+    ])
   return {
     feedItemId,
-    likeCount: item.likeCount ?? 0,
-    commentCount: item.commentCount ?? 0,
-    repostCount: item.repostCount ?? 0,
-    liked: Boolean(item.likedByViewer),
-    reposted: Boolean(item.repostedByViewer),
-    saved: Boolean(item.savedByViewer),
+    likeCount: Number(likeCountRows.at(0)?.total ?? 0) || 0,
+    commentCount: Number(commentCountRows.at(0)?.total ?? 0) || 0,
+    repostCount: Number(repostCountRows.at(0)?.total ?? 0) || 0,
+    liked: likedRows.length > 0,
+    reposted: repostedRows.length > 0,
+    saved: savedRows.length > 0,
   }
 }
 
@@ -828,12 +879,14 @@ export async function toggleFeedLikeForUser(
   feedItemId: string,
 ): Promise<FeedInteractionState> {
   await ensureFeedSchema()
-  await resolveInteractionTarget(feedItemId, userId)
-  const existingRows = await db
-    .select({ id: feedLikes.id })
-    .from(feedLikes)
-    .where(and(eq(feedLikes.feedItemId, feedItemId), eq(feedLikes.userId, userId)))
-    .limit(1)
+  const [, existingRows] = await Promise.all([
+    assertInteractionTarget(feedItemId, userId),
+    db
+      .select({ id: feedLikes.id })
+      .from(feedLikes)
+      .where(and(eq(feedLikes.feedItemId, feedItemId), eq(feedLikes.userId, userId)))
+      .limit(1),
+  ])
   const existing = existingRows.at(0)
   if (existing) {
     await db.delete(feedLikes).where(eq(feedLikes.id, existing.id))
@@ -853,12 +906,14 @@ export async function toggleFeedSaveForUser(
   feedItemId: string,
 ): Promise<FeedInteractionState> {
   await ensureFeedSchema()
-  await resolveInteractionTarget(feedItemId, userId)
-  const existingRows = await db
-    .select({ id: feedSaves.id })
-    .from(feedSaves)
-    .where(and(eq(feedSaves.feedItemId, feedItemId), eq(feedSaves.userId, userId)))
-    .limit(1)
+  const [, existingRows] = await Promise.all([
+    assertInteractionTarget(feedItemId, userId),
+    db
+      .select({ id: feedSaves.id })
+      .from(feedSaves)
+      .where(and(eq(feedSaves.feedItemId, feedItemId), eq(feedSaves.userId, userId)))
+      .limit(1),
+  ])
   const existing = existingRows.at(0)
   if (existing) {
     await db.delete(feedSaves).where(eq(feedSaves.id, existing.id))
@@ -878,32 +933,36 @@ export async function listFeedComments(
   viewerId?: string | null,
 ): Promise<FeedComment[]> {
   await ensureFeedSchema()
-  await resolveInteractionTarget(feedItemId, viewerId)
-  const rows = await db
-    .select()
-    .from(feedComments)
-    .where(and(eq(feedComments.feedItemId, feedItemId), eq(feedComments.isDeleted, false)))
-    .orderBy(feedComments.createdAt)
+  const [, rows] = await Promise.all([
+    assertInteractionTarget(feedItemId, viewerId),
+    db
+      .select()
+      .from(feedComments)
+      .where(and(eq(feedComments.feedItemId, feedItemId), eq(feedComments.isDeleted, false)))
+      .orderBy(feedComments.createdAt),
+  ])
   if (rows.length === 0) return []
   const userIds = Array.from(new Set(rows.map((row) => row.userId)))
-  const profileRows = await db
-    .select({
-      userId: profiles.userId,
-      username: profiles.username,
-      displayName: profiles.displayName,
-      avatarUrl: profiles.avatarUrl,
-    })
-    .from(profiles)
-    .where(inArray(profiles.userId, userIds))
-  const userRows = await db
-    .select({
-      id: user.id,
-      name: user.name,
-      username: user.username,
-      image: user.image,
-    })
-    .from(user)
-    .where(inArray(user.id, userIds))
+  const [profileRows, userRows] = await Promise.all([
+    db
+      .select({
+        userId: profiles.userId,
+        username: profiles.username,
+        displayName: profiles.displayName,
+        avatarUrl: profiles.avatarUrl,
+      })
+      .from(profiles)
+      .where(inArray(profiles.userId, userIds)),
+    db
+      .select({
+        id: user.id,
+        name: user.name,
+        username: user.username,
+        image: user.image,
+      })
+      .from(user)
+      .where(inArray(user.id, userIds)),
+  ])
   const profileMap = new Map(profileRows.map((row) => [row.userId, row]))
   const userMap = new Map(userRows.map((row) => [row.id, row]))
   return rows.map((row) => {
@@ -931,7 +990,23 @@ export async function addFeedCommentForUser(
   await ensureFeedSchema()
   const body = typeof rawBody === 'string' ? rawBody.trim().slice(0, 4000) : ''
   if (!body) throw new Error('Write a comment first')
-  await resolveInteractionTarget(feedItemId, userId)
+  const [, profileRows, userRows] = await Promise.all([
+    assertInteractionTarget(feedItemId, userId),
+    db
+      .select({
+        username: profiles.username,
+        displayName: profiles.displayName,
+        avatarUrl: profiles.avatarUrl,
+      })
+      .from(profiles)
+      .where(eq(profiles.userId, userId))
+      .limit(1),
+    db
+      .select({ name: user.name, username: user.username, image: user.image })
+      .from(user)
+      .where(eq(user.id, userId))
+      .limit(1),
+  ])
   const now = new Date().toISOString()
   const id = ulid()
   await db.insert(feedComments).values({
@@ -943,10 +1018,19 @@ export async function addFeedCommentForUser(
     createdAt: now,
     updatedAt: now,
   })
-  const comments = await listFeedComments(feedItemId, userId)
-  const created = comments.find((comment) => comment.id === id)
-  if (!created) throw new Error('Could not add comment')
-  return created
+  const profile = profileRows.at(0)
+  const account = userRows.at(0)
+  return {
+    id,
+    feedItemId,
+    userId,
+    authorName: profile?.displayName || account?.name || 'Kylrix user',
+    authorHandle: profile?.username || account?.username || null,
+    authorAvatarUrl: profile?.avatarUrl || account?.image || null,
+    body,
+    createdAt: now,
+    updatedAt: now,
+  }
 }
 
 export async function deleteFeedCommentForUser(
@@ -983,15 +1067,17 @@ export async function toggleFeedRepostForUser(
   feedItemId: string,
 ): Promise<FeedInteractionState> {
   await ensureFeedSchema()
-  const item = await resolveInteractionTarget(feedItemId, userId)
-  const existingRows = await db
-    .select({
-      id: feedReposts.id,
-      repostItemId: feedReposts.repostItemId,
-    })
-    .from(feedReposts)
-    .where(and(eq(feedReposts.feedItemId, feedItemId), eq(feedReposts.userId, userId)))
-    .limit(1)
+  const [item, existingRows] = await Promise.all([
+    resolveInteractionTarget(feedItemId, userId),
+    db
+      .select({
+        id: feedReposts.id,
+        repostItemId: feedReposts.repostItemId,
+      })
+      .from(feedReposts)
+      .where(and(eq(feedReposts.feedItemId, feedItemId), eq(feedReposts.userId, userId)))
+      .limit(1),
+  ])
   const existing = existingRows.at(0)
   const now = new Date().toISOString()
   if (existing) {
@@ -1055,17 +1141,52 @@ export async function toggleFeedRepostForUser(
       repostItemId: repostId,
       createdAt: now,
     })
-    const reposted = await readFeedItem(repostId)
-    if (reposted) {
-      await broadcastRealtimeEvent({
-        userId,
-        kind: 'feed',
-        rowId: repostId,
-        action: 'create',
-        tableId: 'feed_items',
-        payload: reposted,
-      })
+    const reposted: FeedItem = {
+      ...mapFeedRow(
+        {
+          id: repostId,
+          userId,
+          actorKind: actor.actorKind,
+          actorId: actor.actorId,
+          actorName: actor.actorName,
+          actorHandle: actor.actorHandle,
+          actorAvatarUrl: actor.actorAvatarUrl,
+          title: item.title || 'Repost',
+          body: '',
+          summary: item.summary || snippet(item.body, 280),
+          category: item.category === 'article' ? 'update' : item.category,
+          sourceKind: 'feed_repost',
+          sourceId: `${item.id}:${userId}`,
+          href: item.href || `/feed/${item.id}`,
+          coverColor: item.coverColor,
+          format: 'markdown',
+          metadata,
+          status: 'published',
+          isPublished: true,
+          isPinned: false,
+          isFeatured: false,
+          isDeleted: false,
+          publishedAt: now,
+          createdAt: now,
+          updatedAt: now,
+        },
+        [],
+      ),
+      likeCount: 0,
+      commentCount: 0,
+      repostCount: 0,
+      likedByViewer: false,
+      repostedByViewer: false,
+      savedByViewer: false,
     }
+    await broadcastRealtimeEvent({
+      userId,
+      kind: 'feed',
+      rowId: repostId,
+      action: 'create',
+      tableId: 'feed_items',
+      payload: reposted,
+    })
   }
   return interactionStateFor(feedItemId, userId)
 }
