@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Link, useRouter } from '@tanstack/react-router'
-import { Bookmark, BookOpen, FileText, Newspaper, Pin, Plus, Repeat2, Rss, UserRound } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useRouter } from '@tanstack/react-router'
+import { BookOpen, ChevronDown, FileText, Newspaper, Pin, Plus, Repeat2, Rss } from 'lucide-react'
 import { EmptyState } from '../shell/PageHeader'
 import { FeedComposer } from './FeedComposer'
 import { FeedInteractionBar } from './FeedInteractions'
@@ -72,9 +72,9 @@ export function FeedPage({
   const { open: openLogin } = useLoginDrawer()
   const { openDetail } = useObjectSidebar()
   const [composer, setComposer] = useState<'post' | 'article' | null>(null)
-  const [category, setCategory] = useState<string | null>(null)
-  const [savedOnly, setSavedOnly] = useState(false)
   const [newPostNonce, setNewPostNonce] = useState(0)
+  const [createOpen, setCreateOpen] = useState(false)
+  const createMenuRef = useRef<HTMLDivElement>(null)
 
   const { rows: feedRows, refresh: refreshFeed } = useLocalFirstCollection<FeedItem>({
     cacheName: 'feed',
@@ -106,6 +106,22 @@ export function FeedPage({
   }, [signedIn, openLogin])
 
   useEffect(() => {
+    if (!createOpen) return
+    const onPointerDown = (event: PointerEvent) => {
+      if (!createMenuRef.current?.contains(event.target as Node)) setCreateOpen(false)
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setCreateOpen(false)
+    }
+    window.addEventListener('pointerdown', onPointerDown)
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [createOpen])
+
+  useEffect(() => {
     if (!focusId) return
     const timer = window.setTimeout(() => openDetail('feed', focusId), 120)
     return () => window.clearTimeout(timer)
@@ -130,25 +146,16 @@ export function FeedPage({
   }, [refreshFeed, router])
 
   const visible = useMemo(() => {
-    const sorted = [...allItems].sort((a, b) => {
+    return [...allItems].sort((a, b) => {
       if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1
       return String(b.publishedAt ?? b.createdAt).localeCompare(
         String(a.publishedAt ?? a.createdAt),
       )
     })
-    if (savedOnly) return sorted.filter((item) => item.savedByViewer)
-    return category ? sorted.filter((item) => item.category === category) : sorted
-  }, [allItems, category, savedOnly])
-
-  const categories = useMemo(() => {
-    const counts = new Map<string, number>()
-    for (const item of allItems) counts.set(item.category, (counts.get(item.category) ?? 0) + 1)
-    return Array.from(counts.entries())
-      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-      .slice(0, 10)
   }, [allItems])
 
   const openComposer = (mode: 'post' | 'article') => {
+    setCreateOpen(false)
     if (!signedIn) {
       openLogin()
       return
@@ -159,176 +166,110 @@ export function FeedPage({
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-[var(--ob-canvas)]">
-      <div className="flex shrink-0 items-center border-b border-white/10 bg-black px-3 py-2">
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/10 bg-black px-3 py-2">
         <InboxSectionTabs active="feed" />
-      </div>
-      <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-4 sm:px-6">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <span className="grid h-9 w-9 place-items-center rounded-2xl border border-[#6366F1]/40 bg-[#6366F1]/15">
-              <Rss size={17} className="text-white" />
-            </span>
-            <div>
-              <h1 className="m-0 text-xl font-black tracking-tight text-white [font-family:var(--font-display)]">
-                Feed
-              </h1>
-              <p className="text-[11px] font-medium text-white">
-                Building and distribution in one place — articles, forms, progress, agents.
-              </p>
-            </div>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {signedIn && shell.user?.username && (
-            <Link
-              to="/u/$username"
-              params={{ username: shell.user.username }}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-xs font-bold text-white transition-colors hover:border-[var(--ob-border-strong)]"
+        <div ref={createMenuRef} className="relative">
+          <button
+            type="button"
+            onClick={() => {
+              if (!signedIn) {
+                openLogin()
+                return
+              }
+              setCreateOpen((value) => !value)
+            }}
+            aria-haspopup="menu"
+            aria-expanded={createOpen}
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#6366F1] bg-[#6366F1] px-3 text-xs font-extrabold text-white shadow-[0_4px_12px_rgba(99,102,241,0.25)] transition-colors hover:bg-[#5254E8] active:scale-95"
+          >
+            <Plus size={15} strokeWidth={2.5} />
+            <span>Create</span>
+            <ChevronDown
+              size={13}
+              className={`transition-transform ${createOpen ? 'rotate-180' : ''}`}
+            />
+          </button>
+          {createOpen && (
+            <div
+              role="menu"
+              className="ob-depth-card absolute top-[calc(100%+6px)] right-0 z-[1200] w-44 overflow-hidden rounded-2xl border border-white/20 bg-[var(--ob-surface)] p-1.5"
             >
-              <UserRound size={14} />
-              Profile
-            </Link>
-          )}
-          <button
-            type="button"
-            onClick={() => openComposer('article')}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/40 bg-amber-400/15 px-3 py-2 text-xs font-extrabold text-white transition-all hover:scale-[1.02]"
-          >
-            <Newspaper size={14} />
-            New Article
-          </button>
-          <button
-            type="button"
-            onClick={() => openComposer('post')}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#6366F1] bg-[#6366F1] px-3.5 py-2 text-xs font-extrabold text-white shadow-[0_4px_12px_rgba(99,102,241,0.25)] transition-all hover:bg-[#5254E8]"
-          >
-            <Plus size={14} strokeWidth={2.5} />
-            New Post
-          </button>
-        </div>
-      </header>
-
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-        <main className="min-w-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
-          <div className="mx-auto flex w-full max-w-[760px] flex-col gap-4">
-            <div className="flex w-full items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               <button
                 type="button"
-                onClick={() => {
-                  setCategory(null)
-                  setSavedOnly(false)
-                }}
-                className={`shrink-0 rounded-xl border px-3 py-1.5 font-mono text-[10px] font-black uppercase tracking-wider transition-colors ${
-                  category === null && !savedOnly
-                    ? 'border-white bg-[var(--ob-primary)] text-white'
-                    : 'border-white/20 bg-[var(--ob-surface)] text-white hover:border-white/50'
-                }`}
+                role="menuitem"
+                onClick={() => openComposer('post')}
+                className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-bold text-white transition-colors hover:bg-[var(--ob-hover)]"
               >
-                All
+                <Rss size={15} />
+                <span>Post</span>
               </button>
-              {signedIn && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCategory(null)
-                    setSavedOnly((value) => !value)
-                  }}
-                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-1.5 font-mono text-[10px] font-black uppercase tracking-wider transition-colors ${
-                    savedOnly
-                      ? 'border-white bg-[var(--ob-primary)] text-white'
-                      : 'border-white/20 bg-[var(--ob-surface)] text-white hover:border-white/50'
-                  }`}
-                >
-                  <Bookmark size={11} fill={savedOnly ? 'currentColor' : 'none'} />
-                  Saved · {allItems.filter((item) => item.savedByViewer).length}
-                </button>
-              )}
-              {categories.map(([key, count]) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => {
-                    setSavedOnly(false)
-                    setCategory(category === key ? null : key)
-                  }}
-                  className={`shrink-0 rounded-xl border px-3 py-1.5 font-mono text-[10px] font-black uppercase tracking-wider transition-colors ${
-                    category === key
-                      ? 'border-white bg-[var(--ob-primary)] text-white'
-                      : 'border-white/20 bg-[var(--ob-surface)] text-white hover:border-white/50'
-                  }`}
-                >
-                  {categoryLabel(key)} · {count}
-                </button>
-              ))}
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => openComposer('article')}
+                className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-bold text-white transition-colors hover:bg-[var(--ob-hover)]"
+              >
+                <Newspaper size={15} />
+                <span>Article</span>
+              </button>
             </div>
-
-            {visible.length === 0 ? (
-              <EmptyState
-                icon={<Rss size={22} />}
-                title={
-                  savedOnly
-                    ? 'No saved posts yet'
-                    : category
-                      ? `No ${categoryLabel(category).toLowerCase()} yet`
-                      : 'The feed is quiet'
-                }
-                description={
-                  savedOnly
-                    ? 'Save posts with the Save button to find them here later.'
-                    : category
-                      ? 'Try another category or publish something new.'
-                      : 'Share an article, a form, an update, or progress from your work.'
-                }
-                action={
-                  !category && !savedOnly ? (
-                    <button
-                      type="button"
-                      onClick={() => openComposer('post')}
-                      className="rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-extrabold text-white"
-                    >
-                      Write the first post
-                    </button>
-                  ) : undefined
-                }
-              />
-            ) : (
-              <div className="flex flex-col gap-4">
-                {visible.map((item) => {
-                  const repostOf =
-                    typeof item.metadata?.repostOf === 'string' ? item.metadata.repostOf : null
-                  const repostHref =
-                    typeof item.metadata?.repostOfHref === 'string'
-                      ? item.metadata.repostOfHref
-                      : null
-                  return (
-                    <FeedCard
-                      key={item.id}
-                      item={item}
-                      signedIn={signedIn}
-                      onRequireAuth={openLogin}
-                      onOpen={() => {
-                        if (repostOf) {
-                          if (repostHref?.startsWith('/article/')) {
-                            window.location.assign(repostHref)
-                          } else {
-                            openDetail('feed', repostOf)
-                          }
-                          return
-                        }
-                        openDetail('feed', item.id)
-                      }}
-                      onComment={() => openDetail('feed', repostOf ?? item.id, { focusComments: true })}
-                      onChanged={() => refreshFeed(true)}
-                      onArticle={(href) => window.location.assign(href)}
-                    />
-                  )
-                })}
-              </div>
-            )}
-          </div>
-        </main>
-
+          )}
+        </div>
       </div>
+
+      <main className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto flex w-full max-w-[720px] flex-col gap-4 px-4 py-5 sm:px-6 sm:py-6">
+          {visible.length === 0 ? (
+            <EmptyState
+              icon={<Rss size={22} />}
+              title="The feed is quiet"
+              description="Create a post or article to share what you are building."
+              action={
+                <button
+                  type="button"
+                  onClick={() => openComposer('post')}
+                  className="rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-extrabold text-white transition-colors hover:bg-[var(--ob-primary-dark)]"
+                >
+                  Write the first post
+                </button>
+              }
+            />
+          ) : (
+            <div className="flex flex-col gap-4">
+              {visible.map((item) => {
+                const repostOf =
+                  typeof item.metadata?.repostOf === 'string' ? item.metadata.repostOf : null
+                const repostHref =
+                  typeof item.metadata?.repostOfHref === 'string'
+                    ? item.metadata.repostOfHref
+                    : null
+                return (
+                  <FeedCard
+                    key={item.id}
+                    item={item}
+                    signedIn={signedIn}
+                    onRequireAuth={openLogin}
+                    onOpen={() => {
+                      if (repostOf) {
+                        if (repostHref?.startsWith('/article/')) {
+                          window.location.assign(repostHref)
+                        } else {
+                          openDetail('feed', repostOf)
+                        }
+                        return
+                      }
+                      openDetail('feed', item.id)
+                    }}
+                    onComment={() => openDetail('feed', repostOf ?? item.id, { focusComments: true })}
+                    onChanged={() => refreshFeed(true)}
+                    onArticle={(href) => window.location.assign(href)}
+                  />
+                )
+              })}
+            </div>
+          )}
+        </div>
+      </main>
 
       <FeedComposer
         key={`post-${newPostNonce}`}
@@ -386,14 +327,9 @@ function FeedCard({
           onOpen()
         }
       }}
-      className="group relative cursor-pointer overflow-hidden rounded-[24px] border border-white/20 bg-[var(--ob-surface)] p-5 text-left transition-all duration-200 hover:-translate-y-[2px] hover:border-white/60 sm:p-6"
+      className="ob-depth-card group cursor-pointer overflow-hidden rounded-[24px] border border-white/15 bg-[var(--ob-surface)] p-5 text-left transition-colors duration-200 hover:border-white/40 sm:p-6"
     >
-      <span
-        className="absolute inset-y-0 left-0 w-[4px]"
-        style={{ backgroundColor: accent }}
-        aria-hidden="true"
-      />
-      <div className="flex items-start justify-between gap-3 pl-2">
+      <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2.5">
           <IdentityAvatar
             src={item.actorAvatarUrl}
@@ -409,7 +345,7 @@ function FeedCard({
                 {item.actorName || 'Kylrix user'}
               </span>
               {item.actorKind && item.actorKind !== 'user' && (
-                <span className="rounded-md border border-white/20 bg-[var(--ob-canvas)] px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-white">
+                <span className="rounded-md border border-white/15 bg-[var(--ob-canvas)] px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-white">
                   {item.actorKind}
                 </span>
               )}
@@ -420,21 +356,20 @@ function FeedCard({
             </p>
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-2">
           {item.isPinned && <Pin size={13} className="text-white" />}
-          <span
-            className="rounded-lg border px-2 py-1 font-mono text-[9px] font-black uppercase tracking-wider text-white"
-            style={{
-              borderColor: `${accent}66`,
-              backgroundColor: `${accent}22`,
-            }}
-          >
+          <span className="inline-flex items-center gap-1.5 font-mono text-[9px] font-bold uppercase tracking-[0.16em] text-white">
+            <span
+              className="h-1.5 w-1.5 rounded-full"
+              style={{ backgroundColor: accent }}
+              aria-hidden="true"
+            />
             {categoryLabel(item.category)}
           </span>
         </div>
       </div>
 
-      <div className="mt-4 pl-2">
+      <div className="mt-4">
         {repostOf && (
           <div className="mb-3 flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-white">
             <Repeat2 size={12} />
@@ -461,7 +396,7 @@ function FeedCard({
                 key={object.id}
                 href={object.href || '#'}
                 onClick={(event) => event.stopPropagation()}
-                className="inline-flex max-w-[240px] items-center gap-1.5 rounded-lg border border-white/20 bg-[var(--ob-canvas)] px-2.5 py-1 text-[11px] font-bold text-white transition-colors hover:border-white/50"
+                className="inline-flex max-w-[240px] items-center gap-1.5 rounded-lg border border-white/15 bg-[var(--ob-canvas)] px-2.5 py-1 text-[11px] font-bold text-white transition-colors hover:border-white/40"
               >
                 <FileText size={11} className="shrink-0" />
                 <span className="truncate">{object.title}</span>
@@ -474,30 +409,26 @@ function FeedCard({
         )}
       </div>
 
-      <div className="mt-4 flex flex-col gap-3 border-t border-white/10 pl-2 pt-3">
-        <div className="flex items-center justify-between gap-2">
+      <div className="mt-4 border-t border-white/10 pt-3">
+        <div className="mb-3 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <SyncStatusDot kind="feed" id={item.id} />
             <span className="font-mono text-[10px] text-white">
               {formatDateLabel(item.publishedAt || item.createdAt)}
             </span>
           </div>
-          {isArticle ? (
+          {isArticle && (
             <button
               type="button"
               onClick={(event) => {
                 event.stopPropagation()
                 onArticle(articleHref)
               }}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/40 bg-amber-400/10 px-3 py-1.5 text-xs font-bold text-white transition-colors hover:border-amber-300"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-[var(--ob-canvas)] px-3 py-1.5 text-xs font-bold text-white transition-colors hover:border-white/45"
             >
               <BookOpen size={13} />
               Read article
             </button>
-          ) : (
-            <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-white">
-              Open post
-            </span>
           )}
         </div>
         <FeedInteractionBar
