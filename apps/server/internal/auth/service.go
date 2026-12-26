@@ -58,19 +58,21 @@ type SessionInfo struct {
 }
 
 type TokenView struct {
-	ID          string     `json:"id"`
-	UserID      string     `json:"userId"`
-	Name        string     `json:"name"`
-	Prefix      string     `json:"prefix"`
-	Scopes      []string   `json:"scopes"`
-	Category    string     `json:"category"`
-	Status      string     `json:"status"`
-	WorkspaceID *string    `json:"workspaceId"`
-	AgentID     *string    `json:"agentId"`
-	ExpiresAt   *time.Time `json:"expiresAt"`
-	LastUsedAt  *time.Time `json:"lastUsedAt"`
-	RevokedAt   *time.Time `json:"revokedAt"`
-	CreatedAt   time.Time  `json:"createdAt"`
+	ID               string         `json:"id"`
+	UserID           string         `json:"userId"`
+	Name             string         `json:"name"`
+	Prefix           string         `json:"prefix"`
+	Scopes           []string       `json:"scopes"`
+	Category         string         `json:"category"`
+	Status           string         `json:"status"`
+	WorkspaceID      *string        `json:"workspaceId"`
+	AgentID          *string        `json:"agentId"`
+	ExpiresAt        *time.Time     `json:"expiresAt"`
+	LastUsedAt       *time.Time     `json:"lastUsedAt"`
+	RevokedAt        *time.Time     `json:"revokedAt"`
+	CreatedAt        time.Time      `json:"createdAt"`
+	Grant            map[string]any `json:"grant"`
+	FirstPartyClient map[string]any `json:"firstPartyClient"`
 }
 
 type IssuedToken struct {
@@ -89,12 +91,15 @@ type Principal struct {
 }
 
 type CreateTokenInput struct {
-	Name        string
-	Scopes      []string
-	Category    string
-	WorkspaceID *string
-	AgentID     *string
-	ExpiresAt   *time.Time
+	Name             string
+	Scopes           []string
+	Category         string
+	WorkspaceID      *string
+	AgentID          *string
+	ExpiresAt        *time.Time
+	Metadata         map[string]any
+	FirstPartyClient bool
+	Grant            map[string]any
 }
 
 func NewService(pool *pgxpool.Pool) *Service {
@@ -458,13 +463,13 @@ func issueTokenTx(ctx context.Context, q dbtx, userID string, input CreateTokenI
 	if err != nil {
 		return IssuedToken{}, err
 	}
-	raw, err := NewPATToken()
-	if err != nil {
-		return IssuedToken{}, err
-	}
 	category := strings.TrimSpace(input.Category)
 	if category == "" {
 		category = "user_pat"
+	}
+	raw, err := GenerateToken(TokenPrefixForCategory(category))
+	if err != nil {
+		return IssuedToken{}, err
 	}
 	tokenID := id.New()
 	scopesJSON, err := json.Marshal(normalized)
@@ -475,11 +480,33 @@ func issueTokenTx(ctx context.Context, q dbtx, userID string, input CreateTokenI
 	if input.ExpiresAt != nil {
 		expiresAt = input.ExpiresAt
 	}
+	metadata := map[string]any{"category": category}
+	for key, value := range input.Metadata {
+		metadata[key] = value
+	}
+	if input.AgentID != nil && *input.AgentID != "" {
+		metadata["agentId"] = *input.AgentID
+	}
+	if input.WorkspaceID != nil && *input.WorkspaceID != "" {
+		metadata["workspaceId"] = *input.WorkspaceID
+	}
+	metadataJSON, err := json.Marshal(metadata)
+	if err != nil {
+		return IssuedToken{}, err
+	}
+	grant := input.Grant
+	if grant == nil {
+		grant = map[string]any{}
+	}
+	grantJSON, err := json.Marshal(grant)
+	if err != nil {
+		return IssuedToken{}, err
+	}
 	_, err = q.Exec(ctx, `
 		INSERT INTO personal_access_tokens
-			(id, user_id, name, prefix, token_hash, scopes, category, workspace_id, agent_id, expires_at)
-		VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9, $10)`,
-		tokenID, userID, name, TokenPrefix(raw), HashToken(raw), string(scopesJSON), category, input.WorkspaceID, input.AgentID, expiresAt)
+			(id, user_id, name, prefix, token_hash, scopes, category, workspace_id, agent_id, metadata, "grant", first_party_client, expires_at)
+		VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9, $10::jsonb, $11::jsonb, $12, $13)`,
+		tokenID, userID, name, TokenPrefix(raw), HashToken(raw), string(scopesJSON), category, input.WorkspaceID, input.AgentID, string(metadataJSON), string(grantJSON), input.FirstPartyClient, expiresAt)
 	if err != nil {
 		return IssuedToken{}, err
 	}
@@ -490,28 +517,72 @@ func issueTokenTx(ctx context.Context, q dbtx, userID string, input CreateTokenI
 	return IssuedToken{Token: raw, View: view}, nil
 }
 
-func getTokenView(ctx context.Context, q dbtx, tokenID, userID string) (TokenView, error) {
-	var view TokenView
-	var scopesJSON []byte
-	err := q.QueryRow(ctx, `
-		SELECT id, user_id, name, prefix, scopes, category, status, workspace_id, agent_id,
-			expires_at, last_used_at, revoked_at, created_at
-		FROM personal_access_tokens WHERE id = $1 AND user_id = $2`, tokenID, userID).Scan(
-		&view.ID, &view.UserID, &view.Name, &view.Prefix, &scopesJSON, &view.Category, &view.Status,
-		&view.WorkspaceID, &view.AgentID, &view.ExpiresAt, &view.LastUsedAt, &view.RevokedAt, &view.CreatedAt)
-	if err != nil {
-		return TokenView{}, err
-	}
+func decodeTokenExtras(view *TokenView, scopesJSON, grantJSON, metadataJSON []byte, firstParty bool) {
 	if err := json.Unmarshal(scopesJSON, &view.Scopes); err != nil {
 		view.Scopes = []string{}
 	}
+	var grant map[string]any
+	if len(grantJSON) > 0 && string(grantJSON) != "null" {
+		_ = json.Unmarshal(grantJSON, &grant)
+	}
+	if len(grant) == 0 {
+		view.Grant = nil
+	} else {
+		view.Grant = grant
+	}
+	var meta map[string]any
+	if len(metadataJSON) > 0 {
+		_ = json.Unmarshal(metadataJSON, &meta)
+	}
+	if meta != nil {
+		if stamp, ok := meta["firstPartyClient"].(map[string]any); ok && len(stamp) > 0 {
+			view.FirstPartyClient = stamp
+		}
+		if view.Category == "" || view.Category == "user_pat" {
+			if category, ok := meta["category"].(string); ok && category != "" {
+				view.Category = category
+			}
+		}
+		if view.AgentID == nil {
+			if agentID, ok := meta["agentId"].(string); ok && agentID != "" {
+				view.AgentID = &agentID
+			}
+		}
+		if view.WorkspaceID == nil {
+			if workspaceID, ok := meta["workspaceId"].(string); ok && workspaceID != "" {
+				view.WorkspaceID = &workspaceID
+			}
+		}
+	}
+	if view.FirstPartyClient == nil && firstParty {
+		view.FirstPartyClient = map[string]any{"kind": "cli"}
+	}
+}
+
+func getTokenView(ctx context.Context, q dbtx, tokenID, userID string) (TokenView, error) {
+	var view TokenView
+	var scopesJSON, grantJSON, metadataJSON []byte
+	var firstParty bool
+	err := q.QueryRow(ctx, `
+		SELECT id, user_id, name, prefix, scopes, category, status, workspace_id, agent_id,
+			expires_at, last_used_at, revoked_at, created_at, COALESCE("grant", '{}'::jsonb),
+			COALESCE(metadata, '{}'::jsonb), first_party_client
+		FROM personal_access_tokens WHERE id = $1 AND user_id = $2`, tokenID, userID).Scan(
+		&view.ID, &view.UserID, &view.Name, &view.Prefix, &scopesJSON, &view.Category, &view.Status,
+		&view.WorkspaceID, &view.AgentID, &view.ExpiresAt, &view.LastUsedAt, &view.RevokedAt, &view.CreatedAt,
+		&grantJSON, &metadataJSON, &firstParty)
+	if err != nil {
+		return TokenView{}, err
+	}
+	decodeTokenExtras(&view, scopesJSON, grantJSON, metadataJSON, firstParty)
 	return view, nil
 }
 
 func (s *Service) ListTokens(ctx context.Context, userID string) ([]TokenView, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT id, user_id, name, prefix, scopes, category, status, workspace_id, agent_id,
-			expires_at, last_used_at, revoked_at, created_at
+			expires_at, last_used_at, revoked_at, created_at, COALESCE("grant", '{}'::jsonb),
+			COALESCE(metadata, '{}'::jsonb), first_party_client
 		FROM personal_access_tokens WHERE user_id = $1
 		ORDER BY created_at DESC LIMIT 200`, userID)
 	if err != nil {
@@ -521,17 +592,43 @@ func (s *Service) ListTokens(ctx context.Context, userID string) ([]TokenView, e
 	out := make([]TokenView, 0)
 	for rows.Next() {
 		var view TokenView
-		var scopesJSON []byte
+		var scopesJSON, grantJSON, metadataJSON []byte
+		var firstParty bool
 		if err := rows.Scan(&view.ID, &view.UserID, &view.Name, &view.Prefix, &scopesJSON, &view.Category, &view.Status,
-			&view.WorkspaceID, &view.AgentID, &view.ExpiresAt, &view.LastUsedAt, &view.RevokedAt, &view.CreatedAt); err != nil {
+			&view.WorkspaceID, &view.AgentID, &view.ExpiresAt, &view.LastUsedAt, &view.RevokedAt, &view.CreatedAt,
+			&grantJSON, &metadataJSON, &firstParty); err != nil {
 			return nil, err
 		}
-		if err := json.Unmarshal(scopesJSON, &view.Scopes); err != nil {
-			view.Scopes = []string{}
-		}
+		decodeTokenExtras(&view, scopesJSON, grantJSON, metadataJSON, firstParty)
 		out = append(out, view)
 	}
 	return out, rows.Err()
+}
+
+func (s *Service) ChangePasswordAndRevokeOthers(ctx context.Context, userID, currentPassword, newPassword, keepSessionToken string) error {
+	if err := s.ChangePassword(ctx, userID, currentPassword, newPassword); err != nil {
+		return err
+	}
+	return s.DeleteUserSessions(ctx, userID, keepSessionToken)
+}
+
+func (s *Service) UpdateTokenScopes(ctx context.Context, userID, tokenID string, scopes []string) (TokenView, error) {
+	normalized, err := NormalizeScopes(scopes)
+	if err != nil {
+		return TokenView{}, err
+	}
+	raw, err := json.Marshal(normalized)
+	if err != nil {
+		return TokenView{}, err
+	}
+	tag, err := s.pool.Exec(ctx, `UPDATE personal_access_tokens SET scopes = $3::jsonb, updated_at = now() WHERE id = $1 AND user_id = $2 AND status = 'active'`, tokenID, userID, string(raw))
+	if err != nil {
+		return TokenView{}, err
+	}
+	if tag.RowsAffected() == 0 {
+		return TokenView{}, ErrNotFound
+	}
+	return getTokenView(ctx, s.pool, tokenID, userID)
 }
 
 func (s *Service) RevokeToken(ctx context.Context, userID, tokenID string) error {

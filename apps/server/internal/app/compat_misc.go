@@ -652,7 +652,7 @@ func (a *App) CompatSearchAll(ctx context.Context, userID string, body map[strin
 		SELECT DISTINCT u.id, u.name, u.username, u.display_username, u.image, u.updated_at
 		FROM users u
 		LEFT JOIN workspace_members wm ON wm.user_id = u.id
-		WHERE u.id = $1 OR wm.workspace_id = ANY($2)
+		WHERE (u.id = $1 OR wm.workspace_id = ANY($2))
 		AND (u.name ILIKE $3 OR COALESCE(u.username,'') ILIKE $3 OR COALESCE(u.display_username,'') ILIKE $3)
 		LIMIT 20`, userID, append(caps.ReadIDs, userID), pattern)
 	if qErr == nil {
@@ -727,37 +727,69 @@ func (a *App) CompatListSearchUsers(ctx context.Context, userID string) ([]map[s
 	if err != nil {
 		return nil, err
 	}
-	workspaceIDs := append(append([]string{}, caps.ReadIDs...), userID)
+	sharedWorkspaceIDs := append(append([]string{}, caps.ReadIDs...), userID)
 	rows, err := a.DB.Query(ctx, `
 		SELECT DISTINCT u.id, u.name, u.username, u.display_username, u.image, u.updated_at
 		FROM users u
 		LEFT JOIN workspace_members wm ON wm.user_id = u.id
-		WHERE u.id = $1 OR wm.workspace_id = ANY($2) OR true
-		LIMIT 200`, userID, workspaceIDs)
+		WHERE u.id = $1 OR wm.workspace_id = ANY($2)
+		ORDER BY u.updated_at DESC
+		LIMIT 200`, userID, sharedWorkspaceIDs)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	type memberRow struct {
+		uid, name         string
+		username, display *string
+		image             *string
+		updatedAt         time.Time
+	}
+	list := []memberRow{}
 	for rows.Next() {
-		var uid, name string
-		var username, displayUsername, image *string
-		var updatedAt time.Time
-		if err := rows.Scan(&uid, &name, &username, &displayUsername, &image, &updatedAt); err != nil {
+		var entry memberRow
+		if err := rows.Scan(&entry.uid, &entry.name, &entry.username, &entry.display, &entry.image, &entry.updatedAt); err != nil {
+			rows.Close()
 			return nil, err
 		}
+		list = append(list, entry)
+	}
+	rows.Close()
+	for _, entry := range list {
 		var resolved any
-		if username != nil && *username != "" {
-			resolved = *username
-		} else if displayUsername != nil && *displayUsername != "" {
-			resolved = *displayUsername
+		if entry.username != nil && *entry.username != "" {
+			resolved = *entry.username
+		} else if entry.display != nil && *entry.display != "" {
+			resolved = *entry.display
+		}
+		// Only disclose workspace ids/names that the target and caller actually share.
+		wsIDs := []string{}
+		wsNames := []string{}
+		if entry.uid == userID {
+			wsIDs = append(wsIDs, userID)
+		} else {
+			wsRows, wsErr := a.DB.Query(ctx, `
+				SELECT w.id, w.name FROM workspaces w
+				JOIN workspace_members mine ON mine.workspace_id = w.id AND mine.user_id = $1
+				JOIN workspace_members theirs ON theirs.workspace_id = w.id AND theirs.user_id = $2
+				WHERE w.deleted_at IS NULL LIMIT 50`, userID, entry.uid)
+			if wsErr == nil {
+				for wsRows.Next() {
+					var wsID, wsName string
+					if wsRows.Scan(&wsID, &wsName) == nil {
+						wsIDs = append(wsIDs, wsID)
+						wsNames = append(wsNames, wsName)
+					}
+				}
+				wsRows.Close()
+			}
 		}
 		out = append(out, map[string]any{
-			"kind": "user", "id": uid, "name": name, "username": resolved, "image": image,
-			"workspaceIds": workspaceIDs, "workspaceNames": []string{}, "updatedAt": isoValue(updatedAt),
-			"isSelf": uid == userID,
+			"kind": "user", "id": entry.uid, "name": entry.name, "username": resolved, "image": entry.image,
+			"workspaceIds": wsIDs, "workspaceNames": wsNames, "updatedAt": isoValue(entry.updatedAt),
+			"isSelf": entry.uid == userID,
 		})
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 // ---- Move ----

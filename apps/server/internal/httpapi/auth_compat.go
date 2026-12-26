@@ -332,6 +332,9 @@ func currentSessionID(rc *requestContext, token string) string {
 	}
 	session, _, err := rc.server.App.Auth.GetSession(rc.r.Context(), token)
 	if err != nil {
+		if errors.Is(err, auth.ErrForbidden) && session.ID != "" {
+			return session.ID
+		}
 		return ""
 	}
 	return session.ID

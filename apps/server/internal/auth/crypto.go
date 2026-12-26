@@ -101,3 +101,22 @@ func NewPATToken() (string, error) {
 func NewSessionToken() (string, error) {
 	return GenerateToken("kyl_ses_")
 }
+
+func TokenPrefixForCategory(category string) string {
+	switch category {
+	case "agent_provisioning_key":
+		return "kyl_apk_"
+	case "agentic_pat":
+		return "kyl_apat_"
+	case "workspace_pat":
+		return "kyl_wpat_"
+	case "punch_token":
+		return "kyl_punch_"
+	case "agent_enclave_token":
+		return "kyl_aet_"
+	case "collaborator_token":
+		return "kyl_ct_"
+	default:
+		return "kyl_pat_"
+	}
+}

@@ -748,7 +748,7 @@ func (a *App) CompatListNotifications(ctx context.Context, userID string) ([]map
 	rows, err := a.DB.Query(ctx, `
 		SELECT id, type, metadata, is_read, target_pointer, created_at
 		FROM notifications
-		WHERE instr(targets, $1) > 0
+		WHERE strpos(targets, $1) > 0
 		ORDER BY created_at DESC LIMIT 200`, target)
 	if err != nil {
 		return nil, err
@@ -797,7 +797,7 @@ func (a *App) CompatCountUnreadNotifications(ctx context.Context, userID string)
 		return 0, nil
 	}
 	var total int
-	err := a.DB.QueryRow(ctx, `SELECT count(*) FROM notifications WHERE instr(targets, $1) > 0 AND is_read = FALSE`, string(mustJSON(userID))).Scan(&total)
+	err := a.DB.QueryRow(ctx, `SELECT count(*) FROM notifications WHERE strpos(targets, $1) > 0 AND is_read = FALSE`, string(mustJSON(userID))).Scan(&total)
 	return total, err
 }
 
@@ -805,7 +805,7 @@ func (a *App) CompatMarkNotificationRead(ctx context.Context, userID, notifID st
 	if userID == "" {
 		return nil, Unauthorized("Sign in to update notifications")
 	}
-	_, err := a.DB.Exec(ctx, `UPDATE notifications SET is_read = TRUE WHERE id = $1 AND instr(targets, $2) > 0`, notifID, string(mustJSON(userID)))
+	_, err := a.DB.Exec(ctx, `UPDATE notifications SET is_read = TRUE WHERE id = $1 AND strpos(targets, $2) > 0`, notifID, string(mustJSON(userID)))
 	if err != nil {
 		return nil, err
 	}
@@ -816,7 +816,7 @@ func (a *App) CompatMarkAllNotificationsRead(ctx context.Context, userID string)
 	if userID == "" {
 		return nil, Unauthorized("Sign in to update notifications")
 	}
-	_, err := a.DB.Exec(ctx, `UPDATE notifications SET is_read = TRUE WHERE instr(targets, $1) > 0`, string(mustJSON(userID)))
+	_, err := a.DB.Exec(ctx, `UPDATE notifications SET is_read = TRUE WHERE strpos(targets, $1) > 0`, string(mustJSON(userID)))
 	if err != nil {
 		return nil, err
 	}
