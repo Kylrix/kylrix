@@ -56,7 +56,7 @@ export function wrapServerRpc(
 ): any {
   if (!isGoArchEnabled()) return originalCreateServerRpc(meta, splitImportFn)
 
-  const functionName = String(meta?.name || meta?.id || '')
+  const functionName = String(meta.name || meta.id || '')
   const wrapped: ServerRpcFn = async (opts) => {
     try {
       const headers = extractRequestHeaders(opts)

@@ -26,7 +26,6 @@ const HOP_BY_HOP_RESPONSE_HEADERS = new Set([
 const TRUTHY = new Set(['1', 'true', 'yes', 'on'])
 
 function readEnv(name: string): string {
-  if (typeof process === 'undefined' || !process?.env) return ''
   return String(process.env[name] ?? '').trim()
 }
 
@@ -82,7 +81,7 @@ export async function proxyToGo(request: Request): Promise<Response> {
       redirect: 'manual',
       signal: request.signal,
       ...(hasBody ? { duplex: 'half' } : {}),
-    } as RequestInit & { duplex?: 'half' })
+    })
     const responseHeaders = new Headers()
     for (const [name, value] of upstream.headers) {
       if (name.toLowerCase() === 'set-cookie') continue

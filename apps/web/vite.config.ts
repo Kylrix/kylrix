@@ -122,7 +122,7 @@ function goArchServerRpc(): Plugin {
     name: 'kylrix:go-arch-server-rpc',
     enforce: 'pre',
     resolveId(source) {
-      if (this.environment?.name === 'client') return null
+      if (this.environment.name === 'client') return null
       if (source === '@tanstack/react-start/server-rpc') return virtualId
       return null
     },

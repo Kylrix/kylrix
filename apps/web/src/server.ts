@@ -411,7 +411,7 @@ type StandardRuntime = {
   ensureTrashSchema: () => Promise<unknown>
   ensureFeedSchema: () => Promise<unknown>
   ensureAtRestKeyReady: () => Promise<unknown>
-  withBackgroundContext: (waitUntil: ((promise: Promise<unknown>) => void) | undefined, fn: () => Promise<Response>) => Promise<Response>
+  withBackgroundContext: <T>(waitUntil: ((promise: Promise<unknown>) => void) | undefined, fn: () => T) => T
 }
 
 let standardRuntimePromise: Promise<StandardRuntime> | undefined
