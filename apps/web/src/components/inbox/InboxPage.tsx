@@ -1192,6 +1192,30 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
     await copyText(text)
   }
 
+  const copyMessageMetadata = async (message: InboxMessage) => {
+    await copyText(
+      JSON.stringify(
+        {
+          id: message.id,
+          conversationId: message.conversationId,
+          channelId: message.channelId,
+          replyTo: message.replyTo ?? null,
+          senderId: message.senderId,
+          senderKind: message.senderKind,
+          senderName: message.senderName ?? null,
+          senderUsername: message.senderUsername ?? null,
+          type: message.type,
+          isEncrypted: message.isEncrypted,
+          threadCount: message.threadCount,
+          createdAt: message.createdAt,
+          updatedAt: message.updatedAt,
+        },
+        null,
+        2,
+      ),
+    )
+  }
+
   const removeMessage = async (message: InboxMessage) => {
     if (!selectedConversation || message.senderId !== user?.id) return
     if (!window.confirm('Delete this message?')) return
@@ -1260,11 +1284,18 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
             onClick: () => void createThreadForMessage(message),
           },
     )
-    items.push({
-      label: 'Copy message',
-      icon: <Copy size={16} />,
-      onClick: () => void copyMessageText(message),
-    })
+    items.push(
+      {
+        label: 'Copy message',
+        icon: <Copy size={16} />,
+        onClick: () => void copyMessageText(message),
+      },
+      {
+        label: 'Copy message metadata',
+        icon: <Copy size={16} />,
+        onClick: () => void copyMessageMetadata(message),
+      },
+    )
     if (!isOwn && username) {
       items.push({
         label: `Copy @${username}`,
