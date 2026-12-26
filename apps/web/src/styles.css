@@ -12,6 +12,39 @@
   --font-mono: 'JetBrains Mono', monospace;
 }
 
+/*
+ * Landing-specific semantic colors. Dark values mirror the original hardcoded
+ * palette exactly; light values keep the same hierarchy and tinted accents on
+ * the warm-white canvas.
+ */
+:root {
+  --landing-ink-body: #d6d3d1;
+  --landing-ink-muted: #a8a29e;
+  --landing-ink-pill: #e7e5e4;
+  --landing-ink-separator: rgba(255, 255, 255, 0.25);
+  --landing-accent-emerald-bright: #34d399;
+  --landing-accent-indigo-bright: #a5b4fc;
+  --landing-accent-purple-bright: #c084fc;
+  --landing-accent-amber-bright: #fbbf24;
+  --landing-chip-emerald: #a7f3d0;
+  --landing-chip-purple: #ddd6fe;
+  --landing-chip-warm: #fde68a;
+}
+
+html[data-theme='light'] {
+  --landing-ink-body: #292524;
+  --landing-ink-muted: #57534e;
+  --landing-ink-pill: #1c1917;
+  --landing-ink-separator: rgba(20, 17, 14, 0.35);
+  --landing-accent-emerald-bright: #047857;
+  --landing-accent-indigo-bright: #4338ca;
+  --landing-accent-purple-bright: #7e22ce;
+  --landing-accent-amber-bright: #b45309;
+  --landing-chip-emerald: #065f46;
+  --landing-chip-purple: #5b21b6;
+  --landing-chip-warm: #92400e;
+}
+
 .landing-shell {
   position: relative;
   overflow-x: clip;
@@ -342,6 +375,10 @@ html[data-theme='light'] .landing-shell
   .bg-\[\#000000\] {
   background-color: var(--ob-surface-raised);
   border-color: var(--ob-line-soft);
+}
+
+html[data-theme='light'] .landing-shell .landing-card.bg-\[\#161412\] {
+  background-color: var(--ob-surface-raised);
 }
 
 html[data-theme='light'] .landing-shell .landing-card-warm .landing-card-warm {

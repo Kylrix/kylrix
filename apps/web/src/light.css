@@ -239,6 +239,9 @@ html[data-theme='light'] .inbox-mosaic {
   html[data-theme='light'] .border-\[\#4A4744\] {
     border-color: #b3aca1;
   }
+  html[data-theme='light'] .border-\[\#10B981\]\/40 {
+    border-color: rgba(4, 120, 87, 0.42);
+  }
   html[data-theme='light'] .border-\[\#1C1A18\] {
     border-color: var(--ob-line);
   }
@@ -397,6 +400,9 @@ html[data-theme='light'] .inbox-mosaic {
   }
   html[data-theme='light'] .hover\:border-white\/\[0\.18\]:hover {
     border-color: rgba(var(--ob-ink-rgb), 0.41);
+  }
+  html[data-theme='light'] .hover\:border-white\/\[0\.24\]:hover {
+    border-color: rgba(var(--ob-ink-rgb), 0.42);
   }
   html[data-theme='light'] .hover\:border-white\/20:hover {
     border-color: rgba(var(--ob-ink-rgb), 0.43);
