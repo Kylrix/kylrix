@@ -28,6 +28,7 @@ import { isUserLocked } from './account-lock-store'
 import { syncUserImageForUser } from './avatars'
 import { isAuthorizeGateFresh } from './authorize-gate-store'
 import { assignUsernameForNewUser, ensureUsernameSchema } from './usernames'
+import { isGoArchEnabled } from './go-arch'
 
 // This module leaks into the browser graph through server modules that also
 // export plain helpers. Nothing in it may touch `process` during a client
@@ -608,7 +609,7 @@ function createAuth() {
   })
 }
 
-const rawAuthInstance = isBrowser ? null : createAuth()
+const rawAuthInstance = isBrowser || isGoArchEnabled() ? null : createAuth()
 
 export const rawAuth = isBrowser
   ? (null as unknown as ReturnType<typeof createAuth>)

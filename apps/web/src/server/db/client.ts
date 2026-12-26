@@ -1,6 +1,7 @@
 import { createClient } from '@libsql/client'
 import { drizzle } from 'drizzle-orm/libsql'
 import * as schema from './schema'
+import { isGoArchEnabled } from '../go-arch'
 
 type Database = ReturnType<typeof createDb>
 type Client = ReturnType<typeof createClient>
@@ -53,17 +54,23 @@ function createDb() {
 // browser module graph. Building a client there would read an undefined
 // `process` and abort hydration, so the browser gets a proxy that only fails
 // if a real query is attempted.
+function unavailableDb(message: string): Database {
+  return new Proxy({} as Database, {
+    get() {
+      throw new Error(message)
+    },
+  })
+}
+
 export const db: Database =
   typeof window === 'undefined'
-    ? (globalForDb.__kylrixDb ??= createDb())
-    : new Proxy({} as Database, {
-        get() {
-          throw new Error('Database access is server-only')
-        },
-      })
+    ? isGoArchEnabled()
+      ? unavailableDb('Standard database access is disabled in GO_ARCH mode')
+      : (globalForDb.__kylrixDb ??= createDb())
+    : unavailableDb('Database access is server-only')
 
 export function ensureDatabaseReady(): Promise<void> {
-  if (typeof window !== 'undefined') return Promise.resolve()
+  if (typeof window !== 'undefined' || isGoArchEnabled()) return Promise.resolve()
   if (!globalForDb.__kylrixDb) {
     globalForDb.__kylrixDb = createDb()
   }

@@ -52,8 +52,8 @@ func (rc *requestContext) handleBetterAuth(rest string) {
 func (rc *requestContext) writeAuthJSON(status int, body any) {
 	rc.w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	rc.w.Header().Set("Cache-Control", "no-store")
-	rc.w.WriteHeader(status)
 	if body == nil {
+		rc.w.WriteHeader(status)
 		_, _ = rc.w.Write([]byte("null"))
 		return
 	}
