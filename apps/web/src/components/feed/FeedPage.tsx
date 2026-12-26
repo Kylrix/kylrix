@@ -165,8 +165,8 @@ export function FeedPage({
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-[var(--ob-canvas)]">
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/10 bg-black px-3 py-2">
+    <div className="flex w-full flex-col gap-5">
+      <div className="flex w-full flex-wrap items-center justify-between gap-3">
         <InboxSectionTabs active="feed" />
         <div ref={createMenuRef} className="relative">
           <button
@@ -180,7 +180,7 @@ export function FeedPage({
             }}
             aria-haspopup="menu"
             aria-expanded={createOpen}
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#6366F1] bg-[#6366F1] px-3 text-xs font-extrabold text-white shadow-[0_4px_12px_rgba(99,102,241,0.25)] transition-colors hover:bg-[#5254E8] active:scale-95"
+            className="inline-flex items-center gap-2 rounded-xl border border-[#6366F1] bg-[#6366F1] px-4 py-2.5 text-xs font-extrabold text-white shadow-[0_4px_12px_rgba(99,102,241,0.25)] transition-all hover:bg-[#5254E8] active:scale-95"
           >
             <Plus size={15} strokeWidth={2.5} />
             <span>Create</span>
@@ -217,59 +217,55 @@ export function FeedPage({
         </div>
       </div>
 
-      <main className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex w-full max-w-[720px] flex-col gap-4 px-4 py-5 sm:px-6 sm:py-6">
-          {visible.length === 0 ? (
-            <EmptyState
-              icon={<Rss size={22} />}
-              title="The feed is quiet"
-              description="Create a post or article to share what you are building."
-              action={
-                <button
-                  type="button"
-                  onClick={() => openComposer('post')}
-                  className="rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-extrabold text-white transition-colors hover:bg-[var(--ob-primary-dark)]"
-                >
-                  Write the first post
-                </button>
-              }
-            />
-          ) : (
-            <div className="flex flex-col gap-4">
-              {visible.map((item) => {
-                const repostOf =
-                  typeof item.metadata?.repostOf === 'string' ? item.metadata.repostOf : null
-                const repostHref =
-                  typeof item.metadata?.repostOfHref === 'string'
-                    ? item.metadata.repostOfHref
-                    : null
-                return (
-                  <FeedCard
-                    key={item.id}
-                    item={item}
-                    signedIn={signedIn}
-                    onRequireAuth={openLogin}
-                    onOpen={() => {
-                      if (repostOf) {
-                        if (repostHref?.startsWith('/article/')) {
-                          window.location.assign(repostHref)
-                        } else {
-                          openDetail('feed', repostOf)
-                        }
-                        return
-                      }
-                      openDetail('feed', item.id)
-                    }}
-                    onComment={() => openDetail('feed', repostOf ?? item.id, { focusComments: true })}
-                    onChanged={() => refreshFeed(true)}
-                    onArticle={(href) => window.location.assign(href)}
-                  />
-                )
-              })}
-            </div>
-          )}
+      {visible.length === 0 ? (
+        <EmptyState
+          icon={<Rss size={22} />}
+          title="The feed is quiet"
+          description="Create a post or article to share what you are building."
+          action={
+            <button
+              type="button"
+              onClick={() => openComposer('post')}
+              className="rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-extrabold text-white transition-colors hover:bg-[var(--ob-primary-dark)]"
+            >
+              Write the first post
+            </button>
+          }
+        />
+      ) : (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {visible.map((item) => {
+            const repostOf =
+              typeof item.metadata?.repostOf === 'string' ? item.metadata.repostOf : null
+            const repostHref =
+              typeof item.metadata?.repostOfHref === 'string'
+                ? item.metadata.repostOfHref
+                : null
+            return (
+              <FeedCard
+                key={item.id}
+                item={item}
+                signedIn={signedIn}
+                onRequireAuth={openLogin}
+                onOpen={() => {
+                  if (repostOf) {
+                    if (repostHref?.startsWith('/article/')) {
+                      window.location.assign(repostHref)
+                    } else {
+                      openDetail('feed', repostOf)
+                    }
+                    return
+                  }
+                  openDetail('feed', item.id)
+                }}
+                onComment={() => openDetail('feed', repostOf ?? item.id, { focusComments: true })}
+                onChanged={() => refreshFeed(true)}
+                onArticle={(href) => window.location.assign(href)}
+              />
+            )
+          })}
         </div>
-      </main>
+      )}
 
       <FeedComposer
         key={`post-${newPostNonce}`}
@@ -327,21 +323,21 @@ function FeedCard({
           onOpen()
         }
       }}
-      className="ob-depth-card group cursor-pointer overflow-hidden rounded-[24px] border border-white/15 bg-[var(--ob-surface)] p-5 text-left transition-colors duration-200 hover:border-white/40 sm:p-6"
+      className="ob-depth-card group relative flex h-full w-full cursor-pointer select-none flex-col overflow-hidden rounded-[26px] border border-white/20 bg-[var(--ob-surface)] p-5 text-left transition-all duration-200 hover:-translate-y-[2px] hover:border-white/50"
     >
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex items-start justify-between gap-2.5">
         <div className="flex min-w-0 items-center gap-2.5">
           <IdentityAvatar
             src={item.actorAvatarUrl}
             userId={item.actorId || item.userId}
             displayName={item.actorName || 'Kylrix user'}
             username={item.actorHandle}
-            size={36}
-            borderRadius={12}
+            size={34}
+            borderRadius={11}
           />
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="truncate text-sm font-bold text-white">
+              <span className="truncate text-[0.8125rem] font-bold text-white">
                 {item.actorName || 'Kylrix user'}
               </span>
               {item.actorKind && item.actorKind !== 'user' && (
@@ -356,20 +352,22 @@ function FeedCard({
             </p>
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
-          {item.isPinned && <Pin size={13} className="text-white" />}
-          <span className="inline-flex items-center gap-1.5 font-mono text-[9px] font-bold uppercase tracking-[0.16em] text-white">
-            <span
-              className="h-1.5 w-1.5 rounded-full"
-              style={{ backgroundColor: accent }}
-              aria-hidden="true"
-            />
+        <div className="flex shrink-0 items-center gap-1.5">
+          {item.isPinned && <Pin size={13} className="shrink-0 text-white" />}
+          <span
+            className="ob-depth-chip inline-flex shrink-0 items-center rounded-lg border px-2 py-0.5 font-mono text-[9px] font-black uppercase tracking-wider"
+            style={{
+              color: accent,
+              backgroundColor: `color-mix(in srgb, ${accent} 14.5%, transparent)`,
+              borderColor: `color-mix(in srgb, ${accent} 53.3%, transparent)`,
+            }}
+          >
             {categoryLabel(item.category)}
           </span>
         </div>
       </div>
 
-      <div className="mt-4">
+      <div className="mt-3 flex-1">
         {repostOf && (
           <div className="mb-3 flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-white">
             <Repeat2 size={12} />
@@ -380,11 +378,11 @@ function FeedCard({
                 : 'Reposted'}
           </div>
         )}
-        <h2 className="break-words text-lg font-black leading-snug tracking-tight text-white [font-family:var(--font-display)] sm:text-xl">
+        <h2 className="line-clamp-2 break-words font-display text-[0.95rem] font-black leading-[1.25] text-white sm:text-[1rem]">
           {item.title || 'Untitled update'}
         </h2>
         {excerpt && (
-          <p className="mt-2 line-clamp-3 break-words text-sm font-medium leading-relaxed text-white">
+          <p className="mt-1.5 line-clamp-3 break-words text-[0.8125rem] font-medium leading-relaxed text-white sm:text-sm">
             {excerpt}
           </p>
         )}
@@ -409,7 +407,7 @@ function FeedCard({
         )}
       </div>
 
-      <div className="mt-4 border-t border-white/10 pt-3">
+      <div className="mt-auto border-t border-white/[0.08] pt-3" onClick={(event) => event.stopPropagation()}>
         <div className="mb-3 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <SyncStatusDot kind="feed" id={item.id} />
