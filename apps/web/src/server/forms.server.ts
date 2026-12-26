@@ -340,6 +340,16 @@ export const __serverFn_createForm_handler = async ({ data }: { data: ReturnType
       }
     }
 
+    const responseCount = existing
+      ? Number(
+          (
+            await db
+              .select({ total: count() })
+              .from(formResponses)
+              .where(eq(formResponses.formId, id))
+          ).at(0)?.total ?? 0,
+        )
+      : 0
     const form: Form = {
       id,
       title: data.title,
@@ -351,7 +361,7 @@ export const __serverFn_createForm_handler = async ({ data }: { data: ReturnType
       fieldCount: existing
         ? countFields(existing.fields, existing.schemaJson)
         : fields.length,
-      responseCount: 0,
+      responseCount,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     }

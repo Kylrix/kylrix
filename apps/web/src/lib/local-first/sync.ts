@@ -1802,9 +1802,22 @@ async function finalizeSuccess(
     dispatchSynced(entry)
     return
   }
-  const finalSnapshot = serverUpdatedAt
+  let finalSnapshot = serverUpdatedAt
     ? { ...snapshot, updatedAt: serverUpdatedAt }
     : snapshot
+  if (entry.kind === 'form') {
+    const cached = await readCache<Record<string, unknown>>(CACHE_BY_KIND.form).catch(() => [])
+    const cachedRow = cached.find((row) => row.id === entry.id) ?? null
+    const currentRow = (await getLocalRow('form', entry.id).catch(() => null)) as
+      | Record<string, unknown>
+      | null
+    const responseCount = Math.max(
+      Number((snapshot as unknown as Record<string, unknown>).responseCount ?? 0) || 0,
+      Number(cachedRow?.responseCount ?? 0) || 0,
+      Number(currentRow?.responseCount ?? 0) || 0,
+    )
+    finalSnapshot = { ...finalSnapshot, responseCount } as LocalRow
+  }
   const current = await getLocalRow(entry.kind, entry.id)
   if (!current || current.updatedAt === snapshot.updatedAt) {
     await putCacheRow(entry.kind, finalSnapshot)

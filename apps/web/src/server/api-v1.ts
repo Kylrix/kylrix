@@ -3165,6 +3165,16 @@ export async function apiListForms(userId: string, opts: ListOptions = {}) {
     .where(and(scope, eq(forms.isTrash, false)))
     .orderBy(desc(forms.updatedAt))
     .limit(boundedLimit(opts.limit))
+  const ids = rows.map((row) => row.id)
+  const counts = new Map<string, number>()
+  if (ids.length > 0) {
+    const grouped = await db
+      .select({ formId: formResponses.formId, total: count() })
+      .from(formResponses)
+      .where(inArray(formResponses.formId, ids))
+      .groupBy(formResponses.formId)
+    for (const entry of grouped) counts.set(entry.formId, Number(entry.total))
+  }
   return rows.map((row) => {
     const fields = parseFields(row.fields, row.schemaJson)
     return {
@@ -3176,6 +3186,7 @@ export async function apiListForms(userId: string, opts: ListOptions = {}) {
       status: row.status,
       workspaceId: row.workspaceId,
       fieldCount: fields.length,
+      responseCount: counts.get(row.id) ?? 0,
       updatedAt: row.updatedAt,
     }
   })

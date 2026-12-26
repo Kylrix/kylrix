@@ -32,7 +32,6 @@ import { formatDateLabel, formatRelativeTime } from '../../lib/format'
 import type { Form, FormDetail, FormField, FormResponse } from '../../server/forms'
 import { getFormDetail, listFormResponses } from '../../server/forms'
 import { readCacheEntry, readCacheSync, writeCache } from '../../lib/offline/store'
-import { LOCAL_FIRST_TTL_MS } from '../../lib/local-first/freshness'
 import {
   buildPendingFormDelete,
   buildPendingFormUpdate,
@@ -121,7 +120,9 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
         setLoading(false)
         return
       }
+      let localActive: LocalForm | null = null
       if (local) {
+        localActive = local
         setForm({
           id: local.id,
           title: local.title,
@@ -139,7 +140,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
           pendingAction: local.pendingAction,
         })
         setLoading(false)
-        return
+        if (local.pendingAction === 'create') return
       }
       const [detailEntry, listEntry, responsesEntry] = await Promise.all([
         readCacheEntry<FormDetail>(`form:${id}`).catch(() => null),
@@ -150,24 +151,11 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       const detailCached = detailEntry?.items.find((row) => row.id === id) ?? null
       const listHit = listEntry?.items.find((row) => row.id === id) ?? null
       const cached = detailCached ?? (listHit ? ({ ...listHit, fields: [] }) : null)
-      if (cached) {
+      if (!localActive && cached) {
         setForm(cached)
         setLoading(false)
       }
       if (responsesEntry && responses.length === 0) setResponses(responsesEntry.items)
-      const savedAt = detailEntry?.savedAt ? Date.parse(detailEntry.savedAt) : 0
-      const responsesSavedAt = responsesEntry?.savedAt
-        ? Date.parse(responsesEntry.savedAt)
-        : 0
-      const fresh =
-        refreshTick === 0 &&
-        Boolean(detailEntry?.savedAt) &&
-        Number.isFinite(savedAt) &&
-        Date.now() - savedAt < LOCAL_FIRST_TTL_MS &&
-        Boolean(responsesEntry?.savedAt) &&
-        Number.isFinite(responsesSavedAt) &&
-        Date.now() - responsesSavedAt < LOCAL_FIRST_TTL_MS
-      if (fresh && detailCached) return
       let remote: FormDetail | null = null
       let remoteResponses: FormResponse[] | null = null
       try {
@@ -180,13 +168,32 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       }
       if (isCancelled()) return
       if (remote) {
-        setForm(remote)
+        if (localActive) {
+          setForm((previous) => {
+            if (!previous) return remote
+            return {
+              ...previous,
+              responseCount: Math.max(previous.responseCount, remote.responseCount),
+              fieldCount: previous.fields.length > 0 ? previous.fieldCount : remote.fieldCount,
+              fields: previous.fields.length > 0 ? previous.fields : remote.fields,
+            }
+          })
+        } else {
+          setForm(remote)
+        }
         if (remoteResponses) {
           setResponses(remoteResponses)
           void writeCache(`form-responses:${id}`, remoteResponses).catch(() => undefined)
         }
         void writeCache(`form:${id}`, [remote]).catch(() => undefined)
-      } else if (!cached) {
+        if (listEntry) {
+          const rows = listEntry.items
+          const nextRows = rows.some((row) => row.id === remote.id)
+            ? rows.map((row) => (row.id === remote.id ? remote : row))
+            : [remote, ...rows]
+          void writeCache('forms', nextRows).catch(() => undefined)
+        }
+      } else if (!cached && !localActive) {
         setForm(null)
         setResponses([])
       }
@@ -216,7 +223,16 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   const liveForm = useLiveObjectRow<FormDetail & LocalForm>('form', id, `form:${id}`)
   useEffect(() => {
     if (!liveForm) return
-    if (form && String(liveForm.updatedAt) <= String(form.updatedAt)) return
+    const liveUpdatedAt = String(liveForm.updatedAt ?? '')
+    const formUpdatedAt = String(form?.updatedAt ?? '')
+    if (form && liveUpdatedAt < formUpdatedAt) return
+    if (
+      form &&
+      liveUpdatedAt === formUpdatedAt &&
+      liveForm.responseCount === form.responseCount
+    ) {
+      return
+    }
     const rawFields = (liveForm as { fields?: unknown }).fields
     const isLocal =
       'detailFields' in liveForm ||
@@ -242,6 +258,14 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       setLoading(false)
     } else if (Array.isArray(rawFields) && rawFields.length > 0) {
       setForm(liveForm)
+      setLoading(false)
+    } else if (form) {
+      setForm({
+        ...form,
+        responseCount: liveForm.responseCount,
+        updatedAt: liveForm.updatedAt,
+        fieldCount: liveForm.fieldCount ?? form.fieldCount,
+      })
       setLoading(false)
     }
   }, [liveForm, form])

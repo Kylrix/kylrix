@@ -18,7 +18,6 @@ import {
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { useShellSession } from '../components/shell/ShellSessionProvider'
 import { getShellState } from '../lib/local-first/shell-store'
-import { LOCAL_FIRST_TTL_MS } from '../lib/local-first/freshness'
 import { SignInButton } from '../components/auth/SignInButton'
 import { useShareSidebar } from '../components/share/ShareSidebarProvider'
 import { ObjectFlowMenu } from '../components/flows/ObjectFlowMenu'
@@ -175,9 +174,26 @@ function FormDetailPage() {
       setHasDetail(true)
       return
     }
-    setForm((previous) =>
-      !previous || String(liveForm.updatedAt) > String(previous.updatedAt) ? liveForm : previous,
-    )
+    setForm((previous) => {
+      if (!previous) return liveForm
+      const liveUpdatedAt = String(liveForm.updatedAt ?? '')
+      const previousUpdatedAt = String(previous.updatedAt ?? '')
+      if (liveUpdatedAt < previousUpdatedAt) return previous
+      if (
+        liveUpdatedAt === previousUpdatedAt &&
+        liveForm.responseCount === previous.responseCount
+      ) {
+        return previous
+      }
+      const liveFields = (liveForm as { fields?: unknown }).fields
+      if (Array.isArray(liveFields) && liveFields.length > 0) return liveForm
+      return {
+        ...previous,
+        responseCount: liveForm.responseCount,
+        updatedAt: liveForm.updatedAt,
+        fieldCount: liveForm.fieldCount ?? previous.fieldCount,
+      }
+    })
     setHasDetail(true)
   }, [liveForm, localMode])
 
@@ -239,20 +255,6 @@ function FormDetailPage() {
         setForm(cached)
       }
       if (responsesEntry && responses.length === 0) setResponses(responsesEntry.items)
-      const savedAt = detail?.savedAt ? Date.parse(detail.savedAt) : 0
-      const responsesSavedAt = responsesEntry?.savedAt ? Date.parse(responsesEntry.savedAt) : 0
-      const fresh =
-        revalidateTick === 0 &&
-        Boolean(detail?.savedAt) &&
-        Number.isFinite(savedAt) &&
-        Date.now() - savedAt < LOCAL_FIRST_TTL_MS &&
-        Boolean(responsesEntry?.savedAt) &&
-        Number.isFinite(responsesSavedAt) &&
-        Date.now() - responsesSavedAt < LOCAL_FIRST_TTL_MS
-      if (fresh && detailCached) {
-        setOffline(false)
-        return
-      }
       try {
         const remote = await getFormDetail({ data: { id } }).catch(() => null)
         if (isCancelled()) return
@@ -305,7 +307,14 @@ function FormDetailPage() {
   }, [id, router])
 
   const current: FormDetail | null = pendingForm
-    ? { ...pendingForm, fields: pendingForm.detailFields ?? [] }
+    ? {
+        ...pendingForm,
+        fields: pendingForm.detailFields ?? [],
+        responseCount: Math.max(
+          pendingForm.responseCount,
+          localMode ? 0 : (form?.responseCount ?? 0),
+        ),
+      }
     : localMode
       ? cachedDetail
       : form
