@@ -1145,23 +1145,13 @@ func (a *App) CompatCreateOAuthClient(ctx context.Context, userID string, body m
 	responsesJSON, _ := json.Marshal([]string{"code"})
 	_, err = a.DB.Exec(ctx, `
 		INSERT INTO oauth_client (id, client_id, client_secret, disabled, user_id, created_at, updated_at, name, uri,
-			redirect_uris, token_endpoint_auth_method, application_type, grant_types, response_types, scopes, scope)
-		VALUES ($1,$2,$3,FALSE,$4,$5,$5,$6,$7,$8::jsonb,$9,$10,$11::jsonb,$12::jsonb,$13::jsonb,$14)
+			redirect_uris, token_endpoint_auth_method, application_type, grant_types, response_types, scopes)
+		VALUES ($1,$2,$3,FALSE,$4,$5,$5,$6,$7,$8::jsonb,$9,$10,$11::jsonb,$12::jsonb,$13::jsonb)
 		ON CONFLICT (client_id) DO NOTHING`,
 		id.New(), clientID, secret, userID, now, name, homepage, string(redirectJSON), authMethod, appType,
-		string(grantsJSON), string(responsesJSON), string(scopesJSON), strings.Join(scopes, " "))
+		string(grantsJSON), string(responsesJSON), string(scopesJSON))
 	if err != nil {
-		// oauth_client in production Drizzle has no scope column; retry without it.
-		_, err = a.DB.Exec(ctx, `
-			INSERT INTO oauth_client (id, client_id, client_secret, disabled, user_id, created_at, updated_at, name, uri,
-				redirect_uris, token_endpoint_auth_method, application_type, grant_types, response_types, scopes)
-			VALUES ($1,$2,$3,FALSE,$4,$5,$5,$6,$7,$8::jsonb,$9,$10,$11::jsonb,$12::jsonb,$13::jsonb)
-			ON CONFLICT (client_id) DO NOTHING`,
-			id.New(), clientID, secret, userID, now, name, homepage, string(redirectJSON), authMethod, appType,
-			string(grantsJSON), string(responsesJSON), string(scopesJSON))
-		if err != nil {
-			return nil, err
-		}
+		return nil, err
 	}
 	summary := oauthClientSummary(clientID, name, homepage, redirects, scopes, []string{"authorization_code", "refresh_token"}, appType, authMethod, &now)
 	if secret != nil {

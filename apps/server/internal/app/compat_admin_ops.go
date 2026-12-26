@@ -1185,7 +1185,7 @@ func (a *App) queryAdminBillingOverview(ctx context.Context, body map[string]any
 		txs = txs[:limit]
 	}
 	webhooks := []map[string]any{}
-	if hookRows, err := a.DB.Query(ctx, `SELECT id, provider_payment_id, COALESCE(provider,'unknown'), COALESCE(status,'unknown'), COALESCE(error_message,''), COALESCE(metadata,''), COALESCE(payload,''), COALESCE(created_at::text,'') FROM billing_webhook_logs ORDER BY created_at DESC LIMIT 60`); err == nil {
+	if hookRows, err := a.DB.Query(ctx, `SELECT id, payment_id, COALESCE(provider,'unknown'), COALESCE(status,'unknown'), COALESCE(error_message,''), COALESCE(metadata,''), COALESCE(payload,''), COALESCE(created_at::text,'') FROM billing_webhook_logs ORDER BY created_at DESC LIMIT 60`); err == nil {
 		for hookRows.Next() {
 			var hid, payment, providerVal, statusVal, errMsg, metadata, payload, createdAt string
 			if hookRows.Scan(&hid, &payment, &providerVal, &statusVal, &errMsg, &metadata, &payload, &createdAt) == nil {
@@ -1350,7 +1350,7 @@ func (a *App) collectAdminExportRows(ctx context.Context, kind string) ([]map[st
 		}
 	case "webhooks":
 		columns = []string{"id", "paymentId", "provider", "status", "errorMessage", "createdAt", "metadata", "payload"}
-		if q, err := a.DB.Query(ctx, `SELECT id, COALESCE(provider_payment_id,''), COALESCE(provider,''), COALESCE(status,''), COALESCE(error_message,''), COALESCE(metadata,''), COALESCE(payload,''), COALESCE(created_at::text,'') FROM billing_webhook_logs ORDER BY created_at DESC LIMIT 2000`); err == nil {
+		if q, err := a.DB.Query(ctx, `SELECT id, COALESCE(payment_id,''), COALESCE(provider,''), COALESCE(status,''), COALESCE(error_message,''), COALESCE(metadata,''), COALESCE(payload,''), COALESCE(created_at::text,'') FROM billing_webhook_logs ORDER BY created_at DESC LIMIT 2000`); err == nil {
 			for q.Next() {
 				var hid, payment, providerVal, statusVal, errMsg, metadata, payload, createdAt string
 				if q.Scan(&hid, &payment, &providerVal, &statusVal, &errMsg, &metadata, &payload, &createdAt) == nil {

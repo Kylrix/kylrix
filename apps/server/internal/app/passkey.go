@@ -379,6 +379,8 @@ func verifySignatureWithKey(pub crypto.PublicKey, alg int64, message, signature 
 			hash = crypto.SHA384
 		case -259:
 			hash = crypto.SHA512
+		case -37:
+			hash = crypto.SHA256
 		default:
 			return errors.New("unsupported RSA algorithm")
 		}
@@ -507,8 +509,13 @@ func verifyWebAuthnRegistration(regResp map[string]any, expectedChallenge, rpID,
 	if !ok {
 		return "", nil, 0, "", false, "", nil, errors.New("Invalid passkey registration response.")
 	}
-	authData, ok := bytesField(attestation, 2)
-	if !ok || len(authData) < 37 {
+	var authData []byte
+	if value, ok := attestation["authData"].([]byte); ok {
+		authData = value
+	} else if value, ok := attestation[int64(2)].([]byte); ok {
+		authData = value
+	}
+	if len(authData) < 37 {
 		return "", nil, 0, "", false, "", nil, errors.New("Invalid passkey registration response.")
 	}
 	rpHash := sha256.Sum256([]byte(rpID))
@@ -1557,15 +1564,12 @@ func verifyMasterpassRow(password, saltRaw, wrappedRaw string, meta map[string]a
 	iv := wrapped[:16]
 	ciphertext := wrapped[16:]
 	params := keychainParamsForMaster(meta)
-	isArgon := true
+	paramsArgon := masterParamsIndicate(params, "argon")
+	isArgon := paramsArgon || len(salt) == 32
 	if raw, ok := meta["isArgon"]; ok && raw != nil {
-		isArgon = boolValue(raw)
+		isArgon = boolValue(raw) || paramsArgon
 	} else if masterParamsIndicate(params, "pbkdf2") {
 		isArgon = false
-	} else if len(salt) == 32 || masterParamsIndicate(params, "argon") {
-		isArgon = true
-	} else if masterParamsIndicate(params, "argon") {
-		isArgon = true
 	}
 	keys := deriveMasterKey(password, salt, isArgon)
 	for _, key := range keys {
