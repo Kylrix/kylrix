@@ -132,7 +132,7 @@ function TagsPage() {
           action={!signedIn ? <SignInButton /> : undefined}
         />
       ) : (
-        <div className="flex flex-wrap justify-center gap-4">
+        <div className={`flex flex-wrap gap-4 ${source.length === 1 ? 'justify-center' : 'justify-start'}`}>
           {source.map((tag) => {
             const color = colorForTag(tag.tag)
             const openTag = () => openSearch(tag.tag)

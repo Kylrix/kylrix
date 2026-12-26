@@ -244,7 +244,7 @@ function FormsPage() {
           }
         />
       ) : (
-        <div className="flex flex-wrap justify-center gap-5">
+        <div className={`flex flex-wrap gap-5 ${scoped.length === 1 ? 'justify-center' : 'justify-start'}`}>
           {scoped.map((form) => {
             const encrypted = isCiphertext(form.title)
             const updatedDate = formatDateLabel(form.updatedAt || form.createdAt)

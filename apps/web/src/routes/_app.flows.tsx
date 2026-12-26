@@ -318,7 +318,7 @@ function FlowsPage() {
           }
         />
       ) : (
-        <div className="flex flex-wrap justify-center gap-4">
+        <div className={`flex flex-wrap gap-4 ${scopedFlows.length === 1 ? 'justify-center' : 'justify-start'}`}>
           {scopedFlows.map((flow) => {
             const updated = formatRelativeTime(flow.updatedAt)
             return (
@@ -434,7 +434,7 @@ function FlowsPage() {
           <p className="mt-1 text-sm text-white">
             Public flows shared by others. Install one to let it run here.
           </p>
-          <div className="mt-3 flex flex-wrap justify-center gap-4">
+          <div className={`mt-3 flex flex-wrap gap-4 ${discover.length === 1 ? 'justify-center' : 'justify-start'}`}>
             {discover.map((flow) => {
               const installed = installedIds.includes(flow.id)
               return (

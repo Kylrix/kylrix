@@ -175,7 +175,7 @@ export function FeedPage({
           }
         />
       ) : (
-        <div className="flex flex-wrap justify-center gap-4">
+        <div className={`flex flex-wrap gap-4 ${visible.length === 1 ? 'justify-center' : 'justify-start'}`}>
           {visible.map((item) => {
             const repostOf =
               typeof item.metadata?.repostOf === 'string' ? item.metadata.repostOf : null

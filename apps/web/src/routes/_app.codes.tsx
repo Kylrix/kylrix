@@ -795,7 +795,7 @@ function TotpPage() {
               description={`Switch back to ${defaultWorkspaceName} or another workspace to see your other auth codes.`}
             />
           ) : (
-            <ul className="flex flex-wrap items-stretch justify-center gap-4">
+            <ul className={`flex flex-wrap items-stretch gap-4 ${codes.length === 1 ? 'justify-center' : 'justify-start'}`}>
               {codes.map(({ item, fields }) => (
                 <TotpCard
                   key={item.id}

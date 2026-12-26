@@ -319,7 +319,7 @@ function IdeasPage() {
               <h2 className="px-1 pt-2 font-mono text-[11px] font-bold uppercase tracking-wider text-white">
                 Pinned
               </h2>
-              <div className="mt-3 flex flex-wrap justify-center gap-4">
+              <div className={`mt-3 flex flex-wrap gap-4 ${pinned.length === 1 ? 'justify-center' : 'justify-start'}`}>
                 {pinned.map((idea) => (
                   <div key={idea.id} className="w-full md:w-[calc((100%-1rem)/2)]">
                     <IdeaCard
@@ -340,7 +340,7 @@ function IdeasPage() {
                 All Ideas ({rest.length})
               </h2>
             )}
-            <div className={`flex flex-wrap justify-center gap-4 ${pinned.length > 0 ? 'mt-3' : ''}`}>
+            <div className={`flex flex-wrap gap-4 ${rest.length === 1 ? 'justify-center' : 'justify-start'} ${pinned.length > 0 ? 'mt-3' : ''}`}>
               {rest.map((idea) => (
                 <div key={idea.id} className="w-full md:w-[calc((100%-1rem)/2)]">
                   <IdeaCard
