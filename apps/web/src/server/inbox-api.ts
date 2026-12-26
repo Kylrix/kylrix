@@ -1,5 +1,7 @@
 import type { JsonObject } from '../lib/json-value'
+import { decryptInboxContent } from '../lib/inbox-crypto'
 import type { BearerAuth } from './pats'
+import { resolveManagedMek } from './seal-keys'
 import type {
   InboxChannel,
   InboxConversation,
@@ -73,11 +75,43 @@ function authAgentId(auth: BearerAuth): string | null {
   return auth.agentId ?? null
 }
 
-function conversationView(row: InboxConversation) {
+const INBOX_CIPHER_PREFIX = 'inbox-aes-gcm:'
+
+type InboxDecoder = (
+  content: string | null | undefined,
+  aad: string,
+) => Promise<{ content: string; decrypted: boolean }>
+
+function createInboxDecoder(userId: string): InboxDecoder {
+  let mekPromise: Promise<Uint8Array<ArrayBuffer> | null> | null = null
+  const loadMek = async (): Promise<Uint8Array<ArrayBuffer> | null> => {
+    try {
+      const resolved = await resolveManagedMek(userId)
+      return resolved ? Uint8Array.from(resolved.mek) : null
+    } catch {
+      return null
+    }
+  }
+  return async (content, aad) => {
+    const raw = content ?? ''
+    if (!raw.startsWith(INBOX_CIPHER_PREFIX)) return { content: raw, decrypted: false }
+    if (!mekPromise) mekPromise = loadMek()
+    const mek = await mekPromise
+    if (!mek) return { content: raw, decrypted: false }
+    const decoded = await decryptInboxContent(raw, mek, aad)
+    return decoded === null
+      ? { content: raw, decrypted: false }
+      : { content: decoded, decrypted: true }
+  }
+}
+
+async function conversationView(row: InboxConversation, decode: InboxDecoder) {
+  const preview = await decode(row.lastMessageText, `kylrix-inbox:${row.id}`)
   return {
     ...row,
     title: row.name,
-    lastMessage: row.lastMessageText ?? '',
+    lastMessageText: preview.content || null,
+    lastMessage: preview.content,
   }
 }
 
@@ -105,16 +139,20 @@ function parseParticipants(raw: unknown): ParticipantInput[] | null {
   return list.length > 0 ? list : null
 }
 
-function messageView(row: InboxMessage, userId: string) {
+async function messageView(row: InboxMessage, userId: string, decode: InboxDecoder) {
+  const decoded = await decode(row.content, `kylrix-inbox:${row.conversationId}`)
   return {
     ...row,
+    ...(decoded.decrypted ? { content: decoded.content, isEncrypted: false } : {}),
     mine: row.senderId === userId,
   }
 }
 
-function threadMessageView(row: InboxThreadMessage, userId: string) {
+async function threadMessageView(row: InboxThreadMessage, userId: string, decode: InboxDecoder) {
+  const decoded = await decode(row.content, `kylrix-inbox-thread:${row.threadId}`)
   return {
     ...row,
+    ...(decoded.decrypted ? { content: decoded.content, isEncrypted: false } : {}),
     mine: row.senderId === userId,
   }
 }
@@ -124,7 +162,7 @@ export async function inboxApiEnsureWorkspaceInbox(auth: BearerAuth, body: Recor
     workspaceId: optionalStr(body.workspaceId ?? body.projectId, 200),
     workspaceName: optionalStr(body.workspaceName ?? body.name, 120),
   })
-  return conversationView(conversation)
+  return conversationView(conversation, createInboxDecoder(auth.userId))
 }
 
 export async function inboxApiListConversations(
@@ -135,14 +173,15 @@ export async function inboxApiListConversations(
     limit: numberValue(opts.limit),
     authAgentId: authAgentId(auth),
   })
-  return rows.map(conversationView)
+  const decode = createInboxDecoder(auth.userId)
+  return Promise.all(rows.map((row) => conversationView(row, decode)))
 }
 
 export async function inboxApiGetConversation(auth: BearerAuth, conversationId: string) {
   const row = await getInboxConversation(auth.userId, conversationId, {
     authAgentId: authAgentId(auth),
   })
-  return conversationView(row)
+  return conversationView(row, createInboxDecoder(auth.userId))
 }
 
 export async function inboxApiCreateConversation(auth: BearerAuth, body: Record<string, unknown>) {
@@ -182,7 +221,11 @@ export async function inboxApiCreateConversation(auth: BearerAuth, body: Record<
   const sent = initial
     ? await inboxApiSendMessage(auth, conversation.id, { ...body, content: initial })
     : null
-  return { ...conversationView(conversation), conversationId: conversation.id, sent }
+  return {
+    ...(await conversationView(conversation, createInboxDecoder(auth.userId))),
+    conversationId: conversation.id,
+    sent,
+  }
 }
 
 export async function inboxApiDeleteConversation(auth: BearerAuth, conversationId: string) {
@@ -214,7 +257,8 @@ export async function inboxApiListMessages(
     asAgentId: optionalStr(opts.asAgentId, 200),
     authAgentId: authAgentId(auth),
   })
-  return rows.map((row) => messageView(row, auth.userId))
+  const decode = createInboxDecoder(auth.userId)
+  return Promise.all(rows.map((row) => messageView(row, auth.userId, decode)))
 }
 
 export async function inboxApiSendMessage(
@@ -242,7 +286,7 @@ export async function inboxApiSendMessage(
       ),
     },
   )
-  return messageView(row, auth.userId)
+  return messageView(row, auth.userId, createInboxDecoder(auth.userId))
 }
 
 export async function inboxApiListChannels(auth: BearerAuth, conversationId: string) {
@@ -325,7 +369,8 @@ export async function inboxApiListThreadMessages(
     limit: numberValue(limit),
     authAgentId: authAgentId(auth),
   })
-  return rows.map((row) => threadMessageView(row, auth.userId))
+  const decode = createInboxDecoder(auth.userId)
+  return Promise.all(rows.map((row) => threadMessageView(row, auth.userId, decode)))
 }
 
 export async function inboxApiSendThreadMessage(
@@ -343,7 +388,7 @@ export async function inboxApiSendThreadMessage(
     asAgentId: optionalStr(body.asAgentId, 200),
     authAgentId: authAgentId(auth),
   })
-  return threadMessageView(row, auth.userId)
+  return threadMessageView(row, auth.userId, createInboxDecoder(auth.userId))
 }
 
 export async function agentApiList(auth: BearerAuth, body: Record<string, unknown> = {}) {
