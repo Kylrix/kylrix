@@ -108,6 +108,35 @@ function serverOnlyClientStubs(): Plugin {
   }
 }
 
+// GO_ARCH routes all server-side RPC through the Go backend. Wrapping the
+// provider-side createServerRpc catches both HTTP /_serverFn calls and
+// in-process SSR route-loader calls without touching the client bundle.
+function goArchServerRpc(): Plugin {
+  const virtualId = '\0kylrix-go-arch-server-rpc'
+  const originalFile = fileURLToPath(import.meta.resolve('@tanstack/react-start/server-rpc'))
+  const wrapperFile = path.resolve(
+    path.dirname(fileURLToPath(import.meta.url)),
+    'src/server/go-arch/server-rpc.ts',
+  )
+  return {
+    name: 'kylrix:go-arch-server-rpc',
+    enforce: 'pre',
+    resolveId(source) {
+      if (this.environment?.name === 'client') return null
+      if (source === '@tanstack/react-start/server-rpc') return virtualId
+      return null
+    },
+    load(id) {
+      if (id !== virtualId) return null
+      return [
+        `import { createServerRpc as __kylrixOriginalCreateServerRpc } from ${JSON.stringify(originalFile)}`,
+        `import { wrapServerRpc } from ${JSON.stringify(wrapperFile)}`,
+        'export const createServerRpc = (meta, splitImportFn) => wrapServerRpc(__kylrixOriginalCreateServerRpc, meta, splitImportFn)',
+      ].join('\n')
+    },
+  }
+}
+
 // `workers-og` ships Cloudflare-style default wasm imports
 // (`import wasm from './*.wasm'`) that must resolve to a WebAssembly.Module.
 // Node's SSR loader cannot import bare `.wasm` files, so compile those assets
@@ -279,6 +308,7 @@ export default defineConfig(({ command }) => {
       cloudflareWorkersDevShim(selfHostBuild),
       ...(selfHostBuild ? [selfHostServerEntry()] : []),
       workersOgWasm(selfHostBuild),
+      goArchServerRpc(),
       serverOnlyClientStubs(),
     ],
   }

@@ -1,14 +1,6 @@
 import serverEntry from '@tanstack/react-start/server-entry'
 import { DurableObject } from 'cloudflare:workers'
-import { runDueScheduledJobs } from './server/scheduler'
-import { ensureDatabaseReady } from './server/db/client'
-import { ensureTrashSchema } from './server/db/migrate-trash'
-import { ensureFeedSchema } from './server/db/migrate-feed'
-import { withBackgroundContext } from './server/realtime'
-import { purgeExpiredTrash } from './server/trash.server'
-import { purgeInactiveUnverifiedAccounts } from './server/unverified-cleanup'
-import { ensureAtRestKeyReady } from './server/at-rest-init'
-import { backfillEncryptedAtRestValues } from './server/at-rest-backfill'
+import { isGoArchBackendPath, isGoArchEnabled, proxyToGo } from './server/go-arch'
 
 type RateLimitResult = { allowed: boolean; binding?: LimiterName }
 type RateLimitCheck = {
@@ -414,6 +406,35 @@ function withSecurityHeaders(response: Response, url: URL, request?: Request): R
   }
 }
 
+type StandardRuntime = {
+  ensureDatabaseReady: () => Promise<unknown>
+  ensureTrashSchema: () => Promise<unknown>
+  ensureFeedSchema: () => Promise<unknown>
+  ensureAtRestKeyReady: () => Promise<unknown>
+  withBackgroundContext: (waitUntil: ((promise: Promise<unknown>) => void) | undefined, fn: () => Promise<Response>) => Promise<Response>
+}
+
+let standardRuntimePromise: Promise<StandardRuntime> | undefined
+
+function loadStandardRuntime(): Promise<StandardRuntime> {
+  if (!standardRuntimePromise) {
+    standardRuntimePromise = Promise.all([
+      import('./server/db/client'),
+      import('./server/db/migrate-trash'),
+      import('./server/db/migrate-feed'),
+      import('./server/at-rest-init'),
+      import('./server/realtime'),
+    ]).then(([dbClient, migrateTrash, migrateFeed, atRestInit, realtime]) => ({
+      ensureDatabaseReady: dbClient.ensureDatabaseReady,
+      ensureTrashSchema: migrateTrash.ensureTrashSchema,
+      ensureFeedSchema: migrateFeed.ensureFeedSchema,
+      ensureAtRestKeyReady: atRestInit.ensureAtRestKeyReady,
+      withBackgroundContext: realtime.withBackgroundContext,
+    }))
+  }
+  return standardRuntimePromise
+}
+
 async function handleFetch(
   request: Request,
   env: WorkerEnv | undefined,
@@ -424,7 +445,48 @@ async function handleFetch(
   const path = url.pathname
   const started = Date.now()
 
+  if (isGoArchEnabled()) {
+    try {
+      if (isGoArchBackendPath(path)) return await proxyToGo(request)
+      const response = withSecurityHeaders(await serverEntry.fetch(request), url, request)
+      if (response.status >= 500) {
+        logEvent('error', 'request.server_error', {
+          mode: 'go_arch',
+          method,
+          path,
+          status: response.status,
+          durationMs: Date.now() - started,
+        })
+      }
+      return response
+    } catch (error) {
+      logEvent('error', 'request.unhandled_error', {
+        mode: 'go_arch',
+        method,
+        path,
+        durationMs: Date.now() - started,
+        message: error instanceof Error ? error.message : String(error),
+      })
+      return new Response(JSON.stringify({ error: 'internal_error' }), {
+        status: 500,
+        headers: {
+          'content-type': 'application/json',
+          'cache-control': 'no-store',
+          'x-content-type-options': 'nosniff',
+          'referrer-policy': 'strict-origin-when-cross-origin',
+        },
+      })
+    }
+  }
+
   try {
+    const {
+      ensureDatabaseReady,
+      ensureTrashSchema,
+      ensureFeedSchema,
+      ensureAtRestKeyReady,
+      withBackgroundContext,
+    } = await loadStandardRuntime()
     await ensureDatabaseReady().catch((error) => {
       logEvent('error', 'db.ready_failed', {
         message: error instanceof Error ? error.message : String(error),
@@ -514,7 +576,9 @@ function isJobMessage(body: unknown): body is { type: typeof JOB_MESSAGE_TYPE; r
 
 
 async function runAtRestBackfill(): Promise<void> {
+  if (isGoArchEnabled()) return
   try {
+    const { backfillEncryptedAtRestValues } = await import('./server/at-rest-backfill')
     const result = await backfillEncryptedAtRestValues({ budgetMs: 4_000, batchLimit: 100 })
     if (!result.completed || result.updated > 0) {
       logEvent('info', 'at_rest.backfill', { ...result })
@@ -527,6 +591,11 @@ async function runAtRestBackfill(): Promise<void> {
 }
 
 async function handleScheduled(controller: ScheduledController, env: WorkerEnv): Promise<void> {
+  if (isGoArchEnabled()) return
+  const [{ ensureTrashSchema }, { ensureFeedSchema }] = await Promise.all([
+    import('./server/db/migrate-trash'),
+    import('./server/db/migrate-feed'),
+  ])
   await ensureTrashSchema().catch(() => undefined)
   await ensureFeedSchema().catch(() => undefined)
   await runAtRestBackfill()
@@ -547,6 +616,7 @@ async function handleScheduled(controller: ScheduledController, env: WorkerEnv):
 
   if (!enqueued) {
     try {
+      const { runDueScheduledJobs } = await import('./server/scheduler')
       const result = await runDueScheduledJobs({ limit: 10, budgetMs: 30_000 })
       logEvent('info', 'jobs.direct_run', { ...result })
     } catch (error) {
@@ -557,6 +627,7 @@ async function handleScheduled(controller: ScheduledController, env: WorkerEnv):
   }
 
   try {
+    const { purgeExpiredTrash } = await import('./server/trash.server')
     const purged = await purgeExpiredTrash({ limit: 100, budgetMs: 10_000 })
     if (purged.total > 0 || !purged.done) {
       logEvent('info', 'trash.purged', { ...purged })
@@ -568,6 +639,7 @@ async function handleScheduled(controller: ScheduledController, env: WorkerEnv):
   }
 
   try {
+    const { purgeInactiveUnverifiedAccounts } = await import('./server/unverified-cleanup')
     const purged = await purgeInactiveUnverifiedAccounts({ limit: 25, budgetMs: 10_000 })
     if (purged.purged > 0 || purged.failed > 0 || !purged.done) {
       logEvent('info', 'unverified.purged', { ...purged })
@@ -580,6 +652,14 @@ async function handleScheduled(controller: ScheduledController, env: WorkerEnv):
 }
 
 async function handleQueue(batch: QueueBatch, _env: WorkerEnv): Promise<void> {
+  if (isGoArchEnabled()) {
+    for (const message of batch.messages) message.ack()
+    return
+  }
+  const [{ ensureTrashSchema }, { ensureFeedSchema }] = await Promise.all([
+    import('./server/db/migrate-trash'),
+    import('./server/db/migrate-feed'),
+  ])
   await ensureTrashSchema().catch(() => undefined)
   await ensureFeedSchema().catch(() => undefined)
   await runAtRestBackfill()
@@ -595,6 +675,7 @@ async function handleQueue(batch: QueueBatch, _env: WorkerEnv): Promise<void> {
   if (jobMessages.length === 0) return
 
   try {
+    const { runDueScheduledJobs } = await import('./server/scheduler')
     const result = await runDueScheduledJobs({ limit: 25, budgetMs: 30_000 })
     logEvent('info', 'jobs.processed', {
       queue: batch.queue,
@@ -612,6 +693,7 @@ async function handleQueue(batch: QueueBatch, _env: WorkerEnv): Promise<void> {
   }
 
   try {
+    const { purgeExpiredTrash } = await import('./server/trash.server')
     const purged = await purgeExpiredTrash({ limit: 100, budgetMs: 10_000 })
     if (purged.total > 0 || !purged.done) {
       logEvent('info', 'trash.purged', { queue: batch.queue, ...purged })
@@ -624,6 +706,7 @@ async function handleQueue(batch: QueueBatch, _env: WorkerEnv): Promise<void> {
   }
 
   try {
+    const { purgeInactiveUnverifiedAccounts } = await import('./server/unverified-cleanup')
     const purged = await purgeInactiveUnverifiedAccounts({ limit: 25, budgetMs: 10_000 })
     if (purged.purged > 0 || purged.failed > 0 || !purged.done) {
       logEvent('info', 'unverified.purged', { queue: batch.queue, ...purged })
@@ -637,6 +720,7 @@ async function handleQueue(batch: QueueBatch, _env: WorkerEnv): Promise<void> {
 }
 
 export async function runMaintenanceTick(): Promise<void> {
+  if (isGoArchEnabled()) return
   await handleScheduled({ scheduledTime: Date.now(), cron: 'selfhost-interval' }, {})
 }
 

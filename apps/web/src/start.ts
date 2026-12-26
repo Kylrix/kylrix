@@ -1,4 +1,5 @@
 import { createCsrfMiddleware, createMiddleware, createStart } from '@tanstack/react-start'
+import { isGoArchEnabled } from './server/go-arch'
 
 const csrfMiddleware = createCsrfMiddleware({
   filter: (ctx) => ctx.handlerType === 'serverFn',
@@ -81,5 +82,5 @@ const auditFunctionMiddleware = createMiddleware({ type: 'function' }).server(
 
 export const startInstance = createStart(() => ({
   requestMiddleware: [csrfMiddleware],
-  functionMiddleware: [auditFunctionMiddleware],
+  functionMiddleware: isGoArchEnabled() ? [] : [auditFunctionMiddleware],
 }))

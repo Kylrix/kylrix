@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -150,11 +151,20 @@ func (s *Server) applyCORS(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Vary", "Origin")
 	w.Header().Set("Access-Control-Allow-Methods", "GET,POST,PUT,PATCH,DELETE,OPTIONS")
 	w.Header().Set("Access-Control-Allow-Headers", "Authorization,Content-Type,X-API-Key,X-Request-Id,X-Mek,X-Kylrix-Agent-Token")
+	w.Header().Set("Access-Control-Allow-Credentials", "true")
 	w.Header().Set("Access-Control-Max-Age", "600")
 }
 
 func (rc *requestContext) dispatch() {
 	path := rc.r.URL.Path
+	if strings.HasPrefix(path, "/_kylrix/rpc/") {
+		rc.handleRPC(strings.TrimPrefix(path, "/_kylrix/rpc/"))
+		return
+	}
+	if path == "/api/auth" || strings.HasPrefix(path, "/api/auth/") {
+		rc.handleBetterAuth(strings.TrimPrefix(strings.TrimPrefix(path, "/api/auth"), "/"))
+		return
+	}
 	if path == "/health" || path == "/api/health" || path == "/api/v1/health" {
 		rc.handleHealth()
 		return
@@ -295,6 +305,26 @@ func extractToken(r *http.Request) string {
 	}
 	if apiKey := strings.TrimSpace(r.Header.Get("X-API-Key")); apiKey != "" {
 		return apiKey
+	}
+	return sessionCookieToken(r)
+}
+
+func sessionCookieToken(r *http.Request) string {
+	for _, name := range []string{"__Secure-better-auth.session_token", "better-auth.session_token", "kylrix_session"} {
+		cookie, err := r.Cookie(name)
+		if err != nil || cookie == nil {
+			continue
+		}
+		raw := strings.TrimSpace(cookie.Value)
+		if decoded, decodeErr := url.QueryUnescape(raw); decodeErr == nil {
+			raw = strings.TrimSpace(decoded)
+		}
+		if index := strings.LastIndex(raw, "."); index > 0 {
+			raw = raw[:index]
+		}
+		if raw != "" {
+			return raw
+		}
 	}
 	return ""
 }
