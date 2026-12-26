@@ -44,6 +44,9 @@ export function FeedDetailSidebar({
   const shell = useShellSession()
   const signedIn = Boolean(shell.user)
   const isOwner = Boolean(shell.user?.id && item?.userId && shell.user.id === item.userId)
+  const isArticleItem = Boolean(
+    item && (item.category === 'article' || item.href?.startsWith('/article/')),
+  )
   const { open: openLogin } = useLoginDrawer()
   const [comments, setComments] = useState<FeedComment[]>([])
   const [commentsLoading, setCommentsLoading] = useState(true)
@@ -193,7 +196,12 @@ export function FeedDetailSidebar({
     if (!base || busy) return
     setBusy(true)
     try {
-      await persist({ title: editTitle.trim() || 'Untitled update', body: editBody })
+      if (isArticleItem) {
+        await persist({ title: editTitle.trim() || 'Untitled article', body: editBody })
+      } else {
+        const title = editBody.replace(/\s+/g, ' ').trim().slice(0, 120) || 'Untitled update'
+        await persist({ title, body: editBody })
+      }
       setEditing(false)
     } finally {
       setBusy(false)
@@ -219,10 +227,7 @@ export function FeedDetailSidebar({
     }
   }
 
-  const articleHref =
-    item && (item.category === 'article' || item.href?.startsWith('/article/'))
-      ? item.href || `/article/${item.sourceId}`
-      : null
+  const articleHref = isArticleItem ? item?.href || `/article/${item?.sourceId}` : null
 
   return (
     <SidebarFrame
@@ -350,17 +355,19 @@ export function FeedDetailSidebar({
 
           {editing ? (
             <>
-              <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3">
-                <SidebarLabel>Title</SidebarLabel>
-                <input
-                  value={editTitle}
-                  onChange={(event) => setEditTitle(event.target.value)}
-                  maxLength={206}
-                  className="mt-2 w-full rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2.5 text-[16px] font-black text-white outline-none focus:border-[var(--ob-border-strong)] [font-family:var(--font-display)]"
-                />
-              </div>
+              {isArticleItem && (
+                <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3">
+                  <SidebarLabel>Title</SidebarLabel>
+                  <input
+                    value={editTitle}
+                    onChange={(event) => setEditTitle(event.target.value)}
+                    maxLength={206}
+                    className="mt-2 w-full rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2.5 text-[16px] font-black text-white outline-none focus:border-[var(--ob-border-strong)] [font-family:var(--font-display)]"
+                  />
+                </div>
+              )}
               <div className="flex flex-col gap-2">
-                <SidebarLabel>Body</SidebarLabel>
+                <SidebarLabel>{isArticleItem ? 'Article content' : 'Post'}</SidebarLabel>
                 <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-4 py-2 transition-colors focus-within:border-[#6366F1]/50">
                   <MarkdownEditor
                     value={editBody}
@@ -373,13 +380,23 @@ export function FeedDetailSidebar({
             </>
           ) : (
             <article className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4">
-              <h1 className="break-words text-xl font-black leading-tight tracking-tight text-white [font-family:var(--font-display)]">
-                {item.title || 'Untitled update'}
-              </h1>
-              {item.body.trim() ? (
-                <MarkdownContent content={item.body} className="mt-4 text-sm leading-7 text-white" />
+              {isArticleItem ? (
+                <>
+                  <h1 className="break-words text-xl font-black leading-tight tracking-tight text-white [font-family:var(--font-display)]">
+                    {item.title || 'Untitled article'}
+                  </h1>
+                  {item.body.trim() ? (
+                    <MarkdownContent content={item.body} className="mt-4 text-sm leading-7 text-white" />
+                  ) : (
+                    <p className="mt-3 text-sm leading-6 text-white">No content for this article yet.</p>
+                  )}
+                </>
+              ) : item.body.trim() ? (
+                <MarkdownContent content={item.body} className="text-sm leading-7 text-white" />
               ) : (
-                <p className="mt-3 text-sm leading-6 text-white">No body text for this post.</p>
+                <p className="text-sm leading-6 text-white">
+                  {item.title || 'No content for this post.'}
+                </p>
               )}
             </article>
           )}

@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from '@tanstack/react-router'
-import { BookOpen, ChevronDown, FileText, Newspaper, Pin, Plus, Repeat2, Rss } from 'lucide-react'
+import { BookOpen, FileText, Pin, Plus, Repeat2, Rss } from 'lucide-react'
 import { EmptyState } from '../shell/PageHeader'
 import { FeedComposer } from './FeedComposer'
 import { FeedInteractionBar } from './FeedInteractions'
@@ -73,8 +73,6 @@ export function FeedPage({
   const { openDetail } = useObjectSidebar()
   const [composer, setComposer] = useState<'post' | 'article' | null>(null)
   const [newPostNonce, setNewPostNonce] = useState(0)
-  const [createOpen, setCreateOpen] = useState(false)
-  const createMenuRef = useRef<HTMLDivElement>(null)
 
   const { rows: feedRows, refresh: refreshFeed } = useLocalFirstCollection<FeedItem>({
     cacheName: 'feed',
@@ -104,22 +102,6 @@ export function FeedPage({
     window.addEventListener('kylrix:feed-new', onNew)
     return () => window.removeEventListener('kylrix:feed-new', onNew)
   }, [signedIn, openLogin])
-
-  useEffect(() => {
-    if (!createOpen) return
-    const onPointerDown = (event: PointerEvent) => {
-      if (!createMenuRef.current?.contains(event.target as Node)) setCreateOpen(false)
-    }
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setCreateOpen(false)
-    }
-    window.addEventListener('pointerdown', onPointerDown)
-    window.addEventListener('keydown', onKeyDown)
-    return () => {
-      window.removeEventListener('pointerdown', onPointerDown)
-      window.removeEventListener('keydown', onKeyDown)
-    }
-  }, [createOpen])
 
   useEffect(() => {
     if (!focusId) return
@@ -155,7 +137,6 @@ export function FeedPage({
   }, [allItems])
 
   const openComposer = (mode: 'post' | 'article') => {
-    setCreateOpen(false)
     if (!signedIn) {
       openLogin()
       return
@@ -168,53 +149,14 @@ export function FeedPage({
     <div className="flex w-full flex-col gap-5">
       <div className="flex w-full flex-wrap items-center justify-between gap-3">
         <InboxSectionTabs active="feed" />
-        <div ref={createMenuRef} className="relative">
-          <button
-            type="button"
-            onClick={() => {
-              if (!signedIn) {
-                openLogin()
-                return
-              }
-              setCreateOpen((value) => !value)
-            }}
-            aria-haspopup="menu"
-            aria-expanded={createOpen}
-            className="inline-flex items-center gap-2 rounded-xl border border-[#6366F1] bg-[#6366F1] px-4 py-2.5 text-xs font-extrabold text-white shadow-[0_4px_12px_rgba(99,102,241,0.25)] transition-all hover:bg-[#5254E8] active:scale-95"
-          >
-            <Plus size={15} strokeWidth={2.5} />
-            <span>Create</span>
-            <ChevronDown
-              size={13}
-              className={`transition-transform ${createOpen ? 'rotate-180' : ''}`}
-            />
-          </button>
-          {createOpen && (
-            <div
-              role="menu"
-              className="ob-depth-card absolute top-[calc(100%+6px)] right-0 z-[1200] w-44 overflow-hidden rounded-2xl border border-white/20 bg-[var(--ob-surface)] p-1.5"
-            >
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => openComposer('post')}
-                className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-bold text-white transition-colors hover:bg-[var(--ob-hover)]"
-              >
-                <Rss size={15} />
-                <span>Post</span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => openComposer('article')}
-                className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-bold text-white transition-colors hover:bg-[var(--ob-hover)]"
-              >
-                <Newspaper size={15} />
-                <span>Article</span>
-              </button>
-            </div>
-          )}
-        </div>
+        <button
+          type="button"
+          onClick={() => openComposer('post')}
+          className="inline-flex items-center gap-2 rounded-xl border border-[#6366F1] bg-[#6366F1] px-4 py-2.5 text-xs font-extrabold text-white shadow-[0_4px_12px_rgba(99,102,241,0.25)] transition-all hover:bg-[#5254E8] active:scale-95"
+        >
+          <Plus size={15} strokeWidth={2.5} />
+          <span>Create</span>
+        </button>
       </div>
 
       {visible.length === 0 ? (
@@ -274,6 +216,7 @@ export function FeedPage({
         workspaceId={workspaceId}
         onClose={() => setComposer(null)}
         onLocalCreated={() => refreshFeed(true)}
+        onSwitchMode={(mode) => setComposer(mode)}
       />
       <FeedComposer
         open={composer === 'article'}
@@ -281,6 +224,7 @@ export function FeedPage({
         workspaceId={workspaceId}
         onClose={() => setComposer(null)}
         onLocalCreated={() => refreshFeed(true)}
+        onSwitchMode={(mode) => setComposer(mode)}
       />
     </div>
   )
@@ -306,7 +250,9 @@ function FeedCard({
   const accent = item.coverColor || CATEGORY_ACCENTS[item.category] || '#6366F1'
   const isArticle = item.category === 'article' || item.href?.startsWith('/article/')
   const articleHref = item.href || `/article/${item.sourceId || item.id}`
-  const excerpt = item.summary || item.body.replace(/[#>*_`~\-[\]()!]/g, ' ').replace(/\s+/g, ' ').trim()
+  const bodyText = item.body.replace(/[#>*_`~\-[\]()!]/g, ' ').replace(/\s+/g, ' ').trim()
+  const excerpt = item.summary || bodyText
+  const postText = bodyText || item.title || 'Untitled update'
   const repostOf = typeof item.metadata?.repostOf === 'string' ? item.metadata.repostOf : null
   const repostedHandle =
     typeof item.metadata?.repostOfHandle === 'string' ? item.metadata.repostOfHandle : null
@@ -378,12 +324,20 @@ function FeedCard({
                 : 'Reposted'}
           </div>
         )}
-        <h2 className="line-clamp-2 break-words font-display text-[0.95rem] font-black leading-[1.25] text-white sm:text-[1rem]">
-          {item.title || 'Untitled update'}
-        </h2>
-        {excerpt && (
-          <p className="mt-1.5 line-clamp-3 break-words text-[0.8125rem] font-medium leading-relaxed text-white sm:text-sm">
-            {excerpt}
+        {isArticle ? (
+          <>
+            <h2 className="line-clamp-2 break-words font-display text-[0.95rem] font-black leading-[1.25] text-white sm:text-[1rem]">
+              {item.title || 'Untitled article'}
+            </h2>
+            {excerpt && (
+              <p className="mt-1.5 line-clamp-3 break-words text-[0.8125rem] font-medium leading-relaxed text-white sm:text-sm">
+                {excerpt}
+              </p>
+            )}
+          </>
+        ) : (
+          <p className="line-clamp-6 break-words text-[0.875rem] font-medium leading-relaxed text-white sm:text-[0.9375rem]">
+            {postText}
           </p>
         )}
 

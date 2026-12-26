@@ -1,11 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { Newspaper, Rss } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { ChevronDown, Newspaper, Paperclip, Rss, SlidersHorizontal } from 'lucide-react'
 import { useRouter } from '@tanstack/react-router'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { useSidebarPanel } from '../sidebar/NativeSidebar'
 import {
-  SidebarCard,
-  SidebarClearButton,
   SidebarDoneButton,
   SidebarFrame,
   SidebarGhostButton,
@@ -51,11 +49,13 @@ function FeedComposerContent({
   mode,
   workspaceId,
   onLocalCreated,
+  onSwitchMode,
 }: {
   api: SidebarLayerApi
   mode: FeedComposerMode
   workspaceId: string | null
   onLocalCreated?: (kind: 'feed' | 'article', id: string) => void
+  onSwitchMode?: (mode: FeedComposerMode) => void
 }) {
   const router = useRouter()
   const shell = useShellSession()
@@ -65,9 +65,9 @@ function FeedComposerContent({
   const [coverColor, setCoverColor] = useState<string>('#6366F1')
   const [selected, setSelected] = useState<Record<string, FeedAttachmentInput>>({})
   const [filter, setFilter] = useState('')
+  const [panel, setPanel] = useState<'attach' | 'options' | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const createdRef = useRef(false)
 
   const ideaRows = useCachedRows<SourceRow>('ideas')
   const goalRows = useCachedRows<SourceRow>('goals')
@@ -180,24 +180,19 @@ function FeedComposerContent({
     })
   }
 
-  const reset = () => {
-    setTitle('')
-    setBody('')
-    setCategory('update')
-    setCoverColor('#6366F1')
-    setSelected({})
-    setFilter('')
-    setError(null)
-  }
-
   const submit = async () => {
     if (busy) return
     if (!shell.user?.id) {
       setError('Sign in to publish to the feed.')
       return
     }
-    if (!title.trim() && !body.trim()) {
-      setError(mode === 'article' ? 'Give the article a title or opening content.' : 'Write something before posting.')
+    if (mode === 'article') {
+      if (!title.trim() && !body.trim()) {
+        setError('Give the article a title or opening content.')
+        return
+      }
+    } else if (!body.trim()) {
+      setError('Write something before posting.')
       return
     }
     setError(null)
@@ -214,14 +209,12 @@ function FeedComposerContent({
         await saveLocalIdea(idea)
         await enqueuePending('idea', idea.id, 'upsert')
         nudgeSync()
-        createdRef.current = true
         onLocalCreated?.('article', idea.id)
         api.close()
         void router.navigate({ to: '/article/$id', params: { id: idea.id } })
         return
       }
       const item = buildLocalFeedItem({
-        title: title.trim(),
         body,
         category,
         coverColor,
@@ -234,7 +227,6 @@ function FeedComposerContent({
       await saveLocalFeedItem(item)
       await enqueuePending('feed', item.id, 'upsert')
       nudgeSync()
-      createdRef.current = true
       onLocalCreated?.('feed', item.id)
       api.close()
     } catch (caught) {
@@ -245,38 +237,32 @@ function FeedComposerContent({
   }
 
   const cancel = () => {
-    if (!createdRef.current && (title.trim() || body.trim())) {
-      // The composer creates local objects only on publish, so cancel is clean.
-    }
     api.close()
   }
-
-  useEffect(
-    () => () => {
-      createdRef.current = false
-    },
-    [],
-  )
 
   const isArticle = mode === 'article'
   const accent = isArticle ? '#F59E0B' : '#6366F1'
   const Icon = isArticle ? Newspaper : Rss
+  const canSubmit = isArticle ? Boolean(title.trim() || body.trim()) : Boolean(body.trim())
+  const selectedCount = Object.keys(selected).length
+  const togglePanel = (next: 'attach' | 'options') => {
+    setPanel((current) => (current === next ? null : next))
+  }
 
   return (
     <SidebarFrame
       icon={<Icon size={15} />}
       accent={accent}
-      title={isArticle ? 'New Article' : 'New Feed Post'}
-      subtitle={isArticle ? 'Public · A long-form idea with optional chapters' : 'Public · Share an update, progress, or attached work'}
+      title={isArticle ? 'New Article' : 'New Post'}
+      subtitle={isArticle ? 'Public · A long-form idea with optional chapters' : 'Public'}
       onClose={cancel}
-      headerActions={<SidebarClearButton onClick={() => { reset(); api.close() }} disabled={busy} label="Clear" />}
       footer={
         <div className="flex items-center justify-end gap-2">
           <SidebarGhostButton onClick={cancel} disabled={busy}>Cancel</SidebarGhostButton>
           <SidebarDoneButton
             onClick={() => void submit()}
             busy={busy}
-            disabled={!title.trim() && !body.trim()}
+            disabled={!canSubmit}
             label={isArticle ? 'Create article' : 'Publish'}
             accent={accent}
           />
@@ -290,16 +276,18 @@ function FeedComposerContent({
         }}
         className="flex flex-col gap-4"
       >
-        <SidebarTitleField
-          value={title}
-          onChange={setTitle}
-          maxLength={206}
-          placeholder={isArticle ? 'Article title…' : 'What are you sharing?'}
-          label={isArticle ? 'Article Title' : 'Post Title'}
-        />
+        {isArticle && (
+          <SidebarTitleField
+            value={title}
+            onChange={setTitle}
+            maxLength={206}
+            placeholder="Article title…"
+            label="Article Title"
+          />
+        )}
 
         <div className="flex flex-col gap-2">
-          <SidebarLabel>{isArticle ? 'Article content' : 'Body'}</SidebarLabel>
+          {isArticle && <SidebarLabel>Article content</SidebarLabel>}
           <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-4 py-2 transition-colors focus-within:border-[#6366F1]/50">
             <MarkdownEditor
               value={body}
@@ -307,106 +295,173 @@ function FeedComposerContent({
               placeholder={
                 isArticle
                   ? 'Write the opening of your article. Add chapters after publishing…'
-                  : 'Write an update, share progress, or explain what you attached…'
+                  : 'Write a post…'
               }
-              minHeight={isArticle ? 360 : 240}
+              minHeight={isArticle ? 360 : 180}
               autoFocus
             />
           </div>
         </div>
 
         {!isArticle && (
-          <div className="grid gap-4 sm:grid-cols-2">
-            <SidebarCard>
-              <SidebarLabel>Category</SidebarLabel>
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                {CATEGORY_OPTIONS.map((option) => (
-                  <button
-                    key={option.value}
-                    type="button"
-                    onClick={() => setCategory(option.value)}
-                    className={`rounded-lg border px-2.5 py-1 font-mono text-[10px] font-black uppercase tracking-wider transition-colors ${
-                      category === option.value
-                        ? 'border-[#6366F1]/60 bg-[#6366F1]/20 text-white'
-                        : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-[var(--ob-border-strong)]'
-                    }`}
-                  >
-                    {option.label}
-                  </button>
-                ))}
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => togglePanel('attach')}
+                aria-expanded={panel === 'attach'}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-[11px] font-bold text-white transition-colors ${
+                  panel === 'attach'
+                    ? 'border-white/40 bg-[var(--ob-surface)]'
+                    : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] hover:border-[var(--ob-border-strong)]'
+                }`}
+              >
+                <Paperclip size={13} />
+                <span>Attach</span>
+                {selectedCount > 0 && (
+                  <span className="rounded-md bg-[#6366F1]/25 px-1.5 py-0.5 font-mono text-[9px] font-black">
+                    {selectedCount}
+                  </span>
+                )}
+                <ChevronDown
+                  size={12}
+                  className={`transition-transform ${panel === 'attach' ? 'rotate-180' : ''}`}
+                />
+              </button>
+              <button
+                type="button"
+                onClick={() => togglePanel('options')}
+                aria-expanded={panel === 'options'}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-[11px] font-bold text-white transition-colors ${
+                  panel === 'options'
+                    ? 'border-white/40 bg-[var(--ob-surface)]'
+                    : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] hover:border-[var(--ob-border-strong)]'
+                }`}
+              >
+                <SlidersHorizontal size={13} />
+                <span>Options</span>
+                <ChevronDown
+                  size={12}
+                  className={`transition-transform ${panel === 'options' ? 'rotate-180' : ''}`}
+                />
+              </button>
+              {onSwitchMode && (
+                <button
+                  type="button"
+                  onClick={() => onSwitchMode('article')}
+                  className="ml-auto inline-flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-[11px] font-bold text-white transition-colors hover:bg-white/[0.06]"
+                >
+                  <Newspaper size={13} />
+                  <span>Write article</span>
+                </button>
+              )}
+            </div>
+
+            {panel === 'options' && (
+              <div className="grid gap-4 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4 sm:grid-cols-2">
+                <div>
+                  <SidebarLabel>Category</SidebarLabel>
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    {CATEGORY_OPTIONS.map((option) => (
+                      <button
+                        key={option.value}
+                        type="button"
+                        onClick={() => setCategory(option.value)}
+                        className={`rounded-lg border px-2.5 py-1 font-mono text-[10px] font-black uppercase tracking-wider transition-colors ${
+                          category === option.value
+                            ? 'border-[#6366F1]/60 bg-[#6366F1]/20 text-white'
+                            : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-[var(--ob-border-strong)]'
+                        }`}
+                      >
+                        {option.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <SidebarLabel>Accent</SidebarLabel>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {COVER_COLORS.map((color) => (
+                      <button
+                        key={color}
+                        type="button"
+                        aria-label={`Use accent ${color}`}
+                        onClick={() => setCoverColor(color)}
+                        className={`h-7 w-7 rounded-full border-2 transition-transform active:scale-90 ${
+                          coverColor === color ? 'scale-110 border-white' : 'border-transparent'
+                        }`}
+                        style={{ backgroundColor: color }}
+                      />
+                    ))}
+                  </div>
+                </div>
               </div>
-            </SidebarCard>
-            <SidebarCard>
-              <SidebarLabel>Accent</SidebarLabel>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {COVER_COLORS.map((color) => (
-                  <button
-                    key={color}
-                    type="button"
-                    aria-label={`Use accent ${color}`}
-                    onClick={() => setCoverColor(color)}
-                    className={`h-7 w-7 rounded-full border-2 transition-transform active:scale-90 ${
-                      coverColor === color ? 'scale-110 border-white' : 'border-transparent'
-                    }`}
-                    style={{ backgroundColor: color }}
-                  />
-                ))}
+            )}
+
+            {panel === 'attach' && (
+              <div className="flex flex-col gap-3 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <SidebarLabel>Attach an article, idea, goal…</SidebarLabel>
+                  <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-white">
+                    {selectedCount} selected
+                  </span>
+                </div>
+                <input
+                  value={filter}
+                  onChange={(event) => setFilter(event.target.value)}
+                  placeholder="Filter your ideas, goals, forms…"
+                  className="w-full rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2 text-xs text-white outline-none placeholder:text-white focus:border-[var(--ob-border-strong)]"
+                />
+                <div className="max-h-[260px] overflow-y-auto rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)]">
+                  {options.length === 0 ? (
+                    <p className="p-4 text-center text-xs text-white">
+                      No cached objects available yet. Open Ideas, Goals, or Forms once and they will appear here.
+                    </p>
+                  ) : (
+                    <div className="divide-y divide-white/10">
+                      {options.map((option) => {
+                        const key = `${option.entityKind}:${option.entityId}`
+                        const active = Boolean(selected[key])
+                        return (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() => toggleAttachment(option)}
+                            className={`flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors ${
+                              active ? 'bg-[#6366F1]/15' : 'hover:bg-white/[0.04]'
+                            }`}
+                          >
+                            <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                              active ? 'border-[#6366F1] bg-[#6366F1]' : 'border-white/30'
+                            }`}>
+                              {active ? <span className="h-1.5 w-1.5 rounded-full bg-white" /> : null}
+                            </span>
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-xs font-bold text-white">{option.label}</span>
+                              <span className="block font-mono text-[9px] uppercase tracking-wider text-white">
+                                {option.kindLabel}
+                              </span>
+                            </span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
               </div>
-            </SidebarCard>
+            )}
           </div>
         )}
 
-        {!isArticle && (
-          <div className="flex flex-col gap-3 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4">
-            <div className="flex items-center justify-between gap-2">
-              <SidebarLabel>Attach objects</SidebarLabel>
-              <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-white">
-                {Object.keys(selected).length} selected
-              </span>
-            </div>
-            <input
-              value={filter}
-              onChange={(event) => setFilter(event.target.value)}
-              placeholder="Filter your ideas, goals, forms…"
-              className="w-full rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2 text-xs text-white outline-none placeholder:text-white focus:border-[var(--ob-border-strong)]"
-            />
-            <div className="max-h-[260px] overflow-y-auto rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)]">
-              {options.length === 0 ? (
-                <p className="p-4 text-center text-xs text-white">
-                  No cached objects available yet. Open Ideas, Goals, or Forms once and they will appear here.
-                </p>
-              ) : (
-                <div className="divide-y divide-white/10">
-                  {options.map((option) => {
-                    const key = `${option.entityKind}:${option.entityId}`
-                    const active = Boolean(selected[key])
-                    return (
-                      <button
-                        key={key}
-                        type="button"
-                        onClick={() => toggleAttachment(option)}
-                        className={`flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors ${
-                          active ? 'bg-[#6366F1]/15' : 'hover:bg-white/[0.04]'
-                        }`}
-                      >
-                        <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
-                          active ? 'border-[#6366F1] bg-[#6366F1]' : 'border-white/30'
-                        }`}>
-                          {active ? <span className="h-1.5 w-1.5 rounded-full bg-white" /> : null}
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-xs font-bold text-white">{option.label}</span>
-                          <span className="block font-mono text-[9px] uppercase tracking-wider text-white">
-                            {option.kindLabel}
-                          </span>
-                        </span>
-                      </button>
-                    )
-                  })}
-                </div>
-              )}
-            </div>
-          </div>
+        {isArticle && onSwitchMode && (
+          <button
+            type="button"
+            onClick={() => onSwitchMode('post')}
+            className="inline-flex w-fit items-center gap-1.5 rounded-xl px-1 py-1 text-[11px] font-bold text-white transition-colors hover:text-white"
+          >
+            <Rss size={13} />
+            <span>Write a post instead</span>
+          </button>
         )}
 
         {error && (
@@ -425,12 +480,14 @@ export function FeedComposer({
   onClose,
   workspaceId,
   onLocalCreated,
+  onSwitchMode,
 }: {
   open: boolean
   mode: FeedComposerMode
   onClose: () => void
   workspaceId: string | null
   onLocalCreated?: (kind: 'feed' | 'article', id: string) => void
+  onSwitchMode?: (mode: FeedComposerMode) => void
 }) {
   useSidebarPanel(open, {
     key: mode === 'article' ? 'feed-article-composer' : 'feed-post-composer',
@@ -444,6 +501,7 @@ export function FeedComposer({
         mode={mode}
         workspaceId={workspaceId}
         onLocalCreated={onLocalCreated}
+        onSwitchMode={onSwitchMode}
       />
     ),
   })
