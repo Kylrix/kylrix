@@ -230,48 +230,93 @@ const INDEXES = [
   'CREATE INDEX IF NOT EXISTS feed_reposts_user_idx ON feed_reposts(user_id)',
 ]
 
-async function tableColumns(table: string): Promise<Set<string> | null> {
-  try {
-    const info = await db.$client.execute(`PRAGMA table_info(${table})`)
-    const rows = info.rows as unknown as Array<Record<string, unknown>>
-    if (rows.length === 0) return null
-    return new Set(rows.map((row) => String(row.name ?? '')).filter(Boolean))
-  } catch {
-    return null
+async function existingColumns(): Promise<Map<string, Set<string>>> {
+  const info = await db.$client.execute(
+    `SELECT m.name AS table_name, p.name AS column_name
+     FROM sqlite_master AS m
+     JOIN pragma_table_info(m.name) AS p
+     WHERE m.type = 'table'`,
+  )
+  const columns = new Map<string, Set<string>>()
+  for (const row of info.rows as unknown as Array<Record<string, unknown>>) {
+    const table = String(row.table_name ?? '')
+    const column = String(row.column_name ?? '')
+    if (!table || !column) continue
+    let set = columns.get(table)
+    if (!set) {
+      set = new Set()
+      columns.set(table, set)
+    }
+    set.add(column)
   }
+  return columns
 }
 
-async function ensureTable(definition: TableDef): Promise<void> {
-  const existing = await tableColumns(definition.name)
-  if (!existing) {
-    await db.$client.execute(definition.ddl)
-    return
+async function executeStatements(statements: string[]): Promise<void> {
+  if (statements.length === 0) return
+  const client = db.$client as unknown as {
+    batch?: (statements: string[], mode?: 'write' | 'read') => Promise<unknown>
   }
-  const missing = definition.columns.filter((column) => !existing.has(column))
-  if (missing.length === 0) return
-  if (definition.resetOnMismatch) {
-    await db.$client.execute(`DROP TABLE ${definition.name}`)
-    await db.$client.execute(definition.ddl)
-    return
-  }
-  const defs = FEED_TEXT_COLUMN_DEFS[definition.name]
-  for (const column of missing) {
-    const columnDef = defs[column]
-    if (!columnDef) {
-      throw new Error(`Feed table ${definition.name} is missing column ${column}`)
+  if (typeof client.batch === 'function') {
+    try {
+      await client.batch(statements, 'write')
+      return
+    } catch {
+      /* fall back to statement-by-statement to tolerate concurrent alters */
     }
-    await db.$client.execute(`ALTER TABLE ${definition.name} ADD COLUMN ${column} ${columnDef}`)
+  }
+  for (const statement of statements) {
+    try {
+      await db.$client.execute(statement)
+    } catch (error) {
+      if (statement.startsWith('ALTER TABLE ')) continue
+      throw error
+    }
   }
 }
 
 async function migrateFeedSchema(): Promise<void> {
-  for (const table of TABLES) {
-    await ensureTable(table)
+  const columns = await existingColumns()
+  const statements: string[] = []
+  for (const definition of TABLES) {
+    const existing = columns.get(definition.name)
+    if (!existing) {
+      statements.push(definition.ddl)
+      continue
+    }
+    const missing = definition.columns.filter((column) => !existing.has(column))
+    if (missing.length === 0) continue
+    if (definition.resetOnMismatch) {
+      statements.push(`DROP TABLE ${definition.name}`, definition.ddl)
+      continue
+    }
+    const defs = FEED_TEXT_COLUMN_DEFS[definition.name]
+    for (const column of missing) {
+      const columnDef = defs[column]
+      if (!columnDef) {
+        throw new Error(`Feed table ${definition.name} is missing column ${column}`)
+      }
+      statements.push(
+        `ALTER TABLE ${definition.name} ADD COLUMN ${column} ${columnDef}`,
+      )
+    }
   }
   for (const [table, column, definition] of COLUMN_MIGRATIONS) {
-    const existing = await tableColumns(table)
+    const existing = columns.get(table)
     if (existing && !existing.has(column)) {
-      await db.$client.execute(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`)
+      statements.push(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`)
+    }
+  }
+  await executeStatements(statements)
+  const client = db.$client as unknown as {
+    batch?: (statements: string[], mode?: 'write' | 'read') => Promise<unknown>
+  }
+  if (typeof client.batch === 'function') {
+    try {
+      await client.batch(INDEXES, 'write')
+      return
+    } catch {
+      /* create indexes individually so one legacy conflict cannot block the rest */
     }
   }
   for (const statement of INDEXES) {

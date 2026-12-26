@@ -23,6 +23,13 @@ const STATEMENTS = [
 ]
 
 async function applyRealtimeSchema(): Promise<void> {
+  const client = (db as unknown as {
+    $client?: { batch?: (statements: string[], mode?: 'write' | 'read') => Promise<unknown> }
+  }).$client
+  if (typeof client?.batch === 'function') {
+    await client.batch(STATEMENTS, 'write')
+    return
+  }
   for (const statement of STATEMENTS) {
     await db.run(sql.raw(statement))
   }
