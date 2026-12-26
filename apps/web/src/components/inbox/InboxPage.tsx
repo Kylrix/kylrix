@@ -32,7 +32,6 @@ import type {
   InboxThread,
 } from '../../lib/inbox'
 import {
-  dmConversationId,
   formatInboxTime,
   inboxMessageMentionState,
   inboxTypeSupportsChannels,
@@ -57,8 +56,8 @@ import {
   buildLocalInboxThread,
   buildLocalInboxThreadMessage,
   deleteLocalInboxChannel,
+  findLocalDirectConversation,
   generalChannelForLocalConversation,
-  getLocalInboxConversation,
   saveLocalInboxChannel,
   saveLocalInboxConversation,
   saveLocalInboxMessage,
@@ -761,13 +760,8 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
     return () => window.removeEventListener('kylrix:inbox-new', onNew)
   }, [])
 
-  const hasExpectedInboxConversation = useMemo(
-    () => Boolean(expectedInboxId && conversations.some((conversation) => conversation.id === expectedInboxId)),
-    [expectedInboxId, conversations],
-  )
-
   useEffect(() => {
-    if (!expectedInboxId || hasExpectedInboxConversation) return
+    if (!user?.id) return
     let cancelled = false
     let attempts = 0
     let retryTimer: number | null = null
@@ -782,18 +776,25 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
         retryTimer = window.setTimeout(load, 500 * attempts)
       })
     }
-    load()
-    const onOnline = () => {
+    const refresh = () => {
       attempts = 0
       load()
     }
-    window.addEventListener('online', onOnline)
+    refresh()
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refresh()
+    }
+    window.addEventListener('focus', refresh)
+    window.addEventListener('online', refresh)
+    document.addEventListener('visibilitychange', onVisible)
     return () => {
       cancelled = true
       if (retryTimer !== null) window.clearTimeout(retryTimer)
-      window.removeEventListener('online', onOnline)
+      window.removeEventListener('focus', refresh)
+      window.removeEventListener('online', refresh)
+      document.removeEventListener('visibilitychange', onVisible)
     }
-  }, [expectedInboxId, hasExpectedInboxConversation])
+  }, [user?.id, expectedInboxId])
 
   useEffect(() => {
     if (!user || !initialAgentId) return
@@ -803,17 +804,15 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
     const isCancelled = () => state.cancelled
     void (async () => {
       try {
-        const dmId = dmConversationId([user.id, initialAgentId])
-        const existing = await getLocalInboxConversation(dmId)
-        if (existing && !existing.pendingDelete) {
-          if (!isCancelled()) setSelectedId(dmId)
+        const existing = await findLocalDirectConversation([user.id, initialAgentId])
+        if (existing) {
+          if (!isCancelled()) setSelectedId(existing.id)
           return
         }
         const participant = await lookupInboxParticipantFn({ data: { id: initialAgentId } })
         if (isCancelled()) return
         const self = userParticipant(user)
         const conversation = buildLocalInboxConversation({
-          id: dmId,
           creatorId: user.id,
           type: 'direct',
           inboxType: 'direct',
@@ -983,13 +982,23 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
 
   useEffect(() => {
     if (!user?.id) return
-    const onRealtimeConnected = () => {
+    const refreshInbox = () => {
       void hydrateInboxConversationList().catch(() => undefined)
       if (!selectedConversationId || selectedConversationBlocked) return
       void hydrateInboxConversationDetails(selectedConversationId).catch(() => undefined)
     }
-    window.addEventListener('kylrix:realtime:connected', onRealtimeConnected)
-    return () => window.removeEventListener('kylrix:realtime:connected', onRealtimeConnected)
+    const onInboxRemote = (event: Event) => {
+      const detail = (event as CustomEvent<{ kind?: string } | null>).detail
+      const kind = detail?.kind
+      if (!kind || !kind.startsWith('inbox')) return
+      refreshInbox()
+    }
+    window.addEventListener('kylrix:realtime:connected', refreshInbox)
+    window.addEventListener('kylrix-remote-change', onInboxRemote)
+    return () => {
+      window.removeEventListener('kylrix:realtime:connected', refreshInbox)
+      window.removeEventListener('kylrix-remote-change', onInboxRemote)
+    }
   }, [user?.id, selectedConversationId, selectedConversationBlocked])
 
   useEffect(() => {
@@ -1653,15 +1662,13 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
 
   const startDmWithAgent = async (agent: AgentIdentity) => {
     if (!user) return
-    const dmId = dmConversationId([user.id, agent.id])
-    const existing = await getLocalInboxConversation(dmId)
-    if (existing && !existing.pendingDelete) {
-      setSelectedId(dmId)
+    const existing = await findLocalDirectConversation([user.id, agent.id])
+    if (existing) {
+      setSelectedId(existing.id)
       setShowAgents(false)
       return
     }
     const conversation = buildLocalInboxConversation({
-      id: dmId,
       creatorId: user.id,
       type: 'direct',
       inboxType: 'direct',

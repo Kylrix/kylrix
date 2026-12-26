@@ -1,5 +1,6 @@
 import { ulid } from '@kylrix/protocol'
 import {
+  dmKeyFor,
   generalChannelId,
   normalizeChannelSlug,
   sortInboxConversations,
@@ -82,6 +83,22 @@ export async function getLocalInboxConversation(
 ): Promise<LocalInboxConversation | null> {
   const rows = await conversationStore.list()
   return rows.find((row) => row.id === id) ?? null
+}
+
+export async function findLocalDirectConversation(
+  principalIds: string[],
+): Promise<LocalInboxConversation | null> {
+  const dmKey = dmKeyFor(principalIds)
+  const rows = await conversationStore.list()
+  return (
+    rows.find(
+      (row) =>
+        !row.pendingDelete &&
+        row.type === 'direct' &&
+        (row.dmKey === dmKey ||
+          row.participants.map((participant) => participant.id).sort().join(':') === dmKey),
+    ) ?? null
+  )
 }
 
 export async function saveLocalInboxConversation(
@@ -265,7 +282,7 @@ export function buildLocalInboxConversation(input: {
     lastMessageSenderId: null,
     participantCount: input.participants.length,
     interactionCount: 0,
-    dmKey: null,
+    dmKey: input.type === 'direct' ? dmKeyFor(input.participants.map((participant) => participant.id)) : null,
     createdAt: now,
     updatedAt: now,
     participants: input.participants,

@@ -1106,11 +1106,24 @@ export async function createInboxConversation(
       throw new InboxError(400, 'Direct conversations require exactly one other participant')
     }
     const target = targets[0]
-    const conversationId = dmConversationId([actor.id, target.id])
     const dmKey = dmKeyFor([actor.id, target.id])
+    const legacyConversationId = dmConversationId([actor.id, target.id])
     const existing = (
-      await db.select().from(conversations).where(eq(conversations.id, conversationId)).limit(1)
+      await db
+        .select()
+        .from(conversations)
+        .where(
+          and(
+            or(eq(conversations.dmKey, dmKey), eq(conversations.id, legacyConversationId)),
+            eq(conversations.isDeleted, false),
+          ),
+        )
+        .limit(1)
     ).at(0)
+    const requestedId = (input.id ?? '').trim()
+    const conversationId =
+      existing?.id ??
+      (/^[0-9A-HJKMNP-TV-Z]{26}$/i.test(requestedId) ? requestedId : ulid())
     const now = nowIso()
     let created = false
     if (!existing) {

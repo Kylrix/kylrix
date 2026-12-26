@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Bot, Hash, Search, UserPlus, Users, X } from 'lucide-react'
 import type { AgentIdentity, InboxParticipant } from '../../lib/inbox'
-import { dmConversationId } from '../../lib/inbox'
-import { buildLocalInboxConversation, getLocalInboxConversation, saveLocalInboxConversation } from '../../lib/offline/inbox-store'
+import { buildLocalInboxConversation, findLocalDirectConversation, saveLocalInboxConversation } from '../../lib/offline/inbox-store'
 import { enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
 import { useLiveUserSearch } from '../../lib/local-first/user-search'
@@ -135,10 +134,9 @@ export function InboxNewConversation({
     setError(null)
     try {
       const targetParticipant = participantFromResult(target)
-      const conversationId = dmConversationId([actorId, targetParticipant.id])
-      const existing = await getLocalInboxConversation(conversationId)
-      if (existing && !existing.pendingDelete) {
-        onCreated(conversationId)
+      const existing = await findLocalDirectConversation([actorId, targetParticipant.id])
+      if (existing) {
+        onCreated(existing.id)
         onClose()
         return
       }
@@ -147,7 +145,6 @@ export function InboxNewConversation({
           ? 'agent_direct'
           : 'direct'
       const conversation = buildLocalInboxConversation({
-        id: conversationId,
         creatorId: actorId,
         type: 'direct',
         inboxType,
