@@ -963,8 +963,12 @@ export const __serverFn_listWorkspaceMembers_handler = async ({ data }: { data: 
     const userId = await currentUserId()
     if (!userId) return []
     await ensureWorkspaceInviteSchema()
-    if (data.workspaceId === userId) await ensurePersonalWorkspace(userId)
-    if (!(await canReadWorkspace(userId, data.workspaceId))) return []
+    const personal = data.workspaceId === userId
+    if (personal) {
+      await ensurePersonalWorkspace(userId)
+    } else if (!(await canReadWorkspace(userId, data.workspaceId))) {
+      return []
+    }
 
     const rows = await db
       .select({
@@ -975,19 +979,24 @@ export const __serverFn_listWorkspaceMembers_handler = async ({ data }: { data: 
         name: user.name,
         email: user.email,
         username: user.username,
+        image: user.image,
       })
       .from(workspaceMembers)
       .innerJoin(user, eq(user.id, workspaceMembers.userId))
       .where(eq(workspaceMembers.workspaceId, data.workspaceId))
       .orderBy(asc(workspaceMembers.createdAt))
 
-    const avatars = await resolveUserAvatars(rows.map((row) => row.userId))
+    const missingAvatarIds = rows.filter((row) => !row.image).map((row) => row.userId)
+    const avatars =
+      missingAvatarIds.length > 0
+        ? await resolveUserAvatars(missingAvatarIds)
+        : new Map<string, string | null>()
     return rows.map((row) => ({
       userId: row.userId,
       name: row.name,
       email: row.email,
       username: row.username ?? null,
-      image: avatars.get(row.userId) ?? null,
+      image: row.image ?? avatars.get(row.userId) ?? null,
       role: row.role,
       scope: normalizeAccessScope(row.role, row.accessScope),
       keychainScope: normalizeKeychainScope(row.role, row.keychainScope),
