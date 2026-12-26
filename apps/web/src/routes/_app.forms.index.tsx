@@ -244,7 +244,7 @@ function FormsPage() {
           }
         />
       ) : (
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+        <div className="flex flex-wrap justify-center gap-5">
           {scoped.map((form) => {
             const encrypted = isCiphertext(form.title)
             const updatedDate = formatDateLabel(form.updatedAt || form.createdAt)
@@ -252,10 +252,13 @@ function FormsPage() {
               ? 'closed'
               : form.status || (form.isPublished ? 'published' : 'draft')
             return (
-              <ContextMenuTarget
+              <div
                 key={form.id}
-                data-search-hit={`form:${form.id}`}
-                onMenu={() => showFormMenu(form)}
+                className="w-full md:w-[calc((100%-1.25rem)/2)] lg:w-[calc((100%-2.5rem)/3)]"
+              >
+                <ContextMenuTarget
+                  data-search-hit={`form:${form.id}`}
+                  onMenu={() => showFormMenu(form)}
                 onClick={() => openDetail('form', form.id)}
                 onKeyDown={(event) => {
                   if (event.target !== event.currentTarget) return
@@ -334,7 +337,8 @@ function FormsPage() {
                     </div>
                   </div>
                 </div>
-              </ContextMenuTarget>
+                </ContextMenuTarget>
+              </div>
             )
           })}
         </div>

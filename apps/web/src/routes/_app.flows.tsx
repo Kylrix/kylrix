@@ -318,14 +318,17 @@ function FlowsPage() {
           }
         />
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="flex flex-wrap justify-center gap-4">
           {scopedFlows.map((flow) => {
             const updated = formatRelativeTime(flow.updatedAt)
             return (
-              <ContextMenuTarget
+              <div
                 key={flow.id}
-                data-search-hit={`flow:${flow.id}`}
-                role="button"
+                className="w-full md:w-[calc((100%-1rem)/2)] xl:w-[calc((100%-2rem)/3)]"
+              >
+                <ContextMenuTarget
+                  data-search-hit={`flow:${flow.id}`}
+                  role="button"
                 tabIndex={0}
                 onMenu={() => showFlowMenu(flow)}
                 onClick={() => openDetail('flow', flow.id)}
@@ -403,7 +406,8 @@ function FlowsPage() {
                     </span>
                   )}
                 </div>
-              </ContextMenuTarget>
+                </ContextMenuTarget>
+              </div>
             )
           })}
         </div>
@@ -430,14 +434,15 @@ function FlowsPage() {
           <p className="mt-1 text-sm text-white">
             Public flows shared by others. Install one to let it run here.
           </p>
-          <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <div className="mt-3 flex flex-wrap justify-center gap-4">
             {discover.map((flow) => {
               const installed = installedIds.includes(flow.id)
               return (
                 <div
                   key={flow.id}
-                  className="group flex h-full flex-col rounded-2xl border border-white/12 bg-[var(--ob-surface)] p-4 transition hover:border-white/25"
+                  className="w-full md:w-[calc((100%-1rem)/2)] xl:w-[calc((100%-2rem)/3)]"
                 >
+                  <div className="group flex h-full flex-col rounded-2xl border border-white/12 bg-[var(--ob-surface)] p-4 transition hover:border-white/25">
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2">
                       <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-white/15 bg-[var(--ob-canvas)] text-white">
@@ -495,6 +500,7 @@ function FlowsPage() {
                         </>
                       )}
                     </button>
+                  </div>
                   </div>
                 </div>
               )

@@ -319,15 +319,16 @@ function IdeasPage() {
               <h2 className="px-1 pt-2 font-mono text-[11px] font-bold uppercase tracking-wider text-white">
                 Pinned
               </h2>
-              <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div className="mt-3 flex flex-wrap justify-center gap-4">
                 {pinned.map((idea) => (
-                  <IdeaCard
-                    key={idea.id}
-                    idea={idea}
-                    onOpen={() => openDetail('idea', idea.id)}
-                    onShare={() => shareIdea(idea)}
-                    onContextMenu={() => showIdeaMenu(idea)}
-                  />
+                  <div key={idea.id} className="w-full md:w-[calc((100%-1rem)/2)]">
+                    <IdeaCard
+                      idea={idea}
+                      onOpen={() => openDetail('idea', idea.id)}
+                      onShare={() => shareIdea(idea)}
+                      onContextMenu={() => showIdeaMenu(idea)}
+                    />
+                  </div>
                 ))}
               </div>
             </section>
@@ -339,15 +340,16 @@ function IdeasPage() {
                 All Ideas ({rest.length})
               </h2>
             )}
-            <div className={`grid grid-cols-1 gap-4 md:grid-cols-2 ${pinned.length > 0 ? 'mt-3' : ''}`}>
+            <div className={`flex flex-wrap justify-center gap-4 ${pinned.length > 0 ? 'mt-3' : ''}`}>
               {rest.map((idea) => (
-                <IdeaCard
-                  key={idea.id}
-                  idea={idea}
-                  onOpen={() => openDetail('idea', idea.id)}
-                  onShare={() => shareIdea(idea)}
-                  onContextMenu={() => showIdeaMenu(idea)}
-                />
+                <div key={idea.id} className="w-full md:w-[calc((100%-1rem)/2)]">
+                  <IdeaCard
+                    idea={idea}
+                    onOpen={() => openDetail('idea', idea.id)}
+                    onShare={() => shareIdea(idea)}
+                    onContextMenu={() => showIdeaMenu(idea)}
+                  />
+                </div>
               ))}
             </div>
           </section>

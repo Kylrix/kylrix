@@ -234,7 +234,7 @@ function TotpCard({
       }}
       role="button"
       tabIndex={0}
-      className="ob-depth-card group flex h-full cursor-pointer flex-col gap-4 rounded-3xl border-2 border-white/20 bg-[var(--ob-surface)] p-5 transition-all duration-300 hover:-translate-y-0.5 hover:border-[#10B981]"
+      className="ob-depth-card group flex h-full w-full cursor-pointer flex-col gap-4 rounded-3xl border-2 border-white/20 bg-[var(--ob-surface)] p-5 transition-all duration-300 hover:-translate-y-0.5 hover:border-[#10B981] sm:w-[calc((100%-1rem)/2)] lg:w-[calc((100%-2rem)/3)]"
     >
       <div className="flex w-full min-w-0 items-center gap-3.5">
         <div className="flex h-[52px] w-[52px] flex-shrink-0 items-center justify-center rounded-2xl border-2 border-white/20 bg-[var(--ob-canvas)] transition-colors group-hover:border-[#10B981]/60">
@@ -795,7 +795,7 @@ function TotpPage() {
               description={`Switch back to ${defaultWorkspaceName} or another workspace to see your other auth codes.`}
             />
           ) : (
-            <ul className="grid grid-cols-1 items-stretch gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <ul className="flex flex-wrap items-stretch justify-center gap-4">
               {codes.map(({ item, fields }) => (
                 <TotpCard
                   key={item.id}

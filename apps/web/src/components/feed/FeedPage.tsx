@@ -175,7 +175,7 @@ export function FeedPage({
           }
         />
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="flex flex-wrap justify-center gap-4">
           {visible.map((item) => {
             const repostOf =
               typeof item.metadata?.repostOf === 'string' ? item.metadata.repostOf : null
@@ -184,26 +184,29 @@ export function FeedPage({
                 ? item.metadata.repostOfHref
                 : null
             return (
-              <FeedCard
-                key={item.id}
-                item={item}
-                signedIn={signedIn}
-                onRequireAuth={openLogin}
-                onOpen={() => {
-                  if (repostOf) {
-                    if (repostHref?.startsWith('/article/')) {
-                      window.location.assign(repostHref)
-                    } else {
-                      openDetail('feed', repostOf)
+              <div key={item.id} className="w-full md:w-[calc((100%-1rem)/2)]">
+                <FeedCard
+                  item={item}
+                  signedIn={signedIn}
+                  onRequireAuth={openLogin}
+                  onOpen={() => {
+                    if (repostOf) {
+                      if (repostHref?.startsWith('/article/')) {
+                        window.location.assign(repostHref)
+                      } else {
+                        openDetail('feed', repostOf)
+                      }
+                      return
                     }
-                    return
+                    openDetail('feed', item.id)
+                  }}
+                  onComment={() =>
+                    openDetail('feed', repostOf ?? item.id, { focusComments: true })
                   }
-                  openDetail('feed', item.id)
-                }}
-                onComment={() => openDetail('feed', repostOf ?? item.id, { focusComments: true })}
-                onChanged={() => refreshFeed(true)}
-                onArticle={(href) => window.location.assign(href)}
-              />
+                  onChanged={() => refreshFeed(true)}
+                  onArticle={(href) => window.location.assign(href)}
+                />
+              </div>
             )
           })}
         </div>

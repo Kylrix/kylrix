@@ -132,7 +132,7 @@ function TagsPage() {
           action={!signedIn ? <SignInButton /> : undefined}
         />
       ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="flex flex-wrap justify-center gap-4">
           {source.map((tag) => {
             const color = colorForTag(tag.tag)
             const openTag = () => openSearch(tag.tag)
@@ -153,9 +153,12 @@ function TagsPage() {
                 ],
               })
             return (
-              <ContextMenuTarget
+              <div
                 key={tag.tag}
-                role="button"
+                className="w-full sm:w-[calc((100%-1rem)/2)] xl:w-[calc((100%-2rem)/3)]"
+              >
+                <ContextMenuTarget
+                  role="button"
                 tabIndex={0}
                 onMenu={showMenu}
                 onClick={openTag}
@@ -199,7 +202,8 @@ function TagsPage() {
                     <span>{tag.goals} {tag.goals === 1 ? 'goal' : 'goals'}</span>
                   </div>
                 </div>
-              </ContextMenuTarget>
+                </ContextMenuTarget>
+              </div>
             )
           })}
         </div>
