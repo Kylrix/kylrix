@@ -8,6 +8,7 @@ import { SharedWorkspaceBar } from '../components/share/SharedWorkspaceBar'
 import type { FormField, PollResults, PublicFormSubmission } from '../server/forms'
 import { getPublicForm, getPublicFormSubmission, submitFormResponse } from '../server/forms'
 import { listObjectComments } from '../server/comments'
+import type { NoteComment } from '../server/comments'
 import { getCurrentSession } from '../server/session'
 import { MarkdownContent } from '../components/markdown/MarkdownContent'
 import { FormAnswerControl } from '../components/forms/FormAnswerControl'
@@ -22,8 +23,6 @@ const ObjectComments = lazy(() =>
     default: module.ObjectComments,
   })),
 )
-
-type FormComment = Awaited<ReturnType<typeof listObjectComments>>
 
 export const Route = createFileRoute('/form/$id')({
   loader: async ({ params }) => {
@@ -53,7 +52,7 @@ export const Route = createFileRoute('/form/$id')({
 function PublicFormPage() {
   const { form } = Route.useLoaderData()
   const [signedIn, setSignedIn] = useState(false)
-  const [comments, setComments] = useState<FormComment[]>([])
+  const [comments, setComments] = useState<NoteComment[]>([])
   const [mounted, setMounted] = useState(false)
   const [answers, setAnswers] = useState<Partial<Record<string, string>>>({})
   const answersRef = useRef<Partial<Record<string, string>>>({})
