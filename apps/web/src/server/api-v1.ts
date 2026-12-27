@@ -3183,6 +3183,9 @@ export async function apiListForms(userId: string, opts: ListOptions = {}) {
       description: row.description ?? '',
       isPublished: Boolean(row.isPublished),
       isClosed: Boolean(row.isClosed),
+      isPoll: Boolean(row.isPoll),
+      pollPublicVotes: Boolean(row.pollPublicVotes),
+      pollPublicIdentity: Boolean(row.pollPublicIdentity),
       status: row.status,
       workspaceId: row.workspaceId,
       fieldCount: fields.length,
@@ -3213,7 +3216,7 @@ type ApiFormField = {
   options: string[]
 }
 
-function normalizeFormFields(raw: unknown): ApiFormField[] {
+function normalizeFormFields(raw: unknown, isPoll = false): ApiFormField[] {
   const list = Array.isArray(raw) ? raw : []
   const output: ApiFormField[] = []
   for (const entry of list) {
@@ -3221,7 +3224,7 @@ function normalizeFormFields(raw: unknown): ApiFormField[] {
     if (typeof entry === 'string') {
       const label = entry.trim().slice(0, 200)
       if (label) {
-        output.push({ id: ulid(), label, type: 'text', required: false, options: [] })
+        output.push({ id: ulid(), label, type: isPoll ? 'radio' : 'text', required: false, options: [] })
       }
       continue
     }
@@ -3229,7 +3232,8 @@ function normalizeFormFields(raw: unknown): ApiFormField[] {
     const record = entry as Record<string, unknown>
     const label = str(record.label ?? record.title, 200).trim()
     if (!label) continue
-    const type = API_FORM_FIELD_TYPES.has(String(record.type)) ? String(record.type) : 'text'
+    const candidateType = API_FORM_FIELD_TYPES.has(String(record.type)) ? String(record.type) : 'text'
+    const type = isPoll && candidateType !== 'radio' && candidateType !== 'select' ? 'radio' : candidateType
     const options = Array.isArray(record.options)
       ? record.options
           .map((option) => String(option).trim().slice(0, 200))
@@ -3306,6 +3310,9 @@ export async function apiGetForm(userId: string, id: string, actor?: BearerAuth 
     description: row.description ?? '',
     isPublished: Boolean(row.isPublished),
     isClosed: Boolean(row.isClosed),
+    isPoll: Boolean(row.isPoll),
+    pollPublicVotes: Boolean(row.pollPublicVotes),
+    pollPublicIdentity: Boolean(row.pollPublicIdentity),
     status: row.status,
     workspaceId: row.workspaceId,
     fieldCount: fields.length,
@@ -3332,7 +3339,10 @@ export async function apiCreateForm(
       rawFields = []
     }
   }
-  const fields = normalizeFormFields(rawFields)
+  const isPoll = bool(body.isPoll)
+  const pollPublicVotes = isPoll && bool(body.pollPublicVotes)
+  const pollPublicIdentity = isPoll && bool(body.pollPublicIdentity)
+  const fields = normalizeFormFields(rawFields, isPoll)
   const workspaceId = optionalStr(body.workspaceId, 120)
   if (workspaceId && !(await canWriteToWorkspace(userId, workspaceId))) {
     throw new ApiError(403, 'You do not have access to that workspace')
@@ -3349,6 +3359,9 @@ export async function apiCreateForm(
     isPublic: false,
     isPublished: false,
     isClosed: false,
+    isPoll,
+    pollPublicVotes,
+    pollPublicIdentity,
     isWorkspace: Boolean(workspaceId),
     workspaceId,
     status: 'draft',
@@ -3389,6 +3402,12 @@ export async function apiUpdateForm(
     patch.title = title
   }
   if (body.description !== undefined) patch.description = str(body.description, 2_000)
+  const isPoll = body.isPoll !== undefined ? bool(body.isPoll) : Boolean(row.isPoll)
+  if (body.isPoll !== undefined) patch.isPoll = isPoll
+  if (body.pollPublicVotes !== undefined) patch.pollPublicVotes = isPoll && bool(body.pollPublicVotes)
+  else if (!isPoll) patch.pollPublicVotes = false
+  if (body.pollPublicIdentity !== undefined) patch.pollPublicIdentity = isPoll && bool(body.pollPublicIdentity)
+  else if (!isPoll) patch.pollPublicIdentity = false
   if (body.fields !== undefined || body.schema !== undefined) {
     let rawFields: unknown = body.fields !== undefined ? body.fields : body.schema
     if (typeof rawFields === 'string') {
@@ -3398,7 +3417,12 @@ export async function apiUpdateForm(
         rawFields = []
       }
     }
-    const fields = normalizeFormFields(rawFields)
+    const fields = normalizeFormFields(rawFields, isPoll)
+    patch.fields = JSON.stringify(fields)
+    patch.schemaJson = JSON.stringify({ fields })
+  } else if (body.isPoll !== undefined && isPoll) {
+    const existing = parseFields(row.fields, row.schemaJson)
+    const fields = normalizeFormFields(existing, true)
     patch.fields = JSON.stringify(fields)
     patch.schemaJson = JSON.stringify({ fields })
   }

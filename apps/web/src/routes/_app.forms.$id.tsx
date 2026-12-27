@@ -22,7 +22,7 @@ import { SignInButton } from '../components/auth/SignInButton'
 import { useShareSidebar } from '../components/share/ShareSidebarProvider'
 import { ObjectFlowMenu } from '../components/flows/ObjectFlowMenu'
 import { formatDateLabel, formatRelativeTime } from '../lib/format'
-import type { Form, FormDetail, FormResponse } from '../server/forms'
+import type { Form, FormDetail, FormField, FormResponse } from '../server/forms'
 import { readCacheEntry, readCacheSync, writeCache } from '../lib/offline/store'
 import {
   buildPendingFormDelete,
@@ -39,9 +39,16 @@ import { getFormDetail, listFormResponses } from '../server/forms'
 import { getCurrentSession } from '../server/session'
 import { MarkdownContent } from '../components/markdown/MarkdownContent'
 import { MarkdownEditor } from '../components/markdown/MarkdownEditor'
+import {
+  SettingsSwitch,
+  SidebarChoiceButton,
+  useSidebarChoice,
+} from '../components/settings/SidebarChoiceField'
+import type { ChoiceOption } from '../components/settings/SidebarChoiceField'
 
 const CHOICE_TYPES = new Set(['select', 'radio', 'checkbox'])
-const FIELD_TYPE_OPTIONS = [
+const POLL_FIELD_TYPES = new Set(['select', 'radio'])
+const FIELD_TYPE_OPTIONS: ChoiceOption[] = [
   { value: 'text', label: 'Short text' },
   { value: 'textarea', label: 'Long text' },
   { value: 'email', label: 'Email' },
@@ -52,6 +59,13 @@ const FIELD_TYPE_OPTIONS = [
   { value: 'radio', label: 'Single choice' },
   { value: 'checkbox', label: 'Checkboxes' },
 ]
+const POLL_FIELD_TYPE_OPTIONS = FIELD_TYPE_OPTIONS.filter((option) =>
+  POLL_FIELD_TYPES.has(option.value),
+)
+
+function fieldTypeLabel(value: string): string {
+  return FIELD_TYPE_OPTIONS.find((option) => option.value === value)?.label ?? value
+}
 const FIELD_CLASS =
   'rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-1.5 text-sm text-[var(--ob-text)] outline-none transition-colors focus:border-[var(--ob-primary)]'
 const FIELD_CLASS_NESTED =
@@ -141,8 +155,11 @@ function FormDetailPage() {
   const [description, setDescription] = useState('')
   const [draftFields, setDraftFields] = useState<DraftField[]>([])
   const [error, setError] = useState<string | null>(null)
+  const [isPoll, setIsPoll] = useState(false)
+  const [pollPublicVotes, setPollPublicVotes] = useState(false)
   const [cachedDetail, setCachedDetail] = useState<FormDetail | null>(initialDetail)
   const [pendingForm, setPendingForm] = useState<LocalForm | null>(null)
+  const openChoice = useSidebarChoice()
   const localMode = offline || !signedIn
   const liveForm = useLiveObjectRow<LocalForm & FormDetail>('form', id, `form:${id}`)
 
@@ -412,14 +429,20 @@ function FormDetailPage() {
   }
 
   const startEdit = () => {
+    const targetPoll = Boolean(current.isPoll)
     setTitle(current.title)
     setDescription(current.description)
+    setIsPoll(targetPoll)
+    setPollPublicVotes(Boolean(targetPoll && current.pollPublicVotes))
     setDraftFields(
       current.fields.map((field) => ({
         key: field.id || ulid(),
         id: field.id,
         label: field.label,
-        type: field.type,
+        type:
+          targetPoll && !POLL_FIELD_TYPES.has(field.type)
+            ? 'radio'
+            : field.type || 'text',
         required: field.required,
         options: field.options.join('\n'),
       })),
@@ -431,6 +454,20 @@ function FormDetailPage() {
   const updateDraft = (index: number, patch: Partial<DraftField>) => {
     setDraftFields((prev) => prev.map((field, i) => (i === index ? { ...field, ...patch } : field)))
   }
+
+  const togglePoll = (next: boolean) => {
+    setIsPoll(next)
+    if (!next) setPollPublicVotes(false)
+    setDraftFields((prev) =>
+      next
+        ? prev.map((field) =>
+            POLL_FIELD_TYPES.has(field.type) ? field : { ...field, type: 'radio' },
+          )
+        : prev,
+    )
+  }
+
+  const fieldTypeOptions = isPoll ? POLL_FIELD_TYPE_OPTIONS : FIELD_TYPE_OPTIONS
 
   const splitOptions = (raw: string) =>
     raw
@@ -448,33 +485,42 @@ function FormDetailPage() {
       setError('Add at least one question')
       return
     }
-    const badChoice = clean.find(
-      (field) => CHOICE_TYPES.has(field.type) && splitOptions(field.options).length < 2,
+    const effectivePoll = isPoll
+    const fields = clean.map((field) => {
+      const rawType = field.type || 'text'
+      const type = effectivePoll && !POLL_FIELD_TYPES.has(rawType) ? 'radio' : rawType
+      return {
+        id: field.id || undefined,
+        label: field.label.trim(),
+        type,
+        required: field.required,
+        options: CHOICE_TYPES.has(type) ? splitOptions(field.options) : [],
+      }
+    })
+    const badChoice = fields.find(
+      (field) => CHOICE_TYPES.has(field.type) && field.options.length < 2,
     )
     if (badChoice) {
-      setError(`Add at least two options for "${badChoice.label.trim()}"`)
+      setError(`Add at least two options for "${badChoice.label}"`)
       return
     }
-    const fields = clean.map((field) => ({
-      id: field.id || undefined,
-      label: field.label.trim(),
-      type: field.type,
-      required: field.required,
-      options: CHOICE_TYPES.has(field.type) ? splitOptions(field.options) : [],
-    }))
     setSaving(true)
     setError(null)
     try {
+      const detailFields: FormField[] = fields.map((field) => ({
+        id: field.id ?? '',
+        label: field.label,
+        type: field.type,
+        required: field.required,
+        options: field.options,
+      }))
       const pending = buildPendingFormUpdate(current, {
         title: title.trim(),
         description,
-        detailFields: fields.map((field) => ({
-          id: field.id ?? '',
-          label: field.label,
-          type: field.type,
-          required: field.required,
-          options: field.options,
-        })),
+        detailFields,
+        isPoll: effectivePoll,
+        pollPublicVotes: effectivePoll && pollPublicVotes,
+        pollPublicIdentity: effectivePoll && Boolean(current.pollPublicIdentity),
       })
       await saveLocalForm(pending)
       await enqueuePending('form', current.id, 'upsert')
@@ -529,6 +575,33 @@ function FormDetailPage() {
             </label>
           </section>
 
+          <section className="ob-depth-card flex flex-col gap-3 rounded-[26px] border border-white/20 bg-[var(--ob-surface)] p-5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-white">Poll mode</p>
+                <p className="mt-0.5 text-xs leading-5 text-white">
+                  Ask single-choice questions and gather votes.
+                </p>
+              </div>
+              <SettingsSwitch checked={isPoll} onChange={togglePoll} label="Poll mode" />
+            </div>
+            {isPoll && (
+              <div className="flex items-center justify-between gap-3 border-t border-white/10 pt-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-white">Make poll votes public</p>
+                  <p className="mt-0.5 text-xs leading-5 text-white">
+                    Voters see vote counts for each option after voting.
+                  </p>
+                </div>
+                <SettingsSwitch
+                  checked={pollPublicVotes}
+                  onChange={setPollPublicVotes}
+                  label="Make poll votes public"
+                />
+              </div>
+            )}
+          </section>
+
           <section className="ob-depth-card rounded-[26px] border border-white/20 bg-[var(--ob-surface)] p-5">
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-display text-base font-bold text-white">Questions</h2>
@@ -541,7 +614,7 @@ function FormDetailPage() {
                       key: ulid(),
                       id: '',
                       label: '',
-                      type: 'text',
+                      type: isPoll ? 'radio' : 'text',
                       required: false,
                       options: '',
                     },
@@ -585,17 +658,28 @@ function FormDetailPage() {
                       </button>
                     </div>
                     <div className="flex flex-wrap items-center gap-3 pl-8">
-                      <select
-                        value={field.type}
-                        onChange={(event) => updateDraft(index, { type: event.target.value })}
-                        className={FIELD_CLASS_NESTED}
-                      >
-                        {FIELD_TYPE_OPTIONS.map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </select>
+                      <SidebarChoiceButton
+                        value={fieldTypeLabel(field.type)}
+                        ariaLabel={`Question ${index + 1} type`}
+                        surface="canvas"
+                        onClick={() =>
+                          openChoice({
+                            title: `Question ${index + 1} type`,
+                            subtitle: 'Choose how people answer this question',
+                            options: fieldTypeOptions,
+                            value: field.type,
+                            accent: '#6366F1',
+                            onSelect: (type) =>
+                              updateDraft(index, {
+                                type:
+                                  isPoll && !POLL_FIELD_TYPES.has(type)
+                                    ? 'radio'
+                                    : type,
+                              }),
+                          })
+                        }
+                        className="w-full sm:w-auto sm:min-w-[170px]"
+                      />
                       <label className="flex items-center gap-1.5 text-xs text-white">
                         <input
                           type="checkbox"
@@ -725,6 +809,11 @@ function FormDetailPage() {
         >
           {statusLabel}
         </span>
+        {current.isPoll && (
+          <span className="ob-depth-chip inline-flex items-center rounded-lg border border-[#6366F1]/40 bg-[#6366F1]/15 px-2 py-0.5 font-mono text-[9px] font-black uppercase tracking-wider text-white">
+            Poll{current.pollPublicVotes ? ' · Public votes' : ''}
+          </span>
+        )}
         <span className="ob-depth-chip inline-flex items-center rounded-lg border border-white/15 bg-[var(--ob-canvas)] px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-white">
           {current.fieldCount} {current.fieldCount === 1 ? 'field' : 'fields'}
         </span>
@@ -740,7 +829,9 @@ function FormDetailPage() {
         <div className="ob-depth-card mt-4 flex flex-wrap items-center justify-between gap-2 rounded-[22px] border border-white/15 bg-[var(--ob-surface)] px-4 py-3">
           <p className="flex items-center gap-1.5 text-xs text-white">
             <Globe size={13} className="text-white" />
-            Anyone with this link can fill out this form.
+            {current.isPoll
+              ? 'Anyone with this link can vote in this poll.'
+              : 'Anyone with this link can fill out this form.'}
           </p>
           <Link
             to="/form/$id"

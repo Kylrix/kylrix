@@ -210,6 +210,9 @@ const COLUMN_MIGRATIONS: Array<[string, string, string]> = [
   ['workflows', 'is_published', 'INTEGER NOT NULL DEFAULT 0'],
   ['agents', 'is_published', 'INTEGER NOT NULL DEFAULT 0'],
   ['agentic_sessions', 'is_published', 'INTEGER NOT NULL DEFAULT 0'],
+  ['forms', 'is_poll', 'INTEGER NOT NULL DEFAULT 0'],
+  ['forms', 'poll_public_votes', 'INTEGER NOT NULL DEFAULT 0'],
+  ['forms', 'poll_public_identity', 'INTEGER NOT NULL DEFAULT 0'],
 ]
 
 const INDEXES = [

@@ -46,9 +46,16 @@ import { SyncStatusDot } from '../common/SyncStatusDot'
 import { ObjectMetadataCard } from '../common/ObjectMetadataCard'
 import { useLiveObjectRow } from '../../lib/local-first/hooks'
 import { useShareSidebar } from '../share/ShareSidebarProvider'
+import {
+  SettingsSwitch,
+  SidebarChoiceButton,
+  useSidebarChoice,
+} from '../settings/SidebarChoiceField'
+import type { ChoiceOption } from '../settings/SidebarChoiceField'
 
 const CHOICE_TYPES = new Set(['select', 'radio', 'checkbox'])
-const FIELD_TYPE_OPTIONS = [
+const POLL_FIELD_TYPES = new Set(['select', 'radio'])
+const FIELD_TYPE_OPTIONS: ChoiceOption[] = [
   { value: 'text', label: 'Short text' },
   { value: 'textarea', label: 'Long text' },
   { value: 'email', label: 'Email' },
@@ -59,6 +66,13 @@ const FIELD_TYPE_OPTIONS = [
   { value: 'radio', label: 'Single choice' },
   { value: 'checkbox', label: 'Checkboxes' },
 ]
+const POLL_FIELD_TYPE_OPTIONS = FIELD_TYPE_OPTIONS.filter((option) =>
+  POLL_FIELD_TYPES.has(option.value),
+)
+
+function fieldTypeLabel(value: string): string {
+  return FIELD_TYPE_OPTIONS.find((option) => option.value === value)?.label ?? value
+}
 
 type DraftField = {
   key: string
@@ -109,6 +123,9 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [draftFields, setDraftFields] = useState<DraftField[]>([])
+  const [isPoll, setIsPoll] = useState(false)
+  const [pollPublicVotes, setPollPublicVotes] = useState(false)
+  const openChoice = useSidebarChoice()
 
   useEffect(() => {
     const state = { cancelled: false }
@@ -135,6 +152,9 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
           description: local.description,
           isPublished: local.isPublished,
           isClosed: local.isClosed,
+          isPoll: Boolean(local.isPoll),
+          pollPublicVotes: Boolean(local.pollPublicVotes),
+          pollPublicIdentity: Boolean(local.pollPublicIdentity),
           status: local.status,
           workspaceId: local.workspaceId,
           fieldCount: local.fieldCount,
@@ -230,6 +250,8 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     return map
   }, [form])
 
+  const fieldTypeOptions = isPoll ? POLL_FIELD_TYPE_OPTIONS : FIELD_TYPE_OPTIONS
+
   const liveForm = useLiveObjectRow<FormDetail & LocalForm>('form', id, `form:${id}`)
   useEffect(() => {
     if (!liveForm) return
@@ -255,6 +277,9 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
         description: local.description,
         isPublished: local.isPublished,
         isClosed: local.isClosed,
+        isPoll: Boolean(local.isPoll),
+        pollPublicVotes: Boolean(local.pollPublicVotes),
+        pollPublicIdentity: Boolean(local.pollPublicIdentity),
         status: local.status,
         workspaceId: local.workspaceId,
         fieldCount: local.fieldCount,
@@ -281,14 +306,20 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   }, [liveForm, form])
 
   const startEdit = (target: FormView) => {
+    const targetPoll = Boolean(target.isPoll)
     setTitle(target.title)
     setDescription(target.description)
+    setIsPoll(targetPoll)
+    setPollPublicVotes(Boolean(targetPoll && target.pollPublicVotes))
     setDraftFields(
       target.fields.map((field) => ({
         key: field.id || ulid(),
         id: field.id,
         label: field.label,
-        type: field.type || 'text',
+        type:
+          targetPoll && !POLL_FIELD_TYPES.has(field.type)
+            ? 'radio'
+            : field.type || 'text',
         required: field.required,
         options: field.options.join('\n'),
       })),
@@ -301,9 +332,32 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     setDraftFields((rows) => rows.map((row, i) => (i === index ? { ...row, ...patch } : row)))
   }
 
+  const togglePoll = (next: boolean) => {
+    setIsPoll(next)
+    if (!next) setPollPublicVotes(false)
+    setDraftFields((rows) =>
+      next
+        ? rows.map((row) =>
+            POLL_FIELD_TYPES.has(row.type) ? row : { ...row, type: 'radio' },
+          )
+        : rows,
+    )
+  }
+
   const patchLocal = async (
     base: FormView,
-    patch: Partial<Pick<FormDetail, 'title' | 'description' | 'isPublished' | 'isClosed'>> & {
+    patch: Partial<
+      Pick<
+        FormDetail,
+        | 'title'
+        | 'description'
+        | 'isPublished'
+        | 'isClosed'
+        | 'isPoll'
+        | 'pollPublicVotes'
+        | 'pollPublicIdentity'
+      >
+    > & {
       detailFields?: FormField[]
     },
   ) => {
@@ -328,24 +382,29 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       setEditError('Give the form a title')
       return
     }
+    const effectivePoll = isPoll
     const nextFields: FormField[] = draftFields
       .filter((field) => field.label.trim())
-      .map((field) => ({
-        id: field.id || ulid(),
-        label: field.label.trim(),
-        type: field.type,
-        required: field.required,
-        options: CHOICE_TYPES.has(field.type)
-          ? Array.from(
-              new Set(
-                field.options
-                  .split('\n')
-                  .map((option) => option.trim())
-                  .filter(Boolean),
-              ),
-            ).slice(0, 20)
-          : [],
-      }))
+      .map((field) => {
+        const rawType = field.type || 'text'
+        const type = effectivePoll && !POLL_FIELD_TYPES.has(rawType) ? 'radio' : rawType
+        return {
+          id: field.id || ulid(),
+          label: field.label.trim(),
+          type,
+          required: field.required,
+          options: CHOICE_TYPES.has(type)
+            ? Array.from(
+                new Set(
+                  field.options
+                    .split('\n')
+                    .map((option) => option.trim())
+                    .filter(Boolean),
+                ),
+              ).slice(0, 20)
+            : [],
+        }
+      })
     if (nextFields.length === 0) {
       setEditError('Add at least one question')
       return
@@ -360,7 +419,14 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     setEditError(null)
     setBusy(true)
     try {
-      await patchLocal(target, { title: title.trim(), description, detailFields: nextFields })
+      await patchLocal(target, {
+        title: title.trim(),
+        description,
+        detailFields: nextFields,
+        isPoll: effectivePoll,
+        pollPublicVotes: effectivePoll && pollPublicVotes,
+        pollPublicIdentity: effectivePoll && Boolean(target.pollPublicIdentity),
+      })
       setEditing(false)
     } finally {
       setBusy(false)
@@ -534,6 +600,33 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
             </div>
           </div>
 
+          <div className="flex flex-col gap-2.5 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <SidebarLabel>Poll mode</SidebarLabel>
+                <p className="mt-1 text-[11px] leading-5 text-white">
+                  Ask single-choice questions and gather votes.
+                </p>
+              </div>
+              <SettingsSwitch checked={isPoll} onChange={togglePoll} label="Poll mode" />
+            </div>
+            {isPoll && (
+              <div className="flex items-center justify-between gap-3 border-t border-[var(--ob-border)] pt-2.5">
+                <div className="min-w-0">
+                  <SidebarLabel>Make poll votes public</SidebarLabel>
+                  <p className="mt-1 text-[11px] leading-5 text-white">
+                    Voters see vote counts for each option after voting.
+                  </p>
+                </div>
+                <SettingsSwitch
+                  checked={pollPublicVotes}
+                  onChange={setPollPublicVotes}
+                  label="Make poll votes public"
+                />
+              </div>
+            )}
+          </div>
+
           <div className="flex flex-col gap-3 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4">
             <div className="flex items-center justify-between">
               <SidebarLabel>Questions</SidebarLabel>
@@ -546,7 +639,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                       key: ulid(),
                       id: '',
                       label: '',
-                      type: 'text',
+                      type: isPoll ? 'radio' : 'text',
                       required: false,
                       options: '',
                     },
@@ -581,17 +674,25 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                   </button>
                 </div>
                 <div className="flex flex-col gap-2 pl-0 sm:flex-row sm:items-center sm:gap-3 sm:pl-8">
-                  <select
-                    value={field.type}
-                    onChange={(event) => updateDraft(index, { type: event.target.value })}
-                    className={`${SIDEBAR_INPUT_NESTED} w-full sm:w-auto`}
-                  >
-                    {FIELD_TYPE_OPTIONS.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
+                  <SidebarChoiceButton
+                    value={fieldTypeLabel(field.type)}
+                    ariaLabel={`Question ${index + 1} type`}
+                    surface="canvas"
+                    onClick={() =>
+                      openChoice({
+                        title: `Question ${index + 1} type`,
+                        subtitle: 'Choose how people answer this question',
+                        options: fieldTypeOptions,
+                        value: field.type,
+                        accent: '#6366F1',
+                        onSelect: (type) =>
+                          updateDraft(index, {
+                            type: isPoll && !POLL_FIELD_TYPES.has(type) ? 'radio' : type,
+                          }),
+                      })
+                    }
+                    className="w-full sm:w-auto sm:min-w-[170px]"
+                  />
                   <label className="flex items-center gap-1.5 text-xs text-white">
                     <input
                       type="checkbox"
@@ -729,6 +830,11 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                   >
                     {statusLabel}
                   </span>
+                  {form.isPoll && (
+                    <span className="ob-depth-chip inline-flex items-center rounded-lg border border-[#6366F1]/40 bg-[#6366F1]/15 px-2 py-0.5 font-mono text-[9px] font-black uppercase tracking-wider text-white">
+                      Poll
+                    </span>
+                  )}
                   <span className="font-mono text-[10px] text-white">
                     Updated {formatRelativeTime(form.updatedAt)}
                   </span>
@@ -751,7 +857,15 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               </SidebarCard>
               {form.isPublished && (
                 <div className="rounded-xl border border-[#6366F1]/25 bg-[#6366F1]/10 px-3 py-2 text-[11px] text-white">
-                  Anyone with the public link can fill out this form.
+                  {form.isPoll
+                    ? 'Anyone with the public link can vote in this poll.'
+                    : 'Anyone with the public link can fill out this form.'}
+                </div>
+              )}
+              {form.isPoll && form.pollPublicVotes && (
+                <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 text-[11px] text-white">
+                  Public vote counts are enabled. Voters can see how many people chose each
+                  option.
                 </div>
               )}
             </div>

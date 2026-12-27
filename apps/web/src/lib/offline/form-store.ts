@@ -46,8 +46,12 @@ export function buildLocalForm(input: {
   fields: string[]
   detailFields?: FormField[]
   workspaceId?: string | null
+  isPoll?: boolean
+  pollPublicVotes?: boolean
+  pollPublicIdentity?: boolean
 }): LocalForm {
   const now = new Date().toISOString()
+  const isPoll = Boolean(input.isPoll)
   const detailFields: FormField[] =
     input.detailFields && input.detailFields.length > 0
       ? input.detailFields
@@ -64,6 +68,9 @@ export function buildLocalForm(input: {
     description: String(input.description ?? '').slice(0, 20_000),
     isPublished: false,
     isClosed: false,
+    isPoll,
+    pollPublicVotes: isPoll && Boolean(input.pollPublicVotes),
+    pollPublicIdentity: isPoll && Boolean(input.pollPublicIdentity),
     status: 'draft',
     workspaceId: input.workspaceId ?? null,
     fieldCount: input.fields.length,
@@ -79,14 +86,33 @@ export function buildLocalForm(input: {
 
 export function buildPendingFormUpdate(
   form: FormDetail & { localOnly?: boolean; pendingAction?: 'create' | 'update' },
-  patch: Partial<Pick<Form, 'title' | 'description' | 'isPublished' | 'isClosed'>> & {
+  patch: Partial<
+    Pick<
+      Form,
+      | 'title'
+      | 'description'
+      | 'isPublished'
+      | 'isClosed'
+      | 'isPoll'
+      | 'pollPublicVotes'
+      | 'pollPublicIdentity'
+    >
+  > & {
     detailFields?: FormField[]
   },
 ): LocalForm {
   const detailFields = patch.detailFields ?? form.fields
+  const isPoll = patch.isPoll ?? Boolean(form.isPoll)
+  const pollPublicVotes =
+    isPoll && (patch.pollPublicVotes ?? Boolean(form.pollPublicVotes))
+  const pollPublicIdentity =
+    isPoll && (patch.pollPublicIdentity ?? Boolean(form.pollPublicIdentity))
   return {
     ...form,
     ...patch,
+    isPoll,
+    pollPublicVotes,
+    pollPublicIdentity,
     ...capturePendingPatch(form, patch),
     fields: detailFields.map((field) => field.label),
     detailFields,

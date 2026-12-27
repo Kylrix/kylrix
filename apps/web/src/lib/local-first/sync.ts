@@ -598,6 +598,10 @@ async function syncForm(entry: PendingEntry, row: LocalForm | null): Promise<Syn
   }))
   const share =
     Boolean(row.shareChanged) || patchTouches(patch, 'isPublished', 'isClosed')
+  const isPoll = Boolean(row.isPoll)
+  const pollPublicVotes = isPoll && Boolean(row.pollPublicVotes)
+  const pollPublicIdentity = isPoll && Boolean(row.pollPublicIdentity)
+  const pollPatch = patchAny(patch, 'isPoll', 'pollPublicVotes', 'pollPublicIdentity')
 
   if (isUnsyncedCreate('form', row)) {
     const created = resultOf(
@@ -608,6 +612,9 @@ async function syncForm(entry: PendingEntry, row: LocalForm | null): Promise<Syn
           description: row.description,
           fields,
           workspaceId: row.workspaceId,
+          isPoll,
+          pollPublicVotes,
+          pollPublicIdentity,
         },
       }),
     )
@@ -621,6 +628,9 @@ async function syncForm(entry: PendingEntry, row: LocalForm | null): Promise<Syn
             title: row.title,
             description: row.description,
             fields,
+            isPoll,
+            pollPublicVotes,
+            pollPublicIdentity,
             expectedUpdatedAt: version ?? null,
           },
         }),
@@ -654,7 +664,11 @@ async function syncForm(entry: PendingEntry, row: LocalForm | null): Promise<Syn
     ? patchHas(patch, 'detailFields') && fields.length > 0
     : fields.length > 0
   const hasPrimary =
-    !patch || patchHas(patch, 'title') || patchHas(patch, 'description') || sendFields
+    !patch ||
+    patchHas(patch, 'title') ||
+    patchHas(patch, 'description') ||
+    sendFields ||
+    pollPatch
   if (hasPrimary) {
     const payload: {
       id: string
@@ -662,10 +676,18 @@ async function syncForm(entry: PendingEntry, row: LocalForm | null): Promise<Syn
       title?: string
       description?: string
       fields?: typeof fields
+      isPoll?: boolean
+      pollPublicVotes?: boolean
+      pollPublicIdentity?: boolean
     } = { id: row.id, expectedUpdatedAt: expected ?? null }
     if (patchHas(patch, 'title')) payload.title = row.title
     if (patchHas(patch, 'description')) payload.description = row.description
     if (sendFields) payload.fields = fields
+    if (patchAny(patch, 'isPoll', 'pollPublicVotes', 'pollPublicIdentity')) {
+      payload.isPoll = isPoll
+      payload.pollPublicVotes = pollPublicVotes
+      payload.pollPublicIdentity = pollPublicIdentity
+    }
     const result = resultOf(await updateForm({ data: payload }))
     if (conflictFrom(result)) return result
     version = advanceVersion(version, result)

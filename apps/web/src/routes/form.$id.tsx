@@ -2,11 +2,11 @@ import { useMemo, useRef, useState } from 'react'
 import { ogImageUrl, pageHead, plainExcerpt } from '../lib/site-meta'
 import type { FormEvent } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
-import { ArrowLeft, Check, CheckCircle2, FileSpreadsheet, RotateCcw } from 'lucide-react'
+import { ArrowLeft, BarChart3, Check, CheckCircle2, FileSpreadsheet, RotateCcw } from 'lucide-react'
 import { ObjectComments } from '../components/comments/ObjectComments'
 import { SharedPageShell, SharedUnavailable } from '../components/share/SharedPageShell'
 import { SharedWorkspaceBar } from '../components/share/SharedWorkspaceBar'
-import type { FormField } from '../server/forms'
+import type { FormField, PollResults } from '../server/forms'
 import { getPublicForm, submitFormResponse } from '../server/forms'
 import { listObjectComments } from '../server/comments'
 import { getCurrentSession } from '../server/session'
@@ -54,6 +54,7 @@ function PublicFormPage() {
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [results, setResults] = useState<PollResults>(form?.results ?? {})
   const advanceTimer = useRef<number | null>(null)
 
   const fields = useMemo(() => form?.fields ?? [], [form?.fields])
@@ -72,6 +73,8 @@ function PublicFormPage() {
   }
 
   const total = fields.length
+  const isPoll = Boolean(form.isPoll)
+  const showPublicResults = isPoll && Boolean(form.pollPublicVotes)
   const progress = done || total === 0 ? 100 : Math.round(((step + 1) / total) * 100)
 
   const setAnswer = (fieldId: string, value: string) => {
@@ -95,9 +98,13 @@ function PublicFormPage() {
     setBusy(true)
     setError(null)
     try {
-      await submitFormResponse({
+      const response = await submitFormResponse({
         data: { formId: form.id, answers: answersRef.current as Record<string, string> },
       })
+      if (response && typeof response === 'object' && 'results' in response) {
+        const nextResults = (response as { results?: PollResults }).results
+        if (nextResults) setResults(nextResults)
+      }
       setDone(true)
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not submit the form')
@@ -170,11 +177,18 @@ function PublicFormPage() {
               <FileSpreadsheet size={22} />
             </span>
             <h1 className="mt-4 text-2xl font-extrabold tracking-tight text-white [font-family:var(--font-display)]">
-              This form is closed
+              {isPoll ? 'This poll is closed' : 'This form is closed'}
             </h1>
             <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-white">
-              The owner is no longer accepting responses.
+              {isPoll
+                ? 'The owner is no longer accepting votes.'
+                : 'The owner is no longer accepting responses.'}
             </p>
+            {showPublicResults && (
+              <div className="mt-6 text-left">
+                <PollResultsView fields={fields} results={results} />
+              </div>
+            )}
           </div>
         ) : done ? (
           <div className="rounded-[28px] border border-white/[0.08] bg-[var(--ob-surface)] p-8 text-center sm:p-10">
@@ -182,11 +196,18 @@ function PublicFormPage() {
               <CheckCircle2 size={30} />
             </span>
             <h1 className="mt-5 text-3xl font-extrabold tracking-tight text-white [font-family:var(--font-display)]">
-              Thanks — you&apos;re all set
+              {isPoll ? 'Thanks for voting' : 'Thanks — you\'re all set'}
             </h1>
             <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-white">
-              Your response to {form.title} was saved.
+              {isPoll
+                ? `Your vote in ${form.title} was saved.`
+                : `Your response to ${form.title} was saved.`}
             </p>
+            {showPublicResults && (
+              <div className="mt-6 text-left">
+                <PollResultsView fields={fields} results={results} />
+              </div>
+            )}
             <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
               <button
                 type="button"
@@ -200,7 +221,7 @@ function PublicFormPage() {
                 className="inline-flex items-center gap-1.5 rounded-xl bg-[#6366F1] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#5254E8]"
               >
                 <RotateCcw size={14} />
-                Submit another response
+                {isPoll ? 'Vote again' : 'Submit another response'}
               </button>
             </div>
           </div>
@@ -238,6 +259,11 @@ function PublicFormPage() {
             <div className="rounded-[28px] border border-white/[0.08] bg-[var(--ob-surface)] p-5 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.9)] sm:p-8">
               {step === 0 && (
                 <div className="mb-6 border-b border-white/[0.08] pb-5">
+                  {isPoll && (
+                    <span className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-[#6366F1]/35 bg-[#6366F1]/15 px-2.5 py-1 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-white">
+                      {form.pollPublicVotes ? 'Poll · Public votes' : 'Poll'}
+                    </span>
+                  )}
                   <h1 className="break-words text-3xl font-extrabold leading-tight tracking-tight text-white [font-family:var(--font-display)] sm:text-[2.6rem]">
                     {form.title}
                   </h1>
@@ -279,7 +305,13 @@ function PublicFormPage() {
                   disabled={busy}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-[#6366F1] px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#5254E8] disabled:opacity-50"
                 >
-                  {busy ? 'Sending…' : step >= total - 1 ? 'Submit' : 'Continue'}
+                  {busy
+                    ? 'Sending…'
+                    : step >= total - 1
+                      ? isPoll
+                        ? 'Vote'
+                        : 'Submit'
+                      : 'Continue'}
                 </button>
               </div>
             </div>
@@ -302,6 +334,74 @@ function PublicFormPage() {
         </p>
       </div>
     </SharedPageShell>
+  )
+}
+
+function PollResultsView({
+  fields,
+  results,
+}: {
+  fields: FormField[]
+  results: PollResults
+}) {
+  const pollFields = fields.filter(
+    (field) =>
+      results[field.id] &&
+      (field.type === 'radio' || field.type === 'select'),
+  )
+  if (pollFields.length === 0) return null
+
+  return (
+    <div className="flex flex-col gap-4">
+      <p className="inline-flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-white">
+        <BarChart3 size={14} />
+        Results
+      </p>
+      {pollFields.map((field) => {
+        const counts = results[field.id] ?? {}
+        const total = Object.values(counts).reduce(
+          (sum, count) => sum + (Number(count) || 0),
+          0,
+        )
+        const options =
+          field.options.length > 0 ? field.options : Object.keys(counts)
+        return (
+          <div
+            key={field.id}
+            className="rounded-2xl border border-white/[0.08] bg-[var(--ob-canvas)] p-4"
+          >
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <p className="text-sm font-bold text-white">{field.label}</p>
+              <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-white">
+                {total} {total === 1 ? 'vote' : 'votes'}
+              </span>
+            </div>
+            <div className="mt-3 flex flex-col gap-2.5">
+              {options.map((option) => {
+                const count = Number(counts[option] ?? 0)
+                const pct = total > 0 ? Math.round((count / total) * 100) : 0
+                return (
+                  <div key={option} className="flex flex-col gap-1">
+                    <div className="flex items-center justify-between gap-3 text-xs font-semibold text-white">
+                      <span className="min-w-0 break-words">{option}</span>
+                      <span className="shrink-0 font-mono text-[11px] text-white">
+                        {count} · {pct}%
+                      </span>
+                    </div>
+                    <div className="h-2 overflow-hidden rounded-full border border-white/[0.08] bg-[var(--ob-surface)]">
+                      <div
+                        className="h-full rounded-full bg-[#6366F1] transition-[width] duration-300"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        )
+      })}
+    </div>
   )
 }
 

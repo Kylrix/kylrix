@@ -24,6 +24,9 @@ export type Form = {
   description: string
   isPublished: boolean
   isClosed: boolean
+  isPoll: boolean
+  pollPublicVotes: boolean
+  pollPublicIdentity: boolean
   status: string | null
   workspaceId: string | null
   fieldCount: number
@@ -33,6 +36,7 @@ export type Form = {
 }
 
 const LIST_LIMIT = 200
+const POLL_FIELD_TYPES = new Set(['radio', 'select'])
 const SUBMIT_WINDOW_MS = 10 * 60_000
 const SUBMIT_MAX = 20
 const submitAttempts = new Map<string, { count: number; resetAt: number }>()
@@ -143,6 +147,9 @@ export const __serverFn_listForms_handler = async (): Promise<Form[]> => {
       schemaJson: forms.schemaJson,
       isPublished: forms.isPublished,
       isClosed: forms.isClosed,
+      isPoll: forms.isPoll,
+      pollPublicVotes: forms.pollPublicVotes,
+      pollPublicIdentity: forms.pollPublicIdentity,
       status: forms.status,
       workspaceId: forms.workspaceId,
       createdAt: forms.createdAt,
@@ -180,6 +187,9 @@ export const __serverFn_listForms_handler = async (): Promise<Form[]> => {
     description: row.description ?? '',
     isPublished: Boolean(row.isPublished),
     isClosed: Boolean(row.isClosed),
+    isPoll: Boolean(row.isPoll),
+    pollPublicVotes: Boolean(row.pollPublicVotes),
+    pollPublicIdentity: Boolean(row.pollPublicIdentity),
     status: row.status,
     workspaceId: row.workspaceId,
     fieldCount: countFields(row.fields, row.schemaJson),
@@ -196,6 +206,9 @@ export const __serverFn_createForm_validator = (input: {
       description?: string
       fields?: Array<string | { id?: string; label?: string; title?: string; type?: string; required?: boolean; options?: string[] }>
       workspaceId?: string | null
+      isPoll?: boolean
+      pollPublicVotes?: boolean
+      pollPublicIdentity?: boolean
     }) => ({
       id: input.id ? String(input.id).slice(0, 64) : undefined,
       title: String(input.title ?? '').trim().slice(0, 200),
@@ -225,6 +238,9 @@ export const __serverFn_createForm_validator = (input: {
             .slice(0, 50)
         : [],
       workspaceId: input.workspaceId ? String(input.workspaceId) : null,
+      isPoll: Boolean(input.isPoll),
+      pollPublicVotes: Boolean(input.isPoll) && Boolean(input.pollPublicVotes),
+      pollPublicIdentity: Boolean(input.isPoll) && Boolean(input.pollPublicIdentity),
     })
 export const __serverFn_createForm_handler = async ({ data }: { data: ReturnType<typeof __serverFn_createForm_validator> }): Promise<Form | SyncMutationResult> => {
     const userId = await currentUserId()
@@ -253,6 +269,9 @@ export const __serverFn_createForm_handler = async ({ data }: { data: ReturnType
             deletedAt: forms.deletedAt,
             fields: forms.fields,
             schemaJson: forms.schemaJson,
+            isPoll: forms.isPoll,
+            pollPublicVotes: forms.pollPublicVotes,
+            pollPublicIdentity: forms.pollPublicIdentity,
           })
           .from(forms)
           .where(eq(forms.id, data.id))
@@ -280,10 +299,11 @@ export const __serverFn_createForm_handler = async ({ data }: { data: ReturnType
     const fields = data.fields.map((field) => ({
       id: field.id ?? ulid(),
       label: field.label,
-      type: field.type,
+      type: data.isPoll && !POLL_FIELD_TYPES.has(field.type) ? 'radio' : field.type,
       required: field.required,
       ...(field.options.length > 0 ? { options: field.options } : {}),
     }))
+    const pollFieldsJson = JSON.stringify(fields)
 
     if (existing) {
       await db
@@ -291,8 +311,13 @@ export const __serverFn_createForm_handler = async ({ data }: { data: ReturnType
         .set({
           title: data.title,
           description: data.description,
+          fields: pollFieldsJson,
+          schemaJson: JSON.stringify({ fields }),
           isWorkspace: Boolean(data.workspaceId),
           workspaceId: data.workspaceId,
+          isPoll: data.isPoll,
+          pollPublicVotes: data.pollPublicVotes,
+          pollPublicIdentity: data.pollPublicIdentity,
           updatedAt: now,
         })
         .where(eq(forms.id, id))
@@ -302,11 +327,14 @@ export const __serverFn_createForm_handler = async ({ data }: { data: ReturnType
         userId,
         title: data.title,
         description: data.description,
-        fields: JSON.stringify(fields),
+        fields: pollFieldsJson,
         schemaJson: JSON.stringify({ fields }),
         isPublic: false,
         isPublished: false,
         isClosed: false,
+        isPoll: data.isPoll,
+        pollPublicVotes: data.pollPublicVotes,
+        pollPublicIdentity: data.pollPublicIdentity,
         isWorkspace: Boolean(data.workspaceId),
         workspaceId: data.workspaceId,
         status: 'draft',
@@ -356,11 +384,12 @@ export const __serverFn_createForm_handler = async ({ data }: { data: ReturnType
       description: data.description,
       isPublished: Boolean(existing?.isPublished),
       isClosed: Boolean(existing?.isClosed),
+      isPoll: data.isPoll,
+      pollPublicVotes: data.pollPublicVotes,
+      pollPublicIdentity: data.pollPublicIdentity,
       status: existing?.status ?? 'draft',
       workspaceId: data.workspaceId,
-      fieldCount: existing
-        ? countFields(existing.fields, existing.schemaJson)
-        : fields.length,
+      fieldCount: fields.length,
       responseCount,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
@@ -379,6 +408,9 @@ export const __serverFn_createForm_handler = async ({ data }: { data: ReturnType
         description: form.description,
         isPublished: form.isPublished,
         isClosed: form.isClosed,
+        isPoll: form.isPoll,
+        pollPublicVotes: form.pollPublicVotes,
+        pollPublicIdentity: form.pollPublicIdentity,
         status: form.status,
         workspaceId: form.workspaceId,
         fieldCount: form.fieldCount,
@@ -465,6 +497,9 @@ export const __serverFn_getFormDetail_handler = async ({ data }: { data: ReturnT
       description: row.description ?? '',
       isPublished: Boolean(row.isPublished),
       isClosed: Boolean(row.isClosed),
+      isPoll: Boolean(row.isPoll),
+      pollPublicVotes: Boolean(row.pollPublicVotes),
+      pollPublicIdentity: Boolean(row.pollPublicIdentity),
       status: row.status,
       workspaceId: row.workspaceId,
       fieldCount: countFields(row.fields, row.schemaJson),
@@ -697,9 +732,17 @@ export const __serverFn_updateForm_validator = (input: {
       description?: string
       fields?: FormFieldInput[]
       expectedUpdatedAt?: string | null
+      isPoll?: boolean
+      pollPublicVotes?: boolean
+      pollPublicIdentity?: boolean
     }) => ({
       id: String(input.id),
       expectedUpdatedAt: parseExpectedUpdatedAt(input.expectedUpdatedAt),
+      isPoll: input.isPoll === undefined ? undefined : Boolean(input.isPoll),
+      pollPublicVotes:
+        input.pollPublicVotes === undefined ? undefined : Boolean(input.pollPublicVotes),
+      pollPublicIdentity:
+        input.pollPublicIdentity === undefined ? undefined : Boolean(input.pollPublicIdentity),
       title: input.title === undefined ? undefined : String(input.title).trim().slice(0, 200),
       description:
         input.description === undefined
@@ -737,6 +780,11 @@ export const __serverFn_updateForm_handler = async ({ data }: { data: ReturnType
         isTrash: forms.isTrash,
         deletedAt: forms.deletedAt,
         updatedAt: forms.updatedAt,
+        fields: forms.fields,
+        schemaJson: forms.schemaJson,
+        isPoll: forms.isPoll,
+        pollPublicVotes: forms.pollPublicVotes,
+        pollPublicIdentity: forms.pollPublicIdentity,
       })
       .from(forms)
       .where(eq(forms.id, data.id))
@@ -756,10 +804,22 @@ export const __serverFn_updateForm_handler = async ({ data }: { data: ReturnType
       throw new Error('Add at least one question')
     }
 
-    const fields = data.fields?.map((field) => ({
+    const effectivePoll = data.isPoll ?? Boolean(rows[0].isPoll)
+    let fields = data.fields?.map((field) => ({
       ...field,
       id: field.id || ulid(),
+      type: effectivePoll && !POLL_FIELD_TYPES.has(field.type) ? 'radio' : field.type,
     }))
+    if (fields === undefined && effectivePoll && data.isPoll === true) {
+      const currentFields = parseFields(rows[0].fields, rows[0].schemaJson)
+      if (currentFields.some((field) => !POLL_FIELD_TYPES.has(field.type))) {
+        fields = currentFields.map((field) => ({
+          ...field,
+          id: field.id || ulid(),
+          type: POLL_FIELD_TYPES.has(field.type) ? field.type : 'radio',
+        }))
+      }
+    }
 
     const now = new Date().toISOString()
     const patch: Partial<typeof forms.$inferInsert> = { updatedAt: now }
@@ -768,6 +828,19 @@ export const __serverFn_updateForm_handler = async ({ data }: { data: ReturnType
     if (fields !== undefined) {
       patch.fields = JSON.stringify(fields)
       patch.schemaJson = JSON.stringify({ fields })
+    }
+    if (data.isPoll !== undefined) {
+      patch.isPoll = data.isPoll
+      if (!data.isPoll) {
+        patch.pollPublicVotes = false
+        patch.pollPublicIdentity = false
+      }
+    }
+    if (data.pollPublicVotes !== undefined) {
+      patch.pollPublicVotes = effectivePoll && data.pollPublicVotes
+    }
+    if (data.pollPublicIdentity !== undefined) {
+      patch.pollPublicIdentity = effectivePoll && data.pollPublicIdentity
     }
     await db
       .update(forms)
@@ -796,6 +869,16 @@ export const __serverFn_updateForm_handler = async ({ data }: { data: ReturnType
         ...(data.title !== undefined ? { title: data.title } : {}),
         ...(data.description !== undefined ? { description: data.description } : {}),
         ...(fields !== undefined ? { fieldCount: fields.length } : {}),
+        ...(data.isPoll !== undefined ? { isPoll: data.isPoll } : {}),
+        ...(data.isPoll === false
+          ? { pollPublicVotes: false, pollPublicIdentity: false }
+          : {}),
+        ...(data.pollPublicVotes !== undefined
+          ? { pollPublicVotes: effectivePoll && data.pollPublicVotes }
+          : {}),
+        ...(data.pollPublicIdentity !== undefined
+          ? { pollPublicIdentity: effectivePoll && data.pollPublicIdentity }
+          : {}),
         updatedAt: now,
       },
     })
@@ -861,12 +944,46 @@ export const __serverFn_setFormClosed_handler = async ({ data }: { data: ReturnT
   }
 export const setFormClosed = createServerFn({ method: 'POST' }).validator(__serverFn_setFormClosed_validator).handler(__serverFn_setFormClosed_handler)
 
+export type PollResults = Record<string, Record<string, number>>
+
 export type PublicForm = {
   id: string
   title: string
   description: string
   isClosed: boolean
+  isPoll: boolean
+  pollPublicVotes: boolean
+  pollPublicIdentity: boolean
   fields: FormField[]
+  results?: PollResults
+}
+
+async function computePollResults(
+  fields: FormField[],
+  formId: string,
+): Promise<PollResults> {
+  const rows = await db
+    .select({ dataJson: formResponses.dataJson })
+    .from(formResponses)
+    .where(eq(formResponses.formId, formId))
+    .limit(5_000)
+  const pollFields = fields.filter((field) => POLL_FIELD_TYPES.has(field.type))
+  const results: PollResults = {}
+  for (const field of pollFields) {
+    const counts: Record<string, number> = {}
+    for (const option of field.options) counts[option] = 0
+    results[field.id] = counts
+  }
+  for (const row of rows) {
+    const answers = parseAnswers(row.dataJson)
+    for (const field of pollFields) {
+      const value = answers[field.id]
+      if (!value) continue
+      const counts = results[field.id]
+      counts[value] = (counts[value] ?? 0) + 1
+    }
+  }
+  return results
 }
 
 export const __serverFn_getPublicForm_validator = (input: { id: string }) => ({ id: String(input.id) })
@@ -879,12 +996,19 @@ export const __serverFn_getPublicForm_handler = async ({ data }: { data: ReturnT
     const row = rows.at(0)
     if (!row || (!row.isPublic && !row.isPublished)) return null
 
+    const fields = parseFields(row.fields, row.schemaJson)
+    const isPoll = Boolean(row.isPoll)
+    const pollPublicVotes = isPoll && Boolean(row.pollPublicVotes)
     return {
       id: row.id,
       title: row.title || 'Untitled form',
       description: row.description ?? '',
       isClosed: Boolean(row.isClosed),
-      fields: parseFields(row.fields, row.schemaJson),
+      isPoll,
+      pollPublicVotes,
+      pollPublicIdentity: isPoll && Boolean(row.pollPublicIdentity),
+      fields,
+      ...(pollPublicVotes ? { results: await computePollResults(fields, row.id) } : {}),
     }
   }
 export const getPublicForm = createServerFn({ method: 'GET' }).validator(__serverFn_getPublicForm_validator).handler(__serverFn_getPublicForm_handler)
@@ -912,6 +1036,8 @@ export const __serverFn_submitFormResponse_handler = async ({ data }: { data: Re
         isPublic: forms.isPublic,
         isPublished: forms.isPublished,
         isClosed: forms.isClosed,
+        isPoll: forms.isPoll,
+        pollPublicVotes: forms.pollPublicVotes,
         isTrash: forms.isTrash,
       })
       .from(forms)
@@ -923,6 +1049,16 @@ export const __serverFn_submitFormResponse_handler = async ({ data }: { data: Re
     if (form.isClosed) throw new Error('This form is closed')
 
     const fields = parseFields(form.fields, form.schemaJson)
+    const isPoll = Boolean(form.isPoll)
+    if (isPoll) {
+      for (const field of fields) {
+        if (!POLL_FIELD_TYPES.has(field.type)) continue
+        const value = data.answers[field.id]
+        if (value && field.options.length > 0 && !field.options.includes(value)) {
+          throw new Error(`Choose a valid option for "${field.label}"`)
+        }
+      }
+    }
     const missing = fields.filter((field) => field.required && !data.answers[field.id])
     if (missing.length > 0) {
       throw new Error(`Please answer: ${missing.map((field) => field.label).join(', ')}`)
@@ -958,6 +1094,12 @@ export const __serverFn_submitFormResponse_handler = async ({ data }: { data: Re
       },
     })
 
-    return { ok: true }
+    const pollPublicVotes = isPoll && Boolean(form.pollPublicVotes)
+    return {
+      ok: true,
+      ...(pollPublicVotes
+        ? { results: await computePollResults(fields, data.formId) }
+        : {}),
+    }
   }
 export const submitFormResponse = createServerFn({ method: 'POST' }).validator(__serverFn_submitFormResponse_validator).handler(__serverFn_submitFormResponse_handler)
