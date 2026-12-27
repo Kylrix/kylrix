@@ -1,9 +1,10 @@
 import { ulid } from '@kylrix/protocol'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
-import { and, count, desc, eq, inArray, isNull, or } from 'drizzle-orm'
+import { and, count, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
+import { decryptAtRestValue } from './at-rest'
 import { formResponses, forms, workspaceObjects } from './db/schema'
 import {
   canAccessPersonalWorkspaceEntity,
@@ -529,7 +530,7 @@ export const __serverFn_listFormResponses_handler = async ({ data }: { data: Ret
     const rows = await db
       .select({
         id: formResponses.id,
-        dataJson: formResponses.dataJson,
+        rawDataJson: sql<string | null>`${formResponses.dataJson}`,
         createdAt: formResponses.createdAt,
       })
       .from(formResponses)
@@ -540,7 +541,7 @@ export const __serverFn_listFormResponses_handler = async ({ data }: { data: Ret
     return rows.map((row) => ({
       id: row.id,
       createdAt: row.createdAt,
-      answers: parseAnswers(row.dataJson),
+      answers: parseStoredAnswers(row.rawDataJson),
     }))
   }
 export const listFormResponses = createServerFn({ method: 'GET' }).validator(__serverFn_listFormResponses_validator).handler(__serverFn_listFormResponses_handler)
@@ -558,6 +559,16 @@ export function parseAnswers(raw: string | null): Record<string, string> {
       else if (value && typeof value === 'object') answers[key] = JSON.stringify(value)
     }
     return answers
+  } catch {
+    return {}
+  }
+}
+
+function parseStoredAnswers(raw: unknown): Record<string, string> {
+  if (raw == null) return {}
+  try {
+    const value = typeof raw === 'string' ? decryptAtRestValue(raw) : String(raw)
+    return parseAnswers(value)
   } catch {
     return {}
   }
@@ -964,7 +975,7 @@ async function computePollResults(
   formId: string,
 ): Promise<PollResults> {
   const rows = await db
-    .select({ dataJson: formResponses.dataJson })
+    .select({ rawDataJson: sql<string | null>`${formResponses.dataJson}` })
     .from(formResponses)
     .where(eq(formResponses.formId, formId))
     .limit(5_000)
@@ -976,7 +987,7 @@ async function computePollResults(
     results[field.id] = counts
   }
   for (const row of rows) {
-    const answers = parseAnswers(row.dataJson)
+    const answers = parseStoredAnswers(row.rawDataJson)
     for (const field of pollFields) {
       const value = answers[field.id]
       if (!value) continue

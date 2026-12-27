@@ -51,28 +51,16 @@ import {
   SidebarChoiceButton,
   useSidebarChoice,
 } from '../settings/SidebarChoiceField'
-import type { ChoiceOption } from '../settings/SidebarChoiceField'
-
-const CHOICE_TYPES = new Set(['select', 'radio', 'checkbox'])
-const POLL_FIELD_TYPES = new Set(['select', 'radio'])
-const FIELD_TYPE_OPTIONS: ChoiceOption[] = [
-  { value: 'text', label: 'Short text' },
-  { value: 'textarea', label: 'Long text' },
-  { value: 'email', label: 'Email' },
-  { value: 'number', label: 'Number' },
-  { value: 'date', label: 'Date' },
-  { value: 'url', label: 'URL' },
-  { value: 'select', label: 'Dropdown' },
-  { value: 'radio', label: 'Single choice' },
-  { value: 'checkbox', label: 'Checkboxes' },
-]
-const POLL_FIELD_TYPE_OPTIONS = FIELD_TYPE_OPTIONS.filter((option) =>
-  POLL_FIELD_TYPES.has(option.value),
-)
-
-function fieldTypeLabel(value: string): string {
-  return FIELD_TYPE_OPTIONS.find((option) => option.value === value)?.label ?? value
-}
+import { FormOptionEditor } from './FormOptionEditor'
+import { FormAnswerControl } from './FormAnswerControl'
+import {
+  CHOICE_TYPES,
+  FIELD_TYPE_OPTIONS,
+  POLL_FIELD_TYPES,
+  POLL_FIELD_TYPE_OPTIONS,
+  fieldTypeLabel,
+  normalizeFieldType,
+} from './form-field-config'
 
 type DraftField = {
   key: string
@@ -80,7 +68,7 @@ type DraftField = {
   label: string
   type: string
   required: boolean
-  options: string
+  options: string[]
 }
 
 type Tab = 'responses' | 'overview' | 'fields' | 'preview'
@@ -114,6 +102,8 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   const [responsesLoading, setResponsesLoading] = useState(
     initialResponses.length === 0 && Boolean(initialCached?.responseCount),
   )
+  const [responsesError, setResponsesError] = useState<string | null>(null)
+  const [detailError, setDetailError] = useState<string | null>(null)
   const [tab, setTab] = useState<Tab>('responses')
   const [refreshTick, setRefreshTick] = useState(0)
   const [editing, setEditing] = useState(false)
@@ -181,21 +171,42 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
         setForm(cached)
         setLoading(false)
       }
-      if (responsesEntry && responses.length === 0) setResponses(responsesEntry.items)
-      if (responses.length === 0) setResponsesLoading(true)
-      let remote: FormDetail | null = null
-      let remoteResponses: FormResponse[] | null = null
-      try {
-        const [remoteResult, responsesResult] = await Promise.all([
-          getFormDetail({ data: { id } }).catch(() => null),
-          listFormResponses({ data: { formId: id } }).catch(() => null),
-        ])
-        remote = remoteResult
-        remoteResponses = responsesResult
-      } catch {
-        remote = null
+      const cachedResponses = responsesEntry?.items ?? []
+      if (cachedResponses.length > 0) {
+        setResponses((previous) => (previous.length > 0 ? previous : cachedResponses))
+        setResponsesLoading(false)
+      } else {
+        setResponsesLoading(true)
       }
+      setResponsesError(null)
+      setDetailError(null)
+
+      const [detailResult, responsesResult] = await Promise.allSettled([
+        getFormDetail({ data: { id } }),
+        listFormResponses({ data: { formId: id } }),
+      ])
       if (isCancelled()) return
+
+      const responseRows =
+        responsesResult.status === 'fulfilled' ? responsesResult.value : null
+      const responseFloor = responseRows?.length ?? 0
+      const remote =
+        detailResult.status === 'fulfilled'
+          ? detailResult.value
+            ? responseFloor > detailResult.value.responseCount
+              ? { ...detailResult.value, responseCount: responseFloor }
+              : detailResult.value
+            : null
+          : null
+
+      if (detailResult.status === 'rejected') {
+        setDetailError(
+          detailResult.reason instanceof Error
+            ? detailResult.reason.message
+            : 'Could not refresh this form',
+        )
+      }
+
       if (remote) {
         if (localActive) {
           setForm((previous) => {
@@ -210,10 +221,6 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
         } else {
           setForm(remote)
         }
-        if (remoteResponses) {
-          setResponses(remoteResponses)
-          void writeCache(`form-responses:${id}`, remoteResponses).catch(() => undefined)
-        }
         void writeCache(`form:${id}`, [remote]).catch(() => undefined)
         if (listEntry) {
           const rows = listEntry.items
@@ -222,9 +229,28 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
             : [remote, ...rows]
           void writeCache('forms', nextRows).catch(() => undefined)
         }
-      } else if (!cached && !localActive) {
+      } else if (!cached && !localActive && detailResult.status === 'fulfilled') {
         setForm(null)
-        setResponses([])
+      }
+
+      if (responsesResult.status === 'fulfilled') {
+        const nextResponses = responsesResult.value
+        setResponses(nextResponses)
+        void writeCache(`form-responses:${id}`, nextResponses).catch(() => undefined)
+        setResponsesError(null)
+        if (nextResponses.length > 0) {
+          setForm((previous) =>
+            previous && previous.responseCount < nextResponses.length
+              ? { ...previous, responseCount: nextResponses.length }
+              : previous,
+          )
+        }
+      } else {
+        setResponsesError(
+          responsesResult.reason instanceof Error
+            ? responsesResult.reason.message
+            : 'Could not load form responses',
+        )
       }
       setLoading(false)
       setResponsesLoading(false)
@@ -258,49 +284,85 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     const liveUpdatedAt = String(liveForm.updatedAt)
     const formUpdatedAt = String(form?.updatedAt ?? '')
     if (form && liveUpdatedAt < formUpdatedAt) return
-    if (
-      form &&
-      liveUpdatedAt === formUpdatedAt &&
-      liveForm.responseCount === form.responseCount
-    ) {
-      return
-    }
     const rawFields = (liveForm as { fields?: unknown }).fields
     const isLocal =
       'detailFields' in liveForm ||
       (Array.isArray(rawFields) && rawFields.some((field) => typeof field === 'string'))
     if (isLocal) {
       const local = liveForm as unknown as LocalForm
-      setForm({
-        id: local.id,
-        title: local.title,
-        description: local.description,
-        isPublished: local.isPublished,
-        isClosed: local.isClosed,
-        isPoll: Boolean(local.isPoll),
-        pollPublicVotes: Boolean(local.pollPublicVotes),
-        pollPublicIdentity: Boolean(local.pollPublicIdentity),
-        status: local.status,
-        workspaceId: local.workspaceId,
-        fieldCount: local.fieldCount,
-        responseCount: local.responseCount,
-        createdAt: local.createdAt,
-        updatedAt: local.updatedAt,
-        fields: fieldsFromLocal(local),
-        localOnly: true,
-        pendingAction: local.pendingAction,
+      setForm((previous) => {
+        const next: FormView = {
+          id: local.id,
+          title: local.title,
+          description: local.description,
+          isPublished: local.isPublished,
+          isClosed: local.isClosed,
+          isPoll: Boolean(local.isPoll),
+          pollPublicVotes: Boolean(local.pollPublicVotes),
+          pollPublicIdentity: Boolean(local.pollPublicIdentity),
+          status: local.status,
+          workspaceId: local.workspaceId,
+          fieldCount: local.fieldCount,
+          responseCount: Math.max(local.responseCount, previous?.responseCount ?? 0),
+          createdAt: local.createdAt,
+          updatedAt: local.updatedAt,
+          fields: fieldsFromLocal(local),
+          localOnly: true,
+          pendingAction: local.pendingAction,
+        }
+        if (
+          previous &&
+          String(previous.updatedAt) === String(next.updatedAt) &&
+          previous.responseCount === next.responseCount &&
+          previous.title === next.title &&
+          previous.description === next.description &&
+          previous.isPublished === next.isPublished &&
+          previous.isClosed === next.isClosed &&
+          previous.isPoll === next.isPoll &&
+          previous.pollPublicVotes === next.pollPublicVotes &&
+          previous.fieldCount === next.fieldCount &&
+          previous.fields.length === next.fields.length &&
+          previous.fields.every(
+            (field, index) =>
+              field.id === next.fields[index]?.id &&
+              field.label === next.fields[index]?.label &&
+              field.type === next.fields[index]?.type &&
+              field.required === next.fields[index]?.required &&
+              field.options.join('\u0000') === next.fields[index]?.options.join('\u0000'),
+          )
+        ) {
+          return previous
+        }
+        return next
       })
       setLoading(false)
     } else if (Array.isArray(rawFields) && rawFields.length > 0) {
-      setForm(liveForm)
+      const nextCount = Math.max(form?.responseCount ?? 0, liveForm.responseCount)
+      if (
+        !form ||
+        String(form.updatedAt) !== liveUpdatedAt ||
+        form.responseCount !== nextCount
+      ) {
+        setForm({
+          ...liveForm,
+          responseCount: nextCount,
+        })
+      }
       setLoading(false)
     } else if (form) {
-      setForm({
-        ...form,
-        responseCount: liveForm.responseCount,
-        updatedAt: liveForm.updatedAt,
-        fieldCount: liveForm.fieldCount,
-      })
+      const nextCount = Math.max(form.responseCount, liveForm.responseCount)
+      if (
+        String(form.updatedAt) !== String(liveForm.updatedAt) ||
+        form.responseCount !== nextCount ||
+        form.fieldCount !== liveForm.fieldCount
+      ) {
+        setForm({
+          ...form,
+          responseCount: nextCount,
+          updatedAt: liveForm.updatedAt,
+          fieldCount: liveForm.fieldCount,
+        })
+      }
       setLoading(false)
     }
   }, [liveForm, form])
@@ -321,7 +383,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
             ? 'radio'
             : field.type || 'text',
         required: field.required,
-        options: field.options.join('\n'),
+        options: [...field.options],
       })),
     )
     setEditError(null)
@@ -338,7 +400,9 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     setDraftFields((rows) =>
       next
         ? rows.map((row) =>
-            POLL_FIELD_TYPES.has(row.type) ? row : { ...row, type: 'radio' },
+            POLL_FIELD_TYPES.has(row.type)
+              ? row
+              : { ...row, type: 'radio', options: row.options.length > 0 ? row.options : ['', ''] },
           )
         : rows,
     )
@@ -397,7 +461,6 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
             ? Array.from(
                 new Set(
                   field.options
-                    .split('\n')
                     .map((option) => option.trim())
                     .filter(Boolean),
                 ),
@@ -482,6 +545,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     }
   }
 
+  const responseCount = form ? Math.max(form.responseCount, responses.length) : 0
   const statusLabel = form?.isClosed ? 'Closed' : form?.isPublished ? 'Live' : 'Draft'
   const statusTone =
     form?.isPublished && !form.isClosed ? 'var(--ob-tone-emerald)' : 'var(--ob-tone-amber)'
@@ -495,8 +559,8 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       titleAccessory={form ? <SyncStatusDot kind="form" id={form.id} /> : undefined}
       subtitle={
         form
-          ? `${statusLabel} · ${form.responseCount} ${
-              form.responseCount === 1 ? 'response' : 'responses'
+          ? `${statusLabel} · ${responseCount} ${
+              responseCount === 1 ? 'response' : 'responses'
             }`
           : loading
             ? 'Loading...'
@@ -641,7 +705,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                       label: '',
                       type: isPoll ? 'radio' : 'text',
                       required: false,
-                      options: '',
+                      options: isPoll ? ['', ''] : [],
                     },
                   ])
                 }
@@ -685,10 +749,16 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                         options: fieldTypeOptions,
                         value: field.type,
                         accent: '#6366F1',
-                        onSelect: (type) =>
+                        onSelect: (type) => {
+                          const nextType = normalizeFieldType(type, isPoll)
                           updateDraft(index, {
-                            type: isPoll && !POLL_FIELD_TYPES.has(type) ? 'radio' : type,
-                          }),
+                            type: nextType,
+                            options:
+                              CHOICE_TYPES.has(nextType) && field.options.length === 0
+                                ? ['', '']
+                                : field.options,
+                          })
+                        },
                       })
                     }
                     className="w-full sm:w-auto sm:min-w-[170px]"
@@ -704,12 +774,11 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                   </div>
                 </div>
                 {CHOICE_TYPES.has(field.type) && (
-                  <textarea
+                  <FormOptionEditor
                     value={field.options}
-                    onChange={(event) => updateDraft(index, { options: event.target.value })}
-                    rows={3}
-                    placeholder={'First option\nSecond option'}
-                    className={`${SIDEBAR_INPUT_NESTED} ml-0 resize-y font-mono text-xs leading-6 sm:ml-8`}
+                    onChange={(options) => updateDraft(index, { options })}
+                    surface="surface"
+                    className="ml-0 sm:ml-8"
                   />
                 )}
               </div>
@@ -761,7 +830,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                           : 'bg-[var(--ob-canvas)] text-white'
                       }`}
                     >
-                      {form.responseCount}
+                      {responseCount}
                     </span>
                   )}
                 </button>
@@ -771,6 +840,22 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
 
           {tab === 'responses' && (
             <div className="flex flex-col gap-2">
+              {(responsesError || detailError) && (
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-red-500/35 bg-red-500/10 px-3 py-2 text-xs text-white">
+                  <span>
+                    {responsesError
+                      ? `Could not load responses: ${responsesError}`
+                      : `Could not refresh form details: ${detailError}`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setRefreshTick((tick) => tick + 1)}
+                    className="shrink-0 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-1 text-[10px] font-bold text-white hover:border-[var(--ob-border-strong)]"
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
               {responses.length === 0 ? (
                 responsesLoading ? (
                   <SidebarCard className="py-10 text-center">
@@ -780,7 +865,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                       Fetching answers submitted for this form.
                     </p>
                   </SidebarCard>
-                ) : (
+                ) : responsesError ? null : (
                   <SidebarCard className="py-10 text-center">
                     <FileSpreadsheet size={22} className="mx-auto text-white" />
                     <p className="mt-2 text-sm font-bold text-white">No responses yet</p>
@@ -852,7 +937,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                   </div>
                   <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2">
                     <p className="font-mono text-[10px] tracking-wider text-white uppercase">Responses</p>
-                    <p className="text-lg font-black text-white">{form.responseCount}</p>
+                    <p className="text-lg font-black text-white">{responseCount}</p>
                   </div>
                 </div>
               </SidebarCard>
@@ -916,66 +1001,12 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                         {field.label}
                         {field.required && <span className="ml-1 text-white">*</span>}
                       </span>
-                      {field.type === 'checkbox' ? (
-                        <div className="flex flex-col gap-1.5">
-                          {field.options.length === 0 ? (
-                            <span className="text-[11px] text-white">No options yet</span>
-                          ) : (
-                            field.options.map((option) => (
-                              <span
-                                key={option}
-                                className="flex items-center gap-2 text-xs text-white"
-                              >
-                                <input type="checkbox" disabled /> {option}
-                              </span>
-                            ))
-                          )}
-                        </div>
-                      ) : field.type === 'radio' ? (
-                        <div className="flex flex-col gap-1.5">
-                          {field.options.length === 0 ? (
-                            <span className="text-[11px] text-white">No options yet</span>
-                          ) : (
-                            field.options.map((option) => (
-                              <span
-                                key={option}
-                                className="flex items-center gap-2 text-xs text-white"
-                              >
-                                <input type="radio" disabled /> {option}
-                              </span>
-                            ))
-                          )}
-                        </div>
-                      ) : field.type === 'select' ? (
-                        <select disabled className={SIDEBAR_INPUT_NESTED}>
-                          {field.options.length === 0 ? (
-                            <option>Choose an option</option>
-                          ) : (
-                            field.options.map((option) => (
-                              <option key={option}>{option}</option>
-                            ))
-                          )}
-                        </select>
-                      ) : field.type === 'textarea' || field.type === 'long_text' ? (
-                        <textarea disabled rows={3} placeholder="Your answer" className={SIDEBAR_INPUT_NESTED} />
-                      ) : (
-                        <input
-                          disabled
-                          type={
-                            field.type === 'email'
-                              ? 'email'
-                              : field.type === 'number'
-                                ? 'number'
-                                : field.type === 'date'
-                                  ? 'date'
-                                  : field.type === 'url'
-                                    ? 'url'
-                                    : 'text'
-                          }
-                          placeholder="Your answer"
-                          className={SIDEBAR_INPUT_NESTED}
-                        />
-                      )}
+                      <FormAnswerControl
+                        field={field}
+                        value=""
+                        onChange={() => {}}
+                        disabled
+                      />
                     </div>
                   ))}
                 </div>

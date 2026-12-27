@@ -20,6 +20,7 @@ export type LocalFirstCollectionOptions<T> = {
   fetchRemote?: () => Promise<T[]>
   writeRemote?: (rows: T[]) => Promise<unknown> | unknown
   revalidateKey?: string
+  alwaysRevalidate?: boolean
   hasScopedRows?: (rows: T[]) => boolean
   onFetched?: (rows: T[]) => void
 }
@@ -224,6 +225,7 @@ export function useLocalFirstCollection<T>(options: LocalFirstCollectionOptions<
     const revalidateChanged = previousRevalidateKeyRef.current !== revalidateKey
     previousRevalidateKeyRef.current = revalidateKey
     const run = async () => {
+      const forceRevalidate = retry.force || Boolean(optionsRef.current.alwaysRevalidate)
       const scopeMatcher = optionsRef.current.hasScopedRows
       const seededRows = initialRows ?? []
       const seededFresh =
@@ -231,7 +233,7 @@ export function useLocalFirstCollection<T>(options: LocalFirstCollectionOptions<
         seededKeyRef.current === cacheName &&
         seededRows.length > 0 &&
         (!scopeMatcher || scopeMatcher(seededRows))
-      if (!retry.force && !revalidateChanged && seededFresh) {
+      if (!forceRevalidate && !revalidateChanged && seededFresh) {
         setOffline(false)
         setError(null)
         setLoaded(true)
@@ -241,7 +243,7 @@ export function useLocalFirstCollection<T>(options: LocalFirstCollectionOptions<
       if (isCancelled() || seq !== requestSeqRef.current) return
       const cachedHasScope = !cachedEntry || !scopeMatcher || scopeMatcher(cachedEntry.items)
       if (
-        !retry.force &&
+        !forceRevalidate &&
         !revalidateChanged &&
         cachedEntry &&
         cachedHasScope &&
@@ -255,7 +257,7 @@ export function useLocalFirstCollection<T>(options: LocalFirstCollectionOptions<
       }
       const failedAt = lastRefreshFailures.get(cacheName)
       if (
-        !retry.force &&
+        !forceRevalidate &&
         !revalidateChanged &&
         cachedEntry &&
         cachedHasScope &&

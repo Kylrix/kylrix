@@ -44,28 +44,16 @@ import {
   SidebarChoiceButton,
   useSidebarChoice,
 } from '../components/settings/SidebarChoiceField'
-import type { ChoiceOption } from '../components/settings/SidebarChoiceField'
+import { FormOptionEditor } from '../components/forms/FormOptionEditor'
+import {
+  CHOICE_TYPES,
+  FIELD_TYPE_OPTIONS,
+  POLL_FIELD_TYPES,
+  POLL_FIELD_TYPE_OPTIONS,
+  fieldTypeLabel,
+  normalizeFieldType,
+} from '../components/forms/form-field-config'
 
-const CHOICE_TYPES = new Set(['select', 'radio', 'checkbox'])
-const POLL_FIELD_TYPES = new Set(['select', 'radio'])
-const FIELD_TYPE_OPTIONS: ChoiceOption[] = [
-  { value: 'text', label: 'Short text' },
-  { value: 'textarea', label: 'Long text' },
-  { value: 'email', label: 'Email' },
-  { value: 'number', label: 'Number' },
-  { value: 'date', label: 'Date' },
-  { value: 'url', label: 'URL' },
-  { value: 'select', label: 'Dropdown' },
-  { value: 'radio', label: 'Single choice' },
-  { value: 'checkbox', label: 'Checkboxes' },
-]
-const POLL_FIELD_TYPE_OPTIONS = FIELD_TYPE_OPTIONS.filter((option) =>
-  POLL_FIELD_TYPES.has(option.value),
-)
-
-function fieldTypeLabel(value: string): string {
-  return FIELD_TYPE_OPTIONS.find((option) => option.value === value)?.label ?? value
-}
 const FIELD_CLASS =
   'rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-1.5 text-sm text-[var(--ob-text)] outline-none transition-colors focus:border-[var(--ob-primary)]'
 const FIELD_CLASS_NESTED =
@@ -77,7 +65,7 @@ type DraftField = {
   label: string
   type: string
   required: boolean
-  options: string
+  options: string[]
 }
 
 export const Route = createFileRoute('/_app/forms/$id')({
@@ -147,6 +135,8 @@ function FormDetailPage() {
   const [responsesLoading, setResponsesLoading] = useState(
     loaderResponses.length === 0 && Boolean(initialForm?.responseCount),
   )
+  const [responsesError, setResponsesError] = useState<string | null>(null)
+  const [detailError, setDetailError] = useState<string | null>(null)
   const [offline, setOffline] = useState(loaderOffline)
   const [revalidateTick, setRevalidateTick] = useState(0)
   const [editing, setEditing] = useState(false)
@@ -201,17 +191,21 @@ function FormDetailPage() {
       const liveUpdatedAt = String(liveForm.updatedAt)
       const previousUpdatedAt = String(previous.updatedAt)
       if (liveUpdatedAt < previousUpdatedAt) return previous
+      const nextCount = Math.max(previous.responseCount, liveForm.responseCount)
+      const liveFields = (liveForm as { fields?: unknown }).fields
+      const hasLiveFields = Array.isArray(liveFields) && liveFields.length > 0
       if (
         liveUpdatedAt === previousUpdatedAt &&
-        liveForm.responseCount === previous.responseCount
+        nextCount === previous.responseCount &&
+        previous.fields.length > 0 &&
+        liveForm.fieldCount === previous.fieldCount
       ) {
         return previous
       }
-      const liveFields = (liveForm as { fields?: unknown }).fields
-      if (Array.isArray(liveFields) && liveFields.length > 0) return liveForm
+      if (hasLiveFields) return { ...liveForm, responseCount: nextCount }
       return {
         ...previous,
-        responseCount: liveForm.responseCount,
+        responseCount: nextCount,
         updatedAt: liveForm.updatedAt,
         fieldCount: liveForm.fieldCount,
       }
@@ -272,40 +266,87 @@ function FormDetailPage() {
       const cached = detailCached ?? (listHit ? ({ ...listHit, fields: [] }) : null)
       if (detailCached) {
         setHasDetail(true)
-        if (!hasDetail) setForm(detailCached)
-      } else if (cached && !form) {
-        setForm(cached)
+        setForm((previous) => previous ?? detailCached)
+      } else if (cached) {
+        setForm((previous) => previous ?? cached)
       }
-      if (responsesEntry && responses.length === 0) setResponses(responsesEntry.items)
-      if (responses.length === 0) setResponsesLoading(true)
-      try {
-        const [remote, nextResponses] = await Promise.all([
-          getFormDetail({ data: { id } }).catch(() => null),
-          listFormResponses({ data: { formId: id } }).catch(() => null),
-        ])
-        if (isCancelled()) return
+      const cachedResponses = responsesEntry?.items ?? []
+      if (cachedResponses.length > 0) {
+        setResponses((previous) => (previous.length > 0 ? previous : cachedResponses))
+        setResponsesLoading(false)
+      } else {
+        setResponsesLoading(true)
+      }
+      setResponsesError(null)
+      setDetailError(null)
+
+      const [detailResult, responsesResult] = await Promise.allSettled([
+        getFormDetail({ data: { id } }),
+        listFormResponses({ data: { formId: id } }),
+      ])
+      if (isCancelled()) return
+
+      const responseRows =
+        responsesResult.status === 'fulfilled' ? responsesResult.value : null
+      const responseFloor = responseRows?.length ?? 0
+
+      if (detailResult.status === 'fulfilled') {
+        const remote = detailResult.value
         if (remote) {
-          setForm(remote)
+          const nextRemote =
+            responseFloor > remote.responseCount
+              ? { ...remote, responseCount: responseFloor }
+              : remote
+          setForm(nextRemote)
           setHasDetail(true)
-          void writeCache(`form:${id}`, [remote]).catch(() => undefined)
-          const rows = list?.items ?? []
-          const nextRows = rows.some((row) => row.id === remote.id)
-            ? rows.map((row) => (row.id === remote.id ? remote : row))
-            : [remote, ...rows]
-          void writeCache('forms', nextRows).catch(() => undefined)
+          void writeCache(`form:${id}`, [nextRemote]).catch(() => undefined)
+          if (list) {
+            const rows = list.items
+            const nextRows = rows.some((row) => row.id === nextRemote.id)
+              ? rows.map((row) => (row.id === nextRemote.id ? nextRemote : row))
+              : [nextRemote, ...rows]
+            void writeCache('forms', nextRows).catch(() => undefined)
+          }
         }
-        if (nextResponses) {
-          setResponses(nextResponses)
-          void writeCache(`form-responses:${id}`, nextResponses).catch(() => undefined)
-        }
-        setOffline(false)
-      } catch {
-        if (!isCancelled() && typeof navigator !== 'undefined' && navigator.onLine === false) {
-          setOffline(true)
-        }
-      } finally {
-        if (!isCancelled()) setResponsesLoading(false)
+      } else {
+        setDetailError(
+          detailResult.reason instanceof Error
+            ? detailResult.reason.message
+            : 'Could not refresh this form',
+        )
       }
+
+      if (responsesResult.status === 'fulfilled') {
+        const nextResponses = responsesResult.value
+        setResponses(nextResponses)
+        void writeCache(`form-responses:${id}`, nextResponses).catch(() => undefined)
+        setResponsesError(null)
+        if (nextResponses.length > 0) {
+          setForm((previous) =>
+            previous && previous.responseCount < nextResponses.length
+              ? { ...previous, responseCount: nextResponses.length }
+              : previous,
+          )
+        }
+      } else {
+        setResponsesError(
+          responsesResult.reason instanceof Error
+            ? responsesResult.reason.message
+            : 'Could not load form responses',
+        )
+      }
+
+      if (
+        detailResult.status === 'rejected' &&
+        responsesResult.status === 'rejected' &&
+        typeof navigator !== 'undefined' &&
+        navigator.onLine === false
+      ) {
+        setOffline(true)
+      } else if (detailResult.status === 'fulfilled' || responsesResult.status === 'fulfilled') {
+        setOffline(false)
+      }
+      setResponsesLoading(false)
     })()
     return () => {
       state.cancelled = true
@@ -344,6 +385,8 @@ function FormDetailPage() {
     : localMode
       ? cachedDetail
       : form
+
+  const responseCount = current ? Math.max(current.responseCount, responses.length) : 0
 
   const labelById = useMemo(() => {
     const map = new Map<string, string>()
@@ -444,7 +487,7 @@ function FormDetailPage() {
             ? 'radio'
             : field.type || 'text',
         required: field.required,
-        options: field.options.join('\n'),
+        options: [...field.options],
       })),
     )
     setError(null)
@@ -461,19 +504,15 @@ function FormDetailPage() {
     setDraftFields((prev) =>
       next
         ? prev.map((field) =>
-            POLL_FIELD_TYPES.has(field.type) ? field : { ...field, type: 'radio' },
+            POLL_FIELD_TYPES.has(field.type)
+              ? field
+              : { ...field, type: 'radio', options: field.options.length > 0 ? field.options : ['', ''] },
           )
         : prev,
     )
   }
 
   const fieldTypeOptions = isPoll ? POLL_FIELD_TYPE_OPTIONS : FIELD_TYPE_OPTIONS
-
-  const splitOptions = (raw: string) =>
-    raw
-      .split(/[\n,]/)
-      .map((option) => option.trim())
-      .filter(Boolean)
 
   const save = async () => {
     const clean = draftFields.filter((field) => field.label.trim())
@@ -494,7 +533,15 @@ function FormDetailPage() {
         label: field.label.trim(),
         type,
         required: field.required,
-        options: CHOICE_TYPES.has(type) ? splitOptions(field.options) : [],
+        options: CHOICE_TYPES.has(type)
+          ? Array.from(
+              new Set(
+                field.options
+                  .map((option) => option.trim())
+                  .filter(Boolean),
+              ),
+            ).slice(0, 20)
+          : [],
       }
     })
     const badChoice = fields.find(
@@ -616,7 +663,7 @@ function FormDetailPage() {
                       label: '',
                       type: isPoll ? 'radio' : 'text',
                       required: false,
-                      options: '',
+                      options: isPoll ? ['', ''] : [],
                     },
                   ])
                 }
@@ -669,13 +716,16 @@ function FormDetailPage() {
                             options: fieldTypeOptions,
                             value: field.type,
                             accent: '#6366F1',
-                            onSelect: (type) =>
+                            onSelect: (type) => {
+                              const nextType = normalizeFieldType(type, isPoll)
                               updateDraft(index, {
-                                type:
-                                  isPoll && !POLL_FIELD_TYPES.has(type)
-                                    ? 'radio'
-                                    : type,
-                              }),
+                                type: nextType,
+                                options:
+                                  CHOICE_TYPES.has(nextType) && field.options.length === 0
+                                    ? ['', '']
+                                    : field.options,
+                              })
+                            },
                           })
                         }
                         className="w-full sm:w-auto sm:min-w-[170px]"
@@ -690,16 +740,11 @@ function FormDetailPage() {
                       </div>
                     </div>
                     {CHOICE_TYPES.has(field.type) && (
-                      <label className="flex flex-col gap-1 pl-8 text-xs font-medium text-white">
-                        Options (one per line)
-                        <textarea
-                          value={field.options}
-                          onChange={(event) => updateDraft(index, { options: event.target.value })}
-                          rows={3}
-                          className={`${FIELD_CLASS_NESTED} resize-y leading-6`}
-                          placeholder={'First option\nSecond option'}
-                        />
-                      </label>
+                      <FormOptionEditor
+                        value={field.options}
+                        onChange={(options) => updateDraft(index, { options })}
+                        className="pl-0 sm:pl-8"
+                      />
                     )}
                   </li>
                 ))}
@@ -816,7 +861,7 @@ function FormDetailPage() {
           {current.fieldCount} {current.fieldCount === 1 ? 'field' : 'fields'}
         </span>
         <span className="ob-depth-chip inline-flex items-center rounded-lg border border-white/15 bg-[var(--ob-canvas)] px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-white">
-          {current.responseCount} {current.responseCount === 1 ? 'response' : 'responses'}
+          {responseCount} {responseCount === 1 ? 'response' : 'responses'}
         </span>
         <span className="text-[11px] font-semibold text-white">
           Updated {formatRelativeTime(current.updatedAt)}
@@ -877,15 +922,36 @@ function FormDetailPage() {
       )}
 
       <section className="mt-8">
-        <h2 className="mb-3 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-white">
-          Responses
-        </h2>
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <h2 className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-white">
+            Responses
+          </h2>
+          {(responsesError || detailError) && (
+            <button
+              type="button"
+              onClick={() => setRevalidateTick((tick) => tick + 1)}
+              className="rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-1 text-[10px] font-bold text-white transition-colors hover:border-[var(--ob-border-strong)]"
+            >
+              Retry
+            </button>
+          )}
+        </div>
+        {responsesError && (
+          <p className="mb-3 rounded-xl border border-red-500/35 bg-red-500/10 px-3.5 py-2.5 text-xs text-white">
+            Could not load responses: {responsesError}
+          </p>
+        )}
+        {detailError && !responsesError && (
+          <p className="mb-3 rounded-xl border border-red-500/35 bg-red-500/10 px-3.5 py-2.5 text-xs text-white">
+            Could not refresh form details: {detailError}
+          </p>
+        )}
         {responses.length === 0 ? (
           responsesLoading ? (
             <div className="rounded-[26px] border border-white/15 bg-[var(--ob-surface)] px-5 py-10 text-center text-sm text-white">
               Loading responses…
             </div>
-          ) : (
+          ) : responsesError ? null : (
             <EmptyState
               icon={<FileSpreadsheet size={22} />}
               title="No responses yet"

@@ -89,6 +89,7 @@ function FormsPage() {
     enabled: signedIn,
     fetchRemote: () => listForms(),
     revalidateKey: activeWorkspaceId ?? 'personal',
+    alwaysRevalidate: true,
     hasScopedRows: (rows) =>
       rows.some((form) =>
         itemMatchesWorkspaceScope(active, storedWorkspaceId, form.workspaceId, form.userId),
@@ -126,10 +127,21 @@ function FormsPage() {
     if (search.new) void router.navigate({ to: '/forms', search: {}, replace: true })
   }
 
-  const allForms = useMemo<FormView[]>(
-    () => mergeLocalRows<Form>(forms, cachedForms, localForms),
-    [forms, cachedForms, localForms],
-  )
+  const allForms = useMemo<FormView[]>(() => {
+    const merged = mergeLocalRows<Form>(forms, cachedForms, localForms)
+    const responseCounts = new Map<string, number>()
+    for (const row of [...forms, ...cachedForms, ...localForms, ...merged]) {
+      if ((row as LocalForm).pendingDelete) continue
+      const current = Number(row.responseCount) || 0
+      responseCounts.set(row.id, Math.max(responseCounts.get(row.id) ?? 0, current))
+    }
+    return merged.map((row) => {
+      const count = responseCounts.get(row.id)
+      return count !== undefined && count > (Number(row.responseCount) || 0)
+        ? { ...row, responseCount: count }
+        : row
+    })
+  }, [forms, cachedForms, localForms])
 
   const scoped = useMemo(
     () =>
