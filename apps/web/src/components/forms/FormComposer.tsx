@@ -1,6 +1,6 @@
 import { ulid } from '@kylrix/protocol'
 import { useEffect, useRef, useState } from 'react'
-import { FileSpreadsheet, Plus, X } from 'lucide-react'
+import { ArrowUp, FileSpreadsheet, Loader2, Plus, Sparkles, X } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { useSidebarPanel } from '../sidebar/NativeSidebar'
 import {
@@ -18,8 +18,18 @@ import {
   SidebarChoiceButton,
   useSidebarChoice,
 } from '../settings/SidebarChoiceField'
-import type { ChoiceOption } from '../settings/SidebarChoiceField'
 import { MarkdownEditor } from '../markdown/MarkdownEditor'
+import { MarkdownContent } from '../markdown/MarkdownContent'
+import { FormOptionEditor } from './FormOptionEditor'
+import { FormAnswerControl } from './FormAnswerControl'
+import {
+  CHOICE_TYPES,
+  FIELD_TYPE_OPTIONS,
+  POLL_FIELD_TYPES,
+  POLL_FIELD_TYPE_OPTIONS,
+  fieldTypeLabel,
+  normalizeFieldType,
+} from './form-field-config'
 import {
   buildLocalForm,
   listLocalForms,
@@ -27,6 +37,9 @@ import {
 } from '../../lib/offline/form-store'
 import type { LocalForm } from '../../lib/offline/form-store'
 import type { FormField } from '../../server/forms'
+import { getBillingStatus } from '../../server/billing'
+import { draftFormFromPrompt } from '../../server/form-draft'
+import type { FormDraft } from '../../server/form-draft'
 import {
   discardLocalFormDraft,
   planUntitledFormCleanup,
@@ -34,34 +47,13 @@ import {
 import { cancelPending, enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
 
-const CHOICE_TYPES = new Set(['select', 'radio', 'checkbox'])
-const POLL_FIELD_TYPES = new Set(['select', 'radio'])
-const FIELD_TYPE_OPTIONS: ChoiceOption[] = [
-  { value: 'text', label: 'Short text', description: 'One-line answer.' },
-  { value: 'textarea', label: 'Long text', description: 'Multi-line paragraph answer.' },
-  { value: 'email', label: 'Email', description: 'Validated email address.' },
-  { value: 'number', label: 'Number', description: 'Numeric answer.' },
-  { value: 'date', label: 'Date', description: 'Pick a date.' },
-  { value: 'url', label: 'URL', description: 'Web address.' },
-  { value: 'select', label: 'Dropdown', description: 'Choose one option from a list.' },
-  { value: 'radio', label: 'Single choice', description: 'Choose one visible option.' },
-  { value: 'checkbox', label: 'Checkboxes', description: 'Select one or more options.' },
-]
-const POLL_FIELD_TYPE_OPTIONS = FIELD_TYPE_OPTIONS.filter((option) =>
-  POLL_FIELD_TYPES.has(option.value),
-)
-
-function fieldTypeLabel(value: string): string {
-  return FIELD_TYPE_OPTIONS.find((option) => option.value === value)?.label ?? 'Short text'
-}
-
 type DraftField = {
   key: string
   id: string
   label: string
   type: string
   required: boolean
-  options: string
+  options: string[]
 }
 
 const SIDEBAR_INPUT_NESTED = SIDEBAR_INPUT.replace(
@@ -76,7 +68,7 @@ function emptyDraftField(poll = false): DraftField {
     label: '',
     type: poll ? 'radio' : 'text',
     required: false,
-    options: '',
+    options: poll ? ['', ''] : [],
   }
 }
 
@@ -87,7 +79,7 @@ function draftFieldsFromLocalForm(form: LocalForm): DraftField[] {
       ? detailFields
       : (Array.isArray(form.fields) ? form.fields : []).map((label) => ({
           id: ulid(),
-          label: String(label ?? ''),
+          label: String(label),
           type: 'text',
           required: false,
           options: [],
@@ -97,18 +89,32 @@ function draftFieldsFromLocalForm(form: LocalForm): DraftField[] {
   return source.map((field) => ({
     key: field.id || ulid(),
     id: field.id || ulid(),
-    label: field.label ?? '',
+    label: field.label,
     type: isPoll && !POLL_FIELD_TYPES.has(field.type) ? 'radio' : field.type || 'text',
     required: Boolean(field.required),
-    options: Array.isArray(field.options) ? field.options.join('\n') : '',
+    options: Array.isArray(field.options) ? [...field.options] : [],
   }))
 }
 
-function splitOptions(raw: string): string[] {
+function fieldsFromAiDraft(source: FormDraft['fields'], existing: DraftField[]): DraftField[] {
+  const byId = new Map(existing.map((field) => [field.id, field]))
+  return source.slice(0, 50).map((field, index) => {
+    const match = (field.id ? byId.get(field.id) : undefined) ?? existing.at(index)
+    return {
+      key: match?.key ?? ulid(),
+      id: field.id || match?.id || ulid(),
+      label: field.label,
+      type: field.type || 'text',
+      required: Boolean(field.required),
+      options: Array.isArray(field.options) ? [...field.options] : [],
+    }
+  })
+}
+
+function cleanOptionList(options: string[]): string[] {
   return Array.from(
     new Set(
-      raw
-        .split('\n')
+      options
         .map((option) => option.trim())
         .filter(Boolean),
     ),
@@ -120,14 +126,13 @@ function normalizeDraftFields(fields: DraftField[], isPoll = false): FormField[]
     .filter((field) => field.label.trim())
     .slice(0, 50)
     .map((field) => {
-      const type = field.type || 'text'
-      const normalizedType = isPoll && !POLL_FIELD_TYPES.has(type) ? 'radio' : type
+      const normalizedType = normalizeFieldType(field.type || 'text', isPoll)
       return {
         id: field.id || ulid(),
         label: field.label.trim().slice(0, 200),
         type: normalizedType,
         required: field.required,
-        options: CHOICE_TYPES.has(normalizedType) ? splitOptions(field.options) : [],
+        options: CHOICE_TYPES.has(normalizedType) ? cleanOptionList(field.options) : [],
       }
     })
 }
@@ -148,6 +153,15 @@ function FormComposerContent({
   const [pollPublicVotes, setPollPublicVotes] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [aiAllowed, setAiAllowed] = useState(false)
+  const [aiMode, setAiMode] = useState(false)
+  const [aiPrompt, setAiPrompt] = useState('')
+  const [aiBusy, setAiBusy] = useState(false)
+  const [aiError, setAiError] = useState<string | null>(null)
+  const [aiNote, setAiNote] = useState<string | null>(null)
+  const [aiIssues, setAiIssues] = useState<string[]>([])
+  const [aiReply, setAiReply] = useState<string | null>(null)
+  const [aiMessages, setAiMessages] = useState<Array<{ role: 'user' | 'assistant'; text: string }>>([])
   const openChoice = useSidebarChoice()
   const draftRef = useRef<LocalForm | null>(null)
   const timerRef = useRef<number | null>(null)
@@ -157,12 +171,13 @@ function FormComposerContent({
 
   useEffect(() => {
     let cancelled = false
+    const isCancelled = () => cancelled
     void (async () => {
       const rows = await listLocalForms().catch(() => [] as LocalForm[])
-      if (cancelled) return
+      if (isCancelled()) return
       const { resume, discard } = planUntitledFormCleanup(rows, workspaceId)
       await Promise.all(discard.map((row) => discardLocalFormDraft(row.id)))
-      if (cancelled || !resume) return
+      if (isCancelled() || !resume) return
       const current = valuesRef.current
       const edited = Boolean(
         current.title.trim() ||
@@ -172,7 +187,7 @@ function FormComposerContent({
       if (edited) return
       draftRef.current = resume
       setTitle(resume.title)
-      setDescription(resume.description ?? '')
+      setDescription(resume.description)
       setIsPoll(Boolean(resume.isPoll))
       setPollPublicVotes(Boolean(resume.isPoll && resume.pollPublicVotes))
       setFields(draftFieldsFromLocalForm(resume))
@@ -181,6 +196,21 @@ function FormComposerContent({
       cancelled = true
     }
   }, [workspaceId])
+
+  useEffect(() => {
+    let cancelled = false
+    const isCancelled = () => cancelled
+    void getBillingStatus()
+      .then((status) => {
+        if (isCancelled()) return
+        const paid = Boolean(status && (status.isPro || status.tier !== 'FREE'))
+        setAiAllowed(paid)
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const validFields = normalizeDraftFields(fields, isPoll)
   const fieldTypeOptions = isPoll ? POLL_FIELD_TYPE_OPTIONS : FIELD_TYPE_OPTIONS
@@ -192,6 +222,12 @@ function FormComposerContent({
     setIsPoll(false)
     setPollPublicVotes(false)
     setError(null)
+    setAiPrompt('')
+    setAiError(null)
+    setAiNote(null)
+    setAiIssues([])
+    setAiReply(null)
+    setAiMessages([])
   }
 
   const togglePoll = (next: boolean) => {
@@ -200,7 +236,9 @@ function FormComposerContent({
     setFields((rows) =>
       next
         ? rows.map((row) =>
-            POLL_FIELD_TYPES.has(row.type) ? row : { ...row, type: 'radio' },
+            POLL_FIELD_TYPES.has(row.type)
+              ? row
+              : { ...row, type: 'radio', options: row.options.length > 0 ? row.options : ['', ''] },
           )
         : rows,
     )
@@ -312,8 +350,72 @@ function FormComposerContent({
     setFields((rows) => rows.filter((row) => row.key !== key))
   }
 
+  const toggleAiMode = (next: boolean) => {
+    if (next && !aiAllowed) return
+    setAiMode(next)
+    setAiError(null)
+    if (next) setError(null)
+  }
+
+  const sendAiPrompt = async () => {
+    if (aiBusy) return
+    const prompt = aiPrompt.trim()
+    if (!prompt) return
+    setAiBusy(true)
+    setAiError(null)
+    setError(null)
+    setAiMessages((messages) => [...messages.slice(-5), { role: 'user', text: prompt }])
+    try {
+      const current = valuesRef.current
+      const currentFields = normalizeDraftFields(current.fields, current.isPoll)
+      const result = await draftFormFromPrompt({
+        data: {
+          prompt,
+          workspaceId: current.workspaceId,
+          currentDraft: {
+            title: current.title,
+            description: current.description,
+            isPoll: current.isPoll,
+            pollPublicVotes: current.isPoll && current.pollPublicVotes,
+            pollPublicIdentity: false,
+            fields: currentFields.map((field) => ({
+              id: field.id,
+              label: field.label,
+              type: field.type,
+              required: field.required,
+              options: field.options,
+            })),
+          },
+        },
+      })
+      setTitle(result.draft.title)
+      setDescription(result.draft.description)
+      setIsPoll(result.draft.isPoll)
+      setPollPublicVotes(Boolean(result.draft.isPoll && result.draft.pollPublicVotes))
+      setFields(fieldsFromAiDraft(result.draft.fields, current.fields))
+      setAiReply(result.reply)
+      setAiNote(result.note)
+      setAiIssues(result.issues)
+      setAiMessages((messages) => [
+        ...messages.slice(-5),
+        { role: 'assistant', text: result.reply || result.note },
+      ])
+      setAiPrompt('')
+    } catch (caught) {
+      const message =
+        caught instanceof Error ? caught.message : 'Could not update the form right now.'
+      setAiError(message)
+      setAiMessages((messages) => [
+        ...messages.slice(-5),
+        { role: 'assistant', text: message },
+      ])
+    } finally {
+      setAiBusy(false)
+    }
+  }
+
   const submit = async () => {
-    if (busy) return
+    if (busy || aiBusy) return
     setError(null)
     if (!title.trim()) {
       setError('Give the form a title')
@@ -365,21 +467,77 @@ function FormComposerContent({
       onClose={() => api.close()}
       headerActions={<SidebarClearButton onClick={clearAll} disabled={busy} />}
       footer={
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <span className="font-mono text-[10px] text-white">
-            {validFields.length} {validFields.length === 1 ? 'question' : 'questions'}
-          </span>
-          <div className="flex items-center justify-end gap-2">
-            <SidebarGhostButton onClick={() => api.close()}>Cancel</SidebarGhostButton>
-            <SidebarDoneButton
-              onClick={() => void submit()}
-              busy={busy}
-              disabled={!title.trim() || validFields.length === 0}
-              label={isPoll ? 'Create poll' : 'Create form'}
-              accent="#6366F1"
-            />
+        aiMode ? (
+          <div className="flex flex-col gap-2.5">
+            <div
+              className={`flex items-end gap-2 rounded-2xl border bg-[var(--ob-canvas)] p-2 transition-colors ${
+                aiError
+                  ? 'border-red-500/40'
+                  : 'border-[var(--ob-border)] focus-within:border-[#6366F1]/60'
+              }`}
+            >
+              <textarea
+                value={aiPrompt}
+                onChange={(event) => setAiPrompt(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' && !event.shiftKey) {
+                    event.preventDefault()
+                    void sendAiPrompt()
+                  }
+                }}
+                rows={1}
+                maxLength={1_500}
+                disabled={aiBusy}
+                placeholder="Describe your form or ask for a change…"
+                aria-label="AI form prompt"
+                className="max-h-24 min-h-[38px] flex-1 resize-none bg-transparent px-1.5 py-2 text-xs leading-5 text-white outline-none placeholder:text-white disabled:opacity-60"
+              />
+              <button
+                type="button"
+                onClick={() => void sendAiPrompt()}
+                disabled={aiBusy || !aiPrompt.trim()}
+                aria-label="Update form with AI"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#6366F1] bg-[#6366F1] text-white transition-colors hover:bg-[#5254E8] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {aiBusy ? <Loader2 size={14} className="animate-spin" /> : <ArrowUp size={15} />}
+              </button>
+            </div>
+            {aiError && <p className="text-[11px] leading-4 text-white">{aiError}</p>}
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <span className="font-mono text-[10px] text-white">
+                {aiBusy
+                  ? 'Updating form…'
+                  : `${validFields.length} ${validFields.length === 1 ? 'question' : 'questions'}`}
+              </span>
+              <div className="flex items-center justify-end gap-2">
+                <SidebarGhostButton onClick={() => api.close()}>Cancel</SidebarGhostButton>
+                <SidebarDoneButton
+                  onClick={() => void submit()}
+                  busy={busy}
+                  disabled={aiBusy || !title.trim() || validFields.length === 0}
+                  label={isPoll ? 'Create poll' : 'Create form'}
+                  accent="#6366F1"
+                />
+              </div>
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <span className="font-mono text-[10px] text-white">
+              {validFields.length} {validFields.length === 1 ? 'question' : 'questions'}
+            </span>
+            <div className="flex items-center justify-end gap-2">
+              <SidebarGhostButton onClick={() => api.close()}>Cancel</SidebarGhostButton>
+              <SidebarDoneButton
+                onClick={() => void submit()}
+                busy={busy}
+                disabled={aiBusy || !title.trim() || validFields.length === 0}
+                label={isPoll ? 'Create poll' : 'Create form'}
+                accent="#6366F1"
+              />
+            </div>
+          </div>
+        )
       }
     >
       <form
@@ -389,163 +547,298 @@ function FormComposerContent({
         }}
         className="flex flex-col gap-4"
       >
-        <SidebarTitleField
-          value={title}
-          onChange={setTitle}
-          maxLength={TITLE_LIMITS.form}
-          placeholder="Form title"
-          label="Title"
-        />
-
-        <div className="flex flex-col gap-2">
-          <SidebarLabel>Description</SidebarLabel>
-          <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-4 py-2 transition-colors focus-within:border-[#6366F1]/50">
-            <MarkdownEditor
-              value={description}
-              onChange={setDescription}
-              placeholder="Context people see before they start"
-              minHeight={96}
-            />
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-2.5 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3">
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <p className="text-xs font-bold text-white">Poll mode</p>
-              <p className="mt-0.5 text-[11px] leading-5 text-white">
-                Ask single-choice questions and gather votes.
-              </p>
-            </div>
-            <SettingsSwitch checked={isPoll} onChange={togglePoll} label="Poll mode" />
-          </div>
-          {isPoll && (
-            <div className="flex items-center justify-between gap-3 border-t border-[var(--ob-border)] pt-2.5">
+        {aiAllowed && (
+          <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#6366F1]/35 bg-[#6366F1]/10 p-3">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#6366F1]/35 bg-[#6366F1]/15 text-white">
+                <Sparkles size={14} />
+              </span>
               <div className="min-w-0">
-                <p className="text-xs font-bold text-white">Make poll votes public</p>
+                <p className="text-xs font-bold text-white">AI create</p>
                 <p className="mt-0.5 text-[11px] leading-5 text-white">
-                  Voters see vote counts for each option after voting.
+                  {aiMode
+                    ? 'Prompt to build and refine the form.'
+                    : 'Describe a form and let AI draft it with you.'}
                 </p>
               </div>
-              <SettingsSwitch
-                checked={pollPublicVotes}
-                onChange={setPollPublicVotes}
-                label="Make poll votes public"
+            </div>
+            <SettingsSwitch checked={aiMode} onChange={toggleAiMode} label="AI create" />
+          </div>
+        )}
+
+        {aiMode ? (
+          <div className="flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-2">
+              <SidebarLabel>Live form preview</SidebarLabel>
+              <span className="inline-flex items-center gap-1.5 font-mono text-[10px] text-white">
+                {aiBusy && <Loader2 size={11} className="animate-spin" />}
+                {aiBusy ? 'Updating…' : `${validFields.length} ${validFields.length === 1 ? 'question' : 'questions'}`}
+              </span>
+            </div>
+
+            <div className="rounded-[24px] border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3">
+              {title.trim() || description.trim() || validFields.length > 0 ? (
+                <div className="ob-depth-card rounded-[20px] border border-[var(--ob-border)] bg-[var(--ob-surface)] p-4">
+                  <div className="mb-2 flex flex-wrap items-center gap-1.5">
+                    <span className="ob-depth-chip inline-flex items-center rounded-lg border border-white/15 bg-[var(--ob-canvas)] px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-white">
+                      {isPoll ? 'Poll' : 'Form'}
+                    </span>
+                    {isPoll && pollPublicVotes && (
+                      <span className="ob-depth-chip inline-flex items-center rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-white">
+                        Public votes
+                      </span>
+                    )}
+                  </div>
+                  <h3 className="text-lg leading-tight font-black text-white [font-family:var(--font-display)]">
+                    {title.trim() || 'Untitled form'}
+                  </h3>
+                  {description.trim() ? (
+                    <MarkdownContent content={description} className="mt-1.5 text-xs" />
+                  ) : (
+                    <p className="mt-1.5 text-xs leading-5 text-white">
+                      Add a description in your prompt if respondents need context.
+                    </p>
+                  )}
+                  <div className="mt-4 flex flex-col gap-3">
+                    {validFields.map((field, index) => (
+                      <div key={field.id} className="flex flex-col gap-1.5">
+                        <span className="text-xs font-bold text-white">
+                          {index + 1}. {field.label}
+                          {field.required && <span className="ml-1 text-white">*</span>}
+                        </span>
+                        <FormAnswerControl
+                          field={field}
+                          value=""
+                          onChange={() => {}}
+                          disabled
+                        />
+                      </div>
+                    ))}
+                    {validFields.length === 0 && (
+                      <p className="rounded-xl border border-dashed border-[var(--ob-border-strong)] bg-[var(--ob-canvas)] px-3 py-5 text-center text-xs text-white">
+                        Ask for questions in the prompt bar to add them here.
+                      </p>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    disabled
+                    className="mt-4 w-full rounded-xl bg-[#6366F1] px-4 py-2.5 text-sm font-extrabold text-white"
+                  >
+                    {isPoll ? 'Submit vote' : 'Submit'}
+                  </button>
+                  <p className="mt-2 flex items-center justify-center gap-1 font-mono text-[10px] text-white">
+                    <Sparkles size={10} /> Live draft preview
+                  </p>
+                </div>
+              ) : (
+                <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[#6366F1]/35 bg-[#6366F1]/15 text-white">
+                    <Sparkles size={18} />
+                  </span>
+                  <p className="text-sm font-bold text-white">Your form will appear here</p>
+                  <p className="max-w-xs text-xs leading-5 text-white">
+                    Describe the form or poll you want in the prompt bar below. Every prompt updates
+                    this preview progressively.
+                  </p>
+                </div>
+              )}
+            </div>
+
+            {(aiMessages.length > 0 || aiNote || aiIssues.length > 0) && (
+              <div className="flex flex-col gap-2 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3">
+                {aiMessages.slice(-4).map((message, index) => (
+                  <p key={`${message.role}-${index}`} className="text-[11px] leading-5 text-white">
+                    <span className="mr-1.5 font-mono text-[9px] font-bold uppercase tracking-wider text-white">
+                      {message.role === 'user' ? 'You' : 'AI'}
+                    </span>
+                    {message.text}
+                  </p>
+                ))}
+                {aiReply && aiMessages.length === 0 && (
+                  <p className="text-[11px] leading-5 text-white">{aiReply}</p>
+                )}
+                {aiNote && (
+                  <p className="border-t border-[var(--ob-border)] pt-2 text-[11px] leading-5 text-white">
+                    {aiNote}
+                  </p>
+                )}
+                {aiIssues.length > 0 && (
+                  <ul className="flex flex-col gap-1 border-t border-[var(--ob-border)] pt-2">
+                    {aiIssues.slice(0, 5).map((issue) => (
+                      <li key={issue} className="text-[11px] leading-4 text-white">
+                        • {issue}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+
+            {(aiError || error) && (
+              <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-white">
+                {aiError || error}
+              </p>
+            )}
+          </div>
+        ) : (
+          <>
+          <SidebarTitleField
+            value={title}
+            onChange={setTitle}
+            maxLength={TITLE_LIMITS.form}
+            placeholder="Form title"
+            label="Title"
+          />
+
+          <div className="flex flex-col gap-2">
+            <SidebarLabel>Description</SidebarLabel>
+            <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-4 py-2 transition-colors focus-within:border-[#6366F1]/50">
+              <MarkdownEditor
+                value={description}
+                onChange={setDescription}
+                placeholder="Context people see before they start"
+                minHeight={96}
               />
             </div>
-          )}
-        </div>
-
-        <div className="flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-2">
-            <SidebarLabel>Questions</SidebarLabel>
-            <button
-              type="button"
-              onClick={() => setFields((rows) => [...rows, emptyDraftField(isPoll)])}
-              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-1.5 text-[11px] font-bold text-white transition-colors hover:border-[var(--ob-border-strong)]"
-            >
-              <Plus size={12} /> Add question
-            </button>
           </div>
 
-          {fields.length === 0 ? (
-            <button
-              type="button"
-              onClick={() => setFields([emptyDraftField(isPoll)])}
-              className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-[var(--ob-border-strong)] bg-[var(--ob-canvas)] px-4 py-8 text-center text-xs text-white transition-colors hover:border-[#6366F1]/60"
-            >
-              <Plus size={18} />
-              Add your first question
-            </button>
-          ) : (
-            <div className="flex flex-col gap-2.5">
-              {fields.map((field, index) => (
-                <div
-                  key={field.key}
-                  className="flex flex-col gap-2.5 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3"
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[#6366F1]/30 bg-[#6366F1]/15 font-mono text-[10px] font-bold text-white">
-                      {index + 1}
-                    </span>
-                    <input
-                      value={field.label}
-                      onChange={(event) => updateField(field.key, { label: event.target.value })}
-                      placeholder="Question"
-                      aria-label={`Question ${index + 1}`}
-                      maxLength={200}
-                      className={`${SIDEBAR_INPUT_NESTED} min-w-0 flex-1`}
-                    />
-                    <button
-                      type="button"
-                      aria-label="Remove question"
-                      onClick={() => removeField(field.key)}
-                      className="rounded-lg border border-transparent p-1.5 text-white transition-colors hover:border-[var(--ob-border-strong)]"
-                    >
-                      <X size={14} />
-                    </button>
-                  </div>
-
-                  <div className="flex flex-col gap-2 pl-8 sm:flex-row sm:items-center sm:gap-3">
-                    <SidebarChoiceButton
-                      value={fieldTypeLabel(field.type)}
-                      ariaLabel={`Question ${index + 1} type`}
-                      onClick={() =>
-                        openChoice({
-                          title: `Question ${index + 1} type`,
-                          subtitle: 'Choose how people answer this question',
-                          options: fieldTypeOptions,
-                          value: field.type,
-                          accent: '#6366F1',
-                          onSelect: (type) =>
-                            updateField(field.key, {
-                              type: isPoll && !POLL_FIELD_TYPES.has(type) ? 'radio' : type,
-                            }),
-                        })
-                      }
-                      className="sm:w-auto sm:min-w-[170px]"
-                    />
-                    <div className="flex shrink-0 items-center gap-2 text-xs text-white">
-                      <span>Required</span>
-                      <SettingsSwitch
-                        checked={field.required}
-                        onChange={(next) => updateField(field.key, { required: next })}
-                        label="Required question"
-                      />
-                    </div>
-                  </div>
-
-                  {CHOICE_TYPES.has(field.type) && (
-                    <div className="flex flex-col gap-1.5 pl-8">
-                      <span className="font-mono text-[10px] text-white">
-                        Options — one per line
-                      </span>
-                      <textarea
-                        value={field.options}
-                        onChange={(event) =>
-                          updateField(field.key, { options: event.target.value })
-                        }
-                        rows={3}
-                        placeholder={'First option\nSecond option'}
-                        className={`${SIDEBAR_INPUT_NESTED} resize-y font-mono text-xs leading-6`}
-                      />
-                    </div>
-                  )}
-                </div>
-              ))}
+          <div className="flex flex-col gap-2.5 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-white">Poll mode</p>
+                <p className="mt-0.5 text-[11px] leading-5 text-white">
+                  Ask single-choice questions and gather votes.
+                </p>
+              </div>
+              <SettingsSwitch checked={isPoll} onChange={togglePoll} label="Poll mode" />
             </div>
-          )}
-          <p className="text-[11px] leading-5 text-white">
-            {isPoll
-              ? 'New polls start as drafts. Publish and share a link when you are ready.'
-              : 'New forms start as drafts. Publish and share a link when you are ready.'}
-          </p>
-        </div>
+            {isPoll && (
+              <div className="flex items-center justify-between gap-3 border-t border-[var(--ob-border)] pt-2.5">
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-white">Make poll votes public</p>
+                  <p className="mt-0.5 text-[11px] leading-5 text-white">
+                    Voters see vote counts for each option after voting.
+                  </p>
+                </div>
+                <SettingsSwitch
+                  checked={pollPublicVotes}
+                  onChange={setPollPublicVotes}
+                  label="Make poll votes public"
+                />
+              </div>
+            )}
+          </div>
 
-        {error && (
-          <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-white">
-            {error}
-          </p>
+          <div className="flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-2">
+              <SidebarLabel>Questions</SidebarLabel>
+              <button
+                type="button"
+                onClick={() => setFields((rows) => [...rows, emptyDraftField(isPoll)])}
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-1.5 text-[11px] font-bold text-white transition-colors hover:border-[var(--ob-border-strong)]"
+              >
+                <Plus size={12} /> Add question
+              </button>
+            </div>
+
+            {fields.length === 0 ? (
+              <button
+                type="button"
+                onClick={() => setFields([emptyDraftField(isPoll)])}
+                className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-[var(--ob-border-strong)] bg-[var(--ob-canvas)] px-4 py-8 text-center text-xs text-white transition-colors hover:border-[#6366F1]/60"
+              >
+                <Plus size={18} />
+                Add your first question
+              </button>
+            ) : (
+              <div className="flex flex-col gap-2.5">
+                {fields.map((field, index) => (
+                  <div
+                    key={field.key}
+                    className="flex flex-col gap-2.5 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3"
+                  >
+                    <div className="flex items-center gap-2">
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[#6366F1]/30 bg-[#6366F1]/15 font-mono text-[10px] font-bold text-white">
+                        {index + 1}
+                      </span>
+                      <input
+                        value={field.label}
+                        onChange={(event) => updateField(field.key, { label: event.target.value })}
+                        placeholder="Question"
+                        aria-label={`Question ${index + 1}`}
+                        maxLength={200}
+                        className={`${SIDEBAR_INPUT_NESTED} min-w-0 flex-1`}
+                      />
+                      <button
+                        type="button"
+                        aria-label="Remove question"
+                        onClick={() => removeField(field.key)}
+                        className="rounded-lg border border-transparent p-1.5 text-white transition-colors hover:border-[var(--ob-border-strong)]"
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
+
+                    <div className="flex flex-col gap-2 pl-8 sm:flex-row sm:items-center sm:gap-3">
+                      <SidebarChoiceButton
+                        value={fieldTypeLabel(field.type)}
+                        ariaLabel={`Question ${index + 1} type`}
+                        onClick={() =>
+                          openChoice({
+                            title: `Question ${index + 1} type`,
+                            subtitle: 'Choose how people answer this question',
+                            options: fieldTypeOptions,
+                            value: field.type,
+                            accent: '#6366F1',
+                            onSelect: (type) => {
+                              const nextType = normalizeFieldType(type, isPoll)
+                              updateField(field.key, {
+                                type: nextType,
+                                options:
+                                  CHOICE_TYPES.has(nextType) && field.options.length === 0
+                                    ? ['', '']
+                                    : field.options,
+                              })
+                            },
+                          })
+                        }
+                        className="sm:w-auto sm:min-w-[170px]"
+                      />
+                      <div className="flex shrink-0 items-center gap-2 text-xs text-white">
+                        <span>Required</span>
+                        <SettingsSwitch
+                          checked={field.required}
+                          onChange={(next) => updateField(field.key, { required: next })}
+                          label="Required question"
+                        />
+                      </div>
+                    </div>
+
+                    {CHOICE_TYPES.has(field.type) && (
+                      <FormOptionEditor
+                        value={field.options}
+                        onChange={(options) => updateField(field.key, { options })}
+                        className="pl-0 sm:pl-8"
+                      />
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+            <p className="text-[11px] leading-5 text-white">
+              {isPoll
+                ? 'New polls start as drafts. Publish and share a link when you are ready.'
+                : 'New forms start as drafts. Publish and share a link when you are ready.'}
+            </p>
+          </div>
+
+          {error && (
+            <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-white">
+              {error}
+            </p>
+          )}
+          </>
         )}
       </form>
     </SidebarFrame>
