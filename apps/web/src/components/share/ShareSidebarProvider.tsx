@@ -16,12 +16,15 @@ export function ShareSidebarProvider({ children }: { children: ReactNode }) {
 
   const openShare = useCallback(
     (options: SharePanelOptions) => {
-      const slug = options.resourceType.trim().toLowerCase().replace(/\s+/g, '-')
+      const key = 'share-drawer'
+      if (sidebar.layers.some((layer) => layer.key === key)) {
+        sidebar.remove(key, { silent: true })
+      }
       sidebar.push({
-        key: `share-${slug}-${options.resourceId}`,
-        width: 440,
+        key,
+        width: 460,
         presentation: 'bottom',
-        mobileHeight: 62,
+        mobileHeight: 84,
         title: options.title,
         render: (api) => <ShareSidebar api={api} options={options} />,
       })
