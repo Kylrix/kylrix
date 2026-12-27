@@ -5,15 +5,12 @@ import { ObjectOverflowButton } from '../components/context-menu/ObjectOverflowB
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import {
   ArrowLeft,
-  Check,
   FileSpreadsheet,
   Globe,
   GlobeLock,
   Lock,
   Pencil,
-  Plus,
   Unlock,
-  X,
 } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { useShellSession } from '../components/shell/ShellSessionProvider'
@@ -22,7 +19,7 @@ import { SignInButton } from '../components/auth/SignInButton'
 import { useShareSidebar } from '../components/share/ShareSidebarProvider'
 import { ObjectFlowMenu } from '../components/flows/ObjectFlowMenu'
 import { formatDateLabel, formatRelativeTime } from '../lib/format'
-import type { Form, FormDetail, FormField, FormResponse } from '../server/forms'
+import type { Form, FormDetail, FormResponse } from '../server/forms'
 import { readCacheEntry, readCacheSync, writeCache } from '../lib/offline/store'
 import {
   buildPendingFormDelete,
@@ -38,35 +35,7 @@ import type { LocalForm } from '../lib/offline/form-store'
 import { getFormDetail, listFormResponses } from '../server/forms'
 import { getCurrentSession } from '../server/session'
 import { MarkdownContent } from '../components/markdown/MarkdownContent'
-import { MarkdownEditor } from '../components/markdown/MarkdownEditor'
-import {
-  SettingsSwitch,
-  SidebarChoiceButton,
-  useSidebarChoice,
-} from '../components/settings/SidebarChoiceField'
-import { FormOptionEditor } from '../components/forms/FormOptionEditor'
-import {
-  CHOICE_TYPES,
-  FIELD_TYPE_OPTIONS,
-  POLL_FIELD_TYPES,
-  POLL_FIELD_TYPE_OPTIONS,
-  fieldTypeLabel,
-  normalizeFieldType,
-} from '../components/forms/form-field-config'
-
-const FIELD_CLASS =
-  'rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-1.5 text-sm text-[var(--ob-text)] outline-none transition-colors focus:border-[var(--ob-primary)]'
-const FIELD_CLASS_NESTED =
-  'rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-1.5 text-sm text-[var(--ob-text)] outline-none transition-colors focus:border-[var(--ob-primary)]'
-
-type DraftField = {
-  key: string
-  id: string
-  label: string
-  type: string
-  required: boolean
-  options: string[]
-}
+import { FormComposer } from '../components/forms/FormComposer'
 
 export const Route = createFileRoute('/_app/forms/$id')({
   loader: async ({ params }) => {
@@ -139,17 +108,9 @@ function FormDetailPage() {
   const [detailError, setDetailError] = useState<string | null>(null)
   const [offline, setOffline] = useState(loaderOffline)
   const [revalidateTick, setRevalidateTick] = useState(0)
-  const [editing, setEditing] = useState(false)
-  const [saving, setSaving] = useState(false)
-  const [title, setTitle] = useState('')
-  const [description, setDescription] = useState('')
-  const [draftFields, setDraftFields] = useState<DraftField[]>([])
-  const [error, setError] = useState<string | null>(null)
-  const [isPoll, setIsPoll] = useState(false)
-  const [pollPublicVotes, setPollPublicVotes] = useState(false)
   const [cachedDetail, setCachedDetail] = useState<FormDetail | null>(initialDetail)
   const [pendingForm, setPendingForm] = useState<LocalForm | null>(null)
-  const openChoice = useSidebarChoice()
+  const [composerOpen, setComposerOpen] = useState(false)
   const localMode = offline || !signedIn
   const liveForm = useLiveObjectRow<LocalForm & FormDetail>('form', id, `form:${id}`)
 
@@ -471,312 +432,9 @@ function FormDetailPage() {
     await queueShareChange({ isClosed: !current.isClosed })
   }
 
-  const startEdit = () => {
-    const targetPoll = Boolean(current.isPoll)
-    setTitle(current.title)
-    setDescription(current.description)
-    setIsPoll(targetPoll)
-    setPollPublicVotes(Boolean(targetPoll && current.pollPublicVotes))
-    setDraftFields(
-      current.fields.map((field) => ({
-        key: field.id || ulid(),
-        id: field.id,
-        label: field.label,
-        type:
-          targetPoll && !POLL_FIELD_TYPES.has(field.type)
-            ? 'radio'
-            : field.type || 'text',
-        required: field.required,
-        options: [...field.options],
-      })),
-    )
-    setError(null)
-    setEditing(true)
-  }
-
-  const updateDraft = (index: number, patch: Partial<DraftField>) => {
-    setDraftFields((prev) => prev.map((field, i) => (i === index ? { ...field, ...patch } : field)))
-  }
-
-  const togglePoll = (next: boolean) => {
-    setIsPoll(next)
-    if (!next) setPollPublicVotes(false)
-    setDraftFields((prev) =>
-      next
-        ? prev.map((field) =>
-            POLL_FIELD_TYPES.has(field.type)
-              ? field
-              : { ...field, type: 'radio', options: field.options.length > 0 ? field.options : ['', ''] },
-          )
-        : prev,
-    )
-  }
-
-  const fieldTypeOptions = isPoll ? POLL_FIELD_TYPE_OPTIONS : FIELD_TYPE_OPTIONS
-
-  const save = async () => {
-    const clean = draftFields.filter((field) => field.label.trim())
-    if (!title.trim()) {
-      setError('Give the form a title')
-      return
-    }
-    if (clean.length === 0) {
-      setError('Add at least one question')
-      return
-    }
-    const effectivePoll = isPoll
-    const fields = clean.map((field) => {
-      const rawType = field.type || 'text'
-      const type = effectivePoll && !POLL_FIELD_TYPES.has(rawType) ? 'radio' : rawType
-      return {
-        id: field.id || undefined,
-        label: field.label.trim(),
-        type,
-        required: field.required,
-        options: CHOICE_TYPES.has(type)
-          ? Array.from(
-              new Set(
-                field.options
-                  .map((option) => option.trim())
-                  .filter(Boolean),
-              ),
-            ).slice(0, 20)
-          : [],
-      }
-    })
-    const badChoice = fields.find(
-      (field) => CHOICE_TYPES.has(field.type) && field.options.length < 2,
-    )
-    if (badChoice) {
-      setError(`Add at least two options for "${badChoice.label}"`)
-      return
-    }
-    setSaving(true)
-    setError(null)
-    try {
-      const detailFields: FormField[] = fields.map((field) => ({
-        id: field.id ?? '',
-        label: field.label,
-        type: field.type,
-        required: field.required,
-        options: field.options,
-      }))
-      const pending = buildPendingFormUpdate(current, {
-        title: title.trim(),
-        description,
-        detailFields,
-        isPoll: effectivePoll,
-        pollPublicVotes: effectivePoll && pollPublicVotes,
-        pollPublicIdentity: effectivePoll && Boolean(current.pollPublicIdentity),
-      })
-      await saveLocalForm(pending)
-      await enqueuePending('form', current.id, 'upsert')
-      nudgeSync()
-      setPendingForm(pending)
-      setEditing(false)
-    } finally {
-      setSaving(false)
-    }
-  }
-
   const statusLabel = current.isClosed ? 'Closed' : current.isPublished ? 'Live' : 'Draft'
   const statusTone =
     current.isPublished && !current.isClosed ? 'var(--ob-tone-emerald)' : 'var(--ob-tone-amber)'
-
-  if (editing) {
-    return (
-      <>
-        <button
-          type="button"
-          onClick={() => setEditing(false)}
-          className="mb-4 inline-flex items-center gap-1.5 text-xs font-medium text-white hover:text-[var(--ob-text)]"
-        >
-          <ArrowLeft size={13} />
-          Cancel editing
-        </button>
-
-        <h1 className="text-2xl font-black tracking-tight text-white [font-family:var(--font-display)] sm:text-3xl">
-          Edit form
-        </h1>
-
-        <div className="mt-5 flex flex-col gap-4">
-          <section className="ob-depth-card flex flex-col gap-3 rounded-[26px] border border-white/20 bg-[var(--ob-surface)] p-5">
-            <label className="flex flex-col gap-1.5 text-xs font-semibold text-white">
-              Title
-              <input
-                value={title}
-                onChange={(event) => setTitle(event.target.value)}
-                className={FIELD_CLASS}
-                placeholder="Form title"
-              />
-            </label>
-            <label className="flex flex-col gap-1 text-xs font-medium text-white">
-              Description
-              <MarkdownEditor
-                value={description}
-                onChange={setDescription}
-                minHeight={96}
-                className="text-sm text-[var(--ob-text)]"
-                placeholder="Optional context for respondents"
-              />
-            </label>
-          </section>
-
-          <section className="ob-depth-card flex flex-col gap-3 rounded-[26px] border border-white/20 bg-[var(--ob-surface)] p-5">
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-sm font-bold text-white">Poll mode</p>
-                <p className="mt-0.5 text-xs leading-5 text-white">
-                  Ask single-choice questions and gather votes.
-                </p>
-              </div>
-              <SettingsSwitch checked={isPoll} onChange={togglePoll} label="Poll mode" />
-            </div>
-            {isPoll && (
-              <div className="flex items-center justify-between gap-3 border-t border-white/10 pt-3">
-                <div className="min-w-0">
-                  <p className="text-sm font-bold text-white">Make poll votes public</p>
-                  <p className="mt-0.5 text-xs leading-5 text-white">
-                    Voters see vote counts for each option after voting.
-                  </p>
-                </div>
-                <SettingsSwitch
-                  checked={pollPublicVotes}
-                  onChange={setPollPublicVotes}
-                  label="Make poll votes public"
-                />
-              </div>
-            )}
-          </section>
-
-          <section className="ob-depth-card rounded-[26px] border border-white/20 bg-[var(--ob-surface)] p-5">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="font-display text-base font-bold text-white">Questions</h2>
-              <button
-                type="button"
-                onClick={() =>
-                  setDraftFields((prev) => [
-                    ...prev,
-                    {
-                      key: ulid(),
-                      id: '',
-                      label: '',
-                      type: isPoll ? 'radio' : 'text',
-                      required: false,
-                      options: isPoll ? ['', ''] : [],
-                    },
-                  ])
-                }
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-1.5 text-xs font-bold text-white transition-colors hover:border-white/40"
-              >
-                <Plus size={13} />
-                Add question
-              </button>
-            </div>
-
-            {draftFields.length === 0 ? (
-              <p className="mt-3 text-sm text-white">No questions yet.</p>
-            ) : (
-              <ol className="mt-3 flex flex-col gap-3">
-                {draftFields.map((field, index) => (
-                  <li
-                    key={field.key}
-                    className="flex flex-col gap-2.5 rounded-2xl border border-white/10 bg-[var(--ob-canvas)] p-3.5"
-                  >
-                    <div className="flex items-center gap-2">
-                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[#6366F1]/35 bg-[#6366F1]/15 font-mono text-[10px] font-bold text-white">
-                        {index + 1}
-                      </span>
-                      <input
-                        value={field.label}
-                        onChange={(event) => updateDraft(index, { label: event.target.value })}
-                        className={`${FIELD_CLASS_NESTED} min-w-0 flex-1`}
-                        placeholder="Question"
-                      />
-                      <button
-                        type="button"
-                        aria-label="Remove question"
-                        onClick={() =>
-                          setDraftFields((prev) => prev.filter((_, i) => i !== index))
-                        }
-                        className="rounded-lg border border-transparent p-1.5 text-white transition-colors hover:border-white/30"
-                      >
-                        <X size={14} />
-                      </button>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-3 pl-8">
-                      <SidebarChoiceButton
-                        value={fieldTypeLabel(field.type)}
-                        ariaLabel={`Question ${index + 1} type`}
-                        surface="canvas"
-                        onClick={() =>
-                          openChoice({
-                            title: `Question ${index + 1} type`,
-                            subtitle: 'Choose how people answer this question',
-                            options: fieldTypeOptions,
-                            value: field.type,
-                            accent: '#6366F1',
-                            onSelect: (type) => {
-                              const nextType = normalizeFieldType(type, isPoll)
-                              updateDraft(index, {
-                                type: nextType,
-                                options:
-                                  CHOICE_TYPES.has(nextType) && field.options.length === 0
-                                    ? ['', '']
-                                    : field.options,
-                              })
-                            },
-                          })
-                        }
-                        className="w-full sm:w-auto sm:min-w-[170px]"
-                      />
-                      <div className="flex shrink-0 items-center gap-2 text-xs text-white">
-                        <span>Required</span>
-                        <SettingsSwitch
-                          checked={field.required}
-                          onChange={(next) => updateDraft(index, { required: next })}
-                          label="Required question"
-                        />
-                      </div>
-                    </div>
-                    {CHOICE_TYPES.has(field.type) && (
-                      <FormOptionEditor
-                        value={field.options}
-                        onChange={(options) => updateDraft(index, { options })}
-                        className="pl-0 sm:pl-8"
-                      />
-                    )}
-                  </li>
-                ))}
-              </ol>
-            )}
-          </section>
-
-          {error && <p className="text-sm text-white">{error}</p>}
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => void save()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] shadow-[0_4px_12px_rgba(99,102,241,0.25)] transition-all hover:bg-[#5254E8] disabled:opacity-50"
-            >
-              <Check size={14} />
-              {saving ? 'Saving…' : 'Save form'}
-            </button>
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => setEditing(false)}
-              className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-2 text-sm font-semibold text-white transition-colors hover:border-white/40 disabled:opacity-50"
-            >
-              Cancel
-            </button>
-          </div>
-        </div>
-      </>
-    )
-  }
 
   return (
     <>
@@ -804,7 +462,7 @@ function FormDetailPage() {
           <ObjectFlowMenu kind="form" id={id} workspaceId={current.workspaceId} />
           <button
             type="button"
-            onClick={startEdit}
+            onClick={() => setComposerOpen(true)}
             className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2 text-xs font-semibold text-white transition-colors hover:border-white/40"
           >
             <Pencil size={13} />
@@ -833,7 +491,7 @@ function FormDetailPage() {
           <ObjectOverflowButton
             kind="form"
             id={current.id}
-            title={title || current.title || 'Untitled'}
+            title={current.title || 'Untitled'}
             workspaceId={current.workspaceId ?? null}
             row={current}
             onDelete={remove}
@@ -994,6 +652,12 @@ function FormDetailPage() {
           </ul>
         )}
       </section>
+      <FormComposer
+        open={composerOpen}
+        onClose={() => setComposerOpen(false)}
+        workspaceId={current.workspaceId}
+        editForm={current}
+      />
     </>
   )
 }

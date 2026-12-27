@@ -33,11 +33,13 @@ import {
 } from './form-field-config'
 import {
   buildLocalForm,
+  buildPendingFormUpdate,
+  getLocalForm,
   listLocalForms,
   saveLocalForm,
 } from '../../lib/offline/form-store'
 import type { LocalForm } from '../../lib/offline/form-store'
-import type { FormField } from '../../server/forms'
+import type { FormDetail, FormField } from '../../server/forms'
 import { getBillingStatus } from '../../server/billing'
 import { draftFormFromPrompt } from '../../server/form-draft'
 import type { FormDraft } from '../../server/form-draft'
@@ -56,6 +58,13 @@ type DraftField = {
   type: string
   required: boolean
   options: string[]
+}
+
+export type FormComposerEditTarget = FormDetail & {
+  localOnly?: boolean
+  pendingAction?: 'create' | 'update'
+  pendingBaseUpdatedAt?: string | null
+  pendingPatch?: Record<string, unknown> | null
 }
 
 const SIDEBAR_INPUT_NESTED = SIDEBAR_INPUT.replace(
@@ -89,6 +98,19 @@ function draftFieldsFromLocalForm(form: LocalForm): DraftField[] {
   const isPoll = Boolean(form.isPoll)
   if (source.length === 0) return [emptyDraftField(isPoll)]
   return source.map((field) => ({
+    key: field.id || ulid(),
+    id: field.id || ulid(),
+    label: field.label,
+    type: isPoll && !POLL_FIELD_TYPES.has(field.type) ? 'radio' : field.type || 'text',
+    required: Boolean(field.required),
+    options: Array.isArray(field.options) ? [...field.options] : [],
+  }))
+}
+
+function draftFieldsFromEditTarget(form: FormComposerEditTarget): DraftField[] {
+  const isPoll = Boolean(form.isPoll)
+  if (form.fields.length === 0) return [emptyDraftField(isPoll)]
+  return form.fields.map((field) => ({
     key: field.id || ulid(),
     id: field.id || ulid(),
     label: field.label,
@@ -143,16 +165,23 @@ function FormComposerContent({
   api,
   workspaceId,
   onLocalSaved,
+  editForm,
 }: {
   api: SidebarLayerApi
   workspaceId: string | null
   onLocalSaved?: (form: LocalForm) => void
+  editForm: FormComposerEditTarget | null
 }) {
-  const [title, setTitle] = useState('')
-  const [description, setDescription] = useState('')
-  const [fields, setFields] = useState<DraftField[]>(() => [emptyDraftField()])
-  const [isPoll, setIsPoll] = useState(false)
-  const [pollPublicVotes, setPollPublicVotes] = useState(false)
+  const editing = Boolean(editForm?.id)
+  const [title, setTitle] = useState(editForm?.title ?? '')
+  const [description, setDescription] = useState(editForm?.description ?? '')
+  const [fields, setFields] = useState<DraftField[]>(() =>
+    editForm ? draftFieldsFromEditTarget(editForm) : [emptyDraftField()],
+  )
+  const [isPoll, setIsPoll] = useState(Boolean(editForm?.isPoll))
+  const [pollPublicVotes, setPollPublicVotes] = useState(
+    Boolean(editForm?.isPoll && editForm.pollPublicVotes),
+  )
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [aiAllowed, setAiAllowed] = useState<boolean | null>(null)
@@ -167,7 +196,7 @@ function FormComposerContent({
   const [aiMessages, setAiMessages] = useState<Array<{ role: 'user' | 'assistant'; text: string }>>([])
   const openChoice = useSidebarChoice()
   const draftRef = useRef<LocalForm | null>(null)
-  const draftObjectIdRef = useRef(ulid())
+  const draftObjectIdRef = useRef(editForm?.id ?? ulid())
   const aiUsedRef = useRef(false)
   const timerRef = useRef<number | null>(null)
   const skipCleanupRef = useRef(false)
@@ -175,6 +204,7 @@ function FormComposerContent({
   valuesRef.current = { title, description, fields, isPoll, pollPublicVotes, workspaceId }
 
   useEffect(() => {
+    if (editing) return
     let cancelled = false
     const isCancelled = () => cancelled
     void (async () => {
@@ -201,7 +231,7 @@ function FormComposerContent({
     return () => {
       cancelled = true
     }
-  }, [workspaceId])
+  }, [workspaceId, editing])
 
   useEffect(() => {
     let cancelled = false
@@ -251,6 +281,7 @@ function FormComposerContent({
   }
 
   const discardDraft = () => {
+    if (editing) return
     const draft = draftRef.current
     const objectId = draftObjectIdRef.current
     draftRef.current = null
@@ -269,6 +300,10 @@ function FormComposerContent({
   }
 
   const clearAll = () => {
+    if (editing) {
+      resetFields()
+      return
+    }
     discardDraft()
     resetFields()
     draftObjectIdRef.current = ulid()
@@ -331,6 +366,7 @@ function FormComposerContent({
   persistRef.current = persistDraft
 
   useEffect(() => {
+    if (editing) return
     const v = valuesRef.current
     const hasContent = Boolean(
       v.title.trim() ||
@@ -348,14 +384,14 @@ function FormComposerContent({
         timerRef.current = null
       }
     }
-  }, [title, description, fields, isPoll, pollPublicVotes])
+  }, [editing, title, description, fields, isPoll, pollPublicVotes])
 
   useEffect(() => {
     return () => {
-      if (skipCleanupRef.current) return
+      if (skipCleanupRef.current || editing) return
       void persistRef.current()
     }
-  }, [])
+  }, [editing])
 
   const updateField = (key: string, patch: Partial<DraftField>) => {
     setFields((rows) => rows.map((row) => (row.key === key ? { ...row, ...patch } : row)))
@@ -478,6 +514,35 @@ function FormComposerContent({
         window.clearTimeout(timerRef.current)
         timerRef.current = null
       }
+      if (editForm) {
+        const local = await getLocalForm(editForm.id).catch(() => null)
+        const baseFields =
+          local?.detailFields && local.detailFields.length > 0
+            ? local.detailFields
+            : editForm.fields
+        const base: FormComposerEditTarget = local
+          ? { ...editForm, ...local, fields: baseFields, detailFields: local.detailFields }
+          : editForm
+        const pending = buildPendingFormUpdate(base, {
+          title: title.trim().slice(0, TITLE_LIMITS.form),
+          description,
+          detailFields: cleanFields,
+          isPoll,
+          pollPublicVotes: isPoll && pollPublicVotes,
+          pollPublicIdentity: isPoll && Boolean(base.pollPublicIdentity),
+        })
+        pending.status = pending.isClosed
+          ? 'closed'
+          : pending.isPublished
+            ? 'published'
+            : 'draft'
+        await saveLocalForm(pending)
+        await enqueuePending('form', pending.id, 'upsert')
+        nudgeSync()
+        onLocalSaved?.(pending)
+        api.close()
+        return
+      }
       const saved = (await persistDraft())!
       await enqueuePending('form', saved.id, 'upsert')
       nudgeSync()
@@ -495,18 +560,24 @@ function FormComposerContent({
     }
   }
 
+  const submitLabel = editing ? 'Save changes' : isPoll ? 'Create poll' : 'Create form'
+
   return (
     <SidebarFrame
       icon={<FileSpreadsheet size={15} />}
       accent="#6366F1"
-      title={isPoll ? 'New Poll' : 'New Form'}
+      title={editing ? (isPoll ? 'Edit Poll' : 'Edit Form') : isPoll ? 'New Poll' : 'New Form'}
       subtitle={
-        isPoll
-          ? 'Add single-choice questions and optional public vote counts'
-          : 'Build questions and collect answers'
+        editing
+          ? 'Update questions and settings'
+          : isPoll
+            ? 'Add single-choice questions and optional public vote counts'
+            : 'Build questions and collect answers'
       }
       onClose={() => api.close()}
-      headerActions={<SidebarClearButton onClick={clearAll} disabled={busy} />}
+      headerActions={
+        editing ? undefined : <SidebarClearButton onClick={clearAll} disabled={busy} />
+      }
       footer={
         aiMode ? (
           <div className="flex flex-col gap-2.5">
@@ -556,7 +627,7 @@ function FormComposerContent({
                   onClick={() => void submit()}
                   busy={busy}
                   disabled={aiBusy || !title.trim() || validFields.length === 0}
-                  label={isPoll ? 'Create poll' : 'Create form'}
+                  label={submitLabel}
                   accent="#6366F1"
                 />
               </div>
@@ -573,7 +644,7 @@ function FormComposerContent({
                 onClick={() => void submit()}
                 busy={busy}
                 disabled={aiBusy || !title.trim() || validFields.length === 0}
-                label={isPoll ? 'Create poll' : 'Create form'}
+                label={submitLabel}
                 accent="#6366F1"
               />
             </div>
@@ -595,15 +666,21 @@ function FormComposerContent({
               <Sparkles size={14} />
             </span>
             <div className="min-w-0">
-              <p className="text-xs font-bold text-white">Create with AI</p>
+              <p className="text-xs font-bold text-white">{editing ? 'Edit with AI' : 'Create with AI'}</p>
               <p className="mt-0.5 text-[11px] leading-5 text-white">
                 {aiMode
-                  ? 'Prompt to build and refine the form.'
+                  ? editing
+                    ? 'Prompt to update this form, or use the manual builder.'
+                    : 'Prompt to build and refine the form.'
                   : 'Use the manual builder below.'}
               </p>
             </div>
           </div>
-          <SettingsSwitch checked={aiMode} onChange={toggleAiMode} label="Create with AI" />
+          <SettingsSwitch
+            checked={aiMode}
+            onChange={toggleAiMode}
+            label={editing ? 'Edit with AI' : 'Create with AI'}
+          />
         </div>
 
         {aiMode ? (
@@ -890,23 +967,28 @@ export function FormComposer({
   onClose,
   workspaceId,
   onLocalSaved,
+  editForm,
 }: {
   open: boolean
   onClose: () => void
   workspaceId: string | null
   onLocalSaved?: (form: LocalForm) => void
+  editForm?: FormComposerEditTarget | null
 }) {
   useSidebarPanel(open, {
     key: 'form-composer',
     width: 520,
     presentation: 'bottom',
     mobileHeight: 92,
+    revision: editForm?.id ?? null,
     onClose,
     render: (api) => (
       <FormComposerContent
+        key={editForm?.id ? `edit-${editForm.id}` : 'new'}
         api={api}
-        workspaceId={workspaceId}
+        workspaceId={editForm ? (editForm.workspaceId ?? null) : workspaceId}
         onLocalSaved={onLocalSaved}
+        editForm={editForm ?? null}
       />
     ),
   })

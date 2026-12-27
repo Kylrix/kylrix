@@ -10,25 +10,14 @@ import {
   ListChecks,
   Lock,
   Pencil,
-  Plus,
   Send,
   Settings2,
   Sparkles,
   Unlock,
-  X,
 } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
-import { MarkdownEditor } from '../markdown/MarkdownEditor'
 import { MarkdownContent } from '../markdown/MarkdownContent'
-import {
-  SidebarCard,
-  SidebarDoneButton,
-  SidebarFrame,
-  SidebarGhostButton,
-  SidebarLabel,
-  SidebarTitleField,
-  SIDEBAR_INPUT,
-} from '../sidebar/SidebarChrome'
+import { SidebarCard, SidebarFrame } from '../sidebar/SidebarChrome'
 import { formatDateLabel, formatRelativeTime } from '../../lib/format'
 import type { Form, FormDetail, FormField, FormResponse } from '../../server/forms'
 import { getFormDetail, listFormResponses } from '../../server/forms'
@@ -49,30 +38,8 @@ import { useLiveObjectRow } from '../../lib/local-first/hooks'
 import { useShareSidebar } from '../share/ShareSidebarProvider'
 import { openObjectSidekick } from '../../lib/agents/open-object-sidekick'
 import { discardObjectAgentSessions } from '../../server/object-agent-sessions'
-import {
-  SettingsSwitch,
-  SidebarChoiceButton,
-  useSidebarChoice,
-} from '../settings/SidebarChoiceField'
-import { FormOptionEditor } from './FormOptionEditor'
 import { FormAnswerControl } from './FormAnswerControl'
-import {
-  CHOICE_TYPES,
-  FIELD_TYPE_OPTIONS,
-  POLL_FIELD_TYPES,
-  POLL_FIELD_TYPE_OPTIONS,
-  fieldTypeLabel,
-  normalizeFieldType,
-} from './form-field-config'
-
-type DraftField = {
-  key: string
-  id: string
-  label: string
-  type: string
-  required: boolean
-  options: string[]
-}
+import { FormComposer } from './FormComposer'
 
 type Tab = 'responses' | 'overview' | 'fields' | 'preview'
 
@@ -88,8 +55,6 @@ function fieldsFromLocal(form: LocalForm): FormField[] {
     options: [],
   }))
 }
-
-const SIDEBAR_INPUT_NESTED = SIDEBAR_INPUT.replace('bg-[var(--ob-surface)]', 'bg-[var(--ob-canvas)]')
 
 export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: string }) {
   const { openShare } = useShareSidebar()
@@ -109,16 +74,9 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   const [detailError, setDetailError] = useState<string | null>(null)
   const [tab, setTab] = useState<Tab>('responses')
   const [refreshTick, setRefreshTick] = useState(0)
-  const [editing, setEditing] = useState(false)
-  const [editError, setEditError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
-  const [title, setTitle] = useState('')
-  const [description, setDescription] = useState('')
-  const [draftFields, setDraftFields] = useState<DraftField[]>([])
-  const [isPoll, setIsPoll] = useState(false)
-  const [pollPublicVotes, setPollPublicVotes] = useState(false)
-  const openChoice = useSidebarChoice()
+  const [editOpen, setEditOpen] = useState(false)
 
   useEffect(() => {
     const state = { cancelled: false }
@@ -279,8 +237,6 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     return map
   }, [form])
 
-  const fieldTypeOptions = isPoll ? POLL_FIELD_TYPE_OPTIONS : FIELD_TYPE_OPTIONS
-
   const liveForm = useLiveObjectRow<FormDetail & LocalForm>('form', id, `form:${id}`)
   useEffect(() => {
     if (!liveForm) return
@@ -370,47 +326,6 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     }
   }, [liveForm, form])
 
-  const startEdit = (target: FormView) => {
-    const targetPoll = Boolean(target.isPoll)
-    setTitle(target.title)
-    setDescription(target.description)
-    setIsPoll(targetPoll)
-    setPollPublicVotes(Boolean(targetPoll && target.pollPublicVotes))
-    setDraftFields(
-      target.fields.map((field) => ({
-        key: field.id || ulid(),
-        id: field.id,
-        label: field.label,
-        type:
-          targetPoll && !POLL_FIELD_TYPES.has(field.type)
-            ? 'radio'
-            : field.type || 'text',
-        required: field.required,
-        options: [...field.options],
-      })),
-    )
-    setEditError(null)
-    setEditing(true)
-  }
-
-  const updateDraft = (index: number, patch: Partial<DraftField>) => {
-    setDraftFields((rows) => rows.map((row, i) => (i === index ? { ...row, ...patch } : row)))
-  }
-
-  const togglePoll = (next: boolean) => {
-    setIsPoll(next)
-    if (!next) setPollPublicVotes(false)
-    setDraftFields((rows) =>
-      next
-        ? rows.map((row) =>
-            POLL_FIELD_TYPES.has(row.type)
-              ? row
-              : { ...row, type: 'radio', options: row.options.length > 0 ? row.options : ['', ''] },
-          )
-        : rows,
-    )
-  }
-
   const patchLocal = async (
     base: FormView,
     patch: Partial<
@@ -442,61 +357,6 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       localOnly: true,
     })
     setSaved(true)
-  }
-
-  const saveEdit = async (target: FormView) => {
-    if (!title.trim()) {
-      setEditError('Give the form a title')
-      return
-    }
-    const effectivePoll = isPoll
-    const nextFields: FormField[] = draftFields
-      .filter((field) => field.label.trim())
-      .map((field) => {
-        const rawType = field.type || 'text'
-        const type = effectivePoll && !POLL_FIELD_TYPES.has(rawType) ? 'radio' : rawType
-        return {
-          id: field.id || ulid(),
-          label: field.label.trim(),
-          type,
-          required: field.required,
-          options: CHOICE_TYPES.has(type)
-            ? Array.from(
-                new Set(
-                  field.options
-                    .map((option) => option.trim())
-                    .filter(Boolean),
-                ),
-              ).slice(0, 20)
-            : [],
-        }
-      })
-    if (nextFields.length === 0) {
-      setEditError('Add at least one question')
-      return
-    }
-    const badChoice = nextFields.find(
-      (field) => CHOICE_TYPES.has(field.type) && field.options.length < 2,
-    )
-    if (badChoice) {
-      setEditError(`Add at least two options for "${badChoice.label}"`)
-      return
-    }
-    setEditError(null)
-    setBusy(true)
-    try {
-      await patchLocal(target, {
-        title: title.trim(),
-        description,
-        detailFields: nextFields,
-        isPoll: effectivePoll,
-        pollPublicVotes: effectivePoll && pollPublicVotes,
-        pollPublicIdentity: effectivePoll && Boolean(target.pollPublicIdentity),
-      })
-      setEditing(false)
-    } finally {
-      setBusy(false)
-    }
   }
 
   const shareUrl = (targetId: string) => `${window.location.origin}/form/${targetId}`
@@ -557,8 +417,9 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     form?.isPublished && !form.isClosed ? 'var(--ob-tone-emerald)' : 'var(--ob-tone-amber)'
 
   return (
-    <SidebarFrame
-      dataSearchHit={`form:${id}`}
+    <>
+      <SidebarFrame
+        dataSearchHit={`form:${id}`}
       icon={<FileSpreadsheet size={15} />}
       accent="#6366F1"
       title={form?.title || 'Form'}
@@ -615,7 +476,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
             </button>
             <button
               type="button"
-              onClick={() => startEdit(form)}
+              onClick={() => setEditOpen(true)}
               title="Edit form"
               className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white transition-all hover:border-[var(--ob-border-strong)]"
             >
@@ -634,20 +495,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
         ) : undefined
       }
       footer={
-        editing && form ? (
-          <div className="flex items-center justify-end gap-2">
-            <SidebarGhostButton onClick={() => setEditing(false)} disabled={busy}>
-              Cancel
-            </SidebarGhostButton>
-            <SidebarDoneButton
-              onClick={() => void saveEdit(form)}
-              busy={busy}
-              disabled={!title.trim() || draftFields.length === 0}
-              label="Save form"
-              accent="#6366F1"
-            />
-          </div>
-        ) : form ? (
+        form ? (
           <div className="flex items-center justify-between gap-2">
             <span className="font-mono text-[10px] text-white">
               {saved ? 'Saved' : `Updated ${formatRelativeTime(form.updatedAt)}`}
@@ -663,155 +511,6 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
         <p className="py-12 text-center text-xs text-white">Loading form...</p>
       ) : !form ? (
         <p className="py-12 text-center text-xs text-white">This form could not be found.</p>
-      ) : editing ? (
-        <div className="flex flex-col gap-4">
-          <SidebarTitleField
-            value={title}
-            onChange={setTitle}
-            maxLength={200}
-            placeholder="Form title"
-            label="Title"
-          />
-
-          <div className="flex flex-col gap-2 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4">
-            <SidebarLabel>Description</SidebarLabel>
-            <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-1 transition-colors focus-within:border-[#6366F1]/40">
-              <MarkdownEditor
-                value={description}
-                onChange={setDescription}
-                placeholder="Optional context for respondents"
-                minHeight={90}
-              />
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-2.5 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4">
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <SidebarLabel>Poll mode</SidebarLabel>
-                <p className="mt-1 text-[11px] leading-5 text-white">
-                  Ask single-choice questions and gather votes.
-                </p>
-              </div>
-              <SettingsSwitch checked={isPoll} onChange={togglePoll} label="Poll mode" />
-            </div>
-            {isPoll && (
-              <div className="flex items-center justify-between gap-3 border-t border-[var(--ob-border)] pt-2.5">
-                <div className="min-w-0">
-                  <SidebarLabel>Make poll votes public</SidebarLabel>
-                  <p className="mt-1 text-[11px] leading-5 text-white">
-                    Voters see vote counts for each option after voting.
-                  </p>
-                </div>
-                <SettingsSwitch
-                  checked={pollPublicVotes}
-                  onChange={setPollPublicVotes}
-                  label="Make poll votes public"
-                />
-              </div>
-            )}
-          </div>
-
-          <div className="flex flex-col gap-3 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4">
-            <div className="flex items-center justify-between">
-              <SidebarLabel>Questions</SidebarLabel>
-              <button
-                type="button"
-                onClick={() =>
-                  setDraftFields((prev) => [
-                    ...prev,
-                    {
-                      key: ulid(),
-                      id: '',
-                      label: '',
-                      type: isPoll ? 'radio' : 'text',
-                      required: false,
-                      options: isPoll ? ['', ''] : [],
-                    },
-                  ])
-                }
-                className="flex items-center gap-1 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-1 text-[11px] font-bold text-white hover:border-[var(--ob-border-strong)]"
-              >
-                <Plus size={12} /> Add question
-              </button>
-            </div>
-            {draftFields.map((field, index) => (
-              <div
-                key={field.key}
-                className="flex flex-col gap-2 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-3"
-              >
-                <div className="flex items-center gap-2">
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[#6366F1]/30 bg-[#6366F1]/15 font-mono text-[10px] font-bold text-white">
-                    {index + 1}
-                  </span>
-                  <input
-                    value={field.label}
-                    onChange={(event) => updateDraft(index, { label: event.target.value })}
-                    placeholder="Question"
-                    className={`${SIDEBAR_INPUT_NESTED} min-w-0 flex-1`}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setDraftFields((prev) => prev.filter((_, i) => i !== index))}
-                    className="rounded-lg border border-transparent p-1.5 text-white hover:border-[var(--ob-border-strong)]"
-                  >
-                    <X size={14} />
-                  </button>
-                </div>
-                <div className="flex flex-col gap-2 pl-0 sm:flex-row sm:items-center sm:gap-3 sm:pl-8">
-                  <SidebarChoiceButton
-                    value={fieldTypeLabel(field.type)}
-                    ariaLabel={`Question ${index + 1} type`}
-                    surface="canvas"
-                    onClick={() =>
-                      openChoice({
-                        title: `Question ${index + 1} type`,
-                        subtitle: 'Choose how people answer this question',
-                        options: fieldTypeOptions,
-                        value: field.type,
-                        accent: '#6366F1',
-                        onSelect: (type) => {
-                          const nextType = normalizeFieldType(type, isPoll)
-                          updateDraft(index, {
-                            type: nextType,
-                            options:
-                              CHOICE_TYPES.has(nextType) && field.options.length === 0
-                                ? ['', '']
-                                : field.options,
-                          })
-                        },
-                      })
-                    }
-                    className="w-full sm:w-auto sm:min-w-[170px]"
-                  />
-                  <div className="flex shrink-0 items-center gap-2 text-xs text-white">
-                    <span>Required</span>
-                    <SettingsSwitch
-                      checked={field.required}
-                      onChange={(next) => updateDraft(index, { required: next })}
-                      label="Required question"
-                      surface="surface"
-                    />
-                  </div>
-                </div>
-                {CHOICE_TYPES.has(field.type) && (
-                  <FormOptionEditor
-                    value={field.options}
-                    onChange={(options) => updateDraft(index, { options })}
-                    surface="surface"
-                    className="ml-0 sm:ml-8"
-                  />
-                )}
-              </div>
-            ))}
-          </div>
-
-          {editError && (
-            <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-white">
-              {editError}
-            </p>
-          )}
-        </div>
       ) : (
         <div className="flex flex-col gap-4">
           <div
@@ -1052,6 +751,13 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
           />
         </div>
       )}
-    </SidebarFrame>
+      </SidebarFrame>
+      <FormComposer
+        open={editOpen}
+        onClose={() => setEditOpen(false)}
+        workspaceId={form?.workspaceId ?? null}
+        editForm={form}
+      />
+    </>
   )
 }
