@@ -41,13 +41,14 @@ export async function restoreLocalFlow(id: string): Promise<void> {
 }
 
 export function buildLocalFlow(input: {
+  id?: string
   name: string
   description?: string
   kind: string
   workspaceId?: string | null
 }): LocalFlow {
   const now = new Date().toISOString()
-  const id = ulid()
+  const id = input.id?.trim() || ulid()
   return {
     id,
     workflowId: id,

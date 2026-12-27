@@ -41,6 +41,7 @@ import type { FormField } from '../../server/forms'
 import { getBillingStatus } from '../../server/billing'
 import { draftFormFromPrompt } from '../../server/form-draft'
 import type { FormDraft } from '../../server/form-draft'
+import { discardObjectAgentSessions } from '../../server/object-agent-sessions'
 import {
   discardLocalFormDraft,
   planUntitledFormCleanup,
@@ -166,6 +167,8 @@ function FormComposerContent({
   const [aiMessages, setAiMessages] = useState<Array<{ role: 'user' | 'assistant'; text: string }>>([])
   const openChoice = useSidebarChoice()
   const draftRef = useRef<LocalForm | null>(null)
+  const draftObjectIdRef = useRef(ulid())
+  const aiUsedRef = useRef(false)
   const timerRef = useRef<number | null>(null)
   const skipCleanupRef = useRef(false)
   const valuesRef = useRef({ title, description, fields, isPoll, pollPublicVotes, workspaceId })
@@ -188,6 +191,7 @@ function FormComposerContent({
       )
       if (edited) return
       draftRef.current = resume
+      draftObjectIdRef.current = resume.id
       setTitle(resume.title)
       setDescription(resume.description)
       setIsPoll(Boolean(resume.isPoll))
@@ -248,18 +252,26 @@ function FormComposerContent({
 
   const discardDraft = () => {
     const draft = draftRef.current
+    const objectId = draftObjectIdRef.current
     draftRef.current = null
     if (timerRef.current) {
       window.clearTimeout(timerRef.current)
       timerRef.current = null
     }
-    if (!draft) return
-    void discardLocalFormDraft(draft.id)
+    if (draft) {
+      void discardLocalFormDraft(draft.id)
+    } else if (aiUsedRef.current) {
+      void discardObjectAgentSessions({
+        data: { targetType: 'form', targetId: objectId },
+      }).catch(() => undefined)
+    }
+    aiUsedRef.current = false
   }
 
   const clearAll = () => {
     discardDraft()
     resetFields()
+    draftObjectIdRef.current = ulid()
   }
 
   const persistDraft = async (): Promise<LocalForm | null> => {
@@ -281,6 +293,7 @@ function FormComposerContent({
     const base =
       existing ??
       buildLocalForm({
+        id: draftObjectIdRef.current,
         title: v.title,
         description: v.description,
         fields: detailFields.map((field) => field.label),
@@ -385,10 +398,12 @@ function FormComposerContent({
       }
       const current = valuesRef.current
       const currentFields = normalizeDraftFields(current.fields, current.isPoll)
+      aiUsedRef.current = true
       const result = await draftFormFromPrompt({
         data: {
           prompt,
           workspaceId: current.workspaceId,
+          objectId: draftObjectIdRef.current,
           currentDraft: {
             title: current.title,
             description: current.description,
@@ -469,6 +484,8 @@ function FormComposerContent({
       onLocalSaved?.(saved)
       skipCleanupRef.current = true
       draftRef.current = null
+      draftObjectIdRef.current = ulid()
+      aiUsedRef.current = false
       resetFields()
       api.close()
     } catch (caught) {

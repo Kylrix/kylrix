@@ -41,6 +41,7 @@ export async function restoreLocalForm(id: string): Promise<void> {
 }
 
 export function buildLocalForm(input: {
+  id?: string
   title: string
   description?: string
   fields: string[]
@@ -63,7 +64,7 @@ export function buildLocalForm(input: {
           options: [],
         }))
   return {
-    id: ulid(),
+    id: input.id?.trim() || ulid(),
     title: input.title.trim().slice(0, 200),
     description: String(input.description ?? '').slice(0, 20_000),
     isPublished: false,

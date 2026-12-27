@@ -2,8 +2,14 @@ import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
 import { auth } from './auth'
 import { runAgentCompletion } from './agent-runner'
+import { createCheckpoint } from './agent-checkpoints'
 import { assertProFeature, resolveUserPlanContext } from './billing/entitlements'
 import { canWriteToWorkspace } from './workspaces.server'
+import {
+  appendObjectSessionMessage,
+  buildObjectAgentContext,
+  loadSessionHistory,
+} from './object-agent-sessions.server'
 import {
   catalogForPrompt,
   draftFlowFromRules,
@@ -28,6 +34,7 @@ export type FlowDraftResult = {
   note: string
   matchedTemplateId: string | null
   issues: string[]
+  sessionId: string | null
 }
 
 const draftBuckets = new Map<string, { count: number; resetAt: number }>()
@@ -114,6 +121,8 @@ async function draftFlowForUserInternal(
   const record = input && typeof input === 'object' ? (input as Record<string, unknown>) : {}
   const prompt = clampText(record.prompt ?? record.description, 1_200)
   const workspaceId = clampText(record.workspaceId, 64) || null
+  const objectId =
+    clampText(record.objectId ?? record.flowId, 120) || globalThis.crypto.randomUUID()
   if (!prompt) throw new Error('Describe the flow you want in a sentence or two.')
   assertProFeature(await resolveUserPlanContext(userId), 'Background flows')
   if (workspaceId && !(await canWriteToWorkspace(userId, workspaceId))) {
@@ -136,39 +145,125 @@ async function draftFlowForUserInternal(
   }
   let matchedTemplateId = ruleDraft.matchedTemplateId
 
+  let session: { id: string; context: string } | null = null
+  let historyBlock = ''
   try {
-    const completion = await runAgentCompletion({
-      system: SYSTEM_PROMPT,
-      prompt: `Catalog:\n${catalogForPrompt()}\n\nUser request:\n${prompt}`,
+    const built = await buildObjectAgentContext(userId, {
+      targetType: 'flow',
+      targetId: objectId,
+      kind: 'crud',
+      workspaceId,
+      objectTitle: ruleDraft.name || prompt.slice(0, 120),
     })
-    if (completion?.text) {
-      configured = true
-      const candidate = normalizeAiDraft(extractJson(completion.text), prompt)
-      if (candidate) {
-        draft = candidate
-        provider = 'ai'
-        matchedTemplateId = null
-        note = 'Drafted by AI from the primitive catalog. Review each step before saving.'
-      } else {
-        note = 'The AI response could not be validated, so a built-in recipe was used instead. Edit any field before saving.'
-      }
-    }
+    const history = await loadSessionHistory(built.info.id, 12)
+    historyBlock = history
+      .map((row) => {
+        const role = row.role === 'assistant' ? 'Assistant' : row.role === 'user' ? 'User' : row.role
+        return `${role}: ${row.content.replace(/\s+/g, ' ').trim().slice(0, 500)}`
+      })
+      .join('\n')
+    await appendObjectSessionMessage({
+      userId,
+      sessionId: built.info.id,
+      role: 'user',
+      content: prompt,
+      source: 'kylrix-flow-ai',
+      metadata: { source: options.source ?? 'web' },
+    })
+    session = { id: built.info.id, context: built.context }
   } catch {
-    note = 'AI drafting was unavailable, so a built-in recipe was used instead. Edit any field before saving.'
+    session = null
+  }
+
+  if (!session) {
+    note =
+      'Could not open the flow agent session, so a built-in recipe was used instead. Edit any field before saving.'
+  } else {
+    try {
+      const memory = [
+        `Shared object memory:\n${session.context}`,
+        historyBlock ? `Recent CRUD conversation:\n${historyBlock}` : '',
+        `Catalog:\n${catalogForPrompt()}`,
+        `User request:\n${prompt}`,
+      ]
+        .filter(Boolean)
+        .join('\n\n')
+      const completion = await runAgentCompletion({
+        system: SYSTEM_PROMPT,
+        prompt: memory,
+      })
+      if (completion?.text) {
+        configured = true
+        const candidate = normalizeAiDraft(extractJson(completion.text), prompt)
+        if (candidate) {
+          draft = candidate
+          provider = 'ai'
+          matchedTemplateId = null
+          note = 'Drafted by AI from the primitive catalog. Review each step before saving.'
+        } else {
+          note = 'The AI response could not be validated, so a built-in recipe was used instead. Edit any field before saving.'
+        }
+      }
+    } catch {
+      note = 'AI drafting was unavailable, so a built-in recipe was used instead. Edit any field before saving.'
+    }
   }
 
   const issues = validateFlowDraft({ steps: draft.steps, triggers: draft.triggers })
+  if (session) {
+    try {
+      await appendObjectSessionMessage({
+        userId,
+        sessionId: session.id,
+        role: 'assistant',
+        content: note,
+        source: 'kylrix-flow-ai',
+        metadata: { provider },
+      })
+      await createCheckpoint({
+        sessionId: session.id,
+        userId,
+        workspaceId,
+        kind: 'progress',
+        title: provider === 'ai' ? 'AI flow update' : 'Flow recipe update',
+        summary: `Prompt: ${prompt}\nResult: ${draft.name || 'Untitled flow'} (${draft.steps.length} steps, ${draft.triggers.length} triggers) · ${note}`.slice(0, 4_000),
+        state: {
+          status: 'flow draft',
+          next: issues.length > 0 ? issues.slice(0, 5).join(' ') : 'Review and create the flow',
+          decisions: [draft.description.slice(0, 240)],
+        },
+        refs: { targetType: 'flow', targetId: objectId },
+        harness: 'kylrix',
+      })
+    } catch (error) {
+      console.warn(
+        '[flow-draft] failed to persist object session memory',
+        error instanceof Error ? error.message : error,
+      )
+    }
+  }
   void options.source
-  return { draft, provider, configured, note, matchedTemplateId, issues }
+  return {
+    draft,
+    provider,
+    configured,
+    note,
+    matchedTemplateId,
+    issues,
+    sessionId: session?.id ?? null,
+  }
 }
 
 export const draftFlowForUser = createServerOnlyFn(draftFlowForUserInternal)
 
 export const draftFlowFromPrompt = createServerFn({ method: 'POST' })
-  .validator((input: { prompt?: string; workspaceId?: string | null }) => ({
-    prompt: clampText(input.prompt, 1_200),
-    workspaceId: clampText(input.workspaceId, 64) || null,
-  }))
+  .validator(
+    (input: { prompt?: string; workspaceId?: string | null; objectId?: string | null }) => ({
+      prompt: clampText(input.prompt, 1_200),
+      workspaceId: clampText(input.workspaceId, 64) || null,
+      objectId: clampText(input.objectId, 120) || null,
+    }),
+  )
   .handler(async ({ data }): Promise<FlowDraftResult> => {
     const session = await auth.api.getSession({ headers: getRequestHeaders() })
     if (!session?.user.id) throw new Error('Sign in to draft a flow')

@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { ulid } from '@kylrix/protocol'
+import { useEffect, useRef, useState } from 'react'
 import { Plus, Sparkles, Workflow } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { MarkdownEditor } from '../markdown/MarkdownEditor'
@@ -39,6 +40,7 @@ import type {
 } from '../../lib/flows/flow-catalog'
 import { FlowBuilder, FlowTemplateGallery } from './FlowBuilder'
 import { draftFlowFromPrompt } from '../../server/flow-draft'
+import { discardObjectAgentSessions } from '../../server/object-agent-sessions'
 
 const FLOW_KINDS = ['automation', 'agent', 'template'] as const
 
@@ -103,6 +105,8 @@ function FlowComposerContent({
   const [assistNote, setAssistNote] = useState<string | null>(null)
   const [assistIssues, setAssistIssues] = useState<string[]>([])
   const [templateNotice, setTemplateNotice] = useState<string | null>(null)
+  const objectIdRef = useRef(ulid())
+  const aiUsedRef = useRef(false)
   const firstTrigger = triggers.map((row) => row.title ?? '').find(Boolean) ?? ''
   const autoSource = description.trim() ? description : firstTrigger
   const {
@@ -122,7 +126,28 @@ function FlowComposerContent({
     applyTemplate(template)
   }, [templateId])
 
+  const discardAiSessions = () => {
+    if (!aiUsedRef.current) return
+    const targetId = objectIdRef.current
+    aiUsedRef.current = false
+    void discardObjectAgentSessions({ data: { targetType: 'flow', targetId } }).catch(
+      () => undefined,
+    )
+  }
+
+  useEffect(() => {
+    return () => {
+      if (!aiUsedRef.current) return
+      const targetId = objectIdRef.current
+      aiUsedRef.current = false
+      void discardObjectAgentSessions({ data: { targetType: 'flow', targetId } }).catch(
+        () => undefined,
+      )
+    }
+  }, [])
+
   const close = () => {
+    discardAiSessions()
     onClose()
     api.close()
   }
@@ -138,6 +163,13 @@ function FlowComposerContent({
     setAssistNote(null)
     setAssistIssues([])
     setTemplateNotice(null)
+    objectIdRef.current = ulid()
+    aiUsedRef.current = false
+  }
+
+  const clearDraft = () => {
+    discardAiSessions()
+    reset()
   }
 
   function applyTemplate(template: FlowTemplate) {
@@ -157,9 +189,14 @@ function FlowComposerContent({
     setAssistBusy(true)
     setAssistNote(null)
     setAssistIssues([])
+    aiUsedRef.current = true
     try {
       const result = await draftFlowFromPrompt({
-        data: { prompt, workspaceId: activeWorkspaceId ?? null },
+        data: {
+          prompt,
+          workspaceId: activeWorkspaceId ?? null,
+          objectId: objectIdRef.current,
+        },
       })
       setName(result.draft.name)
       setDescription(result.draft.description)
@@ -193,7 +230,13 @@ function FlowComposerContent({
     setBusy(true)
     setError(null)
     try {
-      const local = buildLocalFlow({ name, description, kind, workspaceId: activeWorkspaceId })
+      const local = buildLocalFlow({
+        id: objectIdRef.current,
+        name,
+        description,
+        kind,
+        workspaceId: activeWorkspaceId,
+      })
       const saved = {
         ...local,
         detailSteps: nextSteps,
@@ -218,8 +261,8 @@ function FlowComposerContent({
       accent="#A855F7"
       title="New Flow"
       subtitle="Triggers, steps, and what it should do"
-      onClose={close}
-      headerActions={<SidebarClearButton onClick={reset} disabled={busy || assistBusy} />}
+      onClose={() => close()}
+      headerActions={<SidebarClearButton onClick={clearDraft} disabled={busy || assistBusy} />}
       footer={
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="font-mono text-[10px] text-white">
