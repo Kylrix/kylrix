@@ -53,6 +53,8 @@ const FIELD_TYPE_OPTIONS = [
   { value: 'textarea', label: 'Long text' },
   { value: 'email', label: 'Email' },
   { value: 'number', label: 'Number' },
+  { value: 'date', label: 'Date' },
+  { value: 'url', label: 'URL' },
   { value: 'select', label: 'Dropdown' },
   { value: 'radio', label: 'Single choice' },
   { value: 'checkbox', label: 'Checkboxes' },
@@ -95,9 +97,13 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   const [form, setForm] = useState<FormView | null>(initialCached)
   const [responses, setResponses] = useState<FormResponse[]>(initialResponses)
   const [loading, setLoading] = useState(!initialCached)
+  const [responsesLoading, setResponsesLoading] = useState(
+    initialResponses.length === 0 && Boolean(initialCached?.responseCount),
+  )
   const [tab, setTab] = useState<Tab>('responses')
   const [refreshTick, setRefreshTick] = useState(0)
   const [editing, setEditing] = useState(false)
+  const [editError, setEditError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
   const [title, setTitle] = useState('')
@@ -156,13 +162,16 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
         setLoading(false)
       }
       if (responsesEntry && responses.length === 0) setResponses(responsesEntry.items)
+      if (responses.length === 0) setResponsesLoading(true)
       let remote: FormDetail | null = null
       let remoteResponses: FormResponse[] | null = null
       try {
-        remote = await getFormDetail({ data: { id } }).catch(() => null)
-        if (remote) {
-          remoteResponses = await listFormResponses({ data: { formId: id } }).catch(() => null)
-        }
+        const [remoteResult, responsesResult] = await Promise.all([
+          getFormDetail({ data: { id } }).catch(() => null),
+          listFormResponses({ data: { formId: id } }).catch(() => null),
+        ])
+        remote = remoteResult
+        remoteResponses = responsesResult
       } catch {
         remote = null
       }
@@ -198,6 +207,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
         setResponses([])
       }
       setLoading(false)
+      setResponsesLoading(false)
     })()
     return () => {
       state.cancelled = true
@@ -283,6 +293,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
         options: field.options.join('\n'),
       })),
     )
+    setEditError(null)
     setEditing(true)
   }
 
@@ -313,6 +324,10 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   }
 
   const saveEdit = async (target: FormView) => {
+    if (!title.trim()) {
+      setEditError('Give the form a title')
+      return
+    }
     const nextFields: FormField[] = draftFields
       .filter((field) => field.label.trim())
       .map((field) => ({
@@ -320,12 +335,29 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
         label: field.label.trim(),
         type: field.type,
         required: field.required,
-        options: field.options
-          .split('\n')
-          .map((option) => option.trim())
-          .filter(Boolean),
+        options: CHOICE_TYPES.has(field.type)
+          ? Array.from(
+              new Set(
+                field.options
+                  .split('\n')
+                  .map((option) => option.trim())
+                  .filter(Boolean),
+              ),
+            ).slice(0, 20)
+          : [],
       }))
-    if (nextFields.length === 0) return
+    if (nextFields.length === 0) {
+      setEditError('Add at least one question')
+      return
+    }
+    const badChoice = nextFields.find(
+      (field) => CHOICE_TYPES.has(field.type) && field.options.length < 2,
+    )
+    if (badChoice) {
+      setEditError(`Add at least two options for "${badChoice.label}"`)
+      return
+    }
+    setEditError(null)
     setBusy(true)
     try {
       await patchLocal(target, { title: title.trim(), description, detailFields: nextFields })
@@ -548,11 +580,11 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                     <X size={14} />
                   </button>
                 </div>
-                <div className="flex flex-wrap items-center gap-3 pl-8">
+                <div className="flex flex-col gap-2 pl-0 sm:flex-row sm:items-center sm:gap-3 sm:pl-8">
                   <select
                     value={field.type}
                     onChange={(event) => updateDraft(index, { type: event.target.value })}
-                    className={`${SIDEBAR_INPUT_NESTED} w-auto`}
+                    className={`${SIDEBAR_INPUT_NESTED} w-full sm:w-auto`}
                   >
                     {FIELD_TYPE_OPTIONS.map((option) => (
                       <option key={option.value} value={option.value}>
@@ -575,13 +607,18 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                     onChange={(event) => updateDraft(index, { options: event.target.value })}
                     rows={3}
                     placeholder={'First option\nSecond option'}
-                    className={`${SIDEBAR_INPUT_NESTED} ml-8 resize-y font-mono text-xs leading-6`}
+                    className={`${SIDEBAR_INPUT_NESTED} ml-0 resize-y font-mono text-xs leading-6 sm:ml-8`}
                   />
                 )}
               </div>
             ))}
           </div>
 
+          {editError && (
+            <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-white">
+              {editError}
+            </p>
+          )}
         </div>
       ) : (
         <div className="flex flex-col gap-4">
@@ -633,13 +670,23 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
           {tab === 'responses' && (
             <div className="flex flex-col gap-2">
               {responses.length === 0 ? (
-                <SidebarCard className="py-10 text-center">
-                  <FileSpreadsheet size={22} className="mx-auto text-white" />
-                  <p className="mt-2 text-sm font-bold text-white">No responses yet</p>
-                  <p className="mt-1 text-xs text-white">
-                    Responses will appear here as people fill out the form.
-                  </p>
-                </SidebarCard>
+                responsesLoading ? (
+                  <SidebarCard className="py-10 text-center">
+                    <FileSpreadsheet size={22} className="mx-auto text-white" />
+                    <p className="mt-2 text-sm font-bold text-white">Loading responses…</p>
+                    <p className="mt-1 text-xs text-white">
+                      Fetching answers submitted for this form.
+                    </p>
+                  </SidebarCard>
+                ) : (
+                  <SidebarCard className="py-10 text-center">
+                    <FileSpreadsheet size={22} className="mx-auto text-white" />
+                    <p className="mt-2 text-sm font-bold text-white">No responses yet</p>
+                    <p className="mt-1 text-xs text-white">
+                      Responses will appear here as people fill out the form.
+                    </p>
+                  </SidebarCard>
+                )
               ) : (
                 responses.map((response, index) => (
                   <SidebarCard key={response.id} className="flex flex-col gap-2">
@@ -748,13 +795,43 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                   <MarkdownContent content={form.description} className="mt-1 text-xs" />
                 )}
                 <div className="mt-4 flex flex-col gap-3">
-                  {form.fields.map((field) => (
-                    <label key={field.id} className="flex flex-col gap-1.5">
+                  {form.fields.map((field, index) => (
+                    <div key={field.id || index} className="flex flex-col gap-1.5">
                       <span className="text-xs font-bold text-white">
                         {field.label}
                         {field.required && <span className="ml-1 text-white">*</span>}
                       </span>
-                      {CHOICE_TYPES.has(field.type) ? (
+                      {field.type === 'checkbox' ? (
+                        <div className="flex flex-col gap-1.5">
+                          {field.options.length === 0 ? (
+                            <span className="text-[11px] text-white">No options yet</span>
+                          ) : (
+                            field.options.map((option) => (
+                              <span
+                                key={option}
+                                className="flex items-center gap-2 text-xs text-white"
+                              >
+                                <input type="checkbox" disabled /> {option}
+                              </span>
+                            ))
+                          )}
+                        </div>
+                      ) : field.type === 'radio' ? (
+                        <div className="flex flex-col gap-1.5">
+                          {field.options.length === 0 ? (
+                            <span className="text-[11px] text-white">No options yet</span>
+                          ) : (
+                            field.options.map((option) => (
+                              <span
+                                key={option}
+                                className="flex items-center gap-2 text-xs text-white"
+                              >
+                                <input type="radio" disabled /> {option}
+                              </span>
+                            ))
+                          )}
+                        </div>
+                      ) : field.type === 'select' ? (
                         <select disabled className={SIDEBAR_INPUT_NESTED}>
                           {field.options.length === 0 ? (
                             <option>Choose an option</option>
@@ -764,17 +841,27 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                             ))
                           )}
                         </select>
-                      ) : field.type === 'textarea' ? (
+                      ) : field.type === 'textarea' || field.type === 'long_text' ? (
                         <textarea disabled rows={3} placeholder="Your answer" className={SIDEBAR_INPUT_NESTED} />
                       ) : (
                         <input
                           disabled
-                          type={field.type === 'email' ? 'email' : field.type === 'number' ? 'number' : 'text'}
+                          type={
+                            field.type === 'email'
+                              ? 'email'
+                              : field.type === 'number'
+                                ? 'number'
+                                : field.type === 'date'
+                                  ? 'date'
+                                  : field.type === 'url'
+                                    ? 'url'
+                                    : 'text'
+                          }
                           placeholder="Your answer"
                           className={SIDEBAR_INPUT_NESTED}
                         />
                       )}
-                    </label>
+                    </div>
                   ))}
                 </div>
                 <button

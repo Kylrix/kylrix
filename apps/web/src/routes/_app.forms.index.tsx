@@ -219,10 +219,11 @@ function FormsPage() {
           <button
             type="button"
             onClick={() => setComposerOpen(true)}
-            className="hidden items-center gap-2 rounded-xl border border-[#6366F1] bg-[#6366F1] px-4 py-2.5 text-xs font-extrabold text-white shadow-[0_4px_12px_rgba(99,102,241,0.25)] transition-all hover:bg-[#5254E8] md:inline-flex"
+            aria-label="Create Form"
+            className="inline-flex items-center gap-2 rounded-xl border border-[#6366F1] bg-[#6366F1] px-3 py-2.5 text-xs font-extrabold text-white shadow-[0_4px_12px_rgba(99,102,241,0.25)] transition-all hover:bg-[#5254E8] sm:px-4"
           >
             <Plus size={15} strokeWidth={2.5} />
-            Create Form
+            <span className="hidden sm:inline">Create Form</span>
           </button>
         }
       />

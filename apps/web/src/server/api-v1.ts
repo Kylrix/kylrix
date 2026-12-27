@@ -79,7 +79,7 @@ import {
 } from '../lib/flows/flow-catalog'
 import type { FlowDraftStep, FlowDraftTrigger } from '../lib/flows/flow-catalog'
 import { draftFlowForUser } from './flow-draft'
-import { parseFields } from './forms.server'
+import { parseAnswers, parseFields } from './forms.server'
 import type { AccessDecision } from './access.server'
 import {
   canonicalCollaboratorType,
@@ -3198,6 +3198,8 @@ const API_FORM_FIELD_TYPES = new Set([
   'long_text',
   'email',
   'number',
+  'date',
+  'url',
   'select',
   'radio',
   'checkbox',
@@ -3467,6 +3469,7 @@ export async function apiListFormResponses(
   return rows.map((row) => ({
     id: row.id,
     data: row.dataJson,
+    answers: parseAnswers(row.dataJson),
     createdAt: row.createdAt,
   }))
 }

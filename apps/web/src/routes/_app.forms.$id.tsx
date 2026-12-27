@@ -46,6 +46,8 @@ const FIELD_TYPE_OPTIONS = [
   { value: 'textarea', label: 'Long text' },
   { value: 'email', label: 'Email' },
   { value: 'number', label: 'Number' },
+  { value: 'date', label: 'Date' },
+  { value: 'url', label: 'URL' },
   { value: 'select', label: 'Dropdown' },
   { value: 'radio', label: 'Single choice' },
   { value: 'checkbox', label: 'Checkboxes' },
@@ -127,6 +129,9 @@ function FormDetailPage() {
     loaderResponses.length > 0
       ? loaderResponses
       : (readCacheSync<FormResponse>(`form-responses:${id}`)?.items ?? []),
+  )
+  const [responsesLoading, setResponsesLoading] = useState(
+    loaderResponses.length === 0 && Boolean(initialForm?.responseCount),
   )
   const [offline, setOffline] = useState(loaderOffline)
   const [revalidateTick, setRevalidateTick] = useState(0)
@@ -255,17 +260,15 @@ function FormDetailPage() {
         setForm(cached)
       }
       if (responsesEntry && responses.length === 0) setResponses(responsesEntry.items)
+      if (responses.length === 0) setResponsesLoading(true)
       try {
-        const remote = await getFormDetail({ data: { id } }).catch(() => null)
+        const [remote, nextResponses] = await Promise.all([
+          getFormDetail({ data: { id } }).catch(() => null),
+          listFormResponses({ data: { formId: id } }).catch(() => null),
+        ])
         if (isCancelled()) return
         if (remote) {
-          const nextResponses = await listFormResponses({ data: { formId: id } }).catch(() => null)
-          if (isCancelled()) return
           setForm(remote)
-          if (nextResponses) {
-            setResponses(nextResponses)
-            void writeCache(`form-responses:${id}`, nextResponses).catch(() => undefined)
-          }
           setHasDetail(true)
           void writeCache(`form:${id}`, [remote]).catch(() => undefined)
           const rows = list?.items ?? []
@@ -274,11 +277,17 @@ function FormDetailPage() {
             : [remote, ...rows]
           void writeCache('forms', nextRows).catch(() => undefined)
         }
+        if (nextResponses) {
+          setResponses(nextResponses)
+          void writeCache(`form-responses:${id}`, nextResponses).catch(() => undefined)
+        }
         setOffline(false)
       } catch {
         if (!isCancelled() && typeof navigator !== 'undefined' && navigator.onLine === false) {
           setOffline(true)
         }
+      } finally {
+        if (!isCancelled()) setResponsesLoading(false)
       }
     })()
     return () => {
@@ -783,11 +792,17 @@ function FormDetailPage() {
           Responses
         </h2>
         {responses.length === 0 ? (
-          <EmptyState
-            icon={<FileSpreadsheet size={22} />}
-            title="No responses yet"
-            description="Responses will appear here as people fill out the form."
-          />
+          responsesLoading ? (
+            <div className="rounded-[26px] border border-white/15 bg-[var(--ob-surface)] px-5 py-10 text-center text-sm text-white">
+              Loading responses…
+            </div>
+          ) : (
+            <EmptyState
+              icon={<FileSpreadsheet size={22} />}
+              title="No responses yet"
+              description="Responses will appear here as people fill out the form."
+            />
+          )
         ) : (
           <ul className="flex flex-col gap-3">
             {responses.map((response, index) => (

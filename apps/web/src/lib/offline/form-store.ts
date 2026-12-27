@@ -44,16 +44,20 @@ export function buildLocalForm(input: {
   title: string
   description?: string
   fields: string[]
+  detailFields?: FormField[]
   workspaceId?: string | null
 }): LocalForm {
   const now = new Date().toISOString()
-  const detailFields: FormField[] = input.fields.map((label) => ({
-    id: ulid(),
-    label,
-    type: 'text',
-    required: false,
-    options: [],
-  }))
+  const detailFields: FormField[] =
+    input.detailFields && input.detailFields.length > 0
+      ? input.detailFields
+      : input.fields.map((label) => ({
+          id: ulid(),
+          label,
+          type: 'text',
+          required: false,
+          options: [],
+        }))
   return {
     id: ulid(),
     title: input.title.trim().slice(0, 200),
@@ -67,7 +71,7 @@ export function buildLocalForm(input: {
     createdAt: now,
     updatedAt: now,
     localOnly: true,
-    fields: input.fields,
+    fields: detailFields.map((field) => field.label),
     detailFields,
     pendingAction: 'create',
   }

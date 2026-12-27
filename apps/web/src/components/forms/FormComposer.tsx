@@ -1,10 +1,10 @@
 import { ulid } from '@kylrix/protocol'
 import { useEffect, useRef, useState } from 'react'
-import { FileSpreadsheet } from 'lucide-react'
+import { FileSpreadsheet, Plus, X } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { useSidebarPanel } from '../sidebar/NativeSidebar'
 import {
-  SIDEBAR_TEXTAREA,
+  SIDEBAR_INPUT,
   SidebarClearButton,
   SidebarDoneButton,
   SidebarFrame,
@@ -12,7 +12,7 @@ import {
   SidebarLabel,
   SidebarTitleField,
 } from '../sidebar/SidebarChrome'
-import { TITLE_LIMITS, useAutoTitle } from '../sidebar/useAutoTitle'
+import { TITLE_LIMITS } from '../sidebar/useAutoTitle'
 import { MarkdownEditor } from '../markdown/MarkdownEditor'
 import {
   buildLocalForm,
@@ -20,10 +20,72 @@ import {
   saveLocalForm,
 } from '../../lib/offline/form-store'
 import type { LocalForm } from '../../lib/offline/form-store'
-import type { Form } from '../../server/forms'
+import type { Form, FormField } from '../../server/forms'
 import { readCacheSync } from '../../lib/offline/store'
 import { cancelPending, enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
+
+const CHOICE_TYPES = new Set(['select', 'radio', 'checkbox'])
+const FIELD_TYPE_OPTIONS = [
+  { value: 'text', label: 'Short text' },
+  { value: 'textarea', label: 'Long text' },
+  { value: 'email', label: 'Email' },
+  { value: 'number', label: 'Number' },
+  { value: 'date', label: 'Date' },
+  { value: 'url', label: 'URL' },
+  { value: 'select', label: 'Dropdown' },
+  { value: 'radio', label: 'Single choice' },
+  { value: 'checkbox', label: 'Checkboxes' },
+]
+
+type DraftField = {
+  key: string
+  id: string
+  label: string
+  type: string
+  required: boolean
+  options: string
+}
+
+const SIDEBAR_INPUT_NESTED = SIDEBAR_INPUT.replace(
+  'bg-[var(--ob-surface)]',
+  'bg-[var(--ob-canvas)]',
+)
+
+function emptyDraftField(): DraftField {
+  return {
+    key: ulid(),
+    id: ulid(),
+    label: '',
+    type: 'text',
+    required: false,
+    options: '',
+  }
+}
+
+function splitOptions(raw: string): string[] {
+  return Array.from(
+    new Set(
+      raw
+        .split('\n')
+        .map((option) => option.trim())
+        .filter(Boolean),
+    ),
+  ).slice(0, 20)
+}
+
+function normalizeDraftFields(fields: DraftField[]): FormField[] {
+  return fields
+    .filter((field) => field.label.trim())
+    .slice(0, 50)
+    .map((field) => ({
+      id: field.id || ulid(),
+      label: field.label.trim().slice(0, 200),
+      type: field.type || 'text',
+      required: field.required,
+      options: CHOICE_TYPES.has(field.type) ? splitOptions(field.options) : [],
+    }))
+}
 
 function FormComposerContent({
   api,
@@ -34,30 +96,23 @@ function FormComposerContent({
   workspaceId: string | null
   onLocalSaved?: (form: LocalForm) => void
 }) {
+  const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
-  const [questions, setQuestions] = useState('')
-  const autoSource = description.trim() ? description : questions
-  const { title, visible: titleVisible, isManual, setTitle, resetTitle } = useAutoTitle(
-    autoSource,
-    TITLE_LIMITS.form,
-  )
+  const [fields, setFields] = useState<DraftField[]>(() => [emptyDraftField()])
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const draftRef = useRef<LocalForm | null>(null)
   const timerRef = useRef<number | null>(null)
   const skipCleanupRef = useRef(false)
-  const valuesRef = useRef({ title, description, questions, workspaceId })
-  valuesRef.current = { title, description, questions, workspaceId }
+  const valuesRef = useRef({ title, description, fields, workspaceId })
+  valuesRef.current = { title, description, fields, workspaceId }
 
-  const fields = questions
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean)
+  const validFields = normalizeDraftFields(fields)
 
   const resetFields = () => {
-    resetTitle()
+    setTitle('')
     setDescription('')
-    setQuestions('')
+    setFields([emptyDraftField()])
     setError(null)
   }
 
@@ -90,39 +145,29 @@ function FormComposerContent({
   const persistDraft = async (): Promise<LocalForm | null> => {
     const v = valuesRef.current
     const existing = draftRef.current
-    const nextFields = v.questions
-      .split('\n')
-      .map((line) => line.trim())
-      .filter(Boolean)
-    const hasContent = Boolean(v.title.trim() || v.description.trim() || nextFields.length > 0)
+    const detailFields = normalizeDraftFields(v.fields)
+    const hasContent = Boolean(
+      v.title.trim() ||
+        v.description.trim() ||
+        v.fields.some((field) => field.label.trim()),
+    )
     if (!hasContent && !existing) return null
     const base =
       existing ??
       buildLocalForm({
         title: v.title,
         description: v.description,
-        fields: nextFields,
+        fields: detailFields.map((field) => field.label),
+        detailFields,
         workspaceId: v.workspaceId,
       })
-    const existingFields = base.detailFields ?? []
-    const detailFields = nextFields.map((label, index) => {
-      const previous =
-        existingFields.find((field) => field.label === label) ?? existingFields.at(index)
-      return {
-        id: previous?.id ?? ulid(),
-        label,
-        type: previous?.type ?? 'text',
-        required: previous?.required ?? false,
-        options: previous?.options ?? [],
-      }
-    })
     const draft: LocalForm = {
       ...base,
       title: v.title.trim().slice(0, TITLE_LIMITS.form),
       description: String(v.description).slice(0, 20_000),
-      fields: nextFields,
+      fields: detailFields.map((field) => field.label),
       detailFields,
-      fieldCount: nextFields.length,
+      fieldCount: detailFields.length,
       workspaceId: v.workspaceId,
       updatedAt: new Date().toISOString(),
       localOnly: true,
@@ -130,7 +175,7 @@ function FormComposerContent({
     }
     draftRef.current = draft
     await saveLocalForm(draft)
-    if (draft.title && nextFields.length > 0) {
+    if (draft.title && detailFields.length > 0) {
       await enqueuePending('form', draft.id, 'upsert', { typing: true })
       nudgeSync({ typing: true })
     } else {
@@ -143,11 +188,11 @@ function FormComposerContent({
 
   useEffect(() => {
     const v = valuesRef.current
-    const nextFields = v.questions
-      .split('\n')
-      .map((line) => line.trim())
-      .filter(Boolean)
-    const hasContent = Boolean(v.title.trim() || v.description.trim() || nextFields.length > 0)
+    const hasContent = Boolean(
+      v.title.trim() ||
+        v.description.trim() ||
+        v.fields.some((field) => field.label.trim()),
+    )
     if (!hasContent && !draftRef.current) return
     timerRef.current = window.setTimeout(() => {
       timerRef.current = null
@@ -159,7 +204,7 @@ function FormComposerContent({
         timerRef.current = null
       }
     }
-  }, [title, description, questions])
+  }, [title, description, fields])
 
   useEffect(() => {
     return () => {
@@ -168,10 +213,33 @@ function FormComposerContent({
     }
   }, [])
 
+  const updateField = (key: string, patch: Partial<DraftField>) => {
+    setFields((rows) => rows.map((row) => (row.key === key ? { ...row, ...patch } : row)))
+  }
+
+  const removeField = (key: string) => {
+    setFields((rows) => rows.filter((row) => row.key !== key))
+  }
+
   const submit = async () => {
     if (busy) return
-    if (!title.trim() || fields.length === 0) return
     setError(null)
+    if (!title.trim()) {
+      setError('Give the form a title')
+      return
+    }
+    const cleanFields = normalizeDraftFields(fields)
+    if (cleanFields.length === 0) {
+      setError('Add at least one question with a label')
+      return
+    }
+    const badChoice = cleanFields.find(
+      (field) => CHOICE_TYPES.has(field.type) && field.options.length < 2,
+    )
+    if (badChoice) {
+      setError(`Add at least two options for "${badChoice.label}"`)
+      return
+    }
     setBusy(true)
     try {
       if (timerRef.current) {
@@ -198,20 +266,20 @@ function FormComposerContent({
       icon={<FileSpreadsheet size={15} />}
       accent="#6366F1"
       title="New Form"
-      subtitle="Ask questions and collect answers"
+      subtitle="Build questions and collect answers"
       onClose={() => api.close()}
       headerActions={<SidebarClearButton onClick={clearAll} disabled={busy} />}
       footer={
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <span className="font-mono text-[10px] text-white">
-            {fields.length} {fields.length === 1 ? 'question' : 'questions'}
+            {validFields.length} {validFields.length === 1 ? 'question' : 'questions'}
           </span>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center justify-end gap-2">
             <SidebarGhostButton onClick={() => api.close()}>Cancel</SidebarGhostButton>
             <SidebarDoneButton
               onClick={() => void submit()}
               busy={busy}
-              disabled={!title.trim() || fields.length === 0}
+              disabled={!title.trim() || validFields.length === 0}
               label="Create form"
               accent="#6366F1"
             />
@@ -226,15 +294,13 @@ function FormComposerContent({
         }}
         className="flex flex-col gap-4"
       >
-        {titleVisible && (
-          <SidebarTitleField
-            value={title}
-            onChange={setTitle}
-            maxLength={TITLE_LIMITS.form}
-            placeholder="Untitled form"
-            auto={!isManual}
-          />
-        )}
+        <SidebarTitleField
+          value={title}
+          onChange={setTitle}
+          maxLength={TITLE_LIMITS.form}
+          placeholder="Form title"
+          label="Title"
+        />
 
         <div className="flex flex-col gap-2">
           <SidebarLabel>Description</SidebarLabel>
@@ -242,27 +308,110 @@ function FormComposerContent({
             <MarkdownEditor
               value={description}
               onChange={setDescription}
-              placeholder="A short description people see before they start"
-              minHeight={100}
+              placeholder="Context people see before they start"
+              minHeight={96}
             />
           </div>
         </div>
 
-        <div className="flex flex-col gap-2">
-          <SidebarLabel>Questions</SidebarLabel>
-          <div className="flex flex-col gap-2 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4">
-            <textarea
-              value={questions}
-              onChange={(event) => setQuestions(event.target.value)}
-              placeholder={'One question per line\nYour name\nWhat are you building?\nHow can we help?'}
-              rows={7}
-              autoFocus
-              className={`${SIDEBAR_TEXTAREA} min-h-[170px] font-mono text-xs`}
-            />
-            <span className="text-[11px] leading-5 text-white">
-              One question per line. The form starts as a draft you can publish later.
-            </span>
+        <div className="flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <SidebarLabel>Questions</SidebarLabel>
+            <button
+              type="button"
+              onClick={() => setFields((rows) => [...rows, emptyDraftField()])}
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-1.5 text-[11px] font-bold text-white transition-colors hover:border-[var(--ob-border-strong)]"
+            >
+              <Plus size={12} /> Add question
+            </button>
           </div>
+
+          {fields.length === 0 ? (
+            <button
+              type="button"
+              onClick={() => setFields([emptyDraftField()])}
+              className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-[var(--ob-border-strong)] bg-[var(--ob-canvas)] px-4 py-8 text-center text-xs text-white transition-colors hover:border-[#6366F1]/60"
+            >
+              <Plus size={18} />
+              Add your first question
+            </button>
+          ) : (
+            <div className="flex flex-col gap-2.5">
+              {fields.map((field, index) => (
+                <div
+                  key={field.key}
+                  className="flex flex-col gap-2.5 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3"
+                >
+                  <div className="flex items-center gap-2">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[#6366F1]/30 bg-[#6366F1]/15 font-mono text-[10px] font-bold text-white">
+                      {index + 1}
+                    </span>
+                    <input
+                      value={field.label}
+                      onChange={(event) => updateField(field.key, { label: event.target.value })}
+                      placeholder="Question"
+                      aria-label={`Question ${index + 1}`}
+                      maxLength={200}
+                      className={`${SIDEBAR_INPUT_NESTED} min-w-0 flex-1`}
+                    />
+                    <button
+                      type="button"
+                      aria-label="Remove question"
+                      onClick={() => removeField(field.key)}
+                      className="rounded-lg border border-transparent p-1.5 text-white transition-colors hover:border-[var(--ob-border-strong)]"
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+
+                  <div className="flex flex-col gap-2 pl-8 sm:flex-row sm:items-center sm:gap-3">
+                    <select
+                      value={field.type}
+                      onChange={(event) => updateField(field.key, { type: event.target.value })}
+                      aria-label={`Question ${index + 1} type`}
+                      className={`${SIDEBAR_INPUT_NESTED} w-full sm:w-auto`}
+                    >
+                      {FIELD_TYPE_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                    <label className="flex shrink-0 items-center gap-1.5 text-xs text-white">
+                      <input
+                        type="checkbox"
+                        checked={field.required}
+                        onChange={(event) =>
+                          updateField(field.key, { required: event.target.checked })
+                        }
+                      />
+                      Required
+                    </label>
+                  </div>
+
+                  {CHOICE_TYPES.has(field.type) && (
+                    <div className="flex flex-col gap-1.5 pl-8">
+                      <span className="font-mono text-[10px] text-white">
+                        Options — one per line
+                      </span>
+                      <textarea
+                        value={field.options}
+                        onChange={(event) =>
+                          updateField(field.key, { options: event.target.value })
+                        }
+                        rows={3}
+                        placeholder={'First option\nSecond option'}
+                        className={`${SIDEBAR_INPUT_NESTED} resize-y font-mono text-xs leading-6`}
+                      />
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+          <p className="text-[11px] leading-5 text-white">
+            New forms start as drafts. Publish and share a link when you are ready.
+          </p>
         </div>
 
         {error && (
@@ -270,12 +419,10 @@ function FormComposerContent({
             {error}
           </p>
         )}
-
       </form>
     </SidebarFrame>
   )
 }
-
 
 export function FormComposer({
   open,
@@ -290,7 +437,7 @@ export function FormComposer({
 }) {
   useSidebarPanel(open, {
     key: 'form-composer',
-    width: 480,
+    width: 520,
     presentation: 'bottom',
     mobileHeight: 92,
     onClose,

@@ -510,7 +510,7 @@ export const __serverFn_listFormResponses_handler = async ({ data }: { data: Ret
   }
 export const listFormResponses = createServerFn({ method: 'GET' }).validator(__serverFn_listFormResponses_validator).handler(__serverFn_listFormResponses_handler)
 
-function parseAnswers(raw: string | null): Record<string, string> {
+export function parseAnswers(raw: string | null): Record<string, string> {
   if (!raw) return {}
   try {
     const parsed: unknown = JSON.parse(raw)
@@ -676,6 +676,8 @@ const FIELD_TYPES = new Set([
   'long_text',
   'email',
   'number',
+  'date',
+  'url',
   'select',
   'radio',
   'checkbox',
