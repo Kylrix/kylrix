@@ -8,7 +8,7 @@ import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { VaultSectionTabs } from '../components/shell/VaultSectionTabs'
 import { SignInButton } from '../components/auth/SignInButton'
 import { useWorkspace, workspaceScopeId } from '../components/workspace/WorkspaceProvider'
-import { VaultComposer } from '../components/vault/VaultComposer'
+import { ObjectCrudSidebar } from '../components/sidebar/ObjectCrudSidebar'
 import { useVaultSession } from '../components/vault/vault-session-context'
 import { useObjectSidebar } from '../components/sidebar/object-sidebar-context'
 import { useContextMenu } from '../components/context-menu/ContextMenuProvider'
@@ -513,7 +513,9 @@ function VaultPage() {
             <Plus size={15} />
             Add item
           </button>
-          <VaultComposer
+          <ObjectCrudSidebar
+            mode="create"
+            kind="vault"
             open={creating}
             onClose={() => setCreating(false)}
             onSaved={() => setCreating(false)}

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { ChevronRight, Download, Plus, Trash2, Workflow, Zap } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
-import { FlowComposer } from '../components/flows/FlowComposer'
+import { ObjectCrudSidebar } from '../components/sidebar/ObjectCrudSidebar'
 import { FlowTemplateGallery } from '../components/flows/FlowBuilder'
 import type { FlowTemplate } from '../lib/flows/flow-catalog'
 import { useObjectSidebar } from '../components/sidebar/object-sidebar-context'
@@ -509,7 +509,7 @@ function FlowsPage() {
         </section>
       )}
 
-      <FlowComposer open={creating} onClose={closeCreate} templateId={templateId} />
+      <ObjectCrudSidebar mode="create" kind="flow" open={creating} onClose={closeCreate} templateId={templateId} />
     </>
   )
 }

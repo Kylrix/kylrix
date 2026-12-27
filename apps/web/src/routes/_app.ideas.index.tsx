@@ -5,7 +5,7 @@ import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { FileText, KeyRound, Lock, Pin, Plus, Shield, Tag, X } from 'lucide-react'
 import { EmptyState } from '../components/shell/PageHeader'
 import { EntitySwitchHeader } from '../components/shell/EntitySwitchHeader'
-import { IdeaComposer } from '../components/ideas/IdeaComposer'
+import { ObjectCrudSidebar } from '../components/sidebar/ObjectCrudSidebar'
 import { ObjectCard } from '../components/objects/ObjectCard'
 import { ObjectCardMeta } from '../components/objects/ObjectCardMeta'
 import { useObjectSidebar } from '../components/sidebar/object-sidebar-context'
@@ -356,7 +356,9 @@ function IdeasPage() {
         </div>
       )}
 
-      <IdeaComposer
+      <ObjectCrudSidebar
+        mode="create"
+        kind="idea"
         open={composerOpen}
         onClose={closeComposer}
         workspaceId={activeWorkspaceId}

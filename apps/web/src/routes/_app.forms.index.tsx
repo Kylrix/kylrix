@@ -4,7 +4,7 @@ import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { FileSpreadsheet, Plus } from 'lucide-react'
 import { EmptyState } from '../components/shell/PageHeader'
 import { EntitySwitchHeader } from '../components/shell/EntitySwitchHeader'
-import { FormComposer } from '../components/forms/FormComposer'
+import { ObjectCrudSidebar } from '../components/sidebar/ObjectCrudSidebar'
 import { ObjectCard } from '../components/objects/ObjectCard'
 import { useObjectSidebar } from '../components/sidebar/object-sidebar-context'
 import { useContextMenu } from '../components/context-menu/ContextMenuProvider'
@@ -367,7 +367,9 @@ function FormsPage() {
         </div>
       )}
 
-      <FormComposer
+      <ObjectCrudSidebar
+        mode="create"
+        kind="form"
         open={composerOpen}
         onClose={closeComposer}
         workspaceId={activeWorkspaceId}

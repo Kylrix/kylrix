@@ -35,7 +35,7 @@ import type { LocalForm } from '../lib/offline/form-store'
 import { getFormDetail, listFormResponses } from '../server/forms'
 import { getCurrentSession } from '../server/session'
 import { MarkdownContent } from '../components/markdown/MarkdownContent'
-import { FormComposer } from '../components/forms/FormComposer'
+import { ObjectCrudSidebar } from '../components/sidebar/ObjectCrudSidebar'
 
 export const Route = createFileRoute('/_app/forms/$id')({
   loader: async ({ params }) => {
@@ -652,7 +652,9 @@ function FormDetailPage() {
           </ul>
         )}
       </section>
-      <FormComposer
+      <ObjectCrudSidebar
+        mode="update"
+        kind="form"
         open={composerOpen}
         onClose={() => setComposerOpen(false)}
         workspaceId={current.workspaceId}

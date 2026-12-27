@@ -1,20 +1,11 @@
 import { useCallback, useMemo } from 'react'
 import type { ReactNode } from 'react'
 import { useNativeSidebar } from './NativeSidebar'
+import { ObjectCrudSidebar } from './ObjectCrudSidebar'
 import { ObjectSidebarContext } from './object-sidebar-context'
 import type { ConfirmDeleteOptions, ObjectKind, OpenDetailOptions } from './object-sidebar-context'
-import { IdeaDetailSidebar } from '../ideas/IdeaDetailSidebar'
-import { FeedDetailSidebar } from '../feed/FeedDetailSidebar'
-import { GoalDetailSidebar } from '../goals/GoalDetailSidebar'
-import { EventDetailSidebar } from '../events/EventDetailSidebar'
-import { FormDetailSidebar } from '../forms/FormDetailSidebar'
-import { FlowDetailSidebar } from '../flows/FlowDetailSidebar'
-import { AgentDetailSidebar } from '../agents/AgentDetailSidebar'
-import { VaultDetailSidebar } from '../vault/VaultDetailSidebar'
 import { VaultEnvPruneSidebar } from '../vault/VaultEnvPruneSidebar'
-import { TotpDetailSidebar } from '../vault/TotpDetailSidebar'
 import { CollaboratorKeysSidebar } from '../collaborators/CollaboratorKeysSidebar'
-import { DeleteConfirmSidebar } from './DeleteConfirmSidebar'
 
 const DETAIL_WIDTHS: Record<ObjectKind, number> = {
   idea: 480,
@@ -28,18 +19,6 @@ const DETAIL_WIDTHS: Record<ObjectKind, number> = {
   feed: 540,
 }
 
-const KIND_LABELS: Record<ObjectKind, string> = {
-  idea: 'Idea',
-  goal: 'Goal',
-  event: 'Event',
-  form: 'Form',
-  flow: 'Flow',
-  agent: 'Agent session',
-  vault: 'Vault item',
-  totp: 'Smart code',
-  feed: 'Feed post',
-}
-
 export function ObjectSidebarProvider({ children }: { children: ReactNode }) {
   const sidebar = useNativeSidebar()
 
@@ -50,34 +29,15 @@ export function ObjectSidebarProvider({ children }: { children: ReactNode }) {
         width: DETAIL_WIDTHS[kind],
         presentation: 'bottom',
         mobileHeight: 92,
-        render: (api) => {
-          switch (kind) {
-            case 'idea':
-              return <IdeaDetailSidebar api={api} id={id} />
-            case 'goal':
-              return <GoalDetailSidebar api={api} id={id} />
-            case 'event':
-              return <EventDetailSidebar api={api} id={id} />
-            case 'form':
-              return <FormDetailSidebar api={api} id={id} />
-            case 'flow':
-              return <FlowDetailSidebar api={api} id={id} />
-            case 'agent':
-              return <AgentDetailSidebar api={api} id={id} />
-            case 'vault':
-              return <VaultDetailSidebar api={api} id={id} />
-            case 'totp':
-              return <TotpDetailSidebar api={api} id={id} />
-            case 'feed':
-              return (
-                <FeedDetailSidebar
-                  api={api}
-                  id={id}
-                  initialFocusComments={options?.focusComments}
-                />
-              )
-          }
-        },
+        render: (api) => (
+          <ObjectCrudSidebar
+            mode="read"
+            kind={kind}
+            id={id}
+            api={api}
+            initialFocusComments={options?.focusComments}
+          />
+        ),
       })
     },
     [sidebar],
@@ -125,10 +85,11 @@ export function ObjectSidebarProvider({ children }: { children: ReactNode }) {
         presentation: 'bottom',
         mobileHeight: 42,
         render: (api) => (
-          <DeleteConfirmSidebar
+          <ObjectCrudSidebar
+            mode="delete"
+            kind={options.kind}
             api={api}
             title={options.title}
-            kindLabel={KIND_LABELS[options.kind]}
             onConfirm={options.onConfirm}
           />
         ),

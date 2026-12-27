@@ -9,7 +9,7 @@ import { buildObjectMenuItems } from '../components/context-menu/ObjectMenu'
 import { useWorkspaceMove } from '../components/context-menu/WorkspaceMoveMenu'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { SignInButton } from '../components/auth/SignInButton'
-import { AgentComposer } from '../components/agents/AgentComposer'
+import { ObjectCrudSidebar } from '../components/sidebar/ObjectCrudSidebar'
 import { SyncStatusDot } from '../components/common/SyncStatusDot'
 import { useObjectSidebar } from '../components/sidebar/object-sidebar-context'
 import { getStoredActiveWorkspaceId, useWorkspace, workspaceScopeId } from '../components/workspace/WorkspaceProvider'
@@ -278,7 +278,9 @@ function AgentSessionsPage() {
           })}
         </ul>
       )}
-      <AgentComposer
+      <ObjectCrudSidebar
+        mode="create"
+        kind="agent"
         open={composerOpen}
         onClose={() => setComposerOpen(false)}
         signedIn={signedIn && !offline}

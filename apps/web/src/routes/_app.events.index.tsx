@@ -4,7 +4,7 @@ import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { CalendarDays, Clock, MapPin, Users } from 'lucide-react'
 import { EmptyState } from '../components/shell/PageHeader'
 import { EntitySwitchHeader } from '../components/shell/EntitySwitchHeader'
-import { EventComposer } from '../components/events/EventComposer'
+import { ObjectCrudSidebar } from '../components/sidebar/ObjectCrudSidebar'
 import { useObjectSidebar } from '../components/sidebar/object-sidebar-context'
 import { useContextMenu } from '../components/context-menu/ContextMenuProvider'
 import { buildObjectMenuItems } from '../components/context-menu/ObjectMenu'
@@ -341,7 +341,9 @@ function EventsPage() {
         </div>
       )}
 
-      <EventComposer
+      <ObjectCrudSidebar
+        mode="create"
+        kind="event"
         open={composerOpen}
         onClose={closeComposer}
         workspaceId={activeWorkspaceId}

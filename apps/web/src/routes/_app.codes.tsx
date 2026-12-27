@@ -7,8 +7,7 @@ import { Check, Copy, Lock, Plus, ShieldCheck, Timer } from 'lucide-react'
 import { EmptyState, PageHeader } from '../components/shell/PageHeader'
 import { VaultSectionTabs } from '../components/shell/VaultSectionTabs'
 import { SignInButton } from '../components/auth/SignInButton'
-import { TotpComposer } from '../components/vault/TotpComposer'
-import { TotpDetailSidebar } from '../components/vault/TotpDetailSidebar'
+import { ObjectCrudSidebar } from '../components/sidebar/ObjectCrudSidebar'
 import { useVaultSession } from '../components/vault/vault-session-context'
 import { useNativeSidebar } from '../components/sidebar/NativeSidebar'
 import { useObjectSidebar } from '../components/sidebar/object-sidebar-context'
@@ -364,7 +363,7 @@ function TotpPage() {
     sidebar.open({
       key: `totp-detail-${id}`,
       width: 480,
-      render: (api) => <TotpDetailSidebar api={api} id={id} />,
+      render: (api) => <ObjectCrudSidebar mode="read" kind="totp" id={id} api={api} />,
     })
   }
   const { mek, setMek, ensureVaultReadyForUse, requireVaultUnlocked, resolveScopeKey } = useVaultSession()
@@ -783,7 +782,9 @@ function TotpPage() {
             <Plus size={15} />
             Add Smart Code
           </button>
-          <TotpComposer
+          <ObjectCrudSidebar
+            mode="create"
+            kind="totp"
             open={creating}
             onClose={() => setCreating(false)}
             onSaved={() => setCreating(false)}

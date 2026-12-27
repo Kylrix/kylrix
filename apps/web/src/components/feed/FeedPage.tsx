@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from '@tanstack/react-router'
 import { BookOpen, FileText, Pin, Plus, Repeat2, Rss } from 'lucide-react'
 import { EmptyState } from '../shell/PageHeader'
-import { FeedComposer } from './FeedComposer'
+import { ObjectCrudSidebar } from '../sidebar/ObjectCrudSidebar'
 import { FeedInteractionBar } from './FeedInteractions'
 import { InboxSectionTabs } from '../shell/InboxSectionTabs'
 import { IdentityAvatar } from '../common/IdentityAvatar'
@@ -212,18 +212,22 @@ export function FeedPage({
         </div>
       )}
 
-      <FeedComposer
+      <ObjectCrudSidebar
         key={`post-${newPostNonce}`}
+        mode="create"
+        kind="feed"
+        feedMode="post"
         open={composer === 'post'}
-        mode="post"
         workspaceId={workspaceId}
         onClose={() => setComposer(null)}
         onLocalCreated={() => refreshFeed(true)}
         onSwitchMode={(mode) => setComposer(mode)}
       />
-      <FeedComposer
+      <ObjectCrudSidebar
+        mode="create"
+        kind="feed"
+        feedMode="article"
         open={composer === 'article'}
-        mode="article"
         workspaceId={workspaceId}
         onClose={() => setComposer(null)}
         onLocalCreated={() => refreshFeed(true)}

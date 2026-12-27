@@ -4,7 +4,7 @@ import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { Plus, Target } from 'lucide-react'
 import { EmptyState } from '../components/shell/PageHeader'
 import { EntitySwitchHeader } from '../components/shell/EntitySwitchHeader'
-import { GoalComposer } from '../components/goals/GoalComposer'
+import { ObjectCrudSidebar } from '../components/sidebar/ObjectCrudSidebar'
 import { ObjectCard } from '../components/objects/ObjectCard'
 import { ObjectCardMeta, priorityColor } from '../components/objects/ObjectCardMeta'
 import { useContextMenu } from '../components/context-menu/ContextMenuProvider'
@@ -354,7 +354,9 @@ function GoalsPage() {
         </div>
       )}
 
-      <GoalComposer
+      <ObjectCrudSidebar
+        mode="create"
+        kind="goal"
         open={composerOpen}
         onClose={closeComposer}
         workspaceId={activeWorkspaceId}
