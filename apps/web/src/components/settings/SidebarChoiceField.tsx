@@ -97,6 +97,7 @@ export function SidebarChoiceButton({
   disabled,
   className = '',
   surface = 'surface',
+  ariaLabel,
 }: {
   value: string
   placeholder?: string
@@ -105,11 +106,13 @@ export function SidebarChoiceButton({
   disabled?: boolean
   className?: string
   surface?: 'canvas' | 'surface'
+  ariaLabel?: string
 }) {
   const empty = !value
   return (
     <button
       type="button"
+      aria-label={ariaLabel}
       onClick={onClick}
       disabled={disabled}
       className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-[var(--ob-border)] ${surface === 'canvas' ? 'bg-[var(--ob-canvas)]' : 'bg-[var(--ob-surface)]'} px-3 py-2 text-left text-sm transition-colors hover:border-[var(--ob-primary)] focus-visible:border-[var(--ob-primary)] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 ${className}`}

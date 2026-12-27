@@ -13,6 +13,8 @@ import {
   SidebarTitleField,
 } from '../sidebar/SidebarChrome'
 import { TITLE_LIMITS } from '../sidebar/useAutoTitle'
+import { SidebarChoiceButton, useSidebarChoice } from '../settings/SidebarChoiceField'
+import type { ChoiceOption } from '../settings/SidebarChoiceField'
 import { MarkdownEditor } from '../markdown/MarkdownEditor'
 import {
   buildLocalForm,
@@ -26,17 +28,21 @@ import { cancelPending, enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
 
 const CHOICE_TYPES = new Set(['select', 'radio', 'checkbox'])
-const FIELD_TYPE_OPTIONS = [
-  { value: 'text', label: 'Short text' },
-  { value: 'textarea', label: 'Long text' },
-  { value: 'email', label: 'Email' },
-  { value: 'number', label: 'Number' },
-  { value: 'date', label: 'Date' },
-  { value: 'url', label: 'URL' },
-  { value: 'select', label: 'Dropdown' },
-  { value: 'radio', label: 'Single choice' },
-  { value: 'checkbox', label: 'Checkboxes' },
+const FIELD_TYPE_OPTIONS: ChoiceOption[] = [
+  { value: 'text', label: 'Short text', description: 'One-line answer.' },
+  { value: 'textarea', label: 'Long text', description: 'Multi-line paragraph answer.' },
+  { value: 'email', label: 'Email', description: 'Validated email address.' },
+  { value: 'number', label: 'Number', description: 'Numeric answer.' },
+  { value: 'date', label: 'Date', description: 'Pick a date.' },
+  { value: 'url', label: 'URL', description: 'Web address.' },
+  { value: 'select', label: 'Dropdown', description: 'Choose one option from a list.' },
+  { value: 'radio', label: 'Single choice', description: 'Choose one visible option.' },
+  { value: 'checkbox', label: 'Checkboxes', description: 'Select one or more options.' },
 ]
+
+function fieldTypeLabel(value: string): string {
+  return FIELD_TYPE_OPTIONS.find((option) => option.value === value)?.label ?? 'Short text'
+}
 
 type DraftField = {
   key: string
@@ -101,6 +107,7 @@ function FormComposerContent({
   const [fields, setFields] = useState<DraftField[]>(() => [emptyDraftField()])
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const openChoice = useSidebarChoice()
   const draftRef = useRef<LocalForm | null>(null)
   const timerRef = useRef<number | null>(null)
   const skipCleanupRef = useRef(false)
@@ -365,18 +372,21 @@ function FormComposerContent({
                   </div>
 
                   <div className="flex flex-col gap-2 pl-8 sm:flex-row sm:items-center sm:gap-3">
-                    <select
-                      value={field.type}
-                      onChange={(event) => updateField(field.key, { type: event.target.value })}
-                      aria-label={`Question ${index + 1} type`}
-                      className={`${SIDEBAR_INPUT_NESTED} w-full sm:w-auto`}
-                    >
-                      {FIELD_TYPE_OPTIONS.map((option) => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </select>
+                    <SidebarChoiceButton
+                      value={fieldTypeLabel(field.type)}
+                      ariaLabel={`Question ${index + 1} type`}
+                      onClick={() =>
+                        openChoice({
+                          title: `Question ${index + 1} type`,
+                          subtitle: 'Choose how people answer this question',
+                          options: FIELD_TYPE_OPTIONS,
+                          value: field.type,
+                          accent: '#6366F1',
+                          onSelect: (type) => updateField(field.key, { type }),
+                        })
+                      }
+                      className="sm:w-auto sm:min-w-[170px]"
+                    />
                     <label className="flex shrink-0 items-center gap-1.5 text-xs text-white">
                       <input
                         type="checkbox"
