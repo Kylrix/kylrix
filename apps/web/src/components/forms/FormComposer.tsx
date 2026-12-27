@@ -49,6 +49,10 @@ import {
 } from '../../lib/local-first/form-drafts'
 import { cancelPending, enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
+import {
+  readLocalCrudChatSync,
+  writeLocalCrudChat,
+} from '../../lib/local-first/crud-chat'
 
 type DraftField = {
   key: string
@@ -160,6 +164,29 @@ function normalizeDraftFields(fields: DraftField[], isPoll = false): FormField[]
     })
 }
 
+function draftSignature(input: {
+  title: string
+  description: string
+  fields: DraftField[]
+  isPoll: boolean
+  pollPublicVotes: boolean
+}): string {
+  const fields = normalizeDraftFields(input.fields, input.isPoll)
+  return JSON.stringify({
+    title: input.title.trim().slice(0, TITLE_LIMITS.form),
+    description: String(input.description).slice(0, 20_000),
+    isPoll: input.isPoll,
+    pollPublicVotes: input.isPoll && input.pollPublicVotes,
+    fields: fields.map((field) => [
+      field.id,
+      field.label,
+      field.type,
+      field.required,
+      field.options,
+    ]),
+  })
+}
+
 function FormComposerContent({
   api,
   workspaceId,
@@ -198,7 +225,17 @@ function FormComposerContent({
   const aiUsedRef = useRef(false)
   const timerRef = useRef<number | null>(null)
   const dirtyRef = useRef(false)
-  const skipInitialAutosaveRef = useRef(true)
+  const lastSavedSignatureRef = useRef<string | null>(
+    editForm
+      ? draftSignature({
+          title: editForm.title ?? '',
+          description: editForm.description ?? '',
+          fields: draftFieldsFromEditTarget(editForm),
+          isPoll: Boolean(editForm.isPoll),
+          pollPublicVotes: Boolean(editForm.isPoll && editForm.pollPublicVotes),
+        })
+      : null,
+  )
   const valuesRef = useRef({ title, description, fields, isPoll, pollPublicVotes, workspaceId })
   valuesRef.current = { title, description, fields, isPoll, pollPublicVotes, workspaceId }
 
@@ -225,7 +262,15 @@ function FormComposerContent({
       setDescription(resume.description)
       setIsPoll(Boolean(resume.isPoll))
       setPollPublicVotes(Boolean(resume.isPoll && resume.pollPublicVotes))
-      setFields(draftFieldsFromLocalForm(resume))
+      const resumedFields = draftFieldsFromLocalForm(resume)
+      setFields(resumedFields)
+      lastSavedSignatureRef.current = draftSignature({
+        title: resume.title,
+        description: resume.description,
+        fields: resumedFields,
+        isPoll: Boolean(resume.isPoll),
+        pollPublicVotes: Boolean(resume.isPoll && resume.pollPublicVotes),
+      })
     })()
     return () => {
       cancelled = true
@@ -311,6 +356,13 @@ function FormComposerContent({
     const v = valuesRef.current
     const existing = draftRef.current
     const detailFields = normalizeDraftFields(v.fields, v.isPoll)
+    const saveSignature = draftSignature({
+      title: v.title,
+      description: v.description,
+      fields: v.fields,
+      isPoll: v.isPoll,
+      pollPublicVotes: v.pollPublicVotes,
+    })
     const hasContent = Boolean(
       v.title.trim() ||
         v.description.trim() ||
@@ -322,7 +374,12 @@ function FormComposerContent({
         await discardLocalFormDraft(existing.id)
       }
       dirtyRef.current = false
+      lastSavedSignatureRef.current = null
       return null
+    }
+    if (editing && editForm && saveSignature === lastSavedSignatureRef.current) {
+      dirtyRef.current = false
+      return draftRef.current ?? existing
     }
     const nextTitle = v.title.trim().slice(0, TITLE_LIMITS.form)
     const nextDescription = String(v.description).slice(0, 20_000)
@@ -356,6 +413,7 @@ function FormComposerContent({
       } else {
         await cancelPending('form', pending.id)
       }
+      lastSavedSignatureRef.current = saveSignature
       dirtyRef.current = false
       onLocalSaved?.(pending)
       return pending
@@ -395,6 +453,7 @@ function FormComposerContent({
     } else {
       await cancelPending('form', draft.id)
     }
+    lastSavedSignatureRef.current = saveSignature
     dirtyRef.current = false
     onLocalSaved?.(draft)
     return draft
@@ -403,10 +462,6 @@ function FormComposerContent({
   persistRef.current = persistDraft
 
   useEffect(() => {
-    if (skipInitialAutosaveRef.current) {
-      skipInitialAutosaveRef.current = false
-      return
-    }
     const v = valuesRef.current
     const hasContent = Boolean(
       v.title.trim() ||
@@ -414,6 +469,14 @@ function FormComposerContent({
         v.fields.some((field) => field.label.trim()),
     )
     if (!editing && !hasContent && !draftRef.current) return
+    const signature = draftSignature({
+      title: v.title,
+      description: v.description,
+      fields: v.fields,
+      isPoll: v.isPoll,
+      pollPublicVotes: v.pollPublicVotes,
+    })
+    if (signature === lastSavedSignatureRef.current) return
     dirtyRef.current = true
     timerRef.current = window.setTimeout(() => {
       timerRef.current = null
@@ -457,6 +520,19 @@ function FormComposerContent({
     }
     setAiBusy(true)
     setAiError(null)
+    const objectId = draftObjectIdRef.current
+    const previousChat = readLocalCrudChatSync('form', objectId)
+    const fallbackTitle =
+      valuesRef.current.title.trim() || editForm?.title?.trim() || 'Untitled form'
+    let optimisticStarted = false
+    const restoreChatCache = async () => {
+      if (!optimisticStarted) return
+      await writeLocalCrudChat('form', objectId, {
+        title: previousChat?.title || fallbackTitle,
+        messages: previousChat?.messages ?? [],
+        updatedAt: previousChat?.updatedAt ?? new Date().toISOString(),
+      }).catch(() => undefined)
+    }
     try {
       let paid = aiAllowed
       if (paid === null) {
@@ -473,11 +549,20 @@ function FormComposerContent({
       const current = valuesRef.current
       const currentFields = normalizeDraftFields(current.fields, current.isPoll)
       aiUsedRef.current = true
+      optimisticStarted = true
+      void writeLocalCrudChat('form', objectId, {
+        title: fallbackTitle,
+        messages: [
+          ...(previousChat?.messages ?? []),
+          { role: 'user', content: prompt },
+        ],
+        updatedAt: new Date().toISOString(),
+      }).catch(() => undefined)
       const result = await draftFormFromPrompt({
         data: {
           prompt,
           workspaceId: current.workspaceId,
-          objectId: draftObjectIdRef.current,
+          objectId,
           currentDraft: {
             title: current.title,
             description: current.description,
@@ -494,6 +579,17 @@ function FormComposerContent({
           },
         },
       })
+      if (result.provider !== 'ai') {
+        setAiMode(false)
+        setAiPrompt('')
+        setAiError(null)
+        setAiNote(null)
+        setAiIssues([])
+        setAiReply(null)
+        setAiMessages([])
+        await restoreChatCache()
+        return
+      }
       setTitle(result.draft.title)
       setDescription(result.draft.description)
       setIsPoll(result.draft.isPoll)
@@ -506,22 +602,41 @@ function FormComposerContent({
         [
           ...messages,
           { role: 'user' as const, text: prompt },
-          { role: 'assistant' as const, text: result.reply || result.note },
+          {
+            role: 'assistant' as const,
+            text: result.reply || result.note || 'Updated the form.',
+          },
         ].slice(-6),
       )
       setAiPrompt('')
+      const assistantLog =
+        result.assistantContent || result.reply || result.note || 'Updated the form.'
+      void writeLocalCrudChat('form', objectId, {
+        title: result.draft.title?.trim() || fallbackTitle,
+        messages: [
+          ...(previousChat?.messages ?? []),
+          { role: 'user', content: prompt },
+          { role: 'assistant', content: assistantLog },
+        ],
+        updatedAt: new Date().toISOString(),
+      }).catch(() => undefined)
     } catch (caught) {
       const message =
         caught instanceof Error ? caught.message : 'Could not update the form right now.'
       if (/pro and teams|pro_plan_required|AI form creation is available/i.test(message)) {
+        await restoreChatCache()
         setAiAllowed(false)
         setUpgradeOpen(true)
         return
       }
-      setAiError(message)
-      setAiMessages((messages) =>
-        [...messages, { role: 'assistant' as const, text: message }].slice(-6),
-      )
+      await restoreChatCache()
+      setAiMode(false)
+      setAiPrompt('')
+      setAiError(null)
+      setAiNote(null)
+      setAiIssues([])
+      setAiReply(null)
+      setAiMessages([])
     } finally {
       setAiBusy(false)
     }

@@ -354,11 +354,13 @@ function FormsPage() {
                         <span className="ob-depth-chip inline-flex shrink-0 items-center rounded-lg border border-white/15 bg-[var(--ob-canvas)] px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-white">
                           {responseLabel}
                         </span>
-                        {form.isPoll && (
-                          <span className="ob-depth-chip inline-flex shrink-0 items-center rounded-lg border border-white/15 bg-[var(--ob-canvas)] px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-white">
-                            {form.pollPublicVotes ? 'Poll · Public' : 'Poll'}
-                          </span>
-                        )}
+                        <span className="ob-depth-chip inline-flex shrink-0 items-center rounded-lg border border-white/15 bg-[var(--ob-canvas)] px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-white">
+                          {form.isPoll
+                            ? form.pollPublicVotes
+                              ? 'Poll · Public'
+                              : 'Poll'
+                            : 'Form'}
+                        </span>
                       </div>
                       {updated && (
                         <span className="shrink-0 pt-2 text-[10px] font-semibold text-white">

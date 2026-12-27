@@ -1,0 +1,100 @@
+import {
+  readCacheEntry,
+  readCacheSync,
+  subscribeLocalChanges,
+  writeCache,
+} from '../offline/store'
+
+export type CrudChatMessage = { role: string; content: string }
+
+export type LocalCrudChat = {
+  id: string
+  kind: string
+  objectId: string
+  title: string
+  messages: CrudChatMessage[]
+  updatedAt: string
+}
+
+export function crudChatCacheKey(kind: string, id: string): string {
+  return `crud-chat:${kind}:${id}`
+}
+
+function normalizeMessage(value: unknown): CrudChatMessage | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const record = value as Record<string, unknown>
+  const role = typeof record.role === 'string' ? record.role : ''
+  const content = typeof record.content === 'string' ? record.content : ''
+  if (!role || !content.trim()) return null
+  return { role, content }
+}
+
+function normalizeRecord(value: unknown): LocalCrudChat | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const record = value as Record<string, unknown>
+  const kind = typeof record.kind === 'string' ? record.kind : ''
+  const objectId = typeof record.objectId === 'string' ? record.objectId : ''
+  if (!kind || !objectId) return null
+  const messages = Array.isArray(record.messages)
+    ? record.messages
+        .map(normalizeMessage)
+        .filter((item): item is CrudChatMessage => Boolean(item))
+    : []
+  return {
+    id: typeof record.id === 'string' && record.id ? record.id : `${kind}:${objectId}`,
+    kind,
+    objectId,
+    title: typeof record.title === 'string' ? record.title : '',
+    messages,
+    updatedAt:
+      typeof record.updatedAt === 'string' && record.updatedAt
+        ? record.updatedAt
+        : new Date(0).toISOString(),
+  }
+}
+
+export function readLocalCrudChatSync(kind: string, id: string): LocalCrudChat | null {
+  const entry = readCacheSync<LocalCrudChat>(crudChatCacheKey(kind, id))
+  return normalizeRecord(entry?.items?.[0])
+}
+
+export async function readLocalCrudChat(kind: string, id: string): Promise<LocalCrudChat | null> {
+  const entry = await readCacheEntry<LocalCrudChat>(crudChatCacheKey(kind, id))
+  return normalizeRecord(entry?.items?.[0])
+}
+
+export async function writeLocalCrudChat(
+  kind: string,
+  id: string,
+  input: { title?: string | null; messages: CrudChatMessage[]; updatedAt?: string },
+): Promise<LocalCrudChat> {
+  const previousSync = readLocalCrudChatSync(kind, id)
+  const previous = previousSync ?? (input.title ? null : await readLocalCrudChat(kind, id))
+  const messages = input.messages
+    .map(normalizeMessage)
+    .filter((item): item is CrudChatMessage => Boolean(item))
+    .slice(-200)
+  const next: LocalCrudChat = {
+    id: `${kind}:${id}`,
+    kind,
+    objectId: id,
+    title: (input.title ?? previous?.title ?? '').trim().slice(0, 200),
+    messages,
+    updatedAt: input.updatedAt ?? new Date().toISOString(),
+  }
+  await writeCache(crudChatCacheKey(kind, id), [next])
+  return next
+}
+
+export function subscribeLocalCrudChat(
+  kind: string,
+  id: string,
+  listener: (record: LocalCrudChat | null) => void,
+): () => void {
+  const key = crudChatCacheKey(kind, id)
+  return subscribeLocalChanges((change) => {
+    if (change.store !== 'cache' || change.id !== key) return
+    const entry = change.cacheEntry as { items?: LocalCrudChat[] } | undefined
+    listener(normalizeRecord(entry?.items?.[0]))
+  })
+}

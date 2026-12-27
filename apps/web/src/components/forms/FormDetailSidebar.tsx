@@ -423,7 +423,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       titleAccessory={form ? <SyncStatusDot kind="form" id={form.id} /> : undefined}
       subtitle={
         form
-          ? `${statusLabel} · ${responseCount} ${
+          ? `${form.isPoll ? 'Poll' : 'Form'} · ${statusLabel} · ${responseCount} ${
               responseCount === 1 ? 'response' : 'responses'
             }`
           : loading
