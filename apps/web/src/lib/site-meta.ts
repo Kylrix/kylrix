@@ -17,6 +17,7 @@ export type OgImageKind =
   | 'brand'
   | 'page'
   | 'idea'
+  | 'article'
   | 'goal'
   | 'form'
   | 'flow'
@@ -26,6 +27,7 @@ export type OgImageKind =
   | 'profile'
   | 'workspace'
   | 'workspace-invite'
+  | 'coupon'
   | 'agent-session'
   | 'agent-message'
 

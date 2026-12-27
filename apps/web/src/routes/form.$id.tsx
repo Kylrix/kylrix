@@ -25,13 +25,18 @@ export const Route = createFileRoute('/form/$id')({
   },
   head: ({ loaderData, params }) => {
     const form = loaderData?.form ?? null
-    const title = form?.title || 'Form'
+    const isPoll = Boolean(form?.isPoll)
+    const title = form?.title || (isPoll ? 'Poll' : 'Form')
     return pageHead({
       title: `${title} · Kylrix`,
-      description: plainExcerpt(form?.description, 'A public form on Kylrix.', 160),
+      description: plainExcerpt(
+        form?.description,
+        isPoll ? 'Vote in this live poll on Kylrix.' : 'A public form on Kylrix.',
+        160,
+      ),
       path: `/form/${params.id}`,
-      image: ogImageUrl({ kind: 'form', id: params.id }),
-      imageAlt: title,
+      image: ogImageUrl({ kind: 'form', id: params.id, version: form?.updatedAt }),
+      imageAlt: isPoll ? `${title} — live poll on Kylrix` : title,
       type: 'article',
     })
   },

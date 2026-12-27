@@ -101,9 +101,11 @@ export const Route = createFileRoute('/idea/$id')({
       title: `${title} · Kylrix`,
       description: plainExcerpt(content, 'Read this shared idea on Kylrix.', 170),
       path: `/idea/${params.id}`,
-      image: isPublic
-        ? ogImageUrl({ kind: 'idea', id: shared?.id ?? idea?.id ?? params.id, version: updated })
-        : undefined,
+      image: ogImageUrl({
+        kind: 'idea',
+        id: shared?.id ?? idea?.id ?? params.id,
+        version: updated,
+      }),
       imageAlt: title,
       type: 'article',
       noindex: !isPublic && Boolean(idea),

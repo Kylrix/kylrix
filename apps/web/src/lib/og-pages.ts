@@ -14,6 +14,7 @@ export type OgVisual =
   | 'plan'
   | 'docs'
   | 'sponsor'
+  | 'coupon'
   | 'legal'
   | 'auth'
   | 'profile'
@@ -375,7 +376,7 @@ export const OG_PAGES = {
     blurb: 'Redeem an access pass on your account to unlock a Kylrix plan.',
     chips: ['Plans', 'Access pass', 'Account'],
     accent: ['#EC4899', '#F59E0B'],
-    visual: 'sponsor',
+    visual: 'coupon',
   },
   join: {
     title: 'Join workspace · Kylrix',

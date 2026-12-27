@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { BookOpen, ChevronLeft, ChevronRight, Edit3, Globe, UserRound } from 'lucide-react'
-import { pageHead, plainExcerpt } from '../lib/site-meta'
+import { ogImageUrl, pageHead, plainExcerpt } from '../lib/site-meta'
 import { SharedPageShell, SharedUnavailable } from '../components/share/SharedPageShell'
 import { MarkdownContent } from '../components/markdown/MarkdownContent'
 import { ArticleEditorSidebar } from '../components/feed/ArticleEditorSidebar'
@@ -107,6 +107,12 @@ export const Route = createFileRoute('/article/$id')({
       title: `${title} · Kylrix`,
       description: plainExcerpt(content, 'Read this article on Kylrix.', 170),
       path: `/article/${params.id}`,
+      image: ogImageUrl({
+        kind: 'article',
+        id: params.id,
+        version: article?.updatedAt ?? loaderData?.localDraft?.updatedAt,
+      }),
+      imageAlt: title,
       type: 'article',
       noindex: !article,
     })

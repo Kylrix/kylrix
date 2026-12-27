@@ -1,18 +1,21 @@
-import { and, asc, eq, or } from 'drizzle-orm'
+import { and, asc, count, eq, isNull, or } from 'drizzle-orm'
 import { db } from './db/client'
 import {
   agenticSessionMessages,
   agenticSessions,
+  coupons,
   events,
+  formResponses,
   forms,
   goals,
   ideas,
   totpSecrets,
   vaultItems,
   workflows,
+  workspaceScopedInvites,
   workspaces,
 } from './db/schema'
-import { parseFields } from './forms.server'
+import { parseAnswers, parseFields } from './forms.server'
 import { getPublicProfile } from './profiles.server'
 import { getPublicVaultSuspensionState } from './public-vault-safety'
 import { OG_PAGES } from '../lib/og-pages'
@@ -29,6 +32,25 @@ export type OgVisualData = {
   triggers?: string[]
   installs?: number
   fields?: { label: string; type: string; required: boolean }[]
+  isPoll?: boolean
+  isClosed?: boolean
+  pollQuestion?: string
+  pollQuestions?: number
+  pollOptions?: { label: string; votes?: number; percent?: number }[]
+  pollPublicVotes?: boolean
+  pollTotalVotes?: number
+  responseCount?: number
+  isInvite?: boolean
+  inviteScope?: string
+  coupon?: {
+    discountPercent: number
+    planLabel: string
+    duration: string
+    statusLabel: string
+    active: boolean
+    lifetime: boolean
+    title?: string
+  }
   dateMonth?: string
   dateDay?: string
   dateTime?: string
@@ -60,6 +82,7 @@ export type OgCardModel = {
 
 type EntityKind =
   | 'idea'
+  | 'article'
   | 'goal'
   | 'form'
   | 'flow'
@@ -69,11 +92,13 @@ type EntityKind =
   | 'profile'
   | 'workspace'
   | 'workspace-invite'
+  | 'coupon'
   | 'agent-session'
   | 'agent-message'
 
 const KIND_FALLBACKS: Record<EntityKind, OgCardModel> = {
   idea: fallbackCard('idea', 'IDEA', 'idea', ['#A855F7', '#6366F1']),
+  article: fallbackCard('article', 'ARTICLE', 'idea', ['#A855F7', '#6366F1']),
   goal: fallbackCard('goal', 'GOAL', 'goal', ['#14B8A6', '#22D3EE']),
   form: fallbackCard('form', 'FORM', 'form', ['#22D3EE', '#3B82F6']),
   flow: fallbackCard('flow', 'FLOW', 'flow', ['#8B5CF6', '#EC4899']),
@@ -86,6 +111,7 @@ const KIND_FALLBACKS: Record<EntityKind, OgCardModel> = {
     '#3B82F6',
     '#22D3EE',
   ]),
+  coupon: fallbackCard('coupon', 'ACCESS PASS', 'coupon', ['#EC4899', '#F59E0B']),
   'agent-session': fallbackCard('agent-session', 'SHARED CHAT', 'agent', ['#8B5CF6', '#3B82F6']),
   'agent-message': fallbackCard('agent-message', 'SHARED MESSAGE', 'agent', [
     '#8B5CF6',
@@ -281,9 +307,19 @@ function pageData(slug: OgPageKey): OgVisualData {
         counts: ['REST API', 'MCP server', 'OAuth 2.1'],
       }
     case 'sponsor':
-    case 'coupon':
       return {
         counts: ['Supporter', 'Patron', 'Maintainer'],
+      }
+    case 'coupon':
+      return {
+        coupon: {
+          discountPercent: 100,
+          planLabel: 'Pro',
+          duration: '1 month',
+          statusLabel: 'Active',
+          active: true,
+          lifetime: false,
+        },
       }
     case 'privacy':
     case 'terms':
@@ -373,6 +409,37 @@ async function resolveIdea(id: string): Promise<OgCardModel | null> {
   }
 }
 
+async function resolveArticle(id: string): Promise<OgCardModel | null> {
+  const row = (
+    await db
+      .select({
+        id: ideas.id,
+        title: ideas.title,
+        content: ideas.content,
+        tags: ideas.tags,
+        isEncrypted: ideas.isEncrypted,
+        isPublished: ideas.isPublished,
+        isPublic: ideas.isPublic,
+      })
+      .from(ideas)
+      .where(and(eq(ideas.id, id), eq(ideas.isTrashed, false)))
+      .limit(1)
+  ).at(0)
+  if (!row || row.isEncrypted || (!row.isPublished && !row.isPublic)) return null
+  const title = row.title || 'Untitled article'
+  const tags = parseTags(row.tags).slice(0, 4)
+  return {
+    kind: 'article',
+    eyebrow: 'ARTICLE · PUBLIC LINK',
+    title,
+    description: plainExcerpt(row.content, 'Read this article on Kylrix.', 170),
+    chips: tags.length > 0 ? tags : ['Shared article', 'Kylrix', 'Local-first'],
+    accent: ['#A855F7', '#6366F1'],
+    visual: 'idea',
+    data: { tags, counts: ['Public article'] },
+  }
+}
+
 async function resolveGoal(id: string): Promise<OgCardModel | null> {
   const row = (
     await db
@@ -426,6 +493,8 @@ async function resolveForm(id: string): Promise<OgCardModel | null> {
         isPublic: forms.isPublic,
         isPublished: forms.isPublished,
         isClosed: forms.isClosed,
+        isPoll: forms.isPoll,
+        pollPublicVotes: forms.pollPublicVotes,
       })
       .from(forms)
       .where(and(eq(forms.id, id), eq(forms.isTrash, false)))
@@ -433,8 +502,92 @@ async function resolveForm(id: string): Promise<OgCardModel | null> {
   ).at(0)
   if (!row || (!row.isPublic && !row.isPublished)) return null
   const fields = parseFields(row.fields, row.schemaJson)
-  const title = row.title || 'Untitled form'
+  const isPoll = Boolean(row.isPoll)
+  const pollPublicVotes = isPoll && Boolean(row.pollPublicVotes)
   const isClosed = Boolean(row.isClosed)
+  const title = row.title || (isPoll ? 'Untitled poll' : 'Untitled form')
+
+  const [{ total }] = await db
+    .select({ total: count() })
+    .from(formResponses)
+    .where(eq(formResponses.formId, row.id))
+  const responseCount = Number(total ?? 0)
+
+  if (isPoll) {
+    const pollFields = fields.filter(
+      (field) =>
+        (field.type === 'radio' || field.type === 'select') && field.options.length > 0,
+    )
+    const questionField = pollFields[0]
+    const optionLabels = (questionField?.options ?? []).slice(0, 4)
+    const question = questionField?.label || fields[0]?.label || title
+    const questions = Math.max(pollFields.length, 1)
+    const countsByOption: Record<string, number> = {}
+    if (pollPublicVotes && questionField) {
+      const responseRows = await db
+        .select({ dataJson: formResponses.dataJson })
+        .from(formResponses)
+        .where(eq(formResponses.formId, row.id))
+        .limit(5_000)
+      for (const response of responseRows) {
+        const answers = parseAnswers(response.dataJson)
+        const value = answers[questionField.id]
+        if (!value || !questionField.options.includes(value)) continue
+        countsByOption[value] = (countsByOption[value] ?? 0) + 1
+      }
+    }
+    const totalVotes = pollPublicVotes
+      ? Object.values(countsByOption).reduce((sum, value) => sum + value, 0)
+      : undefined
+    const pollOptions = optionLabels.map((label) => {
+      if (!pollPublicVotes) return { label }
+      const votes = countsByOption[label] ?? 0
+      const percent = totalVotes && totalVotes > 0 ? Math.round((votes / totalVotes) * 100) : 0
+      return { label, votes, percent }
+    })
+    const chips = pollPublicVotes
+      ? [
+          'Poll',
+          `${questions} ${questions === 1 ? 'question' : 'questions'}`,
+          totalVotes !== undefined ? `${totalVotes} ${totalVotes === 1 ? 'vote' : 'votes'}` : 'Live poll',
+          isClosed ? 'Closed' : 'Results public',
+        ]
+      : [
+          'Poll',
+          `${questions} ${questions === 1 ? 'question' : 'questions'}`,
+          isClosed ? 'Closed' : 'Live now',
+          'Votes private',
+        ]
+    return {
+      kind: 'form',
+      eyebrow: `POLL · ${questions} ${questions === 1 ? 'QUESTION' : 'QUESTIONS'}`,
+      title,
+      description: plainExcerpt(
+        row.description,
+        isClosed ? 'This poll is closed.' : 'Vote in this live poll on Kylrix.',
+        150,
+      ),
+      chips,
+      accent: ['#F472B6', '#8B5CF6'],
+      visual: 'form',
+      data: {
+        isPoll: true,
+        isClosed,
+        pollQuestion: question,
+        pollQuestions: questions,
+        pollOptions,
+        pollPublicVotes,
+        pollTotalVotes: totalVotes,
+        responseCount,
+        fields: fields.slice(0, 4).map((field) => ({
+          label: field.label,
+          type: field.type,
+          required: field.required,
+        })),
+      },
+    }
+  }
+
   return {
     kind: 'form',
     eyebrow: `FORM · ${fields.length} ${fields.length === 1 ? 'FIELD' : 'FIELDS'}`,
@@ -449,11 +602,16 @@ async function resolveForm(id: string): Promise<OgCardModel | null> {
     chips: [
       `${fields.length} ${fields.length === 1 ? 'field' : 'fields'}`,
       isClosed ? 'Closed' : 'Accepting responses',
-      'Public form',
+      responseCount > 0
+        ? `${responseCount} ${responseCount === 1 ? 'response' : 'responses'}`
+        : 'Public form',
     ],
     accent: ['#22D3EE', '#3B82F6'],
     visual: 'form',
     data: {
+      isPoll: false,
+      isClosed,
+      responseCount,
       fields: fields.slice(0, 4).map((field) => ({
         label: field.label,
         type: field.type,
@@ -651,10 +809,97 @@ async function resolveProfile(username: string): Promise<OgCardModel | null> {
   }
 }
 
+function inviteIsExpired(expiresAt: string | null | undefined): boolean {
+  if (!expiresAt) return false
+  const parsed = Date.parse(expiresAt)
+  if (!Number.isFinite(parsed)) return true
+  return parsed <= Date.now()
+}
+
+function titleCase(value: string): string {
+  return value ? value.charAt(0).toUpperCase() + value.slice(1) : ''
+}
+
 async function resolveWorkspace(
   id: string,
   invite: boolean,
 ): Promise<OgCardModel | null> {
+  if (invite) {
+    const scoped = (
+      await db
+        .select({
+          id: workspaces.id,
+          name: workspaces.name,
+          description: workspaces.description,
+          accessScope: workspaceScopedInvites.accessScope,
+          expiresAt: workspaceScopedInvites.expiresAt,
+        })
+        .from(workspaceScopedInvites)
+        .innerJoin(workspaces, eq(workspaces.id, workspaceScopedInvites.workspaceId))
+        .where(
+          and(eq(workspaceScopedInvites.code, id), isNull(workspaceScopedInvites.revokedAt)),
+        )
+        .limit(1)
+    ).at(0)
+    if (scoped) {
+      if (inviteIsExpired(scoped.expiresAt)) return null
+      const scope = titleCase(String(scoped.accessScope || 'read').toLowerCase())
+      return {
+        kind: 'workspace-invite',
+        eyebrow: 'WORKSPACE INVITE',
+        title: scoped.name || 'Shared workspace',
+        description: plainExcerpt(
+          scoped.description,
+          'You are invited to join this workspace on Kylrix.',
+          160,
+        ),
+        chips: [`${scope} access`, 'One-click join', 'Kylrix'],
+        accent: ['#3B82F6', '#22D3EE'],
+        visual: 'workspace',
+        data: {
+          description: plainExcerpt(scoped.description, '', 110) || undefined,
+          counts: ['Ideas', 'Goals', 'Flows'],
+          isInvite: true,
+          inviteScope: scope,
+        },
+      }
+    }
+    const legacy = (
+      await db
+        .select({
+          id: workspaces.id,
+          name: workspaces.name,
+          description: workspaces.description,
+          accessScope: workspaces.inviteAccessScope,
+          expiresAt: workspaces.inviteExpiresAt,
+        })
+        .from(workspaces)
+        .where(eq(workspaces.inviteCode, id))
+        .limit(1)
+    ).at(0)
+    if (!legacy || inviteIsExpired(legacy.expiresAt)) return null
+    const scope = titleCase(String(legacy.accessScope || 'read').toLowerCase())
+    return {
+      kind: 'workspace-invite',
+      eyebrow: 'WORKSPACE INVITE',
+      title: legacy.name || 'Shared workspace',
+      description: plainExcerpt(
+        legacy.description,
+        'You are invited to join this workspace on Kylrix.',
+        160,
+      ),
+      chips: [`${scope} access`, 'One-click join', 'Kylrix'],
+      accent: ['#3B82F6', '#22D3EE'],
+      visual: 'workspace',
+      data: {
+        description: plainExcerpt(legacy.description, '', 110) || undefined,
+        counts: ['Ideas', 'Goals', 'Flows'],
+        isInvite: true,
+        inviteScope: scope,
+      },
+    }
+  }
+
   const row = (
     await db
       .select({
@@ -664,28 +909,157 @@ async function resolveWorkspace(
         isPublic: workspaces.isPublic,
       })
       .from(workspaces)
-      .where(invite ? eq(workspaces.inviteCode, id) : eq(workspaces.id, id))
+      .where(eq(workspaces.id, id))
       .limit(1)
   ).at(0)
-  if (!row) return null
-  if (!invite && !row.isPublic) return null
+  if (!row || !row.isPublic) return null
   return {
-    kind: invite ? 'workspace-invite' : 'workspace',
-    eyebrow: invite ? 'WORKSPACE INVITE' : 'SHARED WORKSPACE',
+    kind: 'workspace',
+    eyebrow: 'SHARED WORKSPACE',
     title: row.name || 'Shared workspace',
     description: plainExcerpt(
       row.description,
-      invite
-        ? 'Open this invite to join the workspace on Kylrix.'
-        : 'A shared workspace for ideas, goals, events, and flows on Kylrix.',
+      'A shared workspace for ideas, goals, events, and flows on Kylrix.',
       160,
     ),
-    chips: [invite ? 'Invite link' : 'Shared workspace', 'Ideas', 'Goals'],
+    chips: ['Shared workspace', 'Ideas', 'Goals'],
     accent: ['#3B82F6', '#22D3EE'],
     visual: 'workspace',
     data: {
       description: plainExcerpt(row.description, '', 110) || undefined,
       counts: ['Ideas', 'Goals', 'Flows'],
+    },
+  }
+}
+
+function couponPlanLabel(planId: string): string {
+  const upper = planId.toUpperCase()
+  if (upper.includes('TEAMS')) return 'Teams'
+  if (upper.includes('PRO')) return 'Pro'
+  return titleCase(planId.replace(/_/g, ' ').toLowerCase()) || 'Kylrix'
+}
+
+function couponDurationLabel(isLifetime: boolean, months: number): string {
+  if (isLifetime) return 'Lifetime access'
+  const safeMonths = Math.max(1, Math.floor(Number.isFinite(months) ? months : 1))
+  if (safeMonths % 12 === 0) {
+    const years = safeMonths / 12
+    return `${years} ${years === 1 ? 'year' : 'years'}`
+  }
+  return `${safeMonths} ${safeMonths === 1 ? 'month' : 'months'}`
+}
+
+async function resolveCoupon(id: string): Promise<OgCardModel | null> {
+  const row = (
+    await db
+      .select({
+        id: coupons.id,
+        title: coupons.title,
+        note: coupons.note,
+        status: coupons.status,
+        discountPercent: coupons.discountPercent,
+        discountPercentage: coupons.discountPercentage,
+        redemptionLimit: coupons.redemptionLimit,
+        redemptionCount: coupons.redemptionCount,
+        expiresAt: coupons.expiresAt,
+        metadata: coupons.metadata,
+        targetUserId: coupons.targetUserId,
+        isActive: coupons.isActive,
+      })
+      .from(coupons)
+      .where(eq(coupons.id, id))
+      .limit(1)
+  ).at(0)
+  if (!row) return null
+
+  const metadata = parseJsonRecord(row.metadata)
+  const gift =
+    metadata.gift && typeof metadata.gift === 'object' && !Array.isArray(metadata.gift)
+      ? (metadata.gift as Record<string, unknown>)
+      : {}
+  const rawDiscount = Number(row.discountPercent || row.discountPercentage || 0)
+  const discountPercent =
+    Number.isFinite(rawDiscount) && rawDiscount >= 0 ? Math.min(rawDiscount, 100) : 0
+  const planId =
+    String(metadata.planId ?? gift.planId ?? 'PRO_MONTH')
+      .trim()
+      .toUpperCase() || 'PRO_MONTH'
+  const isLifetime =
+    planId.includes('LIFETIME') ||
+    metadata.isLifetime === true ||
+    gift.isLifetime === true
+  const parsedMonths = Number(metadata.months ?? gift.months ?? 1)
+  const months =
+    isLifetime
+      ? 1
+      : planId.includes('_YEAR')
+        ? 12
+        : Number.isFinite(parsedMonths) && parsedMonths > 0
+          ? Math.floor(parsedMonths)
+          : 1
+  const status = String(row.status ?? 'active').toLowerCase()
+  const expired = Boolean(row.expiresAt) && (() => {
+    const time = Date.parse(row.expiresAt as string)
+    return !Number.isFinite(time) || time <= Date.now()
+  })()
+  const redemptionLimit = Number(row.redemptionLimit ?? 1)
+  const redemptionCount = Number(row.redemptionCount ?? 0)
+  const exhausted = redemptionCount >= redemptionLimit
+  const inactiveStatus = ['depleted', 'revoked', 'expired', 'applied'].includes(status)
+  const active = !expired && !exhausted && !inactiveStatus && row.isActive !== 0
+  const statusLabel = expired
+    ? 'Expired'
+    : exhausted
+      ? 'Depleted'
+      : inactiveStatus
+        ? titleCase(status)
+        : 'Active'
+  const planLabel = couponPlanLabel(planId)
+  const duration = couponDurationLabel(isLifetime, months)
+  const title =
+    (row.title ?? '').trim() ||
+    (discountPercent >= 100
+      ? `Free ${planLabel} access`
+      : discountPercent > 0
+        ? `${discountPercent}% off ${planLabel}`
+        : 'Kylrix access pass')
+  const offerLabel =
+    discountPercent >= 100
+      ? 'Free access'
+      : discountPercent > 0
+        ? `${discountPercent}% off`
+        : 'Access pass'
+  const description = active
+    ? plainExcerpt(
+        row.note,
+        discountPercent >= 100
+          ? `Redeem this pass for ${duration.toLowerCase()} of ${planLabel} on Kylrix.`
+          : `Redeem ${offerLabel} on ${planLabel} — ${duration.toLowerCase()} on Kylrix.`,
+        155,
+      )
+    : expired
+      ? 'This access pass has expired.'
+      : exhausted
+        ? 'This access pass has reached its redemption limit.'
+        : 'This access pass is no longer available.'
+  return {
+    kind: 'coupon',
+    eyebrow: active ? 'ACCESS PASS · COUPON' : `ACCESS PASS · ${statusLabel.toUpperCase()}`,
+    title,
+    description,
+    chips: [offerLabel, planLabel, duration, active ? 'Ready to redeem' : statusLabel],
+    accent: ['#EC4899', '#F59E0B'],
+    visual: 'coupon',
+    data: {
+      coupon: {
+        discountPercent,
+        planLabel,
+        duration,
+        statusLabel,
+        active,
+        lifetime: isLifetime,
+        title,
+      },
     },
   }
 }
@@ -838,6 +1212,8 @@ async function resolveEntityCard(kind: EntityKind, id: string): Promise<OgCardMo
   switch (kind) {
     case 'idea':
       return resolveIdea(id)
+    case 'article':
+      return resolveArticle(id)
     case 'goal':
       return resolveGoal(id)
     case 'form':
@@ -856,6 +1232,8 @@ async function resolveEntityCard(kind: EntityKind, id: string): Promise<OgCardMo
       return resolveWorkspace(id, false)
     case 'workspace-invite':
       return resolveWorkspace(id, true)
+    case 'coupon':
+      return resolveCoupon(id)
     case 'agent-session':
       return resolveAgentSession(id)
     case 'agent-message':
@@ -865,6 +1243,7 @@ async function resolveEntityCard(kind: EntityKind, id: string): Promise<OgCardMo
 
 const ENTITY_KINDS = new Set<EntityKind>([
   'idea',
+  'article',
   'goal',
   'form',
   'flow',
@@ -874,6 +1253,7 @@ const ENTITY_KINDS = new Set<EntityKind>([
   'profile',
   'workspace',
   'workspace-invite',
+  'coupon',
   'agent-session',
   'agent-message',
 ])

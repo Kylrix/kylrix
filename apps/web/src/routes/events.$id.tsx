@@ -120,7 +120,7 @@ export const Route = createFileRoute('/events/$id')({
       title: `${title} · Kylrix`,
       description: plainExcerpt(description, 'A shared event on Kylrix.', 160),
       path: `/events/${params.id}`,
-      image: isPublic ? ogImageUrl({ kind: 'event', id: params.id }) : undefined,
+      image: ogImageUrl({ kind: 'event', id: params.id }),
       imageAlt: title,
       type: 'article',
       noindex: !isPublic && Boolean(event),

@@ -949,6 +949,7 @@ export type PollResults = Record<string, Record<string, number>>
 export type PublicForm = {
   id: string
   title: string
+  updatedAt: string
   description: string
   isClosed: boolean
   isPoll: boolean
@@ -1002,6 +1003,7 @@ export const __serverFn_getPublicForm_handler = async ({ data }: { data: ReturnT
     return {
       id: row.id,
       title: row.title || 'Untitled form',
+      updatedAt: row.updatedAt,
       description: row.description ?? '',
       isClosed: Boolean(row.isClosed),
       isPoll,

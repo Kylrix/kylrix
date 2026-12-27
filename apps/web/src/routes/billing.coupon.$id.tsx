@@ -1,4 +1,4 @@
-import { staticPageHead } from '../lib/site-meta'
+import { ogImageUrl, pageHead } from '../lib/site-meta'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import {
@@ -26,7 +26,31 @@ export const Route = createFileRoute('/billing/coupon/$id')({
       : null
     return { user, coupon }
   },
-  head: ({ params }) => staticPageHead('coupon', `/billing/coupon/${params.id}`),
+  head: ({ loaderData, params }) => {
+    const coupon = loaderData?.coupon
+    const offer = coupon && coupon.ok ? coupon : null
+    const discount = offer?.discountPercent ?? 0
+    const planId = (offer?.planId ?? '').replace(/_/g, ' ').toLowerCase()
+    const title = offer
+      ? discount >= 100
+        ? 'Free Kylrix access pass'
+        : discount > 0
+          ? `${discount}% off Kylrix`
+          : 'Kylrix access pass'
+      : 'Kylrix access pass'
+    return pageHead({
+      title: `${title} · Kylrix`,
+      description: offer
+        ? offer.isLifetime
+          ? `Redeem lifetime ${planId || 'Kylrix'} access on your account.`
+          : `Redeem ${planId || 'Kylrix'} access for ${offer.months} ${offer.months === 1 ? 'month' : 'months'} on your account.`
+        : 'Redeem a Kylrix access pass for a paid plan.',
+      path: `/billing/coupon/${params.id}`,
+      image: ogImageUrl({ kind: 'coupon', id: params.id }),
+      imageAlt: title,
+      type: 'article',
+    })
+  },
   component: CouponPage,
 })
 
