@@ -5,7 +5,6 @@ import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { useNativeSidebar } from '../sidebar/NativeSidebar'
 import {
   SidebarCard,
-  SidebarDoneButton,
   SidebarFrame,
   SidebarLabel,
   SidebarTitleField,
@@ -272,23 +271,6 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     }
   }
 
-  const saveContent = async (target: IdeaView) => {
-    const patch: IdeaPatch = {}
-    if (title !== target.title) patch.title = title
-    if (content !== target.content) patch.content = content
-    if (Object.keys(patch).length === 0) {
-      setSaved(true)
-      return
-    }
-    if (timerRef.current) {
-      window.clearTimeout(timerRef.current)
-      timerRef.current = null
-    }
-    pendingPatchRef.current = null
-    dirtyRef.current = false
-    await persistIdea(patch)
-  }
-
   const openTagPicker = (target: IdeaView) => {
     sidebar.push({
       key: 'tag-picker',
@@ -408,19 +390,9 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       }
       footer={
         idea ? (
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-mono text-[10px] text-white">
-              {saved ? 'Saved' : 'Unsaved changes'}
-            </span>
-            <div className="flex items-center gap-2">
-              <SidebarDoneButton
-                onClick={() => void saveContent(idea)}
-                busy={busy}
-                label="Save"
-                accent="#EC4899"
-              />
-            </div>
-          </div>
+          <span className="font-mono text-[10px] text-white">
+            {saved ? 'Saved automatically' : 'Saving…'}
+          </span>
         ) : undefined
       }
     >

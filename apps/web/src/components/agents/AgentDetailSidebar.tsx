@@ -624,7 +624,7 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
                         onClick={() => void saveCheckpoint()}
                         busy={savingCheckpoint}
                         disabled={!checkpointSummary.trim()}
-                        label="Save checkpoint"
+                        label="Add checkpoint"
                         accent="#F59E0B"
                       />
                       <SidebarGhostButton onClick={() => setAddingCheckpoint(false)}>

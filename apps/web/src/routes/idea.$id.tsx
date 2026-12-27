@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ogImageUrl, pageHead, plainExcerpt } from '../lib/site-meta'
 import { ObjectOverflowButton } from '../components/context-menu/ObjectOverflowButton'
 import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-router'
@@ -148,6 +148,24 @@ function IdeaPageContent() {
   const [offlineTitle, setOfflineTitle] = useState('')
   const [offlineContent, setOfflineContent] = useState('')
   const localMode = !idea && (offline || !signedIn)
+  const saveFnRef = useRef<(() => void) | null>(null)
+  const saveTimerRef = useRef<number | null>(null)
+  const scheduleAutosave = () => {
+    if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current)
+    saveTimerRef.current = window.setTimeout(() => {
+      saveTimerRef.current = null
+      saveFnRef.current?.()
+    }, 500)
+  }
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current) {
+        window.clearTimeout(saveTimerRef.current)
+        saveTimerRef.current = null
+      }
+      saveFnRef.current?.()
+    }
+  }, [])
 
   useEffect(() => {
     if (loaderData.fromServer) {
@@ -408,6 +426,9 @@ function IdeaPageContent() {
         setBusy(false)
       }
     }
+    saveFnRef.current = () => {
+      void saveOffline()
+    }
 
     return (
       <SharedPageShell signedIn={signedIn}>
@@ -439,31 +460,24 @@ function IdeaPageContent() {
               <>
                 <input
                   value={offlineTitle}
-                  onChange={(event) => setOfflineTitle(event.target.value)}
+                  onChange={(event) => {
+                    setOfflineTitle(event.target.value)
+                    scheduleAutosave()
+                  }}
                   placeholder="Untitled idea"
                   maxLength={206}
                   className="w-full bg-transparent text-3xl font-extrabold tracking-tight text-white outline-none placeholder:text-[var(--ob-text-strong)] [font-family:var(--font-display)]"
                 />
                 <MarkdownEditor
                   value={offlineContent}
-                  onChange={setOfflineContent}
+                  onChange={(next) => {
+                    setOfflineContent(next)
+                    scheduleAutosave()
+                  }}
                   placeholder="Write here…"
                   minHeight={320}
                   className="mt-5 text-[15px] leading-8 text-white"
                 />
-                <div className="mt-4 flex items-center justify-end gap-2 border-t border-white/[0.08] pt-4">
-                  <button
-                    type="button"
-                    onClick={() => void saveOffline()}
-                    disabled={
-                      busy ||
-                      (offlineTitle === cachedIdea.title && offlineContent === cachedIdea.content)
-                    }
-                    className="rounded-xl bg-[#6366F1] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
-                  >
-                    {busy ? 'Saving…' : 'Save'}
-                  </button>
-                </div>
               </>
             )}
             {cachedIdea.tags.length > 0 && (
@@ -512,6 +526,9 @@ function IdeaPageContent() {
     } finally {
       setBusy(false)
     }
+  }
+  saveFnRef.current = () => {
+    void save()
   }
 
   const togglePin = async () => {
@@ -668,14 +685,20 @@ function IdeaPageContent() {
               <div className="rounded-[22px] border border-white/[0.08] bg-[var(--ob-surface)] p-5 sm:p-7">
                 <input
                   value={title}
-                  onChange={(event) => setTitle(event.target.value)}
+                  onChange={(event) => {
+                    setTitle(event.target.value)
+                    scheduleAutosave()
+                  }}
                   placeholder="Untitled idea"
                   maxLength={206}
                   className="w-full bg-transparent text-3xl font-extrabold tracking-tight text-white outline-none placeholder:text-[var(--ob-text-strong)] [font-family:var(--font-display)]"
                 />
                 <MarkdownEditor
                   value={content}
-                  onChange={setContent}
+                  onChange={(next) => {
+                    setContent(next)
+                    scheduleAutosave()
+                  }}
                   placeholder="Write here…"
                   minHeight={320}
                   className="mt-5 text-[15px] leading-8 text-white"
@@ -685,19 +708,9 @@ function IdeaPageContent() {
                     Updated {formatRelativeTime(current.updatedAt)}
                     {current.createdAt && ` · Created ${formatDateLabel(current.createdAt)}`}
                   </span>
-                  <div className="flex items-center gap-2">
-                    {savedAt && !dirty && (
-                      <span className="text-xs text-white">Saved</span>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => void save()}
-                      disabled={busy || !dirty}
-                      className="rounded-xl bg-[#6366F1] px-4 py-2 text-sm font-semibold text-white transition-opacity hover:bg-[#5254E8] disabled:opacity-50"
-                    >
-                      {busy ? 'Saving…' : 'Save'}
-                    </button>
-                  </div>
+                  <span className="text-xs text-white">
+                    {busy || dirty ? 'Saving…' : 'Saved automatically'}
+                  </span>
                 </div>
               </div>
             )}

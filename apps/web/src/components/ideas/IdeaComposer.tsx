@@ -4,9 +4,7 @@ import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { useNativeSidebar, useSidebarPanel } from '../sidebar/NativeSidebar'
 import {
   SidebarClearButton,
-  SidebarDoneButton,
   SidebarFrame,
-  SidebarGhostButton,
   SidebarLabel,
   SidebarTitleField,
 } from '../sidebar/SidebarChrome'
@@ -28,11 +26,9 @@ import { nudgeSync } from '../../lib/local-first/sync'
 function IdeaComposerContent({
   api,
   workspaceId,
-  onLocalSaved,
 }: {
   api: SidebarLayerApi
   workspaceId: string | null
-  onLocalSaved?: (idea: Idea) => void
 }) {
   const sidebar = useNativeSidebar()
   const [content, setContent] = useState('')
@@ -42,11 +38,8 @@ function IdeaComposerContent({
   )
   const [tags, setTags] = useState<string[]>([])
   const [isPublic, setIsPublic] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
   const draftRef = useRef<LocalIdea | null>(null)
   const timerRef = useRef<number | null>(null)
-  const skipCleanupRef = useRef(false)
   const valuesRef = useRef({ title, content, tags, isPublic, workspaceId })
   valuesRef.current = { title, content, tags, isPublic, workspaceId }
 
@@ -77,7 +70,6 @@ function IdeaComposerContent({
     setContent('')
     setTags([])
     setIsPublic(false)
-    setError(null)
   }
 
   const discardDraft = () => {
@@ -106,7 +98,7 @@ function IdeaComposerContent({
     resetFields()
   }
 
-  const persistDraft = async (): Promise<LocalIdea | null> => {
+  const persistDraft = async (typing = true): Promise<LocalIdea | null> => {
     const v = valuesRef.current
     const existing = draftRef.current
     const hasContent = Boolean(v.title.trim() || v.content.trim())
@@ -129,8 +121,8 @@ function IdeaComposerContent({
     draftRef.current = draft
     await saveLocalIdea(draft)
     if (hasContent) {
-      await enqueuePending('idea', draft.id, 'upsert', { typing: true })
-      nudgeSync({ typing: true })
+      await enqueuePending('idea', draft.id, 'upsert', { typing })
+      nudgeSync({ typing })
     } else {
       await cancelPending('idea', draft.id)
     }
@@ -157,8 +149,7 @@ function IdeaComposerContent({
 
   useEffect(() => {
     return () => {
-      if (skipCleanupRef.current) return
-      void persistRef.current()
+      void persistRef.current(false)
     }
   }, [])
 
@@ -179,31 +170,6 @@ function IdeaComposerContent({
     })
   }
 
-  const submit = async () => {
-    if (busy) return
-    if (!title.trim() && !content.trim()) return
-    setError(null)
-    setBusy(true)
-    try {
-      if (timerRef.current) {
-        window.clearTimeout(timerRef.current)
-        timerRef.current = null
-      }
-      const saved = (await persistDraft())!
-      await enqueuePending('idea', saved.id, 'upsert')
-      nudgeSync()
-      onLocalSaved?.(saved)
-      skipCleanupRef.current = true
-      draftRef.current = null
-      resetFields()
-      api.close()
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not save the idea')
-    } finally {
-      setBusy(false)
-    }
-  }
-
   const removeTag = (tag: string) => setTags((current) => current.filter((entry) => entry !== tag))
 
   return (
@@ -213,24 +179,16 @@ function IdeaComposerContent({
       title="New Idea"
       subtitle="Write down a new idea"
       onClose={() => api.close()}
-      headerActions={<SidebarClearButton onClick={clearAll} disabled={busy} />}
+      headerActions={<SidebarClearButton onClick={clearAll} />}
       footer={
-        <div className="flex items-center justify-end gap-2">
-          <SidebarGhostButton onClick={() => api.close()}>Cancel</SidebarGhostButton>
-          <SidebarDoneButton
-            onClick={() => void submit()}
-            busy={busy}
-            disabled={!title.trim() && !content.trim()}
-            label="Save idea"
-            accent="#EC4899"
-          />
-        </div>
+        <span className="font-mono text-[10px] text-white">
+          {title.trim() || content.trim() ? 'Saved automatically' : 'Changes save automatically'}
+        </span>
       }
     >
       <form
         onSubmit={(event) => {
           event.preventDefault()
-          void submit()
         }}
         className="flex flex-col gap-4"
       >
@@ -318,11 +276,6 @@ function IdeaComposerContent({
           </div>
         </div>
 
-        {error && (
-          <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-white">
-            {error}
-          </p>
-        )}
       </form>
     </SidebarFrame>
   )
@@ -332,12 +285,10 @@ export function IdeaComposer({
   open,
   onClose,
   workspaceId,
-  onLocalSaved,
 }: {
   open: boolean
   onClose: () => void
   workspaceId: string | null
-  onLocalSaved?: (idea: Idea) => void
 }) {
   useSidebarPanel(open, {
     key: 'idea-composer',
@@ -346,11 +297,7 @@ export function IdeaComposer({
     mobileHeight: 92,
     onClose,
     render: (api) => (
-      <IdeaComposerContent
-        api={api}
-        workspaceId={workspaceId}
-        onLocalSaved={onLocalSaved}
-      />
+      <IdeaComposerContent api={api} workspaceId={workspaceId} />
     ),
   })
   return null

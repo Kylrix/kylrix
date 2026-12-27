@@ -6,9 +6,7 @@ import { useSidebarPanel } from '../sidebar/NativeSidebar'
 import {
   SIDEBAR_INPUT,
   SidebarClearButton,
-  SidebarDoneButton,
   SidebarFrame,
-  SidebarGhostButton,
   SidebarLabel,
   SidebarTitleField,
 } from '../sidebar/SidebarChrome'
@@ -182,8 +180,6 @@ function FormComposerContent({
   const [pollPublicVotes, setPollPublicVotes] = useState(
     Boolean(editForm?.isPoll && editForm.pollPublicVotes),
   )
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
   const [aiAllowed, setAiAllowed] = useState<boolean | null>(null)
   const [aiMode, setAiMode] = useState(true)
   const [upgradeOpen, setUpgradeOpen] = useState(false)
@@ -199,7 +195,6 @@ function FormComposerContent({
   const draftObjectIdRef = useRef(editForm?.id ?? ulid())
   const aiUsedRef = useRef(false)
   const timerRef = useRef<number | null>(null)
-  const skipCleanupRef = useRef(false)
   const valuesRef = useRef({ title, description, fields, isPoll, pollPublicVotes, workspaceId })
   valuesRef.current = { title, description, fields, isPoll, pollPublicVotes, workspaceId }
 
@@ -257,7 +252,6 @@ function FormComposerContent({
     setFields([emptyDraftField()])
     setIsPoll(false)
     setPollPublicVotes(false)
-    setError(null)
     setAiPrompt('')
     setAiError(null)
     setAiNote(null)
@@ -309,7 +303,7 @@ function FormComposerContent({
     draftObjectIdRef.current = ulid()
   }
 
-  const persistDraft = async (): Promise<LocalForm | null> => {
+  const persistDraft = async (typing = true): Promise<LocalForm | null> => {
     const v = valuesRef.current
     const existing = draftRef.current
     const detailFields = normalizeDraftFields(v.fields, v.isPoll)
@@ -318,12 +312,49 @@ function FormComposerContent({
         v.description.trim() ||
         v.fields.some((field) => field.label.trim()),
     )
-    if (!hasContent) {
+    if (!hasContent && !editing) {
       if (existing) {
         draftRef.current = null
         await discardLocalFormDraft(existing.id)
       }
+      dirtyRef.current = false
       return null
+    }
+    const nextTitle = v.title.trim().slice(0, TITLE_LIMITS.form)
+    const nextDescription = String(v.description).slice(0, 20_000)
+    if (editing && editForm) {
+      const baseRow = existing ?? (await getLocalForm(editForm.id).catch(() => null))
+      const baseFields =
+        baseRow?.detailFields && baseRow.detailFields.length > 0
+          ? baseRow.detailFields
+          : editForm.fields
+      const base: FormComposerEditTarget = baseRow
+        ? { ...editForm, ...baseRow, fields: baseFields, detailFields: baseRow.detailFields }
+        : editForm
+      const pending = buildPendingFormUpdate(base, {
+        title: nextTitle || editForm.title,
+        description: nextDescription,
+        detailFields,
+        isPoll: v.isPoll,
+        pollPublicVotes: v.isPoll && v.pollPublicVotes,
+        pollPublicIdentity: v.isPoll && Boolean(base.pollPublicIdentity),
+      })
+      pending.status = pending.isClosed
+        ? 'closed'
+        : pending.isPublished
+          ? 'published'
+          : 'draft'
+      draftRef.current = pending
+      await saveLocalForm(pending)
+      if (pending.title && detailFields.length > 0) {
+        await enqueuePending('form', pending.id, 'upsert', { typing })
+        nudgeSync({ typing })
+      } else {
+        await cancelPending('form', pending.id)
+      }
+      dirtyRef.current = false
+      onLocalSaved?.(pending)
+      return pending
     }
     const base =
       existing ??
@@ -339,8 +370,8 @@ function FormComposerContent({
       })
     const draft: LocalForm = {
       ...base,
-      title: v.title.trim().slice(0, TITLE_LIMITS.form),
-      description: String(v.description).slice(0, 20_000),
+      title: nextTitle,
+      description: nextDescription,
       fields: detailFields.map((field) => field.label),
       detailFields,
       fieldCount: detailFields.length,
@@ -355,25 +386,31 @@ function FormComposerContent({
     draftRef.current = draft
     await saveLocalForm(draft)
     if (draft.title && detailFields.length > 0) {
-      await enqueuePending('form', draft.id, 'upsert', { typing: true })
-      nudgeSync({ typing: true })
+      await enqueuePending('form', draft.id, 'upsert', { typing })
+      nudgeSync({ typing })
     } else {
       await cancelPending('form', draft.id)
     }
+    dirtyRef.current = false
+    onLocalSaved?.(draft)
     return draft
   }
   const persistRef = useRef(persistDraft)
   persistRef.current = persistDraft
 
   useEffect(() => {
-    if (editing) return
+    if (skipInitialAutosaveRef.current) {
+      skipInitialAutosaveRef.current = false
+      return
+    }
     const v = valuesRef.current
     const hasContent = Boolean(
       v.title.trim() ||
         v.description.trim() ||
         v.fields.some((field) => field.label.trim()),
     )
-    if (!hasContent && !draftRef.current) return
+    if (!editing && !hasContent && !draftRef.current) return
+    dirtyRef.current = true
     timerRef.current = window.setTimeout(() => {
       timerRef.current = null
       void persistRef.current()
@@ -388,10 +425,9 @@ function FormComposerContent({
 
   useEffect(() => {
     return () => {
-      if (skipCleanupRef.current || editing) return
-      void persistRef.current()
+      if (dirtyRef.current) void persistRef.current(false)
     }
-  }, [editing])
+  }, [])
 
   const updateField = (key: string, patch: Partial<DraftField>) => {
     setFields((rows) => rows.map((row) => (row.key === key ? { ...row, ...patch } : row)))
@@ -404,7 +440,6 @@ function FormComposerContent({
   const toggleAiMode = (next: boolean) => {
     setAiMode(next)
     setAiError(null)
-    if (next) setError(null)
   }
 
   const sendAiPrompt = async () => {
@@ -418,7 +453,6 @@ function FormComposerContent({
     }
     setAiBusy(true)
     setAiError(null)
-    setError(null)
     try {
       let paid = aiAllowed
       if (paid === null) {
@@ -489,78 +523,6 @@ function FormComposerContent({
     }
   }
 
-  const submit = async () => {
-    if (busy || aiBusy) return
-    setError(null)
-    if (!title.trim()) {
-      setError('Give the form a title')
-      return
-    }
-    const cleanFields = normalizeDraftFields(fields, isPoll)
-    if (cleanFields.length === 0) {
-      setError('Add at least one question with a label')
-      return
-    }
-    const badChoice = cleanFields.find(
-      (field) => CHOICE_TYPES.has(field.type) && field.options.length < 2,
-    )
-    if (badChoice) {
-      setError(`Add at least two options for "${badChoice.label}"`)
-      return
-    }
-    setBusy(true)
-    try {
-      if (timerRef.current) {
-        window.clearTimeout(timerRef.current)
-        timerRef.current = null
-      }
-      if (editForm) {
-        const local = await getLocalForm(editForm.id).catch(() => null)
-        const baseFields =
-          local?.detailFields && local.detailFields.length > 0
-            ? local.detailFields
-            : editForm.fields
-        const base: FormComposerEditTarget = local
-          ? { ...editForm, ...local, fields: baseFields, detailFields: local.detailFields }
-          : editForm
-        const pending = buildPendingFormUpdate(base, {
-          title: title.trim().slice(0, TITLE_LIMITS.form),
-          description,
-          detailFields: cleanFields,
-          isPoll,
-          pollPublicVotes: isPoll && pollPublicVotes,
-          pollPublicIdentity: isPoll && Boolean(base.pollPublicIdentity),
-        })
-        pending.status = pending.isClosed
-          ? 'closed'
-          : pending.isPublished
-            ? 'published'
-            : 'draft'
-        await saveLocalForm(pending)
-        await enqueuePending('form', pending.id, 'upsert')
-        nudgeSync()
-        onLocalSaved?.(pending)
-        api.close()
-        return
-      }
-      const saved = (await persistDraft())!
-      await enqueuePending('form', saved.id, 'upsert')
-      nudgeSync()
-      onLocalSaved?.(saved)
-      skipCleanupRef.current = true
-      draftRef.current = null
-      draftObjectIdRef.current = ulid()
-      aiUsedRef.current = false
-      resetFields()
-      api.close()
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not save the form')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const submitLabel = editing ? 'Save changes' : isPoll ? 'Create poll' : 'Create form'
 
   return (
     <SidebarFrame
@@ -576,7 +538,7 @@ function FormComposerContent({
       }
       onClose={() => api.close()}
       headerActions={
-        editing ? undefined : <SidebarClearButton onClick={clearAll} disabled={busy} />
+        editing ? undefined : <SidebarClearButton onClick={clearAll} />
       }
       footer={
         aiMode ? (
@@ -621,16 +583,11 @@ function FormComposerContent({
                   ? 'Updating form…'
                   : `${validFields.length} ${validFields.length === 1 ? 'question' : 'questions'}`}
               </span>
-              <div className="flex items-center justify-end gap-2">
-                <SidebarGhostButton onClick={() => api.close()}>Cancel</SidebarGhostButton>
-                <SidebarDoneButton
-                  onClick={() => void submit()}
-                  busy={busy}
-                  disabled={aiBusy || !title.trim() || validFields.length === 0}
-                  label={submitLabel}
-                  accent="#6366F1"
-                />
-              </div>
+              <span className="font-mono text-[10px] text-white">
+                {title.trim() || description.trim() || validFields.length > 0
+                  ? 'Saved automatically'
+                  : 'Changes save automatically'}
+              </span>
             </div>
           </div>
         ) : (
@@ -638,16 +595,11 @@ function FormComposerContent({
             <span className="font-mono text-[10px] text-white">
               {validFields.length} {validFields.length === 1 ? 'question' : 'questions'}
             </span>
-            <div className="flex items-center justify-end gap-2">
-              <SidebarGhostButton onClick={() => api.close()}>Cancel</SidebarGhostButton>
-              <SidebarDoneButton
-                onClick={() => void submit()}
-                busy={busy}
-                disabled={aiBusy || !title.trim() || validFields.length === 0}
-                label={submitLabel}
-                accent="#6366F1"
-              />
-            </div>
+            <span className="font-mono text-[10px] text-white">
+              {title.trim() || description.trim() || validFields.length > 0
+                ? 'Saved automatically'
+                : 'Changes save automatically'}
+            </span>
           </div>
         )
       }
@@ -656,7 +608,6 @@ function FormComposerContent({
       <form
         onSubmit={(event) => {
           event.preventDefault()
-          void submit()
         }}
         className="flex flex-col gap-4"
       >
@@ -792,9 +743,9 @@ function FormComposerContent({
               </div>
             )}
 
-            {(aiError || error) && (
+            {aiError && (
               <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-white">
-                {aiError || error}
+                {aiError}
               </p>
             )}
           </div>
@@ -950,11 +901,7 @@ function FormComposerContent({
             </p>
           </div>
 
-          {error && (
-            <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-white">
-              {error}
-            </p>
-          )}
+
           </>
         )}
       </form>

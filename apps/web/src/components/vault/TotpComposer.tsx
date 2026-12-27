@@ -1,5 +1,5 @@
 import { ulid } from '@kylrix/protocol'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ShieldCheck } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { useSidebarPanel } from '../sidebar/NativeSidebar'
@@ -7,16 +7,14 @@ import {
   SIDEBAR_INPUT,
   SidebarClearButton,
   SidebarFrame,
-  SidebarGhostButton,
   SidebarLabel,
-  SidebarPrimaryButton,
   SidebarTitleField,
 } from '../sidebar/SidebarChrome'
 import { TITLE_LIMITS, useAutoTitle } from '../sidebar/useAutoTitle'
 import { sealFields, TOTP_FIELDS } from '../../lib/vault-crypto'
 import { workspaceKeyMetadataPatch, workspaceObjectAadsForKey } from '../../lib/workspace-keys'
-import { buildLocalTotpItem, saveLocalTotpItem } from '../../lib/offline/totp-store'
-import { enqueuePending } from '../../lib/local-first/queue'
+import { buildLocalTotpItem, deleteLocalTotpItem, saveLocalTotpItem } from '../../lib/offline/totp-store'
+import { cancelPending, enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
 import { useWorkspace, workspaceScopeId } from '../workspace/WorkspaceProvider'
 import { useVaultSession } from './vault-session-context'
@@ -30,7 +28,7 @@ function TotpComposerContent({
   api: SidebarLayerApi
   onSaved?: () => void
 }) {
-  const { mek, ensureVaultReadyForUse, requireVaultUnlocked, resolveScopeKey } = useVaultSession()
+  const { mek, ensureVaultReadyForUse, resolveScopeKey } = useVaultSession()
   const { active } = useWorkspace()
   const [accountName, setAccountName] = useState('')
   const [secret, setSecret] = useState('')
@@ -46,8 +44,16 @@ function TotpComposerContent({
   const [digits, setDigits] = useState('6')
   const [period, setPeriod] = useState('30')
   const [advanced, setAdvanced] = useState(false)
-  const [busy, setBusy] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [saved, setSaved] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const itemIdRef = useRef(ulid())
+  const notifiedRef = useRef(false)
+  const timerRef = useRef<number | null>(null)
+  const dirtyRef = useRef(false)
+  const savingRef = useRef(false)
+  const valuesRef = useRef({ issuer, accountName, secret, url, algorithm, digits, period })
+  valuesRef.current = { issuer, accountName, secret, url, algorithm, digits, period }
 
   useEffect(() => {
     if (!mek) void ensureVaultReadyForUse().catch(() => undefined)
@@ -63,100 +69,136 @@ function TotpComposerContent({
     setPeriod('30')
     setAdvanced(false)
     setError(null)
+    setSaved(false)
+    const draftId = itemIdRef.current
+    itemIdRef.current = ulid()
+    void deleteLocalTotpItem(draftId).catch(() => undefined)
+    void cancelPending('totp', draftId).catch(() => undefined)
   }
 
-  const submit = () => {
-    if (busy) return
-    if (!issuer.trim()) {
-      setError('Add the service name')
+  const persistDraft = async (typing = true) => {
+    const v = valuesRef.current
+    if (!v.issuer.trim() || !v.accountName.trim() || !v.secret.trim() || savingRef.current) {
+      dirtyRef.current = false
       return
     }
-    if (!accountName.trim()) {
-      setError('Add the account name')
+    const digitsNum = Math.floor(Number(v.digits))
+    const periodNum = Math.floor(Number(v.period))
+    const algorithmNorm = v.algorithm.toUpperCase()
+    if (
+      !Number.isFinite(digitsNum) ||
+      digitsNum < 4 ||
+      digitsNum > 10 ||
+      !Number.isFinite(periodNum) ||
+      periodNum < 10 ||
+      periodNum > 180 ||
+      !['SHA1', 'SHA256', 'SHA512'].includes(algorithmNorm)
+    ) {
+      dirtyRef.current = false
       return
     }
-    if (!secret.trim()) {
-      setError('Paste the setup key')
+    const activeMek = mek ?? (await ensureVaultReadyForUse().catch(() => null))
+    if (!activeMek) {
+      dirtyRef.current = false
+      setError('Unlock your vault to autosave Smart Codes')
       return
     }
-    const digitsNum = Math.floor(Number(digits))
-    const periodNum = Math.floor(Number(period))
-    const algorithmNorm = algorithm.toUpperCase()
-    if (!Number.isFinite(digitsNum) || digitsNum < 4 || digitsNum > 10) {
-      setError('Digits must be between 4 and 10')
-      return
-    }
-    if (!Number.isFinite(periodNum) || periodNum < 10 || periodNum > 180) {
-      setError('Period must be between 10 and 180 seconds')
-      return
-    }
-    if (!['SHA1', 'SHA256', 'SHA512'].includes(algorithmNorm)) {
-      setError('Unsupported algorithm')
-      return
-    }
-    requireVaultUnlocked('Unlock your vault to add a Smart Code', async () => {
-      setBusy(true)
-      setError(null)
-      try {
-        const workspaceId = workspaceScopeId(active)
-        const keyScopeId = active?.id ?? null
-        const itemId = ulid()
-        const resolved = await resolveScopeKey(keyScopeId)
-        const aads = workspaceObjectAadsForKey(resolved, itemId, 2)
-        const { encryptedFields, wrappedDek } = await sealFields(
-          {
-            issuer,
-            accountName,
-            secretKey: secret.trim().replace(/\s+/g, ''),
-            url,
-          },
-          TOTP_FIELDS,
-          resolved.key,
-          undefined,
-          aads?.dataAad,
-          aads?.dekAad,
-        )
-        const account = issuer.trim()
-        const metadata = JSON.stringify({
-          issuer: encryptedFields.issuer ?? null,
-          accountName: encryptedFields.accountName ?? null,
-          url: encryptedFields.url ?? null,
-          algorithm: algorithmNorm,
-          digits: digitsNum,
-          period: periodNum,
-          dek: wrappedDek,
-          isPublic: false,
-          isGuest: false,
-          isShared: false,
-          ...workspaceKeyMetadataPatch(resolved),
-        })
-        const pending = buildLocalTotpItem({
-          id: itemId,
-          issuer: encryptedFields.issuer ?? null,
-          accountName: encryptedFields.accountName ?? null,
-          encryptedSecret: encryptedFields.secretKey ?? '',
-          dek: wrappedDek,
-          metadata,
-          pendingAccount: account,
-          url: encryptedFields.url ?? null,
-          algorithm: algorithmNorm,
-          digits: digitsNum,
-          period: periodNum,
-          workspaceId,
-        })
-        await saveLocalTotpItem(pending)
-        await enqueuePending('totp', pending.id, 'upsert')
-        nudgeSync()
+    savingRef.current = true
+    setSaving(true)
+    try {
+      const workspaceId = workspaceScopeId(active)
+      const keyScopeId = active?.id ?? null
+      const itemId = itemIdRef.current
+      const resolved = await resolveScopeKey(keyScopeId)
+      const aads = workspaceObjectAadsForKey(resolved, itemId, 2)
+      const { encryptedFields, wrappedDek } = await sealFields(
+        {
+          issuer: v.issuer,
+          accountName: v.accountName,
+          secretKey: v.secret.trim().replace(/\s+/g, ''),
+          url: v.url,
+        },
+        TOTP_FIELDS,
+        resolved.key,
+        undefined,
+        aads?.dataAad,
+        aads?.dekAad,
+      )
+      const account = v.issuer.trim()
+      const metadata = JSON.stringify({
+        issuer: encryptedFields.issuer ?? null,
+        accountName: encryptedFields.accountName ?? null,
+        url: encryptedFields.url ?? null,
+        algorithm: algorithmNorm,
+        digits: digitsNum,
+        period: periodNum,
+        dek: wrappedDek,
+        isPublic: false,
+        isGuest: false,
+        isShared: false,
+        ...workspaceKeyMetadataPatch(resolved),
+      })
+      const pending = buildLocalTotpItem({
+        id: itemId,
+        issuer: encryptedFields.issuer ?? null,
+        accountName: encryptedFields.accountName ?? null,
+        encryptedSecret: encryptedFields.secretKey ?? '',
+        dek: wrappedDek,
+        metadata,
+        pendingAccount: account,
+        url: encryptedFields.url ?? null,
+        algorithm: algorithmNorm,
+        digits: digitsNum,
+        period: periodNum,
+        workspaceId,
+      })
+      await saveLocalTotpItem(pending)
+      await enqueuePending('totp', pending.id, 'upsert', { typing })
+      nudgeSync({ typing })
+      if (!notifiedRef.current) {
+        notifiedRef.current = true
         window.dispatchEvent(new CustomEvent('kylrix:totp-changed'))
         onSaved?.()
-        api.close()
-      } catch (caught) {
-        setError(caught instanceof Error ? caught.message : 'Could not save the authenticator')
-      } finally {
-        setBusy(false)
       }
-    })
+      setError(null)
+      setSaved(true)
+      dirtyRef.current = false
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not save the authenticator')
+    } finally {
+      savingRef.current = false
+      setSaving(false)
+    }
   }
+  const persistRef = useRef(persistDraft)
+  persistRef.current = persistDraft
+
+  useEffect(() => {
+    if (!issuer.trim() || !accountName.trim() || !secret.trim()) return
+    dirtyRef.current = true
+    setSaved(false)
+    if (timerRef.current) window.clearTimeout(timerRef.current)
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null
+      void persistRef.current()
+    }, 700)
+    return () => {
+      if (timerRef.current) {
+        window.clearTimeout(timerRef.current)
+        timerRef.current = null
+      }
+    }
+  }, [issuer, accountName, secret, url, algorithm, digits, period])
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) {
+        window.clearTimeout(timerRef.current)
+        timerRef.current = null
+      }
+      if (dirtyRef.current) void persistRef.current(false)
+    }
+  }, [])
 
   return (
     <SidebarFrame
@@ -165,25 +207,16 @@ function TotpComposerContent({
       title="New Smart Code"
       subtitle="Encrypted on this device before saving"
       onClose={() => api.close()}
-      headerActions={<SidebarClearButton onClick={clearAll} disabled={busy} />}
+      headerActions={<SidebarClearButton onClick={clearAll} disabled={saving} />}
       footer={
-        <div className="flex items-center justify-end gap-2">
-          <SidebarGhostButton onClick={() => api.close()}>Cancel</SidebarGhostButton>
-          <SidebarPrimaryButton
-            accent="#6366F1"
-            onClick={submit}
-            disabled={busy || !issuer.trim() || !accountName.trim() || !secret.trim()}
-            className="px-3.5 py-2 text-xs font-extrabold text-[var(--ob-on-tone-fill)]"
-          >
-            {busy ? 'Saving…' : 'Add Smart Code'}
-          </SidebarPrimaryButton>
-        </div>
+        <span className="font-mono text-[10px] text-white">
+          {saving ? 'Saving…' : saved ? 'Saved automatically' : 'Changes save automatically'}
+        </span>
       }
     >
       <form
         onSubmit={(event) => {
           event.preventDefault()
-          submit()
         }}
         className="flex flex-col gap-4"
       >

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ObjectOverflowButton } from '../context-menu/ObjectOverflowButton'
 import {
   Check,
@@ -11,7 +11,6 @@ import {
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import {
   SIDEBAR_INPUT,
-  SidebarDoneButton,
   SidebarFrame,
   SidebarGhostButton,
   SidebarIconAction,
@@ -96,6 +95,12 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   const [shareCopied, setShareCopied] = useState(false)
   const [copied, setCopied] = useState(false)
   const [now, setNow] = useState(() => Date.now())
+  const [editSaved, setEditSaved] = useState(true)
+  const editValuesRef = useRef({ issuer, accountName, secret, url, algorithm, digits, period })
+  editValuesRef.current = { issuer, accountName, secret, url, algorithm, digits, period }
+  const editTimerRef = useRef<number | null>(null)
+  const editDirtyRef = useRef(false)
+  const editInitialSnapshotRef = useRef('')
 
   useEffect(() => {
     if (mek) return
@@ -210,54 +215,64 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     const meta = parseMetadataObject(current.pendingMetadata ?? current.metadata)
     const metaDigits = Number(meta.digits)
     const metaPeriod = Number(meta.period)
-    setIssuer(fields?.issuer ?? '')
-    setAccountName(fields?.accountName ?? '')
-    setSecret(fields?.secretKey ?? '')
-    setUrl(fields?.url ?? '')
-    setAlgorithm(
-      current.algorithm ||
+    const initial = {
+      issuer: fields?.issuer ?? '',
+      accountName: fields?.accountName ?? '',
+      secret: fields?.secretKey ?? '',
+      url: fields?.url ?? '',
+      algorithm:
+        current.algorithm ||
         (typeof meta.algorithm === 'string' && meta.algorithm ? meta.algorithm : 'SHA1'),
-    )
-    setDigits(String(current.digits || (Number.isFinite(metaDigits) ? metaDigits : 6)))
-    setPeriod(String(current.period || (Number.isFinite(metaPeriod) ? metaPeriod : 30)))
+      digits: String(current.digits || (Number.isFinite(metaDigits) ? metaDigits : 6)),
+      period: String(current.period || (Number.isFinite(metaPeriod) ? metaPeriod : 30)),
+    }
+    editInitialSnapshotRef.current = JSON.stringify(initial)
+    editDirtyRef.current = false
+    setEditSaved(true)
+    setIssuer(initial.issuer)
+    setAccountName(initial.accountName)
+    setSecret(initial.secret)
+    setUrl(initial.url)
+    setAlgorithm(initial.algorithm)
+    setDigits(initial.digits)
+    setPeriod(initial.period)
     setError(null)
     setEditing(true)
   }
 
-  const save = async () => {
+  const persistEdit = async (typing = true, finish = false) => {
+    const values = editValuesRef.current
     if (!row || !mek || busy) return
-    if (!issuer.trim() || !accountName.trim() || !secret.trim()) {
-      setError('Issuer, account name, and secure key are required')
+    if (!values.issuer.trim() || !values.accountName.trim() || !values.secret.trim()) {
       return
     }
-    const digitsNum = Math.floor(Number(digits))
-    const periodNum = Math.floor(Number(period))
-    const algorithmNorm = algorithm.toUpperCase()
-    if (!Number.isFinite(digitsNum) || digitsNum < 4 || digitsNum > 10) {
-      setError('Digits must be between 4 and 10')
-      return
-    }
-    if (!Number.isFinite(periodNum) || periodNum < 10 || periodNum > 180) {
-      setError('Period must be between 10 and 180 seconds')
-      return
-    }
-    if (!ALGORITHMS.includes(algorithmNorm as (typeof ALGORITHMS)[number])) {
-      setError('Unsupported algorithm')
+    const digitsNum = Math.floor(Number(values.digits))
+    const periodNum = Math.floor(Number(values.period))
+    const algorithmNorm = values.algorithm.toUpperCase()
+    if (
+      !Number.isFinite(digitsNum) ||
+      digitsNum < 4 ||
+      digitsNum > 10 ||
+      !Number.isFinite(periodNum) ||
+      periodNum < 10 ||
+      periodNum > 180 ||
+      !ALGORITHMS.includes(algorithmNorm as (typeof ALGORITHMS)[number])
+    ) {
       return
     }
     setBusy(true)
     setError(null)
     try {
-      const cleanSecret = secret.trim().replace(/\s+/g, '')
+      const cleanSecret = values.secret.trim().replace(/\s+/g, '')
       const meta = parseWorkspaceObjectKeyMeta(row.pendingMetadata ?? row.metadata)
       const resolved = await resolveScopeKey(meta?.workspaceId ?? row.workspaceId ?? null)
       const aads = workspaceObjectAadsForKey(resolved, row.id, 2)
       const { encryptedFields, wrappedDek } = await sealFields(
         {
-          issuer,
-          accountName,
+          issuer: values.issuer,
+          accountName: values.accountName,
           secretKey: cleanSecret,
-          url,
+          url: values.url,
         },
         TOTP_FIELDS,
         resolved.key,
@@ -265,7 +280,7 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
         aads?.dataAad,
         aads?.dekAad,
       )
-      const account = issuer.trim()
+      const account = values.issuer.trim()
       const baseMeta = row.pendingMetadata ?? row.metadata
       const metadata = mergeMetadataJson(baseMeta, {
         issuer: encryptedFields.issuer ?? null,
@@ -291,21 +306,68 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
         period: periodNum,
       })
       await saveLocalTotpItem(pending)
-      await enqueuePending('totp', row.id, 'upsert')
-      nudgeSync()
+      await enqueuePending('totp', row.id, 'upsert', { typing })
+      nudgeSync({ typing })
       setRow(pending)
       setFields({
-        issuer,
-        accountName,
+        issuer: values.issuer,
+        accountName: values.accountName,
         secretKey: cleanSecret,
-        url,
+        url: values.url,
       })
-      setEditing(false)
+      editInitialSnapshotRef.current = JSON.stringify(values)
+      editDirtyRef.current = false
+      setEditSaved(true)
+      if (finish) setEditing(false)
       window.dispatchEvent(new CustomEvent('kylrix:totp-changed'))
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not save changes')
     } finally {
       setBusy(false)
+    }
+  }
+  const persistEditRef = useRef(persistEdit)
+  persistEditRef.current = persistEdit
+
+  useEffect(() => {
+    if (!editing || !mek) return
+    const values = editValuesRef.current
+    const snapshot = JSON.stringify(values)
+    if (snapshot === editInitialSnapshotRef.current) return
+    editDirtyRef.current = true
+    setEditSaved(false)
+    if (editTimerRef.current) window.clearTimeout(editTimerRef.current)
+    editTimerRef.current = window.setTimeout(() => {
+      editTimerRef.current = null
+      void persistEditRef.current()
+    }, 600)
+    return () => {
+      if (editTimerRef.current) {
+        window.clearTimeout(editTimerRef.current)
+        editTimerRef.current = null
+      }
+    }
+  }, [editing, issuer, accountName, secret, url, algorithm, digits, period, mek])
+
+  useEffect(() => {
+    return () => {
+      if (editTimerRef.current) {
+        window.clearTimeout(editTimerRef.current)
+        editTimerRef.current = null
+      }
+      if (editing && editDirtyRef.current) void persistEditRef.current(false)
+    }
+  }, [editing])
+
+  const finishEdit = () => {
+    if (editTimerRef.current) {
+      window.clearTimeout(editTimerRef.current)
+      editTimerRef.current = null
+    }
+    if (editDirtyRef.current) {
+      void persistEditRef.current(false, true)
+    } else {
+      setEditing(false)
     }
   }
 
@@ -551,25 +613,17 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
         accent="#10B981"
         title="Edit Smart Code"
         subtitle={subtitle}
-        onBack={() => setEditing(false)}
+        onBack={finishEdit}
         onClose={() => api.close()}
         footer={
-          <div className="flex items-center justify-end gap-2">
-            <SidebarGhostButton onClick={() => setEditing(false)}>Cancel</SidebarGhostButton>
-            <SidebarDoneButton
-              label="Save Changes"
-              accent="#6366F1"
-              busy={busy}
-              disabled={!issuer.trim() || !accountName.trim() || !secret.trim()}
-              onClick={() => void save()}
-            />
-          </div>
+          <span className="font-mono text-[10px] text-white">
+            {editSaved ? 'Saved automatically' : 'Saving…'}
+          </span>
         }
       >
         <form
           onSubmit={(event) => {
             event.preventDefault()
-            void save()
           }}
           className="flex flex-col gap-4"
         >

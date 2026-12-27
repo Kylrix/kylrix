@@ -430,6 +430,26 @@ export function NativeSidebarProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [layers.length, close])
 
+  useEffect(() => {
+    if (layers.length === 0) return
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.pointerType === 'mouse' && event.button !== 0) return
+      const target = event.target
+      if (!(target instanceof Element)) return
+      const current = layersRef.current
+      const topLayer = current[current.length - 1]
+      if (!topLayer) return
+      if (topLayer.key === 'object-context-actions') return
+      if (target.closest('[data-native-sidebar-backdrop]')) return
+      if (target.closest('[data-kylrix-context-menu="true"]')) return
+      const clickedLayer = target.closest('[data-native-sidebar-layer]')
+      if (clickedLayer?.getAttribute('data-native-sidebar-layer') === topLayer.key) return
+      closeAt(current.length - 1)
+    }
+    window.addEventListener('pointerdown', onPointerDown, true)
+    return () => window.removeEventListener('pointerdown', onPointerDown, true)
+  }, [layers.length, closeAt])
+
   const top = layers.length > 0 ? layers[layers.length - 1] : null
   const displayLayers = layers.length > 0 ? layers : exitingLayers
 
@@ -505,6 +525,7 @@ export function NativeSidebarHost() {
       <button
         type="button"
         aria-label="Close sidebar"
+        data-native-sidebar-backdrop="true"
         onClick={() => back()}
         className={`fixed inset-0 z-[1340] bg-black/60 backdrop-blur-[2px] transition-opacity duration-300 md:hidden ${
           slideIn && hasOpenLayers ? 'opacity-100' : 'pointer-events-none opacity-0'
@@ -548,6 +569,7 @@ export function NativeSidebarHost() {
         return (
           <aside
             key={layer.key}
+            data-native-sidebar-layer={layer.key}
             aria-label={layer.title || 'Side panel'}
             aria-modal={isTopLayer}
             aria-hidden={!isTopLayer}

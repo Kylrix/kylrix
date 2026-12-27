@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { BookOpen, ExternalLink, Pencil, Pin, Rss, Trash2, X } from 'lucide-react'
+import { BookOpen, ExternalLink, Pencil, Pin, Rss, Trash2 } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
-import { SidebarDoneButton, SidebarFrame, SidebarLabel } from '../sidebar/SidebarChrome'
+import { SidebarFrame, SidebarLabel } from '../sidebar/SidebarChrome'
 import { MarkdownContent } from '../markdown/MarkdownContent'
 import { MarkdownEditor } from '../markdown/MarkdownEditor'
 import { IdentityAvatar } from '../common/IdentityAvatar'
@@ -48,6 +48,7 @@ export function FeedDetailSidebar({
     item && (item.category === 'article' || item.href?.startsWith('/article/')),
   )
   const { open: openLogin } = useLoginDrawer()
+  const [editSaved, setEditSaved] = useState(true)
   const [comments, setComments] = useState<FeedComment[]>([])
   const [commentsLoading, setCommentsLoading] = useState(true)
   const [commentsError, setCommentsError] = useState<string | null>(null)
@@ -56,6 +57,11 @@ export function FeedDetailSidebar({
   const [deletingCommentId, setDeletingCommentId] = useState<string | null>(null)
   const itemRef = useRef<FeedView | null>(item)
   itemRef.current = item
+  const editValuesRef = useRef({ title: editTitle, body: editBody })
+  editValuesRef.current = { title: editTitle, body: editBody }
+  const editTimerRef = useRef<number | null>(null)
+  const editDirtyRef = useRef(false)
+  const editInitialSnapshotRef = useRef('')
   const commentsRef = useRef<HTMLDivElement | null>(null)
   const commentInputRef = useRef<HTMLTextAreaElement | null>(null)
 
@@ -166,47 +172,79 @@ export function FeedDetailSidebar({
     }
   }, [live, editing])
 
-  const persist = async (patch: Partial<Pick<FeedItem, 'title' | 'body' | 'isPinned'>>) => {
+  const persist = async (
+    patch: Partial<Pick<FeedItem, 'title' | 'body' | 'isPinned'>>,
+    typing?: boolean,
+  ) => {
     const base = itemRef.current
     if (!base) return
     const local = buildPendingFeedItemUpdate(base, patch)
     itemRef.current = local
     setItem(local)
     await saveLocalFeedItem(local)
-    await enqueuePending('feed', local.id, 'upsert')
-    nudgeSync()
+    if (typing === undefined) {
+      await enqueuePending('feed', local.id, 'upsert')
+      nudgeSync()
+    } else {
+      await enqueuePending('feed', local.id, 'upsert', { typing })
+      nudgeSync({ typing })
+    }
   }
 
   const startEdit = () => {
     if (!item) return
+    editInitialSnapshotRef.current = JSON.stringify({ title: item.title, body: item.body })
+    editDirtyRef.current = false
+    setEditSaved(true)
     setEditTitle(item.title)
     setEditBody(item.body)
     setEditing(true)
   }
 
-  const cancelEdit = () => {
-    if (!item) return
-    setEditTitle(item.title)
-    setEditBody(item.body)
-    setEditing(false)
-  }
-
-  const saveEdit = async () => {
+  const persistEdit = async (typing = true) => {
     const base = itemRef.current
-    if (!base || busy) return
-    setBusy(true)
-    try {
-      if (isArticleItem) {
-        await persist({ title: editTitle.trim() || 'Untitled article', body: editBody })
-      } else {
-        const title = editBody.replace(/\s+/g, ' ').trim().slice(0, 120) || 'Untitled update'
-        await persist({ title, body: editBody })
-      }
-      setEditing(false)
-    } finally {
-      setBusy(false)
-    }
+    if (!base) return
+    const values = editValuesRef.current
+    const title = isArticleItem
+      ? values.title.trim() || 'Untitled article'
+      : values.body.replace(/\s+/g, ' ').trim().slice(0, 120) || 'Untitled update'
+    await persist({ title, body: values.body }, typing)
+    editDirtyRef.current = false
+    setEditSaved(true)
   }
+  const persistEditRef = useRef(persistEdit)
+  persistEditRef.current = persistEdit
+
+  useEffect(() => {
+    if (!editing) return
+    const snapshot = JSON.stringify({ title: editTitle, body: editBody })
+    if (snapshot === editInitialSnapshotRef.current) return
+    editDirtyRef.current = true
+    setEditSaved(false)
+    if (editTimerRef.current) window.clearTimeout(editTimerRef.current)
+    editTimerRef.current = window.setTimeout(() => {
+      editTimerRef.current = null
+      void persistEditRef.current()
+    }, 200)
+    return () => {
+      if (editTimerRef.current) {
+        window.clearTimeout(editTimerRef.current)
+        editTimerRef.current = null
+      }
+    }
+  }, [editing, editTitle, editBody])
+
+  useEffect(() => {
+    return () => {
+      if (editTimerRef.current) {
+        window.clearTimeout(editTimerRef.current)
+        editTimerRef.current = null
+      }
+      if (editDirtyRef.current && itemRef.current) {
+        void persistEditRef.current(false)
+      }
+    }
+  }, [])
 
   const remove = async () => {
     const current = itemRef.current
@@ -300,23 +338,9 @@ export function FeedDetailSidebar({
       }
       footer={
         editing ? (
-          <div className="flex items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={cancelEdit}
-              disabled={busy}
-              className="flex h-9 items-center gap-1.5 rounded-xl border border-white/20 bg-[var(--ob-surface)] px-3 text-xs font-bold text-white disabled:opacity-40"
-            >
-              <X size={14} />
-              Cancel
-            </button>
-            <SidebarDoneButton
-              onClick={() => void saveEdit()}
-              busy={busy}
-              label="Save changes"
-              accent={item?.coverColor || '#6366F1'}
-            />
-          </div>
+          <span className="font-mono text-[10px] text-white">
+            {editSaved ? 'Saved automatically' : 'Saving…'}
+          </span>
         ) : undefined
       }
     >

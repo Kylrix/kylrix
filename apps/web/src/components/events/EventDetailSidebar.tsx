@@ -15,7 +15,6 @@ import { useNativeSidebar } from '../sidebar/NativeSidebar'
 import { MarkdownEditor } from '../markdown/MarkdownEditor'
 import {
   SidebarCard,
-  SidebarDoneButton,
   SidebarFrame,
   SidebarLabel,
   SidebarTitleField,
@@ -277,31 +276,6 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
     }
   }, [])
 
-  const save = async (target: EventView) => {
-    if (timerRef.current) {
-      window.clearTimeout(timerRef.current)
-      timerRef.current = null
-    }
-    pendingPatchRef.current = null
-    dirtyRef.current = false
-    setBusy(true)
-    const patch = {
-      title,
-      description,
-      startTime,
-      endTime: endTime || startTime,
-      location: location.trim() ? location.trim() : null,
-      meetingUrl: meetingUrl.trim() ? meetingUrl.trim() : null,
-      isAllDay,
-      reminderEnabled,
-    }
-    try {
-      await patchLocal(patch, Boolean(target.shareChanged))
-    } finally {
-      setBusy(false)
-    }
-  }
-
   const shareUrl = (targetId: string) => `${window.location.origin}/events/${targetId}`
 
   const setShared = async (target: EventView, next: boolean): Promise<string | null> => {
@@ -448,20 +422,9 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
       }
       footer={
         event ? (
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-mono text-[10px] text-white">
-              {saved ? 'Saved' : 'Unsaved changes'}
-            </span>
-            <div className="flex items-center gap-2">
-              <SidebarDoneButton
-                onClick={() => void save(event)}
-                busy={busy}
-                disabled={!title.trim() || !startTime}
-                label="Save event"
-                accent="#22C55E"
-              />
-            </div>
-          </div>
+          <span className="font-mono text-[10px] text-white">
+            {saved ? 'Saved automatically' : 'Saving…'}
+          </span>
         ) : undefined
       }
     >

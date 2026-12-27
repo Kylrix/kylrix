@@ -83,7 +83,7 @@ export function ObjectOverflowButton({
             title,
             onOpen,
             onAskSidekick:
-              kind === 'agent'
+              kind === 'agent' || kind === 'form'
                 ? undefined
                 : () =>
                     openObjectSidekick({

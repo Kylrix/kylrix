@@ -5,9 +5,7 @@ import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { MarkdownEditor } from '../markdown/MarkdownEditor'
 import { useSidebarPanel } from '../sidebar/NativeSidebar'
 import {
-  SidebarDoneButton,
   SidebarFrame,
-  SidebarGhostButton,
   SidebarLabel,
   SidebarTitleField,
 } from '../sidebar/SidebarChrome'
@@ -16,6 +14,7 @@ import type { AgentSession } from '../../server/agents'
 import {
   buildLocalAgentMessage,
   buildLocalAgentSession,
+  buildPendingAgentUpdate,
   saveLocalAgentMessage,
   saveLocalAgentSession,
 } from '../../lib/offline/agent-store'
@@ -73,9 +72,10 @@ function AgentComposerContent({
   const { rows: localSessions, ready } = useLocalRows<LocalAgentSession>('agent')
   const [cachedSessions, setCachedSessions] = useState<AgentSession[]>([])
   const [goal, setGoal] = useState('')
-  const [busy, setBusy] = useState(false)
-  const creatingRef = useRef(false)
-  const [error, setError] = useState<string | null>(null)
+  const draftRef = useRef<LocalAgentSession | null>(null)
+  const messageSavedRef = useRef(false)
+  const timerRef = useRef<number | null>(null)
+  const dirtyRef = useRef(false)
   const {
     title: name,
     visible: titleVisible,
@@ -104,30 +104,57 @@ function AgentComposerContent({
     else void router.navigate({ to: '/agents/$id', params: { id } })
   }
 
-  const create = async () => {
-    if (creatingRef.current) return
-    creatingRef.current = true
-    setBusy(true)
-    setError(null)
+  const persistDraft = async (typing = true) => {
     const title = name.trim() || 'New session'
-    try {
-      const local = buildLocalAgentSession({ title, workspaceId: workspaceId ?? null })
-      await saveLocalAgentSession(local)
-      await enqueuePending('agent', local.id, 'upsert')
-      if (goal.trim()) {
-        await saveLocalAgentMessage(buildLocalAgentMessage(local.id, goal.trim()))
-      }
-      nudgeSync()
-      resetTitle()
-      setGoal('')
-      pick(local.id)
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not create the agent')
-    } finally {
-      creatingRef.current = false
-      setBusy(false)
+    if (!title.trim() && !goal.trim()) {
+      dirtyRef.current = false
+      return
     }
+    const base =
+      draftRef.current ??
+      buildLocalAgentSession({ title, workspaceId: workspaceId ?? null })
+    const saved =
+      base === draftRef.current
+        ? buildPendingAgentUpdate(base, { title })
+        : base
+    draftRef.current = saved
+    await saveLocalAgentSession(saved)
+    await enqueuePending('agent', saved.id, 'upsert', { typing })
+    if (goal.trim() && !messageSavedRef.current) {
+      await saveLocalAgentMessage(buildLocalAgentMessage(saved.id, goal.trim()))
+      messageSavedRef.current = true
+    }
+    nudgeSync({ typing })
+    dirtyRef.current = false
   }
+  const persistRef = useRef(persistDraft)
+  persistRef.current = persistDraft
+
+  useEffect(() => {
+    if (!name.trim() && !goal.trim()) return
+    dirtyRef.current = true
+    if (timerRef.current) window.clearTimeout(timerRef.current)
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null
+      void persistRef.current()
+    }, 250)
+    return () => {
+      if (timerRef.current) {
+        window.clearTimeout(timerRef.current)
+        timerRef.current = null
+      }
+    }
+  }, [name, goal])
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) {
+        window.clearTimeout(timerRef.current)
+        timerRef.current = null
+      }
+      if (dirtyRef.current) void persistRef.current(false)
+    }
+  }, [])
 
   return (
     <SidebarFrame
@@ -137,15 +164,9 @@ function AgentComposerContent({
       subtitle="Select an existing session or start a new one"
       onClose={() => api.close()}
       footer={
-        <div className="flex items-center justify-end gap-2">
-          <SidebarGhostButton onClick={() => api.close()}>Cancel</SidebarGhostButton>
-          <SidebarDoneButton
-            onClick={() => void create()}
-            busy={busy}
-            label="Create Agent"
-            accent="#F59E0B"
-          />
-        </div>
+        <span className="font-mono text-[10px] text-white">
+          {name.trim() || goal.trim() ? 'Saved automatically' : 'Changes save automatically'}
+        </span>
       }
     >
       <div className="flex flex-col gap-4">
@@ -172,11 +193,6 @@ function AgentComposerContent({
           </div>
         </div>
 
-        {error && (
-          <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-white">
-            {error}
-          </p>
-        )}
 
         <div className="flex flex-col gap-2">
           <SidebarLabel>Existing sessions</SidebarLabel>

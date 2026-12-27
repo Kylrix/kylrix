@@ -14,7 +14,6 @@ import {
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { useNativeSidebar } from '../sidebar/NativeSidebar'
 import {
-  SidebarDoneButton,
   SidebarFrame,
   SidebarLabel,
   SidebarTitleField,
@@ -261,27 +260,6 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     [api],
   )
 
-  const save = async (target: GoalView) => {
-    if (timerRef.current) {
-      window.clearTimeout(timerRef.current)
-      timerRef.current = null
-    }
-    pendingPatchRef.current = null
-    dirtyRef.current = false
-    setBusy(true)
-    const due = dueDate
-      ? toDateInputValue(dueDate).length === 10
-        ? new Date(`${toDateInputValue(dueDate)}T12:00:00`).toISOString()
-        : dueDate
-      : null
-    const patch = { title, description, status, priority, dueDate: due, tags }
-    try {
-      await patchLocal(patch, Boolean(target.shareChanged))
-    } finally {
-      setBusy(false)
-    }
-  }
-
   const shareUrl = (targetId: string) => `${window.location.origin}/goal/${targetId}`
 
   const setShared = async (target: GoalView, next: boolean): Promise<string | null> => {
@@ -426,20 +404,9 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       }
       footer={
         goal ? (
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-mono text-[10px] text-white">
-              {saved ? 'Saved' : 'Unsaved changes'}
-            </span>
-            <div className="flex items-center gap-2">
-              <SidebarDoneButton
-                onClick={() => void save(goal)}
-                busy={busy}
-                disabled={!title.trim()}
-                label="Save goal"
-                accent="#A855F7"
-              />
-            </div>
-          </div>
+          <span className="font-mono text-[10px] text-white">
+            {saved ? 'Saved automatically' : 'Saving…'}
+          </span>
         ) : undefined
       }
     >

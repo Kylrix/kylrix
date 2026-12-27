@@ -1,5 +1,5 @@
 import { ulid } from '@kylrix/protocol'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ObjectOverflowButton } from '../context-menu/ObjectOverflowButton'
 import {
   Check,
@@ -19,9 +19,7 @@ import { MarkdownEditor } from '../markdown/MarkdownEditor'
 import { MarkdownContent } from '../markdown/MarkdownContent'
 import {
   SIDEBAR_INPUT,
-  SidebarDoneButton,
   SidebarFrame,
-  SidebarGhostButton,
   SidebarIconAction,
   SidebarLabel,
   SidebarTitleField,
@@ -182,6 +180,12 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
   const [busy, setBusy] = useState(false)
   const [shareBusy, setShareBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [editSaved, setEditSaved] = useState(true)
+  const draftRef = useRef(draft)
+  draftRef.current = draft
+  const editTimerRef = useRef<number | null>(null)
+  const editDirtyRef = useRef(false)
+  const editInitialSnapshotRef = useRef('')
 
   useEffect(() => {
     if (mek) return
@@ -285,7 +289,11 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
   }, [row, mek, resolveScopeKey])
 
   const startEdit = () => {
-    setDraft(draftFrom(fields))
+    const initial = draftFrom(fields)
+    editInitialSnapshotRef.current = JSON.stringify(initial)
+    editDirtyRef.current = false
+    setEditSaved(true)
+    setDraft(initial)
     setError(null)
     setEditing(true)
   }
@@ -313,8 +321,9 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
     }))
   }
 
-  const save = async () => {
-    if (!row || !mek || busy || !draft.name.trim()) return
+  const persistEdit = async (typing = true, finish = false) => {
+    const currentDraft = draftRef.current
+    if (!row || !mek || busy || !currentDraft.name.trim()) return
     const rowRecord = row as unknown as Record<string, unknown>
     const hasLockedFields = VAULT_ENCRYPTED_FIELDS.some((field) => {
       const raw = rowRecord[field]
@@ -328,7 +337,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
     setBusy(true)
     setError(null)
     try {
-      const customPayload = draft.customFields
+      const customPayload = currentDraft.customFields
         .map((field) => ({ id: field.id, label: field.label.trim(), value: field.value }))
         .filter((field) => field.label || field.value.trim())
       const customJson = customPayload.length > 0 ? JSON.stringify(customPayload) : ''
@@ -337,17 +346,17 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
       const aads = workspaceObjectAadsForKey(resolved, row.id, 2)
       const { encryptedFields, wrappedDek } = await sealFields(
         {
-          name: draft.name,
-          username: draft.username,
-          password: draft.password,
-          url: draft.url,
-          notes: draft.notes,
+          name: currentDraft.name,
+          username: currentDraft.username,
+          password: currentDraft.password,
+          url: currentDraft.url,
+          notes: currentDraft.notes,
           customFields: customJson,
-          cardNumber: draft.cardNumber,
-          cardholderName: draft.cardholderName,
-          cardExpiry: draft.cardExpiry,
-          cardCVV: draft.cardCVV,
-          cardPIN: draft.cardPIN,
+          cardNumber: currentDraft.cardNumber,
+          cardholderName: currentDraft.cardholderName,
+          cardExpiry: currentDraft.cardExpiry,
+          cardCVV: currentDraft.cardCVV,
+          cardPIN: currentDraft.cardPIN,
         },
         VAULT_ENCRYPTED_FIELDS,
         resolved.key,
@@ -367,7 +376,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
         cardCVV: encryptedFields.cardCVV ?? null,
         cardPIN: encryptedFields.cardPIN ?? null,
       }
-      const nextName = encryptedFields.name ?? draft.name.trim()
+      const nextName = encryptedFields.name ?? currentDraft.name.trim()
       const baseMeta = row.pendingMetadata ?? row.metadata
       const pendingMetadata = mergeMetadataJson(baseMeta, {
         itemType: row.itemType || row.type || 'login',
@@ -381,28 +390,74 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
         pendingMetadata,
       })
       await saveLocalVaultItem(pending)
-      await enqueuePending('vault', row.id, 'upsert')
-      nudgeSync()
+      await enqueuePending('vault', row.id, 'upsert', { typing })
+      nudgeSync({ typing })
       setRow(pending)
       setFields({
-        name: draft.name,
-        username: draft.username,
-        password: draft.password,
-        url: draft.url,
-        notes: draft.notes,
+        name: currentDraft.name,
+        username: currentDraft.username,
+        password: currentDraft.password,
+        url: currentDraft.url,
+        notes: currentDraft.notes,
         customFields: customJson || null,
-        cardNumber: draft.cardNumber,
-        cardholderName: draft.cardholderName,
-        cardExpiry: draft.cardExpiry,
-        cardCVV: draft.cardCVV,
-        cardPIN: draft.cardPIN,
+        cardNumber: currentDraft.cardNumber,
+        cardholderName: currentDraft.cardholderName,
+        cardExpiry: currentDraft.cardExpiry,
+        cardCVV: currentDraft.cardCVV,
+        cardPIN: currentDraft.cardPIN,
       })
-      setEditing(false)
+      editInitialSnapshotRef.current = JSON.stringify(currentDraft)
+      editDirtyRef.current = false
+      setEditSaved(true)
+      if (finish) setEditing(false)
       window.dispatchEvent(new CustomEvent('kylrix:vault-changed'))
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not save changes')
     } finally {
       setBusy(false)
+    }
+  }
+  const persistEditRef = useRef(persistEdit)
+  persistEditRef.current = persistEdit
+
+  useEffect(() => {
+    if (!editing || !mek) return
+    const snapshot = JSON.stringify(draft)
+    if (snapshot === editInitialSnapshotRef.current) return
+    editDirtyRef.current = true
+    setEditSaved(false)
+    if (editTimerRef.current) window.clearTimeout(editTimerRef.current)
+    editTimerRef.current = window.setTimeout(() => {
+      editTimerRef.current = null
+      void persistEditRef.current()
+    }, 600)
+    return () => {
+      if (editTimerRef.current) {
+        window.clearTimeout(editTimerRef.current)
+        editTimerRef.current = null
+      }
+    }
+  }, [editing, draft, mek])
+
+  useEffect(() => {
+    return () => {
+      if (editTimerRef.current) {
+        window.clearTimeout(editTimerRef.current)
+        editTimerRef.current = null
+      }
+      if (editing && editDirtyRef.current) void persistEditRef.current(false)
+    }
+  }, [editing])
+
+  const finishEdit = () => {
+    if (editTimerRef.current) {
+      window.clearTimeout(editTimerRef.current)
+      editTimerRef.current = null
+    }
+    if (editDirtyRef.current) {
+      void persistEditRef.current(false, true)
+    } else {
+      setEditing(false)
     }
   }
 
@@ -651,25 +706,17 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
         accent="#10B981"
         title={`Edit ${title}`}
         subtitle={vaultTypeLabel(row)}
-        onBack={() => setEditing(false)}
+        onBack={finishEdit}
         onClose={() => api.close()}
         footer={
-          <div className="flex items-center justify-end gap-2">
-            <SidebarGhostButton onClick={() => setEditing(false)}>Cancel</SidebarGhostButton>
-            <SidebarDoneButton
-              label="Save changes"
-              accent="#6366F1"
-              busy={busy}
-              disabled={!draft.name.trim()}
-              onClick={() => void save()}
-            />
-          </div>
+          <span className="font-mono text-[10px] text-white">
+            {editSaved ? 'Saved automatically' : 'Saving…'}
+          </span>
         }
       >
         <form
           onSubmit={(event) => {
             event.preventDefault()
-            void save()
           }}
           className="flex flex-col gap-4"
         >

@@ -12,7 +12,6 @@ import {
   Pencil,
   Send,
   Settings2,
-  Sparkles,
   Unlock,
 } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
@@ -36,7 +35,6 @@ import { SyncStatusDot } from '../common/SyncStatusDot'
 import { ObjectMetadataCard } from '../common/ObjectMetadataCard'
 import { useLiveObjectRow } from '../../lib/local-first/hooks'
 import { useShareSidebar } from '../share/ShareSidebarProvider'
-import { openObjectSidekick } from '../../lib/agents/open-object-sidekick'
 import { discardObjectAgentSessions } from '../../server/object-agent-sessions'
 import { FormAnswerControl } from './FormAnswerControl'
 import { FormComposer } from './FormComposer'
@@ -437,21 +435,6 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       headerActions={
         form ? (
           <>
-            <button
-              type="button"
-              onClick={() =>
-                openObjectSidekick({
-                  targetType: 'form',
-                  targetId: form.id,
-                  title: form.title || 'Untitled form',
-                  workspaceId: form.workspaceId ?? null,
-                })
-              }
-              title="Ask Sidekick about this form"
-              className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white transition-all hover:border-[var(--ob-border-strong)]"
-            >
-              <Sparkles size={14} />
-            </button>
             <button
               type="button"
               onClick={() => openSharePanel(form)}

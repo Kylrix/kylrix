@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ogImageUrl, pageHead, plainExcerpt } from '../lib/site-meta'
 import { ObjectOverflowButton } from '../components/context-menu/ObjectOverflowButton'
 import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-router'
@@ -217,6 +217,24 @@ function EventDetailContent() {
   const [offlineMeetingUrl, setOfflineMeetingUrl] = useState('')
   const [offlineAllDay, setOfflineAllDay] = useState(false)
   const localMode = !event && (offline || !signedIn)
+  const saveFnRef = useRef<(() => void) | null>(null)
+  const saveTimerRef = useRef<number | null>(null)
+  const scheduleAutosave = () => {
+    if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current)
+    saveTimerRef.current = window.setTimeout(() => {
+      saveTimerRef.current = null
+      saveFnRef.current?.()
+    }, 500)
+  }
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current) {
+        window.clearTimeout(saveTimerRef.current)
+        saveTimerRef.current = null
+      }
+      saveFnRef.current?.()
+    }
+  }, [])
 
   useEffect(() => {
     if (loaderData.fromServer) {
@@ -402,6 +420,9 @@ function EventDetailContent() {
     } finally {
       setBusy(false)
     }
+  }
+  saveFnRef.current = () => {
+    void saveOffline()
   }
 
   if (!hydrated && !event && !shared) {
@@ -589,7 +610,10 @@ function EventDetailContent() {
             </div>
             <input
               value={offlineTitle}
-              onChange={(input) => setOfflineTitle(input.target.value)}
+              onChange={(input) => {
+                setOfflineTitle(input.target.value)
+                scheduleAutosave()
+              }}
               placeholder="Event title"
               maxLength={206}
               className="w-full bg-transparent text-3xl font-extrabold tracking-tight text-white outline-none placeholder:text-[var(--ob-text-strong)] [font-family:var(--font-display)]"
@@ -598,13 +622,19 @@ function EventDetailContent() {
               <input
                 type="datetime-local"
                 value={offlineStart}
-                onChange={(input) => setOfflineStart(input.target.value)}
+                onChange={(input) => {
+                  setOfflineStart(input.target.value)
+                  scheduleAutosave()
+                }}
                 className={inputClass}
               />
               <input
                 type="datetime-local"
                 value={offlineEnd}
-                onChange={(input) => setOfflineEnd(input.target.value)}
+                onChange={(input) => {
+                  setOfflineEnd(input.target.value)
+                  scheduleAutosave()
+                }}
                 className={inputClass}
               />
             </div>
@@ -612,7 +642,10 @@ function EventDetailContent() {
               <input
                 type="checkbox"
                 checked={offlineAllDay}
-                onChange={(input) => setOfflineAllDay(input.target.checked)}
+                onChange={(input) => {
+                  setOfflineAllDay(input.target.checked)
+                  scheduleAutosave()
+                }}
                 className="accent-[#6366F1]"
               />
               All day
@@ -620,33 +653,37 @@ function EventDetailContent() {
             <div className="mt-3 flex flex-col gap-2">
               <input
                 value={offlineLocation}
-                onChange={(input) => setOfflineLocation(input.target.value)}
+                onChange={(input) => {
+                  setOfflineLocation(input.target.value)
+                  scheduleAutosave()
+                }}
                 placeholder="Location"
                 className={inputClass}
               />
               <input
                 value={offlineMeetingUrl}
-                onChange={(input) => setOfflineMeetingUrl(input.target.value)}
+                onChange={(input) => {
+                  setOfflineMeetingUrl(input.target.value)
+                  scheduleAutosave()
+                }}
                 placeholder="Meeting link"
                 className={inputClass}
               />
             </div>
             <MarkdownEditor
               value={offlineDescription}
-              onChange={setOfflineDescription}
+              onChange={(next) => {
+                setOfflineDescription(next)
+                scheduleAutosave()
+              }}
               placeholder="What is this about?"
               minHeight={140}
               className="mt-3 text-[15px] leading-7 text-white"
             />
             <div className="mt-4 flex items-center justify-end gap-2 border-t border-white/[0.08] pt-4">
-              <button
-                type="button"
-                onClick={() => void saveOffline()}
-                disabled={busy || !offlineTitle.trim() || !offlineStart}
-                className="rounded-xl bg-[#6366F1] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
-              >
-                {busy ? 'Saving…' : 'Save'}
-              </button>
+              <span className="text-xs text-white">
+                {busy ? 'Saving…' : 'Saved automatically'}
+              </span>
             </div>
           </div>
         </div>
@@ -692,6 +729,9 @@ function EventDetailContent() {
     } finally {
       setBusy(false)
     }
+  }
+  saveFnRef.current = () => {
+    void save()
   }
 
   const toggleReminder = async () => {
@@ -864,6 +904,7 @@ function EventDetailContent() {
             onChange={(input) => {
               setTitle(input.target.value)
               setSaved(false)
+              scheduleAutosave()
             }}
             placeholder="Event title"
             maxLength={206}
@@ -874,6 +915,7 @@ function EventDetailContent() {
             onChange={(next) => {
               setDescription(next)
               setSaved(false)
+              scheduleAutosave()
             }}
             placeholder="Agenda, notes, or context"
             minHeight={140}
@@ -889,6 +931,7 @@ function EventDetailContent() {
                 onChange={(input) => {
                   setStartTime(input.target.value)
                   setSaved(false)
+                  scheduleAutosave()
                 }}
                 className={inputClass}
               />
@@ -901,6 +944,7 @@ function EventDetailContent() {
                 onChange={(input) => {
                   setEndTime(input.target.value)
                   setSaved(false)
+                  scheduleAutosave()
                 }}
                 className={inputClass}
               />
@@ -912,6 +956,7 @@ function EventDetailContent() {
                 onChange={(input) => {
                   setIsAllDay(input.target.checked)
                   setSaved(false)
+                  scheduleAutosave()
                 }}
                 className="accent-[#6366F1]"
               />
@@ -927,6 +972,7 @@ function EventDetailContent() {
                 onChange={(input) => {
                   setLocation(input.target.value)
                   setSaved(false)
+                  scheduleAutosave()
                 }}
                 placeholder="Where is it?"
                 maxLength={300}
@@ -940,6 +986,7 @@ function EventDetailContent() {
                 onChange={(input) => {
                   setMeetingUrl(input.target.value)
                   setSaved(false)
+                  scheduleAutosave()
                 }}
                 placeholder="Video call or meeting link"
                 type="url"
@@ -953,19 +1000,9 @@ function EventDetailContent() {
             <span className="text-[11px] font-medium text-white">
               {formatDateLabel(current.startTime)} · {formatTimeLabel(current.startTime, current.isAllDay)}
             </span>
-            <div className="flex items-center gap-2">
-              {saved && (
-                <span className="text-xs text-white">Saved</span>
-              )}
-              <button
-                type="button"
-                onClick={() => void save()}
-                disabled={busy || !title.trim() || !startTime}
-                className="rounded-xl bg-[#6366F1] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#5254E8] disabled:opacity-50"
-              >
-                {busy ? 'Saving…' : 'Save'}
-              </button>
-            </div>
+            <span className="text-xs text-white">
+              {busy ? 'Saving…' : 'Saved automatically'}
+            </span>
           </div>
         </div>
 

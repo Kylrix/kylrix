@@ -7,9 +7,7 @@ import { useSidebarPanel } from '../sidebar/NativeSidebar'
 import {
   SidebarCard,
   SidebarClearButton,
-  SidebarDoneButton,
   SidebarFrame,
-  SidebarGhostButton,
   SidebarLabel,
   SidebarTitleField,
 } from '../sidebar/SidebarChrome'
@@ -17,9 +15,11 @@ import { TITLE_LIMITS, useAutoTitle } from '../sidebar/useAutoTitle'
 import type { FlowStep } from '../../server/flows'
 import {
   buildLocalFlow,
+  deleteLocalFlow,
   saveLocalFlow,
 } from '../../lib/offline/flow-store'
-import { enqueuePending } from '../../lib/local-first/queue'
+import type { LocalFlow } from '../../lib/offline/flow-store'
+import { cancelPending, enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
 import {
   getStoredActiveWorkspaceId,
@@ -98,8 +98,6 @@ function FlowComposerContent({
   const [kind, setKind] = useState<(typeof FLOW_KINDS)[number]>('automation')
   const [triggers, setTriggers] = useState<FlowDraftTrigger[]>(defaultTriggers)
   const [steps, setSteps] = useState<FlowDraftStep[]>(defaultSteps)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const [assistPrompt, setAssistPrompt] = useState('')
   const [assistBusy, setAssistBusy] = useState(false)
   const [assistNote, setAssistNote] = useState<string | null>(null)
@@ -107,6 +105,9 @@ function FlowComposerContent({
   const [templateNotice, setTemplateNotice] = useState<string | null>(null)
   const objectIdRef = useRef(ulid())
   const aiUsedRef = useRef(false)
+  const draftRef = useRef<LocalFlow | null>(null)
+  const timerRef = useRef<number | null>(null)
+  const dirtyRef = useRef(false)
   const firstTrigger = triggers.map((row) => row.title ?? '').find(Boolean) ?? ''
   const autoSource = description.trim() ? description : firstTrigger
   const {
@@ -135,22 +136,6 @@ function FlowComposerContent({
     )
   }
 
-  useEffect(() => {
-    return () => {
-      if (!aiUsedRef.current) return
-      const targetId = objectIdRef.current
-      aiUsedRef.current = false
-      void discardObjectAgentSessions({ data: { targetType: 'flow', targetId } }).catch(
-        () => undefined,
-      )
-    }
-  }, [])
-
-  const close = () => {
-    discardAiSessions()
-    onClose()
-    api.close()
-  }
 
   const reset = () => {
     resetTitle()
@@ -158,16 +143,27 @@ function FlowComposerContent({
     setKind('automation')
     setTriggers(defaultTriggers())
     setSteps(defaultSteps())
-    setError(null)
     setAssistPrompt('')
     setAssistNote(null)
     setAssistIssues([])
     setTemplateNotice(null)
+    draftRef.current = null
+    dirtyRef.current = false
     objectIdRef.current = ulid()
     aiUsedRef.current = false
   }
 
   const clearDraft = () => {
+    if (timerRef.current) {
+      window.clearTimeout(timerRef.current)
+      timerRef.current = null
+    }
+    const draft = draftRef.current
+    draftRef.current = null
+    if (draft) {
+      void deleteLocalFlow(draft.id).catch(() => undefined)
+      void cancelPending('flow', draft.id).catch(() => undefined)
+    }
     discardAiSessions()
     reset()
   }
@@ -180,7 +176,6 @@ function FlowComposerContent({
     setTriggers(cloned.triggers)
     setSteps(cloned.steps)
     setTemplateNotice(`Loaded template: ${template.name}. Adjust anything you like.`)
-    setError(null)
     setAssistIssues([])
   }
 
@@ -215,7 +210,7 @@ function FlowComposerContent({
     }
   }
 
-  const submit = async () => {
+  const persistDraft = async (typing = true): Promise<LocalFlow | null> => {
     const nextSteps = steps
       .map((step) => sanitizeFlowStep(step))
       .filter((step): step is FlowDraftStep => Boolean(step)) as FlowStep[]
@@ -223,36 +218,79 @@ function FlowComposerContent({
       .map((trigger) => sanitizeFlowTrigger(trigger))
       .filter((trigger): trigger is FlowDraftTrigger => Boolean(trigger)) as FlowStep[]
     const validation = validateFlowDraft({ steps: nextSteps, triggers: nextTriggers })
-    if (validation.length > 0) {
-      setError(validation[0])
-      return
+    const hasContent = Boolean(name.trim() || description.trim() || nextSteps.length > 0)
+    if (!hasContent) {
+      dirtyRef.current = false
+      return null
     }
-    setBusy(true)
-    setError(null)
-    try {
-      const local = buildLocalFlow({
+    const base =
+      draftRef.current ??
+      buildLocalFlow({
         id: objectIdRef.current,
         name,
         description,
         kind,
         workspaceId: activeWorkspaceId,
       })
-      const saved = {
-        ...local,
-        detailSteps: nextSteps,
-        detailTriggers: nextTriggers,
-        stepCount: nextSteps.length,
-        triggerCount: nextTriggers.length,
-      }
-      await saveLocalFlow(saved)
-      await enqueuePending('flow', saved.id, 'upsert')
-      nudgeSync()
-      onSaved?.()
-      reset()
-      close()
-    } finally {
-      setBusy(false)
+    const saved: LocalFlow = {
+      ...base,
+      name: name.trim().slice(0, 200) || base.name,
+      description: String(description).slice(0, 20_000),
+      kind,
+      workspaceId: activeWorkspaceId,
+      detailSteps: nextSteps,
+      detailTriggers: nextTriggers,
+      stepCount: nextSteps.length,
+      triggerCount: nextTriggers.length,
+      updatedAt: new Date().toISOString(),
+      localOnly: true,
+      pendingAction: 'create',
     }
+    draftRef.current = saved
+    await saveLocalFlow(saved)
+    if (name.trim() && validation.length === 0) {
+      await enqueuePending('flow', saved.id, 'upsert', { typing })
+      nudgeSync({ typing })
+      onSaved?.()
+    } else {
+      await cancelPending('flow', saved.id)
+    }
+    dirtyRef.current = false
+    return saved
+  }
+  const persistRef = useRef(persistDraft)
+  persistRef.current = persistDraft
+
+  useEffect(() => {
+    const hasContent = Boolean(name.trim() || description.trim() || steps.length > 0)
+    if (!hasContent && !draftRef.current) return
+    dirtyRef.current = true
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null
+      void persistRef.current()
+    }, 180)
+    return () => {
+      if (timerRef.current) {
+        window.clearTimeout(timerRef.current)
+        timerRef.current = null
+      }
+    }
+  }, [name, description, kind, triggers, steps, activeWorkspaceId])
+
+  useEffect(() => {
+    return () => {
+      if (dirtyRef.current) void persistRef.current(false)
+    }
+  }, [])
+
+  const close = () => {
+    if (timerRef.current) {
+      window.clearTimeout(timerRef.current)
+      timerRef.current = null
+    }
+    if (dirtyRef.current) void persistRef.current(false)
+    onClose()
+    api.close()
   }
 
   return (
@@ -262,25 +300,18 @@ function FlowComposerContent({
       title="New Flow"
       subtitle="Triggers, steps, and what it should do"
       onClose={() => close()}
-      headerActions={<SidebarClearButton onClick={clearDraft} disabled={busy || assistBusy} />}
+      headerActions={<SidebarClearButton onClick={clearDraft} disabled={assistBusy} />}
       footer={
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="font-mono text-[10px] text-white">
             {steps.length} steps · {triggers.length} triggers
             {issues.length > 0 ? ` · ${issues.length} to fix` : ''}
           </span>
-          <div className="flex items-center gap-2">
-            <SidebarGhostButton onClick={close} disabled={busy}>
-              Cancel
-            </SidebarGhostButton>
-            <SidebarDoneButton
-              onClick={() => void submit()}
-              busy={busy}
-              disabled={!name.trim() || assistBusy || issues.length > 0}
-              label="Create flow"
-              accent="#A855F7"
-            />
-          </div>
+          <span className="font-mono text-[10px] text-white">
+            {name.trim() || description.trim() || steps.length > 0
+              ? 'Saved automatically'
+              : 'Changes save automatically'}
+          </span>
         </div>
       }
     >
@@ -331,7 +362,7 @@ function FlowComposerContent({
             <button
               type="button"
               onClick={() => void draftWithAi()}
-              disabled={assistBusy || busy || !assistPrompt.trim()}
+              disabled={assistBusy || !assistPrompt.trim()}
               className="flex items-center gap-1.5 rounded-lg border border-[#A855F7]/50 bg-[#A855F7]/15 px-2.5 py-1.5 text-[11px] font-bold text-white disabled:opacity-40"
             >
               <Sparkles size={12} /> {assistBusy ? 'Drafting…' : 'Draft flow'}
@@ -392,9 +423,9 @@ function FlowComposerContent({
           </button>
         )}
 
-        {error && (
-          <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-white">
-            {error}
+        {issues.length > 0 && (
+          <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-white">
+            {issues[0]}
           </p>
         )}
       </div>

@@ -4,9 +4,7 @@ import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { useNativeSidebar, useSidebarPanel } from '../sidebar/NativeSidebar'
 import {
   SidebarClearButton,
-  SidebarDoneButton,
   SidebarFrame,
-  SidebarGhostButton,
   SidebarLabel,
   SidebarTitleField,
 } from '../sidebar/SidebarChrome'
@@ -40,11 +38,9 @@ const PRIORITY_COLORS: Record<string, string> = {
 function GoalComposerContent({
   api,
   workspaceId,
-  onLocalSaved,
 }: {
   api: SidebarLayerApi
   workspaceId: string | null
-  onLocalSaved?: (goal: Goal) => void
 }) {
   const sidebar = useNativeSidebar()
   const [description, setDescription] = useState('')
@@ -56,11 +52,8 @@ function GoalComposerContent({
     autoSource,
     TITLE_LIMITS.goal,
   )
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
   const draftRef = useRef<LocalGoal | null>(null)
   const timerRef = useRef<number | null>(null)
-  const skipCleanupRef = useRef(false)
   const valuesRef = useRef({ title, description, priority, dueDate, tags, workspaceId })
   valuesRef.current = { title, description, priority, dueDate, tags, workspaceId }
 
@@ -87,7 +80,6 @@ function GoalComposerContent({
     setPriority('medium')
     setDueDate('')
     setTags([])
-    setError(null)
   }
 
   const discardDraft = () => {
@@ -116,7 +108,7 @@ function GoalComposerContent({
     resetFields()
   }
 
-  const persistDraft = async (): Promise<LocalGoal | null> => {
+  const persistDraft = async (typing = true): Promise<LocalGoal | null> => {
     const v = valuesRef.current
     const existing = draftRef.current
     const hasContent = Boolean(v.title.trim() || v.description.trim() || v.tags.length > 0)
@@ -147,8 +139,8 @@ function GoalComposerContent({
     draftRef.current = draft
     await saveLocalGoal(draft)
     if (titleValue) {
-      await enqueuePending('goal', draft.id, 'upsert', { typing: true })
-      nudgeSync({ typing: true })
+      await enqueuePending('goal', draft.id, 'upsert', { typing })
+      nudgeSync({ typing })
     } else {
       await cancelPending('goal', draft.id)
     }
@@ -175,8 +167,7 @@ function GoalComposerContent({
 
   useEffect(() => {
     return () => {
-      if (skipCleanupRef.current) return
-      void persistRef.current()
+      void persistRef.current(false)
     }
   }, [])
 
@@ -215,31 +206,6 @@ function GoalComposerContent({
     })
   }
 
-  const submit = async () => {
-    if (busy) return
-    if (!title.trim()) return
-    setError(null)
-    setBusy(true)
-    try {
-      if (timerRef.current) {
-        window.clearTimeout(timerRef.current)
-        timerRef.current = null
-      }
-      const saved = (await persistDraft())!
-      await enqueuePending('goal', saved.id, 'upsert')
-      nudgeSync()
-      onLocalSaved?.(saved)
-      skipCleanupRef.current = true
-      draftRef.current = null
-      resetFields()
-      api.close()
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not save the goal')
-    } finally {
-      setBusy(false)
-    }
-  }
-
   return (
     <SidebarFrame
       icon={<Target size={15} />}
@@ -247,24 +213,16 @@ function GoalComposerContent({
       title="Create Goal"
       subtitle="Track something you want to finish"
       onClose={() => api.close()}
-      headerActions={<SidebarClearButton onClick={clearAll} disabled={busy} />}
+      headerActions={<SidebarClearButton onClick={clearAll} />}
       footer={
-        <div className="flex items-center justify-end gap-2">
-          <SidebarGhostButton onClick={() => api.close()}>Cancel</SidebarGhostButton>
-          <SidebarDoneButton
-            onClick={() => void submit()}
-            busy={busy}
-            disabled={!title.trim()}
-            label="Save goal"
-            accent="#A855F7"
-          />
-        </div>
+        <span className="font-mono text-[10px] text-white">
+          {title.trim() ? 'Saved automatically' : 'Changes save automatically'}
+        </span>
       }
     >
       <form
         onSubmit={(event) => {
           event.preventDefault()
-          void submit()
         }}
         className="flex flex-col gap-4"
       >
@@ -395,11 +353,6 @@ function GoalComposerContent({
           </div>
         </div>
 
-        {error && (
-          <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-white">
-            {error}
-          </p>
-        )}
       </form>
     </SidebarFrame>
   )
@@ -409,12 +362,10 @@ export function GoalComposer({
   open,
   onClose,
   workspaceId,
-  onLocalSaved,
 }: {
   open: boolean
   onClose: () => void
   workspaceId: string | null
-  onLocalSaved?: (goal: Goal) => void
 }) {
   useSidebarPanel(open, {
     key: 'goal-composer',
@@ -423,11 +374,7 @@ export function GoalComposer({
     mobileHeight: 92,
     onClose,
     render: (api) => (
-      <GoalComposerContent
-        api={api}
-        workspaceId={workspaceId}
-        onLocalSaved={onLocalSaved}
-      />
+      <GoalComposerContent api={api} workspaceId={workspaceId} />
     ),
   })
   return null

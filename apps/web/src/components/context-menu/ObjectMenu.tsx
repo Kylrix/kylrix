@@ -57,7 +57,7 @@ export function buildObjectMenuItems(options: ObjectMenuOptions): ContextMenuIte
     })
   }
 
-  if (options.onAskSidekick && options.kind !== 'agent') {
+  if (options.onAskSidekick && options.kind !== 'agent' && options.kind !== 'form') {
     items.push({
       label: 'Ask Sidekick',
       icon: <Sparkles size={16} />,

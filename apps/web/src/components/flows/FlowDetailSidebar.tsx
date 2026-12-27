@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ObjectOverflowButton } from '../context-menu/ObjectOverflowButton'
 import { Globe, GlobeLock, Layers, Play, Workflow, Zap } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
@@ -6,9 +6,7 @@ import { MarkdownContent } from '../markdown/MarkdownContent'
 import { MarkdownEditor } from '../markdown/MarkdownEditor'
 import {
   SidebarCard,
-  SidebarDoneButton,
   SidebarFrame,
-  SidebarGhostButton,
   SidebarLabel,
   SidebarTitleField,
 } from '../sidebar/SidebarChrome'
@@ -86,6 +84,15 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   const [builderSteps, setBuilderSteps] = useState<FlowDraftStep[]>([])
   const [builderTriggers, setBuilderTriggers] = useState<FlowDraftTrigger[]>([])
   const [builderIssues, setBuilderIssues] = useState<string[]>([])
+  const flowRef = useRef<FlowView | null>(flow)
+  flowRef.current = flow
+  const editingRef = useRef(editing)
+  editingRef.current = editing
+  const editValuesRef = useRef({ name, description, builderSteps, builderTriggers })
+  editValuesRef.current = { name, description, builderSteps, builderTriggers }
+  const editTimerRef = useRef<number | null>(null)
+  const editDirtyRef = useRef(false)
+  const editInitialSnapshotRef = useRef('')
   const flowOptions = (readCacheSync<Flow>('flows')?.items ?? []).map((row) => ({
     id: row.id,
     name: row.name,
@@ -172,6 +179,13 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   }, [liveFlow, flow])
 
   const startEdit = (target: FlowView) => {
+    editInitialSnapshotRef.current = JSON.stringify({
+      name: target.name,
+      description: target.description,
+      steps: target.steps,
+      triggers: target.triggers,
+    })
+    editDirtyRef.current = false
     setName(target.name)
     setDescription(target.description)
     setBuilderSteps(
@@ -194,42 +208,115 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       steps?: FlowDraftStep[]
       triggers?: FlowDraftTrigger[]
     },
+    options?: { typing?: boolean; enqueue?: boolean },
   ) => {
     const local = buildPendingFlowUpdate(target, patch)
     await saveLocalFlow(local)
-    await enqueuePending('flow', target.id, 'upsert')
-    nudgeSync()
+    if (options?.enqueue !== false) {
+      if (options?.typing === undefined) {
+        await enqueuePending('flow', target.id, 'upsert')
+        nudgeSync()
+      } else {
+        await enqueuePending('flow', target.id, 'upsert', { typing: options.typing })
+        nudgeSync({ typing: options.typing })
+      }
+    }
     setFlow({
       ...target,
       ...patch,
+      name: local.name,
+      description: local.description,
       steps: patch.steps ?? target.steps,
       triggers: patch.triggers ?? target.triggers,
       stepCount: (patch.steps ?? target.steps).length,
       triggerCount: (patch.triggers ?? target.triggers).length,
+      updatedAt: local.updatedAt,
       localOnly: true,
     })
     setSaved(true)
   }
 
-  const saveEdit = async (target: FlowView) => {
-    const issues = validateFlowDraft({ steps: builderSteps, triggers: builderTriggers })
-    if (issues.length > 0) {
-      setBuilderIssues(issues)
+  const persistEdit = async (typing = true) => {
+    const target = flowRef.current
+    if (!target) return
+    const values = editValuesRef.current
+    const issues = validateFlowDraft({
+      steps: values.builderSteps,
+      triggers: values.builderTriggers,
+    })
+    setBuilderIssues(issues)
+    const nextName = values.name.trim().slice(0, 200) || target.name
+    if (!values.name.trim() || issues.length > 0) {
+      const local = buildPendingFlowUpdate(target, {
+        name: nextName,
+        description: values.description,
+        steps: values.builderSteps,
+        triggers: values.builderTriggers,
+      })
+      await saveLocalFlow(local)
+      setFlow({
+        ...target,
+        name: local.name,
+        description: local.description,
+        steps: values.builderSteps,
+        triggers: values.builderTriggers,
+        stepCount: values.builderSteps.length,
+        triggerCount: values.builderTriggers.length,
+        updatedAt: local.updatedAt,
+        localOnly: true,
+      })
+      editDirtyRef.current = false
       return
     }
-    setBusy(true)
-    try {
-      await patchLocal(target, {
-        name: name.trim(),
-        description,
-        steps: builderSteps,
-        triggers: builderTriggers,
-      })
-      setEditing(false)
-    } finally {
-      setBusy(false)
-    }
+    await patchLocal(
+      target,
+      {
+        name: values.name.trim(),
+        description: values.description,
+        steps: values.builderSteps,
+        triggers: values.builderTriggers,
+      },
+      { typing },
+    )
+    editDirtyRef.current = false
   }
+  const persistEditRef = useRef(persistEdit)
+  persistEditRef.current = persistEdit
+
+  useEffect(() => {
+    if (!editing) return
+    const snapshot = JSON.stringify({
+      name,
+      description,
+      steps: builderSteps,
+      triggers: builderTriggers,
+    })
+    if (snapshot === editInitialSnapshotRef.current) return
+    editDirtyRef.current = true
+    if (editTimerRef.current) window.clearTimeout(editTimerRef.current)
+    editTimerRef.current = window.setTimeout(() => {
+      editTimerRef.current = null
+      void persistEditRef.current()
+    }, 200)
+    return () => {
+      if (editTimerRef.current) {
+        window.clearTimeout(editTimerRef.current)
+        editTimerRef.current = null
+      }
+    }
+  }, [editing, name, description, builderSteps, builderTriggers])
+
+  useEffect(() => {
+    return () => {
+      if (editTimerRef.current) {
+        window.clearTimeout(editTimerRef.current)
+        editTimerRef.current = null
+      }
+      if (editingRef.current && editDirtyRef.current) {
+        void persistEditRef.current(false)
+      }
+    }
+  }, [])
 
   const shareUrl = (targetId: string) => `${window.location.origin}/flow/${targetId}`
 
@@ -347,17 +434,18 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       }
       footer={
         editing && flow ? (
-          <div className="flex items-center justify-end gap-2">
-            <SidebarGhostButton onClick={() => setEditing(false)} disabled={busy}>
-              Cancel
-            </SidebarGhostButton>
-            <SidebarDoneButton
-              onClick={() => void saveEdit(flow)}
-              busy={busy}
-              disabled={!name.trim()}
-              label="Save flow"
-              accent="#A855F7"
-            />
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-mono text-[10px] text-white">
+              {builderIssues.length > 0
+                ? `${builderIssues.length} to fix`
+                : saved
+                  ? 'Saved automatically'
+                  : 'Saving…'}
+            </span>
+            <span className="font-mono text-[10px] text-white">
+              {builderSteps.length} {builderSteps.length === 1 ? 'step' : 'steps'} ·{' '}
+              {builderTriggers.length} {builderTriggers.length === 1 ? 'trigger' : 'triggers'}
+            </span>
           </div>
         ) : flow ? (
           <div className="flex items-center justify-between gap-2">

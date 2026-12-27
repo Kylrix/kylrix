@@ -1,5 +1,5 @@
 import { ogImageUrl, pageHead, plainExcerpt } from '../lib/site-meta'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ObjectOverflowButton } from '../components/context-menu/ObjectOverflowButton'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { ArrowLeft, Bell, BellOff, Globe, GlobeLock, Target } from 'lucide-react'
@@ -118,6 +118,24 @@ function GoalDetailPage() {
   const [offlineDueDate, setOfflineDueDate] = useState(initialCached?.dueDate?.slice(0, 10) ?? '')
   const localMode = offline || !signedIn
   const liveGoal = useLiveObjectRow<LiveGoal>('goal', id)
+  const saveFnRef = useRef<(() => void) | null>(null)
+  const saveTimerRef = useRef<number | null>(null)
+  const scheduleAutosave = () => {
+    if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current)
+    saveTimerRef.current = window.setTimeout(() => {
+      saveTimerRef.current = null
+      saveFnRef.current?.()
+    }, 500)
+  }
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current) {
+        window.clearTimeout(saveTimerRef.current)
+        saveTimerRef.current = null
+      }
+      saveFnRef.current?.()
+    }
+  }, [])
 
   const statusLabel = (value: GoalStatus) =>
     STATUS_OPTIONS.find((option) => option.value === value)?.label ?? value
@@ -325,6 +343,9 @@ function GoalDetailPage() {
       setBusy(false)
     }
   }
+  saveFnRef.current = () => {
+    void saveOffline()
+  }
 
   useEffect(() => {
     if (pendingGoal) return
@@ -369,14 +390,20 @@ function GoalDetailPage() {
           </div>
           <input
             value={offlineTitle}
-            onChange={(event) => setOfflineTitle(event.target.value)}
+            onChange={(event) => {
+              setOfflineTitle(event.target.value)
+              scheduleAutosave()
+            }}
             placeholder="Goal title"
             maxLength={206}
             className="w-full bg-transparent text-xl font-semibold tracking-tight text-[var(--ob-text-strong)] outline-none placeholder:text-[var(--ob-text-strong)]"
           />
           <MarkdownEditor
             value={offlineDescription}
-            onChange={setOfflineDescription}
+            onChange={(next) => {
+              setOfflineDescription(next)
+              scheduleAutosave()
+            }}
             placeholder="What does done look like?"
             minHeight={140}
             className="mt-3 text-sm leading-7 text-[var(--ob-text)]"
@@ -386,33 +413,43 @@ function GoalDetailPage() {
               <span>Status</span>
               <SidebarChoiceButton
                 value={statusLabel(offlineStatus)}
-                onClick={() => openStatusChoice(offlineStatus, setOfflineStatus)}
+                onClick={() =>
+                  openStatusChoice(offlineStatus, (next) => {
+                    setOfflineStatus(next)
+                    scheduleAutosave()
+                  })
+                }
               />
             </div>
             <div className="flex min-w-44 flex-col gap-1 text-xs text-white">
               <span>Priority</span>
               <SidebarChoiceButton
                 value={offlinePriority.charAt(0).toUpperCase() + offlinePriority.slice(1)}
-                onClick={() => openPriorityChoice(offlinePriority, setOfflinePriority)}
+                onClick={() =>
+                  openPriorityChoice(offlinePriority, (next) => {
+                    setOfflinePriority(next)
+                    scheduleAutosave()
+                  })
+                }
               />
             </div>
             <div className="flex min-w-44 flex-col gap-1 text-xs text-white">
               <span>Due date</span>
               <SidebarChoiceButton
                 value={offlineDueDate ? formatDateLabel(offlineDueDate) : 'No due date'}
-                onClick={() => openDueDatePicker(offlineDueDate, setOfflineDueDate)}
+                onClick={() =>
+                  openDueDatePicker(offlineDueDate, (next) => {
+                    setOfflineDueDate(next)
+                    scheduleAutosave()
+                  })
+                }
               />
             </div>
           </div>
           <div className="mt-4 flex items-center justify-end gap-2 border-t border-[var(--ob-border)] pt-4">
-            <button
-              type="button"
-              onClick={() => void saveOffline()}
-              disabled={busy}
-              className="rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-colors hover:bg-[var(--ob-primary-dark)] disabled:opacity-50"
-            >
-              {busy ? 'Saving…' : 'Save'}
-            </button>
+            <span className="text-xs text-white">
+              {busy ? 'Saving…' : 'Saved automatically'}
+            </span>
           </div>
           {cachedGoal.tags.length > 0 && (
             <div className="mt-4 flex flex-wrap gap-1.5">
@@ -471,6 +508,9 @@ function GoalDetailPage() {
     } finally {
       setBusy(false)
     }
+  }
+  saveFnRef.current = () => {
+    void save()
   }
 
   const shareUrl = `${window.location.origin}/goal/${id}`
@@ -607,6 +647,7 @@ function GoalDetailPage() {
           onChange={(event) => {
             setTitle(event.target.value)
             setSaved(false)
+            scheduleAutosave()
           }}
           placeholder="Goal title"
           maxLength={206}
@@ -617,6 +658,7 @@ function GoalDetailPage() {
           onChange={(next) => {
             setDescription(next)
             setSaved(false)
+            scheduleAutosave()
           }}
           placeholder="What does done look like?"
           minHeight={140}
@@ -632,6 +674,7 @@ function GoalDetailPage() {
                 openStatusChoice(status, (next) => {
                   setStatus(next)
                   setSaved(false)
+                  scheduleAutosave()
                 })
               }
             />
@@ -644,6 +687,7 @@ function GoalDetailPage() {
                 openPriorityChoice(priority, (next) => {
                   setPriority(next)
                   setSaved(false)
+                  scheduleAutosave()
                 })
               }
             />
@@ -656,6 +700,7 @@ function GoalDetailPage() {
                 openDueDatePicker(dueDate, (next) => {
                   setDueDate(next)
                   setSaved(false)
+                  scheduleAutosave()
                 })
               }
             />
@@ -674,6 +719,7 @@ function GoalDetailPage() {
                 onClick={() => {
                   setTags((current) => current.filter((item) => item !== tag))
                   setSaved(false)
+                  scheduleAutosave()
                 }}
                 aria-label={`Remove tag ${tag}`}
                 className="transition-colors hover:text-white"
@@ -692,6 +738,7 @@ function GoalDetailPage() {
                 if (tag) {
                   setTags((current) => (current.includes(tag) ? current : [...current, tag]))
                   setSaved(false)
+                  scheduleAutosave()
                 }
                 setTagDraft('')
               }
@@ -708,19 +755,9 @@ function GoalDetailPage() {
               ? `Completed ${formatDateLabel(activeGoal.completedAt)}`
               : 'Not completed yet'}
           </span>
-          <div className="flex items-center gap-2">
-            {saved && (
-              <span className="text-xs text-white">Saved</span>
-            )}
-            <button
-              type="button"
-              onClick={() => void save()}
-              disabled={busy || !title.trim()}
-              className="rounded-xl bg-[var(--ob-primary)] px-4 py-2 text-sm font-semibold text-[var(--ob-on-primary)] transition-colors hover:bg-[var(--ob-primary-dark)] disabled:opacity-50"
-            >
-              {busy ? 'Saving…' : 'Save'}
-            </button>
-          </div>
+          <span className="text-xs text-white">
+            {busy ? 'Saving…' : 'Saved automatically'}
+          </span>
         </div>
       </div>
     </div>

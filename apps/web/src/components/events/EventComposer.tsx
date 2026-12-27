@@ -4,7 +4,6 @@ import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { useNativeSidebar, useSidebarPanel } from '../sidebar/NativeSidebar'
 import {
   SidebarClearButton,
-  SidebarDoneButton,
   SidebarFrame,
   SidebarLabel,
   SidebarTitleField,
@@ -47,11 +46,9 @@ function defaultEnd(): string {
 function EventComposerContent({
   api,
   workspaceId,
-  onLocalSaved,
 }: {
   api: SidebarLayerApi
   workspaceId: string | null
-  onLocalSaved?: (event: EventItem) => void
 }) {
   const sidebar = useNativeSidebar()
   const [description, setDescription] = useState('')
@@ -65,11 +62,8 @@ function EventComposerContent({
   const [startTime, setStartTime] = useState(defaultStart)
   const [endTime, setEndTime] = useState(defaultEnd)
   const [isPublic, setIsPublic] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
   const draftRef = useRef<LocalEvent | null>(null)
   const timerRef = useRef<number | null>(null)
-  const skipCleanupRef = useRef(false)
   const valuesRef = useRef({
     title,
     description,
@@ -117,7 +111,6 @@ function EventComposerContent({
     setStartTime(defaultStart())
     setEndTime(defaultEnd())
     setIsPublic(false)
-    setError(null)
   }
 
   const discardDraft = () => {
@@ -151,7 +144,7 @@ function EventComposerContent({
     return Number.isNaN(parsed.getTime()) ? new Date().toISOString() : parsed.toISOString()
   }
 
-  const persistDraft = async (): Promise<LocalEvent | null> => {
+  const persistDraft = async (typing = true): Promise<LocalEvent | null> => {
     const v = valuesRef.current
     const existing = draftRef.current
     const hasContent = Boolean(
@@ -191,8 +184,8 @@ function EventComposerContent({
     draftRef.current = draft
     await saveLocalEvent(draft)
     if (v.title.trim()) {
-      await enqueuePending('event', draft.id, 'upsert', { typing: true })
-      nudgeSync({ typing: true })
+      await enqueuePending('event', draft.id, 'upsert', { typing })
+      nudgeSync({ typing })
     } else {
       await cancelPending('event', draft.id)
     }
@@ -224,8 +217,7 @@ function EventComposerContent({
 
   useEffect(() => {
     return () => {
-      if (skipCleanupRef.current) return
-      void persistRef.current()
+      void persistRef.current(false)
     }
   }, [])
 
@@ -266,31 +258,6 @@ function EventComposerContent({
     })
   }
 
-  const submit = async () => {
-    if (busy) return
-    if (!title.trim()) return
-    setError(null)
-    setBusy(true)
-    try {
-      if (timerRef.current) {
-        window.clearTimeout(timerRef.current)
-        timerRef.current = null
-      }
-      const saved = (await persistDraft())!
-      await enqueuePending('event', saved.id, 'upsert')
-      nudgeSync()
-      onLocalSaved?.(saved)
-      skipCleanupRef.current = true
-      draftRef.current = null
-      resetFields()
-      api.close()
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not save the event')
-    } finally {
-      setBusy(false)
-    }
-  }
-
   const startDate = new Date(startTime)
   const endDate = new Date(endTime)
 
@@ -301,7 +268,7 @@ function EventComposerContent({
       title="New Event"
       subtitle="Plan something on a date"
       onClose={() => api.close()}
-      headerActions={<SidebarClearButton onClick={clearAll} disabled={busy} />}
+      headerActions={<SidebarClearButton onClick={clearAll} />}
       footer={
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap gap-1.5">
@@ -335,20 +302,15 @@ function EventComposerContent({
               Call
             </button>
           </div>
-          <SidebarDoneButton
-            onClick={() => void submit()}
-            busy={busy}
-            disabled={!title.trim()}
-            label="Create event"
-            accent="#22C55E"
-          />
+          <span className="font-mono text-[10px] text-white">
+            {title.trim() ? 'Saved automatically' : 'Changes save automatically'}
+          </span>
         </div>
       }
     >
       <form
         onSubmit={(event) => {
           event.preventDefault()
-          void submit()
         }}
         className="flex flex-col gap-4"
       >
@@ -424,11 +386,6 @@ function EventComposerContent({
           )}
         </div>
 
-        {error && (
-          <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-white">
-            {error}
-          </p>
-        )}
       </form>
     </SidebarFrame>
   )
@@ -438,12 +395,10 @@ export function EventComposer({
   open,
   onClose,
   workspaceId,
-  onLocalSaved,
 }: {
   open: boolean
   onClose: () => void
   workspaceId: string | null
-  onLocalSaved?: (event: EventItem) => void
 }) {
   useSidebarPanel(open, {
     key: 'event-composer',
@@ -452,11 +407,7 @@ export function EventComposer({
     mobileHeight: 92,
     onClose,
     render: (api) => (
-      <EventComposerContent
-        api={api}
-        workspaceId={workspaceId}
-        onLocalSaved={onLocalSaved}
-      />
+      <EventComposerContent api={api} workspaceId={workspaceId} />
     ),
   })
   return null

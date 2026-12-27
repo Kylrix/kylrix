@@ -1,5 +1,5 @@
 import { ogImageUrl, pageHead, plainExcerpt } from '../lib/site-meta'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ObjectOverflowButton } from '../components/context-menu/ObjectOverflowButton'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import {
@@ -143,6 +143,24 @@ function FlowDetailPage() {
   const [pendingFlow, setPendingFlow] = useState<LocalFlow | null>(null)
   const localMode = offline || !signedIn
   const liveFlow = useLiveObjectRow<LocalFlow & FlowDetail>('flow', id, `flow:${id}`)
+  const saveFnRef = useRef<(() => void) | null>(null)
+  const saveTimerRef = useRef<number | null>(null)
+  const scheduleAutosave = () => {
+    if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current)
+    saveTimerRef.current = window.setTimeout(() => {
+      saveTimerRef.current = null
+      saveFnRef.current?.()
+    }, 500)
+  }
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current) {
+        window.clearTimeout(saveTimerRef.current)
+        saveTimerRef.current = null
+      }
+      saveFnRef.current?.()
+    }
+  }, [])
 
   useEffect(() => {
     if (!liveFlow) return
@@ -360,10 +378,17 @@ function FlowDetailPage() {
       await enqueuePending('flow', current.id, 'upsert')
       nudgeSync()
       setPendingFlow(queued)
-      setEditing(false)
     } finally {
       setBusy(false)
     }
+  }
+  saveFnRef.current = () => {
+    void save({
+      name: nameDraft,
+      description: descriptionDraft,
+      steps: builderSteps,
+      triggers: builderTriggers,
+    })
   }
 
   const shareUrl = `${window.location.origin}/flow/${current.id}`
@@ -625,20 +650,15 @@ function FlowDetailPage() {
           <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">About</h2>
           {editing ? (
             <form
-              onSubmit={(event) => {
-                event.preventDefault()
-                void save({
-                  name: nameDraft,
-                  description: descriptionDraft,
-                  steps: builderSteps,
-                  triggers: builderTriggers,
-                })
-              }}
+              onSubmit={(event) => event.preventDefault()}
               className="mt-2 flex flex-col gap-2"
             >
               <input
                 value={nameDraft}
-                onChange={(event) => setNameDraft(event.target.value)}
+                onChange={(event) => {
+                  setNameDraft(event.target.value)
+                  scheduleAutosave()
+                }}
                 placeholder="Flow name"
                 maxLength={200}
                 className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-sm text-[var(--ob-text-strong)] outline-none focus:border-[var(--ob-primary)]"
@@ -646,28 +666,18 @@ function FlowDetailPage() {
               <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-1">
                 <MarkdownEditor
                   value={descriptionDraft}
-                  onChange={setDescriptionDraft}
+                  onChange={(next) => {
+                    setDescriptionDraft(next)
+                    scheduleAutosave()
+                  }}
                   minHeight={96}
                   placeholder="What does this flow take care of?"
                   className="text-sm text-[var(--ob-text)]"
                 />
               </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="rounded-xl bg-[var(--ob-primary)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ob-on-primary)] disabled:opacity-50"
-                >
-                  {busy ? 'Saving…' : 'Save'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setEditing(false)}
-                  className="text-xs text-white hover:text-[var(--ob-text)]"
-                >
-                  Cancel
-                </button>
-              </div>
+              <span className="text-xs text-white">
+                {busy ? 'Saving…' : 'Saved automatically'}
+              </span>
             </form>
           ) : current.description ? (
             <MarkdownContent
@@ -683,19 +693,9 @@ function FlowDetailPage() {
 
         {editing ? (
           <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <div>
-                <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">Builder</h2>
-                <p className="text-[11px] text-white">Trigger, then ordered actions. Chain steps with variables.</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setEditing(false)}
-                disabled={busy}
-                className="text-xs text-white hover:underline disabled:opacity-50"
-              >
-                Cancel editing
-              </button>
+            <div className="mb-3">
+              <h2 className="text-sm font-semibold text-[var(--ob-text-strong)]">Builder</h2>
+              <p className="text-[11px] text-white">Trigger, then ordered actions. Chain steps with variables.</p>
             </div>
             <FlowBuilder
               value={{ steps: builderSteps, triggers: builderTriggers }}
@@ -703,6 +703,7 @@ function FlowDetailPage() {
                 setBuilderSteps(next.steps)
                 setBuilderTriggers(next.triggers)
                 setBuilderIssues([])
+                scheduleAutosave()
               }}
               flowOptions={flowOptions}
               currentFlowId={current.id}
@@ -713,21 +714,9 @@ function FlowDetailPage() {
               </p>
             )}
             <div className="mt-3 flex justify-end">
-              <button
-                type="button"
-                disabled={busy || builderIssues.length > 0}
-                onClick={() =>
-                  void save({
-                    name: nameDraft || current.name,
-                    description: descriptionDraft,
-                    steps: builderSteps,
-                    triggers: builderTriggers,
-                  })
-                }
-                className="rounded-xl bg-[var(--ob-primary)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ob-on-primary)] disabled:opacity-50"
-              >
-                {busy ? 'Saving…' : 'Save flow'}
-              </button>
+              <span className="text-xs text-white">
+                {busy ? 'Saving…' : 'Saved automatically'}
+              </span>
             </div>
           </section>
         ) : (

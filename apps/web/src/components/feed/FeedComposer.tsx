@@ -1,19 +1,16 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, Newspaper, Paperclip, Rss, SlidersHorizontal } from 'lucide-react'
-import { useRouter } from '@tanstack/react-router'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { useSidebarPanel } from '../sidebar/NativeSidebar'
 import {
-  SidebarDoneButton,
   SidebarFrame,
-  SidebarGhostButton,
   SidebarLabel,
   SidebarTitleField,
 } from '../sidebar/SidebarChrome'
 import { MarkdownEditor } from '../markdown/MarkdownEditor'
 import type { FeedAttachmentInput } from '../../lib/feed'
-import { buildLocalFeedItem, saveLocalFeedItem } from '../../lib/offline/feed-store'
-import { buildLocalIdea, saveLocalIdea } from '../../lib/offline/idea-store'
+import { buildLocalFeedItem, buildPendingFeedItemUpdate, saveLocalFeedItem } from '../../lib/offline/feed-store'
+import { buildLocalIdea, buildPendingIdeaUpdate, saveLocalIdea } from '../../lib/offline/idea-store'
 import { enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
 import { useCachedRows } from '../../lib/local-first/hooks'
@@ -57,7 +54,6 @@ function FeedComposerContent({
   onLocalCreated?: (kind: 'feed' | 'article', id: string) => void
   onSwitchMode?: (mode: FeedComposerMode) => void
 }) {
-  const router = useRouter()
   const shell = useShellSession()
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
@@ -66,8 +62,13 @@ function FeedComposerContent({
   const [selected, setSelected] = useState<Record<string, FeedAttachmentInput>>({})
   const [filter, setFilter] = useState('')
   const [panel, setPanel] = useState<'attach' | 'options' | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
+  const draftRef = useRef<ReturnType<typeof buildLocalFeedItem> | null>(null)
+  const articleDraftRef = useRef<ReturnType<typeof buildLocalIdea> | null>(null)
+  const createdRef = useRef(false)
+  const timerRef = useRef<number | null>(null)
+  const dirtyRef = useRef(false)
+  const valuesRef = useRef({ title, body, category, coverColor, selected, mode })
+  valuesRef.current = { title, body, category, coverColor, selected, mode }
 
   const ideaRows = useCachedRows<SourceRow>('ideas')
   const goalRows = useCachedRows<SourceRow>('goals')
@@ -180,61 +181,108 @@ function FeedComposerContent({
     })
   }
 
-  const submit = async () => {
-    if (busy) return
-    if (!shell.user?.id) {
-      setError('Sign in to publish to the feed.')
+  const persistDraft = async (typing = true) => {
+    const v = valuesRef.current
+    const article = v.mode === 'article'
+    const hasContent = article
+      ? Boolean(v.title.trim() || v.body.trim())
+      : Boolean(v.body.trim())
+    if (!hasContent || !shell.user?.id) {
+      dirtyRef.current = false
       return
     }
-    if (mode === 'article') {
-      if (!title.trim() && !body.trim()) {
-        setError('Give the article a title or opening content.')
-        return
-      }
-    } else if (!body.trim()) {
-      setError('Write something before posting.')
-      return
-    }
-    setError(null)
-    setBusy(true)
-    try {
-      if (mode === 'article') {
-        const idea = buildLocalIdea({
-          title: title.trim(),
-          content: body,
+    if (article) {
+      const base =
+        articleDraftRef.current ??
+        buildLocalIdea({
+          title: v.title.trim() || 'Untitled article',
+          content: v.body,
           workspaceId,
           isArticle: true,
           isPublished: true,
         })
-        await saveLocalIdea(idea)
-        await enqueuePending('idea', idea.id, 'upsert')
-        nudgeSync()
-        onLocalCreated?.('article', idea.id)
-        api.close()
-        void router.navigate({ to: '/article/$id', params: { id: idea.id } })
-        return
+      const saved =
+        base === articleDraftRef.current
+          ? buildPendingIdeaUpdate(base, {
+              title: v.title.trim() || 'Untitled article',
+              content: v.body,
+              isArticle: true,
+              isPublished: true,
+            })
+          : base
+      articleDraftRef.current = saved
+      await saveLocalIdea(saved)
+      await enqueuePending('idea', saved.id, 'upsert', { typing })
+      nudgeSync({ typing })
+      if (!createdRef.current) {
+        createdRef.current = true
+        onLocalCreated?.('article', saved.id)
       }
-      const item = buildLocalFeedItem({
-        body,
-        category,
-        coverColor,
-        objects: Object.values(selected),
-        userId: shell.user.id,
-        actorName: shell.user.name,
-        actorHandle: shell.user.username ?? null,
-        actorAvatarUrl: shell.user.image ?? null,
-      })
-      await saveLocalFeedItem(item)
-      await enqueuePending('feed', item.id, 'upsert')
-      nudgeSync()
-      onLocalCreated?.('feed', item.id)
-      api.close()
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not publish this post')
-    } finally {
-      setBusy(false)
+    } else {
+      const base =
+        draftRef.current ??
+        buildLocalFeedItem({
+          body: v.body,
+          title: v.body.replace(/\s+/g, ' ').trim().slice(0, 120) || 'Untitled update',
+          category: v.category,
+          coverColor: v.coverColor,
+          objects: Object.values(v.selected),
+          userId: shell.user.id,
+          actorName: shell.user.name,
+          actorHandle: shell.user.username ?? null,
+          actorAvatarUrl: shell.user.image ?? null,
+        })
+      const saved =
+        base === draftRef.current
+          ? buildPendingFeedItemUpdate(base, {
+              title: v.body.replace(/\s+/g, ' ').trim().slice(0, 120) || 'Untitled update',
+              body: v.body,
+              category: v.category,
+              coverColor: v.coverColor,
+              objects: Object.values(v.selected),
+            })
+          : base
+      draftRef.current = saved
+      await saveLocalFeedItem(saved)
+      await enqueuePending('feed', saved.id, 'upsert', { typing })
+      nudgeSync({ typing })
+      if (!createdRef.current) {
+        createdRef.current = true
+        onLocalCreated?.('feed', saved.id)
+      }
     }
+    dirtyRef.current = false
   }
+  const persistRef = useRef(persistDraft)
+  persistRef.current = persistDraft
+
+  useEffect(() => {
+    const article = mode === 'article'
+    const hasContent = article ? Boolean(title.trim() || body.trim()) : Boolean(body.trim())
+    if (!hasContent && !draftRef.current && !articleDraftRef.current) return
+    dirtyRef.current = true
+    if (timerRef.current) window.clearTimeout(timerRef.current)
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null
+      void persistRef.current()
+    }, 200)
+    return () => {
+      if (timerRef.current) {
+        window.clearTimeout(timerRef.current)
+        timerRef.current = null
+      }
+    }
+  }, [title, body, category, coverColor, selected, mode])
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) {
+        window.clearTimeout(timerRef.current)
+        timerRef.current = null
+      }
+      if (dirtyRef.current) void persistRef.current(false)
+    }
+  }, [])
 
   const cancel = () => {
     api.close()
@@ -243,7 +291,6 @@ function FeedComposerContent({
   const isArticle = mode === 'article'
   const accent = isArticle ? '#F59E0B' : '#6366F1'
   const Icon = isArticle ? Newspaper : Rss
-  const canSubmit = isArticle ? Boolean(title.trim() || body.trim()) : Boolean(body.trim())
   const selectedCount = Object.keys(selected).length
   const togglePanel = (next: 'attach' | 'options') => {
     setPanel((current) => (current === next ? null : next))
@@ -257,22 +304,20 @@ function FeedComposerContent({
       subtitle={isArticle ? 'Public · A long-form idea with optional chapters' : 'Public'}
       onClose={cancel}
       footer={
-        <div className="flex items-center justify-end gap-2">
-          <SidebarGhostButton onClick={cancel} disabled={busy}>Cancel</SidebarGhostButton>
-          <SidebarDoneButton
-            onClick={() => void submit()}
-            busy={busy}
-            disabled={!canSubmit}
-            label={isArticle ? 'Create article' : 'Publish'}
-            accent={accent}
-          />
-        </div>
+        <span className="font-mono text-[10px] text-white">
+          {isArticle
+            ? title.trim() || body.trim()
+              ? 'Saved automatically'
+              : 'Changes save automatically'
+            : body.trim()
+              ? 'Saved automatically'
+              : 'Write something to post'}
+        </span>
       }
     >
       <form
         onSubmit={(event) => {
           event.preventDefault()
-          void submit()
         }}
         className="flex flex-col gap-4"
       >
@@ -464,11 +509,6 @@ function FeedComposerContent({
           </button>
         )}
 
-        {error && (
-          <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-white">
-            {error}
-          </p>
-        )}
       </form>
     </SidebarFrame>
   )

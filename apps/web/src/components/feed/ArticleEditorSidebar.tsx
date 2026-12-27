@@ -3,7 +3,6 @@ import { ArrowDown, ArrowUp, Link2, Newspaper, Plus, Trash2 } from 'lucide-react
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import {
   SidebarCard,
-  SidebarDoneButton,
   SidebarFrame,
   SidebarLabel,
   SidebarTitleField,
@@ -54,6 +53,9 @@ export function ArticleEditorSidebar({
   const ideaRef = useRef<IdeaView | null>(idea)
   ideaRef.current = idea
   const timerRef = useRef<number | null>(null)
+  const dirtyRef = useRef(false)
+  const draftValuesRef = useRef({ title, content })
+  draftValuesRef.current = { title, content }
   const cachedIdeas = useCachedRows<Idea>('ideas')
 
   useEffect(() => {
@@ -92,49 +94,48 @@ export function ArticleEditorSidebar({
     }
   }, [articleId])
 
-  const persistIdeaPatch = async (patch: Partial<Pick<Idea, 'title' | 'content' | 'isArticle' | 'isPublished'>>) => {
+  const persistIdeaPatch = async (
+    patch: Partial<Pick<Idea, 'title' | 'content' | 'isArticle' | 'isPublished'>>,
+    typing?: boolean,
+  ) => {
     const base = ideaRef.current
     if (!base) return
     const local = buildPendingIdeaUpdate(base, patch)
     ideaRef.current = local
     setIdea(local)
     await saveLocalIdea(local)
-    await enqueuePending('idea', local.id, 'upsert')
-    nudgeSync()
+    if (typing === undefined) {
+      await enqueuePending('idea', local.id, 'upsert')
+      nudgeSync()
+    } else {
+      await enqueuePending('idea', local.id, 'upsert', { typing })
+      nudgeSync({ typing })
+    }
     onArticleChanged?.()
   }
-
-  const saveArticle = async () => {
-    if (!ideaRef.current) return
-    if (timerRef.current) {
-      window.clearTimeout(timerRef.current)
-      timerRef.current = null
-    }
-    setBusy(true)
-    try {
-      await persistIdeaPatch({ title: title.trim() || 'Untitled article', content })
-      setSaved(true)
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not save the article')
-    } finally {
-      setBusy(false)
-    }
-  }
+  const persistRef = useRef(persistIdeaPatch)
+  persistRef.current = persistIdeaPatch
 
   useEffect(() => {
     if (!idea) return
     const base = ideaRef.current
     if (!base) return
     if (title === base.title && content === base.content) {
+      dirtyRef.current = false
       setSaved(true)
       return
     }
+    dirtyRef.current = true
     setSaved(false)
     if (timerRef.current) window.clearTimeout(timerRef.current)
     timerRef.current = window.setTimeout(() => {
       timerRef.current = null
-      void persistIdeaPatch({ title: title.trim() || 'Untitled article', content })
-        .then(() => setSaved(true))
+      void persistRef
+        .current({ title: title.trim() || 'Untitled article', content }, true)
+        .then(() => {
+          dirtyRef.current = false
+          setSaved(true)
+        })
         .catch(() => undefined)
     }, 600)
     return () => {
@@ -144,6 +145,25 @@ export function ArticleEditorSidebar({
       }
     }
   }, [title, content, idea?.id])
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) {
+        window.clearTimeout(timerRef.current)
+        timerRef.current = null
+      }
+      if (dirtyRef.current && ideaRef.current) {
+        const values = draftValuesRef.current
+        void persistRef
+          .current({ title: values.title.trim() || 'Untitled article', content: values.content }, false)
+          .then(() => {
+            dirtyRef.current = false
+            setSaved(true)
+          })
+          .catch(() => undefined)
+      }
+    }
+  }, [])
 
   const runChapterAction = async (action: () => Promise<ArticleChapter[]>) => {
     if (busy) return
@@ -209,9 +229,9 @@ export function ArticleEditorSidebar({
       subtitle={saved ? 'Saved locally and synced' : 'Unsaved changes'}
       onClose={() => api.close()}
       footer={
-        <div className="flex items-center justify-end gap-2">
-          <SidebarDoneButton onClick={() => void saveArticle()} busy={busy} label="Save" accent="#F59E0B" />
-        </div>
+        <span className="font-mono text-[10px] text-white">
+          {saved ? 'Saved automatically' : 'Saving…'}
+        </span>
       }
     >
       <div className="flex flex-col gap-4">
