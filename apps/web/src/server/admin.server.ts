@@ -4215,7 +4215,7 @@ async function generateAdminDocumentCore(
 
 export type AdminAiResult = {
   ok: true
-  provider: 'workers-ai' | 'google-ai' | 'openai' | 'rules'
+  provider: 'workers-ai' | 'google-ai' | 'openrouter' | 'rules'
   configured: boolean
   analysis: string
   generatedAt: string
@@ -4372,7 +4372,7 @@ async function runAdminAiAnalysisCore(
       generatedAt,
       note: completion
         ? 'Only aggregate platform counts and revenue totals were sent to the configured AI provider. No user content, vault data, or personal identifiers were included.'
-        : 'No server AI provider is configured, so a deterministic briefing was computed from aggregate metrics. Configure CLOUDFLARE_ACCOUNT_ID/CLOUDFLARE_API_TOKEN, GOOGLE_API_KEY, or OPENAI_API_KEY/OPENROUTER_API_KEY to enable narrative analysis.',
+        : 'No server AI provider is configured, so a deterministic briefing was computed from aggregate metrics. Configure GOOGLE_API_KEY, OPENROUTER_API, or CLOUDFLARE_ACCOUNT_ID/CLOUDFLARE_API_TOKEN to enable narrative analysis.',
     }
 }
 

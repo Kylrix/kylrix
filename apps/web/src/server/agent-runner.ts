@@ -13,6 +13,10 @@ import type { AgentToolCall } from './agent-tool-types'
 
 const BRAND = 'Kylrix'
 const DEFAULT_WORKERS_MODEL = '@cf/meta/llama-3.1-8b-instruct'
+const DEFAULT_GOOGLE_MODEL = 'gemini-2.5-flash-lite'
+const DEFAULT_OPENROUTER_MODEL = 'openrouter/free'
+
+export type AgentProvider = 'google-ai' | 'openrouter' | 'workers-ai'
 
 export type AgentTaskRequest = {
   userId: string
@@ -28,7 +32,7 @@ export type AgentTaskResult = {
   success: boolean
   output: string
   summary: string
-  provider: 'workers-ai' | 'google-ai' | 'openai' | 'fallback'
+  provider: AgentProvider | 'fallback'
   createdItems?: {
     ideaId?: string
   }
@@ -90,16 +94,22 @@ async function runWorkersAi(
   }
 }
 
-async function runGoogleAi(prompt: string): Promise<{ text: string; provider: 'google-ai' } | null> {
-  const apiKey = process.env.GOOGLE_API_KEY
+async function runGoogleAi(
+  system: string,
+  prompt: string,
+): Promise<{ text: string; provider: 'google-ai' } | null> {
+  const apiKey = (process.env.GOOGLE_API_KEY || process.env.GEMINI_API_KEY || '').trim()
   if (!apiKey) return null
+  const model =
+    (process.env.GOOGLE_AI_MODEL || '').trim() || DEFAULT_GOOGLE_MODEL
   try {
     const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
       {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
+          systemInstruction: { parts: [{ text: system }] },
           contents: [{ role: 'user', parts: [{ text: prompt }] }],
           generationConfig: { temperature: 0.3, maxOutputTokens: 1024 },
         }),
@@ -118,26 +128,26 @@ async function runGoogleAi(prompt: string): Promise<{ text: string; provider: 'g
   }
 }
 
-async function runOpenAi(
+async function runOpenRouter(
   messages: Array<{ role: 'system' | 'user'; content: string }>,
-): Promise<{ text: string; provider: 'openai' } | null> {
-  const apiKey = process.env.OPENAI_API_KEY || process.env.OPENROUTER_API_KEY
+): Promise<{ text: string; provider: 'openrouter' } | null> {
+  const apiKey = (process.env.OPENROUTER_API || process.env.OPENROUTER_API_KEY || '').trim()
   if (!apiKey) return null
-  const baseUrl = process.env.OPENROUTER_API_KEY
-    ? 'https://openrouter.ai/api/v1'
-    : process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1'
+  const model =
+    (process.env.OPENROUTER_MODEL || '').trim() || DEFAULT_OPENROUTER_MODEL
   try {
-    const response = await fetch(`${baseUrl}/chat/completions`, {
+    const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
         authorization: `Bearer ${apiKey}`,
+        'http-referer': 'https://kylrix.tech',
+        'x-title': BRAND,
       },
       body: JSON.stringify({
-        model: process.env.OPENROUTER_API_KEY
-          ? 'meta-llama/llama-3.1-8b-instruct:free'
-          : 'gpt-4o-mini',
+        model,
         messages,
+        temperature: 0.3,
         max_tokens: 1024,
       }),
       signal: AbortSignal.timeout(30_000),
@@ -148,7 +158,7 @@ async function runOpenAi(
     }
     const text = payload.choices?.[0]?.message?.content || ''
     const trimmed = text.trim()
-    return trimmed ? { text: trimmed, provider: 'openai' } : null
+    return trimmed ? { text: trimmed, provider: 'openrouter' } : null
   } catch {
     return null
   }
@@ -156,7 +166,7 @@ async function runOpenAi(
 
 export type AgentCompletionResult = {
   text: string
-  provider: 'workers-ai' | 'google-ai' | 'openai'
+  provider: AgentProvider
 }
 
 export type WorkspaceAgentInput = {
@@ -172,7 +182,7 @@ export type WorkspaceAgentInput = {
 export type WorkspaceAgentResult = {
   reply: string
   toolCalls: AgentToolCall[]
-  provider: 'workers-ai' | 'google-ai' | 'openai' | 'planner' | 'fallback'
+  provider: AgentProvider | 'planner' | 'fallback'
   steps: number
 }
 
@@ -408,11 +418,11 @@ export async function runAgentCompletion(input: {
     { role: 'system', content: input.system },
     { role: 'user', content: input.prompt },
   ]
-  const workers = await runWorkersAi(messages, input.model)
-  if (workers) return workers
-  const google = await runGoogleAi(`${input.system}\n\n${input.prompt}`)
+  const google = await runGoogleAi(input.system, input.prompt)
   if (google) return google
-  return runOpenAi(messages)
+  const openrouter = await runOpenRouter(messages)
+  if (openrouter) return openrouter
+  return runWorkersAi(messages, input.model)
 }
 
 export async function runAgentTask(request: AgentTaskRequest): Promise<AgentTaskResult> {
@@ -439,7 +449,7 @@ export async function runAgentTask(request: AgentTaskRequest): Promise<AgentTask
   const provider: AgentTaskResult['provider'] =
     agent.provider === 'workers-ai' ||
     agent.provider === 'google-ai' ||
-    agent.provider === 'openai'
+    agent.provider === 'openrouter'
       ? agent.provider
       : 'fallback'
 

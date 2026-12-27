@@ -1503,7 +1503,7 @@ func (a *App) CompatRunAdminAiAnalysis(ctx context.Context, userID string, body 
 	generatedAt := isoValue(compatNow())
 	result := map[string]any{
 		"ok": true, "provider": "rules", "configured": false, "analysis": analysis, "generatedAt": generatedAt,
-		"note": "No server AI provider is configured, so a deterministic briefing was computed from aggregate metrics. Configure CLOUDFLARE_ACCOUNT_ID/CLOUDFLARE_API_TOKEN, GOOGLE_API_KEY, or OPENAI_API_KEY/OPENROUTER_API_KEY to enable narrative analysis.",
+		"note": "No server AI provider is configured, so a deterministic briefing was computed from aggregate metrics. Configure GOOGLE_API_KEY, OPENROUTER_API, or CLOUDFLARE_ACCOUNT_ID/CLOUDFLARE_API_TOKEN to enable narrative analysis.",
 	}
 	resultJSON, _ := json.Marshal(result)
 	_, _ = a.DB.Exec(ctx, `INSERT INTO admin_ai_runs (id, user_id, prompt, result, created_at) VALUES ($1,$2,$3,$4::jsonb,$5)`, id.New(), actor.ID, question, string(resultJSON), compatNow())
