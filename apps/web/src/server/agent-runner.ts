@@ -1,4 +1,14 @@
+import { ulid } from '@kylrix/protocol'
+import { and, eq } from 'drizzle-orm'
 import { apiCreateIdea } from './api-v1'
+import { db } from './db/client'
+import { agenticSessions, workspaceObjects } from './db/schema'
+import { broadcastRealtimeEvent } from './realtime'
+import { createCheckpoint } from './agent-checkpoints'
+import {
+  appendObjectSessionMessage,
+  loadSessionHistory,
+} from './object-agent-sessions.server'
 import { assertProFeature, resolveUserPlanContext } from './billing/entitlements'
 import { planAgentTurn } from './agent-planner'
 import {
@@ -21,6 +31,7 @@ export type AgentProvider = 'google-ai' | 'openrouter' | 'workers-ai'
 export type AgentTaskRequest = {
   userId: string
   prompt: string
+  sessionId?: string | null
   workspaceId?: string | null
   workspaceName?: string | null
   context?: string
@@ -33,6 +44,7 @@ export type AgentTaskResult = {
   output: string
   summary: string
   provider: AgentProvider | 'fallback'
+  sessionId?: string
   createdItems?: {
     ideaId?: string
   }
@@ -425,6 +437,93 @@ export async function runAgentCompletion(input: {
   return runWorkersAi(messages, input.model)
 }
 
+async function ensureAgentTaskSession(
+  request: AgentTaskRequest,
+  prompt: string,
+): Promise<{ id: string; workspaceId: string | null }> {
+  const workspaceId = request.workspaceId ?? null
+  const requestedId = request.sessionId?.trim().slice(0, 64) || ''
+  if (requestedId) {
+    const existing = (
+      await db
+        .select({
+          id: agenticSessions.id,
+          userId: agenticSessions.userId,
+          workspaceId: agenticSessions.workspaceId,
+          isTrash: agenticSessions.isTrash,
+        })
+        .from(agenticSessions)
+        .where(eq(agenticSessions.id, requestedId))
+        .limit(1)
+    ).at(0)
+    if (existing) {
+      if (existing.userId !== request.userId) {
+        throw new Error('That session id already belongs to another account')
+      }
+      if (existing.isTrash) throw new Error('That agent session is in trash')
+      return {
+        id: existing.id,
+        workspaceId: workspaceId ?? existing.workspaceId ?? null,
+      }
+    }
+  }
+
+  const id = requestedId || ulid()
+  const now = new Date().toISOString()
+  const title = `Agent: ${prompt.replace(/\s+/g, ' ').trim().slice(0, 80)}`
+  await db
+    .insert(agenticSessions)
+    .values({
+      id,
+      userId: request.userId,
+      chatHistory: '[]',
+      sessionTitle: title,
+      harness: 'kylrix',
+      status: 'active',
+      isPinned: false,
+      isPublic: false,
+      isGuest: false,
+      isWorkspace: Boolean(workspaceId),
+      workspaceId,
+      projectId: workspaceId,
+      createdAt: now,
+      updatedAt: now,
+    })
+    .onConflictDoNothing()
+  if (workspaceId) {
+    await db
+      .insert(workspaceObjects)
+      .values({
+        id: ulid(),
+        workspaceId,
+        entityKind: 'agent_session',
+        entityId: id,
+        userId: request.userId,
+        createdAt: now,
+      })
+      .onConflictDoNothing()
+  }
+  await broadcastRealtimeEvent({
+    userId: request.userId,
+    kind: 'agent',
+    rowId: id,
+    action: 'create',
+    tableId: 'agentic_sessions',
+    payload: {
+      id,
+      title,
+      harness: 'kylrix',
+      status: 'active',
+      isPinned: false,
+      isPublic: false,
+      workspaceId,
+      createdAt: now,
+      updatedAt: now,
+    },
+  })
+  return { id, workspaceId }
+}
+
 export async function runAgentTask(request: AgentTaskRequest): Promise<AgentTaskResult> {
   assertProFeature(await resolveUserPlanContext(request.userId), 'Managed AI agents')
   const prompt = request.prompt.trim()
@@ -438,14 +537,82 @@ export async function runAgentTask(request: AgentTaskRequest): Promise<AgentTask
     }
   }
 
+  let session: { id: string; workspaceId: string | null }
+  try {
+    session = await ensureAgentTaskSession(request, prompt)
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : 'Could not open an agent session.'
+    return {
+      success: false,
+      output: '',
+      summary: 'Could not open an agent session.',
+      provider: 'fallback',
+      error: message,
+    }
+  }
+
+  let history: Array<{ role: string; content: string }> = []
+  try {
+    history = await loadSessionHistory(session.id, 12)
+    await appendObjectSessionMessage({
+      userId: request.userId,
+      sessionId: session.id,
+      role: 'user',
+      content: prompt,
+      source: 'kylrix-agent-task',
+    })
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : 'Could not record the agent session message.'
+    return {
+      success: false,
+      output: '',
+      summary: 'Could not record the agent session message.',
+      provider: 'fallback',
+      sessionId: session.id,
+      error: message,
+    }
+  }
+
   const agent = await runWorkspaceAgent({
     userId: request.userId,
-    workspaceId: request.workspaceId ?? null,
+    sessionId: session.id,
+    workspaceId: session.workspaceId,
     prompt,
+    history,
     context: request.context,
     model: request.model,
   })
   const outputText = agent.reply
+  try {
+    await appendObjectSessionMessage({
+      userId: request.userId,
+      sessionId: session.id,
+      role: 'assistant',
+      content: outputText,
+      source: 'kylrix-agent-task',
+      metadata: { provider: agent.provider, steps: agent.steps },
+    })
+    await createCheckpoint({
+      sessionId: session.id,
+      userId: request.userId,
+      workspaceId: session.workspaceId,
+      kind: 'progress',
+      title: 'Agent task completed',
+      summary: `Prompt: ${prompt}\nResult: ${outputText.slice(0, 1_200)}`.slice(0, 4_000),
+      state: {
+        status: 'done',
+        decisions: [outputText.slice(0, 240)],
+      },
+      harness: 'kylrix',
+    })
+  } catch (error) {
+    console.warn(
+      '[agent-runner] Failed to persist task session memory:',
+      error instanceof Error ? error.message : error,
+    )
+  }
   const provider: AgentTaskResult['provider'] =
     agent.provider === 'workers-ai' ||
     agent.provider === 'google-ai' ||
@@ -475,6 +642,7 @@ export async function runAgentTask(request: AgentTaskRequest): Promise<AgentTask
     output: outputText,
     summary: outputText.slice(0, 200) + (outputText.length > 200 ? '...' : ''),
     provider,
+    sessionId: session.id,
     createdItems,
   }
 }

@@ -66,6 +66,17 @@ const WORKSPACE_KINDS_BY_KIND: Record<TrashKind, string[]> = {
   agent: ['agent_session', 'agent'],
 }
 
+const OBJECT_SESSION_TARGET_KINDS: Record<TrashKind, string[]> = {
+  idea: ['idea', 'note'],
+  goal: ['goal'],
+  event: ['event'],
+  form: ['form'],
+  flow: ['flow', 'workflow'],
+  vault: ['vault', 'credential', 'secret'],
+  totp: ['totp', 'authenticator'],
+  agent: [],
+}
+
 function currentTimestamp(): string {
   return new Date().toISOString()
 }
@@ -926,6 +937,38 @@ async function cleanupRelatedRows(kind: TrashKind, id: string) {
         .where(eq(agenticSessionCheckpoints.sessionId, id))
     } catch {
       // ignore
+    }
+  }
+  const targetKinds = OBJECT_SESSION_TARGET_KINDS[kind]
+  if (targetKinds.length > 0) {
+    const boundSessions = await db
+      .select({ id: agenticSessions.id })
+      .from(agenticSessions)
+      .where(
+        and(
+          eq(agenticSessions.targetId, id),
+          inArray(agenticSessions.targetType, targetKinds),
+        ),
+      )
+      .limit(200)
+    for (const session of boundSessions) {
+      await db
+        .delete(agenticSessionMessages)
+        .where(eq(agenticSessionMessages.sessionId, session.id))
+      await db
+        .delete(agenticSessionCheckpoints)
+        .where(eq(agenticSessionCheckpoints.sessionId, session.id))
+      await db
+        .delete(workspaceObjects)
+        .where(
+          and(
+            eq(workspaceObjects.entityId, session.id),
+            inArray(workspaceObjects.entityKind, AGENT_LINK_KINDS),
+          ),
+        )
+      await db
+        .delete(agenticSessions)
+        .where(eq(agenticSessions.id, session.id))
     }
   }
 }

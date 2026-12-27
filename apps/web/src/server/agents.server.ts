@@ -22,6 +22,11 @@ import { syncPublishedObjectToFeed } from './feed.server'
 import { conflictResult, isStaleExpected, parseExpectedUpdatedAt } from './sync-guard'
 import { sanitizeToolCalls } from './agent-tool-types'
 import type { AgentToolCall, AgentTurnMetadata } from './agent-tool-types'
+import {
+  buildObjectAgentContext,
+  normalizeObjectTargetType,
+  readObjectAgentMeta,
+} from './object-agent-sessions.server'
 
 export type AgentSession = {
   id: string
@@ -32,6 +37,9 @@ export type AgentSession = {
   isPublic: boolean
   isPublished: boolean
   workspaceId: string | null
+  targetType?: string | null
+  targetId?: string | null
+  sessionKind?: 'crud' | 'sidekick' | null
   createdAt: string | null
   updatedAt: string | null
 }
@@ -98,6 +106,10 @@ async function currentUserId(): Promise<string | null> {
   return session?.user.id ?? null
 }
 
+function sessionKindFromMetadata(raw: string | null): 'crud' | 'sidekick' | null {
+  return readObjectAgentMeta(raw)?.kind ?? null
+}
+
 async function ownSessionIncludingTrash(userId: string, sessionId: string) {
   const rows = await db
     .select({
@@ -105,6 +117,9 @@ async function ownSessionIncludingTrash(userId: string, sessionId: string) {
       chatHistory: agenticSessions.chatHistory,
       workspaceId: agenticSessions.workspaceId,
       projectId: agenticSessions.projectId,
+      targetType: agenticSessions.targetType,
+      targetId: agenticSessions.targetId,
+      metadata: agenticSessions.metadata,
       isTrash: agenticSessions.isTrash,
       deletedAt: agenticSessions.deletedAt,
       updatedAt: agenticSessions.updatedAt,
@@ -173,6 +188,9 @@ export const __serverFn_listAgentSessions_handler = async (): Promise<AgentSessi
         isPublic: agenticSessions.isPublic,
         isPublished: agenticSessions.isPublished,
         workspaceId: agenticSessions.workspaceId,
+        targetType: agenticSessions.targetType,
+        targetId: agenticSessions.targetId,
+        metadata: agenticSessions.metadata,
         createdAt: agenticSessions.createdAt,
         updatedAt: agenticSessions.updatedAt,
       })
@@ -193,6 +211,9 @@ export const __serverFn_listAgentSessions_handler = async (): Promise<AgentSessi
       isPublic: Boolean(row.isPublic || row.isPublished),
       isPublished: Boolean(row.isPublic || row.isPublished),
       workspaceId: row.workspaceId,
+      targetType: row.targetType,
+      targetId: row.targetId,
+      sessionKind: sessionKindFromMetadata(row.metadata),
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
     }))
@@ -391,6 +412,29 @@ export const __serverFn_runAgentTurn_handler = async ({ data }: { data: ReturnTy
 
       await appendAgentMessage(userId, data.sessionId, data.content, 'kylrix-web')
 
+      let objectContext: string | undefined
+      const objectMeta = readObjectAgentMeta(session.metadata)
+      const objectTargetType =
+        normalizeObjectTargetType(session.targetType ?? objectMeta?.targetType) ?? null
+      const objectTargetId = session.targetId ?? objectMeta?.targetId ?? null
+      if (objectTargetType && objectTargetId) {
+        try {
+          const built = await buildObjectAgentContext(userId, {
+            targetType: objectTargetType,
+            targetId: objectTargetId,
+            kind: objectMeta?.kind ?? 'sidekick',
+            workspaceId: session.workspaceId ?? session.projectId ?? null,
+            objectTitle: null,
+          })
+          objectContext = built.context
+        } catch (error) {
+          console.warn(
+            '[sidekick] failed to load object context',
+            error instanceof Error ? error.message : error,
+          )
+        }
+      }
+
       const { runWorkspaceAgent } = await import('./agent-runner')
       const result = await runWorkspaceAgent({
         userId,
@@ -398,6 +442,7 @@ export const __serverFn_runAgentTurn_handler = async ({ data }: { data: ReturnTy
         workspaceId: session.workspaceId ?? session.projectId ?? null,
         prompt: data.content,
         history,
+        context: objectContext,
       })
 
       const metadata: AgentTurnMetadata = {
@@ -446,6 +491,9 @@ export const __serverFn_getAgentSession_handler = async ({ data }: { data: Retur
         isPublic: agenticSessions.isPublic,
         isPublished: agenticSessions.isPublished,
         workspaceId: agenticSessions.workspaceId,
+        targetType: agenticSessions.targetType,
+        targetId: agenticSessions.targetId,
+        metadata: agenticSessions.metadata,
         createdAt: agenticSessions.createdAt,
         updatedAt: agenticSessions.updatedAt,
       })
@@ -463,6 +511,9 @@ export const __serverFn_getAgentSession_handler = async ({ data }: { data: Retur
       isPublic: Boolean(row.isPublic || row.isPublished),
       isPublished: Boolean(row.isPublic || row.isPublished),
       workspaceId: row.workspaceId,
+      targetType: row.targetType,
+      targetId: row.targetId,
+      sessionKind: sessionKindFromMetadata(row.metadata),
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
     }

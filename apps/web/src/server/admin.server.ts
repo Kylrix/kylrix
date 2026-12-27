@@ -1,7 +1,7 @@
 import { ulid } from '@kylrix/protocol'
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
-import { desc, eq, inArray } from 'drizzle-orm'
+import { and, desc, eq, inArray } from 'drizzle-orm'
 import type { JsonObject } from '../lib/json-value'
 import { auth } from './auth'
 import { db, ensureDatabaseReady, schema } from './db/client'
@@ -55,6 +55,12 @@ import {
 } from './admin-audit'
 import type { AdminAuditActor } from './admin-audit'
 import { runAgentCompletion } from './agent-runner'
+import { agenticSessions } from './db/schema'
+import { createCheckpoint } from './agent-checkpoints'
+import {
+  appendObjectSessionMessage,
+  loadSessionHistory,
+} from './object-agent-sessions.server'
 import { normalizePlanMonths } from './billing/period'
 import { decryptAtRestValue } from './at-rest'
 
@@ -4330,6 +4336,42 @@ export const __serverFn_runAdminAiAnalysis_handler = async ({ data }: { data: Re
   }
 export const runAdminAiAnalysis = createServerFn({ method: 'POST' }).validator(__serverFn_runAdminAiAnalysis_validator).handler(__serverFn_runAdminAiAnalysis_handler)
 
+async function ensureAdminAiSession(adminId: string): Promise<string> {
+  const existing = await db
+    .select({ id: agenticSessions.id })
+    .from(agenticSessions)
+    .where(
+      and(
+        eq(agenticSessions.userId, adminId),
+        eq(agenticSessions.harness, 'kylrix-admin'),
+        eq(agenticSessions.isTrash, false),
+      ),
+    )
+    .orderBy(desc(agenticSessions.updatedAt))
+    .limit(1)
+  if (existing[0]) return existing[0].id
+  const id = ulid()
+  const now = new Date().toISOString()
+  await db
+    .insert(agenticSessions)
+    .values({
+      id,
+      userId: adminId,
+      chatHistory: '[]',
+      sessionTitle: 'Admin operations analysis',
+      harness: 'kylrix-admin',
+      status: 'active',
+      isPinned: false,
+      isPublic: false,
+      isGuest: false,
+      isWorkspace: false,
+      createdAt: now,
+      updatedAt: now,
+    })
+    .onConflictDoNothing()
+  return id
+}
+
 async function runAdminAiAnalysisCore(
   admin: AdminSession,
   data: AdminAiInput,
@@ -4347,13 +4389,72 @@ async function runAdminAiAnalysisCore(
       '(2) revenue and fulfillment risks, (3) operational or compliance follow-ups. Use plain language and quantify anything you claim.'
     const userPrompt = `Aggregate platform metrics (JSON):\n${JSON.stringify(aggregate)}\n\nAdmin question (optional): ${question || 'Summarize platform health, revenue, fulfillment integrity, and compliance readiness.'}`
 
-    const completion = await runAgentCompletion({
-      system: systemPrompt,
-      prompt: userPrompt,
-    })
+    let adminSessionId: string | null = null
+    let adminHistory = ''
+    try {
+      adminSessionId = await ensureAdminAiSession(admin.id)
+      const history = await loadSessionHistory(adminSessionId, 8)
+      adminHistory = history
+        .map((row) => {
+          const role = row.role === 'assistant' ? 'Assistant' : row.role === 'user' ? 'User' : row.role
+          return `${role}: ${row.content.replace(/\s+/g, ' ').trim().slice(0, 500)}`
+        })
+        .join('\n')
+      await appendObjectSessionMessage({
+        userId: admin.id,
+        sessionId: adminSessionId,
+        role: 'user',
+        content: userPrompt,
+        source: 'kylrix-admin-ai',
+      })
+    } catch (sessionError) {
+      console.warn(
+        '[admin-ai] failed to open agent session; skipping AI call',
+        sessionError instanceof Error ? sessionError.message : sessionError,
+      )
+      adminSessionId = null
+    }
+
+    const completion = adminSessionId
+      ? await runAgentCompletion({
+          system: systemPrompt,
+          prompt: adminHistory
+            ? `Earlier admin session context:\n${adminHistory}\n\n${userPrompt}`
+            : userPrompt,
+        })
+      : null
 
     const analysis = completion?.text || rulesBriefing(stats, question)
     const provider = completion?.provider || 'rules'
+    if (adminSessionId) {
+      try {
+        await appendObjectSessionMessage({
+          userId: admin.id,
+          sessionId: adminSessionId,
+          role: 'assistant',
+          content: analysis,
+          source: 'kylrix-admin-ai',
+          metadata: { provider, configured: Boolean(completion) },
+        })
+        await createCheckpoint({
+          sessionId: adminSessionId,
+          userId: admin.id,
+          kind: 'progress',
+          title: completion ? 'Admin AI analysis' : 'Admin deterministic briefing',
+          summary: analysis.slice(0, 4_000),
+          state: {
+            status: 'done',
+            decisions: [question ? question.slice(0, 240) : 'Routine platform briefing'],
+          },
+          harness: 'kylrix-admin',
+        })
+      } catch (sessionError) {
+        console.warn(
+          '[admin-ai] failed to record agent session memory',
+          sessionError instanceof Error ? sessionError.message : sessionError,
+        )
+      }
+    }
     await recordAdminAudit(admin, 'admin.ai.analyze', {
       ...auditContextOptions(context),
       resourceType: 'admin_ai',

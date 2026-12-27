@@ -1,11 +1,97 @@
 import { ulid } from '@kylrix/protocol'
 import { recordAuditEvent, extractResourceId } from './audit'
+import { createCheckpoint } from './agent-checkpoints'
+import {
+  appendObjectSessionMessage,
+  buildObjectAgentContext,
+} from './object-agent-sessions.server'
 import { getAgentToolDescriptor, listAgentToolDescriptors, executeAgentToolAsUser } from './mcp'
 import type { AgentToolCall, AgentToolDescriptor } from './agent-tool-types'
 import type { JsonObject } from '../lib/json-value'
 
 const SENSITIVE_KEY =
   /(password|secret|secretkey|mek|token|accesstoken|refreshtoken|apikey|api_key|private|sharekey|share_key|authorization|cookie|credential|envtext|env_text|unsealed|plaintext|^value$)/i
+
+const OBJECT_ACTION_RE = /^(create|update|delete)_(idea|goal|event|form|flow|vault_item|authenticator)$/
+
+type ObjectActionTarget = {
+  action: 'create' | 'update' | 'delete'
+  targetType: 'idea' | 'goal' | 'event' | 'form' | 'flow' | 'vault' | 'totp'
+}
+
+function objectActionTarget(name: string): ObjectActionTarget | null {
+  const match = OBJECT_ACTION_RE.exec(name)
+  if (!match) return null
+  const action = match[1] as ObjectActionTarget['action']
+  const kind = match[2]
+  const targetType: ObjectActionTarget['targetType'] =
+    kind === 'vault_item' ? 'vault' : kind === 'authenticator' ? 'totp' : (kind as ObjectActionTarget['targetType'])
+  return { action, targetType }
+}
+
+async function recordObjectToolMemory(
+  userId: string,
+  name: string,
+  args: Record<string, unknown>,
+  result: unknown,
+  ok: boolean,
+  error: string | undefined,
+  workspaceId: string | null | undefined,
+): Promise<void> {
+  const target = objectActionTarget(name)
+  if (!target) return
+  const targetId = extractResourceId(result) ?? extractResourceId(args)
+  if (!targetId) return
+  const title =
+    typeof args.title === 'string'
+      ? args.title
+      : typeof args.name === 'string'
+        ? args.name
+        : null
+  try {
+    const built = await buildObjectAgentContext(userId, {
+      targetType: target.targetType,
+      targetId,
+      kind: 'crud',
+      workspaceId:
+        typeof args.workspaceId === 'string' ? args.workspaceId : workspaceId ?? null,
+      objectTitle: title,
+    })
+    const safeArgs = JSON.stringify(sanitizeAgentToolArguments(args)).slice(0, 800)
+    const detail = ok
+      ? `Result: ${previewToolResult(result, name)}`
+      : `Error: ${truncate(error ?? 'failed', 400)}`
+    const content = `${name} ${safeArgs} -> ${detail}`.slice(0, 2_000)
+    const summary = `${target.action} ${target.targetType} · ${name}${ok ? '' : ' (failed)'}`
+    await appendObjectSessionMessage({
+      userId,
+      sessionId: built.info.id,
+      role: 'assistant',
+      content,
+      source: 'kylrix-sidekick-tool',
+      metadata: { tool: name, action: target.action, ok },
+    })
+    await createCheckpoint({
+      sessionId: built.info.id,
+      userId,
+      workspaceId: built.info.workspaceId ?? workspaceId ?? null,
+      kind: 'progress',
+      title: summary,
+      summary: `${summary}\n${content}`.slice(0, 4_000),
+      state: {
+        status: ok ? 'done' : 'failed',
+        decisions: [summary],
+      },
+      refs: { targetType: target.targetType, targetId },
+      harness: 'kylrix',
+    })
+  } catch (recordError) {
+    console.warn(
+      '[agent-tools] failed to record object CRUD session',
+      recordError instanceof Error ? recordError.message : recordError,
+    )
+  }
+}
 
 export type AgentToolRunContext = {
   workspaceId?: string | null
@@ -272,6 +358,15 @@ export async function runAgentToolCall(
       source: 'web',
       metadata: { tool: name, durationMs },
     })
+    await recordObjectToolMemory(
+      userId,
+      name,
+      finalArgs,
+      result,
+      true,
+      undefined,
+      ctx.workspaceId ?? null,
+    )
     return {
       ok: true,
       record,
@@ -305,6 +400,15 @@ export async function runAgentToolCall(
       source: 'web',
       metadata: { tool: name, durationMs, error: truncate(message, 240) },
     })
+    await recordObjectToolMemory(
+      userId,
+      name,
+      finalArgs,
+      null,
+      false,
+      message,
+      ctx.workspaceId ?? null,
+    )
     return {
       ok: false,
       record,
