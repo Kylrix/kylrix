@@ -4,7 +4,7 @@ import { auth } from './auth'
 import {
   deleteObjectAgentSessions,
   ensureObjectAgentSession,
-  loadSessionHistory,
+  readObjectCrudChat,
 } from './object-agent-sessions.server'
 import type { ObjectAgentSessionInfo } from './object-agent-sessions.server'
 import { canWriteToWorkspace } from './workspaces.server'
@@ -76,15 +76,12 @@ export const loadObjectCrudChatRpc = createServerFn({ method: 'POST' })
       if (data.workspaceId && !(await canWriteToWorkspace(userId, data.workspaceId))) {
         throw new Error('You do not have access to that workspace')
       }
-      const session = await ensureObjectAgentSession(userId, {
+      return readObjectCrudChat(userId, {
         targetType: data.targetType,
         targetId: data.targetId,
-        kind: 'crud',
         workspaceId: data.workspaceId,
         objectTitle: data.objectTitle,
       })
-      const messages = await loadSessionHistory(session.id, 200)
-      return { session, messages }
     },
   )
 

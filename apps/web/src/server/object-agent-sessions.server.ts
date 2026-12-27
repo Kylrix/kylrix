@@ -329,6 +329,55 @@ export async function ensureObjectAgentSession(
   return primary
 }
 
+export async function readObjectCrudChat(
+  userId: string,
+  input: {
+    targetType: unknown
+    targetId: unknown
+    workspaceId?: string | null
+    objectTitle?: string | null
+  },
+): Promise<{ session: ObjectAgentSessionInfo; messages: Array<{ role: string; content: string }> }> {
+  const targetType = normalizeObjectTargetType(input.targetType)
+  const targetId = String(input.targetId ?? '').trim().slice(0, 120)
+  if (!targetType) throw new Error('Unsupported object type for agent sessions')
+  if (!targetId) throw new Error('Object id is required for object agent sessions')
+  const id = objectAgentSessionId(userId, targetType, targetId, 'crud')
+  const siblingId = objectAgentSessionId(userId, targetType, targetId, 'sidekick')
+  const [rows, messages] = await Promise.all([
+    db
+      .select({
+        id: agenticSessions.id,
+        sessionTitle: agenticSessions.sessionTitle,
+        workspaceId: agenticSessions.workspaceId,
+        createdAt: agenticSessions.createdAt,
+        updatedAt: agenticSessions.updatedAt,
+      })
+      .from(agenticSessions)
+      .where(and(eq(agenticSessions.id, id), eq(agenticSessions.userId, userId)))
+      .limit(1),
+    loadSessionHistory(id, 200),
+  ])
+  const row = rows.at(0)
+  const title =
+    row?.sessionTitle?.trim() || sessionTitleFor('crud', targetType, input.objectTitle)
+  return {
+    session: {
+      id,
+      kind: 'crud',
+      targetType,
+      targetId,
+      title,
+      workspaceId: row?.workspaceId ?? (input.workspaceId?.trim() || null),
+      siblingId,
+      createdAt: row?.createdAt ?? null,
+      updatedAt: row?.updatedAt ?? null,
+      created: false,
+    },
+    messages,
+  }
+}
+
 export async function deleteObjectAgentSessions(
   userId: string,
   input: { targetType: unknown; targetId: unknown },
@@ -618,7 +667,7 @@ export async function loadSessionHistory(
   sessionId: string,
   limit = 24,
 ): Promise<Array<{ role: string; content: string }>> {
-  const take = Math.min(100, Math.max(1, limit))
+  const take = Math.min(200, Math.max(1, limit))
   const rows = await db
     .select({
       role: agenticSessionMessages.role,
