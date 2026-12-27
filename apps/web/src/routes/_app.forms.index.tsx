@@ -25,6 +25,7 @@ import {
   deleteLocalForm,
   saveLocalForm,
 } from '../lib/offline/form-store'
+import { capturePendingPatch } from '../lib/offline/pending-patch'
 import type { LocalForm } from '../lib/offline/form-store'
 import {
   discardLocalFormDraft,
@@ -158,6 +159,10 @@ function FormsPage() {
 
   const buildFormShareUpdate = (form: FormView, isPublished: boolean): LocalForm => {
     const existing = form as Partial<LocalForm>
+    const sharePatch = capturePendingPatch(
+      form as unknown as Record<string, unknown>,
+      { isPublished },
+    )
     return {
       ...form,
       fields: existing.fields ?? [],
@@ -167,6 +172,8 @@ function FormsPage() {
       updatedAt: new Date().toISOString(),
       localOnly: true,
       pendingAction: existing.pendingAction === 'create' ? 'create' : 'update',
+      shareChanged: true,
+      ...sharePatch,
     }
   }
 

@@ -250,8 +250,9 @@ export function ShareSidebar({
 
   const copyLink = async () => {
     const ok = await copyText(url ?? '')
-    setCopied(ok)
-    if (ok) window.setTimeout(() => setCopied(false), 1600)
+    if (!ok) return
+    setCopied(true)
+    api.close()
   }
 
   const toggleQr = async () => {

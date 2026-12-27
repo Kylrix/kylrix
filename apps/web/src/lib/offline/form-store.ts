@@ -102,7 +102,20 @@ export function buildPendingFormUpdate(
     detailFields?: FormField[]
   },
 ): LocalForm {
-  const detailFields = patch.detailFields ?? form.fields
+  const storedDetailFields = (form as Partial<LocalForm>).detailFields
+  const rawFields = form.fields as unknown
+  const fallbackFields: FormField[] =
+    Array.isArray(rawFields) && typeof rawFields[0] === 'string'
+      ? rawFields.map((label) => {
+          const text = String(label)
+          return { id: text, label: text, type: 'text', required: false, options: [] }
+        })
+      : form.fields
+  const detailFields =
+    patch.detailFields ??
+    (storedDetailFields && storedDetailFields.length > 0
+      ? storedDetailFields
+      : fallbackFields)
   const isPoll = patch.isPoll ?? Boolean(form.isPoll)
   const pollPublicVotes =
     isPoll && (patch.pollPublicVotes ?? Boolean(form.pollPublicVotes))
