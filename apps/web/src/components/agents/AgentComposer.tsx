@@ -105,11 +105,11 @@ function AgentComposerContent({
   }
 
   const persistDraft = async (typing = true) => {
-    const title = name.trim() || 'New session'
-    if (!title.trim() && !goal.trim()) {
+    if (!name.trim() && !goal.trim()) {
       dirtyRef.current = false
       return
     }
+    const title = name.trim().slice(0, TITLE_LIMITS.agent) || 'New session'
     const base =
       draftRef.current ??
       buildLocalAgentSession({ title, workspaceId: workspaceId ?? null })
