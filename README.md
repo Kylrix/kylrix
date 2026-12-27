@@ -34,6 +34,7 @@
   <a href="docs/webmcp.md"><img src="https://img.shields.io/badge/WebMCP-Browser_Bridge-F59E0B?style=for-the-badge&logo=w3c&logoColor=white" alt="WebMCP"></a>
   <a href="https://glama.ai/mcp/servers/Kylrix/kylrix"><img src="https://glama.ai/mcp/servers/Kylrix/kylrix/badges/score.svg" alt="Kylrix MCP server on Glama"></a>
   <a href="https://mcpservers.org/servers/kylrix/kylrix"><img src="https://mcpservers.org/badge.svg" alt="Kylrix MCP server on mcpservers.org"></a>
+  <a href="https://www.tensorblock.co/mcp/servers/github-kylrix-kylrix-10a8caa2"><img src="https://mcp-index.tensorblock.co/v1/servers/github-kylrix-kylrix-10a8caa2/badge.svg" alt="Indexed on TensorBlock MCP Index" /></a>
 </p>
 
 ---
