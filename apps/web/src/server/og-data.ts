@@ -511,16 +511,16 @@ async function resolveForm(id: string): Promise<OgCardModel | null> {
     .select({ total: count() })
     .from(formResponses)
     .where(eq(formResponses.formId, row.id))
-  const responseCount = Number(total ?? 0)
+  const responseCount = Number(total)
 
   if (isPoll) {
     const pollFields = fields.filter(
       (field) =>
         (field.type === 'radio' || field.type === 'select') && field.options.length > 0,
     )
-    const questionField = pollFields[0]
+    const questionField = pollFields.at(0)
     const optionLabels = (questionField?.options ?? []).slice(0, 4)
-    const question = questionField?.label || fields[0]?.label || title
+    const question = questionField?.label || fields.at(0)?.label || title
     const questions = Math.max(pollFields.length, 1)
     const countsByOption: Record<string, number> = {}
     if (pollPublicVotes && questionField) {

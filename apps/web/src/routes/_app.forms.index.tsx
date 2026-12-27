@@ -160,7 +160,7 @@ function FormsPage() {
   const buildFormShareUpdate = (form: FormView, isPublished: boolean): LocalForm => {
     const existing = form as Partial<LocalForm>
     const sharePatch = capturePendingPatch(
-      form as unknown as Record<string, unknown>,
+      form,
       { isPublished },
     )
     return {

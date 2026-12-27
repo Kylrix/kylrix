@@ -109,7 +109,7 @@ export const FIELD_KIND_LABELS: Record<InsightFieldKind, string> = {
 }
 
 function answerOf(response: FormResponse, fieldId: string): string {
-  const raw = response.answers?.[fieldId]
+  const raw = response.answers[fieldId]
   return typeof raw === 'string' ? raw.trim() : ''
 }
 
@@ -146,7 +146,7 @@ function formatDateLabel(dateKey: string): string {
 function toActivity(responses: FormResponse[]): ActivityPoint[] {
   const counts = new Map<string, number>()
   for (const response of responses) {
-    const dateKey = String(response.createdAt ?? '').slice(0, 10)
+    const dateKey = String(response.createdAt).slice(0, 10)
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) continue
     counts.set(dateKey, (counts.get(dateKey) ?? 0) + 1)
   }
@@ -417,7 +417,7 @@ export function buildFormInsights(
   const firstResponseAt = timestamps[0] ?? null
   const latestResponseAt = timestamps[timestamps.length - 1] ?? null
   const activity = toActivity(responses)
-  const peakDay = [...activity].sort((a, b) => b.count - a.count)[0] ?? null
+  const peakDay = [...activity].sort((a, b) => b.count - a.count).at(0) ?? null
 
   const highlights: InsightHighlight[] = []
   if (totalResponses > 0) {
@@ -466,7 +466,8 @@ export function buildFormInsights(
 
   const textWithTerms = fieldAnalytics
     .filter((entry) => entry.kind === 'text' && entry.text && entry.text.topTerms.length > 0)
-    .sort((a, b) => (b.text!.topTerms[0]?.count ?? 0) - (a.text!.topTerms[0]?.count ?? 0))[0]
+    .sort((a, b) => (b.text!.topTerms[0]?.count ?? 0) - (a.text!.topTerms[0]?.count ?? 0))
+    .at(0)
   if (textWithTerms?.text && textWithTerms.text.topTerms[0]?.count > 1) {
     const term = textWithTerms.text.topTerms[0]
     highlights.push({
@@ -772,21 +773,16 @@ export function buildCrossTab(
   for (const row of rows) {
     const a = narrowedA.map.get(row.a) ?? 'Other'
     const b = narrowedB.map.get(row.b) ?? 'Other'
-    if (!counts[a]) {
-      counts[a] = {}
-      rowTotals[a] = 0
-    }
-    if (counts[a][b] === undefined) counts[a][b] = 0
     counts[a][b] += 1
     rowTotals[a] += 1
-    colTotals[b] = (colTotals[b] ?? 0) + 1
+    colTotals[b] += 1
   }
   const total = rows.length
   let best: { a: string; b: string; count: number; percent: number } | null = null
   let chiSquare = 0
   for (const a of narrowedA.categories) {
     for (const b of narrowedB.categories) {
-      const observed = counts[a]?.[b] ?? 0
+      const observed = counts[a][b]
       if (observed > 0) {
         const candidate = {
           a,
@@ -796,7 +792,7 @@ export function buildCrossTab(
         }
         if (!best || candidate.count > best.count) best = candidate
       }
-      const expected = total > 0 ? ((rowTotals[a] ?? 0) * (colTotals[b] ?? 0)) / total : 0
+      const expected = total > 0 ? (rowTotals[a] * colTotals[b]) / total : 0
       if (expected > 0) {
         const diff = observed - expected
         chiSquare += (diff * diff) / expected

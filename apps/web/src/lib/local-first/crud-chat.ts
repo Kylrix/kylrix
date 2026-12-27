@@ -55,12 +55,12 @@ function normalizeRecord(value: unknown): LocalCrudChat | null {
 
 export function readLocalCrudChatSync(kind: string, id: string): LocalCrudChat | null {
   const entry = readCacheSync<LocalCrudChat>(crudChatCacheKey(kind, id))
-  return normalizeRecord(entry?.items?.[0])
+  return normalizeRecord(entry?.items[0])
 }
 
 export async function readLocalCrudChat(kind: string, id: string): Promise<LocalCrudChat | null> {
   const entry = await readCacheEntry<LocalCrudChat>(crudChatCacheKey(kind, id))
-  return normalizeRecord(entry?.items?.[0])
+  return normalizeRecord(entry?.items[0])
 }
 
 export async function writeLocalCrudChat(

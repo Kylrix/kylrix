@@ -437,7 +437,7 @@ export function NativeSidebarProvider({ children }: { children: ReactNode }) {
       const target = event.target
       if (!(target instanceof Element)) return
       const current = layersRef.current
-      const topLayer = current[current.length - 1]
+      const topLayer = current.at(-1)
       if (!topLayer) return
       if (topLayer.key === 'object-context-actions') return
       if (target.closest('[data-native-sidebar-backdrop]')) return

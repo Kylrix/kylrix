@@ -60,13 +60,11 @@ export function formatCrudChatForCopy(
 }
 
 async function writeClipboard(text: string): Promise<void> {
-  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-    try {
-      await navigator.clipboard.writeText(text)
-      return
-    } catch {
-      /* fall through to legacy copy */
-    }
+  try {
+    await navigator.clipboard.writeText(text)
+    return
+  } catch {
+    /* fall through to legacy copy */
   }
   const area = document.createElement('textarea')
   area.value = text
@@ -110,6 +108,7 @@ export function ObjectCrudLogsSidebar({
 
   useEffect(() => {
     let cancelled = false
+    const isCancelled = () => cancelled
     const cached = readLocalCrudChatSync(kind, id)
     if (cached) {
       setMessages(cached.messages)
@@ -121,14 +120,14 @@ export function ObjectCrudLogsSidebar({
     setSyncing(true)
 
     const unsubscribe = subscribeLocalCrudChat(kind, id, (record) => {
-      if (cancelled || !record) return
+      if (isCancelled() || !record) return
       setMessages(record.messages)
       if (record.title) setSessionTitle(record.title)
     })
 
     void (async () => {
       const disk = await readLocalCrudChat(kind, id).catch(() => null)
-      if (cancelled) return
+      if (isCancelled()) return
       if (disk) {
         setMessages((previous) =>
           previous.length === 0 ? disk.messages : mergeMessages(previous, disk.messages),
@@ -146,12 +145,12 @@ export function ObjectCrudLogsSidebar({
             objectTitle: title ?? null,
           },
         })
-        if (cancelled) return
-        const remoteMessages = result.messages ?? []
+        if (isCancelled()) return
+        const remoteMessages = result.messages
         const latestLocal = readLocalCrudChatSync(kind, id)
         const merged = mergeMessages(remoteMessages, latestLocal?.messages ?? [])
         const nextTitle =
-          result.session.title?.trim() || latestLocal?.title || title?.trim() || ''
+          result.session.title.trim() || latestLocal?.title || title?.trim() || ''
         if (merged.length > 0 || result.session.updatedAt || latestLocal) {
           void writeLocalCrudChat(kind, id, {
             title: nextTitle,
@@ -163,7 +162,7 @@ export function ObjectCrudLogsSidebar({
         if (nextTitle) setSessionTitle(nextTitle)
         setError(null)
       } catch (caught) {
-        if (cancelled) return
+        if (isCancelled()) return
         const local = readLocalCrudChatSync(kind, id)
         if (!local || local.messages.length === 0) {
           setError(
@@ -171,7 +170,7 @@ export function ObjectCrudLogsSidebar({
           )
         }
       } finally {
-        if (!cancelled) setSyncing(false)
+        if (!isCancelled()) setSyncing(false)
       }
     })()
 

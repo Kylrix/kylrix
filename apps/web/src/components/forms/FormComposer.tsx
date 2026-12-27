@@ -238,8 +238,8 @@ function FormComposerContent({
   const lastSavedSignatureRef = useRef<string | null>(
     editForm
       ? draftSignature({
-          title: editForm.title ?? '',
-          description: editForm.description ?? '',
+          title: editForm.title,
+          description: editForm.description,
           fields: draftFieldsFromEditTarget(editForm),
           isPoll: Boolean(editForm.isPoll),
           pollPublicVotes: Boolean(editForm.isPoll && editForm.pollPublicVotes),
@@ -578,7 +578,7 @@ function FormComposerContent({
     const objectId = draftObjectIdRef.current
     const previousChat = readLocalCrudChatSync('form', objectId)
     const fallbackTitle =
-      valuesRef.current.title.trim() || editForm?.title?.trim() || 'Untitled form'
+      valuesRef.current.title.trim() || editForm?.title.trim() || 'Untitled form'
     let optimisticStarted = false
     const restoreChatCache = async () => {
       if (!optimisticStarted) return
@@ -667,7 +667,7 @@ function FormComposerContent({
       const assistantLog =
         result.assistantContent || result.reply || result.note || 'Updated the form.'
       void writeLocalCrudChat('form', objectId, {
-        title: result.draft.title?.trim() || fallbackTitle,
+        title: result.draft.title.trim() || fallbackTitle,
         messages: [
           ...(previousChat?.messages ?? []),
           { role: 'user', content: prompt },

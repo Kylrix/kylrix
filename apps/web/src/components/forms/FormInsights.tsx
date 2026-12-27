@@ -682,7 +682,7 @@ function CrosstabView({ result }: { result: Extract<CrossTabResult, { type: 'cro
   }
   const maxCount = Math.max(
     ...result.categoriesA.flatMap((a) =>
-      result.categoriesB.map((b) => result.counts[a]?.[b] ?? 0),
+      result.categoriesB.map((b) => result.counts[a][b]),
     ),
     1,
   )
@@ -740,7 +740,7 @@ function CrosstabView({ result }: { result: Extract<CrossTabResult, { type: 'cro
                   <span className="line-clamp-2 break-words">{row}</span>
                 </th>
                 {result.categoriesB.map((column) => {
-                  const count = result.counts[row]?.[column] ?? 0
+                  const count = result.counts[row][column]
                   const intensity = count > 0 ? 0.1 + (count / maxCount) * 0.55 : 0
                   return (
                     <td
@@ -1170,7 +1170,8 @@ export function FormQuickInsights({
         entry.answered > 0 &&
         entry.consensus,
     )
-    .sort((a, b) => (b.consensus?.percent ?? 0) - (a.consensus?.percent ?? 0))[0]
+    .sort((a, b) => (b.consensus?.percent ?? 0) - (a.consensus?.percent ?? 0))
+    .at(0)
 
   return (
     <div className="flex flex-col gap-3">

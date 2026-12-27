@@ -73,9 +73,10 @@ function PublicFormPage() {
     if (!form || form.isClosed) return
     const activeForm = form
     let cancelled = false
+    const isCancelled = () => cancelled
     void (async () => {
       const visitorId = await getFormVisitorId().catch(() => '')
-      if (cancelled) return
+      if (isCancelled()) return
       visitorIdRef.current = visitorId
       const local = await readLocalFormSubmission(activeForm.id).catch(() => null)
       let server: PublicFormSubmission | null = null
@@ -88,7 +89,7 @@ function PublicFormPage() {
       } catch {
         serverAvailable = false
       }
-      if (cancelled) return
+      if (isCancelled()) return
       const resolvedId = serverAvailable ? server?.id ?? '' : local?.responseId ?? ''
       const resolvedAnswers = (serverAvailable ? server?.answers : local?.answers) ?? {}
       if (!resolvedId) return
@@ -224,11 +225,9 @@ function PublicFormPage() {
         return
       }
       if ('responseId' in response && response.responseId) {
-        const savedAnswers =
-          'answers' in response && response.answers ? response.answers : answersRef.current
-        const saved = { id: response.responseId, answers: savedAnswers as Record<string, string> }
+        const saved = { id: response.responseId, answers: response.answers }
         setSubmission(saved)
-        setWasUpdated(Boolean('updated' in response && response.updated))
+        setWasUpdated(Boolean(response.updated))
         setEditingId(null)
         setAlreadySubmitted(false)
         setDone(true)

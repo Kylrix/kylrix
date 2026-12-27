@@ -50,12 +50,12 @@ function normalizeSubmission(value: unknown, formId: string): LocalFormSubmissio
 
 export function readLocalFormSubmissionSync(formId: string): LocalFormSubmission | null {
   const entry = readCacheSync<LocalFormSubmission>(submissionCacheName(formId))
-  return normalizeSubmission(entry?.items?.[0], formId)
+  return normalizeSubmission(entry?.items[0], formId)
 }
 
 export async function readLocalFormSubmission(formId: string): Promise<LocalFormSubmission | null> {
   const entry = await readCacheEntry<LocalFormSubmission>(submissionCacheName(formId))
-  return normalizeSubmission(entry?.items?.[0], formId)
+  return normalizeSubmission(entry?.items[0], formId)
 }
 
 export async function writeLocalFormSubmission(input: {
@@ -84,7 +84,7 @@ function generateVisitorId(): string {
 export async function getFormVisitorId(): Promise<string> {
   if (typeof window === 'undefined') return ''
   try {
-    const sync = readCacheSync<DeviceRecord>(DEVICE_CACHE)?.items?.[0]
+    const sync = readCacheSync<DeviceRecord>(DEVICE_CACHE)?.items[0]
     if (sync && typeof sync.visitorId === 'string' && sync.visitorId.length >= 8) {
       return sync.visitorId
     }
@@ -93,7 +93,7 @@ export async function getFormVisitorId(): Promise<string> {
   }
   try {
     const entry = await readCacheEntry<DeviceRecord>(DEVICE_CACHE)
-    const stored = entry?.items?.[0]
+    const stored = entry?.items[0]
     if (stored && typeof stored.visitorId === 'string' && stored.visitorId.length >= 8) {
       return stored.visitorId
     }
