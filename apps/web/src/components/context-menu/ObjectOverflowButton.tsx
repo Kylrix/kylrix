@@ -6,6 +6,7 @@ import { useObjectSidebar } from '../sidebar/object-sidebar-context'
 import { useWorkspaceMove } from './WorkspaceMoveMenu'
 import { CACHE_BY_KIND, getLocalRowSync } from '../../lib/local-first/registry'
 import { readCacheSync } from '../../lib/offline/store'
+import { openObjectSidekick } from '../../lib/agents/open-object-sidekick'
 
 export function ObjectOverflowButton({
   kind,
@@ -81,6 +82,16 @@ export function ObjectOverflowButton({
             kind,
             title,
             onOpen,
+            onAskSidekick:
+              kind === 'agent'
+                ? undefined
+                : () =>
+                    openObjectSidekick({
+                      targetType: kind,
+                      targetId: id,
+                      title,
+                      workspaceId: resolvedWorkspaceId ?? null,
+                    }),
             moveItems,
             onDelete: () =>
               confirmDelete({

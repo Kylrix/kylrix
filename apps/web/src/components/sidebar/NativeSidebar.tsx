@@ -586,6 +586,7 @@ export function useSidebarPanel(
     sticky?: boolean
     presentation?: SidebarPresentation
     mobileHeight?: number
+    revision?: unknown
     render: (api: SidebarLayerApi) => ReactNode
     onClose?: () => void
   },
@@ -597,9 +598,9 @@ export function useSidebarPanel(
   renderRef.current = options.render
   const onCloseRef = useRef(options.onClose)
   onCloseRef.current = options.onClose
-  const { key, width, sticky, presentation, mobileHeight } = options
-  const optionsRef = useRef({ width, sticky, presentation, mobileHeight })
-  optionsRef.current = { width, sticky, presentation, mobileHeight }
+  const { key, width, sticky, presentation, mobileHeight, revision } = options
+  const optionsRef = useRef({ width, sticky, presentation, mobileHeight, revision })
+  optionsRef.current = { width, sticky, presentation, mobileHeight, revision }
   const openRef = useRef(open)
   openRef.current = open
   const appliedRef = useRef<{
@@ -608,6 +609,7 @@ export function useSidebarPanel(
     sticky?: boolean
     presentation?: SidebarPresentation
     mobileHeight?: number
+    revision?: unknown
   } | null>(null)
 
   useEffect(() => {
@@ -649,7 +651,8 @@ export function useSidebarPanel(
       applied.width === width &&
       applied.sticky === sticky &&
       applied.presentation === presentation &&
-      applied.mobileHeight === mobileHeight
+      applied.mobileHeight === mobileHeight &&
+      applied.revision === revision
     ) {
       return
     }
@@ -664,8 +667,8 @@ export function useSidebarPanel(
       onClose: () => onCloseRef.current?.(),
       render: (api) => renderRef.current(api),
     })
-    appliedRef.current = { key, width, sticky, presentation, mobileHeight }
-  }, [open, key, width, sticky, presentation, mobileHeight])
+    appliedRef.current = { key, width, sticky, presentation, mobileHeight, revision }
+  }, [open, key, width, sticky, presentation, mobileHeight, revision])
 }
 
 export function SidebarCloseButton({ onClick }: { onClick: () => void }) {

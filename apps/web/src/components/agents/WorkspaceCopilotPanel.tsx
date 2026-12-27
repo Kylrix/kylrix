@@ -35,12 +35,14 @@ import {
 import type { LocalAgentMessage, LocalAgentSession } from '../../lib/offline/agent-store'
 import { readCache, writeCache } from '../../lib/offline/store'
 import { openSearch } from '../../lib/search/open-search'
+import type { OpenObjectSidekickDetail } from '../../lib/agents/open-object-sidekick'
 import {
   createAgentSession,
   listAgentMessages,
   listAgentSessions,
   runAgentTurn,
 } from '../../server/agents'
+import { ensureObjectAgentSessionRpc } from '../../server/object-agent-sessions'
 import { cancelPending, enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
 import type { AgentMessage, AgentSession } from '../../server/agents'
@@ -137,16 +139,19 @@ export function WorkspaceCopilotPanel({
   open,
   onClose,
   signedIn,
+  focusTarget,
 }: {
   open: boolean
   onClose: () => void
   signedIn: boolean
+  focusTarget?: OpenObjectSidekickDetail | null
 }) {
   useSidebarPanel(open, {
     key: 'agent',
     width: 520,
     presentation: 'bottom',
     mobileHeight: 60,
+    revision: focusTarget?.nonce ?? null,
     onClose,
     render: (api) => (
       <WorkspaceCopilotPanelContent
@@ -159,6 +164,7 @@ export function WorkspaceCopilotPanel({
         }}
         open={open}
         signedIn={signedIn}
+        focusTarget={focusTarget}
       />
     ),
   })
@@ -169,10 +175,12 @@ function WorkspaceCopilotPanelContent({
   api,
   open,
   signedIn,
+  focusTarget,
 }: {
   api: SidebarLayerApi
   open: boolean
   signedIn: boolean
+  focusTarget?: OpenObjectSidekickDetail | null
 }) {
   const { active, defaultWorkspaceName } = useWorkspace()
   const workspaceId = workspaceScopeId(active)
@@ -266,13 +274,23 @@ function WorkspaceCopilotPanelContent({
     const localById = new Map(local.map((row) => [row.id, row]))
     const merged: SessionRow[] = remote
       .filter((row) => !localById.get(row.id)?.pendingDelete)
-      .map((row) => localById.get(row.id) ?? row)
+      .map((row) => {
+        const localRow = localById.get(row.id)
+        if (!localRow) return row
+        return {
+          ...row,
+          ...localRow,
+          sessionKind: row.sessionKind ?? localRow.sessionKind ?? null,
+          targetType: row.targetType ?? localRow.targetType ?? null,
+          targetId: row.targetId ?? localRow.targetId ?? null,
+        }
+      })
     const seen = new Set(merged.map((row) => row.id))
     for (const row of local) {
-      if (seen.has(row.id) || row.pendingDelete) continue
+      if (seen.has(row.id) || row.pendingDelete || row.sessionKind === 'crud') continue
       merged.push(row)
     }
-    return sortSessions(merged)
+    return sortSessions(merged.filter((row) => row.sessionKind !== 'crud'))
   }, [signedIn])
 
   const applyRemoteMessages = useCallback((rows: DisplayMessage[]) => {
@@ -326,6 +344,7 @@ function WorkspaceCopilotPanelContent({
 
   useEffect(() => {
     if (!open) return
+    if (focusTarget?.targetId) return
     const state = { cancelled: false }
     const initialScope: Scope = workspaceId ? 'workspace' : 'personal'
     setScope(initialScope)
@@ -355,7 +374,88 @@ function WorkspaceCopilotPanelContent({
     return () => {
       state.cancelled = true
     }
-  }, [open, workspaceId, signedIn, fetchSessions, openSession])
+  }, [open, workspaceId, signedIn, fetchSessions, openSession, focusTarget?.targetId])
+
+  useEffect(() => {
+    if (!open || !signedIn || !focusTarget?.targetId) return
+    let cancelled = false
+    const focusObjectSidekick = async () => {
+      setView('chat')
+      setInput('')
+      setError(null)
+      setRenamingId(null)
+      setOptimistic(null)
+      setScope(focusTarget.workspaceId ? 'workspace' : 'personal')
+      setLoadingSessions(true)
+      try {
+        let session = sessionsRef.current.find(
+          (row) =>
+            row.sessionKind === 'sidekick' &&
+            row.targetType === focusTarget.targetType &&
+            row.targetId === focusTarget.targetId,
+        )
+        if (!session) {
+          const cached = await readCache<AgentSession>('agent-sessions').catch(() => [])
+          if (cancelled) return
+          const cachedMatch = cached.find(
+            (row) =>
+              row.sessionKind === 'sidekick' &&
+              row.targetType === focusTarget.targetType &&
+              row.targetId === focusTarget.targetId,
+          )
+          if (cachedMatch) session = cachedMatch
+        }
+        if (!session) {
+          const info = await ensureObjectAgentSessionRpc({
+            data: {
+              targetType: focusTarget.targetType,
+              targetId: focusTarget.targetId,
+              kind: 'sidekick',
+              workspaceId: focusTarget.workspaceId ?? null,
+              objectTitle: focusTarget.title ?? null,
+            },
+          })
+          if (cancelled) return
+          const now = info.updatedAt ?? new Date().toISOString()
+          session = {
+            id: info.id,
+            title: info.title,
+            harness: 'kylrix',
+            status: 'active',
+            isPinned: false,
+            isPublic: false,
+            isPublished: false,
+            workspaceId: info.workspaceId ?? focusTarget.workspaceId ?? null,
+            targetType: info.targetType,
+            targetId: info.targetId,
+            sessionKind: 'sidekick',
+            createdAt: info.createdAt ?? now,
+            updatedAt: now,
+            localOnly: false,
+          }
+          setSessions((prev) =>
+            sortSessions([session!, ...prev.filter((row) => row.id !== session!.id)]),
+          )
+        }
+        if (cancelled) return
+        await openSession(session)
+      } catch (focusError) {
+        if (cancelled) return
+        console.error('[sidekick] failed to open object sidekick', focusError)
+        setError(
+          focusError instanceof Error
+            ? focusError.message
+            : 'Could not open Sidekick for this object.',
+        )
+      } finally {
+        if (!cancelled) setLoadingSessions(false)
+      }
+    }
+    void focusObjectSidekick()
+    return () => {
+      cancelled = true
+    }
+  }, [open, signedIn, focusTarget, openSession])
 
   useEffect(() => {
     const grew = allMessages.length > prevCountRef.current

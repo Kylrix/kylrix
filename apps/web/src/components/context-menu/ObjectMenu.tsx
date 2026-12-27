@@ -6,6 +6,7 @@ import {
   Pin,
   PinOff,
   Share2,
+  Sparkles,
   Target,
   Trash2,
 } from 'lucide-react'
@@ -20,6 +21,7 @@ export type ObjectMenuOptions = {
   isPinned?: boolean
   signedIn?: boolean
   onOpen?: () => void
+  onAskSidekick?: () => void
   onCopyText?: () => void | Promise<void>
   onCollaboratorKeys?: () => void | Promise<void>
   onPruneEnv?: () => void | Promise<void>
@@ -52,6 +54,14 @@ export function buildObjectMenuItems(options: ObjectMenuOptions): ContextMenuIte
       label: `Open ${label}`,
       icon: <ExternalLink size={16} />,
       onClick: options.onOpen,
+    })
+  }
+
+  if (options.onAskSidekick && options.kind !== 'agent') {
+    items.push({
+      label: 'Ask Sidekick',
+      icon: <Sparkles size={16} />,
+      onClick: options.onAskSidekick,
     })
   }
 

@@ -21,6 +21,8 @@ import { ProfilePanel } from './ProfilePanel'
 import { SearchPanel } from './SearchPanel'
 import { OPEN_SEARCH_EVENT } from '../../lib/search/open-search'
 import type { OpenSearchDetail } from '../../lib/search/open-search'
+import { OPEN_OBJECT_SIDEKICK_EVENT } from '../../lib/agents/open-object-sidekick'
+import type { OpenObjectSidekickDetail } from '../../lib/agents/open-object-sidekick'
 import { SponsorPanel } from './SponsorPanel'
 import { WorkspacesPanel } from './WorkspacesPanel'
 import { EcosystemPanel } from './EcosystemPanel'
@@ -397,6 +399,7 @@ export function AppShell({
   const { collapsed, toggle } = useSidebarCollapsed()
   const [panel, setPanel] = useState<PanelKey>(null)
   const [searchPreset, setSearchPreset] = useState<OpenSearchDetail | null>(null)
+  const [sidekickFocus, setSidekickFocus] = useState<OpenObjectSidekickDetail | null>(null)
   const [online, setOnline] = useState(true)
   const { open: openLogin } = useLoginDrawer()
   const { width: railWidth, dismissNonSticky } = useNativeSidebar()
@@ -537,23 +540,41 @@ export function AppShell({
         query: typeof detail.query === 'string' ? detail.query : '',
         nonce: typeof detail.nonce === 'number' ? detail.nonce : Date.now(),
       })
+      setSidekickFocus(null)
       setPanel('search')
+    }
+    const onOpenSidekick = (event: Event) => {
+      const detail = (event as CustomEvent<OpenObjectSidekickDetail>).detail
+      if (!detail.targetId) return
+      setSearchPreset(null)
+      setSidekickFocus({
+        targetType: detail.targetType,
+        targetId: detail.targetId,
+        title: detail.title ?? null,
+        workspaceId: detail.workspaceId ?? null,
+        nonce: typeof detail.nonce === 'number' ? detail.nonce : Date.now(),
+      })
+      setPanel('agent')
     }
     window.addEventListener('keydown', onKeyDown)
     window.addEventListener(OPEN_SEARCH_EVENT, onOpenSearch)
+    window.addEventListener(OPEN_OBJECT_SIDEKICK_EVENT, onOpenSidekick)
     return () => {
       window.removeEventListener('keydown', onKeyDown)
       window.removeEventListener(OPEN_SEARCH_EVENT, onOpenSearch)
+      window.removeEventListener(OPEN_OBJECT_SIDEKICK_EVENT, onOpenSidekick)
     }
   }, [])
 
   const openPanel = (key: PanelKey) => {
     if (key === 'search') setSearchPreset(null)
+    if (key === 'agent') setSidekickFocus(null)
     setPanel(key)
   }
 
   const closePanel = () => {
     setSearchPreset(null)
+    setSidekickFocus(null)
     setPanel(null)
   }
 
@@ -705,8 +726,12 @@ export function AppShell({
       />
       <WorkspaceCopilotPanel
         open={panel === 'agent'}
-        onClose={() => setPanel(null)}
+        onClose={() => {
+          setSidekickFocus(null)
+          setPanel(null)
+        }}
         signedIn={Boolean(user)}
+        focusTarget={sidekickFocus}
       />
       <SponsorPanel
         open={panel === 'sponsor'}
