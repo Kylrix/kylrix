@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
-import { and, eq, like, or, sql } from 'drizzle-orm'
+import { and, eq, or, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
@@ -34,7 +34,7 @@ export type DirectoryUserRow = {
 
 const DEFAULT_SEARCH_LIMIT = 8
 const MAX_SEARCH_LIMIT = 20
-const MIN_SEARCH_LENGTH = 2
+const MIN_SEARCH_LENGTH = 1
 const DEFAULT_FETCH_LIMIT = 60
 const MAX_FETCH_LIMIT = 200
 
@@ -85,13 +85,13 @@ export async function queryUserDirectory(input: {
   if (tokens.length === 0) return []
 
   const tokenConditions = tokens.map((token) => {
-    const pattern = `%${token}%`
+    const pattern = `%${token.replace(/[\\%_]/g, '\\$&')}%`
     return or(
-      like(user.username, pattern),
-      like(user.displayUsername, pattern),
-      like(user.name, pattern),
-      like(profiles.username, pattern),
-      like(profiles.displayName, pattern),
+      sql`lower(${user.username}) like ${pattern} escape '\\'`,
+      sql`lower(${user.displayUsername}) like ${pattern} escape '\\'`,
+      sql`lower(${user.name}) like ${pattern} escape '\\'`,
+      sql`lower(${profiles.username}) like ${pattern} escape '\\'`,
+      sql`lower(${profiles.displayName}) like ${pattern} escape '\\'`,
     )
   })
 
@@ -110,7 +110,7 @@ export async function queryUserDirectory(input: {
     extraConditions.length > 0 ? or(tokenClause, ...extraConditions) : tokenClause
 
   const primary = tokens[0]
-  const prefix = `${primary}%`
+  const prefix = `${primary.replace(/[\\%_]/g, '\\$&')}%`
   const requestedLimit = input.fetchLimit ?? DEFAULT_FETCH_LIMIT
   const fetchLimit = Math.max(
     1,
@@ -140,10 +140,10 @@ export async function queryUserDirectory(input: {
     .orderBy(
       sql`CASE
         WHEN lower(COALESCE(${user.username}, ${profiles.username})) = ${primary} THEN 0
-        WHEN lower(COALESCE(${user.username}, ${profiles.username})) LIKE ${prefix} THEN 1
+        WHEN lower(COALESCE(${user.username}, ${profiles.username})) LIKE ${prefix} escape '\\' THEN 1
         WHEN lower(COALESCE(${user.displayUsername}, ${profiles.username})) = ${primary} THEN 2
-        WHEN lower(COALESCE(${user.displayUsername}, ${profiles.username})) LIKE ${prefix} THEN 3
-        WHEN lower(COALESCE(${profiles.displayName}, ${user.name})) LIKE ${prefix} THEN 4
+        WHEN lower(COALESCE(${user.displayUsername}, ${profiles.username})) LIKE ${prefix} escape '\\' THEN 3
+        WHEN lower(COALESCE(${profiles.displayName}, ${user.name})) LIKE ${prefix} escape '\\' THEN 4
         ELSE 5
       END`,
       user.name,
@@ -240,7 +240,7 @@ export const __serverFn_searchUsers_handler = async ({ data }: { data: ReturnTyp
     const fetchLimit = Math.min(MAX_FETCH_LIMIT, Math.max(30, data.limit * 4))
     const [rows, agentRows] = await Promise.all([
       queryUserDirectory({ tokens, rawQuery: raw, fetchLimit }),
-      queryAgentDirectory(raw, fetchLimit).catch(() => []),
+      queryAgentDirectory(tokens.join(' '), fetchLimit).catch(() => []),
     ])
     if (rows.length === 0 && agentRows.length === 0) return []
 

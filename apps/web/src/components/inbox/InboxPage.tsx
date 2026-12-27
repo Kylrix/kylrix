@@ -755,7 +755,11 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
   }, [initialConversationId])
 
   useEffect(() => {
-    const onNew = () => setNewOpen(true)
+    const onNew = () => {
+      setShowAgents(false)
+      setActiveThreadId(null)
+      setNewOpen(true)
+    }
     window.addEventListener('kylrix:inbox-new', onNew)
     return () => window.removeEventListener('kylrix:inbox-new', onNew)
   }, [])
@@ -1433,12 +1437,17 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
       {
         label: 'New conversation',
         icon: <Plus size={16} />,
-        onClick: () => setNewOpen(true),
+        onClick: () => {
+          setShowAgents(false)
+          setActiveThreadId(null)
+          setNewOpen(true)
+        },
       },
       {
         label: 'Manage agents',
         icon: <Bot size={16} />,
         onClick: () => {
+          setNewOpen(false)
           setShowAgents(true)
           setActiveThreadId(null)
         },
@@ -1683,13 +1692,23 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
   }
 
   const filteredConversations = useMemo(() => {
-    const needle = filterQuery.trim().toLowerCase().replace(/^#+/, '')
+    const needle = filterQuery.trim().toLowerCase().replace(/^[@#]+/, '')
     if (!needle) return visibleConversations
     if (!user) return visibleConversations
     return visibleConversations.filter((conversation) => {
-      const title = conversationLabel(conversation, user, ownedAgents).toLowerCase()
-      const last = previewText(conversation.lastMessageText).toLowerCase()
-      return title.includes(needle) || last.includes(needle)
+      const fields = [
+        conversationLabel(conversation, user, ownedAgents),
+        previewText(conversation.lastMessageText),
+        conversation.name ?? '',
+        conversation.id,
+        ...conversation.participants.flatMap((participant) => [
+          participant.name,
+          participant.username ?? '',
+          participant.username ? `@${participant.username}` : '',
+          participant.id,
+        ]),
+      ]
+      return fields.some((field) => field.toLowerCase().includes(needle))
     })
   }, [visibleConversations, filterQuery, user, ownedAgents])
 
@@ -1902,6 +1921,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
             <button
               type="button"
               onClick={() => {
+                setNewOpen(false)
                 setShowAgents(true)
                 setActiveThreadId(null)
               }}
@@ -1917,7 +1937,11 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
             </button>
             <button
               type="button"
-              onClick={() => setNewOpen(true)}
+              onClick={() => {
+                setShowAgents(false)
+                setActiveThreadId(null)
+                setNewOpen(true)
+              }}
               aria-label="New conversation"
               title="New conversation"
               className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--ob-primary)] text-[var(--ob-on-primary)]"
@@ -2145,6 +2169,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                 <button
                   type="button"
                   onClick={() => {
+                    setNewOpen(false)
                     setShowAgents(true)
                     setActiveThreadId(null)
                   }}
@@ -2477,17 +2502,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
               </div>
             </div>
 
-            {showAgents ? (
-              <div className="absolute inset-0 z-20 flex md:static md:z-auto md:shrink-0">
-                <InboxAgentsPanel
-                  agents={agents}
-                  loading={agentsLoading}
-                  onRefresh={refreshAgents}
-                  onClose={() => setShowAgents(false)}
-                  onStartDm={(agent) => void startDmWithAgent(agent)}
-                />
-              </div>
-            ) : activeThread ? (
+            {activeThread ? (
               <div className="absolute inset-0 z-20 flex md:static md:z-auto md:shrink-0">
                 <div className="flex h-full min-h-0 w-full flex-col border-l border-white/15 bg-[var(--ob-surface)] md:w-[340px]">
                   <div className="flex h-12 shrink-0 items-center justify-between border-b border-white/10 px-3">
@@ -2731,6 +2746,14 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
           </div>
         )}
 
+        <InboxAgentsPanel
+          open={showAgents}
+          agents={agents}
+          loading={agentsLoading}
+          onRefresh={refreshAgents}
+          onClose={() => setShowAgents(false)}
+          onStartDm={(agent) => void startDmWithAgent(agent)}
+        />
         <InboxIdentitySidebar
           open={identityPickerOpen}
           onClose={() => setIdentityPickerOpen(false)}

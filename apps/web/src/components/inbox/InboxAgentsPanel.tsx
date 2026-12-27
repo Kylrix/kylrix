@@ -8,9 +8,10 @@ import {
   ShieldCheck,
   Trash2,
   UserCheck,
-  X,
 } from 'lucide-react'
 import type { AgentIdentity, AgentMemoryRecord } from '../../lib/inbox'
+import { useSidebarPanel } from '../sidebar/NativeSidebar'
+import { SidebarFrame, SidebarIconAction } from '../sidebar/SidebarChrome'
 import {
   deleteAgentIdentityFn,
   listAgentContextsFn,
@@ -30,7 +31,19 @@ type Props = {
   onStartDm: (agent: AgentIdentity) => void
 }
 
-export function InboxAgentsPanel({ agents, loading, onRefresh, onClose, onStartDm }: Props) {
+export function InboxAgentsPanel({ open, ...props }: Props & { open: boolean }) {
+  useSidebarPanel(open, {
+    key: 'inbox-agents',
+    width: 420,
+    presentation: 'bottom',
+    mobileHeight: 88,
+    onClose: props.onClose,
+    render: () => <InboxAgentsPanelContent {...props} />,
+  })
+  return null
+}
+
+function InboxAgentsPanelContent({ agents, loading, onRefresh, onClose, onStartDm }: Props) {
   const [name, setName] = useState('')
   const [username, setUsername] = useState('')
   const [email, setEmail] = useState('')
@@ -152,33 +165,19 @@ export function InboxAgentsPanel({ agents, loading, onRefresh, onClose, onStartD
   }
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-col bg-[var(--ob-surface)] md:w-[360px] md:shrink-0 md:border-l md:border-white/15">
-      <div className="flex h-12 shrink-0 items-center justify-between border-b border-white/10 px-3">
-        <div className="flex items-center gap-2 text-sm font-semibold text-[var(--ob-text-strong)]">
-          <Bot size={16} />
-          Agent identities
-        </div>
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => void onRefresh()}
-            className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 text-white hover:border-white/30"
-            aria-label="Refresh agents"
-          >
-            <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-          </button>
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 text-white hover:border-white/30"
-            aria-label="Close agents panel"
-          >
-            <X size={15} />
-          </button>
-        </div>
-      </div>
-
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3">
+    <SidebarFrame
+      icon={<Bot size={15} />}
+      accent="#6366F1"
+      title="Agent identities"
+      subtitle="Mint agents, manage keys, memory, and context"
+      onClose={onClose}
+      headerActions={
+        <SidebarIconAction onClick={() => void onRefresh()} label="Refresh agents">
+          <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+        </SidebarIconAction>
+      }
+      bodyClassName="space-y-4 p-3"
+    >
         <section className="rounded-2xl border border-white/10 bg-black p-3">
           <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-white">
             Mint a new agent
@@ -446,7 +445,6 @@ export function InboxAgentsPanel({ agents, loading, onRefresh, onClose, onStartD
             ))
           )}
         </section>
-      </div>
-    </div>
+    </SidebarFrame>
   )
 }

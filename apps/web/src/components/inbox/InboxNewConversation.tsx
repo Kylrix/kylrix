@@ -5,6 +5,8 @@ import { buildLocalInboxConversation, findLocalDirectConversation, saveLocalInbo
 import { enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
 import { useLiveUserSearch } from '../../lib/local-first/user-search'
+import { useSidebarPanel } from '../sidebar/NativeSidebar'
+import { SidebarFrame } from '../sidebar/SidebarChrome'
 import type { SessionUser } from '../../server/session'
 import type { UserSearchResult } from '../../server/user-search'
 
@@ -126,8 +128,6 @@ export function InboxNewConversation({
     return list.slice(0, 20)
   }, [results, query, agents, actorId])
 
-  if (!open) return null
-
   const startDirect = async (target: UserSearchResult) => {
     if (busy || target.id === actorId) return
     setBusy(true)
@@ -202,102 +202,111 @@ export function InboxNewConversation({
     }
   }
 
-  return (
-    <div className="absolute inset-0 z-30 flex items-end justify-center bg-black/70 p-0 backdrop-blur-sm sm:items-center sm:p-4 md:absolute md:inset-0">
-      <div className="flex max-h-[86%] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl border border-white/15 bg-[var(--ob-surface)] shadow-2xl sm:rounded-3xl">
-        <div className="flex shrink-0 items-center justify-between border-b border-white/10 px-4 py-3">
-          <div className="flex items-center gap-2 text-sm font-semibold text-[var(--ob-text-strong)]">
-            <UserPlus size={16} /> New conversation
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 text-white hover:border-white/30"
-          >
-            <X size={15} />
-          </button>
+  useSidebarPanel(open, {
+    key: 'inbox-new-conversation',
+    width: 440,
+    presentation: 'bottom',
+    mobileHeight: 84,
+    onClose,
+    render: () => (
+      <SidebarFrame
+        icon={<UserPlus size={15} />}
+        accent="#6366F1"
+        title="New conversation"
+        subtitle="Start a direct message or group inbox"
+        onClose={onClose}
+        bodyClassName="flex flex-col gap-3 p-3"
+        footer={
+          tab === 'group' ? (
+            <button
+              type="button"
+              disabled={busy || selected.length === 0}
+              onClick={() => void startGroup()}
+              className="flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-[var(--ob-primary)] text-sm font-semibold text-[var(--ob-on-primary)] disabled:opacity-50"
+            >
+              <Users size={15} /> Create group inbox
+              {selected.length > 0 ? ` (${selected.length + 1})` : ''}
+            </button>
+          ) : undefined
+        }
+      >
+        <div className="flex items-center gap-1 rounded-xl border border-white/10 bg-black p-1">
+          {(
+            [
+              ['direct', 'Direct'],
+              ['group', 'Group'],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setTab(key)}
+              className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-semibold ${
+                tab === key
+                  ? 'bg-[var(--ob-primary)] text-[var(--ob-on-primary)]'
+                  : 'text-white'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
         </div>
 
-        <div className="shrink-0 space-y-3 border-b border-white/10 p-3">
-          <div className="flex items-center gap-1 rounded-xl border border-white/10 bg-black p-1">
-            {(
-              [
-                ['direct', 'Direct'],
-                ['group', 'Group'],
-              ] as const
-            ).map(([key, label]) => (
+        {agents.length > 0 && (
+          <label className="flex items-center gap-2 text-xs text-white">
+            <span className="shrink-0">As</span>
+            <select
+              value={actingAs}
+              onChange={(event) => setActingAs(event.target.value)}
+              className="h-8 min-w-0 flex-1 rounded-lg border border-white/10 bg-black px-2 text-xs text-white outline-none"
+            >
+              <option value="">{user.name || user.username || 'Me'}</option>
+              {agents.map((agent) => (
+                <option key={agent.id} value={agent.id}>
+                  {agent.name} (@{agent.username ?? agent.id.slice(0, 8)})
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+
+        {tab === 'group' && (
+          <input
+            value={groupName}
+            onChange={(event) => setGroupName(event.target.value)}
+            placeholder="Group name (e.g. random)"
+            className="h-9 w-full rounded-xl border border-white/10 bg-black px-3 text-sm text-white outline-none focus:border-[var(--ob-primary)]"
+          />
+        )}
+
+        <div className="relative">
+          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-white" />
+          <input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder={tab === 'direct' ? 'Search people and agents' : 'Add people or agents'}
+            className="h-9 w-full rounded-xl border border-white/10 bg-black pl-9 pr-3 text-sm text-white outline-none focus:border-[var(--ob-primary)]"
+          />
+        </div>
+
+        {tab === 'group' && selected.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {selected.map((entry) => (
               <button
-                key={key}
+                key={entry.id}
                 type="button"
-                onClick={() => setTab(key)}
-                className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-semibold ${
-                  tab === key
-                    ? 'bg-[var(--ob-primary)] text-[var(--ob-on-primary)]'
-                    : 'text-white'
-                }`}
+                onClick={() => toggleSelected(entry)}
+                className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-black px-2 py-1 text-[11px] text-white"
               >
-                {label}
+                {entry.kind === 'agent' ? <Bot size={11} /> : <Users size={11} />}
+                {entry.name}
+                <X size={11} />
               </button>
             ))}
           </div>
+        )}
 
-          {agents.length > 0 && (
-            <label className="flex items-center gap-2 text-xs text-white">
-              <span className="shrink-0">As</span>
-              <select
-                value={actingAs}
-                onChange={(event) => setActingAs(event.target.value)}
-                className="h-8 min-w-0 flex-1 rounded-lg border border-white/10 bg-black px-2 text-xs text-white outline-none"
-              >
-                <option value="">{user.name || user.username || 'Me'}</option>
-                {agents.map((agent) => (
-                  <option key={agent.id} value={agent.id}>
-                    {agent.name} (@{agent.username ?? agent.id.slice(0, 8)})
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-
-          {tab === 'group' && (
-            <input
-              value={groupName}
-              onChange={(event) => setGroupName(event.target.value)}
-              placeholder="Group name (e.g. random)"
-              className="h-9 w-full rounded-xl border border-white/10 bg-black px-3 text-sm text-white outline-none focus:border-[var(--ob-primary)]"
-            />
-          )}
-
-          <div className="relative">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-white" />
-            <input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder={tab === 'direct' ? 'Search people and agents' : 'Add people or agents'}
-              className="h-9 w-full rounded-xl border border-white/10 bg-black pl-9 pr-3 text-sm text-white outline-none focus:border-[var(--ob-primary)]"
-            />
-          </div>
-
-          {tab === 'group' && selected.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {selected.map((entry) => (
-                <button
-                  key={entry.id}
-                  type="button"
-                  onClick={() => toggleSelected(entry)}
-                  className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-black px-2 py-1 text-[11px] text-white"
-                >
-                  {entry.kind === 'agent' ? <Bot size={11} /> : <Users size={11} />}
-                  {entry.name}
-                  <X size={11} />
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div className="min-h-0 flex-1 overflow-y-auto p-2">
+        <div className="min-h-0 flex-1">
           {candidates.length === 0 ? (
             <p className="p-4 text-center text-xs text-white">
               {loading ? 'Searching…' : 'Type a name, @username, or email to find people and agents.'}
@@ -346,21 +355,9 @@ export function InboxNewConversation({
           )}
           {error && <p className="p-2 text-xs text-white">{error}</p>}
         </div>
+      </SidebarFrame>
+    ),
+  })
 
-        {tab === 'group' && (
-          <div className="shrink-0 border-t border-white/10 p-3">
-            <button
-              type="button"
-              disabled={busy || selected.length === 0}
-              onClick={() => void startGroup()}
-              className="flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-[var(--ob-primary)] text-sm font-semibold text-[var(--ob-on-primary)] disabled:opacity-50"
-            >
-              <Users size={15} /> Create group inbox
-              {selected.length > 0 ? ` (${selected.length + 1})` : ''}
-            </button>
-          </div>
-        )}
-      </div>
-    </div>
-  )
+  return null
 }
