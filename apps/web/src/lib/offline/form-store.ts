@@ -69,6 +69,7 @@ export function buildLocalForm(input: {
     id: input.id?.trim() || ulid(),
     title: input.title.trim().slice(0, 200),
     description: String(input.description ?? '').slice(0, 20_000),
+    isPublic: false,
     isPublished: false,
     isClosed: false,
     isPoll,
@@ -100,6 +101,7 @@ export function buildPendingFormUpdate(
       Form,
       | 'title'
       | 'description'
+      | 'isPublic'
       | 'isPublished'
       | 'isClosed'
       | 'isPoll'
@@ -151,7 +153,7 @@ export function buildPendingFormUpdate(
     localOnly: true,
     pendingAction: form.localOnly && form.pendingAction === 'create' ? 'create' : 'update',
     shareChanged:
-      patch.isPublished !== undefined || patch.isClosed !== undefined
+      patch.isPublic !== undefined || patch.isClosed !== undefined
         ? true
         : Boolean((form as unknown as LocalForm).shareChanged),
   }

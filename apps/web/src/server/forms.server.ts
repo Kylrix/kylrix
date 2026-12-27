@@ -26,6 +26,7 @@ export type Form = {
   userId?: string
   title: string
   description: string
+  isPublic: boolean
   isPublished: boolean
   isClosed: boolean
   isPoll: boolean
@@ -208,6 +209,7 @@ export const __serverFn_listForms_handler = async (): Promise<Form[]> => {
       description: forms.description,
       fields: forms.fields,
       schemaJson: forms.schemaJson,
+      isPublic: forms.isPublic,
       isPublished: forms.isPublished,
       isClosed: forms.isClosed,
       isPoll: forms.isPoll,
@@ -250,6 +252,7 @@ export const __serverFn_listForms_handler = async (): Promise<Form[]> => {
     userId: row.userId,
     title: row.title,
     description: row.description ?? '',
+    isPublic: Boolean(row.isPublic),
     isPublished: Boolean(row.isPublished),
     isClosed: Boolean(row.isClosed),
     isPoll: Boolean(row.isPoll),
@@ -337,6 +340,7 @@ export const __serverFn_createForm_handler = async ({ data }: { data: ReturnType
           .select({
             userId: forms.userId,
             workspaceId: forms.workspaceId,
+            isPublic: forms.isPublic,
             isPublished: forms.isPublished,
             isClosed: forms.isClosed,
             status: forms.status,
@@ -471,6 +475,7 @@ export const __serverFn_createForm_handler = async ({ data }: { data: ReturnType
       id,
       title: data.title,
       description: data.description,
+      isPublic: Boolean(existing?.isPublic),
       isPublished: Boolean(existing?.isPublished),
       isClosed: Boolean(existing?.isClosed),
       isPoll: data.isPoll,
@@ -497,6 +502,7 @@ export const __serverFn_createForm_handler = async ({ data }: { data: ReturnType
         id: form.id,
         title: form.title,
         description: form.description,
+        isPublic: form.isPublic,
         isPublished: form.isPublished,
         isClosed: form.isClosed,
         isPoll: form.isPoll,
@@ -589,6 +595,7 @@ export const __serverFn_getFormDetail_handler = async ({ data }: { data: ReturnT
       id: row.id,
       title: row.title,
       description: row.description ?? '',
+      isPublic: Boolean(row.isPublic),
       isPublished: Boolean(row.isPublished),
       isClosed: Boolean(row.isClosed),
       isPoll: Boolean(row.isPoll),
@@ -814,8 +821,6 @@ export const __serverFn_setFormPublished_handler = async ({ data }: { data: Retu
       .update(forms)
       .set({
         isPublished: data.published,
-        isPublic: data.published,
-        status: data.published ? 'published' : 'draft',
         updatedAt: now,
       })
       .where(eq(forms.id, data.id))
@@ -831,14 +836,73 @@ export const __serverFn_setFormPublished_handler = async ({ data }: { data: Retu
         id: data.id,
         published: data.published,
         isPublished: data.published,
-        isPublic: data.published,
-        status: data.published ? 'published' : 'draft',
         updatedAt: now,
       },
     })
     return { id: data.id, published: data.published, updatedAt: now }
   }
 export const setFormPublished = createServerFn({ method: 'POST' }).validator(__serverFn_setFormPublished_validator).handler(__serverFn_setFormPublished_handler)
+
+export const __serverFn_setFormPublic_validator = (input: { id: string; isPublic: boolean; expectedUpdatedAt?: string | null }) => ({
+    id: String(input.id),
+    isPublic: Boolean(input.isPublic),
+    expectedUpdatedAt: parseExpectedUpdatedAt(input.expectedUpdatedAt),
+  })
+export const __serverFn_setFormPublic_handler = async ({ data }: { data: ReturnType<typeof __serverFn_setFormPublic_validator> }) => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to share a form')
+
+    const rows = await db
+      .select({
+        userId: forms.userId,
+        workspaceId: forms.workspaceId,
+        isTrash: forms.isTrash,
+        isClosed: forms.isClosed,
+        deletedAt: forms.deletedAt,
+        updatedAt: forms.updatedAt,
+      })
+      .from(forms)
+      .where(eq(forms.id, data.id))
+      .limit(1)
+    if (rows.length === 0) throw new Error('Form not found')
+    if (!(await canEditForm(userId, data.id))) {
+      throw new Error('You do not have access to this form')
+    }
+    if (rows[0].isTrash || rows[0].deletedAt) {
+      return conflictResult(data.id, 'trashed', rows[0].updatedAt)
+    }
+    if (isStaleExpected(data.expectedUpdatedAt, rows[0].updatedAt)) {
+      return conflictResult(data.id, 'stale', rows[0].updatedAt)
+    }
+
+    const now = new Date().toISOString()
+    const status = rows[0].isClosed ? 'closed' : data.isPublic ? 'published' : 'draft'
+    await db
+      .update(forms)
+      .set({
+        isPublic: data.isPublic,
+        status,
+        updatedAt: now,
+      })
+      .where(eq(forms.id, data.id))
+
+    await broadcastRealtimeEvent({
+      userId,
+      kind: 'form',
+      rowId: data.id,
+      action: 'update',
+      workspaceId: rows[0].workspaceId,
+      tableId: 'forms',
+      payload: {
+        id: data.id,
+        isPublic: data.isPublic,
+        status,
+        updatedAt: now,
+      },
+    })
+    return { id: data.id, isPublic: data.isPublic, updatedAt: now }
+  }
+export const setFormPublic = createServerFn({ method: 'POST' }).validator(__serverFn_setFormPublic_validator).handler(__serverFn_setFormPublic_handler)
 
 const FIELD_TYPES = new Set([
   'text',
@@ -1060,6 +1124,7 @@ export const __serverFn_setFormClosed_handler = async ({ data }: { data: ReturnT
       .select({
         userId: forms.userId,
         workspaceId: forms.workspaceId,
+        isPublic: forms.isPublic,
         isPublished: forms.isPublished,
         isTrash: forms.isTrash,
         deletedAt: forms.deletedAt,
@@ -1080,7 +1145,7 @@ export const __serverFn_setFormClosed_handler = async ({ data }: { data: ReturnT
     }
 
     const now = new Date().toISOString()
-    const status = data.closed ? 'closed' : rows[0].isPublished ? 'published' : 'draft'
+    const status = data.closed ? 'closed' : rows[0].isPublic ? 'published' : 'draft'
     await db
       .update(forms)
       .set({
@@ -1158,7 +1223,7 @@ export const __serverFn_getPublicForm_handler = async ({ data }: { data: ReturnT
       .where(and(eq(forms.id, data.id), eq(forms.isTrash, false)))
       .limit(1)
     const row = rows.at(0)
-    if (!row || (!row.isPublic && !row.isPublished)) return null
+    if (!row || !row.isPublic) return null
 
     const fields = parseFields(row.fields, row.schemaJson)
     const isPoll = Boolean(row.isPoll)
@@ -1211,7 +1276,7 @@ export const __serverFn_getPublicFormSubmission_handler = async ({
     .where(eq(forms.id, data.formId))
     .limit(1)
   const form = rows.at(0)
-  if (!form || form.isTrash || (!form.isPublic && !form.isPublished)) return null
+  if (!form || form.isTrash || !form.isPublic) return null
 
   const headers = getRequestHeaders()
   const userId = await currentUserId()
@@ -1297,7 +1362,7 @@ export const __serverFn_submitFormResponse_handler = async ({
     .limit(1)
   const form = rows.at(0)
   if (!form || form.isTrash) throw new Error('Form not found')
-  if (!form.isPublic && !form.isPublished) throw new Error('This form is not open')
+  if (!form.isPublic) throw new Error('This form is not open')
   if (form.isClosed) throw new Error('This form is closed')
 
   const fields = parseFields(form.fields, form.schemaJson)

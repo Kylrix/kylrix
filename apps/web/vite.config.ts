@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { builtinModules } from 'node:module'
 import { fileURLToPath } from 'node:url'
@@ -136,6 +137,34 @@ function goArchServerRpc(): Plugin {
   }
 }
 
+// `workers-og` ships Cloudflare-style default wasm imports
+// (`import wasm from './*.wasm'`) that must resolve to a WebAssembly.Module.
+// Node's SSR loader cannot import bare `.wasm` files, so compile those assets
+// into the server graph for dev and the portable self-host Node build.
+function workersOgWasm(selfHostBuild: boolean): Plugin {
+  const prefix = '\0kylrix-wasm-module:'
+  return {
+    name: 'kylrix:workers-og-wasm',
+    enforce: 'pre',
+    apply: (_config, env) => env.command === 'serve' || selfHostBuild,
+    resolveId(source, importer) {
+      if (this.environment.name !== 'ssr') return null
+      if (!importer || !source.endsWith('.wasm')) return null
+      if (!importer.replace(/\\/g, '/').includes('/workers-og/')) return null
+      return `${prefix}${path.resolve(path.dirname(importer), source)}`
+    },
+    load(id) {
+      if (!id.startsWith(prefix)) return null
+      const filePath = id.slice(prefix.length)
+      const base64 = readFileSync(filePath).toString('base64')
+      return [
+        `const bytes = Buffer.from(${JSON.stringify(base64)}, 'base64')`,
+        'export default new WebAssembly.Module(bytes)',
+      ].join('\n')
+    },
+  }
+}
+
 // Guarantee the Node self-host bundle lands at dist/server/index.js regardless
 // of the default SSR entry naming.
 function selfHostServerEntry(): Plugin {
@@ -203,6 +232,9 @@ export default defineConfig(({ command }) => {
       ...(selfHostBuild ? { 'import.meta.env.VITE_SELFHOSTED': '"true"' } : {}),
     },
     environments: {
+      ...(command === 'serve' || selfHostBuild
+        ? { ssr: { resolve: { noExternal: ['workers-og'] } } }
+        : {}),
       client: {
         build: {
           rolldownOptions: {
@@ -256,6 +288,7 @@ export default defineConfig(({ command }) => {
               /^ioredis(?:\/|$)/,
               /^redis(?:\/|$)/,
               /^@simplewebauthn\/server(?:\/|$)/,
+              /^workers-og(?:\/|$)/,
             ],
             files: [
               'src/server/db/**',
@@ -274,6 +307,7 @@ export default defineConfig(({ command }) => {
       startDefineFix(),
       cloudflareWorkersDevShim(selfHostBuild),
       ...(selfHostBuild ? [selfHostServerEntry()] : []),
+      workersOgWasm(selfHostBuild),
       goArchServerRpc(),
       serverOnlyClientStubs(),
     ],

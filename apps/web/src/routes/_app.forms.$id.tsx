@@ -72,7 +72,7 @@ export const Route = createFileRoute('/_app/forms/$id')({
       path: `/forms/${params.id}`,
       image: ogImageUrl({ kind: 'form', id: params.id, version: form?.updatedAt }),
       imageAlt: title,
-      noindex: Boolean(form) && !form?.isPublished,
+      noindex: Boolean(form) && !form?.isPublic,
     })
   },
   component: FormDetailPage,
@@ -395,7 +395,7 @@ function FormDetailPage() {
   }
 
   const queueShareChange = async (patch: {
-    isPublished?: boolean
+    isPublic?: boolean
     isClosed?: boolean
     allowResponseEdit?: boolean
     allowMultipleSubmissions?: boolean
@@ -410,7 +410,7 @@ function FormDetailPage() {
   const shareUrl = `${window.location.origin}/form/${current.id}`
 
   const setShared = async (next: boolean): Promise<string | null> => {
-    await queueShareChange({ isPublished: next })
+    await queueShareChange({ isPublic: next })
     return next ? shareUrl : null
   }
 
@@ -419,10 +419,10 @@ function FormDetailPage() {
       resourceType: 'form',
       resourceId: current.id,
       title: current.title || 'Untitled',
-      isPublic: current.isPublished,
+      isPublic: current.isPublic,
       accentColor: '#6366F1',
       description: 'Publish this form at a public link. Unpublish anytime from this panel.',
-      getShareUrl: async () => (current.isPublished ? shareUrl : setShared(true)),
+      getShareUrl: async () => (current.isPublic ? shareUrl : setShared(true)),
       enableShare: () => setShared(true),
       disableShare: async () => {
         await setShared(false)
@@ -434,9 +434,9 @@ function FormDetailPage() {
     await queueShareChange({ isClosed: !current.isClosed })
   }
 
-  const statusLabel = current.isClosed ? 'Closed' : current.isPublished ? 'Live' : 'Draft'
+  const statusLabel = current.isClosed ? 'Closed' : current.isPublic ? 'Live' : 'Draft'
   const statusTone =
-    current.isPublished && !current.isClosed ? 'var(--ob-tone-emerald)' : 'var(--ob-tone-amber)'
+    current.isPublic && !current.isClosed ? 'var(--ob-tone-emerald)' : 'var(--ob-tone-amber)'
 
   return (
     <>
@@ -474,13 +474,13 @@ function FormDetailPage() {
             type="button"
             onClick={openSharePanel}
             className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
-              current.isPublished
+              current.isPublic
                 ? 'border-[#6366F1] bg-[#6366F1] text-white shadow-[0_4px_12px_rgba(99,102,241,0.25)] hover:bg-[#5254E8]'
                 : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-[#6366F1]'
             }`}
           >
-            {current.isPublished ? <GlobeLock size={13} /> : <Globe size={13} />}
-            {current.isPublished ? 'Manage sharing' : 'Share'}
+            {current.isPublic ? <GlobeLock size={13} /> : <Globe size={13} />}
+            {current.isPublic ? 'Manage sharing' : 'Share'}
           </button>
           <button
             type="button"
@@ -528,7 +528,7 @@ function FormDetailPage() {
         </span>
       </div>
 
-      {current.isPublished && (
+      {current.isPublic && (
         <div className="ob-depth-card mt-4 flex flex-wrap items-center justify-between gap-2 rounded-[22px] border border-white/15 bg-[var(--ob-surface)] px-4 py-3">
           <p className="flex items-center gap-1.5 text-xs text-white">
             <Globe size={13} className="text-white" />

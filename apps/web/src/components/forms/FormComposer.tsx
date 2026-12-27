@@ -443,7 +443,7 @@ function FormComposerContent({
       })
       pending.status = pending.isClosed
         ? 'closed'
-        : pending.isPublished
+        : pending.isPublic
           ? 'published'
           : 'draft'
       draftRef.current = pending

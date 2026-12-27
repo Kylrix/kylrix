@@ -78,6 +78,7 @@ function defaultsFor(kind: string, id: string, now: string): Record<string, unkn
         id,
         title: '',
         description: '',
+        isPublic: false,
         isPublished: false,
         isClosed: false,
         isPoll: false,

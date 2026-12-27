@@ -157,18 +157,18 @@ function FormsPage() {
 
   const formShareUrl = (id: string) => `${window.location.origin}/form/${id}`
 
-  const buildFormShareUpdate = (form: FormView, isPublished: boolean): LocalForm => {
+  const buildFormShareUpdate = (form: FormView, isPublic: boolean): LocalForm => {
     const existing = form as Partial<LocalForm>
     const sharePatch = capturePendingPatch(
       form,
-      { isPublished },
+      { isPublic },
     )
     return {
       ...form,
       fields: existing.fields ?? [],
       detailFields: existing.detailFields,
-      isPublished,
-      status: isPublished ? 'published' : 'draft',
+      isPublic,
+      status: isPublic ? 'published' : 'draft',
       updatedAt: new Date().toISOString(),
       localOnly: true,
       pendingAction: existing.pendingAction === 'create' ? 'create' : 'update',
@@ -195,10 +195,10 @@ function FormsPage() {
       resourceType: 'form',
       resourceId: form.id,
       title,
-      isPublic: form.isPublished,
+      isPublic: form.isPublic,
       accentColor: '#6366F1',
       description: 'Publish this form at a public link. Unpublish anytime from this panel.',
-      getShareUrl: async () => (form.isPublished ? formShareUrl(form.id) : setFormPublic(form, true)),
+      getShareUrl: async () => (form.isPublic ? formShareUrl(form.id) : setFormPublic(form, true)),
       enableShare: () => setFormPublic(form, true),
       disableShare: async () => {
         await setFormPublic(form, false)
@@ -219,7 +219,7 @@ function FormsPage() {
           row: form,
           sourceWorkspaceId: form.workspaceId ?? null,
         }),
-        isPublic: form.isPublished,
+        isPublic: form.isPublic,
         onOpen: () => openDetail('form', form.id),
         onCollaboratorKeys: () =>
           openCollaboratorKeys('form', form.id, form.title || 'Untitled'),
@@ -290,11 +290,11 @@ function FormsPage() {
             const updated = formatRelativeTime(form.updatedAt || form.createdAt)
             const statusLabel = form.isClosed
               ? 'Closed'
-              : form.isPublished
+              : form.isPublic
                 ? 'Live'
                 : 'Draft'
             const statusTone =
-              form.isPublished && !form.isClosed
+              form.isPublic && !form.isClosed
                 ? 'var(--ob-tone-emerald)'
                 : 'var(--ob-tone-amber)'
             const fieldLabel = `${form.fieldCount} ${
@@ -329,10 +329,10 @@ function FormsPage() {
                   trailing={
                     <>
                       <ShareStatusButton
-                        isPublic={form.isPublished}
+                        isPublic={form.isPublic}
                         accentColor="#6366F1"
                         onClick={() => shareForm(form)}
-                        label={form.isPublished ? 'Manage sharing' : 'Share form'}
+                        label={form.isPublic ? 'Manage sharing' : 'Share form'}
                       />
                       <span
                         className="ob-depth-chip inline-flex shrink-0 items-center rounded-lg border px-2 py-0.5 font-mono text-[9px] font-black uppercase tracking-wider text-white"

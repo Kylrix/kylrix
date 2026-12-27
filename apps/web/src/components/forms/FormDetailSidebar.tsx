@@ -104,7 +104,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
           id: local.id,
           title: local.title,
           description: local.description,
-          isPublished: local.isPublished,
+          isPublic: local.isPublic,
           isClosed: local.isClosed,
           isPoll: Boolean(local.isPoll),
           pollPublicVotes: Boolean(local.pollPublicVotes),
@@ -253,7 +253,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
           id: local.id,
           title: local.title,
           description: local.description,
-          isPublished: local.isPublished,
+          isPublic: local.isPublic,
           isClosed: local.isClosed,
           isPoll: Boolean(local.isPoll),
           pollPublicVotes: Boolean(local.pollPublicVotes),
@@ -276,7 +276,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
           previous.responseCount === next.responseCount &&
           previous.title === next.title &&
           previous.description === next.description &&
-          previous.isPublished === next.isPublished &&
+          previous.isPublic === next.isPublic &&
           previous.isClosed === next.isClosed &&
           previous.isPoll === next.isPoll &&
           previous.pollPublicVotes === next.pollPublicVotes &&
@@ -336,7 +336,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
         FormDetail,
         | 'title'
         | 'description'
-        | 'isPublished'
+        | 'isPublic'
         | 'isClosed'
         | 'isPoll'
         | 'pollPublicVotes'
@@ -349,7 +349,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     },
   ) => {
     const local = buildPendingFormUpdate(base, patch)
-    local.status = local.isClosed ? 'closed' : local.isPublished ? 'published' : 'draft'
+    local.status = local.isClosed ? 'closed' : local.isPublic ? 'published' : 'draft'
     await saveLocalForm(local)
     await enqueuePending('form', base.id, 'upsert')
     nudgeSync()
@@ -367,7 +367,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   const shareUrl = (targetId: string) => `${window.location.origin}/form/${targetId}`
 
   const setPublished = async (target: FormView, next: boolean): Promise<string | null> => {
-    await patchLocal(target, { isPublished: next })
+    await patchLocal(target, { isPublic: next })
     return next ? shareUrl(target.id) : null
   }
 
@@ -376,10 +376,10 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       resourceType: 'form',
       resourceId: target.id,
       title: target.title || 'Untitled',
-      isPublic: target.isPublished,
+      isPublic: target.isPublic,
       accentColor: '#6366F1',
       description: 'Publish this form at a public link. Unpublish anytime from this panel.',
-      getShareUrl: async () => (target.isPublished ? shareUrl(target.id) : setPublished(target, true)),
+      getShareUrl: async () => (target.isPublic ? shareUrl(target.id) : setPublished(target, true)),
       enableShare: () => setPublished(target, true),
       disableShare: async () => {
         await setPublished(target, false)
@@ -417,9 +417,9 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   }
 
   const responseCount = form ? Math.max(form.responseCount, responses.length) : 0
-  const statusLabel = form?.isClosed ? 'Closed' : form?.isPublished ? 'Live' : 'Draft'
+  const statusLabel = form?.isClosed ? 'Closed' : form?.isPublic ? 'Live' : 'Draft'
   const statusTone =
-    form?.isPublished && !form.isClosed ? 'var(--ob-tone-emerald)' : 'var(--ob-tone-amber)'
+    form?.isPublic && !form.isClosed ? 'var(--ob-tone-emerald)' : 'var(--ob-tone-amber)'
 
   return (
     <>
@@ -446,14 +446,14 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               type="button"
               onClick={() => openSharePanel(form)}
               disabled={busy}
-              title={form.isPublished ? 'Manage sharing' : 'Share form'}
+              title={form.isPublic ? 'Manage sharing' : 'Share form'}
               className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all disabled:opacity-40 ${
-                form.isPublished
+                form.isPublic
                   ? 'border-[#6366F1]/40 bg-[#6366F1]/15 text-white'
                   : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-[var(--ob-border-strong)]'
               }`}
             >
-              {form.isPublished ? <GlobeLock size={14} /> : <Globe size={14} />}
+              {form.isPublic ? <GlobeLock size={14} /> : <Globe size={14} />}
             </button>
             <button
               type="button"
@@ -652,7 +652,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                   </div>
                 </div>
               </SidebarCard>
-              {form.isPublished && (
+              {form.isPublic && (
                 <div className="rounded-xl border border-[#6366F1]/25 bg-[#6366F1]/10 px-3 py-2 text-[11px] text-white">
                   {form.isPoll
                     ? 'Anyone with the public link can vote in this poll.'

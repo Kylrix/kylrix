@@ -37,7 +37,7 @@ import {
   createForm,
   deleteForm,
   setFormClosed,
-  setFormPublished,
+  setFormPublic,
   updateForm,
 } from '../../server/forms'
 import type { LocalForm } from '../offline/form-store'
@@ -597,8 +597,8 @@ async function syncForm(entry: PendingEntry, row: LocalForm | null): Promise<Syn
     required: field.required,
     options: field.options,
   }))
-  const share =
-    Boolean(row.shareChanged) || patchTouches(patch, 'isPublished', 'isClosed')
+  const share = Boolean(row.shareChanged) || patchTouches(patch, 'isPublic')
+  const closedTouched = patchTouches(patch, 'isClosed')
   const isPoll = Boolean(row.isPoll)
   const pollPublicVotes = isPoll && Boolean(row.pollPublicVotes)
   const pollPublicIdentity = isPoll && Boolean(row.pollPublicIdentity)
@@ -652,10 +652,10 @@ async function syncForm(entry: PendingEntry, row: LocalForm | null): Promise<Syn
       if (conflictFrom(result)) return result
       version = advanceVersion(version, result)
     }
-    if (row.isPublished) {
+    if (row.isPublic) {
       const result = resultOf(
-        await setFormPublished({
-          data: { id: row.id, published: true, expectedUpdatedAt: version ?? null },
+        await setFormPublic({
+          data: { id: row.id, isPublic: true, expectedUpdatedAt: version ?? null },
         }),
       )
       if (conflictFrom(result)) return result
@@ -711,17 +711,19 @@ async function syncForm(entry: PendingEntry, row: LocalForm | null): Promise<Syn
     version = advanceVersion(version, result)
   }
   if (share) {
-    const published = resultOf(
-      await setFormPublished({
+    const shared = resultOf(
+      await setFormPublic({
         data: {
           id: row.id,
-          published: Boolean(row.isPublished),
+          isPublic: Boolean(row.isPublic),
           expectedUpdatedAt: version ?? null,
         },
       }),
     )
-    if (conflictFrom(published)) return published
-    version = advanceVersion(version, published)
+    if (conflictFrom(shared)) return shared
+    version = advanceVersion(version, shared)
+  }
+  if (closedTouched || (share && Boolean(row.isClosed))) {
     const closed = resultOf(
       await setFormClosed({
         data: {

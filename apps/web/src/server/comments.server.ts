@@ -289,14 +289,13 @@ async function canReadTarget(
       .select({
         ownerId: forms.userId,
         isPublic: forms.isPublic,
-        isPublished: forms.isPublished,
       })
       .from(forms)
       .where(and(eq(forms.id, targetId), eq(forms.isTrash, false)))
       .limit(1)
     const form = rows.at(0)
     if (!form) return false
-    if (form.isPublic || form.isPublished) return true
+    if (form.isPublic) return true
     return Boolean(userId) && form.ownerId === userId
   }
 

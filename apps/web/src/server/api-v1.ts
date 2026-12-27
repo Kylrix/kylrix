@@ -3200,6 +3200,7 @@ export async function apiListForms(userId: string, opts: ListOptions = {}) {
       id: row.id,
       title: row.title,
       description: row.description ?? '',
+      isPublic: Boolean(row.isPublic),
       isPublished: Boolean(row.isPublished),
       isClosed: Boolean(row.isClosed),
       isPoll: Boolean(row.isPoll),
@@ -3329,6 +3330,7 @@ export async function apiGetForm(userId: string, id: string, actor?: BearerAuth 
     id: row.id,
     title: row.title,
     description: row.description ?? '',
+    isPublic: Boolean(row.isPublic),
     isPublished: Boolean(row.isPublished),
     isClosed: Boolean(row.isClosed),
     isPoll: Boolean(row.isPoll),
@@ -3464,16 +3466,15 @@ export async function apiUpdateForm(
     patch.schemaJson = JSON.stringify({ fields })
   }
 
+  const isPublic = body.isPublic !== undefined ? bool(body.isPublic) : Boolean(row.isPublic)
   const published =
     body.isPublished !== undefined ? bool(body.isPublished) : Boolean(row.isPublished)
   const closed = body.isClosed !== undefined ? bool(body.isClosed) : Boolean(row.isClosed)
-  if (body.isPublished !== undefined) {
-    patch.isPublished = published
-    patch.isPublic = published
-  }
+  if (body.isPublic !== undefined) patch.isPublic = isPublic
+  if (body.isPublished !== undefined) patch.isPublished = published
   if (body.isClosed !== undefined) patch.isClosed = closed
-  if (body.isPublished !== undefined || body.isClosed !== undefined) {
-    patch.status = closed ? 'closed' : published ? 'published' : 'draft'
+  if (body.isPublic !== undefined || body.isPublished !== undefined || body.isClosed !== undefined) {
+    patch.status = closed ? 'closed' : isPublic ? 'published' : 'draft'
   }
 
   await db.update(forms).set(patch).where(eq(forms.id, row.id))
@@ -4240,7 +4241,7 @@ export async function apiPublishFlow(
   const published = body.published === undefined ? true : Boolean(body.published)
   await db
     .update(workflows)
-    .set({ isPublic: published, isPublished: published, updatedAt: new Date().toISOString() })
+    .set({ isPublished: published, updatedAt: new Date().toISOString() })
     .where(and(eq(workflows.id, flow.id), eq(workflows.ownerId, userId)))
   await syncPublishedObjectToFeed({
     ownerId: flow.ownerId ?? userId,
