@@ -2,6 +2,7 @@ import {
   Copy,
   ExternalLink,
   Filter,
+  History,
   KeyRound,
   Pin,
   PinOff,
@@ -22,6 +23,7 @@ export type ObjectMenuOptions = {
   signedIn?: boolean
   onOpen?: () => void
   onAskSidekick?: () => void
+  onChatLogs?: () => void
   onCopyText?: () => void | Promise<void>
   onCollaboratorKeys?: () => void | Promise<void>
   onPruneEnv?: () => void | Promise<void>
@@ -62,6 +64,14 @@ export function buildObjectMenuItems(options: ObjectMenuOptions): ContextMenuIte
       label: 'Ask Sidekick',
       icon: <Sparkles size={16} />,
       onClick: options.onAskSidekick,
+    })
+  }
+
+  if (options.onChatLogs && options.kind !== 'agent') {
+    items.push({
+      label: 'Chat logs',
+      icon: <History size={16} />,
+      onClick: options.onChatLogs,
     })
   }
 

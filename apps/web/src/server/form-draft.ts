@@ -733,7 +733,8 @@ async function draftFormForUserInternal(
           fields: draft.fields.map((field) => ({ ...field, options: [...field.options] })),
         }
         const trace: string[] = []
-        for (let step = 0; step < 6; step += 1) {
+        const maxSteps = 4
+        for (let step = 0; step < maxSteps; step += 1) {
           const turn = step === 0
             ? completion
             : await runAgentCompletion({
@@ -764,7 +765,7 @@ async function draftFormForUserInternal(
             reply = 'I could not apply the last change cleanly. The draft keeps the valid changes made so far.'
             break
           }
-          if (step === 5) {
+          if (step === maxSteps - 1) {
             reply = actions.length > 0 ? 'Updated the form.' : reply
           }
         }

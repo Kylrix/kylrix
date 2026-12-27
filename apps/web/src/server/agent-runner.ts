@@ -25,6 +25,10 @@ const BRAND = 'Kylrix'
 const DEFAULT_WORKERS_MODEL = '@cf/meta/llama-3.1-8b-instruct'
 const DEFAULT_GOOGLE_MODEL = 'gemini-2.5-flash-lite'
 const DEFAULT_OPENROUTER_MODEL = 'openrouter/free'
+const PROVIDER_TIMEOUT_MS = 15_000
+const PROVIDER_CACHE_TTL_MS = 10 * 60_000
+
+let cachedProvider: { provider: AgentProvider; expiresAt: number } | null = null
 
 export type AgentProvider = 'google-ai' | 'openrouter' | 'workers-ai'
 
@@ -106,7 +110,7 @@ async function runWorkersAi(
           authorization: `Bearer ${config.token}`,
         },
         body: JSON.stringify({ messages, temperature: 0.3, max_tokens: 1024 }),
-        signal: AbortSignal.timeout(30_000),
+        signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
       },
     )
     if (!response.ok) return { state: 'failed', reason: `HTTP ${response.status}` }
@@ -146,7 +150,7 @@ async function runGoogleAi(
           contents: [{ role: 'user', parts: [{ text: prompt }] }],
           generationConfig: { temperature: 0.3, maxOutputTokens: 1024 },
         }),
-        signal: AbortSignal.timeout(30_000),
+        signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
       },
     )
     if (!response.ok) return { state: 'failed', reason: `HTTP ${response.status}` }
@@ -185,7 +189,7 @@ async function runOpenRouter(
         temperature: 0.3,
         max_tokens: 1024,
       }),
-      signal: AbortSignal.timeout(30_000),
+      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
     })
     if (!response.ok) return { state: 'failed', reason: `HTTP ${response.status}` }
     const payload = (await response.json()) as {
@@ -359,7 +363,7 @@ export async function runWorkspaceAgent(
   let lastRun: AgentToolRunResult | null = null
   let attempts: AgentProviderAttempt[] = []
 
-  for (let step = 0; step < 6; step += 1) {
+  for (let step = 0; step < 4; step += 1) {
     const detailed = await runAgentCompletionWithDiagnostics({
       system: WORKSPACE_AGENT_SYSTEM,
       prompt: buildAgentPrompt(input, trace),
@@ -466,17 +470,28 @@ export async function runAgentCompletionWithDiagnostics(input: {
     { role: 'user', content: input.prompt },
   ]
   const attempts: AgentProviderAttempt[] = []
+  const now = Date.now()
+  if (cachedProvider && cachedProvider.expiresAt <= now) cachedProvider = null
+  const preferred = cachedProvider?.provider ?? null
   const runs: Array<[AgentProvider, () => Promise<ProviderRun>]> = [
     ['google-ai', () => runGoogleAi(input.system, input.prompt)],
     ['openrouter', () => runOpenRouter(messages)],
     ['workers-ai', () => runWorkersAi(messages, input.model)],
   ]
-  for (const [provider, run] of runs) {
+  const ordered = preferred
+    ? [
+        ...runs.filter(([provider]) => provider === preferred),
+        ...runs.filter(([provider]) => provider !== preferred),
+      ]
+    : runs
+  for (const [provider, run] of ordered) {
     const outcome = await run()
     if (outcome.state === 'ok') {
       attempts.push({ provider, status: 'ok' })
+      cachedProvider = { provider, expiresAt: Date.now() + PROVIDER_CACHE_TTL_MS }
       return { completion: outcome.completion, attempts }
     }
+    if (preferred === provider) cachedProvider = null
     attempts.push(
       outcome.state === 'not_configured'
         ? { provider, status: 'not_configured' }

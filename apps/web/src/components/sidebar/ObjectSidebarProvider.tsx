@@ -2,8 +2,14 @@ import { useCallback, useMemo } from 'react'
 import type { ReactNode } from 'react'
 import { useNativeSidebar } from './NativeSidebar'
 import { ObjectCrudSidebar } from './ObjectCrudSidebar'
+import { ObjectCrudLogsSidebar } from './ObjectCrudLogsSidebar'
 import { ObjectSidebarContext } from './object-sidebar-context'
-import type { ConfirmDeleteOptions, ObjectKind, OpenDetailOptions } from './object-sidebar-context'
+import type {
+  ConfirmDeleteOptions,
+  ObjectKind,
+  OpenCrudLogsOptions,
+  OpenDetailOptions,
+} from './object-sidebar-context'
 import { VaultEnvPruneSidebar } from '../vault/VaultEnvPruneSidebar'
 import { CollaboratorKeysSidebar } from '../collaborators/CollaboratorKeysSidebar'
 
@@ -36,6 +42,27 @@ export function ObjectSidebarProvider({ children }: { children: ReactNode }) {
             id={id}
             api={api}
             initialFocusComments={options?.focusComments}
+          />
+        ),
+      })
+    },
+    [sidebar],
+  )
+
+  const openCrudLogs = useCallback(
+    (kind: ObjectKind, id: string, options?: OpenCrudLogsOptions) => {
+      sidebar.push({
+        key: `crud-logs-${kind}-${id}`,
+        width: 520,
+        presentation: 'bottom',
+        mobileHeight: 92,
+        render: (api) => (
+          <ObjectCrudLogsSidebar
+            api={api}
+            kind={kind}
+            id={id}
+            title={options?.title ?? null}
+            workspaceId={options?.workspaceId ?? null}
           />
         ),
       })
@@ -99,8 +126,8 @@ export function ObjectSidebarProvider({ children }: { children: ReactNode }) {
   )
 
   const value = useMemo(
-    () => ({ openDetail, openCollaboratorKeys, openEnvPrune, confirmDelete }),
-    [openDetail, openCollaboratorKeys, openEnvPrune, confirmDelete],
+    () => ({ openDetail, openCrudLogs, openCollaboratorKeys, openEnvPrune, confirmDelete }),
+    [openDetail, openCrudLogs, openCollaboratorKeys, openEnvPrune, confirmDelete],
   )
 
   return <ObjectSidebarContext.Provider value={value}>{children}</ObjectSidebarContext.Provider>

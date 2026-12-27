@@ -7,6 +7,7 @@ import {
   FileSpreadsheet,
   Globe,
   GlobeLock,
+  History,
   ListChecks,
   Lock,
   Pencil,
@@ -35,6 +36,7 @@ import { SyncStatusDot } from '../common/SyncStatusDot'
 import { ObjectMetadataCard } from '../common/ObjectMetadataCard'
 import { useLiveObjectRow } from '../../lib/local-first/hooks'
 import { useShareSidebar } from '../share/ShareSidebarProvider'
+import { useObjectSidebar } from '../sidebar/object-sidebar-context'
 import { discardObjectAgentSessions } from '../../server/object-agent-sessions'
 import { FormAnswerControl } from './FormAnswerControl'
 import { FormComposer } from './FormComposer'
@@ -56,6 +58,7 @@ function fieldsFromLocal(form: LocalForm): FormField[] {
 
 export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: string }) {
   const { openShare } = useShareSidebar()
+  const { openCrudLogs } = useObjectSidebar()
   const initialDetail =
     readCacheSync<FormDetail>(`form:${id}`)?.items.find((row) => row.id === id) ?? null
   const initialListHit = readCacheSync<Form>('forms')?.items.find((row) => row.id === id) ?? null
@@ -456,6 +459,20 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white transition-all hover:border-[var(--ob-border-strong)] disabled:opacity-40"
             >
               {form.isClosed ? <Unlock size={14} /> : <Lock size={14} />}
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                openCrudLogs('form', form.id, {
+                  title: form.title || 'Untitled form',
+                  workspaceId: form.workspaceId ?? null,
+                })
+              }
+              title="Chat logs"
+              aria-label="Chat logs"
+              className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white transition-all hover:border-[var(--ob-border-strong)]"
+            >
+              <History size={14} />
             </button>
             <button
               type="button"

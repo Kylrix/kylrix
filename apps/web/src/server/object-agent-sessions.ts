@@ -4,6 +4,7 @@ import { auth } from './auth'
 import {
   deleteObjectAgentSessions,
   ensureObjectAgentSession,
+  loadSessionHistory,
 } from './object-agent-sessions.server'
 import type { ObjectAgentSessionInfo } from './object-agent-sessions.server'
 import { canWriteToWorkspace } from './workspaces.server'
@@ -49,6 +50,43 @@ export const ensureObjectAgentSessionRpc = createServerFn({ method: 'POST' })
       objectTitle: data.objectTitle,
     })
   })
+
+export const loadObjectCrudChatRpc = createServerFn({ method: 'POST' })
+  .validator(
+    (input: {
+      targetType?: string
+      targetId?: string
+      workspaceId?: string | null
+      objectTitle?: string | null
+    }) => ({
+      targetType: cleanText(input.targetType, 40),
+      targetId: cleanText(input.targetId, 120),
+      workspaceId: cleanText(input.workspaceId, 64) || null,
+      objectTitle: cleanText(input.objectTitle, 200) || null,
+    }),
+  )
+  .handler(
+    async ({
+      data,
+    }): Promise<{
+      session: ObjectAgentSessionInfo
+      messages: Array<{ role: string; content: string }>
+    }> => {
+      const userId = await requireUserId()
+      if (data.workspaceId && !(await canWriteToWorkspace(userId, data.workspaceId))) {
+        throw new Error('You do not have access to that workspace')
+      }
+      const session = await ensureObjectAgentSession(userId, {
+        targetType: data.targetType,
+        targetId: data.targetId,
+        kind: 'crud',
+        workspaceId: data.workspaceId,
+        objectTitle: data.objectTitle,
+      })
+      const messages = await loadSessionHistory(session.id, 200)
+      return { session, messages }
+    },
+  )
 
 export const discardObjectAgentSessions = createServerFn({ method: 'POST' })
   .validator((input: { targetType?: string; targetId?: string }) => ({

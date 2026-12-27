@@ -1,8 +1,9 @@
 import { ulid } from '@kylrix/protocol'
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUp, FileSpreadsheet, Loader2, Plus, Sparkles, X } from 'lucide-react'
+import { ArrowUp, FileSpreadsheet, History, Loader2, Plus, Sparkles, X } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { useSidebarPanel } from '../sidebar/NativeSidebar'
+import { useObjectSidebar } from '../sidebar/object-sidebar-context'
 import {
   SIDEBAR_INPUT,
   SidebarClearButton,
@@ -191,6 +192,7 @@ function FormComposerContent({
   const [aiReply, setAiReply] = useState<string | null>(null)
   const [aiMessages, setAiMessages] = useState<Array<{ role: 'user' | 'assistant'; text: string }>>([])
   const openChoice = useSidebarChoice()
+  const { openCrudLogs } = useObjectSidebar()
   const draftRef = useRef<LocalForm | null>(null)
   const draftObjectIdRef = useRef(editForm?.id ?? ulid())
   const aiUsedRef = useRef(false)
@@ -540,7 +542,23 @@ function FormComposerContent({
       }
       onClose={() => api.close()}
       headerActions={
-        editing ? undefined : <SidebarClearButton onClick={clearAll} />
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() =>
+              openCrudLogs('form', editing && editForm ? editForm.id : draftObjectIdRef.current, {
+                title: title.trim() || editForm?.title || 'Untitled form',
+                workspaceId: valuesRef.current.workspaceId,
+              })
+            }
+            title="Chat logs"
+            className="flex h-8 items-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 text-[11px] font-bold text-white transition-all hover:border-[var(--ob-border-strong)]"
+          >
+            <History size={13} />
+            Chat logs
+          </button>
+          {!editing && <SidebarClearButton onClick={clearAll} />}
+        </div>
       }
       footer={
         aiMode ? (
