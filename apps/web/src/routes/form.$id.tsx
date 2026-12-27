@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import { ogImageUrl, pageHead, plainExcerpt } from '../lib/site-meta'
 import type { FormEvent } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
-import { ArrowLeft, BarChart3, Check, CheckCircle2, FileSpreadsheet, RotateCcw } from 'lucide-react'
+import { ArrowLeft, BarChart3, CheckCircle2, FileSpreadsheet, RotateCcw } from 'lucide-react'
 import { ObjectComments } from '../components/comments/ObjectComments'
 import { SharedPageShell, SharedUnavailable } from '../components/share/SharedPageShell'
 import { SharedWorkspaceBar } from '../components/share/SharedWorkspaceBar'
@@ -11,6 +11,7 @@ import { getPublicForm, submitFormResponse } from '../server/forms'
 import { listObjectComments } from '../server/comments'
 import { getCurrentSession } from '../server/session'
 import { MarkdownContent } from '../components/markdown/MarkdownContent'
+import { FormAnswerControl } from '../components/forms/FormAnswerControl'
 
 export const Route = createFileRoute('/form/$id')({
   loader: async ({ params }) => {
@@ -42,14 +43,6 @@ export const Route = createFileRoute('/form/$id')({
   },
   component: PublicFormPage,
 })
-
-function isChoiceField(field: FormField) {
-  return (field.type === 'radio' || field.type === 'select') && field.options.length > 0
-}
-
-function isMultiField(field: FormField) {
-  return field.type === 'checkbox' && field.options.length > 0
-}
 
 function PublicFormPage() {
   const { signedIn, form, comments } = Route.useLoaderData()
@@ -106,8 +99,8 @@ function PublicFormPage() {
       const response = await submitFormResponse({
         data: { formId: form.id, answers: answersRef.current as Record<string, string> },
       })
-      if (response && typeof response === 'object' && 'results' in response) {
-        const nextResults = (response as { results?: PollResults }).results
+      if ('results' in response) {
+        const nextResults = response.results
         if (nextResults) setResults(nextResults)
       }
       setDone(true)
@@ -351,7 +344,7 @@ function PollResultsView({
 }) {
   const pollFields = fields.filter(
     (field) =>
-      results[field.id] &&
+      Object.hasOwn(results, field.id) &&
       (field.type === 'radio' || field.type === 'select'),
   )
   if (pollFields.length === 0) return null
@@ -421,120 +414,18 @@ function FieldBlock({
   onChange: (value: string) => void
   onChoose: (value: string) => void
 }) {
-  const inputClass =
-    'w-full rounded-2xl border border-white/[0.08] bg-[var(--ob-canvas)] px-4 py-3 text-[15px] text-white outline-none placeholder:text-[var(--ob-text-strong)] transition-colors focus:border-[#6366F1]'
-
-  const selectedValues = isMultiField(field)
-    ? value
-        .split(',')
-        .map((entry) => entry.trim())
-        .filter(Boolean)
-    : []
-
   return (
     <div className="flex flex-col gap-3">
       <label className="text-lg font-bold leading-snug text-white [font-family:var(--font-display)] sm:text-xl">
         {field.label}
         {field.required && <span className="ml-1 text-white">*</span>}
       </label>
-
-      {isChoiceField(field) ? (
-        <div className="flex flex-col gap-2.5">
-          {field.options.map((option) => {
-            const active = value === option
-            return (
-              <button
-                key={option}
-                type="button"
-                onClick={() => onChoose(option)}
-                className={`flex items-center gap-3 rounded-2xl border px-4 py-3.5 text-left text-sm font-semibold transition-all ${
-                  active
-                    ? 'border-[#6366F1] bg-[#6366F1]/10 text-white'
-                    : 'border-white/[0.08] bg-[var(--ob-canvas)] text-white hover:border-white/25'
-                }`}
-              >
-                <span
-                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${
-                    active ? 'border-[#6366F1] bg-[#6366F1]' : 'border-white/30'
-                  }`}
-                >
-                  {active && <span className="h-2 w-2 rounded-full bg-[var(--ob-on-primary)]" />}
-                </span>
-                <span className="min-w-0 flex-1 break-words">{option}</span>
-              </button>
-            )
-          })}
-        </div>
-      ) : isMultiField(field) ? (
-        <div className="flex flex-col gap-2.5">
-          {field.options.map((option) => {
-            const active = selectedValues.includes(option)
-            return (
-              <button
-                key={option}
-                type="button"
-                onClick={() => {
-                  const next = active
-                    ? selectedValues.filter((entry) => entry !== option)
-                    : [...selectedValues, option]
-                  onChange(next.join(', '))
-                }}
-                className={`flex items-center gap-3 rounded-2xl border px-4 py-3.5 text-left text-sm font-semibold transition-all ${
-                  active
-                    ? 'border-[#6366F1] bg-[#6366F1]/10 text-white'
-                    : 'border-white/[0.08] bg-[var(--ob-canvas)] text-white hover:border-white/25'
-                }`}
-              >
-                <span
-                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2 ${
-                    active ? 'border-[#6366F1] bg-[#6366F1] text-white' : 'border-white/30'
-                  }`}
-                >
-                  {active && <Check size={13} strokeWidth={3} />}
-                </span>
-                <span className="min-w-0 flex-1 break-words">{option}</span>
-              </button>
-            )
-          })}
-        </div>
-      ) : field.type === 'textarea' || field.type === 'long_text' ? (
-        <textarea
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
-              event.currentTarget.form?.requestSubmit()
-            }
-          }}
-          rows={5}
-          placeholder="Type your answer…"
-          className={`${inputClass} resize-y leading-7`}
-        />
-      ) : (
-        <input
-          type={
-            field.type === 'email'
-              ? 'email'
-              : field.type === 'number'
-                ? 'number'
-                : field.type === 'date'
-                  ? 'date'
-                  : field.type === 'url'
-                    ? 'url'
-                    : 'text'
-          }
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') {
-              event.preventDefault()
-              event.currentTarget.form?.requestSubmit()
-            }
-          }}
-          placeholder="Type your answer…"
-          className={inputClass}
-        />
-      )}
+      <FormAnswerControl
+        field={field}
+        value={value}
+        onChange={onChange}
+        onChoose={onChoose}
+      />
     </div>
   )
 }

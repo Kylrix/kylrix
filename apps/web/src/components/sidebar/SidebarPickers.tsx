@@ -3,6 +3,8 @@ import type { ReactNode } from 'react'
 import {
   Calendar,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   MapPin,
   Plus,
@@ -189,6 +191,20 @@ function offsetDate(days: number): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 }
 
+function dateDisplayFrom(value: string): string {
+  if (!value) return ''
+  const parts = value.split('-').map(Number)
+  if (parts.length !== 3 || parts.some((part) => !Number.isFinite(part))) return value
+  const date = new Date(parts[0], parts[1] - 1, parts[2])
+  if (!Number.isFinite(date.getTime())) return value
+  return date.toLocaleDateString(undefined, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  })
+}
+
 export function DatePickerLayer({
   api,
   parentKey,
@@ -204,7 +220,53 @@ export function DatePickerLayer({
   accent?: string
   onPick?: (value: string | null) => void
 }) {
-  const [draft, setDraft] = useState(() => dateInputFrom(value))
+  const initial = dateInputFrom(value)
+  const [draft, setDraft] = useState(initial)
+  const [monthAnchor, setMonthAnchor] = useState(() => {
+    if (initial) {
+      const [year, month] = initial.split('-').map(Number)
+      if (Number.isFinite(year) && Number.isFinite(month)) return new Date(year, month - 1, 1)
+    }
+    const now = new Date()
+    return new Date(now.getFullYear(), now.getMonth(), 1)
+  })
+  const accentTone = resolveAccent(accent)
+  const today = offsetDate(0)
+
+  const pad = (part: number) => String(part).padStart(2, '0')
+  const dateValue = (year: number, month: number, day: number) =>
+    `${year}-${pad(month + 1)}-${pad(day)}`
+
+  const pickDate = (next: string) => {
+    setDraft(next)
+    if (next) {
+      const [year, month] = next.split('-').map(Number)
+      if (Number.isFinite(year) && Number.isFinite(month)) {
+        setMonthAnchor(new Date(year, month - 1, 1))
+      }
+    }
+  }
+
+  const year = monthAnchor.getFullYear()
+  const month = monthAnchor.getMonth()
+  const daysInMonth = new Date(year, month + 1, 0).getDate()
+  const firstWeekday = new Date(year, month, 1).getDay()
+  const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+  const monthLabel = monthAnchor.toLocaleDateString(undefined, {
+    month: 'long',
+    year: 'numeric',
+  })
+  const cells: Array<{ key: string; value: string; day: number } | null> = [
+    ...Array.from({ length: firstWeekday }, () => null),
+    ...Array.from({ length: daysInMonth }, (_, index) => {
+      const day = index + 1
+      return {
+        key: dateValue(year, month, day),
+        value: dateValue(year, month, day),
+        day,
+      }
+    }),
+  ]
 
   const apply = () => {
     const next = draft || null
@@ -220,6 +282,7 @@ export function DatePickerLayer({
       icon={<Calendar size={15} />}
       accent={accent}
       title={title}
+      subtitle={draft ? dateDisplayFrom(draft) : 'Choose a date'}
       onClose={() => api.close()}
       footer={
         <div className="flex items-center justify-between gap-2">
@@ -239,12 +302,67 @@ export function DatePickerLayer({
       }
     >
       <div className="flex flex-col gap-3">
-        <input
-          type="date"
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          className={SIDEBAR_INPUT_NESTED}
-        />
+        <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3">
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              aria-label="Previous month"
+              onClick={() => setMonthAnchor(new Date(year, month - 1, 1))}
+              className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white transition-colors hover:border-[var(--ob-border-strong)]"
+            >
+              <ChevronLeft size={15} />
+            </button>
+            <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-white">
+              {monthLabel}
+            </span>
+            <button
+              type="button"
+              aria-label="Next month"
+              onClick={() => setMonthAnchor(new Date(year, month + 1, 1))}
+              className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white transition-colors hover:border-[var(--ob-border-strong)]"
+            >
+              <ChevronRight size={15} />
+            </button>
+          </div>
+          <div className="mt-3 grid grid-cols-7 gap-1 text-center font-mono text-[9px] font-bold uppercase tracking-wider text-white">
+            {weekdays.map((weekday) => (
+              <span key={weekday} className="py-1">
+                {weekday.slice(0, 1)}
+              </span>
+            ))}
+          </div>
+          <div className="mt-1 grid grid-cols-7 gap-1">
+            {cells.map((cell, index) => {
+              if (!cell) return <span key={`empty-${index}`} aria-hidden="true" />
+              const selected = draft === cell.value
+              const isToday = today === cell.value
+              return (
+                <button
+                  key={cell.key}
+                  type="button"
+                  aria-label={dateDisplayFrom(cell.value)}
+                  aria-pressed={selected}
+                  onClick={() => pickDate(cell.value)}
+                  className={`flex h-9 items-center justify-center rounded-xl border font-mono text-xs font-bold transition-colors ${
+                    selected
+                      ? 'border-transparent text-white'
+                      : 'border-transparent bg-transparent text-white hover:border-[var(--ob-border-strong)] hover:bg-[var(--ob-surface)]'
+                  } ${isToday && !selected ? 'border-[var(--ob-border-strong)]' : ''}`}
+                  style={
+                    selected
+                      ? {
+                          backgroundColor: accentTone,
+                          borderColor: accentTone,
+                        }
+                      : undefined
+                  }
+                >
+                  {cell.day}
+                </button>
+              )
+            })}
+          </div>
+        </div>
         <div className="flex flex-wrap gap-1.5">
           {[
             { label: 'Today', value: offsetDate(0) },
@@ -255,7 +373,7 @@ export function DatePickerLayer({
             <button
               key={option.label}
               type="button"
-              onClick={() => setDraft(option.value)}
+              onClick={() => pickDate(option.value)}
               className={`rounded-full border px-2.5 py-1 text-[11px] font-bold transition-colors ${
                 draft === option.value
                   ? 'border-[var(--ob-border-strong)] bg-[var(--ob-canvas)] text-white'
