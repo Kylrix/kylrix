@@ -20,6 +20,7 @@ import {
 } from '../settings/SidebarChoiceField'
 import { MarkdownEditor } from '../markdown/MarkdownEditor'
 import { MarkdownContent } from '../markdown/MarkdownContent'
+import { UpgradeSidebar } from '../settings/UpgradeSidebar'
 import { FormOptionEditor } from './FormOptionEditor'
 import { FormAnswerControl } from './FormAnswerControl'
 import {
@@ -153,8 +154,9 @@ function FormComposerContent({
   const [pollPublicVotes, setPollPublicVotes] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [aiAllowed, setAiAllowed] = useState(false)
-  const [aiMode, setAiMode] = useState(false)
+  const [aiAllowed, setAiAllowed] = useState<boolean | null>(null)
+  const [aiMode, setAiMode] = useState(true)
+  const [upgradeOpen, setUpgradeOpen] = useState(false)
   const [aiPrompt, setAiPrompt] = useState('')
   const [aiBusy, setAiBusy] = useState(false)
   const [aiError, setAiError] = useState<string | null>(null)
@@ -351,7 +353,6 @@ function FormComposerContent({
   }
 
   const toggleAiMode = (next: boolean) => {
-    if (next && !aiAllowed) return
     setAiMode(next)
     setAiError(null)
     if (next) setError(null)
@@ -361,11 +362,27 @@ function FormComposerContent({
     if (aiBusy) return
     const prompt = aiPrompt.trim()
     if (!prompt) return
+    if (aiAllowed === false) {
+      setAiError(null)
+      setUpgradeOpen(true)
+      return
+    }
     setAiBusy(true)
     setAiError(null)
     setError(null)
-    setAiMessages((messages) => [...messages.slice(-5), { role: 'user', text: prompt }])
     try {
+      let paid = aiAllowed
+      if (paid === null) {
+        const status = await getBillingStatus().catch(() => null)
+        if (status) {
+          paid = Boolean(status.isPro || status.tier !== 'FREE')
+          setAiAllowed(paid)
+        }
+        if (paid === false) {
+          setUpgradeOpen(true)
+          return
+        }
+      }
       const current = valuesRef.current
       const currentFields = normalizeDraftFields(current.fields, current.isPoll)
       const result = await draftFormFromPrompt({
@@ -396,19 +413,26 @@ function FormComposerContent({
       setAiReply(result.reply)
       setAiNote(result.note)
       setAiIssues(result.issues)
-      setAiMessages((messages) => [
-        ...messages.slice(-5),
-        { role: 'assistant', text: result.reply || result.note },
-      ])
+      setAiMessages((messages) =>
+        [
+          ...messages,
+          { role: 'user' as const, text: prompt },
+          { role: 'assistant' as const, text: result.reply || result.note },
+        ].slice(-6),
+      )
       setAiPrompt('')
     } catch (caught) {
       const message =
         caught instanceof Error ? caught.message : 'Could not update the form right now.'
+      if (/pro and teams|pro_plan_required|AI form creation is available/i.test(message)) {
+        setAiAllowed(false)
+        setUpgradeOpen(true)
+        return
+      }
       setAiError(message)
-      setAiMessages((messages) => [
-        ...messages.slice(-5),
-        { role: 'assistant', text: message },
-      ])
+      setAiMessages((messages) =>
+        [...messages, { role: 'assistant' as const, text: message }].slice(-6),
+      )
     } finally {
       setAiBusy(false)
     }
@@ -540,6 +564,7 @@ function FormComposerContent({
         )
       }
     >
+      <UpgradeSidebar open={upgradeOpen} onClose={() => setUpgradeOpen(false)} />
       <form
         onSubmit={(event) => {
           event.preventDefault()
@@ -547,24 +572,22 @@ function FormComposerContent({
         }}
         className="flex flex-col gap-4"
       >
-        {aiAllowed && (
-          <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#6366F1]/35 bg-[#6366F1]/10 p-3">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#6366F1]/35 bg-[#6366F1]/15 text-white">
-                <Sparkles size={14} />
-              </span>
-              <div className="min-w-0">
-                <p className="text-xs font-bold text-white">AI create</p>
-                <p className="mt-0.5 text-[11px] leading-5 text-white">
-                  {aiMode
-                    ? 'Prompt to build and refine the form.'
-                    : 'Describe a form and let AI draft it with you.'}
-                </p>
-              </div>
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#6366F1]/35 bg-[#6366F1]/10 p-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#6366F1]/35 bg-[#6366F1]/15 text-white">
+              <Sparkles size={14} />
+            </span>
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-white">Create with AI</p>
+              <p className="mt-0.5 text-[11px] leading-5 text-white">
+                {aiMode
+                  ? 'Prompt to build and refine the form.'
+                  : 'Use the manual builder below.'}
+              </p>
             </div>
-            <SettingsSwitch checked={aiMode} onChange={toggleAiMode} label="AI create" />
           </div>
-        )}
+          <SettingsSwitch checked={aiMode} onChange={toggleAiMode} label="Create with AI" />
+        </div>
 
         {aiMode ? (
           <div className="flex flex-col gap-3">
