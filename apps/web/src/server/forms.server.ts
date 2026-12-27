@@ -31,6 +31,8 @@ export type Form = {
   isPoll: boolean
   pollPublicVotes: boolean
   pollPublicIdentity: boolean
+  allowResponseEdit: boolean
+  allowMultipleSubmissions: boolean
   status: string | null
   workspaceId: string | null
   fieldCount: number
@@ -44,6 +46,24 @@ const POLL_FIELD_TYPES = new Set(['radio', 'select'])
 const SUBMIT_WINDOW_MS = 10 * 60_000
 const SUBMIT_MAX = 20
 const submitAttempts = new Map<string, { count: number; resetAt: number }>()
+
+function normalizeAllowResponseEdit(value: unknown): boolean {
+  return !(value === false || value === 0 || value === '0')
+}
+
+function normalizeAllowMultipleSubmissions(value: unknown): boolean {
+  return value === true || value === 1 || value === '1'
+}
+
+function formResponseFlags(row: {
+  allowResponseEdit?: unknown
+  allowMultipleSubmissions?: unknown
+}): { allowResponseEdit: boolean; allowMultipleSubmissions: boolean } {
+  return {
+    allowResponseEdit: normalizeAllowResponseEdit(row.allowResponseEdit),
+    allowMultipleSubmissions: normalizeAllowMultipleSubmissions(row.allowMultipleSubmissions),
+  }
+}
 
 function submitClientIp(headers: Headers): string {
   const direct =
@@ -85,6 +105,18 @@ function formResponseGuardKeys(input: {
       ? formGuardHash('client', `${input.formId}:${ip}:${userAgent}:${acceptLanguage}`)
       : null
   return { deviceKey, clientKey }
+}
+
+function responseIdentityConditions(
+  userId: string | null,
+  deviceKey: string | null,
+  clientKey: string | null,
+): SQL[] {
+  const conditions: SQL[] = []
+  if (userId) conditions.push(eq(formResponses.respondentId, userId))
+  if (deviceKey) conditions.push(eq(formResponses.deviceKey, deviceKey))
+  if (clientKey) conditions.push(eq(formResponses.clientKey, clientKey))
+  return conditions
 }
 
 function throttleFormSubmit(formId: string, ip: string): void {
@@ -164,6 +196,7 @@ async function formRowReadable(
 export const __serverFn_listForms_handler = async (): Promise<Form[]> => {
   const userId = await currentUserId()
   if (!userId) return []
+  await ensureFormResponseMetaSchema()
 
   const scope = await formReadScope(userId)
 
@@ -180,6 +213,8 @@ export const __serverFn_listForms_handler = async (): Promise<Form[]> => {
       isPoll: forms.isPoll,
       pollPublicVotes: forms.pollPublicVotes,
       pollPublicIdentity: forms.pollPublicIdentity,
+      allowResponseEdit: forms.allowResponseEdit,
+      allowMultipleSubmissions: forms.allowMultipleSubmissions,
       status: forms.status,
       workspaceId: forms.workspaceId,
       createdAt: forms.createdAt,
@@ -220,6 +255,7 @@ export const __serverFn_listForms_handler = async (): Promise<Form[]> => {
     isPoll: Boolean(row.isPoll),
     pollPublicVotes: Boolean(row.pollPublicVotes),
     pollPublicIdentity: Boolean(row.pollPublicIdentity),
+    ...formResponseFlags(row),
     status: row.status,
     workspaceId: row.workspaceId,
     fieldCount: countFields(row.fields, row.schemaJson),
@@ -239,6 +275,8 @@ export const __serverFn_createForm_validator = (input: {
       isPoll?: boolean
       pollPublicVotes?: boolean
       pollPublicIdentity?: boolean
+      allowResponseEdit?: boolean | null
+      allowMultipleSubmissions?: boolean | null
     }) => ({
       id: input.id ? String(input.id).slice(0, 64) : undefined,
       title: String(input.title ?? '').trim().slice(0, 200),
@@ -271,10 +309,19 @@ export const __serverFn_createForm_validator = (input: {
       isPoll: Boolean(input.isPoll),
       pollPublicVotes: Boolean(input.isPoll) && Boolean(input.pollPublicVotes),
       pollPublicIdentity: Boolean(input.isPoll) && Boolean(input.pollPublicIdentity),
+      allowResponseEdit:
+        input.allowResponseEdit === undefined
+          ? undefined
+          : normalizeAllowResponseEdit(input.allowResponseEdit),
+      allowMultipleSubmissions:
+        input.allowMultipleSubmissions === undefined
+          ? undefined
+          : normalizeAllowMultipleSubmissions(input.allowMultipleSubmissions),
     })
 export const __serverFn_createForm_handler = async ({ data }: { data: ReturnType<typeof __serverFn_createForm_validator> }): Promise<Form | SyncMutationResult> => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to create a form')
+    await ensureFormResponseMetaSchema()
     if (!data.title) throw new Error('Give the form a title')
     if (data.fields.length === 0) throw new Error('Add at least one question')
 
@@ -302,6 +349,8 @@ export const __serverFn_createForm_handler = async ({ data }: { data: ReturnType
             isPoll: forms.isPoll,
             pollPublicVotes: forms.pollPublicVotes,
             pollPublicIdentity: forms.pollPublicIdentity,
+            allowResponseEdit: forms.allowResponseEdit,
+            allowMultipleSubmissions: forms.allowMultipleSubmissions,
           })
           .from(forms)
           .where(eq(forms.id, data.id))
@@ -326,6 +375,12 @@ export const __serverFn_createForm_handler = async ({ data }: { data: ReturnType
     }
 
     const id = data.id ?? ulid()
+    const allowResponseEdit =
+      data.allowResponseEdit ??
+      (existing ? normalizeAllowResponseEdit(existing.allowResponseEdit) : true)
+    const allowMultipleSubmissions =
+      data.allowMultipleSubmissions ??
+      (existing ? normalizeAllowMultipleSubmissions(existing.allowMultipleSubmissions) : false)
     const fields = data.fields.map((field) => ({
       id: field.id ?? ulid(),
       label: field.label,
@@ -348,6 +403,8 @@ export const __serverFn_createForm_handler = async ({ data }: { data: ReturnType
           isPoll: data.isPoll,
           pollPublicVotes: data.pollPublicVotes,
           pollPublicIdentity: data.pollPublicIdentity,
+          allowResponseEdit,
+          allowMultipleSubmissions,
           updatedAt: now,
         })
         .where(eq(forms.id, id))
@@ -365,6 +422,8 @@ export const __serverFn_createForm_handler = async ({ data }: { data: ReturnType
         isPoll: data.isPoll,
         pollPublicVotes: data.pollPublicVotes,
         pollPublicIdentity: data.pollPublicIdentity,
+        allowResponseEdit,
+        allowMultipleSubmissions,
         isWorkspace: Boolean(data.workspaceId),
         workspaceId: data.workspaceId,
         status: 'draft',
@@ -417,6 +476,8 @@ export const __serverFn_createForm_handler = async ({ data }: { data: ReturnType
       isPoll: data.isPoll,
       pollPublicVotes: data.pollPublicVotes,
       pollPublicIdentity: data.pollPublicIdentity,
+      allowResponseEdit,
+      allowMultipleSubmissions,
       status: existing?.status ?? 'draft',
       workspaceId: data.workspaceId,
       fieldCount: fields.length,
@@ -441,6 +502,8 @@ export const __serverFn_createForm_handler = async ({ data }: { data: ReturnType
         isPoll: form.isPoll,
         pollPublicVotes: form.pollPublicVotes,
         pollPublicIdentity: form.pollPublicIdentity,
+        allowResponseEdit: form.allowResponseEdit,
+        allowMultipleSubmissions: form.allowMultipleSubmissions,
         status: form.status,
         workspaceId: form.workspaceId,
         fieldCount: form.fieldCount,
@@ -504,6 +567,7 @@ export const __serverFn_getFormDetail_validator = (input: { id: string }) => ({ 
 export const __serverFn_getFormDetail_handler = async ({ data }: { data: ReturnType<typeof __serverFn_getFormDetail_validator> }): Promise<FormDetail | null> => {
     const userId = await currentUserId()
     if (!userId) return null
+    await ensureFormResponseMetaSchema()
 
     const scope = await formReadScope(userId)
 
@@ -530,6 +594,7 @@ export const __serverFn_getFormDetail_handler = async ({ data }: { data: ReturnT
       isPoll: Boolean(row.isPoll),
       pollPublicVotes: Boolean(row.pollPublicVotes),
       pollPublicIdentity: Boolean(row.pollPublicIdentity),
+      ...formResponseFlags(row),
       status: row.status,
       workspaceId: row.workspaceId,
       fieldCount: countFields(row.fields, row.schemaJson),
@@ -812,6 +877,8 @@ export const __serverFn_updateForm_validator = (input: {
       isPoll?: boolean
       pollPublicVotes?: boolean
       pollPublicIdentity?: boolean
+      allowResponseEdit?: boolean | null
+      allowMultipleSubmissions?: boolean | null
     }) => ({
       id: String(input.id),
       expectedUpdatedAt: parseExpectedUpdatedAt(input.expectedUpdatedAt),
@@ -820,6 +887,14 @@ export const __serverFn_updateForm_validator = (input: {
         input.pollPublicVotes === undefined ? undefined : Boolean(input.pollPublicVotes),
       pollPublicIdentity:
         input.pollPublicIdentity === undefined ? undefined : Boolean(input.pollPublicIdentity),
+      allowResponseEdit:
+        input.allowResponseEdit === undefined
+          ? undefined
+          : normalizeAllowResponseEdit(input.allowResponseEdit),
+      allowMultipleSubmissions:
+        input.allowMultipleSubmissions === undefined
+          ? undefined
+          : normalizeAllowMultipleSubmissions(input.allowMultipleSubmissions),
       title: input.title === undefined ? undefined : String(input.title).trim().slice(0, 200),
       description:
         input.description === undefined
@@ -849,6 +924,7 @@ export const __serverFn_updateForm_validator = (input: {
 export const __serverFn_updateForm_handler = async ({ data }: { data: ReturnType<typeof __serverFn_updateForm_validator> }) => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to edit a form')
+    await ensureFormResponseMetaSchema()
 
     const rows = await db
       .select({
@@ -862,6 +938,8 @@ export const __serverFn_updateForm_handler = async ({ data }: { data: ReturnType
         isPoll: forms.isPoll,
         pollPublicVotes: forms.pollPublicVotes,
         pollPublicIdentity: forms.pollPublicIdentity,
+        allowResponseEdit: forms.allowResponseEdit,
+        allowMultipleSubmissions: forms.allowMultipleSubmissions,
       })
       .from(forms)
       .where(eq(forms.id, data.id))
@@ -919,6 +997,12 @@ export const __serverFn_updateForm_handler = async ({ data }: { data: ReturnType
     if (data.pollPublicIdentity !== undefined) {
       patch.pollPublicIdentity = effectivePoll && data.pollPublicIdentity
     }
+    if (data.allowResponseEdit !== undefined) {
+      patch.allowResponseEdit = data.allowResponseEdit
+    }
+    if (data.allowMultipleSubmissions !== undefined) {
+      patch.allowMultipleSubmissions = data.allowMultipleSubmissions
+    }
     await db
       .update(forms)
       .set(patch)
@@ -955,6 +1039,12 @@ export const __serverFn_updateForm_handler = async ({ data }: { data: ReturnType
           : {}),
         ...(data.pollPublicIdentity !== undefined
           ? { pollPublicIdentity: effectivePoll && data.pollPublicIdentity }
+          : {}),
+        ...(data.allowResponseEdit !== undefined
+          ? { allowResponseEdit: data.allowResponseEdit }
+          : {}),
+        ...(data.allowMultipleSubmissions !== undefined
+          ? { allowMultipleSubmissions: data.allowMultipleSubmissions }
           : {}),
         updatedAt: now,
       },
@@ -1032,6 +1122,8 @@ export type PublicForm = {
   isPoll: boolean
   pollPublicVotes: boolean
   pollPublicIdentity: boolean
+  allowResponseEdit: boolean
+  allowMultipleSubmissions: boolean
   fields: FormField[]
   results?: PollResults
 }
@@ -1066,6 +1158,7 @@ async function computePollResults(
 
 export const __serverFn_getPublicForm_validator = (input: { id: string }) => ({ id: String(input.id) })
 export const __serverFn_getPublicForm_handler = async ({ data }: { data: ReturnType<typeof __serverFn_getPublicForm_validator> }): Promise<PublicForm | null> => {
+    await ensureFormResponseMetaSchema()
     const rows = await db
       .select()
       .from(forms)
@@ -1086,128 +1179,261 @@ export const __serverFn_getPublicForm_handler = async ({ data }: { data: ReturnT
       isPoll,
       pollPublicVotes,
       pollPublicIdentity: isPoll && Boolean(row.pollPublicIdentity),
+      ...formResponseFlags(row),
       fields,
       ...(pollPublicVotes ? { results: await computePollResults(fields, row.id) } : {}),
     }
   }
 export const getPublicForm = createServerFn({ method: 'GET' }).validator(__serverFn_getPublicForm_validator).handler(__serverFn_getPublicForm_handler)
 
-export const __serverFn_submitFormResponse_validator = (input: { formId: string; answers?: Record<string, string>; visitorId?: string }) => ({
-    formId: String(input.formId),
-    visitorId: typeof input.visitorId === 'string' ? input.visitorId.trim().slice(0, 128) : '',
-    answers:
-      input.answers && typeof input.answers === 'object'
-        ? Object.fromEntries(
-            Object.entries(input.answers)
-              .slice(0, 200)
-              .map(([key, value]) => [String(key).slice(0, 100), String(value).slice(0, 5_000)] as const)
-              .filter(([, value]) => value.trim().length > 0),
-          )
-        : {},
+export type PublicFormSubmission = {
+  id: string
+  createdAt: string
+  answers: Record<string, string>
+  canEdit: boolean
+}
+
+export const __serverFn_getPublicFormSubmission_validator = (input: {
+  formId: string
+  visitorId?: string
+}) => ({
+  formId: String(input.formId),
+  visitorId: typeof input.visitorId === 'string' ? input.visitorId.trim().slice(0, 128) : '',
+})
+export const __serverFn_getPublicFormSubmission_handler = async ({
+  data,
+}: {
+  data: ReturnType<typeof __serverFn_getPublicFormSubmission_validator>
+}): Promise<PublicFormSubmission | null> => {
+  await ensureFormResponseMetaSchema()
+  const rows = await db
+    .select({
+      id: forms.id,
+      isPublic: forms.isPublic,
+      isPublished: forms.isPublished,
+      isTrash: forms.isTrash,
+      allowResponseEdit: forms.allowResponseEdit,
+    })
+    .from(forms)
+    .where(eq(forms.id, data.formId))
+    .limit(1)
+  const form = rows.at(0)
+  if (!form || form.isTrash || (!form.isPublic && !form.isPublished)) return null
+
+  const headers = getRequestHeaders()
+  const userId = await currentUserId()
+  const { deviceKey, clientKey } = formResponseGuardKeys({
+    formId: data.formId,
+    visitorId: data.visitorId,
+    headers,
   })
-export const __serverFn_submitFormResponse_handler = async ({ data }: { data: ReturnType<typeof __serverFn_submitFormResponse_validator> }) => {
-    const headers = getRequestHeaders()
-    throttleFormSubmit(data.formId, submitClientIp(headers))
-    const rows = await db
-      .select({
-        userId: forms.userId,
-        workspaceId: forms.workspaceId,
-        fields: forms.fields,
-        schemaJson: forms.schemaJson,
-        isPublic: forms.isPublic,
-        isPublished: forms.isPublished,
-        isClosed: forms.isClosed,
-        isPoll: forms.isPoll,
-        pollPublicVotes: forms.pollPublicVotes,
-        isTrash: forms.isTrash,
-      })
-      .from(forms)
-      .where(eq(forms.id, data.formId))
-      .limit(1)
-    const form = rows.at(0)
-    if (!form || form.isTrash) throw new Error('Form not found')
-    if (!form.isPublic && !form.isPublished) throw new Error('This form is not open')
-    if (form.isClosed) throw new Error('This form is closed')
-
-    const fields = parseFields(form.fields, form.schemaJson)
-    const isPoll = Boolean(form.isPoll)
-    if (isPoll) {
-      for (const field of fields) {
-        if (!POLL_FIELD_TYPES.has(field.type)) continue
-        const value = data.answers[field.id]
-        if (value && field.options.length > 0 && !field.options.includes(value)) {
-          throw new Error(`Choose a valid option for "${field.label}"`)
-        }
-      }
-    }
-    const missing = fields.filter((field) => field.required && !data.answers[field.id])
-    if (missing.length > 0) {
-      throw new Error(`Please answer: ${missing.map((field) => field.label).join(', ')}`)
-    }
-
-    await ensureFormResponseMetaSchema()
-
-    const userId = await currentUserId()
-    const { deviceKey, clientKey } = formResponseGuardKeys({
-      formId: data.formId,
-      visitorId: data.visitorId,
-      headers,
+  const conditions = responseIdentityConditions(userId, deviceKey, clientKey)
+  if (conditions.length === 0) return null
+  const found = await db
+    .select({
+      id: formResponses.id,
+      rawDataJson: sql<string | null>`${formResponses.dataJson}`,
+      createdAt: formResponses.createdAt,
     })
-    const duplicateConditions: SQL[] = []
-    if (userId) duplicateConditions.push(eq(formResponses.respondentId, userId))
-    if (deviceKey) duplicateConditions.push(eq(formResponses.deviceKey, deviceKey))
-    if (clientKey) duplicateConditions.push(eq(formResponses.clientKey, clientKey))
-    if (duplicateConditions.length > 0) {
-      const duplicate = await db
-        .select({ id: formResponses.id })
-        .from(formResponses)
-        .where(
-          and(
-            eq(formResponses.formId, data.formId),
-            duplicateConditions.length === 1
-              ? duplicateConditions[0]
-              : or(...duplicateConditions),
-          ),
+    .from(formResponses)
+    .where(
+      and(
+        eq(formResponses.formId, data.formId),
+        conditions.length === 1 ? conditions[0] : or(...conditions)!,
+      ),
+    )
+    .orderBy(desc(formResponses.createdAt))
+    .limit(1)
+  const row = found.at(0)
+  if (!row) return null
+  return {
+    id: row.id,
+    createdAt: row.createdAt,
+    answers: parseStoredAnswers(row.rawDataJson),
+    canEdit: normalizeAllowResponseEdit(form.allowResponseEdit),
+  }
+}
+export const getPublicFormSubmission = createServerFn({ method: 'POST' })
+  .validator(__serverFn_getPublicFormSubmission_validator)
+  .handler(__serverFn_getPublicFormSubmission_handler)
+
+export const __serverFn_submitFormResponse_validator = (input: {
+  formId: string
+  answers?: Record<string, string>
+  visitorId?: string
+  responseId?: string
+}) => ({
+  formId: String(input.formId),
+  visitorId: typeof input.visitorId === 'string' ? input.visitorId.trim().slice(0, 128) : '',
+  responseId: typeof input.responseId === 'string' ? input.responseId.trim().slice(0, 64) : '',
+  answers:
+    input.answers && typeof input.answers === 'object'
+      ? Object.fromEntries(
+          Object.entries(input.answers)
+            .slice(0, 200)
+            .map(([key, value]) => [String(key).slice(0, 100), String(value).slice(0, 5_000)] as const)
+            .filter(([, value]) => value.trim().length > 0),
         )
-        .limit(1)
-      if (duplicate.length > 0) {
-        const pollPublicVotes = isPoll && Boolean(form.pollPublicVotes)
-        return {
-          ok: true,
-          alreadySubmitted: true,
-          ...(pollPublicVotes
-            ? { results: await computePollResults(fields, data.formId) }
-            : {}),
+      : {},
+})
+export const __serverFn_submitFormResponse_handler = async ({
+  data,
+}: {
+  data: ReturnType<typeof __serverFn_submitFormResponse_validator>
+}) => {
+  const headers = getRequestHeaders()
+  throttleFormSubmit(data.formId, submitClientIp(headers))
+  await ensureFormResponseMetaSchema()
+  const rows = await db
+    .select({
+      userId: forms.userId,
+      workspaceId: forms.workspaceId,
+      fields: forms.fields,
+      schemaJson: forms.schemaJson,
+      isPublic: forms.isPublic,
+      isPublished: forms.isPublished,
+      isClosed: forms.isClosed,
+      isPoll: forms.isPoll,
+      pollPublicVotes: forms.pollPublicVotes,
+      allowResponseEdit: forms.allowResponseEdit,
+      allowMultipleSubmissions: forms.allowMultipleSubmissions,
+      isTrash: forms.isTrash,
+    })
+    .from(forms)
+    .where(eq(forms.id, data.formId))
+    .limit(1)
+  const form = rows.at(0)
+  if (!form || form.isTrash) throw new Error('Form not found')
+  if (!form.isPublic && !form.isPublished) throw new Error('This form is not open')
+  if (form.isClosed) throw new Error('This form is closed')
+
+  const fields = parseFields(form.fields, form.schemaJson)
+  const isPoll = Boolean(form.isPoll)
+  if (isPoll) {
+    for (const field of fields) {
+      if (!POLL_FIELD_TYPES.has(field.type)) continue
+      const value = data.answers[field.id]
+      if (value && field.options.length > 0 && !field.options.includes(value)) {
+        throw new Error(`Choose a valid option for "${field.label}"`)
+      }
+    }
+  }
+  const missing = fields.filter((field) => field.required && !data.answers[field.id])
+  if (missing.length > 0) {
+    throw new Error(`Please answer: ${missing.map((field) => field.label).join(', ')}`)
+  }
+
+  const allowResponseEdit = normalizeAllowResponseEdit(form.allowResponseEdit)
+  const allowMultipleSubmissions = normalizeAllowMultipleSubmissions(
+    form.allowMultipleSubmissions,
+  )
+  const userId = await currentUserId()
+  const { deviceKey, clientKey } = formResponseGuardKeys({
+    formId: data.formId,
+    visitorId: data.visitorId,
+    headers,
+  })
+  const identityConditions = responseIdentityConditions(userId, deviceKey, clientKey)
+  const pollPublicVotes = isPoll && Boolean(form.pollPublicVotes)
+  const pollResults = async () =>
+    pollPublicVotes ? { results: await computePollResults(fields, data.formId) } : {}
+
+  let targetId: string | null = null
+  if (data.responseId) {
+    const existing = await db
+      .select({
+        id: formResponses.id,
+        respondentId: formResponses.respondentId,
+        deviceKey: formResponses.deviceKey,
+        clientKey: formResponses.clientKey,
+      })
+      .from(formResponses)
+      .where(
+        and(
+          eq(formResponses.formId, data.formId),
+          eq(formResponses.id, data.responseId),
+        ),
+      )
+      .limit(1)
+    const row = existing.at(0)
+    if (!row) throw new Error('Response not found')
+    const ownsResponse = Boolean(
+      (userId && row.respondentId === userId) ||
+        (deviceKey && row.deviceKey === deviceKey) ||
+        (clientKey && row.clientKey === clientKey),
+    )
+    if (!ownsResponse) throw new Error('You can only edit your own response')
+    if (!allowResponseEdit) throw new Error('This form does not allow editing responses')
+    targetId = row.id
+  } else if (identityConditions.length > 0) {
+    const duplicate = await db
+      .select({ id: formResponses.id })
+      .from(formResponses)
+      .where(
+        and(
+          eq(formResponses.formId, data.formId),
+          identityConditions.length === 1
+            ? identityConditions[0]
+            : or(...identityConditions)!,
+        ),
+      )
+      .limit(1)
+    const existing = duplicate.at(0)
+    if (existing) {
+      if (!allowMultipleSubmissions) {
+        if (allowResponseEdit) {
+          targetId = existing.id
+        } else {
+          return {
+            ok: true,
+            alreadySubmitted: true,
+            ...(await pollResults()),
+          }
         }
       }
     }
+  }
 
-    const now = new Date().toISOString()
-    const metadata = JSON.stringify({
-      v: 1,
-      mode: userId ? 'account' : 'anonymous',
-      guard: {
-        device: Boolean(deviceKey),
-        client: Boolean(clientKey),
-      },
-    })
+  const now = new Date().toISOString()
+  const metadata = JSON.stringify({
+    v: 1,
+    mode: userId ? 'account' : 'anonymous',
+    guard: {
+      device: Boolean(deviceKey),
+      client: Boolean(clientKey),
+    },
+    updatedAt: now,
+  })
 
-    await db.insert(formResponses).values({
-      id: ulid(),
-      formId: data.formId,
-      respondentId: userId,
-      dataJson: JSON.stringify(data.answers),
-      deviceKey,
-      clientKey,
-      metadata,
-      createdAt: now,
-    })
-
+  if (targetId) {
+    const targetRows = await db
+      .select({
+        respondentId: formResponses.respondentId,
+        deviceKey: formResponses.deviceKey,
+        clientKey: formResponses.clientKey,
+      })
+      .from(formResponses)
+      .where(
+        and(eq(formResponses.formId, data.formId), eq(formResponses.id, targetId)),
+      )
+      .limit(1)
+    const target = targetRows.at(0)
+    await db
+      .update(formResponses)
+      .set({
+        respondentId: userId ?? target?.respondentId ?? null,
+        dataJson: JSON.stringify(data.answers),
+        deviceKey: deviceKey ?? target?.deviceKey ?? null,
+        clientKey: clientKey ?? target?.clientKey ?? null,
+        metadata,
+      })
+      .where(
+        and(eq(formResponses.formId, data.formId), eq(formResponses.id, targetId)),
+      )
     const [{ total }] = await db
       .select({ total: count() })
       .from(formResponses)
       .where(eq(formResponses.formId, data.formId))
-
     await broadcastRealtimeEvent({
       userId: form.userId,
       kind: 'form',
@@ -1218,16 +1444,55 @@ export const __serverFn_submitFormResponse_handler = async ({ data }: { data: Re
       payload: {
         id: data.formId,
         responseCount: Number(total),
-        responseAdded: true,
+        responseUpdated: true,
       },
     })
-
-    const pollPublicVotes = isPoll && Boolean(form.pollPublicVotes)
     return {
       ok: true,
-      ...(pollPublicVotes
-        ? { results: await computePollResults(fields, data.formId) }
-        : {}),
+      responseId: targetId,
+      updated: true,
+      answers: data.answers,
+      ...(await pollResults()),
     }
   }
+
+  const responseId = ulid()
+  await db.insert(formResponses).values({
+    id: responseId,
+    formId: data.formId,
+    respondentId: userId,
+    dataJson: JSON.stringify(data.answers),
+    deviceKey,
+    clientKey,
+    metadata,
+    createdAt: now,
+  })
+
+  const [{ total }] = await db
+    .select({ total: count() })
+    .from(formResponses)
+    .where(eq(formResponses.formId, data.formId))
+
+  await broadcastRealtimeEvent({
+    userId: form.userId,
+    kind: 'form',
+    rowId: data.formId,
+    action: 'update',
+    workspaceId: form.workspaceId,
+    tableId: 'forms',
+    payload: {
+      id: data.formId,
+      responseCount: Number(total),
+      responseAdded: true,
+    },
+  })
+
+  return {
+    ok: true,
+    responseId,
+    updated: false,
+    answers: data.answers,
+    ...(await pollResults()),
+  }
+}
 export const submitFormResponse = createServerFn({ method: 'POST' }).validator(__serverFn_submitFormResponse_validator).handler(__serverFn_submitFormResponse_handler)

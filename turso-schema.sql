@@ -430,7 +430,7 @@ CREATE TABLE forms (
     workspace_id TEXT REFERENCES workspaces(id) ON DELETE CASCADE,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
-  , creator_id TEXT, visibility TEXT, is_pinned INTEGER DEFAULT 0, is_trash INTEGER DEFAULT 0, source TEXT, dek TEXT, is_multiple INTEGER DEFAULT 0, fields TEXT, is_published INTEGER DEFAULT 1, metadata TEXT, status TEXT, settings TEXT, comments_enabled INTEGER DEFAULT 1, deleted_at TEXT, is_poll INTEGER NOT NULL DEFAULT 0, poll_public_votes INTEGER NOT NULL DEFAULT 0, poll_public_identity INTEGER NOT NULL DEFAULT 0);
+  , creator_id TEXT, visibility TEXT, is_pinned INTEGER DEFAULT 0, is_trash INTEGER DEFAULT 0, source TEXT, dek TEXT, is_multiple INTEGER DEFAULT 0, fields TEXT, is_published INTEGER DEFAULT 1, metadata TEXT, status TEXT, settings TEXT, comments_enabled INTEGER DEFAULT 1, deleted_at TEXT, is_poll INTEGER NOT NULL DEFAULT 0, poll_public_votes INTEGER NOT NULL DEFAULT 0, poll_public_identity INTEGER NOT NULL DEFAULT 0, allow_response_edit INTEGER DEFAULT 1, allow_multiple_submissions INTEGER DEFAULT 0);
 
 CREATE TABLE goals (
     id TEXT PRIMARY KEY,

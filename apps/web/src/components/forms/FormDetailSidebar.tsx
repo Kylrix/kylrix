@@ -109,6 +109,8 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
           isPoll: Boolean(local.isPoll),
           pollPublicVotes: Boolean(local.pollPublicVotes),
           pollPublicIdentity: Boolean(local.pollPublicIdentity),
+          allowResponseEdit: local.allowResponseEdit !== false,
+          allowMultipleSubmissions: Boolean(local.allowMultipleSubmissions),
           status: local.status,
           workspaceId: local.workspaceId,
           fieldCount: local.fieldCount,
@@ -256,6 +258,8 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
           isPoll: Boolean(local.isPoll),
           pollPublicVotes: Boolean(local.pollPublicVotes),
           pollPublicIdentity: Boolean(local.pollPublicIdentity),
+          allowResponseEdit: local.allowResponseEdit !== false,
+          allowMultipleSubmissions: Boolean(local.allowMultipleSubmissions),
           status: local.status,
           workspaceId: local.workspaceId,
           fieldCount: local.fieldCount,
@@ -276,6 +280,8 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
           previous.isClosed === next.isClosed &&
           previous.isPoll === next.isPoll &&
           previous.pollPublicVotes === next.pollPublicVotes &&
+          previous.allowResponseEdit === next.allowResponseEdit &&
+          previous.allowMultipleSubmissions === next.allowMultipleSubmissions &&
           previous.fieldCount === next.fieldCount &&
           previous.fields.length === next.fields.length &&
           previous.fields.every(
@@ -335,6 +341,8 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
         | 'isPoll'
         | 'pollPublicVotes'
         | 'pollPublicIdentity'
+        | 'allowResponseEdit'
+        | 'allowMultipleSubmissions'
       >
     > & {
       detailFields?: FormField[]
@@ -657,6 +665,14 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                   option.
                 </div>
               )}
+              <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2 text-[11px] text-white">
+                {form.allowResponseEdit !== false
+                  ? 'Respondents can edit their submission after sending it.'
+                  : 'Response editing is turned off for this form.'}
+                {form.allowMultipleSubmissions
+                  ? ' Multiple responses are allowed.'
+                  : ' One response per person or device.'}
+              </div>
             </div>
           )}
 

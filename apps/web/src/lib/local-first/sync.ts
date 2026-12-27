@@ -601,7 +601,16 @@ async function syncForm(entry: PendingEntry, row: LocalForm | null): Promise<Syn
   const isPoll = Boolean(row.isPoll)
   const pollPublicVotes = isPoll && Boolean(row.pollPublicVotes)
   const pollPublicIdentity = isPoll && Boolean(row.pollPublicIdentity)
-  const pollPatch = patchAny(patch, 'isPoll', 'pollPublicVotes', 'pollPublicIdentity')
+  const allowResponseEdit = row.allowResponseEdit !== false
+  const allowMultipleSubmissions = Boolean(row.allowMultipleSubmissions)
+  const responseSettingsPatch = patchAny(
+    patch,
+    'isPoll',
+    'pollPublicVotes',
+    'pollPublicIdentity',
+    'allowResponseEdit',
+    'allowMultipleSubmissions',
+  )
 
   if (isUnsyncedCreate('form', row)) {
     const created = resultOf(
@@ -615,6 +624,8 @@ async function syncForm(entry: PendingEntry, row: LocalForm | null): Promise<Syn
           isPoll,
           pollPublicVotes,
           pollPublicIdentity,
+          allowResponseEdit,
+          allowMultipleSubmissions,
         },
       }),
     )
@@ -631,6 +642,8 @@ async function syncForm(entry: PendingEntry, row: LocalForm | null): Promise<Syn
             isPoll,
             pollPublicVotes,
             pollPublicIdentity,
+            allowResponseEdit,
+            allowMultipleSubmissions,
             expectedUpdatedAt: version ?? null,
           },
         }),
@@ -668,7 +681,7 @@ async function syncForm(entry: PendingEntry, row: LocalForm | null): Promise<Syn
     patchHas(patch, 'title') ||
     patchHas(patch, 'description') ||
     sendFields ||
-    pollPatch
+    responseSettingsPatch
   if (hasPrimary) {
     const payload: {
       id: string
@@ -679,14 +692,18 @@ async function syncForm(entry: PendingEntry, row: LocalForm | null): Promise<Syn
       isPoll?: boolean
       pollPublicVotes?: boolean
       pollPublicIdentity?: boolean
+      allowResponseEdit?: boolean
+      allowMultipleSubmissions?: boolean
     } = { id: row.id, expectedUpdatedAt: expected ?? null }
     if (patchHas(patch, 'title')) payload.title = row.title
     if (patchHas(patch, 'description')) payload.description = row.description
     if (sendFields) payload.fields = fields
-    if (patchAny(patch, 'isPoll', 'pollPublicVotes', 'pollPublicIdentity')) {
+    if (responseSettingsPatch) {
       payload.isPoll = isPoll
       payload.pollPublicVotes = pollPublicVotes
       payload.pollPublicIdentity = pollPublicIdentity
+      payload.allowResponseEdit = allowResponseEdit
+      payload.allowMultipleSubmissions = allowMultipleSubmissions
     }
     const result = resultOf(await updateForm({ data: payload }))
     if (conflictFrom(result)) return result

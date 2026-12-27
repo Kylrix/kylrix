@@ -50,6 +50,8 @@ export function buildLocalForm(input: {
   isPoll?: boolean
   pollPublicVotes?: boolean
   pollPublicIdentity?: boolean
+  allowResponseEdit?: boolean | null
+  allowMultipleSubmissions?: boolean | null
 }): LocalForm {
   const now = new Date().toISOString()
   const isPoll = Boolean(input.isPoll)
@@ -72,6 +74,8 @@ export function buildLocalForm(input: {
     isPoll,
     pollPublicVotes: isPoll && Boolean(input.pollPublicVotes),
     pollPublicIdentity: isPoll && Boolean(input.pollPublicIdentity),
+    allowResponseEdit: input.allowResponseEdit !== false,
+    allowMultipleSubmissions: Boolean(input.allowMultipleSubmissions),
     status: 'draft',
     workspaceId: input.workspaceId ?? null,
     fieldCount: input.fields.length,
@@ -97,6 +101,8 @@ export function buildPendingFormUpdate(
       | 'isPoll'
       | 'pollPublicVotes'
       | 'pollPublicIdentity'
+      | 'allowResponseEdit'
+      | 'allowMultipleSubmissions'
     >
   > & {
     detailFields?: FormField[]
@@ -121,12 +127,18 @@ export function buildPendingFormUpdate(
     isPoll && (patch.pollPublicVotes ?? Boolean(form.pollPublicVotes))
   const pollPublicIdentity =
     isPoll && (patch.pollPublicIdentity ?? Boolean(form.pollPublicIdentity))
+  const allowResponseEdit =
+    patch.allowResponseEdit ?? form.allowResponseEdit !== false
+  const allowMultipleSubmissions =
+    patch.allowMultipleSubmissions ?? Boolean(form.allowMultipleSubmissions)
   return {
     ...form,
     ...patch,
     isPoll,
     pollPublicVotes,
     pollPublicIdentity,
+    allowResponseEdit,
+    allowMultipleSubmissions,
     ...capturePendingPatch(form, patch),
     fields: detailFields.map((field) => field.label),
     detailFields,

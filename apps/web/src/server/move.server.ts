@@ -631,6 +631,8 @@ async function moveWorkspaceObjectRow(
         isPoll: Boolean(row.isPoll),
         pollPublicVotes: Boolean(row.pollPublicVotes),
         pollPublicIdentity: Boolean(row.pollPublicIdentity),
+        allowResponseEdit: row.allowResponseEdit !== false,
+        allowMultipleSubmissions: Boolean(row.allowMultipleSubmissions),
         status: row.status,
         workspaceId: targetWorkspaceId,
         fieldCount,

@@ -83,6 +83,8 @@ function defaultsFor(kind: string, id: string, now: string): Record<string, unkn
         isPoll: false,
         pollPublicVotes: false,
         pollPublicIdentity: false,
+        allowResponseEdit: true,
+        allowMultipleSubmissions: false,
         status: 'draft',
         fieldCount: 0,
         responseCount: 0,

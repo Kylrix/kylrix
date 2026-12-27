@@ -262,6 +262,8 @@ export const __serverFn_importAccountData_handler = async ({ data }: { data: Ret
               isPoll: bool(row.isPoll),
               pollPublicVotes: bool(row.pollPublicVotes),
               pollPublicIdentity: bool(row.pollPublicIdentity),
+              allowResponseEdit: row.allowResponseEdit !== false,
+              allowMultipleSubmissions: bool(row.allowMultipleSubmissions),
               isWorkspace: false,
               workspaceId: null,
               status: nullableStr(row.status),

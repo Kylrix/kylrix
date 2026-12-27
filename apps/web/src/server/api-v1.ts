@@ -3186,6 +3186,8 @@ export async function apiListForms(userId: string, opts: ListOptions = {}) {
       isPoll: Boolean(row.isPoll),
       pollPublicVotes: Boolean(row.pollPublicVotes),
       pollPublicIdentity: Boolean(row.pollPublicIdentity),
+      allowResponseEdit: row.allowResponseEdit !== false,
+      allowMultipleSubmissions: Boolean(row.allowMultipleSubmissions),
       status: row.status,
       workspaceId: row.workspaceId,
       fieldCount: fields.length,
@@ -3313,6 +3315,8 @@ export async function apiGetForm(userId: string, id: string, actor?: BearerAuth 
     isPoll: Boolean(row.isPoll),
     pollPublicVotes: Boolean(row.pollPublicVotes),
     pollPublicIdentity: Boolean(row.pollPublicIdentity),
+    allowResponseEdit: row.allowResponseEdit !== false,
+    allowMultipleSubmissions: Boolean(row.allowMultipleSubmissions),
     status: row.status,
     workspaceId: row.workspaceId,
     fieldCount: fields.length,
@@ -3342,6 +3346,11 @@ export async function apiCreateForm(
   const isPoll = bool(body.isPoll)
   const pollPublicVotes = isPoll && bool(body.pollPublicVotes)
   const pollPublicIdentity = isPoll && bool(body.pollPublicIdentity)
+  const allowResponseEdit =
+    body.allowResponseEdit === undefined || body.allowResponseEdit === null
+      ? true
+      : bool(body.allowResponseEdit)
+  const allowMultipleSubmissions = bool(body.allowMultipleSubmissions)
   const fields = normalizeFormFields(rawFields, isPoll)
   const workspaceId = optionalStr(body.workspaceId, 120)
   if (workspaceId && !(await canWriteToWorkspace(userId, workspaceId))) {
@@ -3362,6 +3371,8 @@ export async function apiCreateForm(
     isPoll,
     pollPublicVotes,
     pollPublicIdentity,
+    allowResponseEdit,
+    allowMultipleSubmissions,
     isWorkspace: Boolean(workspaceId),
     workspaceId,
     status: 'draft',
@@ -3408,6 +3419,13 @@ export async function apiUpdateForm(
   else if (!isPoll) patch.pollPublicVotes = false
   if (body.pollPublicIdentity !== undefined) patch.pollPublicIdentity = isPoll && bool(body.pollPublicIdentity)
   else if (!isPoll) patch.pollPublicIdentity = false
+  if (body.allowResponseEdit !== undefined) {
+    patch.allowResponseEdit =
+      body.allowResponseEdit === null ? true : bool(body.allowResponseEdit)
+  }
+  if (body.allowMultipleSubmissions !== undefined) {
+    patch.allowMultipleSubmissions = bool(body.allowMultipleSubmissions)
+  }
   if (body.fields !== undefined || body.schema !== undefined) {
     let rawFields: unknown = body.fields !== undefined ? body.fields : body.schema
     if (typeof rawFields === 'string') {

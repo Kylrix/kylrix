@@ -1,35 +1,22 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ogImageUrl, pageHead, plainExcerpt } from '../lib/site-meta'
 import type { FormEvent } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
-import { ArrowLeft, BarChart3, CheckCircle2, FileSpreadsheet, RotateCcw } from 'lucide-react'
+import { ArrowLeft, BarChart3, CheckCircle2, FileSpreadsheet, Pencil, RotateCcw } from 'lucide-react'
 import { ObjectComments } from '../components/comments/ObjectComments'
 import { SharedPageShell, SharedUnavailable } from '../components/share/SharedPageShell'
 import { SharedWorkspaceBar } from '../components/share/SharedWorkspaceBar'
-import type { FormField, PollResults } from '../server/forms'
-import { getPublicForm, submitFormResponse } from '../server/forms'
+import type { FormField, PollResults, PublicFormSubmission } from '../server/forms'
+import { getPublicForm, getPublicFormSubmission, submitFormResponse } from '../server/forms'
 import { listObjectComments } from '../server/comments'
 import { getCurrentSession } from '../server/session'
 import { MarkdownContent } from '../components/markdown/MarkdownContent'
 import { FormAnswerControl } from '../components/forms/FormAnswerControl'
-
-const VISITOR_STORAGE_KEY = 'kylrix.form.visitor'
-
-function getFormVisitorId(): string {
-  if (typeof window === 'undefined') return ''
-  try {
-    const existing = window.localStorage.getItem(VISITOR_STORAGE_KEY)
-    if (existing && existing.length >= 8) return existing
-    const generated =
-      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-        ? crypto.randomUUID()
-        : `v-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`
-    window.localStorage.setItem(VISITOR_STORAGE_KEY, generated)
-    return generated
-  } catch {
-    return ''
-  }
-}
+import {
+  getFormVisitorId,
+  readLocalFormSubmission,
+  writeLocalFormSubmission,
+} from '../lib/local-first/form-visitor'
 
 export const Route = createFileRoute('/form/$id')({
   loader: async ({ params }) => {
@@ -70,12 +57,70 @@ function PublicFormPage() {
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(false)
   const [alreadySubmitted, setAlreadySubmitted] = useState(false)
+  const [wasUpdated, setWasUpdated] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [submission, setSubmission] = useState<{ id: string; answers: Record<string, string> } | null>(
+    null,
+  )
   const [error, setError] = useState<string | null>(null)
   const [results, setResults] = useState<PollResults>(form?.results ?? {})
-  const advanceTimer = useRef<number | null>(null)
+  const visitorIdRef = useRef('')
 
   const fields = useMemo(() => form?.fields ?? [], [form?.fields])
   const current = fields.at(step)!
+
+  useEffect(() => {
+    if (!form || form.isClosed) return
+    const activeForm = form
+    let cancelled = false
+    void (async () => {
+      const visitorId = await getFormVisitorId().catch(() => '')
+      if (cancelled) return
+      visitorIdRef.current = visitorId
+      const local = await readLocalFormSubmission(activeForm.id).catch(() => null)
+      let server: PublicFormSubmission | null = null
+      let serverAvailable = false
+      try {
+        server = await getPublicFormSubmission({
+          data: { formId: activeForm.id, visitorId: visitorId || undefined },
+        })
+        serverAvailable = true
+      } catch {
+        serverAvailable = false
+      }
+      if (cancelled) return
+      const resolvedId = serverAvailable ? server?.id ?? '' : local?.responseId ?? ''
+      const resolvedAnswers = (serverAvailable ? server?.answers : local?.answers) ?? {}
+      if (!resolvedId) return
+      const normalized = { id: resolvedId, answers: resolvedAnswers }
+      setSubmission(normalized)
+      if (serverAvailable && server) {
+        void writeLocalFormSubmission({
+          formId: activeForm.id,
+          responseId: server.id,
+          answers: normalized.answers,
+          submittedAt: server.createdAt,
+        }).catch(() => {})
+      }
+      const canEdit =
+        activeForm.allowResponseEdit !== false &&
+        (serverAvailable ? Boolean(server?.canEdit) : true)
+      if (!activeForm.allowMultipleSubmissions) {
+        if (canEdit) {
+          answersRef.current = normalized.answers
+          setAnswers(normalized.answers)
+          setEditingId(normalized.id)
+          setStep(0)
+        } else {
+          setAlreadySubmitted(true)
+          setDone(true)
+        }
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [form])
 
   if (!form) {
     return (
@@ -92,6 +137,8 @@ function PublicFormPage() {
   const total = fields.length
   const isPoll = Boolean(form.isPoll)
   const showPublicResults = isPoll && Boolean(form.pollPublicVotes)
+  const allowEdit = form.allowResponseEdit !== false
+  const allowMultiple = Boolean(form.allowMultipleSubmissions)
   const progress = done || total === 0 ? 100 : Math.round(((step + 1) / total) * 100)
 
   const setAnswer = (fieldId: string, value: string) => {
@@ -110,24 +157,89 @@ function PublicFormPage() {
     return true
   }
 
+  const startEditing = (target: { id: string; answers: Record<string, string> } | null) => {
+    if (!target) return
+    answersRef.current = target.answers
+    setAnswers(target.answers)
+    setEditingId(target.id)
+    setStep(0)
+    setDone(false)
+    setAlreadySubmitted(false)
+    setError(null)
+    setWasUpdated(false)
+  }
+
+  const cancelEditing = () => {
+    setEditingId(null)
+    setError(null)
+    if (allowMultiple) {
+      answersRef.current = {}
+      setAnswers({})
+      setStep(0)
+      setDone(false)
+      return
+    }
+    if (submission) {
+      answersRef.current = submission.answers
+      setAnswers(submission.answers)
+    }
+    setAlreadySubmitted(true)
+    setDone(true)
+  }
+
+  const startAnotherResponse = () => {
+    answersRef.current = {}
+    setAnswers({})
+    setStep(0)
+    setDone(false)
+    setAlreadySubmitted(false)
+    setEditingId(null)
+    setError(null)
+    setWasUpdated(false)
+  }
+
   const submitAll = async () => {
     if (busy) return
     setBusy(true)
     setError(null)
     try {
+      const visitorId = visitorIdRef.current || (await getFormVisitorId().catch(() => ''))
+      visitorIdRef.current = visitorId
       const response = await submitFormResponse({
         data: {
           formId: form.id,
           answers: answersRef.current as Record<string, string>,
-          visitorId: getFormVisitorId(),
+          visitorId: visitorId || undefined,
+          ...(editingId ? { responseId: editingId } : {}),
         },
       })
       if ('results' in response) {
         const nextResults = response.results
         if (nextResults) setResults(nextResults)
       }
-      setAlreadySubmitted('alreadySubmitted' in response && response.alreadySubmitted === true)
-      setDone(true)
+      if ('alreadySubmitted' in response && response.alreadySubmitted) {
+        setAlreadySubmitted(true)
+        setEditingId(null)
+        setDone(true)
+        return
+      }
+      if ('responseId' in response && response.responseId) {
+        const savedAnswers =
+          'answers' in response && response.answers ? response.answers : answersRef.current
+        const saved = { id: response.responseId, answers: savedAnswers as Record<string, string> }
+        setSubmission(saved)
+        setWasUpdated(Boolean('updated' in response && response.updated))
+        setEditingId(null)
+        setAlreadySubmitted(false)
+        setDone(true)
+        void writeLocalFormSubmission({
+          formId: form.id,
+          responseId: saved.id,
+          answers: saved.answers,
+        }).catch(() => {})
+      } else {
+        setDone(true)
+      }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not submit the form')
     } finally {
@@ -145,22 +257,8 @@ function PublicFormPage() {
   }
 
   const goBack = () => {
-    if (advanceTimer.current) window.clearTimeout(advanceTimer.current)
     setError(null)
     setStep((prev) => Math.max(0, prev - 1))
-  }
-
-  const queueAdvance = () => {
-    if (advanceTimer.current) window.clearTimeout(advanceTimer.current)
-    advanceTimer.current = window.setTimeout(() => {
-      advanceTimer.current = null
-      setError(null)
-      if (step >= total - 1) {
-        void submitAll()
-      } else {
-        setStep((prev) => Math.min(total - 1, prev + 1))
-      }
-    }, 320)
   }
 
   const onSubmit = (event: FormEvent) => {
@@ -225,37 +323,69 @@ function PublicFormPage() {
             </span>
             <h1 className="mt-5 text-3xl font-extrabold tracking-tight text-white [font-family:var(--font-display)]">
               {alreadySubmitted
-                ? 'You\'ve already responded'
-                : isPoll
-                  ? 'Thanks for voting'
-                  : 'Thanks — you\'re all set'}
+                ? "You've already responded"
+                : wasUpdated
+                  ? isPoll
+                    ? 'Vote updated'
+                    : 'Response updated'
+                  : isPoll
+                    ? 'Thanks for voting'
+                    : "Thanks — you're all set"}
             </h1>
             <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-white">
               {alreadySubmitted
                 ? isPoll
                   ? `A vote from this account or device is already recorded for ${form.title}.`
                   : `A response from this account or device is already recorded for ${form.title}.`
-                : isPoll
-                  ? `Your vote in ${form.title} was saved.`
-                  : `Your response to ${form.title} was saved.`}
+                : wasUpdated
+                  ? isPoll
+                    ? `Your vote in ${form.title} was updated.`
+                    : `Your response to ${form.title} was updated.`
+                  : isPoll
+                    ? `Your vote in ${form.title} was saved.`
+                    : `Your response to ${form.title} was saved.`}
             </p>
             {showPublicResults && (
               <div className="mt-6 text-left">
                 <PollResultsView fields={fields} results={results} />
               </div>
             )}
-            {!alreadySubmitted && (
-              <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
+            {(allowEdit || allowMultiple) && submission && (
+              <div className="mt-6 flex flex-col gap-2 text-left">
+                {allowEdit && (
+                  <button
+                    type="button"
+                    onClick={() => startEditing(submission)}
+                    className="flex w-full items-center gap-3 rounded-2xl border border-white/20 bg-[var(--ob-canvas)] px-4 py-3.5 text-left transition-colors hover:border-white/40"
+                  >
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/20 bg-[var(--ob-surface)] text-white">
+                      <Pencil size={15} />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-sm font-bold text-white">Edit submission</span>
+                      <span className="block text-xs leading-5 text-white">
+                        Review and update your {isPoll ? 'vote' : 'answers'} anytime.
+                      </span>
+                    </span>
+                  </button>
+                )}
+                {allowMultiple && (
+                  <button
+                    type="button"
+                    onClick={startAnotherResponse}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#6366F1] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#5254E8]"
+                  >
+                    <RotateCcw size={14} />
+                    {isPoll ? 'Vote again' : 'Submit another response'}
+                  </button>
+                )}
+              </div>
+            )}
+            {(allowEdit || allowMultiple) && !submission && allowMultiple && (
+              <div className="mt-6 flex justify-center">
                 <button
                   type="button"
-                  onClick={() => {
-                    answersRef.current = {}
-                    setAnswers({})
-                    setStep(0)
-                    setDone(false)
-                    setAlreadySubmitted(false)
-                    setError(null)
-                  }}
+                  onClick={startAnotherResponse}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-[#6366F1] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#5254E8]"
                 >
                   <RotateCcw size={14} />
@@ -279,6 +409,42 @@ function PublicFormPage() {
           </div>
         ) : (
           <form onSubmit={onSubmit}>
+            {editingId && (
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#6366F1]/35 bg-[#6366F1]/10 px-4 py-3">
+                <div className="flex items-center gap-2.5">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#6366F1]/35 bg-[var(--ob-surface)] text-white">
+                    <Pencil size={14} />
+                  </span>
+                  <div>
+                    <p className="text-xs font-bold text-white">Editing your submission</p>
+                    <p className="text-[11px] leading-4 text-white">
+                      Update your answers and save when you&apos;re done.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={cancelEditing}
+                  className="rounded-xl border border-white/20 bg-[var(--ob-surface)] px-3 py-2 text-xs font-semibold text-white transition-colors hover:border-white/40"
+                >
+                  Cancel
+                </button>
+              </div>
+            )}
+            {!editingId && submission && allowEdit && (
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/20 bg-[var(--ob-surface)] px-4 py-3">
+                <p className="text-xs font-semibold text-white">
+                  You already have a saved response.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => startEditing(submission)}
+                  className="rounded-xl border border-white/20 bg-[var(--ob-canvas)] px-3 py-2 text-xs font-semibold text-white transition-colors hover:border-white/40"
+                >
+                  Edit submission
+                </button>
+              </div>
+            )}
             <div className="mb-4 flex items-center justify-between gap-3">
               <button
                 type="button"
@@ -322,11 +488,6 @@ function PublicFormPage() {
                   setAnswer(current.id, value)
                   if (error) setError(null)
                 }}
-                onChoose={(value) => {
-                  setAnswer(current.id, value)
-                  setError(null)
-                  queueAdvance()
-                }}
               />
 
               {error && (
@@ -345,11 +506,15 @@ function PublicFormPage() {
                   className="inline-flex items-center gap-1.5 rounded-xl bg-[#6366F1] px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#5254E8] disabled:opacity-50"
                 >
                   {busy
-                    ? 'Sending…'
+                    ? 'Saving…'
                     : step >= total - 1
-                      ? isPoll
-                        ? 'Vote'
-                        : 'Submit'
+                      ? editingId
+                        ? isPoll
+                          ? 'Update vote'
+                          : 'Update response'
+                        : isPoll
+                          ? 'Vote'
+                          : 'Submit'
                       : 'Continue'}
                 </button>
               </div>
@@ -448,12 +613,10 @@ function FieldBlock({
   field,
   value,
   onChange,
-  onChoose,
 }: {
   field: FormField
   value: string
   onChange: (value: string) => void
-  onChoose: (value: string) => void
 }) {
   return (
     <div className="flex flex-col gap-3">
@@ -461,12 +624,7 @@ function FieldBlock({
         {field.label}
         {field.required && <span className="ml-1 text-white">*</span>}
       </label>
-      <FormAnswerControl
-        field={field}
-        value={value}
-        onChange={onChange}
-        onChoose={onChoose}
-      />
+      <FormAnswerControl field={field} value={value} onChange={onChange} />
     </div>
   )
 }

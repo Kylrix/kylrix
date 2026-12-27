@@ -19,6 +19,8 @@ import {
   __serverFn_setFormClosed_handler,
   __serverFn_getPublicForm_validator,
   __serverFn_getPublicForm_handler,
+  __serverFn_getPublicFormSubmission_validator,
+  __serverFn_getPublicFormSubmission_handler,
   __serverFn_submitFormResponse_validator,
   __serverFn_submitFormResponse_handler,
 } from './forms.server'
@@ -30,6 +32,7 @@ export type {
   FormResponse,
   FormFieldInput,
   PublicForm,
+  PublicFormSubmission,
   PollResults,
 } from './forms.server'
 
@@ -43,4 +46,5 @@ export const setFormPublished = createServerFn({ method: 'POST' }).validator(__s
 export const updateForm = createServerFn({ method: 'POST' }).validator(__serverFn_updateForm_validator).handler(__serverFn_updateForm_handler)
 export const setFormClosed = createServerFn({ method: 'POST' }).validator(__serverFn_setFormClosed_validator).handler(__serverFn_setFormClosed_handler)
 export const getPublicForm = createServerFn({ method: 'GET' }).validator(__serverFn_getPublicForm_validator).handler(__serverFn_getPublicForm_handler)
+export const getPublicFormSubmission = createServerFn({ method: 'POST' }).validator(__serverFn_getPublicFormSubmission_validator).handler(__serverFn_getPublicFormSubmission_handler)
 export const submitFormResponse = createServerFn({ method: 'POST' }).validator(__serverFn_submitFormResponse_validator).handler(__serverFn_submitFormResponse_handler)

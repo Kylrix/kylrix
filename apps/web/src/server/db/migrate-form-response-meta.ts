@@ -5,10 +5,16 @@ const globalForFormResponseMetaSchema = globalThis as unknown as {
   __kylrixFormResponseMetaSchemaReady?: Promise<void>
 }
 
-const COLUMN_STATEMENTS = [
-  'ALTER TABLE form_responses ADD COLUMN device_key TEXT',
-  'ALTER TABLE form_responses ADD COLUMN client_key TEXT',
-  'ALTER TABLE form_responses ADD COLUMN metadata TEXT',
+const COLUMN_MIGRATIONS: Array<{ table: string; column: string; ddl: string }> = [
+  { table: 'form_responses', column: 'device_key', ddl: 'device_key TEXT' },
+  { table: 'form_responses', column: 'client_key', ddl: 'client_key TEXT' },
+  { table: 'form_responses', column: 'metadata', ddl: 'metadata TEXT' },
+  { table: 'forms', column: 'allow_response_edit', ddl: 'allow_response_edit INTEGER DEFAULT 1' },
+  {
+    table: 'forms',
+    column: 'allow_multiple_submissions',
+    ddl: 'allow_multiple_submissions INTEGER DEFAULT 0',
+  },
 ]
 
 const INDEX_STATEMENTS = [
@@ -17,52 +23,29 @@ const INDEX_STATEMENTS = [
   'CREATE INDEX IF NOT EXISTS idx_form_responses_form_respondent ON form_responses(form_id, respondent_id)',
 ]
 
-const META_COLUMNS = ['device_key', 'client_key', 'metadata']
-const META_INDEXES = [
-  'idx_form_responses_form_device',
-  'idx_form_responses_form_client',
-  'idx_form_responses_form_respondent',
-]
-
-async function formResponseMetaSchemaAlreadyApplied(): Promise<boolean> {
-  const rows = await db.all<{ name: string; sql: string | null }>(sql`
-    SELECT name, sql FROM sqlite_master
-    WHERE type IN ('table', 'index')
-      AND name IN (
-        'form_responses',
-        'idx_form_responses_form_device',
-        'idx_form_responses_form_client',
-        'idx_form_responses_form_respondent'
-      )
-  `)
-  const definitions = new Map(rows.map((row) => [row.name, (row.sql ?? '').toLowerCase()]))
-  const tableDdl = definitions.get('form_responses')
-  if (!tableDdl || !META_COLUMNS.every((column) => tableDdl.includes(column))) return false
-  return META_INDEXES.every((index) => definitions.has(index))
+async function existingColumns(table: string): Promise<Set<string>> {
+  const rows = await db.all<{ name: string }>(
+    sql.raw(`PRAGMA table_info("${table}")`),
+  )
+  return new Set(rows.map((row) => String(row.name)))
 }
 
 async function applyFormResponseMetaSchema(): Promise<void> {
-  const ready = await formResponseMetaSchemaAlreadyApplied().catch(() => false)
-  if (ready) return
-  for (const statement of COLUMN_STATEMENTS) {
-    try {
-      await db.run(sql.raw(statement))
-    } catch (error) {
-      const message = error instanceof Error ? error.message.toLowerCase() : ''
-      if (!message.includes('duplicate column') && !message.includes('already exists')) {
-        console.warn('form_response_meta_schema.column_failed', { statement, message })
-      }
+  const tables = new Map<string, Set<string>>()
+  for (const migration of COLUMN_MIGRATIONS) {
+    let columns = tables.get(migration.table)
+    if (!columns) {
+      columns = await existingColumns(migration.table)
+      tables.set(migration.table, columns)
     }
+    if (columns.has(migration.column)) continue
+    await db.run(
+      sql.raw(`ALTER TABLE "${migration.table}" ADD COLUMN ${migration.ddl}`),
+    )
+    columns.add(migration.column)
   }
   for (const statement of INDEX_STATEMENTS) {
-    try {
-      await db.run(sql.raw(statement))
-    } catch (error) {
-      console.warn('form_response_meta_schema.index_failed', {
-        statement,
-        message: error instanceof Error ? error.message : String(error),
-      })
-    }
+    await db.run(sql.raw(statement))
   }
 }
 

@@ -394,7 +394,12 @@ function FormDetailPage() {
     await router.navigate({ to: '/forms' })
   }
 
-  const queueShareChange = async (patch: { isPublished?: boolean; isClosed?: boolean }) => {
+  const queueShareChange = async (patch: {
+    isPublished?: boolean
+    isClosed?: boolean
+    allowResponseEdit?: boolean
+    allowMultipleSubmissions?: boolean
+  }) => {
     const pending = buildPendingFormUpdate(current, patch)
     await saveLocalForm(pending)
     await enqueuePending('form', current.id, 'upsert')

@@ -170,6 +170,8 @@ function draftSignature(input: {
   fields: DraftField[]
   isPoll: boolean
   pollPublicVotes: boolean
+  allowResponseEdit: boolean
+  allowMultipleSubmissions: boolean
 }): string {
   const fields = normalizeDraftFields(input.fields, input.isPoll)
   return JSON.stringify({
@@ -177,6 +179,8 @@ function draftSignature(input: {
     description: String(input.description).slice(0, 20_000),
     isPoll: input.isPoll,
     pollPublicVotes: input.isPoll && input.pollPublicVotes,
+    allowResponseEdit: input.allowResponseEdit !== false,
+    allowMultipleSubmissions: Boolean(input.allowMultipleSubmissions),
     fields: fields.map((field) => [
       field.id,
       field.label,
@@ -208,6 +212,12 @@ function FormComposerContent({
   const [pollPublicVotes, setPollPublicVotes] = useState(
     Boolean(editForm?.isPoll && editForm.pollPublicVotes),
   )
+  const [allowResponseEdit, setAllowResponseEdit] = useState(
+    editForm ? editForm.allowResponseEdit !== false : true,
+  )
+  const [allowMultipleSubmissions, setAllowMultipleSubmissions] = useState(
+    Boolean(editForm?.allowMultipleSubmissions),
+  )
   const [aiAllowed, setAiAllowed] = useState<boolean | null>(null)
   const [aiMode, setAiMode] = useState(true)
   const [upgradeOpen, setUpgradeOpen] = useState(false)
@@ -233,11 +243,31 @@ function FormComposerContent({
           fields: draftFieldsFromEditTarget(editForm),
           isPoll: Boolean(editForm.isPoll),
           pollPublicVotes: Boolean(editForm.isPoll && editForm.pollPublicVotes),
+          allowResponseEdit: editForm.allowResponseEdit !== false,
+          allowMultipleSubmissions: Boolean(editForm.allowMultipleSubmissions),
         })
       : null,
   )
-  const valuesRef = useRef({ title, description, fields, isPoll, pollPublicVotes, workspaceId })
-  valuesRef.current = { title, description, fields, isPoll, pollPublicVotes, workspaceId }
+  const valuesRef = useRef({
+    title,
+    description,
+    fields,
+    isPoll,
+    pollPublicVotes,
+    allowResponseEdit,
+    allowMultipleSubmissions,
+    workspaceId,
+  })
+  valuesRef.current = {
+    title,
+    description,
+    fields,
+    isPoll,
+    pollPublicVotes,
+    allowResponseEdit,
+    allowMultipleSubmissions,
+    workspaceId,
+  }
 
   useEffect(() => {
     if (editing) return
@@ -262,6 +292,8 @@ function FormComposerContent({
       setDescription(resume.description)
       setIsPoll(Boolean(resume.isPoll))
       setPollPublicVotes(Boolean(resume.isPoll && resume.pollPublicVotes))
+      setAllowResponseEdit(resume.allowResponseEdit !== false)
+      setAllowMultipleSubmissions(Boolean(resume.allowMultipleSubmissions))
       const resumedFields = draftFieldsFromLocalForm(resume)
       setFields(resumedFields)
       lastSavedSignatureRef.current = draftSignature({
@@ -270,6 +302,8 @@ function FormComposerContent({
         fields: resumedFields,
         isPoll: Boolean(resume.isPoll),
         pollPublicVotes: Boolean(resume.isPoll && resume.pollPublicVotes),
+        allowResponseEdit: resume.allowResponseEdit !== false,
+        allowMultipleSubmissions: Boolean(resume.allowMultipleSubmissions),
       })
     })()
     return () => {
@@ -301,6 +335,8 @@ function FormComposerContent({
     setFields([emptyDraftField()])
     setIsPoll(false)
     setPollPublicVotes(false)
+    setAllowResponseEdit(true)
+    setAllowMultipleSubmissions(false)
     setAiPrompt('')
     setAiError(null)
     setAiNote(null)
@@ -362,6 +398,8 @@ function FormComposerContent({
       fields: v.fields,
       isPoll: v.isPoll,
       pollPublicVotes: v.pollPublicVotes,
+      allowResponseEdit: v.allowResponseEdit,
+      allowMultipleSubmissions: v.allowMultipleSubmissions,
     })
     const hasContent = Boolean(
       v.title.trim() ||
@@ -399,6 +437,8 @@ function FormComposerContent({
         isPoll: v.isPoll,
         pollPublicVotes: v.isPoll && v.pollPublicVotes,
         pollPublicIdentity: v.isPoll && Boolean(base.pollPublicIdentity),
+        allowResponseEdit: v.allowResponseEdit,
+        allowMultipleSubmissions: v.allowMultipleSubmissions,
       })
       pending.status = pending.isClosed
         ? 'closed'
@@ -429,6 +469,8 @@ function FormComposerContent({
         workspaceId: v.workspaceId,
         isPoll: v.isPoll,
         pollPublicVotes: v.isPoll && v.pollPublicVotes,
+        allowResponseEdit: v.allowResponseEdit,
+        allowMultipleSubmissions: v.allowMultipleSubmissions,
       })
     const draft: LocalForm = {
       ...base,
@@ -440,6 +482,8 @@ function FormComposerContent({
       isPoll: v.isPoll,
       pollPublicVotes: v.isPoll && v.pollPublicVotes,
       pollPublicIdentity: v.isPoll && Boolean(base.pollPublicIdentity),
+      allowResponseEdit: v.allowResponseEdit,
+      allowMultipleSubmissions: v.allowMultipleSubmissions,
       workspaceId: v.workspaceId,
       updatedAt: new Date().toISOString(),
       localOnly: true,
@@ -475,6 +519,8 @@ function FormComposerContent({
       fields: v.fields,
       isPoll: v.isPoll,
       pollPublicVotes: v.pollPublicVotes,
+      allowResponseEdit: v.allowResponseEdit,
+      allowMultipleSubmissions: v.allowMultipleSubmissions,
     })
     if (signature === lastSavedSignatureRef.current) return
     dirtyRef.current = true
@@ -488,7 +534,16 @@ function FormComposerContent({
         timerRef.current = null
       }
     }
-  }, [editing, title, description, fields, isPoll, pollPublicVotes])
+  }, [
+    editing,
+    title,
+    description,
+    fields,
+    isPoll,
+    pollPublicVotes,
+    allowResponseEdit,
+    allowMultipleSubmissions,
+  ])
 
   useEffect(() => {
     return () => {
@@ -931,6 +986,35 @@ function FormComposerContent({
                 />
               </div>
             )}
+          </div>
+
+          <div className="flex flex-col gap-2.5 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-white">Allow response editing</p>
+                <p className="mt-0.5 text-[11px] leading-5 text-white">
+                  Respondents can reopen and update the response they submitted.
+                </p>
+              </div>
+              <SettingsSwitch
+                checked={allowResponseEdit}
+                onChange={setAllowResponseEdit}
+                label="Allow response editing"
+              />
+            </div>
+            <div className="flex items-center justify-between gap-3 border-t border-[var(--ob-border)] pt-2.5">
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-white">Allow multiple responses</p>
+                <p className="mt-0.5 text-[11px] leading-5 text-white">
+                  Let the same person submit more than one response.
+                </p>
+              </div>
+              <SettingsSwitch
+                checked={allowMultipleSubmissions}
+                onChange={setAllowMultipleSubmissions}
+                label="Allow multiple responses"
+              />
+            </div>
           </div>
 
           <div className="flex flex-col gap-3">

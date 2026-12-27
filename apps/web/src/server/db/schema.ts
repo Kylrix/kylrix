@@ -236,6 +236,8 @@ export const forms = sqliteTable(
     isPoll: integer('is_poll', { mode: 'boolean' }).default(false),
     pollPublicVotes: integer('poll_public_votes', { mode: 'boolean' }).default(false),
     pollPublicIdentity: integer('poll_public_identity', { mode: 'boolean' }).default(false),
+    allowResponseEdit: integer('allow_response_edit', { mode: 'boolean' }).default(true),
+    allowMultipleSubmissions: integer('allow_multiple_submissions', { mode: 'boolean' }).default(false),
     isWorkspace: integer('is_workspace', { mode: 'boolean' }).default(false),
     workspaceId: text('workspace_id'),
     status: text('status'),

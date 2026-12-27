@@ -43,14 +43,12 @@ export function FormAnswerControl({
   field,
   value,
   onChange,
-  onChoose,
   disabled = false,
   accent = '#6366F1',
 }: {
   field: FormField
   value: string
   onChange: (value: string) => void
-  onChoose?: (value: string) => void
   disabled?: boolean
   accent?: string
 }) {
@@ -63,8 +61,7 @@ export function FormAnswerControl({
   const selectedValues = isMulti ? selectedValuesFrom(value) : []
 
   const choose = (next: string) => {
-    if (onChoose) onChoose(next)
-    else onChange(next)
+    onChange(next)
   }
 
   const openListPicker = () => {

@@ -213,6 +213,8 @@ const COLUMN_MIGRATIONS: Array<[string, string, string]> = [
   ['forms', 'is_poll', 'INTEGER NOT NULL DEFAULT 0'],
   ['forms', 'poll_public_votes', 'INTEGER NOT NULL DEFAULT 0'],
   ['forms', 'poll_public_identity', 'INTEGER NOT NULL DEFAULT 0'],
+  ['forms', 'allow_response_edit', 'INTEGER DEFAULT 1'],
+  ['forms', 'allow_multiple_submissions', 'INTEGER DEFAULT 0'],
 ]
 
 const INDEXES = [
