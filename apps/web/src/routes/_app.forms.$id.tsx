@@ -680,16 +680,14 @@ function FormDetailPage() {
                         }
                         className="w-full sm:w-auto sm:min-w-[170px]"
                       />
-                      <label className="flex items-center gap-1.5 text-xs text-white">
-                        <input
-                          type="checkbox"
+                      <div className="flex shrink-0 items-center gap-2 text-xs text-white">
+                        <span>Required</span>
+                        <SettingsSwitch
                           checked={field.required}
-                          onChange={(event) =>
-                            updateDraft(index, { required: event.target.checked })
-                          }
+                          onChange={(next) => updateDraft(index, { required: next })}
+                          label="Required question"
                         />
-                        Required
-                      </label>
+                      </div>
                     </div>
                     {CHOICE_TYPES.has(field.type) && (
                       <label className="flex flex-col gap-1 pl-8 text-xs font-medium text-white">

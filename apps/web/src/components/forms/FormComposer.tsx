@@ -505,16 +505,14 @@ function FormComposerContent({
                       }
                       className="sm:w-auto sm:min-w-[170px]"
                     />
-                    <label className="flex shrink-0 items-center gap-1.5 text-xs text-white">
-                      <input
-                        type="checkbox"
+                    <div className="flex shrink-0 items-center gap-2 text-xs text-white">
+                      <span>Required</span>
+                      <SettingsSwitch
                         checked={field.required}
-                        onChange={(event) =>
-                          updateField(field.key, { required: event.target.checked })
-                        }
+                        onChange={(next) => updateField(field.key, { required: next })}
+                        label="Required question"
                       />
-                      Required
-                    </label>
+                    </div>
                   </div>
 
                   {CHOICE_TYPES.has(field.type) && (

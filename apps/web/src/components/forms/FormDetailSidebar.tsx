@@ -693,14 +693,15 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                     }
                     className="w-full sm:w-auto sm:min-w-[170px]"
                   />
-                  <label className="flex items-center gap-1.5 text-xs text-white">
-                    <input
-                      type="checkbox"
+                  <div className="flex shrink-0 items-center gap-2 text-xs text-white">
+                    <span>Required</span>
+                    <SettingsSwitch
                       checked={field.required}
-                      onChange={(event) => updateDraft(index, { required: event.target.checked })}
+                      onChange={(next) => updateDraft(index, { required: next })}
+                      label="Required question"
+                      surface="surface"
                     />
-                    Required
-                  </label>
+                  </div>
                 </div>
                 {CHOICE_TYPES.has(field.type) && (
                   <textarea
