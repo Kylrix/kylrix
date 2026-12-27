@@ -37,12 +37,8 @@ export function ogImageUrl(input: {
   slug?: string
   version?: string | null
 }): string {
-  const params = new URLSearchParams()
-  params.set('kind', input.kind)
-  if (input.id) params.set('id', input.id.slice(0, 128))
-  if (input.slug) params.set('slug', input.slug)
-  if (input.version) params.set('v', input.version.slice(0, 64))
-  return `${siteOrigin()}/api/og?${params.toString()}`
+  void input
+  return siteMetaImagePath()
 }
 
 export function absoluteSiteUrl(path: string): string {

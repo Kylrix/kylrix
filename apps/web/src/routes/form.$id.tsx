@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { ogImageUrl, pageHead, plainExcerpt } from '../lib/site-meta'
 import type { FormEvent } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { ArrowLeft, BarChart3, CheckCircle2, FileSpreadsheet, Pencil, RotateCcw } from 'lucide-react'
-import { ObjectComments } from '../components/comments/ObjectComments'
 import { SharedPageShell, SharedUnavailable } from '../components/share/SharedPageShell'
 import { SharedWorkspaceBar } from '../components/share/SharedWorkspaceBar'
 import type { FormField, PollResults, PublicFormSubmission } from '../server/forms'
@@ -18,16 +17,18 @@ import {
   writeLocalFormSubmission,
 } from '../lib/local-first/form-visitor'
 
+const ObjectComments = lazy(() =>
+  import('../components/comments/ObjectComments').then((module) => ({
+    default: module.ObjectComments,
+  })),
+)
+
+type FormComment = Awaited<ReturnType<typeof listObjectComments>>
+
 export const Route = createFileRoute('/form/$id')({
   loader: async ({ params }) => {
-    const [user, form] = await Promise.all([
-      getCurrentSession().catch(() => null),
-      getPublicForm({ data: { id: params.id } }).catch(() => null),
-    ])
-    const comments = form
-      ? await listObjectComments({ data: { targetType: 'form', targetId: form.id } }).catch(() => [])
-      : []
-    return { signedIn: Boolean(user), form, comments }
+    const form = await getPublicForm({ data: { id: params.id } }).catch(() => null)
+    return { form }
   },
   head: ({ loaderData, params }) => {
     const form = loaderData?.form ?? null
@@ -50,7 +51,10 @@ export const Route = createFileRoute('/form/$id')({
 })
 
 function PublicFormPage() {
-  const { signedIn, form, comments } = Route.useLoaderData()
+  const { form } = Route.useLoaderData()
+  const [signedIn, setSignedIn] = useState(false)
+  const [comments, setComments] = useState<FormComment[]>([])
+  const [mounted, setMounted] = useState(false)
   const [answers, setAnswers] = useState<Partial<Record<string, string>>>({})
   const answersRef = useRef<Partial<Record<string, string>>>({})
   const [step, setStep] = useState(0)
@@ -68,6 +72,26 @@ function PublicFormPage() {
 
   const fields = useMemo(() => form?.fields ?? [], [form?.fields])
   const current = fields.at(step)!
+
+  useEffect(() => {
+    setMounted(true)
+  }, [])
+
+  useEffect(() => {
+    if (!form) return
+    let cancelled = false
+    void Promise.all([
+      getCurrentSession().catch(() => null),
+      listObjectComments({ data: { targetType: 'form', targetId: form.id } }).catch(() => []),
+    ]).then(([user, loadedComments]) => {
+      if (cancelled) return
+      setSignedIn(Boolean(user))
+      setComments(loadedComments)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [form])
 
   useEffect(() => {
     if (!form || form.isClosed) return
@@ -521,14 +545,16 @@ function PublicFormPage() {
           </form>
         )}
 
-        {!done && (
+        {mounted && !done && (
           <div className="mt-8">
-            <ObjectComments
-              targetType="form"
-              targetId={form.id}
-              signedIn={signedIn}
-              comments={comments}
-            />
+            <Suspense fallback={null}>
+              <ObjectComments
+                targetType="form"
+                targetId={form.id}
+                signedIn={signedIn}
+                comments={comments}
+              />
+            </Suspense>
           </div>
         )}
 
