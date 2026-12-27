@@ -41,6 +41,7 @@ import { discardObjectAgentSessions } from '../../server/object-agent-sessions'
 import { FormAnswerControl } from './FormAnswerControl'
 import { FormComposer } from './FormComposer'
 import { FormResponseCard } from './FormResponseCard'
+import { FormQuickInsights } from './FormInsights'
 
 type Tab = 'responses' | 'overview' | 'fields' | 'preview'
 
@@ -554,7 +555,8 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
           </div>
 
           {tab === 'responses' && (
-            <div className="flex flex-col gap-2">
+            <div className="flex flex-col gap-3">
+              <FormQuickInsights fields={form.fields} responses={responses} />
               {(responsesError || detailError) && (
                 <div className="flex items-center justify-between gap-2 rounded-xl border border-red-500/35 bg-red-500/10 px-3 py-2 text-xs text-white">
                   <span>
@@ -724,12 +726,14 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               </div>
             </div>
           )}
-          <ObjectMetadataCard
-            id={form.id}
-            workspaceId={form.workspaceId}
-            createdAt={form.createdAt}
-            updatedAt={form.updatedAt}
-          />
+          {tab !== 'responses' && (
+            <ObjectMetadataCard
+              id={form.id}
+              workspaceId={form.workspaceId}
+              createdAt={form.createdAt}
+              updatedAt={form.updatedAt}
+            />
+          )}
         </div>
       )}
       </SidebarFrame>
