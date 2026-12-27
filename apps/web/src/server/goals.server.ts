@@ -141,8 +141,8 @@ export const __serverFn_listGoals_handler = async (): Promise<Goal[]> => {
       completedAt: row.completedAt,
       workspaceId: row.workspaceId,
       tags: parseTags(row.tags),
-      isPublic: Boolean(row.isPublished || parseIsPublic(row.metadata)),
-      isPublished: Boolean(row.isPublished || parseIsPublic(row.metadata)),
+      isPublic: parseIsPublic(row.metadata),
+      isPublished: Boolean(row.isPublished),
       isEncrypted: Boolean(row.isEncrypted),
       reminderEnabled: isReminderEnabled(row.metadata),
       createdAt: row.createdAt,
@@ -564,8 +564,8 @@ export const __serverFn_getGoal_handler = async ({ data }: { data: ReturnType<ty
       completedAt: row.completedAt,
       workspaceId: row.workspaceId,
       tags: parseTags(row.tags),
-      isPublic: Boolean(row.isPublished || (row.metadata ? JSON.parse(row.metadata).isPublic === true : false)),
-      isPublished: Boolean(row.isPublished || (row.metadata ? JSON.parse(row.metadata).isPublic === true : false)),
+      isPublic: parseIsPublic(row.metadata),
+      isPublished: Boolean(row.isPublished),
       isEncrypted: Boolean(row.isEncrypted),
       reminderEnabled: isReminderEnabled(row.metadata),
       createdAt: row.createdAt,
@@ -683,6 +683,7 @@ export const __serverFn_setGoalPublic_handler = async ({ data }: { data: ReturnT
         userId: goals.userId,
         workspaceId: goals.workspaceId,
         isEncrypted: goals.isEncrypted,
+        isPublished: goals.isPublished,
         isTrashed: goals.isTrashed,
         deletedAt: goals.deletedAt,
         updatedAt: goals.updatedAt,
@@ -715,7 +716,7 @@ export const __serverFn_setGoalPublic_handler = async ({ data }: { data: ReturnT
     const now = new Date().toISOString()
     await db
       .update(goals)
-      .set({ metadata: JSON.stringify(metadata), isPublished: data.isPublic, updatedAt: now })
+      .set({ metadata: JSON.stringify(metadata), updatedAt: now })
       .where(eq(goals.id, data.id))
 
     await broadcastRealtimeEvent({
@@ -728,19 +729,18 @@ export const __serverFn_setGoalPublic_handler = async ({ data }: { data: ReturnT
       payload: {
         id: data.id,
         isPublic: data.isPublic,
-        isPublished: data.isPublic,
+        isPublished: Boolean(rows[0].isPublished),
         metadata: JSON.stringify(metadata),
         updatedAt: now,
       },
     })
-    await syncPublishedObjectToFeed({
-      ownerId: rows[0].userId,
-      sourceKind: 'goal',
-      sourceId: data.id,
-      published: data.isPublic,
-    })
 
-    return { id: data.id, isPublic: data.isPublic, isPublished: data.isPublic, updatedAt: now }
+    return {
+      id: data.id,
+      isPublic: data.isPublic,
+      isPublished: Boolean(rows[0].isPublished),
+      updatedAt: now,
+    }
   }
 export const setGoalPublic = createServerFn({ method: 'POST' }).validator(__serverFn_setGoalPublic_validator).handler(__serverFn_setGoalPublic_handler)
 
@@ -766,13 +766,14 @@ export const __serverFn_getPublicGoal_handler = async ({ data }: { data: ReturnT
         dueDate: goals.dueDate,
         tags: goals.tags,
         metadata: goals.metadata,
+        isPublished: goals.isPublished,
       })
       .from(goals)
       .where(and(eq(goals.id, data.id), eq(goals.isTrashed, false)))
       .limit(1)
 
     const row = rows.at(0)
-    if (!row || !parseIsPublic(row.metadata)) return null
+    if (!row || (!parseIsPublic(row.metadata) && !row.isPublished)) return null
     return {
       id: row.id,
       title: row.title,

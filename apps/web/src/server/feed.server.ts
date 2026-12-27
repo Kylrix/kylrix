@@ -1484,7 +1484,7 @@ async function resolvePublishableSnapshot(
       body: row.content || '',
       href: isArticle ? `/article/${row.id}` : `/idea/${row.id}`,
       category: isArticle ? 'article' : 'idea',
-      isPublished: Boolean(row.isPublished || row.isPublic),
+      isPublished: Boolean(row.isPublished),
       updatedAt: row.updatedAt,
       coverColor: null,
     }
@@ -1509,8 +1509,6 @@ async function resolvePublishableSnapshot(
       .limit(1)
     const row = rows.at(0)
     if (!row || row.userId !== userId || row.isTrashed) throw new Error('Goal not found')
-    const meta = parseJsonRecord(row.metadata)
-    const published = Boolean(row.isPublished || meta.isPublic === true)
     return {
       kind: 'goal',
       title: row.title || 'Untitled goal',
@@ -1518,7 +1516,7 @@ async function resolvePublishableSnapshot(
       body: row.description || '',
       href: `/goal/${row.id}`,
       category: 'goal',
-      isPublished: published,
+      isPublished: Boolean(row.isPublished),
       updatedAt: row.updatedAt,
       coverColor: null,
     }
@@ -1551,7 +1549,7 @@ async function resolvePublishableSnapshot(
       body: row.description || '',
       href: `/events/${row.id}`,
       category: 'event',
-      isPublished: Boolean(row.isPublished || row.isPublic),
+      isPublished: Boolean(row.isPublished),
       updatedAt: row.updatedAt,
       coverColor: null,
     }
@@ -1583,7 +1581,7 @@ async function resolvePublishableSnapshot(
       body: row.description || '',
       href: `/form/${row.id}`,
       category: 'form',
-      isPublished: Boolean(row.isPublished || row.isPublic),
+      isPublished: Boolean(row.isPublished),
       updatedAt: row.updatedAt,
       coverColor: null,
     }
@@ -1615,7 +1613,7 @@ async function resolvePublishableSnapshot(
       body: row.description || '',
       href: `/flow/${row.id}`,
       category: 'flow',
-      isPublished: Boolean(row.isPublished || row.isPublic),
+      isPublished: Boolean(row.isPublished),
       updatedAt: row.updatedAt,
       coverColor: null,
     }
@@ -1648,7 +1646,7 @@ async function resolvePublishableSnapshot(
       body: '',
       href: `/agents/${row.id}`,
       category: 'progress',
-      isPublished: Boolean(row.isPublished || row.isPublic),
+      isPublished: Boolean(row.isPublished),
       updatedAt: row.updatedAt,
       coverColor: null,
     }
@@ -1677,7 +1675,7 @@ async function resolvePublishableSnapshot(
     body: row.bio || '',
     href: `/agents/${row.id}`,
     category: 'agent',
-    isPublished: Boolean(row.isPublished || row.isPublic),
+    isPublished: Boolean(row.isPublished),
     updatedAt: row.updatedAt,
     coverColor: null,
   }
@@ -1690,68 +1688,47 @@ async function setObjectPublicationState(
   published: boolean,
   now: string,
 ): Promise<void> {
+  // Feed publication is independent from public share links. Only flip the
+  // source object's feed flag; never mutate isPublic/isGuest or form status.
+  if (kind === 'form') return
   if (kind === 'idea') {
     await db
       .update(ideas)
-      .set({ isPublished: published, isPublic: published, updatedAt: now })
+      .set({ isPublished: published, updatedAt: now })
       .where(and(eq(ideas.id, id), eq(ideas.userId, userId)))
     return
   }
   if (kind === 'goal') {
-    const rows = await db
-      .select({ metadata: goals.metadata })
-      .from(goals)
-      .where(and(eq(goals.id, id), eq(goals.userId, userId)))
-      .limit(1)
-    const metadata = parseJsonRecord(rows.at(0)?.metadata)
-    metadata.isPublic = published
     await db
       .update(goals)
-      .set({ metadata: JSON.stringify(metadata), isPublished: published, updatedAt: now })
+      .set({ isPublished: published, updatedAt: now })
       .where(and(eq(goals.id, id), eq(goals.userId, userId)))
     return
   }
   if (kind === 'event') {
     await db
       .update(events)
-      .set({ isPublished: published, isPublic: published, updatedAt: now })
+      .set({ isPublished: published, updatedAt: now })
       .where(and(eq(events.id, id), eq(events.creatorId, userId)))
-    return
-  }
-  if (kind === 'form') {
-    await db
-      .update(forms)
-      .set({
-        isPublished: published,
-        isPublic: published,
-        status: published ? 'published' : 'draft',
-        updatedAt: now,
-      })
-      .where(and(eq(forms.id, id), eq(forms.userId, userId)))
     return
   }
   if (kind === 'flow') {
     await db
       .update(workflows)
-      .set({ isPublished: published, isPublic: published, updatedAt: now })
+      .set({ isPublished: published, updatedAt: now })
       .where(and(eq(workflows.id, id), eq(workflows.ownerId, userId)))
     return
   }
   if (kind === 'agent_session') {
     await db
       .update(agenticSessions)
-      .set({
-        isPublished: published,
-        isPublic: published,
-        isGuest: published,
-        updatedAt: now,
-      })
+      .set({ isPublished: published, updatedAt: now })
       .where(and(eq(agenticSessions.id, id), eq(agenticSessions.userId, userId)))
     return
   }
   await db
     .update(agents)
-    .set({ isPublished: published, isPublic: published, updatedAt: now })
+    .set({ isPublished: published, updatedAt: now })
     .where(and(eq(agents.id, id), eq(agents.ownerId, userId)))
 }
 
@@ -1770,8 +1747,8 @@ export type SyncPublicationInput = {
 }
 
 /**
- * Keeps a source object's feed row in lockstep with its publication state.
- * Called from every object share/publish handler and feed publish API.
+ * Keeps a source object's feed row in lockstep with its manual feed
+ * publication state. Never called from share/public visibility toggles.
  */
 export async function syncPublishedObjectToFeed(input: SyncPublicationInput): Promise<FeedItem | null> {
   await ensureFeedSchema()
@@ -2006,6 +1983,23 @@ export const __serverFn_unpublishObject_handler = async ({
 
 export async function listPublishableObjectsForUser(userId: string): Promise<PublishableObject[]> {
   await ensureFeedSchema()
+  const publishedFeedRows = await db
+    .select({ sourceKind: feedItems.sourceKind, sourceId: feedItems.sourceId })
+    .from(feedItems)
+    .where(
+      and(
+        eq(feedItems.userId, userId),
+        eq(feedItems.isPublished, true),
+        eq(feedItems.isDeleted, false),
+      ),
+    )
+    .catch(() => [])
+  const publishedKeys = new Set(
+    publishedFeedRows
+      .filter((row) => row.sourceKind && row.sourceId)
+      .map((row) => `${row.sourceKind}:${row.sourceId}`),
+  )
+  const isPublishedInFeed = (kind: string, id: string) => publishedKeys.has(`${kind}:${id}`)
   const [ideaRows, goalRows, eventRows, formRows, flowRows, sessionRows, agentRows] =
     await Promise.all([
       db
@@ -2130,7 +2124,7 @@ export async function listPublishableObjectsForUser(userId: string): Promise<Pub
       title: row.title || 'Untitled idea',
       summary: snippet(row.summary || row.content, 180),
       href: row.isArticle ? `/article/${row.id}` : `/idea/${row.id}`,
-      isPublished: Boolean(row.isPublished || row.isPublic),
+      isPublished: isPublishedInFeed('idea', row.id),
       updatedAt: row.updatedAt,
     })
   }
@@ -2141,7 +2135,7 @@ export async function listPublishableObjectsForUser(userId: string): Promise<Pub
       title: row.title || 'Untitled goal',
       summary: snippet(row.description, 180),
       href: `/goal/${row.id}`,
-      isPublished: Boolean(row.isPublished || parseJsonRecord(row.metadata).isPublic === true),
+      isPublished: isPublishedInFeed('goal', row.id),
       updatedAt: row.updatedAt,
     })
   }
@@ -2152,7 +2146,7 @@ export async function listPublishableObjectsForUser(userId: string): Promise<Pub
       title: row.title || 'Untitled event',
       summary: snippet(row.description, 180),
       href: `/events/${row.id}`,
-      isPublished: Boolean(row.isPublished || row.isPublic),
+      isPublished: isPublishedInFeed('event', row.id),
       updatedAt: row.updatedAt,
     })
   }
@@ -2163,7 +2157,7 @@ export async function listPublishableObjectsForUser(userId: string): Promise<Pub
       title: row.title || 'Untitled form',
       summary: snippet(row.description, 180),
       href: `/form/${row.id}`,
-      isPublished: Boolean(row.isPublished || row.isPublic),
+      isPublished: isPublishedInFeed('form', row.id),
       updatedAt: row.updatedAt,
     })
   }
@@ -2174,7 +2168,7 @@ export async function listPublishableObjectsForUser(userId: string): Promise<Pub
       title: row.name || 'Untitled flow',
       summary: snippet(row.description, 180),
       href: `/flow/${row.id}`,
-      isPublished: Boolean(row.isPublished || row.isPublic),
+      isPublished: isPublishedInFeed('flow', row.id),
       updatedAt: row.updatedAt,
     })
   }
@@ -2185,7 +2179,7 @@ export async function listPublishableObjectsForUser(userId: string): Promise<Pub
       title: row.title || 'Agent session',
       summary: null,
       href: `/agents/${row.id}`,
-      isPublished: Boolean(row.isPublished || row.isPublic),
+      isPublished: isPublishedInFeed('agent_session', row.id),
       updatedAt: row.updatedAt,
     })
   }
@@ -2196,13 +2190,55 @@ export async function listPublishableObjectsForUser(userId: string): Promise<Pub
       title: row.displayName || (row.username ? `@${row.username}` : 'Agent'),
       summary: snippet(row.bio, 180),
       href: `/agents/${row.id}`,
-      isPublished: Boolean(row.isPublished || row.isPublic),
+      isPublished: isPublishedInFeed('agent', row.id),
       updatedAt: row.updatedAt,
     })
   }
   return items
     .sort((a, b) => String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? '')))
     .slice(0, OBJECT_LIMIT)
+}
+
+export async function getObjectFeedPublicationForUser(
+  userId: string,
+  sourceKind: string,
+  sourceId: string,
+): Promise<{ published: boolean }> {
+  await ensureFeedSchema()
+  const kind = normalizePublishKind(sourceKind)
+  if (!kind || !sourceId) return { published: false }
+  const rows = await db
+    .select({ id: feedItems.id })
+    .from(feedItems)
+    .where(
+      and(
+        eq(feedItems.userId, userId),
+        eq(feedItems.sourceKind, kind),
+        eq(feedItems.sourceId, sourceId),
+        eq(feedItems.isPublished, true),
+        eq(feedItems.isDeleted, false),
+      ),
+    )
+    .limit(1)
+    .catch(() => [])
+  return { published: rows.length > 0 }
+}
+
+export const __serverFn_getObjectFeedPublication_validator = (input: {
+  sourceKind: string
+  sourceId: string
+}) => ({
+  sourceKind: String(input.sourceKind),
+  sourceId: String(input.sourceId),
+})
+export const __serverFn_getObjectFeedPublication_handler = async ({
+  data,
+}: {
+  data: ReturnType<typeof __serverFn_getObjectFeedPublication_validator>
+}): Promise<{ published: boolean }> => {
+  const userId = await currentUserId()
+  if (!userId) return { published: false }
+  return getObjectFeedPublicationForUser(userId, data.sourceKind, data.sourceId)
 }
 
 export const __serverFn_listPublishableObjects_handler = async (): Promise<PublishableObject[]> => {

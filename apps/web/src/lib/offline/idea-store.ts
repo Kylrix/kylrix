@@ -42,6 +42,7 @@ export function buildLocalIdea(input: {
   content?: string
   workspaceId?: string | null
   isArticle?: boolean
+  isPublic?: boolean
   isPublished?: boolean
 }): LocalIdea {
   const content = String(input.content ?? '')
@@ -59,7 +60,7 @@ export function buildLocalIdea(input: {
     isPinned: false,
     isLocked: false,
     isEncrypted: false,
-    isPublic: Boolean(input.isPublished),
+    isPublic: Boolean(input.isPublic),
     isPublished: Boolean(input.isPublished),
     isArticle: Boolean(input.isArticle),
     workspaceId: input.workspaceId ?? null,

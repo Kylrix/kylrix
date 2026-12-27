@@ -14,7 +14,6 @@ import {
 import { isReminderEnabled, syncEventReminder, setEventReminderEnabled as applyEventReminderToggle } from './reminders'
 import { emitFlowEvent } from './flow-runtime'
 import { ensureFeedSchema } from './db/migrate-feed'
-import { syncPublishedObjectToFeed } from './feed.server'
 import { broadcastRealtimeEvent } from './realtime'
 import { conflictResult, isStaleExpected, parseExpectedUpdatedAt } from './sync-guard'
 import type { SyncMutationResult } from './sync-guard'
@@ -138,8 +137,8 @@ export const __serverFn_listEvents_handler = async (): Promise<EventItem[]> => {
       location: row.location,
       meetingUrl: row.meetingUrl,
       isAllDay: Boolean(row.isAllDay),
-      isPublic: Boolean(row.isPublic || row.isPublished),
-      isPublished: Boolean(row.isPublic || row.isPublished),
+      isPublic: Boolean(row.isPublic),
+      isPublished: Boolean(row.isPublished),
       workspaceId: row.workspaceId,
       status: row.status,
       reminderEnabled: isReminderEnabled(row.metadata),
@@ -193,6 +192,7 @@ export const __serverFn_createEvent_handler = async ({ data }: { data: ReturnTyp
             creatorId: events.creatorId,
             workspaceId: events.workspaceId,
             isPublic: events.isPublic,
+            isPublished: events.isPublished,
             createdAt: events.createdAt,
             updatedAt: events.updatedAt,
             isTrash: events.isTrash,
@@ -326,7 +326,7 @@ export const __serverFn_createEvent_handler = async ({ data }: { data: ReturnTyp
       meetingUrl: data.meetingUrl,
       isAllDay: data.isAllDay,
       isPublic: Boolean(existing?.isPublic),
-      isPublished: Boolean(existing?.isPublic),
+      isPublished: Boolean(existing?.isPublished),
       workspaceId: data.workspaceId,
       status: null,
       reminderEnabled: true,
@@ -467,8 +467,8 @@ export const __serverFn_getEvent_handler = async ({ data }: { data: ReturnType<t
       location: row.location,
       meetingUrl: row.meetingUrl,
       isAllDay: Boolean(row.isAllDay),
-      isPublic: Boolean(row.isPublic || row.isPublished),
-      isPublished: Boolean(row.isPublic || row.isPublished),
+      isPublic: Boolean(row.isPublic),
+      isPublished: Boolean(row.isPublished),
       workspaceId: row.workspaceId,
       status: row.status,
       reminderEnabled: isReminderEnabled(row.metadata),
@@ -606,7 +606,7 @@ export const __serverFn_setEventPublic_handler = async ({ data }: { data: Return
     const now = new Date().toISOString()
     await db
       .update(events)
-      .set({ isPublic: data.isPublic, isPublished: data.isPublic, updatedAt: now })
+      .set({ isPublic: data.isPublic, updatedAt: now })
       .where(eq(events.id, data.id))
 
     await broadcastRealtimeEvent({
@@ -616,16 +616,10 @@ export const __serverFn_setEventPublic_handler = async ({ data }: { data: Return
       action: 'update',
       workspaceId: rows[0].workspaceId,
       tableId: 'events',
-      payload: { id: data.id, isPublic: data.isPublic, isPublished: data.isPublic, updatedAt: now },
-    })
-    await syncPublishedObjectToFeed({
-      ownerId: rows[0].creatorId,
-      sourceKind: 'event',
-      sourceId: data.id,
-      published: data.isPublic,
+      payload: { id: data.id, isPublic: data.isPublic, updatedAt: now },
     })
 
-    return { id: data.id, isPublic: data.isPublic, isPublished: data.isPublic, updatedAt: now }
+    return { id: data.id, isPublic: data.isPublic, updatedAt: now }
   }
 export const setEventPublic = createServerFn({ method: 'POST' }).validator(__serverFn_setEventPublic_validator).handler(__serverFn_setEventPublic_handler)
 
@@ -653,6 +647,7 @@ export const __serverFn_getPublicEvent_handler = async ({ data }: { data: Return
         meetingUrl: events.meetingUrl,
         isAllDay: events.isAllDay,
         isPublic: events.isPublic,
+        isPublished: events.isPublished,
       })
       .from(events)
       .where(
@@ -661,7 +656,7 @@ export const __serverFn_getPublicEvent_handler = async ({ data }: { data: Return
       .limit(1)
 
     const row = rows.at(0)
-    if (!row || !row.isPublic) return null
+    if (!row || (!row.isPublic && !row.isPublished)) return null
     return {
       id: row.id,
       title: row.title,

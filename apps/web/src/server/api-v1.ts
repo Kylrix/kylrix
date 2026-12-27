@@ -238,7 +238,8 @@ function buildApiRealtimePayload(
       isPinned: Boolean(row.isPinned),
       isLocked: Boolean(row.isLocked),
       isEncrypted: Boolean(row.isEncrypted),
-      isPublic: Boolean(row.isPublic ?? row.isPublished),
+      isPublic: Boolean(row.isPublic),
+      isPublished: Boolean(row.isPublished),
       workspaceId: row.workspaceId ?? null,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
@@ -1380,8 +1381,8 @@ export async function apiListIdeas(userId: string, opts: ListOptions = {}) {
     isPinned: Boolean(row.isPinned),
     isLocked: Boolean(row.isLocked),
     isEncrypted: Boolean(row.isEncrypted),
-    isPublic: Boolean(row.isPublished || row.isPublic),
-    isPublished: Boolean(row.isPublished || row.isPublic),
+    isPublic: Boolean(row.isPublic),
+    isPublished: Boolean(row.isPublished),
     isArticle: Boolean(row.isArticle),
     workspaceId: row.workspaceId,
     createdAt: row.createdAt,
@@ -1402,7 +1403,8 @@ export async function apiCreateIdea(
     throw new ApiError(403, 'You do not have access to that workspace')
   }
   const tags = Array.isArray(body.tags) ? body.tags.filter((t): t is string => typeof t === 'string') : []
-  const published = body.isPublished !== undefined ? bool(body.isPublished) : bool(body.isPublic)
+  const isPublic = bool(body.isPublic)
+  const isPublished = bool(body.isPublished)
   const isArticle = bool(body.isArticle)
 
   const now = new Date().toISOString()
@@ -1414,8 +1416,8 @@ export async function apiCreateIdea(
     title: resolvedTitle.slice(0, 206),
     content,
     tags: tags.length > 0 ? JSON.stringify(tags) : null,
-    isPublished: published,
-    isPublic: published,
+    isPublished,
+    isPublic,
     isArticle,
     isWorkspace: Boolean(workspaceId),
     workspaceId,
@@ -1446,8 +1448,8 @@ export async function apiCreateIdea(
       isPinned: false,
       isLocked: false,
       isEncrypted: false,
-      isPublic: published,
-      isPublished: published,
+      isPublic,
+      isPublished,
       isArticle,
       workspaceId,
       createdAt: now,
@@ -1455,10 +1457,10 @@ export async function apiCreateIdea(
     },
     workspaceId,
   )
-  if (published) {
+  if (isPublished) {
     await syncPublishedObjectToFeed({ ownerId: userId, sourceKind: 'idea', sourceId: id, published: true })
   }
-  return { id, title: resolvedTitle, content, tags, isPublished: published, isArticle, workspaceId, createdAt: now, updatedAt: now }
+  return { id, title: resolvedTitle, content, tags, isPublic, isPublished, isArticle, workspaceId, createdAt: now, updatedAt: now }
 }
 
 export async function apiGetIdea(userId: string, id: string, actor?: BearerAuth | null) {
@@ -1517,8 +1519,8 @@ export async function apiGetIdea(userId: string, id: string, actor?: BearerAuth 
     isPinned: Boolean(row.isPinned),
     isLocked: Boolean(row.isLocked),
     isEncrypted: Boolean(row.isEncrypted),
-    isPublic: Boolean(row.isPublished || row.isPublic),
-    isPublished: Boolean(row.isPublished || row.isPublic),
+    isPublic: Boolean(row.isPublic),
+    isPublished: Boolean(row.isPublished),
     isArticle: Boolean(row.isArticle),
     workspaceId: row.workspaceId,
     createdAt: row.createdAt,
@@ -1578,11 +1580,8 @@ export async function apiUpdateIdea(
   if (body.content !== undefined) patch.content = str(body.content)
   if (body.isPinned !== undefined) patch.isPinned = bool(body.isPinned)
   if (body.isArticle !== undefined) patch.isArticle = bool(body.isArticle)
-  if (body.isPublished !== undefined || body.isPublic !== undefined) {
-    const published = body.isPublished !== undefined ? bool(body.isPublished) : bool(body.isPublic)
-    patch.isPublished = published
-    patch.isPublic = published
-  }
+  if (body.isPublic !== undefined) patch.isPublic = bool(body.isPublic)
+  if (body.isPublished !== undefined) patch.isPublished = bool(body.isPublished)
   if (body.tags !== undefined) {
     const tags = Array.isArray(body.tags)
       ? body.tags.filter((t): t is string => typeof t === 'string')
@@ -1592,10 +1591,14 @@ export async function apiUpdateIdea(
   await db.update(ideas).set(patch).where(eq(ideas.id, id))
   await emitFlowWrite(surface, row.userId, 'note', 'updated', id, { ...row, ...patch }, row.workspaceId)
   const publishedNow =
-    patch.isPublished !== undefined
-      ? Boolean(patch.isPublished)
-      : Boolean(row.isPublished || row.isPublic)
-  if (patch.isPublished !== undefined || row.isPublished || row.isPublic) {
+    patch.isPublished !== undefined ? Boolean(patch.isPublished) : Boolean(row.isPublished)
+  const isPublicNow =
+    patch.isPublic !== undefined ? Boolean(patch.isPublic) : Boolean(row.isPublic)
+  if (
+    patch.isPublished !== undefined ||
+    (Boolean(row.isPublished) &&
+      (body.title !== undefined || body.content !== undefined))
+  ) {
     await syncPublishedObjectToFeed({
       ownerId: row.userId,
       sourceKind: 'idea',
@@ -1603,7 +1606,13 @@ export async function apiUpdateIdea(
       published: publishedNow,
     })
   }
-  return { id, updatedAt: patch.updatedAt, isPublished: publishedNow, isArticle: patch.isArticle ?? row.isArticle }
+  return {
+    id,
+    updatedAt: patch.updatedAt,
+    isPublic: isPublicNow,
+    isPublished: publishedNow,
+    isArticle: patch.isArticle ?? row.isArticle,
+  }
 }
 
 export async function apiDeleteIdea(
@@ -1885,11 +1894,15 @@ export async function apiUpdateGoal(
       : []
     patch.tags = JSON.stringify(tags)
   }
+  if (body.isPublic !== undefined) {
+    const metadata = parseJsonMeta(row.metadata)
+    metadata.isPublic = bool(body.isPublic)
+    patch.metadata = JSON.stringify(metadata)
+  }
   await db.update(goals).set(patch).where(eq(goals.id, id))
   await syncGoalReminder(row.userId, id)
-  if (body.isPublished !== undefined || body.isPublic !== undefined) {
-    const published = body.isPublished !== undefined ? bool(body.isPublished) : bool(body.isPublic)
-    if (published) await publishObjectForUser(row.userId, { sourceKind: 'goal', sourceId: id })
+  if (body.isPublished !== undefined) {
+    if (bool(body.isPublished)) await publishObjectForUser(row.userId, { sourceKind: 'goal', sourceId: id })
     else await unpublishObjectForUser(row.userId, 'goal', id)
   }
   await emitFlowWrite(surface, row.userId, 'goal', 'updated', id, { ...row, ...patch }, row.workspaceId)
@@ -2137,13 +2150,16 @@ export async function apiUpdateEvent(
     if (meetingUrl) patch.meetingUrl = meetingUrl
   }
   if (body.isAllDay !== undefined) patch.isAllDay = bool(body.isAllDay)
+  if (body.isPublic !== undefined) patch.isPublic = bool(body.isPublic)
 
   await db.update(events).set(patch).where(eq(events.id, existing.id))
   await syncEventReminder(existing.creatorId, existing.id)
-  if (body.isPublished !== undefined || body.isPublic !== undefined) {
-    const published = body.isPublished !== undefined ? bool(body.isPublished) : bool(body.isPublic)
-    if (published) await publishObjectForUser(existing.creatorId, { sourceKind: 'event', sourceId: existing.id })
-    else await unpublishObjectForUser(existing.creatorId, 'event', existing.id)
+  if (body.isPublished !== undefined) {
+    if (bool(body.isPublished)) {
+      await publishObjectForUser(existing.creatorId, { sourceKind: 'event', sourceId: existing.id })
+    } else {
+      await unpublishObjectForUser(existing.creatorId, 'event', existing.id)
+    }
   }
   const updated = await apiGetEvent(userId, existing.id, actor)
   await emitFlowWrite(surface, existing.creatorId, 'event', 'updated', existing.id, updated, existing.workspaceId)
@@ -2778,11 +2794,14 @@ export async function apiUpdateAgentSession(
   if (body.isPinned !== undefined) patch.isPinned = bool(body.isPinned)
   if (body.status !== undefined) patch.status = optionalStr(body.status, 40) ?? existing.status
   let publishState: boolean | undefined
-  if (body.isPublished !== undefined || body.isPublic !== undefined) {
-    publishState = body.isPublished !== undefined ? bool(body.isPublished) : bool(body.isPublic)
+  if (body.isPublic !== undefined) {
+    const shared = bool(body.isPublic)
+    patch.isPublic = shared
+    patch.isGuest = shared
+  }
+  if (body.isPublished !== undefined) {
+    publishState = bool(body.isPublished)
     patch.isPublished = publishState
-    patch.isPublic = publishState
-    patch.isGuest = publishState
   }
   await db
     .update(agenticSessions)
@@ -2862,8 +2881,8 @@ function agentSessionView(row: typeof agenticSessions.$inferSelect) {
     harness: row.harness,
     status: row.status,
     isPinned: Boolean(row.isPinned),
-    isPublic: Boolean(row.isPublic || row.isPublished),
-    isPublished: Boolean(row.isPublic || row.isPublished),
+    isPublic: Boolean(row.isPublic || row.isGuest),
+    isPublished: Boolean(row.isPublished),
     workspaceId: row.workspaceId,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -3458,14 +3477,6 @@ export async function apiUpdateForm(
   }
 
   await db.update(forms).set(patch).where(eq(forms.id, row.id))
-  if (body.isPublished !== undefined) {
-    await syncPublishedObjectToFeed({
-      ownerId: row.userId,
-      sourceKind: 'form',
-      sourceId: row.id,
-      published,
-    })
-  }
   const updated = await apiGetForm(userId, row.id, actor)
   await emitFlowWrite(surface, row.userId, 'form', 'updated', row.id, updated, row.workspaceId)
   return updated

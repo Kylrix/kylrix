@@ -836,13 +836,6 @@ export const __serverFn_setFormPublished_handler = async ({ data }: { data: Retu
         updatedAt: now,
       },
     })
-    await syncPublishedObjectToFeed({
-      ownerId: rows[0].userId,
-      sourceKind: 'form',
-      sourceId: data.id,
-      published: data.published,
-    })
-
     return { id: data.id, published: data.published, updatedAt: now }
   }
 export const setFormPublished = createServerFn({ method: 'POST' }).validator(__serverFn_setFormPublished_validator).handler(__serverFn_setFormPublished_handler)

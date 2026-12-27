@@ -137,8 +137,8 @@ export const __serverFn_listIdeas_handler = async (): Promise<Idea[]> => {
       isPinned: Boolean(row.isPinned),
       isLocked: Boolean(row.isLocked),
       isEncrypted: Boolean(row.isEncrypted),
-      isPublic: Boolean(row.isPublished || row.isPublic),
-      isPublished: Boolean(row.isPublished || row.isPublic),
+      isPublic: Boolean(row.isPublic),
+      isPublished: Boolean(row.isPublished),
       isArticle: Boolean(row.isArticle),
       workspaceId: row.workspaceId,
       createdAt: row.createdAt,
@@ -169,7 +169,8 @@ export const __serverFn_createIdea_validator = (input: {
             .slice(0, 30)
         : [],
       isPinned: Boolean(input.isPinned),
-      isPublic: input.isPublished !== undefined ? Boolean(input.isPublished) : Boolean(input.isPublic),
+      isPublic: Boolean(input.isPublic),
+      isPublished: input.isPublished === undefined ? undefined : Boolean(input.isPublished),
       isArticle: Boolean(input.isArticle),
       workspaceId: input.workspaceId ? String(input.workspaceId) : null,
     })
@@ -186,6 +187,8 @@ export const __serverFn_createIdea_handler = async ({ data }: { data: ReturnType
     const now = new Date().toISOString()
     const title = data.title || data.content.trim().split('\n')[0].slice(0, 206)
     const tags = JSON.stringify(data.tags)
+    const isPublic = Boolean(data.isPublic)
+    const isPublished = Boolean(data.isPublished)
 
     const existingRows = data.id
       ? await db
@@ -230,8 +233,8 @@ export const __serverFn_createIdea_handler = async ({ data }: { data: ReturnType
           content: data.content,
           tags,
           isPinned: data.isPinned,
-          isPublic: data.isPublic,
-          isPublished: data.isPublic,
+          isPublic,
+          isPublished,
           isArticle: data.isArticle,
           isWorkspace: Boolean(data.workspaceId),
           workspaceId: data.workspaceId,
@@ -246,8 +249,8 @@ export const __serverFn_createIdea_handler = async ({ data }: { data: ReturnType
         content: data.content,
         tags,
         isPinned: data.isPinned,
-        isPublic: data.isPublic,
-        isPublished: data.isPublic,
+        isPublic,
+        isPublished,
         isArticle: data.isArticle,
         isWorkspace: Boolean(data.workspaceId),
         workspaceId: data.workspaceId,
@@ -280,7 +283,7 @@ export const __serverFn_createIdea_handler = async ({ data }: { data: ReturnType
       }
     }
 
-    if (data.isPublic) {
+    if (isPublished) {
       await syncPublishedObjectToFeed({
         ownerId: userId,
         sourceKind: 'idea',
@@ -297,8 +300,8 @@ export const __serverFn_createIdea_handler = async ({ data }: { data: ReturnType
       isPinned: data.isPinned,
       isLocked: false,
       isEncrypted: false,
-      isPublic: data.isPublic,
-      isPublished: data.isPublic,
+      isPublic,
+      isPublished,
       isArticle: data.isArticle,
       workspaceId: data.workspaceId,
       createdAt: existing?.createdAt ?? now,
@@ -318,7 +321,8 @@ export const __serverFn_createIdea_handler = async ({ data }: { data: ReturnType
         content: data.content,
         tags: data.tags,
         isPinned: data.isPinned,
-        isPublic: data.isPublic,
+        isPublic,
+        isPublished,
         workspaceId: data.workspaceId,
         createdAt: idea.createdAt,
         updatedAt: now,
@@ -387,8 +391,8 @@ export const __serverFn_getIdea_handler = async ({ data }: { data: ReturnType<ty
       summary: row.summary,
       tags: parseTags(row.tags),
       isPinned: Boolean(row.isPinned),
-      isPublic: Boolean(row.isPublished || row.isPublic),
-      isPublished: Boolean(row.isPublished || row.isPublic),
+      isPublic: Boolean(row.isPublic),
+      isPublished: Boolean(row.isPublished),
       isArticle: Boolean(row.isArticle),
       isLocked: Boolean(row.isLocked),
       isEncrypted: Boolean(row.isEncrypted),
@@ -415,10 +419,8 @@ export const __serverFn_updateIdea_validator = (input: {
       title: input.title === undefined ? undefined : String(input.title).trim().slice(0, 206),
       content: input.content === undefined ? undefined : String(input.content).slice(0, 200_000),
       isPinned: input.isPinned,
-      isPublic:
-        input.isPublished !== undefined
-          ? Boolean(input.isPublished)
-          : input.isPublic,
+      isPublic: input.isPublic === undefined ? undefined : Boolean(input.isPublic),
+      isPublished: input.isPublished === undefined ? undefined : Boolean(input.isPublished),
       isArticle: input.isArticle === undefined ? undefined : Boolean(input.isArticle),
       tags: Array.isArray(input.tags)
         ? input.tags
@@ -464,10 +466,8 @@ export const __serverFn_updateIdea_handler = async ({ data }: { data: ReturnType
     const patch: Partial<typeof ideas.$inferInsert> = { updatedAt: now }
     if (data.isPinned !== undefined) patch.isPinned = data.isPinned
     if (data.tags !== undefined) patch.tags = JSON.stringify(data.tags)
-    if (data.isPublic !== undefined) {
-      patch.isPublic = data.isPublic
-      patch.isPublished = data.isPublic
-    }
+    if (data.isPublic !== undefined) patch.isPublic = data.isPublic
+    if (data.isPublished !== undefined) patch.isPublished = data.isPublished
     if (data.isArticle !== undefined) patch.isArticle = data.isArticle
 
     const contentLocked = Boolean(existing.isEncrypted) || Boolean(existing.isLocked)
@@ -499,16 +499,17 @@ export const __serverFn_updateIdea_handler = async ({ data }: { data: ReturnType
       tableId: 'ideas',
       payload: { id: data.id, ...patch },
     })
-    const nowPublished =
-      data.isPublic !== undefined
-        ? data.isPublic
-        : Boolean(existing.isPublished || existing.isPublic)
-    if (!existing.isEncrypted && (nowPublished || existing.isPublished || existing.isPublic)) {
+    if (
+      !existing.isEncrypted &&
+      (data.isPublished !== undefined ||
+        (Boolean(existing.isPublished) &&
+          (data.title !== undefined || data.content !== undefined)))
+    ) {
       await syncPublishedObjectToFeed({
         ownerId: existing.userId,
         sourceKind: 'idea',
         sourceId: data.id,
-        published: nowPublished,
+        published: data.isPublished ?? Boolean(existing.isPublished),
       })
     }
     return { id: data.id, updatedAt: now }

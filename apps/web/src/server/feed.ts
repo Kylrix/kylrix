@@ -11,6 +11,8 @@ import {
   __serverFn_deleteFeedItem_handler,
   __serverFn_deleteFeedItem_validator,
   __serverFn_getFeedItem_handler,
+  __serverFn_getObjectFeedPublication_handler,
+  __serverFn_getObjectFeedPublication_validator,
   __serverFn_getFeedItem_validator,
   __serverFn_listArticleChapters_handler,
   __serverFn_listArticleChapters_validator,
@@ -91,6 +93,9 @@ export const toggleFeedSave = createServerFn({ method: 'POST' })
 export const listPublishableObjects = createServerFn({ method: 'GET' }).handler(
   __serverFn_listPublishableObjects_handler,
 )
+export const getObjectFeedPublication = createServerFn({ method: 'GET' })
+  .validator(__serverFn_getObjectFeedPublication_validator)
+  .handler(__serverFn_getObjectFeedPublication_handler)
 export const publishObject = createServerFn({ method: 'POST' })
   .validator(__serverFn_publishObject_validator)
   .handler(__serverFn_publishObject_handler)

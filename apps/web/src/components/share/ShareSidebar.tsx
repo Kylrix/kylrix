@@ -10,11 +10,17 @@ import {
   Mail,
   MessageSquare,
   QrCode,
+  Rss,
   Share2,
   ShieldOff,
 } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { SidebarFrame } from '../sidebar/SidebarChrome'
+import {
+  getObjectFeedPublication,
+  publishObject,
+  unpublishObject,
+} from '../../server/feed'
 
 export type SharePanelOptions = {
   resourceType: string
@@ -30,6 +36,19 @@ export type SharePanelOptions = {
 }
 
 type Phase = 'loading' | 'publishing' | 'ready' | 'error' | 'stopped'
+
+function feedSourceKind(raw: string): string | null {
+  const value = raw.trim().toLowerCase()
+  if (value === 'idea' || value === 'note' || value === 'notes') return 'idea'
+  if (value === 'goal' || value === 'goals') return 'goal'
+  if (value === 'event') return 'event'
+  if (value === 'form') return 'form'
+  if (value === 'flow') return 'flow'
+  if (value === 'agent' || value === 'agent session' || value === 'agent_session' || value === 'agentic_session') {
+    return value === 'agent' ? 'agent' : 'agent_session'
+  }
+  return null
+}
 
 const LINK_TIMEOUT_MS = 20_000
 
@@ -111,6 +130,12 @@ export function ShareSidebar({
   const [confirmStop, setConfirmStop] = useState(false)
   const [stopping, setStopping] = useState(false)
   const [resharing, setResharing] = useState(false)
+  const feedKind = feedSourceKind(options.resourceType)
+  const [feedPublished, setFeedPublished] = useState(false)
+  const [feedLoading, setFeedLoading] = useState(Boolean(feedKind))
+  const [feedBusy, setFeedBusy] = useState(false)
+  const [feedError, setFeedError] = useState<string | null>(null)
+  const [confirmFeedAction, setConfirmFeedAction] = useState<'publish' | 'unpublish' | null>(null)
 
   const resolvePublicUrl = async (): Promise<string> => {
     if (options.getShareUrl) {
@@ -218,6 +243,63 @@ export function ShareSidebar({
       )
     } finally {
       setResharing(false)
+    }
+  }
+
+  useEffect(() => {
+    if (!feedKind || !options.resourceId) {
+      setFeedLoading(false)
+      return
+    }
+    let cancelled = false
+    setFeedLoading(true)
+    setFeedError(null)
+    void getObjectFeedPublication({
+      data: { sourceKind: feedKind, sourceId: options.resourceId },
+    })
+      .then((result) => {
+        if (cancelled) return
+        setFeedPublished(Boolean(result.published))
+      })
+      .catch(() => {
+        if (cancelled) return
+        setFeedError('Could not load Feed status. Try again.')
+      })
+      .finally(() => {
+        if (!cancelled) setFeedLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [feedKind, options.resourceId])
+
+  const updateFeedPublication = async (nextPublished: boolean) => {
+    if (!feedKind) return
+    setFeedBusy(true)
+    setFeedError(null)
+    try {
+      await withTimeout(
+        Promise.resolve(
+          nextPublished
+            ? publishObject({ data: { sourceKind: feedKind, sourceId: options.resourceId } })
+            : unpublishObject({ data: { sourceKind: feedKind, sourceId: options.resourceId } }),
+        ),
+        nextPublished
+          ? 'Timed out publishing to Feed. Try again.'
+          : 'Timed out unpublishing from Feed. Try again.',
+      )
+      setFeedPublished(nextPublished)
+      setConfirmFeedAction(null)
+    } catch (err) {
+      setFeedError(
+        err instanceof Error && err.message
+          ? err.message
+          : nextPublished
+            ? 'Could not publish to Feed. Try again.'
+            : 'Could not unpublish from Feed. Try again.',
+      )
+    } finally {
+      setFeedBusy(false)
     }
   }
 
@@ -450,6 +532,126 @@ export function ShareSidebar({
             </div>
           )}
         </section>
+
+        {feedKind && (
+          <section className="rounded-[24px] border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4">
+            <div className="flex items-center gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] border border-[var(--ob-border-strong)] bg-[var(--ob-surface)] text-white">
+                <Rss size={17} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex min-w-0 items-center gap-2">
+                  <p className="m-0 min-w-0 flex-1 truncate text-sm font-black text-white [font-family:var(--font-display)]">
+                    Feed
+                  </p>
+                  {!feedLoading && (
+                    <span
+                      className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold text-white ${
+                        feedPublished
+                          ? 'border-emerald-500/25 bg-emerald-500/10'
+                          : 'border-[var(--ob-border-strong)] bg-[var(--ob-surface)]'
+                      }`}
+                    >
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          feedPublished ? 'bg-emerald-400' : 'bg-white/40'
+                        }`}
+                      />
+                      {feedPublished ? 'Published' : 'Not published'}
+                    </span>
+                  )}
+                </div>
+                <p className="m-0 mt-1 text-[11px] leading-4 font-medium text-white">
+                  Feed publication is a separate public listing. Sharing a link does not publish this to Feed.
+                </p>
+              </div>
+            </div>
+
+            {feedLoading && (
+              <div className="mt-4 flex items-center gap-2.5 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3.5 py-3 text-xs font-semibold text-white">
+                <Loader2 size={15} className="animate-spin" />
+                Checking Feed status…
+              </div>
+            )}
+
+            {feedError && (
+              <div className="mt-4 rounded-2xl border border-red-500/25 bg-red-500/[0.07] px-3.5 py-3">
+                <p className="text-xs leading-5 font-medium text-white">{feedError}</p>
+              </div>
+            )}
+
+            {!feedLoading && !feedError && confirmFeedAction && (
+              <div
+                className={`mt-4 rounded-2xl border p-3 ${
+                  confirmFeedAction === 'publish'
+                    ? 'border-amber-500/30 bg-amber-500/[0.07]'
+                    : 'border-red-500/25 bg-red-500/[0.06]'
+                }`}
+              >
+                <p className="text-xs font-bold text-white">
+                  {confirmFeedAction === 'publish'
+                    ? 'Publish to the public Feed?'
+                    : 'Remove from the public Feed?'}
+                </p>
+                <p className="mt-1 text-[11px] leading-4 font-medium text-white">
+                  {confirmFeedAction === 'publish'
+                    ? 'This will be listed on the public Kylrix Feed for anyone to see. It will not change your link sharing settings.'
+                    : 'This will remove it from the public Kylrix Feed. Existing share links will keep working.'}
+                </p>
+                <div className="mt-3 flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmFeedAction(null)}
+                    disabled={feedBusy}
+                    className="h-9 flex-1 cursor-pointer rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-xs font-bold text-white transition-colors hover:border-[var(--ob-border-strong)] disabled:opacity-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void updateFeedPublication(confirmFeedAction === 'publish')}
+                    disabled={feedBusy}
+                    className={`inline-flex h-9 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border text-xs font-extrabold text-white transition-colors disabled:opacity-50 ${
+                      confirmFeedAction === 'publish'
+                        ? 'border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25'
+                        : 'border-red-500/40 bg-red-500/15 hover:bg-red-500/25'
+                    }`}
+                  >
+                    {feedBusy ? (
+                      <Loader2 size={13} className="animate-spin" />
+                    ) : confirmFeedAction === 'publish' ? (
+                      <Rss size={13} />
+                    ) : (
+                      <ShieldOff size={13} />
+                    )}
+                    {feedBusy
+                      ? confirmFeedAction === 'publish'
+                        ? 'Publishing…'
+                        : 'Removing…'
+                      : confirmFeedAction === 'publish'
+                        ? 'Publish'
+                        : 'Unpublish'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {!feedLoading && !feedError && !confirmFeedAction && (
+              <button
+                type="button"
+                onClick={() => setConfirmFeedAction(feedPublished ? 'unpublish' : 'publish')}
+                className={`mt-4 inline-flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border text-xs font-bold text-white transition-colors ${
+                  feedPublished
+                    ? 'border-red-500/25 bg-[var(--ob-surface)] hover:border-red-500/50'
+                    : 'border-[var(--ob-border-strong)] bg-[var(--ob-surface)] hover:border-white/30'
+                }`}
+              >
+                {feedPublished ? <ShieldOff size={14} /> : <Rss size={14} />}
+                {feedPublished ? 'Unpublish from Feed' : 'Publish to Feed'}
+              </button>
+            )}
+          </section>
+        )}
 
         {url && live && phase === 'ready' && (
           <>

@@ -120,6 +120,8 @@ async function ownSessionIncludingTrash(userId: string, sessionId: string) {
       targetType: agenticSessions.targetType,
       targetId: agenticSessions.targetId,
       metadata: agenticSessions.metadata,
+      isPublic: agenticSessions.isPublic,
+      isPublished: agenticSessions.isPublished,
       isTrash: agenticSessions.isTrash,
       deletedAt: agenticSessions.deletedAt,
       updatedAt: agenticSessions.updatedAt,
@@ -208,8 +210,8 @@ export const __serverFn_listAgentSessions_handler = async (): Promise<AgentSessi
       harness: row.harness,
       status: row.status,
       isPinned: Boolean(row.isPinned),
-      isPublic: Boolean(row.isPublic || row.isPublished),
-      isPublished: Boolean(row.isPublic || row.isPublished),
+      isPublic: Boolean(row.isPublic),
+      isPublished: Boolean(row.isPublished),
       workspaceId: row.workspaceId,
       targetType: row.targetType,
       targetId: row.targetId,
@@ -508,8 +510,8 @@ export const __serverFn_getAgentSession_handler = async ({ data }: { data: Retur
       harness: row.harness,
       status: row.status,
       isPinned: Boolean(row.isPinned),
-      isPublic: Boolean(row.isPublic || row.isPublished),
-      isPublished: Boolean(row.isPublic || row.isPublished),
+      isPublic: Boolean(row.isPublic),
+      isPublished: Boolean(row.isPublished),
       workspaceId: row.workspaceId,
       targetType: row.targetType,
       targetId: row.targetId,
@@ -674,7 +676,6 @@ export const __serverFn_setAgentSessionPublic_handler = async ({ data }: { data:
       .update(agenticSessions)
       .set({
         isPublic: data.isPublic,
-        isPublished: data.isPublic,
         isGuest: data.isPublic,
         updatedAt: now,
       })
@@ -688,18 +689,17 @@ export const __serverFn_setAgentSessionPublic_handler = async ({ data }: { data:
       payload: {
         id: data.id,
         isPublic: data.isPublic,
-        isPublished: data.isPublic,
+        isPublished: Boolean(session.isPublished),
         isGuest: data.isPublic,
         updatedAt: now,
       },
     })
-    await syncPublishedObjectToFeed({
-      ownerId: userId,
-      sourceKind: 'agent_session',
-      sourceId: data.id,
-      published: data.isPublic,
-    })
-    return { id: data.id, isPublic: data.isPublic, isPublished: data.isPublic, updatedAt: now }
+    return {
+      id: data.id,
+      isPublic: data.isPublic,
+      isPublished: Boolean(session.isPublished),
+      updatedAt: now,
+    }
   }
 export const setAgentSessionPublic = createServerFn({ method: 'POST' }).validator(__serverFn_setAgentSessionPublic_validator).handler(__serverFn_setAgentSessionPublic_handler)
 
@@ -720,6 +720,7 @@ export const __serverFn_getPublicAgentSession_handler = async ({ data }: { data:
         chatHistory: agenticSessions.chatHistory,
         isPublic: agenticSessions.isPublic,
         isGuest: agenticSessions.isGuest,
+        isPublished: agenticSessions.isPublished,
         createdAt: agenticSessions.createdAt,
         updatedAt: agenticSessions.updatedAt,
       })
@@ -727,7 +728,7 @@ export const __serverFn_getPublicAgentSession_handler = async ({ data }: { data:
       .where(and(eq(agenticSessions.id, data.id), eq(agenticSessions.isTrash, false)))
       .limit(1)
     const session = rows.at(0)
-    if (!session || (!session.isPublic && !session.isGuest)) return null
+    if (!session || (!session.isPublic && !session.isGuest && !session.isPublished)) return null
 
     const messageRows = await db
       .select({

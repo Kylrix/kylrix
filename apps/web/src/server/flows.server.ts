@@ -207,8 +207,8 @@ export async function listFlowsForUser(userId: string, limit?: number): Promise<
     name: row.name,
     description: row.description ?? '',
     kind: row.kind ?? 'automation',
-    isPublic: Boolean(row.isPublic || row.isPublished),
-    isPublished: Boolean(row.isPublic || row.isPublished),
+    isPublic: Boolean(row.isPublic),
+    isPublished: Boolean(row.isPublished),
     workspaceId: flowWorkspaceIdFromMetadata(row.metadata),
     reviewStatus: row.reviewStatus,
     stepCount: listLength(row.steps),
@@ -336,8 +336,8 @@ export function toFlowDetail(row: typeof workflows.$inferSelect, isOwner: boolea
     name: row.name,
     description: row.description ?? '',
     kind: row.flowKind ?? 'automation',
-    isPublic: Boolean(row.isPublic || row.isPublished),
-    isPublished: Boolean(row.isPublic || row.isPublished),
+    isPublic: Boolean(row.isPublic),
+    isPublished: Boolean(row.isPublished),
     workspaceId: flowWorkspaceIdFromMetadata(row.metadata),
     reviewStatus: row.reviewStatus,
     stepCount: listLength(row.steps),
@@ -383,7 +383,7 @@ export const __serverFn_getPublicFlow_handler = async ({ data }: { data: ReturnT
       .where(
         and(
           or(eq(workflows.id, data.id), eq(workflows.workflowId, data.id)),
-          eq(workflows.isPublic, true),
+          or(eq(workflows.isPublic, true), eq(workflows.isPublished, true)),
           eq(workflows.isTrash, false),
         ),
       )
@@ -396,8 +396,8 @@ export const __serverFn_getPublicFlow_handler = async ({ data }: { data: ReturnT
       name: row.name,
       description: row.description ?? '',
       kind: row.flowKind ?? 'automation',
-      isPublic: true,
-      isPublished: true,
+      isPublic: Boolean(row.isPublic),
+      isPublished: Boolean(row.isPublished),
       workspaceId: flowWorkspaceIdFromMetadata(row.metadata),
       reviewStatus: row.reviewStatus,
       stepCount: listLength(row.steps),
@@ -779,7 +779,7 @@ export const __serverFn_setFlowPublic_handler = async ({ data }: { data: ReturnT
     const now = new Date().toISOString()
     await db
       .update(workflows)
-      .set({ isPublic: data.isPublic, isPublished: data.isPublic, updatedAt: now })
+      .set({ isPublic: data.isPublic, updatedAt: now })
       .where(eq(workflows.id, row.id))
     await broadcastRealtimeEvent({
       userId,
@@ -787,15 +787,14 @@ export const __serverFn_setFlowPublic_handler = async ({ data }: { data: ReturnT
       rowId: row.id,
       action: 'update',
       tableId: 'workflows',
-      payload: { id: row.id, isPublic: data.isPublic, isPublished: data.isPublic, updatedAt: now },
+      payload: { id: row.id, isPublic: data.isPublic, updatedAt: now },
     })
-    await syncPublishedObjectToFeed({
-      ownerId: userId,
-      sourceKind: 'flow',
-      sourceId: row.id,
-      published: data.isPublic,
-    })
-    return { id: row.id, isPublic: data.isPublic, isPublished: data.isPublic, updatedAt: now }
+    return {
+      id: row.id,
+      isPublic: data.isPublic,
+      isPublished: Boolean(row.isPublished),
+      updatedAt: now,
+    }
   }
 export const setFlowPublic = createServerFn({ method: 'POST' }).validator(__serverFn_setFlowPublic_validator).handler(__serverFn_setFlowPublic_handler)
 
@@ -976,6 +975,7 @@ export const __serverFn_listSharedFlows_handler = async (): Promise<Flow[]> => {
         description: workflows.description,
         kind: workflows.flowKind,
         isPublic: workflows.isPublic,
+        isPublished: workflows.isPublished,
         metadata: workflows.metadata,
         reviewStatus: workflows.reviewStatus,
         steps: workflows.steps,
@@ -1002,8 +1002,8 @@ export const __serverFn_listSharedFlows_handler = async (): Promise<Flow[]> => {
       name: row.name,
       description: row.description ?? '',
       kind: row.kind ?? 'automation',
-      isPublic: true,
-      isPublished: true,
+      isPublic: Boolean(row.isPublic),
+      isPublished: Boolean(row.isPublished),
       workspaceId: flowWorkspaceIdFromMetadata(row.metadata),
       reviewStatus: row.reviewStatus,
       stepCount: listLength(row.steps),
