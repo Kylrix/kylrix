@@ -1,7 +1,7 @@
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
 import { auth } from './auth'
-import { runAgentCompletion } from './agent-runner'
+import { describeProviderAttempts, runAgentCompletion, runAgentCompletionWithDiagnostics } from './agent-runner'
 import { createCheckpoint } from './agent-checkpoints'
 import { assertProFeature, resolveUserPlanContext } from './billing/entitlements'
 import { canWriteToWorkspace } from './workspaces.server'
@@ -692,7 +692,7 @@ async function draftFormForUserInternal(
   let provider: 'ai' | 'rules' = 'rules'
   let configured = false
   let note =
-    'No AI provider is configured, so this draft came from the built-in form starter. You can edit every field.'
+    'This draft came from the built-in form starter. You can edit every field.'
   let reply = 'Created a starting form you can refine.'
   const actions: string[] = []
 
@@ -720,10 +720,11 @@ async function draftFormForUserInternal(
         .join('\n\n')
 
     try {
-      const completion = await runAgentCompletion({
+      const detailed = await runAgentCompletionWithDiagnostics({
         system: SYSTEM_PROMPT,
         prompt: buildPrompt(JSON.stringify(draft), ''),
       })
+      const completion = detailed.completion
       if (completion?.text) {
         configured = true
         let usedModel = false
@@ -794,6 +795,10 @@ async function draftFormForUserInternal(
       } else {
         const fallback = draftFormFromRules(prompt, draft)
         Object.assign(draft, fallback)
+        const anyConfigured = detailed.attempts.some((attempt) => attempt.status !== 'not_configured')
+        note = anyConfigured
+          ? `AI drafting was unavailable (${describeProviderAttempts(detailed.attempts)}), so a built-in starter was used instead. Edit any field before saving.`
+          : 'No AI provider is configured, so this draft came from the built-in form starter. You can edit every field.'
       }
     } catch {
       const fallback = draftFormFromRules(prompt, current)

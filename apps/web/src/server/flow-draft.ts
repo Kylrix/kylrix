@@ -1,7 +1,7 @@
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
 import { auth } from './auth'
-import { runAgentCompletion } from './agent-runner'
+import { describeProviderAttempts, runAgentCompletionWithDiagnostics } from './agent-runner'
 import { createCheckpoint } from './agent-checkpoints'
 import { assertProFeature, resolveUserPlanContext } from './billing/entitlements'
 import { canWriteToWorkspace } from './workspaces.server'
@@ -135,7 +135,7 @@ async function draftFlowForUserInternal(
   const ruleDraft = draftFlowFromRules(prompt)
   let provider: 'ai' | 'rules' = 'rules'
   let configured = false
-  let note = 'No AI provider is configured, so this draft came from the built-in flow recipes. You can edit every field.'
+  let note = 'This draft came from the built-in flow recipes. You can edit every field.'
   let draft: FlowDraft = {
     name: ruleDraft.name,
     description: ruleDraft.description,
@@ -188,10 +188,11 @@ async function draftFlowForUserInternal(
       ]
         .filter(Boolean)
         .join('\n\n')
-      const completion = await runAgentCompletion({
+      const detailed = await runAgentCompletionWithDiagnostics({
         system: SYSTEM_PROMPT,
         prompt: memory,
       })
+      const completion = detailed.completion
       if (completion?.text) {
         configured = true
         const candidate = normalizeAiDraft(extractJson(completion.text), prompt)
@@ -203,6 +204,11 @@ async function draftFlowForUserInternal(
         } else {
           note = 'The AI response could not be validated, so a built-in recipe was used instead. Edit any field before saving.'
         }
+      } else {
+        const anyConfigured = detailed.attempts.some((attempt) => attempt.status !== 'not_configured')
+        note = anyConfigured
+          ? `AI drafting was unavailable (${describeProviderAttempts(detailed.attempts)}), so a built-in recipe was used instead. Edit any field before saving.`
+          : 'No AI provider is configured, so this draft came from the built-in flow recipes. You can edit every field.'
       }
     } catch {
       note = 'AI drafting was unavailable, so a built-in recipe was used instead. Edit any field before saving.'

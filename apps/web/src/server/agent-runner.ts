@@ -28,6 +28,25 @@ const DEFAULT_OPENROUTER_MODEL = 'openrouter/free'
 
 export type AgentProvider = 'google-ai' | 'openrouter' | 'workers-ai'
 
+export type AgentProviderAttempt = {
+  provider: AgentProvider
+  status: 'ok' | 'not_configured' | 'failed'
+  reason?: string
+}
+
+type ProviderRun =
+  | { state: 'ok'; completion: AgentCompletionResult }
+  | { state: 'not_configured' }
+  | { state: 'failed'; reason: string }
+
+function failureReason(error: unknown): string {
+  if (!(error instanceof Error)) return 'network error'
+  const code = (error as Error & { code?: string }).code
+  if (code) return code
+  if (error.name === 'TimeoutError' || error.name === 'AbortError') return 'timed out'
+  return 'network error'
+}
+
 export type AgentTaskRequest = {
   userId: string
   prompt: string
@@ -66,9 +85,9 @@ function workersAiConfig(): { accountId: string; token: string } | null {
 async function runWorkersAi(
   messages: Array<{ role: 'system' | 'user'; content: string }>,
   model?: string,
-): Promise<{ text: string; provider: 'workers-ai' } | null> {
+): Promise<ProviderRun> {
   const config = workersAiConfig()
-  if (!config) return null
+  if (!config) return { state: 'not_configured' }
   const requested = (model ?? '').trim()
   const resolvedModel =
     requested &&
@@ -90,7 +109,7 @@ async function runWorkersAi(
         signal: AbortSignal.timeout(30_000),
       },
     )
-    if (!response.ok) return null
+    if (!response.ok) return { state: 'failed', reason: `HTTP ${response.status}` }
     const payload = (await response.json()) as {
       result?: { response?: string; text?: string } | string
     }
@@ -100,18 +119,20 @@ async function runWorkersAi(
         ? result
         : result?.response || result?.text || ''
     const trimmed = text.trim()
-    return trimmed ? { text: trimmed, provider: 'workers-ai' } : null
-  } catch {
-    return null
+    return trimmed
+      ? { state: 'ok', completion: { text: trimmed, provider: 'workers-ai' } }
+      : { state: 'failed', reason: 'empty response' }
+  } catch (error) {
+    return { state: 'failed', reason: failureReason(error) }
   }
 }
 
 async function runGoogleAi(
   system: string,
   prompt: string,
-): Promise<{ text: string; provider: 'google-ai' } | null> {
+): Promise<ProviderRun> {
   const apiKey = (process.env.GOOGLE_API_KEY || process.env.GEMINI_API_KEY || '').trim()
-  if (!apiKey) return null
+  if (!apiKey) return { state: 'not_configured' }
   const model =
     (process.env.GOOGLE_AI_MODEL || '').trim() || DEFAULT_GOOGLE_MODEL
   try {
@@ -128,23 +149,25 @@ async function runGoogleAi(
         signal: AbortSignal.timeout(30_000),
       },
     )
-    if (!response.ok) return null
+    if (!response.ok) return { state: 'failed', reason: `HTTP ${response.status}` }
     const payload = (await response.json()) as {
       candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>
     }
     const text = payload.candidates?.[0]?.content?.parts?.map((part) => part.text || '').join('') || ''
     const trimmed = text.trim()
-    return trimmed ? { text: trimmed, provider: 'google-ai' } : null
-  } catch {
-    return null
+    return trimmed
+      ? { state: 'ok', completion: { text: trimmed, provider: 'google-ai' } }
+      : { state: 'failed', reason: 'empty response' }
+  } catch (error) {
+    return { state: 'failed', reason: failureReason(error) }
   }
 }
 
 async function runOpenRouter(
   messages: Array<{ role: 'system' | 'user'; content: string }>,
-): Promise<{ text: string; provider: 'openrouter' } | null> {
+): Promise<ProviderRun> {
   const apiKey = (process.env.OPENROUTER_API || process.env.OPENROUTER_API_KEY || '').trim()
-  if (!apiKey) return null
+  if (!apiKey) return { state: 'not_configured' }
   const model =
     (process.env.OPENROUTER_MODEL || '').trim() || DEFAULT_OPENROUTER_MODEL
   try {
@@ -164,15 +187,17 @@ async function runOpenRouter(
       }),
       signal: AbortSignal.timeout(30_000),
     })
-    if (!response.ok) return null
+    if (!response.ok) return { state: 'failed', reason: `HTTP ${response.status}` }
     const payload = (await response.json()) as {
       choices?: Array<{ message?: { content?: string } }>
     }
     const text = payload.choices?.[0]?.message?.content || ''
     const trimmed = text.trim()
-    return trimmed ? { text: trimmed, provider: 'openrouter' } : null
-  } catch {
-    return null
+    return trimmed
+      ? { state: 'ok', completion: { text: trimmed, provider: 'openrouter' } }
+      : { state: 'failed', reason: 'empty response' }
+  } catch (error) {
+    return { state: 'failed', reason: failureReason(error) }
   }
 }
 
@@ -332,13 +357,16 @@ export async function runWorkspaceAgent(
   let provider: WorkspaceAgentResult['provider'] = 'fallback'
   let usedModel = false
   let lastRun: AgentToolRunResult | null = null
+  let attempts: AgentProviderAttempt[] = []
 
   for (let step = 0; step < 6; step += 1) {
-    const completion = await runAgentCompletion({
+    const detailed = await runAgentCompletionWithDiagnostics({
       system: WORKSPACE_AGENT_SYSTEM,
       prompt: buildAgentPrompt(input, trace),
       model: input.model,
     })
+    attempts = detailed.attempts
+    const completion = detailed.completion
     if (!completion) break
     usedModel = true
     provider = completion.provider
@@ -403,7 +431,7 @@ export async function runWorkspaceAgent(
     const run = await runAgentToolCall(input.userId, 'search', { q: query }, { workspaceId })
     return {
       reply:
-        `I couldn't reach a language model, so I ran a quick search for “${query}”.\n\n` +
+        `I couldn't use a language model (${describeProviderAttempts(attempts)}), so I ran a quick search for “${query}”.\n\n` +
         `${run.resultText}\n\n` +
         'Try commands like `/help`, `/idea Title | details`, `/list goals`, or `/search words`, or configure a model provider for free-form requests.',
       toolCalls: [run.record],
@@ -414,11 +442,48 @@ export async function runWorkspaceAgent(
 
   return {
     reply:
-      'No language model provider is configured yet. Try `/help` to see commands that work without a model.',
+      attempts.some((attempt) => attempt.status !== 'not_configured')
+        ? `I couldn't use a language model: ${describeProviderAttempts(attempts)}. Try \`/help\` to see commands that work without a model.`
+        : 'No language model provider is configured yet. Try `/help` to see commands that work without a model.',
     toolCalls,
     provider: 'fallback',
     steps: 1,
   }
+}
+
+export type AgentCompletionDiagnostics = {
+  completion: AgentCompletionResult | null
+  attempts: AgentProviderAttempt[]
+}
+
+export async function runAgentCompletionWithDiagnostics(input: {
+  system: string
+  prompt: string
+  model?: string
+}): Promise<AgentCompletionDiagnostics> {
+  const messages: Array<{ role: 'system' | 'user'; content: string }> = [
+    { role: 'system', content: input.system },
+    { role: 'user', content: input.prompt },
+  ]
+  const attempts: AgentProviderAttempt[] = []
+  const runs: Array<[AgentProvider, () => Promise<ProviderRun>]> = [
+    ['google-ai', () => runGoogleAi(input.system, input.prompt)],
+    ['openrouter', () => runOpenRouter(messages)],
+    ['workers-ai', () => runWorkersAi(messages, input.model)],
+  ]
+  for (const [provider, run] of runs) {
+    const outcome = await run()
+    if (outcome.state === 'ok') {
+      attempts.push({ provider, status: 'ok' })
+      return { completion: outcome.completion, attempts }
+    }
+    attempts.push(
+      outcome.state === 'not_configured'
+        ? { provider, status: 'not_configured' }
+        : { provider, status: 'failed', reason: outcome.reason },
+    )
+  }
+  return { completion: null, attempts }
 }
 
 export async function runAgentCompletion(input: {
@@ -426,15 +491,19 @@ export async function runAgentCompletion(input: {
   prompt: string
   model?: string
 }): Promise<AgentCompletionResult | null> {
-  const messages: Array<{ role: 'system' | 'user'; content: string }> = [
-    { role: 'system', content: input.system },
-    { role: 'user', content: input.prompt },
-  ]
-  const google = await runGoogleAi(input.system, input.prompt)
-  if (google) return google
-  const openrouter = await runOpenRouter(messages)
-  if (openrouter) return openrouter
-  return runWorkersAi(messages, input.model)
+  return (await runAgentCompletionWithDiagnostics(input)).completion
+}
+
+export function describeProviderAttempts(attempts: AgentProviderAttempt[]): string {
+  if (attempts.length === 0) return 'no providers were tried'
+  const configured = attempts.filter((attempt) => attempt.status !== 'not_configured')
+  if (configured.length === 0) return 'no AI provider is configured'
+  const parts = configured.map((attempt) =>
+    attempt.status === 'ok'
+      ? `${attempt.provider} ok`
+      : `${attempt.provider} ${attempt.reason ?? 'failed'}`,
+  )
+  return `configured providers failed (${parts.join(', ')})`
 }
 
 async function ensureAgentTaskSession(
