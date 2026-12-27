@@ -398,6 +398,9 @@ CREATE TABLE form_responses (
     form_id TEXT NOT NULL REFERENCES forms(id) ON DELETE CASCADE,
     respondent_id TEXT REFERENCES user(id) ON DELETE SET NULL,
     data_json TEXT NOT NULL,
+    device_key TEXT,
+    client_key TEXT,
+    metadata TEXT,
     created_at TEXT NOT NULL
   );
 
@@ -1221,6 +1224,12 @@ CREATE INDEX idx_form_responses_created_at ON form_responses(created_at);
 CREATE INDEX idx_form_responses_form_id ON form_responses(form_id);
 
 CREATE INDEX idx_form_responses_respondent ON form_responses(respondent_id);
+
+CREATE INDEX idx_form_responses_form_device ON form_responses(form_id, device_key);
+
+CREATE INDEX idx_form_responses_form_client ON form_responses(form_id, client_key);
+
+CREATE INDEX idx_form_responses_form_respondent ON form_responses(form_id, respondent_id);
 
 CREATE INDEX idx_forms_public ON forms(is_public);
 

@@ -255,9 +255,17 @@ export const formResponses = sqliteTable(
     formId: text('form_id').notNull(),
     respondentId: text('respondent_id'),
     dataJson: encryptedText('data_json'),
+    deviceKey: text('device_key'),
+    clientKey: text('client_key'),
+    metadata: text('metadata'),
     createdAt: text('created_at').notNull(),
   },
-  (table) => [index('form_responses_form_idx').on(table.formId)],
+  (table) => [
+    index('form_responses_form_idx').on(table.formId),
+    index('idx_form_responses_form_device').on(table.formId, table.deviceKey),
+    index('idx_form_responses_form_client').on(table.formId, table.clientKey),
+    index('idx_form_responses_form_respondent').on(table.formId, table.respondentId),
+  ],
 )
 
 export const conversations = sqliteTable(

@@ -13,6 +13,24 @@ import { getCurrentSession } from '../server/session'
 import { MarkdownContent } from '../components/markdown/MarkdownContent'
 import { FormAnswerControl } from '../components/forms/FormAnswerControl'
 
+const VISITOR_STORAGE_KEY = 'kylrix.form.visitor'
+
+function getFormVisitorId(): string {
+  if (typeof window === 'undefined') return ''
+  try {
+    const existing = window.localStorage.getItem(VISITOR_STORAGE_KEY)
+    if (existing && existing.length >= 8) return existing
+    const generated =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `v-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`
+    window.localStorage.setItem(VISITOR_STORAGE_KEY, generated)
+    return generated
+  } catch {
+    return ''
+  }
+}
+
 export const Route = createFileRoute('/form/$id')({
   loader: async ({ params }) => {
     const [user, form] = await Promise.all([
@@ -51,6 +69,7 @@ function PublicFormPage() {
   const [step, setStep] = useState(0)
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(false)
+  const [alreadySubmitted, setAlreadySubmitted] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [results, setResults] = useState<PollResults>(form?.results ?? {})
   const advanceTimer = useRef<number | null>(null)
@@ -97,12 +116,17 @@ function PublicFormPage() {
     setError(null)
     try {
       const response = await submitFormResponse({
-        data: { formId: form.id, answers: answersRef.current as Record<string, string> },
+        data: {
+          formId: form.id,
+          answers: answersRef.current as Record<string, string>,
+          visitorId: getFormVisitorId(),
+        },
       })
       if ('results' in response) {
         const nextResults = response.results
         if (nextResults) setResults(nextResults)
       }
+      setAlreadySubmitted('alreadySubmitted' in response && response.alreadySubmitted === true)
       setDone(true)
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not submit the form')
@@ -190,38 +214,55 @@ function PublicFormPage() {
           </div>
         ) : done ? (
           <div className="rounded-[28px] border border-white/[0.08] bg-[var(--ob-surface)] p-8 text-center sm:p-10">
-            <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full border-2 border-emerald-500/40 bg-emerald-500/10 text-white">
+            <span
+              className={`mx-auto flex h-16 w-16 items-center justify-center rounded-full border-2 text-white ${
+                alreadySubmitted
+                  ? 'border-amber-500/40 bg-amber-500/10'
+                  : 'border-emerald-500/40 bg-emerald-500/10'
+              }`}
+            >
               <CheckCircle2 size={30} />
             </span>
             <h1 className="mt-5 text-3xl font-extrabold tracking-tight text-white [font-family:var(--font-display)]">
-              {isPoll ? 'Thanks for voting' : 'Thanks — you\'re all set'}
+              {alreadySubmitted
+                ? 'You\'ve already responded'
+                : isPoll
+                  ? 'Thanks for voting'
+                  : 'Thanks — you\'re all set'}
             </h1>
             <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-white">
-              {isPoll
-                ? `Your vote in ${form.title} was saved.`
-                : `Your response to ${form.title} was saved.`}
+              {alreadySubmitted
+                ? isPoll
+                  ? `A vote from this account or device is already recorded for ${form.title}.`
+                  : `A response from this account or device is already recorded for ${form.title}.`
+                : isPoll
+                  ? `Your vote in ${form.title} was saved.`
+                  : `Your response to ${form.title} was saved.`}
             </p>
             {showPublicResults && (
               <div className="mt-6 text-left">
                 <PollResultsView fields={fields} results={results} />
               </div>
             )}
-            <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  answersRef.current = {}
-                  setAnswers({})
-                  setStep(0)
-                  setDone(false)
-                  setError(null)
-                }}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#6366F1] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#5254E8]"
-              >
-                <RotateCcw size={14} />
-                {isPoll ? 'Vote again' : 'Submit another response'}
-              </button>
-            </div>
+            {!alreadySubmitted && (
+              <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    answersRef.current = {}
+                    setAnswers({})
+                    setStep(0)
+                    setDone(false)
+                    setAlreadySubmitted(false)
+                    setError(null)
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#6366F1] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#5254E8]"
+                >
+                  <RotateCcw size={14} />
+                  {isPoll ? 'Vote again' : 'Submit another response'}
+                </button>
+              </div>
+            )}
           </div>
         ) : total === 0 ? (
           <div className="rounded-[28px] border border-white/[0.08] bg-[var(--ob-surface)] p-8 text-center sm:p-10">

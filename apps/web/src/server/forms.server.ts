@@ -1,11 +1,14 @@
+import { createHmac } from 'node:crypto'
 import { ulid } from '@kylrix/protocol'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
 import { and, count, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm'
+import type { SQL } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
 import { decryptAtRestValue } from './at-rest'
 import { formResponses, forms, workspaceObjects } from './db/schema'
+import { ensureFormResponseMetaSchema } from './db/migrate-form-response-meta'
 import {
   canAccessPersonalWorkspaceEntity,
   canWriteToWorkspace,
@@ -56,6 +59,32 @@ function submitClientIp(headers: Headers): string {
     if (last) return last.slice(0, 64)
   }
   return 'unknown'
+}
+
+function formGuardHash(scope: string, value: string): string {
+  const secret =
+    process.env.BETTER_AUTH_SECRET || 'kylrix-form-guard-fallback-secret'
+  return createHmac('sha256', secret).update(`${scope}:${value}`).digest('hex')
+}
+
+function formResponseGuardKeys(input: {
+  formId: string
+  visitorId: string
+  headers: Headers
+}): { deviceKey: string | null; clientKey: string | null } {
+  const visitorId = input.visitorId.trim()
+  const deviceKey =
+    visitorId.length >= 8
+      ? formGuardHash('device', `${input.formId}:${visitorId}`)
+      : null
+  const ip = submitClientIp(input.headers)
+  const userAgent = (input.headers.get('user-agent') ?? '').trim().slice(0, 256)
+  const acceptLanguage = (input.headers.get('accept-language') ?? '').trim().slice(0, 120)
+  const clientKey =
+    ip !== 'unknown' && (userAgent || acceptLanguage)
+      ? formGuardHash('client', `${input.formId}:${ip}:${userAgent}:${acceptLanguage}`)
+      : null
+  return { deviceKey, clientKey }
 }
 
 function throttleFormSubmit(formId: string, ip: string): void {
@@ -1063,8 +1092,9 @@ export const __serverFn_getPublicForm_handler = async ({ data }: { data: ReturnT
   }
 export const getPublicForm = createServerFn({ method: 'GET' }).validator(__serverFn_getPublicForm_validator).handler(__serverFn_getPublicForm_handler)
 
-export const __serverFn_submitFormResponse_validator = (input: { formId: string; answers?: Record<string, string> }) => ({
+export const __serverFn_submitFormResponse_validator = (input: { formId: string; answers?: Record<string, string>; visitorId?: string }) => ({
     formId: String(input.formId),
+    visitorId: typeof input.visitorId === 'string' ? input.visitorId.trim().slice(0, 128) : '',
     answers:
       input.answers && typeof input.answers === 'object'
         ? Object.fromEntries(
@@ -1076,7 +1106,8 @@ export const __serverFn_submitFormResponse_validator = (input: { formId: string;
         : {},
   })
 export const __serverFn_submitFormResponse_handler = async ({ data }: { data: ReturnType<typeof __serverFn_submitFormResponse_validator> }) => {
-    throttleFormSubmit(data.formId, submitClientIp(getRequestHeaders()))
+    const headers = getRequestHeaders()
+    throttleFormSubmit(data.formId, submitClientIp(headers))
     const rows = await db
       .select({
         userId: forms.userId,
@@ -1114,14 +1145,61 @@ export const __serverFn_submitFormResponse_handler = async ({ data }: { data: Re
       throw new Error(`Please answer: ${missing.map((field) => field.label).join(', ')}`)
     }
 
+    await ensureFormResponseMetaSchema()
+
     const userId = await currentUserId()
+    const { deviceKey, clientKey } = formResponseGuardKeys({
+      formId: data.formId,
+      visitorId: data.visitorId,
+      headers,
+    })
+    const duplicateConditions: SQL[] = []
+    if (userId) duplicateConditions.push(eq(formResponses.respondentId, userId))
+    if (deviceKey) duplicateConditions.push(eq(formResponses.deviceKey, deviceKey))
+    if (clientKey) duplicateConditions.push(eq(formResponses.clientKey, clientKey))
+    if (duplicateConditions.length > 0) {
+      const duplicate = await db
+        .select({ id: formResponses.id })
+        .from(formResponses)
+        .where(
+          and(
+            eq(formResponses.formId, data.formId),
+            duplicateConditions.length === 1
+              ? duplicateConditions[0]
+              : or(...duplicateConditions),
+          ),
+        )
+        .limit(1)
+      if (duplicate.length > 0) {
+        const pollPublicVotes = isPoll && Boolean(form.pollPublicVotes)
+        return {
+          ok: true,
+          alreadySubmitted: true,
+          ...(pollPublicVotes
+            ? { results: await computePollResults(fields, data.formId) }
+            : {}),
+        }
+      }
+    }
+
     const now = new Date().toISOString()
+    const metadata = JSON.stringify({
+      v: 1,
+      mode: userId ? 'account' : 'anonymous',
+      guard: {
+        device: Boolean(deviceKey),
+        client: Boolean(clientKey),
+      },
+    })
 
     await db.insert(formResponses).values({
       id: ulid(),
       formId: data.formId,
       respondentId: userId,
       dataJson: JSON.stringify(data.answers),
+      deviceKey,
+      clientKey,
+      metadata,
       createdAt: now,
     })
 
