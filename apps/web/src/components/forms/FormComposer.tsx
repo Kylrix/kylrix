@@ -18,12 +18,15 @@ import type { ChoiceOption } from '../settings/SidebarChoiceField'
 import { MarkdownEditor } from '../markdown/MarkdownEditor'
 import {
   buildLocalForm,
-  deleteLocalForm,
+  listLocalForms,
   saveLocalForm,
 } from '../../lib/offline/form-store'
 import type { LocalForm } from '../../lib/offline/form-store'
-import type { Form, FormField } from '../../server/forms'
-import { readCacheSync } from '../../lib/offline/store'
+import type { FormField } from '../../server/forms'
+import {
+  discardLocalFormDraft,
+  planUntitledFormCleanup,
+} from '../../lib/local-first/form-drafts'
 import { cancelPending, enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
 
@@ -67,6 +70,29 @@ function emptyDraftField(): DraftField {
     required: false,
     options: '',
   }
+}
+
+function draftFieldsFromLocalForm(form: LocalForm): DraftField[] {
+  const detailFields = Array.isArray(form.detailFields) ? form.detailFields : []
+  const source: FormField[] =
+    detailFields.length > 0
+      ? detailFields
+      : (Array.isArray(form.fields) ? form.fields : []).map((label) => ({
+          id: ulid(),
+          label: String(label ?? ''),
+          type: 'text',
+          required: false,
+          options: [],
+        }))
+  if (source.length === 0) return [emptyDraftField()]
+  return source.map((field) => ({
+    key: field.id || ulid(),
+    id: field.id || ulid(),
+    label: field.label ?? '',
+    type: field.type || 'text',
+    required: Boolean(field.required),
+    options: Array.isArray(field.options) ? field.options.join('\n') : '',
+  }))
 }
 
 function splitOptions(raw: string): string[] {
@@ -114,6 +140,31 @@ function FormComposerContent({
   const valuesRef = useRef({ title, description, fields, workspaceId })
   valuesRef.current = { title, description, fields, workspaceId }
 
+  useEffect(() => {
+    let cancelled = false
+    void (async () => {
+      const rows = await listLocalForms().catch(() => [] as LocalForm[])
+      if (cancelled) return
+      const { resume, discard } = planUntitledFormCleanup(rows, workspaceId)
+      await Promise.all(discard.map((row) => discardLocalFormDraft(row.id)))
+      if (cancelled || !resume) return
+      const current = valuesRef.current
+      const edited = Boolean(
+        current.title.trim() ||
+          current.description.trim() ||
+          current.fields.some((field) => field.label.trim()),
+      )
+      if (edited) return
+      draftRef.current = resume
+      setTitle(resume.title)
+      setDescription(resume.description ?? '')
+      setFields(draftFieldsFromLocalForm(resume))
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [workspaceId])
+
   const validFields = normalizeDraftFields(fields)
 
   const resetFields = () => {
@@ -131,17 +182,7 @@ function FormComposerContent({
       timerRef.current = null
     }
     if (!draft) return
-    void (async () => {
-      const synced = Boolean(
-        readCacheSync<Form>('forms')?.items.some((row) => row.id === draft.id),
-      )
-      await deleteLocalForm(draft.id).catch(() => {})
-      await cancelPending('form', draft.id)
-      if (synced) {
-        await enqueuePending('form', draft.id, 'delete')
-        nudgeSync()
-      }
-    })()
+    void discardLocalFormDraft(draft.id)
   }
 
   const clearAll = () => {
@@ -158,7 +199,13 @@ function FormComposerContent({
         v.description.trim() ||
         v.fields.some((field) => field.label.trim()),
     )
-    if (!hasContent && !existing) return null
+    if (!hasContent) {
+      if (existing) {
+        draftRef.current = null
+        await discardLocalFormDraft(existing.id)
+      }
+      return null
+    }
     const base =
       existing ??
       buildLocalForm({

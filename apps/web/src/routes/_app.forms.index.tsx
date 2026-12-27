@@ -1,5 +1,5 @@
 import { staticPageHead } from '../lib/site-meta'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { FileSpreadsheet, Plus } from 'lucide-react'
 import { EmptyState } from '../components/shell/PageHeader'
@@ -99,6 +99,19 @@ function FormsPage() {
   const cachedForms = useCachedRows<Form>('forms')
   const [composerOpen, setComposerOpen] = useState(search.new === true)
   const { rows: localForms } = useLocalRows<LocalForm>('form')
+  const cleaningDraftsRef = useRef<Set<string>>(new Set())
+
+  useEffect(() => {
+    if (!signedIn) return
+    const { discard } = planUntitledFormCleanup(localForms, activeWorkspaceId)
+    for (const row of discard) {
+      if (cleaningDraftsRef.current.has(row.id)) continue
+      cleaningDraftsRef.current.add(row.id)
+      void discardLocalFormDraft(row.id).finally(() => {
+        cleaningDraftsRef.current.delete(row.id)
+      })
+    }
+  }, [localForms, activeWorkspaceId, signedIn])
 
   useEffect(() => {
     if (search.new === true) setComposerOpen(true)
