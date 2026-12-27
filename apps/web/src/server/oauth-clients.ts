@@ -126,7 +126,7 @@ export const listOAuthClients = createServerFn({ method: 'GET' }).handler(
     if (!session?.user.id) return []
     try {
       const clients = await auth.api.getOAuthClients({ headers })
-      return (clients ?? []).map((client) => toSummary(client as unknown as RawOAuthClient))
+      return (clients ?? []).map((client) => toSummary(client))
     } catch (error) {
       throw new Error(oauthErrorMessage(error, 'Could not load OAuth clients'))
     }
