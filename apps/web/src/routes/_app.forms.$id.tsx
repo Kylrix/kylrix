@@ -29,7 +29,7 @@ import {
   saveLocalForm,
 } from '../lib/offline/form-store'
 import { cancelPending, enqueuePending } from '../lib/local-first/queue'
-import { nudgeSync } from '../lib/local-first/sync'
+import { flushImmediately, nudgeSync } from '../lib/local-first/sync'
 import { useLiveObjectRow } from '../lib/local-first/hooks'
 import type { LocalForm } from '../lib/offline/form-store'
 import { getFormDetail, listFormResponses } from '../server/forms'
@@ -403,7 +403,7 @@ function FormDetailPage() {
     const pending = buildPendingFormUpdate(current, patch)
     await saveLocalForm(pending)
     await enqueuePending('form', current.id, 'upsert')
-    nudgeSync()
+    flushImmediately()
     setPendingForm(pending)
   }
 
