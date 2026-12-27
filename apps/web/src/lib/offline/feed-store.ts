@@ -119,15 +119,34 @@ export function buildPendingFeedItemUpdate(
       | 'isPinned'
       | 'isPublished'
       | 'href'
-      | 'objects'
     >
-  >,
+  > & { objects?: FeedAttachmentInput[] },
 ): LocalFeedItem {
+  const { objects, ...fields } = patch
+  const nextObjects = objects?.map((entry, index) => {
+    const existing = item.objects.find(
+      (candidate) =>
+        candidate.entityKind === entry.entityKind && candidate.entityId === entry.entityId,
+    )
+    return {
+      id: existing?.id ?? ulid(),
+      entityKind: entry.entityKind,
+      entityId: entry.entityId,
+      title: entry.title || existing?.title || entry.entityId,
+      summary: entry.summary ?? existing?.summary ?? null,
+      href: entry.href ?? existing?.href ?? null,
+      imageUrl: existing?.imageUrl ?? null,
+      position: index,
+      metadata: existing?.metadata ?? null,
+      ...(existing?.createdAt !== undefined ? { createdAt: existing.createdAt } : {}),
+    }
+  })
   const next = {
     ...item,
-    ...patch,
-    ...(patch.body !== undefined && patch.summary === undefined
-      ? { summary: patch.body.replace(/\s+/g, ' ').trim().slice(0, 280) || null }
+    ...fields,
+    ...(nextObjects ? { objects: nextObjects } : {}),
+    ...(fields.body !== undefined && fields.summary === undefined
+      ? { summary: fields.body.replace(/\s+/g, ' ').trim().slice(0, 280) || null }
       : {}),
     ...capturePendingPatch(item, patch),
     updatedAt: new Date().toISOString(),

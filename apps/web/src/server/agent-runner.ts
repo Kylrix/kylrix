@@ -1,5 +1,5 @@
 import { ulid } from '@kylrix/protocol'
-import { and, eq } from 'drizzle-orm'
+import { eq } from 'drizzle-orm'
 import { apiCreateIdea } from './api-v1'
 import { db } from './db/client'
 import { agenticSessions, workspaceObjects } from './db/schema'

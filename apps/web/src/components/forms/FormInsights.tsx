@@ -214,7 +214,7 @@ function DonutChart({
   }
   let cursor = 0
   const stops = visible
-    .map((entry, index) => {
+    .map((entry) => {
       const start = (cursor / total) * 100
       cursor += entry.value
       const end = (cursor / total) * 100

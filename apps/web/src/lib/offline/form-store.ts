@@ -90,7 +90,11 @@ export function buildLocalForm(input: {
 }
 
 export function buildPendingFormUpdate(
-  form: FormDetail & { localOnly?: boolean; pendingAction?: 'create' | 'update' },
+  form: FormDetail & {
+    localOnly?: boolean
+    pendingAction?: 'create' | 'update'
+    detailFields?: FormField[]
+  },
   patch: Partial<
     Pick<
       Form,
@@ -108,7 +112,7 @@ export function buildPendingFormUpdate(
     detailFields?: FormField[]
   },
 ): LocalForm {
-  const storedDetailFields = (form as Partial<LocalForm>).detailFields
+  const storedDetailFields = form.detailFields
   const rawFields = form.fields as unknown
   const fallbackFields: FormField[] =
     Array.isArray(rawFields) && typeof rawFields[0] === 'string'

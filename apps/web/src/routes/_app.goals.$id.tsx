@@ -108,7 +108,6 @@ function GoalDetailPage() {
   const [isPublic, setIsPublic] = useState(initialGoal?.isPublic ?? false)
   const [reminderEnabled, setReminderEnabled] = useState(initialGoal?.reminderEnabled ?? true)
   const [busy, setBusy] = useState(false)
-  const [saved, setSaved] = useState(false)
   const [cachedGoal, setCachedGoal] = useState<Goal | null>(initialCached)
   const [pendingGoal, setPendingGoal] = useState<LocalGoal | null>(null)
   const [offlineTitle, setOfflineTitle] = useState(initialCached?.title ?? '')
@@ -338,7 +337,6 @@ function GoalDetailPage() {
       nudgeSync()
       setCachedGoal(local)
       setPendingGoal(local)
-      setSaved(true)
     } finally {
       setBusy(false)
     }
@@ -504,7 +502,6 @@ function GoalDetailPage() {
       await enqueuePending('goal', id, 'upsert')
       nudgeSync()
       setPendingGoal(local)
-      setSaved(true)
     } finally {
       setBusy(false)
     }
@@ -646,7 +643,6 @@ function GoalDetailPage() {
           value={title}
           onChange={(event) => {
             setTitle(event.target.value)
-            setSaved(false)
             scheduleAutosave()
           }}
           placeholder="Goal title"
@@ -657,7 +653,6 @@ function GoalDetailPage() {
           value={description}
           onChange={(next) => {
             setDescription(next)
-            setSaved(false)
             scheduleAutosave()
           }}
           placeholder="What does done look like?"
@@ -673,7 +668,6 @@ function GoalDetailPage() {
               onClick={() =>
                 openStatusChoice(status, (next) => {
                   setStatus(next)
-                  setSaved(false)
                   scheduleAutosave()
                 })
               }
@@ -686,7 +680,6 @@ function GoalDetailPage() {
               onClick={() =>
                 openPriorityChoice(priority, (next) => {
                   setPriority(next)
-                  setSaved(false)
                   scheduleAutosave()
                 })
               }
@@ -699,7 +692,6 @@ function GoalDetailPage() {
               onClick={() =>
                 openDueDatePicker(dueDate, (next) => {
                   setDueDate(next)
-                  setSaved(false)
                   scheduleAutosave()
                 })
               }
@@ -718,7 +710,6 @@ function GoalDetailPage() {
                 type="button"
                 onClick={() => {
                   setTags((current) => current.filter((item) => item !== tag))
-                  setSaved(false)
                   scheduleAutosave()
                 }}
                 aria-label={`Remove tag ${tag}`}
@@ -737,7 +728,6 @@ function GoalDetailPage() {
                 const tag = tagDraft.trim().toLowerCase()
                 if (tag) {
                   setTags((current) => (current.includes(tag) ? current : [...current, tag]))
-                  setSaved(false)
                   scheduleAutosave()
                 }
                 setTagDraft('')

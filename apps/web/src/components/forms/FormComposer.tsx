@@ -68,6 +68,7 @@ export type FormComposerEditTarget = FormDetail & {
   pendingAction?: 'create' | 'update'
   pendingBaseUpdatedAt?: string | null
   pendingPatch?: Record<string, unknown> | null
+  detailFields?: FormField[]
 }
 
 const SIDEBAR_INPUT_NESTED = SIDEBAR_INPUT.replace(
@@ -589,7 +590,7 @@ function FormComposerContent({
       }).catch(() => undefined)
     }
     try {
-      let paid = aiAllowed
+      let paid: boolean | null = aiAllowed
       if (paid === null) {
         const status = await getBillingStatus().catch(() => null)
         if (status) {

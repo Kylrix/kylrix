@@ -205,7 +205,6 @@ function EventDetailContent() {
   const [isPublic, setIsPublic] = useState(event?.isPublic ?? false)
   const [reminderEnabled, setReminderEnabled] = useState(event?.reminderEnabled ?? true)
   const [busy, setBusy] = useState(false)
-  const [saved, setSaved] = useState(false)
   const [copied, setCopied] = useState(false)
   const [cachedEvent, setCachedEvent] = useState<EventItem | null>(null)
   const [pendingEvent, setPendingEvent] = useState<LocalEvent | null>(null)
@@ -416,7 +415,6 @@ function EventDetailContent() {
       nudgeSync()
       setCachedEvent(local)
       setPendingEvent(local)
-      setSaved(true)
     } finally {
       setBusy(false)
     }
@@ -725,7 +723,6 @@ function EventDetailContent() {
       await enqueuePending('event', id, 'upsert')
       nudgeSync()
       setPendingEvent(local)
-      setSaved(true)
     } finally {
       setBusy(false)
     }
@@ -903,7 +900,6 @@ function EventDetailContent() {
             value={title}
             onChange={(input) => {
               setTitle(input.target.value)
-              setSaved(false)
               scheduleAutosave()
             }}
             placeholder="Event title"
@@ -914,7 +910,6 @@ function EventDetailContent() {
             value={description}
             onChange={(next) => {
               setDescription(next)
-              setSaved(false)
               scheduleAutosave()
             }}
             placeholder="Agenda, notes, or context"
@@ -930,7 +925,6 @@ function EventDetailContent() {
                 value={startTime}
                 onChange={(input) => {
                   setStartTime(input.target.value)
-                  setSaved(false)
                   scheduleAutosave()
                 }}
                 className={inputClass}
@@ -943,7 +937,6 @@ function EventDetailContent() {
                 value={endTime}
                 onChange={(input) => {
                   setEndTime(input.target.value)
-                  setSaved(false)
                   scheduleAutosave()
                 }}
                 className={inputClass}
@@ -955,7 +948,6 @@ function EventDetailContent() {
                 checked={isAllDay}
                 onChange={(input) => {
                   setIsAllDay(input.target.checked)
-                  setSaved(false)
                   scheduleAutosave()
                 }}
                 className="accent-[#6366F1]"
@@ -971,7 +963,6 @@ function EventDetailContent() {
                 value={location}
                 onChange={(input) => {
                   setLocation(input.target.value)
-                  setSaved(false)
                   scheduleAutosave()
                 }}
                 placeholder="Where is it?"
@@ -985,7 +976,6 @@ function EventDetailContent() {
                 value={meetingUrl}
                 onChange={(input) => {
                   setMeetingUrl(input.target.value)
-                  setSaved(false)
                   scheduleAutosave()
                 }}
                 placeholder="Video call or meeting link"

@@ -141,7 +141,6 @@ function IdeaPageContent() {
   const [title, setTitle] = useState(idea?.title ?? '')
   const [content, setContent] = useState(idea?.content ?? '')
   const [busy, setBusy] = useState(false)
-  const [savedAt, setSavedAt] = useState<string | null>(null)
   const [tagDraft, setTagDraft] = useState('')
   const [cachedIdea, setCachedIdea] = useState<Idea | null>(null)
   const [pendingIdea, setPendingIdea] = useState<LocalIdea | null>(null)
@@ -421,7 +420,6 @@ function IdeaPageContent() {
         nudgeSync()
         setCachedIdea(local)
         setPendingIdea(local)
-        setSavedAt(new Date().toISOString())
       } finally {
         setBusy(false)
       }
@@ -522,7 +520,6 @@ function IdeaPageContent() {
       await enqueuePending('idea', id, 'upsert')
       nudgeSync()
       setPendingIdea(local)
-      setSavedAt(new Date().toISOString())
     } finally {
       setBusy(false)
     }

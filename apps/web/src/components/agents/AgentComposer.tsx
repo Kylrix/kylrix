@@ -81,7 +81,6 @@ function AgentComposerContent({
     visible: titleVisible,
     isManual,
     setTitle: setName,
-    resetTitle,
   } = useAutoTitle(goal, TITLE_LIMITS.agent)
 
   useEffect(() => {
