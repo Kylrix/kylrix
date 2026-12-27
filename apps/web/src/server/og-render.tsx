@@ -77,7 +77,7 @@ function Grid() {
             left,
             width: 1,
             height: HEIGHT,
-            backgroundColor: '#2C2A28',
+            backgroundColor: 'rgba(255,255,255,0.04)',
           }}
         />
       ))}
@@ -90,7 +90,7 @@ function Grid() {
             left: 0,
             width: WIDTH,
             height: 1,
-            backgroundColor: '#2C2A28',
+            backgroundColor: 'rgba(255,255,255,0.04)',
           }}
         />
       ))}
@@ -98,7 +98,7 @@ function Grid() {
   )
 }
 
-function BrandMark({ accentA }: { accentA: string }) {
+function BrandMark({ accentA, accentB }: { accentA: string; accentB: string }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 13 }}>
       <div
@@ -109,8 +109,10 @@ function BrandMark({ accentA }: { accentA: string }) {
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          background: accentA,
-          border: '1px solid rgba(255,255,255,0.22)',
+          backgroundColor: accentA,
+          backgroundImage: `linear-gradient(135deg, ${accentA}, ${accentB})`,
+          border: '1px solid rgba(255,255,255,0.24)',
+          boxShadow: `0 10px 26px ${rgba(accentA, 0.42)}, inset 0 1px 0 rgba(255,255,255,0.35)`,
           color: WHITE,
           fontFamily: 'Clash Display',
           fontWeight: 600,
@@ -156,11 +158,21 @@ function Pill({
         gap: 8,
         padding: '8px 14px',
         borderRadius: 999,
-        border: `1px solid ${rgba(accentB, 0.42)}`,
-        background: rgba(accentA, 0.13),
+        border: `1px solid ${rgba(accentB, 0.48)}`,
+        backgroundColor: rgba(accentA, 0.12),
+        backgroundImage: `linear-gradient(135deg, ${rgba(accentA, 0.26)}, rgba(255,255,255,0.04) 55%, ${rgba(accentB, 0.18)})`,
+        boxShadow: `inset 0 1px 0 rgba(255,255,255,0.16), 0 12px 30px -14px ${rgba(accentA, 0.8)}`,
       }}
     >
-      <div style={{ width: 7, height: 7, borderRadius: 999, background: accentB }} />
+      <div
+        style={{
+          width: 7,
+          height: 7,
+          borderRadius: 999,
+          backgroundColor: accentB,
+          boxShadow: `0 0 12px ${rgba(accentB, 0.95)}`,
+        }}
+      />
       <div
         style={{
           color: WHITE,
@@ -194,8 +206,14 @@ function Chip({
         alignItems: 'center',
         padding: '8px 14px',
         borderRadius: 999,
-        border: highlight ? `1px solid ${rgba(accentB, 0.45)}` : '1px solid rgba(255,255,255,0.14)',
-        background: highlight ? rgba(accentA, 0.16) : '#000000',
+        border: highlight ? `1px solid ${rgba(accentB, 0.52)}` : '1px solid rgba(255,255,255,0.15)',
+        backgroundColor: highlight ? rgba(accentA, 0.14) : 'rgba(0,0,0,0.55)',
+        backgroundImage: highlight
+          ? `linear-gradient(135deg, ${rgba(accentA, 0.28)}, ${rgba(accentB, 0.12)})`
+          : 'linear-gradient(180deg, rgba(255,255,255,0.055), rgba(255,255,255,0.01))',
+        boxShadow: highlight
+          ? `inset 0 1px 0 rgba(255,255,255,0.18), 0 10px 24px -16px ${rgba(accentA, 0.85)}`
+          : 'inset 0 1px 0 rgba(255,255,255,0.08)',
         color: WHITE,
         fontSize: 13,
         fontWeight: 500,
@@ -228,8 +246,10 @@ function PanelShell({
         display: 'flex',
         flexDirection: 'column',
         borderRadius: 26,
-        border: '1px solid rgba(255,255,255,0.14)',
-        background: '#000000',
+        border: '1px solid rgba(255,255,255,0.16)',
+        backgroundColor: '#000000',
+        backgroundImage: `linear-gradient(155deg, ${rgba(accentA, 0.16)} 0%, #050505 34%, #000000 100%)`,
+        boxShadow: `0 34px 86px -34px ${rgba(accentA, 0.82)}, 0 0 0 1px ${rgba(accentB, 0.12)}, inset 0 1px 0 rgba(255,255,255,0.16)`,
         padding: 18,
       }}
     >
@@ -242,7 +262,15 @@ function PanelShell({
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-          <div style={{ width: 8, height: 8, borderRadius: 999, background: accentB }} />
+          <div
+            style={{
+              width: 8,
+              height: 8,
+              borderRadius: 999,
+              backgroundColor: accentB,
+              boxShadow: `0 0 12px ${rgba(accentB, 0.95)}`,
+            }}
+          />
           <div
             style={{
               color: WHITE,
@@ -261,8 +289,10 @@ function PanelShell({
             alignItems: 'center',
             padding: '5px 10px',
             borderRadius: 999,
-            border: `1px solid ${rgba(accentA, 0.35)}`,
-            background: '#161412',
+            border: `1px solid ${rgba(accentA, 0.45)}`,
+            backgroundColor: rgba(accentA, 0.12),
+            backgroundImage: `linear-gradient(135deg, ${rgba(accentA, 0.24)}, rgba(255,255,255,0.03))`,
+            boxShadow: `inset 0 1px 0 rgba(255,255,255,0.14), 0 8px 22px -14px ${rgba(accentB, 0.9)}`,
             color: WHITE,
             fontSize: 10,
             fontWeight: 700,
@@ -279,8 +309,10 @@ function PanelShell({
           display: 'flex',
           flexDirection: 'column',
           borderRadius: 18,
-          border: '1px solid rgba(255,255,255,0.1)',
-          background: '#161412',
+          border: '1px solid rgba(255,255,255,0.11)',
+          backgroundColor: '#161412',
+          backgroundImage: `linear-gradient(180deg, ${rgba(accentA, 0.13)} 0%, rgba(255,255,255,0.015) 30%, rgba(0,0,0,0.2) 100%)`,
+          boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.08), 0 18px 40px -30px rgba(0,0,0,0.9)',
           padding: 18,
           overflow: 'hidden',
         }}
@@ -534,18 +566,208 @@ function GoalPanel({ model }: { model: OgCardModel }) {
 
 function FormPanel({ model }: { model: OgCardModel }) {
   const { accent, data } = model
+  const isPoll = Boolean(data?.isPoll)
+  const isClosed = Boolean(data?.isClosed)
+
+  if (isPoll) {
+    const options = data?.pollOptions?.length
+      ? data.pollOptions
+      : [{ label: 'Option one' }, { label: 'Option two' }, { label: 'Option three' }]
+    const publicVotes = Boolean(data?.pollPublicVotes)
+    const totalVotes = data?.pollTotalVotes ?? 0
+    const maxVotes = options.reduce((max, option) => Math.max(max, option.votes ?? 0), 0)
+    const question = data?.pollQuestion || model.title
+    const questions = data?.pollQuestions ?? 1
+    return (
+      <PanelShell
+        label={isClosed ? 'POLL · CLOSED' : 'POLL · LIVE'}
+        badge={isClosed ? 'CLOSED' : publicVotes ? 'PUBLIC' : 'VOTE'}
+        accentA={accent[0]}
+        accentB={accent[1]}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <SectionLabel>
+            {questions > 1 ? `${questions} QUESTIONS` : 'POLL QUESTION'}
+          </SectionLabel>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div
+              style={{
+                width: 6,
+                height: 6,
+                borderRadius: 999,
+                backgroundColor: isClosed ? '#F59E0B' : '#22C55E',
+                boxShadow: `0 0 10px ${isClosed ? 'rgba(245,158,11,0.9)' : 'rgba(34,197,94,0.9)'}`,
+              }}
+            />
+            <div style={{ color: WHITE, fontSize: 10, fontFamily: 'Satoshi' }}>
+              {publicVotes
+                ? `${totalVotes} ${totalVotes === 1 ? 'vote' : 'votes'}`
+                : 'Votes private'}
+            </div>
+          </div>
+        </div>
+        <div
+          style={{
+            marginTop: 10,
+            color: WHITE,
+            fontFamily: 'Clash Display',
+            fontSize: 22,
+            lineHeight: 1.16,
+            letterSpacing: -0.4,
+          }}
+        >
+          {fit(question, 64)}
+        </div>
+        <div style={{ marginTop: 14, display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {options.slice(0, 4).map((option, index) => {
+            const votes = option.votes ?? 0
+            const percent = Math.max(0, Math.min(100, option.percent ?? 0))
+            const leading = publicVotes && maxVotes > 0 && votes === maxVotes
+            const barWidth = Math.round((336 * percent) / 100)
+            return (
+              <div
+                key={`${option.label}-${index}`}
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 6,
+                  padding: publicVotes ? '9px 11px' : '10px 12px',
+                  borderRadius: 12,
+                  border: leading
+                    ? `1px solid ${rgba(accent[0], 0.65)}`
+                    : '1px solid rgba(255,255,255,0.09)',
+                  backgroundColor: leading ? rgba(accent[0], 0.1) : '#000000',
+                  backgroundImage: leading
+                    ? `linear-gradient(135deg, ${rgba(accent[0], 0.2)}, rgba(0,0,0,0) 72%)`
+                    : 'linear-gradient(180deg, rgba(255,255,255,0.035), rgba(255,255,255,0))',
+                  boxShadow: leading ? `inset 0 1px 0 rgba(255,255,255,0.12)` : undefined,
+                }}
+              >
+                {publicVotes ? (
+                  <>
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 8,
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                        <div
+                          style={{
+                            width: 13,
+                            height: 13,
+                            borderRadius: 999,
+                            border: `1px solid ${rgba(accent[0], 0.75)}`,
+                            backgroundColor: leading ? accent[0] : rgba(accent[0], 0.12),
+                            boxShadow: leading ? `0 0 10px ${rgba(accent[0], 0.7)}` : undefined,
+                          }}
+                        />
+                        <div style={{ color: WHITE, fontSize: 12, fontFamily: 'Satoshi' }}>
+                          {fit(option.label, 30)}
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <div style={{ color: WHITE, fontSize: 10, fontFamily: 'Satoshi' }}>
+                          {votes}
+                        </div>
+                        <div
+                          style={{
+                            color: WHITE,
+                            fontSize: 11,
+                            fontWeight: 700,
+                            fontFamily: 'Satoshi',
+                          }}
+                        >
+                          {percent}%
+                        </div>
+                      </div>
+                    </div>
+                    <div
+                      style={{
+                        height: 6,
+                        borderRadius: 999,
+                        backgroundColor: 'rgba(255,255,255,0.08)',
+                        display: 'flex',
+                        overflow: 'hidden',
+                      }}
+                    >
+                      <div
+                        style={{
+                          width: barWidth,
+                          height: 6,
+                          borderRadius: 999,
+                          backgroundImage: `linear-gradient(90deg, ${accent[0]}, ${accent[1]})`,
+                          boxShadow: `0 0 12px ${rgba(accent[0], 0.55)}`,
+                        }}
+                      />
+                    </div>
+                  </>
+                ) : (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+                    <div
+                      style={{
+                        width: 14,
+                        height: 14,
+                        borderRadius: 999,
+                        border: `1px solid ${rgba(accent[0], 0.65)}`,
+                        backgroundColor: rgba(accent[0], 0.12),
+                      }}
+                    />
+                    <div style={{ color: WHITE, fontSize: 12, fontFamily: 'Satoshi' }}>
+                      {fit(option.label, 36)}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )
+          })}
+        </div>
+        <div
+          style={{
+            marginTop: 'auto',
+            padding: '11px 16px',
+            borderRadius: 12,
+            backgroundImage: isClosed
+              ? 'linear-gradient(135deg, #2A2725, #161412)'
+              : `linear-gradient(135deg, ${accent[0]}, ${accent[1]})`,
+            boxShadow: isClosed ? undefined : `0 12px 28px -10px ${rgba(accent[0], 0.75)}`,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            color: WHITE,
+            fontSize: 13,
+            fontWeight: 700,
+            fontFamily: 'Satoshi',
+          }}
+        >
+          {isClosed ? 'Poll closed' : publicVotes ? 'Vote & see results' : 'Cast your vote'}
+        </div>
+      </PanelShell>
+    )
+  }
+
   const fields = data?.fields?.length
     ? data.fields
     : [
         { label: 'Your name', type: 'text', required: true },
         { label: 'Your response', type: 'textarea', required: true },
       ]
+  const responseCount = data?.responseCount ?? 0
   return (
-    <PanelShell label="FORM · PUBLIC" badge="OPEN" accentA={accent[0]} accentB={accent[1]}>
+    <PanelShell
+      label={isClosed ? 'FORM · CLOSED' : 'FORM · PUBLIC'}
+      badge={isClosed ? 'CLOSED' : 'OPEN'}
+      accentA={accent[0]}
+      accentB={accent[1]}
+    >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <SectionLabel>RESPONSE FORM</SectionLabel>
         <div style={{ color: WHITE, fontSize: 11, fontFamily: 'Satoshi' }}>
-          {fields.length} {fields.length === 1 ? 'field' : 'fields'}
+          {responseCount > 0
+            ? `${responseCount} ${responseCount === 1 ? 'response' : 'responses'}`
+            : `${fields.length} ${fields.length === 1 ? 'field' : 'fields'}`}
         </div>
       </div>
       <div
@@ -570,8 +792,10 @@ function FormPanel({ model }: { model: OgCardModel }) {
               gap: 10,
               padding: '10px 12px',
               borderRadius: 11,
-              border: '1px solid rgba(255,255,255,0.09)',
-              background: '#000000',
+              border: '1px solid rgba(255,255,255,0.1)',
+              backgroundColor: '#000000',
+              backgroundImage: `linear-gradient(135deg, ${rgba(accent[index % 2], 0.12)}, rgba(255,255,255,0.02) 52%, rgba(0,0,0,0))`,
+              boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.06)',
             }}
           >
             <div
@@ -579,15 +803,30 @@ function FormPanel({ model }: { model: OgCardModel }) {
                 width: 18,
                 height: 18,
                 borderRadius: field.type === 'checkbox' ? 5 : 999,
-                border: `1px solid ${rgba(accent[1], 0.55)}`,
-                background: rgba(accent[0], 0.12),
+                border: `1px solid ${rgba(accent[1], 0.65)}`,
+                backgroundColor: rgba(accent[0], 0.14),
+                boxShadow: `inset 0 0 0 3px rgba(0,0,0,0.25)`,
               }}
             />
             <div style={{ flex: 1, color: WHITE, fontSize: 12, fontFamily: 'Satoshi' }}>
-              {fit(field.label, 34)}
+              {fit(field.label, 30)}
             </div>
             {field.required ? (
-              <div style={{ color: WHITE, fontSize: 10, fontWeight: 700, fontFamily: 'Satoshi' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  padding: '3px 7px',
+                  borderRadius: 999,
+                  border: `1px solid ${rgba(accent[0], 0.42)}`,
+                  backgroundColor: rgba(accent[0], 0.12),
+                  color: WHITE,
+                  fontSize: 9,
+                  fontWeight: 700,
+                  letterSpacing: 0.4,
+                  fontFamily: 'Satoshi',
+                }}
+              >
                 REQUIRED
               </div>
             ) : null}
@@ -599,7 +838,10 @@ function FormPanel({ model }: { model: OgCardModel }) {
           marginTop: 'auto',
           padding: '11px 16px',
           borderRadius: 12,
-          background: accent[0],
+          backgroundImage: isClosed
+            ? 'linear-gradient(135deg, #2A2725, #161412)'
+            : `linear-gradient(135deg, ${accent[0]}, ${accent[1]})`,
+          boxShadow: isClosed ? undefined : `0 12px 28px -10px ${rgba(accent[0], 0.75)}`,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
@@ -609,7 +851,7 @@ function FormPanel({ model }: { model: OgCardModel }) {
           fontFamily: 'Satoshi',
         }}
       >
-        Open form
+        {isClosed ? 'Form closed' : 'Open form'}
       </div>
     </PanelShell>
   )
@@ -1085,15 +1327,23 @@ function WorkspacePanel({ model }: { model: OgCardModel }) {
   const { accent, data } = model
   const initial = uppercase((model.title || 'W').slice(0, 1))
   const counts = data?.counts?.length ? data.counts : ['Ideas', 'Goals', 'Flows']
+  const isInvite = model.kind === 'workspace-invite' || Boolean(data?.isInvite)
+  const scope = data?.inviteScope || 'Read'
   return (
-    <PanelShell label="WORKSPACE · SHARED" badge="TEAM" accentA={accent[0]} accentB={accent[1]}>
+    <PanelShell
+      label={isInvite ? 'WORKSPACE · INVITE' : 'WORKSPACE · SHARED'}
+      badge={isInvite ? 'JOIN' : 'TEAM'}
+      accentA={accent[0]}
+      accentB={accent[1]}
+    >
       <div style={{ display: 'flex', alignItems: 'center', gap: 13 }}>
         <div
           style={{
             width: 48,
             height: 48,
             borderRadius: 14,
-            background: accent[0],
+            backgroundImage: `linear-gradient(135deg, ${accent[0]}, ${accent[1]})`,
+            boxShadow: `0 12px 28px -12px ${rgba(accent[0], 0.85)}, inset 0 1px 0 rgba(255,255,255,0.3)`,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -1117,9 +1367,17 @@ function WorkspacePanel({ model }: { model: OgCardModel }) {
             {fit(model.title, 28)}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <div style={{ width: 6, height: 6, borderRadius: 999, background: '#22C55E' }} />
+            <div
+              style={{
+                width: 6,
+                height: 6,
+                borderRadius: 999,
+                backgroundColor: '#22C55E',
+                boxShadow: '0 0 9px rgba(34,197,94,0.9)',
+              }}
+            />
             <div style={{ color: WHITE, fontSize: 11, fontFamily: 'Satoshi' }}>
-              Shared workspace
+              {isInvite ? `${scope} access invite` : 'Shared workspace'}
             </div>
           </div>
         </div>
@@ -1143,8 +1401,10 @@ function WorkspacePanel({ model }: { model: OgCardModel }) {
               flex: 1,
               padding: '13px 10px',
               borderRadius: 12,
-              border: '1px solid rgba(255,255,255,0.09)',
-              background: '#000000',
+              border: '1px solid rgba(255,255,255,0.1)',
+              backgroundColor: '#000000',
+              backgroundImage: `linear-gradient(145deg, ${rgba(accent[index % 2 === 0 ? 0 : 1], 0.16)}, rgba(255,255,255,0.02) 55%, rgba(0,0,0,0))`,
+              boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.06)',
               display: 'flex',
               flexDirection: 'column',
               gap: 7,
@@ -1155,8 +1415,8 @@ function WorkspacePanel({ model }: { model: OgCardModel }) {
                 width: 22,
                 height: 22,
                 borderRadius: 7,
-                background: rgba(accent[index % 2 === 0 ? 0 : 1], 0.22),
-                border: `1px solid ${rgba(accent[index % 2 === 0 ? 0 : 1], 0.5)}`,
+                backgroundImage: `linear-gradient(135deg, ${rgba(accent[index % 2 === 0 ? 0 : 1], 0.45)}, ${rgba(accent[index % 2 === 0 ? 1 : 0], 0.16)})`,
+                border: `1px solid ${rgba(accent[index % 2 === 0 ? 0 : 1], 0.55)}`,
               }}
             />
             <div style={{ color: WHITE, fontSize: 11, fontFamily: 'Satoshi' }}>
@@ -1165,7 +1425,15 @@ function WorkspacePanel({ model }: { model: OgCardModel }) {
           </div>
         ))}
       </div>
-      <div style={{ marginTop: 'auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+      <div
+        style={{
+          marginTop: 'auto',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 10,
+        }}
+      >
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           {['A', 'B', 'C'].map((letter, index) => (
             <div
@@ -1176,7 +1444,7 @@ function WorkspacePanel({ model }: { model: OgCardModel }) {
                 borderRadius: 999,
                 marginLeft: index === 0 ? 0 : -6,
                 border: '2px solid #161412',
-                background: accent[0],
+                backgroundImage: `linear-gradient(135deg, ${accent[index % 2]}, ${accent[(index + 1) % 2]})`,
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -1190,8 +1458,21 @@ function WorkspacePanel({ model }: { model: OgCardModel }) {
             </div>
           ))}
         </div>
-        <div style={{ color: WHITE, fontSize: 11, fontWeight: 700, fontFamily: 'Satoshi' }}>
-          Open workspace
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            padding: '10px 14px',
+            borderRadius: 12,
+            backgroundImage: `linear-gradient(135deg, ${accent[0]}, ${accent[1]})`,
+            boxShadow: `0 12px 26px -12px ${rgba(accent[0], 0.85)}`,
+            color: WHITE,
+            fontSize: 11,
+            fontWeight: 700,
+            fontFamily: 'Satoshi',
+          }}
+        >
+          {isInvite ? 'Join workspace' : 'Open workspace'}
         </div>
       </div>
     </PanelShell>
@@ -1667,6 +1948,201 @@ function SponsorPanel({ model }: { model: OgCardModel }) {
   )
 }
 
+function CouponPanel({ model }: { model: OgCardModel }) {
+  const { accent, data } = model
+  const coupon = data?.coupon
+  const discount = coupon?.discountPercent ?? 100
+  const active = coupon?.active !== false
+  const planLabel = coupon?.planLabel ?? 'Kylrix'
+  const duration = coupon?.duration ?? '1 month'
+  const statusLabel = coupon?.statusLabel ?? 'Active'
+  const lifetime = Boolean(coupon?.lifetime)
+  const headline = lifetime ? 'LIFETIME' : discount >= 100 ? 'FREE' : `${discount}%`
+  const suffix = lifetime ? 'ACCESS' : discount >= 100 ? 'ACCESS' : 'OFF'
+  return (
+    <PanelShell
+      label="ACCESS PASS · COUPON"
+      badge={uppercase(statusLabel)}
+      accentA={accent[0]}
+      accentB={accent[1]}
+    >
+      <SectionLabel>YOUR KYLRIX PASS</SectionLabel>
+      <div
+        style={{
+          marginTop: 12,
+          display: 'flex',
+          flexDirection: 'column',
+          borderRadius: 18,
+          border: `1px solid ${rgba(accent[0], 0.55)}`,
+          backgroundColor: '#000000',
+          backgroundImage: `linear-gradient(135deg, ${rgba(accent[0], 0.34)} 0%, ${rgba(accent[1], 0.16)} 48%, rgba(0,0,0,0) 100%)`,
+          boxShadow: `0 20px 46px -20px ${rgba(accent[0], 0.85)}, inset 0 1px 0 rgba(255,255,255,0.2)`,
+          padding: 18,
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div
+            style={{
+              color: WHITE,
+              fontSize: 10,
+              fontWeight: 700,
+              letterSpacing: 1.4,
+              fontFamily: 'Satoshi',
+            }}
+          >
+            KYLRIX ACCESS PASS
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div
+              style={{
+                width: 6,
+                height: 6,
+                borderRadius: 999,
+                backgroundColor: active ? '#22C55E' : '#F59E0B',
+                boxShadow: `0 0 10px ${active ? 'rgba(34,197,94,0.9)' : 'rgba(245,158,11,0.9)'}`,
+              }}
+            />
+            <div style={{ color: WHITE, fontSize: 10, fontFamily: 'Satoshi' }}>
+              {statusLabel}
+            </div>
+          </div>
+        </div>
+        <div
+          style={{
+            marginTop: 10,
+            color: WHITE,
+            fontSize: 12,
+            fontFamily: 'Satoshi',
+          }}
+        >
+          {fit(coupon?.title || model.title, 42)}
+        </div>
+        <div style={{ marginTop: 14, display: 'flex', alignItems: 'baseline', gap: 8 }}>
+          <div
+            style={{
+              color: WHITE,
+              fontFamily: 'Clash Display',
+              fontWeight: 600,
+              fontSize: headline.length > 5 ? 40 : 54,
+              lineHeight: 1,
+              letterSpacing: -1.6,
+            }}
+          >
+            {headline}
+          </div>
+          <div
+            style={{
+              color: WHITE,
+              fontSize: 15,
+              fontWeight: 700,
+              letterSpacing: 1.2,
+              fontFamily: 'Satoshi',
+            }}
+          >
+            {suffix}
+          </div>
+        </div>
+        <div style={{ marginTop: 14, display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              padding: '6px 10px',
+              borderRadius: 999,
+              border: `1px solid ${rgba(accent[1], 0.45)}`,
+              backgroundColor: rgba(accent[1], 0.14),
+              color: WHITE,
+              fontSize: 11,
+              fontWeight: 700,
+              fontFamily: 'Satoshi',
+            }}
+          >
+            {planLabel}
+          </div>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              padding: '6px 10px',
+              borderRadius: 999,
+              border: '1px solid rgba(255,255,255,0.14)',
+              backgroundColor: 'rgba(0,0,0,0.45)',
+              color: WHITE,
+              fontSize: 11,
+              fontFamily: 'Satoshi',
+            }}
+          >
+            {fit(duration, 20)}
+          </div>
+        </div>
+      </div>
+      <div style={{ marginTop: 14, display: 'flex', gap: 9 }}>
+        {[
+          { label: 'PLAN', value: planLabel },
+          { label: 'DURATION', value: lifetime ? 'Lifetime' : duration },
+        ].map((item) => (
+          <div
+            key={item.label}
+            style={{
+              flex: 1,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 5,
+              padding: '11px 12px',
+              borderRadius: 12,
+              border: '1px solid rgba(255,255,255,0.1)',
+              backgroundColor: '#000000',
+              backgroundImage: `linear-gradient(145deg, rgba(255,255,255,0.045), rgba(0,0,0,0))`,
+            }}
+          >
+            <div
+              style={{
+                color: WHITE,
+                fontSize: 9,
+                fontWeight: 700,
+                letterSpacing: 1.1,
+                fontFamily: 'Satoshi',
+              }}
+            >
+              {item.label}
+            </div>
+            <div
+              style={{
+                color: WHITE,
+                fontSize: 12,
+                fontWeight: 700,
+                fontFamily: 'Satoshi',
+              }}
+            >
+              {fit(item.value, 22)}
+            </div>
+          </div>
+        ))}
+      </div>
+      <div
+        style={{
+          marginTop: 'auto',
+          padding: '11px 16px',
+          borderRadius: 12,
+          backgroundImage: active
+            ? `linear-gradient(135deg, ${accent[0]}, ${accent[1]})`
+            : 'linear-gradient(135deg, #2A2725, #161412)',
+          boxShadow: active ? `0 12px 28px -10px ${rgba(accent[0], 0.8)}` : undefined,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          color: WHITE,
+          fontSize: 13,
+          fontWeight: 700,
+          fontFamily: 'Satoshi',
+        }}
+      >
+        {active ? 'Redeem access pass' : 'Pass unavailable'}
+      </div>
+    </PanelShell>
+  )
+}
+
 function LegalPanel({ model }: { model: OgCardModel }) {
   const { accent } = model
   return (
@@ -1833,6 +2309,8 @@ function VisualPanel({ model }: { model: OgCardModel }) {
       return <DocsPanel model={model} />
     case 'sponsor':
       return <SponsorPanel model={model} />
+    case 'coupon':
+      return <CouponPanel model={model} />
     case 'legal':
       return <LegalPanel model={model} />
     case 'auth':
@@ -1856,6 +2334,7 @@ function Card({ model }: { model: OgCardModel }): ReactElement {
     position: 'relative',
     display: 'flex',
     backgroundColor: '#161412',
+    backgroundImage: 'linear-gradient(125deg, #1A1715 0%, #0B0A09 46%, #14110F 100%)',
     color: WHITE,
     fontFamily: 'Satoshi',
     overflow: 'hidden',
@@ -1885,17 +2364,54 @@ function Card({ model }: { model: OgCardModel }): ReactElement {
       <div
         style={{
           position: 'absolute',
+          top: -220,
+          right: -140,
+          width: 660,
+          height: 660,
+          borderRadius: 999,
+          display: 'flex',
+          backgroundImage: `radial-gradient(circle at 50% 50%, ${rgba(accentA, 0.36)} 0%, ${rgba(accentA, 0.12)} 38%, rgba(0,0,0,0) 70%)`,
+        }}
+      />
+      <div
+        style={{
+          position: 'absolute',
+          bottom: -290,
+          left: -200,
+          width: 620,
+          height: 620,
+          borderRadius: 999,
+          display: 'flex',
+          backgroundImage: `radial-gradient(circle at 50% 50%, ${rgba(accentB, 0.24)} 0%, ${rgba(accentB, 0.07)} 40%, rgba(0,0,0,0) 72%)`,
+        }}
+      />
+      <div
+        style={{
+          position: 'absolute',
           top: 0,
           left: 0,
           right: 0,
-          height: 4,
-          background: accentA,
+          bottom: 0,
+          display: 'flex',
+          backgroundImage: `linear-gradient(115deg, ${rgba(accentA, 0.1)} 0%, rgba(0,0,0,0) 38%, ${rgba(accentB, 0.1)} 100%)`,
+        }}
+      />
+      <div
+        style={{
+          position: 'absolute',
+          top: 0,
+          left: 0,
+          right: 0,
+          height: 5,
+          display: 'flex',
+          backgroundImage: `linear-gradient(90deg, ${accentA}, ${accentB})`,
+          boxShadow: `0 0 26px ${rgba(accentA, 0.55)}`,
         }}
       />
       <Grid />
       <div style={contentStyle}>
         <div style={leftStyle}>
-          <BrandMark accentA={accentA} />
+          <BrandMark accentA={accentA} accentB={accentB} />
           <div style={{ marginTop: 22, display: 'flex' }}>
             <Pill accentA={accentA} accentB={accentB}>
               {fit(model.eyebrow, 38)}
@@ -1953,7 +2469,8 @@ function Card({ model }: { model: OgCardModel }): ReactElement {
                   width: 7,
                   height: 7,
                   borderRadius: 999,
-                  background: accentB,
+                  backgroundColor: accentB,
+                  boxShadow: `0 0 12px ${rgba(accentB, 0.95)}`,
                 }}
               />
               <div style={{ color: WHITE, fontSize: 12, fontFamily: 'Satoshi' }}>
