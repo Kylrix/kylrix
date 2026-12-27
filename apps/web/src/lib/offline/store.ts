@@ -570,8 +570,11 @@ function fingerprint(items: unknown[]): string {
           kind?: string | null
           updatedAt?: string | null
           deletedAt?: string | null
+          responseCount?: unknown
         }
-        return `${row.kind ?? ''}:${row.id}:${row.updatedAt ?? row.deletedAt ?? ''}`
+        const responseCount =
+          typeof row.responseCount === 'number' ? `:${row.responseCount}` : ''
+        return `${row.kind ?? ''}:${row.id}:${row.updatedAt ?? row.deletedAt ?? ''}${responseCount}`
       })
       .join('|')
   }

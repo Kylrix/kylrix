@@ -1,6 +1,6 @@
 import { ulid } from '@kylrix/protocol'
 import { ogImageUrl, pageHead, plainExcerpt } from '../lib/site-meta'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ObjectOverflowButton } from '../components/context-menu/ObjectOverflowButton'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import {
@@ -18,7 +18,7 @@ import { getShellState } from '../lib/local-first/shell-store'
 import { SignInButton } from '../components/auth/SignInButton'
 import { useShareSidebar } from '../components/share/ShareSidebarProvider'
 import { ObjectFlowMenu } from '../components/flows/ObjectFlowMenu'
-import { formatDateLabel, formatRelativeTime } from '../lib/format'
+import { formatRelativeTime } from '../lib/format'
 import type { Form, FormDetail, FormResponse } from '../server/forms'
 import { readCacheEntry, readCacheSync, writeCache } from '../lib/offline/store'
 import {
@@ -36,6 +36,8 @@ import { getFormDetail, listFormResponses } from '../server/forms'
 import { getCurrentSession } from '../server/session'
 import { MarkdownContent } from '../components/markdown/MarkdownContent'
 import { ObjectCrudSidebar } from '../components/sidebar/ObjectCrudSidebar'
+import { FormResponseCard } from '../components/forms/FormResponseCard'
+import { useObjectSidebar } from '../components/sidebar/object-sidebar-context'
 
 export const Route = createFileRoute('/_app/forms/$id')({
   loader: async ({ params }) => {
@@ -82,6 +84,7 @@ function FormDetailPage() {
   const { id } = Route.useParams()
   const shell = useShellSession()
   const { openShare } = useShareSidebar()
+  const { openFormResponse } = useObjectSidebar()
   const signedIn = Boolean(shell.user)
   const router = useRouter()
   const initialDetailEntry = readCacheSync<FormDetail>(`form:${id}`)?.items.find(
@@ -349,12 +352,6 @@ function FormDetailPage() {
 
   const responseCount = current ? Math.max(current.responseCount, responses.length) : 0
 
-  const labelById = useMemo(() => {
-    const map = new Map<string, string>()
-    for (const field of current?.fields ?? []) map.set(field.id, field.label)
-    return map
-  }, [current])
-
   if (!current) {
     if (localMode) {
       return (
@@ -619,34 +616,15 @@ function FormDetailPage() {
         ) : (
           <ul className="flex flex-col gap-3">
             {responses.map((response, index) => (
-              <li
-                key={response.id}
-                className="ob-depth-card rounded-[26px] border border-white/20 bg-[var(--ob-surface)] p-5"
-              >
-                <div className="mb-3 flex items-center justify-between gap-2">
-                  <span className="font-display text-sm font-bold text-white">
-                    Response {responses.length - index}
-                  </span>
-                  <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-white">
-                    {formatDateLabel(response.createdAt)}
-                  </span>
-                </div>
-                <dl className="flex flex-col gap-2.5">
-                  {Object.entries(response.answers).map(([key, value]) => (
-                    <div key={key} className="flex flex-col gap-0.5">
-                      <dt className="font-mono text-[10px] font-bold uppercase tracking-wider text-white">
-                        {labelById.get(key) ?? key}
-                      </dt>
-                      <dd className="break-words text-sm leading-relaxed text-white">
-                        {value ? (
-                          <MarkdownContent content={value} className="text-sm" />
-                        ) : (
-                          '—'
-                        )}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
+              <li key={response.id}>
+                <FormResponseCard
+                  variant="page"
+                  response={response}
+                  index={index}
+                  total={responses.length}
+                  fieldCount={current.fieldCount}
+                  onOpen={() => openFormResponse(current.id, response.id)}
+                />
               </li>
             ))}
           </ul>

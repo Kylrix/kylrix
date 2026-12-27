@@ -30,6 +30,7 @@ export type OpenCrudLogsOptions = {
 export type ObjectSidebarContextValue = {
   openDetail: (kind: ObjectKind, id: string, options?: OpenDetailOptions) => void
   openCrudLogs: (kind: ObjectKind, id: string, options?: OpenCrudLogsOptions) => void
+  openFormResponse: (formId: string, responseId: string) => void
   openCollaboratorKeys: (resourceType: string, resourceId: string, title?: string) => void
   openEnvPrune: (id: string, title?: string) => void
   confirmDelete: (options: ConfirmDeleteOptions) => void

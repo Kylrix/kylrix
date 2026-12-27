@@ -1,5 +1,5 @@
 import { ulid } from '@kylrix/protocol'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ObjectOverflowButton } from '../context-menu/ObjectOverflowButton'
 import {
   Check,
@@ -18,7 +18,7 @@ import {
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { MarkdownContent } from '../markdown/MarkdownContent'
 import { SidebarCard, SidebarFrame } from '../sidebar/SidebarChrome'
-import { formatDateLabel, formatRelativeTime } from '../../lib/format'
+import { formatRelativeTime } from '../../lib/format'
 import type { Form, FormDetail, FormField, FormResponse } from '../../server/forms'
 import { getFormDetail, listFormResponses } from '../../server/forms'
 import { readCacheEntry, readCacheSync, writeCache } from '../../lib/offline/store'
@@ -40,6 +40,7 @@ import { useObjectSidebar } from '../sidebar/object-sidebar-context'
 import { discardObjectAgentSessions } from '../../server/object-agent-sessions'
 import { FormAnswerControl } from './FormAnswerControl'
 import { FormComposer } from './FormComposer'
+import { FormResponseCard } from './FormResponseCard'
 
 type Tab = 'responses' | 'overview' | 'fields' | 'preview'
 
@@ -58,7 +59,7 @@ function fieldsFromLocal(form: LocalForm): FormField[] {
 
 export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: string }) {
   const { openShare } = useShareSidebar()
-  const { openCrudLogs } = useObjectSidebar()
+  const { openCrudLogs, openFormResponse } = useObjectSidebar()
   const initialDetail =
     readCacheSync<FormDetail>(`form:${id}`)?.items.find((row) => row.id === id) ?? null
   const initialListHit = readCacheSync<Form>('forms')?.items.find((row) => row.id === id) ?? null
@@ -231,12 +232,6 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     window.addEventListener('kylrix-remote-change', onRemote)
     return () => window.removeEventListener('kylrix-remote-change', onRemote)
   }, [id])
-
-  const labelById = useMemo(() => {
-    const map = new Map<string, string>()
-    for (const field of form?.fields ?? []) map.set(field.id, field.label)
-    return map
-  }, [form])
 
   const liveForm = useLiveObjectRow<FormDetail & LocalForm>('form', id, `form:${id}`)
   useEffect(() => {
@@ -596,28 +591,14 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                 )
               ) : (
                 responses.map((response, index) => (
-                  <SidebarCard key={response.id} className="flex flex-col gap-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-white">
-                        Response {responses.length - index}
-                      </span>
-                      <span className="font-mono text-[10px] text-white">
-                        {formatDateLabel(response.createdAt)}
-                      </span>
-                    </div>
-                    {Object.entries(response.answers).map(([key, value]) => (
-                      <div key={key} className="flex flex-col gap-0.5">
-                        <span className="font-mono text-[10px] text-white">
-                          {labelById.get(key) ?? key}
-                        </span>
-                        {value ? (
-                          <MarkdownContent content={value} className="text-sm" />
-                        ) : (
-                          <span className="text-sm text-white">-</span>
-                        )}
-                      </div>
-                    ))}
-                  </SidebarCard>
+                  <FormResponseCard
+                    key={response.id}
+                    response={response}
+                    index={index}
+                    total={responses.length}
+                    fieldCount={form.fieldCount}
+                    onOpen={() => openFormResponse(form.id, response.id)}
+                  />
                 ))
               )}
             </div>

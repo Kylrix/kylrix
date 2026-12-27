@@ -512,6 +512,43 @@ export const __serverFn_getFormDetail_handler = async ({ data }: { data: ReturnT
   }
 export const getFormDetail = createServerFn({ method: 'GET' }).validator(__serverFn_getFormDetail_validator).handler(__serverFn_getFormDetail_handler)
 
+export const __serverFn_getFormResponse_validator = (input: { formId: string; responseId: string }) => ({
+    formId: String(input.formId),
+    responseId: String(input.responseId),
+  })
+export const __serverFn_getFormResponse_handler = async ({ data }: { data: ReturnType<typeof __serverFn_getFormResponse_validator> }): Promise<FormResponse | null> => {
+    const userId = await currentUserId()
+    if (!userId) return null
+
+    const scope = await formReadScope(userId)
+
+    const owned = await db
+      .select({ id: forms.id, userId: forms.userId, workspaceId: forms.workspaceId })
+      .from(forms)
+      .where(and(eq(forms.id, data.formId), scope))
+      .limit(1)
+    if (owned.length === 0) return null
+    if (!(await formRowReadable(userId, owned[0]))) return null
+
+    const rows = await db
+      .select({
+        id: formResponses.id,
+        rawDataJson: sql<string | null>`${formResponses.dataJson}`,
+        createdAt: formResponses.createdAt,
+      })
+      .from(formResponses)
+      .where(and(eq(formResponses.formId, data.formId), eq(formResponses.id, data.responseId)))
+      .limit(1)
+    const row = rows.at(0)
+    if (!row) return null
+    return {
+      id: row.id,
+      createdAt: row.createdAt,
+      answers: parseStoredAnswers(row.rawDataJson),
+    }
+  }
+export const getFormResponse = createServerFn({ method: 'GET' }).validator(__serverFn_getFormResponse_validator).handler(__serverFn_getFormResponse_handler)
+
 export const __serverFn_listFormResponses_validator = (input: { formId: string }) => ({ formId: String(input.formId) })
 export const __serverFn_listFormResponses_handler = async ({ data }: { data: ReturnType<typeof __serverFn_listFormResponses_validator> }): Promise<FormResponse[]> => {
     const userId = await currentUserId()

@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { useNativeSidebar } from './NativeSidebar'
 import { ObjectCrudSidebar } from './ObjectCrudSidebar'
 import { ObjectCrudLogsSidebar } from './ObjectCrudLogsSidebar'
+import { FormResponseDetailSidebar } from '../forms/FormResponseDetailSidebar'
 import { ObjectSidebarContext } from './object-sidebar-context'
 import type {
   ConfirmDeleteOptions,
@@ -70,6 +71,25 @@ export function ObjectSidebarProvider({ children }: { children: ReactNode }) {
     [sidebar],
   )
 
+  const openFormResponse = useCallback(
+    (formId: string, responseId: string) => {
+      sidebar.push({
+        key: `form-response-${formId}-${responseId}`,
+        width: 520,
+        presentation: 'bottom',
+        mobileHeight: 92,
+        render: (api) => (
+          <FormResponseDetailSidebar
+            api={api}
+            formId={formId}
+            responseId={responseId}
+          />
+        ),
+      })
+    },
+    [sidebar],
+  )
+
   const openCollaboratorKeys = useCallback(
     (resourceType: string, resourceId: string, title?: string) => {
       const key = `collaborator-keys-${resourceType}-${resourceId}`
@@ -126,8 +146,22 @@ export function ObjectSidebarProvider({ children }: { children: ReactNode }) {
   )
 
   const value = useMemo(
-    () => ({ openDetail, openCrudLogs, openCollaboratorKeys, openEnvPrune, confirmDelete }),
-    [openDetail, openCrudLogs, openCollaboratorKeys, openEnvPrune, confirmDelete],
+    () => ({
+      openDetail,
+      openCrudLogs,
+      openFormResponse,
+      openCollaboratorKeys,
+      openEnvPrune,
+      confirmDelete,
+    }),
+    [
+      openDetail,
+      openCrudLogs,
+      openFormResponse,
+      openCollaboratorKeys,
+      openEnvPrune,
+      confirmDelete,
+    ],
   )
 
   return <ObjectSidebarContext.Provider value={value}>{children}</ObjectSidebarContext.Provider>
