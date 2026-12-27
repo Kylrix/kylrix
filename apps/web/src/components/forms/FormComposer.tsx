@@ -195,6 +195,8 @@ function FormComposerContent({
   const draftObjectIdRef = useRef(editForm?.id ?? ulid())
   const aiUsedRef = useRef(false)
   const timerRef = useRef<number | null>(null)
+  const dirtyRef = useRef(false)
+  const skipInitialAutosaveRef = useRef(true)
   const valuesRef = useRef({ title, description, fields, isPoll, pollPublicVotes, workspaceId })
   valuesRef.current = { title, description, fields, isPoll, pollPublicVotes, workspaceId }
 
