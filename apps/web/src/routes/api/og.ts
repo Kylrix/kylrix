@@ -7,7 +7,7 @@ export const Route = createFileRoute('/api/og')({
         const url = new URL(request.url)
         const kind = url.searchParams.get('kind') ?? 'brand'
         if (kind === 'form') {
-          return Response.redirect(new URL('/og-image-card.png', url).toString(), 302)
+          return Response.redirect(new URL('/og-image-form.png', url).toString(), 302)
         }
         const id = url.searchParams.get('id') ?? ''
         const slug = url.searchParams.get('slug') ?? ''
