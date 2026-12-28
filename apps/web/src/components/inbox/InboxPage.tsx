@@ -1435,7 +1435,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
         content,
         isEncrypted: message.isEncrypted,
         updatedAt: now,
-        pendingAction: base.pendingAction === 'create' ? 'create' : 'update',
+        pendingAction: stored?.pendingAction === 'create' ? 'create' : 'update',
       })
       if (selectedConversation?.lastMessageId === message.id) {
         await saveLocalInboxConversation({
@@ -1492,7 +1492,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
         content,
         isEncrypted: reply.isEncrypted,
         updatedAt: now,
-        pendingAction: base.pendingAction === 'create' ? 'create' : 'update',
+        pendingAction: stored?.pendingAction === 'create' ? 'create' : 'update',
       })
       if (
         selectedConversation &&
