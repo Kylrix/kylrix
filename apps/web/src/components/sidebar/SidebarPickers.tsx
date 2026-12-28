@@ -7,9 +7,7 @@ import {
   ChevronRight,
   Clock,
   MapPin,
-  Plus,
   Search,
-  Tag as TagIcon,
   Trash2,
   Video,
 } from 'lucide-react'
@@ -21,7 +19,6 @@ import {
   SidebarGhostButton,
   SIDEBAR_INPUT,
 } from './SidebarChrome'
-import { listTags } from '../../server/tags'
 
 const SIDEBAR_INPUT_NESTED = SIDEBAR_INPUT.replace('bg-[var(--ob-surface)]', 'bg-[var(--ob-canvas)]')
 
@@ -36,7 +33,6 @@ export type LocationPickerMessage = {
   location: string
   meetingUrl: string
 }
-export type TagPickerMessage = { type: 'tags-picked'; tags: string[] }
 
 export type ChoiceOption = {
   value: string
@@ -586,166 +582,6 @@ export function LocationPickerLayer({
             className={SIDEBAR_INPUT_NESTED}
           />
         </label>
-      </div>
-    </SidebarFrame>
-  )
-}
-
-export function TagPickerLayer({
-  api,
-  parentKey,
-  value,
-  accent = '#6366F1',
-}: {
-  api: SidebarLayerApi
-  parentKey: string
-  value: string[]
-  accent?: string
-}) {
-  const [selected, setSelected] = useState<string[]>(value)
-  const [suggestions, setSuggestions] = useState<string[]>([])
-  const [draft, setDraft] = useState('')
-
-  useEffect(() => {
-    const state = { cancelled: false }
-    void listTags()
-      .then((rows) => {
-        if (state.cancelled) return
-        setSuggestions(rows.map((row) => row.tag).slice(0, 30))
-      })
-      .catch(() => {
-        if (!state.cancelled) setSuggestions([])
-      })
-    return () => {
-      state.cancelled = true
-    }
-  }, [])
-
-  const toggle = (tag: string) => {
-    setSelected((current) =>
-      current.some((entry) => entry.toLowerCase() === tag.toLowerCase())
-        ? current.filter((entry) => entry.toLowerCase() !== tag.toLowerCase())
-        : [...current, tag],
-    )
-  }
-
-  const addDraft = () => {
-    const clean = draft.trim().slice(0, 40)
-    if (!clean) return
-    setSelected((current) =>
-      current.some((entry) => entry.toLowerCase() === clean.toLowerCase())
-        ? current
-        : [...current, clean],
-    )
-    setDraft('')
-  }
-
-  const apply = () => {
-    api.send(parentKey, { type: 'tags-picked', tags: selected } satisfies TagPickerMessage)
-    api.close()
-  }
-
-  return (
-    <SidebarFrame
-      icon={<TagIcon size={15} />}
-      accent={accent}
-      title="Select tags"
-      onClose={() => api.close()}
-      footer={
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] font-mono text-white">
-            {selected.length} selected
-          </span>
-          <div className="flex items-center gap-2">
-            <SidebarGhostButton onClick={() => api.close()}>Cancel</SidebarGhostButton>
-            <SidebarDoneButton onClick={apply} label="Apply" accent={accent} />
-          </div>
-        </div>
-      }
-    >
-      <div className="flex flex-col gap-3">
-        <div className="flex items-center gap-2">
-          <input
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') {
-                event.preventDefault()
-                addDraft()
-              }
-            }}
-            placeholder="Create a tag"
-            maxLength={40}
-            className={SIDEBAR_INPUT_NESTED}
-          />
-          <button
-            type="button"
-            onClick={addDraft}
-            disabled={!draft.trim()}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-dashed border-[var(--ob-border-strong)] bg-[var(--ob-canvas)] text-white hover:border-[var(--ob-border-strong)] hover:text-white disabled:opacity-40"
-            aria-label="Add tag"
-          >
-            <Plus size={15} />
-          </button>
-        </div>
-
-        {selected.length > 0 && (
-          <div className="flex flex-wrap gap-1.5">
-            {selected.map((tag) => (
-              <button
-                key={tag}
-                type="button"
-                onClick={() => toggle(tag)}
-                className="rounded-full border px-2.5 py-1 text-[11px] font-bold"
-                style={{
-                  borderColor: `color-mix(in srgb, ${resolveAccent(accent)} 33%, transparent)`,
-                  backgroundColor: `color-mix(in srgb, ${resolveAccent(accent)} 13%, transparent)`,
-                  color: 'var(--ob-text-strong)',
-                }}
-              >
-                {tag} ×
-              </button>
-            ))}
-          </div>
-        )}
-
-        <div className="flex flex-col gap-1">
-          <span className="text-[10px] font-mono font-bold tracking-widest text-white uppercase">
-            Your tags
-          </span>
-          {suggestions.length === 0 ? (
-            <p className="py-6 text-center text-xs text-white">
-              No saved tags yet. Type one above to create it.
-            </p>
-          ) : (
-            <div className="flex flex-col gap-1">
-              {suggestions.map((tag) => {
-                const isSelected = selected.some(
-                  (entry) => entry.toLowerCase() === tag.toLowerCase(),
-                )
-                return (
-                  <button
-                    key={tag}
-                    type="button"
-                    onClick={() => toggle(tag)}
-                    className={`flex items-center justify-between rounded-xl border px-3 py-2 text-left text-xs font-bold transition-colors ${
-                      isSelected
-                        ? 'border-[var(--ob-border-strong)] bg-[var(--ob-canvas)] text-white'
-                        : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white hover:border-[var(--ob-border-strong)] hover:text-white'
-                    }`}
-                  >
-                    <span className="truncate">{tag}</span>
-                    {isSelected && (
-                      <span className="text-[10px] font-mono text-white">
-                        Selected
-                      </span>
-                    )}
-                  </button>
-                )
-              })}
-            </div>
-          )}
-        </div>
       </div>
     </SidebarFrame>
   )

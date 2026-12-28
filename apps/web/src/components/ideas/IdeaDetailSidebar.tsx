@@ -3,15 +3,13 @@ import { ObjectOverflowButton } from '../context-menu/ObjectOverflowButton'
 import { ObjectHistoryControls } from '../sidebar/ObjectHistoryControls'
 import { FileText, Globe, Pin, Tag as TagIcon, X } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
-import { useNativeSidebar } from '../sidebar/NativeSidebar'
 import {
   SidebarCard,
   SidebarFrame,
   SidebarLabel,
   SidebarTitleField,
 } from '../sidebar/SidebarChrome'
-import { TagPickerLayer } from '../sidebar/SidebarPickers'
-import type { TagPickerMessage } from '../sidebar/SidebarPickers'
+import { useTagDrawer } from '../sidebar/TagDrawer'
 import { formatRelativeTime } from '../../lib/format'
 import { getIdea } from '../../server/ideas'
 import type { Idea } from '../../server/ideas'
@@ -54,7 +52,6 @@ function dirtyFields(
 }
 
 export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: string }) {
-  const sidebar = useNativeSidebar()
   const { openShare } = useShareSidebar()
   const initialCached = readCacheSync<Idea>('ideas')?.items.find((row) => row.id === id) ?? null
   const [idea, setIdea] = useState<IdeaView | null>(initialCached)
@@ -72,6 +69,7 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   const timerRef = useRef<number | null>(null)
   const pendingPatchRef = useRef<IdeaPatch | null>(null)
   const dirtyRef = useRef(false)
+  const tagWritesRef = useRef<Promise<void>>(Promise.resolve())
 
   const persistIdea = async (patch: IdeaPatch, typing = false) => {
     const base = ideaRef.current
@@ -266,15 +264,6 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     }
   }, [])
 
-  useEffect(
-    () =>
-      api.subscribe((payload) => {
-        const message = payload as TagPickerMessage
-        void mutate({ tags: message.tags })
-      }),
-    [api, idea, busy],
-  )
-
   const mutate = async (patch: IdeaPatch) => {
     if (!ideaRef.current || busy) return
     setBusy(true)
@@ -285,22 +274,27 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     }
   }
 
-  const openTagPicker = (target: IdeaView) => {
-    sidebar.push({
-      key: 'tag-picker',
-      width: 440,
-      presentation: 'bottom',
-      mobileHeight: 78,
-      render: (pickerApi) => (
-        <TagPickerLayer
-          api={pickerApi}
-          parentKey={api.key}
-          value={target.tags}
-          accent="#6366F1"
-        />
-      ),
-    })
+  const applyTags = (next: string[]) => {
+    const base = ideaRef.current
+    if (!base) return
+    const local = buildPendingIdeaUpdate(base, { tags: next })
+    ideaRef.current = local
+    setIdea(local)
+    setSaved(true)
+    tagWritesRef.current = tagWritesRef.current
+      .then(async () => {
+        await saveLocalIdea(local)
+        await enqueuePending('idea', local.id, 'upsert')
+        nudgeSync()
+      })
+      .catch(() => undefined)
   }
+
+  const openTagPicker = useTagDrawer({
+    value: idea?.tags ?? [],
+    onChange: applyTags,
+    accent: '#6366F1',
+  })
 
   const remove = async () => {
     const current = ideaRef.current
@@ -461,7 +455,7 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               <SidebarLabel>Tags</SidebarLabel>
               <button
                 type="button"
-                onClick={() => openTagPicker(idea)}
+                onClick={() => openTagPicker()}
                 className="text-[10px] font-mono font-bold tracking-wider text-white uppercase transition-colors hover:text-white"
               >
                 + Add tag
@@ -473,7 +467,7 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                   key={tag}
                   type="button"
                   onClick={() =>
-                    void mutate({ tags: idea.tags.filter((entry) => entry !== tag) })
+                    applyTags((ideaRef.current?.tags ?? []).filter((entry) => entry !== tag))
                   }
                   className="inline-flex items-center gap-1.5 rounded-lg border border-[#6366F1]/40 bg-[var(--ob-surface)] px-2.5 py-1 font-mono text-[10px] font-extrabold text-white uppercase transition-colors"
                 >
@@ -484,7 +478,7 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               {idea.tags.length === 0 && (
                 <button
                   type="button"
-                  onClick={() => openTagPicker(idea)}
+                  onClick={() => openTagPicker()}
                   className="flex w-full items-center gap-2 rounded-xl border border-dashed border-[var(--ob-border)] px-3 py-2 text-xs text-white transition-all hover:border-[#6366F1]/30 hover:text-white"
                 >
                   <TagIcon size={13} className="text-white" />

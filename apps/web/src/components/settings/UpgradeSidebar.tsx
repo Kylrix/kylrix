@@ -33,25 +33,62 @@ const PLANS = [
   },
 ] as const
 
+export type UpgradeFeature = 'form' | 'idea'
+
+const UPGRADE_COPY: Record<
+  UpgradeFeature,
+  {
+    key: string
+    subtitle: string
+    title: string
+    description: string
+    chips: string[]
+    note: string
+  }
+> = {
+  form: {
+    key: 'form-ai-upgrade',
+    subtitle: 'Upgrade to draft forms with AI',
+    title: 'Unlock AI form creation',
+    description:
+      'Describe the form or poll you want and Kylrix drafts questions, options, and structure in the live preview. Refine it with follow-up prompts until it is ready.',
+    chips: ['Agentic edits', 'Live preview', 'Polls & forms'],
+    note: 'Close this drawer to keep your typed prompt. Upgrading unlocks AI form creation whenever you send a prompt, and your form draft is saved locally as you work.',
+  },
+  idea: {
+    key: 'idea-ai-upgrade',
+    subtitle: 'Upgrade to draft ideas with AI',
+    title: 'Unlock AI idea creation',
+    description:
+      'Describe the idea you want and Kylrix drafts a clear title, useful Markdown content, and relevant tags in the live preview. Refine it with follow-up prompts until it is ready.',
+    chips: ['Agentic edits', 'Live preview', 'Smart tags'],
+    note: 'Close this drawer to keep your typed prompt. Upgrading unlocks AI idea creation whenever you send a prompt, and your idea draft is saved locally as you work.',
+  },
+}
+
 export function UpgradeSidebar({
   open,
   onClose,
+  feature = 'form',
 }: {
   open: boolean
   onClose: () => void
+  feature?: UpgradeFeature
 }) {
+  const copy = UPGRADE_COPY[feature]
   useSidebarPanel(open, {
-    key: 'form-ai-upgrade',
+    key: copy.key,
     width: 460,
     presentation: 'bottom',
     mobileHeight: 82,
     onClose,
-    render: (api) => <UpgradeContent api={api} />,
+    render: (api) => <UpgradeContent api={api} feature={feature} />,
   })
   return null
 }
 
-function UpgradeContent({ api }: { api: SidebarLayerApi }) {
+function UpgradeContent({ api, feature }: { api: SidebarLayerApi; feature: UpgradeFeature }) {
+  const copy = UPGRADE_COPY[feature]
   const navigate = useNavigate()
 
   const goToCheckout = async (planId: 'PRO_MONTH' | 'TEAMS_MONTH') => {
@@ -72,7 +109,7 @@ function UpgradeContent({ api }: { api: SidebarLayerApi }) {
       icon={<Sparkles size={15} />}
       accent={ACCENT}
       title="Create with AI"
-      subtitle="Upgrade to draft forms with AI"
+      subtitle={copy.subtitle}
       onClose={() => api.close()}
       bodyClassName="p-4"
       footer={
@@ -102,16 +139,15 @@ function UpgradeContent({ api }: { api: SidebarLayerApi }) {
                 Pro &amp; Teams
               </p>
               <h3 className="m-0 mt-1 text-base leading-tight font-black text-white [font-family:var(--font-display)]">
-                Unlock AI form creation
+                {copy.title}
               </h3>
               <p className="m-0 mt-1.5 text-xs leading-5 font-medium text-white">
-                Describe the form or poll you want and Kylrix drafts questions, options, and
-                structure in the live preview. Refine it with follow-up prompts until it is ready.
+                {copy.description}
               </p>
             </div>
           </div>
           <div className="mt-3.5 flex flex-wrap gap-2">
-            {['Agentic edits', 'Live preview', 'Polls & forms'].map((label) => (
+            {copy.chips.map((label) => (
               <span
                 key={label}
                 className="inline-flex items-center rounded-full border border-white/[0.16] bg-[var(--ob-surface)] px-2.5 py-1 text-[10px] font-bold text-white"
@@ -144,10 +180,10 @@ function UpgradeContent({ api }: { api: SidebarLayerApi }) {
               </span>
             </div>
             <ul className="m-0 mt-3 flex list-none flex-col gap-2 p-0">
-              {plan.features.map((feature) => (
-                <li key={feature} className="flex items-start gap-2 text-[11px] leading-5 text-white">
+              {plan.features.map((item) => (
+                <li key={item} className="flex items-start gap-2 text-[11px] leading-5 text-white">
                   <Check size={13} className="mt-0.5 shrink-0" />
-                  <span>{feature}</span>
+                  <span>{item}</span>
                 </li>
               ))}
             </ul>
@@ -162,10 +198,7 @@ function UpgradeContent({ api }: { api: SidebarLayerApi }) {
           </section>
         ))}
 
-        <p className="m-0 px-1 text-[11px] leading-5 text-white">
-          Close this drawer to keep your typed prompt. Upgrading unlocks AI form creation whenever
-          you send a prompt, and your form draft is saved locally as you work.
-        </p>
+        <p className="m-0 px-1 text-[11px] leading-5 text-white">{copy.note}</p>
       </div>
     </SidebarFrame>
   )

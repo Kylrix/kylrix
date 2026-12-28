@@ -10,14 +10,9 @@ import {
 } from '../sidebar/SidebarChrome'
 import { TITLE_LIMITS, useAutoTitle } from '../sidebar/useAutoTitle'
 import { MarkdownEditor } from '../markdown/MarkdownEditor'
-import {
-  DatePickerLayer,
-  TagPickerLayer,
-} from '../sidebar/SidebarPickers'
-import type {
-  DatePickerMessage,
-  TagPickerMessage,
-} from '../sidebar/SidebarPickers'
+import { DatePickerLayer } from '../sidebar/SidebarPickers'
+import type { DatePickerMessage } from '../sidebar/SidebarPickers'
+import { useTagDrawer } from '../sidebar/TagDrawer'
 import type { Goal } from '../../server/goals'
 import {
   buildLocalGoal,
@@ -61,14 +56,10 @@ function GoalComposerContent({
     () =>
       api.subscribe((payload) => {
         if (!payload || typeof payload !== 'object') return
-        const message = payload as Partial<DatePickerMessage | TagPickerMessage>
+        const message = payload as Partial<DatePickerMessage>
         if (message.type === 'date-picked') {
           const value = message.value
           setDueDate(value ? new Date(`${value}T12:00:00`).toISOString() : '')
-          return
-        }
-        if (message.type === 'tags-picked' && Array.isArray(message.tags)) {
-          setTags(message.tags)
         }
       }),
     [api],
@@ -189,22 +180,11 @@ function GoalComposerContent({
     })
   }
 
-  const openTagPicker = () => {
-    sidebar.push({
-      key: 'tag-picker',
-      width: 440,
-      presentation: 'bottom',
-      mobileHeight: 78,
-      render: (pickerApi) => (
-        <TagPickerLayer
-          api={pickerApi}
-          parentKey={api.key}
-          value={tags}
-          accent="#A855F7"
-        />
-      ),
-    })
-  }
+  const openTagPicker = useTagDrawer({
+    value: tags,
+    onChange: setTags,
+    accent: '#A855F7',
+  })
 
   return (
     <SidebarFrame

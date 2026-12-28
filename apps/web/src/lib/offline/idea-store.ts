@@ -39,6 +39,7 @@ export async function restoreLocalIdea(id: string): Promise<void> {
 }
 
 export function buildLocalIdea(input: {
+  id?: string
   title?: string
   content?: string
   workspaceId?: string | null
@@ -54,7 +55,7 @@ export function buildLocalIdea(input: {
     content.trim().split('\n')[0]?.slice(0, 206) ||
     'Untitled'
   return {
-    id: ulid(),
+    id: input.id?.trim() || ulid(),
     title,
     content,
     summary: null,
