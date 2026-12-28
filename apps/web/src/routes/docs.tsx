@@ -157,7 +157,8 @@ function DocsPage() {
               read, write, or admin access level.
             </p>
             <p>
-              Create them from any object&apos;s Scoped keys panel, from the CLI with{' '}
+              Create them from Settings → Developers → Scoped keys, from any object&apos;s Scoped
+              keys panel (locked to that single object), from the CLI with{' '}
               <code>kylrix collaborators key &lt;itemId&gt; --permission read|write|admin</code>, or
               over REST/MCP with <code>POST /collaborators/tokens</code> (scope{' '}
               <code>collaborators:write</code>) or <code>create_collaborator_token</code>. Pass a{' '}

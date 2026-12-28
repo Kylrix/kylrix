@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Check, Copy, KeyRound, Plus, RefreshCw, Trash2, X } from 'lucide-react'
+import { Check, Copy, KeyRound, Lock, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import {
   SidebarCard,
@@ -11,12 +11,10 @@ import {
 } from '../sidebar/SidebarChrome'
 import {
   createCollaboratorToken,
-  listCollaboratorObjects,
   listCollaboratorTokensForObject,
   revokeCollaboratorToken,
   updateCollaboratorToken,
 } from '../../server/access'
-import type { CollaboratorObjectOption } from '../../server/access'
 import type { TokenView } from '../../server/pats'
 
 type KeyAccess = 'viewer' | 'editor' | 'admin'
@@ -86,11 +84,6 @@ export function CollaboratorKeysSidebar({
   const [minted, setMinted] = useState<{ token: string; view: TokenView } | null>(null)
   const [copied, setCopied] = useState(false)
   const [confirmRevokeId, setConfirmRevokeId] = useState<string | null>(null)
-  const [objectOptions, setObjectOptions] = useState<CollaboratorObjectOption[]>([])
-  const [targets, setTargets] = useState<Array<{ resourceType: string; resourceId: string }>>([
-    { resourceType, resourceId },
-  ])
-  const [targetQuery, setTargetQuery] = useState('')
 
   const load = useCallback(
     async (soft = false) => {
@@ -114,56 +107,6 @@ export function CollaboratorKeysSidebar({
     void load()
   }, [load])
 
-  useEffect(() => {
-    let active = true
-    void listCollaboratorObjects()
-      .then((rows) => {
-        if (active) setObjectOptions(rows)
-      })
-      .catch(() => {
-        // object picker stays limited to the current item if the catalog fails to load
-      })
-    return () => {
-      active = false
-    }
-  }, [])
-
-  const targetKey = (type: string, id: string) => `${type}:${id}`
-  const selectedKeys = new Set(targets.map((target) => targetKey(target.resourceType, target.resourceId)))
-  const optionByKey = new Map(
-    objectOptions.map((option) => [targetKey(option.resourceType, option.resourceId), option]),
-  )
-  const filteredOptions = objectOptions
-    .filter((option) => !selectedKeys.has(targetKey(option.resourceType, option.resourceId)))
-    .filter((option) => {
-      const query = targetQuery.trim().toLowerCase()
-      if (!query) return true
-      return (
-        option.title.toLowerCase().includes(query) ||
-        option.subtitle.toLowerCase().includes(query) ||
-        option.resourceType.toLowerCase().includes(query)
-      )
-    })
-    .slice(0, 8)
-
-  const targetLabel = (target: { resourceType: string; resourceId: string }) => {
-    const option = optionByKey.get(targetKey(target.resourceType, target.resourceId))
-    if (option) return option.title
-    return title || resourceId
-  }
-
-  const addTarget = (option: CollaboratorObjectOption) => {
-    setTargets((current) => [
-      ...current,
-      { resourceType: option.resourceType, resourceId: option.resourceId },
-    ])
-    setTargetQuery('')
-  }
-
-  const removeTarget = (index: number) => {
-    setTargets((current) => current.filter((_, i) => i !== index))
-  }
-
   const mint = async () => {
     setMinting(true)
     setError(null)
@@ -171,9 +114,9 @@ export function CollaboratorKeysSidebar({
       const created = await createCollaboratorToken({
         data: {
           name: name.trim(),
-          resourceType: targets[0].resourceType,
-          resourceId: targets[0].resourceId,
-          resources: targets,
+          resourceType,
+          resourceId,
+          resources: [{ resourceType, resourceId }],
           permission: access,
           expiresInDays: expiryDays,
         },
@@ -262,8 +205,8 @@ export function CollaboratorKeysSidebar({
               <span>New scoped key created</span>
             </div>
             <div className="mb-2 text-[11px] text-white">
-              Copy it now. It will not be shown again. It only works for the selected{' '}
-              {targets.length === 1 ? 'object' : 'objects'} and can be used to sign in to the CLI.
+              Copy it now. It will not be shown again. It only works for this object and can be
+              used to sign in to the CLI.
             </div>
             <div className="flex items-start gap-2">
               <code className="min-w-0 flex-1 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-2 font-mono text-[11px] break-all text-white">
@@ -299,63 +242,26 @@ export function CollaboratorKeysSidebar({
             </div>
             <div>
               <span className="mb-1.5 block text-[11px] font-medium text-white">
-                Objects this key can access
+                This key can access
               </span>
-              <div className="flex flex-col gap-1.5">
-                {targets.map((target, index) => (
-                  <div
-                    key={targetKey(target.resourceType, target.resourceId)}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-1.5"
-                  >
-                    <div className="min-w-0">
-                      <div className="truncate text-[11px] font-semibold text-white">
-                        {targetLabel(target)}
-                      </div>
-                      <div className="truncate font-mono text-[10px] text-white">
-                        {target.resourceType.replace(/_/g, ' ')} · {target.resourceId}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => removeTarget(index)}
-                      disabled={targets.length <= 1}
-                      aria-label="Remove object from this key"
-                      className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[var(--ob-border)] text-white transition-colors hover:border-[var(--ob-border-strong)] hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
-                    >
-                      <X size={12} />
-                    </button>
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-2">
+                <div className="min-w-0">
+                  <div className="truncate text-[11px] font-semibold text-white">
+                    {title || resourceId}
                   </div>
-                ))}
-              </div>
-              <input
-                value={targetQuery}
-                onChange={(event) => setTargetQuery(event.target.value)}
-                placeholder="Search notes, goals, events, vault items…"
-                className={`${SIDEBAR_INPUT} mt-2`}
-              />
-              {filteredOptions.length > 0 && (
-                <div className="mt-1.5 flex max-h-40 flex-col gap-1 overflow-y-auto rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-1">
-                  {filteredOptions.map((option) => (
-                    <button
-                      key={targetKey(option.resourceType, option.resourceId)}
-                      type="button"
-                      onClick={() => addTarget(option)}
-                      className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-transparent px-2 py-1.5 text-left transition-colors hover:border-[var(--ob-border)] hover:bg-[var(--ob-canvas)]"
-                    >
-                      <span className="min-w-0">
-                        <span className="block truncate text-[11px] font-semibold text-white">
-                          {option.title}
-                        </span>
-                        <span className="block truncate text-[10px] text-white">
-                          {option.resourceType.replace(/_/g, ' ')}
-                          {option.subtitle ? ` · ${option.subtitle}` : ''}
-                        </span>
-                      </span>
-                      <Plus size={12} className="shrink-0 text-white" />
-                    </button>
-                  ))}
+                  <div className="truncate font-mono text-[10px] text-white">
+                    {resourceType.replace(/_/g, ' ')} · {resourceId}
+                  </div>
                 </div>
-              )}
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2 py-1 font-mono text-[9px] font-bold tracking-wider text-white uppercase">
+                  <Lock size={10} />
+                  Locked
+                </span>
+              </div>
+              <p className="mt-1.5 text-[10px] leading-4 text-white">
+                Object-level keys stay limited to this item. Create multi-object keys in Settings →
+                Developers → Scoped keys.
+              </p>
             </div>
             <div>
               <span className="mb-1.5 block text-[11px] font-medium text-white">
@@ -398,10 +304,7 @@ export function CollaboratorKeysSidebar({
                 ))}
               </div>
             </div>
-            <SidebarPrimaryButton
-              onClick={() => void mint()}
-              disabled={minting || targets.length === 0}
-            >
+            <SidebarPrimaryButton onClick={() => void mint()} disabled={minting}>
               <Plus size={14} />
               <span>{minting ? 'Creating…' : 'Create scoped key'}</span>
             </SidebarPrimaryButton>
@@ -424,7 +327,7 @@ export function CollaboratorKeysSidebar({
             <SidebarCard>
               <div className="text-xs text-white">
                 No scoped keys for this item yet. Create one above to grant read, write, or admin
-                access to this object and any other objects you select.
+                access to this object.
               </div>
             </SidebarCard>
           )}

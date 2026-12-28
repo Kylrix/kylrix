@@ -95,6 +95,7 @@ import { TelegramManageSidebar } from '../components/settings/TelegramManageSide
 import { BillingPanel } from '../components/settings/BillingPanel'
 import { CreateTokenSidebar } from '../components/settings/CreateTokenSidebar'
 import { OAuthClientsSettings } from '../components/settings/OAuthClientsSettings'
+import { ScopedKeysSettings } from '../components/settings/ScopedKeysSettings'
 import type { OAuthClientSummary } from '../server/oauth-clients'
 import { listOAuthClients } from '../server/oauth-clients'
 
@@ -149,7 +150,7 @@ const SETTINGS_TABS = [
     label: 'Developers',
     icon: Terminal,
     section: 'Developers',
-    description: 'OAuth clients for third-party apps, agent keys, and API access.',
+    description: 'OAuth clients for third-party apps, agent keys, scoped keys, and API access.',
   },
   {
     key: 'audit',
@@ -1137,8 +1138,8 @@ function SettingsPage() {
                   Developers
                 </h2>
                 <p className="mt-1 text-xs font-semibold text-white">
-                  OAuth clients for third-party apps, agent keys for scripts and agents, and API
-                  access.
+                  OAuth clients for third-party apps, agent keys for scripts and agents, scoped
+                  keys for exact objects, and API access.
                 </p>
               </div>
               {!user ? (
@@ -1169,6 +1170,32 @@ function SettingsPage() {
                         Read the API guide
                       </Link>
                     </div>
+                  </SettingsCard>
+                  <SettingsCard variant="inset">
+                    <SettingsHeading
+                      icon={KeyRound}
+                      tone="emerald"
+                      title="Scoped keys"
+                      description="Discrete keys limited to the exact objects you select by type and ID. Each key is shown once, so copy it before you leave."
+                    />
+                    <ScopedKeysSettings
+                      initialKeys={tokens.filter(
+                        (token) => token.category === 'collaborator_token',
+                      )}
+                      onKeysChange={(nextKeys) => {
+                        setSettingsData((previous) => {
+                          const regularTokens = previous.tokens.filter(
+                            (token) => token.category !== 'collaborator_token',
+                          )
+                          const updated = {
+                            ...previous,
+                            tokens: [...nextKeys, ...regularTokens],
+                          }
+                          void writeCache(settingsCacheKey(user.id), [updated])
+                          return updated
+                        })
+                      }}
+                    />
                   </SettingsCard>
                 </>
               )}
