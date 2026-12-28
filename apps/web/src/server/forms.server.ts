@@ -288,6 +288,8 @@ export const __serverFn_createForm_validator = (input: {
       allowResponseEdit?: boolean | null
       allowMultipleSubmissions?: boolean | null
       closesAt?: string | null
+      isPublic?: boolean
+      isClosed?: boolean
     }) => ({
       id: input.id ? String(input.id).slice(0, 64) : undefined,
       title: String(input.title ?? '').trim().slice(0, 200),
@@ -330,6 +332,8 @@ export const __serverFn_createForm_validator = (input: {
           : normalizeAllowMultipleSubmissions(input.allowMultipleSubmissions),
       closesAt:
         input.closesAt === undefined ? undefined : normalizeFormClosesAt(input.closesAt),
+      isPublic: input.isPublic === undefined ? undefined : Boolean(input.isPublic),
+      isClosed: input.isClosed === undefined ? undefined : Boolean(input.isClosed),
     })
 export const __serverFn_createForm_handler = async ({ data }: { data: ReturnType<typeof __serverFn_createForm_validator> }): Promise<Form | SyncMutationResult> => {
     const userId = await currentUserId()
@@ -409,9 +413,11 @@ export const __serverFn_createForm_handler = async ({ data }: { data: ReturnType
       ...(field.options.length > 0 ? { options: field.options } : {}),
     }))
     const pollFieldsJson = JSON.stringify(fields)
-    const closureStatus = isFormEffectivelyClosed(Boolean(existing?.isClosed), closesAt)
+    const isPublic = data.isPublic ?? Boolean(existing?.isPublic)
+    const isClosed = data.isClosed ?? Boolean(existing?.isClosed)
+    const closureStatus = isFormEffectivelyClosed(isClosed, closesAt)
       ? 'closed'
-      : existing?.isPublic
+      : isPublic
         ? 'published'
         : 'draft'
 
@@ -425,6 +431,9 @@ export const __serverFn_createForm_handler = async ({ data }: { data: ReturnType
           schemaJson: JSON.stringify({ fields }),
           isWorkspace: Boolean(data.workspaceId),
           workspaceId: data.workspaceId,
+          isPublic,
+          isGuest: isPublic,
+          isClosed,
           isPoll: data.isPoll,
           pollPublicVotes: data.pollPublicVotes,
           pollPublicIdentity: data.pollPublicIdentity,
@@ -443,10 +452,10 @@ export const __serverFn_createForm_handler = async ({ data }: { data: ReturnType
         description: data.description,
         fields: pollFieldsJson,
         schemaJson: JSON.stringify({ fields }),
-        isPublic: false,
-        isGuest: false,
+        isPublic,
+        isGuest: isPublic,
         isPublished: false,
-        isClosed: false,
+        isClosed,
         isPoll: data.isPoll,
         pollPublicVotes: data.pollPublicVotes,
         pollPublicIdentity: data.pollPublicIdentity,
@@ -500,10 +509,10 @@ export const __serverFn_createForm_handler = async ({ data }: { data: ReturnType
       id,
       title: data.title,
       description: data.description,
-      isPublic: Boolean(existing?.isPublic),
-      isGuest: Boolean(existing?.isGuest),
+      isPublic,
+      isGuest: isPublic,
       isPublished: Boolean(existing?.isPublished),
-      isClosed: Boolean(existing?.isClosed),
+      isClosed,
       isPoll: data.isPoll,
       pollPublicVotes: data.pollPublicVotes,
       pollPublicIdentity: data.pollPublicIdentity,
@@ -977,6 +986,8 @@ export const __serverFn_updateForm_validator = (input: {
       allowResponseEdit?: boolean | null
       allowMultipleSubmissions?: boolean | null
       closesAt?: string | null
+      isPublic?: boolean
+      isClosed?: boolean
     }) => ({
       id: String(input.id),
       expectedUpdatedAt: parseExpectedUpdatedAt(input.expectedUpdatedAt),
@@ -995,6 +1006,8 @@ export const __serverFn_updateForm_validator = (input: {
           : normalizeAllowMultipleSubmissions(input.allowMultipleSubmissions),
       closesAt:
         input.closesAt === undefined ? undefined : normalizeFormClosesAt(input.closesAt),
+      isPublic: input.isPublic === undefined ? undefined : Boolean(input.isPublic),
+      isClosed: input.isClosed === undefined ? undefined : Boolean(input.isClosed),
       title: input.title === undefined ? undefined : String(input.title).trim().slice(0, 200),
       description:
         input.description === undefined
@@ -1106,11 +1119,24 @@ export const __serverFn_updateForm_handler = async ({ data }: { data: ReturnType
     if (data.allowMultipleSubmissions !== undefined) {
       patch.allowMultipleSubmissions = data.allowMultipleSubmissions
     }
-    if (data.closesAt !== undefined) {
-      patch.closesAt = data.closesAt
-      patch.status = isFormEffectivelyClosed(Boolean(rows[0].isClosed), data.closesAt)
+    if (data.isPublic !== undefined) {
+      patch.isPublic = data.isPublic
+      patch.isGuest = data.isPublic
+    }
+    if (data.isClosed !== undefined) {
+      patch.isClosed = data.isClosed
+    }
+    if (data.closesAt !== undefined || data.isClosed !== undefined || data.isPublic !== undefined) {
+      if (data.closesAt !== undefined) patch.closesAt = data.closesAt
+      const nextIsPublic = data.isPublic ?? Boolean(rows[0].isPublic)
+      const nextIsClosed = data.isClosed ?? Boolean(rows[0].isClosed)
+      const nextClosesAt =
+        data.closesAt !== undefined
+          ? data.closesAt
+          : normalizeFormClosesAt(rows[0].closesAt)
+      patch.status = isFormEffectivelyClosed(nextIsClosed, nextClosesAt)
         ? 'closed'
-        : rows[0].isPublic
+        : nextIsPublic
           ? 'published'
           : 'draft'
     }
@@ -1157,9 +1183,14 @@ export const __serverFn_updateForm_handler = async ({ data }: { data: ReturnType
         ...(data.allowMultipleSubmissions !== undefined
           ? { allowMultipleSubmissions: data.allowMultipleSubmissions }
           : {}),
-        ...(data.closesAt !== undefined
-          ? { closesAt: data.closesAt, status: patch.status }
+        ...(data.isPublic !== undefined
+          ? { isPublic: data.isPublic, isGuest: data.isPublic }
           : {}),
+        ...(data.isClosed !== undefined
+          ? { isClosed: data.isClosed, closed: data.isClosed }
+          : {}),
+        ...(data.closesAt !== undefined ? { closesAt: data.closesAt } : {}),
+        ...(patch.status !== undefined ? { status: patch.status } : {}),
         updatedAt: now,
       },
     })

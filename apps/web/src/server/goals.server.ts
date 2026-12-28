@@ -70,6 +70,18 @@ function parseIsPublic(raw: string | null): boolean {
   }
 }
 
+function parseGoalMetadata(raw: string | null): Record<string, unknown> {
+  if (!raw) return {}
+  try {
+    const value: unknown = JSON.parse(raw)
+    return value && typeof value === 'object' && !Array.isArray(value)
+      ? { ...(value as Record<string, unknown>) }
+      : {}
+  } catch {
+    return {}
+  }
+}
+
 function normalizeStatus(value: string): GoalStatus {
   return STATUSES.includes(value as GoalStatus) ? (value as GoalStatus) : 'todo'
 }
@@ -163,6 +175,8 @@ export const __serverFn_createGoal_validator = (input: {
       dueDate?: string | null
       tags?: string[]
       workspaceId?: string | null
+      isPublic?: boolean
+      reminderEnabled?: boolean
     }) => ({
       id: input.id ? String(input.id).slice(0, 64) : undefined,
       title: String(input.title ?? '').trim().slice(0, 206),
@@ -180,6 +194,9 @@ export const __serverFn_createGoal_validator = (input: {
             .slice(0, 30)
         : [],
       workspaceId: input.workspaceId ? String(input.workspaceId) : null,
+      isPublic: input.isPublic === undefined ? undefined : Boolean(input.isPublic),
+      reminderEnabled:
+        input.reminderEnabled === undefined ? undefined : Boolean(input.reminderEnabled),
     })
 export const __serverFn_createGoal_handler = async ({ data }: { data: ReturnType<typeof __serverFn_createGoal_validator> }): Promise<Goal | SyncMutationResult> => {
     const userId = await currentUserId()
@@ -204,6 +221,8 @@ export const __serverFn_createGoal_handler = async ({ data }: { data: ReturnType
             deletedAt: goals.deletedAt,
             isEncrypted: goals.isEncrypted,
             isGuest: goals.isGuest,
+            isPublished: goals.isPublished,
+            metadata: goals.metadata,
           })
           .from(goals)
           .where(eq(goals.id, data.id))
@@ -230,6 +249,21 @@ export const __serverFn_createGoal_handler = async ({ data }: { data: ReturnType
     const id = data.id ?? ulid()
     const completedAt = data.status === 'done' ? (existing?.completedAt ?? now) : null
     const tags = JSON.stringify(data.tags)
+    const nextIsPublic = data.isPublic ?? parseIsPublic(existing?.metadata ?? null)
+    const nextIsGuest = data.isPublic !== undefined ? data.isPublic : Boolean(existing?.isGuest)
+    const nextReminderEnabled =
+      data.reminderEnabled ?? isReminderEnabled(existing?.metadata ?? null)
+    const metadata = parseGoalMetadata(existing?.metadata ?? null)
+    let metadataTouched = false
+    if (data.isPublic !== undefined) {
+      metadata.isPublic = nextIsPublic
+      metadataTouched = true
+    }
+    if (data.reminderEnabled !== undefined) {
+      if (nextReminderEnabled) delete metadata.scheduled
+      else metadata.scheduled = false
+      metadataTouched = true
+    }
 
     if (existing) {
       await db
@@ -242,6 +276,7 @@ export const __serverFn_createGoal_handler = async ({ data }: { data: ReturnType
           dueDate: data.dueDate,
           completedAt,
           tags,
+          ...(metadataTouched ? { metadata: JSON.stringify(metadata), isGuest: nextIsGuest } : {}),
           isWorkspace: Boolean(data.workspaceId),
           workspaceId: data.workspaceId,
           updatedAt: now,
@@ -258,6 +293,9 @@ export const __serverFn_createGoal_handler = async ({ data }: { data: ReturnType
         dueDate: data.dueDate,
         completedAt,
         tags,
+        ...(metadataTouched
+          ? { metadata: JSON.stringify(metadata), isGuest: nextIsGuest }
+          : {}),
         isWorkspace: Boolean(data.workspaceId),
         workspaceId: data.workspaceId,
         createdAt: now,
@@ -317,6 +355,8 @@ export const __serverFn_createGoal_handler = async ({ data }: { data: ReturnType
         dueDate: data.dueDate,
         completedAt,
         tags: data.tags,
+        isPublic: nextIsPublic,
+        isGuest: nextIsGuest,
         workspaceId: data.workspaceId,
         updatedAt: now,
       },
@@ -332,11 +372,11 @@ export const __serverFn_createGoal_handler = async ({ data }: { data: ReturnType
       completedAt,
       workspaceId: data.workspaceId,
       tags: data.tags,
-      isPublic: false,
-      isGuest: Boolean(existing?.isGuest),
-      isPublished: false,
+      isPublic: nextIsPublic,
+      isGuest: nextIsGuest,
+      isPublished: Boolean(existing?.isPublished),
       isEncrypted: Boolean(existing?.isEncrypted),
-      reminderEnabled: true,
+      reminderEnabled: nextReminderEnabled,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     }
@@ -589,6 +629,8 @@ export const __serverFn_updateGoal_validator = (input: {
       dueDate?: string | null
       status?: string
       tags?: string[]
+      isPublic?: boolean
+      reminderEnabled?: boolean
       expectedUpdatedAt?: string | null
     }) => ({
       id: String(input.id),
@@ -610,6 +652,9 @@ export const __serverFn_updateGoal_validator = (input: {
             .filter(Boolean)
             .slice(0, 30)
         : undefined,
+      isPublic: input.isPublic === undefined ? undefined : Boolean(input.isPublic),
+      reminderEnabled:
+        input.reminderEnabled === undefined ? undefined : Boolean(input.reminderEnabled),
     })
 export const __serverFn_updateGoal_handler = async ({ data }: { data: ReturnType<typeof __serverFn_updateGoal_validator> }) => {
     const userId = await currentUserId()
@@ -621,6 +666,8 @@ export const __serverFn_updateGoal_handler = async ({ data }: { data: ReturnType
         userId: goals.userId,
         workspaceId: goals.workspaceId,
         isEncrypted: goals.isEncrypted,
+        metadata: goals.metadata,
+        isPublished: goals.isPublished,
         isTrashed: goals.isTrashed,
         deletedAt: goals.deletedAt,
         updatedAt: goals.updatedAt,
@@ -650,6 +697,19 @@ export const __serverFn_updateGoal_handler = async ({ data }: { data: ReturnType
       patch.status = data.status
       patch.completedAt = data.status === 'done' ? now : null
     }
+    const metadata = parseGoalMetadata(rows[0].metadata)
+    let metadataTouched = false
+    if (data.isPublic !== undefined) {
+      metadata.isPublic = data.isPublic
+      patch.isGuest = data.isPublic
+      metadataTouched = true
+    }
+    if (data.reminderEnabled !== undefined) {
+      if (data.reminderEnabled) delete metadata.scheduled
+      else metadata.scheduled = false
+      metadataTouched = true
+    }
+    if (metadataTouched) patch.metadata = JSON.stringify(metadata)
 
     await db
       .update(goals)
@@ -667,7 +727,12 @@ export const __serverFn_updateGoal_handler = async ({ data }: { data: ReturnType
       action: 'update',
       workspaceId: rows[0].workspaceId,
       tableId: 'goals',
-      payload: { id: data.id, ...patch },
+      payload: {
+        id: data.id,
+        ...patch,
+        ...(data.isPublic !== undefined ? { isPublic: data.isPublic, isPublished: Boolean(rows[0].isPublished) } : {}),
+        ...(data.reminderEnabled !== undefined ? { reminderEnabled: data.reminderEnabled } : {}),
+      },
     })
 
     return { id: data.id, updatedAt: now }

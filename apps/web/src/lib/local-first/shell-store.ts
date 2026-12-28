@@ -1,9 +1,7 @@
 import { purgeLocalWorkspaceData, readCache, writeCache } from '../offline/store'
-import { listNotifications } from '../../server/notifications'
 import type { Notification } from '../../server/notifications'
-import { getCurrentSession } from '../../server/session'
 import type { SessionUser } from '../../server/session'
-import { listWorkspaces } from '../../server/workspaces'
+import { getShellSnapshot } from '../../server/shell'
 import type { Workspace } from '../../server/workspaces'
 import { LOCAL_FIRST_TTL_MS } from './freshness'
 import { queuePreferencePatch } from '../preference-sync'
@@ -156,66 +154,32 @@ export async function refreshShell(options?: {
 
   inflightRefresh = (async () => {
     const prior = currentShell ?? { user: null, workspaces: [], notifications: [] }
-    const [sessionResult, workspacesResult, notificationsResult] = await Promise.allSettled([
-      getCurrentSession(),
-      listWorkspaces(),
-      listNotifications(),
-    ])
-
-    let user = prior.user
-    let workspaces = prior.workspaces
-    let notifications = prior.notifications
-    let anyFulfilled = false
-    let sessionFailed = false
-
-    if (sessionResult.status === 'fulfilled') {
-      anyFulfilled = true
-      user = sessionResult.value
-    } else {
-      sessionFailed = true
+    let snapshot: Awaited<ReturnType<typeof getShellSnapshot>> | null = null
+    try {
+      snapshot = await getShellSnapshot()
+    } catch {
+      snapshot = null
     }
 
-    if (workspacesResult.status === 'fulfilled') {
-      anyFulfilled = true
-      const value = workspacesResult.value
-      workspaces = Array.isArray(value) ? value : prior.workspaces
-    }
-
-    if (notificationsResult.status === 'fulfilled') {
-      anyFulfilled = true
-      const value = notificationsResult.value
-      notifications =
-        sessionResult.status === 'fulfilled' && !sessionResult.value
-          ? []
-          : Array.isArray(value)
-            ? value
-            : prior.notifications
-    }
-
-    if (anyFulfilled) {
-      const sameUser = Boolean(
-        prior.user?.id && user?.id && prior.user.id === user.id,
-      )
-      const authoritativeWorkspaceList =
-        workspacesResult.status === 'fulfilled' &&
-        Array.isArray(workspacesResult.value) &&
-        workspacesResult.value.length > 0
+    if (snapshot) {
+      const user = snapshot.user ?? null
+      const workspaces = Array.isArray(snapshot.workspaces)
+        ? snapshot.workspaces
+        : prior.workspaces
+      const notifications = Array.isArray(snapshot.notifications)
+        ? snapshot.notifications
+        : prior.notifications
+      const sameUser = Boolean(prior.user?.id && user?.id && prior.user.id === user.id)
+      const authoritativeWorkspaceList = workspaces.length > 0
       const removedWorkspaceIds = sameUser && authoritativeWorkspaceList
         ? prior.workspaces
             .map((workspace) => workspace.id)
             .filter((id) => !workspaces.some((workspace) => workspace.id === id))
         : []
-      if (sessionResult.status === 'fulfilled' && !sessionResult.value) {
-        workspaces = []
-        notifications = []
-      }
-      if (!sessionFailed) {
-        lastRefreshAt = Date.now()
-        shellSyncedAt = user ? lastRefreshAt : 0
-      }
+      lastRefreshAt = Date.now()
+      shellSyncedAt = user ? lastRefreshAt : 0
       updateShell({ user, workspaces, notifications })
       await persistShellCache(currentShell ?? { user, workspaces, notifications })
-      if (sessionFailed) return
       if (removedWorkspaceIds.length > 0) {
         const storedActive =
           typeof window === 'undefined'

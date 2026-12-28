@@ -18,6 +18,18 @@ import { broadcastRealtimeEvent } from './realtime'
 import { conflictResult, isStaleExpected, parseExpectedUpdatedAt } from './sync-guard'
 import type { SyncMutationResult } from './sync-guard'
 
+function parseEventMetadata(raw: string | null | undefined): Record<string, unknown> {
+  if (!raw) return {}
+  try {
+    const value: unknown = JSON.parse(raw)
+    return value && typeof value === 'object' && !Array.isArray(value)
+      ? { ...(value as Record<string, unknown>) }
+      : {}
+  } catch {
+    return {}
+  }
+}
+
 export type EventItem = {
   id: string
   creatorId?: string
@@ -161,6 +173,8 @@ export const __serverFn_createEvent_validator = (input: {
       meetingUrl?: string
       isAllDay?: boolean
       workspaceId?: string | null
+      isPublic?: boolean
+      reminderEnabled?: boolean
     }) => {
       const startTime = String(input.startTime ?? '')
       const endTime = String(input.endTime ?? '') || startTime
@@ -174,6 +188,9 @@ export const __serverFn_createEvent_validator = (input: {
         meetingUrl: sanitizeMeetingUrl(input.meetingUrl),
         isAllDay: Boolean(input.isAllDay),
         workspaceId: input.workspaceId ? String(input.workspaceId) : null,
+        isPublic: input.isPublic === undefined ? undefined : Boolean(input.isPublic),
+        reminderEnabled:
+          input.reminderEnabled === undefined ? undefined : Boolean(input.reminderEnabled),
       }
     }
 export const __serverFn_createEvent_handler = async ({ data }: { data: ReturnType<typeof __serverFn_createEvent_validator> }): Promise<EventItem | SyncMutationResult> => {
@@ -197,6 +214,7 @@ export const __serverFn_createEvent_handler = async ({ data }: { data: ReturnTyp
             isPublic: events.isPublic,
             isGuest: events.isGuest,
             isPublished: events.isPublished,
+            metadata: events.metadata,
             createdAt: events.createdAt,
             updatedAt: events.updatedAt,
             isTrash: events.isTrash,
@@ -226,6 +244,17 @@ export const __serverFn_createEvent_handler = async ({ data }: { data: ReturnTyp
     }
 
     const id = data.id ?? ulid()
+    const nextIsPublic = data.isPublic ?? Boolean(existing?.isPublic)
+    const nextIsGuest = data.isPublic !== undefined ? data.isPublic : Boolean(existing?.isGuest)
+    const nextReminderEnabled =
+      data.reminderEnabled ?? isReminderEnabled(existing?.metadata ?? null)
+    const metadata = parseEventMetadata(existing?.metadata)
+    let metadataTouched = false
+    if (data.reminderEnabled !== undefined) {
+      if (nextReminderEnabled) delete metadata.scheduled
+      else metadata.scheduled = false
+      metadataTouched = true
+    }
 
     if (existing) {
       await db
@@ -238,6 +267,8 @@ export const __serverFn_createEvent_handler = async ({ data }: { data: ReturnTyp
           location: data.location,
           meetingUrl: data.meetingUrl,
           isAllDay: data.isAllDay,
+          ...(data.isPublic !== undefined ? { isPublic: nextIsPublic, isGuest: nextIsGuest } : {}),
+          ...(metadataTouched ? { metadata: JSON.stringify(metadata) } : {}),
           isWorkspace: Boolean(data.workspaceId),
           workspaceId: data.workspaceId,
           updatedAt: now,
@@ -254,6 +285,9 @@ export const __serverFn_createEvent_handler = async ({ data }: { data: ReturnTyp
         location: data.location,
         meetingUrl: data.meetingUrl,
         isAllDay: data.isAllDay,
+        isPublic: nextIsPublic,
+        isGuest: nextIsGuest,
+        ...(metadataTouched ? { metadata: JSON.stringify(metadata) } : {}),
         isWorkspace: Boolean(data.workspaceId),
         workspaceId: data.workspaceId,
         createdAt: now,
@@ -313,8 +347,8 @@ export const __serverFn_createEvent_handler = async ({ data }: { data: ReturnTyp
         location: data.location,
         meetingUrl: data.meetingUrl,
         isAllDay: data.isAllDay,
-        isPublic: Boolean(existing?.isPublic),
-        isGuest: Boolean(existing?.isGuest),
+        isPublic: nextIsPublic,
+        isGuest: nextIsGuest,
         workspaceId: data.workspaceId,
         createdAt: existing?.createdAt ?? now,
         updatedAt: now,
@@ -330,12 +364,12 @@ export const __serverFn_createEvent_handler = async ({ data }: { data: ReturnTyp
       location: data.location,
       meetingUrl: data.meetingUrl,
       isAllDay: data.isAllDay,
-      isPublic: Boolean(existing?.isPublic),
-      isGuest: Boolean(existing?.isGuest),
+      isPublic: nextIsPublic,
+      isGuest: nextIsGuest,
       isPublished: Boolean(existing?.isPublished),
       workspaceId: data.workspaceId,
       status: null,
-      reminderEnabled: true,
+      reminderEnabled: nextReminderEnabled,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     }
@@ -495,6 +529,8 @@ export const __serverFn_updateEvent_validator = (input: {
       location?: string | null
       meetingUrl?: string | null
       isAllDay?: boolean
+      isPublic?: boolean
+      reminderEnabled?: boolean
       expectedUpdatedAt?: string | null
     }) => ({
       id: String(input.id),
@@ -507,6 +543,9 @@ export const __serverFn_updateEvent_validator = (input: {
       meetingUrl:
         input.meetingUrl === undefined ? undefined : sanitizeMeetingUrl(input.meetingUrl),
       isAllDay: input.isAllDay,
+      isPublic: input.isPublic === undefined ? undefined : Boolean(input.isPublic),
+      reminderEnabled:
+        input.reminderEnabled === undefined ? undefined : Boolean(input.reminderEnabled),
     })
 export const __serverFn_updateEvent_handler = async ({ data }: { data: ReturnType<typeof __serverFn_updateEvent_validator> }) => {
     const userId = await currentUserId()
@@ -516,6 +555,8 @@ export const __serverFn_updateEvent_handler = async ({ data }: { data: ReturnTyp
       .select({
         creatorId: events.creatorId,
         workspaceId: events.workspaceId,
+        metadata: events.metadata,
+        isPublished: events.isPublished,
         isTrash: events.isTrash,
         isDeleted: events.isDeleted,
         deletedAt: events.deletedAt,
@@ -547,6 +588,16 @@ export const __serverFn_updateEvent_handler = async ({ data }: { data: ReturnTyp
     if (data.location !== undefined) patch.location = data.location
     if (data.meetingUrl !== undefined) patch.meetingUrl = data.meetingUrl
     if (data.isAllDay !== undefined) patch.isAllDay = data.isAllDay
+    if (data.isPublic !== undefined) {
+      patch.isPublic = data.isPublic
+      patch.isGuest = data.isPublic
+    }
+    if (data.reminderEnabled !== undefined) {
+      const metadata = parseEventMetadata(rows[0].metadata)
+      if (data.reminderEnabled) delete metadata.scheduled
+      else metadata.scheduled = false
+      patch.metadata = JSON.stringify(metadata)
+    }
 
     await db
       .update(events)
@@ -572,7 +623,12 @@ export const __serverFn_updateEvent_handler = async ({ data }: { data: ReturnTyp
       action: 'update',
       workspaceId: rows[0].workspaceId,
       tableId: 'events',
-      payload: { id: data.id, ...patch },
+      payload: {
+        id: data.id,
+        ...patch,
+        ...(data.isPublic !== undefined ? { isPublished: Boolean(rows[0].isPublished) } : {}),
+        ...(data.reminderEnabled !== undefined ? { reminderEnabled: data.reminderEnabled } : {}),
+      },
     })
 
     return { id: data.id, updatedAt: now }

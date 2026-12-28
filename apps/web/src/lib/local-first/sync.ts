@@ -25,23 +25,17 @@ import {
   removeVaultCacheRow,
   removeVaultTotpCacheRow,
 } from './vault-cache'
-import { createGoal, deleteGoal, setGoalPublic, setGoalReminderEnabled, updateGoal } from '../../server/goals'
+import { createGoal, deleteGoal, updateGoal } from '../../server/goals'
 import type { LocalGoal } from '../offline/goal-store'
 import { createIdea, deleteIdea, updateIdea } from '../../server/ideas'
 import type { LocalIdea } from '../offline/idea-store'
 import { createFeedItem, deleteFeedItem, updateFeedItem } from '../../server/feed'
 import type { LocalFeedItem } from '../offline/feed-store'
-import { createEvent, deleteEvent, setEventPublic, setEventReminderEnabled, updateEvent } from '../../server/events'
+import { createEvent, deleteEvent, updateEvent } from '../../server/events'
 import type { LocalEvent } from '../offline/event-store'
-import {
-  createForm,
-  deleteForm,
-  setFormClosed,
-  setFormPublic,
-  updateForm,
-} from '../../server/forms'
+import { createForm, deleteForm, updateForm } from '../../server/forms'
 import type { LocalForm } from '../offline/form-store'
-import { createFlow, deleteFlow, setFlowPublic, updateFlow } from '../../server/flows'
+import { createFlow, deleteFlow, updateFlow } from '../../server/flows'
 import type { FlowStep } from '../../server/flows'
 import type { LocalFlow } from '../offline/flow-store'
 import {
@@ -337,82 +331,44 @@ async function syncGoal(entry: PendingEntry, row: LocalGoal | null): Promise<Syn
           dueDate: row.dueDate || null,
           tags: row.tags,
           workspaceId: row.workspaceId,
+          ...(share || row.isPublic ? { isPublic: Boolean(row.isPublic) } : {}),
+          ...(reminder || row.reminderEnabled === false
+            ? { reminderEnabled: row.reminderEnabled !== false }
+            : {}),
         },
       }),
     )
     if (conflictFrom(created)) return created
-    let version = advanceVersion(expected, created)
-    if (share || row.isPublic) {
-      const result = resultOf(
-        await setGoalPublic({
-          data: { id: row.id, isPublic: Boolean(row.isPublic), expectedUpdatedAt: version ?? null },
-        }),
-      )
-      if (conflictFrom(result)) return result
-      version = advanceVersion(version, result)
-    }
-    if (reminder || row.reminderEnabled === false) {
-      const result = resultOf(
-        await setGoalReminderEnabled({
-          data: {
-            id: row.id,
-            enabled: row.reminderEnabled !== false,
-            expectedUpdatedAt: version ?? null,
-          },
-        }),
-      )
-      if (conflictFrom(result)) return result
-      version = advanceVersion(version, result)
-    }
-    return { updatedAt: version ?? null }
+    return { updatedAt: created.updatedAt ?? expected ?? null }
   }
 
-  let version: string | null | undefined = expected
   const hasPrimary = patchAny(patch, 'title', 'description', 'priority', 'dueDate', 'status', 'tags')
+  if (!hasPrimary && !share && !reminder) return { updatedAt: expected ?? null }
+  const payload: {
+    id: string
+    expectedUpdatedAt?: string | null
+    title?: string
+    description?: string
+    priority?: string
+    dueDate?: string | null
+    status?: string
+    tags?: string[]
+    isPublic?: boolean
+    reminderEnabled?: boolean
+  } = { id: row.id, expectedUpdatedAt: expected ?? null }
   if (hasPrimary) {
-    const payload: {
-      id: string
-      expectedUpdatedAt?: string | null
-      title?: string
-      description?: string
-      priority?: string
-      dueDate?: string | null
-      status?: string
-      tags?: string[]
-    } = { id: row.id, expectedUpdatedAt: expected ?? null }
     if (patchHas(patch, 'title')) payload.title = row.title
     if (patchHas(patch, 'description')) payload.description = row.description
     if (patchHas(patch, 'priority')) payload.priority = row.priority
     if (patchHas(patch, 'dueDate')) payload.dueDate = row.dueDate || null
     if (patchHas(patch, 'status')) payload.status = row.status
     if (patchHas(patch, 'tags')) payload.tags = row.tags
-    const result = resultOf(await updateGoal({ data: payload }))
-    if (conflictFrom(result)) return result
-    version = advanceVersion(version, result)
   }
-  if (share) {
-    const result = resultOf(
-      await setGoalPublic({
-        data: { id: row.id, isPublic: Boolean(row.isPublic), expectedUpdatedAt: version ?? null },
-      }),
-    )
-    if (conflictFrom(result)) return result
-    version = advanceVersion(version, result)
-  }
-  if (reminder) {
-    const result = resultOf(
-      await setGoalReminderEnabled({
-        data: {
-          id: row.id,
-          enabled: row.reminderEnabled !== false,
-          expectedUpdatedAt: version ?? null,
-        },
-      }),
-    )
-    if (conflictFrom(result)) return result
-    version = advanceVersion(version, result)
-  }
-  return { updatedAt: version ?? null }
+  if (share) payload.isPublic = Boolean(row.isPublic)
+  if (reminder) payload.reminderEnabled = row.reminderEnabled !== false
+  const result = resultOf(await updateGoal({ data: payload }))
+  if (conflictFrom(result)) return result
+  return { updatedAt: result.updatedAt ?? expected ?? null }
 }
 
 async function syncIdea(entry: PendingEntry, row: LocalIdea | null): Promise<SyncResult> {
@@ -490,37 +446,17 @@ async function syncEvent(entry: PendingEntry, row: LocalEvent | null): Promise<S
           meetingUrl: row.meetingUrl ?? '',
           isAllDay: row.isAllDay,
           workspaceId: row.workspaceId,
+          ...(share || row.isPublic ? { isPublic: Boolean(row.isPublic) } : {}),
+          ...(reminder || row.reminderEnabled === false
+            ? { reminderEnabled: row.reminderEnabled !== false }
+            : {}),
         },
       }),
     )
     if (conflictFrom(created)) return created
-    let version = advanceVersion(expected, created)
-    if (share || row.isPublic) {
-      const result = resultOf(
-        await setEventPublic({
-          data: { id: row.id, isPublic: Boolean(row.isPublic), expectedUpdatedAt: version ?? null },
-        }),
-      )
-      if (conflictFrom(result)) return result
-      version = advanceVersion(version, result)
-    }
-    if (reminder || row.reminderEnabled === false) {
-      const result = resultOf(
-        await setEventReminderEnabled({
-          data: {
-            id: row.id,
-            enabled: row.reminderEnabled !== false,
-            expectedUpdatedAt: version ?? null,
-          },
-        }),
-      )
-      if (conflictFrom(result)) return result
-      version = advanceVersion(version, result)
-    }
-    return { updatedAt: version ?? null }
+    return { updatedAt: created.updatedAt ?? expected ?? null }
   }
 
-  let version: string | null | undefined = expected
   const hasPrimary = patchAny(
     patch,
     'title',
@@ -531,18 +467,21 @@ async function syncEvent(entry: PendingEntry, row: LocalEvent | null): Promise<S
     'meetingUrl',
     'isAllDay',
   )
+  if (!hasPrimary && !share && !reminder) return { updatedAt: expected ?? null }
+  const payload: {
+    id: string
+    expectedUpdatedAt?: string | null
+    title?: string
+    description?: string
+    startTime?: string
+    endTime?: string
+    location?: string | null
+    meetingUrl?: string | null
+    isAllDay?: boolean
+    isPublic?: boolean
+    reminderEnabled?: boolean
+  } = { id: row.id, expectedUpdatedAt: expected ?? null }
   if (hasPrimary) {
-    const payload: {
-      id: string
-      expectedUpdatedAt?: string | null
-      title?: string
-      description?: string
-      startTime?: string
-      endTime?: string
-      location?: string | null
-      meetingUrl?: string | null
-      isAllDay?: boolean
-    } = { id: row.id, expectedUpdatedAt: expected ?? null }
     if (patchHas(patch, 'title')) payload.title = row.title
     if (patchHas(patch, 'description')) payload.description = row.description
     if (patchHas(patch, 'startTime')) payload.startTime = row.startTime
@@ -550,33 +489,12 @@ async function syncEvent(entry: PendingEntry, row: LocalEvent | null): Promise<S
     if (patchHas(patch, 'location')) payload.location = row.location || null
     if (patchHas(patch, 'meetingUrl')) payload.meetingUrl = row.meetingUrl || null
     if (patchHas(patch, 'isAllDay')) payload.isAllDay = row.isAllDay
-    const result = resultOf(await updateEvent({ data: payload }))
-    if (conflictFrom(result)) return result
-    version = advanceVersion(version, result)
   }
-  if (share) {
-    const result = resultOf(
-      await setEventPublic({
-        data: { id: row.id, isPublic: Boolean(row.isPublic), expectedUpdatedAt: version ?? null },
-      }),
-    )
-    if (conflictFrom(result)) return result
-    version = advanceVersion(version, result)
-  }
-  if (reminder) {
-    const result = resultOf(
-      await setEventReminderEnabled({
-        data: {
-          id: row.id,
-          enabled: row.reminderEnabled !== false,
-          expectedUpdatedAt: version ?? null,
-        },
-      }),
-    )
-    if (conflictFrom(result)) return result
-    version = advanceVersion(version, result)
-  }
-  return { updatedAt: version ?? null }
+  if (share) payload.isPublic = Boolean(row.isPublic)
+  if (reminder) payload.reminderEnabled = row.reminderEnabled !== false
+  const result = resultOf(await updateEvent({ data: payload }))
+  if (conflictFrom(result)) return result
+  return { updatedAt: result.updatedAt ?? expected ?? null }
 }
 
 async function syncForm(entry: PendingEntry, row: LocalForm | null): Promise<SyncResult> {
@@ -633,54 +551,15 @@ async function syncForm(entry: PendingEntry, row: LocalForm | null): Promise<Syn
           allowResponseEdit,
           allowMultipleSubmissions,
           closesAt,
+          isPublic: Boolean(row.isPublic),
+          isClosed: Boolean(row.isClosed),
         },
       }),
     )
     if (conflictFrom(created)) return created
-    let version = advanceVersion(expected, created)
-    if (row.detailFields && row.detailFields.length > 0) {
-      const result = resultOf(
-        await updateForm({
-          data: {
-            id: row.id,
-            title: row.title,
-            description: row.description,
-            fields,
-            isPoll,
-            pollPublicVotes,
-            pollPublicIdentity,
-            allowResponseEdit,
-            allowMultipleSubmissions,
-            closesAt,
-            expectedUpdatedAt: version ?? null,
-          },
-        }),
-      )
-      if (conflictFrom(result)) return result
-      version = advanceVersion(version, result)
-    }
-    if (row.isPublic) {
-      const result = resultOf(
-        await setFormPublic({
-          data: { id: row.id, isPublic: true, expectedUpdatedAt: version ?? null },
-        }),
-      )
-      if (conflictFrom(result)) return result
-      version = advanceVersion(version, result)
-    }
-    if (row.isClosed) {
-      const result = resultOf(
-        await setFormClosed({
-          data: { id: row.id, closed: true, expectedUpdatedAt: version ?? null },
-        }),
-      )
-      if (conflictFrom(result)) return result
-      version = advanceVersion(version, result)
-    }
-    return { updatedAt: version ?? null }
+    return created
   }
 
-  let version: string | null | undefined = expected
   const sendFields = patch
     ? patchHas(patch, 'detailFields') && fields.length > 0
     : fields.length > 0
@@ -691,20 +570,24 @@ async function syncForm(entry: PendingEntry, row: LocalForm | null): Promise<Syn
     sendFields ||
     responseSettingsPatch ||
     closesAtTouched
+  const sendClosed = closedTouched || (share && Boolean(row.isClosed))
+  if (!hasPrimary && !share && !sendClosed) return { updatedAt: expected ?? null }
+  const payload: {
+    id: string
+    expectedUpdatedAt?: string | null
+    title?: string
+    description?: string
+    fields?: typeof fields
+    isPoll?: boolean
+    pollPublicVotes?: boolean
+    pollPublicIdentity?: boolean
+    allowResponseEdit?: boolean
+    allowMultipleSubmissions?: boolean
+    closesAt?: string | null
+    isPublic?: boolean
+    isClosed?: boolean
+  } = { id: row.id, expectedUpdatedAt: expected ?? null }
   if (hasPrimary) {
-    const payload: {
-      id: string
-      expectedUpdatedAt?: string | null
-      title?: string
-      description?: string
-      fields?: typeof fields
-      isPoll?: boolean
-      pollPublicVotes?: boolean
-      pollPublicIdentity?: boolean
-      allowResponseEdit?: boolean
-      allowMultipleSubmissions?: boolean
-      closesAt?: string | null
-    } = { id: row.id, expectedUpdatedAt: expected ?? null }
     if (patchHas(patch, 'title')) payload.title = row.title
     if (patchHas(patch, 'description')) payload.description = row.description
     if (sendFields) payload.fields = fields
@@ -716,37 +599,12 @@ async function syncForm(entry: PendingEntry, row: LocalForm | null): Promise<Syn
       payload.allowMultipleSubmissions = allowMultipleSubmissions
     }
     if (closesAtTouched) payload.closesAt = closesAt
-    const result = resultOf(await updateForm({ data: payload }))
-    if (conflictFrom(result)) return result
-    version = advanceVersion(version, result)
   }
-  if (share) {
-    const shared = resultOf(
-      await setFormPublic({
-        data: {
-          id: row.id,
-          isPublic: Boolean(row.isPublic),
-          expectedUpdatedAt: version ?? null,
-        },
-      }),
-    )
-    if (conflictFrom(shared)) return shared
-    version = advanceVersion(version, shared)
-  }
-  if (closedTouched || (share && Boolean(row.isClosed))) {
-    const closed = resultOf(
-      await setFormClosed({
-        data: {
-          id: row.id,
-          closed: Boolean(row.isClosed),
-          expectedUpdatedAt: version ?? null,
-        },
-      }),
-    )
-    if (conflictFrom(closed)) return closed
-    version = advanceVersion(version, closed)
-  }
-  return { updatedAt: version ?? null }
+  if (share) payload.isPublic = Boolean(row.isPublic)
+  if (sendClosed) payload.isClosed = Boolean(row.isClosed)
+  const result = resultOf(await updateForm({ data: payload }))
+  if (conflictFrom(result)) return result
+  return { updatedAt: result.updatedAt ?? expected ?? null }
 }
 
 function mapFlowSteps(steps: FlowStep[] | undefined) {
@@ -784,68 +642,37 @@ async function syncFlow(entry: PendingEntry, row: LocalFlow | null): Promise<Syn
           description: row.description,
           kind: row.kind,
           workspaceId: row.workspaceId ?? null,
+          ...(row.detailSteps ? { steps: mapFlowSteps(row.detailSteps) } : {}),
+          ...(row.detailTriggers ? { triggers: mapFlowSteps(row.detailTriggers) } : {}),
+          isPublic: Boolean(row.isPublic),
         },
       }),
     )
     if (conflictFrom(created)) return created
-    let version = advanceVersion(expected, created)
-    if (row.detailSteps || row.detailTriggers) {
-      const result = resultOf(
-        await updateFlow({
-          data: {
-            id: row.id,
-            name: row.name,
-            description: row.description,
-            steps: mapFlowSteps(row.detailSteps),
-            triggers: mapFlowSteps(row.detailTriggers),
-            expectedUpdatedAt: version ?? null,
-          },
-        }),
-      )
-      if (conflictFrom(result)) return result
-      version = advanceVersion(version, result)
-    }
-    if (share || row.isPublic) {
-      const result = resultOf(
-        await setFlowPublic({
-          data: { id: row.id, isPublic: Boolean(row.isPublic), expectedUpdatedAt: version ?? null },
-        }),
-      )
-      if (conflictFrom(result)) return result
-      version = advanceVersion(version, result)
-    }
-    return { updatedAt: version ?? null }
+    return created
   }
 
-  let version: string | null | undefined = expected
   const hasPrimary = patchAny(patch, 'name', 'description', 'steps', 'triggers')
+  if (!hasPrimary && !share) return { updatedAt: expected ?? null }
+  const payload: {
+    id: string
+    expectedUpdatedAt?: string | null
+    name?: string
+    description?: string
+    steps?: ReturnType<typeof mapFlowSteps>
+    triggers?: ReturnType<typeof mapFlowSteps>
+    isPublic?: boolean
+  } = { id: row.id, expectedUpdatedAt: expected ?? null }
   if (hasPrimary) {
-    const payload: {
-      id: string
-      expectedUpdatedAt?: string | null
-      name?: string
-      description?: string
-      steps?: ReturnType<typeof mapFlowSteps>
-      triggers?: ReturnType<typeof mapFlowSteps>
-    } = { id: row.id, expectedUpdatedAt: expected ?? null }
     if (patchHas(patch, 'name')) payload.name = row.name
     if (patchHas(patch, 'description')) payload.description = row.description
     if (patchHas(patch, 'steps')) payload.steps = mapFlowSteps(row.detailSteps)
     if (patchHas(patch, 'triggers')) payload.triggers = mapFlowSteps(row.detailTriggers)
-    const result = resultOf(await updateFlow({ data: payload }))
-    if (conflictFrom(result)) return result
-    version = advanceVersion(version, result)
   }
-  if (share) {
-    const result = resultOf(
-      await setFlowPublic({
-        data: { id: row.id, isPublic: Boolean(row.isPublic), expectedUpdatedAt: version ?? null },
-      }),
-    )
-    if (conflictFrom(result)) return result
-    version = advanceVersion(version, result)
-  }
-  return { updatedAt: version ?? null }
+  if (share) payload.isPublic = Boolean(row.isPublic)
+  const result = resultOf(await updateFlow({ data: payload }))
+  if (conflictFrom(result)) return result
+  return { updatedAt: result.updatedAt ?? expected ?? null }
 }
 
 function parseMetadataObject(raw: string | null | undefined): Record<string, unknown> {

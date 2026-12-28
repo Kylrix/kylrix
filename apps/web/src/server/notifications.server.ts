@@ -41,8 +41,7 @@ function parseMeta(raw: string | null): { title: string; body: string } {
   }
 }
 
-export const __serverFn_listNotifications_handler = async (): Promise<Notification[]> => {
-    const userId = await currentUserId()
+export async function listNotificationsForUser(userId: string): Promise<Notification[]> {
     if (!userId) return []
 
     const rows = await db
@@ -71,6 +70,12 @@ export const __serverFn_listNotifications_handler = async (): Promise<Notificati
         createdAt: row.createdAt ?? '',
       }
     })
+  }
+
+export const __serverFn_listNotifications_handler = async (): Promise<Notification[]> => {
+    const userId = await currentUserId()
+    if (!userId) return []
+    return listNotificationsForUser(userId)
   }
 export const listNotifications = createServerFn({ method: 'GET' }).handler(__serverFn_listNotifications_handler)
 

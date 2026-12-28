@@ -464,6 +464,7 @@ export const __serverFn_createFlow_validator = (input: {
       workspaceId?: string | null
       steps?: FlowDraftStep[]
       triggers?: FlowDraftTrigger[]
+      isPublic?: boolean
     }) => ({
       id: input.id ? String(input.id).slice(0, 64) : undefined,
       name: String(input.name ?? '').trim().slice(0, 200),
@@ -477,6 +478,7 @@ export const __serverFn_createFlow_validator = (input: {
             : null,
       steps: input.steps,
       triggers: input.triggers,
+      isPublic: input.isPublic === undefined ? undefined : Boolean(input.isPublic),
     })
 export const __serverFn_createFlow_handler = async ({ data }: { data: ReturnType<typeof __serverFn_createFlow_validator> }): Promise<SyncMutationResult> => {
     const userId = await currentUserId()
@@ -533,6 +535,9 @@ export const __serverFn_createFlow_handler = async ({ data }: { data: ReturnType
           ...(data.triggers !== undefined
             ? { triggers: JSON.stringify(normalizeInputTriggers(data.triggers)) }
             : {}),
+          ...(data.isPublic !== undefined
+            ? { isPublic: data.isPublic, isGuest: data.isPublic }
+            : {}),
           updatedAt: now,
         })
         .where(eq(workflows.id, data.id as string))
@@ -554,6 +559,7 @@ export const __serverFn_createFlow_handler = async ({ data }: { data: ReturnType
           name: data.name || 'Untitled flow',
           description: data.description,
           kind: data.kind,
+          ...(data.isPublic !== undefined ? { isPublic: data.isPublic, isGuest: data.isPublic } : {}),
           workspaceId: nextWorkspaceId,
           updatedAt: now,
         },
@@ -563,6 +569,7 @@ export const __serverFn_createFlow_handler = async ({ data }: { data: ReturnType
 
     const id = data.id ?? ulid()
     const workspaceId = data.workspaceId ?? null
+    const isPublic = data.isPublic ?? false
     const metadata = flowMetadataWithWorkspace(null, workspaceId, now)
     const inserted = {
       id,
@@ -575,8 +582,8 @@ export const __serverFn_createFlow_handler = async ({ data }: { data: ReturnType
       metadata,
       flowKind: data.kind,
       reviewStatus: 'approved',
-      isPublic: false,
-      isGuest: false,
+      isPublic,
+      isGuest: isPublic,
       ownerId: userId,
       installCount: 0,
       version: 1,
@@ -599,8 +606,8 @@ export const __serverFn_createFlow_handler = async ({ data }: { data: ReturnType
         name: inserted.name,
         description: inserted.description,
         kind: inserted.flowKind,
-        isPublic: false,
-        isGuest: false,
+        isPublic,
+        isGuest: isPublic,
         workspaceId,
         createdAt: now,
         updatedAt: now,
@@ -616,6 +623,7 @@ export type FlowPatch = {
   kind?: string
   steps?: FlowDraftStep[]
   triggers?: FlowDraftTrigger[]
+  isPublic?: boolean
 }
 
 async function loadFlowTrashState(userId: string, id: string) {
@@ -688,6 +696,10 @@ async function applyFlowPatch(rowId: string, patch: FlowPatch, now: string) {
   if (patch.triggers !== undefined) {
     set.triggers = JSON.stringify(normalizeInputTriggers(patch.triggers))
   }
+  if (patch.isPublic !== undefined) {
+    set.isPublic = patch.isPublic
+    set.isGuest = patch.isPublic
+  }
   await db.update(workflows).set(set).where(eq(workflows.id, rowId))
 }
 
@@ -697,6 +709,7 @@ export const __serverFn_updateFlow_validator = (input: {
       description?: string
       steps?: FlowDraftStep[]
       triggers?: FlowDraftTrigger[]
+      isPublic?: boolean
       expectedUpdatedAt?: string | null
     }) => ({
       id: String(input.id),
@@ -704,6 +717,7 @@ export const __serverFn_updateFlow_validator = (input: {
       description: input.description,
       steps: input.steps,
       triggers: input.triggers,
+      isPublic: input.isPublic === undefined ? undefined : Boolean(input.isPublic),
       expectedUpdatedAt: parseExpectedUpdatedAt(input.expectedUpdatedAt),
     })
 export const __serverFn_updateFlow_handler = async ({ data }: { data: ReturnType<typeof __serverFn_updateFlow_validator> }): Promise<SyncMutationResult> => {
@@ -717,6 +731,7 @@ export const __serverFn_updateFlow_handler = async ({ data }: { data: ReturnType
         description: data.description,
         steps: data.steps,
         triggers: data.triggers,
+        isPublic: data.isPublic,
       },
       data.expectedUpdatedAt,
     )
