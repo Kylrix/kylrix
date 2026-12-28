@@ -19,6 +19,7 @@ Instructions for agents and humans building Kylrix. Keep this file short; deeper
 
 ## Non-negotiables
 
+- **Sharing vs publishing.** `isPublic` and `isGuest` are the only sharing flags; keep them paired where both exist. `isPublished` is an explicit feed-publication toggle that puts content on the public timeline — never set it true during creation, sharing, or sync; only set it on an explicit user publish action.
 - **Local-first.** UI paints and edits from LocalEngine/RxDB immediately; the server is a durable replica. Never put structured app data in `localStorage`.
 - **One writer.** Object creates/updates go through the local stores + `apps/web/src/lib/local-first/sync.ts` queue, not direct server functions from components. Keep optimistic IDs (`data.id`) stable. Partial updates patch only provided fields; metadata JSON merges, never replaces.
 - **Queue correctness.** Pending entries are keyed `kind:id`; any store whose IndexedDB keyPath is not `id` must pass a matching `keyOf` to `createLocalStore`. Never let an empty remote page wipe non-empty local rows; preserve pending local edits over remote; tombstones stop deleted rows resurrecting.
