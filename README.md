@@ -35,6 +35,7 @@
   <a href="https://glama.ai/mcp/connectors/io.github.nathfavour/kylrix"><img src="https://glama.ai/mcp/connectors/io.github.nathfavour/kylrix/badges/score.svg" alt="Kylrix MCP server on Glama"></a>
   <a href="https://mcpservers.org/servers/kylrix/kylrix"><img src="https://mcpservers.org/badge.svg" alt="Kylrix MCP server on mcpservers.org"></a>
   <a href="https://www.tensorblock.co/mcp/servers/github-kylrix-kylrix-10a8caa2"><img src="https://mcp-index.tensorblock.co/v1/servers/github-kylrix-kylrix-10a8caa2/badge.svg" alt="Indexed on TensorBlock MCP Index" /></a>
+  <a href="https://buttercannfly.github.io/awesome/mcp-servers/"><img src="https://img.shields.io/badge/Live_Verified-Awesome_MCP_Servers-16a34a?style=flat-square&logo=github" alt="Live-Verified in Awesome MCP Servers"></a>
 </p>
 
 ---
