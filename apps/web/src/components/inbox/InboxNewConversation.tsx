@@ -56,14 +56,38 @@ function participantFromResult(result: UserSearchResult): InboxParticipant {
   }
 }
 
-export function InboxNewConversation({
+export function InboxNewConversation(props: Props) {
+  const { open, user, agents, defaultIdentityId, onClose, onCreated } = props
+  useSidebarPanel(open, {
+    key: 'inbox-new-conversation',
+    width: 440,
+    presentation: 'bottom',
+    mobileHeight: 84,
+    onClose,
+    render: () => (
+      <InboxNewConversationContent
+        open={open}
+        user={user}
+        agents={agents}
+        defaultIdentityId={defaultIdentityId}
+        onClose={onClose}
+        onCreated={onCreated}
+      />
+    ),
+  })
+  return null
+}
+
+type ContentProps = Omit<Props, 'open'> & { open: boolean }
+
+function InboxNewConversationContent({
   open,
   user,
   agents,
   defaultIdentityId,
   onClose,
   onCreated,
-}: Props) {
+}: ContentProps) {
   const [tab, setTab] = useState<'direct' | 'group'>('direct')
   const [query, setQuery] = useState('')
   const [groupName, setGroupName] = useState('')
@@ -202,15 +226,9 @@ export function InboxNewConversation({
     }
   }
 
-  useSidebarPanel(open, {
-    key: 'inbox-new-conversation',
-    width: 440,
-    presentation: 'bottom',
-    mobileHeight: 84,
-    onClose,
-    render: () => (
-      <SidebarFrame
-        icon={<UserPlus size={15} />}
+  return (
+    <SidebarFrame
+      icon={<UserPlus size={15} />}
         accent="#6366F1"
         title="New conversation"
         subtitle="Start a direct message or group inbox"
@@ -355,9 +373,6 @@ export function InboxNewConversation({
           )}
           {error && <p className="p-2 text-xs text-white">{error}</p>}
         </div>
-      </SidebarFrame>
-    ),
-  })
-
-  return null
+    </SidebarFrame>
+  )
 }
