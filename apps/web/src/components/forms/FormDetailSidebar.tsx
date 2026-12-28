@@ -1,6 +1,7 @@
 import { ulid } from '@kylrix/protocol'
 import { useEffect, useState } from 'react'
 import { ObjectOverflowButton } from '../context-menu/ObjectOverflowButton'
+import { ObjectHistoryControls } from '../sidebar/ObjectHistoryControls'
 import {
   Check,
   Eye,
@@ -56,6 +57,32 @@ function fieldsFromLocal(form: LocalForm): FormField[] {
     required: false,
     options: [],
   }))
+}
+
+function formViewFromLocal(local: LocalForm, responseCount = 0): FormView {
+  return {
+    id: local.id,
+    title: local.title,
+    description: local.description,
+    isPublic: local.isPublic,
+    isGuest: Boolean(local.isGuest),
+    isPublished: local.isPublished,
+    isClosed: local.isClosed,
+    isPoll: Boolean(local.isPoll),
+    pollPublicVotes: Boolean(local.pollPublicVotes),
+    pollPublicIdentity: Boolean(local.pollPublicIdentity),
+    allowResponseEdit: local.allowResponseEdit !== false,
+    allowMultipleSubmissions: Boolean(local.allowMultipleSubmissions),
+    status: local.status,
+    workspaceId: local.workspaceId,
+    fieldCount: local.fieldCount,
+    responseCount: Math.max(local.responseCount, responseCount),
+    createdAt: local.createdAt,
+    updatedAt: local.updatedAt,
+    fields: fieldsFromLocal(local),
+    localOnly: true,
+    pendingAction: local.pendingAction,
+  }
 }
 
 export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: string }) {
@@ -376,6 +403,12 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     return next ? shareUrl(target.id) : null
   }
 
+  const restoreForm = (row: Record<string, unknown>) => {
+    const local = row as unknown as LocalForm
+    setForm((previous) => formViewFromLocal(local, previous?.responseCount ?? 0))
+    setSaved(true)
+  }
+
   const openSharePanel = (target: FormView) => {
     openShare({
       resourceType: 'form',
@@ -447,6 +480,13 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       headerActions={
         form ? (
           <>
+            <ObjectHistoryControls
+              kind="form"
+              id={form.id}
+              current={form}
+              disabled={busy}
+              onRestored={restoreForm}
+            />
             <button
               type="button"
               onClick={() => openSharePanel(form)}

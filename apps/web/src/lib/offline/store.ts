@@ -52,7 +52,7 @@ const storeMemories = runtime.storeMemories
 const memoryCache = runtime.memoryCache
 
 const DB_NAME = 'kylrix-local'
-const DB_VERSION = 8
+const DB_VERSION = 9
 const STORES: Record<string, string> = {
   ideas: 'id',
   goals: 'id',
@@ -63,6 +63,7 @@ const STORES: Record<string, string> = {
   flows: 'id',
   agentSessions: 'id',
   feed: 'id',
+  objectHistory: 'id',
   agentMessages: 'id',
   agentCheckpoints: 'id',
   inboxConversations: 'id',

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ObjectOverflowButton } from '../context-menu/ObjectOverflowButton'
+import { ObjectHistoryControls } from '../sidebar/ObjectHistoryControls'
 import {
   Bell,
   BellOff,
@@ -103,6 +104,19 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     setDueDate(next?.dueDate ?? '')
     setTags(next?.tags ?? [])
     setReminderEnabled(next?.reminderEnabled ?? true)
+  }
+
+  const restoreGoal = (row: Record<string, unknown>) => {
+    if (timerRef.current) {
+      window.clearTimeout(timerRef.current)
+      timerRef.current = null
+    }
+    pendingPatchRef.current = null
+    dirtyRef.current = false
+    const next = row as unknown as GoalView
+    goalRef.current = next
+    applyGoal(next)
+    setSaved(true)
   }
 
   useEffect(() => {
@@ -364,6 +378,13 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       headerActions={
         goal ? (
           <>
+            <ObjectHistoryControls
+              kind="goal"
+              id={goal.id}
+              current={goal}
+              disabled={busy}
+              onRestored={restoreGoal}
+            />
             <button
               type="button"
               onClick={() => void toggleReminder(goal)}

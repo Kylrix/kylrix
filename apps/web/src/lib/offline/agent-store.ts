@@ -2,6 +2,7 @@ import { ulid } from '@kylrix/protocol'
 import type { AgentMessage, AgentSession } from '../../server/agents'
 import { createLocalStore } from './store'
 import { capturePendingPatch, pendingBaseOf } from './pending-patch'
+import { recordObjectHistory } from './object-history'
 
 export type LocalAgentSession = AgentSession & {
   localOnly?: boolean
@@ -82,7 +83,7 @@ export function buildPendingAgentUpdate(
   patch: Partial<Pick<AgentSession, 'title' | 'isPinned' | 'isPublic'>>,
 ): LocalAgentSession {
   const existing = session as LocalAgentSession
-  return {
+  const next: LocalAgentSession = {
     ...session,
     ...patch,
     ...capturePendingPatch(existing, patch),
@@ -91,6 +92,8 @@ export function buildPendingAgentUpdate(
     pendingAction: existing.pendingAction === 'create' ? 'create' : 'update',
     shareChanged: patch.isPublic !== undefined ? true : Boolean(existing.shareChanged),
   }
+  recordObjectHistory('agent', session.id, session, next)
+  return next
 }
 
 export function buildPendingAgentDelete(session: AgentSession): LocalAgentSession {

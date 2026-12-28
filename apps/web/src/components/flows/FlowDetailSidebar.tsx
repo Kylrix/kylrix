@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ObjectOverflowButton } from '../context-menu/ObjectOverflowButton'
+import { ObjectHistoryControls } from '../sidebar/ObjectHistoryControls'
 import { Globe, GlobeLock, Layers, Play, Workflow, Zap } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { MarkdownContent } from '../markdown/MarkdownContent'
@@ -203,6 +204,39 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     setRunMessage(null)
   }
 
+  const restoreFlow = (row: Record<string, unknown>) => {
+    if (editTimerRef.current) {
+      window.clearTimeout(editTimerRef.current)
+      editTimerRef.current = null
+    }
+    editDirtyRef.current = false
+    const local = row as unknown as LocalFlow
+    const next = flowViewFromLocal(local)
+    flowRef.current = next
+    setFlow(next)
+    if (editingRef.current) {
+      const nextSteps = next.steps.map((step) => ({
+        ...step,
+        params: step.params
+          ? (JSON.parse(JSON.stringify(step.params)) as FlowParams)
+          : undefined,
+      }))
+      const nextTriggers = next.triggers.map((trigger) => ({ ...trigger }))
+      setName(next.name)
+      setDescription(next.description)
+      setBuilderSteps(nextSteps)
+      setBuilderTriggers(nextTriggers)
+      setBuilderIssues([])
+      editInitialSnapshotRef.current = JSON.stringify({
+        name: next.name,
+        description: next.description,
+        steps: nextSteps,
+        triggers: nextTriggers,
+      })
+    }
+    setSaved(true)
+  }
+
   const patchLocal = async (
     target: FlowView,
     patch: Partial<Pick<Flow, 'name' | 'description' | 'isPublic'>> & {
@@ -390,6 +424,13 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       headerActions={
         flow ? (
           <>
+            <ObjectHistoryControls
+              kind="flow"
+              id={flow.id}
+              current={flow}
+              disabled={busy}
+              onRestored={restoreFlow}
+            />
             <button
               type="button"
               onClick={() => openSharePanel(flow)}

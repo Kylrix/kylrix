@@ -2,6 +2,7 @@ import { ulid } from '@kylrix/protocol'
 import type { Idea } from '../../server/ideas'
 import { createLocalStore } from './store'
 import { capturePendingPatch, pendingBaseOf } from './pending-patch'
+import { recordObjectHistory } from './object-history'
 
 export type LocalIdea = Idea & {
   localOnly: true
@@ -81,7 +82,7 @@ export function buildPendingIdeaUpdate(
 ): LocalIdea {
   const shared = patch.isPublic !== undefined ? patch.isPublic : patch.isGuest
   const nextPatch = shared !== undefined ? { ...patch, isPublic: shared, isGuest: shared } : patch
-  return {
+  const next: LocalIdea = {
     ...idea,
     ...nextPatch,
     ...capturePendingPatch(idea, nextPatch),
@@ -89,6 +90,8 @@ export function buildPendingIdeaUpdate(
     localOnly: true,
     pendingAction: idea.localOnly && idea.pendingAction === 'create' ? 'create' : 'update',
   }
+  recordObjectHistory('idea', idea.id, idea, next)
+  return next
 }
 
 export function buildPendingIdeaDelete(idea: Idea): LocalIdea {

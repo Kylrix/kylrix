@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ObjectOverflowButton } from '../context-menu/ObjectOverflowButton'
+import { ObjectHistoryControls } from '../sidebar/ObjectHistoryControls'
 import {
   Bell,
   BellOff,
@@ -96,6 +97,19 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
     setMeetingUrl(next?.meetingUrl ?? '')
     setIsAllDay(next?.isAllDay ?? false)
     setReminderEnabled(next?.reminderEnabled ?? true)
+  }
+
+  const restoreEvent = (row: Record<string, unknown>) => {
+    if (timerRef.current) {
+      window.clearTimeout(timerRef.current)
+      timerRef.current = null
+    }
+    pendingPatchRef.current = null
+    dirtyRef.current = false
+    const next = row as unknown as EventView
+    eventRef.current = next
+    applyEvent(next)
+    setSaved(true)
   }
 
   useEffect(() => {
@@ -382,6 +396,13 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
       headerActions={
         event ? (
           <>
+            <ObjectHistoryControls
+              kind="event"
+              id={event.id}
+              current={event}
+              disabled={busy}
+              onRestored={restoreEvent}
+            />
             <button
               type="button"
               onClick={() => void toggleReminder(event)}

@@ -2,6 +2,7 @@ import { ulid } from '@kylrix/protocol'
 import type { FeedAttachmentInput, FeedItem } from '../feed'
 import { createLocalStore } from './store'
 import { capturePendingPatch, pendingBaseOf } from './pending-patch'
+import { recordObjectHistory } from './object-history'
 
 export type LocalFeedItem = FeedItem & {
   localOnly: true
@@ -153,6 +154,7 @@ export function buildPendingFeedItemUpdate(
     localOnly: true as const,
     pendingAction: item.localOnly && item.pendingAction === 'create' ? ('create' as const) : ('update' as const),
   }
+  recordObjectHistory('feed', item.id, item, next)
   return next
 }
 

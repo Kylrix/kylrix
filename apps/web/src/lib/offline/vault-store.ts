@@ -2,6 +2,7 @@ import { ulid } from '@kylrix/protocol'
 import type { VaultSecretRow } from '../../server/vault'
 import { createLocalStore } from './store'
 import { capturePendingPatch, pendingBaseOf } from './pending-patch'
+import { recordObjectHistory } from './object-history'
 
 export type LocalVaultItem = VaultSecretRow & {
   localOnly?: boolean
@@ -18,6 +19,11 @@ const store = createLocalStore<LocalVaultItem>('vault')
 export async function listLocalVaultItems(): Promise<LocalVaultItem[]> {
   const rows = await store.list()
   return rows.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1))
+}
+
+export async function getLocalVaultItem(id: string): Promise<LocalVaultItem | null> {
+  const rows = await store.list()
+  return rows.find((row) => row.id === id) ?? null
 }
 
 export async function saveLocalVaultItem(item: LocalVaultItem): Promise<void> {
@@ -110,7 +116,7 @@ export function buildPendingVaultUpdate(
     >
   > & { pendingMetadata?: string | null; pendingType?: string; shareChanged?: boolean },
 ): LocalVaultItem {
-  return {
+  const next: LocalVaultItem = {
     ...item,
     ...patch,
     ...capturePendingPatch(item, patch),
@@ -125,6 +131,8 @@ export function buildPendingVaultUpdate(
     shareChanged:
       patch.shareChanged ?? (patch.isPublic !== undefined ? true : Boolean(item.shareChanged)),
   }
+  recordObjectHistory('vault', item.id, item, next)
+  return next
 }
 
 export function buildPendingVaultDelete(

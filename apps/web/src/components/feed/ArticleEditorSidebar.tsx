@@ -26,6 +26,7 @@ import { enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
 import { useCachedRows } from '../../lib/local-first/hooks'
 import { readCacheSync } from '../../lib/offline/store'
+import { ObjectHistoryControls } from '../sidebar/ObjectHistoryControls'
 
 type IdeaView = Idea & { localOnly?: boolean; pendingAction?: 'create' | 'update' }
 
@@ -115,6 +116,22 @@ export function ArticleEditorSidebar({
   }
   const persistRef = useRef(persistIdeaPatch)
   persistRef.current = persistIdeaPatch
+
+  const restoreArticle = (row: Record<string, unknown>) => {
+    if (timerRef.current) {
+      window.clearTimeout(timerRef.current)
+      timerRef.current = null
+    }
+    dirtyRef.current = false
+    const next = row as unknown as IdeaView
+    ideaRef.current = next
+    setIdea(next)
+    setTitle(next.title)
+    setContent(next.content)
+    setSaved(true)
+    setError(null)
+    onArticleChanged?.()
+  }
 
   useEffect(() => {
     if (!idea) return
@@ -228,6 +245,16 @@ export function ArticleEditorSidebar({
       title="Edit Article"
       subtitle={saved ? 'Saved locally and synced' : 'Unsaved changes'}
       onClose={() => api.close()}
+      headerActions={
+        idea ? (
+          <ObjectHistoryControls
+            kind="idea"
+            id={articleId}
+            current={idea}
+            onRestored={restoreArticle}
+          />
+        ) : null
+      }
       footer={
         <span className="font-mono text-[10px] text-white">
           {saved ? 'Saved automatically' : 'Saving…'}

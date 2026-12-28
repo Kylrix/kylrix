@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ObjectOverflowButton } from '../context-menu/ObjectOverflowButton'
+import { ObjectHistoryControls } from '../sidebar/ObjectHistoryControls'
 import { FileText, Globe, Pin, Tag as TagIcon, X } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { useNativeSidebar } from '../sidebar/NativeSidebar'
@@ -88,6 +89,19 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     setIdea(next)
     setTitle(next?.title ?? '')
     setContent(next?.content ?? '')
+  }
+
+  const restoreIdea = (row: Record<string, unknown>) => {
+    if (timerRef.current) {
+      window.clearTimeout(timerRef.current)
+      timerRef.current = null
+    }
+    pendingPatchRef.current = null
+    dirtyRef.current = false
+    const next = row as unknown as IdeaView
+    ideaRef.current = next
+    applyIdea(next)
+    setSaved(true)
   }
 
   useEffect(() => {
@@ -350,6 +364,13 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       headerActions={
         idea ? (
           <>
+            <ObjectHistoryControls
+              kind="idea"
+              id={idea.id}
+              current={idea}
+              disabled={busy || locked}
+              onRestored={restoreIdea}
+            />
             <button
               type="button"
               onClick={() => openSharePanel(idea)}

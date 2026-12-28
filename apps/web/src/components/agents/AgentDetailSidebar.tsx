@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ObjectOverflowButton } from '../context-menu/ObjectOverflowButton'
+import { ObjectHistoryControls } from '../sidebar/ObjectHistoryControls'
 import {
   Bot,
   Check,
@@ -93,6 +94,11 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
   const applySession = (next: AgentView | null, markLocal: boolean) => {
     setSession(next ? (markLocal ? { ...next, localOnly: true } : next) : next)
     setTitle(next?.title ?? '')
+  }
+
+  const restoreSession = (row: Record<string, unknown>) => {
+    const next = row as unknown as AgentView
+    applySession(next, true)
   }
 
   useEffect(() => {
@@ -392,6 +398,13 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
       headerActions={
         session ? (
           <>
+            <ObjectHistoryControls
+              kind="agent"
+              id={session.id}
+              current={session}
+              disabled={busy}
+              onRestored={restoreSession}
+            />
             <button
               type="button"
               onClick={() => void persistPatch({ isPinned: !session.isPinned })}

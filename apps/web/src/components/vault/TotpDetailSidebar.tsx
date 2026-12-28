@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ObjectOverflowButton } from '../context-menu/ObjectOverflowButton'
+import { ObjectHistoryControls } from '../sidebar/ObjectHistoryControls'
 import {
   Check,
   Copy,
@@ -429,6 +430,58 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     }
   }
 
+  const restoreTotp = async (raw: Record<string, unknown>) => {
+    if (editTimerRef.current) {
+      window.clearTimeout(editTimerRef.current)
+      editTimerRef.current = null
+    }
+    editDirtyRef.current = false
+    setEditSaved(true)
+    setError(null)
+    const next = raw as unknown as TotpView
+    setRow(next)
+    window.dispatchEvent(new CustomEvent('kylrix:totp-changed'))
+    if (!editing || !mek) return
+    try {
+      const meta = parseWorkspaceObjectKeyMeta(next.pendingMetadata ?? next.metadata)
+      const resolved = await resolveScopeKey(
+        meta?.workspaceId ?? null,
+        meta ? { keyId: meta.workspaceKeyId, epoch: meta.epoch } : undefined,
+      )
+      const aads = meta ? workspaceObjectAadsForMeta(meta, next.id) : undefined
+      const unsealed = await unsealFields(
+        {
+          ...next,
+          secretKey: next.encryptedSecret,
+          dek: readWrappedDek(next) ?? next.dek ?? null,
+        },
+        TOTP_FIELDS,
+        resolved.key,
+        aads?.dataAad,
+        aads?.dekAad,
+      )
+      const restored = {
+        issuer: unsealed.issuer ?? '',
+        accountName: unsealed.accountName ?? '',
+        secret: unsealed.secretKey ?? '',
+        url: unsealed.url ?? '',
+        algorithm: next.algorithm || 'SHA1',
+        digits: String(next.digits || 6),
+        period: String(next.period || 30),
+      }
+      editInitialSnapshotRef.current = JSON.stringify(restored)
+      setIssuer(restored.issuer)
+      setAccountName(restored.accountName)
+      setSecret(restored.secret)
+      setUrl(restored.url)
+      setAlgorithm(restored.algorithm)
+      setDigits(restored.digits)
+      setPeriod(restored.period)
+    } catch {
+      setEditing(false)
+    }
+  }
+
   if (!mek) {
     return (
       <SidebarFrame
@@ -615,6 +668,15 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
         subtitle={subtitle}
         onBack={finishEdit}
         onClose={() => api.close()}
+        headerActions={
+          <ObjectHistoryControls
+            kind="totp"
+            id={row.id}
+            current={row}
+            disabled={busy}
+            onRestored={restoreTotp}
+          />
+        }
         footer={
           <span className="font-mono text-[10px] text-white">
             {editSaved ? 'Saved automatically' : 'Saving…'}
@@ -740,6 +802,13 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       onClose={() => api.close()}
       headerActions={
         <>
+          <ObjectHistoryControls
+            kind="totp"
+            id={row.id}
+            current={row}
+            disabled={busy}
+            onRestored={restoreTotp}
+          />
           <SidebarIconAction label="Edit authenticator" onClick={() => startEdit(row)}>
             <Pencil size={14} />
           </SidebarIconAction>

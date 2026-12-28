@@ -2,6 +2,7 @@ import { ulid } from '@kylrix/protocol'
 import type { EventItem } from '../../server/events'
 import { createLocalStore } from './store'
 import { capturePendingPatch, pendingBaseOf } from './pending-patch'
+import { recordObjectHistory } from './object-history'
 
 export type LocalEvent = EventItem & {
   localOnly: true
@@ -98,7 +99,7 @@ export function buildPendingEventUpdate(
       : Boolean((event as LocalEvent).reminderChanged)
   const shared = patch.isPublic !== undefined ? patch.isPublic : patch.isGuest
   const nextPatch = shared !== undefined ? { ...patch, isPublic: shared, isGuest: shared } : patch
-  return {
+  const next: LocalEvent = {
     ...event,
     ...nextPatch,
     ...capturePendingPatch(event, nextPatch),
@@ -108,6 +109,8 @@ export function buildPendingEventUpdate(
     shareChanged: shareChanged || Boolean((event as LocalEvent).shareChanged),
     reminderChanged: reminderChanged || Boolean((event as LocalEvent).reminderChanged),
   }
+  recordObjectHistory('event', event.id, event, next)
+  return next
 }
 
 export function buildPendingEventDelete(event: EventItem): LocalEvent {

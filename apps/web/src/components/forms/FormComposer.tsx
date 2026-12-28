@@ -1,6 +1,7 @@
 import { ulid } from '@kylrix/protocol'
 import { useEffect, useRef, useState } from 'react'
 import { ArrowUp, FileSpreadsheet, History, Loader2, Plus, Sparkles, X } from 'lucide-react'
+import { ObjectHistoryControls } from '../sidebar/ObjectHistoryControls'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { useSidebarPanel } from '../sidebar/NativeSidebar'
 import { useObjectSidebar } from '../sidebar/object-sidebar-context'
@@ -344,6 +345,36 @@ function FormComposerContent({
     setAiIssues([])
     setAiReply(null)
     setAiMessages([])
+  }
+
+  const restoreDraft = (row: Record<string, unknown>) => {
+    if (timerRef.current) {
+      window.clearTimeout(timerRef.current)
+      timerRef.current = null
+    }
+    dirtyRef.current = false
+    const local = row as unknown as LocalForm
+    const restoredFields = draftFieldsFromLocalForm(local)
+    const restored = {
+      title: local.title,
+      description: local.description,
+      fields: restoredFields,
+      isPoll: Boolean(local.isPoll),
+      pollPublicVotes: Boolean(local.isPoll && local.pollPublicVotes),
+      allowResponseEdit: local.allowResponseEdit !== false,
+      allowMultipleSubmissions: Boolean(local.allowMultipleSubmissions),
+    }
+    draftRef.current = local
+    draftObjectIdRef.current = local.id
+    lastSavedSignatureRef.current = draftSignature(restored)
+    setTitle(restored.title)
+    setDescription(restored.description)
+    setFields(restored.fields)
+    setIsPoll(restored.isPoll)
+    setPollPublicVotes(restored.pollPublicVotes)
+    setAllowResponseEdit(restored.allowResponseEdit)
+    setAllowMultipleSubmissions(restored.allowMultipleSubmissions)
+    onLocalSaved?.(local)
   }
 
   const togglePoll = (next: boolean) => {
@@ -714,6 +745,13 @@ function FormComposerContent({
       onClose={() => api.close()}
       headerActions={
         <div className="flex items-center gap-1.5">
+          <ObjectHistoryControls
+            kind="form"
+            id={editing && editForm ? editForm.id : draftObjectIdRef.current}
+            current={draftRef.current ?? editForm}
+            disabled={aiBusy}
+            onRestored={restoreDraft}
+          />
           <button
             type="button"
             onClick={() =>

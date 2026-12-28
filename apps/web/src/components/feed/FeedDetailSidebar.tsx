@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { BookOpen, ExternalLink, Pencil, Pin, Rss, Trash2 } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { SidebarFrame, SidebarLabel } from '../sidebar/SidebarChrome'
+import { ObjectHistoryControls } from '../sidebar/ObjectHistoryControls'
 import { MarkdownContent } from '../markdown/MarkdownContent'
 import { MarkdownEditor } from '../markdown/MarkdownEditor'
 import { IdentityAvatar } from '../common/IdentityAvatar'
@@ -191,6 +192,23 @@ export function FeedDetailSidebar({
     }
   }
 
+  const restoreItem = (row: Record<string, unknown>) => {
+    if (editTimerRef.current) {
+      window.clearTimeout(editTimerRef.current)
+      editTimerRef.current = null
+    }
+    editDirtyRef.current = false
+    const next = row as unknown as FeedView
+    itemRef.current = next
+    setItem(next)
+    if (editing) {
+      setEditTitle(next.title)
+      setEditBody(next.body)
+      editInitialSnapshotRef.current = JSON.stringify({ title: next.title, body: next.body })
+      setEditSaved(true)
+    }
+  }
+
   const startEdit = () => {
     if (!item) return
     editInitialSnapshotRef.current = JSON.stringify({ title: item.title, body: item.body })
@@ -283,6 +301,13 @@ export function FeedDetailSidebar({
       headerActions={
         item ? (
           <>
+            <ObjectHistoryControls
+              kind="feed"
+              id={item.id}
+              current={item}
+              disabled={busy}
+              onRestored={restoreItem}
+            />
             {articleHref && !editing && (
               <button
                 type="button"

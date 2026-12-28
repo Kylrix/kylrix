@@ -2,6 +2,7 @@ import { ulid } from '@kylrix/protocol'
 import type { Flow, FlowDetail, FlowStep } from '../../server/flows'
 import { createLocalStore } from './store'
 import { capturePendingPatch, pendingBaseOf } from './pending-patch'
+import { recordObjectHistory } from './object-history'
 
 export type LocalFlow = Flow & {
   localOnly?: boolean
@@ -82,7 +83,7 @@ export function buildPendingFlowUpdate(
   const triggers = patch.triggers ?? flow.triggers
   const shared = patch.isPublic !== undefined ? patch.isPublic : patch.isGuest
   const nextPatch = shared !== undefined ? { ...patch, isPublic: shared, isGuest: shared } : patch
-  return {
+  const next: LocalFlow = {
     ...flow,
     ...nextPatch,
     ...capturePendingPatch(flow, nextPatch),
@@ -95,6 +96,8 @@ export function buildPendingFlowUpdate(
     pendingAction: flow.localOnly && flow.pendingAction === 'create' ? 'create' : 'update',
     shareChanged: nextPatch.isPublic !== undefined ? true : Boolean((flow as LocalFlow).shareChanged),
   }
+  recordObjectHistory('flow', flow.id, flow, next)
+  return next
 }
 
 export function buildPendingFlowDelete(flow: FlowDetail): LocalFlow {

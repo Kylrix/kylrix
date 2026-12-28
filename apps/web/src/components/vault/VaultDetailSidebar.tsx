@@ -1,6 +1,7 @@
 import { ulid } from '@kylrix/protocol'
 import { useEffect, useRef, useState } from 'react'
 import { ObjectOverflowButton } from '../context-menu/ObjectOverflowButton'
+import { ObjectHistoryControls } from '../sidebar/ObjectHistoryControls'
 import {
   Check,
   Copy,
@@ -482,6 +483,42 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
     }
   }
 
+  const restoreVault = async (raw: Record<string, unknown>) => {
+    if (editTimerRef.current) {
+      window.clearTimeout(editTimerRef.current)
+      editTimerRef.current = null
+    }
+    editDirtyRef.current = false
+    setEditSaved(true)
+    setError(null)
+    const next = raw as unknown as VaultView
+    setRow(next)
+    window.dispatchEvent(new CustomEvent('kylrix:vault-changed'))
+    if (!editing || !mek) return
+    try {
+      const meta = parseWorkspaceObjectKeyMeta(next.pendingMetadata ?? next.metadata)
+      const resolved = await resolveScopeKey(
+        meta?.workspaceId ?? null,
+        meta ? { keyId: meta.workspaceKeyId, epoch: meta.epoch } : undefined,
+      )
+      const aads = meta ? workspaceObjectAadsForMeta(meta, next.id) : undefined
+      const unsealed = await unsealVaultRow(
+        {
+          ...next,
+          dek: readWrappedDek(next) ?? next.dek ?? null,
+        },
+        resolved.key,
+        aads?.dataAad,
+        aads?.dekAad,
+      )
+      const restored = draftFrom(unsealed)
+      setDraft(restored)
+      editInitialSnapshotRef.current = JSON.stringify(restored)
+    } catch {
+      setEditing(false)
+    }
+  }
+
   if (!mek) {
     return (
       <SidebarFrame
@@ -708,6 +745,15 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
         subtitle={vaultTypeLabel(row)}
         onBack={finishEdit}
         onClose={() => api.close()}
+        headerActions={
+          <ObjectHistoryControls
+            kind="vault"
+            id={row.id}
+            current={row}
+            disabled={busy}
+            onRestored={restoreVault}
+          />
+        }
         footer={
           <span className="font-mono text-[10px] text-white">
             {editSaved ? 'Saved automatically' : 'Saving…'}
@@ -881,6 +927,13 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
       onClose={() => api.close()}
       headerActions={
         <>
+          <ObjectHistoryControls
+            kind="vault"
+            id={row.id}
+            current={row}
+            disabled={busy}
+            onRestored={restoreVault}
+          />
           <SidebarIconAction label="Edit item" onClick={startEdit}>
             <Pencil size={14} />
           </SidebarIconAction>

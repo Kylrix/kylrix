@@ -2,6 +2,7 @@ import { ulid } from '@kylrix/protocol'
 import type { TotpSecretRow } from '../../server/vault'
 import { createLocalStore } from './store'
 import { capturePendingPatch, pendingBaseOf } from './pending-patch'
+import { recordObjectHistory } from './object-history'
 
 export type LocalTotpItem = TotpSecretRow & {
   localOnly?: boolean
@@ -18,6 +19,11 @@ const store = createLocalStore<LocalTotpItem>('totp')
 export async function listLocalTotpItems(): Promise<LocalTotpItem[]> {
   const rows = await store.list()
   return rows.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
+}
+
+export async function getLocalTotpItem(id: string): Promise<LocalTotpItem | null> {
+  const rows = await store.list()
+  return rows.find((row) => row.id === id) ?? null
 }
 
 export async function saveLocalTotpItem(item: LocalTotpItem): Promise<void> {
@@ -93,7 +99,7 @@ export function buildPendingTotpUpdate(
     >
   > & { pendingMetadata?: string | null; pendingAccount?: string; shareChanged?: boolean },
 ): LocalTotpItem {
-  return {
+  const next: LocalTotpItem = {
     ...item,
     ...patch,
     ...capturePendingPatch(item, patch),
@@ -106,6 +112,8 @@ export function buildPendingTotpUpdate(
     shareChanged:
       patch.shareChanged ?? (patch.isPublic !== undefined ? true : Boolean(item.shareChanged)),
   }
+  recordObjectHistory('totp', item.id, item, next)
+  return next
 }
 
 export function buildPendingTotpDelete(

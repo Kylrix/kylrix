@@ -2,6 +2,7 @@ import { ulid } from '@kylrix/protocol'
 import type { Goal } from '../../server/goals'
 import { createLocalStore } from './store'
 import { capturePendingPatch, pendingBaseOf } from './pending-patch'
+import { recordObjectHistory } from './object-history'
 
 export type LocalGoal = Goal & {
   localOnly: true
@@ -87,7 +88,7 @@ export function buildPendingGoalUpdate(
       : Boolean(goal.reminderChanged)
   const shared = patch.isPublic !== undefined ? patch.isPublic : patch.isGuest
   const nextPatch = shared !== undefined ? { ...patch, isPublic: shared, isGuest: shared } : patch
-  return {
+  const next: LocalGoal = {
     ...goal,
     ...nextPatch,
     ...capturePendingPatch(goal, nextPatch),
@@ -97,6 +98,8 @@ export function buildPendingGoalUpdate(
     shareChanged: shareChanged || Boolean((goal as LocalGoal).shareChanged),
     reminderChanged: reminderChanged || Boolean(goal.reminderChanged),
   }
+  recordObjectHistory('goal', goal.id, goal, next)
+  return next
 }
 
 export function buildPendingGoalDelete(goal: Goal): LocalGoal {

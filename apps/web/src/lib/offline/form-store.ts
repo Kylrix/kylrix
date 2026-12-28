@@ -2,6 +2,7 @@ import { ulid } from '@kylrix/protocol'
 import type { Form, FormDetail, FormField } from '../../server/forms'
 import { createLocalStore } from './store'
 import { capturePendingPatch, pendingBaseOf } from './pending-patch'
+import { recordObjectHistory } from './object-history'
 
 export type LocalForm = Omit<Form, 'fields'> & {
   localOnly: true
@@ -141,7 +142,7 @@ export function buildPendingFormUpdate(
     patch.allowMultipleSubmissions ?? Boolean(form.allowMultipleSubmissions)
   const shared = patch.isPublic !== undefined ? patch.isPublic : patch.isGuest
   const nextPatch = shared !== undefined ? { ...patch, isPublic: shared, isGuest: shared } : patch
-  return {
+  const next: LocalForm = {
     ...form,
     ...nextPatch,
     isPoll,
@@ -161,6 +162,8 @@ export function buildPendingFormUpdate(
         ? true
         : Boolean((form as unknown as LocalForm).shareChanged),
   }
+  recordObjectHistory('form', form.id, form, next)
+  return next
 }
 
 export function buildPendingFormDelete(
