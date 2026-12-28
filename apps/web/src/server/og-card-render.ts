@@ -1,4 +1,4 @@
-import type { OgCardModel, OgVisualData } from './og-data'
+import type { OgCardModel } from './og-data'
 import {
   FORM_OG_FONT_BODY_20,
   FORM_OG_FONT_BODY_24,
