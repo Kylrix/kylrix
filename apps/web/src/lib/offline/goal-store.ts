@@ -89,11 +89,15 @@ export function buildPendingGoalUpdate(
       : Boolean(goal.reminderChanged)
   const shared = patch.isPublic !== undefined ? patch.isPublic : patch.isGuest
   const nextPatch = shared !== undefined ? { ...patch, isPublic: shared, isGuest: shared } : patch
+  const now = new Date().toISOString()
   const next: LocalGoal = {
     ...goal,
     ...nextPatch,
+    ...(nextPatch.status !== undefined
+      ? { completedAt: nextPatch.status === 'done' ? (goal.completedAt ?? now) : null }
+      : {}),
     ...capturePendingPatch(goal, nextPatch),
-    updatedAt: new Date().toISOString(),
+    updatedAt: now,
     localOnly: true,
     pendingAction: goal.localOnly && goal.pendingAction === 'create' ? 'create' : 'update',
     shareChanged: shareChanged || Boolean((goal as LocalGoal).shareChanged),

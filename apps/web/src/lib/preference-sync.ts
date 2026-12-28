@@ -5,6 +5,8 @@ import {
   mergeSyncedPreferences,
   normalizeSyncedPreferences,
   preferencesFromRealtimePayload,
+  rememberPreferencePatch,
+  rememberSyncedPreferences,
   revisionFromPayload,
 } from './preferences'
 import type {
@@ -130,6 +132,7 @@ function applySyncedPreferences(
   meta: { updatedAt: string | null; revision: number | null; source: 'server' | 'realtime' },
 ): void {
   if (Object.keys(preferences).length === 0) return
+  rememberSyncedPreferences(preferences)
   applyThemeFromPreferences(preferences)
   if (typeof window === 'undefined') return
   window.dispatchEvent(
@@ -148,6 +151,7 @@ export function queuePreferencePatch(userId: string, input: unknown): void {
   if (typeof window === 'undefined' || !userId) return
   const patch = normalizeSyncedPreferences(input)
   if (Object.keys(patch).length === 0) return
+  rememberPreferencePatch(patch)
   const existing = readPending(userId)
   const merged = existing
     ? mergeSyncedPreferences(existing.preferences, patch)

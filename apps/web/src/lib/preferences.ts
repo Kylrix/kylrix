@@ -6,6 +6,7 @@ export const PREFERENCES_SYNC_EVENT = 'kylrix:preferences-synced'
 export const SYNCED_USER_PREFS_KEY = 'userPrefs'
 export const SYNCED_USER_PREFS_REVISION_KEY = '_userPrefsRevision'
 export const ACTIVE_WORKSPACE_PREFERENCE_KEY = 'activeWorkspaceId'
+export const GOALS_DONE_COLLAPSED_PREFERENCE_KEY = 'goalsDoneCollapsed'
 export const MAX_SYNCED_PREFERENCES_BYTES = 16_384
 
 const KEY_RE = /^[A-Za-z0-9_.-]{1,64}$/
@@ -152,4 +153,19 @@ export function revisionFromPayload(payload: unknown): number | null {
   if (!record) return null
   const value = record.revision
   return typeof value === 'number' && Number.isFinite(value) ? value : null
+}
+
+let knownPreferences: SyncedPreferences = {}
+
+export function rememberSyncedPreferences(preferences: SyncedPreferences): void {
+  knownPreferences = preferences
+}
+
+export function rememberPreferencePatch(patch: SyncedPreferences): void {
+  if (Object.keys(patch).length === 0) return
+  knownPreferences = mergeSyncedPreferences(knownPreferences, patch)
+}
+
+export function knownSyncedPreference(key: string): JsonValue | undefined {
+  return knownPreferences[key]
 }

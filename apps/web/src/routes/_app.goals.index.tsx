@@ -1,7 +1,7 @@
 import { staticPageHead } from '../lib/site-meta'
 import { useEffect, useMemo, useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
-import { Plus, Target } from 'lucide-react'
+import { Check, ChevronRight, Plus, Target } from 'lucide-react'
 import { EmptyState } from '../components/shell/PageHeader'
 import { EntitySwitchHeader } from '../components/shell/EntitySwitchHeader'
 import { ObjectCrudSidebar } from '../components/sidebar/ObjectCrudSidebar'
@@ -38,6 +38,8 @@ import { getShellState } from '../lib/local-first/shell-store'
 import { mergeLocalRows } from '../lib/local-first/merge'
 import { nudgeSync } from '../lib/local-first/sync'
 import { getCurrentSession } from '../server/session'
+import { GOALS_DONE_COLLAPSED_PREFERENCE_KEY } from '../lib/preferences'
+import { useSyncedBooleanPreference } from '../lib/use-synced-preference'
 
 export const Route = createFileRoute('/_app/goals/')({
   head: () => staticPageHead('goals'),
@@ -110,6 +112,10 @@ function GoalsPage() {
   const cachedGoals = useCachedRows<Goal>('goals')
   const [composerOpen, setComposerOpen] = useState(search.new === true)
   const [filter, setFilter] = useState<GoalStatus | 'all'>('all')
+  const [doneCollapsed, setDoneCollapsed] = useSyncedBooleanPreference(
+    GOALS_DONE_COLLAPSED_PREFERENCE_KEY,
+    true,
+  )
   const [, setBusyId] = useState<string | null>(null)
 
   useEffect(() => {
@@ -161,6 +167,13 @@ function GoalsPage() {
   )
 
   const goalShareUrl = (id: string) => `${window.location.origin}/goal/${id}`
+
+  const markDone = async (goal: GoalView) => {
+    const updated = buildPendingGoalUpdate(goal, { status: 'done' })
+    await saveLocalGoal(updated)
+    await enqueuePending('goal', goal.id, 'upsert')
+    nudgeSync()
+  }
 
   const setGoalPublic = async (goal: GoalView, next: boolean): Promise<string | null> => {
     const updated = buildPendingGoalUpdate(goal, { isPublic: next }, true)
@@ -242,6 +255,23 @@ function GoalsPage() {
             showGoalMenu(goal)
           }}
           onLongPress={() => showGoalMenu(goal)}
+          leading={
+            goal.status !== 'done' ? (
+              <button
+                type="button"
+                aria-label={`Mark ${goal.title || 'goal'} as done`}
+                title="Mark done"
+                onClick={(event) => {
+                  event.stopPropagation()
+                  void markDone(goal)
+                }}
+                onPointerDown={(event) => event.stopPropagation()}
+                className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/20 bg-[var(--ob-canvas)] text-white transition-colors hover:border-[#10B981] hover:bg-[#10B981]/15 hover:text-[#10B981]"
+              >
+                <Check size={14} strokeWidth={2.5} />
+              </button>
+            ) : undefined
+          }
           title={goal.title || 'Untitled goal'}
           titleClassName={
             goal.status === 'done'
@@ -372,18 +402,48 @@ function GoalsPage() {
           )}
           {doneVisible.length > 0 && (
             <section aria-label="Done goals">
-              <div className="mb-3 flex items-center gap-2.5">
-                <span className="font-mono text-[10px] font-bold tracking-[0.14em] text-white uppercase">
-                  Done
-                </span>
-                <span className="font-mono text-[10px] font-bold text-white">
-                  {doneVisible.length}
-                </span>
-                <div className="h-px flex-1 bg-[var(--ob-border)]" />
-              </div>
-              <div className="grid items-stretch gap-4 [grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr))] sm:[grid-template-columns:repeat(auto-fill,minmax(280px,1fr))] xl:[grid-template-columns:repeat(auto-fill,minmax(300px,1fr))]">
-                {doneVisible.map((goal) => renderGoalCard(goal, true))}
-              </div>
+              {filter === 'done' ? (
+                <div className="mb-3 flex items-center gap-2.5">
+                  <span className="font-mono text-[10px] font-bold tracking-[0.14em] text-white uppercase">
+                    Done
+                  </span>
+                  <span className="font-mono text-[10px] font-bold text-white">
+                    {doneVisible.length}
+                  </span>
+                  <div className="h-px flex-1 bg-[var(--ob-border)]" />
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setDoneCollapsed(!doneCollapsed)}
+                  aria-expanded={!doneCollapsed}
+                  aria-controls="done-goals-grid"
+                  className="mb-3 flex w-full cursor-pointer items-center gap-2.5 p-0 text-left"
+                >
+                  <ChevronRight
+                    size={14}
+                    strokeWidth={2.5}
+                    className={`shrink-0 text-white transition-transform duration-150 ${
+                      doneCollapsed ? '' : 'rotate-90'
+                    }`}
+                  />
+                  <span className="font-mono text-[10px] font-bold tracking-[0.14em] text-white uppercase">
+                    Done
+                  </span>
+                  <span className="font-mono text-[10px] font-bold text-white">
+                    {doneVisible.length}
+                  </span>
+                  <div className="h-px flex-1 bg-[var(--ob-border)]" />
+                </button>
+              )}
+              {(filter === 'done' || !doneCollapsed) && (
+                <div
+                  id="done-goals-grid"
+                  className="grid items-stretch gap-4 [grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr))] sm:[grid-template-columns:repeat(auto-fill,minmax(280px,1fr))] xl:[grid-template-columns:repeat(auto-fill,minmax(300px,1fr))]"
+                >
+                  {doneVisible.map((goal) => renderGoalCard(goal, true))}
+                </div>
+              )}
             </section>
           )}
         </div>
