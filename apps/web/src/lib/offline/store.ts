@@ -52,7 +52,7 @@ const storeMemories = runtime.storeMemories
 const memoryCache = runtime.memoryCache
 
 const DB_NAME = 'kylrix-local'
-const DB_VERSION = 9
+const DB_VERSION = 10
 const STORES: Record<string, string> = {
   ideas: 'id',
   goals: 'id',
@@ -71,6 +71,7 @@ const STORES: Record<string, string> = {
   inboxChannels: 'id',
   inboxThreads: 'id',
   inboxThreadMessages: 'id',
+  inboxDrafts: 'id',
   cache: 'name',
   pending: 'key',
 }
@@ -677,6 +678,7 @@ const HYDRATED_LOCAL_STORES = [
   'inboxChannels',
   'inboxThreads',
   'inboxThreadMessages',
+  'inboxDrafts',
 ] as const
 
 function readStoreRows<T>(db: IDBDatabase, storeName: string): Promise<T[]> {
@@ -1019,6 +1021,7 @@ export async function purgeLocalWorkspaceData(workspaceId: string): Promise<void
     await purgeStore('inboxChannels', inboxPredicate)
     await purgeStore('inboxThreads', inboxPredicate)
     await purgeStore('inboxThreadMessages', inboxPredicate)
+    await purgeStore('inboxDrafts', inboxPredicate)
   }
 
   const pendingPredicate = (record: Record<string, unknown>) => {

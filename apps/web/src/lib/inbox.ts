@@ -98,6 +98,35 @@ export type InboxThreadMessage = {
   updatedAt: string
 }
 
+export type InboxDraft = {
+  id: string
+  conversationId: string
+  scope: string
+  content: string
+  createdAt: string
+  updatedAt: string
+}
+
+export const INBOX_DRAFT_SCOPE_MAIN = 'main'
+
+export function normalizeInboxDraftScope(raw: string | null | undefined): string {
+  const value = (raw ?? '').trim()
+  if (!value || value === INBOX_DRAFT_SCOPE_MAIN) return INBOX_DRAFT_SCOPE_MAIN
+  const cleaned = value
+    .replace(/[^a-zA-Z0-9:_-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 160)
+  return cleaned || INBOX_DRAFT_SCOPE_MAIN
+}
+
+export function inboxDraftId(
+  userId: string,
+  conversationId: string,
+  scope = INBOX_DRAFT_SCOPE_MAIN,
+): string {
+  return `inbox_draft:${userId}:${conversationId}:${normalizeInboxDraftScope(scope)}`
+}
+
 export type AgentIdentity = {
   id: string
   ownerId: string

@@ -2,12 +2,15 @@ import { ulid } from '@kylrix/protocol'
 import {
   dmKeyFor,
   generalChannelId,
+  inboxDraftId,
   normalizeChannelSlug,
+  normalizeInboxDraftScope,
   sortInboxConversations,
 } from '../inbox'
 import type {
   InboxChannel,
   InboxConversation,
+  InboxDraft,
   InboxMessage,
   InboxThread,
   InboxThreadMessage,
@@ -56,11 +59,19 @@ export type LocalInboxThreadMessage = InboxThreadMessage & {
   asAgentId?: string | null
 }
 
+export type LocalInboxDraft = InboxDraft & {
+  userId: string
+  localOnly?: boolean
+  pendingAction?: 'update'
+  pendingDelete?: boolean
+}
+
 const conversationStore = createLocalStore<LocalInboxConversation>('inboxConversations')
 const messageStore = createLocalStore<LocalInboxMessage>('inboxMessages')
 const channelStore = createLocalStore<LocalInboxChannel>('inboxChannels')
 const threadStore = createLocalStore<LocalInboxThread>('inboxThreads')
 const threadMessageStore = createLocalStore<LocalInboxThreadMessage>('inboxThreadMessages')
+const draftStore = createLocalStore<LocalInboxDraft>('inboxDrafts')
 
 export function listLocalInboxConversationsSync(): LocalInboxConversation[] {
   return sortInboxConversations(
@@ -495,6 +506,128 @@ export function buildLocalInboxThreadMessage(input: {
     pendingAction: 'create',
     asAgentId: input.asAgentId ?? null,
   }
+}
+
+export function listLocalInboxDraftsSync(
+  conversationId?: string | null,
+  userId?: string | null,
+): LocalInboxDraft[] {
+  return listLocalStoreSync<LocalInboxDraft>('inboxDrafts')
+    .filter((row) => {
+      if (row.pendingDelete) return false
+      if (conversationId && row.conversationId !== conversationId) return false
+      if (userId && row.userId !== userId) return false
+      return true
+    })
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+}
+
+export async function listLocalInboxDrafts(
+  conversationId?: string | null,
+  userId?: string | null,
+): Promise<LocalInboxDraft[]> {
+  const rows = await draftStore.list()
+  return rows
+    .filter((row) => {
+      if (row.pendingDelete) return false
+      if (conversationId && row.conversationId !== conversationId) return false
+      if (userId && row.userId !== userId) return false
+      return true
+    })
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+}
+
+export function getLocalInboxDraftSync(id: string): LocalInboxDraft | null {
+  return getLocalStoreRecordSync<LocalInboxDraft>('inboxDrafts', id)
+}
+
+export async function getLocalInboxDraft(id: string): Promise<LocalInboxDraft | null> {
+  const rows = await draftStore.list()
+  return rows.find((row) => row.id === id) ?? null
+}
+
+export async function saveLocalInboxDraft(draft: LocalInboxDraft): Promise<void> {
+  await draftStore.save(draft)
+}
+
+export async function saveLocalInboxDrafts(drafts: LocalInboxDraft[]): Promise<void> {
+  await draftStore.saveMany(drafts)
+}
+
+export async function deleteLocalInboxDraft(id: string): Promise<void> {
+  await draftStore.remove(id)
+}
+
+export function buildLocalInboxDraft(input: {
+  id?: string
+  userId: string
+  conversationId: string
+  scope?: string | null
+  content: string
+  createdAt?: string
+}): LocalInboxDraft {
+  const now = new Date().toISOString()
+  const scope = normalizeInboxDraftScope(input.scope)
+  return {
+    id: input.id ?? inboxDraftId(input.userId, input.conversationId, scope),
+    userId: input.userId,
+    conversationId: input.conversationId,
+    scope,
+    content: input.content,
+    createdAt: input.createdAt ?? now,
+    updatedAt: now,
+    localOnly: true,
+    pendingAction: 'update',
+    pendingDelete: false,
+  }
+}
+
+function mergeRemoteInboxDraft(
+  draft: InboxDraft,
+  userId: string,
+): LocalInboxDraft | null {
+  const existing = getLocalStoreRecordSync<LocalInboxDraft>('inboxDrafts', draft.id)
+  if (existing?.pendingDelete) return null
+  if (
+    existing &&
+    (existing.pendingAction || existing.localOnly) &&
+    existing.updatedAt >= draft.updatedAt
+  ) {
+    return existing
+  }
+  return {
+    ...draft,
+    userId: userId || existing?.userId || '',
+    scope: normalizeInboxDraftScope(draft.scope),
+    localOnly: false,
+    pendingAction: undefined,
+    pendingDelete: false,
+  }
+}
+
+export async function applyRemoteInboxDraft(
+  draft: InboxDraft,
+  userId: string,
+): Promise<LocalInboxDraft | null> {
+  const merged = mergeRemoteInboxDraft(draft, userId)
+  if (!merged) return null
+  if (merged === getLocalStoreRecordSync<LocalInboxDraft>('inboxDrafts', draft.id)) {
+    return merged
+  }
+  await draftStore.save(merged)
+  return merged
+}
+
+export async function applyRemoteInboxDrafts(
+  drafts: InboxDraft[],
+  userId: string,
+): Promise<void> {
+  const rows: LocalInboxDraft[] = []
+  for (const draft of drafts) {
+    const merged = mergeRemoteInboxDraft(draft, userId)
+    if (merged && merged.localOnly !== true && merged.pendingDelete !== true) rows.push(merged)
+  }
+  if (rows.length > 0) await draftStore.saveMany(rows)
 }
 
 export function generalChannelForLocalConversation(

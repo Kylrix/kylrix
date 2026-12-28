@@ -1,10 +1,14 @@
 import {
   applyRemoteInboxConversation,
   applyRemoteInboxConversations,
+  applyRemoteInboxDrafts,
+  deleteLocalInboxDraft,
   getLocalInboxChannelSync,
+  getLocalInboxDraftSync,
   getLocalInboxMessageSync,
   getLocalInboxThreadMessageSync,
   getLocalInboxThreadSync,
+  listLocalInboxDraftsSync,
   saveLocalInboxChannels,
   saveLocalInboxMessages,
   saveLocalInboxThreadMessages,
@@ -82,7 +86,10 @@ export async function hydrateInboxConversationList(limit = 200): Promise<void> {
   return run
 }
 
-export async function hydrateInboxConversationDetails(conversationId: string): Promise<void> {
+export async function hydrateInboxConversationDetails(
+  conversationId: string,
+  userId?: string | null,
+): Promise<void> {
   const inflight = conversationDetailsInflight.get(conversationId)
   if (inflight) return inflight
   const run = (async () => {
@@ -92,6 +99,7 @@ export async function hydrateInboxConversationDetails(conversationId: string): P
     const channelRows = Array.isArray(details.channels) ? details.channels : []
     const messageRows = Array.isArray(details.messages) ? details.messages : []
     const threadRows = Array.isArray(details.threads) ? details.threads : []
+    const draftRows = Array.isArray(details.drafts) ? details.drafts : []
 
     const channels: LocalInboxChannel[] = []
     for (const channel of channelRows) {
@@ -136,6 +144,15 @@ export async function hydrateInboxConversationDetails(conversationId: string): P
     if (messages.length > 0) writes.push(saveLocalInboxMessages(messages))
     if (threads.length > 0) writes.push(saveLocalInboxThreads(threads))
     if (writes.length > 0) await Promise.all(writes)
+    if (userId) {
+      await applyRemoteInboxDrafts(draftRows, userId)
+      const remoteDraftIds = new Set(draftRows.map((draft) => draft.id))
+      for (const localDraft of listLocalInboxDraftsSync(conversationId, userId)) {
+        if (remoteDraftIds.has(localDraft.id)) continue
+        if (isPendingRow(getLocalInboxDraftSync(localDraft.id))) continue
+        await deleteLocalInboxDraft(localDraft.id)
+      }
+    }
   })().finally(() => {
     conversationDetailsInflight.delete(conversationId)
   })

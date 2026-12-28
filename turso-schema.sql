@@ -2082,3 +2082,15 @@ CREATE TABLE IF NOT EXISTS feed_reposts (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS feed_reposts_unique_idx ON feed_reposts(feed_item_id, user_id);
 CREATE INDEX IF NOT EXISTS feed_reposts_user_idx ON feed_reposts(user_id);
+
+CREATE TABLE IF NOT EXISTS inbox_drafts (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  conversation_id TEXT NOT NULL,
+  scope TEXT NOT NULL DEFAULT 'main',
+  content TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS inbox_drafts_user_conversation_scope_idx ON inbox_drafts(user_id, conversation_id, scope);
+CREATE INDEX IF NOT EXISTS inbox_drafts_conversation_idx ON inbox_drafts(conversation_id);

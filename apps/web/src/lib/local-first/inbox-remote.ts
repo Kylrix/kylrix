@@ -2,14 +2,18 @@ import type { RemoteRealtimeDetail } from '../realtime'
 import type {
   InboxChannel,
   InboxConversation,
+  InboxDraft,
   InboxMessage,
   InboxThread,
   InboxThreadMessage,
 } from '../inbox'
 import {
+  applyRemoteInboxDraft,
+  deleteLocalInboxDraft,
   deleteLocalInboxMessage,
   getLocalInboxChannelSync,
   getLocalInboxConversationSync,
+  getLocalInboxDraftSync,
   getLocalInboxMessageSync,
   getLocalInboxThreadMessageSync,
   getLocalInboxThreadSync,
@@ -158,6 +162,43 @@ export async function applyRemoteInboxChange(
           asAgentId: undefined,
         })
       }
+      return
+    }
+    case 'inbox_draft': {
+      if (detail.action === 'delete') {
+        const id = detail.id ?? (typeof payload.id === 'string' ? payload.id : null)
+        if (!id) return
+        const existing = getLocalInboxDraftSync(id)
+        if (existing && !existing.pendingDelete && !existing.pendingAction && !existing.localOnly) {
+          await deleteLocalInboxDraft(id)
+        }
+        return
+      }
+      const draft = asRecord(payload.draft) as InboxDraft | null
+      if (!draft || typeof draft.id !== 'string') return
+      const existing = getLocalInboxDraftSync(draft.id)
+      const resolvedUserId = viewerId ?? existing?.userId ?? ''
+      if (!resolvedUserId) return
+      const conversationId =
+        typeof draft.conversationId === 'string' && draft.conversationId
+          ? draft.conversationId
+          : typeof payload.conversationId === 'string'
+            ? payload.conversationId
+            : existing?.conversationId ?? ''
+      if (!conversationId) return
+      await applyRemoteInboxDraft(
+        {
+          ...draft,
+          conversationId,
+          scope:
+            typeof draft.scope === 'string' && draft.scope
+              ? draft.scope
+              : typeof payload.scope === 'string' && payload.scope
+                ? payload.scope
+                : 'main',
+        },
+        resolvedUserId,
+      )
       return
     }
     case 'inbox_thread': {

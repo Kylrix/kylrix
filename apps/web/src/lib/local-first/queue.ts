@@ -15,6 +15,7 @@ export type ObjectKind =
   | 'inbox_channel'
   | 'inbox_thread'
   | 'inbox_thread_message'
+  | 'inbox_draft'
 
 export type PendingAction = 'upsert' | 'delete' | 'move' | 'restore'
 

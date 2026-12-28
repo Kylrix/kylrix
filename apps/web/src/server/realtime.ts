@@ -40,6 +40,7 @@ const SENSITIVE_KINDS = new Set([
   'totp_secret',
   'totp_secrets',
   'totpsecrets',
+  'inbox_draft',
 ])
 const SAFE_SENSITIVE_KEYS = new Set([
   'id',

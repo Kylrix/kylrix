@@ -56,17 +56,20 @@ import {
 import {
   deleteLocalInboxChannel,
   deleteLocalInboxConversation,
+  deleteLocalInboxDraft,
   deleteLocalInboxMessage,
   deleteLocalInboxThread,
   deleteLocalInboxThreadMessage,
   getLocalInboxChannel,
   getLocalInboxConversation,
+  getLocalInboxDraft,
   getLocalInboxMessage,
   getLocalInboxThread,
   getLocalInboxThreadMessage,
   listLocalInboxConversations,
   saveLocalInboxChannel,
   saveLocalInboxConversation,
+  saveLocalInboxDraft,
   saveLocalInboxMessage,
   saveLocalInboxThread,
   saveLocalInboxThreadMessage,
@@ -89,6 +92,7 @@ export const STORE_BY_KIND: Record<ObjectKind, string> = {
   inbox_channel: 'inboxChannels',
   inbox_thread: 'inboxThreads',
   inbox_thread_message: 'inboxThreadMessages',
+  inbox_draft: 'inboxDrafts',
 }
 
 export const CACHE_BY_KIND: Record<ObjectKind, string> = {
@@ -106,6 +110,7 @@ export const CACHE_BY_KIND: Record<ObjectKind, string> = {
   inbox_channel: 'inboxChannels',
   inbox_thread: 'inboxThreads',
   inbox_thread_message: 'inboxThreadMessages',
+  inbox_draft: 'inboxDrafts',
 }
 
 export const KIND_BY_STORE: Record<string, ObjectKind> = Object.fromEntries(
@@ -150,6 +155,8 @@ export async function listLocalRows(kind: ObjectKind): Promise<LocalRow[]> {
       return listLocalStoreSync<LocalRow>('inboxThreads')
     case 'inbox_thread_message':
       return listLocalStoreSync<LocalRow>('inboxThreadMessages')
+    case 'inbox_draft':
+      return listLocalStoreSync<LocalRow>('inboxDrafts')
   }
 }
 
@@ -187,6 +194,8 @@ export async function getLocalRow(kind: ObjectKind, id: string): Promise<LocalRo
       return getLocalInboxThread(id)
     case 'inbox_thread_message':
       return getLocalInboxThreadMessage(id)
+    case 'inbox_draft':
+      return getLocalInboxDraft(id)
   }
 }
 
@@ -234,6 +243,9 @@ export async function saveLocalRow(kind: ObjectKind, row: LocalRow): Promise<voi
     case 'inbox_thread_message':
       await saveLocalInboxThreadMessage(row as Parameters<typeof saveLocalInboxThreadMessage>[0])
       return
+    case 'inbox_draft':
+      await saveLocalInboxDraft(row as Parameters<typeof saveLocalInboxDraft>[0])
+      return
   }
 }
 
@@ -280,6 +292,9 @@ export async function removeLocalRow(kind: ObjectKind, id: string): Promise<void
       return
     case 'inbox_thread_message':
       await deleteLocalInboxThreadMessage(id)
+      return
+    case 'inbox_draft':
+      await deleteLocalInboxDraft(id)
       return
   }
 }

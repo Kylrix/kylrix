@@ -9,6 +9,7 @@ import {
   conversationMembers,
   conversations,
   inboxChannels,
+  inboxDrafts,
   messages,
   threadMessages,
   threads,
@@ -23,10 +24,12 @@ import {
   dmKeyFor,
   extractInboxMentionNames,
   generalChannelId,
+  inboxDraftId,
   inboxHash,
   inboxTypeSupportsChannels,
   isInboxEveryoneMention,
   normalizeChannelSlug,
+  normalizeInboxDraftScope,
   normalizeInboxMentionName,
   personalInboxId,
   workspaceInboxId,
@@ -34,6 +37,7 @@ import {
 import type {
   InboxChannel,
   InboxConversation,
+  InboxDraft,
   InboxInboxType,
   InboxMessage,
   InboxParticipant,
@@ -53,6 +57,7 @@ type ConversationRow = typeof conversations.$inferSelect
 type ConversationMemberRow = typeof conversationMembers.$inferSelect
 type MessageRow = typeof messages.$inferSelect
 type ChannelRow = typeof inboxChannels.$inferSelect
+type DraftRow = typeof inboxDrafts.$inferSelect
 type ThreadRow = typeof threads.$inferSelect
 type ThreadMessageRow = typeof threadMessages.$inferSelect
 
@@ -97,6 +102,14 @@ function normalizeContent(raw: unknown): string {
   if (!content) throw new InboxError(400, 'Message content is required')
   if (content.length > MAX_CONTENT_LENGTH) {
     throw new InboxError(413, `Message exceeds ${MAX_CONTENT_LENGTH} characters`)
+  }
+  return content
+}
+
+function normalizeDraftContent(raw: unknown): string {
+  const content = typeof raw === 'string' ? raw : ''
+  if (content.length > MAX_CONTENT_LENGTH) {
+    throw new InboxError(413, `Draft exceeds ${MAX_CONTENT_LENGTH} characters`)
   }
   return content
 }
@@ -647,6 +660,48 @@ function toChannelDto(row: ChannelRow): InboxChannel {
     createdAt: row.createdAt ?? nowIso(),
     updatedAt: row.updatedAt ?? row.createdAt ?? nowIso(),
   }
+}
+
+function toDraftDto(row: DraftRow): InboxDraft {
+  return {
+    id: row.id,
+    conversationId: row.conversationId,
+    scope: row.scope || 'main',
+    content: row.content,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  }
+}
+
+async function broadcastInboxDraft(
+  userId: string,
+  input: {
+    rowId: string
+    action: 'create' | 'update' | 'delete'
+    conversationId: string
+    scope: string
+    draft?: InboxDraft
+  },
+): Promise<void> {
+  const task = (async () => {
+    try {
+      await broadcastRealtimeEvent({
+        recipientIds: [userId],
+        kind: 'inbox_draft',
+        rowId: input.rowId,
+        action: input.action,
+        workspaceId: null,
+        payload: {
+          conversationId: input.conversationId,
+          scope: input.scope,
+          ...(input.draft ? { draft: input.draft } : {}),
+        },
+      })
+    } catch {
+      /* realtime is best-effort; durable writes already succeeded */
+    }
+  })()
+  scheduleBackgroundTask(task)
 }
 
 function toMessageDto(row: MessageRow, profiles: Map<string, PrincipalProfile>): InboxMessage {
@@ -1991,19 +2046,153 @@ export async function getInboxConversationDetails(
   userId: string,
   conversationId: string,
   options: { limit?: number; asAgentId?: string | null; authAgentId?: string | null } = {},
-): Promise<{ channels: InboxChannel[]; messages: InboxMessage[]; threads: InboxThread[] }> {
+): Promise<{
+  channels: InboxChannel[]
+  messages: InboxMessage[]
+  threads: InboxThread[]
+  drafts: InboxDraft[]
+}> {
   const { conversation, actor } = await assertConversationAccess(
     userId,
     conversationId,
     options.asAgentId,
     options.authAgentId,
   )
-  const [channelRows, messageRows, threadRows] = await Promise.all([
+  const [channelRows, messageRows, threadRows, draftRows] = await Promise.all([
     queryInboxChannels(conversation, actor.id),
     queryInboxMessages(conversation, { limit: options.limit ?? 200 }),
     queryInboxThreads(conversationId),
+    db
+      .select()
+      .from(inboxDrafts)
+      .where(
+        and(
+          eq(inboxDrafts.userId, userId),
+          eq(inboxDrafts.conversationId, conversationId),
+        ),
+      )
+      .orderBy(desc(inboxDrafts.updatedAt))
+      .limit(100),
   ])
-  return { channels: channelRows, messages: messageRows, threads: threadRows }
+  return {
+    channels: channelRows,
+    messages: messageRows,
+    threads: threadRows,
+    drafts: draftRows.map(toDraftDto),
+  }
+}
+
+export async function upsertInboxDraft(
+  userId: string,
+  input: {
+    conversationId: string
+    scope?: string | null
+    content: string
+    asAgentId?: string | null
+    authAgentId?: string | null
+  },
+): Promise<InboxDraft> {
+  const { conversation } = await assertConversationAccess(
+    userId,
+    input.conversationId,
+    input.asAgentId,
+    input.authAgentId,
+  )
+  const scope = normalizeInboxDraftScope(input.scope)
+  const content = normalizeDraftContent(input.content)
+  const id = inboxDraftId(userId, conversation.id, scope)
+  const existing = (
+    await db.select().from(inboxDrafts).where(eq(inboxDrafts.id, id)).limit(1)
+  ).at(0)
+  if (!content) {
+    if (existing) {
+      await db.delete(inboxDrafts).where(eq(inboxDrafts.id, id))
+      await broadcastInboxDraft(userId, {
+        rowId: id,
+        action: 'delete',
+        conversationId: conversation.id,
+        scope,
+      })
+    }
+    const now = nowIso()
+    return {
+      id,
+      conversationId: conversation.id,
+      scope,
+      content: '',
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+    }
+  }
+  const now = nowIso()
+  if (existing) {
+    await db
+      .update(inboxDrafts)
+      .set({ content, updatedAt: now })
+      .where(eq(inboxDrafts.id, id))
+  } else {
+    await db.insert(inboxDrafts).values({
+      id,
+      userId,
+      conversationId: conversation.id,
+      scope,
+      content,
+      createdAt: now,
+      updatedAt: now,
+    })
+  }
+  const dto: InboxDraft = {
+    id,
+    conversationId: conversation.id,
+    scope,
+    content,
+    createdAt: existing?.createdAt ?? now,
+    updatedAt: now,
+  }
+  await broadcastInboxDraft(userId, {
+    rowId: id,
+    action: existing ? 'update' : 'create',
+    conversationId: conversation.id,
+    scope,
+    draft: dto,
+  })
+  return dto
+}
+
+export async function deleteInboxDraft(
+  userId: string,
+  input: {
+    conversationId: string
+    scope?: string | null
+    asAgentId?: string | null
+    authAgentId?: string | null
+  },
+): Promise<{
+  id: string
+  conversationId: string
+  scope: string
+  deleted: true
+  updatedAt: string
+}> {
+  const { conversation } = await assertConversationAccess(
+    userId,
+    input.conversationId,
+    input.asAgentId,
+    input.authAgentId,
+  )
+  const scope = normalizeInboxDraftScope(input.scope)
+  const id = inboxDraftId(userId, conversation.id, scope)
+  await db
+    .delete(inboxDrafts)
+    .where(and(eq(inboxDrafts.id, id), eq(inboxDrafts.userId, userId)))
+  const updatedAt = nowIso()
+  await broadcastInboxDraft(userId, {
+    rowId: id,
+    action: 'delete',
+    conversationId: conversation.id,
+    scope,
+  })
+  return { id, conversationId: conversation.id, scope, deleted: true, updatedAt }
 }
 
 export async function createInboxThread(

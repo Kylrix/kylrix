@@ -61,6 +61,7 @@ const CACHE_KIND_MAP: Record<string, string[]> = {
   inboxChannels: ['inbox_channel'],
   inboxThreads: ['inbox_thread'],
   inboxThreadMessages: ['inbox_thread_message'],
+  inboxDrafts: ['inbox_draft'],
 }
 
 function kindsForCache(cacheName: string): string[] {

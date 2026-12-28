@@ -7,6 +7,7 @@ import {
   createInboxConversation,
   createInboxThread,
   deleteInboxChannel,
+  deleteInboxDraft,
   deleteInboxConversation,
   deleteInboxMessage,
   ensureWorkspaceInbox,
@@ -21,6 +22,7 @@ import {
   markInboxRead,
   renameInboxChannel,
   syncInboxConversation,
+  upsertInboxDraft,
   upsertInboxMessage,
   upsertInboxThreadMessage,
 } from './inbox.server'
@@ -359,4 +361,34 @@ export const upsertInboxThreadMessageFn = createServerFn({ method: 'POST' })
   .handler(async ({ data }) => {
     const userId = await requireUserId()
     return upsertInboxThreadMessage(userId, data)
+  })
+
+export const upsertInboxDraftFn = createServerFn({ method: 'POST' })
+  .validator(
+    (input: {
+      conversationId: string
+      scope?: string | null
+      content: string
+      asAgentId?: string | null
+    }) => ({
+      conversationId: String(input.conversationId),
+      scope: input.scope === undefined ? undefined : input.scope === null ? null : String(input.scope),
+      content: typeof input.content === 'string' ? input.content : '',
+      asAgentId: input.asAgentId ? String(input.asAgentId) : null,
+    }),
+  )
+  .handler(async ({ data }) => {
+    const userId = await requireUserId()
+    return upsertInboxDraft(userId, data)
+  })
+
+export const deleteInboxDraftFn = createServerFn({ method: 'POST' })
+  .validator((input: { conversationId: string; scope?: string | null; asAgentId?: string | null }) => ({
+    conversationId: String(input.conversationId),
+    scope: input.scope === undefined ? undefined : input.scope === null ? null : String(input.scope),
+    asAgentId: input.asAgentId ? String(input.asAgentId) : null,
+  }))
+  .handler(async ({ data }) => {
+    const userId = await requireUserId()
+    return deleteInboxDraft(userId, data)
   })

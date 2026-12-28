@@ -302,7 +302,13 @@ function MobileBottomBar({
   pathname: string
   onCreate: (target: string) => void
 }) {
-  if (!isCoreSurface(pathname)) return null
+  if (
+    !isCoreSurface(pathname) ||
+    pathname === '/inbox' ||
+    pathname.startsWith('/inbox/')
+  ) {
+    return null
+  }
   const currentTab = pathname.startsWith('/inbox') || pathname.startsWith('/feed')
     ? 'inbox'
     : pathname.startsWith('/ideas') ||
@@ -677,7 +683,7 @@ export function AppShell({
           <main
             className={
               pathname === '/inbox' || pathname.startsWith('/inbox/')
-                ? 'h-[calc(100dvh-88px)] w-full overflow-hidden p-0 pb-[calc(78px+env(safe-area-inset-bottom))] md:pb-0'
+                ? 'h-[calc(100dvh-88px)] w-full overflow-hidden p-0'
                 : `mx-auto w-full max-w-[1200px] px-4 pt-6 sm:px-6 md:py-10 ${
                     isCoreSurface(pathname)
                       ? 'pb-[calc(96px+env(safe-area-inset-bottom))]'

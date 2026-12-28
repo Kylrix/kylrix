@@ -80,6 +80,8 @@ const KIND_ALIASES: Record<string, string> = {
   inbox_threads: 'inbox_thread',
   inbox_thread_message: 'inbox_thread_message',
   inbox_thread_messages: 'inbox_thread_message',
+  inbox_draft: 'inbox_draft',
+  inbox_drafts: 'inbox_draft',
   workspace: 'workspace',
   workspaces: 'workspace',
   project: 'workspace',

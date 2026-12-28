@@ -78,15 +78,18 @@ import {
   createInboxThreadFn,
   deleteInboxChannelFn,
   deleteInboxConversationFn,
+  deleteInboxDraftFn,
   deleteInboxMessageFn,
   renameInboxChannelFn,
   syncInboxConversationFn,
+  upsertInboxDraftFn,
   upsertInboxMessageFn,
   upsertInboxThreadMessageFn,
 } from '../../server/inbox'
 import type {
   LocalInboxChannel,
   LocalInboxConversation,
+  LocalInboxDraft,
   LocalInboxMessage,
   LocalInboxThread,
   LocalInboxThreadMessage,
@@ -130,6 +133,7 @@ const SYNC_KINDS: ObjectKind[] = [
   'inbox_channel',
   'inbox_thread',
   'inbox_thread_message',
+  'inbox_draft',
 ]
 
 let started = false
@@ -1071,7 +1075,8 @@ function isInboxSyncKind(kind: ObjectKind): boolean {
     kind === 'inbox_message' ||
     kind === 'inbox_channel' ||
     kind === 'inbox_thread' ||
-    kind === 'inbox_thread_message'
+    kind === 'inbox_thread_message' ||
+    kind === 'inbox_draft'
   )
 }
 
@@ -1326,6 +1331,34 @@ async function syncInboxThreadMessage(
   return { updatedAt: created.updatedAt }
 }
 
+async function syncInboxDraft(
+  entry: PendingEntry,
+  row: LocalInboxDraft | null,
+): Promise<SyncResult> {
+  if (entry.action === 'delete') {
+    if (!row) return {}
+    await deleteInboxDraftFn({
+      data: { conversationId: row.conversationId, scope: row.scope },
+    })
+    return { updatedAt: new Date().toISOString() }
+  }
+  if (!row) return {}
+  if (!row.content) {
+    await deleteInboxDraftFn({
+      data: { conversationId: row.conversationId, scope: row.scope },
+    })
+    return { updatedAt: new Date().toISOString() }
+  }
+  const saved = await upsertInboxDraftFn({
+    data: {
+      conversationId: row.conversationId,
+      scope: row.scope,
+      content: row.content,
+    },
+  })
+  return { updatedAt: saved.updatedAt }
+}
+
 async function syncRestore(entry: PendingEntry, row: LocalRow | null): Promise<SyncResult> {
   if (isUnsyncedCreate(entry.kind, row)) return {}
   try {
@@ -1504,6 +1537,9 @@ async function syncEntry(entry: PendingEntry): Promise<SyncEntryOutcome> {
           break
         case 'inbox_thread_message':
           result = await syncInboxThreadMessage(entry, snapshot as LocalInboxThreadMessage | null)
+          break
+        case 'inbox_draft':
+          result = await syncInboxDraft(entry, snapshot as LocalInboxDraft | null)
           break
       }
     }

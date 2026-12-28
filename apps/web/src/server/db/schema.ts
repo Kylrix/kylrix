@@ -1269,6 +1269,27 @@ export const inboxChannels = sqliteTable('inbox_channels', {
   updatedAt: text('updated_at'),
 })
 
+export const inboxDrafts = sqliteTable(
+  'inbox_drafts',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').notNull(),
+    conversationId: text('conversation_id').notNull(),
+    scope: text('scope').notNull().default('main'),
+    content: encryptedText('content').notNull().default(''),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [
+    uniqueIndex('inbox_drafts_user_conversation_scope_idx').on(
+      table.userId,
+      table.conversationId,
+      table.scope,
+    ),
+    index('inbox_drafts_conversation_idx').on(table.conversationId),
+  ],
+)
+
 export const profiles = sqliteTable(
   'profiles',
   {
