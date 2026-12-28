@@ -491,6 +491,7 @@ async function resolveForm(id: string): Promise<OgCardModel | null> {
         fields: forms.fields,
         schemaJson: forms.schemaJson,
         isPublic: forms.isPublic,
+        isGuest: forms.isGuest,
         isPublished: forms.isPublished,
         isClosed: forms.isClosed,
         isPoll: forms.isPoll,
@@ -500,7 +501,7 @@ async function resolveForm(id: string): Promise<OgCardModel | null> {
       .where(and(eq(forms.id, id), eq(forms.isTrash, false)))
       .limit(1)
   ).at(0)
-  if (!row || !row.isPublic) return null
+  if (!row || (!row.isPublic && !row.isGuest)) return null
   const fields = parseFields(row.fields, row.schemaJson)
   const isPoll = Boolean(row.isPoll)
   const pollPublicVotes = isPoll && Boolean(row.pollPublicVotes)

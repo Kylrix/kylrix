@@ -1,6 +1,4 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { brandCard, resolveOgCard } from '../../server/og-data'
-import { renderOgCard } from '../../server/og-render'
 
 export const Route = createFileRoute('/api/og')({
   server: {
@@ -8,9 +6,16 @@ export const Route = createFileRoute('/api/og')({
       GET: async ({ request }) => {
         const url = new URL(request.url)
         const kind = url.searchParams.get('kind') ?? 'brand'
+        if (kind === 'form') {
+          return Response.redirect(new URL('/og-image-card.png', url).toString(), 302)
+        }
         const id = url.searchParams.get('id') ?? ''
         const slug = url.searchParams.get('slug') ?? ''
         try {
+          const [{ resolveOgCard }, { renderOgCard }] = await Promise.all([
+            import('../../server/og-data'),
+            import('../../server/og-render'),
+          ])
           const card = await resolveOgCard({ kind, id, slug })
           return await renderOgCard(card)
         } catch (error) {
@@ -24,12 +29,13 @@ export const Route = createFileRoute('/api/og')({
             }),
           )
           try {
+            const [{ brandCard }, { renderOgCard }] = await Promise.all([
+              import('../../server/og-data'),
+              import('../../server/og-render'),
+            ])
             return await renderOgCard(brandCard())
           } catch {
-            return new Response('Unable to render preview image', {
-              status: 500,
-              headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-            })
+            return Response.redirect(new URL('/og-image-card.png', url).toString(), 302)
           }
         }
       },
