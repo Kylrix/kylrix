@@ -1964,7 +1964,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
       }
       if (id && segments[2] === 'repost' && !segments[3] && method === 'POST') {
         requireScope(auth, 'feed', 'write')
-        return json(await apiToggleFeedRepost(auth.userId, id))
+        return json(await apiToggleFeedRepost(auth.userId, id, await bodyOf(request)))
       }
       if (id && segments[2] === 'save' && !segments[3] && method === 'POST') {
         requireScope(auth, 'feed', 'write')

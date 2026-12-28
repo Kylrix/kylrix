@@ -1822,6 +1822,7 @@ export const feedReposts = sqliteTable(
     feedItemId: text('feed_item_id').notNull(),
     userId: text('user_id').notNull(),
     repostItemId: text('repost_item_id'),
+    repostKind: text('repost_kind').notNull().default('repost'),
     createdAt: text('created_at').notNull(),
   },
   (table) => [

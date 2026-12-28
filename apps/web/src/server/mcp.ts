@@ -589,15 +589,24 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'repost_feed_item',
-    description: 'Toggle a repost of a feed post to your feed.',
+    description:
+      'Repost or quote a feed post, or remove your repost. Omit mode to toggle a plain repost.',
     resource: 'feed',
     field: 'write',
     inputSchema: {
       type: 'object',
-      properties: { id: stringProp('Feed item id') },
+      properties: {
+        id: stringProp('Feed item id'),
+        mode: {
+          type: 'string',
+          enum: ['repost', 'quote', 'remove'],
+          description: 'repost (default toggle), quote (requires body), or remove.',
+        },
+        body: stringProp('Quote text when mode is quote'),
+      },
       required: ['id'],
     },
-    run: (auth, args) => apiToggleFeedRepost(auth.userId, String(args.id)),
+    run: (auth, args) => apiToggleFeedRepost(auth.userId, String(args.id), args),
   },
   {
     name: 'list_feed_comments',

@@ -38,6 +38,7 @@ import type {
   FeedInteractionState,
   FeedItem,
   FeedObjectSnapshot,
+  FeedRepostMode,
   PublishableObject,
   PublishableObjectKind,
   PublishObjectInput,
@@ -309,7 +310,7 @@ async function attachObjectsToFeedItems(
         : Promise.resolve([]),
       viewerId
         ? db
-            .select({ feedItemId: feedReposts.feedItemId })
+            .select({ feedItemId: feedReposts.feedItemId, repostKind: feedReposts.repostKind })
             .from(feedReposts)
             .where(and(eq(feedReposts.userId, viewerId), inArray(feedReposts.feedItemId, ids)))
         : Promise.resolve([]),
@@ -336,7 +337,10 @@ async function attachObjectsToFeedItems(
   const repostCounts = toCountMap(repostRows)
 
   const viewerLiked = new Set(likedRows.map((row) => row.feedItemId))
-  const viewerReposted = new Set(repostedRows.map((row) => row.feedItemId))
+  const viewerRepostModes = new Map<string, FeedRepostMode>()
+  for (const row of repostedRows) {
+    viewerRepostModes.set(row.feedItemId, row.repostKind === 'quote' ? 'quote' : 'repost')
+  }
   const viewerSaved = new Set(savedRows.map((row) => row.feedItemId))
 
   return rows.map((row) => ({
@@ -345,7 +349,8 @@ async function attachObjectsToFeedItems(
     commentCount: commentCounts.get(row.id) ?? 0,
     repostCount: repostCounts.get(row.id) ?? 0,
     likedByViewer: viewerLiked.has(row.id),
-    repostedByViewer: viewerReposted.has(row.id),
+    repostedByViewer: viewerRepostModes.has(row.id),
+    repostModeByViewer: viewerRepostModes.get(row.id) ?? null,
     savedByViewer: viewerSaved.has(row.id),
   }))
 }
@@ -801,7 +806,7 @@ export async function getFeedItemForViewer(userId: string, id: string): Promise<
 async function assertInteractionTarget(
   feedItemId: string,
   viewerId?: string | null,
-): Promise<void> {
+): Promise<{ ownerId: string }> {
   const rows = await db
     .select({ userId: feedItems.userId, isPublished: feedItems.isPublished })
     .from(feedItems)
@@ -811,6 +816,37 @@ async function assertInteractionTarget(
   if (!row || (!row.isPublished && row.userId !== viewerId)) {
     throw new Error('Feed item not found')
   }
+  return { ownerId: row.userId }
+}
+
+function feedRealtimeRecipients(actorId: string, ownerId?: string | null): string[] {
+  return Array.from(new Set([actorId, ...(ownerId ? [ownerId] : [])]))
+}
+
+async function broadcastFeedInteractionUpdate(input: {
+  actorId: string
+  ownerId?: string | null
+  feedItemId: string
+  state: FeedInteractionState
+  commentEvent?: boolean
+  repostEvent?: boolean
+}): Promise<void> {
+  await broadcastRealtimeEvent({
+    recipientIds: feedRealtimeRecipients(input.actorId, input.ownerId),
+    kind: 'feed',
+    rowId: input.feedItemId,
+    action: 'update',
+    tableId: 'feed_interactions',
+    payload: {
+      interactionEvent: true,
+      feedItemId: input.feedItemId,
+      likeCount: input.state.likeCount,
+      commentCount: input.state.commentCount,
+      repostCount: input.state.repostCount,
+      ...(input.commentEvent ? { commentEvent: true } : {}),
+      ...(input.repostEvent ? { repostEvent: true } : {}),
+    },
+  })
 }
 
 async function resolveInteractionTarget(
@@ -853,7 +889,7 @@ async function interactionStateFor(
         .where(and(eq(feedLikes.feedItemId, feedItemId), eq(feedLikes.userId, userId)))
         .limit(1),
       db
-        .select({ id: feedReposts.id })
+        .select({ id: feedReposts.id, repostKind: feedReposts.repostKind })
         .from(feedReposts)
         .where(and(eq(feedReposts.feedItemId, feedItemId), eq(feedReposts.userId, userId)))
         .limit(1),
@@ -863,13 +899,15 @@ async function interactionStateFor(
         .where(and(eq(feedSaves.feedItemId, feedItemId), eq(feedSaves.userId, userId)))
         .limit(1),
     ])
+  const repostRow = repostedRows.at(0)
   return {
     feedItemId,
     likeCount: Number(likeCountRows.at(0)?.total ?? 0) || 0,
     commentCount: Number(commentCountRows.at(0)?.total ?? 0) || 0,
     repostCount: Number(repostCountRows.at(0)?.total ?? 0) || 0,
     liked: likedRows.length > 0,
-    reposted: repostedRows.length > 0,
+    reposted: Boolean(repostRow),
+    repostMode: repostRow ? (repostRow.repostKind === 'quote' ? 'quote' : 'repost') : null,
     saved: savedRows.length > 0,
   }
 }
@@ -879,7 +917,7 @@ export async function toggleFeedLikeForUser(
   feedItemId: string,
 ): Promise<FeedInteractionState> {
   await ensureFeedSchema()
-  const [, existingRows] = await Promise.all([
+  const [target, existingRows] = await Promise.all([
     assertInteractionTarget(feedItemId, userId),
     db
       .select({ id: feedLikes.id })
@@ -898,7 +936,14 @@ export async function toggleFeedLikeForUser(
       createdAt: new Date().toISOString(),
     })
   }
-  return interactionStateFor(feedItemId, userId)
+  const state = await interactionStateFor(feedItemId, userId)
+  await broadcastFeedInteractionUpdate({
+    actorId: userId,
+    ownerId: target.ownerId,
+    feedItemId,
+    state,
+  })
+  return state
 }
 
 export async function toggleFeedSaveForUser(
@@ -906,7 +951,7 @@ export async function toggleFeedSaveForUser(
   feedItemId: string,
 ): Promise<FeedInteractionState> {
   await ensureFeedSchema()
-  const [, existingRows] = await Promise.all([
+  const [target, existingRows] = await Promise.all([
     assertInteractionTarget(feedItemId, userId),
     db
       .select({ id: feedSaves.id })
@@ -925,7 +970,14 @@ export async function toggleFeedSaveForUser(
       createdAt: new Date().toISOString(),
     })
   }
-  return interactionStateFor(feedItemId, userId)
+  const state = await interactionStateFor(feedItemId, userId)
+  await broadcastFeedInteractionUpdate({
+    actorId: userId,
+    ownerId: target.ownerId,
+    feedItemId,
+    state,
+  })
+  return state
 }
 
 export async function listFeedComments(
@@ -990,7 +1042,7 @@ export async function addFeedCommentForUser(
   await ensureFeedSchema()
   const body = typeof rawBody === 'string' ? rawBody.trim().slice(0, 4000) : ''
   if (!body) throw new Error('Write a comment first')
-  const [, profileRows, userRows] = await Promise.all([
+  const [target, profileRows, userRows] = await Promise.all([
     assertInteractionTarget(feedItemId, userId),
     db
       .select({
@@ -1020,7 +1072,7 @@ export async function addFeedCommentForUser(
   })
   const profile = profileRows.at(0)
   const account = userRows.at(0)
-  return {
+  const comment: FeedComment = {
     id,
     feedItemId,
     userId,
@@ -1031,6 +1083,15 @@ export async function addFeedCommentForUser(
     createdAt: now,
     updatedAt: now,
   }
+  const state = await interactionStateFor(feedItemId, userId)
+  await broadcastFeedInteractionUpdate({
+    actorId: userId,
+    ownerId: target.ownerId,
+    feedItemId,
+    state,
+    commentEvent: true,
+  })
+  return comment
 }
 
 export async function deleteFeedCommentForUser(
@@ -1045,26 +1106,34 @@ export async function deleteFeedCommentForUser(
     .limit(1)
   const row = rows.at(0)
   if (!row) throw new Error('Comment not found')
-  if (row.userId !== userId) {
-    const itemRows = await db
-      .select({ userId: feedItems.userId })
-      .from(feedItems)
-      .where(eq(feedItems.id, row.feedItemId))
-      .limit(1)
-    if (itemRows.at(0)?.userId !== userId) {
-      throw new Error('You do not have access to this comment')
-    }
+  const itemRows = await db
+    .select({ userId: feedItems.userId })
+    .from(feedItems)
+    .where(eq(feedItems.id, row.feedItemId))
+    .limit(1)
+  const ownerId = itemRows.at(0)?.userId ?? null
+  if (row.userId !== userId && ownerId !== userId) {
+    throw new Error('You do not have access to this comment')
   }
   await db
     .update(feedComments)
     .set({ isDeleted: true, updatedAt: new Date().toISOString() })
     .where(eq(feedComments.id, commentId))
+  const state = await interactionStateFor(row.feedItemId, userId)
+  await broadcastFeedInteractionUpdate({
+    actorId: userId,
+    ownerId,
+    feedItemId: row.feedItemId,
+    state,
+    commentEvent: true,
+  })
   return { id: commentId, deleted: true }
 }
 
-export async function toggleFeedRepostForUser(
+export async function setFeedRepostForUser(
   userId: string,
   feedItemId: string,
+  input: { mode: FeedRepostMode | 'remove'; body?: string | null },
 ): Promise<FeedInteractionState> {
   await ensureFeedSchema()
   const [item, existingRows] = await Promise.all([
@@ -1073,6 +1142,7 @@ export async function toggleFeedRepostForUser(
       .select({
         id: feedReposts.id,
         repostItemId: feedReposts.repostItemId,
+        repostKind: feedReposts.repostKind,
       })
       .from(feedReposts)
       .where(and(eq(feedReposts.feedItemId, feedItemId), eq(feedReposts.userId, userId)))
@@ -1080,115 +1150,187 @@ export async function toggleFeedRepostForUser(
   ])
   const existing = existingRows.at(0)
   const now = new Date().toISOString()
-  if (existing) {
-    await db.delete(feedReposts).where(eq(feedReposts.id, existing.id))
-    if (existing.repostItemId) {
-      await db
-        .update(feedItems)
-        .set({ isDeleted: true, isPublished: false, status: 'deleted', updatedAt: now })
-        .where(and(eq(feedItems.id, existing.repostItemId), eq(feedItems.userId, userId)))
-      await broadcastRealtimeEvent({
-        userId,
-        kind: 'feed',
-        rowId: existing.repostItemId,
-        action: 'delete',
-        tableId: 'feed_items',
-        payload: { id: existing.repostItemId, isDeleted: true, updatedAt: now },
-      })
+  const mode = input.mode
+  const quoteBody = typeof input.body === 'string' ? input.body.trim().slice(0, 4000) : ''
+  if (mode === 'quote' && !quoteBody) throw new Error('Write something to quote')
+  const recipients = feedRealtimeRecipients(userId, item.userId)
+
+  if (mode === 'remove') {
+    if (existing) {
+      await db.delete(feedReposts).where(eq(feedReposts.id, existing.id))
+      if (existing.repostItemId) {
+        await db
+          .update(feedItems)
+          .set({ isDeleted: true, isPublished: false, status: 'deleted', updatedAt: now })
+          .where(
+            and(eq(feedItems.id, existing.repostItemId), eq(feedItems.userId, userId)),
+          )
+        await broadcastRealtimeEvent({
+          recipientIds: recipients,
+          kind: 'feed',
+          rowId: existing.repostItemId,
+          action: 'delete',
+          tableId: 'feed_items',
+          payload: { id: existing.repostItemId, isDeleted: true, updatedAt: now },
+        })
+      }
     }
   } else {
     const actor = await resolveUserActor(userId)
-    const repostId = ulid()
+    const isQuote = mode === 'quote'
+    const repostTitle = isQuote
+      ? snippet(quoteBody, 120) || item.title || 'Quote'
+      : item.title || 'Repost'
+    const repostBody = isQuote ? quoteBody : ''
+    const repostSummary = isQuote
+      ? snippet(quoteBody, 280)
+      : item.summary || snippet(item.body, 280)
+    const repostCategory = item.category === 'article' ? 'update' : item.category
     const metadata = JSON.stringify({
       repostOf: item.id,
+      repostKind: mode,
       repostOfTitle: item.title,
+      repostOfSummary: item.summary || snippet(item.body, 240),
       repostOfAuthor: item.actorName,
       repostOfHandle: item.actorHandle,
       repostOfCategory: item.category,
       repostOfHref: item.href,
     })
-    await db.insert(feedItems).values({
-      id: repostId,
-      userId,
+
+    let repostItemId = existing?.repostItemId ?? null
+    let repostItemExists = false
+    if (repostItemId) {
+      const foundRows = await db
+        .select({ id: feedItems.id, userId: feedItems.userId })
+        .from(feedItems)
+        .where(eq(feedItems.id, repostItemId))
+        .limit(1)
+      const found = foundRows.at(0)
+      if (found && found.userId === userId) repostItemExists = true
+      else repostItemId = null
+    }
+    if (!repostItemId) {
+      const sourceRows = await db
+        .select({ id: feedItems.id, userId: feedItems.userId })
+        .from(feedItems)
+        .where(
+          and(
+            eq(feedItems.sourceKind, 'feed_repost'),
+            eq(feedItems.sourceId, `${item.id}:${userId}`),
+          ),
+        )
+        .limit(1)
+      const found = sourceRows.at(0)
+      if (found && found.userId === userId) {
+        repostItemId = found.id
+        repostItemExists = true
+      } else {
+        repostItemId = ulid()
+      }
+    }
+
+    const repostFields = {
       actorKind: actor.actorKind,
       actorId: actor.actorId,
       actorName: actor.actorName,
       actorHandle: actor.actorHandle,
       actorAvatarUrl: actor.actorAvatarUrl,
-      title: item.title || 'Repost',
-      body: '',
-      summary: item.summary || snippet(item.body, 280),
-      category: item.category === 'article' ? 'update' : item.category,
-      sourceKind: 'feed_repost',
-      sourceId: `${item.id}:${userId}`,
+      title: repostTitle,
+      body: repostBody,
+      summary: repostSummary,
+      category: repostCategory,
       href: item.href || `/feed/${item.id}`,
       coverColor: item.coverColor,
       format: 'markdown',
       metadata,
       status: 'published',
       isPublished: true,
-      isPinned: false,
-      isFeatured: false,
       isDeleted: false,
-      publishedAt: now,
-      createdAt: now,
       updatedAt: now,
-    })
-    await db.insert(feedReposts).values({
-      id: ulid(),
-      feedItemId,
-      userId,
-      repostItemId: repostId,
-      createdAt: now,
-    })
-    const reposted: FeedItem = {
-      ...mapFeedRow(
-        {
-          id: repostId,
-          userId,
-          actorKind: actor.actorKind,
-          actorId: actor.actorId,
-          actorName: actor.actorName,
-          actorHandle: actor.actorHandle,
-          actorAvatarUrl: actor.actorAvatarUrl,
-          title: item.title || 'Repost',
-          body: '',
-          summary: item.summary || snippet(item.body, 280),
-          category: item.category === 'article' ? 'update' : item.category,
-          sourceKind: 'feed_repost',
-          sourceId: `${item.id}:${userId}`,
-          href: item.href || `/feed/${item.id}`,
-          coverColor: item.coverColor,
-          format: 'markdown',
-          metadata,
-          status: 'published',
-          isPublished: true,
-          isPinned: false,
-          isFeatured: false,
-          isDeleted: false,
-          publishedAt: now,
-          createdAt: now,
-          updatedAt: now,
-        },
-        [],
-      ),
-      likeCount: 0,
-      commentCount: 0,
-      repostCount: 0,
-      likedByViewer: false,
-      repostedByViewer: false,
-      savedByViewer: false,
     }
-    await broadcastRealtimeEvent({
-      userId,
-      kind: 'feed',
-      rowId: repostId,
-      action: 'create',
-      tableId: 'feed_items',
-      payload: reposted,
-    })
+    if (repostItemExists) {
+      await db.update(feedItems).set(repostFields).where(eq(feedItems.id, repostItemId))
+    } else {
+      await db.insert(feedItems).values({
+        id: repostItemId,
+        userId,
+        ...repostFields,
+        sourceKind: 'feed_repost',
+        sourceId: `${item.id}:${userId}`,
+        isPinned: false,
+        isFeatured: false,
+        publishedAt: now,
+        createdAt: now,
+      })
+    }
+    if (existing) {
+      await db
+        .update(feedReposts)
+        .set({ repostItemId, repostKind: mode })
+        .where(eq(feedReposts.id, existing.id))
+    } else {
+      await db.insert(feedReposts).values({
+        id: ulid(),
+        feedItemId,
+        userId,
+        repostItemId,
+        repostKind: mode,
+        createdAt: now,
+      })
+    }
+    const repostRows = await db
+      .select()
+      .from(feedItems)
+      .where(eq(feedItems.id, repostItemId))
+      .limit(1)
+    const repostRow = repostRows.at(0)
+    if (repostRow) {
+      const repostItem: FeedItem = {
+        ...mapFeedRow(repostRow),
+        likeCount: 0,
+        commentCount: 0,
+        repostCount: 0,
+        likedByViewer: false,
+        repostedByViewer: false,
+        repostModeByViewer: null,
+        savedByViewer: false,
+      }
+      await broadcastRealtimeEvent({
+        recipientIds: recipients,
+        kind: 'feed',
+        rowId: repostItemId,
+        action: repostItemExists ? 'update' : 'create',
+        tableId: 'feed_items',
+        payload: repostItem,
+      })
+    }
   }
-  return interactionStateFor(feedItemId, userId)
+
+  const state = await interactionStateFor(feedItemId, userId)
+  await broadcastFeedInteractionUpdate({
+    actorId: userId,
+    ownerId: item.userId,
+    feedItemId,
+    state,
+    repostEvent: true,
+  })
+  return state
+}
+
+export async function toggleFeedRepostForUser(
+  userId: string,
+  feedItemId: string,
+): Promise<FeedInteractionState> {
+  await ensureFeedSchema()
+  const existingRows = await db
+    .select({ id: feedReposts.id })
+    .from(feedReposts)
+    .where(and(eq(feedReposts.feedItemId, feedItemId), eq(feedReposts.userId, userId)))
+    .limit(1)
+  if (existingRows.at(0)) {
+    return setFeedRepostForUser(userId, feedItemId, { mode: 'remove' })
+  }
+  return setFeedRepostForUser(userId, feedItemId, { mode: 'repost' })
 }
 
 export async function attachObjectToFeedForUser(
@@ -2369,6 +2511,28 @@ export const __serverFn_toggleFeedRepost_handler = async ({
   const userId = await currentUserId()
   if (!userId) throw new Error('Sign in to repost feed posts')
   return toggleFeedRepostForUser(userId, data.feedItemId)
+}
+
+export const __serverFn_setFeedRepost_validator = (input: {
+  feedItemId: string
+  mode: FeedRepostMode | 'remove'
+  body?: string | null
+}) => ({
+  feedItemId: String(input.feedItemId).slice(0, 120),
+  mode: input.mode === 'quote' ? ('quote' as const) : input.mode === 'remove' ? ('remove' as const) : ('repost' as const),
+  body: typeof input.body === 'string' ? input.body.slice(0, 4000) : undefined,
+})
+export const __serverFn_setFeedRepost_handler = async ({
+  data,
+}: {
+  data: ReturnType<typeof __serverFn_setFeedRepost_validator>
+}): Promise<FeedInteractionState> => {
+  const userId = await currentUserId()
+  if (!userId) throw new Error('Sign in to repost feed posts')
+  return setFeedRepostForUser(userId, data.feedItemId, {
+    mode: data.mode,
+    body: data.body,
+  })
 }
 
 export async function listArticleChaptersForArticle(

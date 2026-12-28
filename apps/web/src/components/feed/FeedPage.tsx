@@ -1,6 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from '@tanstack/react-router'
-import { BookOpen, FileText, Pin, Plus, Repeat2, Rss } from 'lucide-react'
+import {
+  BookOpen,
+  FileText,
+  MessageSquareQuote,
+  Pin,
+  Plus,
+  Quote,
+  Repeat2,
+  Rss,
+} from 'lucide-react'
 import { EmptyState } from '../shell/PageHeader'
 import { ObjectCrudSidebar } from '../sidebar/ObjectCrudSidebar'
 import { FeedInteractionBar } from './FeedInteractions'
@@ -16,6 +25,7 @@ import { useCachedRows, useLocalRows } from '../../lib/local-first/hooks'
 import { mergeLocalRows } from '../../lib/local-first/merge'
 import { formatDateLabel, formatRelativeTime } from '../../lib/format'
 import type { FeedItem } from '../../lib/feed'
+import { feedRepostInfoFor } from '../../lib/feed'
 import type { LocalFeedItem } from '../../lib/offline/feed-store'
 import { readFeed } from '../../server/feed'
 
@@ -177,12 +187,7 @@ export function FeedPage({
       ) : (
         <div className={`flex flex-wrap gap-4 ${visible.length === 1 ? 'justify-center' : 'justify-start'}`}>
           {visible.map((item) => {
-            const repostOf =
-              typeof item.metadata?.repostOf === 'string' ? item.metadata.repostOf : null
-            const repostHref =
-              typeof item.metadata?.repostOfHref === 'string'
-                ? item.metadata.repostOfHref
-                : null
+            const repostInfo = feedRepostInfoFor(item)
             return (
               <div key={item.id} className="w-full md:w-[calc((100%-1rem)/2)]">
                 <FeedCard
@@ -190,18 +195,22 @@ export function FeedPage({
                   signedIn={signedIn}
                   onRequireAuth={openLogin}
                   onOpen={() => {
-                    if (repostOf) {
-                      if (repostHref?.startsWith('/article/')) {
-                        window.location.assign(repostHref)
+                    if (repostInfo?.kind === 'repost') {
+                      if (repostInfo.href?.startsWith('/article/')) {
+                        window.location.assign(repostInfo.href)
                       } else {
-                        openDetail('feed', repostOf)
+                        openDetail('feed', repostInfo.repostOf)
                       }
                       return
                     }
                     openDetail('feed', item.id)
                   }}
                   onComment={() =>
-                    openDetail('feed', repostOf ?? item.id, { focusComments: true })
+                    openDetail(
+                      'feed',
+                      repostInfo?.kind === 'repost' ? repostInfo.repostOf : item.id,
+                      { focusComments: true },
+                    )
                   }
                   onChanged={() => refreshFeed(true)}
                   onArticle={(href) => window.location.assign(href)}
@@ -255,16 +264,14 @@ function FeedCard({
   onArticle: (href: string) => void
 }) {
   const accent = item.coverColor || CATEGORY_ACCENTS[item.category] || '#6366F1'
-  const isArticle = item.category === 'article' || item.href?.startsWith('/article/')
+  const repostInfo = feedRepostInfoFor(item)
+  const isArticle = Boolean(
+    !repostInfo && (item.category === 'article' || item.href?.startsWith('/article/')),
+  )
   const articleHref = item.href || `/article/${item.sourceId || item.id}`
   const bodyText = item.body.replace(/[#>*_`~\-[\]()!]/g, ' ').replace(/\s+/g, ' ').trim()
   const excerpt = item.summary || bodyText
   const postText = bodyText || item.title || 'Untitled update'
-  const repostOf = typeof item.metadata?.repostOf === 'string' ? item.metadata.repostOf : null
-  const repostedHandle =
-    typeof item.metadata?.repostOfHandle === 'string' ? item.metadata.repostOfHandle : null
-  const repostedAuthor =
-    typeof item.metadata?.repostOfAuthor === 'string' ? item.metadata.repostOfAuthor : null
   return (
     <article
       role="button"
@@ -321,17 +328,56 @@ function FeedCard({
       </div>
 
       <div className="mt-3 flex-1">
-        {repostOf && (
+        {repostInfo && (
           <div className="mb-3 flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-white">
-            <Repeat2 size={12} />
-            {repostedHandle
-              ? `Reposted from @${repostedHandle}`
-              : repostedAuthor
-                ? `Reposted from ${repostedAuthor}`
-                : 'Reposted'}
+            {repostInfo.kind === 'quote' ? (
+              <MessageSquareQuote size={12} />
+            ) : (
+              <Repeat2 size={12} />
+            )}
+            {repostInfo.kind === 'quote'
+              ? repostInfo.author || repostInfo.handle
+                ? `Quoted ${repostInfo.author || ''}${repostInfo.handle ? ` @${repostInfo.handle}` : ''}`.trim()
+                : 'Quoted a post'
+              : repostInfo.handle
+                ? `Reposted from @${repostInfo.handle}`
+                : repostInfo.author
+                  ? `Reposted from ${repostInfo.author}`
+                  : 'Reposted'}
           </div>
         )}
-        {isArticle ? (
+        {repostInfo ? (
+          <>
+            {repostInfo.kind === 'quote' && bodyText ? (
+              <p className="line-clamp-5 break-words text-[0.875rem] font-medium leading-relaxed text-white sm:text-[0.9375rem]">
+                {bodyText}
+              </p>
+            ) : null}
+            <div
+              className={`${
+                repostInfo.kind === 'quote' && bodyText ? 'mt-3' : ''
+              } rounded-2xl border border-white/15 bg-[var(--ob-canvas)] p-3`}
+            >
+              <div className="flex items-center gap-1.5 font-mono text-[9px] font-bold uppercase tracking-wider text-white">
+                {repostInfo.kind === 'quote' ? <Quote size={10} /> : <Repeat2 size={10} />}
+                <span className="truncate">
+                  {repostInfo.author || 'Original post'}
+                  {repostInfo.handle ? ` · @${repostInfo.handle}` : ''}
+                </span>
+              </div>
+              {repostInfo.title ? (
+                <p className="mt-1.5 mb-0 line-clamp-2 break-words text-[0.8125rem] font-extrabold leading-snug text-white">
+                  {repostInfo.title}
+                </p>
+              ) : null}
+              {repostInfo.summary ? (
+                <p className="mt-1 mb-0 line-clamp-3 break-words text-xs leading-relaxed text-white">
+                  {repostInfo.summary}
+                </p>
+              ) : null}
+            </div>
+          </>
+        ) : isArticle ? (
           <>
             <h2 className="line-clamp-2 break-words font-display text-[0.95rem] font-black leading-[1.25] text-white sm:text-[1rem]">
               {item.title || 'Untitled article'}

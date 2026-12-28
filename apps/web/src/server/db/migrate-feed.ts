@@ -1,6 +1,6 @@
 import { db } from './client'
 
-const FEED_SCHEMA_VERSION = 3
+const FEED_SCHEMA_VERSION = 4
 
 const globalForFeedSchema = globalThis as unknown as {
   __kylrixFeedSchemaReady?: Promise<void>
@@ -164,13 +164,13 @@ const TABLES: TableDef[] = [
   },
   {
     name: 'feed_reposts',
-    columns: ['id', 'feed_item_id', 'user_id', 'repost_item_id', 'created_at'],
-    resetOnMismatch: true,
+    columns: ['id', 'feed_item_id', 'user_id', 'repost_item_id', 'repost_kind', 'created_at'],
     ddl: `CREATE TABLE IF NOT EXISTS feed_reposts (
     id TEXT PRIMARY KEY,
     feed_item_id TEXT NOT NULL,
     user_id TEXT NOT NULL,
     repost_item_id TEXT,
+    repost_kind TEXT NOT NULL DEFAULT 'repost',
     created_at TEXT NOT NULL
   )`,
   },
@@ -200,6 +200,14 @@ const FEED_TEXT_COLUMN_DEFS: Record<string, Record<string, string | undefined>> 
     label: 'TEXT',
     created_at: "TEXT NOT NULL DEFAULT ''",
     updated_at: "TEXT NOT NULL DEFAULT ''",
+  },
+  feed_reposts: {
+    id: 'TEXT PRIMARY KEY',
+    feed_item_id: "TEXT NOT NULL DEFAULT ''",
+    user_id: "TEXT NOT NULL DEFAULT ''",
+    repost_item_id: 'TEXT',
+    repost_kind: "TEXT NOT NULL DEFAULT 'repost'",
+    created_at: "TEXT NOT NULL DEFAULT ''",
   },
 }
 

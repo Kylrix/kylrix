@@ -2078,6 +2078,7 @@ CREATE TABLE IF NOT EXISTS feed_reposts (
   feed_item_id TEXT NOT NULL,
   user_id TEXT NOT NULL,
   repost_item_id TEXT,
+  repost_kind TEXT NOT NULL DEFAULT 'repost',
   created_at TEXT NOT NULL
 );
 CREATE UNIQUE INDEX IF NOT EXISTS feed_reposts_unique_idx ON feed_reposts(feed_item_id, user_id);

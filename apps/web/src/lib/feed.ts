@@ -61,8 +61,11 @@ export type FeedItem = {
   repostCount?: number
   likedByViewer?: boolean
   repostedByViewer?: boolean
+  repostModeByViewer?: FeedRepostMode | null
   savedByViewer?: boolean
 }
+
+export type FeedRepostMode = 'repost' | 'quote'
 
 export type FeedInteractionState = {
   feedItemId: string
@@ -71,7 +74,43 @@ export type FeedInteractionState = {
   repostCount: number
   liked: boolean
   reposted: boolean
+  repostMode: FeedRepostMode | null
   saved: boolean
+}
+
+export type FeedRepostInfo = {
+  repostOf: string
+  kind: FeedRepostMode
+  title: string | null
+  summary: string | null
+  author: string | null
+  handle: string | null
+  category: string | null
+  href: string | null
+}
+
+export function feedRepostInfoFor(
+  item: Pick<FeedItem, 'metadata'>,
+): FeedRepostInfo | null {
+  const meta = item.metadata
+  const repostOf = typeof meta?.repostOf === 'string' && meta.repostOf ? meta.repostOf : null
+  if (!repostOf) return null
+  return {
+    repostOf,
+    kind: meta?.repostKind === 'quote' ? 'quote' : 'repost',
+    title: typeof meta?.repostOfTitle === 'string' ? meta.repostOfTitle : null,
+    summary: typeof meta?.repostOfSummary === 'string' ? meta.repostOfSummary : null,
+    author: typeof meta?.repostOfAuthor === 'string' ? meta.repostOfAuthor : null,
+    handle: typeof meta?.repostOfHandle === 'string' ? meta.repostOfHandle : null,
+    category: typeof meta?.repostOfCategory === 'string' ? meta.repostOfCategory : null,
+    href: typeof meta?.repostOfHref === 'string' ? meta.repostOfHref : null,
+  }
+}
+
+export type SetFeedRepostInput = {
+  feedItemId: string
+  mode: FeedRepostMode | 'remove'
+  body?: string | null
 }
 
 export type FeedComment = {

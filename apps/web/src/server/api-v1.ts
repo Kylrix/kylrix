@@ -129,6 +129,7 @@ import {
   readFeed,
   removeArticleChapterForUser,
   reorderArticleChaptersForUser,
+  setFeedRepostForUser,
   syncPublishedObjectToFeed,
   toggleFeedLikeForUser,
   toggleFeedRepostForUser,
@@ -7554,7 +7555,26 @@ export async function apiToggleFeedLike(userId: string, feedItemId: string) {
   return toggleFeedLikeForUser(userId, feedItemId)
 }
 
-export async function apiToggleFeedRepost(userId: string, feedItemId: string) {
+export async function apiToggleFeedRepost(
+  userId: string,
+  feedItemId: string,
+  input?: Record<string, unknown>,
+) {
+  const modeRaw = str(input?.mode ?? input?.repostMode, 16).trim().toLowerCase()
+  if (modeRaw === 'repost' || modeRaw === 'quote' || modeRaw === 'remove') {
+    const quoteBody =
+      typeof input?.body === 'string'
+        ? input.body
+        : typeof input?.quote === 'string'
+          ? input.quote
+          : typeof input?.text === 'string'
+            ? input.text
+            : undefined
+    return setFeedRepostForUser(userId, feedItemId, {
+      mode: modeRaw,
+      body: quoteBody,
+    })
+  }
   return toggleFeedRepostForUser(userId, feedItemId)
 }
 

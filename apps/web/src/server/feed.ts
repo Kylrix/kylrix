@@ -27,6 +27,8 @@ import {
   __serverFn_removeArticleChapter_validator,
   __serverFn_reorderArticleChapters_handler,
   __serverFn_reorderArticleChapters_validator,
+  __serverFn_setFeedRepost_handler,
+  __serverFn_setFeedRepost_validator,
   __serverFn_toggleFeedLike_handler,
   __serverFn_toggleFeedLike_validator,
   __serverFn_toggleFeedRepost_handler,
@@ -50,10 +52,13 @@ export type {
   FeedInteractionState,
   FeedItem,
   FeedObjectSnapshot,
+  FeedRepostInfo,
+  FeedRepostMode,
   PublishableObject,
   PublishableObjectKind,
   PublishObjectInput,
   PublicArticle,
+  SetFeedRepostInput,
   UpdateFeedItemInput,
 } from '../lib/feed'
 
@@ -87,6 +92,9 @@ export const deleteFeedComment = createServerFn({ method: 'POST' })
 export const toggleFeedRepost = createServerFn({ method: 'POST' })
   .validator(__serverFn_toggleFeedRepost_validator)
   .handler(__serverFn_toggleFeedRepost_handler)
+export const setFeedRepost = createServerFn({ method: 'POST' })
+  .validator(__serverFn_setFeedRepost_validator)
+  .handler(__serverFn_setFeedRepost_handler)
 export const toggleFeedSave = createServerFn({ method: 'POST' })
   .validator(__serverFn_toggleFeedSave_validator)
   .handler(__serverFn_toggleFeedSave_handler)

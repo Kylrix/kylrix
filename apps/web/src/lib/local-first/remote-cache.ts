@@ -249,6 +249,7 @@ export async function applyRemoteObjectChange(detail: RemoteRealtimeDetail): Pro
   const payloadRecord = detail.payload ? asRecord(detail.payload) : null
   const payload = payloadRecord ? { ...payloadRecord } : null
   if (payload) delete payload.responseAdded
+  if (kind === 'feed' && payload?.interactionEvent === true) return
   const now = new Date().toISOString()
 
   if (detail.action === 'delete' || isTrashedPayload(payload)) {
