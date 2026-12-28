@@ -17,6 +17,7 @@ import {
 } from './db/schema'
 import { getSessionBrief, listRecentCheckpoints } from './agent-checkpoints'
 import { sanitizeToolCalls } from './agent-tool-types'
+import type { JsonObject } from '../lib/json-value'
 import type { AgentToolCall } from './agent-tool-types'
 import { broadcastRealtimeEvent } from './realtime'
 
@@ -40,7 +41,7 @@ export type ObjectSessionMessage = {
   author: string | null
   createdAt: string | null
   isPublic?: boolean
-  metadata?: Record<string, unknown> | null
+  metadata?: JsonObject | null
   toolCalls?: AgentToolCall[]
 }
 
@@ -374,7 +375,7 @@ function shapeSessionMessage(row: {
   metadata: string | null
   createdAt: string | null
 }): ObjectSessionMessage {
-  const metadata = parseMessageMetadata(row.metadata)
+  const metadata = parseMessageMetadata(row.metadata) as JsonObject
   const toolCalls = sanitizeToolCalls(metadata.toolCalls)
   return {
     id: row.id,
@@ -780,7 +781,7 @@ export async function appendObjectSessionMessage(input: {
     createdAt: now,
     updatedAt: now,
   })
-  let history: Array<{ role?: unknown; content?: unknown; at?: unknown }> = []
+  let history: HistoryEntry[] = []
   if (session.chatHistory) {
     try {
       const parsed: unknown = JSON.parse(session.chatHistory)

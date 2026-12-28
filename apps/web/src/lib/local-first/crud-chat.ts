@@ -5,7 +5,6 @@ import {
   mergeSessionMessages,
   normalizeSessionMessages,
 } from '../agent-session-history'
-import type { SessionHistoryMessage } from '../agent-session-history'
 import {
   readCacheEntry,
   readCacheSync,
@@ -13,7 +12,19 @@ import {
   writeCache,
 } from '../offline/store'
 
-export type CrudChatMessage = Omit<SessionHistoryMessage, 'id'> & { id?: string; toolCalls?: AgentToolCall[] }
+export type CrudChatMessage = {
+  id?: string
+  role: string
+  content: string
+  source?: string | null
+  author?: string | null
+  createdAt?: string | null
+  isPublic?: boolean
+  metadata?: Record<string, unknown> | null
+  toolCalls?: AgentToolCall[]
+  localOnly?: boolean
+  pendingSend?: boolean
+}
 
 export type LocalCrudChat = {
   id: string

@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react'
 import type { ObjectKind } from './object-sidebar-context'
 import type { ObjectCrudProps } from '../crud/types'
-import { OBJECT_KIND_LABELS } from '../crud/types'
 import { IdeaCrud } from '../crud/IdeaCrud'
 import { GoalCrud } from '../crud/GoalCrud'
 import { EventCrud } from '../crud/EventCrud'

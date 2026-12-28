@@ -225,6 +225,9 @@ export function ObjectCrudLogsSidebar({
       ...messages.map((message) => ({
         ...message,
         id: message.id ?? `local-${message.role}-${message.content.length}`,
+        source: message.source ?? null,
+        author: message.author ?? null,
+        createdAt: message.createdAt ?? null,
       })),
       ...(optimistic ? [optimistic] : []),
     ],

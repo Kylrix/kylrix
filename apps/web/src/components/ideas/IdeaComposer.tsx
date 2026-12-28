@@ -228,7 +228,6 @@ function IdeaComposerContent({
         id: draftObjectIdRef.current,
         title: '',
         content: '',
-        tags: [],
         isPublic: false,
         workspaceId: v.workspaceId,
       })
