@@ -10,6 +10,7 @@ const ALLOWED = [
   '/pricing',
   '/docs',
   '/docs/*',
+  '/remote-mcp',
   '/terms-of-service',
   '/privacy-policy',
   '/refund-policy',
@@ -87,6 +88,7 @@ export function robotsTxt(request: Request): Response {
 const SITEMAP_ENTRIES: { path: string; change: string; priority: string }[] = [
   { path: '', change: 'daily', priority: '1.0' },
   { path: '/pricing', change: 'weekly', priority: '0.8' },
+  { path: '/remote-mcp', change: 'monthly', priority: '0.6' },
   { path: '/sponsor', change: 'monthly', priority: '0.4' },
   { path: '/terms-of-service', change: 'monthly', priority: '0.3' },
   { path: '/privacy-policy', change: 'monthly', priority: '0.3' },
