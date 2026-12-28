@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { pageHead } from '../lib/site-meta'
+import { staticPageHead } from '../lib/site-meta'
 import { FeedPage } from '../components/feed/FeedPage'
 import { getShellState } from '../lib/local-first/shell-store'
 import { readCacheSync } from '../lib/offline/store'
@@ -8,11 +8,7 @@ import { getCurrentSession } from '../server/session'
 import { readFeed } from '../server/feed'
 
 export const Route = createFileRoute('/_app/feed/$id')({
-  head: () => pageHead({
-    title: 'Feed · Kylrix',
-    description: 'Articles, forms, progress, and updates shared on Kylrix.',
-    path: '/feed',
-  }),
+  head: ({ params }) => staticPageHead('feed', `/feed/${params.id}`),
   loader: async () => {
     if (typeof window !== 'undefined') {
       const snapshot = getShellState()

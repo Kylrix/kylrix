@@ -35,6 +35,31 @@ export type OgPageConfig = {
 }
 
 export const OG_PAGES = {
+  feed: {
+    title: 'Feed · Kylrix',
+    description: 'Articles, forms, progress, and updates shared on Kylrix.',
+    path: '/feed',
+    ogTitle: 'Public updates on Kylrix',
+    eyebrow: 'FEED',
+    headline: 'What the community is shipping.',
+    blurb: 'Articles, forms, events, and progress shared publicly on Kylrix.',
+    chips: ['Articles', 'Forms', 'Public updates'],
+    accent: ['#F59E0B', '#EC4899'],
+    visual: 'tags',
+  },
+  inbox: {
+    title: 'Inbox · Kylrix',
+    description: 'Chats with people, agents, workspace channels, and group inboxes.',
+    path: '/inbox',
+    ogTitle: 'Kylrix Inbox',
+    eyebrow: 'INBOX',
+    headline: 'Conversations, in one inbox.',
+    blurb: 'Chat with teammates and long-running agents with shared memory and context.',
+    chips: ['People', 'Agents', 'Workspace channels'],
+    accent: ['#8B5CF6', '#3B82F6'],
+    visual: 'agent',
+    noindex: true,
+  },
   ideas: {
     title: 'Ideas · Kylrix',
     description: 'Persistent memory for agents: capture, organize, and share ideas in a local-first workspace.',

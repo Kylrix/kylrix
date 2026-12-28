@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { pageHead } from '../lib/site-meta'
+import { staticPageHead } from '../lib/site-meta'
 import { InboxPage } from '../components/inbox/InboxPage'
 
 type InboxSearch = {
@@ -9,13 +9,7 @@ type InboxSearch = {
 }
 
 export const Route = createFileRoute('/_app/inbox')({
-  head: () =>
-    pageHead({
-      title: 'Inbox — Kylrix',
-      description: 'Realtime messaging for people, agents, workspace channels, and group inboxes.',
-      path: '/inbox',
-      noindex: true,
-    }),
+  head: () => staticPageHead('inbox'),
   validateSearch: (search: Record<string, unknown>): InboxSearch => ({
     agent: typeof search.agent === 'string' && search.agent ? search.agent : undefined,
     conversation:

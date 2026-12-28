@@ -241,6 +241,17 @@ function goalStatusLabel(status: string): string {
 
 function pageData(slug: OgPageKey): OgVisualData {
   switch (slug) {
+    case 'feed':
+      return {
+        counts: ['Articles', 'Forms', 'Events'],
+        description: 'Public updates from across Kylrix.',
+      }
+    case 'inbox':
+      return {
+        chatUser: 'Can you share the launch plan with the team?',
+        chatAssistant: 'Shared — the plan is ready in your inbox.',
+        messageCount: 8,
+      }
     case 'ideas':
       return {
         tags: ['product', 'local-first', 'launch'],

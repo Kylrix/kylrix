@@ -13,10 +13,6 @@ export function siteMetaImagePath(): string {
   return `${siteOrigin()}/og-image-card.png`
 }
 
-export function formMetaImagePath(): string {
-  return `${siteOrigin()}/og-image-form.png`
-}
-
 export type OgImageKind =
   | 'brand'
   | 'page'

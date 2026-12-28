@@ -8,37 +8,13 @@ export const Route = createFileRoute('/api/og')({
         const kind = url.searchParams.get('kind') ?? 'brand'
         const id = url.searchParams.get('id') ?? ''
         const slug = url.searchParams.get('slug') ?? ''
-        if (kind === 'form') {
-          try {
-            const [{ resolveOgCard }, { renderFormOgCard }] = await Promise.all([
-              import('../../server/og-data'),
-              import('../../server/og-form-render'),
-            ])
-            const card = await resolveOgCard({ kind, id, slug })
-            if (card.data?.unavailable) {
-              return Response.redirect(new URL('/og-image-form.png', url).toString(), 302)
-            }
-            return await renderFormOgCard(card)
-          } catch (error) {
-            console.error(
-              JSON.stringify({
-                time: new Date().toISOString(),
-                level: 'error',
-                event: 'og.form_render_failed',
-                kind,
-                message: error instanceof Error ? error.message : String(error),
-              }),
-            )
-            return Response.redirect(new URL('/og-image-form.png', url).toString(), 302)
-          }
-        }
         try {
-          const [{ resolveOgCard }, { renderOgCard }] = await Promise.all([
+          const [{ resolveOgCard }, { renderOgCardPng }] = await Promise.all([
             import('../../server/og-data'),
-            import('../../server/og-render'),
+            import('../../server/og-card-render'),
           ])
           const card = await resolveOgCard({ kind, id, slug })
-          return await renderOgCard(card)
+          return await renderOgCardPng(card)
         } catch (error) {
           console.error(
             JSON.stringify({
@@ -50,13 +26,20 @@ export const Route = createFileRoute('/api/og')({
             }),
           )
           try {
-            const [{ brandCard }, { renderOgCard }] = await Promise.all([
-              import('../../server/og-data'),
-              import('../../server/og-render'),
-            ])
-            return await renderOgCard(brandCard())
+            const { renderOgCardPng } = await import('../../server/og-card-render')
+            const fallback = {
+              kind,
+              eyebrow: 'KYLRIX · PREVIEW',
+              title: 'Preview unavailable',
+              description: 'This preview could not be generated. Open the link on Kylrix to view it.',
+              chips: ['Kylrix', 'Open on Kylrix'],
+              accent: ['#6366F1', '#22D3EE'] as [string, string],
+              visual: 'vault' as const,
+              data: { counts: ['Open on Kylrix', 'Local-first workspace'] },
+            }
+            return await renderOgCardPng(fallback)
           } catch {
-            return Response.redirect(new URL('/og-image-card.png', url).toString(), 302)
+            return new Response('Preview unavailable', { status: 500 })
           }
         }
       },
