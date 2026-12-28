@@ -311,6 +311,17 @@ function rateLimitResponse(): Response {
   )
 }
 
+// High-volume page and serverFn traffic is limited in-isolate to avoid one
+// Durable Object call per asset-like request. Sensitive/auth/API limits remain
+// globally enforced through the Durable Object namespace.
+const DISTRIBUTED_RATE_LIMIT_BINDINGS = new Set<LimiterName>([
+  'RL_AUTH_STRICT',
+  'RL_AUTH',
+  'RL_PUBLIC',
+  'RL_MCP',
+  'RL_API',
+])
+
 async function enforceRateLimits(
   request: Request,
   method: string,
@@ -322,7 +333,9 @@ async function enforceRateLimits(
   const checks = bindings.map((binding) => ({ binding, ...RATE_LIMITS[binding] }))
   const now = Date.now()
   const ip = clientIp(request)
-  const namespace = ctx?.exports?.StrictRateLimiter
+  const namespace = bindings.some((binding) => DISTRIBUTED_RATE_LIMIT_BINDINGS.has(binding))
+    ? ctx?.exports?.StrictRateLimiter
+    : undefined
   try {
     const result = namespace
       ? await namespace.getByName(ip).check(checks, now)
@@ -415,6 +428,9 @@ type StandardRuntime = {
 }
 
 let standardRuntimePromise: Promise<StandardRuntime> | undefined
+let standardRuntimeValue: StandardRuntime | undefined
+let standardRuntimeReady = false
+let standardRuntimeInitPromise: Promise<void> | undefined
 
 function loadStandardRuntime(): Promise<StandardRuntime> {
   if (!standardRuntimePromise) {
@@ -424,15 +440,40 @@ function loadStandardRuntime(): Promise<StandardRuntime> {
       import('./server/db/migrate-feed'),
       import('./server/at-rest-init'),
       import('./server/realtime'),
-    ]).then(([dbClient, migrateTrash, migrateFeed, atRestInit, realtime]) => ({
-      ensureDatabaseReady: dbClient.ensureDatabaseReady,
-      ensureTrashSchema: migrateTrash.ensureTrashSchema,
-      ensureFeedSchema: migrateFeed.ensureFeedSchema,
-      ensureAtRestKeyReady: atRestInit.ensureAtRestKeyReady,
-      withBackgroundContext: realtime.withBackgroundContext,
-    }))
+    ]).then(([dbClient, migrateTrash, migrateFeed, atRestInit, realtime]) => {
+      standardRuntimeValue = {
+        ensureDatabaseReady: dbClient.ensureDatabaseReady,
+        ensureTrashSchema: migrateTrash.ensureTrashSchema,
+        ensureFeedSchema: migrateFeed.ensureFeedSchema,
+        ensureAtRestKeyReady: atRestInit.ensureAtRestKeyReady,
+        withBackgroundContext: realtime.withBackgroundContext,
+      }
+      return standardRuntimeValue
+    })
   }
   return standardRuntimePromise
+}
+
+function logStartupFailure(event: string, error: unknown): void {
+  logEvent('error', event, {
+    message: error instanceof Error ? error.message : String(error),
+  })
+}
+
+async function ensureStandardRuntimeReady(runtime: StandardRuntime): Promise<void> {
+  if (standardRuntimeReady) return
+  if (!standardRuntimeInitPromise) {
+    standardRuntimeInitPromise = (async () => {
+      await runtime.ensureDatabaseReady().catch((error) => logStartupFailure('db.ready_failed', error))
+      await Promise.all([
+        runtime.ensureTrashSchema().catch((error) => logStartupFailure('trash_schema.ensure_failed', error)),
+        runtime.ensureFeedSchema().catch((error) => logStartupFailure('feed_schema.ensure_failed', error)),
+        runtime.ensureAtRestKeyReady().catch((error) => logStartupFailure('at_rest.key_init_failed', error)),
+      ])
+      standardRuntimeReady = true
+    })()
+  }
+  await standardRuntimeInitPromise
 }
 
 async function handleFetch(
@@ -479,34 +520,22 @@ async function handleFetch(
     }
   }
 
+  // Health checks must stay cheap and must not wait on schema/runtime setup.
+  if (path === '/api/health' && (method === 'GET' || method === 'HEAD')) {
+    return withSecurityHeaders(
+      new Response(
+        JSON.stringify({ status: 'ok', app: 'kylrix', timestamp: new Date().toISOString() }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
+      url,
+      request,
+    )
+  }
+
   try {
-    const {
-      ensureDatabaseReady,
-      ensureTrashSchema,
-      ensureFeedSchema,
-      ensureAtRestKeyReady,
-      withBackgroundContext,
-    } = await loadStandardRuntime()
-    await ensureDatabaseReady().catch((error) => {
-      logEvent('error', 'db.ready_failed', {
-        message: error instanceof Error ? error.message : String(error),
-      })
-    })
-    await ensureTrashSchema().catch((error) => {
-      logEvent('error', 'trash_schema.ensure_failed', {
-        message: error instanceof Error ? error.message : String(error),
-      })
-    })
-    await ensureFeedSchema().catch((error) => {
-      logEvent('error', 'feed_schema.ensure_failed', {
-        message: error instanceof Error ? error.message : String(error),
-      })
-    })
-    await ensureAtRestKeyReady().catch((error) => {
-      logEvent('error', 'at_rest.key_init_failed', {
-        message: error instanceof Error ? error.message : String(error),
-      })
-    })
+    const runtime = standardRuntimeValue ?? (await loadStandardRuntime())
+    if (!standardRuntimeReady) await ensureStandardRuntimeReady(runtime)
+    const { withBackgroundContext } = runtime
     const limited = await enforceRateLimits(request, method, path, ctx)
     if (limited) return limited
     if (isMaintenanceReadOnly(env) && !isMaintenanceExempt(method, path)) {

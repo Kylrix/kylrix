@@ -18,8 +18,8 @@ export type RemoteRealtimeDetail = {
 const DEAD_HOSTS = new Set(['kylrix-party.kylrix.workers.dev'])
 const RECONNECT_MIN_MS = 1_000
 const RECONNECT_MAX_MS = 15_000
-const POLL_INTERVAL_MS = 1_500
-const POLL_FAILURE_MAX_MS = 5_000
+const POLL_INTERVAL_MS = 10_000
+const POLL_FAILURE_MAX_MS = 30_000
 const SEEN_LIMIT = 400
 const SIGNATURE_MAX_AGE_MS = 10 * 60 * 1000
 const SIGNATURE_HEX = /^[0-9a-f]{64}$/i
@@ -236,6 +236,7 @@ export function connectRealtime(userId: string | null): () => void {
   let attempts = 0
   let pollAttempts = 0
   let pollInFlight = false
+  let catchupRequested = false
   let cursor: number | null = null
   let announced = false
   let roomId = `user-${userId}`
@@ -295,9 +296,20 @@ export function connectRealtime(userId: string | null): () => void {
   }
 
   const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false
+  const isHidden = () => typeof document !== 'undefined' && document.hidden
+  const socketIsOpen = () =>
+    Boolean(socket && typeof WebSocket !== 'undefined' && socket.readyState === WebSocket.OPEN)
 
   const schedulePoll = (delay: number) => {
-    if (closed || pollTimer !== null || isOffline()) return
+    if (
+      closed ||
+      pollTimer !== null ||
+      isOffline() ||
+      isHidden() ||
+      socketIsOpen()
+    ) {
+      return
+    }
     pollTimer = window.setTimeout(() => {
       pollTimer = null
       void poll()
@@ -323,6 +335,10 @@ export function connectRealtime(userId: string | null): () => void {
       schedulePoll(Math.min(POLL_FAILURE_MAX_MS, POLL_INTERVAL_MS * 2 ** Math.min(pollAttempts, 2)))
     } finally {
       pollInFlight = false
+      if (catchupRequested) {
+        catchupRequested = false
+        if (!isOffline() && !isHidden()) void poll()
+      }
     }
   }
 
@@ -367,7 +383,12 @@ export function connectRealtime(userId: string | null): () => void {
       socket = next
       next.onopen = () => {
         attempts = 0
+        clearPoll()
         announceConnected()
+        // One catch-up poll closes the gap between the initial REST poll and
+        // the socket subscription. After that the live socket is authoritative.
+        if (pollInFlight) catchupRequested = true
+        else if (!isHidden()) void poll()
       }
       next.onmessage = (event) => {
         if (typeof event.data !== 'string') return
@@ -395,6 +416,7 @@ export function connectRealtime(userId: string | null): () => void {
       next.onclose = () => {
         if (socket === next) socket = null
         scheduleReconnect()
+        schedulePoll(POLL_INTERVAL_MS)
       }
     } catch {
       scheduleReconnect()
@@ -410,7 +432,7 @@ export function connectRealtime(userId: string | null): () => void {
     if (!socket || socket.readyState === WebSocket.CLOSED || socket.readyState === WebSocket.CLOSING) {
       void open()
     }
-    void poll()
+    if (!socketIsOpen()) void poll()
   }
   const onOffline = () => {
     clearReconnect()
@@ -434,7 +456,7 @@ export function connectRealtime(userId: string | null): () => void {
     if (!socket || socket.readyState === WebSocket.CLOSED || socket.readyState === WebSocket.CLOSING) {
       void open()
     }
-    void poll()
+    if (!socketIsOpen()) void poll()
   }
 
   window.addEventListener('online', onOnline)

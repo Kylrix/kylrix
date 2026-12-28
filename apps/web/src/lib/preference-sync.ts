@@ -16,7 +16,7 @@ import type {
 import { getMyPreferences, updateMyPreferences } from '../server/preferences'
 
 const PENDING_KEY_PREFIX = 'kylrix_preferences_pending:'
-const FETCH_THROTTLE_MS = 1_200
+const FETCH_THROTTLE_MS = 30_000
 const RETRY_BASE_MS = 500
 const RETRY_MAX_MS = 10_000
 

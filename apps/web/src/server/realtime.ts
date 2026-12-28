@@ -308,15 +308,29 @@ export async function broadcastRealtimeEvent(input: RealtimeBroadcastInput): Pro
   }
 
   const tableId = input.tableId ?? input.kind
-
-  try {
-    await persistRealtimeEvent(input, normalized, tableId, now)
-  } catch (error) {
-    console.warn(
-      '[realtime] Failed to persist event:',
-      error instanceof Error ? error.message : error,
-    )
+  const persist = async () => {
+    try {
+      await persistRealtimeEvent(input, normalized, tableId, now)
+    } catch (error) {
+      console.warn(
+        '[realtime] Failed to persist event:',
+        error instanceof Error ? error.message : error,
+      )
+    }
   }
 
-  scheduleBackground(pushRealtimeEvent(input, normalized, tableId, now))
+  // Keep durable fan-out and relay pushes off the mutation response path when
+  // Cloudflare waitUntil is available; otherwise await persistence as before.
+  const runner = backgroundContext.getStore()
+  if (runner) {
+    const work = (async () => {
+      await persist()
+      await pushRealtimeEvent(input, normalized, tableId, now)
+    })().catch(() => undefined)
+    runner(work)
+    return
+  }
+
+  await persist()
+  void pushRealtimeEvent(input, normalized, tableId, now).catch(() => undefined)
 }

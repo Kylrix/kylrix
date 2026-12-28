@@ -308,7 +308,26 @@ function scoreIndicators(indicators: string[]): number {
   return Math.min(100, score)
 }
 
-async function saveState(state: TokenSecurityState): Promise<void> {
+type TelemetryEntry = {
+  state: TokenSecurityState
+  recentIps: RecentIp[]
+  lastPersistAt: number
+  lastSeenAt: number
+  version: number
+  flushing: boolean
+}
+
+const TELEMETRY_PERSIST_INTERVAL_MS = 15_000
+const TELEMETRY_CACHE_MAX = 2_000
+const telemetryCache = new Map<string, TelemetryEntry>()
+
+async function saveState(
+  state: TokenSecurityState,
+  options?: { recentIps?: RecentIp[] },
+): Promise<void> {
+  const cached = telemetryCache.get(state.tokenId)
+  if (cached && cached.state !== state) telemetryCache.delete(state.tokenId)
+  const recentIps = options?.recentIps ? JSON.stringify(options.recentIps) : null
   const values = {
     tokenId: state.tokenId,
     ownerId: state.ownerId,
@@ -324,7 +343,7 @@ async function saveState(state: TokenSecurityState): Promise<void> {
     requestCount: state.requestCount,
     windowStartedAt: state.windowStartedAt,
     windowCount: state.windowCount,
-    recentIps: null,
+    recentIps,
     indicators: JSON.stringify(state.indicators),
     leakDetectedAt: state.leakDetectedAt,
     restrictedAt: state.restrictedAt,
@@ -351,6 +370,7 @@ async function saveState(state: TokenSecurityState): Promise<void> {
         requestCount: values.requestCount,
         windowStartedAt: values.windowStartedAt,
         windowCount: values.windowCount,
+        ...(recentIps !== null ? { recentIps } : {}),
         indicators: values.indicators,
         leakDetectedAt: values.leakDetectedAt,
         restrictedAt: values.restrictedAt,
@@ -362,11 +382,7 @@ async function saveState(state: TokenSecurityState): Promise<void> {
 }
 
 async function saveStateWithIps(state: TokenSecurityState, recentIps: RecentIp[]): Promise<void> {
-  await saveState(state)
-  await db
-    .update(tokenSecurityStates)
-    .set({ recentIps: JSON.stringify(recentIps) })
-    .where(eq(tokenSecurityStates.tokenId, state.tokenId))
+  await saveState(state, { recentIps })
 }
 
 async function insertEvent(input: {
@@ -433,14 +449,21 @@ function mapEventRow(row: typeof tokenSecurityEvents.$inferSelect): SecurityEven
   }
 }
 
-async function loadState(tokenId: string): Promise<TokenSecurityState | null> {
+async function loadStateWithIps(
+  tokenId: string,
+): Promise<{ state: TokenSecurityState; recentIps: RecentIp[] } | null> {
   const rows = await db
     .select()
     .from(tokenSecurityStates)
     .where(eq(tokenSecurityStates.tokenId, tokenId))
     .limit(1)
   const row = rows.at(0)
-  return row ? mapStateRow(row) : null
+  if (!row) return null
+  return { state: mapStateRow(row), recentIps: parseRecentIps(row.recentIps) }
+}
+
+async function loadState(tokenId: string): Promise<TokenSecurityState | null> {
+  return (await loadStateWithIps(tokenId))?.state ?? null
 }
 
 const RESOURCE_SCOPES: Record<string, PatScope> = {
@@ -591,8 +614,34 @@ export async function recordTokenRequestSignal(bearerAuth: BearerAuth, request: 
   if (bearerAuth.kind !== 'pat' || !bearerAuth.tokenId || !bearerAuth.userId) return
   await ensureSecuritySchema()
   const now = new Date()
+  const nowMs = now.getTime()
   const nowIso = now.toISOString()
-  const state = (await loadState(bearerAuth.tokenId)) ?? defaultState(bearerAuth.tokenId, bearerAuth.userId, nowIso)
+  const tokenId = bearerAuth.tokenId
+
+  let entry = telemetryCache.get(tokenId)
+  if (!entry) {
+    const loaded = await loadStateWithIps(tokenId)
+    entry = {
+      state:
+        loaded?.state ?? defaultState(tokenId, bearerAuth.userId, nowIso),
+      recentIps: loaded?.recentIps ?? [],
+      lastPersistAt: 0,
+      lastSeenAt: nowMs,
+      version: 0,
+      flushing: false,
+    }
+    if (telemetryCache.size >= TELEMETRY_CACHE_MAX) {
+      for (const [key, value] of telemetryCache) {
+        if (nowMs - value.lastSeenAt > 10 * 60_000 && !value.flushing) {
+          telemetryCache.delete(key)
+        }
+      }
+      if (telemetryCache.size >= TELEMETRY_CACHE_MAX) telemetryCache.clear()
+    }
+    telemetryCache.set(tokenId, entry)
+  }
+
+  const { state } = entry
   const path = (() => {
     try {
       return new URL(request.url).pathname
@@ -602,12 +651,10 @@ export async function recordTokenRequestSignal(bearerAuth: BearerAuth, request: 
   })()
   const ip = requestIp(request)
   const userAgent = request.headers.get('user-agent')
-
-  await db
-    .update(apiKeys)
-    .set({ lastRequest: now, updatedAt: now })
-    .where(eq(apiKeys.id, bearerAuth.tokenId))
-    .catch(() => undefined)
+  const previousRisk = state.riskScore
+  const previousStatus = state.status
+  entry.version += 1
+  entry.lastSeenAt = nowMs
 
   state.firstSeenAt = state.firstSeenAt ?? nowIso
   state.lastSeenAt = nowIso
@@ -617,26 +664,19 @@ export async function recordTokenRequestSignal(bearerAuth: BearerAuth, request: 
   state.requestCount += 1
 
   const windowStart = state.windowStartedAt ? Date.parse(state.windowStartedAt) : 0
-  if (!windowStart || now.getTime() - windowStart > 60_000) {
+  if (!windowStart || nowMs - windowStart > 60_000) {
     state.windowStartedAt = nowIso
     state.windowCount = 1
   } else {
     state.windowCount += 1
   }
 
-  const recentRows = await db
-    .select({ recentIps: tokenSecurityStates.recentIps })
-    .from(tokenSecurityStates)
-    .where(eq(tokenSecurityStates.tokenId, bearerAuth.tokenId))
-    .limit(1)
-  const recent = parseRecentIps(recentRows.at(0)?.recentIps).filter(
-    (entry) => now.getTime() - Date.parse(entry.at) <= 15 * 60_000,
+  const recent = entry.recentIps.filter(
+    (item) => nowMs - Date.parse(item.at) <= 15 * 60_000,
   )
-  if (ip) {
-    recent.push({ ip, at: nowIso })
-  }
-  const trimmedRecent = recent.slice(-25)
-  const distinctIps = new Set(trimmedRecent.map((entry) => entry.ip)).size
+  if (ip) recent.push({ ip, at: nowIso })
+  entry.recentIps = recent.slice(-25)
+  const distinctIps = new Set(entry.recentIps.map((item) => item.ip)).size
 
   const indicators = new Set(state.indicators)
   if (state.windowCount >= 240) indicators.add('burst_requests')
@@ -651,14 +691,35 @@ export async function recordTokenRequestSignal(bearerAuth: BearerAuth, request: 
   state.riskScore = scoreIndicators(state.indicators)
   state.riskLevel = riskLevelFor(state.riskScore)
   if (state.status === 'healthy' && state.riskScore >= 30) state.status = 'watch'
+
+  const persistEntry = async (): Promise<void> => {
+    const target = telemetryCache.get(tokenId) ?? entry
+    if (target.flushing) return
+    target.flushing = true
+    target.lastPersistAt = nowMs
+    try {
+      await db
+        .update(apiKeys)
+        .set({ lastRequest: now, updatedAt: now })
+        .where(eq(apiKeys.id, tokenId))
+        .catch(() => undefined)
+      await saveStateWithIps(target.state, target.recentIps)
+    } catch (error) {
+      target.lastPersistAt = 0
+      throw error
+    } finally {
+      target.flushing = false
+    }
+  }
+
   if (state.status === 'revoked') {
-    await saveStateWithIps(state, trimmedRecent)
+    await persistEntry()
     return
   }
 
   const hasLeak = indicators.has('leak_suspected') || indicators.has('leak_reported')
   if (state.riskScore >= 70 && state.status !== 'restricted') {
-    const token = await getTokenViewById(bearerAuth.tokenId)
+    const token = await getTokenViewById(tokenId)
     if (token) {
       await applyRestriction({
         token,
@@ -677,12 +738,17 @@ export async function recordTokenRequestSignal(bearerAuth: BearerAuth, request: 
         ip,
         userAgent,
       })
-      await saveStateWithIps(state, trimmedRecent)
+      await persistEntry()
       return
     }
   }
 
-  await saveStateWithIps(state, trimmedRecent)
+  const riskChanged = state.riskScore !== previousRisk || state.status !== previousStatus
+  const due =
+    entry.lastPersistAt === 0 ||
+    riskChanged ||
+    nowMs - entry.lastPersistAt >= TELEMETRY_PERSIST_INTERVAL_MS
+  if (due) await persistEntry()
 }
 
 async function managedWorkspaceIds(userId: string): Promise<Set<string>> {

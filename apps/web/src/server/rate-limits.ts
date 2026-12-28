@@ -4,6 +4,7 @@ import { resolveUserPlanContext, selfHostedUnlockEnabled } from './billing/entit
 import type { EntitlementTier } from './billing/entitlements'
 import { TokenRateLimitError } from './pats.server'
 import type { BearerAuth } from './pats'
+import { scheduleBackgroundTask } from './realtime'
 
 export type RateLimitWindow = { perMinute: number; perDay: number }
 
@@ -47,30 +48,169 @@ function ensureRateLimitSchema(): Promise<void> {
 
 type RateCounters = { minuteCount: number; dayCount: number }
 
-async function incrementUserCounters(
+type RateState = {
+  minuteKey: string
+  dayKey: string
+  minuteCount: number
+  dayCount: number
+  pendingMinute: number
+  pendingDay: number
+  loadedAt: number
+  lastPersistAt: number
+  hydrating: Promise<void> | null
+  flushing: boolean
+}
+
+const RATE_STATE_MAX = 5_000
+const RATE_FLUSH_INTERVAL_MS = 15_000
+const RATE_FLUSH_BATCH = 10
+const rateStates = new Map<string, RateState>()
+
+async function hydrateUserCounters(
+  userId: string,
+  state: RateState,
+): Promise<void> {
+  const result = await db.$client.execute({
+    sql: `SELECT minute_key, minute_count, hour_key, hour_count
+      FROM api_user_rate_state
+      WHERE user_id = ?`,
+    args: [userId],
+  })
+  const row = result.rows.at(0)
+  if (row) {
+    state.minuteCount =
+      row.minute_key === state.minuteKey ? Number(row.minute_count ?? 0) : 0
+    state.dayCount =
+      row.hour_key === state.dayKey ? Number(row.hour_count ?? 0) : 0
+  }
+  state.loadedAt = Date.now()
+}
+
+async function flushUserCounters(userId: string, state: RateState): Promise<void> {
+  if (state.flushing) return
+  const minuteKey = state.minuteKey
+  const dayKey = state.dayKey
+  const pendingMinute = state.pendingMinute
+  const pendingDay = state.pendingDay
+  if (pendingMinute === 0 && pendingDay === 0) return
+  state.pendingMinute = 0
+  state.pendingDay = 0
+  state.flushing = true
+  try {
+    await ensureRateLimitSchema()
+    await db.$client.execute({
+      sql: `INSERT INTO api_user_rate_state
+        (id, user_id, minute_key, minute_count, hour_key, hour_count, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(user_id) DO UPDATE SET
+          minute_count = CASE WHEN api_user_rate_state.minute_key = excluded.minute_key THEN api_user_rate_state.minute_count + excluded.minute_count ELSE excluded.minute_count END,
+          minute_key = excluded.minute_key,
+          hour_count = CASE WHEN api_user_rate_state.hour_key = excluded.hour_key THEN api_user_rate_state.hour_count + excluded.hour_count ELSE excluded.hour_count END,
+          hour_key = excluded.hour_key,
+          updated_at = excluded.updated_at`,
+      args: [
+        ulid(),
+        userId,
+        minuteKey,
+        pendingMinute,
+        dayKey,
+        pendingDay,
+        new Date().toISOString(),
+      ],
+    })
+    state.lastPersistAt = Date.now()
+  } catch (error) {
+    state.pendingMinute += pendingMinute
+    state.pendingDay += pendingDay
+    state.lastPersistAt = 0
+    console.warn(
+      '[rate-limit] Failed to persist counters:',
+      error instanceof Error ? error.message : String(error),
+    )
+  } finally {
+    state.flushing = false
+  }
+}
+
+function scheduleCounterFlush(userId: string, state: RateState, nowMs: number): void {
+  const due =
+    state.pendingMinute >= RATE_FLUSH_BATCH ||
+    state.pendingDay >= RATE_FLUSH_BATCH * 4 ||
+    nowMs - state.lastPersistAt >= RATE_FLUSH_INTERVAL_MS
+  if (!due) return
+  scheduleBackgroundTask(flushUserCounters(userId, state))
+}
+
+function pruneRateStates(nowMs: number): void {
+  if (rateStates.size < RATE_STATE_MAX) return
+  for (const [key, value] of rateStates) {
+    if (!value.flushing && nowMs - value.loadedAt > 10 * 60_000) {
+      rateStates.delete(key)
+    }
+  }
+  if (rateStates.size >= RATE_STATE_MAX) rateStates.clear()
+}
+
+async function stateForUser(
   userId: string,
   minuteKey: string,
   dayKey: string,
-  nowIso: string,
-): Promise<RateCounters> {
-  const result = await db.$client.execute({
-    sql: `INSERT INTO api_user_rate_state
-      (id, user_id, minute_key, minute_count, hour_key, hour_count, updated_at)
-      VALUES (?, ?, ?, 1, ?, 1, ?)
-      ON CONFLICT(user_id) DO UPDATE SET
-        minute_count = CASE WHEN api_user_rate_state.minute_key = excluded.minute_key THEN api_user_rate_state.minute_count + 1 ELSE 1 END,
-        minute_key = excluded.minute_key,
-        hour_count = CASE WHEN api_user_rate_state.hour_key = excluded.hour_key THEN api_user_rate_state.hour_count + 1 ELSE 1 END,
-        hour_key = excluded.hour_key,
-        updated_at = excluded.updated_at
-      RETURNING minute_count, hour_count`,
-    args: [ulid(), userId, minuteKey, dayKey, nowIso],
-  })
-  const row = result.rows.at(0)
-  return {
-    minuteCount: Number(row?.minute_count ?? 1),
-    dayCount: Number(row?.hour_count ?? 1),
+): Promise<RateState> {
+  const nowMs = Date.now()
+  let state = rateStates.get(userId)
+  if (!state) {
+    pruneRateStates(nowMs)
+    state = {
+      minuteKey,
+      dayKey,
+      minuteCount: 0,
+      dayCount: 0,
+      pendingMinute: 0,
+      pendingDay: 0,
+      loadedAt: nowMs,
+      lastPersistAt: 0,
+      hydrating: null,
+      flushing: false,
+    }
+    rateStates.set(userId, state)
+    const hydrating = ensureRateLimitSchema()
+      .then(() => hydrateUserCounters(userId, state!))
+      .catch(() => {
+        rateSchemaReady = null
+        return ensureRateLimitSchema().then(() => hydrateUserCounters(userId, state!))
+      })
+      .catch((error) => {
+        rateStates.delete(userId)
+        console.error(
+          '[rate-limit] Failed to enforce API rate limit:',
+          error instanceof Error ? error.message : String(error),
+        )
+        const unavailable = new TokenRateLimitError(
+          'Rate limiting is temporarily unavailable. Please try again shortly.',
+          'RATE_LIMIT_UNAVAILABLE',
+          5,
+        )
+        unavailable.status = 503
+        throw unavailable
+      })
+    state.hydrating = hydrating
+    await hydrating
+  } else if (state.hydrating) {
+    await state.hydrating
   }
+  if (state.minuteKey !== minuteKey) {
+    if (state.pendingMinute > 0) scheduleBackgroundTask(flushUserCounters(userId, state))
+    state.minuteKey = minuteKey
+    state.minuteCount = 0
+    state.pendingMinute = 0
+  }
+  if (state.dayKey !== dayKey) {
+    if (state.pendingDay > 0) scheduleBackgroundTask(flushUserCounters(userId, state))
+    state.dayKey = dayKey
+    state.dayCount = 0
+    state.pendingDay = 0
+  }
+  return state
 }
 
 function pad2(value: number): string {
@@ -103,7 +243,10 @@ export async function getUserDailyUsage(userId: string, now = new Date()): Promi
         WHERE user_id = ? AND hour_key = ?`,
       args: [userId, dayKey],
     })
-    return Number(result.rows.at(0)?.used ?? 0)
+    const cached = rateStates.get(userId)
+    const pending =
+      cached && cached.dayKey === dayKey && !cached.flushing ? cached.pendingDay : 0
+    return Number(result.rows.at(0)?.used ?? 0) + pending
   } catch (error) {
     console.warn(
       '[rate-limit] Failed to read daily usage:',
@@ -113,51 +256,26 @@ export async function getUserDailyUsage(userId: string, now = new Date()): Promi
   }
 }
 
-async function incrementUserCountersWithRecovery(
-  userId: string,
-  minuteKey: string,
-  dayKey: string,
-  nowIso: string,
-): Promise<RateCounters> {
-  try {
-    await ensureRateLimitSchema()
-    return await incrementUserCounters(userId, minuteKey, dayKey, nowIso)
-  } catch {
-    // A failed schema setup or stale cached promise should not silently bypass limits.
-    rateSchemaReady = null
-    try {
-      await ensureRateLimitSchema()
-      return await incrementUserCounters(userId, minuteKey, dayKey, nowIso)
-    } catch (error) {
-      console.error(
-        '[rate-limit] Failed to enforce API rate limit:',
-        error instanceof Error ? error.message : String(error),
-      )
-      const unavailable = new TokenRateLimitError(
-        'Rate limiting is temporarily unavailable. Please try again shortly.',
-        'RATE_LIMIT_UNAVAILABLE',
-        5,
-      )
-      unavailable.status = 503
-      throw unavailable
-    }
-  }
-}
-
 export async function enforceApiRateLimit(auth: BearerAuth): Promise<void> {
   if (selfHostedUnlockEnabled()) return
   const context = await resolveUserPlanContext(auth.userId)
   const unverified = !context.emailVerified
   const limits = unverified ? UNVERIFIED_RATE_LIMITS : rateLimitsForTier(context.tier)
   const now = new Date()
+  const nowMs = now.getTime()
   const keys = rateKeys(now)
-  const counters = await incrementUserCountersWithRecovery(
-    auth.userId,
-    keys.minuteKey,
-    keys.dayKey,
-    now.toISOString(),
-  )
+  const state = await stateForUser(auth.userId, keys.minuteKey, keys.dayKey)
+  state.minuteCount += 1
+  state.pendingMinute += 1
+  state.dayCount += 1
+  state.pendingDay += 1
+  const counters: RateCounters = {
+    minuteCount: state.minuteCount,
+    dayCount: state.dayCount,
+  }
+  scheduleCounterFlush(auth.userId, state, nowMs)
   if (counters.minuteCount > limits.perMinute) {
+    scheduleBackgroundTask(flushUserCounters(auth.userId, state))
     throw new TokenRateLimitError(
       unverified
         ? `Unverified actors are limited to ${limits.perMinute} requests per minute. Verify an email to unlock standard rate limits.`
@@ -167,6 +285,7 @@ export async function enforceApiRateLimit(auth: BearerAuth): Promise<void> {
     )
   }
   if (counters.dayCount > limits.perDay) {
+    scheduleBackgroundTask(flushUserCounters(auth.userId, state))
     throw new TokenRateLimitError(
       unverified
         ? `Unverified actors are limited to ${limits.perDay} requests per day. Verify an email to unlock standard rate limits.`

@@ -16,6 +16,10 @@ const MAX_FAILED_ATTEMPTS = 6
 const ATTEMPT_WINDOW_MS = 5 * 60 * 1000
 const ATTEMPT_COOLDOWN_MS = 2 * 60 * 1000
 
+const LOCK_CACHE_TTL_MS = 15_000
+const LOCK_CACHE_MAX = 5_000
+const lockCache = new Map<string, { locked: boolean; expiresAt: number }>()
+
 let schemaPromise: Promise<void> | null = null
 
 async function migrateSchema(): Promise<void> {
@@ -55,12 +59,24 @@ export async function getAccountLockdown(userId: string): Promise<AccountLockdow
 
 export async function isUserLocked(userId: string | null | undefined): Promise<boolean> {
   if (!userId || typeof window !== 'undefined') return false
-  return Boolean(await getAccountLockdown(userId))
+  const now = Date.now()
+  const cached = lockCache.get(userId)
+  if (cached && cached.expiresAt > now) return cached.locked
+  const locked = Boolean(await getAccountLockdown(userId))
+  if (lockCache.size >= LOCK_CACHE_MAX) {
+    for (const [key, entry] of lockCache) {
+      if (entry.expiresAt <= now) lockCache.delete(key)
+    }
+    if (lockCache.size >= LOCK_CACHE_MAX) lockCache.clear()
+  }
+  lockCache.set(userId, { locked, expiresAt: now + LOCK_CACHE_TTL_MS })
+  return locked
 }
 
 export async function lockAccount(userId: string, currentSessionId: string | null): Promise<void> {
   if (typeof window !== 'undefined' || !userId) return
   await ensureAccountLockSchema()
+  lockCache.set(userId, { locked: true, expiresAt: Date.now() + LOCK_CACHE_TTL_MS })
   const now = new Date().toISOString()
   await db
     .insert(accountLockdowns)
@@ -90,6 +106,7 @@ export async function clearAccountLockdown(userId: string): Promise<void> {
   if (typeof window !== 'undefined' || !userId) return
   await ensureAccountLockSchema()
   await db.delete(accountLockdowns).where(eq(accountLockdowns.userId, userId))
+  lockCache.set(userId, { locked: false, expiresAt: Date.now() + LOCK_CACHE_TTL_MS })
 }
 
 export type AttemptState = {

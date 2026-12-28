@@ -5,6 +5,7 @@ import { GEMINI_COMPATIBILITY_SCOPES, MCP_COMPATIBILITY_PAT_SCOPES } from './sco
 import { recordTokenRequestSignal } from './security-manager.server'
 import { isUserLocked } from './account-lock-store'
 import { enforceApiRateLimit } from './rate-limits'
+import { scheduleBackgroundTask } from './realtime'
 
 function isMcpRequest(request: Request): boolean {
   let pathname = ''
@@ -29,7 +30,7 @@ export async function authenticateBearerRequest(request: Request): Promise<Beare
   const pat = await verifyBearer(key)
   if (pat) {
     if (await isUserLocked(pat.userId)) return null
-    await recordTokenRequestSignal(pat, request).catch(() => undefined)
+    scheduleBackgroundTask(recordTokenRequestSignal(pat, request).catch(() => undefined))
     await enforceApiRateLimit(pat)
     return pat
   }

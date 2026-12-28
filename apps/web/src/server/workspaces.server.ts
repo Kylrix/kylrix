@@ -415,7 +415,49 @@ async function personalWorkspaceName(userId: string): Promise<string> {
   return handle ? `${handle}'s workspace` : 'My workspace'
 }
 
-export async function ensurePersonalWorkspace(userId: string): Promise<void> {
+const WORKSPACE_ACCESS_CACHE_TTL_MS = 10_000
+const WORKSPACE_ACCESS_CACHE_MAX = 5_000
+const personalWorkspaceTasks = new Map<string, Promise<void>>()
+const workspaceAccessCache = new Map<
+  string,
+  { value: WorkspaceAccess[]; expiresAt: number }
+>()
+const workspaceAccessInflight = new Map<string, Promise<WorkspaceAccess[]>>()
+const workspaceSingleAccessCache = new Map<
+  string,
+  { value: WorkspaceAccess | null; expiresAt: number }
+>()
+const workspaceSingleAccessInflight = new Map<string, Promise<WorkspaceAccess | null>>()
+const personalGrantCache = new Map<
+  string,
+  { value: PersonalWorkspaceGrants; expiresAt: number }
+>()
+const personalGrantInflight = new Map<string, Promise<PersonalWorkspaceGrants>>()
+
+export function invalidateUserWorkspaceAccess(userId?: string): void {
+  if (userId) {
+    workspaceAccessCache.delete(userId)
+    workspaceAccessInflight.delete(userId)
+    personalGrantCache.delete(userId)
+    personalGrantInflight.delete(userId)
+    const prefix = `${userId}:`
+    for (const key of workspaceSingleAccessCache.keys()) {
+      if (key.startsWith(prefix)) workspaceSingleAccessCache.delete(key)
+    }
+    for (const key of workspaceSingleAccessInflight.keys()) {
+      if (key.startsWith(prefix)) workspaceSingleAccessInflight.delete(key)
+    }
+    return
+  }
+  workspaceAccessCache.clear()
+  workspaceAccessInflight.clear()
+  workspaceSingleAccessCache.clear()
+  workspaceSingleAccessInflight.clear()
+  personalGrantCache.clear()
+  personalGrantInflight.clear()
+}
+
+async function ensurePersonalWorkspaceUncached(userId: string): Promise<void> {
   if (!userId || typeof window !== 'undefined') return
   await ensureWorkspaceInviteSchema()
   const existing = (
@@ -502,7 +544,23 @@ export async function ensurePersonalWorkspace(userId: string): Promise<void> {
   }
 }
 
-export async function getUserWorkspaceAccess(userId: string): Promise<WorkspaceAccess[]> {
+export async function ensurePersonalWorkspace(userId: string): Promise<void> {
+  if (!userId || typeof window !== 'undefined') return
+  const existing = personalWorkspaceTasks.get(userId)
+  if (existing) return existing
+  if (personalWorkspaceTasks.size >= WORKSPACE_ACCESS_CACHE_MAX) {
+    const first = personalWorkspaceTasks.keys().next().value
+    if (first) personalWorkspaceTasks.delete(first)
+  }
+  const task = ensurePersonalWorkspaceUncached(userId).catch((error) => {
+    personalWorkspaceTasks.delete(userId)
+    throw error
+  })
+  personalWorkspaceTasks.set(userId, task)
+  return task
+}
+
+async function loadUserWorkspaceAccess(userId: string): Promise<WorkspaceAccess[]> {
   await ensureWorkspaceInviteSchema()
   await ensurePersonalWorkspace(userId)
   const [owned, memberships] = await Promise.all([
@@ -544,7 +602,35 @@ export async function getUserWorkspaceAccess(userId: string): Promise<WorkspaceA
   return accesses
 }
 
-export async function getWorkspaceAccess(
+export async function getUserWorkspaceAccess(userId: string): Promise<WorkspaceAccess[]> {
+  if (!userId) return []
+  const now = Date.now()
+  const cached = workspaceAccessCache.get(userId)
+  if (cached && cached.expiresAt > now) return cached.value
+  const inflight = workspaceAccessInflight.get(userId)
+  if (inflight) return inflight
+  const promise = loadUserWorkspaceAccess(userId)
+    .then((value) => {
+      if (workspaceAccessCache.size >= WORKSPACE_ACCESS_CACHE_MAX) {
+        const first = workspaceAccessCache.keys().next().value
+        if (first) workspaceAccessCache.delete(first)
+      }
+      workspaceAccessCache.set(userId, {
+        value,
+        expiresAt: Date.now() + WORKSPACE_ACCESS_CACHE_TTL_MS,
+      })
+      return value
+    })
+    .finally(() => {
+      if (workspaceAccessInflight.get(userId) === promise) {
+        workspaceAccessInflight.delete(userId)
+      }
+    })
+  workspaceAccessInflight.set(userId, promise)
+  return promise
+}
+
+async function loadWorkspaceAccess(
   userId: string,
   workspaceId: string,
 ): Promise<WorkspaceAccess | null> {
@@ -608,6 +694,38 @@ export async function getWorkspaceAccess(
     keychainScope: normalizeKeychainScope(member.role, member.keychainScope),
     isOwner: false,
   }
+}
+
+export async function getWorkspaceAccess(
+  userId: string,
+  workspaceId: string,
+): Promise<WorkspaceAccess | null> {
+  if (!userId || !workspaceId) return null
+  const key = `${userId}:${workspaceId}`
+  const now = Date.now()
+  const cached = workspaceSingleAccessCache.get(key)
+  if (cached && cached.expiresAt > now) return cached.value
+  const inflight = workspaceSingleAccessInflight.get(key)
+  if (inflight) return inflight
+  const promise = loadWorkspaceAccess(userId, workspaceId)
+    .then((value) => {
+      if (workspaceSingleAccessCache.size >= WORKSPACE_ACCESS_CACHE_MAX * 4) {
+        const first = workspaceSingleAccessCache.keys().next().value
+        if (first) workspaceSingleAccessCache.delete(first)
+      }
+      workspaceSingleAccessCache.set(key, {
+        value,
+        expiresAt: Date.now() + WORKSPACE_ACCESS_CACHE_TTL_MS,
+      })
+      return value
+    })
+    .finally(() => {
+      if (workspaceSingleAccessInflight.get(key) === promise) {
+        workspaceSingleAccessInflight.delete(key)
+      }
+    })
+  workspaceSingleAccessInflight.set(key, promise)
+  return promise
 }
 
 export async function getWorkspaceCapabilities(userId: string): Promise<{
@@ -674,7 +792,7 @@ export type PersonalWorkspaceGrants = {
   keychainOwnerIds: string[]
 }
 
-export async function getPersonalWorkspaceGrants(
+async function loadPersonalWorkspaceGrants(
   userId: string,
 ): Promise<PersonalWorkspaceGrants> {
   const accesses = await getUserWorkspaceAccess(userId)
@@ -708,6 +826,36 @@ export async function getPersonalWorkspaceGrants(
   }
 }
 
+export async function getPersonalWorkspaceGrants(
+  userId: string,
+): Promise<PersonalWorkspaceGrants> {
+  if (!userId) return { readOwnerIds: [], writeOwnerIds: [], keychainOwnerIds: [] }
+  const now = Date.now()
+  const cached = personalGrantCache.get(userId)
+  if (cached && cached.expiresAt > now) return cached.value
+  const inflight = personalGrantInflight.get(userId)
+  if (inflight) return inflight
+  const promise = loadPersonalWorkspaceGrants(userId)
+    .then((value) => {
+      if (personalGrantCache.size >= WORKSPACE_ACCESS_CACHE_MAX) {
+        const first = personalGrantCache.keys().next().value
+        if (first) personalGrantCache.delete(first)
+      }
+      personalGrantCache.set(userId, {
+        value,
+        expiresAt: Date.now() + WORKSPACE_ACCESS_CACHE_TTL_MS,
+      })
+      return value
+    })
+    .finally(() => {
+      if (personalGrantInflight.get(userId) === promise) {
+        personalGrantInflight.delete(userId)
+      }
+    })
+  personalGrantInflight.set(userId, promise)
+  return promise
+}
+
 export async function canAccessPersonalWorkspaceEntity(
   userId: string,
   ownerId: string,
@@ -733,8 +881,7 @@ export async function getWorkspaceOwnerId(workspaceId: string): Promise<string |
   return row.ownerId ?? row.creatorId
 }
 
-export const __serverFn_listWorkspaces_handler = async (): Promise<Workspace[]> => {
-    const userId = await currentUserId()
+export async function listWorkspacesForUser(userId: string): Promise<Workspace[]> {
     if (!userId) return []
     await ensureWorkspaceInviteSchema()
     await ensurePersonalWorkspace(userId)
@@ -816,6 +963,12 @@ export const __serverFn_listWorkspaces_handler = async (): Promise<Workspace[]> 
       }),
     ].sort((a, b) => a.name.localeCompare(b.name))
   }
+
+export const __serverFn_listWorkspaces_handler = async (): Promise<Workspace[]> => {
+    const userId = await currentUserId()
+    if (!userId) return []
+    return listWorkspacesForUser(userId)
+  }
 export const listWorkspaces = createServerFn({ method: 'GET' }).handler(__serverFn_listWorkspaces_handler)
 
 export async function workspaceRecipientIds(workspaceId: string): Promise<string[]> {
@@ -882,6 +1035,7 @@ export const __serverFn_createWorkspace_handler = async ({ data }: { data: Retur
       keychainScope: true,
       createdAt: now,
     })
+    invalidateUserWorkspaceAccess(userId)
 
     await broadcastRealtimeEvent({
       userId,
@@ -935,6 +1089,7 @@ export async function setWorkspaceMemberPermissions(input: {
         eq(workspaceMembers.userId, input.userId),
       ),
     )
+  invalidateUserWorkspaceAccess(input.userId)
   if (!input.keychainScope) {
     const revoked = await revokeWorkspaceEnvelopesForUser(input.workspaceId, input.userId)
     if (revoked) {
@@ -1106,6 +1261,7 @@ export const __serverFn_addWorkspaceMember_handler = async ({ data }: { data: Re
       keychainScope,
       createdAt: new Date().toISOString(),
     })
+    invalidateUserWorkspaceAccess(found.id)
 
     await broadcastRealtimeEvent({
       userId,
@@ -1320,6 +1476,7 @@ export async function cleanupWorkspaceRemoval(
   for (const targetUserId of Array.from(new Set(removedUserIds)).filter(Boolean)) {
     if (await revokeWorkspaceEnvelopesForUser(workspaceId, targetUserId)) revokedAny = true
     await revokeUserWorkspaceAccess(workspaceId, targetUserId, linkedIds)
+    invalidateUserWorkspaceAccess(targetUserId)
   }
   if (revokedAny) {
     await retireActiveWorkspaceKeyForRotation(workspaceId).catch(() => undefined)
@@ -2192,6 +2349,7 @@ export const __serverFn_joinWorkspaceByCode_handler = async ({ data }: { data: R
       keychainScope: invite.keychainScope,
       createdAt: now,
     })
+    invalidateUserWorkspaceAccess(userId)
     await recordWorkspaceInviteUse({
       workspaceId: invite.workspaceId,
       inviteId: invite.inviteId,
