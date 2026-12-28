@@ -6,11 +6,32 @@ export const Route = createFileRoute('/api/og')({
       GET: async ({ request }) => {
         const url = new URL(request.url)
         const kind = url.searchParams.get('kind') ?? 'brand'
-        if (kind === 'form') {
-          return Response.redirect(new URL('/og-image-form.png', url).toString(), 302)
-        }
         const id = url.searchParams.get('id') ?? ''
         const slug = url.searchParams.get('slug') ?? ''
+        if (kind === 'form') {
+          try {
+            const [{ resolveOgCard }, { renderFormOgCard }] = await Promise.all([
+              import('../../server/og-data'),
+              import('../../server/og-form-render'),
+            ])
+            const card = await resolveOgCard({ kind, id, slug })
+            if (card.data?.unavailable) {
+              return Response.redirect(new URL('/og-image-form.png', url).toString(), 302)
+            }
+            return await renderFormOgCard(card)
+          } catch (error) {
+            console.error(
+              JSON.stringify({
+                time: new Date().toISOString(),
+                level: 'error',
+                event: 'og.form_render_failed',
+                kind,
+                message: error instanceof Error ? error.message : String(error),
+              }),
+            )
+            return Response.redirect(new URL('/og-image-form.png', url).toString(), 302)
+          }
+        }
         try {
           const [{ resolveOgCard }, { renderOgCard }] = await Promise.all([
             import('../../server/og-data'),

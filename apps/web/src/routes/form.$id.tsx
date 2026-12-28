@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
-import { formMetaImagePath, pageHead, plainExcerpt } from '../lib/site-meta'
+import { ogImageUrl, pageHead, plainExcerpt } from '../lib/site-meta'
 import type { FormEvent } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { ArrowLeft, BarChart3, CheckCircle2, FileSpreadsheet, Pencil, RotateCcw } from 'lucide-react'
@@ -41,7 +41,7 @@ export const Route = createFileRoute('/form/$id')({
         160,
       ),
       path: `/form/${params.id}`,
-      image: formMetaImagePath(),
+      image: ogImageUrl({ kind: 'form', id: params.id, version: form?.updatedAt }),
       imageAlt: isPoll ? `${title} — live poll on Kylrix` : title,
       type: 'article',
     })
