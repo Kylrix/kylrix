@@ -151,6 +151,14 @@ function GoalsPage() {
     () => (filter === 'all' ? scoped : scoped.filter((goal) => goal.status === filter)),
     [scoped, filter],
   )
+  const activeVisible = useMemo(
+    () => visible.filter((goal) => goal.status !== 'done'),
+    [visible],
+  )
+  const doneVisible = useMemo(
+    () => visible.filter((goal) => goal.status === 'done'),
+    [visible],
+  )
 
   const goalShareUrl = (id: string) => `${window.location.origin}/goal/${id}`
 
@@ -208,6 +216,69 @@ function GoalsPage() {
         onDelete: () => confirmDelete({ kind: 'goal', id: goal.id, title: goal.title || 'Untitled', onConfirm: () => remove(goal) }),
       }),
     })
+  }
+
+  const renderGoalCard = (goal: GoalView, dull = false) => {
+    const due = formatDateLabel(goal.dueDate)
+    const updated = formatRelativeTime(goal.updatedAt)
+    const description = goal.description
+      ? goal.description.replace(/\s+/g, ' ').trim().slice(0, 160)
+      : ''
+    return (
+      <div
+        key={goal.id}
+        className={dull ? 'opacity-60 saturate-50 transition-opacity hover:opacity-85' : undefined}
+      >
+        <ObjectCard
+          variant="task"
+          uniform
+          railColor={
+            goal.status === 'done' ? 'var(--ob-border-strong)' : priorityColor(goal.priority)
+          }
+          onClick={() => openDetail('goal', goal.id)}
+          onContextMenu={(event) => {
+            event.preventDefault()
+            event.stopPropagation()
+            showGoalMenu(goal)
+          }}
+          onLongPress={() => showGoalMenu(goal)}
+          title={goal.title || 'Untitled goal'}
+          titleClassName={
+            goal.status === 'done'
+              ? 'line-clamp-2 min-w-0 flex-1 font-display text-[0.9375rem] font-semibold tracking-[-0.01em] text-white line-through'
+              : undefined
+          }
+          syncKind="goal"
+          syncId={goal.id}
+          dataSearchHit={`goal:${goal.id}`}
+          subtitle={description || undefined}
+          trailing={
+            <ShareStatusButton
+              isPublic={goal.isPublic}
+              accentColor="#A855F7"
+              onClick={() => shareGoal(goal)}
+              label={goal.isPublic ? 'Manage sharing' : 'Share goal'}
+            />
+          }
+          footer={
+            <div className="flex items-center justify-between gap-2">
+              <ObjectCardMeta
+                tags={goal.tags}
+                priority={goal.priority}
+                dueLabel={due || null}
+              />
+              <div className="flex shrink-0 items-center gap-1.5 pb-0.5">
+                {updated && (
+                  <span className="shrink-0 text-[10px] font-semibold text-white">
+                    {updated}
+                  </span>
+                )}
+              </div>
+            </div>
+          }
+        />
+      </div>
+    )
   }
 
   const remove = async (goal: GoalView) => {
@@ -293,64 +364,28 @@ function GoalsPage() {
           }
         />
       ) : (
-        <div className="grid items-stretch gap-4 [grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr))] sm:[grid-template-columns:repeat(auto-fill,minmax(280px,1fr))] xl:[grid-template-columns:repeat(auto-fill,minmax(300px,1fr))]">
-          {visible.map((goal) => {
-            const due = formatDateLabel(goal.dueDate)
-            const updated = formatRelativeTime(goal.updatedAt)
-            const description = goal.description
-              ? goal.description.replace(/\s+/g, ' ').trim().slice(0, 160)
-              : ''
-            return (
-              <div key={goal.id}>
-                <ObjectCard
-                  variant="task"
-                  uniform
-                  railColor={priorityColor(goal.priority)}
-                  onClick={() => openDetail('goal', goal.id)}
-                  onContextMenu={(event) => {
-                    event.preventDefault()
-                    event.stopPropagation()
-                    showGoalMenu(goal)
-                  }}
-                  onLongPress={() => showGoalMenu(goal)}
-                  title={goal.title || 'Untitled goal'}
-                  titleClassName={
-                    goal.status === 'done'
-                      ? 'line-clamp-2 min-w-0 flex-1 font-display text-[0.9375rem] font-semibold tracking-[-0.01em] text-white line-through'
-                      : undefined
-                  }
-                  syncKind="goal"
-                  syncId={goal.id}
-                  dataSearchHit={`goal:${goal.id}`}
-                  subtitle={description || undefined}
-                  trailing={
-                    <ShareStatusButton
-                      isPublic={goal.isPublic}
-                      accentColor="#A855F7"
-                      onClick={() => shareGoal(goal)}
-                      label={goal.isPublic ? 'Manage sharing' : 'Share goal'}
-                    />
-                  }
-                  footer={
-                    <div className="flex items-center justify-between gap-2">
-                      <ObjectCardMeta
-                        tags={goal.tags}
-                        priority={goal.priority}
-                        dueLabel={due || null}
-                      />
-                      <div className="flex shrink-0 items-center gap-1.5 pb-0.5">
-                        {updated && (
-                          <span className="shrink-0 text-[10px] font-semibold text-white">
-                            {updated}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  }
-                />
+        <div className="flex flex-col gap-8">
+          {activeVisible.length > 0 && (
+            <div className="grid items-stretch gap-4 [grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr))] sm:[grid-template-columns:repeat(auto-fill,minmax(280px,1fr))] xl:[grid-template-columns:repeat(auto-fill,minmax(300px,1fr))]">
+              {activeVisible.map((goal) => renderGoalCard(goal))}
+            </div>
+          )}
+          {doneVisible.length > 0 && (
+            <section aria-label="Done goals">
+              <div className="mb-3 flex items-center gap-2.5">
+                <span className="font-mono text-[10px] font-bold tracking-[0.14em] text-white uppercase">
+                  Done
+                </span>
+                <span className="font-mono text-[10px] font-bold text-white">
+                  {doneVisible.length}
+                </span>
+                <div className="h-px flex-1 bg-[var(--ob-border)]" />
               </div>
-            )
-          })}
+              <div className="grid items-stretch gap-4 [grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr))] sm:[grid-template-columns:repeat(auto-fill,minmax(280px,1fr))] xl:[grid-template-columns:repeat(auto-fill,minmax(300px,1fr))]">
+                {doneVisible.map((goal) => renderGoalCard(goal, true))}
+              </div>
+            </section>
+          )}
         </div>
       )}
 
