@@ -233,7 +233,7 @@ export async function applyRemoteInboxChange(
             messageCount: isNewMessage
               ? Math.max(thread.messageCount ?? 0, 0) + 1
               : Math.max(thread.messageCount ?? 0, 1),
-            updatedAt: message.createdAt,
+            updatedAt: message.updatedAt || message.createdAt,
           })
         }
       }

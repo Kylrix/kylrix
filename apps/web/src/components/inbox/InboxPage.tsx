@@ -30,6 +30,7 @@ import type {
   InboxMessage,
   InboxParticipant,
   InboxThread,
+  InboxThreadMessage,
 } from '../../lib/inbox'
 import {
   formatInboxTime,
@@ -426,6 +427,67 @@ function SensitiveValue({ value }: { value: string }) {
   )
 }
 
+const LINK_PATTERN =
+  /(?:https?:\/\/|www\.)[^\s<>"']+|(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:com|org|net|io|ai|dev|app|co|tech|xyz|me|info|gg|sh|uk|ng|space|site|online|so|to|link|ly|fm|tv|cc|us|eu|cloud|page|store|pro|club|world|news|blog)(?::\d{1,5})?(?:[/?#][^\s<>"']*)?/gi
+
+type LinkToken =
+  | { kind: 'text'; text: string }
+  | { kind: 'url'; text: string; href: string }
+
+function trimLinkPunctuation(raw: string): string {
+  let url = raw
+  while (url.length > 0) {
+    const last = url[url.length - 1]
+    if ('.,;:!?'.includes(last)) {
+      url = url.slice(0, -1)
+      continue
+    }
+    if (last === ')') {
+      const opens = (url.match(/\(/g) ?? []).length
+      const closes = (url.match(/\)/g) ?? []).length
+      if (closes > opens) {
+        url = url.slice(0, -1)
+        continue
+      }
+    }
+    if (last === '"' || last === "'" || last === ']' || last === '}' || last === '>') {
+      url = url.slice(0, -1)
+      continue
+    }
+    break
+  }
+  return url
+}
+
+function splitLinks(text: string): LinkToken[] {
+  const tokens: LinkToken[] = []
+  const regex = new RegExp(LINK_PATTERN.source, LINK_PATTERN.flags)
+  let last = 0
+  let match: RegExpExecArray | null
+  while ((match = regex.exec(text))) {
+    const index = match.index
+    const raw = match[0]
+    if (!/^https?:\/\//i.test(raw)) {
+      const previous = index > 0 ? text[index - 1] : ''
+      if (previous && /[A-Za-z0-9_@./-]/.test(previous)) continue
+    }
+    const url = trimLinkPunctuation(raw)
+    if (!url) continue
+    if (index > last) tokens.push({ kind: 'text', text: text.slice(last, index) })
+    tokens.push({
+      kind: 'url',
+      text: url,
+      href: /^https?:\/\//i.test(url) ? url : `https://${url}`,
+    })
+    const trailing = raw.slice(url.length)
+    if (trailing) tokens.push({ kind: 'text', text: trailing })
+    last = index + raw.length
+  }
+  if (last < text.length) tokens.push({ kind: 'text', text: text.slice(last) })
+  if (tokens.length === 0) tokens.push({ kind: 'text', text })
+  return tokens
+}
+
 function renderTaggedText(
   text: string,
   channels: InboxChannel[],
@@ -436,81 +498,107 @@ function renderTaggedText(
   keyPrefix = 'tag',
   senderId?: string | null,
 ): ReactNode[] {
-  return tokenizeTags(text).map((token, index) => {
-    const key = `${keyPrefix}-${index}`
-    if (token.kind === 'text') return <span key={key}>{token.text}</span>
-    if (token.kind === 'mention') {
-      const normalized = normalizeInboxMentionName(token.name)
-      const everyone = isInboxEveryoneMention(normalized)
-      const viewerMention =
-        !everyone &&
-        [viewer?.username, viewer?.id]
-          .map((value) => normalizeInboxMentionName(value))
-          .some((value) => value.length > 0 && value === normalized)
-      const selfMention = Boolean(viewerMention && senderId && viewer?.id && senderId === viewer.id)
-      return (
+  const nodes: ReactNode[] = []
+  splitLinks(text).forEach((part, partIndex) => {
+    if (part.kind === 'url') {
+      nodes.push(
+        <a
+          key={`${keyPrefix}-url-${partIndex}`}
+          href={part.href}
+          target="_blank"
+          rel="noopener noreferrer nofollow"
+          title={`Open ${part.href} in a new tab`}
+          onClick={(event) => event.stopPropagation()}
+          className="inline break-all rounded-md border border-[var(--ob-primary)]/40 bg-[var(--ob-primary)]/15 px-1.5 py-0.5 font-medium text-white underline decoration-[var(--ob-primary)] underline-offset-2 transition-colors hover:bg-[var(--ob-primary)]/25"
+        >
+          {part.text}
+        </a>,
+      )
+      return
+    }
+    tokenizeTags(part.text).forEach((token, index) => {
+      const key = `${keyPrefix}-${partIndex}-${index}`
+      if (token.kind === 'text') {
+        nodes.push(<span key={key}>{token.text}</span>)
+        return
+      }
+      if (token.kind === 'mention') {
+        const normalized = normalizeInboxMentionName(token.name)
+        const everyone = isInboxEveryoneMention(normalized)
+        const viewerMention =
+          !everyone &&
+          [viewer?.username, viewer?.id]
+            .map((value) => normalizeInboxMentionName(value))
+            .some((value) => value.length > 0 && value === normalized)
+        const selfMention = Boolean(viewerMention && senderId && viewer?.id && senderId === viewer.id)
+        nodes.push(
+          <span
+            key={key}
+            title={
+              selfMention
+                ? 'You mentioned yourself'
+                : viewerMention
+                  ? 'Mentions you'
+                  : everyone
+                    ? 'Everyone in this conversation'
+                    : undefined
+            }
+            className={`rounded border px-0.5 font-medium text-white ${
+              selfMention
+                ? 'border-white/30 bg-white/[0.16] font-semibold'
+                : viewerMention
+                  ? 'border-[var(--ob-primary)] bg-[var(--ob-primary)]/25 font-semibold'
+                  : everyone
+                    ? 'border-white/25 bg-white/[0.12] font-semibold'
+                    : 'border-transparent bg-white/[0.06]'
+            }`}
+          >
+            {token.text}
+          </span>,
+        )
+        return
+      }
+      const channel = findTaggedChannel(token.name, channels)
+      if (channel && onOpenChannel) {
+        nodes.push(
+          <button
+            key={key}
+            type="button"
+            onClick={() => onOpenChannel(channel.id)}
+            className="inline cursor-pointer rounded bg-[var(--ob-primary)]/15 px-0.5 font-medium text-white hover:bg-[var(--ob-primary)]/25"
+            title={`Open #${channel.name}`}
+          >
+            {token.text}
+          </button>,
+        )
+        return
+      }
+      const thread = findTaggedThread(token.name, threads)
+      if (thread && onOpenThread) {
+        nodes.push(
+          <button
+            key={key}
+            type="button"
+            onClick={() => onOpenThread(thread.id)}
+            className="inline cursor-pointer rounded bg-white/[0.08] px-0.5 font-medium text-white hover:bg-white/[0.14]"
+            title={`Open thread ${thread.title ?? ''}`.trim()}
+          >
+            {token.text}
+          </button>,
+        )
+        return
+      }
+      nodes.push(
         <span
           key={key}
-          title={
-            selfMention
-              ? 'You mentioned yourself'
-              : viewerMention
-                ? 'Mentions you'
-                : everyone
-                  ? 'Everyone in this conversation'
-                  : undefined
-          }
-          className={`rounded border px-0.5 font-medium text-white ${
-            selfMention
-              ? 'border-white/30 bg-white/[0.16] font-semibold'
-              : viewerMention
-                ? 'border-[var(--ob-primary)] bg-[var(--ob-primary)]/25 font-semibold'
-                : everyone
-                  ? 'border-white/25 bg-white/[0.12] font-semibold'
-                  : 'border-transparent bg-white/[0.06]'
-          }`}
+          className="rounded bg-[var(--ob-primary)]/15 px-0.5 font-medium text-white"
         >
           {token.text}
-        </span>
+        </span>,
       )
-    }
-    const channel = findTaggedChannel(token.name, channels)
-    if (channel && onOpenChannel) {
-      return (
-        <button
-          key={key}
-          type="button"
-          onClick={() => onOpenChannel(channel.id)}
-          className="inline cursor-pointer rounded bg-[var(--ob-primary)]/15 px-0.5 font-medium text-white hover:bg-[var(--ob-primary)]/25"
-          title={`Open #${channel.name}`}
-        >
-          {token.text}
-        </button>
-      )
-    }
-    const thread = findTaggedThread(token.name, threads)
-    if (thread && onOpenThread) {
-      return (
-        <button
-          key={key}
-          type="button"
-          onClick={() => onOpenThread(thread.id)}
-          className="inline cursor-pointer rounded bg-white/[0.08] px-0.5 font-medium text-white hover:bg-white/[0.14]"
-          title={`Open thread ${thread.title ?? ''}`.trim()}
-        >
-          {token.text}
-        </button>
-      )
-    }
-    return (
-      <span
-        key={key}
-        className="rounded bg-[var(--ob-primary)]/15 px-0.5 font-medium text-white"
-      >
-        {token.text}
-      </span>
-    )
+    })
   })
+  return nodes
 }
 
 function renderMessageText(
@@ -669,6 +757,15 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
   const [agentsLoading, setAgentsLoading] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const [replyTarget, setReplyTarget] = useState<ReplyTarget | null>(null)
+  const [editingTarget, setEditingTarget] = useState<{
+    id: string
+    scope: 'message' | 'thread'
+    legacyPrefix: string
+    originalContent: string
+    originalBody: string
+  } | null>(null)
+  const [editDraft, setEditDraft] = useState('')
+  const [savingEdit, setSavingEdit] = useState(false)
 
   const composerRef = useRef<HTMLTextAreaElement | null>(null)
   const searchInputRef = useRef<HTMLInputElement | null>(null)
@@ -1229,6 +1326,195 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
     )
   }
 
+  const cancelEdit = () => {
+    setEditingTarget(null)
+    setEditDraft('')
+    setSavingEdit(false)
+  }
+
+  const beginEditMessage = async (message: InboxMessage) => {
+    if (!user || message.senderId !== user.id) return
+    let plainText = message.content
+    if (message.isEncrypted) {
+      if (!mek) {
+        setActionError('Unlock your vault to edit encrypted messages.')
+        return
+      }
+      const decoded = await decryptInboxContent(
+        message.content,
+        mek,
+        `kylrix-inbox:${message.conversationId}`,
+      )
+      if (decoded === null) {
+        setActionError('Could not decrypt this message to edit it.')
+        return
+      }
+      plainText = decoded
+    }
+    const legacyReply = message.isEncrypted ? null : parseLegacyReplyText(message.content)
+    const body = legacyReply ? legacyReply.body : plainText
+    const legacyPrefix = legacyReply
+      ? message.content.slice(0, message.content.length - legacyReply.body.length)
+      : ''
+    setEditingTarget({
+      id: message.id,
+      scope: 'message',
+      legacyPrefix,
+      originalContent: message.content,
+      originalBody: body,
+    })
+    setEditDraft(body)
+    setActionError(null)
+    setShowAgents(false)
+  }
+
+  const beginEditThreadMessage = async (reply: InboxThreadMessage) => {
+    if (!user || reply.senderId !== user.id) return
+    let plainText = reply.content
+    if (reply.isEncrypted) {
+      if (!mek) {
+        setActionError('Unlock your vault to edit encrypted replies.')
+        return
+      }
+      const decoded = await decryptInboxContent(
+        reply.content,
+        mek,
+        `kylrix-inbox-thread:${reply.threadId}`,
+      )
+      if (decoded === null) {
+        setActionError('Could not decrypt this reply to edit it.')
+        return
+      }
+      plainText = decoded
+    }
+    setEditingTarget({
+      id: reply.id,
+      scope: 'thread',
+      legacyPrefix: '',
+      originalContent: reply.content,
+      originalBody: plainText,
+    })
+    setEditDraft(plainText)
+    setActionError(null)
+    setShowAgents(false)
+  }
+
+  const saveEditedMessage = async (message: InboxMessage) => {
+    if (!editingTarget || editingTarget.scope !== 'message' || savingEdit) return
+    const body = editDraft.trim()
+    if (!body) {
+      setActionError('Message cannot be empty.')
+      return
+    }
+    setSavingEdit(true)
+    setActionError(null)
+    if (body === editingTarget.originalBody) {
+      cancelEdit()
+      return
+    }
+    try {
+      const fullText = `${editingTarget.legacyPrefix}${body}`
+      let content = fullText
+      if (message.isEncrypted) {
+        if (!mek) throw new Error('Unlock your vault to edit encrypted messages.')
+        content = await encryptInboxContent(
+          fullText,
+          mek,
+          `kylrix-inbox:${message.conversationId}`,
+        )
+      }
+      if (content === editingTarget.originalContent) {
+        cancelEdit()
+        return
+      }
+      const now = new Date().toISOString()
+      const stored = rawMessages.find((row) => row.id === message.id)
+      const base = stored ?? message
+      await saveLocalInboxMessage({
+        ...base,
+        content,
+        isEncrypted: message.isEncrypted,
+        updatedAt: now,
+        pendingAction: base.pendingAction === 'create' ? 'create' : 'update',
+      })
+      if (selectedConversation?.lastMessageId === message.id) {
+        await saveLocalInboxConversation({
+          ...selectedConversation,
+          lastMessageText: content,
+          updatedAt: now,
+        })
+      }
+      if (replyTarget?.messageId === message.id) {
+        setReplyTarget({ ...replyTarget, plainText: body })
+      }
+      await enqueuePending('inbox_message', message.id, 'upsert')
+      cancelEdit()
+      nudgeSync()
+    } catch (caught) {
+      setActionError(caught instanceof Error ? caught.message : 'Could not edit message')
+    } finally {
+      setSavingEdit(false)
+    }
+  }
+
+  const saveEditedThreadMessage = async (reply: InboxThreadMessage) => {
+    if (!editingTarget || editingTarget.scope !== 'thread' || savingEdit) return
+    const body = editDraft.trim()
+    if (!body) {
+      setActionError('Reply cannot be empty.')
+      return
+    }
+    if (body === editingTarget.originalBody) {
+      cancelEdit()
+      return
+    }
+    setSavingEdit(true)
+    setActionError(null)
+    try {
+      let content = body
+      if (reply.isEncrypted) {
+        if (!mek) throw new Error('Unlock your vault to edit encrypted replies.')
+        content = await encryptInboxContent(
+          body,
+          mek,
+          `kylrix-inbox-thread:${reply.threadId}`,
+        )
+      }
+      if (content === editingTarget.originalContent) {
+        cancelEdit()
+        return
+      }
+      const now = new Date().toISOString()
+      const stored = rawThreadMessages.find((row) => row.id === reply.id)
+      const base = stored ?? reply
+      await saveLocalInboxThreadMessage({
+        ...base,
+        content,
+        isEncrypted: reply.isEncrypted,
+        updatedAt: now,
+        pendingAction: base.pendingAction === 'create' ? 'create' : 'update',
+      })
+      if (
+        selectedConversation &&
+        selectedConversation.lastMessageSenderId === reply.senderId &&
+        selectedConversation.lastMessageText === reply.content
+      ) {
+        await saveLocalInboxConversation({
+          ...selectedConversation,
+          lastMessageText: content,
+          updatedAt: now,
+        })
+      }
+      await enqueuePending('inbox_thread_message', reply.id, 'upsert')
+      cancelEdit()
+      nudgeSync()
+    } catch (caught) {
+      setActionError(caught instanceof Error ? caught.message : 'Could not edit reply')
+    } finally {
+      setSavingEdit(false)
+    }
+  }
+
   const removeMessage = async (message: InboxMessage) => {
     if (!selectedConversation || message.senderId !== user?.id) return
     if (!window.confirm('Delete this message?')) return
@@ -1317,12 +1603,19 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
       })
     }
     if (isOwn) {
-      items.push({
-        label: 'Delete message',
-        icon: <Trash2 size={16} />,
-        variant: 'destructive',
-        onClick: () => void removeMessage(message),
-      })
+      items.push(
+        {
+          label: 'Edit message',
+          icon: <Pencil size={16} />,
+          onClick: () => void beginEditMessage(message),
+        },
+        {
+          label: 'Delete message',
+          icon: <Trash2 size={16} />,
+          variant: 'destructive',
+          onClick: () => void removeMessage(message),
+        },
+      )
     }
     openMenu({
       title: isOwn ? 'Your message' : senderNameFor(message),
@@ -2339,6 +2632,9 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                               <span className="font-mono text-[9px] text-white">
                                 {formatInboxTime(message.createdAt)}
                               </span>
+                              {message.updatedAt && message.updatedAt !== message.createdAt && (
+                                <span className="font-mono text-[9px] text-white">edited</span>
+                              )}
                               {mentionState === 'explicit' && (
                                 <span className="rounded-full bg-[var(--ob-primary)] px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-[0.08em] text-[var(--ob-on-primary)]">
                                   mentioned you
@@ -2367,21 +2663,61 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                                   channelLabel={replyPreview.channelLabel}
                                 />
                               )}
-                              <MessageBody
-                                content={bodyContent}
-                                isEncrypted={message.isEncrypted}
-                                aad={`kylrix-inbox:${message.conversationId}`}
-                                mek={mek}
-                                viewer={viewer}
-                                senderId={message.senderId}
-                                channels={conversationChannels}
-                                threads={conversationThreads}
-                                onOpenChannel={(nextChannelId) => setChannelId(nextChannelId)}
-                                onOpenThread={(nextThreadId) => {
-                                  setActiveThreadId(nextThreadId)
-                                  setShowAgents(false)
-                                }}
-                              />
+                              {editingTarget?.scope === 'message' &&
+                              editingTarget.id === message.id ? (
+                                <div className="space-y-1.5">
+                                  <textarea
+                                    value={editDraft}
+                                    onChange={(event) => setEditDraft(event.target.value)}
+                                    onKeyDown={(event) => {
+                                      if (event.key === 'Escape') {
+                                        event.preventDefault()
+                                        cancelEdit()
+                                      }
+                                      if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+                                        event.preventDefault()
+                                        void saveEditedMessage(message)
+                                      }
+                                    }}
+                                    rows={2}
+                                    autoFocus
+                                    className="min-h-[52px] w-full resize-none rounded-lg border border-white/15 bg-black/50 px-2.5 py-1.5 text-sm text-white outline-none focus:border-[var(--ob-primary)]"
+                                  />
+                                  <div className="flex items-center justify-end gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={cancelEdit}
+                                      className="rounded-md border border-white/10 bg-[var(--ob-surface)] px-2 py-1 text-[10px] font-medium text-white hover:border-white/30"
+                                    >
+                                      Cancel
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={savingEdit || !editDraft.trim()}
+                                      onClick={() => void saveEditedMessage(message)}
+                                      className="rounded-md bg-[var(--ob-primary)] px-2 py-1 text-[10px] font-semibold text-[var(--ob-on-primary)] disabled:opacity-40"
+                                    >
+                                      {savingEdit ? 'Saving…' : 'Save'}
+                                    </button>
+                                  </div>
+                                </div>
+                              ) : (
+                                <MessageBody
+                                  content={bodyContent}
+                                  isEncrypted={message.isEncrypted}
+                                  aad={`kylrix-inbox:${message.conversationId}`}
+                                  mek={mek}
+                                  viewer={viewer}
+                                  senderId={message.senderId}
+                                  channels={conversationChannels}
+                                  threads={conversationThreads}
+                                  onOpenChannel={(nextChannelId) => setChannelId(nextChannelId)}
+                                  onOpenThread={(nextThreadId) => {
+                                    setActiveThreadId(nextThreadId)
+                                    setShowAgents(false)
+                                  }}
+                                />
+                              )}
                             </div>
                             <div
                               className={`mt-1 flex flex-wrap items-center gap-1 ${
@@ -2632,6 +2968,13 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                                       ),
                                   },
                                 ]
+                                if (isOwn) {
+                                  items.push({
+                                    label: 'Edit reply',
+                                    icon: <Pencil size={16} />,
+                                    onClick: () => void beginEditThreadMessage(reply),
+                                  })
+                                }
                                 if (!isOwn && username) {
                                   items.push({
                                     label: `Copy @${username}`,
@@ -2674,6 +3017,9 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                                   <span className="font-mono text-[9px] text-white">
                                     {formatInboxTime(reply.createdAt)}
                                   </span>
+                                  {reply.updatedAt && reply.updatedAt !== reply.createdAt && (
+                                    <span className="font-mono text-[9px] text-white">edited</span>
+                                  )}
                                   {mentionState === 'explicit' && (
                                     <span className="rounded-full bg-[var(--ob-primary)] px-1.5 py-0.5 font-mono text-[8px] font-bold uppercase tracking-[0.08em] text-[var(--ob-on-primary)]">
                                       mentioned you
@@ -2692,21 +3038,64 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                                       : 'border-white/10 bg-[var(--ob-surface)]'
                                   }`}
                                 >
-                                  <MessageBody
-                                    content={reply.content}
-                                    isEncrypted={reply.isEncrypted}
-                                    aad={`kylrix-inbox-thread:${reply.threadId}`}
-                                    mek={mek}
-                                    viewer={viewer}
-                                    senderId={reply.senderId}
-                                    channels={conversationChannels}
-                                    threads={conversationThreads}
-                                    onOpenChannel={(nextChannelId) => setChannelId(nextChannelId)}
-                                    onOpenThread={(nextThreadId) => {
-                                      setActiveThreadId(nextThreadId)
-                                      setShowAgents(false)
-                                    }}
-                                  />
+                                  {editingTarget?.scope === 'thread' &&
+                                  editingTarget.id === reply.id ? (
+                                    <div className="space-y-1.5">
+                                      <textarea
+                                        value={editDraft}
+                                        onChange={(event) => setEditDraft(event.target.value)}
+                                        onKeyDown={(event) => {
+                                          if (event.key === 'Escape') {
+                                            event.preventDefault()
+                                            cancelEdit()
+                                          }
+                                          if (
+                                            event.key === 'Enter' &&
+                                            (event.metaKey || event.ctrlKey)
+                                          ) {
+                                            event.preventDefault()
+                                            void saveEditedThreadMessage(reply)
+                                          }
+                                        }}
+                                        rows={2}
+                                        autoFocus
+                                        className="min-h-[48px] w-full resize-none rounded-lg border border-white/15 bg-black/50 px-2.5 py-1.5 text-sm text-white outline-none focus:border-[var(--ob-primary)]"
+                                      />
+                                      <div className="flex items-center justify-end gap-1.5">
+                                        <button
+                                          type="button"
+                                          onClick={cancelEdit}
+                                          className="rounded-md border border-white/10 bg-[var(--ob-surface)] px-2 py-1 text-[10px] font-medium text-white hover:border-white/30"
+                                        >
+                                          Cancel
+                                        </button>
+                                        <button
+                                          type="button"
+                                          disabled={savingEdit || !editDraft.trim()}
+                                          onClick={() => void saveEditedThreadMessage(reply)}
+                                          className="rounded-md bg-[var(--ob-primary)] px-2 py-1 text-[10px] font-semibold text-[var(--ob-on-primary)] disabled:opacity-40"
+                                        >
+                                          {savingEdit ? 'Saving…' : 'Save'}
+                                        </button>
+                                      </div>
+                                    </div>
+                                  ) : (
+                                    <MessageBody
+                                      content={reply.content}
+                                      isEncrypted={reply.isEncrypted}
+                                      aad={`kylrix-inbox-thread:${reply.threadId}`}
+                                      mek={mek}
+                                      viewer={viewer}
+                                      senderId={reply.senderId}
+                                      channels={conversationChannels}
+                                      threads={conversationThreads}
+                                      onOpenChannel={(nextChannelId) => setChannelId(nextChannelId)}
+                                      onOpenThread={(nextThreadId) => {
+                                        setActiveThreadId(nextThreadId)
+                                        setShowAgents(false)
+                                      }}
+                                    />
+                                  )}
                                 </div>
                               </div>
                             </div>

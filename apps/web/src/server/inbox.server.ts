@@ -1695,8 +1695,58 @@ export async function upsertInboxMessage(
     if (existing.conversationId !== conversation.id) {
       throw new InboxError(409, 'Message id is already used in another conversation')
     }
-    const profiles = await loadPrincipalProfiles([existing.senderId])
-    return toMessageDto(existing, profiles)
+    const nextIsEncrypted = input.isEncrypted === undefined ? existing.isEncrypted : Boolean(input.isEncrypted)
+    const unchanged = existing.content === content && existing.isEncrypted === nextIsEncrypted
+    if (unchanged) {
+      const profiles = await loadPrincipalProfiles([existing.senderId])
+      return toMessageDto(existing, profiles)
+    }
+    if (existing.senderId !== actor.id) {
+      throw new InboxError(403, 'You can only edit your own messages')
+    }
+    const now = nowIso()
+    await db
+      .update(messages)
+      .set({ content, isEncrypted: nextIsEncrypted, updatedAt: now })
+      .where(eq(messages.id, existing.id))
+    const isLast = conversation.lastMessageId === existing.id
+    if (isLast) {
+      await db
+        .update(conversations)
+        .set({ lastMessageText: content, updatedAt: now })
+        .where(eq(conversations.id, conversation.id))
+    }
+    const updatedConversation: ConversationRow = isLast
+      ? { ...conversation, lastMessageText: content, updatedAt: now }
+      : conversation
+    const updatedRow: MessageRow = {
+      ...existing,
+      content,
+      isEncrypted: nextIsEncrypted,
+      updatedAt: now,
+    }
+    const profiles = await loadPrincipalProfiles([updatedRow.senderId])
+    const dto = toMessageDto(updatedRow, profiles)
+    await broadcastInbox(updatedConversation, {
+      kind: 'inbox_message',
+      rowId: existing.id,
+      action: 'update',
+      payload: {
+        message: dto,
+        conversationId: conversation.id,
+        channelId: existing.channelId ?? null,
+        conversation: {
+          id: updatedConversation.id,
+          lastMessageId: updatedConversation.lastMessageId,
+          lastMessageAt: updatedConversation.lastMessageAt,
+          lastMessageText: updatedConversation.lastMessageText,
+          lastMessageSenderId: updatedConversation.lastMessageSenderId,
+          interactionCount: updatedConversation.interactionCount,
+          updatedAt: updatedConversation.updatedAt,
+        },
+      },
+    })
+    return dto
   }
   let channelInput = input.channelId
   const replyToId = (input.replyToMessageId ?? '').trim()
@@ -2105,8 +2155,63 @@ export async function upsertInboxThreadMessage(
   ])
   const existing = existingRows.at(0)
   if (existing) {
-    const profiles = await loadPrincipalProfiles([existing.senderId])
-    return toThreadMessageDto(existing, profiles)
+    if (existing.threadId !== thread.id) {
+      throw new InboxError(409, 'Reply id is already used in another thread')
+    }
+    const nextIsEncrypted = input.isEncrypted === undefined ? existing.isEncrypted : Boolean(input.isEncrypted)
+    const unchanged = existing.content === content && existing.isEncrypted === nextIsEncrypted
+    if (unchanged) {
+      const profiles = await loadPrincipalProfiles([existing.senderId])
+      return toThreadMessageDto(existing, profiles)
+    }
+    if (existing.senderId !== actor.id) {
+      throw new InboxError(403, 'You can only edit your own replies')
+    }
+    const now = nowIso()
+    await db
+      .update(threadMessages)
+      .set({ content, isEncrypted: nextIsEncrypted, updatedAt: now })
+      .where(eq(threadMessages.id, existing.id))
+    await db.update(threads).set({ updatedAt: now }).where(eq(threads.id, thread.id))
+    const isLastPreview =
+      conversation.lastMessageSenderId === existing.senderId &&
+      conversation.lastMessageText === existing.content
+    if (isLastPreview) {
+      await db
+        .update(conversations)
+        .set({ lastMessageText: content, updatedAt: now })
+        .where(eq(conversations.id, conversation.id))
+    }
+    const updatedConversation: ConversationRow = isLastPreview
+      ? { ...conversation, lastMessageText: content, updatedAt: now }
+      : conversation
+    const updatedRow: ThreadMessageRow = {
+      ...existing,
+      content,
+      isEncrypted: nextIsEncrypted,
+      updatedAt: now,
+    }
+    const profiles = await loadPrincipalProfiles([updatedRow.senderId])
+    const dto = toThreadMessageDto(updatedRow, profiles)
+    await broadcastInbox(updatedConversation, {
+      kind: 'inbox_thread_message',
+      rowId: existing.id,
+      action: 'update',
+      payload: {
+        message: dto,
+        threadId: thread.id,
+        conversationId: conversation.id,
+        conversation: {
+          id: updatedConversation.id,
+          lastMessageAt: updatedConversation.lastMessageAt,
+          lastMessageText: updatedConversation.lastMessageText,
+          lastMessageSenderId: updatedConversation.lastMessageSenderId,
+          interactionCount: updatedConversation.interactionCount,
+          updatedAt: updatedConversation.updatedAt,
+        },
+      },
+    })
+    return dto
   }
   const now = nowIso()
   const profilePromise = loadActorProfile(actor)

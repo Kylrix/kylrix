@@ -1341,6 +1341,7 @@ async function syncInboxMessage(
     return { updatedAt: new Date().toISOString() }
   }
   if (!row) return {}
+  const isEdit = row.pendingAction === 'update'
   const created = await upsertInboxMessageFn({
     data: {
       id: row.id,
@@ -1359,12 +1360,23 @@ async function syncInboxMessage(
     pendingDelete: false,
     asAgentId: undefined,
   })
-  await bumpLocalConversationLastMessage(row.conversationId, {
-    lastMessageId: created.id,
-    lastMessageAt: created.createdAt,
-    lastMessageText: created.content,
-    lastMessageSenderId: created.senderId,
-  })
+  if (isEdit) {
+    const current = await getLocalInboxConversation(row.conversationId)
+    if (current && current.lastMessageId === created.id) {
+      await saveLocalInboxConversation({
+        ...current,
+        lastMessageText: created.content,
+        updatedAt: created.updatedAt,
+      })
+    }
+  } else {
+    await bumpLocalConversationLastMessage(row.conversationId, {
+      lastMessageId: created.id,
+      lastMessageAt: created.createdAt,
+      lastMessageText: created.content,
+      lastMessageSenderId: created.senderId,
+    })
+  }
   return { updatedAt: created.updatedAt }
 }
 
@@ -1451,6 +1463,7 @@ async function syncInboxThreadMessage(
   row: LocalInboxThreadMessage | null,
 ): Promise<SyncResult> {
   if (entry.action === 'delete' || !row) return {}
+  const isEdit = row.pendingAction === 'update'
   const created = await upsertInboxThreadMessageFn({
     data: {
       id: row.id,
@@ -1473,13 +1486,15 @@ async function syncInboxThreadMessage(
     await saveLocalInboxThread({
       ...thread,
       messageCount: Math.max(thread.messageCount ?? 0, 1),
-      updatedAt: created.createdAt,
+      updatedAt: isEdit ? created.updatedAt : created.createdAt,
     })
-    await bumpLocalConversationLastMessage(thread.conversationId, {
-      lastMessageAt: created.createdAt,
-      lastMessageText: created.content,
-      lastMessageSenderId: created.senderId,
-    })
+    if (!isEdit) {
+      await bumpLocalConversationLastMessage(thread.conversationId, {
+        lastMessageAt: created.createdAt,
+        lastMessageText: created.content,
+        lastMessageSenderId: created.senderId,
+      })
+    }
   }
   return { updatedAt: created.updatedAt }
 }
