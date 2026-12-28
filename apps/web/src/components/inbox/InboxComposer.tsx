@@ -23,6 +23,7 @@ type ComposerOption = {
 
 type Props = {
   value: string
+  syncVersion?: number
   onChange: (value: string) => void
   onSubmit: () => void
   placeholder: string
@@ -136,6 +137,7 @@ function threadOption(thread: InboxThread): ComposerOption {
 
 export function InboxComposer({
   value,
+  syncVersion = 0,
   onChange,
   onSubmit,
   placeholder,
@@ -149,13 +151,15 @@ export function InboxComposer({
   onIdentityClick,
   trailing,
 }: Props) {
+  const [localValue, setLocalValue] = useState(value)
   const [caret, setCaret] = useState(value.length)
   const [dismissed, setDismissed] = useState(false)
   const [activeIndex, setActiveIndex] = useState(0)
   const fallbackRef = useRef<HTMLTextAreaElement | null>(null)
+  const syncedVersionRef = useRef(syncVersion)
   const effectiveRef = textareaRef ?? fallbackRef
-  const safeCaret = Math.min(caret, value.length)
-  const trigger = useMemo(() => detectTrigger(value, safeCaret), [value, safeCaret])
+  const safeCaret = Math.min(caret, localValue.length)
+  const trigger = useMemo(() => detectTrigger(localValue, safeCaret), [localValue, safeCaret])
   const activeTrigger = dismissed ? null : trigger
   const liveSearch = useLiveUserSearch(activeTrigger?.symbol === '@' ? activeTrigger.query : '', {
     enabled: Boolean(activeTrigger && activeTrigger.symbol === '@'),
@@ -164,8 +168,19 @@ export function InboxComposer({
   })
 
   useEffect(() => {
+    if (syncedVersionRef.current === syncVersion) return
+    syncedVersionRef.current = syncVersion
+    setLocalValue(value)
+  }, [syncVersion, value])
+
+  useEffect(() => {
     setDismissed(false)
-  }, [value])
+  }, [localValue])
+
+  const updateValue = (next: string) => {
+    setLocalValue(next)
+    onChange(next)
+  }
 
   useEffect(() => {
     setActiveIndex(0)
@@ -219,9 +234,9 @@ export function InboxComposer({
   const choose = (option: ComposerOption) => {
     if (!activeTrigger) return
     const inserted = `${option.token} `
-    const next = `${value.slice(0, activeTrigger.start)}${inserted}${value.slice(safeCaret)}`
+    const next = `${localValue.slice(0, activeTrigger.start)}${inserted}${localValue.slice(safeCaret)}`
     const nextCaret = activeTrigger.start + inserted.length
-    onChange(next)
+    updateValue(next)
     setCaret(nextCaret)
     setDismissed(false)
     window.requestAnimationFrame(() => {
@@ -350,10 +365,10 @@ export function InboxComposer({
         )}
         <textarea
           ref={effectiveRef}
-          value={value}
+          value={localValue}
           disabled={disabled}
           onChange={(event) => {
-            onChange(event.target.value)
+            updateValue(event.target.value)
             syncCaret(event.target)
           }}
           onSelect={(event) => syncCaret(event.currentTarget)}

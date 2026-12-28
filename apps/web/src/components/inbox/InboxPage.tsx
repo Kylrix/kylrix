@@ -50,7 +50,6 @@ import {
 import type {
   LocalInboxChannel,
   LocalInboxConversation,
-  LocalInboxDraft,
   LocalInboxMessage,
   LocalInboxThread,
   LocalInboxThreadMessage,
@@ -65,6 +64,7 @@ import {
   deleteLocalInboxChannel,
   findLocalDirectConversation,
   generalChannelForLocalConversation,
+  getLocalInboxDraft,
   getLocalInboxDraftSync,
   saveLocalInboxChannel,
   saveLocalInboxConversation,
@@ -73,6 +73,7 @@ import {
   saveLocalInboxThread,
   saveLocalInboxThreadMessage,
 } from '../../lib/offline/inbox-store'
+import { subscribeLocalChanges } from '../../lib/offline/store'
 import { useLocalRows } from '../../lib/local-first/hooks'
 import { enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
@@ -741,17 +742,30 @@ type InboxDraftTarget = {
   scope: string
 }
 
-const INBOX_DRAFT_DEBOUNCE_MS = 250
+const INBOX_DRAFT_DEBOUNCE_MS = 600
 
 function useInboxDraft(
   target: InboxDraftTarget | null,
-  drafts: LocalInboxDraft[],
   textareaRef: { current: HTMLTextAreaElement | null },
 ) {
   const [text, setTextState] = useState('')
+  const [hasText, setHasText] = useState(false)
+  const [syncVersion, setSyncVersion] = useState(0)
   const textRef = useRef('')
+  const hasTextRef = useRef(false)
   const targetRef = useRef<InboxDraftTarget | null>(null)
   const timerRef = useRef<number | null>(null)
+
+  const applyExternalText = useCallback((next: string, force = false) => {
+    const changed = textRef.current !== next
+    if (!changed && !force) return
+    textRef.current = next
+    const nextHasText = next.trim().length > 0
+    hasTextRef.current = nextHasText
+    setTextState(next)
+    setHasText(nextHasText)
+    setSyncVersion((value) => value + 1)
+  }, [])
 
   const persistDraft = useCallback(
     async (nextTarget: InboxDraftTarget | null, content: string) => {
@@ -787,17 +801,33 @@ function useInboxDraft(
     [],
   )
 
-  const setText = useCallback(
+  const schedulePersist = useCallback(() => {
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current)
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null
+      void persistDraft(targetRef.current, textRef.current)
+    }, INBOX_DRAFT_DEBOUNCE_MS)
+  }, [persistDraft])
+
+  const handleInput = useCallback(
     (next: string) => {
       textRef.current = next
-      setTextState(next)
-      if (timerRef.current !== null) window.clearTimeout(timerRef.current)
-      timerRef.current = window.setTimeout(() => {
-        timerRef.current = null
-        void persistDraft(targetRef.current, textRef.current)
-      }, INBOX_DRAFT_DEBOUNCE_MS)
+      const nextHasText = next.trim().length > 0
+      if (hasTextRef.current !== nextHasText) {
+        hasTextRef.current = nextHasText
+        setHasText(nextHasText)
+      }
+      schedulePersist()
     },
-    [persistDraft],
+    [schedulePersist],
+  )
+
+  const setText = useCallback(
+    (next: string) => {
+      applyExternalText(next, true)
+      schedulePersist()
+    },
+    [applyExternalText, schedulePersist],
   )
 
   const flush = useCallback(async () => {
@@ -809,14 +839,13 @@ function useInboxDraft(
   }, [persistDraft])
 
   const clear = useCallback(async () => {
-    textRef.current = ''
-    setTextState('')
+    applyExternalText('', true)
     if (timerRef.current !== null) {
       window.clearTimeout(timerRef.current)
       timerRef.current = null
     }
     await persistDraft(targetRef.current, '')
-  }, [persistDraft])
+  }, [applyExternalText, persistDraft])
 
   useEffect(() => {
     const previous = targetRef.current
@@ -832,35 +861,58 @@ function useInboxDraft(
     }
     if (previous) void persistDraft(previous, textRef.current)
     targetRef.current = target
-    const nextText = target ? getLocalInboxDraftSync(target.id)?.content ?? '' : ''
-    textRef.current = nextText
-    setTextState(nextText)
-  }, [target, persistDraft])
-
-  useEffect(() => {
-    const current = targetRef.current
-    if (!current) return
-    if (timerRef.current !== null) return
-    const row = drafts.find((draft) => draft.id === current.id)
-    if (!row || row.pendingDelete) {
-      const local = getLocalInboxDraftSync(current.id)
-      if (local && !local.pendingDelete) return
-      if (textRef.current !== '') {
-        textRef.current = ''
-        setTextState('')
-      }
+    if (!target) {
+      applyExternalText('', true)
       return
     }
-    if (row.pendingAction || row.localOnly) return
-    const textarea = textareaRef.current
-    const focused = Boolean(
-      textarea && typeof document !== 'undefined' && document.activeElement === textarea,
-    )
-    if (focused && textRef.current !== '') return
-    if (row.content === textRef.current) return
-    textRef.current = row.content
-    setTextState(row.content)
-  }, [drafts, target?.id, textareaRef])
+    const local = getLocalInboxDraftSync(target.id)
+    applyExternalText(local && !local.pendingDelete ? local.content : '', true)
+    if (local) return
+    let cancelled = false
+    void getLocalInboxDraft(target.id)
+      .then((row) => {
+        if (cancelled || targetRef.current?.id !== target.id) return
+        if (timerRef.current !== null) return
+        if (textRef.current !== '') return
+        const latest = getLocalInboxDraftSync(target.id) ?? row
+        if (latest && !latest.pendingDelete && latest.content) {
+          applyExternalText(latest.content)
+        }
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [target, persistDraft, applyExternalText])
+
+  useEffect(
+    () =>
+      subscribeLocalChanges((change) => {
+        if (change.store !== 'inboxDrafts') return
+        const current = targetRef.current
+        if (!current) return
+        if (timerRef.current !== null) return
+        const touchesCurrent = change.batch
+          ? !Array.isArray(change.records) ||
+            change.records.some((record) => record.id === current.id)
+          : change.id === current.id
+        if (!touchesCurrent) return
+        const row = getLocalInboxDraftSync(current.id)
+        if (row && !row.pendingDelete && (row.pendingAction || row.localOnly)) return
+        if (!row || row.pendingDelete) {
+          if (textRef.current !== '') applyExternalText('')
+          return
+        }
+        const textarea = textareaRef.current
+        const focused = Boolean(
+          textarea && typeof document !== 'undefined' && document.activeElement === textarea,
+        )
+        if (focused) return
+        if (row.content === textRef.current) return
+        applyExternalText(row.content)
+      }),
+    [applyExternalText, textareaRef],
+  )
 
   useEffect(() => {
     const flushOnHide = () => {
@@ -882,7 +934,7 @@ function useInboxDraft(
     }
   }, [persistDraft])
 
-  return { text, textRef, setText, clear, flush }
+  return { text, textRef, hasText, syncVersion, setText, handleInput, clear, flush }
 }
 
 export function InboxPage({ initialAgentId, initialConversationId, initialChannelId }: Props) {
@@ -896,7 +948,6 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
   const { rows: rawChannels } = useLocalRows<LocalInboxChannel>('inbox_channel')
   const { rows: rawThreads } = useLocalRows<LocalInboxThread>('inbox_thread')
   const { rows: rawThreadMessages } = useLocalRows<LocalInboxThreadMessage>('inbox_thread_message')
-  const { rows: rawDrafts } = useLocalRows<LocalInboxDraft>('inbox_draft')
   const navigate = useNavigate()
   const router = useRouter()
 
@@ -1373,8 +1424,8 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
     }
   }, [user?.id, selectedConversation, activeThread])
 
-  const mainDraft = useInboxDraft(mainDraftTarget, rawDrafts, composerRef)
-  const threadDraft = useInboxDraft(threadDraftTarget, rawDrafts, threadComposerRef)
+  const mainDraft = useInboxDraft(mainDraftTarget, composerRef)
+  const threadDraft = useInboxDraft(threadDraftTarget, threadComposerRef)
 
   const activeThreadConversationId = activeThread?.conversationId ?? null
   const activeThreadBlocked = Boolean(activeThread && (activeThread.pendingAction || activeThread.localOnly))
@@ -2023,7 +2074,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
   }
 
   const sendMainMessage = async () => {
-    const text = mainDraft.text.trim()
+    const text = mainDraft.textRef.current.trim()
     if (!text || !selectedConversation || !actor || sending) return
     setSending(true)
     setActionError(null)
@@ -2071,7 +2122,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
   }
 
   const sendThreadMessage = async () => {
-    const text = threadDraft.text.trim()
+    const text = threadDraft.textRef.current.trim()
     if (!text || !activeThread || !selectedConversation || !actor || sending) return
     setSending(true)
     setActionError(null)
@@ -3016,7 +3067,8 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                 <div className="flex items-end gap-2">
                   <InboxComposer
                     value={mainDraft.text}
-                    onChange={mainDraft.setText}
+                    syncVersion={mainDraft.syncVersion}
+                    onChange={mainDraft.handleInput}
                     onSubmit={() => void sendMainMessage()}
                     placeholder={
                       replyTarget
@@ -3051,7 +3103,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                   />
                   <button
                     type="button"
-                    disabled={sending || !mainDraft.text.trim()}
+                    disabled={sending || !mainDraft.hasText}
                     onClick={() => void sendMainMessage()}
                     aria-label="Send message"
                     className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--ob-primary)] text-[var(--ob-on-primary)] disabled:opacity-40"
@@ -3334,7 +3386,8 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                     <div className="flex items-end gap-2">
                       <InboxComposer
                         value={threadDraft.text}
-                        onChange={threadDraft.setText}
+                        syncVersion={threadDraft.syncVersion}
+                        onChange={threadDraft.handleInput}
                         onSubmit={() => void sendThreadMessage()}
                         placeholder="Reply in thread"
                         participants={selectedConversation.participants}
@@ -3346,7 +3399,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                       />
                       <button
                         type="button"
-                        disabled={sending || !threadDraft.text.trim()}
+                        disabled={sending || !threadDraft.hasText}
                         onClick={() => void sendThreadMessage()}
                         aria-label="Send thread reply"
                         className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--ob-primary)] text-[var(--ob-on-primary)] disabled:opacity-40"

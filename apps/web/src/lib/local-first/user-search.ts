@@ -105,7 +105,10 @@ export function useLiveUserSearch(
   const [error, setError] = useState<string | null>(null)
   const seqRef = useRef(0)
 
-  useEffect(() => subscribeLocalChanges(() => setRevision((value) => value + 1)), [])
+  useEffect(() => {
+    if (!searchable) return
+    return subscribeLocalChanges(() => setRevision((value) => value + 1))
+  }, [searchable])
 
   const cached = useMemo(
     () => (searchable ? cachedUserSearch(needle, limit) : []),
