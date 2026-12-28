@@ -15,6 +15,7 @@ const COLUMN_MIGRATIONS: Array<{ table: string; column: string; ddl: string }> =
     column: 'allow_multiple_submissions',
     ddl: 'allow_multiple_submissions INTEGER DEFAULT 0',
   },
+  { table: 'forms', column: 'closes_at', ddl: 'closes_at TEXT' },
 ]
 
 const INDEX_STATEMENTS = [

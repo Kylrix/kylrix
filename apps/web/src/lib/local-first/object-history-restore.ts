@@ -47,6 +47,7 @@ import {
 } from '../offline/feed-store'
 import { enqueuePending } from './queue'
 import { nudgeSync } from './sync'
+import { isFormClosureDue } from '../form-closure'
 
 function sameValue(left: unknown, right: unknown): boolean {
   return JSON.stringify(left) === JSON.stringify(right)
@@ -184,6 +185,7 @@ export async function restoreObjectHistorySnapshot(
       'pollPublicIdentity',
       'allowResponseEdit',
       'allowMultipleSubmissions',
+      'closesAt',
     ])
     const currentFields = formDetailFieldsFromSnapshot(
       { detailFields: base.detailFields, fields: base.fields },
@@ -197,7 +199,12 @@ export async function restoreObjectHistorySnapshot(
         patch as unknown as Parameters<typeof buildPendingFormUpdate>[1],
       ),
     )
-    local.status = local.isClosed ? 'closed' : local.isPublic ? 'published' : 'draft'
+    local.status =
+      local.isClosed || isFormClosureDue(local.closesAt)
+        ? 'closed'
+        : local.isPublic
+          ? 'published'
+          : 'draft'
     await saveLocalForm(local)
     saved = local
   } else if (kind === 'flow') {

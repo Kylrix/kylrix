@@ -1,6 +1,6 @@
 import { db } from './client'
 
-const FEED_SCHEMA_VERSION = 2
+const FEED_SCHEMA_VERSION = 3
 
 const globalForFeedSchema = globalThis as unknown as {
   __kylrixFeedSchemaReady?: Promise<void>
@@ -215,6 +215,7 @@ const COLUMN_MIGRATIONS: Array<[string, string, string]> = [
   ['forms', 'poll_public_identity', 'INTEGER NOT NULL DEFAULT 0'],
   ['forms', 'allow_response_edit', 'INTEGER DEFAULT 1'],
   ['forms', 'allow_multiple_submissions', 'INTEGER DEFAULT 0'],
+  ['forms', 'closes_at', 'TEXT'],
 ]
 
 const INDEXES = [

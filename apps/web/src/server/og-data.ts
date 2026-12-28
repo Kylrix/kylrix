@@ -16,6 +16,8 @@ import {
   workspaces,
 } from './db/schema'
 import { parseAnswers, parseFields } from './forms.server'
+import { isFormEffectivelyClosed } from '../lib/form-closure'
+import { ensureFormResponseMetaSchema } from './db/migrate-form-response-meta'
 import { getPublicProfile } from './profiles.server'
 import { getPublicVaultSuspensionState } from './public-vault-safety'
 import { OG_PAGES } from '../lib/og-pages'
@@ -493,6 +495,7 @@ async function resolveGoal(id: string): Promise<OgCardModel | null> {
 }
 
 async function resolveForm(id: string): Promise<OgCardModel | null> {
+  await ensureFormResponseMetaSchema()
   const row = (
     await db
       .select({
@@ -505,6 +508,7 @@ async function resolveForm(id: string): Promise<OgCardModel | null> {
         isGuest: forms.isGuest,
         isPublished: forms.isPublished,
         isClosed: forms.isClosed,
+        closesAt: forms.closesAt,
         isPoll: forms.isPoll,
         pollPublicVotes: forms.pollPublicVotes,
       })
@@ -516,7 +520,7 @@ async function resolveForm(id: string): Promise<OgCardModel | null> {
   const fields = parseFields(row.fields, row.schemaJson)
   const isPoll = Boolean(row.isPoll)
   const pollPublicVotes = isPoll && Boolean(row.pollPublicVotes)
-  const isClosed = Boolean(row.isClosed)
+  const isClosed = isFormEffectivelyClosed(Boolean(row.isClosed), row.closesAt)
   const title = row.title || (isPoll ? 'Untitled poll' : 'Untitled form')
 
   const [{ total }] = await db

@@ -110,6 +110,7 @@ import {
   saveLocalInboxThreadMessage,
 } from '../offline/inbox-store'
 import { restoreTrashItem } from '../../server/trash'
+import { normalizeFormClosesAt } from '../form-closure'
 import {
   finalizeWorkspaceMoveLocally,
   hasNonMovePending,
@@ -601,6 +602,8 @@ async function syncForm(entry: PendingEntry, row: LocalForm | null): Promise<Syn
   }))
   const share = Boolean(row.shareChanged) || patchTouches(patch, 'isPublic', 'isGuest')
   const closedTouched = patchTouches(patch, 'isClosed')
+  const closesAtTouched = patchTouches(patch, 'closesAt')
+  const closesAt = normalizeFormClosesAt(row.closesAt)
   const isPoll = Boolean(row.isPoll)
   const pollPublicVotes = isPoll && Boolean(row.pollPublicVotes)
   const pollPublicIdentity = isPoll && Boolean(row.pollPublicIdentity)
@@ -629,6 +632,7 @@ async function syncForm(entry: PendingEntry, row: LocalForm | null): Promise<Syn
           pollPublicIdentity,
           allowResponseEdit,
           allowMultipleSubmissions,
+          closesAt,
         },
       }),
     )
@@ -647,6 +651,7 @@ async function syncForm(entry: PendingEntry, row: LocalForm | null): Promise<Syn
             pollPublicIdentity,
             allowResponseEdit,
             allowMultipleSubmissions,
+            closesAt,
             expectedUpdatedAt: version ?? null,
           },
         }),
@@ -684,7 +689,8 @@ async function syncForm(entry: PendingEntry, row: LocalForm | null): Promise<Syn
     patchHas(patch, 'title') ||
     patchHas(patch, 'description') ||
     sendFields ||
-    responseSettingsPatch
+    responseSettingsPatch ||
+    closesAtTouched
   if (hasPrimary) {
     const payload: {
       id: string
@@ -697,6 +703,7 @@ async function syncForm(entry: PendingEntry, row: LocalForm | null): Promise<Syn
       pollPublicIdentity?: boolean
       allowResponseEdit?: boolean
       allowMultipleSubmissions?: boolean
+      closesAt?: string | null
     } = { id: row.id, expectedUpdatedAt: expected ?? null }
     if (patchHas(patch, 'title')) payload.title = row.title
     if (patchHas(patch, 'description')) payload.description = row.description
@@ -708,6 +715,7 @@ async function syncForm(entry: PendingEntry, row: LocalForm | null): Promise<Syn
       payload.allowResponseEdit = allowResponseEdit
       payload.allowMultipleSubmissions = allowMultipleSubmissions
     }
+    if (closesAtTouched) payload.closesAt = closesAt
     const result = resultOf(await updateForm({ data: payload }))
     if (conflictFrom(result)) return result
     version = advanceVersion(version, result)

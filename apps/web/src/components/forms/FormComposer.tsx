@@ -1,9 +1,9 @@
 import { ulid } from '@kylrix/protocol'
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUp, FileSpreadsheet, History, Loader2, Plus, Sparkles, X } from 'lucide-react'
+import { ArrowUp, Clock, FileSpreadsheet, History, Loader2, Plus, Sparkles, X } from 'lucide-react'
 import { ObjectHistoryControls } from '../sidebar/ObjectHistoryControls'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
-import { useSidebarPanel } from '../sidebar/NativeSidebar'
+import { useNativeSidebar, useSidebarPanel } from '../sidebar/NativeSidebar'
 import { useObjectSidebar } from '../sidebar/object-sidebar-context'
 import {
   SIDEBAR_INPUT,
@@ -18,6 +18,8 @@ import {
   SidebarChoiceButton,
   useSidebarChoice,
 } from '../settings/SidebarChoiceField'
+import { DateTimePickerLayer } from '../sidebar/SidebarPickers'
+import type { DateTimePickerMessage } from '../sidebar/SidebarPickers'
 import { MarkdownEditor } from '../markdown/MarkdownEditor'
 import { MarkdownContent } from '../markdown/MarkdownContent'
 import { UpgradeSidebar } from '../settings/UpgradeSidebar'
@@ -50,6 +52,7 @@ import {
 } from '../../lib/local-first/form-drafts'
 import { cancelPending, enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
+import { isFormEffectivelyClosed, normalizeFormClosesAt } from '../../lib/form-closure'
 import {
   readLocalCrudChatSync,
   writeLocalCrudChat,
@@ -166,6 +169,19 @@ function normalizeDraftFields(fields: DraftField[], isPoll = false): FormField[]
     })
 }
 
+function formatClosureDate(value: string | null): string {
+  if (!value) return ''
+  const date = new Date(value)
+  if (!Number.isFinite(date.getTime())) return ''
+  return date.toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  })
+}
+
 function draftSignature(input: {
   title: string
   description: string
@@ -174,6 +190,7 @@ function draftSignature(input: {
   pollPublicVotes: boolean
   allowResponseEdit: boolean
   allowMultipleSubmissions: boolean
+  closesAt: string | null
 }): string {
   const fields = normalizeDraftFields(input.fields, input.isPoll)
   return JSON.stringify({
@@ -183,6 +200,7 @@ function draftSignature(input: {
     pollPublicVotes: input.isPoll && input.pollPublicVotes,
     allowResponseEdit: input.allowResponseEdit !== false,
     allowMultipleSubmissions: Boolean(input.allowMultipleSubmissions),
+    closesAt: normalizeFormClosesAt(input.closesAt),
     fields: fields.map((field) => [
       field.id,
       field.label,
@@ -220,6 +238,7 @@ function FormComposerContent({
   const [allowMultipleSubmissions, setAllowMultipleSubmissions] = useState(
     Boolean(editForm?.allowMultipleSubmissions),
   )
+  const [closesAt, setClosesAt] = useState<string | null>(editForm?.closesAt ?? null)
   const [aiAllowed, setAiAllowed] = useState<boolean | null>(null)
   const [aiMode, setAiMode] = useState(true)
   const [upgradeOpen, setUpgradeOpen] = useState(false)
@@ -230,6 +249,7 @@ function FormComposerContent({
   const [aiIssues, setAiIssues] = useState<string[]>([])
   const [aiReply, setAiReply] = useState<string | null>(null)
   const [aiMessages, setAiMessages] = useState<Array<{ role: 'user' | 'assistant'; text: string }>>([])
+  const sidebar = useNativeSidebar()
   const openChoice = useSidebarChoice()
   const { openCrudLogs } = useObjectSidebar()
   const draftRef = useRef<LocalForm | null>(null)
@@ -247,6 +267,7 @@ function FormComposerContent({
           pollPublicVotes: Boolean(editForm.isPoll && editForm.pollPublicVotes),
           allowResponseEdit: editForm.allowResponseEdit !== false,
           allowMultipleSubmissions: Boolean(editForm.allowMultipleSubmissions),
+          closesAt: editForm.closesAt ?? null,
         })
       : null,
   )
@@ -258,6 +279,7 @@ function FormComposerContent({
     pollPublicVotes,
     allowResponseEdit,
     allowMultipleSubmissions,
+    closesAt,
     workspaceId,
   })
   valuesRef.current = {
@@ -268,8 +290,21 @@ function FormComposerContent({
     pollPublicVotes,
     allowResponseEdit,
     allowMultipleSubmissions,
+    closesAt,
     workspaceId,
   }
+
+  useEffect(
+    () =>
+      api.subscribe((payload) => {
+        if (!payload || typeof payload !== 'object') return
+        const message = payload as Partial<DateTimePickerMessage>
+        if (message.type === 'datetime-picked') {
+          setClosesAt(message.start ? normalizeFormClosesAt(message.start) : null)
+        }
+      }),
+    [api],
+  )
 
   useEffect(() => {
     if (editing) return
@@ -296,6 +331,7 @@ function FormComposerContent({
       setPollPublicVotes(Boolean(resume.isPoll && resume.pollPublicVotes))
       setAllowResponseEdit(resume.allowResponseEdit !== false)
       setAllowMultipleSubmissions(Boolean(resume.allowMultipleSubmissions))
+      setClosesAt(resume.closesAt ?? null)
       const resumedFields = draftFieldsFromLocalForm(resume)
       setFields(resumedFields)
       lastSavedSignatureRef.current = draftSignature({
@@ -306,6 +342,7 @@ function FormComposerContent({
         pollPublicVotes: Boolean(resume.isPoll && resume.pollPublicVotes),
         allowResponseEdit: resume.allowResponseEdit !== false,
         allowMultipleSubmissions: Boolean(resume.allowMultipleSubmissions),
+        closesAt: resume.closesAt ?? null,
       })
     })()
     return () => {
@@ -339,6 +376,7 @@ function FormComposerContent({
     setPollPublicVotes(false)
     setAllowResponseEdit(true)
     setAllowMultipleSubmissions(false)
+    setClosesAt(null)
     setAiPrompt('')
     setAiError(null)
     setAiNote(null)
@@ -363,6 +401,7 @@ function FormComposerContent({
       pollPublicVotes: Boolean(local.isPoll && local.pollPublicVotes),
       allowResponseEdit: local.allowResponseEdit !== false,
       allowMultipleSubmissions: Boolean(local.allowMultipleSubmissions),
+      closesAt: local.closesAt ?? null,
     }
     draftRef.current = local
     draftObjectIdRef.current = local.id
@@ -374,6 +413,7 @@ function FormComposerContent({
     setPollPublicVotes(restored.pollPublicVotes)
     setAllowResponseEdit(restored.allowResponseEdit)
     setAllowMultipleSubmissions(restored.allowMultipleSubmissions)
+    setClosesAt(restored.closesAt)
     onLocalSaved?.(local)
   }
 
@@ -432,6 +472,7 @@ function FormComposerContent({
       pollPublicVotes: v.pollPublicVotes,
       allowResponseEdit: v.allowResponseEdit,
       allowMultipleSubmissions: v.allowMultipleSubmissions,
+      closesAt: v.closesAt,
     })
     const hasContent = Boolean(
       v.title.trim() ||
@@ -471,8 +512,9 @@ function FormComposerContent({
         pollPublicIdentity: v.isPoll && Boolean(base.pollPublicIdentity),
         allowResponseEdit: v.allowResponseEdit,
         allowMultipleSubmissions: v.allowMultipleSubmissions,
+        closesAt: v.closesAt,
       })
-      pending.status = pending.isClosed
+      pending.status = isFormEffectivelyClosed(pending.isClosed, pending.closesAt)
         ? 'closed'
         : pending.isPublic
           ? 'published'
@@ -503,6 +545,7 @@ function FormComposerContent({
         pollPublicVotes: v.isPoll && v.pollPublicVotes,
         allowResponseEdit: v.allowResponseEdit,
         allowMultipleSubmissions: v.allowMultipleSubmissions,
+        closesAt: v.closesAt,
       })
     const draft: LocalForm = {
       ...base,
@@ -516,6 +559,7 @@ function FormComposerContent({
       pollPublicIdentity: v.isPoll && Boolean(base.pollPublicIdentity),
       allowResponseEdit: v.allowResponseEdit,
       allowMultipleSubmissions: v.allowMultipleSubmissions,
+      closesAt: v.closesAt,
       workspaceId: v.workspaceId,
       updatedAt: new Date().toISOString(),
       localOnly: true,
@@ -553,6 +597,7 @@ function FormComposerContent({
       pollPublicVotes: v.pollPublicVotes,
       allowResponseEdit: v.allowResponseEdit,
       allowMultipleSubmissions: v.allowMultipleSubmissions,
+      closesAt: v.closesAt,
     })
     if (signature === lastSavedSignatureRef.current) return
     dirtyRef.current = true
@@ -575,6 +620,7 @@ function FormComposerContent({
     pollPublicVotes,
     allowResponseEdit,
     allowMultipleSubmissions,
+    closesAt,
   ])
 
   useEffect(() => {
@@ -582,6 +628,26 @@ function FormComposerContent({
       if (dirtyRef.current) void persistRef.current(false)
     }
   }, [])
+
+  const openClosurePicker = () => {
+    sidebar.push({
+      key: 'form-closure-picker',
+      width: 460,
+      presentation: 'bottom',
+      mobileHeight: 78,
+      render: (pickerApi) => (
+        <DateTimePickerLayer
+          api={pickerApi}
+          parentKey={api.key}
+          start={closesAt}
+          end={null}
+          mode="single"
+          title="Closure date"
+          accent="#6366F1"
+        />
+      ),
+    })
+  }
 
   const updateField = (key: string, patch: Partial<DraftField>) => {
     setFields((rows) => rows.map((row) => (row.key === key ? { ...row, ...patch } : row)))
@@ -1053,6 +1119,27 @@ function FormComposerContent({
                 onChange={setAllowMultipleSubmissions}
                 label="Allow multiple responses"
               />
+            </div>
+            <div className="border-t border-[var(--ob-border)] pt-2.5">
+              <button
+                type="button"
+                onClick={openClosurePicker}
+                className="flex w-full items-center justify-between gap-3 text-left"
+                aria-label="Set closure date"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-bold text-white">Closure date</p>
+                  <p className="mt-0.5 text-[11px] leading-5 text-white">
+                    {closesAt
+                      ? `Closes ${formatClosureDate(closesAt)}`
+                      : 'No closing date. Responses stay open until you close it.'}
+                  </p>
+                </div>
+                <span className="flex shrink-0 items-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-1.5 text-[11px] font-bold text-white">
+                  <Clock size={12} />
+                  {closesAt ? 'Change' : 'Set date'}
+                </span>
+              </button>
             </div>
           </div>
 

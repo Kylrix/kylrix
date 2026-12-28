@@ -396,6 +396,7 @@ export function DateTimePickerLayer({
   end,
   title = 'Date & time',
   accent = '#22C55E',
+  mode = 'range',
 }: {
   api: SidebarLayerApi
   parentKey: string
@@ -403,24 +404,37 @@ export function DateTimePickerLayer({
   end: string | null
   title?: string
   accent?: string
+  mode?: 'range' | 'single'
 }) {
+  const single = mode === 'single'
   const [startDraft, setStartDraft] = useState(() => localInputFrom(start))
-  const [endDraft, setEndDraft] = useState(() => localInputFrom(end))
+  const [endDraft, setEndDraft] = useState(() => (single ? '' : localInputFrom(end)))
 
   useEffect(() => {
+    if (single) return
     if (!endDraft && startDraft) {
       const endDate = new Date(new Date(startDraft).getTime() + 60 * 60 * 1000)
       setEndDraft(localInputFrom(endDate.toISOString()))
     }
-  }, [startDraft, endDraft])
+  }, [single, startDraft, endDraft])
 
   const apply = () => {
+    if (!startDraft) return
     const startValue = isoFromLocalInput(startDraft)
-    const endValue = isoFromLocalInput(endDraft)
+    const endValue = single ? null : endDraft ? isoFromLocalInput(endDraft) : null
     api.send(parentKey, {
       type: 'datetime-picked',
       start: startValue,
       end: endValue,
+    } satisfies DateTimePickerMessage)
+    api.close()
+  }
+
+  const clear = () => {
+    api.send(parentKey, {
+      type: 'datetime-picked',
+      start: null,
+      end: null,
     } satisfies DateTimePickerMessage)
     api.close()
   }
@@ -432,41 +446,77 @@ export function DateTimePickerLayer({
       title={title}
       onClose={() => api.close()}
       footer={
-        <div className="flex items-center justify-end gap-2">
-          <SidebarGhostButton onClick={() => api.close()}>Cancel</SidebarGhostButton>
-          <SidebarDoneButton
-            onClick={apply}
-            disabled={!startDraft}
-            label="Apply"
-            accent={accent}
-          />
+        <div
+          className={`flex items-center gap-2 ${
+            single ? 'justify-between' : 'justify-end'
+          }`}
+        >
+          {single ? (
+            <button
+              type="button"
+              onClick={clear}
+              className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold text-white hover:text-white"
+            >
+              <Trash2 size={12} />
+              Clear
+            </button>
+          ) : null}
+          <div className="flex items-center gap-2">
+            <SidebarGhostButton onClick={() => api.close()}>Cancel</SidebarGhostButton>
+            <SidebarDoneButton
+              onClick={apply}
+              disabled={!startDraft}
+              label={single ? 'Set closure' : 'Apply'}
+              accent={accent}
+            />
+          </div>
         </div>
       }
     >
-      <div className="flex flex-col gap-3">
-        <label className="flex flex-col gap-1.5">
-          <span className="text-[10px] font-mono font-bold tracking-widest text-white uppercase">
-            Starts
-          </span>
-          <input
-            type="datetime-local"
-            value={startDraft}
-            onChange={(event) => setStartDraft(event.target.value)}
-            className={SIDEBAR_INPUT_NESTED}
-          />
-        </label>
-        <label className="flex flex-col gap-1.5">
-          <span className="text-[10px] font-mono font-bold tracking-widest text-white uppercase">
-            Ends
-          </span>
-          <input
-            type="datetime-local"
-            value={endDraft}
-            onChange={(event) => setEndDraft(event.target.value)}
-            className={SIDEBAR_INPUT_NESTED}
-          />
-        </label>
-      </div>
+      {single ? (
+        <div className="flex flex-col gap-3">
+          <label className="flex flex-col gap-1.5">
+            <span className="text-[10px] font-mono font-bold tracking-widest text-white uppercase">
+              Closes at
+            </span>
+            <input
+              type="datetime-local"
+              value={startDraft}
+              onChange={(event) => setStartDraft(event.target.value)}
+              className={SIDEBAR_INPUT_NESTED}
+            />
+          </label>
+          <p className="text-[11px] leading-5 text-white">
+            Responses stop automatically at this time. Leave it empty to keep the form open
+            until you close it manually.
+          </p>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-3">
+          <label className="flex flex-col gap-1.5">
+            <span className="text-[10px] font-mono font-bold tracking-widest text-white uppercase">
+              Starts
+            </span>
+            <input
+              type="datetime-local"
+              value={startDraft}
+              onChange={(event) => setStartDraft(event.target.value)}
+              className={SIDEBAR_INPUT_NESTED}
+            />
+          </label>
+          <label className="flex flex-col gap-1.5">
+            <span className="text-[10px] font-mono font-bold tracking-widest text-white uppercase">
+              Ends
+            </span>
+            <input
+              type="datetime-local"
+              value={endDraft}
+              onChange={(event) => setEndDraft(event.target.value)}
+              className={SIDEBAR_INPUT_NESTED}
+            />
+          </label>
+        </div>
+      )}
     </SidebarFrame>
   )
 }

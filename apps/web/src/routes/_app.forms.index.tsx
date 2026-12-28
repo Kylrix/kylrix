@@ -20,6 +20,7 @@ import {
   workspaceScopeId,
 } from '../components/workspace/WorkspaceProvider'
 import { formatRelativeTime, isCiphertext } from '../lib/format'
+import { isFormEffectivelyClosed } from '../lib/form-closure'
 import {
   buildPendingFormDelete,
   deleteLocalForm,
@@ -289,13 +290,14 @@ function FormsPage() {
           {scoped.map((form) => {
             const encrypted = isCiphertext(form.title)
             const updated = formatRelativeTime(form.updatedAt || form.createdAt)
-            const statusLabel = form.isClosed
+            const effectivelyClosed = isFormEffectivelyClosed(form.isClosed, form.closesAt)
+            const statusLabel = effectivelyClosed
               ? 'Closed'
               : form.isPublic
                 ? 'Live'
                 : 'Draft'
             const statusTone =
-              form.isPublic && !form.isClosed
+              form.isPublic && !effectivelyClosed
                 ? 'var(--ob-tone-emerald)'
                 : 'var(--ob-tone-amber)'
             const fieldLabel = `${form.fieldCount} ${

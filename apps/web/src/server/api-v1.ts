@@ -1,6 +1,7 @@
 import { buildAgentGuide, resolveId, ulid } from '@kylrix/protocol'
 import { and, asc, count, desc, eq, inArray, isNull, like, or, sql } from 'drizzle-orm'
 import { db } from './db/client'
+import { isFormEffectivelyClosed, normalizeFormClosesAt } from '../lib/form-closure'
 import {
   account as accountTable,
   agents,
@@ -165,6 +166,7 @@ import {
   workspaceRecipientIds,
 } from './workspaces.server'
 import { ensureGoalEncryptionSchema, ensureWorkspaceInviteSchema } from './db/migrate-workspaces'
+import { ensureFormResponseMetaSchema } from './db/migrate-form-response-meta'
 import { notifyWorkspaceCollaborator } from './notifications-send'
 import {
   looksEncrypted,
@@ -295,7 +297,8 @@ function buildApiRealtimePayload(
     isPublic: Boolean(row.isPublic),
     isGuest: Boolean(row.isGuest),
     isPublished: Boolean(row.isPublished),
-    isClosed: Boolean(row.isClosed),
+    isClosed: isFormEffectivelyClosed(Boolean(row.isClosed), row.closesAt as string | null | undefined),
+    closesAt: normalizeFormClosesAt(row.closesAt),
     status: str(row.status) || 'draft',
     workspaceId: row.workspaceId ?? null,
     fieldCount: typeof row.fieldCount === 'number' ? row.fieldCount : 0,
@@ -3207,6 +3210,7 @@ async function formScope(userId: string) {
 }
 
 export async function apiListForms(userId: string, opts: ListOptions = {}) {
+  await ensureFormResponseMetaSchema()
   const workspaceId = opts.workspaceId?.trim() || null
   if (workspaceId) await assertWorkspaceAccess(userId, workspaceId, 'read')
   const personalWorkspace = workspaceId
@@ -3245,7 +3249,8 @@ export async function apiListForms(userId: string, opts: ListOptions = {}) {
       isPublic: Boolean(row.isPublic),
       isGuest: Boolean(row.isGuest),
       isPublished: Boolean(row.isPublished),
-      isClosed: Boolean(row.isClosed),
+      isClosed: isFormEffectivelyClosed(Boolean(row.isClosed), row.closesAt),
+      closesAt: normalizeFormClosesAt(row.closesAt),
       isPoll: Boolean(row.isPoll),
       pollPublicVotes: Boolean(row.pollPublicVotes),
       pollPublicIdentity: Boolean(row.pollPublicIdentity),
@@ -3322,6 +3327,7 @@ async function loadFormForUser(
   actor?: BearerAuth | null,
   requireWrite = false,
 ) {
+  await ensureFormResponseMetaSchema()
   if (actor) {
     const rows = await db
       .select()
@@ -3376,7 +3382,8 @@ export async function apiGetForm(userId: string, id: string, actor?: BearerAuth 
     isPublic: Boolean(row.isPublic),
     isGuest: Boolean(row.isGuest),
     isPublished: Boolean(row.isPublished),
-    isClosed: Boolean(row.isClosed),
+    isClosed: isFormEffectivelyClosed(Boolean(row.isClosed), row.closesAt),
+    closesAt: normalizeFormClosesAt(row.closesAt),
     isPoll: Boolean(row.isPoll),
     pollPublicVotes: Boolean(row.pollPublicVotes),
     pollPublicIdentity: Boolean(row.pollPublicIdentity),
@@ -3398,6 +3405,7 @@ export async function apiCreateForm(
   body: Record<string, unknown>,
   surface: FlowWriteSurface = 'api',
 ) {
+  await ensureFormResponseMetaSchema()
   const title = str(body.title, 200).trim()
   if (!title) throw new ApiError(400, 'Give the form a title')
   let rawFields: unknown = body.fields !== undefined ? body.fields : body.schema
@@ -3416,6 +3424,7 @@ export async function apiCreateForm(
       ? true
       : bool(body.allowResponseEdit)
   const allowMultipleSubmissions = bool(body.allowMultipleSubmissions)
+  const closesAt = normalizeFormClosesAt(body.closesAt)
   const fields = normalizeFormFields(rawFields, isPoll)
   const workspaceId = optionalStr(body.workspaceId, 120)
   if (workspaceId && !(await canWriteToWorkspace(userId, workspaceId))) {
@@ -3439,6 +3448,7 @@ export async function apiCreateForm(
     pollPublicIdentity,
     allowResponseEdit,
     allowMultipleSubmissions,
+    closesAt,
     isWorkspace: Boolean(workspaceId),
     workspaceId,
     status: 'draft',
@@ -3520,14 +3530,28 @@ export async function apiUpdateForm(
   const published =
     body.isPublished !== undefined ? bool(body.isPublished) : Boolean(row.isPublished)
   const closed = body.isClosed !== undefined ? bool(body.isClosed) : Boolean(row.isClosed)
+  const closesAt =
+    body.closesAt !== undefined
+      ? normalizeFormClosesAt(body.closesAt)
+      : normalizeFormClosesAt(row.closesAt)
   if (shareTouched) {
     patch.isPublic = isPublic
     patch.isGuest = isPublic
   }
   if (body.isPublished !== undefined) patch.isPublished = published
   if (body.isClosed !== undefined) patch.isClosed = closed
-  if (shareTouched || body.isPublished !== undefined || body.isClosed !== undefined) {
-    patch.status = closed ? 'closed' : isPublic ? 'published' : 'draft'
+  if (body.closesAt !== undefined) patch.closesAt = closesAt
+  if (
+    shareTouched ||
+    body.isPublished !== undefined ||
+    body.isClosed !== undefined ||
+    body.closesAt !== undefined
+  ) {
+    patch.status = isFormEffectivelyClosed(closed, closesAt)
+      ? 'closed'
+      : isPublic
+        ? 'published'
+        : 'draft'
   }
 
   await db.update(forms).set(patch).where(eq(forms.id, row.id))

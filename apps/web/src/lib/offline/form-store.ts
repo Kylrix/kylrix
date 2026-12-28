@@ -3,6 +3,7 @@ import type { Form, FormDetail, FormField } from '../../server/forms'
 import { createLocalStore } from './store'
 import { capturePendingPatch, pendingBaseOf } from './pending-patch'
 import { recordObjectHistory } from './object-history'
+import { normalizeFormClosesAt } from '../form-closure'
 
 export type LocalForm = Omit<Form, 'fields'> & {
   localOnly: true
@@ -53,6 +54,7 @@ export function buildLocalForm(input: {
   pollPublicIdentity?: boolean
   allowResponseEdit?: boolean | null
   allowMultipleSubmissions?: boolean | null
+  closesAt?: string | null
 }): LocalForm {
   const now = new Date().toISOString()
   const isPoll = Boolean(input.isPoll)
@@ -79,6 +81,7 @@ export function buildLocalForm(input: {
     pollPublicIdentity: isPoll && Boolean(input.pollPublicIdentity),
     allowResponseEdit: input.allowResponseEdit !== false,
     allowMultipleSubmissions: Boolean(input.allowMultipleSubmissions),
+    closesAt: normalizeFormClosesAt(input.closesAt),
     status: 'draft',
     workspaceId: input.workspaceId ?? null,
     fieldCount: input.fields.length,
@@ -112,6 +115,7 @@ export function buildPendingFormUpdate(
       | 'pollPublicIdentity'
       | 'allowResponseEdit'
       | 'allowMultipleSubmissions'
+      | 'closesAt'
     >
   > & {
     detailFields?: FormField[]
@@ -150,6 +154,10 @@ export function buildPendingFormUpdate(
     pollPublicIdentity,
     allowResponseEdit,
     allowMultipleSubmissions,
+    closesAt:
+      patch.closesAt !== undefined
+        ? normalizeFormClosesAt(patch.closesAt)
+        : normalizeFormClosesAt(form.closesAt),
     ...capturePendingPatch(form, nextPatch),
     fields: detailFields.map((field) => field.label),
     detailFields,

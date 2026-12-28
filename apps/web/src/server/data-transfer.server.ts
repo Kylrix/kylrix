@@ -4,6 +4,8 @@ import { getRequestHeaders } from '@tanstack/react-start/server'
 import { eq } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
+import { normalizeFormClosesAt } from '../lib/form-closure'
+import { ensureFormResponseMetaSchema } from './db/migrate-form-response-meta'
 import {
   events,
   forms,
@@ -40,6 +42,7 @@ export type AccountExport = {
 }
 
 export async function exportAccountDataForUser(userId: string): Promise<AccountExport> {
+  await ensureFormResponseMetaSchema()
   const [ideaRows, goalRows, eventRows, formRows, workflowRows, vaultRows, totpRows] =
     await Promise.all([
       db.select().from(ideas).where(eq(ideas.userId, userId)).limit(ROW_LIMIT),
@@ -142,6 +145,7 @@ export const __serverFn_importAccountData_validator = (input: { payload: unknown
 export const __serverFn_importAccountData_handler = async ({ data }: { data: ReturnType<typeof __serverFn_importAccountData_validator> }): Promise<ImportSummary> => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to import data')
+    await ensureFormResponseMetaSchema()
 
     const payload = data.payload as Record<string, unknown> | null
     if (!payload || typeof payload !== 'object') throw new Error('That file is not valid JSON')
@@ -296,6 +300,7 @@ export const __serverFn_importAccountData_handler = async ({ data }: { data: Ret
               pollPublicIdentity: bool(row.pollPublicIdentity),
               allowResponseEdit: row.allowResponseEdit !== false,
               allowMultipleSubmissions: bool(row.allowMultipleSubmissions),
+              closesAt: normalizeFormClosesAt(nullableStr(row.closesAt)),
               isWorkspace: false,
               workspaceId: null,
               status: nullableStr(row.status),

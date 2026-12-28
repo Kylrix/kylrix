@@ -20,6 +20,7 @@ import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { MarkdownContent } from '../markdown/MarkdownContent'
 import { SidebarCard, SidebarFrame } from '../sidebar/SidebarChrome'
 import { formatRelativeTime } from '../../lib/format'
+import { isFormClosureDue, isFormEffectivelyClosed } from '../../lib/form-closure'
 import type { Form, FormDetail, FormField, FormResponse } from '../../server/forms'
 import { getFormDetail, listFormResponses } from '../../server/forms'
 import { readCacheEntry, readCacheSync, writeCache } from '../../lib/offline/store'
@@ -73,6 +74,7 @@ function formViewFromLocal(local: LocalForm, responseCount = 0): FormView {
     pollPublicIdentity: Boolean(local.pollPublicIdentity),
     allowResponseEdit: local.allowResponseEdit !== false,
     allowMultipleSubmissions: Boolean(local.allowMultipleSubmissions),
+    closesAt: local.closesAt ?? null,
     status: local.status,
     workspaceId: local.workspaceId,
     fieldCount: local.fieldCount,
@@ -140,6 +142,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
           pollPublicIdentity: Boolean(local.pollPublicIdentity),
           allowResponseEdit: local.allowResponseEdit !== false,
           allowMultipleSubmissions: Boolean(local.allowMultipleSubmissions),
+          closesAt: local.closesAt ?? null,
           status: local.status,
           workspaceId: local.workspaceId,
           fieldCount: local.fieldCount,
@@ -291,6 +294,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
           pollPublicIdentity: Boolean(local.pollPublicIdentity),
           allowResponseEdit: local.allowResponseEdit !== false,
           allowMultipleSubmissions: Boolean(local.allowMultipleSubmissions),
+          closesAt: local.closesAt ?? null,
           status: local.status,
           workspaceId: local.workspaceId,
           fieldCount: local.fieldCount,
@@ -314,6 +318,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
           previous.pollPublicVotes === next.pollPublicVotes &&
           previous.allowResponseEdit === next.allowResponseEdit &&
           previous.allowMultipleSubmissions === next.allowMultipleSubmissions &&
+          (previous.closesAt ?? null) === (next.closesAt ?? null) &&
           previous.fieldCount === next.fieldCount &&
           previous.fields.length === next.fields.length &&
           previous.fields.every(
@@ -375,13 +380,18 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
         | 'pollPublicIdentity'
         | 'allowResponseEdit'
         | 'allowMultipleSubmissions'
+        | 'closesAt'
       >
     > & {
       detailFields?: FormField[]
     },
   ) => {
     const local = buildPendingFormUpdate(base, patch)
-    local.status = local.isClosed ? 'closed' : local.isPublic ? 'published' : 'draft'
+    local.status = isFormEffectivelyClosed(local.isClosed, local.closesAt)
+      ? 'closed'
+      : local.isPublic
+        ? 'published'
+        : 'draft'
     await saveLocalForm(local)
     await enqueuePending('form', base.id, 'upsert')
     flushImmediately()
@@ -428,7 +438,15 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   const toggleClosed = async (target: FormView) => {
     setBusy(true)
     try {
-      await patchLocal(target, { isClosed: !target.isClosed })
+      const effectivelyClosed = isFormEffectivelyClosed(target.isClosed, target.closesAt)
+      if (effectivelyClosed) {
+        await patchLocal(target, {
+          isClosed: false,
+          ...(isFormClosureDue(target.closesAt) ? { closesAt: null } : {}),
+        })
+      } else {
+        await patchLocal(target, { isClosed: true })
+      }
     } finally {
       setBusy(false)
     }
@@ -455,9 +473,12 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   }
 
   const responseCount = form ? Math.max(form.responseCount, responses.length) : 0
-  const statusLabel = form?.isClosed ? 'Closed' : form?.isPublic ? 'Live' : 'Draft'
+  const effectivelyClosed = form
+    ? isFormEffectivelyClosed(form.isClosed, form.closesAt)
+    : false
+  const statusLabel = effectivelyClosed ? 'Closed' : form?.isPublic ? 'Live' : 'Draft'
   const statusTone =
-    form?.isPublic && !form.isClosed ? 'var(--ob-tone-emerald)' : 'var(--ob-tone-amber)'
+    form?.isPublic && !effectivelyClosed ? 'var(--ob-tone-emerald)' : 'var(--ob-tone-amber)'
 
   return (
     <>
@@ -504,10 +525,10 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               type="button"
               onClick={() => void toggleClosed(form)}
               disabled={busy}
-              title={form.isClosed ? 'Reopen form' : 'Close form'}
+              title={effectivelyClosed ? 'Reopen form' : 'Close form'}
               className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white transition-all hover:border-[var(--ob-border-strong)] disabled:opacity-40"
             >
-              {form.isClosed ? <Unlock size={14} /> : <Lock size={14} />}
+              {effectivelyClosed ? <Unlock size={14} /> : <Lock size={14} />}
             </button>
             <button
               type="button"
@@ -717,6 +738,15 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                 {form.allowMultipleSubmissions
                   ? ' Multiple responses are allowed.'
                   : ' One response per person or device.'}
+                {form.closesAt
+                  ? ` Closes ${new Date(form.closesAt).toLocaleString(undefined, {
+                      month: 'short',
+                      day: 'numeric',
+                      year: 'numeric',
+                      hour: 'numeric',
+                      minute: '2-digit',
+                    })}${isFormClosureDue(form.closesAt) ? ' (passed).' : '.'}`
+                  : ' No closing date set.'}
               </div>
             </div>
           )}

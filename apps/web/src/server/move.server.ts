@@ -1,6 +1,8 @@
 import { ulid } from '@kylrix/protocol'
 import { createServerFn } from '@tanstack/react-start'
 import type { JsonObject } from '../lib/json-value'
+import { normalizeFormClosesAt } from '../lib/form-closure'
+import { ensureFormResponseMetaSchema } from './db/migrate-form-response-meta'
 import { getRequestHeaders } from '@tanstack/react-start/server'
 import { and, count, eq, inArray } from 'drizzle-orm'
 import { auth } from './auth'
@@ -576,6 +578,7 @@ async function moveWorkspaceObjectRow(
       }
     }
     case 'form': {
+      await ensureFormResponseMetaSchema()
       const row = (await db.select().from(forms).where(eq(forms.id, entityId)).limit(1)).at(0)
       if (!row) throw new Error('Form not found')
       if (row.workspaceId) {
@@ -634,6 +637,7 @@ async function moveWorkspaceObjectRow(
         pollPublicIdentity: Boolean(row.pollPublicIdentity),
         allowResponseEdit: row.allowResponseEdit !== false,
         allowMultipleSubmissions: Boolean(row.allowMultipleSubmissions),
+        closesAt: normalizeFormClosesAt(row.closesAt),
         status: row.status,
         workspaceId: targetWorkspaceId,
         fieldCount,

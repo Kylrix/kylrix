@@ -19,6 +19,7 @@ import { SignInButton } from '../components/auth/SignInButton'
 import { useShareSidebar } from '../components/share/ShareSidebarProvider'
 import { ObjectFlowMenu } from '../components/flows/ObjectFlowMenu'
 import { formatRelativeTime } from '../lib/format'
+import { isFormClosureDue, isFormEffectivelyClosed } from '../lib/form-closure'
 import type { Form, FormDetail, FormResponse } from '../server/forms'
 import { readCacheEntry, readCacheSync, writeCache } from '../lib/offline/store'
 import {
@@ -399,6 +400,7 @@ function FormDetailPage() {
     isClosed?: boolean
     allowResponseEdit?: boolean
     allowMultipleSubmissions?: boolean
+    closesAt?: string | null
   }) => {
     const pending = buildPendingFormUpdate(current, patch)
     await saveLocalForm(pending)
@@ -431,12 +433,20 @@ function FormDetailPage() {
   }
 
   const toggleClosed = async () => {
-    await queueShareChange({ isClosed: !current.isClosed })
+    if (isFormEffectivelyClosed(current.isClosed, current.closesAt)) {
+      await queueShareChange({
+        isClosed: false,
+        ...(isFormClosureDue(current.closesAt) ? { closesAt: null } : {}),
+      })
+    } else {
+      await queueShareChange({ isClosed: true })
+    }
   }
 
-  const statusLabel = current.isClosed ? 'Closed' : current.isPublic ? 'Live' : 'Draft'
+  const effectivelyClosed = isFormEffectivelyClosed(current.isClosed, current.closesAt)
+  const statusLabel = effectivelyClosed ? 'Closed' : current.isPublic ? 'Live' : 'Draft'
   const statusTone =
-    current.isPublic && !current.isClosed ? 'var(--ob-tone-emerald)' : 'var(--ob-tone-amber)'
+    current.isPublic && !effectivelyClosed ? 'var(--ob-tone-emerald)' : 'var(--ob-tone-amber)'
 
   return (
     <>
@@ -487,8 +497,8 @@ function FormDetailPage() {
             onClick={() => void toggleClosed()}
             className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2 text-xs font-semibold text-white transition-colors hover:border-white/40"
           >
-            {current.isClosed ? <Unlock size={13} /> : <Lock size={13} />}
-            {current.isClosed ? 'Reopen' : 'Close'}
+            {effectivelyClosed ? <Unlock size={13} /> : <Lock size={13} />}
+            {effectivelyClosed ? 'Reopen' : 'Close'}
           </button>
           <ObjectOverflowButton
             kind="form"

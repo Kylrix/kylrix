@@ -20,6 +20,7 @@ import { syncPublishedObjectToFeed } from './feed.server'
 import { broadcastRealtimeEvent } from './realtime'
 import { conflictResult, isStaleExpected, parseExpectedUpdatedAt } from './sync-guard'
 import type { SyncMutationResult } from './sync-guard'
+import { isFormEffectivelyClosed, normalizeFormClosesAt } from '../lib/form-closure'
 
 export type Form = {
   id: string
@@ -35,6 +36,7 @@ export type Form = {
   pollPublicIdentity: boolean
   allowResponseEdit: boolean
   allowMultipleSubmissions: boolean
+  closesAt: string | null
   status: string | null
   workspaceId: string | null
   fieldCount: number
@@ -219,6 +221,7 @@ export const __serverFn_listForms_handler = async (): Promise<Form[]> => {
       pollPublicIdentity: forms.pollPublicIdentity,
       allowResponseEdit: forms.allowResponseEdit,
       allowMultipleSubmissions: forms.allowMultipleSubmissions,
+      closesAt: forms.closesAt,
       status: forms.status,
       workspaceId: forms.workspaceId,
       createdAt: forms.createdAt,
@@ -262,6 +265,7 @@ export const __serverFn_listForms_handler = async (): Promise<Form[]> => {
     pollPublicVotes: Boolean(row.pollPublicVotes),
     pollPublicIdentity: Boolean(row.pollPublicIdentity),
     ...formResponseFlags(row),
+    closesAt: normalizeFormClosesAt(row.closesAt),
     status: row.status,
     workspaceId: row.workspaceId,
     fieldCount: countFields(row.fields, row.schemaJson),
@@ -283,6 +287,7 @@ export const __serverFn_createForm_validator = (input: {
       pollPublicIdentity?: boolean
       allowResponseEdit?: boolean | null
       allowMultipleSubmissions?: boolean | null
+      closesAt?: string | null
     }) => ({
       id: input.id ? String(input.id).slice(0, 64) : undefined,
       title: String(input.title ?? '').trim().slice(0, 200),
@@ -323,6 +328,8 @@ export const __serverFn_createForm_validator = (input: {
         input.allowMultipleSubmissions === undefined
           ? undefined
           : normalizeAllowMultipleSubmissions(input.allowMultipleSubmissions),
+      closesAt:
+        input.closesAt === undefined ? undefined : normalizeFormClosesAt(input.closesAt),
     })
 export const __serverFn_createForm_handler = async ({ data }: { data: ReturnType<typeof __serverFn_createForm_validator> }): Promise<Form | SyncMutationResult> => {
     const userId = await currentUserId()
@@ -359,6 +366,7 @@ export const __serverFn_createForm_handler = async ({ data }: { data: ReturnType
             pollPublicIdentity: forms.pollPublicIdentity,
             allowResponseEdit: forms.allowResponseEdit,
             allowMultipleSubmissions: forms.allowMultipleSubmissions,
+            closesAt: forms.closesAt,
           })
           .from(forms)
           .where(eq(forms.id, data.id))
@@ -389,6 +397,10 @@ export const __serverFn_createForm_handler = async ({ data }: { data: ReturnType
     const allowMultipleSubmissions =
       data.allowMultipleSubmissions ??
       (existing ? normalizeAllowMultipleSubmissions(existing.allowMultipleSubmissions) : false)
+    const closesAt =
+      data.closesAt !== undefined
+        ? data.closesAt
+        : normalizeFormClosesAt(existing?.closesAt)
     const fields = data.fields.map((field) => ({
       id: field.id ?? ulid(),
       label: field.label,
@@ -397,6 +409,11 @@ export const __serverFn_createForm_handler = async ({ data }: { data: ReturnType
       ...(field.options.length > 0 ? { options: field.options } : {}),
     }))
     const pollFieldsJson = JSON.stringify(fields)
+    const closureStatus = isFormEffectivelyClosed(Boolean(existing?.isClosed), closesAt)
+      ? 'closed'
+      : existing?.isPublic
+        ? 'published'
+        : 'draft'
 
     if (existing) {
       await db
@@ -413,6 +430,8 @@ export const __serverFn_createForm_handler = async ({ data }: { data: ReturnType
           pollPublicIdentity: data.pollPublicIdentity,
           allowResponseEdit,
           allowMultipleSubmissions,
+          closesAt,
+          status: closureStatus,
           updatedAt: now,
         })
         .where(eq(forms.id, id))
@@ -433,9 +452,10 @@ export const __serverFn_createForm_handler = async ({ data }: { data: ReturnType
         pollPublicIdentity: data.pollPublicIdentity,
         allowResponseEdit,
         allowMultipleSubmissions,
+        closesAt,
         isWorkspace: Boolean(data.workspaceId),
         workspaceId: data.workspaceId,
-        status: 'draft',
+        status: closureStatus,
         isTrash: false,
         createdAt: now,
         updatedAt: now,
@@ -489,7 +509,8 @@ export const __serverFn_createForm_handler = async ({ data }: { data: ReturnType
       pollPublicIdentity: data.pollPublicIdentity,
       allowResponseEdit,
       allowMultipleSubmissions,
-      status: existing?.status ?? 'draft',
+      closesAt,
+      status: closureStatus,
       workspaceId: data.workspaceId,
       fieldCount: fields.length,
       responseCount,
@@ -517,6 +538,7 @@ export const __serverFn_createForm_handler = async ({ data }: { data: ReturnType
         pollPublicIdentity: form.pollPublicIdentity,
         allowResponseEdit: form.allowResponseEdit,
         allowMultipleSubmissions: form.allowMultipleSubmissions,
+        closesAt: form.closesAt,
         status: form.status,
         workspaceId: form.workspaceId,
         fieldCount: form.fieldCount,
@@ -610,6 +632,7 @@ export const __serverFn_getFormDetail_handler = async ({ data }: { data: ReturnT
       pollPublicVotes: Boolean(row.pollPublicVotes),
       pollPublicIdentity: Boolean(row.pollPublicIdentity),
       ...formResponseFlags(row),
+      closesAt: normalizeFormClosesAt(row.closesAt),
       status: row.status,
       workspaceId: row.workspaceId,
       fieldCount: countFields(row.fields, row.schemaJson),
@@ -859,6 +882,7 @@ export const __serverFn_setFormPublic_validator = (input: { id: string; isPublic
 export const __serverFn_setFormPublic_handler = async ({ data }: { data: ReturnType<typeof __serverFn_setFormPublic_validator> }) => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to share a form')
+    await ensureFormResponseMetaSchema()
 
     const rows = await db
       .select({
@@ -866,6 +890,7 @@ export const __serverFn_setFormPublic_handler = async ({ data }: { data: ReturnT
         workspaceId: forms.workspaceId,
         isTrash: forms.isTrash,
         isClosed: forms.isClosed,
+        closesAt: forms.closesAt,
         isGuest: forms.isGuest,
         deletedAt: forms.deletedAt,
         updatedAt: forms.updatedAt,
@@ -885,7 +910,11 @@ export const __serverFn_setFormPublic_handler = async ({ data }: { data: ReturnT
     }
 
     const now = new Date().toISOString()
-    const status = rows[0].isClosed ? 'closed' : data.isPublic ? 'published' : 'draft'
+    const status = isFormEffectivelyClosed(Boolean(rows[0].isClosed), rows[0].closesAt)
+      ? 'closed'
+      : data.isPublic
+        ? 'published'
+        : 'draft'
     await db
       .update(forms)
       .set({
@@ -947,6 +976,7 @@ export const __serverFn_updateForm_validator = (input: {
       pollPublicIdentity?: boolean
       allowResponseEdit?: boolean | null
       allowMultipleSubmissions?: boolean | null
+      closesAt?: string | null
     }) => ({
       id: String(input.id),
       expectedUpdatedAt: parseExpectedUpdatedAt(input.expectedUpdatedAt),
@@ -963,6 +993,8 @@ export const __serverFn_updateForm_validator = (input: {
         input.allowMultipleSubmissions === undefined
           ? undefined
           : normalizeAllowMultipleSubmissions(input.allowMultipleSubmissions),
+      closesAt:
+        input.closesAt === undefined ? undefined : normalizeFormClosesAt(input.closesAt),
       title: input.title === undefined ? undefined : String(input.title).trim().slice(0, 200),
       description:
         input.description === undefined
@@ -1008,6 +1040,9 @@ export const __serverFn_updateForm_handler = async ({ data }: { data: ReturnType
         pollPublicIdentity: forms.pollPublicIdentity,
         allowResponseEdit: forms.allowResponseEdit,
         allowMultipleSubmissions: forms.allowMultipleSubmissions,
+        isClosed: forms.isClosed,
+        isPublic: forms.isPublic,
+        closesAt: forms.closesAt,
       })
       .from(forms)
       .where(eq(forms.id, data.id))
@@ -1071,6 +1106,14 @@ export const __serverFn_updateForm_handler = async ({ data }: { data: ReturnType
     if (data.allowMultipleSubmissions !== undefined) {
       patch.allowMultipleSubmissions = data.allowMultipleSubmissions
     }
+    if (data.closesAt !== undefined) {
+      patch.closesAt = data.closesAt
+      patch.status = isFormEffectivelyClosed(Boolean(rows[0].isClosed), data.closesAt)
+        ? 'closed'
+        : rows[0].isPublic
+          ? 'published'
+          : 'draft'
+    }
     await db
       .update(forms)
       .set(patch)
@@ -1114,6 +1157,9 @@ export const __serverFn_updateForm_handler = async ({ data }: { data: ReturnType
         ...(data.allowMultipleSubmissions !== undefined
           ? { allowMultipleSubmissions: data.allowMultipleSubmissions }
           : {}),
+        ...(data.closesAt !== undefined
+          ? { closesAt: data.closesAt, status: patch.status }
+          : {}),
         updatedAt: now,
       },
     })
@@ -1130,6 +1176,7 @@ export const __serverFn_setFormClosed_validator = (input: { id: string; closed: 
 export const __serverFn_setFormClosed_handler = async ({ data }: { data: ReturnType<typeof __serverFn_setFormClosed_validator> }) => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to change this form')
+    await ensureFormResponseMetaSchema()
 
     const rows = await db
       .select({
@@ -1138,6 +1185,7 @@ export const __serverFn_setFormClosed_handler = async ({ data }: { data: ReturnT
         isPublic: forms.isPublic,
         isGuest: forms.isGuest,
         isPublished: forms.isPublished,
+        closesAt: forms.closesAt,
         isTrash: forms.isTrash,
         deletedAt: forms.deletedAt,
         updatedAt: forms.updatedAt,
@@ -1157,7 +1205,11 @@ export const __serverFn_setFormClosed_handler = async ({ data }: { data: ReturnT
     }
 
     const now = new Date().toISOString()
-    const status = data.closed ? 'closed' : rows[0].isPublic ? 'published' : 'draft'
+    const status = isFormEffectivelyClosed(data.closed, rows[0].closesAt)
+      ? 'closed'
+      : rows[0].isPublic
+        ? 'published'
+        : 'draft'
     await db
       .update(forms)
       .set({
@@ -1194,6 +1246,7 @@ export type PublicForm = {
   pollPublicIdentity: boolean
   allowResponseEdit: boolean
   allowMultipleSubmissions: boolean
+  closesAt: string | null
   fields: FormField[]
   results?: PollResults
 }
@@ -1245,7 +1298,8 @@ export const __serverFn_getPublicForm_handler = async ({ data }: { data: ReturnT
       title: row.title || 'Untitled form',
       updatedAt: row.updatedAt,
       description: row.description ?? '',
-      isClosed: Boolean(row.isClosed),
+      isClosed: isFormEffectivelyClosed(Boolean(row.isClosed), row.closesAt),
+      closesAt: normalizeFormClosesAt(row.closesAt),
       isPoll,
       pollPublicVotes,
       pollPublicIdentity: isPoll && Boolean(row.pollPublicIdentity),
@@ -1282,6 +1336,8 @@ export const __serverFn_getPublicFormSubmission_handler = async ({
       isPublic: forms.isPublic,
       isGuest: forms.isGuest,
       isPublished: forms.isPublished,
+      isClosed: forms.isClosed,
+      closesAt: forms.closesAt,
       isTrash: forms.isTrash,
       allowResponseEdit: forms.allowResponseEdit,
     })
@@ -1321,7 +1377,9 @@ export const __serverFn_getPublicFormSubmission_handler = async ({
     id: row.id,
     createdAt: row.createdAt,
     answers: parseStoredAnswers(row.rawDataJson),
-    canEdit: normalizeAllowResponseEdit(form.allowResponseEdit),
+    canEdit:
+      normalizeAllowResponseEdit(form.allowResponseEdit) &&
+      !isFormEffectivelyClosed(Boolean(form.isClosed), form.closesAt),
   }
 }
 export const getPublicFormSubmission = createServerFn({ method: 'POST' })
@@ -1369,6 +1427,7 @@ export const __serverFn_submitFormResponse_handler = async ({
       pollPublicVotes: forms.pollPublicVotes,
       allowResponseEdit: forms.allowResponseEdit,
       allowMultipleSubmissions: forms.allowMultipleSubmissions,
+      closesAt: forms.closesAt,
       isTrash: forms.isTrash,
     })
     .from(forms)
@@ -1377,7 +1436,9 @@ export const __serverFn_submitFormResponse_handler = async ({
   const form = rows.at(0)
   if (!form || form.isTrash) throw new Error('Form not found')
   if (!form.isPublic && !form.isGuest) throw new Error('This form is not open')
-  if (form.isClosed) throw new Error('This form is closed')
+  if (isFormEffectivelyClosed(Boolean(form.isClosed), form.closesAt)) {
+    throw new Error('This form is closed')
+  }
 
   const fields = parseFields(form.fields, form.schemaJson)
   const isPoll = Boolean(form.isPoll)
