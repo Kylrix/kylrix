@@ -105,6 +105,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
           title: local.title,
           description: local.description,
           isPublic: local.isPublic,
+          isGuest: Boolean(local.isGuest),
           isPublished: local.isPublished,
           isClosed: local.isClosed,
           isPoll: Boolean(local.isPoll),
@@ -255,6 +256,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
           title: local.title,
           description: local.description,
           isPublic: local.isPublic,
+          isGuest: Boolean(local.isGuest),
           isPublished: local.isPublished,
           isClosed: local.isClosed,
           isPoll: Boolean(local.isPoll),
@@ -279,6 +281,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
           previous.title === next.title &&
           previous.description === next.description &&
           previous.isPublic === next.isPublic &&
+          previous.isGuest === next.isGuest &&
           previous.isClosed === next.isClosed &&
           previous.isPoll === next.isPoll &&
           previous.pollPublicVotes === next.pollPublicVotes &&

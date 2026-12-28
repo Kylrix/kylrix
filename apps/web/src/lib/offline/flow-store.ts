@@ -57,6 +57,7 @@ export function buildLocalFlow(input: {
     kind: input.kind,
     workspaceId: input.workspaceId ?? null,
     isPublic: false,
+    isGuest: false,
     isPublished: false,
     reviewStatus: null,
     stepCount: 0,
@@ -72,17 +73,19 @@ export function buildLocalFlow(input: {
 
 export function buildPendingFlowUpdate(
   flow: FlowDetail & { localOnly?: boolean; pendingAction?: 'create' | 'update' },
-  patch: Partial<Pick<Flow, 'name' | 'description' | 'isPublic'>> & {
+  patch: Partial<Pick<Flow, 'name' | 'description' | 'isPublic' | 'isGuest'>> & {
     steps?: FlowStep[]
     triggers?: FlowStep[]
   },
 ): LocalFlow {
   const steps = patch.steps ?? flow.steps
   const triggers = patch.triggers ?? flow.triggers
+  const shared = patch.isPublic !== undefined ? patch.isPublic : patch.isGuest
+  const nextPatch = shared !== undefined ? { ...patch, isPublic: shared, isGuest: shared } : patch
   return {
     ...flow,
-    ...patch,
-    ...capturePendingPatch(flow, patch),
+    ...nextPatch,
+    ...capturePendingPatch(flow, nextPatch),
     stepCount: steps.length,
     triggerCount: triggers.length,
     detailSteps: steps,
@@ -90,7 +93,7 @@ export function buildPendingFlowUpdate(
     updatedAt: new Date().toISOString(),
     localOnly: true,
     pendingAction: flow.localOnly && flow.pendingAction === 'create' ? 'create' : 'update',
-    shareChanged: patch.isPublic !== undefined ? true : Boolean((flow as LocalFlow).shareChanged),
+    shareChanged: nextPatch.isPublic !== undefined ? true : Boolean((flow as LocalFlow).shareChanged),
   }
 }
 

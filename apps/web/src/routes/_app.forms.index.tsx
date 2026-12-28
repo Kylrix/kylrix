@@ -161,13 +161,14 @@ function FormsPage() {
     const existing = form as Partial<LocalForm>
     const sharePatch = capturePendingPatch(
       form,
-      { isPublic },
+      { isPublic, isGuest: isPublic },
     )
     return {
       ...form,
       fields: existing.fields ?? [],
       detailFields: existing.detailFields,
       isPublic,
+      isGuest: isPublic,
       status: isPublic ? 'published' : 'draft',
       updatedAt: new Date().toISOString(),
       localOnly: true,

@@ -17,6 +17,7 @@ import { useShareSidebar } from '../components/share/ShareSidebarProvider'
 import { SyncStatusDot } from '../components/common/SyncStatusDot'
 import { formatRelativeTime } from '../lib/format'
 import { deleteLocalFlow, saveLocalFlow } from '../lib/offline/flow-store'
+import { capturePendingPatch } from '../lib/offline/pending-patch'
 import type { LocalFlow } from '../lib/offline/flow-store'
 import type { Flow } from '../server/flows'
 import {
@@ -181,14 +182,18 @@ function FlowsPage() {
 
   const buildFlowShareUpdate = (flow: FlowView, isPublic: boolean): LocalFlow => {
     const existing = flow as Partial<LocalFlow>
+    const sharePatch = capturePendingPatch(flow, { isPublic, isGuest: isPublic })
     return {
       ...flow,
       isPublic,
+      isGuest: isPublic,
       updatedAt: new Date().toISOString(),
       localOnly: true,
       pendingAction: existing.pendingAction === 'create' ? 'create' : 'update',
       detailSteps: existing.detailSteps,
       detailTriggers: existing.detailTriggers,
+      shareChanged: true,
+      ...sharePatch,
     }
   }
 

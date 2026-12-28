@@ -48,6 +48,7 @@ export function buildLocalEvent(input: {
   endTime: string
   isAllDay?: boolean
   isPublic?: boolean
+  isGuest?: boolean
   workspaceId?: string | null
 }): LocalEvent {
   return {
@@ -59,7 +60,8 @@ export function buildLocalEvent(input: {
     location: input.location?.trim() || null,
     meetingUrl: input.meetingUrl?.trim() || null,
     isAllDay: input.isAllDay ?? false,
-    isPublic: input.isPublic ?? false,
+    isPublic: input.isPublic ?? input.isGuest ?? false,
+    isGuest: input.isGuest ?? input.isPublic ?? false,
     isPublished: false,
     workspaceId: input.workspaceId ?? null,
     status: null,
@@ -84,6 +86,7 @@ export function buildPendingEventUpdate(
       | 'meetingUrl'
       | 'isAllDay'
       | 'isPublic'
+      | 'isGuest'
       | 'reminderEnabled'
     >
   >,
@@ -93,10 +96,12 @@ export function buildPendingEventUpdate(
     patch.reminderEnabled !== undefined
       ? patch.reminderEnabled !== event.reminderEnabled
       : Boolean((event as LocalEvent).reminderChanged)
+  const shared = patch.isPublic !== undefined ? patch.isPublic : patch.isGuest
+  const nextPatch = shared !== undefined ? { ...patch, isPublic: shared, isGuest: shared } : patch
   return {
     ...event,
-    ...patch,
-    ...capturePendingPatch(event, patch),
+    ...nextPatch,
+    ...capturePendingPatch(event, nextPatch),
     updatedAt: new Date().toISOString(),
     localOnly: true,
     pendingAction: event.localOnly && event.pendingAction === 'create' ? 'create' : 'update',

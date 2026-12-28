@@ -30,6 +30,7 @@ export type Idea = {
   isLocked: boolean
   isEncrypted: boolean
   isPublic: boolean
+  isGuest: boolean
   isPublished: boolean
   isArticle: boolean
   workspaceId: string | null
@@ -106,6 +107,7 @@ export const __serverFn_listIdeas_handler = async (): Promise<Idea[]> => {
       isEncrypted: ideas.isEncrypted,
       isPublished: ideas.isPublished,
       isPublic: ideas.isPublic,
+      isGuest: ideas.isGuest,
       isArticle: ideas.isArticle,
       workspaceId: ideas.workspaceId,
       createdAt: ideas.createdAt,
@@ -138,6 +140,7 @@ export const __serverFn_listIdeas_handler = async (): Promise<Idea[]> => {
       isLocked: Boolean(row.isLocked),
       isEncrypted: Boolean(row.isEncrypted),
       isPublic: Boolean(row.isPublic),
+      isGuest: Boolean(row.isGuest),
       isPublished: Boolean(row.isPublished),
       isArticle: Boolean(row.isArticle),
       workspaceId: row.workspaceId,
@@ -154,6 +157,7 @@ export const __serverFn_createIdea_validator = (input: {
       tags?: string[]
       isPinned?: boolean
       isPublic?: boolean
+      isGuest?: boolean
       isPublished?: boolean
       isArticle?: boolean
       workspaceId?: string | null
@@ -169,7 +173,8 @@ export const __serverFn_createIdea_validator = (input: {
             .slice(0, 30)
         : [],
       isPinned: Boolean(input.isPinned),
-      isPublic: Boolean(input.isPublic),
+      isPublic: input.isPublic === undefined ? undefined : Boolean(input.isPublic),
+      isGuest: input.isGuest === undefined ? undefined : Boolean(input.isGuest),
       isPublished: input.isPublished === undefined ? undefined : Boolean(input.isPublished),
       isArticle: Boolean(input.isArticle),
       workspaceId: input.workspaceId ? String(input.workspaceId) : null,
@@ -187,7 +192,13 @@ export const __serverFn_createIdea_handler = async ({ data }: { data: ReturnType
     const now = new Date().toISOString()
     const title = data.title || data.content.trim().split('\n')[0].slice(0, 206)
     const tags = JSON.stringify(data.tags)
-    const isPublic = Boolean(data.isPublic)
+    const isPublic =
+      data.isPublic !== undefined
+        ? Boolean(data.isPublic)
+        : data.isGuest !== undefined
+          ? Boolean(data.isGuest)
+          : false
+    const isGuest = isPublic
     const isPublished = Boolean(data.isPublished)
 
     const existingRows = data.id
@@ -234,6 +245,7 @@ export const __serverFn_createIdea_handler = async ({ data }: { data: ReturnType
           tags,
           isPinned: data.isPinned,
           isPublic,
+          isGuest,
           isPublished,
           isArticle: data.isArticle,
           isWorkspace: Boolean(data.workspaceId),
@@ -250,6 +262,7 @@ export const __serverFn_createIdea_handler = async ({ data }: { data: ReturnType
         tags,
         isPinned: data.isPinned,
         isPublic,
+        isGuest,
         isPublished,
         isArticle: data.isArticle,
         isWorkspace: Boolean(data.workspaceId),
@@ -301,6 +314,7 @@ export const __serverFn_createIdea_handler = async ({ data }: { data: ReturnType
       isLocked: false,
       isEncrypted: false,
       isPublic,
+      isGuest,
       isPublished,
       isArticle: data.isArticle,
       workspaceId: data.workspaceId,
@@ -322,6 +336,7 @@ export const __serverFn_createIdea_handler = async ({ data }: { data: ReturnType
         tags: data.tags,
         isPinned: data.isPinned,
         isPublic,
+        isGuest,
         isPublished,
         workspaceId: data.workspaceId,
         createdAt: idea.createdAt,
@@ -362,6 +377,7 @@ export const __serverFn_getIdea_handler = async ({ data }: { data: ReturnType<ty
         isPinned: ideas.isPinned,
         isPublished: ideas.isPublished,
         isPublic: ideas.isPublic,
+        isGuest: ideas.isGuest,
         isArticle: ideas.isArticle,
         isLocked: ideas.isLocked,
         isEncrypted: ideas.isEncrypted,
@@ -392,6 +408,7 @@ export const __serverFn_getIdea_handler = async ({ data }: { data: ReturnType<ty
       tags: parseTags(row.tags),
       isPinned: Boolean(row.isPinned),
       isPublic: Boolean(row.isPublic),
+      isGuest: Boolean(row.isGuest),
       isPublished: Boolean(row.isPublished),
       isArticle: Boolean(row.isArticle),
       isLocked: Boolean(row.isLocked),
@@ -409,6 +426,7 @@ export const __serverFn_updateIdea_validator = (input: {
       content?: string
       isPinned?: boolean
       isPublic?: boolean
+      isGuest?: boolean
       isPublished?: boolean
       isArticle?: boolean
       tags?: string[]
@@ -420,6 +438,7 @@ export const __serverFn_updateIdea_validator = (input: {
       content: input.content === undefined ? undefined : String(input.content).slice(0, 200_000),
       isPinned: input.isPinned,
       isPublic: input.isPublic === undefined ? undefined : Boolean(input.isPublic),
+      isGuest: input.isGuest === undefined ? undefined : Boolean(input.isGuest),
       isPublished: input.isPublished === undefined ? undefined : Boolean(input.isPublished),
       isArticle: input.isArticle === undefined ? undefined : Boolean(input.isArticle),
       tags: Array.isArray(input.tags)
@@ -442,6 +461,7 @@ export const __serverFn_updateIdea_handler = async ({ data }: { data: ReturnType
         isLocked: ideas.isLocked,
         isPublished: ideas.isPublished,
         isPublic: ideas.isPublic,
+        isGuest: ideas.isGuest,
         workspaceId: ideas.workspaceId,
         isTrashed: ideas.isTrashed,
         deletedAt: ideas.deletedAt,
@@ -466,7 +486,14 @@ export const __serverFn_updateIdea_handler = async ({ data }: { data: ReturnType
     const patch: Partial<typeof ideas.$inferInsert> = { updatedAt: now }
     if (data.isPinned !== undefined) patch.isPinned = data.isPinned
     if (data.tags !== undefined) patch.tags = JSON.stringify(data.tags)
-    if (data.isPublic !== undefined) patch.isPublic = data.isPublic
+    if (data.isPublic !== undefined || data.isGuest !== undefined) {
+      const shared =
+        data.isPublic !== undefined
+          ? Boolean(data.isPublic)
+          : Boolean(data.isGuest)
+      patch.isPublic = shared
+      patch.isGuest = shared
+    }
     if (data.isPublished !== undefined) patch.isPublished = data.isPublished
     if (data.isArticle !== undefined) patch.isArticle = data.isArticle
 

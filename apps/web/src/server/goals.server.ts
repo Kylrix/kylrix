@@ -39,6 +39,7 @@ export type Goal = {
   workspaceId: string | null
   tags: string[]
   isPublic: boolean
+  isGuest: boolean
   isPublished: boolean
   isEncrypted: boolean
   reminderEnabled: boolean
@@ -111,6 +112,7 @@ export const __serverFn_listGoals_handler = async (): Promise<Goal[]> => {
       metadata: goals.metadata,
       isEncrypted: goals.isEncrypted,
       isPublished: goals.isPublished,
+      isGuest: goals.isGuest,
       createdAt: goals.createdAt,
       updatedAt: goals.updatedAt,
     })
@@ -142,6 +144,7 @@ export const __serverFn_listGoals_handler = async (): Promise<Goal[]> => {
       workspaceId: row.workspaceId,
       tags: parseTags(row.tags),
       isPublic: parseIsPublic(row.metadata),
+      isGuest: Boolean(row.isGuest),
       isPublished: Boolean(row.isPublished),
       isEncrypted: Boolean(row.isEncrypted),
       reminderEnabled: isReminderEnabled(row.metadata),
@@ -200,6 +203,7 @@ export const __serverFn_createGoal_handler = async ({ data }: { data: ReturnType
             isTrashed: goals.isTrashed,
             deletedAt: goals.deletedAt,
             isEncrypted: goals.isEncrypted,
+            isGuest: goals.isGuest,
           })
           .from(goals)
           .where(eq(goals.id, data.id))
@@ -329,6 +333,7 @@ export const __serverFn_createGoal_handler = async ({ data }: { data: ReturnType
       workspaceId: data.workspaceId,
       tags: data.tags,
       isPublic: false,
+      isGuest: Boolean(existing?.isGuest),
       isPublished: false,
       isEncrypted: Boolean(existing?.isEncrypted),
       reminderEnabled: true,
@@ -536,6 +541,7 @@ export const __serverFn_getGoal_handler = async ({ data }: { data: ReturnType<ty
         metadata: goals.metadata,
         isEncrypted: goals.isEncrypted,
         isPublished: goals.isPublished,
+        isGuest: goals.isGuest,
         createdAt: goals.createdAt,
         updatedAt: goals.updatedAt,
       })
@@ -565,6 +571,7 @@ export const __serverFn_getGoal_handler = async ({ data }: { data: ReturnType<ty
       workspaceId: row.workspaceId,
       tags: parseTags(row.tags),
       isPublic: parseIsPublic(row.metadata),
+      isGuest: Boolean(row.isGuest),
       isPublished: Boolean(row.isPublished),
       isEncrypted: Boolean(row.isEncrypted),
       reminderEnabled: isReminderEnabled(row.metadata),
@@ -684,6 +691,7 @@ export const __serverFn_setGoalPublic_handler = async ({ data }: { data: ReturnT
         workspaceId: goals.workspaceId,
         isEncrypted: goals.isEncrypted,
         isPublished: goals.isPublished,
+        isGuest: goals.isGuest,
         isTrashed: goals.isTrashed,
         deletedAt: goals.deletedAt,
         updatedAt: goals.updatedAt,
@@ -716,7 +724,7 @@ export const __serverFn_setGoalPublic_handler = async ({ data }: { data: ReturnT
     const now = new Date().toISOString()
     await db
       .update(goals)
-      .set({ metadata: JSON.stringify(metadata), updatedAt: now })
+      .set({ metadata: JSON.stringify(metadata), isGuest: data.isPublic, updatedAt: now })
       .where(eq(goals.id, data.id))
 
     await broadcastRealtimeEvent({
@@ -729,6 +737,7 @@ export const __serverFn_setGoalPublic_handler = async ({ data }: { data: ReturnT
       payload: {
         id: data.id,
         isPublic: data.isPublic,
+        isGuest: data.isPublic,
         isPublished: Boolean(rows[0].isPublished),
         metadata: JSON.stringify(metadata),
         updatedAt: now,
@@ -738,6 +747,7 @@ export const __serverFn_setGoalPublic_handler = async ({ data }: { data: ReturnT
     return {
       id: data.id,
       isPublic: data.isPublic,
+      isGuest: data.isPublic,
       isPublished: Boolean(rows[0].isPublished),
       updatedAt: now,
     }
@@ -767,13 +777,14 @@ export const __serverFn_getPublicGoal_handler = async ({ data }: { data: ReturnT
         tags: goals.tags,
         metadata: goals.metadata,
         isPublished: goals.isPublished,
+        isGuest: goals.isGuest,
       })
       .from(goals)
       .where(and(eq(goals.id, data.id), eq(goals.isTrashed, false)))
       .limit(1)
 
     const row = rows.at(0)
-    if (!row || (!parseIsPublic(row.metadata) && !row.isPublished)) return null
+    if (!row || (!parseIsPublic(row.metadata) && !row.isGuest && !row.isPublished)) return null
     return {
       id: row.id,
       title: row.title,

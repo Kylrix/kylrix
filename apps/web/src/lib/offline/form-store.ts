@@ -70,6 +70,7 @@ export function buildLocalForm(input: {
     title: input.title.trim().slice(0, 200),
     description: String(input.description ?? '').slice(0, 20_000),
     isPublic: false,
+    isGuest: false,
     isPublished: false,
     isClosed: false,
     isPoll,
@@ -102,6 +103,7 @@ export function buildPendingFormUpdate(
       | 'title'
       | 'description'
       | 'isPublic'
+      | 'isGuest'
       | 'isPublished'
       | 'isClosed'
       | 'isPoll'
@@ -137,15 +139,17 @@ export function buildPendingFormUpdate(
     patch.allowResponseEdit ?? form.allowResponseEdit !== false
   const allowMultipleSubmissions =
     patch.allowMultipleSubmissions ?? Boolean(form.allowMultipleSubmissions)
+  const shared = patch.isPublic !== undefined ? patch.isPublic : patch.isGuest
+  const nextPatch = shared !== undefined ? { ...patch, isPublic: shared, isGuest: shared } : patch
   return {
     ...form,
-    ...patch,
+    ...nextPatch,
     isPoll,
     pollPublicVotes,
     pollPublicIdentity,
     allowResponseEdit,
     allowMultipleSubmissions,
-    ...capturePendingPatch(form, patch),
+    ...capturePendingPatch(form, nextPatch),
     fields: detailFields.map((field) => field.label),
     detailFields,
     fieldCount: detailFields.length,
@@ -153,7 +157,7 @@ export function buildPendingFormUpdate(
     localOnly: true,
     pendingAction: form.localOnly && form.pendingAction === 'create' ? 'create' : 'update',
     shareChanged:
-      patch.isPublic !== undefined || patch.isClosed !== undefined
+      nextPatch.isPublic !== undefined || nextPatch.isClosed !== undefined
         ? true
         : Boolean((form as unknown as LocalForm).shareChanged),
   }

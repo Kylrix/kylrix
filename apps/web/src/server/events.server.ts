@@ -29,6 +29,7 @@ export type EventItem = {
   meetingUrl: string | null
   isAllDay: boolean
   isPublic: boolean
+  isGuest: boolean
   isPublished: boolean
   workspaceId: string | null
   status: string | null
@@ -110,6 +111,7 @@ export const __serverFn_listEvents_handler = async (): Promise<EventItem[]> => {
         meetingUrl: events.meetingUrl,
         isAllDay: events.isAllDay,
         isPublic: events.isPublic,
+        isGuest: events.isGuest,
         isPublished: events.isPublished,
         workspaceId: events.workspaceId,
         status: events.status,
@@ -138,6 +140,7 @@ export const __serverFn_listEvents_handler = async (): Promise<EventItem[]> => {
       meetingUrl: row.meetingUrl,
       isAllDay: Boolean(row.isAllDay),
       isPublic: Boolean(row.isPublic),
+      isGuest: Boolean(row.isGuest),
       isPublished: Boolean(row.isPublished),
       workspaceId: row.workspaceId,
       status: row.status,
@@ -192,6 +195,7 @@ export const __serverFn_createEvent_handler = async ({ data }: { data: ReturnTyp
             creatorId: events.creatorId,
             workspaceId: events.workspaceId,
             isPublic: events.isPublic,
+            isGuest: events.isGuest,
             isPublished: events.isPublished,
             createdAt: events.createdAt,
             updatedAt: events.updatedAt,
@@ -310,6 +314,7 @@ export const __serverFn_createEvent_handler = async ({ data }: { data: ReturnTyp
         meetingUrl: data.meetingUrl,
         isAllDay: data.isAllDay,
         isPublic: Boolean(existing?.isPublic),
+        isGuest: Boolean(existing?.isGuest),
         workspaceId: data.workspaceId,
         createdAt: existing?.createdAt ?? now,
         updatedAt: now,
@@ -326,6 +331,7 @@ export const __serverFn_createEvent_handler = async ({ data }: { data: ReturnTyp
       meetingUrl: data.meetingUrl,
       isAllDay: data.isAllDay,
       isPublic: Boolean(existing?.isPublic),
+      isGuest: Boolean(existing?.isGuest),
       isPublished: Boolean(existing?.isPublished),
       workspaceId: data.workspaceId,
       status: null,
@@ -432,6 +438,7 @@ export const __serverFn_getEvent_handler = async ({ data }: { data: ReturnType<t
         meetingUrl: events.meetingUrl,
         isAllDay: events.isAllDay,
         isPublic: events.isPublic,
+        isGuest: events.isGuest,
         isPublished: events.isPublished,
         workspaceId: events.workspaceId,
         status: events.status,
@@ -468,6 +475,7 @@ export const __serverFn_getEvent_handler = async ({ data }: { data: ReturnType<t
       meetingUrl: row.meetingUrl,
       isAllDay: Boolean(row.isAllDay),
       isPublic: Boolean(row.isPublic),
+      isGuest: Boolean(row.isGuest),
       isPublished: Boolean(row.isPublished),
       workspaceId: row.workspaceId,
       status: row.status,
@@ -606,7 +614,7 @@ export const __serverFn_setEventPublic_handler = async ({ data }: { data: Return
     const now = new Date().toISOString()
     await db
       .update(events)
-      .set({ isPublic: data.isPublic, updatedAt: now })
+      .set({ isPublic: data.isPublic, isGuest: data.isPublic, updatedAt: now })
       .where(eq(events.id, data.id))
 
     await broadcastRealtimeEvent({
@@ -616,10 +624,10 @@ export const __serverFn_setEventPublic_handler = async ({ data }: { data: Return
       action: 'update',
       workspaceId: rows[0].workspaceId,
       tableId: 'events',
-      payload: { id: data.id, isPublic: data.isPublic, updatedAt: now },
+      payload: { id: data.id, isPublic: data.isPublic, isGuest: data.isPublic, updatedAt: now },
     })
 
-    return { id: data.id, isPublic: data.isPublic, updatedAt: now }
+    return { id: data.id, isPublic: data.isPublic, isGuest: data.isPublic, updatedAt: now }
   }
 export const setEventPublic = createServerFn({ method: 'POST' }).validator(__serverFn_setEventPublic_validator).handler(__serverFn_setEventPublic_handler)
 
@@ -647,6 +655,7 @@ export const __serverFn_getPublicEvent_handler = async ({ data }: { data: Return
         meetingUrl: events.meetingUrl,
         isAllDay: events.isAllDay,
         isPublic: events.isPublic,
+        isGuest: events.isGuest,
         isPublished: events.isPublished,
       })
       .from(events)
@@ -656,7 +665,7 @@ export const __serverFn_getPublicEvent_handler = async ({ data }: { data: Return
       .limit(1)
 
     const row = rows.at(0)
-    if (!row || (!row.isPublic && !row.isPublished)) return null
+    if (!row || (!row.isPublic && !row.isGuest && !row.isPublished)) return null
     return {
       id: row.id,
       title: row.title,

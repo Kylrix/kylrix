@@ -339,7 +339,7 @@ CREATE TABLE events (
     metadata TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
-  , status TEXT, meeting_url TEXT, visibility TEXT, cover_image_id TEXT, recurrence_rule TEXT, calendar_id TEXT, is_deleted INTEGER DEFAULT 0, is_trash INTEGER DEFAULT 0, attendee_count INTEGER DEFAULT 0, is_pinned TEXT, source TEXT, dek TEXT, comments_enabled INTEGER DEFAULT 1, deleted_at TEXT);
+  , status TEXT, meeting_url TEXT, visibility TEXT, cover_image_id TEXT, recurrence_rule TEXT, calendar_id TEXT, is_deleted INTEGER DEFAULT 0, is_trash INTEGER DEFAULT 0, attendee_count INTEGER DEFAULT 0, is_pinned TEXT, source TEXT, dek TEXT, comments_enabled INTEGER DEFAULT 1, deleted_at TEXT, is_guest INTEGER DEFAULT 0);
 
 CREATE TABLE external_contexts (
   id TEXT PRIMARY KEY,
@@ -430,7 +430,7 @@ CREATE TABLE forms (
     workspace_id TEXT REFERENCES workspaces(id) ON DELETE CASCADE,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
-  , creator_id TEXT, visibility TEXT, is_pinned INTEGER DEFAULT 0, is_trash INTEGER DEFAULT 0, source TEXT, dek TEXT, is_multiple INTEGER DEFAULT 0, fields TEXT, is_published INTEGER DEFAULT 1, metadata TEXT, status TEXT, settings TEXT, comments_enabled INTEGER DEFAULT 1, deleted_at TEXT, is_poll INTEGER NOT NULL DEFAULT 0, poll_public_votes INTEGER NOT NULL DEFAULT 0, poll_public_identity INTEGER NOT NULL DEFAULT 0, allow_response_edit INTEGER DEFAULT 1, allow_multiple_submissions INTEGER DEFAULT 0);
+  , creator_id TEXT, visibility TEXT, is_pinned INTEGER DEFAULT 0, is_trash INTEGER DEFAULT 0, source TEXT, dek TEXT, is_multiple INTEGER DEFAULT 0, fields TEXT, is_published INTEGER DEFAULT 1, is_guest INTEGER DEFAULT 0, metadata TEXT, status TEXT, settings TEXT, comments_enabled INTEGER DEFAULT 1, deleted_at TEXT, is_poll INTEGER NOT NULL DEFAULT 0, poll_public_votes INTEGER NOT NULL DEFAULT 0, poll_public_identity INTEGER NOT NULL DEFAULT 0, allow_response_edit INTEGER DEFAULT 1, allow_multiple_submissions INTEGER DEFAULT 0);
 
 CREATE TABLE goals (
     id TEXT PRIMARY KEY,
@@ -446,7 +446,7 @@ CREATE TABLE goals (
     tags TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
-  , project_id TEXT, metadata TEXT, is_trashed INTEGER DEFAULT 0, comments_enabled INTEGER DEFAULT 1, deleted_at TEXT, is_encrypted INTEGER DEFAULT 0);
+  , project_id TEXT, metadata TEXT, is_trashed INTEGER DEFAULT 0, comments_enabled INTEGER DEFAULT 1, deleted_at TEXT, is_encrypted INTEGER DEFAULT 0, is_guest INTEGER DEFAULT 0);
 
 CREATE TABLE ideas (
     id TEXT PRIMARY KEY,
@@ -464,7 +464,7 @@ CREATE TABLE ideas (
     tags TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
-  , project_id TEXT, metadata TEXT, format TEXT, is_public INTEGER DEFAULT 0, is_encrypted INTEGER DEFAULT 0, is_agentic INTEGER DEFAULT 0, dek TEXT, article TEXT, crdt TEXT, attachments TEXT, parent_note_id TEXT, status TEXT, comments_enabled INTEGER DEFAULT 1, deleted_at TEXT);
+  , project_id TEXT, metadata TEXT, format TEXT, is_public INTEGER DEFAULT 0, is_guest INTEGER DEFAULT 0, is_encrypted INTEGER DEFAULT 0, is_agentic INTEGER DEFAULT 0, dek TEXT, article TEXT, crdt TEXT, attachments TEXT, parent_note_id TEXT, status TEXT, comments_enabled INTEGER DEFAULT 1, deleted_at TEXT);
 
 CREATE TABLE join_requests (
     id TEXT PRIMARY KEY,

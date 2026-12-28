@@ -113,6 +113,7 @@ function IdeaComposerContent({
       content: String(v.content),
       tags: v.tags,
       isPublic: v.isPublic,
+      isGuest: v.isPublic,
       workspaceId: v.workspaceId,
       updatedAt: new Date().toISOString(),
       localOnly: true,

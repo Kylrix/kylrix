@@ -322,7 +322,7 @@ async function syncGoal(entry: PendingEntry, row: LocalGoal | null): Promise<Syn
   }
   if (!row) return {}
   const patch = pendingPatchOf(row)
-  const share = Boolean(row.shareChanged) || patchTouches(patch, 'isPublic')
+  const share = Boolean(row.shareChanged) || patchTouches(patch, 'isPublic', 'isGuest')
   const reminder = Boolean(row.reminderChanged) || patchTouches(patch, 'reminderEnabled')
   if (isUnsyncedCreate('goal', row)) {
     const created = resultOf(
@@ -448,6 +448,7 @@ async function syncIdea(entry: PendingEntry, row: LocalIdea | null): Promise<Syn
     content?: string
     isPinned?: boolean
     isPublic?: boolean
+    isGuest?: boolean
     isPublished?: boolean
     isArticle?: boolean
     tags?: string[]
@@ -456,6 +457,7 @@ async function syncIdea(entry: PendingEntry, row: LocalIdea | null): Promise<Syn
   if (patchHas(patch, 'content')) payload.content = row.content
   if (patchHas(patch, 'isPinned')) payload.isPinned = row.isPinned
   if (patchHas(patch, 'isPublic')) payload.isPublic = row.isPublic
+  if (patchHas(patch, 'isGuest')) payload.isGuest = row.isGuest
   if (patchHas(patch, 'isPublished')) payload.isPublished = row.isPublished
   if (patchHas(patch, 'isArticle')) payload.isArticle = row.isArticle
   if (patchHas(patch, 'tags')) payload.tags = row.tags
@@ -472,7 +474,7 @@ async function syncEvent(entry: PendingEntry, row: LocalEvent | null): Promise<S
   }
   if (!row) return {}
   const patch = pendingPatchOf(row)
-  const share = Boolean(row.shareChanged) || patchTouches(patch, 'isPublic')
+  const share = Boolean(row.shareChanged) || patchTouches(patch, 'isPublic', 'isGuest')
   const reminder = Boolean(row.reminderChanged) || patchTouches(patch, 'reminderEnabled')
   if (isUnsyncedCreate('event', row)) {
     const created = resultOf(
@@ -597,7 +599,7 @@ async function syncForm(entry: PendingEntry, row: LocalForm | null): Promise<Syn
     required: field.required,
     options: field.options,
   }))
-  const share = Boolean(row.shareChanged) || patchTouches(patch, 'isPublic')
+  const share = Boolean(row.shareChanged) || patchTouches(patch, 'isPublic', 'isGuest')
   const closedTouched = patchTouches(patch, 'isClosed')
   const isPoll = Boolean(row.isPoll)
   const pollPublicVotes = isPoll && Boolean(row.pollPublicVotes)
@@ -764,7 +766,7 @@ async function syncFlow(entry: PendingEntry, row: LocalFlow | null): Promise<Syn
   }
   if (!row) return {}
   const patch = pendingPatchOf(row)
-  const share = Boolean(row.shareChanged) || patchTouches(patch, 'isPublic')
+  const share = Boolean(row.shareChanged) || patchTouches(patch, 'isPublic', 'isGuest')
   if (isUnsyncedCreate('flow', row)) {
     const created = resultOf(
       await createFlow({

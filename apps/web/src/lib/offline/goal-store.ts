@@ -60,6 +60,7 @@ export function buildLocalGoal(input: {
     workspaceId: input.workspaceId ?? null,
     tags: input.tags ?? [],
     isPublic: false,
+    isGuest: false,
     isPublished: false,
     isEncrypted: false,
     reminderEnabled: true,
@@ -75,7 +76,7 @@ export function buildPendingGoalUpdate(
   patch: Partial<
     Pick<
       Goal,
-      'title' | 'description' | 'status' | 'priority' | 'dueDate' | 'tags' | 'isPublic' | 'reminderEnabled'
+      'title' | 'description' | 'status' | 'priority' | 'dueDate' | 'tags' | 'isPublic' | 'isGuest' | 'reminderEnabled'
     >
   >,
   shareChanged = false,
@@ -84,10 +85,12 @@ export function buildPendingGoalUpdate(
     patch.reminderEnabled !== undefined
       ? patch.reminderEnabled !== goal.reminderEnabled
       : Boolean(goal.reminderChanged)
+  const shared = patch.isPublic !== undefined ? patch.isPublic : patch.isGuest
+  const nextPatch = shared !== undefined ? { ...patch, isPublic: shared, isGuest: shared } : patch
   return {
     ...goal,
-    ...patch,
-    ...capturePendingPatch(goal, patch),
+    ...nextPatch,
+    ...capturePendingPatch(goal, nextPatch),
     updatedAt: new Date().toISOString(),
     localOnly: true,
     pendingAction: goal.localOnly && goal.pendingAction === 'create' ? 'create' : 'update',

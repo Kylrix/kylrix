@@ -27,6 +27,7 @@ export type Form = {
   title: string
   description: string
   isPublic: boolean
+  isGuest: boolean
   isPublished: boolean
   isClosed: boolean
   isPoll: boolean
@@ -210,6 +211,7 @@ export const __serverFn_listForms_handler = async (): Promise<Form[]> => {
       fields: forms.fields,
       schemaJson: forms.schemaJson,
       isPublic: forms.isPublic,
+      isGuest: forms.isGuest,
       isPublished: forms.isPublished,
       isClosed: forms.isClosed,
       isPoll: forms.isPoll,
@@ -253,6 +255,7 @@ export const __serverFn_listForms_handler = async (): Promise<Form[]> => {
     title: row.title,
     description: row.description ?? '',
     isPublic: Boolean(row.isPublic),
+    isGuest: Boolean(row.isGuest),
     isPublished: Boolean(row.isPublished),
     isClosed: Boolean(row.isClosed),
     isPoll: Boolean(row.isPoll),
@@ -341,6 +344,7 @@ export const __serverFn_createForm_handler = async ({ data }: { data: ReturnType
             userId: forms.userId,
             workspaceId: forms.workspaceId,
             isPublic: forms.isPublic,
+            isGuest: forms.isGuest,
             isPublished: forms.isPublished,
             isClosed: forms.isClosed,
             status: forms.status,
@@ -421,6 +425,7 @@ export const __serverFn_createForm_handler = async ({ data }: { data: ReturnType
         fields: pollFieldsJson,
         schemaJson: JSON.stringify({ fields }),
         isPublic: false,
+        isGuest: false,
         isPublished: false,
         isClosed: false,
         isPoll: data.isPoll,
@@ -476,6 +481,7 @@ export const __serverFn_createForm_handler = async ({ data }: { data: ReturnType
       title: data.title,
       description: data.description,
       isPublic: Boolean(existing?.isPublic),
+      isGuest: Boolean(existing?.isGuest),
       isPublished: Boolean(existing?.isPublished),
       isClosed: Boolean(existing?.isClosed),
       isPoll: data.isPoll,
@@ -503,6 +509,7 @@ export const __serverFn_createForm_handler = async ({ data }: { data: ReturnType
         title: form.title,
         description: form.description,
         isPublic: form.isPublic,
+        isGuest: form.isGuest,
         isPublished: form.isPublished,
         isClosed: form.isClosed,
         isPoll: form.isPoll,
@@ -596,6 +603,7 @@ export const __serverFn_getFormDetail_handler = async ({ data }: { data: ReturnT
       title: row.title,
       description: row.description ?? '',
       isPublic: Boolean(row.isPublic),
+      isGuest: Boolean(row.isGuest),
       isPublished: Boolean(row.isPublished),
       isClosed: Boolean(row.isClosed),
       isPoll: Boolean(row.isPoll),
@@ -858,6 +866,7 @@ export const __serverFn_setFormPublic_handler = async ({ data }: { data: ReturnT
         workspaceId: forms.workspaceId,
         isTrash: forms.isTrash,
         isClosed: forms.isClosed,
+        isGuest: forms.isGuest,
         deletedAt: forms.deletedAt,
         updatedAt: forms.updatedAt,
       })
@@ -881,6 +890,7 @@ export const __serverFn_setFormPublic_handler = async ({ data }: { data: ReturnT
       .update(forms)
       .set({
         isPublic: data.isPublic,
+        isGuest: data.isPublic,
         status,
         updatedAt: now,
       })
@@ -896,11 +906,12 @@ export const __serverFn_setFormPublic_handler = async ({ data }: { data: ReturnT
       payload: {
         id: data.id,
         isPublic: data.isPublic,
+        isGuest: data.isPublic,
         status,
         updatedAt: now,
       },
     })
-    return { id: data.id, isPublic: data.isPublic, updatedAt: now }
+    return { id: data.id, isPublic: data.isPublic, isGuest: data.isPublic, updatedAt: now }
   }
 export const setFormPublic = createServerFn({ method: 'POST' }).validator(__serverFn_setFormPublic_validator).handler(__serverFn_setFormPublic_handler)
 
@@ -1125,6 +1136,7 @@ export const __serverFn_setFormClosed_handler = async ({ data }: { data: ReturnT
         userId: forms.userId,
         workspaceId: forms.workspaceId,
         isPublic: forms.isPublic,
+        isGuest: forms.isGuest,
         isPublished: forms.isPublished,
         isTrash: forms.isTrash,
         deletedAt: forms.deletedAt,
@@ -1223,7 +1235,7 @@ export const __serverFn_getPublicForm_handler = async ({ data }: { data: ReturnT
       .where(and(eq(forms.id, data.id), eq(forms.isTrash, false)))
       .limit(1)
     const row = rows.at(0)
-    if (!row || !row.isPublic) return null
+    if (!row || (!row.isPublic && !row.isGuest)) return null
 
     const fields = parseFields(row.fields, row.schemaJson)
     const isPoll = Boolean(row.isPoll)
@@ -1268,6 +1280,7 @@ export const __serverFn_getPublicFormSubmission_handler = async ({
     .select({
       id: forms.id,
       isPublic: forms.isPublic,
+      isGuest: forms.isGuest,
       isPublished: forms.isPublished,
       isTrash: forms.isTrash,
       allowResponseEdit: forms.allowResponseEdit,
@@ -1276,7 +1289,7 @@ export const __serverFn_getPublicFormSubmission_handler = async ({
     .where(eq(forms.id, data.formId))
     .limit(1)
   const form = rows.at(0)
-  if (!form || form.isTrash || !form.isPublic) return null
+  if (!form || form.isTrash || (!form.isPublic && !form.isGuest)) return null
 
   const headers = getRequestHeaders()
   const userId = await currentUserId()
@@ -1349,6 +1362,7 @@ export const __serverFn_submitFormResponse_handler = async ({
       fields: forms.fields,
       schemaJson: forms.schemaJson,
       isPublic: forms.isPublic,
+      isGuest: forms.isGuest,
       isPublished: forms.isPublished,
       isClosed: forms.isClosed,
       isPoll: forms.isPoll,
@@ -1362,7 +1376,7 @@ export const __serverFn_submitFormResponse_handler = async ({
     .limit(1)
   const form = rows.at(0)
   if (!form || form.isTrash) throw new Error('Form not found')
-  if (!form.isPublic) throw new Error('This form is not open')
+  if (!form.isPublic && !form.isGuest) throw new Error('This form is not open')
   if (form.isClosed) throw new Error('This form is closed')
 
   const fields = parseFields(form.fields, form.schemaJson)

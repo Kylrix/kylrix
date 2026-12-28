@@ -43,6 +43,7 @@ export function buildLocalIdea(input: {
   workspaceId?: string | null
   isArticle?: boolean
   isPublic?: boolean
+  isGuest?: boolean
   isPublished?: boolean
 }): LocalIdea {
   const content = String(input.content ?? '')
@@ -60,7 +61,8 @@ export function buildLocalIdea(input: {
     isPinned: false,
     isLocked: false,
     isEncrypted: false,
-    isPublic: Boolean(input.isPublic),
+    isPublic: Boolean(input.isPublic ?? input.isGuest),
+    isGuest: Boolean(input.isGuest ?? input.isPublic),
     isPublished: Boolean(input.isPublished),
     isArticle: Boolean(input.isArticle),
     workspaceId: input.workspaceId ?? null,
@@ -74,13 +76,15 @@ export function buildLocalIdea(input: {
 export function buildPendingIdeaUpdate(
   idea: Idea & { localOnly?: boolean; pendingAction?: 'create' | 'update' },
   patch: Partial<
-    Pick<Idea, 'title' | 'content' | 'tags' | 'isPinned' | 'isPublic' | 'isPublished' | 'isArticle'>
+    Pick<Idea, 'title' | 'content' | 'tags' | 'isPinned' | 'isPublic' | 'isGuest' | 'isPublished' | 'isArticle'>
   >,
 ): LocalIdea {
+  const shared = patch.isPublic !== undefined ? patch.isPublic : patch.isGuest
+  const nextPatch = shared !== undefined ? { ...patch, isPublic: shared, isGuest: shared } : patch
   return {
     ...idea,
-    ...patch,
-    ...capturePendingPatch(idea, patch),
+    ...nextPatch,
+    ...capturePendingPatch(idea, nextPatch),
     updatedAt: new Date().toISOString(),
     localOnly: true,
     pendingAction: idea.localOnly && idea.pendingAction === 'create' ? 'create' : 'update',

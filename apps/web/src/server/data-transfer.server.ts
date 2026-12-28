@@ -105,6 +105,31 @@ function bool(value: unknown): boolean {
   return value === true || value === 1
 }
 
+function metadataIsPublic(raw: string | null): boolean {
+  if (!raw) return false
+  try {
+    const value: unknown = JSON.parse(raw)
+    return Boolean(
+      value && typeof value === 'object' && (value as { isPublic?: unknown }).isPublic === true,
+    )
+  } catch {
+    return false
+  }
+}
+
+function goalMetadataWithSharing(raw: string | null, isPublic: boolean): string | null {
+  if (!raw) return isPublic ? JSON.stringify({ isPublic: true }) : raw
+  try {
+    const value: unknown = JSON.parse(raw)
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      return JSON.stringify({ ...(value as Record<string, unknown>), isPublic })
+    }
+  } catch {
+    return raw
+  }
+  return raw
+}
+
 function stampDates(row: Row): { createdAt: string; updatedAt: string } {
   const now = new Date().toISOString()
   return {
@@ -189,7 +214,8 @@ export const __serverFn_importAccountData_handler = async ({ data }: { data: Ret
               summary: nullableStr(row.summary),
               isLocked: bool(row.isLocked),
               isPublished: bool(row.isPublished),
-              isPublic: bool(row.isPublic),
+              isPublic: bool(row.isPublic) || bool(row.isGuest),
+              isGuest: bool(row.isPublic) || bool(row.isGuest),
               isPinned: bool(row.isPinned),
               isTrashed: bool(row.isTrashed),
               isWorkspace: false,
@@ -204,6 +230,9 @@ export const __serverFn_importAccountData_handler = async ({ data }: { data: Ret
             })
           } else if (kind === 'goals') {
             const id = await nextId('goals', str(row.id))
+            const rawMetadata = nullableStr(row.metadata)
+            const shared =
+              bool(row.isGuest) || bool(row.isPublic) || metadataIsPublic(rawMetadata)
             await db.insert(goals).values({
               id,
               userId,
@@ -217,7 +246,8 @@ export const __serverFn_importAccountData_handler = async ({ data }: { data: Ret
               workspaceId: null,
               projectId: null,
               tags: nullableStr(row.tags),
-              metadata: nullableStr(row.metadata),
+              metadata: goalMetadataWithSharing(rawMetadata, shared),
+              isGuest: shared,
               isTrashed: bool(row.isTrashed),
               createdAt: dates.createdAt,
               updatedAt: dates.updatedAt,
@@ -233,7 +263,8 @@ export const __serverFn_importAccountData_handler = async ({ data }: { data: Ret
               endTime: nullableStr(row.endTime) ?? str(row.startTime, dates.createdAt),
               location: nullableStr(row.location),
               isAllDay: bool(row.isAllDay),
-              isPublic: bool(row.isPublic),
+              isPublic: bool(row.isPublic) || bool(row.isGuest),
+              isGuest: bool(row.isPublic) || bool(row.isGuest),
               isWorkspace: false,
               workspaceId: null,
               metadata: nullableStr(row.metadata),
@@ -256,7 +287,8 @@ export const __serverFn_importAccountData_handler = async ({ data }: { data: Ret
               description: str(row.description) || '',
               schemaJson: nullableStr(row.schemaJson),
               fields: nullableStr(row.fields),
-              isPublic: bool(row.isPublic),
+              isPublic: bool(row.isPublic) || bool(row.isGuest),
+              isGuest: bool(row.isPublic) || bool(row.isGuest),
               isPublished: bool(row.isPublished),
               isClosed: bool(row.isClosed),
               isPoll: bool(row.isPoll),
@@ -286,6 +318,7 @@ export const __serverFn_importAccountData_handler = async ({ data }: { data: Ret
               flowKind: nullableStr(row.flowKind) ?? 'automation',
               reviewStatus: nullableStr(row.reviewStatus) ?? 'approved',
               isPublic: false,
+              isGuest: false,
               ownerId: userId,
               installCount: 0,
               version: 1,

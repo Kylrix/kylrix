@@ -32,6 +32,7 @@ export type Flow = {
   description: string
   kind: string
   isPublic: boolean
+  isGuest: boolean
   isPublished: boolean
   workspaceId: string | null
   reviewStatus: string | null
@@ -152,6 +153,7 @@ export async function listFlowsForUser(userId: string, limit?: number): Promise<
       description: workflows.description,
       kind: workflows.flowKind,
       isPublic: workflows.isPublic,
+      isGuest: workflows.isGuest,
       isPublished: workflows.isPublished,
       metadata: workflows.metadata,
       reviewStatus: workflows.reviewStatus,
@@ -208,6 +210,7 @@ export async function listFlowsForUser(userId: string, limit?: number): Promise<
     description: row.description ?? '',
     kind: row.kind ?? 'automation',
     isPublic: Boolean(row.isPublic),
+    isGuest: Boolean(row.isGuest),
     isPublished: Boolean(row.isPublished),
     workspaceId: flowWorkspaceIdFromMetadata(row.metadata),
     reviewStatus: row.reviewStatus,
@@ -337,6 +340,7 @@ export function toFlowDetail(row: typeof workflows.$inferSelect, isOwner: boolea
     description: row.description ?? '',
     kind: row.flowKind ?? 'automation',
     isPublic: Boolean(row.isPublic),
+    isGuest: Boolean(row.isGuest),
     isPublished: Boolean(row.isPublished),
     workspaceId: flowWorkspaceIdFromMetadata(row.metadata),
     reviewStatus: row.reviewStatus,
@@ -383,7 +387,7 @@ export const __serverFn_getPublicFlow_handler = async ({ data }: { data: ReturnT
       .where(
         and(
           or(eq(workflows.id, data.id), eq(workflows.workflowId, data.id)),
-          or(eq(workflows.isPublic, true), eq(workflows.isPublished, true)),
+          or(eq(workflows.isPublic, true), eq(workflows.isGuest, true), eq(workflows.isPublished, true)),
           eq(workflows.isTrash, false),
         ),
       )
@@ -397,6 +401,7 @@ export const __serverFn_getPublicFlow_handler = async ({ data }: { data: ReturnT
       description: row.description ?? '',
       kind: row.flowKind ?? 'automation',
       isPublic: Boolean(row.isPublic),
+      isGuest: Boolean(row.isGuest),
       isPublished: Boolean(row.isPublished),
       workspaceId: flowWorkspaceIdFromMetadata(row.metadata),
       reviewStatus: row.reviewStatus,
@@ -571,6 +576,7 @@ export const __serverFn_createFlow_handler = async ({ data }: { data: ReturnType
       flowKind: data.kind,
       reviewStatus: 'approved',
       isPublic: false,
+      isGuest: false,
       ownerId: userId,
       installCount: 0,
       version: 1,
@@ -594,6 +600,7 @@ export const __serverFn_createFlow_handler = async ({ data }: { data: ReturnType
         description: inserted.description,
         kind: inserted.flowKind,
         isPublic: false,
+        isGuest: false,
         workspaceId,
         createdAt: now,
         updatedAt: now,
@@ -779,7 +786,7 @@ export const __serverFn_setFlowPublic_handler = async ({ data }: { data: ReturnT
     const now = new Date().toISOString()
     await db
       .update(workflows)
-      .set({ isPublic: data.isPublic, updatedAt: now })
+      .set({ isPublic: data.isPublic, isGuest: data.isPublic, updatedAt: now })
       .where(eq(workflows.id, row.id))
     await broadcastRealtimeEvent({
       userId,
@@ -787,11 +794,12 @@ export const __serverFn_setFlowPublic_handler = async ({ data }: { data: ReturnT
       rowId: row.id,
       action: 'update',
       tableId: 'workflows',
-      payload: { id: row.id, isPublic: data.isPublic, updatedAt: now },
+      payload: { id: row.id, isPublic: data.isPublic, isGuest: data.isPublic, updatedAt: now },
     })
     return {
       id: row.id,
       isPublic: data.isPublic,
+      isGuest: data.isPublic,
       isPublished: Boolean(row.isPublished),
       updatedAt: now,
     }
@@ -975,6 +983,7 @@ export const __serverFn_listSharedFlows_handler = async (): Promise<Flow[]> => {
         description: workflows.description,
         kind: workflows.flowKind,
         isPublic: workflows.isPublic,
+        isGuest: workflows.isGuest,
         isPublished: workflows.isPublished,
         metadata: workflows.metadata,
         reviewStatus: workflows.reviewStatus,
@@ -988,7 +997,7 @@ export const __serverFn_listSharedFlows_handler = async (): Promise<Flow[]> => {
       .from(workflows)
       .where(
         and(
-          eq(workflows.isPublic, true),
+          or(eq(workflows.isPublic, true), eq(workflows.isGuest, true)),
           eq(workflows.isTrash, false),
           ne(workflows.ownerId, userId),
         ),
@@ -1003,6 +1012,7 @@ export const __serverFn_listSharedFlows_handler = async (): Promise<Flow[]> => {
       description: row.description ?? '',
       kind: row.kind ?? 'automation',
       isPublic: Boolean(row.isPublic),
+      isGuest: Boolean(row.isGuest),
       isPublished: Boolean(row.isPublished),
       workspaceId: flowWorkspaceIdFromMetadata(row.metadata),
       reviewStatus: row.reviewStatus,

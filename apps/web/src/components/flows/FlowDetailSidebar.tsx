@@ -45,6 +45,7 @@ function flowViewFromLocal(local: LocalFlow): FlowView {
     kind: local.kind,
     workspaceId: local.workspaceId ?? null,
     isPublic: local.isPublic,
+    isGuest: Boolean(local.isGuest),
     isPublished: local.isPublished,
     reviewStatus: local.reviewStatus,
     stepCount: local.stepCount,

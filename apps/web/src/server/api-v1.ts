@@ -239,6 +239,7 @@ function buildApiRealtimePayload(
       isLocked: Boolean(row.isLocked),
       isEncrypted: Boolean(row.isEncrypted),
       isPublic: Boolean(row.isPublic),
+      isGuest: Boolean(row.isGuest),
       isPublished: Boolean(row.isPublished),
       workspaceId: row.workspaceId ?? null,
       createdAt: row.createdAt,
@@ -257,6 +258,8 @@ function buildApiRealtimePayload(
       completedAt: row.completedAt ?? null,
       tags: realtimeTags(row.tags),
       isEncrypted: Boolean(row.isEncrypted),
+      isPublic: parseJsonMeta(typeof row.metadata === 'string' ? row.metadata : null).isPublic === true,
+      isGuest: Boolean(row.isGuest),
       reminderEnabled: row.reminderEnabled !== false,
       workspaceId: row.workspaceId ?? null,
       createdAt: row.createdAt,
@@ -276,6 +279,7 @@ function buildApiRealtimePayload(
       meetingUrl: row.meetingUrl ?? null,
       isAllDay: Boolean(row.isAllDay),
       isPublic: Boolean(row.isPublic),
+      isGuest: Boolean(row.isGuest),
       reminderEnabled: row.reminderEnabled !== false,
       workspaceId: row.workspaceId ?? null,
       createdAt: row.createdAt,
@@ -288,6 +292,8 @@ function buildApiRealtimePayload(
     id,
     title: str(row.title),
     description: str(row.description),
+    isPublic: Boolean(row.isPublic),
+    isGuest: Boolean(row.isGuest),
     isPublished: Boolean(row.isPublished),
     isClosed: Boolean(row.isClosed),
     status: str(row.status) || 'draft',
@@ -1382,6 +1388,7 @@ export async function apiListIdeas(userId: string, opts: ListOptions = {}) {
     isLocked: Boolean(row.isLocked),
     isEncrypted: Boolean(row.isEncrypted),
     isPublic: Boolean(row.isPublic),
+    isGuest: Boolean(row.isGuest),
     isPublished: Boolean(row.isPublished),
     isArticle: Boolean(row.isArticle),
     workspaceId: row.workspaceId,
@@ -1403,7 +1410,13 @@ export async function apiCreateIdea(
     throw new ApiError(403, 'You do not have access to that workspace')
   }
   const tags = Array.isArray(body.tags) ? body.tags.filter((t): t is string => typeof t === 'string') : []
-  const isPublic = bool(body.isPublic)
+  const isPublic =
+    body.isPublic !== undefined
+      ? bool(body.isPublic)
+      : body.isGuest !== undefined
+        ? bool(body.isGuest)
+        : false
+  const isGuest = isPublic
   const isPublished = bool(body.isPublished)
   const isArticle = bool(body.isArticle)
 
@@ -1418,6 +1431,7 @@ export async function apiCreateIdea(
     tags: tags.length > 0 ? JSON.stringify(tags) : null,
     isPublished,
     isPublic,
+    isGuest,
     isArticle,
     isWorkspace: Boolean(workspaceId),
     workspaceId,
@@ -1449,6 +1463,7 @@ export async function apiCreateIdea(
       isLocked: false,
       isEncrypted: false,
       isPublic,
+      isGuest,
       isPublished,
       isArticle,
       workspaceId,
@@ -1460,7 +1475,7 @@ export async function apiCreateIdea(
   if (isPublished) {
     await syncPublishedObjectToFeed({ ownerId: userId, sourceKind: 'idea', sourceId: id, published: true })
   }
-  return { id, title: resolvedTitle, content, tags, isPublic, isPublished, isArticle, workspaceId, createdAt: now, updatedAt: now }
+  return { id, title: resolvedTitle, content, tags, isPublic, isGuest, isPublished, isArticle, workspaceId, createdAt: now, updatedAt: now }
 }
 
 export async function apiGetIdea(userId: string, id: string, actor?: BearerAuth | null) {
@@ -1520,6 +1535,7 @@ export async function apiGetIdea(userId: string, id: string, actor?: BearerAuth 
     isLocked: Boolean(row.isLocked),
     isEncrypted: Boolean(row.isEncrypted),
     isPublic: Boolean(row.isPublic),
+    isGuest: Boolean(row.isGuest),
     isPublished: Boolean(row.isPublished),
     isArticle: Boolean(row.isArticle),
     workspaceId: row.workspaceId,
@@ -1580,7 +1596,11 @@ export async function apiUpdateIdea(
   if (body.content !== undefined) patch.content = str(body.content)
   if (body.isPinned !== undefined) patch.isPinned = bool(body.isPinned)
   if (body.isArticle !== undefined) patch.isArticle = bool(body.isArticle)
-  if (body.isPublic !== undefined) patch.isPublic = bool(body.isPublic)
+  if (body.isPublic !== undefined || body.isGuest !== undefined) {
+    const shared = body.isPublic !== undefined ? bool(body.isPublic) : bool(body.isGuest)
+    patch.isPublic = shared
+    patch.isGuest = shared
+  }
   if (body.isPublished !== undefined) patch.isPublished = bool(body.isPublished)
   if (body.tags !== undefined) {
     const tags = Array.isArray(body.tags)
@@ -1594,6 +1614,8 @@ export async function apiUpdateIdea(
     patch.isPublished !== undefined ? Boolean(patch.isPublished) : Boolean(row.isPublished)
   const isPublicNow =
     patch.isPublic !== undefined ? Boolean(patch.isPublic) : Boolean(row.isPublic)
+  const isGuestNow =
+    patch.isGuest !== undefined ? Boolean(patch.isGuest) : Boolean(row.isGuest)
   if (
     patch.isPublished !== undefined ||
     (Boolean(row.isPublished) &&
@@ -1610,6 +1632,7 @@ export async function apiUpdateIdea(
     id,
     updatedAt: patch.updatedAt,
     isPublic: isPublicNow,
+    isGuest: isGuestNow,
     isPublished: publishedNow,
     isArticle: patch.isArticle ?? row.isArticle,
   }
@@ -1684,6 +1707,8 @@ export async function apiListGoals(userId: string, opts: ListOptions & { status?
     completedAt: row.completedAt,
     tags: parseTags(row.tags),
     isEncrypted: Boolean(row.isEncrypted),
+    isPublic: parseJsonMeta(row.metadata).isPublic === true,
+    isGuest: Boolean(row.isGuest),
     workspaceId: row.workspaceId,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -1723,6 +1748,7 @@ export async function apiCreateGoal(
     dueDate,
     isWorkspace: Boolean(workspaceId),
     workspaceId,
+    isGuest: false,
     tags: tags.length > 0 ? JSON.stringify(tags) : null,
     createdAt: now,
     updatedAt: now,
@@ -1754,6 +1780,8 @@ export async function apiCreateGoal(
       completedAt: null,
       tags,
       isEncrypted: false,
+      isPublic: false,
+      isGuest: false,
       reminderEnabled: true,
       workspaceId,
       createdAt: now,
@@ -1822,6 +1850,8 @@ export async function apiGetGoal(userId: string, id: string, actor?: BearerAuth 
     completedAt: row.completedAt,
     tags: parseTags(row.tags),
     isEncrypted: Boolean(row.isEncrypted),
+    isPublic: parseJsonMeta(row.metadata).isPublic === true,
+    isGuest: Boolean(row.isGuest),
     workspaceId: row.workspaceId,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -1894,10 +1924,12 @@ export async function apiUpdateGoal(
       : []
     patch.tags = JSON.stringify(tags)
   }
-  if (body.isPublic !== undefined) {
+  if (body.isPublic !== undefined || body.isGuest !== undefined) {
+    const shared = body.isPublic !== undefined ? bool(body.isPublic) : bool(body.isGuest)
     const metadata = parseJsonMeta(row.metadata)
-    metadata.isPublic = bool(body.isPublic)
+    metadata.isPublic = shared
     patch.metadata = JSON.stringify(metadata)
+    patch.isGuest = shared
   }
   await db.update(goals).set(patch).where(eq(goals.id, id))
   await syncGoalReminder(row.userId, id)
@@ -1906,7 +1938,8 @@ export async function apiUpdateGoal(
     else await unpublishObjectForUser(row.userId, 'goal', id)
   }
   await emitFlowWrite(surface, row.userId, 'goal', 'updated', id, { ...row, ...patch }, row.workspaceId)
-  return { id, title: row.title, updatedAt: now }
+  const sharedNow = patch.isGuest !== undefined ? Boolean(patch.isGuest) : Boolean(row.isGuest)
+  return { id, title: row.title, isPublic: sharedNow, isGuest: sharedNow, updatedAt: now }
 }
 
 export async function apiDeleteGoal(
@@ -1965,6 +1998,7 @@ export async function apiListEvents(userId: string, opts: ListOptions = {}) {
     meetingUrl: row.meetingUrl,
     isAllDay: Boolean(row.isAllDay),
     isPublic: Boolean(row.isPublic),
+    isGuest: Boolean(row.isGuest),
     workspaceId: row.workspaceId,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -2001,6 +2035,8 @@ export async function apiCreateEvent(
     location,
     meetingUrl,
     isAllDay,
+    isPublic: false,
+    isGuest: false,
     isWorkspace: Boolean(workspaceId),
     workspaceId,
     isDeleted: false,
@@ -2035,6 +2071,7 @@ export async function apiCreateEvent(
       meetingUrl,
       isAllDay,
       isPublic: false,
+      isGuest: false,
       reminderEnabled: true,
       workspaceId,
       createdAt: now,
@@ -2110,6 +2147,7 @@ export async function apiGetEvent(userId: string, id: string, actor?: BearerAuth
     meetingUrl: row.meetingUrl,
     isAllDay: Boolean(row.isAllDay),
     isPublic: Boolean(row.isPublic),
+    isGuest: Boolean(row.isGuest),
     workspaceId: row.workspaceId,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -2150,7 +2188,11 @@ export async function apiUpdateEvent(
     if (meetingUrl) patch.meetingUrl = meetingUrl
   }
   if (body.isAllDay !== undefined) patch.isAllDay = bool(body.isAllDay)
-  if (body.isPublic !== undefined) patch.isPublic = bool(body.isPublic)
+  if (body.isPublic !== undefined || body.isGuest !== undefined) {
+    const shared = body.isPublic !== undefined ? bool(body.isPublic) : bool(body.isGuest)
+    patch.isPublic = shared
+    patch.isGuest = shared
+  }
 
   await db.update(events).set(patch).where(eq(events.id, existing.id))
   await syncEventReminder(existing.creatorId, existing.id)
@@ -3201,6 +3243,7 @@ export async function apiListForms(userId: string, opts: ListOptions = {}) {
       title: row.title,
       description: row.description ?? '',
       isPublic: Boolean(row.isPublic),
+      isGuest: Boolean(row.isGuest),
       isPublished: Boolean(row.isPublished),
       isClosed: Boolean(row.isClosed),
       isPoll: Boolean(row.isPoll),
@@ -3331,6 +3374,7 @@ export async function apiGetForm(userId: string, id: string, actor?: BearerAuth 
     title: row.title,
     description: row.description ?? '',
     isPublic: Boolean(row.isPublic),
+    isGuest: Boolean(row.isGuest),
     isPublished: Boolean(row.isPublished),
     isClosed: Boolean(row.isClosed),
     isPoll: Boolean(row.isPoll),
@@ -3387,6 +3431,7 @@ export async function apiCreateForm(
     fields: JSON.stringify(fields),
     schemaJson: JSON.stringify({ fields }),
     isPublic: false,
+    isGuest: false,
     isPublished: false,
     isClosed: false,
     isPoll,
@@ -3466,14 +3511,22 @@ export async function apiUpdateForm(
     patch.schemaJson = JSON.stringify({ fields })
   }
 
-  const isPublic = body.isPublic !== undefined ? bool(body.isPublic) : Boolean(row.isPublic)
+  const shareTouched = body.isPublic !== undefined || body.isGuest !== undefined
+  const isPublic = shareTouched
+    ? body.isPublic !== undefined
+      ? bool(body.isPublic)
+      : bool(body.isGuest)
+    : Boolean(row.isPublic)
   const published =
     body.isPublished !== undefined ? bool(body.isPublished) : Boolean(row.isPublished)
   const closed = body.isClosed !== undefined ? bool(body.isClosed) : Boolean(row.isClosed)
-  if (body.isPublic !== undefined) patch.isPublic = isPublic
+  if (shareTouched) {
+    patch.isPublic = isPublic
+    patch.isGuest = isPublic
+  }
   if (body.isPublished !== undefined) patch.isPublished = published
   if (body.isClosed !== undefined) patch.isClosed = closed
-  if (body.isPublic !== undefined || body.isPublished !== undefined || body.isClosed !== undefined) {
+  if (shareTouched || body.isPublished !== undefined || body.isClosed !== undefined) {
     patch.status = closed ? 'closed' : isPublic ? 'published' : 'draft'
   }
 
@@ -4138,6 +4191,7 @@ export async function apiCreateFlow(userId: string, body: Record<string, unknown
     flowKind: kind,
     reviewStatus: 'approved',
     isPublic: false,
+    isGuest: false,
     ownerId: userId,
     installCount: 0,
     version: 1,
