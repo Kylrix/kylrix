@@ -694,5 +694,5 @@ body {
 }
 
 .inbox-mosaic {
-  background-color: #000;
+  background-color: var(--ob-canvas);
 }

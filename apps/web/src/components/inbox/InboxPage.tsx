@@ -2323,8 +2323,8 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
         onContextMenu={(event) => openConversationMenu(event, conversation)}
         className={`flex w-full items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left transition-colors ${
           isSelected
-            ? 'border-white/20 bg-[var(--ob-canvas)]'
-            : 'border-transparent hover:border-white/10 hover:bg-[var(--ob-hover)]'
+            ? 'border-white/25 bg-[var(--ob-surface)]'
+            : 'border-white/10 bg-[var(--ob-surface)] hover:border-white/25'
         }`}
       >
         {conversation.inboxType === 'direct' || conversation.inboxType === 'agent_direct' ? (
@@ -2406,16 +2406,16 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
   }
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-black">
-      <div className="flex shrink-0 items-center border-b border-white/10 bg-black px-3 py-2">
+    <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-[var(--ob-canvas)]">
+      <div className="flex shrink-0 items-center border-b border-white/10 bg-[var(--ob-canvas)] px-3 py-2">
         <InboxSectionTabs active="inbox" />
       </div>
       <div
-        className="relative flex min-h-0 flex-1 w-full flex-col overflow-hidden bg-black md:flex-row"
+        className="relative flex min-h-0 flex-1 w-full flex-col overflow-hidden bg-[var(--ob-canvas)] md:flex-row"
         onContextMenu={openInboxMenu}
       >
       <aside
-        className={`min-h-0 w-full flex-1 flex-col overflow-hidden border-white/15 bg-[var(--ob-surface)] md:flex md:flex-none md:w-[304px] md:overflow-visible md:border-r ${
+        className={`min-h-0 w-full flex-1 flex-col overflow-hidden border-white/15 bg-[var(--ob-canvas)] md:flex md:flex-none md:w-[304px] md:overflow-visible md:border-r ${
           activeConversationId ? 'hidden md:flex' : 'flex'
         }`}
       >
@@ -2510,7 +2510,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
       </aside>
 
       <section
-        className={`relative min-h-0 min-w-0 flex-1 flex-col bg-black ${
+        className={`relative min-h-0 min-w-0 flex-1 flex-col bg-[var(--ob-canvas)] ${
           activeConversationId ? 'flex' : 'hidden md:flex'
         }`}
         style={{ containerType: 'inline-size' }}
@@ -2533,7 +2533,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
         ) : (
           <div className="flex min-h-0 flex-1">
             {selectedHasChannels && (
-              <div className="hidden w-[168px] shrink-0 flex-col border-r border-white/10 bg-[var(--ob-surface)] md:flex">
+              <div className="hidden w-[168px] shrink-0 flex-col border-r border-white/10 bg-[var(--ob-canvas)] md:flex">
                 <div className="flex h-12 shrink-0 items-center justify-between border-b border-white/10 px-3">
                   <span className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-white">
                     Channels
@@ -2569,7 +2569,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                           key={channel.id}
                           onContextMenu={(event) => openChannelMenu(event, channel)}
                           className={`group flex items-center gap-1 rounded-lg px-2 py-1.5 ${
-                            isActive ? 'bg-[var(--ob-canvas)]' : 'hover:bg-[var(--ob-hover)]'
+                            isActive ? 'bg-[var(--ob-surface)]' : 'hover:bg-[var(--ob-hover)]'
                           }`}
                         >
                           <button
@@ -2615,7 +2615,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                 onContextMenu={(event) => {
                   openConversationMenu(event, selectedConversation)
                 }}
-                className="flex h-12 shrink-0 items-center gap-2 border-b border-white/10 bg-[var(--ob-surface)] px-2.5"
+                className="flex h-12 shrink-0 items-center gap-2 border-b border-white/10 bg-[var(--ob-canvas)] px-2.5"
               >
                 <button
                   type="button"
@@ -2877,7 +2877,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                             <div
                               className={`mt-1 max-w-full rounded-2xl border px-3 py-2 text-left ${
                                 isOwn
-                                  ? 'border-[var(--ob-primary)]/35 bg-[var(--ob-primary)]/15'
+                                  ? 'border-[var(--ob-primary)]/45 bg-[var(--ob-surface)]'
                                   : 'border-white/10 bg-[var(--ob-surface)]'
                               }`}
                             >
@@ -2980,9 +2980,9 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                 )}
               </div>
 
-              <div className="shrink-0 border-t border-white/10 bg-[var(--ob-surface)] px-2.5 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))]">
+              <div className="shrink-0 border-t border-white/10 bg-[var(--ob-canvas)] px-2.5 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))]">
                 {replyTarget && (
-                  <div className="mb-2 flex items-start gap-2 rounded-lg border border-white/10 border-l-2 border-l-[var(--ob-primary)] bg-[var(--ob-canvas)] px-2.5 py-2">
+                  <div className="mb-2 flex items-start gap-2 rounded-lg border border-white/10 border-l-2 border-l-[var(--ob-primary)] bg-[var(--ob-surface)] px-2.5 py-2">
                     <Reply size={12} className="mt-0.5 shrink-0 text-white" />
                     <div className="min-w-0 flex-1">
                       <p className="text-[10px] font-semibold text-white">
@@ -3065,7 +3065,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
 
             {activeThread ? (
               <div className="absolute inset-0 z-20 flex md:static md:z-auto md:shrink-0">
-                <div className="flex h-full min-h-0 w-full flex-col border-l border-white/15 bg-[var(--ob-surface)] md:w-[340px]">
+                <div className="flex h-full min-h-0 w-full flex-col border-l border-white/15 bg-[var(--ob-canvas)] md:w-[340px]">
                   <div className="flex h-12 shrink-0 items-center justify-between border-b border-white/10 px-3">
                     <span className="flex items-center gap-1.5 text-sm font-semibold text-[var(--ob-text-strong)]">
                       <Reply size={14} /> Thread
@@ -3259,7 +3259,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                                 <div
                                   className={`mt-1 max-w-full rounded-2xl border px-3 py-2 text-left ${
                                     isOwn
-                                      ? 'border-[var(--ob-primary)]/35 bg-[var(--ob-primary)]/15'
+                                      ? 'border-[var(--ob-primary)]/45 bg-[var(--ob-surface)]'
                                       : 'border-white/10 bg-[var(--ob-surface)]'
                                   }`}
                                 >
