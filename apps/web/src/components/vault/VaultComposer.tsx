@@ -12,7 +12,6 @@ import {
   SidebarTitleField,
 } from '../sidebar/SidebarChrome'
 import { TITLE_LIMITS, useAutoTitle } from '../sidebar/useAutoTitle'
-import { ObjectSessionActions } from '../sidebar/ObjectSessionActions'
 import { sealFields, VAULT_ENCRYPTED_FIELDS } from '../../lib/vault-crypto'
 import { workspaceKeyMetadataPatch, workspaceObjectAadsForKey } from '../../lib/workspace-keys'
 import { buildLocalVaultItem, deleteLocalVaultItem, saveLocalVaultItem } from '../../lib/offline/vault-store'
@@ -306,12 +305,6 @@ function VaultComposerContent({
       onClose={() => api.close()}
       headerActions={
         <div className="flex items-center gap-1.5">
-          <ObjectSessionActions
-            kind="vault"
-            id={itemIdRef.current}
-            title={name.trim() || 'Untitled secret'}
-            workspaceId={workspaceScopeId(active) ?? null}
-          />
           <SidebarClearButton onClick={clearAll} disabled={saving} />
         </div>
       }

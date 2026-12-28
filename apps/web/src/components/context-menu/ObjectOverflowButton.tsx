@@ -33,6 +33,7 @@ export function ObjectOverflowButton({
 }) {
   const { openMenu } = useContextMenu()
   const { confirmDelete, openCrudLogs } = useObjectSidebar()
+  const supportsObjectSessions = kind !== 'agent' && kind !== 'vault' && kind !== 'totp'
   const getMoveItems = useWorkspaceMove()
   const localRow = getLocalRowSync(kind, id) as Record<string, unknown> | null
   const detailCache =
@@ -82,24 +83,22 @@ export function ObjectOverflowButton({
             kind,
             title,
             onOpen,
-            onAskSidekick:
-              kind === 'agent'
-                ? undefined
-                : () =>
-                    openObjectSidekick({
-                      targetType: kind,
-                      targetId: id,
-                      title,
-                      workspaceId: resolvedWorkspaceId ?? null,
-                    }),
-            onChatLogs:
-              kind === 'agent'
-                ? undefined
-                : () =>
-                    openCrudLogs(kind, id, {
-                      title: title || 'Untitled',
-                      workspaceId: resolvedWorkspaceId ?? null,
-                    }),
+            onAskSidekick: supportsObjectSessions
+              ? () =>
+                  openObjectSidekick({
+                    targetType: kind,
+                    targetId: id,
+                    title,
+                    workspaceId: resolvedWorkspaceId ?? null,
+                  })
+              : undefined,
+            onChatLogs: supportsObjectSessions
+              ? () =>
+                  openCrudLogs(kind, id, {
+                    title: title || 'Untitled',
+                    workspaceId: resolvedWorkspaceId ?? null,
+                  })
+              : undefined,
             moveItems,
             onDelete: () =>
               confirmDelete({

@@ -17,6 +17,7 @@ export function ObjectSessionActions({
   className?: string
 }) {
   const { openCrudLogs } = useObjectSidebar()
+  if (kind === 'vault' || kind === 'totp') return null
   const sidekickTarget = kind === 'agent' ? null : kind
   const buttonClass =
     'flex h-8 w-8 items-center justify-center rounded-xl border border-[#6366F1]/35 bg-[#6366F1]/10 text-white transition-all hover:border-[#6366F1] hover:bg-[#6366F1]/20 disabled:opacity-40'

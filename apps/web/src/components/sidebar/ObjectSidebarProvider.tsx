@@ -52,6 +52,7 @@ export function ObjectSidebarProvider({ children }: { children: ReactNode }) {
 
   const openCrudLogs = useCallback(
     (kind: ObjectKind, id: string, options?: OpenCrudLogsOptions) => {
+      if (kind === 'vault' || kind === 'totp') return
       sidebar.push({
         key: `crud-logs-${kind}-${id}`,
         width: 520,

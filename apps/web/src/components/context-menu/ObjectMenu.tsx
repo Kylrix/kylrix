@@ -59,7 +59,10 @@ export function buildObjectMenuItems(options: ObjectMenuOptions): ContextMenuIte
     })
   }
 
-  if (options.onAskSidekick && options.kind !== 'agent') {
+  const supportsObjectSessions =
+    options.kind !== 'agent' && options.kind !== 'vault' && options.kind !== 'totp'
+
+  if (options.onAskSidekick && supportsObjectSessions) {
     items.push({
       label: 'Ask Sidekick',
       icon: <Sparkles size={16} />,
@@ -67,7 +70,7 @@ export function buildObjectMenuItems(options: ObjectMenuOptions): ContextMenuIte
     })
   }
 
-  if (options.onChatLogs && options.kind !== 'agent') {
+  if (options.onChatLogs && supportsObjectSessions) {
     items.push({
       label: 'Chat logs',
       icon: <History size={16} />,
