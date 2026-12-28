@@ -2,6 +2,7 @@ import { ulid } from '@kylrix/protocol'
 import { useEffect, useRef, useState } from 'react'
 import { ObjectOverflowButton } from '../context-menu/ObjectOverflowButton'
 import { ObjectHistoryControls } from '../sidebar/ObjectHistoryControls'
+import { ObjectSessionActions } from '../sidebar/ObjectSessionActions'
 import {
   Check,
   Copy,
@@ -933,6 +934,12 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
             current={row}
             disabled={busy}
             onRestored={restoreVault}
+          />
+          <ObjectSessionActions
+            kind="vault"
+            id={row.id}
+            title={title}
+            workspaceId={row.workspaceId ?? null}
           />
           <SidebarIconAction label="Edit item" onClick={startEdit}>
             <Pencil size={14} />

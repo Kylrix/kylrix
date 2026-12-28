@@ -64,6 +64,7 @@ export function ObjectSidebarProvider({ children }: { children: ReactNode }) {
             id={id}
             title={options?.title ?? null}
             workspaceId={options?.workspaceId ?? null}
+            initialTab={options?.initialTab ?? 'crud'}
           />
         ),
       })

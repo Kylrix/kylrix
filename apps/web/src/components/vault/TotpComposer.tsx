@@ -11,6 +11,7 @@ import {
   SidebarTitleField,
 } from '../sidebar/SidebarChrome'
 import { TITLE_LIMITS, useAutoTitle } from '../sidebar/useAutoTitle'
+import { ObjectSessionActions } from '../sidebar/ObjectSessionActions'
 import { sealFields, TOTP_FIELDS } from '../../lib/vault-crypto'
 import { workspaceKeyMetadataPatch, workspaceObjectAadsForKey } from '../../lib/workspace-keys'
 import { buildLocalTotpItem, deleteLocalTotpItem, saveLocalTotpItem } from '../../lib/offline/totp-store'
@@ -207,7 +208,17 @@ function TotpComposerContent({
       title="New Smart Code"
       subtitle="Encrypted on this device before saving"
       onClose={() => api.close()}
-      headerActions={<SidebarClearButton onClick={clearAll} disabled={saving} />}
+      headerActions={
+        <div className="flex items-center gap-1.5">
+          <ObjectSessionActions
+            kind="totp"
+            id={itemIdRef.current}
+            title={issuer.trim() || 'Untitled auth code'}
+            workspaceId={workspaceScopeId(active) ?? null}
+          />
+          <SidebarClearButton onClick={clearAll} disabled={saving} />
+        </div>
+      }
       footer={
         <span className="font-mono text-[10px] text-white">
           {saving ? 'Saving…' : saved ? 'Saved automatically' : 'Changes save automatically'}

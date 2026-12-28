@@ -1,3 +1,11 @@
+import type { AgentToolCall } from '../../server/agent-tool-types'
+import { sanitizeToolCalls } from '../../server/agent-tool-types'
+import {
+  formatSessionMessagesForCopy,
+  mergeSessionMessages,
+  normalizeSessionMessages,
+} from '../agent-session-history'
+import type { SessionHistoryMessage } from '../agent-session-history'
 import {
   readCacheEntry,
   readCacheSync,
@@ -5,7 +13,7 @@ import {
   writeCache,
 } from '../offline/store'
 
-export type CrudChatMessage = { role: string; content: string }
+export type CrudChatMessage = Omit<SessionHistoryMessage, 'id'> & { id?: string; toolCalls?: AgentToolCall[] }
 
 export type LocalCrudChat = {
   id: string
@@ -20,13 +28,33 @@ export function crudChatCacheKey(kind: string, id: string): string {
   return `crud-chat:${kind}:${id}`
 }
 
+export function crudChatCacheKind(kind: string, sessionKind: 'crud' | 'sidekick'): string {
+  return sessionKind === 'sidekick' ? `${kind}:sidekick` : kind
+}
+
 function normalizeMessage(value: unknown): CrudChatMessage | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
   const record = value as Record<string, unknown>
-  const role = typeof record.role === 'string' ? record.role : ''
+  const role = typeof record.role === 'string' ? record.role.trim() : ''
   const content = typeof record.content === 'string' ? record.content : ''
   if (!role || !content.trim()) return null
-  return { role, content }
+  const toolCalls = sanitizeToolCalls(record.toolCalls)
+  return {
+    ...(typeof record.id === 'string' && record.id.trim() ? { id: record.id.trim() } : {}),
+    role,
+    content,
+    ...(typeof record.source === 'string' && record.source.trim() ? { source: record.source } : {}),
+    ...(typeof record.author === 'string' && record.author.trim() ? { author: record.author } : {}),
+    ...(typeof record.createdAt === 'string' && record.createdAt.trim()
+      ? { createdAt: record.createdAt }
+      : {}),
+    ...(record.metadata && typeof record.metadata === 'object' && !Array.isArray(record.metadata)
+      ? { metadata: record.metadata as Record<string, unknown> }
+      : {}),
+    ...(toolCalls.length > 0 ? { toolCalls } : {}),
+    ...(record.localOnly === true ? { localOnly: true } : {}),
+    ...(record.pendingSend === true ? { pendingSend: true } : {}),
+  }
 }
 
 function normalizeRecord(value: unknown): LocalCrudChat | null {
@@ -39,6 +67,7 @@ function normalizeRecord(value: unknown): LocalCrudChat | null {
     ? record.messages
         .map(normalizeMessage)
         .filter((item): item is CrudChatMessage => Boolean(item))
+        .slice(-200)
     : []
   return {
     id: typeof record.id === 'string' && record.id ? record.id : `${kind}:${objectId}`,
@@ -85,6 +114,18 @@ export async function writeLocalCrudChat(
   await writeCache(crudChatCacheKey(kind, id), [next])
   return next
 }
+
+export function mergeCrudChatMessages(
+  remote: unknown,
+  local: unknown,
+  limit = 200,
+): CrudChatMessage[] {
+  return mergeSessionMessages(remote, local, limit).map((message) => ({
+    ...message,
+  }))
+}
+
+export { normalizeSessionMessages, formatSessionMessagesForCopy }
 
 export function subscribeLocalCrudChat(
   kind: string,

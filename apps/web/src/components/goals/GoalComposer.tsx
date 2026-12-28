@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import { useEffect, useRef, useState } from 'react'
 import { Calendar, Plus, Tag as TagIcon, Target, X } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
@@ -13,6 +14,7 @@ import { MarkdownEditor } from '../markdown/MarkdownEditor'
 import { DatePickerLayer } from '../sidebar/SidebarPickers'
 import type { DatePickerMessage } from '../sidebar/SidebarPickers'
 import { useTagDrawer } from '../sidebar/TagDrawer'
+import { ObjectSessionActions } from '../sidebar/ObjectSessionActions'
 import type { Goal } from '../../server/goals'
 import {
   buildLocalGoal,
@@ -48,6 +50,7 @@ function GoalComposerContent({
     TITLE_LIMITS.goal,
   )
   const draftRef = useRef<LocalGoal | null>(null)
+  const draftIdRef = useRef(ulid())
   const timerRef = useRef<number | null>(null)
   const valuesRef = useRef({ title, description, priority, dueDate, tags, workspaceId })
   valuesRef.current = { title, description, priority, dueDate, tags, workspaceId }
@@ -96,6 +99,7 @@ function GoalComposerContent({
 
   const clearAll = () => {
     discardDraft()
+    draftIdRef.current = ulid()
     resetFields()
   }
 
@@ -107,6 +111,7 @@ function GoalComposerContent({
     const base =
       existing ??
       buildLocalGoal({
+        id: draftIdRef.current,
         title: v.title,
         description: v.description,
         priority: v.priority,
@@ -193,7 +198,17 @@ function GoalComposerContent({
       title="Create Goal"
       subtitle="Track something you want to finish"
       onClose={() => api.close()}
-      headerActions={<SidebarClearButton onClick={clearAll} />}
+      headerActions={
+        <div className="flex items-center gap-1.5">
+          <ObjectSessionActions
+            kind="goal"
+            id={draftIdRef.current}
+            title={title.trim() || 'Untitled goal'}
+            workspaceId={workspaceId}
+          />
+          <SidebarClearButton onClick={clearAll} />
+        </div>
+      }
       footer={
         <span className="font-mono text-[10px] text-white">
           {title.trim() ? 'Saved automatically' : 'Changes save automatically'}

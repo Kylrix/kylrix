@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import { useEffect, useRef, useState } from 'react'
 import { Calendar, ChevronDown, MapPin, Video } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
@@ -18,6 +19,7 @@ import type {
   DateTimePickerMessage,
   LocationPickerMessage,
 } from '../sidebar/SidebarPickers'
+import { ObjectSessionActions } from '../sidebar/ObjectSessionActions'
 import type { EventItem } from '../../server/events'
 import {
   buildLocalEvent,
@@ -63,6 +65,7 @@ function EventComposerContent({
   const [endTime, setEndTime] = useState(defaultEnd)
   const [isPublic, setIsPublic] = useState(false)
   const draftRef = useRef<LocalEvent | null>(null)
+  const draftIdRef = useRef(ulid())
   const timerRef = useRef<number | null>(null)
   const valuesRef = useRef({
     title,
@@ -136,6 +139,7 @@ function EventComposerContent({
 
   const clearAll = () => {
     discardDraft()
+    draftIdRef.current = ulid()
     resetFields()
   }
 
@@ -159,6 +163,7 @@ function EventComposerContent({
     const base =
       existing ??
       buildLocalEvent({
+        id: draftIdRef.current,
         title: v.title,
         description: v.description,
         location: v.location,
@@ -269,7 +274,17 @@ function EventComposerContent({
       title="New Event"
       subtitle="Plan something on a date"
       onClose={() => api.close()}
-      headerActions={<SidebarClearButton onClick={clearAll} />}
+      headerActions={
+        <div className="flex items-center gap-1.5">
+          <ObjectSessionActions
+            kind="event"
+            id={draftIdRef.current}
+            title={title.trim() || 'Untitled event'}
+            workspaceId={workspaceId}
+          />
+          <SidebarClearButton onClick={clearAll} />
+        </div>
+      }
       footer={
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap gap-1.5">

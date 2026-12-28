@@ -25,6 +25,7 @@ export type OpenDetailOptions = {
 export type OpenCrudLogsOptions = {
   title?: string | null
   workspaceId?: string | null
+  initialTab?: 'crud' | 'sidekick'
 }
 
 export type ObjectSidebarContextValue = {

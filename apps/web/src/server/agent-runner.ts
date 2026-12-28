@@ -26,9 +26,14 @@ const DEFAULT_WORKERS_MODEL = '@cf/meta/llama-3.1-8b-instruct'
 const DEFAULT_GOOGLE_MODEL = 'gemini-2.5-flash-lite'
 const DEFAULT_OPENROUTER_MODEL = 'openrouter/free'
 const PROVIDER_TIMEOUT_MS = 15_000
-const PROVIDER_CACHE_TTL_MS = 10 * 60_000
+const DEFAULT_MAX_TOKENS = 1_536
+const MIN_MAX_TOKENS = 256
+const MAX_MAX_TOKENS = 4_096
 
-let cachedProvider: { provider: AgentProvider; expiresAt: number } | null = null
+function resolveMaxTokens(value: number | undefined): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return DEFAULT_MAX_TOKENS
+  return Math.min(MAX_MAX_TOKENS, Math.max(MIN_MAX_TOKENS, Math.round(value)))
+}
 
 export type AgentProvider = 'google-ai' | 'openrouter' | 'workers-ai'
 
@@ -75,10 +80,16 @@ export type AgentTaskResult = {
 }
 
 function workersAiConfig(): { accountId: string; token: string } | null {
-  const accountId = (process.env.CLOUDFLARE_ACCOUNT_ID || process.env.CF_ACCOUNT_ID || '').trim()
+  const accountId = (
+    process.env.CLOUDFLARE_ACCOUNT_ID ||
+    process.env.CF_ACCOUNT_ID ||
+    ''
+  ).trim()
   const token = (
     process.env.CLOUDFLARE_API_TOKEN ||
     process.env.CF_API_TOKEN ||
+    process.env.CF_AI_API_TOKEN ||
+    process.env.CLOUDFLARE_AI_API_TOKEN ||
     process.env.CLOUDFLARE_D1_TOKEN ||
     process.env.CLOUDFLARE_API ||
     ''
@@ -89,6 +100,7 @@ function workersAiConfig(): { accountId: string; token: string } | null {
 async function runWorkersAi(
   messages: Array<{ role: 'system' | 'user'; content: string }>,
   model?: string,
+  maxTokens?: number,
 ): Promise<ProviderRun> {
   const config = workersAiConfig()
   if (!config) return { state: 'not_configured' }
@@ -109,7 +121,11 @@ async function runWorkersAi(
           'content-type': 'application/json',
           authorization: `Bearer ${config.token}`,
         },
-        body: JSON.stringify({ messages, temperature: 0.3, max_tokens: 1024 }),
+        body: JSON.stringify({
+          messages,
+          temperature: 0.3,
+          max_tokens: resolveMaxTokens(maxTokens),
+        }),
         signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
       },
     )
@@ -134,8 +150,15 @@ async function runWorkersAi(
 async function runGoogleAi(
   system: string,
   prompt: string,
+  maxTokens?: number,
 ): Promise<ProviderRun> {
-  const apiKey = (process.env.GOOGLE_API_KEY || process.env.GEMINI_API_KEY || '').trim()
+  const apiKey = (
+    process.env.GOOGLE_API_KEY ||
+    process.env.GEMINI_API_KEY ||
+    process.env.GOOGLE_GENERATIVE_AI_API_KEY ||
+    process.env.GOOGLE_GENAI_API_KEY ||
+    ''
+  ).trim()
   if (!apiKey) return { state: 'not_configured' }
   const model =
     (process.env.GOOGLE_AI_MODEL || '').trim() || DEFAULT_GOOGLE_MODEL
@@ -148,7 +171,10 @@ async function runGoogleAi(
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: system }] },
           contents: [{ role: 'user', parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0.3, maxOutputTokens: 1024 },
+          generationConfig: {
+            temperature: 0.3,
+            maxOutputTokens: resolveMaxTokens(maxTokens),
+          },
         }),
         signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
       },
@@ -169,8 +195,14 @@ async function runGoogleAi(
 
 async function runOpenRouter(
   messages: Array<{ role: 'system' | 'user'; content: string }>,
+  maxTokens?: number,
 ): Promise<ProviderRun> {
-  const apiKey = (process.env.OPENROUTER_API || process.env.OPENROUTER_API_KEY || '').trim()
+  const apiKey = (
+    process.env.OPENROUTER_API ||
+    process.env.OPENROUTER_API_KEY ||
+    process.env.OPENROUTER_KEY ||
+    ''
+  ).trim()
   if (!apiKey) return { state: 'not_configured' }
   const model =
     (process.env.OPENROUTER_MODEL || '').trim() || DEFAULT_OPENROUTER_MODEL
@@ -187,7 +219,7 @@ async function runOpenRouter(
         model,
         messages,
         temperature: 0.3,
-        max_tokens: 1024,
+        max_tokens: resolveMaxTokens(maxTokens),
       }),
       signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
     })
@@ -368,6 +400,7 @@ export async function runWorkspaceAgent(
       system: WORKSPACE_AGENT_SYSTEM,
       prompt: buildAgentPrompt(input, trace),
       model: input.model,
+      maxTokens: 2_048,
     })
     attempts = detailed.attempts
     const completion = detailed.completion
@@ -464,34 +497,32 @@ export async function runAgentCompletionWithDiagnostics(input: {
   system: string
   prompt: string
   model?: string
+  maxTokens?: number
 }): Promise<AgentCompletionDiagnostics> {
   const messages: Array<{ role: 'system' | 'user'; content: string }> = [
     { role: 'system', content: input.system },
     { role: 'user', content: input.prompt },
   ]
   const attempts: AgentProviderAttempt[] = []
-  const now = Date.now()
-  if (cachedProvider && cachedProvider.expiresAt <= now) cachedProvider = null
-  const preferred = cachedProvider?.provider ?? null
+  const maxTokens = resolveMaxTokens(input.maxTokens)
   const runs: Array<[AgentProvider, () => Promise<ProviderRun>]> = [
-    ['google-ai', () => runGoogleAi(input.system, input.prompt)],
-    ['openrouter', () => runOpenRouter(messages)],
-    ['workers-ai', () => runWorkersAi(messages, input.model)],
+    ['google-ai', () => runGoogleAi(input.system, input.prompt, maxTokens)],
+    ['openrouter', () => runOpenRouter(messages, maxTokens)],
+    ['workers-ai', () => runWorkersAi(messages, input.model, maxTokens)],
   ]
-  const ordered = preferred
-    ? [
-        ...runs.filter(([provider]) => provider === preferred),
-        ...runs.filter(([provider]) => provider !== preferred),
-      ]
-    : runs
-  for (const [provider, run] of ordered) {
-    const outcome = await run()
+  const pending = runs.map(([provider, run]) =>
+    run().then((outcome) => ({ provider, outcome })),
+  )
+  while (pending.length > 0) {
+    const settled = await Promise.race(
+      pending.map((promise, index) => promise.then((value) => ({ value, index }))),
+    )
+    pending.splice(settled.index, 1)
+    const { provider, outcome } = settled.value
     if (outcome.state === 'ok') {
       attempts.push({ provider, status: 'ok' })
-      cachedProvider = { provider, expiresAt: Date.now() + PROVIDER_CACHE_TTL_MS }
       return { completion: outcome.completion, attempts }
     }
-    if (preferred === provider) cachedProvider = null
     attempts.push(
       outcome.state === 'not_configured'
         ? { provider, status: 'not_configured' }
@@ -505,6 +536,7 @@ export async function runAgentCompletion(input: {
   system: string
   prompt: string
   model?: string
+  maxTokens?: number
 }): Promise<AgentCompletionResult | null> {
   return (await runAgentCompletionWithDiagnostics(input)).completion
 }

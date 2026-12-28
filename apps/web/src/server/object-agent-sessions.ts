@@ -6,10 +6,10 @@ import {
   ensureObjectAgentSession,
   readObjectCrudChat,
 } from './object-agent-sessions.server'
-import type { ObjectAgentSessionInfo } from './object-agent-sessions.server'
+import type { ObjectAgentSessionInfo, ObjectSessionMessage } from './object-agent-sessions.server'
 import { canWriteToWorkspace } from './workspaces.server'
 
-export type { ObjectAgentSessionInfo } from './object-agent-sessions.server'
+export type { ObjectAgentSessionInfo, ObjectSessionMessage } from './object-agent-sessions.server'
 
 async function requireUserId(): Promise<string> {
   const session = await auth.api.getSession({ headers: getRequestHeaders() })
@@ -56,11 +56,13 @@ export const loadObjectCrudChatRpc = createServerFn({ method: 'POST' })
     (input: {
       targetType?: string
       targetId?: string
+      kind?: string
       workspaceId?: string | null
       objectTitle?: string | null
     }) => ({
       targetType: cleanText(input.targetType, 40),
       targetId: cleanText(input.targetId, 120),
+      kind: cleanText(input.kind, 20) || 'crud',
       workspaceId: cleanText(input.workspaceId, 64) || null,
       objectTitle: cleanText(input.objectTitle, 200) || null,
     }),
@@ -70,7 +72,7 @@ export const loadObjectCrudChatRpc = createServerFn({ method: 'POST' })
       data,
     }): Promise<{
       session: ObjectAgentSessionInfo
-      messages: Array<{ role: string; content: string }>
+      messages: ObjectSessionMessage[]
     }> => {
       const userId = await requireUserId()
       if (data.workspaceId && !(await canWriteToWorkspace(userId, data.workspaceId))) {
@@ -79,6 +81,7 @@ export const loadObjectCrudChatRpc = createServerFn({ method: 'POST' })
       return readObjectCrudChat(userId, {
         targetType: data.targetType,
         targetId: data.targetId,
+        kind: data.kind,
         workspaceId: data.workspaceId,
         objectTitle: data.objectTitle,
       })

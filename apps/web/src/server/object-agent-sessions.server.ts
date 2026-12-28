@@ -6,6 +6,7 @@ import {
   agenticSessionMessages,
   agenticSessions,
   events,
+  feedItems,
   forms,
   goals,
   ideas,
@@ -15,6 +16,8 @@ import {
   workspaceObjects,
 } from './db/schema'
 import { getSessionBrief, listRecentCheckpoints } from './agent-checkpoints'
+import { sanitizeToolCalls } from './agent-tool-types'
+import type { AgentToolCall } from './agent-tool-types'
 import { broadcastRealtimeEvent } from './realtime'
 
 export type ObjectAgentSessionKind = 'crud' | 'sidekick'
@@ -27,6 +30,19 @@ export type ObjectAgentTargetType =
   | 'event'
   | 'vault'
   | 'totp'
+  | 'feed'
+
+export type ObjectSessionMessage = {
+  id: string
+  role: string
+  content: string
+  source: string | null
+  author: string | null
+  createdAt: string | null
+  isPublic?: boolean
+  metadata?: Record<string, unknown> | null
+  toolCalls?: AgentToolCall[]
+}
 
 export type ObjectAgentMeta = {
   kind: ObjectAgentSessionKind
@@ -70,6 +86,12 @@ const TARGET_ALIASES: Record<string, ObjectAgentTargetType> = {
   secret: 'vault',
   totp: 'totp',
   authenticator: 'totp',
+  feed: 'feed',
+  feeds: 'feed',
+  post: 'feed',
+  posts: 'feed',
+  feed_item: 'feed',
+  feed_items: 'feed',
 }
 
 export function normalizeObjectTargetType(value: unknown): ObjectAgentTargetType | null {
@@ -329,42 +351,127 @@ export async function ensureObjectAgentSession(
   return primary
 }
 
+const RICH_HISTORY_LIMIT = 200
+
+function parseMessageMetadata(raw: string | null): Record<string, unknown> {
+  if (!raw) return {}
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : {}
+  } catch {
+    return {}
+  }
+}
+
+function shapeSessionMessage(row: {
+  id: string
+  role: string
+  content: string
+  source: string | null
+  author: string | null
+  metadata: string | null
+  createdAt: string | null
+}): ObjectSessionMessage {
+  const metadata = parseMessageMetadata(row.metadata)
+  const toolCalls = sanitizeToolCalls(metadata.toolCalls)
+  return {
+    id: row.id,
+    role: row.role,
+    content: row.content,
+    source: row.source,
+    author: row.author,
+    createdAt: row.createdAt,
+    ...(metadata.isPublic === true || metadata.isGuest === true ? { isPublic: true } : {}),
+    ...(Object.keys(metadata).length > 0 ? { metadata } : {}),
+    ...(toolCalls.length > 0 ? { toolCalls } : {}),
+  }
+}
+
+type HistoryEntry = { role?: unknown; content?: unknown; at?: unknown; source?: unknown; author?: unknown }
+
+function parseHistory(raw: string | null | undefined): HistoryEntry[] {
+  if (!raw) return []
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    return Array.isArray(parsed) ? (parsed as HistoryEntry[]) : []
+  } catch {
+    return []
+  }
+}
+
+async function loadRichSessionHistory(
+  sessionId: string,
+  limit = RICH_HISTORY_LIMIT,
+  chatHistory?: string | null,
+): Promise<ObjectSessionMessage[]> {
+  const take = Math.min(500, Math.max(1, limit))
+  const rows = await db
+    .select({
+      id: agenticSessionMessages.id,
+      role: agenticSessionMessages.role,
+      content: agenticSessionMessages.content,
+      source: agenticSessionMessages.source,
+      author: agenticSessionMessages.author,
+      metadata: agenticSessionMessages.metadata,
+      createdAt: agenticSessionMessages.createdAt,
+    })
+    .from(agenticSessionMessages)
+    .where(eq(agenticSessionMessages.sessionId, sessionId))
+    .orderBy(desc(agenticSessionMessages.createdAt), desc(agenticSessionMessages.id))
+    .limit(take)
+  if (rows.length > 0) return rows.reverse().map(shapeSessionMessage)
+  return parseHistory(chatHistory)
+    .filter((entry) => typeof entry.content === 'string' && entry.content.trim())
+    .slice(-take)
+    .map((entry, index) => ({
+      id: `history-${index}`,
+      role: typeof entry.role === 'string' ? entry.role : 'user',
+      content: String(entry.content),
+      source: typeof entry.source === 'string' ? entry.source : null,
+      author: typeof entry.author === 'string' ? entry.author : null,
+      createdAt: typeof entry.at === 'string' ? entry.at : null,
+    }))
+}
+
 export async function readObjectCrudChat(
   userId: string,
   input: {
     targetType: unknown
     targetId: unknown
+    kind?: unknown
     workspaceId?: string | null
     objectTitle?: string | null
   },
-): Promise<{ session: ObjectAgentSessionInfo; messages: Array<{ role: string; content: string }> }> {
+): Promise<{ session: ObjectAgentSessionInfo; messages: ObjectSessionMessage[] }> {
   const targetType = normalizeObjectTargetType(input.targetType)
   const targetId = String(input.targetId ?? '').trim().slice(0, 120)
   if (!targetType) throw new Error('Unsupported object type for agent sessions')
   if (!targetId) throw new Error('Object id is required for object agent sessions')
-  const id = objectAgentSessionId(userId, targetType, targetId, 'crud')
-  const siblingId = objectAgentSessionId(userId, targetType, targetId, 'sidekick')
-  const [rows, messages] = await Promise.all([
-    db
-      .select({
-        id: agenticSessions.id,
-        sessionTitle: agenticSessions.sessionTitle,
-        workspaceId: agenticSessions.workspaceId,
-        createdAt: agenticSessions.createdAt,
-        updatedAt: agenticSessions.updatedAt,
-      })
-      .from(agenticSessions)
-      .where(and(eq(agenticSessions.id, id), eq(agenticSessions.userId, userId)))
-      .limit(1),
-    loadSessionHistory(id, 200),
-  ])
+  const kind = normalizeObjectSessionKind(input.kind) ?? 'crud'
+  const id = objectAgentSessionId(userId, targetType, targetId, kind)
+  const otherKind: ObjectAgentSessionKind = kind === 'crud' ? 'sidekick' : 'crud'
+  const siblingId = objectAgentSessionId(userId, targetType, targetId, otherKind)
+  const rows = await db
+    .select({
+      id: agenticSessions.id,
+      sessionTitle: agenticSessions.sessionTitle,
+      chatHistory: agenticSessions.chatHistory,
+      workspaceId: agenticSessions.workspaceId,
+      createdAt: agenticSessions.createdAt,
+      updatedAt: agenticSessions.updatedAt,
+    })
+    .from(agenticSessions)
+    .where(and(eq(agenticSessions.id, id), eq(agenticSessions.userId, userId)))
+    .limit(1)
   const row = rows.at(0)
-  const title =
-    row?.sessionTitle?.trim() || sessionTitleFor('crud', targetType, input.objectTitle)
+  const messages = await loadRichSessionHistory(id, RICH_HISTORY_LIMIT, row?.chatHistory)
+  const title = row?.sessionTitle?.trim() || sessionTitleFor(kind, targetType, input.objectTitle)
   return {
     session: {
       id,
-      kind: 'crud',
+      kind,
       targetType,
       targetId,
       title,
@@ -411,6 +518,14 @@ export async function deleteObjectAgentSessions(
       .delete(agenticSessions)
       .where(and(eq(agenticSessions.id, id), eq(agenticSessions.userId, userId)))
     deleted += 1
+    await broadcastRealtimeEvent({
+      userId,
+      kind: 'agent',
+      rowId: id,
+      action: 'delete',
+      tableId: 'agentic_sessions',
+      payload: { id, targetType, targetId },
+    }).catch(() => undefined)
   }
   return { deleted }
 }
@@ -568,6 +683,29 @@ export async function loadObjectSnapshot(
         .filter(Boolean)
         .join('\n')
     }
+    if (targetType === 'feed') {
+      const row = (
+        await db
+          .select({
+            title: feedItems.title,
+            body: feedItems.body,
+            summary: feedItems.summary,
+            category: feedItems.category,
+          })
+          .from(feedItems)
+          .where(and(eq(feedItems.id, targetId), eq(feedItems.userId, userId)))
+          .limit(1)
+      ).at(0)
+      if (!row) return ''
+      return [
+        `Feed item title: ${compact(row.title, 200) || 'Untitled'}`,
+        row.category ? `Category: ${compact(row.category, 80)}` : '',
+        row.summary ? `Summary: ${compact(row.summary, 500)}` : '',
+        row.body ? `Body: ${compact(row.body, 1200)}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n')
+    }
     if (targetType === 'vault') {
       const row = (
         await db
@@ -610,6 +748,9 @@ export async function appendObjectSessionMessage(input: {
     .select({
       id: agenticSessions.id,
       chatHistory: agenticSessions.chatHistory,
+      targetType: agenticSessions.targetType,
+      targetId: agenticSessions.targetId,
+      metadata: agenticSessions.metadata,
     })
     .from(agenticSessions)
     .where(
@@ -623,6 +764,7 @@ export async function appendObjectSessionMessage(input: {
   if (!session) throw new Error('Object agent session not found')
   const now = new Date().toISOString()
   const id = ulid()
+  const source = input.source ?? 'kylrix-agent'
   const metadataJson =
     input.metadata && Object.keys(input.metadata).length > 0
       ? JSON.stringify(input.metadata)
@@ -633,7 +775,7 @@ export async function appendObjectSessionMessage(input: {
     userId: input.userId,
     role: input.role,
     content,
-    source: input.source ?? 'kylrix-agent',
+    source,
     metadata: metadataJson,
     createdAt: now,
     updatedAt: now,
@@ -647,7 +789,7 @@ export async function appendObjectSessionMessage(input: {
       history = []
     }
   }
-  history.push({ role: input.role, content, at: now })
+  history.push({ role: input.role, content, at: now, source })
   await db
     .update(agenticSessions)
     .set({
@@ -660,6 +802,27 @@ export async function appendObjectSessionMessage(input: {
         eq(agenticSessions.userId, input.userId),
       ),
     )
+  const meta = readObjectAgentMeta(session.metadata)
+  const targetType = normalizeObjectTargetType(session.targetType ?? meta?.targetType)
+  const targetId = session.targetId ?? meta?.targetId ?? null
+  const sessionKind = meta?.kind ?? (input.sessionId.startsWith('objside_') ? 'sidekick' : 'crud')
+  await broadcastRealtimeEvent({
+    userId: input.userId,
+    kind: 'agent_message',
+    rowId: id,
+    action: 'create',
+    tableId: 'agentic_session_messages',
+    payload: {
+      id,
+      sessionId: input.sessionId,
+      targetType,
+      targetId,
+      sessionKind,
+      role: input.role,
+      source,
+      createdAt: now,
+    },
+  }).catch(() => undefined)
   return { id, createdAt: now }
 }
 
@@ -675,7 +838,7 @@ export async function loadSessionHistory(
     })
     .from(agenticSessionMessages)
     .where(eq(agenticSessionMessages.sessionId, sessionId))
-    .orderBy(desc(agenticSessionMessages.createdAt))
+    .orderBy(desc(agenticSessionMessages.createdAt), desc(agenticSessionMessages.id))
     .limit(take)
   return rows
     .reverse()

@@ -1,3 +1,4 @@
+import { ulid } from '@kylrix/protocol'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, Newspaper, Paperclip, Rss, SlidersHorizontal } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
@@ -15,6 +16,7 @@ import { enqueuePending } from '../../lib/local-first/queue'
 import { nudgeSync } from '../../lib/local-first/sync'
 import { useCachedRows } from '../../lib/local-first/hooks'
 import { useShellSession } from '../shell/ShellSessionProvider'
+import { ObjectSessionActions } from '../sidebar/ObjectSessionActions'
 
 type FeedComposerMode = 'post' | 'article'
 
@@ -63,6 +65,8 @@ function FeedComposerContent({
   const [filter, setFilter] = useState('')
   const [panel, setPanel] = useState<'attach' | 'options' | null>(null)
   const draftRef = useRef<ReturnType<typeof buildLocalFeedItem> | null>(null)
+  const feedIdRef = useRef(ulid())
+  const articleIdRef = useRef(ulid())
   const articleDraftRef = useRef<ReturnType<typeof buildLocalIdea> | null>(null)
   const createdRef = useRef(false)
   const timerRef = useRef<number | null>(null)
@@ -195,6 +199,7 @@ function FeedComposerContent({
       const base =
         articleDraftRef.current ??
         buildLocalIdea({
+          id: articleIdRef.current,
           title: v.title.trim() || 'Untitled article',
           content: v.body,
           workspaceId,
@@ -222,6 +227,7 @@ function FeedComposerContent({
       const base =
         draftRef.current ??
         buildLocalFeedItem({
+          id: feedIdRef.current,
           body: v.body,
           title: v.body.replace(/\s+/g, ' ').trim().slice(0, 120) || 'Untitled update',
           category: v.category,
@@ -303,6 +309,18 @@ function FeedComposerContent({
       title={isArticle ? 'New Article' : 'New Post'}
       subtitle={isArticle ? 'Public · A long-form idea with optional chapters' : 'Public'}
       onClose={cancel}
+      headerActions={
+        <ObjectSessionActions
+          kind={isArticle ? 'idea' : 'feed'}
+          id={isArticle ? articleIdRef.current : feedIdRef.current}
+          title={
+            isArticle
+              ? title.trim() || 'Untitled article'
+              : body.replace(/\s+/g, ' ').trim().slice(0, 120) || 'Untitled update'
+          }
+          workspaceId={workspaceId}
+        />
+      }
       footer={
         <span className="font-mono text-[10px] text-white">
           {isArticle

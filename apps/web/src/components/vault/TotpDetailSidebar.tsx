@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ObjectOverflowButton } from '../context-menu/ObjectOverflowButton'
 import { ObjectHistoryControls } from '../sidebar/ObjectHistoryControls'
+import { ObjectSessionActions } from '../sidebar/ObjectSessionActions'
 import {
   Check,
   Copy,
@@ -808,6 +809,12 @@ export function TotpDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
             current={row}
             disabled={busy}
             onRestored={restoreTotp}
+          />
+          <ObjectSessionActions
+            kind="totp"
+            id={row.id}
+            title={title}
+            workspaceId={row.workspaceId ?? null}
           />
           <SidebarIconAction label="Edit authenticator" onClick={() => startEdit(row)}>
             <Pencil size={14} />

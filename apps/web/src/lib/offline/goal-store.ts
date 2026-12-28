@@ -41,6 +41,7 @@ export async function restoreLocalGoal(id: string): Promise<void> {
 }
 
 export function buildLocalGoal(input: {
+  id?: string
   title: string
   description?: string
   priority?: string
@@ -51,7 +52,7 @@ export function buildLocalGoal(input: {
 }): LocalGoal {
   const now = new Date().toISOString()
   return {
-    id: ulid(),
+    id: input.id?.trim() || ulid(),
     title: input.title.trim().slice(0, 206),
     description: String(input.description ?? '').slice(0, 20_000),
     status: input.status ?? 'todo',

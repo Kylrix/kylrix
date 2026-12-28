@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ObjectOverflowButton } from '../context-menu/ObjectOverflowButton'
 import { ObjectHistoryControls } from '../sidebar/ObjectHistoryControls'
+import { ObjectSessionActions } from '../sidebar/ObjectSessionActions'
 import { Globe, GlobeLock, Layers, Play, Workflow, Zap } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { MarkdownContent } from '../markdown/MarkdownContent'
@@ -431,6 +432,7 @@ export function FlowDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               disabled={busy}
               onRestored={restoreFlow}
             />
+            <ObjectSessionActions kind="flow" id={flow.id} title={flow.name || 'Untitled flow'} workspaceId={flow.workspaceId ?? null} />
             <button
               type="button"
               onClick={() => openSharePanel(flow)}

@@ -175,13 +175,10 @@ async function draftFlowForUserInternal(
     session = null
   }
 
-  if (!session) {
-    note =
-      'Could not open the flow agent session, so a built-in recipe was used instead. Edit any field before saving.'
-  } else {
+  {
     try {
       const memory = [
-        `Shared object memory:\n${session.context}`,
+        session ? `Shared object memory:\n${session.context}` : '',
         historyBlock ? `Recent CRUD conversation:\n${historyBlock}` : '',
         `Catalog:\n${catalogForPrompt()}`,
         `User request:\n${prompt}`,
@@ -191,6 +188,7 @@ async function draftFlowForUserInternal(
       const detailed = await runAgentCompletionWithDiagnostics({
         system: SYSTEM_PROMPT,
         prompt: memory,
+        maxTokens: 2_048,
       })
       const completion = detailed.completion
       if (completion?.text) {
@@ -206,12 +204,16 @@ async function draftFlowForUserInternal(
         }
       } else {
         const anyConfigured = detailed.attempts.some((attempt) => attempt.status !== 'not_configured')
+        configured = anyConfigured
         note = anyConfigured
           ? `AI drafting was unavailable (${describeProviderAttempts(detailed.attempts)}), so a built-in recipe was used instead. Edit any field before saving.`
           : 'No AI provider is configured, so this draft came from the built-in flow recipes. You can edit every field.'
       }
-    } catch {
-      note = 'AI drafting was unavailable, so a built-in recipe was used instead. Edit any field before saving.'
+    } catch (error) {
+      note =
+        error instanceof Error && error.message
+          ? `AI drafting failed (${error.message}), so a built-in recipe was used instead. Edit any field before saving.`
+          : 'AI drafting was unavailable, so a built-in recipe was used instead. Edit any field before saving.'
     }
   }
 

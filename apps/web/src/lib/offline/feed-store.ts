@@ -44,6 +44,7 @@ export async function restoreLocalFeedItem(id: string): Promise<void> {
 }
 
 export function buildLocalFeedItem(input: {
+  id?: string
   title?: string
   body?: string
   summary?: string | null
@@ -75,7 +76,7 @@ export function buildLocalFeedItem(input: {
       }))
     : []
   return {
-    id: ulid(),
+    id: input.id?.trim() || ulid(),
     userId: input.userId ?? '',
     actorKind: 'user',
     actorId: input.userId ?? null,

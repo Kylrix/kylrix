@@ -12,6 +12,7 @@ import {
   SidebarTitleField,
 } from '../sidebar/SidebarChrome'
 import { TITLE_LIMITS, useAutoTitle } from '../sidebar/useAutoTitle'
+import { ObjectSessionActions } from '../sidebar/ObjectSessionActions'
 import { sealFields, VAULT_ENCRYPTED_FIELDS } from '../../lib/vault-crypto'
 import { workspaceKeyMetadataPatch, workspaceObjectAadsForKey } from '../../lib/workspace-keys'
 import { buildLocalVaultItem, deleteLocalVaultItem, saveLocalVaultItem } from '../../lib/offline/vault-store'
@@ -303,7 +304,17 @@ function VaultComposerContent({
       title="New Secret"
       subtitle="Encrypted on this device before saving"
       onClose={() => api.close()}
-      headerActions={<SidebarClearButton onClick={clearAll} disabled={saving} />}
+      headerActions={
+        <div className="flex items-center gap-1.5">
+          <ObjectSessionActions
+            kind="vault"
+            id={itemIdRef.current}
+            title={name.trim() || 'Untitled secret'}
+            workspaceId={workspaceScopeId(active) ?? null}
+          />
+          <SidebarClearButton onClick={clearAll} disabled={saving} />
+        </div>
+      }
       footer={
         <span className="font-mono text-[10px] text-white">
           {saving ? 'Saving…' : saved ? 'Saved automatically' : 'Changes save automatically'}

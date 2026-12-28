@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ObjectOverflowButton } from '../context-menu/ObjectOverflowButton'
 import { ObjectHistoryControls } from '../sidebar/ObjectHistoryControls'
+import { ObjectSessionActions } from '../sidebar/ObjectSessionActions'
 import { FileText, Globe, Pin, Tag as TagIcon, X } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import {
@@ -365,6 +366,7 @@ export function IdeaDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               disabled={busy || locked}
               onRestored={restoreIdea}
             />
+            <ObjectSessionActions kind="idea" id={idea.id} title={idea.title || 'Untitled idea'} workspaceId={idea.workspaceId ?? null} />
             <button
               type="button"
               onClick={() => openSharePanel(idea)}

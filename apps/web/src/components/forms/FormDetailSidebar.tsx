@@ -2,13 +2,13 @@ import { ulid } from '@kylrix/protocol'
 import { useEffect, useState } from 'react'
 import { ObjectOverflowButton } from '../context-menu/ObjectOverflowButton'
 import { ObjectHistoryControls } from '../sidebar/ObjectHistoryControls'
+import { ObjectSessionActions } from '../sidebar/ObjectSessionActions'
 import {
   Check,
   Eye,
   FileSpreadsheet,
   Globe,
   GlobeLock,
-  History,
   ListChecks,
   Lock,
   Pencil,
@@ -89,7 +89,7 @@ function formViewFromLocal(local: LocalForm, responseCount = 0): FormView {
 
 export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: string }) {
   const { openShare } = useShareSidebar()
-  const { openCrudLogs, openFormResponse } = useObjectSidebar()
+  const { openFormResponse } = useObjectSidebar()
   const initialDetail =
     readCacheSync<FormDetail>(`form:${id}`)?.items.find((row) => row.id === id) ?? null
   const initialListHit = readCacheSync<Form>('forms')?.items.find((row) => row.id === id) ?? null
@@ -530,20 +530,12 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
             >
               {effectivelyClosed ? <Unlock size={14} /> : <Lock size={14} />}
             </button>
-            <button
-              type="button"
-              onClick={() =>
-                openCrudLogs('form', form.id, {
-                  title: form.title || 'Untitled form',
-                  workspaceId: form.workspaceId ?? null,
-                })
-              }
-              title="Chat logs"
-              aria-label="Chat logs"
-              className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white transition-all hover:border-[var(--ob-border-strong)]"
-            >
-              <History size={14} />
-            </button>
+            <ObjectSessionActions
+              kind="form"
+              id={form.id}
+              title={form.title || 'Untitled form'}
+              workspaceId={form.workspaceId ?? null}
+            />
             <button
               type="button"
               onClick={() => setEditOpen(true)}

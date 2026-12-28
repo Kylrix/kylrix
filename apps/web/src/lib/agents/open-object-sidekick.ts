@@ -8,6 +8,7 @@ export type ObjectSidekickTargetType =
   | 'event'
   | 'vault'
   | 'totp'
+  | 'feed'
 
 export type OpenObjectSidekickDetail = {
   targetType: ObjectSidekickTargetType

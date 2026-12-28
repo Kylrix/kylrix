@@ -241,7 +241,7 @@ export const __serverFn_listAgentMessages_handler = async ({ data }: { data: Ret
       })
       .from(agenticSessionMessages)
       .where(eq(agenticSessionMessages.sessionId, data.sessionId))
-      .orderBy(asc(agenticSessionMessages.createdAt))
+      .orderBy(asc(agenticSessionMessages.createdAt), asc(agenticSessionMessages.id))
       .limit(MESSAGE_LIMIT)
 
     if (rows.length > 0) {
@@ -319,6 +319,25 @@ async function appendAgentRow(input: {
       ...(titleRows.at(0)?.sessionTitle ? {} : { sessionTitle: titleSeed }),
     })
     .where(and(eq(agenticSessions.id, input.sessionId), eq(agenticSessions.userId, ownerId)))
+
+  const objectMeta = readObjectAgentMeta(session.metadata)
+  await broadcastRealtimeEvent({
+    userId: ownerId,
+    kind: 'agent_message',
+    rowId: id,
+    action: 'create',
+    tableId: 'agentic_session_messages',
+    payload: {
+      id,
+      sessionId: input.sessionId,
+      targetType: normalizeObjectTargetType(session.targetType ?? objectMeta?.targetType),
+      targetId: session.targetId ?? objectMeta?.targetId ?? null,
+      sessionKind: objectMeta?.kind ?? null,
+      role: input.role,
+      source: input.source,
+      createdAt: now,
+    },
+  }).catch(() => undefined)
 
   return { id, createdAt: now }
 }
@@ -398,7 +417,7 @@ export const __serverFn_runAgentTurn_handler = async ({ data }: { data: ReturnTy
         })
         .from(agenticSessionMessages)
         .where(eq(agenticSessionMessages.sessionId, data.sessionId))
-        .orderBy(asc(agenticSessionMessages.createdAt))
+        .orderBy(asc(agenticSessionMessages.createdAt), asc(agenticSessionMessages.id))
         .limit(MESSAGE_LIMIT)
 
       const history =

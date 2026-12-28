@@ -3,6 +3,7 @@ import { BookOpen, ExternalLink, Pencil, Pin, Rss, Trash2 } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { SidebarFrame, SidebarLabel } from '../sidebar/SidebarChrome'
 import { ObjectHistoryControls } from '../sidebar/ObjectHistoryControls'
+import { ObjectSessionActions } from '../sidebar/ObjectSessionActions'
 import { MarkdownContent } from '../markdown/MarkdownContent'
 import { MarkdownEditor } from '../markdown/MarkdownEditor'
 import { IdentityAvatar } from '../common/IdentityAvatar'
@@ -308,6 +309,7 @@ export function FeedDetailSidebar({
               disabled={busy}
               onRestored={restoreItem}
             />
+            <ObjectSessionActions kind="feed" id={item.id} title={item.title || 'Untitled post'} workspaceId={(item as { workspaceId?: string | null }).workspaceId ?? null} />
             {articleHref && !editing && (
               <button
                 type="button"

@@ -1,7 +1,11 @@
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
 import { auth } from './auth'
-import { runAgentCompletion, runAgentCompletionWithDiagnostics } from './agent-runner'
+import {
+  describeProviderAttempts,
+  runAgentCompletion,
+  runAgentCompletionWithDiagnostics,
+} from './agent-runner'
 import { createCheckpoint } from './agent-checkpoints'
 import { assertProFeature, resolveUserPlanContext } from './billing/entitlements'
 import { canWriteToWorkspace } from './workspaces.server'
@@ -338,13 +342,15 @@ async function draftIdeaForUserInternal(
   let reply = ''
   const actions: string[] = []
 
-  if (session) {
-    const memoryPrefix = [
-      `Shared object memory:\n${session.context}`,
-      historyBlock ? `Recent CRUD conversation:\n${historyBlock}` : '',
-    ]
-      .filter(Boolean)
-      .join('\n\n')
+  {
+    const memoryPrefix = session
+      ? [
+          `Shared object memory:\n${session.context}`,
+          historyBlock ? `Recent CRUD conversation:\n${historyBlock}` : '',
+        ]
+          .filter(Boolean)
+          .join('\n\n')
+      : ''
     const buildPrompt = (draftJson: string, trace: string) =>
       [
         memoryPrefix,
@@ -360,6 +366,7 @@ async function draftIdeaForUserInternal(
       const detailed = await runAgentCompletionWithDiagnostics({
         system: SYSTEM_PROMPT,
         prompt: buildPrompt(JSON.stringify(draft), ''),
+        maxTokens: 2_048,
       })
       configured = detailed.attempts.some((attempt) => attempt.status !== 'not_configured')
       const completion = detailed.completion
@@ -380,6 +387,7 @@ async function draftIdeaForUserInternal(
               : await runAgentCompletion({
                   system: SYSTEM_PROMPT,
                   prompt: buildPrompt(JSON.stringify(nextDraft), trace.join('\n')),
+                  maxTokens: 2_048,
                 })
           if (!turn?.text) break
           usedModel = true
@@ -410,6 +418,9 @@ async function draftIdeaForUserInternal(
             reply = actions.length > 0 ? 'Updated the idea.' : reply
           }
         }
+        if (!usedModel) {
+          note = 'The AI response could not be used. Try rephrasing your request.'
+        }
         if (usedModel) {
           const sanitized = sanitizeDraft(nextDraft)
           if (
@@ -424,12 +435,25 @@ async function draftIdeaForUserInternal(
             provider = 'ai'
             reply = reply || (actions.length > 0 ? 'Updated the idea.' : 'Ready.')
             note = ''
+          } else {
+            note = 'The AI could not apply changes to the draft. Try rephrasing your request.'
           }
         }
+      } else {
+        const anyConfigured = detailed.attempts.some(
+          (attempt) => attempt.status !== 'not_configured',
+        )
+        configured = anyConfigured
+        note = anyConfigured
+          ? `AI drafting was unavailable (${describeProviderAttempts(detailed.attempts)}). Your draft was kept unchanged; try again or edit manually.`
+          : 'No AI provider is configured on this server yet. Your draft was kept unchanged; edit manually or ask an admin to configure a provider.'
       }
-    } catch {
+    } catch (error) {
       provider = 'unavailable'
-      configured = false
+      note =
+        error instanceof Error && error.message
+          ? `AI drafting failed: ${error.message}`
+          : 'AI drafting failed. Your draft was kept unchanged; try again or edit manually.'
     }
   }
 
@@ -444,9 +468,9 @@ async function draftIdeaForUserInternal(
         ]
           .filter(Boolean)
           .join('\n\n')
-      : ''
+      : note || 'AI drafting is not available right now. Your draft was kept unchanged.'
 
-  if (session && provider === 'ai') {
+  if (session) {
     try {
       await appendObjectSessionMessage({
         userId,

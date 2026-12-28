@@ -1,10 +1,10 @@
 import { ulid } from '@kylrix/protocol'
 import { useEffect, useRef, useState } from 'react'
-import { History, Plus, Sparkles, Workflow } from 'lucide-react'
+import { Plus, Sparkles, Workflow } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { MarkdownEditor } from '../markdown/MarkdownEditor'
 import { useSidebarPanel } from '../sidebar/NativeSidebar'
-import { useObjectSidebar } from '../sidebar/object-sidebar-context'
+import { ObjectSessionActions } from '../sidebar/ObjectSessionActions'
 import {
   SidebarCard,
   SidebarClearButton,
@@ -94,7 +94,6 @@ function FlowComposerContent({
   templateId?: string | null
 }) {
   const { active } = useWorkspace()
-  const { openCrudLogs } = useObjectSidebar()
   const activeWorkspaceId = active ? workspaceScopeId(active) : getStoredActiveWorkspaceId()
   const [description, setDescription] = useState('')
   const [kind, setKind] = useState<(typeof FLOW_KINDS)[number]>('automation')
@@ -304,20 +303,12 @@ function FlowComposerContent({
       onClose={() => close()}
       headerActions={
         <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() =>
-              openCrudLogs('flow', objectIdRef.current, {
-                title: name.trim() || 'Untitled flow',
-                workspaceId: activeWorkspaceId ?? null,
-              })
-            }
-            title="Chat logs"
-            className="flex h-8 items-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 text-[11px] font-bold text-white transition-all hover:border-[var(--ob-border-strong)]"
-          >
-            <History size={13} />
-            Chat logs
-          </button>
+          <ObjectSessionActions
+            kind="flow"
+            id={objectIdRef.current}
+            title={name.trim() || 'Untitled flow'}
+            workspaceId={activeWorkspaceId ?? null}
+          />
           <SidebarClearButton onClick={clearDraft} disabled={assistBusy} />
         </div>
       }

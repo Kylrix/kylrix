@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ObjectOverflowButton } from '../context-menu/ObjectOverflowButton'
 import { ObjectHistoryControls } from '../sidebar/ObjectHistoryControls'
+import { ObjectSessionActions } from '../sidebar/ObjectSessionActions'
 import {
   Bell,
   BellOff,
@@ -258,10 +259,8 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
     () =>
       api.subscribe((payload) => {
         const message = payload as DatePickerMessage
-        if (message.type === 'date-picked') {
-          setDueDate(message.value ? new Date(`${message.value}T12:00:00`).toISOString() : '')
-          setSaved(false)
-        }
+        setDueDate(message.value ? new Date(`${message.value}T12:00:00`).toISOString() : '')
+        setSaved(false)
       }),
     [api],
   )
@@ -369,6 +368,7 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
               disabled={busy}
               onRestored={restoreGoal}
             />
+            <ObjectSessionActions kind="goal" id={goal.id} title={goal.title || 'Untitled goal'} workspaceId={goal.workspaceId ?? null} />
             <button
               type="button"
               onClick={() => void toggleReminder(goal)}

@@ -56,6 +56,7 @@ import type {
 import { readCacheEntry, readCacheSync, writeCache } from '../../lib/offline/store'
 import { LOCAL_FIRST_TTL_MS } from '../../lib/local-first/freshness'
 import { useLiveObjectRow } from '../../lib/local-first/hooks'
+import { matchesAgentRealtimeEvent } from '../../lib/agent-session-realtime'
 
 const CHECKPOINT_KINDS = ['progress', 'decision', 'blocker', 'handoff'] as const
 
@@ -209,6 +210,43 @@ export function AgentDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
     return () => {
       state.cancelled = true
       window.removeEventListener('kylrix-local-synced', onSynced)
+    }
+  }, [id])
+
+  useEffect(() => {
+    if (!id) return
+    let cancelled = false
+    const refresh = async () => {
+      const [remoteMessages, remoteHandoff] = await Promise.all([
+        listAgentMessages({ data: { sessionId: id } }).catch(() => null),
+        getAgentSessionHandoff({ data: { id } }).catch(() => undefined),
+      ])
+      if (cancelled) return
+      if (remoteMessages) {
+        setMessages(remoteMessages)
+        void writeCache(`agent:messages:${id}`, remoteMessages).catch(() => undefined)
+      }
+      if (remoteHandoff !== undefined) {
+        setHandoff(remoteHandoff)
+        void writeCache(`agent:handoff:${id}`, remoteHandoff ? [remoteHandoff] : []).catch(
+          () => undefined,
+        )
+      }
+    }
+    const onRemote = (event: Event) => {
+      const detail = (event as CustomEvent<unknown>).detail
+      if (!matchesAgentRealtimeEvent(detail, { sessionId: id })) return
+      void refresh()
+    }
+    window.addEventListener('kylrix-remote-change', onRemote)
+    const timer = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+      void refresh()
+    }, 12_000)
+    return () => {
+      cancelled = true
+      window.removeEventListener('kylrix-remote-change', onRemote)
+      window.clearInterval(timer)
     }
   }, [id])
 

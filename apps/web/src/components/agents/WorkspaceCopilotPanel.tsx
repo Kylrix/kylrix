@@ -36,6 +36,7 @@ import type { LocalAgentMessage, LocalAgentSession } from '../../lib/offline/age
 import { readCache, writeCache } from '../../lib/offline/store'
 import { openSearch } from '../../lib/search/open-search'
 import type { OpenObjectSidekickDetail } from '../../lib/agents/open-object-sidekick'
+import { matchesAgentRealtimeEvent } from '../../lib/agent-session-realtime'
 import {
   createAgentSession,
   listAgentMessages,
@@ -758,6 +759,38 @@ function WorkspaceCopilotPanelContent({
     window.addEventListener('kylrix-local-synced', onSynced)
     return () => window.removeEventListener('kylrix-local-synced', onSynced)
   }, [activeSessionId, refreshMessages, fetchSessions])
+
+  useEffect(() => {
+    if (!open || !signedIn) return
+    const onRemote = (event: Event) => {
+      const detail = (event as CustomEvent<unknown>).detail
+      if (!detail || typeof detail !== 'object') return
+      const record = detail as { kind?: string; id?: string | null }
+      if (record.kind === 'agent') {
+        void fetchSessions().then((rows) => {
+          if (rows.length > 0) {
+            sessionSigRef.current = sessionSignature(rows)
+            setSessions(rows)
+          }
+        })
+        return
+      }
+      const activeRow = sessionsRef.current.find((row) => row.id === activeSessionId)
+      const matches = matchesAgentRealtimeEvent(detail, {
+        sessionId: activeSessionId,
+        targetType: activeRow?.targetType ?? focusTarget?.targetType ?? null,
+        targetId: activeRow?.targetId ?? focusTarget?.targetId ?? null,
+        sessionKind: activeRow?.sessionKind ?? (focusTarget ? 'sidekick' : null),
+      })
+      if (!matches) return
+      if (activeSessionId) {
+        const session = sessionsRef.current.find((row) => row.id === activeSessionId)
+        if (session) void refreshMessages(session)
+      }
+    }
+    window.addEventListener('kylrix-remote-change', onRemote)
+    return () => window.removeEventListener('kylrix-remote-change', onRemote)
+  }, [open, signedIn, activeSessionId, refreshMessages, fetchSessions, focusTarget])
 
   const openHistory = () => {
     setRenamingId(null)

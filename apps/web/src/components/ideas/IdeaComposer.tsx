@@ -4,7 +4,6 @@ import {
   ArrowUp,
   FileText,
   Globe,
-  History,
   Loader2,
   Lock,
   Plus,
@@ -15,7 +14,7 @@ import {
 import { ObjectHistoryControls } from '../sidebar/ObjectHistoryControls'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { useSidebarPanel } from '../sidebar/NativeSidebar'
-import { useObjectSidebar } from '../sidebar/object-sidebar-context'
+import { ObjectSessionActions } from '../sidebar/ObjectSessionActions'
 import {
   SidebarClearButton,
   SidebarFrame,
@@ -90,7 +89,6 @@ function IdeaComposerContent({
   const [aiIssues, setAiIssues] = useState<string[]>([])
   const [aiReply, setAiReply] = useState<string | null>(null)
   const [aiMessages, setAiMessages] = useState<Array<{ role: 'user' | 'assistant'; text: string }>>([])
-  const { openCrudLogs } = useObjectSidebar()
   const openTagPicker = useTagDrawer({
     value: tags,
     onChange: setTags,
@@ -352,14 +350,30 @@ function IdeaComposerContent({
         },
       })
       if (result.provider !== 'ai') {
-        setAiMode(false)
-        setAiPrompt('')
-        setAiError(null)
-        setAiNote(null)
-        setAiIssues([])
-        setAiReply(null)
-        setAiMessages([])
-        await restoreChatCache()
+        const message =
+          result.note ||
+          result.assistantContent ||
+          'AI drafting is unavailable right now. Your draft was kept unchanged; try again or edit manually.'
+        setAiError(message)
+        setAiNote(result.note || null)
+        setAiIssues(result.issues)
+        setAiReply(result.reply || null)
+        setAiMessages((messages) =>
+          [
+            ...messages,
+            { role: 'user' as const, text: prompt },
+            { role: 'assistant' as const, text: message },
+          ].slice(-6),
+        )
+        void writeLocalCrudChat('idea', objectId, {
+          title: result.draft.title.trim() || fallbackTitle,
+          messages: [
+            ...(previousChat?.messages ?? []),
+            { role: 'user', content: prompt },
+            { role: 'assistant', content: result.assistantContent || message },
+          ],
+          updatedAt: new Date().toISOString(),
+        }).catch(() => undefined)
         return
       }
       const nextTitle = result.draft.title.trim() || current.title.trim()
@@ -401,14 +415,27 @@ function IdeaComposerContent({
         setUpgradeOpen(true)
         return
       }
-      await restoreChatCache()
-      setAiMode(false)
-      setAiPrompt('')
-      setAiError(null)
+      const errorText = message || 'AI drafting failed. Please try again.'
+      setAiError(errorText)
       setAiNote(null)
       setAiIssues([])
       setAiReply(null)
-      setAiMessages([])
+      setAiMessages((messages) =>
+        [
+          ...messages,
+          { role: 'user' as const, text: prompt },
+          { role: 'assistant' as const, text: errorText },
+        ].slice(-6),
+      )
+      void writeLocalCrudChat('idea', objectId, {
+        title: fallbackTitle,
+        messages: [
+          ...(previousChat?.messages ?? []),
+          { role: 'user', content: prompt },
+          { role: 'assistant', content: errorText },
+        ],
+        updatedAt: new Date().toISOString(),
+      }).catch(() => undefined)
     } finally {
       setAiBusy(false)
     }
@@ -435,20 +462,12 @@ function IdeaComposerContent({
             disabled={aiBusy}
             onRestored={restoreDraft}
           />
-          <button
-            type="button"
-            onClick={() =>
-              openCrudLogs('idea', draftObjectIdRef.current, {
-                title: title.trim() || 'Untitled idea',
-                workspaceId: valuesRef.current.workspaceId,
-              })
-            }
-            title="Chat logs"
-            className="flex h-8 items-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 text-[11px] font-bold text-white transition-all hover:border-[var(--ob-border-strong)]"
-          >
-            <History size={13} />
-            Chat logs
-          </button>
+          <ObjectSessionActions
+            kind="idea"
+            id={draftObjectIdRef.current}
+            title={title.trim() || 'Untitled idea'}
+            workspaceId={valuesRef.current.workspaceId}
+          />
           <SidebarClearButton onClick={clearAll} disabled={aiBusy} />
         </div>
       }

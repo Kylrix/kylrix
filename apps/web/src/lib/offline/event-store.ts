@@ -41,6 +41,7 @@ export async function restoreLocalEvent(id: string): Promise<void> {
 }
 
 export function buildLocalEvent(input: {
+  id?: string
   title: string
   description?: string
   location?: string
@@ -53,7 +54,7 @@ export function buildLocalEvent(input: {
   workspaceId?: string | null
 }): LocalEvent {
   return {
-    id: ulid(),
+    id: input.id?.trim() || ulid(),
     title: input.title.trim().slice(0, 206),
     description: String(input.description ?? '').slice(0, 20_000),
     startTime: input.startTime,

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ObjectOverflowButton } from '../context-menu/ObjectOverflowButton'
 import { ObjectHistoryControls } from '../sidebar/ObjectHistoryControls'
+import { ObjectSessionActions } from '../sidebar/ObjectSessionActions'
 import {
   Bell,
   BellOff,
@@ -403,6 +404,7 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
               disabled={busy}
               onRestored={restoreEvent}
             />
+            <ObjectSessionActions kind="event" id={event.id} title={event.title || 'Untitled event'} workspaceId={event.workspaceId ?? null} />
             <button
               type="button"
               onClick={() => void toggleReminder(event)}
