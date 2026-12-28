@@ -52,11 +52,11 @@ type NavItem = {
 
 const NAV_ITEMS: NavItem[] = [
   { to: '/ideas', label: 'Ideas', icon: FileText },
-  { to: '/feed', label: 'Feed', icon: Rss },
-  { to: '/inbox', label: 'Inbox', icon: MessagesSquare },
-  { to: '/forms', label: 'Forms', icon: FileSpreadsheet },
   { to: '/goals', label: 'Goals', icon: Target },
   { to: '/events', label: 'Events', icon: CalendarDays },
+  { to: '/forms', label: 'Forms', icon: FileSpreadsheet },
+  { to: '/inbox', label: 'Inbox', icon: MessagesSquare },
+  { to: '/feed', label: 'Feed', icon: Rss },
   { to: '/vault', label: 'Vault', icon: Lock },
   { to: '/codes', label: 'Auth codes', icon: ShieldCheck },
   { to: '/settings', label: 'Settings', icon: Settings },
