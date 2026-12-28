@@ -1,0 +1,10 @@
+{
+  "name": "kylrix",
+  "version": "1.0.0",
+  "description": "Zero-exposure secrets vault and persistent memory for AI agents over MCP.",
+  "mcpServers": {
+    "kylrix": {
+      "httpUrl": "https://kylrix.tech/mcp"
+    }
+  }
+}

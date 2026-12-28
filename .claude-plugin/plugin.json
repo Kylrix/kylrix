@@ -1,0 +1,19 @@
+{
+  "name": "kylrix",
+  "version": "1.0.0",
+  "description": "Zero-exposure secrets vault and persistent memory for AI agents over MCP.",
+  "author": {
+    "name": "Kylrix",
+    "url": "https://kylrix.tech"
+  },
+  "repository": "https://github.com/Kylrix/kylrix",
+  "license": "AGPL-3.0-only",
+  "keywords": [
+    "kylrix",
+    "secrets",
+    "vault",
+    "agent-keys",
+    "memory",
+    "mcp"
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "kylrix": {
+      "type": "http",
+      "url": "https://kylrix.tech/mcp",
+      "note": "Official hosted Kylrix MCP server. Uses OAuth on first connect. Provides an encrypted vault, scoped agent keys, and persistent workspace memory for AI agents."
+    }
+  }
+}
